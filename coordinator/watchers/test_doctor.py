@@ -161,6 +161,18 @@ class DoctorTest(IsolatedTestCase):
         )
         self.assertIn("1 prunable", doctor.worktrees(self.ctx).message)
 
+    def test_ai_hides_worktree_paths_with_spaces(self):
+        self.ctx.clone = self.home / "Private Workspace" / "private-repo"
+        self.ctx.run = Mock(return_value="worktree /gone\0prunable gitdir missing\0")
+        result = doctor.worktrees(self.ctx)
+        self.ctx.run = Mock(return_value="one suggestion")
+        doctor.ask_ai(self.ctx, {"Worktrees": result})
+        checks = json.loads(self.ctx.run.call_args.kwargs["input_text"])["checks"]
+        self.assertEqual(
+            checks["Worktrees"]["message"],
+            "Inspect git worktree prune --dry-run in <redacted> (1 prunable).",
+        )
+
     def test_slot_note_does_not_count_as_state(self):
         self.ctx.run = Mock(
             return_value="a pid=2 age=3s note=stale live\nb pid=5 age=2s note=x stale"

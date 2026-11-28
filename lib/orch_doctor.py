@@ -173,7 +173,7 @@ def worktrees(ctx):
             for item in listed.split("\0")
         )
         if count:
-            stale.append(f"{clone} ({count} prunable)")
+            stale.append(f"{json.dumps(clone, ensure_ascii=False)} ({count} prunable)")
     if stale:
         return Result(
             False,
