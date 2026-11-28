@@ -53,7 +53,8 @@ codex_agent() {
 # agy_agent <id> [brief]: an agy conversation transcript.
 agy_agent() {
   mkdir -p "$AGY_CONVERSATIONS_DIR"
-  python3 - "$AGY_CONVERSATIONS_DIR/$1.db" "${2:-finalize-sweep validator $HEAD_SHA session $SESSION}" <<'PY'
+  python3 - "$AGY_CONVERSATIONS_DIR/$1.db" "${2:-finalize-sweep validator $HEAD_SHA
+session: $SESSION}" <<'PY'
 import sqlite3, sys
 
 def field(number, value):
@@ -235,6 +236,17 @@ check() {
   agy_agent "$id"
   record 2 "[\"$id\"]"
   SESSION_ARG=99999999-9999-9999-9999-999999999999 check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"session 99999999-9999-9999-9999-999999999999"* ]]
+}
+
+@test "an agy transcript cannot bind a session in prose or as a prefix" {
+  local id=11111111-1111-1111-1111-111111111111
+  agy_agent "$id" "finalize-sweep validator $HEAD_SHA
+note: worker $SESSION asked
+session: ${SESSION}0"
+  record 2 "[\"$id\"]"
+  check
   [ "$status" -eq 1 ]
 }
 

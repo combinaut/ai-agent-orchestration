@@ -702,13 +702,19 @@ def transcript_problem(
                     if isinstance(first, list)
                     else first
                 )
+                required = f"{VALIDATOR_MARKER} and name {swept}"
+                if family == "Agy":
+                    required += f" and session {session}"
                 issue = (
                     None
                     if isinstance(text, str)
                     and VALIDATOR_MARKER in text
                     and swept in text
-                    and (family != "Agy" or session in text)
-                    else f"{path}: {kind} {agent_id} brief must include {VALIDATOR_MARKER} and name {swept}"
+                    and (
+                        family != "Agy"
+                        or re.search(rf"(?m)^session: {re.escape(session)}$", text)
+                    )
+                    else f"{path}: {kind} {agent_id} brief must include {required}"
                 )
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             issue = f"{path}: {kind} {agent_id} transcript cannot read: {error}"
