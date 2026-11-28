@@ -41,6 +41,8 @@ BYPASS_LIST = {
     },
 }
 UNQUOTED_STOPS = set(";&|<>()#{}")
+HEAVY_SLOT_OPTIONS = ("--wait-max", "--note")
+EXPANDING_CHARS = set("$*?[]~")
 FORCE_ASK_REASON = (
     "Outside the terminal sandbox, the guard asks for every command except one "
     "simple listed command: orch-signal, orch-signal-agy, github-write, heavy-slot "
@@ -68,7 +70,7 @@ def log_failure(exc, command=None, kind="fail-open"):
 
 def simple_words(command):
     """Words of one simple command; None when it has an operator or substitution."""
-    if "\n" in command:
+    if "\n" in command or "\r" in command:
         return None
     quote = None
     i = 0
@@ -103,6 +105,23 @@ def program_name(word):
     return None
 
 
+def heavy_slot_child_listed(args):
+    """Reads take's name, options and -- in heavy-slot's own order."""
+    prefix = args[:1]
+    i = 1
+    while i < len(args) and args[i] in HEAVY_SLOT_OPTIONS:
+        prefix += args[i : i + 2]
+        i += 2
+    if i >= len(args) or args[i] != "--" or not prefix:
+        return False
+    if any(c in word for word in prefix for c in EXPANDING_CHARS):
+        return False
+    child = args[i + 1 :]
+    return (
+        bool(child) and program_name(child[0]) != "heavy-slot" and listed_words(child)
+    )
+
+
 def listed_words(words):
     if not words or any(w in ("-c", "-e") for w in words[1:]):
         return False
@@ -114,15 +133,7 @@ def listed_words(words):
             return False
         word = next(rest, None)
         if program == "heavy-slot" and word == "take":
-            child = list(rest)
-            if "--" not in child:
-                return False
-            child = child[child.index("--") + 1 :]
-            return (
-                bool(child)
-                and program_name(child[0]) != "heavy-slot"
-                and listed_words(child)
-            )
+            return heavy_slot_child_listed(list(rest))
         node = node.get(word, False)
     return True
 
