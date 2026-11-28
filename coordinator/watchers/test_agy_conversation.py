@@ -86,14 +86,14 @@ class ConversationResolutionTests(IsolatedTestCase):
             folder,
             self.multi_field_metadata(f"file://{folder}".encode()),
         )
-
-    def test_reads_a_uri_longer_than_one_byte_length(self):
-        folder = self.root / ("long" * 40)
-        self.conversation("11111111-1111-1111-1111-111111111111", folder)
         self.assertEqual(
             agy_conversation.resolve(folder, self.store),
             "11111111-1111-1111-1111-111111111111",
         )
+
+    def test_reads_a_uri_longer_than_one_byte_length(self):
+        folder = self.root / ("long" * 40)
+        self.conversation("11111111-1111-1111-1111-111111111111", folder)
         self.assertEqual(
             agy_conversation.resolve(folder, self.store),
             "11111111-1111-1111-1111-111111111111",
