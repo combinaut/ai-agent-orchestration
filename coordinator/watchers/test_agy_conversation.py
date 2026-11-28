@@ -96,7 +96,9 @@ class ConversationResolutionTests(IsolatedTestCase):
         database = self.store / "11111111-1111-1111-1111-111111111111.db"
         with sqlite3.connect(database) as connection:
             connection.execute("CREATE TABLE trajectory_metadata_blob (id TEXT, data)")
-            connection.execute("INSERT INTO trajectory_metadata_blob VALUES ('main', NULL)")
+            connection.execute(
+                "INSERT INTO trajectory_metadata_blob VALUES ('main', NULL)"
+            )
         self.assertIsNone(agy_conversation.resolve(folder, self.store))
 
     def test_returns_unknown_when_no_conversation_matches_the_worktree(self):
