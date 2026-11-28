@@ -117,7 +117,7 @@ Codex has no automatic watcher usage sensor; its architect checks native context
 
 ## Gemini workers (agy)
 
-A gemini worker runs the `agy` CLI through `gemini-start.sh`, which starts `herdr agent start --kind agy` with `--model` from settings, `--mode auto` and `--settings` (the sandbox paths below). Usage: `gemini-start.sh <name> <pane> <worker|smart> <report-dir>`, with no other arguments; `<report-dir>` is a direct subfolder of `~/.claude/worker-reports`, not a link, and is created when missing. It never passes `--dangerously-skip-permissions` (no gate at all), `--remote-agent` or `--remote-control`. agy sends the code a worker reads and the prompts it gets to Google; see docs/settings.md.
+A gemini worker runs the `agy` CLI through `gemini-start.sh`, which starts `herdr agent start --kind agy` with `--model` from settings, `--mode auto` and `--settings` (the sandbox paths and one command rule, below). Usage: `gemini-start.sh <name> <pane> <worker|smart> <report-dir>`, with no other arguments; `<report-dir>` is a direct subfolder of `~/.claude/worker-reports`, not a link, and is created when missing. It never passes `--dangerously-skip-permissions` (no gate at all), `--remote-agent` or `--remote-control`. agy sends the code a worker reads and the prompts it gets to Google; see docs/settings.md.
 
 `--mode auto` is the safest mode in which a worker can still edit, test and commit. Per agy's docs (not run here), `--mode auto` auto-approves workspace file edits and runs terminal commands inside the terminal sandbox without prompting; a command that would leave the sandbox is automatically evaluated by agy itself, which lets safe, reversible ones through and prompts for irreversible or high-risk actions (destructive Git and file commands), unless the command matches an `allow` rule, which switches off that check. `--mode accept-edits` approves edits but still asks before every terminal command, so a worker cannot run tests or commits unattended; `--sandbox` alone (in the default mode) still asks before every edit. Auto mode turns the terminal sandbox on automatically, so `gemini-start.sh` passes no `--sandbox`. Auto mode needs the terminal sandbox and is not available for business or enterprise accounts; without it agy silently starts in default mode and asks before every edit, so a worker stalls — a gemini worker needs a personal account and a sandbox-capable host.
 
@@ -161,7 +161,7 @@ agy reads global skills and rules only from `~/.gemini/config/`, not from `~/.cl
 
 Before the start, `gemini-start.sh` adds the resolved path of the pane's folder to `trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json` (agy matches the exact path), so agy shows no trust prompt. It changes no other value, and refuses to start when that file is not a JSON object or `trustedWorkspaces` is not a list.
 
-agy loads a plugin rule through its link (a live worker followed `rules/orch-agy-sandbox.md`); loading the skills and expanding the includes is untested. 
+agy loads a plugin rule through its link (a live worker followed `rules/orch-agy-sandbox.md`); loading the skills and expanding the includes is untested.
 
 ### `orch-signal-agy`
 
@@ -171,6 +171,6 @@ The wrapper:
 
 - accepts only `heartbeat [--new-job]`, `ask --question <text> --options <list> [--timeout <whole seconds>]` and `done --outcome succeeded|failed --report <path> --summary <text>`, in that flag order; anything else exits 2 with a reason that repeats no argument.
 - runs the `orch-signal` beside its own file, with the arguments unchanged.
-- starts it in `/` with an empty environment plus a fixed `PATH` (system, Homebrew, then `~/.local/bin`), `HOME` taken from the path it was started as, `LANG`, `TMPDIR` and the `HERDR_ENV`, `HERDR_PANE_ID`, `HERDR_TAB_ID`, `HERDR_WORKSPACE_ID` and `HERDR_SOCKET_PATH` values. An exported `ORCH_CONFIG` does not reach it: it reads `~/.claude/orchestration.toml`.
+- starts it in `/` with an empty environment plus a fixed `PATH` (system, Homebrew, then `~/.local/bin`), `HOME` taken from the path it was started as and a fixed `LANG=en_US.UTF-8`; it copies the caller's `TMPDIR`, `HERDR_ENV`, `HERDR_PANE_ID`, `HERDR_TAB_ID`, `HERDR_WORKSPACE_ID` and `HERDR_SOCKET_PATH`. An exported `ORCH_CONFIG` does not reach it: it reads `~/.claude/orchestration.toml`.
 
 A redirect is part of the command agy checks: in a live run, `2>` onto an existing file outside the workspace raised a prompt. The user presses "Yes, run command" only for a call they want, never an "always" option.

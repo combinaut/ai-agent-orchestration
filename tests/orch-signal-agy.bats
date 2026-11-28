@@ -8,7 +8,7 @@ setup() {
   CLONE="$TMP/clone"
   mkdir -p "$HOME/.local/bin" "$CLONE" "$TMP/evil"
   cp "$ROOT/orch-signal-agy" "$CLONE/" 2>/dev/null || true
-  # The stub records its argv and environment next to itself: the wrapper passes neither through.
+  # The stub records its argv, environment and cwd beside itself.
   cat >"$CLONE/orch-signal" <<'SH'
 #!/bin/sh
 dir=${0%/*}
@@ -132,7 +132,7 @@ refuses() {
 @test "BASH_ENV and exported functions are ignored" {
   printf ': >"%s/ran-bashenv"\n' "$TMP" >"$TMP/evil/rc"
   export TMP
-  # shellcheck disable=SC2329 # The wrapper must not call this.
+  # shellcheck disable=SC2317,SC2329 # The wrapper must not call this.
   readlink() { : >"$TMP/ran-function"; }
   export -f readlink
   BASH_ENV="$TMP/evil/rc" run "$WRAPPER" heartbeat
