@@ -42,7 +42,7 @@ def opened(opener, slug, question):
         return False
 
 
-def reopen_due(directory, now, opener, budget=None, clock=time.monotonic):
+def reopen_due(directory, now, opener, budget=None, clock=time.monotonic, suffix=".md"):
     """Reopen the questions whose reminder time has passed; the caller holds the answers lock.
     opener(slug, question) returns the exit status of `ask-user-question <slug> <question>`.
     A reminder without its question or with an unreadable time is dropped. A failed or raising open stays for the next
@@ -51,7 +51,7 @@ def reopen_due(directory, now, opener, budget=None, clock=time.monotonic):
     budget = REOPEN_BUDGET if budget is None else budget
     reopened, started = [], clock()
     for path in sorted(Path(directory).glob("*.remind"), key=reminder_age):
-        question = path.with_suffix(".md")
+        question = path.with_suffix(suffix)
         try:
             until = float(path.read_text())
         except (OSError, ValueError):

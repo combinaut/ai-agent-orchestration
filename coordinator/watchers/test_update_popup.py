@@ -1,0 +1,531 @@
+import importlib.util
+import io
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from collections import namedtuple
+from pathlib import Path
+from unittest.mock import patch
+
+from test_support import IsolatedTestCase
+
+import doctor_tab
+import question_remind
+import todo_popup
+import update_check
+import update_popup
+from reminder_picker import SGR
+
+WATCHERS = Path(__file__).resolve().parent
+Size = namedtuple("Size", "columns lines")
+ESC = "\x1b"
+ENTER = "\r"
+
+INSTALL_STUB = """#!/bin/sh
+printf 'installed\\n' >>"$STUB_LOG"
+"""
+
+
+def load_update_view():
+    spec = importlib.util.spec_from_file_location(
+        "update_view", WATCHERS.parent / "update-view.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class UpdatePopupTest(IsolatedTestCase):
+    def setUp(self):
+        self.view = load_update_view()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        self.origin = self.root / "origin"
+        self.clone = self.root / "clone"
+        self.stub_log = self.root / "stub.log"
+        self.state_dir = self.root / "popup-state"
+        self.plugin_state = self.root / "plugin-state"
+        self.plugin_state.mkdir()
+        self.xdg_state = self.root / "xdg-state"
+        self.config = self.root / "orchestration.toml"
+        self.config.write_text(f'[install]\nrepo_path = "{self.clone}"\n')
+        git_env = {
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.invalid",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.invalid",
+            "STUB_LOG": str(self.stub_log),
+        }
+        patcher = patch.dict(os.environ, git_env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for name in (
+            "DIR",
+            "WORK_TREE",
+            "COMMON_DIR",
+            "INDEX_FILE",
+            "OBJECT_DIRECTORY",
+        ):
+            os.environ.pop(f"GIT_{name}", None)
+        self.origin.mkdir()
+        self.git(self.origin, "init", "-q", "-b", "main")
+        stub = self.origin / "install.sh"
+        stub.write_text(INSTALL_STUB)
+        stub.chmod(0o755)
+        self.git(self.origin, "add", "install.sh")
+        self.commit("initial")
+        self.git(self.root, "clone", "-q", str(self.origin), str(self.clone))
+        self.env = {
+            "HOME": str(self.home),
+            "ORCH_CONFIG": str(self.config),
+            "ORCH_UPDATE_POPUP_DIR": str(self.state_dir),
+            "HERDR_ENV": "1",
+            "HERDR_SOCKET_PATH": str(self.root / "herdr.sock"),
+            "HERDR_PLUGIN_STATE_DIR": str(self.plugin_state),
+            "XDG_STATE_HOME": str(self.xdg_state),
+            "HERDR_BIN_PATH": os.environ["HERDR_BIN_PATH"],
+            "PATH": os.environ["PATH"],
+        }
+        self.size = Size(100, 32)
+
+    def git(self, folder, *args):
+        return subprocess.run(
+            ["git", "-C", str(folder), *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def commit(self, *subjects):
+        sha = ""
+        for subject in subjects:
+            self.git(self.origin, "commit", "-q", "--allow-empty", "-m", subject)
+            sha = self.git(self.origin, "rev-parse", "HEAD")
+        return sha
+
+    def make_app(self, advisor=None, clock=time.time):
+        self.out = io.StringIO()
+        app = self.view.App(
+            self.env,
+            self.out,
+            lambda: self.size,
+            advisor=advisor if advisor is not None else {"models": [], "tools": []},
+            clock=clock,
+        )
+        self.addCleanup(app.close)
+        if app.doctor_thread:
+            app.doctor_thread.join(30)
+        if app.updates.thread:
+            app.updates.thread.join(30)
+        app.tick()
+        return app
+
+    def keys(self, app, *seq):
+        for item in seq:
+            app.feed(item)
+            app.lone_escape()
+
+    def frame(self):
+        return SGR.sub("", self.out.getvalue().split("\033[2J")[-1])
+
+    def test_popup_shows_changes_truncation_and_advisor_items(self):
+        self.commit(*(f"change {n}" for n in range(7)))
+        self.git(self.clone, "fetch", "-q", "origin")
+        advisor = {
+            "models": [
+                "models.architect: claude-opus-5-5 → claude-opus-5-6 (newer listed generation in the same tier)"
+            ],
+            "tools": [
+                {
+                    "tool": "codex",
+                    "message": "0.9.0 → 0.10.0",
+                    "command": ["brew", "upgrade", "--cask", "codex"],
+                }
+            ],
+        }
+        self.make_app(advisor=advisor)
+        rendered = self.frame()
+        self.assertIn("New version: 7 new changes\r\n", rendered)
+        self.assertEqual(rendered.count("- change "), 5)
+        self.assertIn("- change 6", rendered)
+        self.assertIn("- change 2", rendered)
+        self.assertNotIn("- change 1", rendered)
+        self.assertIn("and 2 more", rendered)
+        self.assertIn("Newer models:", rendered)
+        self.assertIn("models.architect: claude-opus-5-5 → claude-opus-5-6", rendered)
+        self.assertIn("Tool updates (included in Update now):", rendered)
+        self.assertIn("- codex: 0.9.0 → 0.10.0", rendered)
+        self.assertIn("  $ brew upgrade --cask codex", rendered)
+
+    def test_update_now_runs_orchestrator_update_and_tool_batch_together(self):
+        target = self.commit("ship popup")
+        self.git(self.clone, "fetch", "-q", "origin")
+        marker = self.root / "tool-ran.txt"
+        advisor = {
+            "models": [],
+            "tools": [
+                {
+                    "tool": "claude",
+                    "message": "1.0.0 → 1.1.0",
+                    "command": [
+                        sys.executable,
+                        "-c",
+                        f"from pathlib import Path; Path({str(marker)!r}).write_text('tool-ok\\n')",
+                    ],
+                }
+            ],
+        }
+        app = self.make_app(advisor=advisor)
+        self.keys(app, "u")
+        self.assertIsNotNone(app.updates.process)
+        app.updates.process.wait(60)
+        app.tick()
+        self.assertIn("Updated.", self.frame())
+        self.assertEqual(self.git(self.clone, "rev-parse", "HEAD"), target)
+        self.assertEqual(self.stub_log.read_text(), "installed\n")
+        self.assertEqual(marker.read_text(), "tool-ok\n")
+        log = (doctor_tab.state_folder(self.env) / "updates.log").read_text()
+        self.assertIn("[exit 0]", log)
+
+    def test_remind_uses_shared_picker_and_reopens_only_when_due(self):
+        self.commit("new commit")
+        self.git(self.clone, "fetch", "-q", "origin")
+        now = 1_700_000_000.0
+        app = self.make_app(clock=lambda: now)
+        self.keys(app, "r")
+        self.assertIn("Remind me in:", self.frame())
+        self.keys(app, "1")
+        self.assertTrue(app.closing)
+        remind = question_remind.remind_path(update_popup.state_path(self.env))
+        self.assertEqual(float(remind.read_text()), now + 900)
+        opens = []
+        with (
+            patch.object(update_popup, "popup_state", return_value="free"),
+            patch.object(
+                update_popup, "doctor_advice", return_value={"models": [], "tools": []}
+            ),
+            patch.object(
+                update_popup,
+                "open_if_free",
+                side_effect=lambda *_a, **_k: opens.append(True) or update_popup.OPENED,
+            ),
+        ):
+            update_popup.watch_pass(self.env, now=now + 60)
+            self.assertEqual(opens, [])
+            self.assertTrue(remind.is_file())
+            update_popup.watch_pass(self.env, now=now + 900)
+        self.assertEqual(len(opens), 1)
+        self.assertFalse(remind.exists())
+
+    def test_escape_later_remembers_dismissed_sha_and_stays_quiet_until_newer_commit(
+        self,
+    ):
+        first = self.commit("first update")
+        self.git(self.clone, "fetch", "-q", "origin")
+        now = 1_700_000_000.0
+        update_popup.schedule_remind(first, now + 60, self.env)
+        app = self.make_app(clock=lambda: now)
+        self.keys(app, ESC)
+        self.assertTrue(app.closing)
+        state = update_popup.read_state(update_popup.state_path(self.env))
+        self.assertEqual(state["dismissed_sha"], first)
+        opens = []
+        with (
+            patch.object(update_popup, "popup_state", return_value="free"),
+            patch.object(
+                update_popup, "doctor_advice", return_value={"models": [], "tools": []}
+            ),
+            patch.object(
+                update_popup,
+                "open_if_free",
+                side_effect=lambda *_a, **_k: opens.append(True) or update_popup.OPENED,
+            ),
+        ):
+            update_popup.watch_pass(self.env, now=now + 1000)
+            self.assertEqual(opens, [])
+            second = self.commit("second update")
+            update_popup.watch_pass(self.env, now=now + 2000)
+        self.assertEqual(len(opens), 1)
+        self.assertEqual(
+            update_popup.read_state(update_popup.state_path(self.env))["shown_sha"],
+            second,
+        )
+
+    def test_newer_version_during_pending_reminder_opens_immediately(self):
+        first = self.commit("v1")
+        self.git(self.clone, "fetch", "-q", "origin")
+        now = 1_700_000_000.0
+        update_popup.schedule_remind(first, now + 14400, self.env)
+        remind = question_remind.remind_path(update_popup.state_path(self.env))
+        self.assertTrue(remind.is_file())
+        second = self.commit("v2")
+        opens = []
+        with (
+            patch.object(update_popup, "popup_state", return_value="free"),
+            patch.object(
+                update_popup, "doctor_advice", return_value={"models": [], "tools": []}
+            ),
+            patch.object(
+                update_popup,
+                "open_if_free",
+                side_effect=lambda *_a, **_k: opens.append(True) or update_popup.OPENED,
+            ),
+        ):
+            update_popup.watch_pass(self.env, now=now + 900)
+        self.assertEqual(len(opens), 1)
+        self.assertFalse(remind.exists())
+        self.assertEqual(
+            update_popup.read_state(update_popup.state_path(self.env))["shown_sha"],
+            second,
+        )
+
+    def test_open_if_free_never_steals_focus_from_open_popup_and_caps_concurrency(self):
+        identity = {"started": "Sat Nov 28 22:00:00 2026", "command": "python3 x"}
+        with update_popup._patched_environ(self.env):
+            update_popup.configure_popup()
+            own_file = todo_popup.pidfile()
+        other_file = own_file.with_name(
+            own_file.name.replace("update-popup", "settings-popup")
+        )
+        other_file.write_text(
+            json.dumps(
+                {
+                    "pid": 4321,
+                    "identity": identity,
+                    "socket": self.env["HERDR_SOCKET_PATH"],
+                }
+            )
+        )
+        with (
+            patch.object(update_popup, "process_signature", return_value=identity),
+            patch.object(update_popup.subprocess, "run") as run,
+        ):
+            self.assertEqual(update_popup.open_if_free(self.env), update_popup.BUSY)
+            run.assert_not_called()
+        other_file.unlink()
+        own_file.write_text(
+            json.dumps(
+                {
+                    "pid": 4321,
+                    "identity": identity,
+                    "socket": self.env["HERDR_SOCKET_PATH"],
+                }
+            )
+        )
+        with (
+            patch.object(update_popup, "process_signature", return_value=identity),
+            patch.object(update_popup.subprocess, "run") as run,
+        ):
+            self.assertEqual(
+                update_popup.open_if_free(self.env), update_popup.ALREADY_OPEN
+            )
+            run.assert_not_called()
+        own_file.unlink()
+        busy = subprocess.CompletedProcess(
+            [], 1, stdout=json.dumps({"error": {"code": "ui_busy"}}), stderr=""
+        )
+        with (
+            patch.object(todo_popup, "rpc", return_value={"result": {"panes": []}}),
+            patch.object(update_popup.subprocess, "run", return_value=busy) as run,
+        ):
+            self.assertEqual(update_popup.open_if_free(self.env), update_popup.BUSY)
+            self.assertEqual(run.call_count, 1)
+
+    def test_parse_doctor_json_extracts_only_model_upgrades_and_tool_commands(self):
+        payload = json.dumps(
+            {
+                "checks": {
+                    "claude models": {
+                        "ok": False,
+                        "message": "models.architect → claude-opus-5-6 (newer listed generation in the same tier).",
+                        "changes": [
+                            {
+                                "key": "models.architect",
+                                "current": "claude-opus-5-5",
+                                "model": "claude-opus-5-6",
+                            }
+                        ],
+                        "command": [],
+                    },
+                    "codex models": {
+                        "ok": False,
+                        "message": "Refresh the Codex CLI model list.",
+                        "changes": [],
+                        "command": [],
+                    },
+                    "pi models": {
+                        "ok": False,
+                        "message": "models.pi_models → lmstudio/qwen-4 (newer listed generation in the same tier).",
+                        "changes": [],
+                        "command": [],
+                    },
+                    "claude version": {
+                        "ok": True,
+                        "message": "1.0.21 is current.",
+                        "changes": [],
+                        "command": [],
+                    },
+                    "herdr version": {
+                        "ok": False,
+                        "message": "0.9.1 → 0.9.2.",
+                        "changes": [],
+                        "command": ["herdr", "update", "--handoff"],
+                    },
+                },
+                "exit_code": 1,
+            }
+        )
+        parsed = update_popup.parse_doctor_json(payload)
+        self.assertEqual(
+            parsed["models"],
+            [
+                "models.architect: claude-opus-5-5 → claude-opus-5-6 (newer listed generation in the same tier)",
+                "models.pi_models → lmstudio/qwen-4 (newer listed generation in the same tier)",
+            ],
+        )
+        self.assertEqual(
+            parsed["tools"],
+            [
+                {
+                    "tool": "herdr",
+                    "message": "0.9.1 → 0.9.2",
+                    "command": ["herdr", "update", "--handoff"],
+                }
+            ],
+        )
+
+    def test_watcher_throttles_network_fetch_even_after_fetch_error(self):
+        self.git(self.clone, "remote", "set-url", "origin", str(self.root / "missing"))
+        calls = []
+        real = update_check.inspect_clone
+
+        def spy(repo, runs=None, fetch=True, shown=update_check.SHOWN):
+            calls.append(fetch)
+            return real(repo, runs=runs, fetch=fetch, shown=shown)
+
+        now = 1_700_000_000.0
+        with patch.object(update_check, "inspect_clone", side_effect=spy):
+            update_popup.watch_pass(self.env, now=now)
+            update_popup.watch_pass(self.env, now=now + 60)
+        self.assertEqual(calls, [True])
+
+    def test_watch_pass_skips_checks_when_update_popup_setting_disabled(self):
+        self.commit("new version")
+        self.config.write_text(
+            f'[install]\nrepo_path = "{self.clone}"\n\n[herdr]\nupdate_popup = false\n'
+        )
+        with (
+            patch.object(update_check, "inspect_clone") as inspect,
+            patch.object(update_popup, "open_if_free") as open_popup,
+        ):
+            update_popup.watch_pass(self.env, now=1_700_000_000.0)
+        inspect.assert_not_called()
+        open_popup.assert_not_called()
+
+    def test_successful_popup_update_appends_version_line_to_notes_md(self):
+        self.git(self.origin, "tag", "v1.3.0")
+        self.commit("feat one", "feat two")
+        self.git(self.clone, "fetch", "-q", "--tags", "origin")
+        notes = self.home / ".claude/coordinator/notes.md"
+        notes.parent.mkdir(parents=True)
+        notes.write_text("# Broadcast notes\n")
+        app = self.make_app()
+        self.keys(app, "u")
+        app.updates.process.wait(60)
+        app.tick()
+        lines = notes.read_text().splitlines()
+        self.assertEqual(lines[0], "# Broadcast notes")
+        self.assertEqual(len(lines), 2)
+        self.assertRegex(
+            lines[1],
+            r"^- \d{4}-\d\d-\d\d \d\d:\d\d: orch updated to v1\.3\.0-2-g[0-9a-f]+: 2 changes$",
+        )
+
+    def test_successful_popup_update_sends_same_line_to_coordinator_binding(self):
+        self.git(self.origin, "tag", "v1.4.0")
+        self.commit("single fix")
+        self.git(self.clone, "fetch", "-q", "--tags", "origin")
+        holder = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(15)"],
+            stdin=subprocess.DEVNULL,
+        )
+        self.addCleanup(lambda: (holder.terminate(), holder.wait()))
+        socks_dir = Path(f"/tmp/cc-socks-{os.getuid()}")
+        socks_dir.mkdir(exist_ok=True)
+        sock_path = socks_dir / f"{holder.pid}.sock"
+        self.addCleanup(sock_path.unlink, missing_ok=True)
+        sessions = self.home / ".claude/sessions"
+        sessions.mkdir(parents=True)
+        (sessions / f"{holder.pid}.json").write_text(
+            json.dumps(
+                {
+                    "sessionId": "coord-session",
+                    "procStart": 123,
+                    "messagingSocketPath": str(sock_path),
+                }
+            )
+        )
+        bindings = self.home / ".claude/coordinator/watchers/bindings"
+        bindings.mkdir(parents=True)
+        coord = bindings / "coordinator.json"
+        coord.write_text(
+            json.dumps(
+                {
+                    "pid": holder.pid,
+                    "session_id": "coord-session",
+                    "proc_start": 123,
+                    "socket": str(sock_path),
+                    "token": "coord-secret-token",
+                }
+            )
+        )
+        coord.chmod(0o600)
+        received = []
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+            server.bind(str(sock_path))
+            server.listen(1)
+            server.settimeout(5)
+
+            def accept_one():
+                conn, _ = server.accept()
+                with conn:
+                    data = b""
+                    while part := conn.recv(4096):
+                        data += part
+                    received.extend(json.loads(row) for row in data.splitlines())
+
+            listener = threading.Thread(target=accept_one, daemon=True)
+            listener.start()
+            app = self.make_app()
+            self.keys(app, "u")
+            app.updates.process.wait(60)
+            listener.join(5)
+        note_line = (
+            (self.home / ".claude/coordinator/notes.md").read_text().splitlines()[-1]
+        )
+        self.assertRegex(
+            note_line,
+            r"^- \d{4}-\d\d-\d\d \d\d:\d\d: orch updated to v1\.4\.0-1-g[0-9a-f]+: 1 change$",
+        )
+        self.assertEqual(
+            received,
+            [
+                {"type": "auth", "token": "coord-secret-token"},
+                {"type": "user", "message": {"role": "user", "content": note_line}},
+            ],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

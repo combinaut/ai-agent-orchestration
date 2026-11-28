@@ -22,6 +22,7 @@ import audit
 import discovery
 import question_remind
 import todo_answers
+import update_popup
 import watcher_runtime as runtime
 import worker_recycle as recycle_policy
 import worker_signals
@@ -2148,7 +2149,13 @@ def cycle(base, mode, collector, failures=READ_FAILURES, budget=None):
     with runtime.deadline(2 * budget, mode):
         if mode == "answers":
             with answers_lock():
-                return cycle_pass(base, mode, collector, failures, budget)
+                line = cycle_pass(base, mode, collector, failures, budget)
+            if not getattr(collector, "fixture", False):
+                with contextlib.suppress(
+                    OSError, ValueError, RuntimeError, subprocess.SubprocessError
+                ):
+                    update_popup.watch_pass()
+            return line
         return cycle_pass(base, mode, collector, failures, budget)
 
 
@@ -2750,6 +2757,8 @@ def main():
                 if args.fixture:
                     return json.loads(args.fixture.read_text())
                 return collect(mode, before, args.scope, args.state_dir)
+
+            collector.fixture = bool(args.fixture)
 
             if mode == "answers" and args.preview_answers:
                 with runtime.deadline(
