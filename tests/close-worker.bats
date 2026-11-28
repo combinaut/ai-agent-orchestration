@@ -21,7 +21,7 @@ case "$1 $2" in
 esac
 STUB
   chmod +x "$BIN/herdr"
-  python_bin=$(PATH=/usr/bin:/bin command -v python3)
+  python_bin=$(python3 -c 'import sys; print(sys.executable)')
   export HOME="$TMP/home" FX HERDR_CALLS="$TMP/herdr.calls" HERDR_BIN_PATH="$BIN/herdr" ORCH_CONFIG="$TMP/none.toml" \
     ORCH_CLOSED_DIR="$TMP/closed" ORCH_PYTHON3="$python_bin" HERDR_PANE_ID=wA:p1 HERDR_WORKSPACE_ID=wA
   unset ORCH_USER_TODO_STATUS_DIR
@@ -48,11 +48,19 @@ agy_conversation() {
 import sqlite3
 import sys
 
+def varint(value):
+    result = bytearray()
+    while value > 127:
+        result.append((value & 127) | 128)
+        value >>= 7
+    result.append(value)
+    return bytes(result)
+
 with sqlite3.connect(sys.argv[1]) as connection:
     connection.execute("CREATE TABLE trajectory_metadata_blob (id TEXT PRIMARY KEY, data BLOB)")
     connection.execute(
         "INSERT INTO trajectory_metadata_blob VALUES ('main', ?)",
-        ((lambda uri: b"\x0a" + bytes((len(uri),)) + uri)(f"file://{sys.argv[2]}".encode()),),
+        ((lambda uri: b"\x0a" + varint(len(uri)) + uri)(f"file://{sys.argv[2]}".encode()),),
     )
 PY
 }

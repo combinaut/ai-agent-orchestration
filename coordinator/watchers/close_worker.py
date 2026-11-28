@@ -102,7 +102,7 @@ def facts(pane, caller_pane, caller_workspace):
     )
     session = (agent.get("agent_session") or {}).get("value") or "unknown"
     if agent_kind == "agy":
-        session = agy_conversation(worktree) or "unknown"
+        session = agy_conversation(worktree) or session
     return {
         "caller": caller["name"],
         "pane": pane,
