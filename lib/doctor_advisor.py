@@ -14,6 +14,7 @@ from orch_doctor import Result
 
 PACKAGES = {"claude": "@anthropic-ai/claude-code", "codex": "@openai/codex"}
 TOOLS = ("claude", "codex", "agy", "herdr")
+UPDATE_EXECUTABLES = {*TOOLS, "brew", "npm"}
 MODEL_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,95}")
 DIAGNOSTIC_PRIVATE = re.compile(
     r"(?i)\b(?:sk-[\w-]+|gh[pousr]_[\w-]+|github_pat_[\w-]+|"
@@ -53,6 +54,7 @@ def diagnostic_redactor(ctx):
         for setting in settings.listed("global")
         if settings_status[setting.key] == "configured"
     }
+    private_values.difference_update(TOOLS)
     private_values.update((str(ctx.home), str(ctx.clone)))
     configured = re.compile(
         r"(?<!\w)(?:"
@@ -62,9 +64,10 @@ def diagnostic_redactor(ctx):
         + r")(?!\w)"
     )
 
-    def redact(text, *, argument=False):
+    def redact(text, *, argument=False, executable=False):
         if argument and re.match(r"(?:~?/|[a-z]:[\\/])", text, re.IGNORECASE):
-            return "<redacted>"
+            name = Path(text).name
+            return name if executable and name in UPDATE_EXECUTABLES else "<redacted>"
         return configured.sub("<redacted>", DIAGNOSTIC_PRIVATE.sub("<redacted>", text))
 
     return redact

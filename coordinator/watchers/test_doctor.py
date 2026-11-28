@@ -257,7 +257,7 @@ class DoctorTest(IsolatedTestCase):
             "Bindings": doctor.Result(False, "4 stale or invalid bindings."),
             "codex models": doctor.Result(False, "Cache belongs to another client."),
             "codex version": doctor.Result(
-                False, "1.0.0 → 2.0.0.", command=["brew", "upgrade", "codex"]
+                False, "1.0.0 → 2.0.0.", command=["/opt/bin/brew", "upgrade", "codex"]
             ),
             "Settings": doctor.Result(True, "Settings resolve."),
         }
@@ -306,6 +306,15 @@ class DoctorTest(IsolatedTestCase):
         checks = json.loads(self.ctx.run.call_args.kwargs["input_text"])["checks"]
         self.assertEqual(len(checks), 2)
 
+    def test_ai_preserves_herdr_check_name_when_herdr_is_configured(self):
+        self.ctx.values["ORCH_ENV"] = "herdr"
+        self.ctx.run = Mock(return_value="one suggestion")
+        doctor.ask_ai(
+            self.ctx, {"herdr version": doctor.Result(False, "Update available.")}
+        )
+        checks = json.loads(self.ctx.run.call_args.kwargs["input_text"])["checks"]
+        self.assertEqual(checks[0]["name"], "herdr version")
+
     def test_ai_hides_quoted_update_command_path(self):
         self.ctx.run = Mock(return_value="one suggestion")
         doctor.ask_ai(
@@ -320,6 +329,7 @@ class DoctorTest(IsolatedTestCase):
         )
         payload = self.ctx.run.call_args.kwargs["input_text"]
         self.assertNotIn("Folder/herdr", payload)
+        self.assertEqual(json.loads(payload)["checks"][0]["hint"], "herdr update")
 
     def test_ai_keeps_scoped_npm_package_tag(self):
         self.ctx.run = Mock(return_value="one suggestion")
@@ -329,7 +339,7 @@ class DoctorTest(IsolatedTestCase):
                 "codex version": doctor.Result(
                     False,
                     "Update available.",
-                    command=["npm", "install", "-g", "@openai/codex@latest"],
+                    command=["/opt/bin/npm", "install", "-g", "@openai/codex@latest"],
                 )
             },
         )

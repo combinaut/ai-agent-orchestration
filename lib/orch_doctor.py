@@ -290,7 +290,10 @@ def ask_ai(ctx, results):
                 "ok": result.ok,
                 "message": redact(result.message),
                 "hint": (
-                    shlex.join(redact(arg, argument=True) for arg in result.command)
+                    shlex.join(
+                        redact(arg, argument=True, executable=index == 0)
+                        for index, arg in enumerate(result.command)
+                    )
                     or redact(hints.get(name, ""))
                     if not result.ok
                     else ""
