@@ -470,11 +470,12 @@ def codex_session_transcripts(agent_id):
 
 
 def agy_session_transcript(agent_id):
-    """The agy conversation database named by a persisted conversation id."""
-    root = os.environ.get("AGY_CONVERSATIONS_DIR") or os.path.expanduser(
-        "~/.gemini/antigravity-cli/conversations"
-    )
-    return agy_conversation.transcript(agent_id, root)
+    """The messages of the agy conversation with this id."""
+    return agy_conversation.transcript(agent_id, agy_store())
+
+
+def agy_store():
+    return os.environ.get("AGY_CONVERSATIONS_DIR") or agy_conversation.STORE
 
 
 def message_text(content):
@@ -652,8 +653,14 @@ def transcript_problem(
         )
         try:
             found = agy_session_transcript(agent_id)
-        except ValueError:
+        except ValueError as error:
             found = None
+            try:
+                database = agy_conversation.database(agent_id, agy_store())
+            except ValueError:
+                database = None
+            if database and database.exists():
+                return f"{path}: {kind} {agent_id} transcript cannot read: {error}"
         if found:
             candidates.append(("Agy", found, False))
     if not candidates:
@@ -727,6 +734,7 @@ def transcript_problem(
                     if isinstance(text, str)
                     and VALIDATOR_MARKER in text
                     and swept in text
+                    and (family != "Agy" or session in text)
                     else f"{path}: {kind} {agent_id} brief must include {VALIDATOR_MARKER} and name {swept}"
                 )
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:

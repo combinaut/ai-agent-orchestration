@@ -1,4 +1,4 @@
-"""Resolve an agy conversation from its recorded workspace URI."""
+"""Find and read agy conversations."""
 
 import os
 import sqlite3
@@ -7,6 +7,11 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 STORE = Path.home() / ".gemini/antigravity-cli/conversations"
+
+
+def database(identifier, store=STORE):
+    """The normalized conversation database path for ``identifier``."""
+    return Path(store) / f"{uuid.UUID(identifier)}.db"
 
 
 def protobuf_fields(data):
@@ -102,13 +107,12 @@ def conversation_data(database):
 
 
 def transcript(identifier, store=STORE):
-    """Read agy's user and final-answer messages for one conversation."""
+    """Read agy's user and assistant messages for one conversation."""
     try:
-        identifier = str(uuid.UUID(identifier))
-        database = Path(store) / f"{identifier}.db"
-        if database.is_symlink() or not database.is_file():
+        conversation = database(identifier, store)
+        if conversation.is_symlink() or not conversation.is_file():
             raise OSError("conversation database is unavailable")
-        uri = database.resolve().as_uri() + "?mode=ro"
+        uri = conversation.resolve().as_uri() + "?mode=ro"
         connection = sqlite3.connect(uri, timeout=0.1, uri=True)
         try:
             rows = connection.execute(
@@ -118,6 +122,8 @@ def transcript(identifier, store=STORE):
             connection.close()
         messages = []
         for (payload,) in rows:
+            if not isinstance(payload, bytes):
+                raise ValueError("step payload is not a blob")
             for kind, body in protobuf_fields(payload):
                 if kind not in (19, 20):
                     continue

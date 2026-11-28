@@ -50,10 +50,10 @@ codex_agent() {
   printf '%s\n' '{"type":"event_msg","payload":{"type":"agent_message","encrypted_content":"gAAAA..."}}' >>"$dir/rollout-2026-11-06T10-00-00-$thread_id.jsonl"
 }
 
-# agy_agent <id> [brief] [answer]: an agy conversation transcript.
+# agy_agent <id> [brief]: an agy conversation transcript.
 agy_agent() {
   mkdir -p "$AGY_CONVERSATIONS_DIR"
-  python3 - "$AGY_CONVERSATIONS_DIR/$1.db" "${2:-finalize-sweep validator $HEAD_SHA}" "${3:-'{\"verdicts\":[]}' }" <<'PY'
+  python3 - "$AGY_CONVERSATIONS_DIR/$1.db" "${2:-finalize-sweep validator $HEAD_SHA session $SESSION}" <<'PY'
 import sqlite3, sys
 
 def field(number, value):
@@ -68,11 +68,10 @@ def field(number, value):
     value = value if isinstance(value, bytes) else value.encode()
     return varint(number << 3 | 2) + varint(len(value)) + value
 
-database, brief, answer = sys.argv[1:]
+database, brief = sys.argv[1:]
 connection = sqlite3.connect(database)
 connection.execute("CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_payload BLOB)")
 connection.execute("INSERT INTO steps VALUES (0, ?)", (field(19, field(2, brief)),))
-connection.execute("INSERT INTO steps VALUES (1, ?)", (field(20, field(1, answer)),))
 connection.commit()
 connection.close()
 PY
@@ -229,6 +228,29 @@ check() {
   check
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"brief must include finalize-sweep validator"* ]]
+}
+
+@test "an agy transcript from another session fails" {
+  local id=11111111-1111-1111-1111-111111111111
+  agy_agent "$id"
+  record 2 "[\"$id\"]"
+  SESSION_ARG=99999999-9999-9999-9999-999999999999 check
+  [ "$status" -eq 1 ]
+}
+
+@test "an agy transcript with a NULL payload fails cleanly" {
+  local id=11111111-1111-1111-1111-111111111111
+  agy_agent "$id"
+  python3 - "$AGY_CONVERSATIONS_DIR/$id.db" <<'PY'
+import sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as connection:
+    connection.execute("UPDATE steps SET step_payload = NULL")
+PY
+  record 2 "[\"$id\"]"
+  check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"agy conversation cannot read: step payload is not a blob"* ]]
+  [[ "$stderr" != *"Traceback"* ]]
 }
 
 @test "a Codex validator path must name the swept head" {
