@@ -647,7 +647,7 @@ def transcript_problem(
         if found:
             candidates.append(("Agy", found, False))
     if not candidates:
-        return f"{path}: {kind} {agent_id} is no supported Claude, Codex or agy subagent transcript of session {session}; Pi and Cursor validators are unsupported"
+        return f"{path}: {kind} {agent_id} is no supported Claude or Codex subagent transcript of session {session}; Pi and Cursor validators are unsupported"
     committed = git("show", "-s", "--format=%ct", swept)
     if committed is None:
         return f"{path}: git cannot read the commit time of {swept}"
