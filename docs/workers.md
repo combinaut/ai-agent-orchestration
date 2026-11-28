@@ -139,6 +139,8 @@ Merge this `permissions` object into `~/.gemini/antigravity-cli/settings.json`, 
 
 An `allow` rule switches off Auto's check for every command it matches, and matching is by token prefix, so a flag cannot be excluded: `git fetch --upload-pack`, `git log|diff|show --output`, and `gh pr … --body-file` each run any program, write any path, or post a local file. One `command(...)` rule is shipped, for `orch-signal-agy` (below); Auto's check sees every other command that leaves the sandbox. Do not add `command(orch-signal)`, because orch-signal runs the program the caller's environment names (`ORCH_LOADER_PYTHON`, `ORCH_PYTHON3`, `PATH`). Add another rule only after a prompt stalls a worker, knowing it removes the check for every form of that command. Do not edit agy's own settings files; a worker asks the user for the rules it needs. For `close_worker.py`'s recovery line to carry the agy conversation id instead of `unknown`, run `herdr integration install antigravity-cli`.
 
+At any permission prompt from a gemini worker, the user presses "Yes, run command" only for a call they want, never an "always" option.
+
 ### Terminal sandbox paths
 
 agy's terminal sandbox blocks the user's home folder except a few caches, keeps `.git` read-only even in the workspace, and has no network or Unix sockets. `gemini-start.sh` passes `--settings` with `read_file(...)` and `write_file(...)` rules, which agy adds to the sandbox's read-only and read-write path lists, and the one `command(...)` rule, all for that session only; they are never written to agy's settings files, and your own `deny` rules still apply. `coordinator/agy-sandbox-settings.py` builds them; paths that do not exist are left out, and a symlinked path is granted at the link and its target.
@@ -173,6 +175,4 @@ The wrapper:
 - runs the `orch-signal` beside its own file, with the arguments unchanged.
 - starts it in `/` with an empty environment plus a fixed `PATH` (system, Homebrew, then `~/.local/bin`), `HOME` taken from the path it was started as and a fixed `LANG=en_US.UTF-8`; it copies the caller's `TMPDIR`, `HERDR_ENV`, `HERDR_TAB_ID`, `HERDR_WORKSPACE_ID` and `HERDR_SOCKET_PATH`. It drops `HERDR_PANE_ID`, which `orch-signal` prints back, so the pane is found by process ancestry. An exported `ORCH_CONFIG` does not reach it: it reads `~/.claude/orchestration.toml`.
 
-Redirect limit (live runs, agy 1.5.19): `2>` and `2>>` onto an existing file outside the workspace raised a prompt, but a redirect that creates a new file there ran without one. In live runs (agy 1.5.19), Auto also let a shell redirect create a new file outside the workspace with no command rule. The rule matches a command that holds a redirect, and the shell creates the file before the wrapper runs, so the wrapper cannot stop it.
-
-At any permission prompt from a gemini worker, the user presses "Yes, run command" only for a call they want, never an "always" option.
+Redirect limit: the wrapper cannot stop a shell redirect on the allowed prefix, because the shell creates the target file before the wrapper runs.

@@ -190,7 +190,7 @@ teardown() {
 }
 
 @test "relative launcher links, started from another folder, find the checkout's wrapper" {
-  mkdir -p "$HOME/.claude/coordinator/watchers" "$HOME/bin" "$TMP/elsewhere"
+  mkdir -p "$HOME/.claude/coordinator/watchers" "$TMP/elsewhere"
   ln -s "$ROOT" "$HOME/checkout"
   for f in agy-sandbox-settings.py watchers/coord-lib.sh; do
     ln -s "$ROOT/coordinator/$f" "$HOME/.claude/coordinator/$f"
@@ -205,7 +205,7 @@ teardown() {
 # checkout_copy: a private checkout holding what gemini-start.sh runs, with the wrapper linked to it.
 checkout_copy() {
   mkdir "$TMP/checkout"
-  cp -R "$ROOT/coordinator" "$ROOT/lib" "$ROOT/orch-signal" "$ROOT/orch-signal-agy" "$TMP/checkout/"
+  cp -R "$ROOT/coordinator" "$ROOT/lib" "$ROOT/orch-signal-agy" "$TMP/checkout/"
   ln -sfn "$TMP/checkout/orch-signal-agy" "$WRAPPER"
 }
 
