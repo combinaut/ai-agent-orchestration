@@ -36,17 +36,15 @@ class DoctorTest(IsolatedTestCase):
         self.ctx.values.update(ORCH_CODEX_WORKER_MODEL="", ORCH_CODEX_SMART_MODEL="")
         self.assertIn("models.codex_worker", doctor.configuration(self.ctx).message)
 
-    def test_stale_watcher_with_live_notifier(self):
-        import fcntl
-
+    def test_watcher_check_leaves_notifier_lock_available(self):
         from watch_timing import WATCH_TIMING
 
         base = self.ctx.state / "prod-context"
         base.mkdir(parents=True)
         for name in WATCH_TIMING:
             (base / f"{name}.heartbeat").touch()
-        with (base / "coordinator-deliver.lock").open("w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        (base / "coordinator-deliver.lock").touch()
+        with patch("fcntl.flock", side_effect=AssertionError("diagnostic took a lock")):
             self.assertTrue(doctor.watchers(self.ctx).ok)
             os.utime(base / "host.heartbeat", (1, 1))
             self.assertIn("host", doctor.watchers(self.ctx).message)
@@ -66,6 +64,91 @@ class DoctorTest(IsolatedTestCase):
         self.assertEqual(
             self.ctx.run.call_args.kwargs["env"]["HERDR_SOCKET_PATH"], "/fixture.sock"
         )
+
+    def test_herdr_session_overrides_config(self):
+        live = {
+            "HERDR_BIN_PATH": "/session/herdr",
+            "HERDR_SOCKET_PATH": "/session/socket",
+        }
+        self.ctx.env.update(live)
+        self.ctx.values.update(
+            ORCH_HERDR_BIN="/old/herdr", ORCH_HERDR_SOCKET="/old/socket"
+        )
+        self.ctx.run = Mock(return_value="")
+        doctor.herdr(self.ctx)
+        effective = {**self.ctx.env, **self.ctx.run.call_args.kwargs["env"]}
+        self.assertEqual({key: effective[key] for key in live}, live)
+
+    def test_startup_failure_keeps_json_shape(self):
+        executable = self.home / "orch-doctor"
+        executable.write_bytes((ROOT / "orch-doctor").read_bytes())
+        proc = subprocess.run(
+            [sys.executable, "-I", str(executable), "--json"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 2)
+        data = json.loads(proc.stdout)
+        self.assertEqual(data["checks"], {})
+        self.assertEqual(data["exit_code"], 2)
+        self.assertTrue(data["error"])
+
+    def test_date_suffix_is_not_a_model_generation(self):
+        provider = doctor.settings.PROVIDERS[0]
+        self.ctx.values.update(
+            ORCH_ARCHITECT_MODEL="claude-opus-4-1",
+            ORCH_COORDINATOR_MODEL="claude-opus-4-20250514",
+        )
+        catalog = ["claude-opus-4-20250514", "claude-opus-4-1"]
+        with patch.object(advisor, "catalog", return_value=(catalog, {})):
+            result = advisor.model_advice(self.ctx, provider)
+        self.assertEqual(
+            [(c["key"], c["model"]) for c in result.changes],
+            [("models.coordinator", "claude-opus-4-1")],
+        )
+
+    def test_inherited_tier_remains_unset(self):
+        for provider in doctor.settings.PROVIDERS:
+            if provider.need != "one":
+                continue
+            with self.subTest(provider=provider.name):
+                key = doctor.settings.BY_ENV[provider.models[0]]
+                self.path.write_text(f'[models]\n{key.name} = "model-1"\n')
+                with patch.object(advisor, "catalog", return_value=(["model-2"], {})):
+                    res = advisor.model_advice(doctor.Context(self.env), provider)
+                self.assertEqual([c["key"] for c in res.changes], [key.key])
+                self.assertNotIn(
+                    doctor.settings.BY_ENV[provider.models[1]].key, res.message
+                )
+
+    def test_different_codex_client_requires_catalog_refresh(self):
+        base = self.home / ".codex"
+        base.mkdir()
+        (base / "models_cache.json").write_text(
+            json.dumps(
+                {
+                    "client_version": "1.0.0",
+                    "models": [{"slug": "gpt-2-small", "visibility": "list"}],
+                }
+            )
+        )
+        self.ctx.run = Mock(return_value="codex-cli 2.0.0")
+        provider = next(p for p in doctor.settings.PROVIDERS if p.name == "codex")
+        res = advisor.model_advice(self.ctx, provider)
+        self.assertFalse(res.ok)
+        self.assertIn("refresh", res.message.lower())
+        self.assertFalse(res.changes)
+
+    def test_reopen_after_finished_update_checks_immediately(self):
+        panel = tab.DoctorTab(self.env)
+        self.addCleanup(panel.close)
+        panel.process = Mock()
+        panel.process.poll.return_value = 0
+        with patch.object(doctor, "inspect", return_value=({}, 0)) as inspect:
+            panel.open()
+            self.assertIsNotNone(panel.job)
+            panel.job.result(timeout=2)
+            inspect.assert_called_once()
 
     def test_gemini_rules_only_when_enabled(self):
         self.assertTrue(doctor.agy_rules(self.ctx).ok)

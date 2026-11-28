@@ -92,6 +92,7 @@ class DoctorTab:
     def open(self):
         self.mode = ""
         self.scroll = 0
+        self.poll()
         if self.job or self.process:
             return
         self.asking = False
@@ -217,7 +218,6 @@ class DoctorTab:
             step = 1 if key == "down" else -1
             if self.mode == "models":
                 self.index = min(max(0, self.index + step), len(self.changes()) - 1)
-                self.scroll = self.index + 2
             else:
                 self.scroll = max(0, self.scroll + step)
             return True

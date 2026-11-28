@@ -1,8 +1,7 @@
-"""Read-only diagnostics shared by orch-doctor and the settings editor."""
+"""Diagnose the orchestrator. The install check fetches the installed clone’s upstream."""
 
 import argparse
 import concurrent.futures
-import fcntl
 import json
 import os
 import shlex
@@ -37,7 +36,7 @@ class Context:
             path = settings.config_path(self.env)
             values = settings.resolved_global(path, self.env)
             settings.print_lines(values)
-            self.values = settings.printed(values)
+            self.values = values
         except (settings.ConfigError, OSError, ValueError):
             pass
         self.clone = Path(
@@ -103,21 +102,11 @@ def watchers(ctx):
             or time.time() - beat.stat().st_mtime > timing["heartbeat_grace"]
         ):
             late.append(name)
-    try:
-        with (base / "coordinator-deliver.lock").open("rb") as lock:
-            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-            late.append("notifier")
-    except BlockingIOError:
-        pass
-    except FileNotFoundError:
-        late.append("notifier")
     if late:
         return Result(
             False, f"Restart the missing or stale watchers ({', '.join(late)})."
         )
-    return Result(
-        True, "Producer heartbeats are fresh and the notifier holds its lock."
-    )
+    return Result(True, "Configured producer heartbeats are fresh.")
 
 
 def install(ctx):
@@ -132,7 +121,7 @@ def install(ctx):
 def herdr(ctx):
     overrides = {}
     for name, var in (("BIN", "HERDR_BIN_PATH"), ("SOCKET", "HERDR_SOCKET_PATH")):
-        if ctx.values.get("ORCH_HERDR_" + name):
+        if not ctx.env.get(var) and ctx.values.get("ORCH_HERDR_" + name):
             overrides[var] = ctx.values["ORCH_HERDR_" + name]
     agents = ctx.run(ROOT / "orch-agents", env=overrides)
     return Result(True, f"Reachable. {len(agents.splitlines())} agents registered.")

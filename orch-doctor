@@ -17,7 +17,7 @@ if __name__ == "__main__":
 
         message = f"The doctor failed to start ({type(error).__name__}). Check the checkout and Python installation."
         if "--json" in sys.argv:
-            print(json.dumps({"error": message, "checks": []}))
+            print(json.dumps({"error": message, "checks": {}, "exit_code": 2}))
         else:
             print(message, file=sys.stderr)
         sys.exit(2)

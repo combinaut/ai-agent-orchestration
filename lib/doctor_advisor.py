@@ -25,7 +25,7 @@ def safe_settings(values):
         if (
             setting.choices
             and value
-            and all(x in setting.choices for x in value.split(setting.sep or ","))
+            and all(x in setting.choices for x in value.split(setting.sep))
         ):
             out[setting.key] = value
         elif setting.kind in ("int", "number", "bool") and re.fullmatch(
@@ -37,10 +37,20 @@ def safe_settings(values):
     return out
 
 
+class StaleCatalog(ValueError):
+    """The model cache belongs to an earlier or different client."""
+
+
 def catalog(ctx, family):
     if family == "codex":
         base = Path(ctx.env.get("CODEX_HOME") or ctx.home / ".codex")
-        rows = json.loads((base / "models_cache.json").read_text())["models"]
+        cache = json.loads((base / "models_cache.json").read_text())
+        client = cache.get("client_version")
+        if client and ctx.run("codex", "--version").split()[-1:] != [client]:
+            raise StaleCatalog(
+                "Refresh the Codex CLI model list. Its cache was written by a different client version."
+            )
+        rows = cache["models"]
         ids = [m["slug"] for m in rows if m.get("visibility") == "list"]
         return ids, {m["slug"]: m["upgrade"]["model"] for m in rows if m.get("upgrade")}
     if family == "claude":
@@ -83,6 +93,7 @@ def catalog(ctx, family):
 
 def versioned_model(model):
     # Keep the tier, provider and variant fixed when comparing numerical generations.
+    model = re.sub(r"-[0-9]{8}$", "", model)
     match = re.search(r"(?<![a-z0-9])([0-9]+(?:[.-][0-9]+)*)(?![a-z0-9])", model)
     if not match:
         return model, ()
@@ -91,7 +102,10 @@ def versioned_model(model):
 
 
 def model_advice(ctx, provider):
-    models, upgrades = catalog(ctx, provider.name)
+    try:
+        models, upgrades = catalog(ctx, provider.name)
+    except StaleCatalog as error:
+        return Result(False, str(error))
     models = [m for m in models if MODEL_ID.fullmatch(m)]
     if not models:
         raise ValueError("empty catalog")
@@ -119,12 +133,12 @@ def model_advice(ctx, provider):
                     f"{setting.key} is absent from the catalog. Check the CLI model list for an alternative."
                 )
             if pick:
-                issues.append(f"{setting.key} → {pick} ({reason})")
+                issues.append(f"{setting.key} → {pick} ({reason}).")
                 if setting.kind == "str" and key not in ctx.env:
                     changes.append(dict(key=setting.key, current=current, model=pick))
     return Result(
         not issues,
-        ". ".join(issues) or "Configured models match the CLI catalog.",
+        " ".join(issues) or "Configured models match the CLI catalog.",
         changes=changes,
     )
 

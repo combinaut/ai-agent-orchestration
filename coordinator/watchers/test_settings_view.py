@@ -357,6 +357,52 @@ class AdvancedTabTest(ViewCase):
         self.assertEqual(app.rows[app.selected].key, "herdr.todo_pane")
 
 
+class DoctorScrollTest(ViewCase):
+    def doctor_app(self):
+        app = self.app()
+        panel = self.view.doctor_tab.DoctorTab(self.env)
+        self.addCleanup(panel.close)
+        app.doctor = panel
+        app.on_doctor = True
+        app.show_tab(self.view.DOCTOR_TAB)
+        self.size = Size(28, 11)
+        return app, panel
+
+    def test_each_arrow_scrolls_one_display_row(self):
+        app, panel = self.doctor_app()
+        with patch.object(
+            panel, "lines", return_value=[f"line {i}" for i in range(20)]
+        ):
+            app.render()
+            self.keys(app, DOWN)
+            self.assertEqual(app.top, 1)
+            for _ in range(30):
+                self.keys(app, DOWN)
+            bottom = app.top
+            self.keys(app, UP)
+            self.assertEqual(app.top, bottom - 1)
+
+    def test_model_selection_stays_visible_after_wrapping(self):
+        app, panel = self.doctor_app()
+        long_model = "long-model-name-" * 4
+        panel.results = {
+            "models": self.view.doctor_tab.doctor.Result(
+                False,
+                "suggestions",
+                changes=[
+                    {
+                        "key": f"models.pick{i}",
+                        "current": long_model,
+                        "model": long_model + "2",
+                    }
+                    for i in range(4)
+                ],
+            )
+        }
+        self.keys(app, "m", DOWN, DOWN)
+        self.assertIn("> models.pick2", self.frame())
+
+
 class UpdateKeyTest(ViewCase):
     def app(self):
         self.fake = NoUpdates()

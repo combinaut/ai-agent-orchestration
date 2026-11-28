@@ -416,7 +416,7 @@ class App:
         self.selected = self.rows.index(chosen) if chosen in self.rows else 0
 
     def close_filter(self):
-        """Ends the search; the update tab stays when no filter text picked a match."""
+        """Keep the current special-purpose tab when the filter selected no setting."""
         if self.tab in (UPDATE_TAB, DOCTOR_TAB) and not self.filter:
             self.rows = []
         self.filtering, self.filter = False, ""
@@ -718,11 +718,12 @@ class App:
         if self.editor:
             return self.editor_body(width)
         if self.doctor_open():
-            lines = [
-                row for text in self.doctor.lines() for row in wrap(clean(text), width)
-            ]
-            self.doctor.scroll = min(self.doctor.scroll, max(0, len(lines) - 1))
-            return lines, self.doctor.scroll, {}
+            lines, focus = [], None
+            for text in self.doctor.lines():
+                if self.doctor.mode == "models" and text.startswith("> "):
+                    focus = len(lines)
+                lines.extend(wrap(clean(text), width))
+            return lines, focus, {}
         if self.update_open():
             shown = [BROKEN_FILE] if self.clone_unknown() else self.updates.lines
             text = [row for x in shown for row in wrap(clean(x), width)]
@@ -801,14 +802,18 @@ class App:
         room = max(1, height - 1 - len(head))
         footer = self.footer(width, max(0, room - 3))
         room = max(1, room - len(footer))
-        above = 1 if room > 1 else 0
-        if self.tab == ADVANCED_TAB and focus < room:
-            self.top = 0
-        if focus < self.top + above:
-            self.top = max(0, focus - above)
-        elif focus >= self.top + room:
-            self.top = focus - room + 1
-        self.top = max(0, min(self.top, len(body) - room))
+        if focus is None:
+            self.doctor.scroll = max(0, min(self.doctor.scroll, len(body) - room))
+            self.top = self.doctor.scroll
+        else:
+            above = 1 if room > 1 else 0
+            if self.tab == ADVANCED_TAB and focus < room:
+                self.top = 0
+            if focus < self.top + above:
+                self.top = max(0, focus - above)
+            elif focus >= self.top + room:
+                self.top = focus - room + 1
+            self.top = max(0, min(self.top, len(body) - room))
         window = body[self.top : self.top + room]
         self.hits = {
             len(head) + line - self.top + 1: index
