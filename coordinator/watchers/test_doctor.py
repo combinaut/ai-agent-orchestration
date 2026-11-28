@@ -213,15 +213,70 @@ class DoctorTest(IsolatedTestCase):
         )
         self.ctx.run = Mock(return_value="one suggestion")
         self.assertTrue(
-            doctor.ask_ai(self.ctx, {"Install": doctor.Result(False, secrets[1])}).ok
+            doctor.ask_ai(
+                self.ctx,
+                {
+                    "Install": doctor.Result(
+                        False, f"Fetch failed with {secrets[1]} in {self.home}/clone."
+                    ),
+                    f"Check {secrets[3]}": doctor.Result(
+                        False, "Update available.", command=["update", secrets[2]]
+                    ),
+                },
+            ).ok
         )
         call = self.ctx.run.call_args
         payload = call.kwargs["input_text"]
         for secret in secrets:
             self.assertNotIn(secret, payload)
-        self.assertFalse(json.loads(payload)["checks"]["Install"])
+        checks = json.loads(payload)["checks"]
+        self.assertNotIn(str(self.home), payload)
+        self.assertEqual(
+            checks["Install"]["message"], "Fetch failed with <redacted> in <redacted>"
+        )
+        self.assertEqual(checks["Check <redacted>"]["hint"], "update <redacted>")
         self.assertEqual(call.args[call.args.index("--model") + 1], "sonnet")
         self.assertEqual(call.args[call.args.index("--tools") + 1], "")
+
+    def test_ai_payload_includes_diagnostics_and_fix_hints(self):
+        self.ctx.run = Mock(return_value="one suggestion")
+        results = {
+            "Bindings": doctor.Result(False, "4 stale or invalid bindings."),
+            "codex models": doctor.Result(False, "Cache belongs to another client."),
+            "codex version": doctor.Result(
+                False, "1.0.0 → 2.0.0.", command=["brew", "upgrade", "codex"]
+            ),
+            "Settings": doctor.Result(True, "Settings resolve."),
+        }
+        self.ctx.values["ORCH_PROVIDERS"] = "claude,codex"
+        doctor.ask_ai(self.ctx, results)
+        call = self.ctx.run.call_args
+        self.assertEqual(
+            json.loads(call.kwargs["input_text"])["checks"],
+            {
+                "Bindings": {
+                    "ok": False,
+                    "message": "4 stale or invalid bindings.",
+                    "hint": "Inspect the bindings directory and rebind stale sessions.",
+                },
+                "codex models": {
+                    "ok": False,
+                    "message": "Cache belongs to another client.",
+                    "hint": "Refresh the codex CLI model list.",
+                },
+                "codex version": {
+                    "ok": False,
+                    "message": "1.0.0 → 2.0.0.",
+                    "hint": "brew upgrade codex",
+                },
+                "Settings": {
+                    "ok": True,
+                    "message": "Settings resolve.",
+                    "hint": "",
+                },
+            },
+        )
+        self.assertIn("unknown", call.args[call.args.index("--system-prompt") + 1])
 
     def test_disabled_ai_starts_nothing(self):
         self.ctx.values["ORCH_DOCTOR_AI"] = "0"

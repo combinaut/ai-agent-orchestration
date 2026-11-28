@@ -15,6 +15,14 @@ from orch_doctor import Result
 PACKAGES = {"claude": "@anthropic-ai/claude-code", "codex": "@openai/codex"}
 TOOLS = ("claude", "codex", "agy", "herdr")
 MODEL_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,95}")
+DIAGNOSTIC_PRIVATE = re.compile(
+    r"(?i)\b(?:sk-[\w-]+|gh[pousr]_[\w-]+|github_pat_[\w-]+|"
+    r"xox[baprs]-[\w-]+|AIza[\w-]{20,})\b"
+    r"|\b[a-z][a-z0-9+.-]*://[^\s'\"<>]+"
+    r"|\b[\w.-]+@[\w.-]+(?::[^\s'\"<>]+)?"
+    r"""|['"](?:~?/|[a-z]:\\)[^'"\n]+['"]"""
+    r"""|(?<![\w@])(?:~?/|[a-z]:\\)[^\s'"><,()]+"""
+)
 
 
 def safe_settings(values):
@@ -35,6 +43,28 @@ def safe_settings(values):
         else:
             out[setting.key] = "configured" if value else "unset"
     return out
+
+
+def diagnostic_redactor(ctx):
+    settings_status = safe_settings(ctx.values)
+    private_values = {
+        ctx.values[setting.env]
+        for setting in settings.listed("global")
+        if settings_status[setting.key] == "configured"
+    }
+    private_values.update((str(ctx.home), str(ctx.clone)))
+    configured = re.compile(
+        r"(?<!\w)(?:"
+        + "|".join(
+            re.escape(value) for value in sorted(private_values, key=len, reverse=True)
+        )
+        + r")(?!\w)"
+    )
+
+    def redact(text):
+        return configured.sub("<redacted>", DIAGNOSTIC_PRIVATE.sub("<redacted>", text))
+
+    return redact
 
 
 class StaleCatalog(ValueError):
