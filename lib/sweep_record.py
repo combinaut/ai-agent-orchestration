@@ -12,8 +12,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 import zlib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from coordinator.watchers import agy_conversation
 
 SHA = re.compile(r"[0-9a-f]{40}")
 TOKEN = re.compile(r"[A-Za-z0-9_-]+")
@@ -465,6 +469,14 @@ def codex_session_transcripts(agent_id):
     return matches
 
 
+def agy_session_transcript(agent_id):
+    """The agy conversation database named by a persisted conversation id."""
+    root = os.environ.get("AGY_CONVERSATIONS_DIR") or os.path.expanduser(
+        "~/.gemini/antigravity-cli/conversations"
+    )
+    return agy_conversation.transcript(agent_id, root)
+
+
 def message_text(content):
     if isinstance(content, str):
         return content
@@ -515,18 +527,21 @@ def assistant_answer(messages, family):
 
 
 def standalone_evidence(found, family, swept, session, record, verified, kind):
-    with open(found, encoding="utf-8") as handle:
-        rows = [json.loads(line) for line in handle if line.strip()]
     messages = []
-    for row in rows:
-        if family == "Codex" and row.get("type") == "response_item":
-            message = row.get("payload", {})
-            if message.get("type") == "message":
-                messages.append(message)
-        elif family == "Claude" and row.get("type") in ("user", "assistant"):
-            if row.get("sessionId") != record["_agent_id"]:
-                return "transcript session id does not match agent id"
-            messages.append(row.get("message", {}))
+    if family == "Agy":
+        messages = found
+    else:
+        with open(found, encoding="utf-8") as handle:
+            rows = [json.loads(line) for line in handle if line.strip()]
+        for row in rows:
+            if family == "Codex" and row.get("type") == "response_item":
+                message = row.get("payload", {})
+                if message.get("type") == "message":
+                    messages.append(message)
+            elif family == "Claude" and row.get("type") in ("user", "assistant"):
+                if row.get("sessionId") != record["_agent_id"]:
+                    return "transcript session id does not match agent id"
+                messages.append(row.get("message", {}))
     brief = initial_user_message(messages)
     header = brief.splitlines()[:3]
     expected = {
@@ -611,6 +626,22 @@ def transcript_problem(
         candidates.extend(
             ("Codex", found, True) for found in codex_session_transcripts(agent_id)
         )
+        try:
+            found = agy_session_transcript(agent_id)
+        except ValueError as error:
+            found = None
+            try:
+                uuid.UUID(agent_id)
+            except ValueError:
+                pass
+            else:
+                root = os.environ.get("AGY_CONVERSATIONS_DIR") or os.path.expanduser(
+                    "~/.gemini/antigravity-cli/conversations"
+                )
+                if (Path(root) / f"{agent_id}.db").exists():
+                    return f"{path}: {kind} {agent_id} transcript cannot read: {error}"
+        if found:
+            candidates.append(("Agy", found, True))
     else:
         if TOKEN.fullmatch(agent_id):
             found = claude_transcript(session, agent_id)
@@ -619,6 +650,12 @@ def transcript_problem(
         candidates.extend(
             ("Codex", found, False) for found in codex_transcripts(session, agent_id)
         )
+        try:
+            found = agy_session_transcript(agent_id)
+        except ValueError:
+            found = None
+        if found:
+            candidates.append(("Agy", found, False))
     if not candidates:
         return f"{path}: {kind} {agent_id} is no supported Claude or Codex subagent transcript of session {session}; Pi and Cursor validators are unsupported"
     committed = git("show", "-s", "--format=%ct", swept)
@@ -627,7 +664,21 @@ def transcript_problem(
     newest_problem, newest_mtime = None, float("-inf")
     for family, found, persisted in candidates:
         try:
-            mtime = os.path.getmtime(found)
+            mtime = (
+                os.path.getmtime(
+                    (
+                        Path(
+                            os.environ.get("AGY_CONVERSATIONS_DIR")
+                            or os.path.expanduser(
+                                "~/.gemini/antigravity-cli/conversations"
+                            )
+                        )
+                        / f"{agent_id}.db"
+                    )
+                )
+                if family == "Agy"
+                else os.path.getmtime(found)
+            )
             if mtime < int(committed):
                 issue = f"{path}: {kind} {agent_id} was written before commit {swept}"
             elif family == "Codex" and not persisted and CODEX_PATH.fullmatch(agent_id):
@@ -650,15 +701,18 @@ def transcript_problem(
                 )
                 issue = f"{path}: {kind} {agent_id}: {reason}" if reason else None
             else:
-                with open(found, encoding="utf-8") as handle:
-                    first = next(
-                        (
-                            json.loads(line).get("message", {}).get("content", "")
-                            for line in handle
-                            if json.loads(line).get("type") == "user"
-                        ),
-                        "",
-                    )
+                if family == "Agy":
+                    first = initial_user_message(found)
+                else:
+                    with open(found, encoding="utf-8") as handle:
+                        first = next(
+                            (
+                                json.loads(line).get("message", {}).get("content", "")
+                                for line in handle
+                                if json.loads(line).get("type") == "user"
+                            ),
+                            "",
+                        )
                 text = (
                     "".join(
                         block.get("text", "")
