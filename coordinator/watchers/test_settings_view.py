@@ -83,6 +83,13 @@ class ViewCase(IsolatedTestCase):
             lambda: self.size,
             feed=self.feed,
             updates=self.updater(),
+            doctor=unittest.mock.Mock(
+                lines=lambda: ["Doctor checks"],
+                hint=lambda: "Doctor",
+                key=lambda *_: False,
+                escape=lambda: False,
+                scroll=0,
+            ),
         )
         app.tick()
         return app
@@ -164,8 +171,9 @@ TABS = [
     ("GitHub", ("pr", "pr_tabs", "audit", "legacy")),
     ("Watchers", ("watchers", "alerts", "hog", "host")),
     ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),
+    ("Doctor", ()),
     ("Update", ()),
-    ("Advanced", ("install",)),
+    ("Advanced", ("install", "doctor")),
 ]
 
 
@@ -173,7 +181,7 @@ class TabTest(ViewCase):
     def tab_names(self):
         return [name.lower() for name, _ in TABS]
 
-    def test_there_are_seven_tabs_in_order(self):
+    def test_the_tabs_are_in_order(self):
         self.assertEqual(list(self.view.TABS), TABS)
 
     def test_every_section_of_the_schema_is_on_exactly_one_tab(self):
@@ -197,16 +205,28 @@ class TabTest(ViewCase):
                 self.keys(app, RIGHT)
         self.assertEqual(sorted(seen), sorted(x.key for x in s.listed("global")))
 
-    def test_rows_show_full_keys_without_section_headers(self):
+    def test_rows_show_setting_names_without_section_headers(self):
         self.at("models.architect")
-        self.assertRegex(self.frame(), r"> models\.architect +\S")
-        self.assertIn("\n  providers.enabled ", self.frame())
+        self.assertRegex(self.frame(), r"> architect +\S")
+        self.assertIn("\n  enabled ", self.frame())
         self.assertNotIn("[providers]", self.frame())
 
-    def test_the_longest_key_keeps_a_gap_before_its_value(self):
-        longest = max((x.key for x in s.listed("global")), key=len)
-        self.at(longest)
-        self.assertRegex(self.frame(), rf"> {longest}  +\S")
+    def test_each_tab_has_unique_short_labels(self):
+        app = self.app()
+        for tab, (title, tables) in enumerate(TABS):
+            if not tables:
+                continue
+            with self.subTest(tab=title):
+                app.show_tab(tab)
+                lines, _, rows = app.body(self.size.columns)
+                labels = [SGR.sub("", lines[index])[2:].split()[0] for index in rows]
+                self.assertEqual(labels, [setting.name for setting in app.rows])
+                self.assertEqual(len(labels), len(set(labels)))
+
+    def test_the_longest_setting_name_keeps_a_gap_before_its_value(self):
+        longest = max(s.listed("global"), key=lambda setting: len(setting.name))
+        self.at(longest.key)
+        self.assertRegex(self.frame(), rf"> {longest.name}  +\S")
 
     def test_arrows_switch_tabs_both_ways_and_wrap(self):
         app = self.app()
@@ -294,9 +314,9 @@ class AdvancedTabTest(ViewCase):
             frame.index(text)
             for text in (
                 "Settings file:",
-                "install.repo_path",
-                "install.env",
-                "install.radar_path",
+                " repo_path ",
+                " env ",
+                " radar_path ",
             )
         ]
         self.assertEqual(order, sorted(order))
@@ -315,7 +335,7 @@ class AdvancedTabTest(ViewCase):
         self.assertNotIn("Settings file:", self.frame())
         self.keys(app, UP, UP)
         self.assertIn("Settings file:", self.frame())
-        self.assertIn("> install.repo_path ", self.frame())
+        self.assertIn("> repo_path ", self.frame())
 
     def test_a_filter_with_no_match_on_the_advanced_tab_says_so(self):
         app = self.app()
@@ -335,6 +355,52 @@ class AdvancedTabTest(ViewCase):
         self.keys(app, LEFT, LEFT, "/", *"herdr.todo_pane", ENTER, ESC)
         self.assertEqual(self.active(), "herdr")
         self.assertEqual(app.rows[app.selected].key, "herdr.todo_pane")
+
+
+class DoctorScrollTest(ViewCase):
+    def doctor_app(self):
+        app = self.app()
+        panel = self.view.doctor_tab.DoctorTab(self.env)
+        self.addCleanup(panel.close)
+        app.doctor = panel
+        app.on_doctor = True
+        app.show_tab(self.view.DOCTOR_TAB)
+        self.size = Size(28, 11)
+        return app, panel
+
+    def test_each_arrow_scrolls_one_display_row(self):
+        app, panel = self.doctor_app()
+        with patch.object(
+            panel, "lines", return_value=[f"line {i}" for i in range(20)]
+        ):
+            app.render()
+            self.keys(app, DOWN)
+            self.assertEqual(app.top, 1)
+            for _ in range(30):
+                self.keys(app, DOWN)
+            bottom = app.top
+            self.keys(app, UP)
+            self.assertEqual(app.top, bottom - 1)
+
+    def test_model_selection_stays_visible_after_wrapping(self):
+        app, panel = self.doctor_app()
+        long_model = "long-model-name-" * 4
+        panel.results = {
+            "models": self.view.doctor_tab.doctor.Result(
+                False,
+                "suggestions",
+                changes=[
+                    {
+                        "key": f"models.pick{i}",
+                        "current": long_model,
+                        "model": long_model + "2",
+                    }
+                    for i in range(4)
+                ],
+            )
+        }
+        self.keys(app, "m", DOWN, DOWN)
+        self.assertIn("> models.pick2", self.frame())
 
 
 class UpdateKeyTest(ViewCase):
@@ -797,8 +863,9 @@ class TitleTest(ViewCase):
 
 class InlineEditTest(ViewCase):
     def row(self, key):
+        name = s.BY_KEY[key].name
         return next(
-            line for line in self.frame().split("\r\n") if line.startswith(f"> {key} ")
+            line for line in self.frame().split("\r\n") if line.startswith(f"> {name} ")
         )
 
     def test_a_text_value_is_edited_inside_its_row(self):
@@ -1017,7 +1084,9 @@ class EditTest(ViewCase):
 
     def test_a_checklist_saves_the_ticked_choices_in_schema_order(self):
         app = self.at("providers.claude")
-        self.keys(app, ENTER, " ", DOWN, " ", " ", "s")
+        self.keys(app, ENTER)
+        self.assertEqual(app.editor_body(self.size.columns)[0][0], "claude")
+        self.keys(app, " ", DOWN, " ", " ", "s")
         self.assertEqual(self.saved("providers.claude"), ["sonnet", "opus", "fable"])
         self.keys(app, ENTER, " ", "s")
         self.assertEqual(
@@ -1256,7 +1325,7 @@ class ScreenTest(ViewCase):
         for _ in range(len(app.rows) + 5):
             self.keys(app, DOWN)
         self.assertEqual(app.selected, len(app.rows) - 1)
-        self.assertRegex(self.frame(), r"> models\.gemini_smart ")
+        self.assertIn("> gemini_smart ", self.frame())
         self.assertLessEqual(len(self.frame().split("\r\n")), 14)
 
     def test_slash_filters_rows_and_escape_clears_the_filter_before_closing(self):
@@ -1275,10 +1344,11 @@ class ScreenTest(ViewCase):
         self.assertEqual(len(app.filter), self.view.FILTER_MAX)
 
     def click(self, app, key, column):
+        name = s.BY_KEY[key].name
         line = next(
             n
             for n, text in enumerate(self.frame().split("\r\n"), 1)
-            if f" {key} " in text
+            if text[2:].startswith(f"{name} ")
         )
         app.feed(f"\x1b[<0;{column};{line}M")
 
