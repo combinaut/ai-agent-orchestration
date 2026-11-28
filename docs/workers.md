@@ -165,7 +165,7 @@ agy loads a plugin rule through its link (a live worker followed `rules/orch-agy
 
 ### `orch-signal-agy`
 
-Auto's check prompts for a plain `orch-signal` call ("writes a signal file outside the workspace"). `install.sh` links `orch-signal-agy` to `~/.local/bin`, and the session's `--settings` holds `command(<home>/.local/bin/orch-signal-agy)`, which lets a command starting with that exact path run, outside the sandbox too, without a prompt. `gemini-start.sh` refuses to start unless that path is its own checkout's wrapper, or when it holds a space.
+Auto's check prompts for a plain `orch-signal` call ("writes a signal file outside the workspace"). `install.sh` links `orch-signal-agy` to `~/.local/bin`, and the session's `--settings` holds `command(<home>/.local/bin/orch-signal-agy)`, which lets a command starting with that exact path run, outside the sandbox too, without a prompt. `gemini-start.sh` refuses to start unless that path's symlinks end at its own checkout's wrapper (a hard link does not count) and the wrapper is executable, or when the path holds a space.
 
 The wrapper:
 

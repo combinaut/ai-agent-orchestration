@@ -189,6 +189,55 @@ teardown() {
   has_rule "command($WRAPPER)"
 }
 
+@test "relative launcher links, started from another folder, find the checkout's wrapper" {
+  mkdir -p "$HOME/.claude/coordinator/watchers" "$HOME/bin" "$TMP/elsewhere"
+  ln -s "$ROOT" "$HOME/checkout"
+  for f in agy-sandbox-settings.py watchers/coord-lib.sh; do
+    ln -s "$ROOT/coordinator/$f" "$HOME/.claude/coordinator/$f"
+  done
+  ln -s ../../checkout/coordinator/gemini-start.sh "$HOME/.claude/coordinator/gemini-start.sh"
+  cd "$TMP/elsewhere"
+  run "$HOME/.claude/coordinator/gemini-start.sh" w1 pane1 worker "$REPORTS"
+  [ "$status" -eq 0 ]
+  has_rule "command($WRAPPER)"
+}
+
+# checkout_copy: a private checkout holding what gemini-start.sh runs, with the wrapper linked to it.
+checkout_copy() {
+  mkdir "$TMP/checkout"
+  cp -R "$ROOT/coordinator" "$ROOT/lib" "$ROOT/orch-signal" "$ROOT/orch-signal-agy" "$TMP/checkout/"
+  ln -sfn "$TMP/checkout/orch-signal-agy" "$WRAPPER"
+}
+
+@test "a wrapper that is not executable is refused" {
+  checkout_copy
+  chmod -x "$TMP/checkout/orch-signal-agy"
+  run "$TMP/checkout/coordinator/gemini-start.sh" w1 pane1 worker "$REPORTS"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$WRAPPER is not executable"*"run install.sh"* ]] || false
+  [ ! -e "$HERDR_CALLS" ]
+}
+
+@test "a hard link to the checkout's wrapper is refused" {
+  checkout_copy
+  rm "$WRAPPER"
+  ln "$TMP/checkout/orch-signal-agy" "$WRAPPER"
+  run "$TMP/checkout/coordinator/gemini-start.sh" w1 pane1 worker "$REPORTS"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$WRAPPER is missing or is not this checkout's wrapper"* ]] || false
+  [ ! -e "$HERDR_CALLS" ]
+}
+
+@test "a wrapper link that reaches a hard link of the wrapper is refused" {
+  checkout_copy
+  mkdir "$TMP/other"
+  ln "$TMP/checkout/orch-signal-agy" "$TMP/other/orch-signal-agy"
+  ln -sfn "$TMP/other/orch-signal-agy" "$WRAPPER"
+  run "$TMP/checkout/coordinator/gemini-start.sh" w1 pane1 worker "$REPORTS"
+  [ "$status" -eq 1 ]
+  [ ! -e "$HERDR_CALLS" ]
+}
+
 @test "a home folder with a space is refused" {
   export HOME="$TMP/a home"
   mv "$TMP/home" "$HOME"

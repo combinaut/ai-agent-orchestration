@@ -55,11 +55,22 @@ for f in plugin.json rules/AGENTS.md rules/orch-agy-sandbox.md; do
 done
 [ -e "$plugin/hooks.json" ] || { echo "gemini-start.sh: $plugin/hooks.json is missing, so agy would run commands without the Bash guard; run install.sh" >&2; exit 1; }
 
+# followed <path>: the file its symlinks end at, in a physical folder. A relative target starts at its link's folder.
+followed() {
+  local path=$1 link
+  while [ -L "$path" ]; do
+    link=$(readlink "$path")
+    case "$link" in /*) path=$link ;; *) path=$(dirname "$path")/$link ;; esac
+  done
+  printf '%s/%s' "$(cd -P "$(dirname "$path")" && pwd -P)" "${path##*/}"
+}
+
 wrapper="$HOME/.local/bin/orch-signal-agy"
-self=$0
-[ ! -L "$self" ] || self=$(readlink "$self")
-checkout=$(cd "$(dirname "$self")/.." && pwd -P)
-[ "$wrapper" -ef "$checkout/orch-signal-agy" ] || { echo "gemini-start.sh: $wrapper is missing or is not this checkout's wrapper; run install.sh" >&2; exit 1; }
+self=$(followed "$0")
+checkout=$(cd -P "$(dirname "$self")/.." && pwd -P)
+# The wrapper runs the orch-signal beside the file its links end at; a hard link has another folder.
+{ [ -e "$wrapper" ] && [ "$(followed "$wrapper")" = "$checkout/orch-signal-agy" ]; } || { echo "gemini-start.sh: $wrapper is missing or is not this checkout's wrapper; run install.sh" >&2; exit 1; }
+[ -x "$wrapper" ] || { echo "gemini-start.sh: $wrapper is not executable; run install.sh" >&2; exit 1; }
 # agy matches a command rule word by word.
 case "$wrapper" in *[[:space:]]*) echo "gemini-start.sh: the path $wrapper holds a space, so no command rule can name it" >&2; exit 1 ;; esac
 

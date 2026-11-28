@@ -7,7 +7,7 @@ setup() {
   export HOME="$TMP/home"
   CLONE="$TMP/clone"
   mkdir -p "$HOME/.local/bin" "$CLONE" "$TMP/evil"
-  cp "$ROOT/orch-signal-agy" "$CLONE/" 2>/dev/null || true
+  cp "$ROOT/orch-signal-agy" "$CLONE/"
   # The stub records its argv, environment and cwd beside itself.
   cat >"$CLONE/orch-signal" <<'SH'
 #!/bin/sh
@@ -34,7 +34,7 @@ forwards() {
   printf '%s\0' "$@" | cmp - "$CLONE/argv"
 }
 
-# refuses <arg>...: exit 2, one reason line that repeats no argument, and nothing runs.
+# refuses <arg>...: exit 2, one orch-signal-agy line without the text "planted", and the stub does not run.
 refuses() {
   run "$WRAPPER" "$@"
   [ "$status" -eq 2 ]
