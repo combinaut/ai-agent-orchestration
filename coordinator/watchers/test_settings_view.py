@@ -162,7 +162,7 @@ TABS = [
     ("Watchers", ("watchers", "alerts", "hog", "host")),
     ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),
     ("Update", ()),
-    ("Info", ("install",)),
+    ("Advanced", ("install",)),
 ]
 
 
@@ -214,7 +214,7 @@ class TabTest(ViewCase):
             else:
                 app.render()
             names.append(self.active())
-        self.assertEqual(names, ["models", "workers", "models", "info", "models"])
+        self.assertEqual(names, ["models", "workers", "models", "advanced", "models"])
 
     def test_a_new_tab_starts_on_its_first_row(self):
         app = self.app()
@@ -236,7 +236,7 @@ class TabTest(ViewCase):
         self.size = Size(30, 30)
         app = self.app()
         self.keys(app, LEFT)
-        self.assertEqual(self.active(), "info")
+        self.assertEqual(self.active(), "advanced")
 
     def test_the_help_line_names_the_tab_keys(self):
         self.size = Size(100, 30)
@@ -267,23 +267,23 @@ class TabLookTest(ViewCase):
                 self.assertEqual(self.tab_rows()[1], "─" * width)
 
 
-class InfoTabTest(ViewCase):
-    def test_the_info_tab_alone_shows_the_file_path(self):
+class AdvancedTabTest(ViewCase):
+    def test_the_advanced_tab_alone_shows_the_file_path(self):
         self.size = Size(200, 30)
         app = self.app()
         self.assertNotIn(str(self.path), self.frame())
         self.keys(app, LEFT)
-        self.assertEqual(self.active(), "info")
+        self.assertEqual(self.active(), "advanced")
         self.assertIn(f"Settings file: {self.path}", self.frame())
         self.assertNotIn("no setting matches", self.frame())
 
-    def test_a_narrow_info_tab_wraps_the_whole_path(self):
+    def test_a_narrow_advanced_tab_wraps_the_whole_path(self):
         self.size = Size(30, 40)
         app = self.app()
         self.keys(app, LEFT)
         self.assertIn(str(self.path), self.frame().replace("\r\n", ""))
 
-    def test_the_install_settings_sit_under_advanced_on_the_info_tab(self):
+    def test_the_install_settings_sit_under_a_heading_on_the_advanced_tab(self):
         app = self.app()
         self.keys(app, LEFT)
         frame = self.frame()
@@ -299,12 +299,12 @@ class InfoTabTest(ViewCase):
         ]
         self.assertEqual(order, sorted(order))
 
-    def test_an_install_setting_is_still_edited_on_the_info_tab(self):
+    def test_an_install_setting_is_still_edited_on_the_advanced_tab(self):
         app = self.app()
         self.keys(app, LEFT, DOWN, ENTER, "x", ENTER)
         self.assertEqual(self.saved("install.env"), "x")
 
-    def test_a_short_info_tab_scrolls_back_up_to_the_path(self):
+    def test_a_short_advanced_tab_scrolls_back_up_to_the_path(self):
         self.size = Size(60, 16)
         app = self.app()
         self.keys(app, LEFT, DOWN, DOWN)
@@ -313,7 +313,7 @@ class InfoTabTest(ViewCase):
         self.assertIn("Settings file:", self.frame())
         self.assertIn("> install.repo_path ", self.frame())
 
-    def test_a_filter_with_no_match_on_the_info_tab_says_so(self):
+    def test_a_filter_with_no_match_on_the_advanced_tab_says_so(self):
         app = self.app()
         self.keys(app, LEFT, "/", *"zzzz")
         self.assertIn("no setting matches", self.frame())

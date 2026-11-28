@@ -18,7 +18,7 @@ A repo key in the global file (except the two `review.*` keys above), a global k
 
 With the herdr env, `prefix+shift+s` opens a popup titled "Settings Orchestrator" that edits the global file. `herdr.settings_popup = false` plus a run of `install.sh` removes the key and the plugin; `python3 ~/.claude/coordinator/settings-view.py` runs the same editor in any terminal.
 
-It lists every setting the global file accepts, by its full key on one of six tabs, with the setting's description and when a change takes effect. A value the file does not set reads `default`. Repo-only settings are not listed. ← and → switch tabs. The `update` tab holds no settings (see [Update from the popup](#-update-from-the-popup)). The last tab, `info`, shows the path of the settings file above the `install` settings, under `advanced`.
+It lists every setting the global file accepts, by its full key on one of six tabs, with the setting's description and when a change takes effect. A value the file does not set reads `default`. Repo-only settings are not listed. ← and → switch tabs. The `update` tab holds no settings (see [Update from the popup](#-update-from-the-popup)). The last tab, `advanced`, shows the path of the settings file, then the `install` settings under an `advanced` heading.
 
 | Tab | Sections |
 |---|---|
@@ -27,7 +27,7 @@ It lists every setting the global file accepts, by its full key on one of six ta
 | GitHub | `pr`, `pr_tabs`, `audit`, `legacy` |
 | Watchers | `watchers`, `alerts`, `hog`, `host` |
 | Herdr | `herdr`, `user_todo`, `user_questions`, `remote_control` |
-| Info | `install` |
+| Advanced | `install` |
 
 For a setting that is not a list, Enter edits the value inside its row: Enter saves, Esc cancels. A list opens its own list editor, where `s` saves. An on/off setting or a fixed set of values shows `‹ value ›`, and ← and → change it.
 

@@ -140,9 +140,9 @@ TABS = (
     ("Watchers", ("watchers", "alerts", "hog", "host")),
     ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),
     ("Update", ()),
-    ("Info", ("install",)),
+    ("Advanced", ("install",)),
 )
-UPDATE_TAB, INFO_TAB = len(TABS) - 2, len(TABS) - 1
+UPDATE_TAB, ADVANCED_TAB = len(TABS) - 2, len(TABS) - 1
 ACTIVE_TAB = "\033[1;48;5;141;38;5;16m"
 TABLE_ORDER = [table for _, tables in TABS for table in tables]
 FIELD_MAX = 4096
@@ -689,7 +689,7 @@ class App:
             text = [row for x in self.updates.lines for row in wrap(clean(x), width)]
             return text, 0, {}
         lines, rows, focus = [], {}, 0
-        if self.tab == INFO_TAB and not self.searching():
+        if self.tab == ADVANCED_TAB and not self.searching():
             lines = wrap(f"Settings file: {clean(self.path)}", width)
             lines += ["", "advanced"]
         group = None
@@ -758,7 +758,7 @@ class App:
         footer = self.footer(width, max(0, room - 3))
         room = max(1, room - len(footer))
         above = 1 if room > 1 else 0
-        if self.tab == INFO_TAB and focus < room:
+        if self.tab == ADVANCED_TAB and focus < room:
             self.top = 0
         if focus < self.top + above:
             self.top = max(0, focus - above)
