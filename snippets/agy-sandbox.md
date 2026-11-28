@@ -10,4 +10,6 @@ Run these with `BypassSandbox: true` on the first try; they cannot work inside t
 - `gh`, `github-write`, `git fetch`, `git ls-remote` and anything else that needs the network: the sandbox has none.
 - `herdr` and anything else that needs a Unix socket: the sandbox cannot open one.
 
+Outside the sandbox, only one simple command from this list runs without a prompt: `orch-signal`, `heavy-slot`, `github-write`, `herdr`, `git add`, `git commit`, `git push`, `gh pr`, `gh issue`, `gh api`, and `gh run list|view|watch`. Write it alone: no `>`, `>>`, `|`, `;`, `&&`, `||`, `&`, `<`, `( )`, `$( )`, backticks or a second line, no `-c` or `-e` argument, and no `VAR=value` in front. Any other command outside the sandbox (`git fetch` and `git ls-remote` too) waits for the user to approve it, so keep those rare.
+
 Run everything else in the sandbox. It can read the orch checkout, your git config, the repo's git dir and `~/.claude/worker-reports`, and write the heavy-slot folder and your own report folder: the subfolder of `~/.claude/worker-reports` that your brief names for the report. Write reports there with your file tools.

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the agy PreToolUse adapter around guard-bash."""
 
+import importlib.util
 import json
 import os
 import re
@@ -15,6 +16,11 @@ ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "hooks/guard-bash-agy.py"
 GUARD = ROOT / "hooks/guard-bash.py"
 PUSH_MAIN = "git push origin main"
+_spec = importlib.util.spec_from_file_location("guard_bash_agy", ADAPTER)
+_adapter = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_adapter)
+FORCE_ASK_REASON = _adapter.FORCE_ASK_REASON
+GUARD_ERROR_REASON = _adapter.GUARD_ERROR_REASON
 
 
 def git(path, *args):
@@ -78,6 +84,116 @@ def denied(result, reason):
         "decision": "deny",
         "reason": reason,
     }
+
+
+def force_asked(result, reason=None):
+    if result.returncode != 0 or result.stderr:
+        return False
+    reply = json.loads(result.stdout)
+    return reply["decision"] == "force_ask" and reason in (None, reply["reason"])
+
+
+def bypass(command, cwd, flag=True):
+    return agy(None, cwd, args={"CommandLine": command, "BypassSandbox": flag})
+
+
+LISTED = [
+    "orch-signal heartbeat --new-job",
+    "orch-signal ask --text 'a > b; c | d && e $(f) `g`'",
+    'orch-signal done --summary "ok: a > b"',
+    "orch-signal ask --text a\\;b",
+    "~/.local/bin/orch-signal done --outcome succeeded",
+    "$HOME/.local/bin/orch-signal heartbeat",
+    f"{ROOT}/orch-signal heartbeat",
+    "heavy-slot take x -- make test",
+    "github-write pr comment 1 --body hi",
+    "herdr pane list",
+    "git add -A",
+    "git commit -m 'fix: a; b'",
+    "git push -u origin feature",
+    "gh pr view 1 --json url",
+    "gh issue list",
+    "gh api repos/o/r/pulls/1/comments",
+    "gh run list --branch feature",
+    "gh run view 1",
+    "gh run watch 1",
+]
+FORCE_ASK = [
+    "orch-signal heartbeat > /tmp/new",
+    "orch-signal heartbeat >> /tmp/new",
+    "orch-signal heartbeat | tee /tmp/new",
+    "orch-signal heartbeat; touch /tmp/new",
+    "orch-signal heartbeat && touch /tmp/new",
+    "orch-signal heartbeat || touch /tmp/new",
+    "orch-signal heartbeat & touch /tmp/new",
+    "orch-signal heartbeat\ntouch /tmp/new",
+    "orch-signal ask --text $(touch /tmp/new)",
+    'orch-signal ask --text "$(touch /tmp/new)"',
+    "orch-signal ask --text `touch /tmp/new`",
+    'orch-signal ask --text "`touch /tmp/new`"',
+    "orch-signal ask --file <(touch /tmp/new)",
+    "orch-signal ask --file < /tmp/in",
+    "(touch /tmp/new)",
+    "orch-signal ask --file *(e:'touch /tmp/new':)",
+    "herdr pane run p1 -c x",
+    'heavy-slot take x -- python3 -c \'open("/tmp/new", "w")\'',
+    "heavy-slot take x -- perl -e 'x'",
+    "touch /tmp/new",
+    "FOO=1 git push",
+    "git fetch",
+    "git -C /tmp commit -m x",
+    "git",
+    "gh repo clone o/r",
+    "gh run download 1",
+    "gh run",
+    "/tmp/orch-signal heartbeat",
+    "/usr/local/bin/git push",
+    "",
+]
+
+
+def test_bypass_listed(root, home, repo, single):
+    for command in LISTED:
+        assert passed(run(bypass(command, repo), home)), command
+
+
+def test_bypass_force_ask(root, home, repo, single):
+    for command in FORCE_ASK:
+        result = run(bypass(command, repo), home)
+        assert force_asked(result, FORCE_ASK_REASON), (command, result)
+
+
+def test_bypass_deny_wins(root, home, repo, single):
+    for command in (PUSH_MAIN, PUSH_MAIN + " > /tmp/new"):
+        result = run(bypass(command, repo), home)
+        assert denied(result, guard_reason(command, repo, home)), result
+
+
+def test_bypass_fail_closed(root, home, repo, single):
+    for command in ("orch-signal ask --text 'open", "orch-signal ask \\"):
+        assert force_asked(run(bypass(command, repo), home), GUARD_ERROR_REASON)
+    for payload in (
+        bypass("orch-signal heartbeat", None),
+        agy(None, repo, args={"BypassSandbox": True}),
+        agy(None, repo, args=["CommandLine"]),
+    ):
+        assert force_asked(run(payload, home), GUARD_ERROR_REASON), payload
+    assert force_asked(run(bypass("touch /tmp/new", repo, "yes"), home))
+    crash = fake_adapter(root, "import sys\nsys.exit(1)\n")
+    result = run(bypass("orch-signal heartbeat", repo), home, adapter=crash)
+    assert force_asked(result, GUARD_ERROR_REASON), result
+    assert all(" guard-bash-agy fail-closed: " in line for line in log_lines(home))
+    assert len(log_lines(home)) == 6
+
+
+def test_sandboxed_untouched(root, home, repo, single):
+    for command in FORCE_ASK[:3]:
+        assert passed(run(agy(command, repo), home)), command
+        assert passed(run(bypass(command, repo, False), home)), command
+        assert passed(run(bypass(command, repo, None), home)), command
+    assert denied(
+        run(bypass(PUSH_MAIN, repo, False), home), guard_reason(PUSH_MAIN, repo, home)
+    )
 
 
 def fake_adapter(root, guard_body):

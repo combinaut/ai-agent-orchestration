@@ -2,22 +2,49 @@
 """agy PreToolUse hook: runs guard-bash.py on a run_command line or on the text
 a manage_task send_input types into a running command.
 A deny prints {"decision": "deny", "reason": ...}; a pass prints nothing: agy reads
-"{}" as a deny. Errors fail open.
+"{}" as a deny. Errors fail open, except on a BypassSandbox run_command.
+A BypassSandbox run_command that is not one simple listed command prints
+{"decision": "force_ask", ...}; so does any error on that path.
 """
 
 import datetime
 import json
+import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
 
 GUARD = Path(__file__).resolve().parent / "guard-bash.py"
 GUARD_TIMEOUT = 8  # seconds; the agy hook timeout is 10
+ORCH_ROOT = Path(__file__).resolve().parents[1]
+ORCH_TOOLS = ("orch-signal", "heavy-slot", "github-write")
+# None: any arguments; a dict: the next word must be one of its keys.
+BYPASS_LIST = {
+    **dict.fromkeys(ORCH_TOOLS),
+    "herdr": None,
+    "git": dict.fromkeys(("add", "commit", "push")),
+    "gh": {
+        **dict.fromkeys(("pr", "issue", "api")),
+        "run": dict.fromkeys(("list", "view", "watch")),
+    },
+}
+UNQUOTED_STOPS = set(";&|<>()\n")
+FORCE_ASK_REASON = (
+    "Outside the terminal sandbox, only one simple command from a short list runs "
+    "without asking: orch-signal, heavy-slot, github-write, herdr, git add|commit|push, "
+    "gh pr|issue|api and gh run list|view|watch, with no redirect, pipe, chain, "
+    "$( ), backtick, -c or -e. Approve this command only if you expect it."
+)
+GUARD_ERROR_REASON = (
+    "The Bash guard could not read or check this command outside the terminal "
+    "sandbox; approve it only if you expect it."
+)
 
 
-def log_failure(exc, command=None):
+def log_failure(exc, command=None, kind="fail-open"):
     try:
-        line = f"{datetime.datetime.now().astimezone().isoformat(timespec='seconds')} guard-bash-agy fail-open: {type(exc).__name__}: {exc}"
+        line = f"{datetime.datetime.now().astimezone().isoformat(timespec='seconds')} guard-bash-agy {kind}: {type(exc).__name__}: {exc}"
         if isinstance(command, str):
             line += f" command={command[:200]!r}"
         with (Path.home() / ".claude/hooks/guard-bash.log").open("a") as f:
@@ -26,13 +53,70 @@ def log_failure(exc, command=None):
         pass
 
 
+def simple_words(command):
+    """Words of one simple command; None when it has an operator or substitution."""
+    quote = None
+    i = 0
+    while i < len(command):
+        c = command[i]
+        if quote == "'":
+            if c == "'":
+                quote = None
+        elif c == "\\":
+            i += 1
+        elif c == "`" or command.startswith("$(", i):
+            return None
+        elif quote == '"':
+            if c == '"':
+                quote = None
+        elif c in "'\"":
+            quote = c
+        elif c in UNQUOTED_STOPS:
+            return None
+        i += 1
+    return shlex.split(command)
+
+
+def program_name(word):
+    if "/" not in word:
+        return word
+    name = word.rsplit("/", 1)[1]
+    if name not in ORCH_TOOLS:
+        return None
+    if word in (f"~/.local/bin/{name}", f"$HOME/.local/bin/{name}"):
+        return name
+    if os.path.realpath(os.path.expanduser(word)) == os.path.realpath(ORCH_ROOT / name):
+        return name
+    return None
+
+
+def bypass_listed(command):
+    words = simple_words(command)
+    if not words or any(w in ("-c", "-e") for w in words[1:]):
+        return False
+    node = BYPASS_LIST.get(program_name(words[0]), False)
+    if node is False:
+        return False
+    rest = iter(words[1:])
+    while node is not None:
+        node = node.get(next(rest, None), False)
+        if node is False:
+            return False
+    return True
+
+
 def main():
     command = None
+    bypass = False
     try:
         data = json.loads(sys.stdin.read())
         call = data["toolCall"]
+        run = call.get("name") == "run_command"
+        bypass = run
         args = call["args"]
-        if call.get("name") == "run_command":
+        if run:
+            flag = args.get("BypassSandbox")
+            bypass = not (flag is None or flag is False)
             command = args["CommandLine"]
         elif call.get("name") == "manage_task" and args.get("Action") == "send_input":
             command = args["Input"]
@@ -54,8 +138,14 @@ def main():
             print(json.dumps({"decision": "deny", "reason": result.stderr.strip()}))
         elif result.returncode != 0:
             raise RuntimeError(f"exit {result.returncode}: {result.stderr.strip()}")
+        elif bypass and not bypass_listed(command):
+            print(json.dumps({"decision": "force_ask", "reason": FORCE_ASK_REASON}))
     except Exception as exc:
-        log_failure(exc, command)
+        if bypass:
+            log_failure(exc, command, "fail-closed")
+            print(json.dumps({"decision": "force_ask", "reason": GUARD_ERROR_REASON}))
+        else:
+            log_failure(exc, command)
     return 0
 
 
