@@ -12,7 +12,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import uuid
 import zlib
 from pathlib import Path
 
@@ -627,22 +626,6 @@ def transcript_problem(
         candidates.extend(
             ("Codex", found, True) for found in codex_session_transcripts(agent_id)
         )
-        try:
-            found = agy_session_transcript(agent_id)
-        except ValueError as error:
-            found = None
-            try:
-                uuid.UUID(agent_id)
-            except ValueError:
-                pass
-            else:
-                root = os.environ.get("AGY_CONVERSATIONS_DIR") or os.path.expanduser(
-                    "~/.gemini/antigravity-cli/conversations"
-                )
-                if (Path(root) / f"{agent_id}.db").exists():
-                    return f"{path}: {kind} {agent_id} transcript cannot read: {error}"
-        if found:
-            candidates.append(("Agy", found, True))
     else:
         if TOKEN.fullmatch(agent_id):
             found = claude_transcript(session, agent_id)
@@ -664,27 +647,17 @@ def transcript_problem(
         if found:
             candidates.append(("Agy", found, False))
     if not candidates:
-        return f"{path}: {kind} {agent_id} is no supported Claude or Codex subagent transcript of session {session}; Pi and Cursor validators are unsupported"
+        return f"{path}: {kind} {agent_id} is no supported Claude, Codex or agy subagent transcript of session {session}; Pi and Cursor validators are unsupported"
     committed = git("show", "-s", "--format=%ct", swept)
     if committed is None:
         return f"{path}: git cannot read the commit time of {swept}"
     newest_problem, newest_mtime = None, float("-inf")
     for family, found, persisted in candidates:
         try:
-            mtime = (
-                os.path.getmtime(
-                    (
-                        Path(
-                            os.environ.get("AGY_CONVERSATIONS_DIR")
-                            or os.path.expanduser(
-                                "~/.gemini/antigravity-cli/conversations"
-                            )
-                        )
-                        / f"{agent_id}.db"
-                    )
-                )
+            mtime = os.path.getmtime(
+                agy_conversation.database(agent_id, agy_store())
                 if family == "Agy"
-                else os.path.getmtime(found)
+                else found
             )
             if mtime < int(committed):
                 issue = f"{path}: {kind} {agent_id} was written before commit {swept}"
