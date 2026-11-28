@@ -117,16 +117,37 @@ refuses() {
 }
 
 @test "variables that pick programs or settings do not reach orch-signal" {
-  export HERDR_PANE_ID=pane-x HERDR_SOCKET_PATH=/sock
+  export HERDR_SOCKET_PATH=/sock
   HOME="$TMP/evil" PATH="$TMP/evil:$PATH" ORCH_CONFIG="$TMP/evil/c" ORCH_PYTHON3="$TMP/evil/p" ORCH_LOADER_PYTHON="$TMP/evil/p" \
     ORCH_ENV=evil HERDR_BIN_PATH="$TMP/evil/herdr" PYTHONPATH="$TMP/evil" run "$WRAPPER" heartbeat
   [ "$status" -eq 7 ]
   ! grep -qE '^(ORCH_|PYTHON|HERDR_BIN_PATH=)' "$CLONE/env" || false
   ! grep -qF "$TMP/evil" "$CLONE/env" || false
   grep -qx "HOME=$HOME" "$CLONE/env"
-  grep -qx 'HERDR_PANE_ID=pane-x' "$CLONE/env"
   grep -qx 'HERDR_SOCKET_PATH=/sock' "$CLONE/env"
   [ "$(cat "$CLONE/pwd")" = / ]
+}
+
+@test "the caller's HERDR_PANE_ID, which orch-signal prints back, does not reach it" {
+  HERDR_PANE_ID=planted run "$WRAPPER" heartbeat
+  [ "$status" -eq 7 ]
+  ! grep -q '^HERDR_PANE_ID=' "$CLONE/env" || false
+}
+
+@test "an ask question that starts with - is refused" {
+  refuses ask --question --=planted --options a,b
+}
+
+@test "ask options that start with - are refused" {
+  refuses ask --question q --options -planted
+}
+
+@test "a done report that starts with - is refused" {
+  refuses "done" --outcome succeeded --report --=planted --summary s
+}
+
+@test "a done summary that starts with - is refused" {
+  refuses "done" --outcome succeeded --report /r --summary --=planted
 }
 
 @test "BASH_ENV and exported functions are ignored" {

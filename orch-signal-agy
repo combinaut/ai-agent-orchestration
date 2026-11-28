@@ -10,6 +10,11 @@ refuse() {
   exit 2
 }
 
+# argparse can read a value that starts with "-" as an option and print it.
+text() {
+  case "$1" in -*) refuse "a value must not start with -" ;; esac
+}
+
 # HOME comes from the invoked path, which the allow rule fixes, not from the caller.
 self=${BASH_SOURCE[0]}
 case "$self" in /*/.local/bin/orch-signal-agy) home=${self%/.local/bin/orch-signal-agy} ;; *) refuse "run it as <home>/.local/bin/orch-signal-agy" ;; esac
@@ -21,6 +26,8 @@ heartbeat)
 ask)
   { [ $# -eq 5 ] || { [ $# -eq 7 ] && [ "$6" = --timeout ]; }; } && [ "$2" = --question ] && [ "$4" = --options ] ||
     refuse "usage: ask --question <text> --options <list> [--timeout <seconds>]"
+  text "$3"
+  text "$5"
   if [ $# -eq 7 ]; then
     case "$7" in "" | *[!0-9]*) refuse "--timeout takes whole seconds" ;; esac
   fi
@@ -29,6 +36,8 @@ done)
   [ $# -eq 7 ] && [ "$2" = --outcome ] && [ "$4" = --report ] && [ "$6" = --summary ] ||
     refuse "usage: done --outcome succeeded|failed --report <path> --summary <text>"
   case "$3" in succeeded | failed) ;; *) refuse "--outcome is succeeded or failed" ;; esac
+  text "$5"
+  text "$7"
   ;;
 *) refuse "only heartbeat, ask and done are allowed" ;;
 esac
@@ -40,8 +49,9 @@ done
 root=$(cd "${self%/*}" && pwd -P)
 
 # An empty environment: ORCH_*, PYTHON* and HERDR_BIN_PATH choose the programs and settings orch-signal uses.
+# orch-signal prints HERDR_PANE_ID back; it finds the pane by process ancestry.
 keep=("HOME=$home" "PATH=$PATH:$home/.local/bin" LANG=en_US.UTF-8)
-for name in HERDR_ENV HERDR_PANE_ID HERDR_TAB_ID HERDR_WORKSPACE_ID HERDR_SOCKET_PATH TMPDIR; do
+for name in HERDR_ENV HERDR_TAB_ID HERDR_WORKSPACE_ID HERDR_SOCKET_PATH TMPDIR; do
   [ -z "${!name+x}" ] || keep+=("$name=${!name}")
 done
 cd /

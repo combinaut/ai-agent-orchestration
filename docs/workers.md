@@ -169,8 +169,8 @@ Auto's check prompts for a plain `orch-signal` call ("writes a signal file outsi
 
 The wrapper:
 
-- accepts only `heartbeat [--new-job]`, `ask --question <text> --options <list> [--timeout <whole seconds>]` and `done --outcome succeeded|failed --report <path> --summary <text>`, in that flag order; anything else exits 2 with a reason that repeats no argument.
+- accepts only `heartbeat [--new-job]`, `ask --question <text> --options <list> [--timeout <whole seconds>]` and `done --outcome succeeded|failed --report <path> --summary <text>`, in that flag order; anything else, or a text, list or path value that starts with `-`, exits 2 with a reason that repeats no argument.
 - runs the `orch-signal` beside its own file, with the arguments unchanged.
-- starts it in `/` with an empty environment plus a fixed `PATH` (system, Homebrew, then `~/.local/bin`), `HOME` taken from the path it was started as and a fixed `LANG=en_US.UTF-8`; it copies the caller's `TMPDIR`, `HERDR_ENV`, `HERDR_PANE_ID`, `HERDR_TAB_ID`, `HERDR_WORKSPACE_ID` and `HERDR_SOCKET_PATH`. An exported `ORCH_CONFIG` does not reach it: it reads `~/.claude/orchestration.toml`.
+- starts it in `/` with an empty environment plus a fixed `PATH` (system, Homebrew, then `~/.local/bin`), `HOME` taken from the path it was started as and a fixed `LANG=en_US.UTF-8`; it copies the caller's `TMPDIR`, `HERDR_ENV`, `HERDR_TAB_ID`, `HERDR_WORKSPACE_ID` and `HERDR_SOCKET_PATH`. It drops `HERDR_PANE_ID`, which `orch-signal` prints back, so the pane is found by process ancestry. An exported `ORCH_CONFIG` does not reach it: it reads `~/.claude/orchestration.toml`.
 
-A redirect is part of the command agy checks: in a live run, `2>` onto an existing file outside the workspace raised a prompt. The user presses "Yes, run command" only for a call they want, never an "always" option.
+Redirect limit (live runs, agy 1.5.19): `2>` and `2>>` onto an existing file outside the workspace raised a prompt, but a redirect that creates a new file there ran without one. With no command rule at all, Auto also let `/bin/echo` create a new outside file. The rule matches a command that holds a redirect, and the shell creates the file before the wrapper runs, so the wrapper cannot stop it. The user presses "Yes, run command" only for a call they want, never an "always" option.
