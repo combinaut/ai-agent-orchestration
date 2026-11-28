@@ -10,7 +10,7 @@ STORE = Path.home() / ".gemini/antigravity-cli/conversations"
 MAX_DEPTH = 32
 
 
-class TooDeep(ValueError):
+class TooDeep(Exception):
     """Raised when nested protobuf metadata exceeds the safe traversal bound."""
 
 
@@ -58,8 +58,6 @@ def protobuf_strings(data, depth=0):
             if not value.startswith(b"file:"):
                 try:
                     yield from protobuf_strings(value, depth + 1)
-                except TooDeep:
-                    raise
                 except ValueError:
                     pass
         elif wire == 5:
@@ -112,7 +110,7 @@ def resolve(folder, store=STORE):
                     for data in conversation_data(database)
                 ):
                     matches.append(identifier)
-            except (OSError, sqlite3.Error, TypeError, ValueError):
+            except (OSError, sqlite3.Error, TooDeep, TypeError, ValueError):
                 return None
         return matches[0] if len(matches) == 1 else None
     except OSError:

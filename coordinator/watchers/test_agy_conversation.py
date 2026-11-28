@@ -59,6 +59,12 @@ class ConversationResolutionTests(IsolatedTestCase):
             + uri
         )
 
+    def nested_metadata(self, uri):
+        data = self.metadata(uri)
+        for _ in range(agy_conversation.MAX_DEPTH + 1):
+            data = b"\x0a" + self.varint(len(data)) + data
+        return data
+
     def test_resolves_the_one_conversation_for_a_worktree(self):
         folder = self.root / "one"
         self.conversation("11111111-1111-1111-1111-111111111111", folder)
@@ -152,6 +158,16 @@ class ConversationResolutionTests(IsolatedTestCase):
         self.conversation("11111111-1111-1111-1111-111111111111", folder)
         self.conversation("22222222-2222-2222-2222-222222222222", folder)
 
+        self.assertIsNone(agy_conversation.resolve(folder, self.store))
+
+    def test_returns_unknown_when_a_second_matching_database_is_too_deep(self):
+        folder = self.root / "shared"
+        self.conversation("11111111-1111-1111-1111-111111111111", folder)
+        self.conversation(
+            "22222222-2222-2222-2222-222222222222",
+            folder,
+            self.nested_metadata(f"file://{folder}".encode()),
+        )
         self.assertIsNone(agy_conversation.resolve(folder, self.store))
 
 
