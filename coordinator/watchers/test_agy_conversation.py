@@ -35,7 +35,7 @@ class ConversationResolutionTests(IsolatedTestCase):
 
     @staticmethod
     def metadata(uri):
-        return b"\x0a" + bytes((len(uri),)) + uri
+        return b"\x0a" + ConversationResolutionTests.varint(len(uri)) + uri
 
     @staticmethod
     def varint(value):
@@ -85,6 +85,14 @@ class ConversationResolutionTests(IsolatedTestCase):
             "11111111-1111-1111-1111-111111111111",
             folder,
             self.multi_field_metadata(f"file://{folder}".encode()),
+        )
+
+    def test_reads_a_uri_longer_than_one_byte_length(self):
+        folder = self.root / ("long" * 40)
+        self.conversation("11111111-1111-1111-1111-111111111111", folder)
+        self.assertEqual(
+            agy_conversation.resolve(folder, self.store),
+            "11111111-1111-1111-1111-111111111111",
         )
         self.assertEqual(
             agy_conversation.resolve(folder, self.store),

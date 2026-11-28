@@ -10,6 +10,10 @@ STORE = Path.home() / ".gemini/antigravity-cli/conversations"
 MAX_DEPTH = 32
 
 
+class TooDeep(ValueError):
+    """Raised when nested protobuf metadata exceeds the safe traversal bound."""
+
+
 def workspace_paths(folder):
     path = Path(folder)
     return {os.path.normpath(os.fspath(path.absolute())), os.fspath(path.resolve())}
@@ -33,7 +37,7 @@ def varint(data, offset):
 def protobuf_strings(data, depth=0):
     """Yield length-delimited values from agy's nested protobuf metadata."""
     if depth >= MAX_DEPTH:
-        raise ValueError("protobuf nesting exceeds limit")
+        raise TooDeep("protobuf nesting exceeds limit")
     offset = 0
     while offset < len(data):
         key, offset = varint(data, offset)
@@ -54,6 +58,8 @@ def protobuf_strings(data, depth=0):
             if not value.startswith(b"file:"):
                 try:
                     yield from protobuf_strings(value, depth + 1)
+                except TooDeep:
+                    raise
                 except ValueError:
                     pass
         elif wire == 5:
