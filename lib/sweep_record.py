@@ -527,21 +527,18 @@ def assistant_answer(messages, family):
 
 
 def standalone_evidence(found, family, swept, session, record, verified, kind):
+    with open(found, encoding="utf-8") as handle:
+        rows = [json.loads(line) for line in handle if line.strip()]
     messages = []
-    if family == "Agy":
-        messages = found
-    else:
-        with open(found, encoding="utf-8") as handle:
-            rows = [json.loads(line) for line in handle if line.strip()]
-        for row in rows:
-            if family == "Codex" and row.get("type") == "response_item":
-                message = row.get("payload", {})
-                if message.get("type") == "message":
-                    messages.append(message)
-            elif family == "Claude" and row.get("type") in ("user", "assistant"):
-                if row.get("sessionId") != record["_agent_id"]:
-                    return "transcript session id does not match agent id"
-                messages.append(row.get("message", {}))
+    for row in rows:
+        if family == "Codex" and row.get("type") == "response_item":
+            message = row.get("payload", {})
+            if message.get("type") == "message":
+                messages.append(message)
+        elif family == "Claude" and row.get("type") in ("user", "assistant"):
+            if row.get("sessionId") != record["_agent_id"]:
+                return "transcript session id does not match agent id"
+            messages.append(row.get("message", {}))
     brief = initial_user_message(messages)
     header = brief.splitlines()[:3]
     expected = {
@@ -647,7 +644,10 @@ def transcript_problem(
         if found:
             candidates.append(("Agy", found, False))
     if not candidates:
-        return f"{path}: {kind} {agent_id} is no supported Claude or Codex subagent transcript of session {session}; Pi and Cursor validators are unsupported"
+        families = "Claude or Codex subagent transcript"
+        if record is None:
+            families += " or agy conversation"
+        return f"{path}: {kind} {agent_id} is no supported {families} of session {session}; Pi and Cursor validators are unsupported"
     committed = git("show", "-s", "--format=%ct", swept)
     if committed is None:
         return f"{path}: git cannot read the commit time of {swept}"
