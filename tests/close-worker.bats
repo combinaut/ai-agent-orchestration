@@ -21,7 +21,7 @@ case "$1 $2" in
 esac
 STUB
   chmod +x "$BIN/herdr"
-  python_bin=$(PATH=/usr/bin:/bin command -v python3)
+  python_bin=$(command -v python3)
   export HOME="$TMP/home" FX HERDR_CALLS="$TMP/herdr.calls" HERDR_BIN_PATH="$BIN/herdr" ORCH_CONFIG="$TMP/none.toml" \
     ORCH_CLOSED_DIR="$TMP/closed" ORCH_PYTHON3="$python_bin" HERDR_PANE_ID=wA:p1 HERDR_WORKSPACE_ID=wA
   unset ORCH_USER_TODO_STATUS_DIR

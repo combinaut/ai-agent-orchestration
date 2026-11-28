@@ -18,7 +18,7 @@ class ConversationResolutionTests(IsolatedTestCase):
         self.store = self.root / "conversations"
         self.store.mkdir()
 
-    def conversation(self, identifier, folder):
+    def conversation(self, identifier, folder, metadata=None):
         database = self.store / f"{identifier}.db"
         connection = sqlite3.connect(database)
         try:
@@ -27,7 +27,7 @@ class ConversationResolutionTests(IsolatedTestCase):
             )
             connection.execute(
                 "INSERT INTO trajectory_metadata_blob VALUES ('main', ?)",
-                (self.metadata(f"file://{folder}".encode()),),
+                (metadata or self.metadata(f"file://{folder}".encode()),),
             )
             connection.commit()
         finally:
@@ -36,6 +36,28 @@ class ConversationResolutionTests(IsolatedTestCase):
     @staticmethod
     def metadata(uri):
         return b"\x0a" + bytes((len(uri),)) + uri
+
+    @staticmethod
+    def varint(value):
+        result = bytearray()
+        while value > 127:
+            result.append((value & 127) | 128)
+            value >>= 7
+        result.append(value)
+        return bytes(result)
+
+    def multi_field_metadata(self, uri):
+        return (
+            self.varint(16 << 3 | 0)
+            + self.varint(1)
+            + self.varint(2 << 3 | 1)
+            + b"12345678"
+            + self.varint(3 << 3 | 5)
+            + b"1234"
+            + self.varint(4 << 3 | 2)
+            + self.varint(len(uri))
+            + uri
+        )
 
     def test_resolves_the_one_conversation_for_a_worktree(self):
         folder = self.root / "one"
@@ -56,6 +78,26 @@ class ConversationResolutionTests(IsolatedTestCase):
             agy_conversation.resolve(second, self.store),
             "22222222-2222-2222-2222-222222222222",
         )
+
+    def test_reads_a_uri_after_multibyte_and_fixed_width_fields(self):
+        folder = self.root / "one"
+        self.conversation(
+            "11111111-1111-1111-1111-111111111111",
+            folder,
+            self.multi_field_metadata(f"file://{folder}".encode()),
+        )
+        self.assertEqual(
+            agy_conversation.resolve(folder, self.store),
+            "11111111-1111-1111-1111-111111111111",
+        )
+
+    def test_returns_unknown_for_non_bytes_metadata(self):
+        folder = self.root / "one"
+        database = self.store / "11111111-1111-1111-1111-111111111111.db"
+        with sqlite3.connect(database) as connection:
+            connection.execute("CREATE TABLE trajectory_metadata_blob (id TEXT, data)")
+            connection.execute("INSERT INTO trajectory_metadata_blob VALUES ('main', NULL)")
+        self.assertIsNone(agy_conversation.resolve(folder, self.store))
 
     def test_returns_unknown_when_no_conversation_matches_the_worktree(self):
         self.conversation("11111111-1111-1111-1111-111111111111", self.root / "other")

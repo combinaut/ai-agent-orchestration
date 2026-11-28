@@ -7,40 +7,67 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 STORE = Path.home() / ".gemini/antigravity-cli/conversations"
+MAX_DEPTH = 32
 
 
 def workspace_paths(folder):
-    shown = os.fspath(folder)
-    path = Path(os.path.normpath(shown))
-    paths = (path.absolute(), path.resolve())
-    return {os.path.normpath(shown), *(os.fspath(candidate) for candidate in paths)}
+    path = Path(folder)
+    return {os.path.normpath(os.fspath(path.absolute())), os.fspath(path.resolve())}
 
 
-def protobuf_strings(data):
+def varint(data, offset):
+    """Return one protobuf varint and the following offset."""
+    value = shift = 0
+    for _ in range(10):
+        if offset >= len(data):
+            raise ValueError("truncated protobuf varint")
+        byte = data[offset]
+        offset += 1
+        value |= (byte & 127) << shift
+        if not byte & 128:
+            return value, offset
+        shift += 7
+    raise ValueError("oversized protobuf varint")
+
+
+def protobuf_strings(data, depth=0):
     """Yield length-delimited values from agy's nested protobuf metadata."""
+    if depth >= MAX_DEPTH:
+        raise ValueError("protobuf nesting exceeds limit")
     offset = 0
     while offset < len(data):
-        key = data[offset]
-        offset += 1
-        if key & 7 != 2:
-            return
-        length = shift = 0
-        while offset < len(data):
-            byte = data[offset]
-            offset += 1
-            length |= (byte & 127) << shift
-            if not byte & 128:
-                break
-            shift += 7
+        key, offset = varint(data, offset)
+        field, wire = key >> 3, key & 7
+        if not field:
+            raise ValueError("protobuf field number is zero")
+        if wire == 0:
+            _, offset = varint(data, offset)
+        elif wire == 1:
+            offset += 8
+        elif wire == 2:
+            length, offset = varint(data, offset)
+            end = offset + length
+            if end > len(data):
+                raise ValueError("truncated protobuf value")
+            value, offset = data[offset:end], end
+            yield value
+            if not value.startswith(b"file:"):
+                try:
+                    yield from protobuf_strings(value, depth + 1)
+                except ValueError:
+                    pass
+        elif wire == 5:
+            offset += 4
         else:
-            return
-        value, offset = data[offset : offset + length], offset + length
-        yield value
-        yield from protobuf_strings(value)
+            raise ValueError("unsupported protobuf wire type")
+        if offset > len(data):
+            raise ValueError("truncated protobuf field")
 
 
 def matches_workspace(data, paths):
-    """Whether agy's metadata stores exactly one of ``paths`` as a workspace URI."""
+    """Whether agy's metadata stores any workspace URI whose decoded path matches."""
+    if not isinstance(data, bytes):
+        raise TypeError("protobuf metadata must be bytes")
     for value in protobuf_strings(data):
         try:
             uri = urlsplit(value.decode())
@@ -79,7 +106,7 @@ def resolve(folder, store=STORE):
                     for data in conversation_data(database)
                 ):
                     matches.append(identifier)
-            except (OSError, sqlite3.Error, UnicodeError, ValueError):
+            except (OSError, sqlite3.Error, TypeError, ValueError):
                 return None
         return matches[0] if len(matches) == 1 else None
     except OSError:
