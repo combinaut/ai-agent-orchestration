@@ -14,6 +14,8 @@ Run it inside a clean checkout whose `HEAD` is `--head`. It stops with one `ERRO
 
 The transcript check catches skipped sweeps and evidence reused from another head, run or worker; it does not defend against a worker deliberately forging a CLI session, matching the legacy subagent path's trust boundary. At run time the script reads the live worker session from Herdr and puts that session, the swept SHA, base, PR URL and a fresh nonce in every sweep agent's and validator's initial real user message; the checker uses the architect-supplied `--session`, requires matching persisted transcripts newer than the commit for every sweep agent (including zero-finding records) and validator, checks the complete, indexed sweep job set and its aggregate findings, and compares every recorded finding with the initial brief and every verdict, class and reason with the validator's final answer. Without a live worker session the run fails unless `--no-transcripts` explicitly selects CI attestation, which cannot satisfy the transcript gate.
 
+For a manual record, an agy validator conversation must be newer than the swept commit and its initial user message must name the validator marker, swept SHA and supplied worker session. Manual records, like the other legacy transcript formats, do not verify a structured final answer.
+
 An automated dispatcher inherits its invoking worker's Herdr pane context. Run `/review-prs` from a live Herdr worker so `run` can resolve that worker's session; a plain shell with no owning agent cannot supply transcript evidence. `--no-transcripts` remains CI attestation and cannot replace that session at the architect gate.
 
 `ORCH_HERDR_SESSION_TIMEOUT_S` is how many seconds that Herdr session lookup may take; the default is 10, and it must be an integer from 1 to 86400.
@@ -28,8 +30,6 @@ Each slice starts one `finalize-code-comments` agent and one `finalize-change-fo
 | `claude` | all agents use `claude -p ...` with persistence so every recorded session id has a transcript; structured answers are read from the persisted `StructuredOutput` tool call |
 
 The script writes the PR diff and each slice's diff (`git diff --no-ext-diff --no-textconv`) to a temporary folder outside the checkout and names the file in each prompt; the folder is removed when the run ends. Claude agents have no shell. Codex agents have one inside the read-only sandbox: a command can run a program from the checkout (`rg --pre`), but it cannot write files or reach the network.
-
-The record checker also recognizes persisted agy validator conversations: it reads their local SQLite steps and verifies the initial brief and final structured answer.
 
 Without `--runtime` the run uses `codex` when `providers.enabled` includes it, else `claude`; `--runtime` always wins. When the chosen program is not on `PATH`, the error names the other runtime.
 
