@@ -18,7 +18,7 @@ A repo key in the global file (except the two `review.*` keys above), a global k
 
 With the herdr env, `prefix+shift+s` opens a popup titled "Settings Orchestrator" that edits the global file. `herdr.settings_popup = false` plus a run of `install.sh` removes the key and the plugin; `python3 ~/.claude/coordinator/settings-view.py` runs the same editor in any terminal.
 
-It lists every setting the global file accepts, by its full key on one of six tabs, with the setting's description and when a change takes effect. A value the file does not set reads `default`. Repo-only settings are not listed. ← and → switch tabs. The `update` tab holds no settings (see [Update from the popup](#-update-from-the-popup)). The last tab, `advanced`, shows the path of the settings file, then the `install` settings under an `advanced` heading.
+It lists every setting the global file accepts, by its full key on one of six tabs, with the setting's description and when a change takes effect. A value the file does not set reads `default`. Repo-only settings are not listed. ← and → switch tabs. The `update` tab holds no settings (see [Update from the popup](#-update-from-the-popup)). The last tab, `advanced`, shows the path of the settings file, then the `install` settings.
 
 | Tab | Sections |
 |---|---|
@@ -58,10 +58,14 @@ Each time the `update` tab opens, it runs `git fetch` in the background in the c
 - `Update available: N new changes.`, the subjects of up to 8 new commits, newest first, and `and N more`.
 - Why it cannot update: a branch other than `main`, local changes, or commits that are not upstream.
 - `Could not check for updates:` and the reason.
+- `An update is already running.` while an update, started from this or another popup, has not finished.
+- `Fix the settings file first.` when the settings file does not load and `ORCH_REPO_PATH` is not set. Nothing is checked or updated until it loads.
 
 When an update is available, `u` runs `git pull --ff-only` in the clone and then its `./install.sh`, and shows `Updated` or the error in one line. It never forces, resets or stashes. On every other tab, and on filter matches, `u` writes the default. The update runs in its own session with no terminal, so `install.sh` asks no questions.
 
-Limits: one check and one update at a time; `git fetch` 60 seconds, `git pull` 120 seconds, other git commands 15 seconds. `install.sh` has no time limit, because stopping it partway leaves the links half made. If it fails after the pull, the next popup reports the clone as up to date: run `./install.sh` in the clone.
+A lock file in the clone's git directory allows one update per clone. Closing the popup stops a check that is still running; a started update keeps going.
+
+Limits, per open popup: one check or one update at a time; `git fetch` 60 seconds, `git pull` 120 seconds, other git commands 15 seconds. A git command that runs out of time is stopped with its child processes. `install.sh` has no time limit, because stopping it partway leaves the links half made. If it fails after the pull, the next popup reports the clone as up to date: run `./install.sh` in the clone.
 
 ## 📁 Repo files
 

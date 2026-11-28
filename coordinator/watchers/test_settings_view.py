@@ -1,3 +1,4 @@
+import fcntl
 import importlib.util
 import io
 import os
@@ -6,9 +7,11 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import tomllib
 import unittest
 from collections import namedtuple
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -283,7 +286,7 @@ class AdvancedTabTest(ViewCase):
         self.keys(app, LEFT)
         self.assertIn(str(self.path), self.frame().replace("\r\n", ""))
 
-    def test_the_install_settings_sit_under_a_heading_on_the_advanced_tab(self):
+    def test_the_install_settings_follow_the_path_without_a_second_heading(self):
         app = self.app()
         self.keys(app, LEFT)
         frame = self.frame()
@@ -291,13 +294,13 @@ class AdvancedTabTest(ViewCase):
             frame.index(text)
             for text in (
                 "Settings file:",
-                "\r\nadvanced\r\n",
                 "install.repo_path",
                 "install.env",
                 "install.radar_path",
             )
         ]
         self.assertEqual(order, sorted(order))
+        self.assertNotIn("advanced", frame.split("\r\n")[2:])
 
     def test_an_install_setting_is_still_edited_on_the_advanced_tab(self):
         app = self.app()
@@ -305,8 +308,9 @@ class AdvancedTabTest(ViewCase):
         self.assertEqual(self.saved("install.env"), "x")
 
     def test_a_short_advanced_tab_scrolls_back_up_to_the_path(self):
-        self.size = Size(60, 16)
+        self.size = Size(60, 15)
         app = self.app()
+        app.path = "/folder" * 14  # two screen rows, whatever the temporary path is
         self.keys(app, LEFT, DOWN, DOWN)
         self.assertNotIn("Settings file:", self.frame())
         self.keys(app, UP, UP)
@@ -317,6 +321,7 @@ class AdvancedTabTest(ViewCase):
         app = self.app()
         self.keys(app, LEFT, "/", *"zzzz")
         self.assertIn("no setting matches", self.frame())
+        self.assertNotIn("Settings file:", self.frame())
 
     def test_closing_an_empty_filter_returns_to_the_update_tab(self):
         for closing in (ESC, ENTER):
@@ -377,9 +382,69 @@ class UpdateKeyTest(ViewCase):
                 self.keys(self.app(), LEFT, LEFT)
                 self.assertEqual(self.fake.checked, [wanted])
 
+    def break_file(self):
+        self.path.write_text("[install\n")
+
+    def test_a_settings_file_that_does_not_load_is_never_checked(self):
+        self.break_file()
+        app = self.app()
+        self.keys(app, LEFT, LEFT)
+        self.assertEqual(self.fake.checked, [])
+        self.assertIn("Fix the settings file first.", self.frame())
+        self.assertNotIn("no update check", self.frame())
+
+    def test_u_does_not_take_an_offer_once_the_file_stops_loading(self):
+        self.size = Size(100, 30)
+        app = self.app()
+        self.fake.offer = True
+        self.keys(app, LEFT, LEFT)
+        self.assertIn("u Update now", self.frame())
+        self.break_file()
+        self.keys(app, "u")
+        self.assertEqual(self.fake.updated, [])
+        self.assertNotIn("u Update now", self.frame())
+
+    def test_the_environment_names_the_clone_even_with_a_broken_file(self):
+        self.break_file()
+        self.env["ORCH_REPO_PATH"] = "/tmp/env"
+        self.keys(self.app(), LEFT, LEFT)
+        self.assertEqual(self.fake.checked, ["/tmp/env"])
+
+    def test_a_repaired_file_is_checked_while_the_tab_is_open(self):
+        self.break_file()
+        app = self.app()
+        self.keys(app, LEFT, LEFT)
+        self.path.write_text('[install]\nrepo_path = "/tmp/set"\n')
+        app.last_refresh = None
+        app.tick()
+        self.assertEqual(self.fake.checked[-1:], ["/tmp/set"])
+
+
+class PopupExitTest(ViewCase):
+    def test_leaving_the_popup_closes_the_updater(self):
+        closed = []
+
+        class Spy(NoUpdates):
+            def close(self):
+                closed.append(True)
+
+        def serve(*_):
+            raise SystemExit(143)
+
+        with (
+            patch.object(self.view.update_check, "Updater", Spy),
+            patch.object(self.view.popup_terminal, "serve", serve),
+            patch.object(self.view.todo_popup, "configure"),
+            patch.object(sys, "argv", ["settings-view.py"]),
+            self.assertRaises(SystemExit),
+        ):
+            self.view.main()
+        self.assertEqual(closed, [True])
+
 
 INSTALL_STUB = """#!/bin/sh
 printf 'ran\\n' >>"$STUB_LOG"
+while [ -n "${STUB_HOLD:-}" ] && [ -e "$STUB_HOLD" ]; do sleep 0.1; done
 if [ -n "${STUB_FAIL:-}" ]; then
   echo "ERROR: the stub install broke" >&2
   exit 1
@@ -409,6 +474,14 @@ class UpdateTest(ViewCase):
         )
         patcher.start()
         self.addCleanup(patcher.stop)
+        for name in (
+            "DIR",
+            "WORK_TREE",
+            "COMMON_DIR",
+            "INDEX_FILE",
+            "OBJECT_DIRECTORY",
+        ):
+            os.environ.pop(f"GIT_{name}", None)
         self.origin.mkdir()
         self.git(self.origin, "init", "-q", "-b", "main")
         stub = self.origin / "install.sh"
@@ -442,8 +515,6 @@ class UpdateTest(ViewCase):
             self.updates.thread.join(60)
         if self.updates.process:
             self.updates.process.wait(60)
-        app.tick()
-        app.last_refresh = None
         app.tick()
         return self.frame()
 
@@ -490,7 +561,7 @@ class UpdateTest(ViewCase):
         release = threading.Event()
         self.addCleanup(release.set)
 
-        def slow(repo):
+        def slow(repo, runs):
             release.wait(60)
             return ["done"], False
 
@@ -575,6 +646,123 @@ class UpdateTest(ViewCase):
         self.assertIn("Update failed: This copy is on branch side", self.settle(app))
         self.assertEqual(self.head(), before)
         self.assertFalse(self.stub_log.exists())
+
+    def until(self, found):
+        deadline = time.monotonic() + 30
+        while not found():
+            self.assertLess(time.monotonic(), deadline, "timed out")
+            time.sleep(0.05)
+
+    def gone(self, pid):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        return False
+
+    def held_update(self):
+        """An update stopped inside the stub install.sh until the returned file goes."""
+        self.commit("new")
+        hold = self.path.parent / "hold"
+        hold.write_text("")
+        patcher = patch.dict(os.environ, {"STUB_HOLD": str(hold)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        app, _ = self.open_tab()
+        self.addCleanup(self.settle, app)
+        self.addCleanup(hold.unlink, missing_ok=True)
+        self.keys(app, "u")
+        self.until(self.stub_log.exists)
+        return app, hold
+
+    def test_a_second_popup_sees_the_update_until_install_ends(self):
+        import update_check
+
+        app, hold = self.held_update()
+        self.assertEqual(
+            update_check.check(str(self.clone)),
+            (["An update is already running."], False),
+        )
+        hold.unlink()
+        self.assertIn("Updated.", self.settle(app))
+        self.assertEqual(
+            update_check.check(str(self.clone)),
+            (["Orchestrator is up to date."], False),
+        )
+
+    def test_a_second_update_does_not_pull_while_one_holds_the_clone(self):
+        import update_check
+
+        self.commit("new")
+        before = self.head()
+        out = io.StringIO()
+        with (self.clone / ".git/orch-update.lock").open("w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            with redirect_stdout(out):
+                self.assertEqual(update_check.run_update(str(self.clone)), 1)
+        self.assertEqual(out.getvalue(), "ERROR: an update is already running\n")
+        self.assertEqual(self.head(), before)
+        self.assertFalse(self.stub_log.exists())
+
+    def test_a_slow_pull_is_reported_plainly(self):
+        import update_check
+
+        out = io.StringIO()
+        with patch.object(update_check, "PULL_S", 0), redirect_stdout(out):
+            self.assertEqual(update_check.run_update(str(self.clone)), 1)
+        self.assertEqual(out.getvalue(), "ERROR: git took too long\n")
+
+    def test_a_git_timeout_leaves_no_child_behind(self):
+        import update_check
+
+        record = self.path.parent / "child.pid"
+        alias = f"alias.hang=!trap '' TERM; sleep 60 & echo $! >'{record}'; wait"
+        with self.assertRaises(subprocess.TimeoutExpired):
+            update_check.git(self.clone, "-c", alias, "hang", timeout=3)
+        pid = int(record.read_text())
+        try:
+            self.until(lambda: self.gone(pid))
+        finally:
+            if not self.gone(pid):
+                os.kill(pid, 9)
+
+    def test_closing_stops_a_check_that_is_still_fetching(self):
+        record = self.path.parent / "ssh.pid"
+        ssh = self.path.parent / "ssh-stub"
+        ssh.write_text(f"#!/bin/sh\necho $$ >'{record}'\nexec sleep 60\n")
+        ssh.chmod(0o755)
+        self.git(self.clone, "config", "core.sshCommand", str(ssh))
+        self.git(self.clone, "remote", "set-url", "origin", "ssh://stub/repo")
+        app = self.app()
+        self.keys(app, LEFT, LEFT)
+        self.until(lambda: record.exists() and record.read_text().strip())
+        pid = int(record.read_text())
+        try:
+            self.updates.close()
+            self.until(lambda: self.gone(pid))
+            self.updates.thread.join(30)
+            self.assertFalse(self.updates.thread.is_alive())
+        finally:
+            if not self.gone(pid):
+                os.kill(pid, 9)
+
+    def test_a_closed_updater_starts_no_more_git(self):
+        updates = self.updater()
+        updates.close()
+        updates.check(str(self.clone))
+        updates.thread.join(30)
+        updates.poll()
+        self.assertEqual(
+            updates.lines, ["Could not check for updates: the popup closed"]
+        )
+
+    def test_closing_leaves_a_running_update_alone(self):
+        app, hold = self.held_update()
+        self.updates.close()
+        time.sleep(0.5)
+        self.assertIsNone(self.updates.process.poll())
+        hold.unlink()
+        self.assertIn("Updated.", self.settle(app))
 
     def test_the_update_runs_in_its_own_session(self):
         self.commit("new")

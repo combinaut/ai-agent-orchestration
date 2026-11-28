@@ -152,6 +152,7 @@ FILTER_MAX = 64
 VALUE_COLUMN = max(len(x.key) for x in orch_settings.listed("global")) + 5
 FIELD_ROOM = 20
 REFRESH_S = 3
+BROKEN_FILE = "Fix the settings file first."
 ENV_NOTE = "Only this editor's environment is visible; a variable exported elsewhere is not shown."
 MAIN_HINT = (
     "←→ tab · ↑↓ select · Enter edit · u default · a Apply · / filter · Esc/q close"
@@ -360,12 +361,20 @@ class App:
         path = self.environ.get(setting.env, self.value(setting))
         return os.path.expanduser(path or "~/.claude/ai-agent-orchestration")
 
+    def clone_unknown(self):
+        """True when the file does not load and the environment does not name the clone."""
+        setting = orch_settings.BY_KEY["install.repo_path"]
+        return bool(self.error) and setting.env not in self.environ
+
+    def offered(self):
+        return self.updates.offer and not self.clone_unknown()
+
     def update_state(self):
         return list(self.updates.lines), self.updates.offer
 
     def watch_update(self):
         """Checks once each time the update tab comes into view."""
-        opened = self.update_open()
+        opened = self.update_open() and not self.clone_unknown()
         if opened and not self.on_update:
             self.updates.check(self.clone())
         self.on_update = opened
@@ -552,7 +561,9 @@ class App:
         elif token == "a":
             self.send_apply()
         elif token == "u" and self.update_open():
-            self.updates.update(self.clone())
+            self.load()
+            if not self.clone_unknown():
+                self.updates.update(self.clone())
         else:
             action = {
                 "\r": "enter",
@@ -686,12 +697,13 @@ class App:
         if self.editor:
             return self.editor_body(width)
         if self.update_open():
-            text = [row for x in self.updates.lines for row in wrap(clean(x), width)]
+            shown = [BROKEN_FILE] if self.clone_unknown() else self.updates.lines
+            text = [row for x in shown for row in wrap(clean(x), width)]
             return text, 0, {}
         lines, rows, focus = [], {}, 0
         if self.tab == ADVANCED_TAB and not self.searching():
             lines = wrap(f"Settings file: {clean(self.path)}", width)
-            lines += ["", "advanced"]
+            lines.append("")
         group = None
         for index, setting in enumerate(self.rows):
             if self.searching() and tab_of(setting) != group:
@@ -730,7 +742,7 @@ class App:
         elif self.editor:
             hint = CHECK_HINT if self.editor.checks else LIST_HINT
         elif self.update_open():
-            hint = OFFER_HINT if self.updates.offer else UPDATE_HINT
+            hint = OFFER_HINT if self.offered() else UPDATE_HINT
         else:
             hint = MAIN_HINT
         hints = [f"\033[2m{row}{RESET}" for row in wrap(hint, width)[:2]]
@@ -796,11 +808,15 @@ def main():
     if "--open-popup" in sys.argv[1:]:
         return todo_popup.open_popup()
     popup = "--popup" in sys.argv[1:]
-    popup_terminal.serve(
-        lambda out: App(os.environ, out, os.get_terminal_size),
-        popup,
-        stop,
-    )
+    updates = update_check.Updater()
+    try:
+        popup_terminal.serve(
+            lambda out: App(os.environ, out, os.get_terminal_size, updates=updates),
+            popup,
+            stop,
+        )
+    finally:
+        updates.close()
 
 
 if __name__ == "__main__":
