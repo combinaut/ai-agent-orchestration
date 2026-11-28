@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Starts a Codex worker or reviewer in an existing herdr pane: codex-start.sh <agent-name> <pane-id> <worker|smart|reviewer|smart-reviewer>
-# Takes no extra arguments. Reviewer roles share the same review effort across both models.
 case ${ZSH_EVAL_CONTEXT:-} in *:file*) echo "run it, do not source it" >&2; return 1 ;; esac
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail

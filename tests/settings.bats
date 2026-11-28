@@ -65,7 +65,7 @@ ORCH_PATH=$HOME/bin:/usr/bin" ] || { echo "$output"; false; }
 }
 
 @test "orch-settings prints the default Codex reviewer and worker efforts" {
-  unset ORCH_CONFIG ORCH_CODEX_REVIEW_REASONING_EFFORT ORCH_CODEX_WORKER_REASONING_EFFORT
+  unset ORCH_CONFIG
   run python3 "$SETTINGS" print
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -qxF 'ORCH_CODEX_REVIEW_REASONING_EFFORT=high'
