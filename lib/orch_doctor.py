@@ -293,7 +293,7 @@ def ask_ai(ctx, results):
     if timeout < 1:
         return Result(False, "Set doctor.timeout_s to a positive number.")
     # Diagnostic output may include git errors, paths, slot notes or external command output.
-    # Only the fixed check names and their boolean outcomes cross the process boundary.
+    # Send check outcomes and sanitized settings, keeping raw messages local.
     payload = {
         "checks": {name: r.ok for name, r in results.items()},
         "settings": safe_settings(ctx.values),

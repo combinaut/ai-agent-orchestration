@@ -225,6 +225,12 @@ def distribution(ctx, tool, binary):
 def tool_version(ctx, tool):
     binary = program(ctx, tool)
     if not binary:
+        if (
+            tool == "agy"
+            and ctx.values
+            and "gemini" not in settings.enabled_providers(ctx.values)
+        ):
+            return Result(True, "Gemini is disabled and agy is not installed.")
         return Result(False, f"{tool} is absent from PATH. Check its installation.")
     current = ctx.run(binary, "--version", env={"AGY_CLI_DISABLE_AUTO_UPDATE": "true"})
     latest, command = distribution(ctx, tool, binary)

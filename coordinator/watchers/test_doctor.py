@@ -204,6 +204,13 @@ class DoctorTest(IsolatedTestCase):
         )
         self.assertEqual(advisor.catalog(self.ctx, "gemini")[0], ["gemini-4-low"])
 
+    def test_absent_agy_follows_enabled_provider(self):
+        with patch.object(advisor, "program", return_value=None):
+            self.ctx.values["ORCH_PROVIDERS"] = "claude"
+            self.assertTrue(advisor.tool_version(self.ctx, "agy").ok)
+            self.ctx.values["ORCH_PROVIDERS"] = "claude,gemini"
+            self.assertFalse(advisor.tool_version(self.ctx, "agy").ok)
+
     def test_unknown_install_has_no_update_command(self):
         self.ctx.run = Mock(return_value="1.0.0")
         with self.assertRaisesRegex(ValueError, "unrecognized installer"):
