@@ -317,7 +317,7 @@ SETTINGS = [
         "ORCH_CODEX_SMART_REASONING_EFFORT",
         "str",
         "medium",
-        "Reasoning effort for Codex smart starts and resumes: one lowercase word (such as low, medium or high), passed as -c model_reasoning_effort=<value>",
+        "Reasoning effort for smart Codex worker starts and resumes: one lowercase word (such as low, medium or high), passed as -c model_reasoning_effort=<value>",
         pattern=r"^[a-z]+$",
         pattern_doc="one lowercase word, such as low, medium or high",
     ),

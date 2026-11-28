@@ -16,11 +16,11 @@ orch_load_config
 if ! orch_provider_enabled codex; then
   [ -z "${ORCH_PROVIDERS:-}" ] || { echo "codex-start.sh: codex is off; add \"codex\" to providers.enabled (ORCH_PROVIDERS) in $(orch_config_path)" >&2; exit 1; }
 fi
-setting=ORCH_CODEX_WORKER_MODEL other=ORCH_CODEX_SMART_MODEL
-case "$tier" in smart | smart-reviewer) setting=ORCH_CODEX_SMART_MODEL other=ORCH_CODEX_WORKER_MODEL ;; esac
+key=models.codex_worker setting=ORCH_CODEX_WORKER_MODEL other=ORCH_CODEX_SMART_MODEL
+case "$tier" in smart | smart-reviewer) key=models.codex_smart setting=ORCH_CODEX_SMART_MODEL other=ORCH_CODEX_WORKER_MODEL ;; esac
 model=${!setting:-}
 case "$model" in "" | "<"*">") model=${!other:-} ;; esac
-case "$model" in "" | "<"*">" | -*) echo "codex-start.sh: set $setting in $(orch_config_path)" >&2; exit 1 ;; esac
+case "$model" in "" | "<"*">" | -*) echo "codex-start.sh: set $key ($setting) in $(orch_config_path)" >&2; exit 1 ;; esac
 
 herdr_bin=${ORCH_HERDR_BIN:-herdr}
 orch_need_cmd "$herdr_bin"

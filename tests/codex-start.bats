@@ -85,10 +85,17 @@ teardown() {
   [ ! -e "$HERDR_CALLS" ]
 }
 
-@test "an unset model is refused" {
+@test "an unset model names the TOML key and environment variable for each tier" {
   printf '[models]\n' >"$ORCH_CONFIG"
-  run "$SCRIPT" w1 w1-p2 worker
-  [ "$status" -eq 1 ]
+  for tier in worker reviewer smart smart-reviewer; do
+    case "$tier" in
+      worker | reviewer) key=models.codex_worker variable=ORCH_CODEX_WORKER_MODEL ;;
+      smart | smart-reviewer) key=models.codex_smart variable=ORCH_CODEX_SMART_MODEL ;;
+    esac
+    run "$SCRIPT" w1 w1-p2 "$tier"
+    [ "$status" -eq 1 ]
+    [ "$output" = "codex-start.sh: set $key ($variable) in $ORCH_CONFIG" ]
+  done
   [ ! -e "$HERDR_CALLS" ]
 }
 
