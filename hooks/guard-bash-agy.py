@@ -19,22 +19,35 @@ GUARD = Path(__file__).resolve().parent / "guard-bash.py"
 GUARD_TIMEOUT = 8  # seconds; the agy hook timeout is 10
 ORCH_ROOT = Path(__file__).resolve().parents[1]
 ORCH_TOOLS = ("orch-signal", "orch-signal-agy", "heavy-slot", "github-write")
+HEAVY_SLOT_TAKE = "take"
 # None: any arguments; a dict: the next word must be one of its keys.
 BYPASS_LIST = {
-    **dict.fromkeys(ORCH_TOOLS),
-    "herdr": None,
+    "orch-signal": None,
+    "orch-signal-agy": None,
+    "github-write": None,
+    "heavy-slot": {**dict.fromkeys(("count", "list", "stop")), HEAVY_SLOT_TAKE: None},
+    "herdr": {
+        "pane": dict.fromkeys(
+            ("get", "list", "read", "layout", "current", "id", "report-metadata")
+        ),
+        "workspace": dict.fromkeys(("get", "list", "report-metadata")),
+        "tab": dict.fromkeys(("list",)),
+        "agent": dict.fromkeys(("list", "get", "read", "wait")),
+    },
     "git": dict.fromkeys(("add", "commit", "push")),
     "gh": {
         **dict.fromkeys(("pr", "issue", "api")),
         "run": dict.fromkeys(("list", "view", "watch")),
     },
 }
-UNQUOTED_STOPS = set(";&|<>()\n")
+UNQUOTED_STOPS = set(";&|<>()#")
 FORCE_ASK_REASON = (
-    "Outside the terminal sandbox, only one simple command from a short list runs "
-    "without asking: orch-signal, orch-signal-agy, heavy-slot, github-write, herdr, git add|commit|push, "
-    "gh pr|issue|api and gh run list|view|watch, with no redirect, pipe, chain, "
-    "$( ), backtick, -c or -e. Approve this command only if you expect it."
+    "Outside the terminal sandbox, the guard asks for every command except one "
+    "simple listed command: orch-signal, orch-signal-agy, github-write, heavy-slot "
+    "(take only with a listed command after --), herdr read and report-metadata "
+    "subcommands, git add|commit|push, gh pr|issue|api and gh run list|view|watch, "
+    "with no redirect, pipe, chain, comment, $( ), $' ', backtick, second line, "
+    "-c or -e. Approve this command only if you expect it."
 )
 GUARD_ERROR_REASON = (
     "The Bash guard could not read or check this command outside the terminal "
@@ -55,6 +68,8 @@ def log_failure(exc, command=None, kind="fail-open"):
 
 def simple_words(command):
     """Words of one simple command; None when it has an operator or substitution."""
+    if "\n" in command:
+        return None
     quote = None
     i = 0
     while i < len(command):
@@ -64,7 +79,7 @@ def simple_words(command):
                 quote = None
         elif c == "\\":
             i += 1
-        elif c == "`" or command.startswith("$(", i):
+        elif c == "`" or command.startswith(("$(", "$'"), i):
             return None
         elif quote == '"':
             if c == '"':
@@ -81,28 +96,40 @@ def program_name(word):
     if "/" not in word:
         return word
     name = word.rsplit("/", 1)[1]
-    if name not in ORCH_TOOLS:
+    if name not in ORCH_TOOLS or not word.startswith("/"):
         return None
-    if word in (f"~/.local/bin/{name}", f"$HOME/.local/bin/{name}"):
-        return name
-    if os.path.realpath(os.path.expanduser(word)) == os.path.realpath(ORCH_ROOT / name):
+    if os.path.realpath(word) == os.path.realpath(ORCH_ROOT / name):
         return name
     return None
 
 
-def bypass_listed(command):
-    words = simple_words(command)
+def listed_words(words):
     if not words or any(w in ("-c", "-e") for w in words[1:]):
         return False
-    node = BYPASS_LIST.get(program_name(words[0]), False)
-    if node is False:
-        return False
+    program = program_name(words[0])
+    node = BYPASS_LIST.get(program, False)
     rest = iter(words[1:])
     while node is not None:
-        node = node.get(next(rest, None), False)
         if node is False:
             return False
+        word = next(rest, None)
+        if program == "heavy-slot" and word == HEAVY_SLOT_TAKE:
+            child = list(rest)
+            if "--" not in child:
+                return False
+            child = child[child.index("--") + 1 :]
+            return (
+                bool(child)
+                and program_name(child[0]) != "heavy-slot"
+                and listed_words(child)
+            )
+        node = node.get(word, False)
     return True
+
+
+def bypass_listed(command):
+    words = simple_words(command)
+    return words is not None and listed_words(words)
 
 
 def main():
