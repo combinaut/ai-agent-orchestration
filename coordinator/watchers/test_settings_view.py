@@ -83,6 +83,13 @@ class ViewCase(IsolatedTestCase):
             lambda: self.size,
             feed=self.feed,
             updates=self.updater(),
+            doctor=unittest.mock.Mock(
+                lines=lambda: ["Doctor checks"],
+                hint=lambda: "Doctor",
+                key=lambda *_: False,
+                escape=lambda: False,
+                scroll=0,
+            ),
         )
         app.tick()
         return app
@@ -164,8 +171,9 @@ TABS = [
     ("GitHub", ("pr", "pr_tabs", "audit", "legacy")),
     ("Watchers", ("watchers", "alerts", "hog", "host")),
     ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),
+    ("Doctor", ()),
     ("Update", ()),
-    ("Advanced", ("install",)),
+    ("Advanced", ("install", "doctor")),
 ]
 
 
@@ -173,7 +181,7 @@ class TabTest(ViewCase):
     def tab_names(self):
         return [name.lower() for name, _ in TABS]
 
-    def test_there_are_seven_tabs_in_order(self):
+    def test_the_tabs_are_in_order(self):
         self.assertEqual(list(self.view.TABS), TABS)
 
     def test_every_section_of_the_schema_is_on_exactly_one_tab(self):

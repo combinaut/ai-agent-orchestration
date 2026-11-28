@@ -94,10 +94,20 @@ A family left out is never started: the installer does not ask for its models, a
 
 `[providers] claude` lists the Claude worker tiers the architects may start: `haiku`, `sonnet`, `opus`, `fable` (the default is all four). Only these names, at least one; anything else stops with an `ERROR:`. The architects pick Claude tiers only from the list, and `orch-settings` prints it as `ORCH_CLAUDE_TIERS`. The Coordinator and architect models are their own settings.
 
+## Doctor
+
+Run `./orch-doctor` from a checkout, or `orch-doctor` after installation. It prints a line for each check. Exit status 0 means all checks passed, 1 means a problem was found, and 2 means the doctor failed. Use `--json` for scripts. The Doctor tab runs the same checks in the background when opened.
+
+The model checks use the Claude and Codex CLI catalogs and the model listings of enabled providers. Each suggestion names the setting and reason. Press **m**, select the suggestion, and press **Enter** to write that setting to the global file. The checks also compare installed tools against their release sources. Press **u** to preview the exact update commands and **Enter** to run the batch. Herdr uses handoff. The batch runs sequentially, continues when the popup closes, and gives each command ten minutes. Press **l** to read output and exit statuses, including after reopening the popup.
+
+Press **i** or run `orch-doctor --ai` to ask Claude for advice. It uses the first enabled Claude worker tier and the configured worker effort. The request contains check outcomes, numeric settings, and enumerated choices. Free-text settings are represented by whether they are configured. Paths, slot notes, binding files and raw command output stay local. Set `doctor.ai = false` to disable the request. `doctor.timeout_s` defaults to 60 seconds.
+
 ## Global settings
 
 | Key | Variable | Default | Meaning |
 |---|---|---|---|
+| `doctor.ai` | `ORCH_DOCTOR_AI` | `true` | Enable Ask AI in the Doctor tab and orch-doctor --ai |
+| `doctor.timeout_s` | `ORCH_DOCTOR_TIMEOUT_S` | `60` | Maximum seconds for the Claude advice request |
 | `pr.author` | `ORCH_PR_AUTHOR` | empty | GitHub login whose open PRs the audit watches in the repos of the open workspaces ("@me" works); required by the audit watcher |
 | `pr.since` | `ORCH_PR_SINCE` | empty | Only PRs updated on or after this date (YYYY-MM-DD); empty means no date filter |
 | `pr.bot_reviewer_login` | `ORCH_BOT_REVIEWER_LOGIN` | empty | Optional bot whose "Needs a closer look" review raises a COPILOT line; empty disables bot-review events |
