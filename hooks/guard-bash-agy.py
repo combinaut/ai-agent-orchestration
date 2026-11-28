@@ -19,13 +19,13 @@ GUARD = Path(__file__).resolve().parent / "guard-bash.py"
 GUARD_TIMEOUT = 8  # seconds; the agy hook timeout is 10
 ORCH_ROOT = Path(__file__).resolve().parents[1]
 ORCH_TOOLS = ("orch-signal", "orch-signal-agy", "heavy-slot", "github-write")
-HEAVY_SLOT_TAKE = "take"
 # None: any arguments; a dict: the next word must be one of its keys.
+# heavy-slot take: the command after -- must itself be listed.
 BYPASS_LIST = {
     "orch-signal": None,
     "orch-signal-agy": None,
     "github-write": None,
-    "heavy-slot": {**dict.fromkeys(("count", "list", "stop")), HEAVY_SLOT_TAKE: None},
+    "heavy-slot": dict.fromkeys(("count", "list", "stop")),
     "herdr": {
         "pane": dict.fromkeys(
             ("get", "list", "read", "layout", "current", "id", "report-metadata")
@@ -40,13 +40,13 @@ BYPASS_LIST = {
         "run": dict.fromkeys(("list", "view", "watch")),
     },
 }
-UNQUOTED_STOPS = set(";&|<>()#")
+UNQUOTED_STOPS = set(";&|<>()#{}")
 FORCE_ASK_REASON = (
     "Outside the terminal sandbox, the guard asks for every command except one "
     "simple listed command: orch-signal, orch-signal-agy, github-write, heavy-slot "
     "(take only with a listed command after --), herdr read and report-metadata "
     "subcommands, git add|commit|push, gh pr|issue|api and gh run list|view|watch, "
-    "with no redirect, pipe, chain, comment, $( ), $' ', backtick, second line, "
+    "with no redirect, pipe, chain, comment, brace, $( ), $' ', backtick, second line, "
     "-c or -e. Approve this command only if you expect it."
 )
 GUARD_ERROR_REASON = (
@@ -113,7 +113,7 @@ def listed_words(words):
         if node is False:
             return False
         word = next(rest, None)
-        if program == "heavy-slot" and word == HEAVY_SLOT_TAKE:
+        if program == "heavy-slot" and word == "take":
             child = list(rest)
             if "--" not in child:
                 return False
