@@ -18,7 +18,7 @@ from pathlib import Path
 GUARD = Path(__file__).resolve().parent / "guard-bash.py"
 GUARD_TIMEOUT = 8  # seconds; the agy hook timeout is 10
 ORCH_ROOT = Path(__file__).resolve().parents[1]
-ORCH_TOOLS = ("orch-signal", "heavy-slot", "github-write")
+ORCH_TOOLS = ("orch-signal", "orch-signal-agy", "heavy-slot", "github-write")
 # None: any arguments; a dict: the next word must be one of its keys.
 BYPASS_LIST = {
     **dict.fromkeys(ORCH_TOOLS),
@@ -32,7 +32,7 @@ BYPASS_LIST = {
 UNQUOTED_STOPS = set(";&|<>()\n")
 FORCE_ASK_REASON = (
     "Outside the terminal sandbox, only one simple command from a short list runs "
-    "without asking: orch-signal, heavy-slot, github-write, herdr, git add|commit|push, "
+    "without asking: orch-signal, orch-signal-agy, heavy-slot, github-write, herdr, git add|commit|push, "
     "gh pr|issue|api and gh run list|view|watch, with no redirect, pipe, chain, "
     "$( ), backtick, -c or -e. Approve this command only if you expect it."
 )

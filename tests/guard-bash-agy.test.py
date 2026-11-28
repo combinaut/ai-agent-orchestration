@@ -105,6 +105,7 @@ LISTED = [
     "~/.local/bin/orch-signal done --outcome succeeded",
     "$HOME/.local/bin/orch-signal heartbeat",
     f"{ROOT}/orch-signal heartbeat",
+    f"{ROOT}/orch-signal-agy done --outcome succeeded",
     "heavy-slot take x -- make test",
     "github-write pr comment 1 --body hi",
     "herdr pane list",
@@ -147,13 +148,18 @@ FORCE_ASK = [
     "gh run download 1",
     "gh run",
     "/tmp/orch-signal heartbeat",
+    "/tmp/.local/bin/orch-signal-agy heartbeat",
     "/usr/local/bin/git push",
     "",
 ]
 
 
 def test_bypass_listed(root, home, repo, single):
-    for command in LISTED:
+    bin_dir = home / ".local/bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "orch-signal-agy").symlink_to(ROOT / "orch-signal-agy")
+    wrapper = f"{bin_dir}/orch-signal-agy heartbeat --new-job"
+    for command in [*LISTED, wrapper]:
         assert passed(run(bypass(command, repo), home)), command
 
 
