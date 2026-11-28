@@ -704,7 +704,7 @@ def transcript_problem(
                 )
                 required = f"{VALIDATOR_MARKER} and name {swept}"
                 if family == "Agy":
-                    required += f" and session {session}"
+                    required += f" and the line session: {session}"
                 issue = (
                     None
                     if isinstance(text, str)

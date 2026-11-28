@@ -1,4 +1,4 @@
-"""Resolve an agy conversation from its recorded workspace URI."""
+"""Resolve and read agy conversations."""
 
 import os
 import sqlite3

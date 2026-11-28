@@ -237,7 +237,7 @@ check() {
   record 2 "[\"$id\"]"
   SESSION_ARG=99999999-9999-9999-9999-999999999999 check
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"session 99999999-9999-9999-9999-999999999999"* ]]
+  [[ "$stderr" == *"the line session: 99999999-9999-9999-9999-999999999999" ]]
 }
 
 @test "an agy transcript cannot bind a session in prose or as a prefix" {
@@ -248,6 +248,7 @@ session: ${SESSION}0"
   record 2 "[\"$id\"]"
   check
   [ "$status" -eq 1 ]
+  [ "$stderr" = "ERROR: $REC: validator $id brief must include finalize-sweep validator and name $HEAD_SHA and the line session: $SESSION" ]
 }
 
 @test "an agy transcript with a NULL payload fails cleanly" {
