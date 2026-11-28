@@ -15,9 +15,11 @@ from orch_doctor import Result
 PACKAGES = {"claude": "@anthropic-ai/claude-code", "codex": "@openai/codex"}
 TOOLS = ("claude", "codex", "agy", "herdr")
 UPDATE_EXECUTABLES = {*TOOLS, "brew", "npm"}
+REDACTED = "<redacted>"
 MODEL_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,95}")
 DIAGNOSTIC_PRIVATE = re.compile(
-    r"(?i)\b(?:sk-[\w-]+|gh[pousr]_[\w-]+|github_pat_[\w-]+|"
+    r"(?i)(?<=This copy is on branch )\S+(?=, not main, so it cannot be updated here\.)"
+    r"|\b(?:sk-[\w-]+|gh[pousr]_[\w-]+|github_pat_[\w-]+|"
     r"xox[baprs]-[\w-]+|AIza[\w-]{20,})\b"
     r"|\b[a-z][a-z0-9+.-]*://[^\s'\"<>]+"
     r"|\b[\w.+-]+@(?:[\w.-]+:[^\s'\"<>]+|[\w-]+(?:\.[\w-]+)+)"
@@ -67,8 +69,8 @@ def diagnostic_redactor(ctx):
     def redact(text, *, argument=False, executable=False):
         if argument and re.match(r"(?:~?/|[a-z]:[\\/])", text, re.IGNORECASE):
             name = Path(text).name
-            return name if executable and name in UPDATE_EXECUTABLES else "<redacted>"
-        return configured.sub("<redacted>", DIAGNOSTIC_PRIVATE.sub("<redacted>", text))
+            return name if executable and name in UPDATE_EXECUTABLES else REDACTED
+        return configured.sub(REDACTED, DIAGNOSTIC_PRIVATE.sub(REDACTED, text))
 
     return redact
 

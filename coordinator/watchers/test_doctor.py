@@ -315,6 +315,36 @@ class DoctorTest(IsolatedTestCase):
         checks = json.loads(self.ctx.run.call_args.kwargs["input_text"])["checks"]
         self.assertEqual(checks[0]["name"], "herdr version")
 
+    def test_ai_hides_installed_clone_branch(self):
+        branch = "fix/internal-project"
+        self.ctx.run = Mock(return_value="one suggestion")
+        with (
+            patch.object(doctor.update_check, "git", return_value=branch),
+            self.assertRaises(doctor.update_check.Blocked) as error,
+        ):
+            doctor.update_check.require_clean_main(self.ctx.clone)
+        result = doctor.Result(False, str(error.exception))
+        doctor.ask_ai(self.ctx, {"Install": result})
+        checks = json.loads(self.ctx.run.call_args.kwargs["input_text"])["checks"]
+        self.assertEqual(
+            checks[0]["message"],
+            "This copy is on branch <redacted>, not main, so it cannot be updated here.",
+        )
+
+    def test_ai_uses_fallback_for_custom_update_executable(self):
+        self.ctx.run = Mock(return_value="one suggestion")
+        result = doctor.Result(
+            False,
+            "Update available.",
+            command=["/opt/bin/herdr-preview", "update", "--handoff"],
+        )
+        doctor.ask_ai(self.ctx, {"herdr version": result})
+        checks = json.loads(self.ctx.run.call_args.kwargs["input_text"])["checks"]
+        self.assertEqual(
+            checks[0]["hint"],
+            "Verify the herdr installation, updater and release source.",
+        )
+
     def test_ai_hides_quoted_update_command_path(self):
         self.ctx.run = Mock(return_value="one suggestion")
         doctor.ask_ai(

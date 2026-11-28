@@ -274,7 +274,12 @@ def ai_enabled(ctx):
 
 
 def ask_ai(ctx, results):
-    from doctor_advisor import advisor_checks, diagnostic_redactor, safe_settings
+    from doctor_advisor import (
+        REDACTED,
+        advisor_checks,
+        diagnostic_redactor,
+        safe_settings,
+    )
 
     if not ai_enabled(ctx):
         return Result(False, "Ask AI is disabled or settings could not be resolved.")
@@ -283,21 +288,26 @@ def ask_ai(ctx, results):
         return Result(False, "Set doctor.timeout_s to a positive number.")
     redact = diagnostic_redactor(ctx)
     hints = {name: hint for name, _, hint in CHECKS + advisor_checks(ctx)}
+
+    def hint_for(name, result):
+        if result.ok:
+            return ""
+        if result.command:
+            executable, *arguments = result.command
+            executable = redact(executable, argument=True, executable=True)
+            if executable and REDACTED not in executable:
+                return shlex.join(
+                    [executable, *(redact(arg, argument=True) for arg in arguments)]
+                )
+        return redact(hints.get(name, ""))
+
     payload = {
         "checks": [
             {
                 "name": redact(name),
                 "ok": result.ok,
                 "message": redact(result.message),
-                "hint": (
-                    shlex.join(
-                        redact(arg, argument=True, executable=index == 0)
-                        for index, arg in enumerate(result.command)
-                    )
-                    or redact(hints.get(name, ""))
-                    if not result.ok
-                    else ""
-                ),
+                "hint": hint_for(name, result),
             }
             for name, result in results.items()
         ],
