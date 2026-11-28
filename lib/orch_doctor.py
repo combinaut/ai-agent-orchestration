@@ -284,18 +284,20 @@ def ask_ai(ctx, results):
     redact = diagnostic_redactor(ctx)
     hints = {name: hint for name, _, hint in CHECKS + advisor_checks(ctx)}
     payload = {
-        "checks": {
-            redact(name): {
+        "checks": [
+            {
+                "name": redact(name),
                 "ok": result.ok,
                 "message": redact(result.message),
-                "hint": redact(
-                    shlex.join(result.command) or hints.get(name, "")
+                "hint": (
+                    shlex.join(redact(arg, argument=True) for arg in result.command)
+                    or redact(hints.get(name, ""))
                     if not result.ok
                     else ""
                 ),
             }
             for name, result in results.items()
-        },
+        ],
         "settings": safe_settings(ctx.values),
     }
     args = [

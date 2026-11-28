@@ -169,7 +169,7 @@ class DoctorTest(IsolatedTestCase):
         doctor.ask_ai(self.ctx, {"Worktrees": result})
         checks = json.loads(self.ctx.run.call_args.kwargs["input_text"])["checks"]
         self.assertEqual(
-            checks["Worktrees"]["message"],
+            checks[0]["message"],
             "Inspect git worktree prune --dry-run in <redacted> (1 prunable).",
         )
 
@@ -244,9 +244,10 @@ class DoctorTest(IsolatedTestCase):
         checks = json.loads(payload)["checks"]
         self.assertNotIn(str(self.home), payload)
         self.assertEqual(
-            checks["Install"]["message"], "Fetch failed with <redacted> in <redacted>"
+            checks[0]["message"], "Fetch failed with <redacted> in <redacted>"
         )
-        self.assertEqual(checks["Check <redacted>"]["hint"], "update <redacted>")
+        self.assertEqual(checks[1]["name"], "Check <redacted>")
+        self.assertEqual(checks[1]["hint"], "update '<redacted>'")
         self.assertEqual(call.args[call.args.index("--model") + 1], "sonnet")
         self.assertEqual(call.args[call.args.index("--tools") + 1], "")
 
@@ -265,30 +266,75 @@ class DoctorTest(IsolatedTestCase):
         call = self.ctx.run.call_args
         self.assertEqual(
             json.loads(call.kwargs["input_text"])["checks"],
-            {
-                "Bindings": {
+            [
+                {
+                    "name": "Bindings",
                     "ok": False,
                     "message": "4 stale or invalid bindings.",
                     "hint": "Inspect the bindings directory and rebind stale sessions.",
                 },
-                "codex models": {
+                {
+                    "name": "codex models",
                     "ok": False,
                     "message": "Cache belongs to another client.",
                     "hint": "Refresh the codex CLI model list.",
                 },
-                "codex version": {
+                {
+                    "name": "codex version",
                     "ok": False,
                     "message": "1.0.0 → 2.0.0.",
                     "hint": "brew upgrade codex",
                 },
-                "Settings": {
+                {
+                    "name": "Settings",
                     "ok": True,
                     "message": "Settings resolve.",
                     "hint": "",
                 },
-            },
+            ],
         )
         self.assertIn("unknown", call.args[call.args.index("--system-prompt") + 1])
+
+    def test_ai_keeps_checks_whose_names_redact_to_the_same_value(self):
+        self.ctx.values.update(ORCH_PR_AUTHOR="Settings", ORCH_HERDR_SOCKET="Herdr")
+        results = {
+            "Settings": doctor.Result(False, "First problem."),
+            "Herdr": doctor.Result(False, "Second problem."),
+        }
+        self.ctx.run = Mock(return_value="one suggestion")
+        doctor.ask_ai(self.ctx, results)
+        checks = json.loads(self.ctx.run.call_args.kwargs["input_text"])["checks"]
+        self.assertEqual(len(checks), 2)
+
+    def test_ai_hides_quoted_update_command_path(self):
+        self.ctx.run = Mock(return_value="one suggestion")
+        doctor.ask_ai(
+            self.ctx,
+            {
+                "herdr version": doctor.Result(
+                    False,
+                    "Update available.",
+                    command=["/tmp/Build's Folder/herdr", "update"],
+                )
+            },
+        )
+        payload = self.ctx.run.call_args.kwargs["input_text"]
+        self.assertNotIn("Folder/herdr", payload)
+
+    def test_ai_keeps_scoped_npm_package_tag(self):
+        self.ctx.run = Mock(return_value="one suggestion")
+        doctor.ask_ai(
+            self.ctx,
+            {
+                "codex version": doctor.Result(
+                    False,
+                    "Update available.",
+                    command=["npm", "install", "-g", "@openai/codex@latest"],
+                )
+            },
+        )
+        payload = self.ctx.run.call_args.kwargs["input_text"]
+        self.assertIn("npm install -g @openai/codex@latest", payload)
 
     def test_disabled_ai_starts_nothing(self):
         self.ctx.values["ORCH_DOCTOR_AI"] = "0"

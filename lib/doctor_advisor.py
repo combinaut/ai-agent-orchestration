@@ -19,7 +19,7 @@ DIAGNOSTIC_PRIVATE = re.compile(
     r"(?i)\b(?:sk-[\w-]+|gh[pousr]_[\w-]+|github_pat_[\w-]+|"
     r"xox[baprs]-[\w-]+|AIza[\w-]{20,})\b"
     r"|\b[a-z][a-z0-9+.-]*://[^\s'\"<>]+"
-    r"|\b[\w.-]+@[\w.-]+(?::[^\s'\"<>]+)?"
+    r"|\b[\w.+-]+@(?:[\w.-]+:[^\s'\"<>]+|[\w-]+(?:\.[\w-]+)+)"
     r'|"(?:~?/|[a-z]:\\)(?:\\.|[^"\\\n])*"'
     r"|'(?:~?/|[a-z]:\\)[^'\n]+'"
     r"""|(?<![\w@])(?:~?/|[a-z]:\\)[^\s'"><,()]+"""
@@ -62,7 +62,9 @@ def diagnostic_redactor(ctx):
         + r")(?!\w)"
     )
 
-    def redact(text):
+    def redact(text, *, argument=False):
+        if argument and re.match(r"(?:~?/|[a-z]:[\\/])", text, re.IGNORECASE):
+            return "<redacted>"
         return configured.sub("<redacted>", DIAGNOSTIC_PRIVATE.sub("<redacted>", text))
 
     return redact
