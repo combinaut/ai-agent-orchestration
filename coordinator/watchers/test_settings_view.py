@@ -215,7 +215,7 @@ class TabTest(ViewCase):
                 self.assertEqual(labels, [setting.name for setting in app.rows])
                 self.assertEqual(len(labels), len(set(labels)))
 
-    def test_the_longest_key_keeps_a_gap_before_its_value(self):
+    def test_the_longest_setting_name_keeps_a_gap_before_its_value(self):
         longest = max(s.listed("global"), key=lambda setting: len(setting.name))
         self.at(longest.key)
         self.assertRegex(self.frame(), rf"> {longest.name}  +\S")
