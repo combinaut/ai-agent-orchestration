@@ -64,6 +64,14 @@ ORCH_PATH=$HOME/bin:/usr/bin" ] || { echo "$output"; false; }
   printf '%s\n' "$output" | grep -qxF 'ORCH_BOT_REVIEWER_LOGIN='
 }
 
+@test "orch-settings prints the default Codex reviewer and worker efforts" {
+  unset ORCH_CONFIG ORCH_CODEX_REVIEW_REASONING_EFFORT ORCH_CODEX_WORKER_REASONING_EFFORT
+  run python3 "$SETTINGS" print
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'ORCH_CODEX_REVIEW_REASONING_EFFORT=high'
+  printf '%s\n' "$output" | grep -qxF 'ORCH_CODEX_WORKER_REASONING_EFFORT=medium'
+}
+
 @test "an exported variable wins over the global file for every global setting" {
   every_value global >"$ORCH_CONFIG"
   run load_settings global
