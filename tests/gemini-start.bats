@@ -37,6 +37,9 @@ SH
   printf 'rules\n' >"$HOME/.claude/CLAUDE.md"
   ln -s "$HOME/.claude/CLAUDE.md" "$PLUGIN/rules/AGENTS.md"
   printf 'sandbox\n' >"$PLUGIN/rules/orch-agy-sandbox.md"
+  WRAPPER="$HOME/.local/bin/orch-signal-agy"
+  mkdir -p "$HOME/.local/bin"
+  ln -s "$ROOT/orch-signal-agy" "$WRAPPER"
 }
 
 # allow_rules: the permissions.allow entries of the --settings JSON in the agent start call, one per line.
@@ -173,7 +176,44 @@ teardown() {
   ! has_rule "write_file($HOME/.claude/worker-reports)" || false
   [ -d "$REPORTS" ]
   [ -d "$HOME/.claude/heavy-slots" ]
-  ! allow_rules | grep -qvE '^(read_file|write_file)\(/' || false
+  [ "$(allow_rules | grep -vE '^(read_file|write_file)\(/')" = "command($WRAPPER)" ]
+}
+
+@test "a start through the installed coordinator link finds the checkout's wrapper" {
+  mkdir -p "$HOME/.claude/coordinator/watchers"
+  for f in gemini-start.sh agy-sandbox-settings.py watchers/coord-lib.sh; do
+    ln -s "$ROOT/coordinator/$f" "$HOME/.claude/coordinator/$f"
+  done
+  run "$HOME/.claude/coordinator/gemini-start.sh" w1 pane1 worker "$REPORTS"
+  [ "$status" -eq 0 ]
+  has_rule "command($WRAPPER)"
+}
+
+@test "a home folder with a space is refused" {
+  export HOME="$TMP/a home"
+  mv "$TMP/home" "$HOME"
+  ln -sfn "$HOME/.claude/CLAUDE.md" "$HOME/.gemini/config/plugins/ai-agent-orchestration/rules/AGENTS.md"
+  run "$SCRIPT" w1 pane1 worker "$HOME/.claude/worker-reports/arch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"holds a space"* ]] || false
+  [ ! -e "$HERDR_CALLS" ]
+}
+
+@test "a missing orch-signal-agy link is refused" {
+  rm "$WRAPPER"
+  run "$SCRIPT" w1 pane1 worker "$REPORTS"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$WRAPPER is missing or is not this checkout's wrapper"*"run install.sh"* ]] || false
+  [ ! -e "$HERDR_CALLS" ]
+}
+
+@test "another program at the orch-signal-agy path is refused" {
+  rm "$WRAPPER"
+  printf '#!/bin/sh\n' >"$WRAPPER"
+  chmod +x "$WRAPPER"
+  run "$SCRIPT" w1 pane1 worker "$REPORTS"
+  [ "$status" -eq 1 ]
+  [ ! -e "$HERDR_CALLS" ]
 }
 
 # writable <path>: a write_file rule names the path or a folder above it.
