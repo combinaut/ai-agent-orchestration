@@ -100,6 +100,8 @@ def program_name(word):
     name = word.rsplit("/", 1)[1]
     if name not in ORCH_TOOLS or not word.startswith("/"):
         return None
+    if any(c in word for c in EXPANDING_CHARS):
+        return None
     if os.path.realpath(word) == os.path.realpath(ORCH_ROOT / name):
         return name
     return None
@@ -112,7 +114,7 @@ def heavy_slot_child_listed(args):
     while i < len(args) and args[i] in HEAVY_SLOT_OPTIONS:
         prefix += args[i : i + 2]
         i += 2
-    if i >= len(args) or args[i] != "--" or not prefix:
+    if i >= len(args) or args[i] != "--":
         return False
     if any(c in word for word in prefix for c in EXPANDING_CHARS):
         return False

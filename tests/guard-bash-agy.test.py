@@ -169,6 +169,7 @@ FORCE_ASK = [
     "~/.local/bin/orch-signal done --outcome succeeded",
     "$HOME/.local/bin/orch-signal heartbeat",
     "'$HOME/.local/bin/orch-signal' heartbeat",
+    f"/$HOME/..{ROOT}/orch-signal heartbeat",
     "hooks/../orch-signal heartbeat",
     "herdr pane list #'\ntouch /tmp/new\n#'",
     "herdr pane list # x",
