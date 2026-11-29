@@ -101,7 +101,6 @@ LISTED = [
     "orch-signal heartbeat --new-job",
     "orch-signal ask --text 'a > b; c | d && e $(f) `g`'",
     'orch-signal done --summary "ok: a > b"',
-    "orch-signal ask --text a\\;b",
     f"{ROOT}/orch-signal heartbeat",
     f"{ROOT}/orch-signal-agy done --outcome succeeded",
     "heavy-slot take x --note 'a b' -- gh run watch 1",
@@ -223,6 +222,11 @@ FORCE_ASK = [
     "herdr agent prompt w1:p1 hi",
     "herdr",
     "",
+    "orch-signal ask --text a\\;b",
+    "orch-signal ask \\",
+    'orch-signal ask --text "a\\$b"',
+    "heavy-slot",
+    "heavy-slot take '$X' -- gh run watch 1",
 ]
 
 
@@ -239,6 +243,21 @@ def test_bypass_force_ask(root, home, repo, single):
     for command in FORCE_ASK:
         result = run(bypass(command, repo), home)
         assert force_asked(result, FORCE_ASK_REASON), (command, result)
+    (root / "\\`x\\`").symlink_to(ROOT)
+    command = f'"{root}/\\`x\\`/orch-signal" heartbeat'
+    assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), command
+
+
+def test_heavy_slot_child(root, home, repo, single):
+    child = _adapter.heavy_slot_child
+    assert child(["heavy-slot", "take", "x", "--", "gh", "run", "list"]) == [
+        "gh",
+        "run",
+        "list",
+    ]
+    assert child(["heavy-slot"]) is None
+    assert child(["orch-signal", "take", "x", "--", "gh", "run", "list"]) is None
+    assert child(["heavy-slot", "stop", "x", "--", "gh", "run", "list"]) is None
 
 
 def test_github_write_options(root, home, repo, single):
@@ -252,13 +271,21 @@ def test_bypass_deny_wins(root, home, repo, single):
     for command in (PUSH_MAIN, PUSH_MAIN + " > /tmp/new"):
         result = run(bypass(command, repo), home)
         assert denied(result, guard_reason(command, repo, home)), result
-    for prefix in ("heavy-slot take a-b -- ", "heavy-slot take a-b --note n -- "):
-        result = run(bypass(prefix + PUSH_MAIN, repo), home)
-        assert denied(result, guard_reason(PUSH_MAIN, repo, home)), result
+    for command in (
+        "heavy-slot take a-b -- " + PUSH_MAIN,
+        "heavy-slot take a-b --note n -- " + PUSH_MAIN,
+        "heavy-slot take a-b -- " + PUSH_MAIN + " > /tmp/new",
+        "heavy-slot take a-b --note 'why?' -- " + PUSH_MAIN,
+        "heavy-slot take a-b -- " + PUSH_MAIN + ' "$X"',
+        "heavy-slot take a-b -- heavy-slot take c-d -- " + PUSH_MAIN,
+    ):
+        child = command.rsplit(" -- ", 1)[1]
+        result = run(bypass(command, repo), home)
+        assert denied(result, guard_reason(child, repo, home)), (command, result)
 
 
 def test_bypass_fail_closed(root, home, repo, single):
-    for command in ("orch-signal ask --text 'open", "orch-signal ask \\"):
+    for command in ("orch-signal ask --text 'open",):
         assert force_asked(run(bypass(command, repo), home), GUARD_ERROR_REASON)
     for payload in (
         bypass("orch-signal heartbeat", None),
@@ -266,7 +293,7 @@ def test_bypass_fail_closed(root, home, repo, single):
         agy(None, repo, args=["CommandLine"]),
     ):
         assert force_asked(run(payload, home), GUARD_ERROR_REASON), payload
-    for flag in ("yes", 1, [True]):
+    for flag in ("yes", 1, [True], 0):
         result = run(bypass("gh run list", repo, flag), home)
         assert force_asked(result, GUARD_ERROR_REASON), (flag, result)
     assert denied(

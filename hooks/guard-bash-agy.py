@@ -10,6 +10,7 @@ A BypassSandbox run_command that is not one simple listed command prints
 import datetime
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -70,18 +71,14 @@ def log_failure(exc, command=None, kind="fail-open"):
 
 
 def simple_words(command):
-    """Words of one simple command; None when it has an operator or substitution."""
-    if "\n" in command or "\r" in command:
+    """Words of one simple command; None on an operator, expansion or backslash."""
+    if any(c in command for c in "\n\r\\"):
         return None
     quote = None
-    i = 0
-    while i < len(command):
-        c = command[i]
+    for c in command:
         if quote == "'":
             if c == "'":
                 quote = None
-        elif c == "\\":
-            i += 1
         elif c in "`$":
             return None
         elif quote == '"':
@@ -91,7 +88,6 @@ def simple_words(command):
             quote = c
         elif c in UNQUOTED_STOPS:
             return None
-        i += 1
     return shlex.split(command)
 
 
@@ -182,14 +178,14 @@ def guard(command, cwd):
 
 
 def bypass_reply(command, cwd, flag_ok):
-    words = simple_words(command)
-    child = heavy_slot_child(words) if words else None
-    if child is not None:
-        reason = guard(shlex.join(child), cwd)
-        if reason is not None:
-            return {"decision": "deny", "reason": reason}
+    if "heavy-slot" in command:
+        for tail in re.finditer(r"\s--\s", command):
+            reason = guard(command[tail.end() :], cwd)
+            if reason is not None:
+                return {"decision": "deny", "reason": reason}
     if not flag_ok:
         raise ValueError("BypassSandbox is not a boolean")
+    words = simple_words(command)
     if words is None or not listed_words(words):
         return {"decision": "force_ask", "reason": FORCE_ASK_REASON}
     return None
