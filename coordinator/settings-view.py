@@ -26,7 +26,7 @@ WATCHER = (
 )
 BOTH = "next script run; watchers after they restart"
 INSTALL = "after you run install.sh"
-UPDATE_POPUP = "next update check; plugin setup after you run install.sh"
+UPDATE_POPUP = "after the watchers restart; plugin setup after you run install.sh"
 SCRIPTS_AND_SERVICES = "next script run; services after you run install.sh"
 WATCHER_SESSION = "watchers after they restart; sessions at their next recycle"
 SCRIPTS_AND_SESSIONS = "next script run; a running session at its next recycle"
@@ -145,7 +145,7 @@ EFFECT = {
     WATCHER: "Takes effect after the watchers restart.",
     BOTH: "Takes effect on the next run and after the watchers restart.",
     INSTALL: "Takes effect after you rerun the installer.",
-    UPDATE_POPUP: "Applies on the next update check. Enabling may need the installer.",
+    UPDATE_POPUP: "Takes effect after the watchers restart. Enabling may need the installer.",
     SCRIPTS_AND_SERVICES: "Takes effect on the next run and for services after reinstalling.",
     WATCHER_SESSION: "Takes effect after watcher restart and session recycle.",
     SCRIPTS_AND_SESSIONS: "Takes effect on the next run and at session recycle.",
@@ -272,9 +272,9 @@ MAIN_HINT = (
 UPDATE_HINT = "←→ tab · a Apply · / filter · Esc/q close"
 OFFER_HINT = "u Update now · " + UPDATE_HINT
 SENT = "Sent to the Coordinator"
-LIST_HINT = "Enter edit · a add · x delete · J/K move · s save · Esc discard"
-CHECK_HINT = "↑↓ select · space tick · s save · Esc discard"
-FIELD_HINT = "Enter save · Esc cancel"
+LIST_HINT = "Enter edit · a add · x delete · J/K move · s confirm · Esc discard"
+CHECK_HINT = "↑↓ select · space tick · s confirm · Esc discard"
+FIELD_HINT = "Enter confirm · Esc cancel"
 ENTRY_HINT = "Enter ok · Ctrl-U clear · Esc discard"
 ARROWS = {"A": "up", "B": "down", "C": "right", "D": "left"}
 ARROW = re.compile(r"\x1b[\[O]([ABCD])")
@@ -348,7 +348,7 @@ class Field:
 
 
 class Editor:
-    """The entries of one list setting being changed; nothing is written before save."""
+    """The entries of a list setting. Confirmation stages the edits."""
 
     def __init__(self, setting, original):
         self.setting, self.original = setting, original
@@ -425,6 +425,10 @@ class App:
         current = self.values.get(setting, setting.default)
         baseline, _ = self.pending.get(setting, (current, current))
         if current != baseline:
+            if self.doctor_open():
+                return (
+                    f"Changed on disk. Search for {setting.key} with /, then press r."
+                )
             if self.field or self.editor:
                 return "changed in the file. Esc, then r to revert this edit."
             return "changed in the file. Press r to revert this edit."
@@ -1015,7 +1019,7 @@ def main():
         "settings popup",
     )
     if "--open-popup" in sys.argv[1:]:
-        return todo_popup.open_popup()
+        return todo_popup.open_popup(keep_existing=True)
     popup = "--popup" in sys.argv[1:]
     updates = update_check.Updater()
     doctor = doctor_tab.DoctorTab(os.environ)
