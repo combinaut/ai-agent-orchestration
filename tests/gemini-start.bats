@@ -176,7 +176,26 @@ teardown() {
   ! has_rule "write_file($HOME/.claude/worker-reports)" || false
   [ -d "$REPORTS" ]
   [ -d "$HOME/.claude/heavy-slots" ]
-  [ "$(allow_rules | grep -vE '^(read_file|write_file)\(/')" = "command($WRAPPER)" ]
+}
+
+@test "agy gets only the wrapper and selected GitHub and Git command prefixes" {
+  run "$SCRIPT" w1 pane1 worker "$REPORTS"
+  [ "$status" -eq 0 ]
+  diff -u - <(allow_rules | grep -vE '^(read_file|write_file)\(/') <<RULES
+command($WRAPPER)
+command(gh pr view)
+command(gh pr list)
+command(gh pr diff)
+command(gh pr checks)
+command(gh issue view)
+command(gh issue list)
+command(gh run view)
+command(gh run list)
+command(git log)
+command(git show)
+command(git diff)
+command(git status)
+RULES
 }
 
 @test "a start through the installed coordinator link finds the checkout's wrapper" {
