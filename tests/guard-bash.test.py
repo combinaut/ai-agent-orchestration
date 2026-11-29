@@ -3172,6 +3172,18 @@ pkill -f vite
         "herdr allows a tab label containing agent start",
         "herdr tab rename w1:t1 agent start architecture review",
     )
+    for name, command in (
+        (
+            "raw agy start after an option array",
+            'herdr "${OPTS[@]}" agent start w --kind agy --pane w1:p2',
+        ),
+        ("pane run after an option variable", 'herdr $OPTS pane run w1:p2 "pi hi"'),
+        (
+            "forbidden worker name after an option variable",
+            "herdr $OPTS agent start my-architect --kind claude --pane w1:p2",
+        ),
+    ):
+        case(f"herdr denies {name}", command, True)
     for kind in ("agy", "gemini"):
         for name, command in [
             ("start", f"herdr agent start w --kind {kind} --pane w1:p2 -- --model m"),

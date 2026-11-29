@@ -2167,7 +2167,11 @@ def pi_info(args):
 def herdr_subcommand(args):
     """The (group, verb) pair of a herdr call and the arguments after it."""
     index = 0
-    while index < len(args) and args[index].startswith("-") and args[index] != "--":
+    while (
+        index < len(args)
+        and args[index] != "--"
+        and args[index].startswith(("-", "$", "`"))
+    ):
         if args[index] in (
             "--machine",
             "--remote",
