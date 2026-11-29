@@ -186,6 +186,13 @@ def open_popup():
     path = pidfile()
     with path.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        legacy = (
+            Path(os.environ.get("HOME") or Path.home())
+            / ".claude/coordinator"
+            / path.name
+        )
+        if legacy != path and legacy.is_file():
+            replace(legacy)
         replace(path)
         token = uuid.uuid4().hex
         command = [
