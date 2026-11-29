@@ -390,23 +390,44 @@ class WatcherTests(IsolatedTestCase):
                 self.assertTrue(any(line.startswith("NOSENSOR") for line in events))
                 self.assertTrue(any(line.endswith("400k") for line in events))
 
-    def test_context_collect_reads_codex_session_tokens(self):
+    def collect_codex(self, owner, role=None):
         raw, rows = self.context_pair()
-        rows[1]["agent"] = "codex"
+        rows[1].update(
+            agent="codex",
+            workspace_id="wTask",
+            name="fixture-worker",
+            terminal_title_stripped="Fixture task",
+            tokens={"role": role} if role else {},
+        )
         sid = w.identity(rows[1])
+        tokens = {"owner": owner} if owner else {}
+        listing = {
+            "result": {"workspaces": [{"workspace_id": "wTask", "tokens": tokens}]}
+        }
+
+        def command(*args):
+            return json.dumps(listing if "workspace" in args else raw["herdr"])
+
         with (
             patch.dict(os.environ, {"HERDR_ENV": "1"}),
-            patch.object(w, "command", return_value=json.dumps(raw["herdr"])),
+            patch.object(w, "command", side_effect=command),
             patch.object(Path, "home", return_value=self.base),
-            patch.object(
-                w.codex_budget,
-                "worker_tokens",
-                side_effect=lambda root, session: {sid: 1234}.get(session),
-            ),
+            patch.object(w.codex_budget, "worker_tokens", return_value=1234) as read,
         ):
             collected = w.collect("context", None)
+        return sid, collected, read
+
+    def test_context_collect_reads_codex_session_tokens(self):
+        sid, collected, _ = self.collect_codex("wArch")
         self.assertEqual(collected["codex_tokens"], {sid: 1234})
         self.assertNotIn(sid, collected["usage"])
+
+    def test_context_collect_skips_codex_panes_that_cannot_alert(self):
+        for owner, role in ((None, None), ("wArch", "architect")):
+            with self.subTest(owner=owner, role=role):
+                _, collected, read = self.collect_codex(owner, role)
+                read.assert_not_called()
+                self.assertEqual(collected["codex_tokens"], {})
 
     def test_context_percentage_read_error_is_isolated(self):
         raw, rows = self.context_pair()
@@ -689,6 +710,16 @@ class WatcherTests(IsolatedTestCase):
                 state, events = w.reduce("context", state, self.codex_context(3000000))
             counts.append(len(events))
         self.assertEqual(counts, [1, 1, 0, 0])
+
+    def test_token_budget_never_repeats_a_limit_however_many_follow(self):
+        limits = [str(1000000 + step) for step in range(9)]
+        state, counts = None, []
+        for limit in limits * 2:
+            env = dict(self.BUDGET, ORCH_CODEX_WORKER_TOKEN_BUDGET=limit)
+            with patch.dict(os.environ, env):
+                state, events = w.reduce("context", state, self.codex_context(3000000))
+            counts.append(len(events))
+        self.assertEqual(counts, [1] * 9 + [0] * 9)
 
     def test_token_budget_needs_an_owner_and_a_positive_limit(self):
         with patch.dict(os.environ, self.BUDGET):

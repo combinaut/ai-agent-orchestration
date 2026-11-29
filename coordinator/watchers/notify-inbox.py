@@ -766,6 +766,16 @@ def history(base, cursor, modes, now, late=None):
                 ] = max(event["seq"] for event in events)
                 if fresh:
                     seen = max(event["seq"] for event in events)
+        if mode == "context" and fresh and late is not None:
+            for event in events:
+                alert = json.loads(event["line"])
+                lines = [
+                    line
+                    for line in alert.get("events", [])
+                    if line.startswith("TOKEN BUDGET ")
+                ]
+                if lines and now - event.get("at", now) <= OUTBOX_KEEP_SECONDS:
+                    late.append(dict(alert, events=lines))
         if mode not in cursor and events:
             seen = max(event["seq"] for event in events)
             cursor[mode] = {"seq": seen, "stale": False, "since": now}

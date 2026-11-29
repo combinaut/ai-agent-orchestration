@@ -84,7 +84,7 @@ def ledger_lines(ledger):
 def codex_weekly():
     try:
         return codex_budget.line(codex_budget.check())
-    except (codex_budget.orch_settings.ConfigError, OSError, ValueError, KeyError) as error:
+    except (ImportError, SyntaxError, OSError, ValueError, KeyError) as error:
         return f'codex weekly: unknown (settings unreadable: {error})'
 
 
@@ -93,12 +93,13 @@ def use_loader_python(version=sys.version_info):
     if version >= (3, 11):
         return
     command = ['/bin/bash', '-c', '. "$1" && orch_python', 'bash', str(ROOT / 'coordinator/watchers/coord-lib.sh')]
+    env = {key: value for key, value in os.environ.items() if key != 'ORCH_LOADER_PYTHON'}
     try:
-        found = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        found = subprocess.run(command, capture_output=True, text=True, timeout=30, env=env)
+        if found.returncode == 0:
+            os.execv(found.stdout, [found.stdout, '-I', __file__, *sys.argv[1:]])
     except (OSError, subprocess.TimeoutExpired):
         return
-    if found.returncode == 0:
-        os.execv(found.stdout, [found.stdout, '-I', __file__, *sys.argv[1:]])
 
 
 def main():

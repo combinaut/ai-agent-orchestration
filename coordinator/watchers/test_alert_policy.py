@@ -2096,6 +2096,25 @@ class DeliveryTest(IsolatedTestCase):
             ["TOKEN BUDGET workspace-task:p1 owner=wMS tokens=210000"],
         )
 
+    def test_a_budget_alert_from_before_the_first_cursor_reaches_its_owner(self):
+        with patch.dict(os.environ, {"ORCH_CLAUDE_WORKER_TOKEN_BUDGET": "200000"}):
+            for _ in range(2):
+                w.cycle(
+                    self.base,
+                    "context",
+                    lambda before: worker_context(210000, owner="wMS"),
+                )
+        (self.base / "host.heartbeat").touch()
+        now = (self.base / "context.heartbeat").stat().st_mtime
+        line = "context: TOKEN BUDGET workspace-task:p1 owner=wMS tokens=210000 (start)"
+        sent = self.deliver(now + 1, modes=("context",))
+        self.assertEqual(
+            [item for item in sent if "TOKEN BUDGET" in item[1]],
+            [("architect-wMS.json", line + ". No reply needed.")],
+        )
+        self.assertEqual(self.feed_lines().count(line), 1)
+        self.assertEqual(self.deliver(now + 2, modes=("context",)), [])
+
     def test_a_context_snapshot_leaves_out_budget_marks(self):
         saved = {w.BUDGET_PREFIX + "wW:p1": "codex:1000000"}
         self.assertEqual(inbox.snapshot_lines("context", saved), [])

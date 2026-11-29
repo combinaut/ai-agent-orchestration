@@ -15,8 +15,6 @@ LIB = Path(__file__).resolve().parent
 if str(LIB) not in sys.path:
     sys.path.insert(0, str(LIB))
 
-import orch_settings  # noqa: E402
-
 WEEK_S = 7 * 86400
 WEEK_MINUTES = 10080
 DAYS = 3
@@ -58,10 +56,12 @@ def newest_files(root):
     found = []
     for day in days:
         try:
-            for path in day.glob("rollout-*.jsonl"):
-                found.append((path.stat().st_mtime, path))
+            paths = list(day.glob("rollout-*.jsonl"))
         except OSError:
             continue
+        for path in paths:
+            with contextlib.suppress(OSError):
+                found.append((path.stat().st_mtime, path))
     return [path for _, path in sorted(found, reverse=True)[:FILES]]
 
 
@@ -95,7 +95,7 @@ def token_counts(path):
             continue
         try:
             row = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         payload = row.get("payload") if isinstance(row, dict) else None
         if isinstance(payload, dict) and payload.get("type") == "token_count":
@@ -143,11 +143,10 @@ def session_tokens(path):
 def rollout_for(root, session):
     """The rollout file of a session, from the newest state_<n>.sqlite, when it lies under sessions/."""
     root = root.resolve()
-    databases = [
-        (int(match[1]), path)
-        for path in root.glob("state_*.sqlite")
-        if (match := DATABASE.fullmatch(path.name))
-    ]
+    matches = (
+        (DATABASE.fullmatch(path.name), path) for path in root.glob("state_*.sqlite")
+    )
+    databases = [(int(match[1]), path) for match, path in matches if match]
     if not databases:
         return None
     uri = max(databases)[1].as_uri() + "?mode=ro"
@@ -190,7 +189,7 @@ def pace(found, now, margin):
         return Verdict("reset", resets_at=found["resets_at"])
     elapsed = min(max((now - (found["resets_at"] - WEEK_S)) / WEEK_S, 0.0), 1.0)
     allowed = elapsed * 100 + margin
-    state = "over" if found["used"] > allowed else "ok"
+    state = "over" if margin < 100 and found["used"] > allowed else "ok"
     return Verdict(state, found["used"], allowed, found["resets_at"])
 
 
@@ -211,6 +210,8 @@ def line(verdict):
 
 
 def margin(environ=None):
+    import orch_settings  # needs a newer Python than the rest of this module
+
     environ = os.environ if environ is None else environ
     values = orch_settings.resolved_global(orch_settings.config_path(environ), environ)
     return float(values[MARGIN])
@@ -237,7 +238,7 @@ def main(argv):
     what = argv[1] if len(argv) > 1 else "codex"
     try:
         verdict = check()
-    except (orch_settings.ConfigError, OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError) as error:
         print(f"{what}: settings unreadable ({error})", file=sys.stderr)
         return 2
     if verdict.over:

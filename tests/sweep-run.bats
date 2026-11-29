@@ -49,9 +49,10 @@ teardown() {
   rm -rf "$TMP"
 }
 
-# path_without <program>: drops every PATH folder that holds the program; git and python3 stay reachable through $TMP/bin.
+# path_without <program>: drops every PATH folder that holds the program; bash, git and python3 stay reachable through $TMP/bin.
 path_without() {
   local dir kept="$TMP/bin"
+  ln -sf "$(command -v bash)" "$TMP/bin/bash"
   ln -sf "$(command -v git)" "$TMP/bin/git"
   ln -sf "$(python3 -c 'import sys; print(sys.executable)')" "$TMP/bin/python3"
   local IFS=:
@@ -2128,6 +2129,10 @@ PYTEST
   run_sweep --no-comment
   [ "$status" -eq 0 ]
   [ "$(field 'r["runtime"]')" = codex ]
+}
+
+@test "filtering a program out of PATH keeps bash reachable" {
+  (path_without bash && command -v bash)
 }
 
 @test "an explicit --runtime codex without codex on PATH names the claude runtime" {

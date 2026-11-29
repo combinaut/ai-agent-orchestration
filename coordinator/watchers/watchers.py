@@ -520,7 +520,6 @@ def subject_cleared(line):
 
 
 BUDGET_PREFIX = "budget:"
-BUDGET_MARKS_MAX = 8
 BUDGET_SETTINGS = {
     "codex": "ORCH_CODEX_WORKER_TOKEN_BUDGET",
     "claude": "ORCH_CLAUDE_WORKER_TOKEN_BUDGET",
@@ -545,6 +544,11 @@ def token_budget(agent, raw):
     return int(tokens), f"{family}:{limit}"
 
 
+def budget_eligible(agent, owners):
+    """The owner workspace of a worker pane; None for an architect or an unowned pane."""
+    return None if architect_like(agent) else owners.get(agent.get("workspace_id"))
+
+
 def budget_events(previous, remembered, raw, owners):
     """`TOKEN BUDGET <pane> owner=<workspace> tokens=<n>` once per pane and limit; the mark stays while the pane does."""
     rows = agents(raw["herdr"])
@@ -554,10 +558,8 @@ def budget_events(previous, remembered, raw, owners):
             remembered[key] = value
     events = []
     for agent in rows:
-        owner = owners.get(agent.get("workspace_id"))
-        found = (
-            token_budget(agent, raw) if owner and not architect_like(agent) else None
-        )
+        owner = budget_eligible(agent, owners)
+        found = token_budget(agent, raw) if owner else None
         if not found:
             continue
         key = BUDGET_PREFIX + agent["pane_id"]
@@ -566,7 +568,7 @@ def budget_events(previous, remembered, raw, owners):
             events.append(
                 f"TOKEN BUDGET {agent['pane_id']} owner={owner} tokens={found[0]}"
             )
-            remembered[key] = " ".join([*reported, found[1]][-BUDGET_MARKS_MAX:])
+            remembered[key] = " ".join([*reported, found[1]])
     return events
 
 
@@ -2665,11 +2667,15 @@ def collect(mode, before, scope="", base=None):
         usage = {}
         codex_tokens = {}
         codex_root = codex_budget.store_root()
+        workspaces = workspace_list()
+        owners = workspace_owners({"workspaces": workspaces})
         for agent in agents(raw):
             sid = (agent.get("agent_session") or {}).get("value")
             if not sid:
                 continue
             if agent.get("agent") == "codex":
+                if not budget_eligible(agent, owners):
+                    continue
                 tokens = codex_budget.worker_tokens(codex_root, sid)
                 if tokens is not None:
                     codex_tokens[sid] = tokens
@@ -2681,7 +2687,7 @@ def collect(mode, before, scope="", base=None):
             "herdr": raw,
             "usage": usage,
             "codex_tokens": codex_tokens,
-            "workspaces": workspace_list(),
+            "workspaces": workspaces,
         }
     if mode == "hog":
         return process_rows(command)

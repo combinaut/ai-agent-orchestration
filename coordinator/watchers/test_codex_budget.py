@@ -89,10 +89,47 @@ class CodexBudgetTest(IsolatedTestCase):
         self.rollout(day, "fifth", [token_count(70, NOW + DAY)], NOW - 100)
         newer = [
             self.rollout(day, f"n{age}", [token_count(total=1)], NOW - age)
-            for age in range(budget.FILES)
+            for age in range(4)
         ]
         self.assertEqual(budget.newest_files(self.root), newer)
         self.assertIsNone(budget.reading(self.root))
+
+    def test_a_rollout_that_vanishes_does_not_hide_its_siblings(self):
+        day = "2026/11/29"
+        path = self.rollout(day, "real", [token_count(86, NOW + DAY)], NOW)
+        gone = path.with_name("rollout-gone.jsonl")
+        with patch.object(Path, "glob", lambda self_, pattern: iter([gone, path])):
+            self.assertEqual(budget.newest_files(self.root), [path])
+
+    def nested_rollout(self, rows):
+        deep = {"payload": {"type": "token_count", "marker": "too-deep"}}
+        return self.rollout("2026/11/29", "deep", [*rows, deep], NOW)
+
+    def refuse_deep_records(self):
+        """Some Python versions raise RecursionError for deep nesting; this raises it on every one."""
+        real = json.loads
+
+        def loads(text):
+            if b"too-deep" in text:
+                raise RecursionError("maximum recursion depth exceeded")
+            return real(text)
+
+        return patch.object(budget.json, "loads", loads)
+
+    def test_a_too_deeply_nested_record_is_skipped_by_the_weekly_reading(self):
+        self.nested_rollout([token_count(40, NOW + DAY)])
+        with self.refuse_deep_records():
+            self.assertEqual(budget.reading(self.root)["used"], 40.0)
+
+    def test_a_too_deeply_nested_record_is_skipped_by_the_session_total(self):
+        path = self.nested_rollout([token_count(total=77)])
+        with self.refuse_deep_records():
+            self.assertEqual(budget.session_tokens(path), 77)
+
+    def test_a_margin_of_100_never_refuses(self):
+        found = {"used": 110.0, "resets_at": NOW + 7 * DAY - 1}
+        self.assertEqual(budget.pace(found, NOW, 100).state, "ok")
+        self.assertEqual(budget.pace(found, NOW, 99).state, "over")
 
     def test_only_the_tail_of_a_file_is_read(self):
         filler = {"type": "filler", "payload": "x" * budget.TAIL_BYTES}

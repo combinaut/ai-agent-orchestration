@@ -1,8 +1,10 @@
+import ast
 import contextlib
 import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from importlib.machinery import SourceFileLoader
@@ -16,6 +18,8 @@ SCRIPT = Path(__file__).resolve().parents[2] / "orch-usage"
 _loader = SourceFileLoader("orch_usage", str(SCRIPT))
 orch_usage = module_from_spec(spec_from_loader("orch_usage", _loader))
 _loader.exec_module(orch_usage)
+
+import orch_settings  # noqa: E402
 
 NOW = 1_900_000_000
 HEADER = (
@@ -203,7 +207,7 @@ class CodexWeeklyTests(IsolatedTestCase):
         )
 
     def test_an_unreadable_settings_file_names_the_reason(self):
-        error = orch_usage.codex_budget.orch_settings.ConfigError("needs Python 3.11")
+        error = orch_settings.ConfigError("needs Python 3.11")
         with patch.object(orch_usage.codex_budget, "check", side_effect=error):
             self.assertIn("needs Python 3.11", orch_usage.codex_weekly())
 
@@ -230,6 +234,52 @@ class LoaderPythonTests(IsolatedTestCase):
             ):
                 orch_usage.use_loader_python((3, 9))
             execv.assert_not_called()
+
+    def test_a_stale_loader_cache_is_ignored(self):
+        def probe(command, **options):
+            env = options.get("env", os.environ)
+            found = env.get("ORCH_LOADER_PYTHON", "/opt/new/python3")
+            return subprocess.CompletedProcess(command, 0, found, "")
+
+        with (
+            patch.dict(os.environ, {"ORCH_LOADER_PYTHON": "/stale/python3"}),
+            patch.object(orch_usage.subprocess, "run", side_effect=probe),
+            patch.object(orch_usage.os, "execv") as execv,
+        ):
+            orch_usage.use_loader_python((3, 9))
+        self.assertEqual(execv.call_args.args[0], "/opt/new/python3")
+
+    def test_a_failed_exec_stays(self):
+        found = subprocess.CompletedProcess([], 0, "/nonexistent/python3", "")
+        with patch.object(orch_usage.subprocess, "run", return_value=found):
+            orch_usage.use_loader_python((3, 9))
+
+    def test_the_startup_imports_parse_on_python_3_7(self):
+        for name in ("orch-usage", "lib/codex_budget.py"):
+            with self.subTest(name=name):
+                source = (orch_usage.ROOT / name).read_text()
+                ast.parse(source, feature_version=(3, 7))
+        code = (
+            "import builtins, runpy, sys\n"
+            "real = builtins.__import__\n"
+            "def fake(name, *a, **k):\n"
+            "    if name == 'orch_settings': raise SyntaxError('too old')\n"
+            "    return real(name, *a, **k)\n"
+            "builtins.__import__ = fake\n"
+            "usage = runpy.run_path(sys.argv[1])\n"
+            "usage['main']()\n"
+        )
+        with tempfile.TemporaryDirectory() as home:
+            done = subprocess.run(
+                [sys.executable, "-c", code, str(orch_usage.ROOT / "orch-usage")],
+                env=dict(os.environ, HOME=home, CODEX_HOME=home),
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("codex weekly: unknown", done.stdout)
+        self.assertIn("ledger: none yet", done.stdout)
 
     def test_a_new_python_or_no_loader_python_stays(self):
         self.run_loader((3, 11)).assert_not_called()
