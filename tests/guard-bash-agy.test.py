@@ -696,10 +696,10 @@ def test_command_cwd_protected_branches(root, home, repo, single):
         payload = bypass(command, repo)
         payload["toolCall"]["args"]["Cwd"] = str(checkout)
         result = run(payload, home)
-        observed[branch] = (
-            json.loads(result.stdout)["decision"] if result.stdout else "pass"
-        )
-    assert observed == {"main": "deny", "trunk": "force_ask"}, observed
+        observed[branch] = json.loads(result.stdout) if result.stdout else {}
+    assert observed["main"].get("decision") == "deny", observed
+    assert observed["trunk"].get("decision") == "force_ask", observed
+    assert observed["trunk"].get("reason") == FORCE_ASK_REASON, observed
 
 
 def test_command_cwd_workspace_scope(root, home, repo, single):
