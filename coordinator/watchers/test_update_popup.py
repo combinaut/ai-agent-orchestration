@@ -866,7 +866,15 @@ class UpdatePopupTest(IsolatedTestCase):
         q_remind = q_dir / "item.remind"
         q_remind.write_text(f"{now}\n")
         fixed_stat = os.stat_result((0o100644, 42, 1, 1, 0, 0, 12, 0, 0, 0))
-        with patch.object(Path, "stat", return_value=fixed_stat):
+        real_stat = Path.stat
+        with patch.object(
+            Path,
+            "stat",
+            autospec=True,
+            side_effect=lambda p, *a, **k: (
+                fixed_stat if p == q_remind else real_stat(p, *a, **k)
+            ),
+        ):
             question_remind.reopen_due(
                 q_dir,
                 now + 10,
