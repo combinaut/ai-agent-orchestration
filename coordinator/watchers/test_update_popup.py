@@ -1,8 +1,10 @@
 import contextlib
+import fcntl
 import importlib.util
 import io
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -720,6 +722,279 @@ class UpdatePopupTest(IsolatedTestCase):
         ):
             watchers.main()
         self.assertEqual(seen_stdout, [line + "\n"])
+
+    def test_update_now_refuses_to_update_different_clone_when_repo_path_changes(self):
+        clone_b = self.root / "clone-b"
+        self.git(self.root, "clone", "-q", str(self.origin), str(clone_b))
+        self.commit("commit for A")
+        self.git(self.clone, "fetch", "-q", "origin")
+        self.git(clone_b, "fetch", "-q", "origin")
+        head_b_before = self.git(clone_b, "rev-parse", "HEAD")
+
+        app = self.make_app()
+        self.config.write_text(f'[install]\nrepo_path = "{clone_b}"\n')
+        self.keys(app, "u")
+        self.assertIsNone(app.updates.process)
+        self.assertEqual(self.git(clone_b, "rev-parse", "HEAD"), head_b_before)
+
+        self.config.write_text(f'[install]\nrepo_path = "{self.clone}"\n')
+        started = threading.Event()
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def slow_doctor(*_args):
+            started.set()
+            release.wait(10)
+            return {"models": [], "tools": []}
+
+        out2 = io.StringIO()
+        app2 = self.view.App(self.env, out2, lambda: self.size, doctor_fn=slow_doctor)
+        self.addCleanup(app2.close)
+        self.assertTrue(started.wait(5))
+        self.keys(app2, "u")
+        self.config.write_text(f'[install]\nrepo_path = "{clone_b}"\n')
+        release.set()
+        if app2.doctor_thread:
+            app2.doctor_thread.join(10)
+        app2.tick()
+        self.assertIsNone(app2.updates.process)
+        self.assertEqual(self.git(clone_b, "rev-parse", "HEAD"), head_b_before)
+
+    def test_switching_from_current_clone_to_offered_clone_loads_advisor(self):
+        origin_b = self.root / "origin-b"
+        clone_b = self.root / "clone-b"
+        origin_b.mkdir()
+        self.git(origin_b, "init", "-q", "-b", "main")
+        stub = origin_b / "install.sh"
+        stub.write_text(INSTALL_STUB)
+        stub.chmod(0o755)
+        self.git(origin_b, "add", "install.sh")
+        self.git(origin_b, "commit", "-qm", "init-b")
+        self.git(self.root, "clone", "-q", str(origin_b), str(clone_b))
+        self.git(origin_b, "commit", "-q", "--allow-empty", "-m", "upgrade-b")
+        self.git(clone_b, "fetch", "-q", "origin")
+
+        self.out = io.StringIO()
+        app = self.view.App(
+            self.env,
+            self.out,
+            lambda: self.size,
+            doctor_fn=lambda *_: {
+                "models": ["models.architect: claude-opus-5-5 → claude-opus-5-6"],
+                "tools": [],
+            },
+        )
+        self.addCleanup(app.close)
+        if app.doctor_thread:
+            app.doctor_thread.join(10)
+        app.tick()
+        self.assertIn("Orchestrator is up to date.", self.frame())
+
+        self.config.write_text(f'[install]\nrepo_path = "{clone_b}"\n')
+        app.last_refresh = 0
+        app.tick()
+        if app.doctor_thread:
+            app.doctor_thread.join(10)
+        app.tick()
+        rendered = self.frame()
+        self.assertIn("New version: 1 new change", rendered)
+        self.assertIn("models.architect: claude-opus-5-5 → claude-opus-5-6", rendered)
+
+    def test_escape_after_failed_check_of_new_clone_does_not_dismiss_previous_sha(self):
+        first = self.commit("offer-a")
+        self.git(self.clone, "fetch", "-q", "origin")
+        app = self.make_app()
+        self.config.write_text(f'[install]\nrepo_path = "{self.root / "missing"}"\n')
+        app.last_refresh = 0
+        app.tick()
+        if app.doctor_thread:
+            app.doctor_thread.join(10)
+        app.tick()
+        self.assertIn("missing", self.frame())
+        self.keys(app, ESC)
+        state = update_popup.read_state(update_popup.state_path(self.env))
+        self.assertNotEqual(state.get("dismissed_sha"), first)
+
+    def test_newly_scheduled_reminder_survives_popup_open_and_due_reopen(self):
+        sha = self.commit("v1")
+        now = 1_700_000_000.0
+        remind = question_remind.remind_path(update_popup.state_path(self.env))
+
+        def open_and_schedule(*_a, **_k):
+            update_popup.schedule_remind(sha, now + 3600, self.env)
+            return update_popup.OPENED
+
+        with (
+            patch.object(update_popup, "popup_state", return_value="free"),
+            patch.object(
+                update_popup, "doctor_advice", return_value={"models": [], "tools": []}
+            ),
+            patch.object(update_popup, "open_if_free", side_effect=open_and_schedule),
+        ):
+            update_popup.watch_pass(self.env, now=now)
+        self.assertTrue(remind.is_file())
+        self.assertEqual(float(remind.read_text()), now + 3600)
+
+        for status, future in (
+            (update_popup.OPENED, now + 7200),
+            (update_popup.ALREADY_OPEN, now + 10800),
+        ):
+            with self.subTest(status=status):
+                update_popup.schedule_remind(sha, now + 3600, self.env)
+                with (
+                    patch.object(update_popup, "popup_state", return_value="free"),
+                    patch.object(
+                        update_popup,
+                        "doctor_advice",
+                        return_value={"models": [], "tools": []},
+                    ),
+                    patch.object(
+                        update_popup,
+                        "open_if_free",
+                        side_effect=lambda *_a, f=future, s=status, **_k: (
+                            update_popup.schedule_remind(sha, f, self.env) or s
+                        ),
+                    ),
+                ):
+                    update_popup.watch_pass(self.env, now=now + 3700)
+                self.assertTrue(remind.is_file())
+                self.assertEqual(float(remind.read_text()), future)
+
+    def test_launch_exception_records_open_retry_backoff(self):
+        self.commit("v1")
+        now = 1_700_000_000.0
+        doctor_runs = []
+        launches = []
+        with (
+            patch.object(todo_popup, "rpc", return_value={"result": {"panes": []}}),
+            patch.object(
+                update_popup,
+                "doctor_advice",
+                side_effect=lambda *_a, **_k: (
+                    doctor_runs.append(1) or {"models": [], "tools": []}
+                ),
+            ),
+            patch.object(
+                update_popup.subprocess,
+                "run",
+                side_effect=lambda *a, **k: (
+                    launches.append(1),
+                    (_ for _ in ()).throw(subprocess.TimeoutExpired("herdr", 5)),
+                )[1],
+            ),
+        ):
+            update_popup.watch_pass(self.env, now=now)
+            update_popup.watch_pass(self.env, now=now + 60)
+        self.assertEqual(len(launches), 1)
+        self.assertEqual(len(doctor_runs), 1)
+
+    def test_watch_pass_with_real_doctor_fetches_clone_only_once(self):
+        real_git = shutil.which("git")
+        fetch_log = self.root / "fetches.log"
+        bin_dir = self.root / "git-bin"
+        bin_dir.mkdir()
+        git_shim = bin_dir / "git"
+        git_shim.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "from pathlib import Path\n"
+            "if 'fetch' in sys.argv[1:]:\n"
+            f"    with open({str(fetch_log)!r}, 'a') as f:\n"
+            "        f.write('fetch\\n')\n"
+            f"os.execv({real_git!r}, [{real_git!r}, *sys.argv[1:]])\n"
+        )
+        git_shim.chmod(0o755)
+        catalog_dir = self.home / ".claude/cache/model-catalog"
+        catalog_dir.mkdir(parents=True)
+        (catalog_dir / "1-cc.json").write_text(
+            json.dumps(
+                {
+                    "catalog": {
+                        "config": {
+                            "models": [
+                                {"id": "claude-opus-4-5"},
+                                {"id": "claude-opus-4-6"},
+                            ]
+                        }
+                    }
+                }
+            )
+        )
+        self.config.write_text(
+            f'[install]\nrepo_path = "{self.clone}"\n\n'
+            '[providers]\nenabled = ["claude"]\n\n'
+            '[models]\ncoordinator = "claude-opus-4-5"\narchitect = "claude-opus-4-5"\n'
+        )
+        sha = self.commit("upstream change")
+        wrapped_path = f"{bin_dir}:{self.env['PATH']}"
+        env = {**self.env, "PATH": wrapped_path}
+        with (
+            patch.dict(os.environ, {"PATH": wrapped_path}),
+            patch.object(update_popup, "popup_state", return_value="free"),
+            patch.object(
+                update_popup, "open_if_free", return_value=update_popup.OPENED
+            ),
+        ):
+            update_popup.watch_pass(env, now=1_700_000_000.0)
+        self.assertEqual(fetch_log.read_text().splitlines(), ["fetch"])
+        advice = update_popup.cached_advice(env, sha, 1_700_000_000.0)
+        self.assertIsNotNone(advice)
+        self.assertTrue(
+            any("claude-opus-4-6" in item for item in advice["models"]),
+            advice,
+        )
+
+    def test_verbose_install_output_over_log_tail_preserves_tool_stage_status(self):
+        (self.origin / "install.sh").write_text(
+            f"#!{sys.executable}\nprint('x' * 70000)\n"
+        )
+        self.git(self.origin, "add", "install.sh")
+        self.commit("verbose install")
+        self.git(self.clone, "fetch", "-q", "origin")
+        folder = doctor_tab.state_folder(self.env)
+        folder.mkdir(parents=True, exist_ok=True)
+        with (folder / "updates.lock").open("a") as held:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            app = self.make_app(
+                advisor={
+                    "models": [],
+                    "tools": [
+                        {
+                            "tool": "codex",
+                            "message": "0.9 -> 0.10",
+                            "command": [sys.executable, "-c", "pass"],
+                        }
+                    ],
+                }
+            )
+            self.keys(app, "u")
+            app.updates.process.wait(60)
+            app.tick()
+        self.assertEqual(app.updates.lines, [update_check.TOOLS_BUSY])
+
+    def test_settings_update_without_notify_skips_pre_pull_head_lookup(self):
+        target = self.commit("settings pull")
+        real_git = update_check.git
+
+        def strict_git(repo, *args, **kwargs):
+            if args == ("rev-parse", "HEAD"):
+                raise subprocess.TimeoutExpired("git", 15)
+            return real_git(repo, *args, **kwargs)
+
+        with patch.object(update_check, "git", side_effect=strict_git):
+            rc = update_check.run_update(str(self.clone))
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.git(self.clone, "rev-parse", "HEAD"), target)
+
+    def test_typed_reminder_mode_omits_ignored_scroll_hint(self):
+        self.commit(*(f"item {n}" for n in range(10)))
+        self.git(self.clone, "fetch", "-q", "origin")
+        self.size = Size(43, 12)
+        app = self.make_app()
+        self.keys(app, "r", "t")
+        rendered = self.frame()
+        self.assertIn("Remind in", rendered)
+        self.assertNotIn("↑↓ scroll", rendered)
 
 
 if __name__ == "__main__":

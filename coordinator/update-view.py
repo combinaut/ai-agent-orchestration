@@ -154,9 +154,13 @@ class App:
         )
         self.doctor_runs = update_check.Runs()
         self.doctor_thread, self.doctor_found, self.check_found = None, None, None
-        self.checked_clone = None
+        self.check_token = None
+        self.checked_clone, self.offered_clone = None, None
         self.pending_update = False
-        self.advisor = advisor if advisor is not None else {"models": [], "tools": []}
+        self.fixed_advisor = advisor
+        self.advisor = (
+            dict(advisor) if advisor is not None else {"models": [], "tools": []}
+        )
         self.advisor_loaded = advisor is not None
         self.closing = False
         self.buf, self.status, self.error = "", "", ""
@@ -202,13 +206,33 @@ class App:
         if self.clone_unknown():
             return
         repo = self.clone()
+        self.doctor_runs.close()
+        runs = update_check.Runs()
+        self.doctor_runs = runs
+        token = object()
+        self.check_token = token
         self.checked_clone = repo
+        self.offered_clone = None
+        self.pending_update = False
+        self.picker = None
+        self.check_found = None
+        self.doctor_found = None
+        self.updates.offer = False
+        self.updates.upstream_sha = ""
+        self.advisor = (
+            dict(self.fixed_advisor)
+            if self.fixed_advisor is not None
+            else {"models": [], "tools": []}
+        )
+        self.advisor_loaded = self.fixed_advisor is not None
         seeded = self.updates.seed(repo)
-        if seeded and self.updates.upstream_sha:
-            update_popup.mark_shown(self.updates.upstream_sha, self.environ)
-        if not self.advisor_loaded:
+        if seeded:
+            self.offered_clone = repo
+            if self.updates.upstream_sha:
+                update_popup.mark_shown(self.updates.upstream_sha, self.environ)
+        if seeded and not self.advisor_loaded:
             cached = update_popup.cached_advice(
-                self.environ, self.updates.upstream_sha, self.clock()
+                self.environ, self.updates.upstream_sha, self.clock(), repo
             )
             if cached is not None:
                 self.advisor = cached
@@ -220,23 +244,34 @@ class App:
 
         def work():
             offer = seeded
+            sha = self.updates.upstream_sha
             if not seeded:
                 info = update_check.inspect_clone(
-                    repo, self.doctor_runs, fetch=True, shown=update_check.POPUP_SHOWN
+                    repo, runs, fetch=True, shown=update_check.POPUP_SHOWN
                 )
                 lines, offer = update_check.format_status(
                     info, HEADING, "", update_check.POPUP_SHOWN
                 )
-                self.check_found = (lines, offer, info["upstream_sha"])
+                sha = info["upstream_sha"]
+                self.check_found = (token, repo, lines, offer, sha)
             if offer and not self.advisor_loaded:
-                self.doctor_found = self.doctor_fn(self.environ, self.doctor_runs)
+                cached = update_popup.cached_advice(
+                    self.environ, sha, self.clock(), repo
+                )
+                found = (
+                    cached if cached is not None else self.doctor_fn(self.environ, runs)
+                )
+                self.doctor_found = (token, found)
 
         self.doctor_thread = threading.Thread(target=work, daemon=True)
         self.doctor_thread.start()
 
     def offered(self):
         return (
-            self.updates.offer and not self.pending_update and not self.clone_unknown()
+            self.updates.offer
+            and self.offered_clone is not None
+            and not self.pending_update
+            and not self.clone_unknown()
         )
 
     def tool_commands(self):
@@ -249,24 +284,27 @@ class App:
     def poll(self):
         self.updates.poll()
         if self.check_found is not None:
-            self.updates.lines, self.updates.offer, sha = self.check_found
+            token, repo, lines, offer, sha = self.check_found
             self.check_found = None
-            if sha:
-                self.updates.upstream_sha = sha
-            if self.updates.offer and self.updates.upstream_sha:
-                update_popup.mark_shown(self.updates.upstream_sha, self.environ)
+            if token is self.check_token:
+                self.updates.lines, self.updates.offer = lines, offer
+                self.updates.upstream_sha = sha if offer else ""
+                self.offered_clone = repo if offer else None
+                if offer and sha:
+                    update_popup.mark_shown(sha, self.environ)
         if self.doctor_thread and not self.doctor_thread.is_alive():
             self.doctor_thread = None
             if self.doctor_found is not None:
-                self.advisor = self.doctor_found
-                self.advisor_loaded = True
+                token, found = self.doctor_found
                 self.doctor_found = None
+                if token is self.check_token:
+                    self.advisor = found
+                    self.advisor_loaded = True
             else:
                 self.advisor_loaded = True
             if self.pending_update:
                 self.pending_update = False
-                if not self.clone_unknown() and self.updates.offer:
-                    self._launch_update()
+                self._launch_update()
         if self.updates.ran and self.updates.lines == [update_check.UPDATING_TOOLS]:
             try:
                 with (self.folder / "updates.log").open("rb") as stream:
@@ -279,6 +317,7 @@ class App:
         return (
             list(self.updates.lines),
             self.updates.offer,
+            self.offered_clone,
             self.pending_update,
             self.advisor,
             self.doctor_thread is not None,
@@ -286,11 +325,21 @@ class App:
         )
 
     def _launch_update(self):
+        self.load()
+        if (
+            self.clone_unknown()
+            or not self.updates.offer
+            or not self.offered_clone
+            or self.clone() != self.offered_clone
+        ):
+            if not self.clone_unknown() and self.clone() != self.checked_clone:
+                self.start_checks()
+            return
         update_popup.clear_remind(self.environ)
         if self.updates.upstream_sha:
             update_popup.mark_shown(self.updates.upstream_sha, self.environ)
         self.updates.update(
-            self.clone(),
+            self.offered_clone,
             commands=self.tool_commands(),
             state_folder=self.folder,
             notify=True,
@@ -300,6 +349,9 @@ class App:
     def start_update(self):
         self.load()
         if self.clone_unknown() or not self.offered():
+            return
+        if self.clone() != self.offered_clone:
+            self.start_checks()
             return
         self.picker, self.status, self.scroll = None, "", 0
         if self.doctor_thread is not None and not self.advisor_loaded:
@@ -314,7 +366,12 @@ class App:
 
     def later(self):
         self.pending_update = False
-        if not self.updates.ran and self.updates.upstream_sha:
+        if (
+            not self.updates.ran
+            and self.updates.offer
+            and self.offered_clone == self.checked_clone
+            and self.updates.upstream_sha
+        ):
             update_popup.dismiss(self.updates.upstream_sha, self.environ)
         self.closing = True
 
@@ -487,7 +544,7 @@ class App:
                 for row in wrap(clean(self.status), width)[:2]
             )
         if self.picker and self.picker["mode"] == "type":
-            hint = "↑↓ scroll" if scrolled else ""
+            hint = ""
         elif self.picker:
             hint = PICK_HINT + (" · ↑↓ scroll" if scrolled else "")
         elif self.offered():

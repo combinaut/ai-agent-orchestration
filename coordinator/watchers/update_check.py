@@ -240,6 +240,7 @@ class Updater:
         self.lines, self.offer, self.upstream_sha = [CHECKING], False, ""
         self.thread, self.found = None, None
         self.process, self.log, self.repo = None, None, None
+        self.saw_install, self.saw_tools = False, False
         self.ran, self.runs = False, Runs()
 
     def close(self):
@@ -290,6 +291,7 @@ class Updater:
         if self.busy() or not self.offer:
             return
         self.repo, self.offer, self.ran = repo, False, True
+        self.saw_install, self.saw_tools = False, False
         self.lines = [PULLING]
         argv = [sys.executable, str(Path(__file__).resolve()), str(repo)]
         spawn_env = {**os.environ, **(environ or {})}
@@ -349,17 +351,24 @@ class Updater:
             code = self.process.poll()
             text = self.output()
             head, mark, installed = text.partition(INSTALL_MARK)
-            _, tools_mark, _ = installed.partition(TOOLS_MARK)
+            if mark:
+                self.saw_install = True
+            if TOOLS_MARK in (installed if mark else text).splitlines():
+                self.saw_tools = True
             if code is None:
                 self.lines = [
-                    UPDATING_TOOLS if tools_mark else INSTALLING if mark else PULLING
+                    UPDATING_TOOLS
+                    if self.saw_tools
+                    else INSTALLING
+                    if self.saw_install
+                    else PULLING
                 ]
                 return
             self.process = None
             self.log.unlink(missing_ok=True)
-            if tools_mark and code == 2:
+            if self.saw_tools and code == 2:
                 self.lines = [TOOLS_BUSY]
-            elif tools_mark and code:
+            elif self.saw_tools and code:
                 self.lines = [TOOLS_FAILED]
             elif code:
                 why = reason(installed if mark else head, self.repo)
@@ -373,7 +382,12 @@ def run_update(repo, plan=None):
     try:
         with clone_lock(repo):
             require_clean_main(repo)
-            before = git(repo, "rev-parse", "HEAD")
+            before = None
+            if plan and plan.get("notify"):
+                with contextlib.suppress(
+                    OSError, RuntimeError, subprocess.SubprocessError
+                ):
+                    before = git(repo, "rev-parse", "HEAD")
             git(repo, "pull", "--ff-only", "--quiet", timeout=PULL_S)
             print(INSTALL_MARK, flush=True)
             # No timeout: stopping install.sh partway leaves the links half made.
@@ -382,7 +396,7 @@ def run_update(repo, plan=None):
             ).returncode
             if code:
                 return code
-            if plan and plan.get("notify"):
+            if plan and plan.get("notify") and before:
                 try:
                     after = git(repo, "rev-parse", "HEAD")
                     count = int(git(repo, "rev-list", "--count", f"{before}..{after}"))

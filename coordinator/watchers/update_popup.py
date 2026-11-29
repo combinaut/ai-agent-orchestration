@@ -84,12 +84,13 @@ def dismiss(sha, environ=None):
 def schedule_remind(sha, until, environ=None):
     with state_lock(environ) as path:
         data = read_state(path)
+        data["remind_seq"] = int(data.get("remind_seq") or 0) + 1
+        data.pop("open_failed_at", None)
         if sha:
             data["shown_sha"] = sha
             if data.get("dismissed_sha") == sha:
                 data["dismissed_sha"] = ""
-        if not path.is_file() or sha:
-            write_state(path, data)
+        write_state(path, data)
         question_remind.write_remind(path, until)
 
 
@@ -168,12 +169,16 @@ def record_completed_update(repo, count, environ=None, now=None):
     return line
 
 
-def cached_advice(environ=None, sha="", now=None):
+def cached_advice(environ=None, sha="", now=None, clone=None):
+    if not sha:
+        return None
     now = time.time() if now is None else now
     advisor = read_state(state_path(environ)).get("advisor")
+    saved_clone = advisor.get("clone") if isinstance(advisor, dict) else None
     if (
         isinstance(advisor, dict)
-        and (not sha or advisor.get("sha") == sha)
+        and advisor.get("sha") == sha
+        and (clone is None or not saved_clone or saved_clone == str(clone))
         and isinstance(advisor.get("at"), (int, float))
         and now - advisor["at"] <= ADVISOR_FRESH_S
         and isinstance(advisor.get("models"), list)
@@ -243,7 +248,7 @@ def doctor_advice(environ=None, runs=None, timeout=DOCTOR_S):
     runs = runs or update_check.Runs()
     try:
         proc = runs.start(
-            [sys.executable, str(ROOT / "orch-doctor"), "--json"],
+            [sys.executable, str(ROOT / "orch-doctor"), "--json", "--advisor"],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -363,9 +368,12 @@ def open_if_free(environ=None):
             ]
             opened_at = time.time()
             while True:
-                result = subprocess.run(
-                    command, capture_output=True, text=True, timeout=5, check=False
-                )
+                try:
+                    result = subprocess.run(
+                        command, capture_output=True, text=True, timeout=5, check=False
+                    )
+                except (OSError, subprocess.SubprocessError):
+                    return 1
                 try:
                     error = json.loads(result.stdout or result.stderr or "{}").get(
                         "error", {}
@@ -478,6 +486,7 @@ def watch_pass(environ=None, now=None, check_interval=CHECK_INTERVAL_S):
         shown = str(data.get("shown_sha") or "")
         dismissed = str(data.get("dismissed_sha") or "")
         failed_at = data.get("open_failed_at")
+        seq_before = data.get("remind_seq")
     open_backed_off = (
         isinstance(failed_at, (int, float)) and 0 <= now - failed_at < OPEN_RETRY_S
     )
@@ -486,21 +495,30 @@ def watch_pass(environ=None, now=None, check_interval=CHECK_INTERVAL_S):
     if available != shown:
         if open_backed_off or popup_state(env) != "free":
             return
-        advice = cached_advice(env, available, now)
+        advice = cached_advice(env, available, now, clone)
         if advice is None:
             advice = doctor_advice(env)
             with state_lock(env) as path:
                 data = read_state(path)
-                data["advisor"] = {"sha": available, "at": now, **advice}
+                data["advisor"] = {
+                    "clone": str(clone),
+                    "sha": available,
+                    "at": now,
+                    **advice,
+                }
                 write_state(path, data)
-        status = open_if_free(env)
+        try:
+            status = open_if_free(env)
+        except (OSError, subprocess.SubprocessError):
+            status = 1
         with state_lock(env) as path:
             data = read_state(path)
             if status == OPENED:
                 data["shown_sha"] = available
                 data.pop("open_failed_at", None)
                 write_state(path, data)
-                question_remind.remind_path(path).unlink(missing_ok=True)
+                if data.get("remind_seq") == seq_before:
+                    question_remind.remind_path(path).unlink(missing_ok=True)
             elif status != ALREADY_OPEN:
                 data["open_failed_at"] = now
                 write_state(path, data)
@@ -509,20 +527,46 @@ def watch_pass(environ=None, now=None, check_interval=CHECK_INTERVAL_S):
         return
 
     def opener(_slug, _target):
+        with state_lock(env) as locked:
+            remind_file = question_remind.remind_path(locked)
+            try:
+                due_until = float(remind_file.read_text())
+            except (OSError, ValueError):
+                remind_file.unlink(missing_ok=True)
+                return OPENED
+            if due_until > now:
+                return OPENED
+            current = read_state(locked)
+            due_seq = current.get("remind_seq")
+            remind_file.unlink(missing_ok=True)
         state = popup_state(env)
         if state == "other":
+            with state_lock(env) as locked:
+                current = read_state(locked)
+                remind_file = question_remind.remind_path(locked)
+                if current.get("remind_seq") == due_seq and not remind_file.exists():
+                    question_remind.write_remind(locked, due_until)
             return BUSY
         if state == "free":
-            advice = cached_advice(env, available, now)
+            advice = cached_advice(env, available, now, clone)
             if advice is None:
                 advice = doctor_advice(env)
                 with state_lock(env) as locked:
                     current = read_state(locked)
-                    current["advisor"] = {"sha": available, "at": now, **advice}
+                    current["advisor"] = {
+                        "clone": str(clone),
+                        "sha": available,
+                        "at": now,
+                        **advice,
+                    }
                     write_state(locked, current)
-        status = open_if_free(env)
+        try:
+            status = open_if_free(env)
+        except (OSError, subprocess.SubprocessError):
+            status = 1
         with state_lock(env) as locked:
             current = read_state(locked)
+            remind_file = question_remind.remind_path(locked)
             if status in (OPENED, ALREADY_OPEN):
                 if "open_failed_at" in current:
                     current.pop("open_failed_at", None)
@@ -530,6 +574,8 @@ def watch_pass(environ=None, now=None, check_interval=CHECK_INTERVAL_S):
             else:
                 current["open_failed_at"] = now
                 write_state(locked, current)
+                if current.get("remind_seq") == due_seq and not remind_file.exists():
+                    question_remind.write_remind(locked, due_until)
         return status
 
     question_remind.reopen_due(state_dir(env), now, opener, suffix=".json")

@@ -1,4 +1,4 @@
-"""A question hidden until a time: the `<slug>.remind` file next to the question, and reopening what is due."""
+"""`<stem>.remind` deadlines paired with companion files, and reopening due items."""
 
 import os
 import subprocess
@@ -42,16 +42,23 @@ def opened(opener, slug, question):
         return False
 
 
+def reminder_identity(path):
+    try:
+        info = path.stat()
+        return info.st_dev, info.st_ino
+    except OSError:
+        return None
+
+
 def reopen_due(directory, now, opener, budget=None, clock=time.monotonic, suffix=".md"):
-    """Reopen the questions whose reminder time has passed; the caller holds the answers lock.
-    opener(slug, question) returns the exit status of `ask-user-question <slug> <question>`.
-    A reminder without its question or with an unreadable time is dropped. A failed or raising open stays for the next
-    pass and never stops the others; no attempt starts once `budget` seconds are used, and a failure moves its reminder
-    to the back of the order so persistent failures do not starve the rest."""
+    """Reopen items whose `<stem>.remind` deadline has passed (`question` has `suffix`).
+    `opener(slug, target)` returns `OPENED`, `ALREADY_OPEN`, or a non-zero failure status.
+    Unlinks `.remind` on success only if its file identity matches the due file read before opening."""
     budget = REOPEN_BUDGET if budget is None else budget
     reopened, started = [], clock()
     for path in sorted(Path(directory).glob("*.remind"), key=reminder_age):
         question = path.with_suffix(suffix)
+        before = reminder_identity(path)
         try:
             until = float(path.read_text())
         except (OSError, ValueError):
@@ -61,10 +68,14 @@ def reopen_due(directory, now, opener, budget=None, clock=time.monotonic, suffix
             path.unlink(missing_ok=True)
         elif until <= now and clock() - started < budget:
             if opened(opener, path.stem, question):
-                path.unlink(missing_ok=True)
+                if before is not None and reminder_identity(path) == before:
+                    path.unlink(missing_ok=True)
                 reopened.append(path.stem)
-            else:
-                os.utime(path)
+            elif before is not None and reminder_identity(path) == before:
+                try:
+                    os.utime(path)
+                except FileNotFoundError:
+                    pass
     return reopened
 
 
