@@ -247,7 +247,7 @@ class DoctorTab:
             if current == change["current"]:
                 self.notice = (
                     app.save(setting, change["model"], app.value(setting))
-                    or f"Saved {setting.key}."
+                    or f"{setting.key} is ready to apply."
                 )
             else:
                 self.notice = "Model changed since diagnosis. Reopen Doctor."

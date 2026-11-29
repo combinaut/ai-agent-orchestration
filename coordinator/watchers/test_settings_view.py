@@ -325,10 +325,10 @@ class AdvancedTabTest(ViewCase):
     def test_an_install_setting_is_still_edited_on_the_advanced_tab(self):
         app = self.app()
         self.keys(app, LEFT, DOWN, ENTER, "x", ENTER)
-        self.assertEqual(self.saved("install.env"), "x")
+        self.assertEqual(app.value(s.BY_KEY["install.env"]), "x")
 
     def test_a_short_advanced_tab_scrolls_back_up_to_the_path(self):
-        self.size = Size(60, 15)
+        self.size = Size(60, 12)
         app = self.app()
         app.path = "/folder" * 14  # two screen rows, whatever the temporary path is
         self.keys(app, LEFT, DOWN, DOWN)
@@ -420,7 +420,7 @@ class UpdateKeyTest(ViewCase):
         app = self.app()
         self.keys(app, LEFT, LEFT, "/", *"pr.author", ENTER, "u")
         self.assertEqual(self.fake.updated, [])
-        self.assertEqual(self.saved("pr.author"), "")
+        self.assertEqual(app.value(s.BY_KEY["pr.author"]), "")
 
     def test_each_opening_of_the_tab_checks_once(self):
         app = self.app()
@@ -900,20 +900,20 @@ class InlineEditTest(ViewCase):
         self.assertIn("‹ off ›", self.row("herdr.todo_pane"))
         self.assertEqual(self.path.read_text(), self.TEXT, "written before Enter")
         self.keys(app, ENTER)
-        self.assertIs(self.saved("herdr.todo_pane"), False)
+        self.assertIs(app.value(s.BY_KEY["herdr.todo_pane"]), False)
         self.assertIsNone(app.field)
 
     def test_arrows_walk_fixed_choices_both_ways(self):
         app = self.at("models.worker_effort")
         self.keys(app, ENTER, RIGHT, ENTER)
-        self.assertEqual(self.saved("models.worker_effort"), "low")
+        self.assertEqual(app.value(s.BY_KEY["models.worker_effort"]), "low")
         self.keys(app, ENTER, LEFT, LEFT, ENTER)
-        self.assertEqual(self.saved("models.worker_effort"), "max")
+        self.assertEqual(app.value(s.BY_KEY["models.worker_effort"]), "max")
 
     def test_space_saves_the_next_choice_at_once(self):
         app = self.at("models.worker_effort")
         self.keys(app, " ")
-        self.assertEqual(self.saved("models.worker_effort"), "low")
+        self.assertEqual(app.value(s.BY_KEY["models.worker_effort"]), "low")
         self.assertIsNone(app.field)
 
     def test_escape_cancels_a_choice(self):
@@ -926,7 +926,7 @@ class InlineEditTest(ViewCase):
     def test_typing_does_nothing_to_a_choice(self):
         app = self.at("models.worker_effort")
         self.keys(app, ENTER, RIGHT, "x", BACKSPACE, CLEAR, ENTER)
-        self.assertEqual(self.saved("models.worker_effort"), "low")
+        self.assertEqual(app.value(s.BY_KEY["models.worker_effort"]), "low")
 
     def test_a_choice_changed_in_the_file_while_open_is_not_overwritten(self):
         app = self.at("models.worker_effort")
@@ -1023,17 +1023,17 @@ class EditTest(ViewCase):
     def test_space_toggles_a_boolean_and_keeps_the_rest_of_the_file(self):
         app = self.at("herdr.todo_pane")
         self.keys(app, " ")
-        self.assertIs(self.saved("herdr.todo_pane"), False)
+        self.assertIs(app.value(s.BY_KEY["herdr.todo_pane"]), False)
         self.assertTrue(self.path.read_text().startswith(self.TEXT))
         self.keys(app, " ")
-        self.assertIs(self.saved("herdr.todo_pane"), True)
+        self.assertIs(app.value(s.BY_KEY["herdr.todo_pane"]), True)
 
     def test_a_text_field_starts_with_the_value_and_saves_on_enter(self):
         app = self.at("pr.author")
         self.keys(app, ENTER, BACKSPACE, "y", " ", "q")
         self.assertEqual(self.saved("pr.author"), "me")
         self.keys(app, ENTER)
-        self.assertEqual(self.saved("pr.author"), "my q")
+        self.assertEqual(app.value(s.BY_KEY["pr.author"]), "my q")
         self.assertIn("# who", self.path.read_text())
 
     def test_number_fields_save_integers_and_decimals(self):
@@ -1042,8 +1042,9 @@ class EditTest(ViewCase):
             ("host.load_max", "12.5", 12.5),
         ):
             with self.subTest(key=key):
-                self.keys(self.at(key), ENTER, CLEAR, *typed, ENTER)
-                self.assertEqual(self.saved(key), expected)
+                app = self.at(key)
+                self.keys(app, ENTER, CLEAR, *typed, ENTER)
+                self.assertEqual(app.value(s.BY_KEY[key]), expected)
 
     def test_a_bad_value_stays_in_the_field_with_the_reason_and_writes_nothing(self):
         for key, typed, reason in (
@@ -1080,17 +1081,20 @@ class EditTest(ViewCase):
     def test_u_writes_the_default(self):
         app = self.at("pr.author")
         self.keys(app, "u")
-        self.assertEqual(self.saved("pr.author"), "")
+        self.assertEqual(app.value(s.BY_KEY["pr.author"]), "")
 
     def test_a_checklist_saves_the_ticked_choices_in_schema_order(self):
         app = self.at("providers.claude")
         self.keys(app, ENTER)
         self.assertEqual(app.editor_body(self.size.columns)[0][0], "claude")
         self.keys(app, " ", DOWN, " ", " ", "s")
-        self.assertEqual(self.saved("providers.claude"), ["sonnet", "opus", "fable"])
+        self.assertEqual(
+            app.value(s.BY_KEY["providers.claude"]), ["sonnet", "opus", "fable"]
+        )
         self.keys(app, ENTER, " ", "s")
         self.assertEqual(
-            self.saved("providers.claude"), ["haiku", "sonnet", "opus", "fable"]
+            app.value(s.BY_KEY["providers.claude"]),
+            ["haiku", "sonnet", "opus", "fable"],
         )
 
     def test_a_checklist_the_schema_rejects_writes_nothing(self):
@@ -1102,7 +1106,7 @@ class EditTest(ViewCase):
     def test_turning_a_provider_on_names_the_models_still_missing(self):
         app = self.at("providers.enabled")
         self.keys(app, ENTER, " ", DOWN, " ", "s")
-        self.assertEqual(self.saved("providers.enabled"), ["claude", "codex"])
+        self.assertEqual(app.value(s.BY_KEY["providers.enabled"]), ["claude", "codex"])
         self.assertIn("ORCH_CODEX_WORKER_MODEL", app.status)
 
     def test_the_list_editor_adds_edits_moves_and_deletes_entries(self):
@@ -1112,12 +1116,12 @@ class EditTest(ViewCase):
         self.keys(app, DOWN, "x")
         self.assertEqual(self.path.read_text(), self.TEXT, "written before s")
         self.keys(app, "s")
-        self.assertEqual(self.saved("pr_tabs.repos"), ["one", "three!"])
+        self.assertEqual(app.value(s.BY_KEY["pr_tabs.repos"]), ["one", "three!"])
 
     def test_the_list_editor_moves_an_entry_down(self):
         app = self.at("pr_tabs.repos")
         self.keys(app, ENTER, "a", "a", ENTER, "a", "b", ENTER, UP, "J", "s")
-        self.assertEqual(self.saved("pr_tabs.repos"), ["b", "a"])
+        self.assertEqual(app.value(s.BY_KEY["pr_tabs.repos"]), ["b", "a"])
 
     def test_escape_discards_the_list_changes(self):
         app = self.at("watchers.path")
@@ -1162,26 +1166,27 @@ class ApplyTest(ViewCase):
     def sent(self):
         return self.feed.read_text().splitlines() if self.feed.exists() else []
 
-    def test_the_footer_counts_each_saved_setting_once(self):
+    def test_the_footer_counts_only_settings_with_pending_changes(self):
         app = self.app()
         app.render()
         self.assertNotIn("not applied", self.frame())
         self.change(app, "herdr.todo_pane", " ")
         self.assertIn("\r\n1 change not applied\r\n", self.frame())
         self.change(app, "pr.author", ENTER, "x", ENTER)
-        self.change(app, "herdr.todo_pane", " ")
         self.assertIn("\r\n2 changes not applied\r\n", self.frame())
+        self.change(app, "herdr.todo_pane", " ")
+        self.assertIn("\r\n1 change not applied\r\n", self.frame())
 
     def test_a_save_that_changes_no_value_is_not_pending(self):
         app = self.app()
         self.change(app, "pr.author", ENTER, ENTER)
         self.change(app, "herdr.todo_pane", "u")
-        self.assertEqual(app.unapplied, [])
+        self.assertFalse(app.pending)
 
     def test_a_refused_value_is_not_pending(self):
         app = self.app()
         self.change(app, "audit.page_prs", ENTER, CLEAR, *"101", ENTER)
-        self.assertEqual(app.unapplied, [])
+        self.assertFalse(app.pending)
 
     def test_a_sends_one_line_naming_the_keys_and_clears_the_list(self):
         app = self.two_changes()
@@ -1192,6 +1197,9 @@ class ApplyTest(ViewCase):
             line.split(" ", 1)[1],
             "settings: SETTINGS APPLY herdr.todo_pane, pr.author (start)",
         )
+        self.assertEqual(self.saved("pr.author"), "mex")
+        self.assertIs(self.saved("herdr.todo_pane"), False)
+        self.assertIn('# mine\n[pr]\nauthor = "mex"  # who\n', self.path.read_text())
         self.assertEqual(app.status, "Sent to the Coordinator")
         self.assertIn("Sent to the Coordinator", self.frame())
         self.assertNotIn("not applied", self.frame())
@@ -1210,7 +1218,9 @@ class ApplyTest(ViewCase):
         self.keys(app, "a")
         self.assertIn("no Coordinator Feed Monitor", app.status)
         self.assertEqual(self.sent(), [])
-        self.assertEqual(app.unapplied, ["herdr.todo_pane", "pr.author"])
+        self.assertEqual(
+            [setting.key for setting in app.pending], ["herdr.todo_pane", "pr.author"]
+        )
 
     def test_a_heartbeat_without_a_running_follower_sends_nothing(self):
         gone = subprocess.Popen([sys.executable, "-c", "pass"])
@@ -1223,7 +1233,7 @@ class ApplyTest(ViewCase):
                 self.keys(app, "a")
                 self.assertIn("no Coordinator Feed Monitor", app.status)
                 self.assertEqual(self.sent(), [])
-                self.assertEqual(len(app.unapplied), 2)
+                self.assertEqual(len(app.pending), 2)
 
     def test_a_stale_heartbeat_sends_nothing(self):
         app = self.two_changes()
@@ -1231,7 +1241,7 @@ class ApplyTest(ViewCase):
         old = beat.stat().st_mtime - feed_attach.MONITOR_FRESH_SECONDS - 1
         os.utime(beat, (old, old))
         self.keys(app, "a")
-        self.assertEqual((self.sent(), len(app.unapplied)), ([], 2))
+        self.assertEqual((self.sent(), len(app.pending)), ([], 2))
 
     def test_a_with_nothing_changed_sends_nothing(self):
         self.keys(self.app(), "a")
@@ -1263,6 +1273,58 @@ class ApplyTest(ViewCase):
             line.replace("settings:", "todo:"),
         ):
             self.assertFalse(feed_actions.is_action(other, patterns), other)
+
+    prompt = "Unsaved changes. a Apply · s Skip · Esc back"
+
+    def test_dirty_close_applies_and_exits(self):
+        app = self.two_changes()
+        self.keys(app, ESC)
+        self.assertIn(self.prompt, self.frame())
+        self.assertFalse(app.closing)
+        self.assertEqual(self.path.read_text(), self.TEXT)
+        self.keys(app, "a")
+        self.assertTrue(app.closing)
+        self.assertIs(self.saved("herdr.todo_pane"), False)
+        self.assertEqual(self.saved("pr.author"), "mex")
+        self.assertEqual(len(self.sent()), 1)
+
+    def test_dirty_close_skips_changes_and_exits(self):
+        app = self.two_changes()
+        self.keys(app, "q")
+        self.assertIn(self.prompt, self.frame())
+        self.keys(app, "s")
+        self.assertTrue(app.closing)
+        self.assertEqual(self.path.read_text(), self.TEXT)
+        self.assertEqual(self.sent(), [])
+
+    def test_dirty_close_escape_returns_to_the_editor(self):
+        app = self.two_changes()
+        self.keys(app, "q", ESC)
+        self.assertFalse(app.closing)
+        self.assertNotIn(self.prompt, self.frame())
+        self.assertIn('"mex"', self.frame())
+        self.assertEqual(self.path.read_text(), self.TEXT)
+        self.keys(app, "a")
+        self.assertEqual(self.saved("pr.author"), "mex")
+
+    def test_close_after_reverting_an_edit_is_immediate(self):
+        for key in (ESC, "q"):
+            with self.subTest(key=key):
+                app = self.at("herdr.todo_pane")
+                self.keys(app, " ", " ", key)
+                self.assertTrue(app.closing)
+                self.assertNotIn(self.prompt, self.frame())
+                self.assertEqual(self.path.read_text(), self.TEXT)
+
+    def test_apply_with_a_conflicting_edit_keeps_the_popup_open(self):
+        app = self.two_changes()
+        other = self.TEXT.replace('"me"', '"other"')
+        self.path.write_text(other)
+        self.keys(app, "q", "a")
+        self.assertFalse(app.closing)
+        self.assertIn("changed in the file", self.frame())
+        self.assertEqual(self.path.read_text(), other)
+        self.assertEqual(self.sent(), [])
 
 
 class OverrideAndErrorTest(ViewCase):
@@ -1300,24 +1362,44 @@ class OverrideAndErrorTest(ViewCase):
         home = self.path.parent / "home"
         self.env = {}
         with patch.dict(os.environ, {"HOME": str(home)}):
-            self.keys(self.at("herdr.todo_pane"), " ")
+            self.keys(self.at("herdr.todo_pane"), " ", "a")
         text = (home / ".claude/orchestration.toml").read_text()
         self.assertIn("todo_pane = false", text)
         self.assertIn("# Global settings", text)
 
 
 class ScreenTest(ViewCase):
-    def test_the_selected_row_shows_its_doc_and_when_it_applies(self):
+    def test_setting_help_omits_script_and_environment_variable_names(self):
+        self.size = Size(250, 40)
+        app = self.app()
+        env_names = re.compile(r"\b(?:%s)\b" % "|".join(map(re.escape, s.env_names())))
+        for setting in app.settings:
+            with self.subTest(setting=setting.key):
+                self.select(app, setting.key)
+                footer = "\n".join(app.footer(self.size.columns, 10))
+                self.assertNotRegex(footer, r"\b[\w-]+\.sh\b")
+                self.assertNotRegex(footer, env_names)
+
+    def test_environment_note_is_only_shown_for_an_overridden_setting(self):
+        self.env["ORCH_PR_AUTHOR"] = "other"
+        app = self.at("pr.author")
+        self.assertIn("Overridden in this editor.", self.frame())
+        self.select(app, "herdr.update_popup")
+        self.assertNotIn("environment", self.frame())
+        self.assertNotIn("Overridden in this editor.", self.frame())
+
+    def test_the_selected_row_shows_its_purpose_and_when_it_applies(self):
         self.size = Size(200, 30)
         self.at("host.load_max")
-        self.assertIn("Host watcher: highest load average", self.frame())
-        self.assertIn(self.view.WATCHER, self.frame())
+        self.assertIn("Sets the system load that triggers an alert.", self.frame())
+        self.assertIn("Takes effect after the watchers restart.", self.frame())
 
     def test_the_description_does_not_repeat_the_key(self):
         self.size = Size(200, 30)
         self.at("host.load_max")
-        doc = s.BY_KEY["host.load_max"].doc
-        self.assertIn(doc, self.frame().split("\r\n"))
+        description = self.view.HELP["host.load_max"]
+        self.assertIn(description, self.frame().split("\r\n"))
+        self.assertNotIn("load_max", description)
 
     def test_the_list_scrolls_to_keep_the_selection_visible(self):
         self.size = Size(100, 14)

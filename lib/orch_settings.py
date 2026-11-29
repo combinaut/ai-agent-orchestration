@@ -2081,6 +2081,15 @@ def read_bytes(path):
 
 def write_value(path, setting, value, check=None, create=False):
     """Atomically sets one setting in the file (through a symlink, keeping its mode); starts over when another writer changed the file."""
+    write_config(
+        path,
+        lambda label, text, _: changed_text(label, text, setting, value),
+        check=check,
+        create=create,
+    )
+
+
+def write_config(path, change, check=None, create=False):
     label = os.fspath(path)
     target = Path(os.path.realpath(path))
     for _ in range(WRITE_ATTEMPTS):
@@ -2092,12 +2101,16 @@ def write_value(path, setting, value, check=None, create=False):
             text = source.decode()
         except UnicodeDecodeError as error:
             raise ConfigError(f"{label}: cannot read: {error}") from None
-        new = changed_text(label, text, setting, value)
+        new = change(label, text, original is not None).encode()
+        if len(new) > MAX_FILE_BYTES:
+            raise ConfigError(
+                f"{label}: too large to edit (over {MAX_FILE_BYTES} bytes)"
+            )
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
         try:
             with os.fdopen(fd, "wb") as stream:
-                stream.write(new.encode())
+                stream.write(new)
             if original is not None:
                 os.chmod(name, target.stat().st_mode & 0o7777)
             if check:
@@ -2108,6 +2121,20 @@ def write_value(path, setting, value, check=None, create=False):
         finally:
             Path(name).unlink(missing_ok=True)
     raise ConfigError(f"{label}: the file keeps changing; nothing written")
+
+
+def edit_settings(path, pending, create=False):
+    """Writes staged values together after checking their original values."""
+
+    def change(label, text, exists):
+        current = validate(parse(text, label), label, "global") if exists else {}
+        for setting, (original, value) in pending.items():
+            if current.get(setting, setting.default) != original:
+                raise ConfigError(f"{label}: {setting.key} changed in the file")
+            text = changed_text(label, text, setting, value)
+        return text
+
+    write_config(path, change, check=check_resolves, create=create)
 
 
 def value_problem(setting, value):
