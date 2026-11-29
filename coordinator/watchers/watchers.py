@@ -520,6 +520,7 @@ def subject_cleared(line):
 
 
 BUDGET_PREFIX = "budget:"
+BUDGET_MARKS_MAX = 8
 BUDGET_SETTINGS = {
     "codex": "ORCH_CODEX_WORKER_TOKEN_BUDGET",
     "claude": "ORCH_CLAUDE_WORKER_TOKEN_BUDGET",
@@ -560,11 +561,12 @@ def budget_events(previous, remembered, raw, owners):
         if not found:
             continue
         key = BUDGET_PREFIX + agent["pane_id"]
-        if remembered.get(key) != found[1]:
+        reported = remembered.get(key, "").split()
+        if found[1] not in reported:
             events.append(
                 f"TOKEN BUDGET {agent['pane_id']} owner={owner} tokens={found[0]}"
             )
-            remembered[key] = found[1]
+            remembered[key] = " ".join([*reported, found[1]][-BUDGET_MARKS_MAX:])
     return events
 
 
@@ -2236,6 +2238,7 @@ def cycle_pass(base, mode, collector, failures, budget):
                             "TODO ANSWER ",
                             "TODO AUTO-CLOSED ",
                             "SLOT ",
+                            "TOKEN BUDGET ",
                         )
                     )
                 ]

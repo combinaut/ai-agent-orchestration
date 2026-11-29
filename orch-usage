@@ -93,7 +93,10 @@ def use_loader_python(version=sys.version_info):
     if version >= (3, 11):
         return
     command = ['/bin/bash', '-c', '. "$1" && orch_python', 'bash', str(ROOT / 'coordinator/watchers/coord-lib.sh')]
-    found = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    try:
+        found = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return
     if found.returncode == 0:
         os.execv(found.stdout, [found.stdout, '-I', __file__, *sys.argv[1:]])
 

@@ -233,6 +233,8 @@ def codex_weekly(ctx):
             False,
             f"{line}. codex-start.sh and orch-sweep --runtime codex refuse; use Claude tiers.",
         )
+    if verdict.state == "unknown":
+        return Result(False, f"{line}. Codex starts are still allowed, unchecked.")
     return Result(True, line[0].upper() + line[1:] + ".")
 
 

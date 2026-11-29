@@ -2,6 +2,7 @@
 # shellcheck disable=SC2154,SC2030,SC2031,SC2016 # run --separate-stderr sets stderr; tests reset HEAD_SHA; Python snippets sit in single quotes.
 
 bats_require_minimum_version 1.5.0
+load codex_rollout
 
 setup() {
   ROOT=$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)
@@ -37,7 +38,7 @@ EOF
   HEAD_SHA=$(git -C "$REPO" rev-parse HEAD)
   export ORCH_CONFIG="$TMP/none.toml"
   : >"$ORCH_CONFIG"
-  unset ORCH_REVIEW_FINALIZE_COMMANDS
+  unset ORCH_REVIEW_FINALIZE_COMMANDS ORCH_CODEX_BUDGET_MARGIN_PCT
   PR=https://github.com/acme/app/pull/7
   printf %s "$HEAD_SHA" >"$TMP/pr_head"
   printf %s "$BASE_SHA" >"$TMP/pr_base_sha"
@@ -48,6 +49,18 @@ teardown() {
   rm -rf "$TMP"
 }
 
+# path_without <program>: drops every PATH folder that holds the program; git and python3 stay reachable through $TMP/bin.
+path_without() {
+  local dir kept="$TMP/bin"
+  ln -sf "$(command -v git)" "$TMP/bin/git"
+  ln -sf "$(python3 -c 'import sys; print(sys.executable)')" "$TMP/bin/python3"
+  local IFS=:
+  for dir in $PATH; do
+    [ -x "$dir/$1" ] || kept="$kept:$dir"
+  done
+  PATH=$kept
+}
+
 # write <path> <lines>: a file in the repo with that many distinct lines.
 write() {
   mkdir -p "$REPO/$(dirname "$1")"
@@ -56,10 +69,7 @@ write() {
 
 # codex_weekly <used percent> <seconds until reset>: a Codex session file whose last token_count carries that weekly window.
 codex_weekly() {
-  mkdir -p "$CODEX_HOME/sessions/2026/11/29"
-  python3 -c 'import json,sys,time
-row = {"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {"primary": {"used_percent": float(sys.argv[2]), "window_minutes": 10080, "resets_at": int(time.time()) + int(sys.argv[3])}}}}
-open(sys.argv[1], "w").write(json.dumps(row) + "\n")' "$CODEX_HOME/sessions/2026/11/29/rollout-budget.jsonl" "$1" "$2"
+  write_codex_rollout "$CODEX_HOME/sessions/2026/11/29/rollout-budget.jsonl" python3 "$1" "$2"
 }
 
 commit() {
@@ -2122,6 +2132,7 @@ PYTEST
 
 @test "an explicit --runtime codex without codex on PATH names the claude runtime" {
   rm "$TMP/bin/codex"
+  path_without codex
   run_sweep --no-comment
   [ "$status" -ne 0 ]
   [[ "$stderr" == *'codex is not on PATH; use --runtime claude'* ]]

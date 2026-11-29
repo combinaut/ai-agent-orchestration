@@ -179,7 +179,12 @@ class CodexWeeklyTests(IsolatedTestCase):
             (folder / "rollout-a.jsonl").write_text(json.dumps(row) + "\n")
             config = Path(home) / "orchestration.toml"
             config.write_text("")
-            env = {"HOME": home, "CODEX_HOME": home, "ORCH_CONFIG": str(config)}
+            env = {
+                "HOME": home,
+                "CODEX_HOME": home,
+                "ORCH_CONFIG": str(config),
+                "ORCH_CODEX_BUDGET_MARGIN_PCT": "10",
+            }
             with (
                 patch.dict(os.environ, env),
                 patch.object(
@@ -216,6 +221,15 @@ class LoaderPythonTests(IsolatedTestCase):
     def test_an_old_python_reruns_under_the_loader_python(self):
         execv = self.run_loader((3, 9))
         self.assertEqual(execv.call_args.args[0], "/opt/new/python3")
+
+    def test_a_stalled_or_unrunnable_probe_stays(self):
+        for error in (subprocess.TimeoutExpired("bash", 30), OSError("no bash")):
+            with (
+                patch.object(orch_usage.subprocess, "run", side_effect=error),
+                patch.object(orch_usage.os, "execv") as execv,
+            ):
+                orch_usage.use_loader_python((3, 9))
+            execv.assert_not_called()
 
     def test_a_new_python_or_no_loader_python_stays(self):
         self.run_loader((3, 11)).assert_not_called()

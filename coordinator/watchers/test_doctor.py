@@ -58,9 +58,15 @@ class DoctorTest(IsolatedTestCase):
         self.assertFalse(result.ok)
         self.assertIn("86% used, pace allows 24% (over pace)", result.message)
 
-    def test_codex_budget_on_pace_unknown_or_off_is_fine(self):
+    def test_codex_budget_without_a_reading_needs_attention(self):
         self.ctx.values["ORCH_PROVIDERS"] = "claude,codex"
-        self.assertIn("unknown", doctor.codex_weekly(self.ctx).message)
+        result = doctor.codex_weekly(self.ctx)
+        self.assertFalse(result.ok)
+        self.assertIn("unknown", result.message)
+        self.assertIn("starts are still allowed", result.message)
+
+    def test_codex_budget_on_pace_or_off_is_fine(self):
+        self.ctx.values["ORCH_PROVIDERS"] = "claude,codex"
         self.codex_week(20)
         self.assertTrue(doctor.codex_weekly(self.ctx).ok)
         self.ctx.values["ORCH_PROVIDERS"] = "claude"

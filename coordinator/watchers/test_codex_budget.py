@@ -1,9 +1,11 @@
+import contextlib
 import json
 import os
 import sqlite3
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from test_support import IsolatedTestCase
 
@@ -98,10 +100,100 @@ class CodexBudgetTest(IsolatedTestCase):
         self.rollout("2026/11/29", "long", rows, NOW)
         self.assertIsNone(budget.reading(self.root))
 
+    def test_a_record_that_starts_exactly_at_the_cutoff_is_kept(self):
+        record = json.dumps(token_count(86, NOW + DAY)) + "\n"
+        filler = "x" * (262144 - len(record) - 1) + "\n"
+        path = self.rollout("2026/11/29", "edge", [], NOW)
+        path.write_text("earlier\n" + record + filler)
+        self.assertEqual(budget.reading(self.root)["used"], 86.0)
+
+    def test_an_append_during_the_read_cannot_pass_the_read_cap(self):
+        path = self.rollout("2026/11/29", "grow", [], NOW)
+        path.write_text("y" * 300000 + "\n")
+        consumed = []
+
+        class Growing:
+            def __init__(self, stream):
+                self.stream = stream
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.stream.close()
+
+            def __getattr__(self, name):
+                return getattr(self.stream, name)
+
+            def seek(self, offset, whence=0):
+                position = self.stream.seek(offset, whence)
+                if whence == 0:
+                    with real_open(path, "ab") as writer:
+                        writer.write(b"z" * 600000)
+                return position
+
+            def read(self, *size):
+                data = self.stream.read(*size)
+                consumed.append(len(data))
+                return data
+
+            def readline(self, *size):
+                data = self.stream.readline(*size)
+                consumed.append(len(data))
+                return data
+
+        real_open = open
+        with patch.object(
+            budget, "open", lambda *a: Growing(real_open(*a)), create=True
+        ):
+            budget.tail_lines(path)
+        self.assertLessEqual(sum(consumed), 262144 + 1)
+
+    def test_unusable_numbers_are_skipped(self):
+        good = token_count(40, NOW + DAY)
+        for used, resets in (
+            (float("nan"), NOW + DAY),
+            (float("-inf"), NOW + DAY),
+            (-1.0, NOW + DAY),
+            (10**400, NOW + DAY),
+            (50.0, 1e100),
+            (50.0, float("nan")),
+        ):
+            with self.subTest(used=str(used)[:12], resets=resets):
+                self.rollout(
+                    "2026/11/29", "bad", [good, token_count(used, resets)], NOW
+                )
+                self.assertEqual(budget.reading(self.root)["used"], 40.0)
+
+    def test_unusable_token_totals_read_as_unknown(self):
+        for total in (float("inf"), float("nan"), -1, 1.5, 10**400):
+            with self.subTest(total=str(total)[:12]):
+                path = self.rollout("2026/11/29", "t", [token_count(total=total)], NOW)
+                self.assertIsNone(budget.session_tokens(path))
+
+    def store(self, rows):
+        with contextlib.closing(sqlite3.connect(self.root / "state_1.sqlite")) as db:
+            db.execute("CREATE TABLE threads (id TEXT, rollout_path TEXT)")
+            db.executemany("INSERT INTO threads VALUES (?, ?)", rows)
+            db.commit()
+
+    def test_a_relative_store_root_finds_the_session(self):
+        path = self.rollout("2026/11/29", "s1", [token_count(total=77)], NOW)
+        self.store([("s1", str(path))])
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root.parent)
+        self.assertEqual(budget.worker_tokens(Path(self.root.name), "s1"), 77)
+
+    def test_a_null_rollout_path_reads_as_unknown(self):
+        self.store([("s1", None)])
+        self.assertIsNone(budget.worker_tokens(self.root, "s1"))
+
     def test_session_tokens_include_cached_input_from_the_last_count(self):
-        path = self.rollout(
-            "2026/11/29", "s", [token_count(total=10), token_count(total=900)], NOW
+        last = token_count(total=900)
+        last["payload"]["info"]["total_token_usage"].update(
+            input_tokens=850, cached_input_tokens=800, output_tokens=50
         )
+        path = self.rollout("2026/11/29", "s", [token_count(total=10), last], NOW)
         self.assertEqual(budget.session_tokens(path), 900)
 
     def test_worker_tokens_find_the_rollout_through_the_newest_state_store(self):

@@ -53,8 +53,8 @@ The same pass sends `TOKEN BUDGET <pane> owner=<workspace> tokens=<n>` to the ow
 A Codex worker counts the `total_token_usage.total_tokens` (cached input included) of the last `token_count` event in its
 session file, found through the newest `state_<n>.sqlite` of `CODEX_HOME` (default `~/.codex`), against
 `budget.codex_worker_tokens`; a Claude worker counts its `.tokens` context reading against `budget.claude_worker_tokens`.
-Each read covers the last 256 KiB of one file per Codex pane. The mark stays in `context.json` while the pane exists; 0
-turns a limit off.
+Each read covers the last 256 KiB of one file per Codex pane. The limits reported for a pane (the last 8) stay in `context.json` while the pane exists, so a
+limit changed back stays quiet; 0 turns a limit off.
 
 ## Run the watchers without services
 

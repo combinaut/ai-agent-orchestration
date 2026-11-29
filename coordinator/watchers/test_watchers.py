@@ -662,6 +662,16 @@ class WatcherTests(IsolatedTestCase):
                 events, ["TOKEN BUDGET workspace-task:p1 owner=wArch tokens=3000000"]
             )
 
+    def test_token_budget_remembers_every_limit_it_reported_for_a_pane(self):
+        first = self.BUDGET
+        second = dict(self.BUDGET, ORCH_CODEX_WORKER_TOKEN_BUDGET="2000000")
+        state, counts = None, []
+        for env in (first, second, first, second):
+            with patch.dict(os.environ, env):
+                state, events = w.reduce("context", state, self.codex_context(3000000))
+            counts.append(len(events))
+        self.assertEqual(counts, [1, 1, 0, 0])
+
     def test_token_budget_needs_an_owner_and_a_positive_limit(self):
         with patch.dict(os.environ, self.BUDGET):
             self.assertEqual(

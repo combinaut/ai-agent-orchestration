@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 # shellcheck disable=SC2030,SC2031,SC2154 # Bats runs each test in a subshell and assigns status and output.
 
+load codex_rollout
+
 setup() {
   ROOT=$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)
   SCRIPT="$ROOT/coordinator/codex-start.sh"
@@ -110,10 +112,7 @@ teardown() {
 
 # codex_week <used percent> <seconds until reset>: a Codex session file whose last token_count carries that weekly window.
 codex_week() {
-  mkdir -p "$HOME/.codex/sessions/2026/11/29"
-  "$PY" -c 'import json,sys,time
-row = {"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {"primary": {"used_percent": float(sys.argv[2]), "window_minutes": 10080, "resets_at": int(time.time()) + int(sys.argv[3])}}}}
-open(sys.argv[1], "w").write(json.dumps(row) + "\n")' "$HOME/.codex/sessions/2026/11/29/rollout-a.jsonl" "$1" "$2"
+  write_codex_rollout "$HOME/.codex/sessions/2026/11/29/rollout-a.jsonl" "$PY" "$1" "$2"
 }
 
 @test "weekly Codex use over pace refuses the start and names a Claude tier" {

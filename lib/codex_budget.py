@@ -22,6 +22,8 @@ WEEK_MINUTES = 10080
 DAYS = 3
 FILES = 4
 TAIL_BYTES = 256 * 1024
+MAX_EPOCH = 10**11
+MAX_COUNT = 10**18
 MARGIN = "ORCH_CODEX_BUDGET_MARGIN_PCT"
 DATABASE = re.compile(r"state_(\d+)\.sqlite\Z")
 
@@ -66,15 +68,24 @@ def newest_files(root):
 def tail_lines(path):
     with open(path, "rb") as stream:
         stream.seek(0, 2)
-        offset = max(0, stream.tell() - TAIL_BYTES)
-        stream.seek(offset)
-        if offset:
-            stream.readline()
-        return stream.read(TAIL_BYTES).splitlines()
+        size = stream.tell()
+        offset = max(0, size - TAIL_BYTES)
+        # One byte before the tail tells whether its first line is complete.
+        start = max(0, offset - 1)
+        stream.seek(start)
+        data = stream.read(size - start)
+    if offset:
+        data = data.partition(b"\n")[2]
+    return data.splitlines()
 
 
 def number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def in_range(value, top):
+    """A number from 0 up to `top`; NaN and infinities are outside."""
+    return number(value) and 0 <= value < top
 
 
 def token_counts(path):
@@ -97,15 +108,15 @@ def weekly_window(rate_limits):
         if (
             isinstance(window, dict)
             and window.get("window_minutes") == WEEK_MINUTES
-            and number(window.get("used_percent"))
-            and number(window.get("resets_at"))
+            and in_range(window.get("used_percent"), MAX_COUNT)
+            and in_range(window.get("resets_at"), MAX_EPOCH)
         ):
             return window
     return None
 
 
 def reading(root):
-    """{used, resets_at, path} from the newest session file that carries the weekly window, or None."""
+    """{used, resets_at} from the newest session file that carries the weekly window, or None."""
     for path in newest_files(root):
         try:
             windows = (weekly_window(p.get("rate_limits")) for p in token_counts(path))
@@ -116,7 +127,6 @@ def reading(root):
             return {
                 "used": float(window["used_percent"]),
                 "resets_at": float(window["resets_at"]),
-                "path": path,
             }
     return None
 
@@ -127,11 +137,12 @@ def session_tokens(path):
     info = (payload or {}).get("info")
     total = (info or {}).get("total_token_usage") if isinstance(info, dict) else None
     value = total.get("total_tokens") if isinstance(total, dict) else None
-    return int(value) if number(value) else None
+    return int(value) if in_range(value, MAX_COUNT) and value == int(value) else None
 
 
 def rollout_for(root, session):
     """The rollout file of a session, from the newest state_<n>.sqlite, when it lies under sessions/."""
+    root = root.resolve()
     databases = [
         (int(match[1]), path)
         for path in root.glob("state_*.sqlite")
@@ -144,7 +155,7 @@ def rollout_for(root, session):
         row = db.execute(
             "SELECT rollout_path FROM threads WHERE id=?", (session,)
         ).fetchone()
-    if not row:
+    if not row or not isinstance(row[0], str):
         return None
     path = Path(row[0]).resolve()
     return path if path.is_relative_to((root / "sessions").resolve()) else None
