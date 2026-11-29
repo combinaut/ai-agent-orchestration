@@ -36,7 +36,7 @@ nested_first_run() {
   [ "$status" -eq 0 ]
 }
 
-@test "the test entry point keeps caller variables away from every suite" {
+@test "the test entry point keeps caller Git, orchestration and installer settings away from every suite" {
   fake="$BATS_TEST_TMPDIR/checkout" caller="$BATS_TEST_TMPDIR/caller"
   mkdir -p "$fake/tests/platform" "$caller/home"
   cp "$BATS_TEST_DIRNAME/run.sh" "$BATS_TEST_DIRNAME/scrub-env.bash" "$fake/tests/"
@@ -66,7 +66,7 @@ EOF
   cp "$caller/xdg/git/config" "$caller/home/.gitconfig"
   cp -R "$caller" "$caller.orig"
 
-  run env -u PYTHONNOUSERSITE PROBE="$BATS_TEST_TMPDIR" HOME="$caller/home" XDG_CONFIG_HOME="$caller/xdg" \
+  run env -u PYTHONNOUSERSITE PROBE="$BATS_TEST_TMPDIR" HOME="$caller/home" XDG_CONFIG_HOME="$caller/xdg" XDG_CACHE_HOME="$caller/cache" \
     GIT_DIR="$caller/repo/.git" GIT_INDEX_FILE="$caller/index" GIT_CONFIG_GLOBAL="$caller/gitconfig" \
     GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=caller.key GIT_CONFIG_VALUE_0=caller \
     ORCH_CONFIG="$caller/orch.toml" ORCH_REPO_PATH="$caller/clone" CONFIG_FILE="$caller/installer.toml" \
@@ -75,7 +75,7 @@ EOF
 
   diff -r "$caller.orig" "$caller"
   [ "$status" -eq 0 ]
-  leaked=$(grep -E '^(GIT_|ORCH_|HERDR_|CONFIG_FILE=|CODEX_HOME=)' "$BATS_TEST_TMPDIR/env" | grep -vxE 'ORCH_TEST_JOBS=7|GIT_CONFIG_GLOBAL=/dev/null' || true)
+  leaked=$(grep -E '^(GIT_|ORCH_|HERDR_|CONFIG_FILE=|CODEX_HOME=|XDG_CACHE_HOME=)' "$BATS_TEST_TMPDIR/env" | grep -vxE 'ORCH_TEST_JOBS=7|GIT_CONFIG_GLOBAL=/dev/null' || true)
   [ -z "$leaked" ]
   grep -qx 'ORCH_TEST_JOBS=7' "$BATS_TEST_TMPDIR/env"
   grep -qx 'PYTHONNOUSERSITE=1' "$BATS_TEST_TMPDIR/env"

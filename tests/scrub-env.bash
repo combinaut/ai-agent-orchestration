@@ -6,7 +6,7 @@ scrub_test_env() {
   for name in $(compgen -e); do
     case $name in
       ORCH_TEST_JOBS) ;; # The runner's own job count.
-      GIT_* | HERDR_* | ORCH_* | CONFIG_FILE | CODEX_HOME) unset "$name" ;;
+      GIT_* | HERDR_* | ORCH_* | CONFIG_FILE | CODEX_HOME | XDG_CACHE_HOME) unset "$name" ;;
     esac
   done
   export PYTHONNOUSERSITE=1 GIT_CONFIG_GLOBAL=/dev/null
