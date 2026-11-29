@@ -50,7 +50,7 @@ FORCE_ASK_REASON = (
     "gh arguments, heavy-slot (take only with a listed command after --), herdr "
     "read and report-metadata subcommands, git add|commit|push, gh pr|issue|api "
     "and gh run list|view|watch, with no redirect, pipe, chain, comment, brace, $ "
-    "or backtick outside single quotes, second line, -c or -e. Approve this "
+    "or backtick outside single quotes, backslash, second line, -c or -e. Approve this "
     "command only if you expect it."
 )
 GUARD_ERROR_REASON = (
@@ -71,7 +71,8 @@ def log_failure(exc, command=None, kind="fail-open"):
 
 
 def simple_words(command):
-    """Words of one simple command; None on an operator, expansion or backslash."""
+    """Words of one simple command; None on an unquoted operator, brace or #, a $ or
+    backtick outside single quotes, a backslash or a line break."""
     if any(c in command for c in "\n\r\\"):
         return None
     quote = None
@@ -183,9 +184,14 @@ def bypass_reply(command, cwd, flag_ok):
             reason = guard(command[tail.end() :], cwd)
             if reason is not None:
                 return {"decision": "deny", "reason": reason}
+    words = simple_words(command)
+    child = heavy_slot_child(words) if words else None
+    if child is not None:
+        reason = guard(shlex.join(child), cwd)
+        if reason is not None:
+            return {"decision": "deny", "reason": reason}
     if not flag_ok:
         raise ValueError("BypassSandbox is not a boolean")
-    words = simple_words(command)
     if words is None or not listed_words(words):
         return {"decision": "force_ask", "reason": FORCE_ASK_REASON}
     return None

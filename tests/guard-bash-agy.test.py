@@ -282,6 +282,13 @@ def test_bypass_deny_wins(root, home, repo, single):
         child = command.rsplit(" -- ", 1)[1]
         result = run(bypass(command, repo), home)
         assert denied(result, guard_reason(child, repo, home)), (command, result)
+    for prefix in (
+        "heavy-slot take a-b --note -- -- ",
+        "heavy-slot take a-b '--' ",
+        "heavy''-slot take a-b -- ",
+    ):
+        result = run(bypass(prefix + PUSH_MAIN, repo), home)
+        assert denied(result, guard_reason(PUSH_MAIN, repo, home)), (prefix, result)
 
 
 def test_bypass_fail_closed(root, home, repo, single):
