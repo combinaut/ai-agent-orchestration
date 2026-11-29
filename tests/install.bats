@@ -1906,3 +1906,18 @@ codex_marker() {
   cmp "$TMP/before" "$agents"
   contains "$output" "$agents: orchestration-rules markers are incomplete or ambiguous"
 }
+
+@test "the install summary counts Codex skips" {
+  skipped() { sed -n 's/^Done: .* \([0-9]*\) skipped.*/\1/p' <<<"$output"; }
+  fresh_install
+  install_ok --links-only
+  base=$(skipped)
+  mkdir -p "$HOME/.claude/rules"
+  printf -- '---\npaths: x\n---\nscoped\n' >"$HOME/.claude/rules/scoped.md"
+  install_ok --links-only
+  # One skip each for agy and Codex.
+  [ "$(skipped)" -eq $((base + 2)) ]
+  printf '%s\n' '<!-- orchestration-rules:end -->' >>"$HOME/.codex/AGENTS.md"
+  install_ok --links-only
+  [ "$(skipped)" -eq $((base + 2)) ]
+}

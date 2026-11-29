@@ -1307,7 +1307,7 @@ codex_rules_block() {
   for src in "$CLAUDE_DIR/CLAUDE.md" "$CLAUDE_DIR"/rules/*.md; do
     [ -f "$src" ] || continue
     if [ "$src" != "$CLAUDE_DIR/CLAUDE.md" ] && rule_has_paths "$src"; then
-      say "skipped" "$src for Codex (paths: scopes it in Claude; Codex would load it always)" >&2
+      skip "$src for Codex (paths: scopes it in Claude; Codex would load it always)" >&2
       continue
     fi
     printf '\n<!-- from %s -->\n\n' "$src"
@@ -1323,31 +1323,31 @@ codex_rules() {
   local start='<!-- orchestration-rules:start (managed by ai-agent-orchestration install.sh; edits inside are replaced) -->'
   local end='<!-- orchestration-rules:end -->'
   if ! target=$(resolve_link_path "$dir/AGENTS.md"); then
-    say "skipped" "$dir/AGENTS.md: cannot resolve symlink; leaving it unchanged"
+    skip "$dir/AGENTS.md: cannot resolve symlink; leaving it unchanged"
     return
   fi
   if [ -f "$dir/AGENTS.override.md" ] && grep -q '[^[:space:]]' "$dir/AGENTS.override.md"; then
     say "warning" "$dir/AGENTS.override.md makes Codex ignore AGENTS.md, so it misses your Claude rules; empty or remove the override"
   fi
   if same_file "$target" "$CLAUDE_DIR/CLAUDE.md"; then
-    say "skipped" "$dir/AGENTS.md is your CLAUDE.md; Codex gets no copy of ~/.claude/rules"
+    skip "$dir/AGENTS.md is your CLAUDE.md; Codex gets no copy of ~/.claude/rules"
     return
   fi
   for src in "$CLAUDE_DIR"/rules/*.md; do
     [ -e "$src" ] || [ -L "$src" ] || continue
     if same_file "$target" "$src"; then
-      say "skipped" "$dir/AGENTS.md is the same file as $src; Codex gets no copy of your rules until they are two files"
+      skip "$dir/AGENTS.md is the same file as $src; Codex gets no copy of your rules until they are two files"
       return
     fi
   done
   info=absent
   [ ! -f "$target" ] || info=$(block_markers "$target" "$start" "$end")
-  # Marker text that is no whole LF line, as in a CR-only file, counts as ambiguous.
+  # With no whole marker line, marker text anywhere (as in a CR-only file) is ambiguous.
   if [ "$info" = absent ] && [ -f "$target" ] && grep -qF -e "$start" -e "$end" "$target"; then
     info=invalid
   fi
   if [ "$info" = invalid ]; then
-    say "skipped" "$target: orchestration-rules markers are incomplete or ambiguous; fix the start and end markers, then rerun install.sh"
+    skip "$target: orchestration-rules markers are incomplete or ambiguous; fix the start and end markers, then rerun install.sh"
     return
   fi
   snippet=$(mktemp)
@@ -1359,7 +1359,7 @@ codex_rules() {
         [ -f "$src" ] || continue
         if [ "$src" != "$CLAUDE_DIR/CLAUDE.md" ] && rule_has_paths "$src"; then continue; fi
         if tr -d '\r' <"$src" | grep -qxF -e "$start" -e "$end"; then
-          say "skipped" "$src holds an orchestration-rules marker line; $target is unchanged until you remove it"
+          skip "$src holds an orchestration-rules marker line; $target is unchanged until you remove it"
         fi
       done
       rm -f "$snippet"

@@ -128,7 +128,7 @@ Codex gets the same global rules and orch skills as agy.
 - **Skills.** Codex reads `~/.agents/skills`, linked folders included, where `install.sh` links every orch skill (see the [installer](installer.md#-what-the-installer-does)). A name that another skill already holds there stays as it is (`collision` line), and `orch-doctor` reports it. Nothing is added under `$CODEX_HOME/skills`.
 - **Size.** The installer prints no size warning for the block: codex-cli 0.172.0 loads a 40,000-byte global `AGENTS.md` whole.
 
-`orch-doctor` checks the block, the override and the skill links while Codex is enabled.
+While Codex is enabled, `orch-doctor` checks the override, the skill links and that the block has one ordered marker pair. It does not check the block's content, and skips the marker check when `AGENTS.md` is your `CLAUDE.md`.
 
 ## Gemini workers (agy)
 
