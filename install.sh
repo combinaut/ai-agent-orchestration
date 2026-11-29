@@ -463,11 +463,20 @@ agy_size_check() {
   [ "$2" -le "$AGY_RULE_CAP" ] || say "warning" "$1 is $2 bytes; agy cuts a rule file at $AGY_RULE_CAP bytes, so gemini workers miss its end"
 }
 
-# rule_has_paths <rule file>: its frontmatter limits it to some paths.
+# rule_has_paths <rule file>: the top-level mapping of its closed frontmatter has a paths key.
 rule_has_paths() {
-  local text
-  text=$(tr -d '\r' <"$1")
-  [ "$(head -n 1 <<<"$text")" = --- ] && sed -n '2,/^---$/p' <<<"$text" | grep -q '^paths:'
+  LC_ALL=C awk '
+    { sub(/\r$/, "") }
+    NR == 1 { if ($0 != "---") exit; next }
+    /^---$/ { closed = 1; exit }
+    /^[ \t]*(#|$)/ { next }
+    {
+      match($0, /^ */)
+      if (!seen++) top = RLENGTH
+      if (RLENGTH == top && substr($0, top + 1) ~ /^paths[ \t]*:/) found = 1
+    }
+    END { exit !(closed && found) }
+  ' "$1"
 }
 
 # write_file <dest> <text> <note>: writes text to dest, backing up a different file.
@@ -1275,6 +1284,21 @@ claude_md_hint() {
   fi
 }
 
+# real_path <path>: the path with its links and parent folder resolved; the file may be missing.
+real_path() {
+  local path dir
+  path=$(resolve_link_path "$1") || return
+  dir=$(cd -P "$(dirname "$path")" 2>/dev/null && pwd) || dir=$(dirname "$path")
+  printf '%s/%s\n' "$dir" "${path##*/}"
+}
+
+# same_file <a> <b>: one file now, or one destination for a write through either path.
+same_file() {
+  local a b
+  [ "$1" -ef "$2" ] && return 0
+  a=$(real_path "$1") && b=$(real_path "$2") && [ "$a" = "$b" ]
+}
+
 # codex_rules_block <start> <end>: the managed block holding your global Claude rules; Codex has no include syntax.
 codex_rules_block() {
   local src
@@ -1295,7 +1319,7 @@ codex_rules_block() {
 
 # Keeps one managed block in Codex's global AGENTS.md; every line outside it stays.
 codex_rules() {
-  local dir="${CODEX_HOME:-$HOME/.codex}" target snippet info range start_line end_line="" backup="" mode=""
+  local dir="${CODEX_HOME:-$HOME/.codex}" src target snippet info range start_line end_line="" backup="" mode=""
   local start='<!-- orchestration-rules:start (managed by ai-agent-orchestration install.sh; edits inside are replaced) -->'
   local end='<!-- orchestration-rules:end -->'
   if ! target=$(resolve_link_path "$dir/AGENTS.md"); then
@@ -1305,18 +1329,43 @@ codex_rules() {
   if [ -f "$dir/AGENTS.override.md" ] && grep -q '[^[:space:]]' "$dir/AGENTS.override.md"; then
     say "warning" "$dir/AGENTS.override.md makes Codex ignore AGENTS.md, so it misses your Claude rules; empty or remove the override"
   fi
-  if [ "$target" -ef "$CLAUDE_DIR/CLAUDE.md" ]; then
+  if same_file "$target" "$CLAUDE_DIR/CLAUDE.md"; then
     say "skipped" "$dir/AGENTS.md is your CLAUDE.md; Codex gets no copy of ~/.claude/rules"
     return
   fi
+  for src in "$CLAUDE_DIR"/rules/*.md; do
+    [ -e "$src" ] || [ -L "$src" ] || continue
+    if same_file "$target" "$src"; then
+      say "skipped" "$dir/AGENTS.md is the same file as $src; Codex gets no copy of your rules until they are two files"
+      return
+    fi
+  done
   info=absent
   [ ! -f "$target" ] || info=$(block_markers "$target" "$start" "$end")
+  # Marker text that is no whole LF line, as in a CR-only file, counts as ambiguous.
+  if [ "$info" = absent ] && [ -f "$target" ] && grep -qF -e "$start" -e "$end" "$target"; then
+    info=invalid
+  fi
   if [ "$info" = invalid ]; then
     say "skipped" "$target: orchestration-rules markers are incomplete or ambiguous; fix the start and end markers, then rerun install.sh"
     return
   fi
   snippet=$(mktemp)
   codex_rules_block "$start" "$end" >"$snippet"
+  case "$(block_markers "$snippet" "$start" "$end")" in
+    managed:*) ;;
+    *)
+      for src in "$CLAUDE_DIR/CLAUDE.md" "$CLAUDE_DIR"/rules/*.md; do
+        [ -f "$src" ] || continue
+        if [ "$src" != "$CLAUDE_DIR/CLAUDE.md" ] && rule_has_paths "$src"; then continue; fi
+        if tr -d '\r' <"$src" | grep -qxF -e "$start" -e "$end"; then
+          say "skipped" "$src holds an orchestration-rules marker line; $target is unchanged until you remove it"
+        fi
+      done
+      rm -f "$snippet"
+      return
+      ;;
+  esac
   if [ "$info" != absent ]; then
     range=${info#managed:}
     start_line=${range%:*}

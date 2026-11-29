@@ -197,6 +197,15 @@ class DoctorTest(IsolatedTestCase):
                 (codex / "AGENTS.md").write_text(text)
                 self.assertFalse(doctor.codex_setup(self.ctx).ok)
 
+    def test_codex_lines_end_at_lf_only(self):
+        codex, _ = self.codex_install()
+        agents = codex / "AGENTS.md"
+        for separator, ok in (("\r\n", True), ("\r", False), ("\u2028", False)):
+            with self.subTest(separator=separator):
+                text = separator.join(("own", *doctor.CODEX_MARKERS, ""))
+                agents.write_bytes(text.encode())
+                self.assertEqual(doctor.codex_setup(self.ctx).ok, ok)
+
     def test_codex_agents_linked_to_claude_md(self):
         codex, link = self.codex_install()
         claude = self.home / ".claude/CLAUDE.md"

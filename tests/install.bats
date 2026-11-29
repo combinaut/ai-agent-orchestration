@@ -1820,3 +1820,89 @@ TOML
   contains "$output" "$HOME/.codex/AGENTS.md: cannot resolve symlink"
   [ "$(readlink "$HOME/.codex/AGENTS.md")" = AGENTS.md ]
 }
+
+# codex_marker <start|end>: the marker line install.sh writes into Codex's AGENTS.md.
+codex_marker() {
+  sed -n "s/^  local $1='\(<!-- orchestration-rules:.*\)'\$/\1/p" "$CLONE/install.sh"
+}
+
+@test "a dangling Codex AGENTS.md link to a missing CLAUDE.md creates nothing" {
+  fresh_install
+  rm "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md"
+  ln -s ../.claude/CLAUDE.md "$HOME/.codex/AGENTS.md"
+  install_ok --links-only
+  [ ! -e "$HOME/.claude/CLAUDE.md" ]
+  contains "$output" "$HOME/.codex/AGENTS.md is your CLAUDE.md"
+}
+
+@test "install never writes a Codex AGENTS.md that is one of the rule files" {
+  mkdir -p "$HOME/.claude/rules" "$HOME/.codex"
+  agents="$HOME/.codex/AGENTS.md"
+  shared="$HOME/.claude/rules/shared.md"
+  printf 'shared line\n' >"$shared"
+  ln -s "$shared" "$agents"
+  fresh_install
+  [ "$(cat "$shared")" = 'shared line' ]
+  contains "$output" "$agents is the same file as $shared"
+  rm "$agents"
+  ln "$shared" "$agents"
+  install_ok
+  [ "$(cat "$shared")" = 'shared line' ]
+  contains "$output" "$agents is the same file as $shared"
+  rm "$agents" "$shared"
+  printf 'own line\n' >"$agents"
+  ln -s "$agents" "$shared"
+  install_ok
+  [ "$(cat "$agents")" = 'own line' ]
+  contains "$output" "$agents is the same file as $shared"
+  rm "$agents"
+  install_ok
+  [ ! -e "$agents" ]
+  contains "$output" "$agents is the same file as $shared"
+}
+
+@test "only a top-level frontmatter paths key scopes a rule for Codex and agy" {
+  mkdir -p "$HOME/.claude/rules"
+  rules="$HOME/.claude/rules"
+  printf -- '---\n  description: d\n  paths: [src/**]\n---\nindented-body\n' >"$rules/indented.md"
+  # shellcheck disable=SC2016 # The backticks are literal Markdown fences.
+  printf -- '---\n---\n```yaml\npaths: x\n```\nempty-body\n---\n' >"$rules/empty.md"
+  printf -- '---\nmeta:\n  paths: x\n---\nnested-body\n' >"$rules/nested.md"
+  printf -- '---\n\npaths: is a word here\nunclosed-body\n' >"$rules/unclosed.md"
+  fresh_install
+  agents="$HOME/.codex/AGENTS.md"
+  plugin="$HOME/.gemini/config/plugins/ai-agent-orchestration/rules"
+  run grep -qF indented-body "$agents"
+  [ "$status" -eq 1 ]
+  [ ! -e "$plugin/claude-indented.md" ]
+  for name in empty nested unclosed; do
+    grep -qF "$name-body" "$agents"
+    [ -f "$plugin/claude-$name.md" ]
+  done
+}
+
+@test "a marker line in a rule leaves the Codex AGENTS.md as it was" {
+  fresh_install
+  agents="$HOME/.codex/AGENTS.md"
+  rule="$HOME/.claude/rules/example.md"
+  cp "$agents" "$TMP/before"
+  mkdir -p "$HOME/.claude/rules"
+  # shellcheck disable=SC2016 # The backticks are literal Markdown fences.
+  printf '```html\n%s\n```\n' "$(codex_marker end)" >"$rule"
+  printf -- '---\npaths: x\n---\n%s\n' "$(codex_marker end)" >"$HOME/.claude/rules/scoped.md"
+  install_ok
+  not_contains "$output" "scoped.md holds"
+  cmp "$TMP/before" "$agents"
+  not_contains "$output" "backed up       $agents"
+  contains "$output" "$rule holds an orchestration-rules marker line"
+}
+
+@test "a CR-only Codex AGENTS.md with a block gets no second block" {
+  fresh_install
+  agents="$HOME/.codex/AGENTS.md"
+  printf 'own\r%s\rold\r%s\r' "$(codex_marker start)" "$(codex_marker end)" >"$agents"
+  cp "$agents" "$TMP/before"
+  install_ok
+  cmp "$TMP/before" "$agents"
+  contains "$output" "$agents: orchestration-rules markers are incomplete or ambiguous"
+}

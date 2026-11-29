@@ -178,9 +178,8 @@ def codex_setup(ctx):
     claude = ctx.home / ".claude/CLAUDE.md"
     linked = rules.is_file() and claude.is_file() and rules.samefile(claude)
     if not linked:
-        lines = (
-            rules.read_text(errors="replace").splitlines() if rules.is_file() else []
-        )
+        text = rules.read_bytes().decode(errors="replace") if rules.is_file() else ""
+        lines = [line.removesuffix("\r") for line in text.split("\n")]
         starts, ends = (
             [i for i, line in enumerate(lines) if line == marker]
             for marker in CODEX_MARKERS
