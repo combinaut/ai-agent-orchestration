@@ -24,7 +24,7 @@ ORCH_TOOLS = ("orch-signal", "orch-signal-agy", "heavy-slot", "github-write")
 BYPASS_LIST = {
     "orch-signal": None,
     "orch-signal-agy": None,
-    "github-write": None,
+    "github-write": None,  # its gh arguments are checked against "gh"
     "heavy-slot": dict.fromkeys(("count", "list", "stop")),
     "herdr": {
         "pane": dict.fromkeys(
@@ -45,11 +45,12 @@ HEAVY_SLOT_OPTIONS = ("--wait-max", "--note")
 EXPANDING_CHARS = set("$*?[]~")
 FORCE_ASK_REASON = (
     "Outside the terminal sandbox, the guard asks for every command except one "
-    "simple listed command: orch-signal, orch-signal-agy, github-write, heavy-slot "
-    "(take only with a listed command after --), herdr read and report-metadata "
-    "subcommands, git add|commit|push, gh pr|issue|api and gh run list|view|watch, "
-    "with no redirect, pipe, chain, comment, brace, $( ), $' ', backtick, second line, "
-    "-c or -e. Approve this command only if you expect it."
+    "simple listed command: orch-signal, orch-signal-agy, github-write with listed "
+    "gh arguments, heavy-slot (take only with a listed command after --), herdr "
+    "read and report-metadata subcommands, git add|commit|push, gh pr|issue|api "
+    "and gh run list|view|watch, with no redirect, pipe, chain, comment, brace, $ "
+    "or backtick outside single quotes, second line, -c or -e. Approve this "
+    "command only if you expect it."
 )
 GUARD_ERROR_REASON = (
     "The Bash guard could not read or check this command outside the terminal "
@@ -81,7 +82,7 @@ def simple_words(command):
                 quote = None
         elif c == "\\":
             i += 1
-        elif c == "`" or command.startswith(("$(", "$'"), i):
+        elif c in "`$":
             return None
         elif quote == '"':
             if c == '"':
@@ -107,27 +108,44 @@ def program_name(word):
     return None
 
 
-def heavy_slot_child_listed(args):
-    """Reads take's name, options and -- in heavy-slot's own order."""
-    prefix = args[:1]
+def heavy_slot_child(words):
+    """The command heavy-slot take runs, or None when words are not a take."""
+    if len(words) < 2 or program_name(words[0]) != "heavy-slot" or words[1] != "take":
+        return None
+    args = words[2:]
     i = 1
     while i < len(args) and args[i] in HEAVY_SLOT_OPTIONS:
-        prefix += args[i : i + 2]
         i += 2
-    if i >= len(args) or args[i] != "--":
-        return False
-    if any(c in word for word in prefix for c in EXPANDING_CHARS):
-        return False
-    child = args[i + 1 :]
-    return (
-        bool(child) and program_name(child[0]) != "heavy-slot" and listed_words(child)
-    )
+    if i >= len(args) or args[i] != "--" or not args[i + 1 :]:
+        return None
+    if any(c in word for word in args[:i] for c in EXPANDING_CHARS):
+        return None
+    return args[i + 1 :]
+
+
+def github_write_args(args):
+    """gh arguments behind github-write's --timeout, or None."""
+    args = args[:]
+    while args and args[0].startswith("-"):
+        option = args.pop(0)
+        if option == "--timeout" and args:
+            value = args.pop(0)
+        elif option.startswith("--timeout="):
+            value = option.split("=", 1)[1]
+        else:
+            return None
+        if not value.isdigit():
+            return None
+    return args
 
 
 def listed_words(words):
     if not words or any(w in ("-c", "-e") for w in words[1:]):
         return False
     program = program_name(words[0])
+    if program == "github-write":
+        gh = github_write_args(words[1:])
+        return gh is not None and listed_words(["gh", *gh])
     node = BYPASS_LIST.get(program, False)
     rest = iter(words[1:])
     while node is not None:
@@ -135,14 +153,46 @@ def listed_words(words):
             return False
         word = next(rest, None)
         if program == "heavy-slot" and word == "take":
-            return heavy_slot_child_listed(list(rest))
+            child = heavy_slot_child(words)
+            return (
+                child is not None
+                and program_name(child[0]) != "heavy-slot"
+                and listed_words(child)
+            )
         node = node.get(word, False)
     return True
 
 
-def bypass_listed(command):
+def guard(command, cwd):
+    """guard-bash.py's deny reason for command, or None when it passes."""
+    result = subprocess.run(
+        [sys.executable, str(GUARD)],
+        input=json.dumps(
+            {"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}}
+        ),
+        capture_output=True,
+        text=True,
+        timeout=GUARD_TIMEOUT,
+    )
+    if result.returncode == 2:
+        return result.stderr.strip()
+    if result.returncode != 0:
+        raise RuntimeError(f"exit {result.returncode}: {result.stderr.strip()}")
+    return None
+
+
+def bypass_reply(command, cwd, flag_ok):
     words = simple_words(command)
-    return words is not None and listed_words(words)
+    child = heavy_slot_child(words) if words else None
+    if child is not None:
+        reason = guard(shlex.join(child), cwd)
+        if reason is not None:
+            return {"decision": "deny", "reason": reason}
+    if not flag_ok:
+        raise ValueError("BypassSandbox is not a boolean")
+    if words is None or not listed_words(words):
+        return {"decision": "force_ask", "reason": FORCE_ASK_REASON}
+    return None
 
 
 def main():
@@ -154,9 +204,11 @@ def main():
         run = call.get("name") == "run_command"
         bypass = run
         args = call["args"]
+        flag_ok = True
         if run:
             flag = args.get("BypassSandbox")
             bypass = not (flag is None or flag is False)
+            flag_ok = flag is None or isinstance(flag, bool)
             command = args["CommandLine"]
         elif call.get("name") == "manage_task" and args.get("Action") == "send_input":
             command = args["Input"]
@@ -165,21 +217,12 @@ def main():
         cwd = data.get("cwd") or (data.get("workspacePaths") or [None])[0]
         if not isinstance(command, str) or not isinstance(cwd, str):
             raise ValueError("invalid hook input")
-        result = subprocess.run(
-            [sys.executable, str(GUARD)],
-            input=json.dumps(
-                {"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}}
-            ),
-            capture_output=True,
-            text=True,
-            timeout=GUARD_TIMEOUT,
-        )
-        if result.returncode == 2:
-            print(json.dumps({"decision": "deny", "reason": result.stderr.strip()}))
-        elif result.returncode != 0:
-            raise RuntimeError(f"exit {result.returncode}: {result.stderr.strip()}")
-        elif bypass and not bypass_listed(command):
-            print(json.dumps({"decision": "force_ask", "reason": FORCE_ASK_REASON}))
+        reason = guard(command, cwd)
+        reply = {"decision": "deny", "reason": reason} if reason is not None else None
+        if reply is None and bypass:
+            reply = bypass_reply(command, cwd, flag_ok)
+        if reply is not None:
+            print(json.dumps(reply))
     except Exception as exc:
         if bypass:
             log_failure(exc, command, "fail-closed")

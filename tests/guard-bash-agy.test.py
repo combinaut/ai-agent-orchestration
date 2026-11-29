@@ -113,6 +113,8 @@ LISTED = [
     f"{ROOT}/heavy-slot count",
     f"{ROOT}/github-write pr view 1",
     "github-write pr comment 1 --body hi",
+    "github-write --timeout 5 pr view 1",
+    "github-write --timeout=5 api repos/o/r",
     "herdr pane list",
     "herdr agent get w1:p1",
     *(f"herdr pane {sub} w1:p1" for sub in ("get", "read", "layout", "current", "id")),
@@ -186,6 +188,27 @@ FORCE_ASK = [
     "heavy-slot take x -- touch /tmp/new",
     "heavy-slot take x {--,touch,/tmp/new} -- gh run watch 1",
     "heavy-slot take x -? touch /tmp/new -- gh run watch 1",
+    'gh issue list "${(e):-\\$(touch /tmp/new)}"',
+    'gh issue list "${x::=96}${(e):-${(#)x}touch /tmp/new${(#)x}}"',
+    'orch-signal ask --text "$X"',
+    "orch-signal ask --text $X",
+    "github-write repo clone o/r",
+    "github-write run download 1 -D /tmp/new",
+    "github-write --timeout 5 repo clone o/r",
+    "github-write --timeout=5 run download 1",
+    "github-write --timeout $X pr view 1",
+    "github-write --timeout n* pr view 1",
+    f"{ROOT}/x?/../orch-signal heartbeat",
+    "github-write",
+    "herdr workspace close w1",
+    "herdr tab close t1",
+    "heavy-slot take x bad gh run watch 1",
+    "heavy-slot take x --note n",
+    f"{ROOT}/git push",
+    "heavy-slot take x --note n? -- gh run watch 1",
+    "heavy-slot take x --note n[ -- gh run watch 1",
+    "heavy-slot take x --note n] -- gh run watch 1",
+    "heavy-slot take x --note ~ -- gh run watch 1",
     "heavy-slot take x $=X -- gh run watch 1",
     "heavy-slot take $=X -- gh run watch 1",
     "heavy-slot take x --note $=X -- gh run watch 1",
@@ -218,10 +241,20 @@ def test_bypass_force_ask(root, home, repo, single):
         assert force_asked(result, FORCE_ASK_REASON), (command, result)
 
 
+def test_github_write_options(root, home, repo, single):
+    listed = _adapter.listed_words
+    assert listed(["github-write", "--timeout", "5", "pr", "view", "1"])
+    assert not listed(["github-write", "--bogus", "pr", "view", "1"])
+    assert not listed(["github-write", "--timeout"])
+
+
 def test_bypass_deny_wins(root, home, repo, single):
     for command in (PUSH_MAIN, PUSH_MAIN + " > /tmp/new"):
         result = run(bypass(command, repo), home)
         assert denied(result, guard_reason(command, repo, home)), result
+    for prefix in ("heavy-slot take a-b -- ", "heavy-slot take a-b --note n -- "):
+        result = run(bypass(prefix + PUSH_MAIN, repo), home)
+        assert denied(result, guard_reason(PUSH_MAIN, repo, home)), result
 
 
 def test_bypass_fail_closed(root, home, repo, single):
@@ -233,12 +266,17 @@ def test_bypass_fail_closed(root, home, repo, single):
         agy(None, repo, args=["CommandLine"]),
     ):
         assert force_asked(run(payload, home), GUARD_ERROR_REASON), payload
-    assert force_asked(run(bypass("touch /tmp/new", repo, "yes"), home))
+    for flag in ("yes", 1, [True]):
+        result = run(bypass("gh run list", repo, flag), home)
+        assert force_asked(result, GUARD_ERROR_REASON), (flag, result)
+    assert denied(
+        run(bypass(PUSH_MAIN, repo, "yes"), home), guard_reason(PUSH_MAIN, repo, home)
+    )
     crash = fake_adapter(root, "import sys\nsys.exit(1)\n")
     result = run(bypass("orch-signal heartbeat", repo), home, adapter=crash)
     assert force_asked(result, GUARD_ERROR_REASON), result
     assert all(" guard-bash-agy fail-closed: " in line for line in log_lines(home))
-    assert len(log_lines(home)) == 6
+    assert len(log_lines(home)) == 9
 
 
 def test_sandboxed_untouched(root, home, repo, single):
