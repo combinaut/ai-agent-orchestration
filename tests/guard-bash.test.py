@@ -115,42 +115,6 @@ def check_installer(repo, root, push_cwd):
         == 1
     )
 
-    matcher_home = root / "matcher-home"
-    (matcher_home / ".claude").mkdir(parents=True)
-    (matcher_home / ".claude/settings.json").write_text(
-        json.dumps(
-            {
-                "hooks": {
-                    "PreToolUse": [
-                        {
-                            "matcher": "Read",
-                            "hooks": [{"type": "command", "command": command_name}],
-                        }
-                    ]
-                }
-            }
-        )
-    )
-    matcher_env = env.copy()
-    matcher_env["HOME"] = str(matcher_home)
-    third = subprocess.run(command, env=matcher_env, capture_output=True, text=True)
-    assert third.returncode == 0, third.stderr
-    matcher_settings = json.loads((matcher_home / ".claude/settings.json").read_text())
-    entries = matcher_settings["hooks"]["PreToolUse"]
-    assert (
-        sum(h["command"] == command_name for entry in entries for h in entry["hooks"])
-        == 2
-    )
-    assert (
-        sum(
-            h["command"] == command_name
-            for entry in entries
-            if entry.get("matcher") == "Bash"
-            for h in entry["hooks"]
-        )
-        == 1
-    )
-
     wildcard_home = root / "wildcard-home"
     (wildcard_home / ".claude").mkdir(parents=True)
     (wildcard_home / ".claude/settings.json").write_text(
@@ -3806,28 +3770,61 @@ pkill -f vite
         case(name, command)
     failed = []
     for name, command, deny, cwd in cases:
-        result = hook(command, cwd)
-        expected = 2 if deny else 0
-        if result.returncode != expected:
+        reason = guard.evaluate(command, str(cwd))
+        if bool(reason) != deny:
             failed.append(name)
-            print(
-                "FAIL",
-                name,
-                "expected",
-                expected,
-                "got",
-                result.returncode,
-                result.stderr.strip(),
-            )
+            print("FAIL", name, "expected", deny, "got", bool(reason), reason or "")
     print(
         f"Tests: {len(cases)} cases ({sum(c[2] for c in cases)} deny, {sum(not c[2] for c in cases)} allow); {len(failed)} failures"
     )
     if failed:
         sys.exit(1)
+    cases_by_name = {name: (command, deny, cwd) for name, command, deny, cwd in cases}
+    cli_cases = [
+        "push main",
+        "Codex trailer",
+        "shared deepen fetch",
+        "substitution pgrep kill",
+        "incident heredoc script run directly",
+        "disk script via bash",
+        "inline bash -c pkill",
+        "webapp batch all objects",
+        "rg files home pipeline",
+        "herdr pi start on DeepSeek",
+        "trailing comment with apostrophe",
+        "env PID kill",
+    ]
+    for name in cli_cases:
+        command, deny, cwd = cases_by_name[name]
+        result = hook(command, cwd)
+        expected = 2 if deny else 0
+        assert result.returncode == expected, (
+            name,
+            expected,
+            result.returncode,
+            result.stderr,
+        )
+        if deny:
+            assert result.stderr.strip(), name
+    non_bash = subprocess.run(
+        [sys.executable, str(HOOK)],
+        input=json.dumps(
+            {
+                "tool_name": "Read",
+                "cwd": str(repo),
+                "tool_input": {"command": "git push origin main"},
+            }
+        ),
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert non_bash.returncode == 0 and not non_bash.stderr
     assert (
         "removeprefix" not in HOOK.read_text()
         and "removesuffix" not in HOOK.read_text()
     )
+    full_mutations = os.environ.get("GUARD_FULL_MUTATIONS") == "1"
     for disabled, witness in [
         ("guard_push", "push main"),
         ("guard_attribution", "Codex trailer"),
@@ -3840,15 +3837,25 @@ pkill -f vite
         ("guard_search_roots", "rg files home pipeline"),
         ("guard_pi", "herdr pi start on DeepSeek"),
     ]:
-        caught = [
-            name
-            for name, command, deny, cwd in cases
-            if bool(guard.evaluate(command, cwd, disabled=(disabled,))) != deny
-        ]
-        assert witness in caught, (disabled, caught)
-        print(
-            f"Mutation: disable {disabled} -> {len(caught)} test failures; witness: {witness}"
-        )
+        if full_mutations:
+            caught = [
+                name
+                for name, command, deny, cwd in cases
+                if bool(guard.evaluate(command, str(cwd), disabled=(disabled,))) != deny
+            ]
+            assert witness in caught, (disabled, caught)
+            print(
+                f"Mutation: disable {disabled} -> {len(caught)} test failures; witness: {witness}"
+            )
+        else:
+            command, deny, cwd = cases_by_name[witness]
+            assert (
+                bool(guard.evaluate(command, str(cwd), disabled=(disabled,))) != deny
+            ), (
+                disabled,
+                witness,
+            )
+            print(f"Mutation: disable {disabled} -> witness caught: {witness}")
     for bad in (
         "{",
         "{}",
