@@ -3165,7 +3165,7 @@ pkill -f vite
     )
     case(
         "herdr allows the Coordinator to start an architect successor",
-        'herdr agent start agent-tooling --kind claude --pane w1:p2 -- --model m '
+        "herdr agent start agent-tooling --kind claude --pane w1:p2 -- --model m "
         '--name "Architect::Tooling" --remote-control "Architect::Tooling"',
     )
     for kind in ("agy", "gemini"):

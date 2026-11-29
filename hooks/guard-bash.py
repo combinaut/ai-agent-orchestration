@@ -2211,7 +2211,9 @@ def guard_pi(executable, args, where=".", disabled=()):
         text = " ".join(rest[1:][1 if rest[1:2] == ["--"] else 0 :])
         if pair == ("agent", "start"):
             if "architect" in herdr_start_name(rest).lower():
-                return "Herdr agent names cannot contain 'architect'; choose a job name."
+                return (
+                    "Herdr agent names cannot contain 'architect'; choose a job name."
+                )
             kinds = pi_kind(args)
             if "cursor" in kinds:
                 return CURSOR_REASON
