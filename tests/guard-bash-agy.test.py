@@ -345,8 +345,11 @@ def test_worker_push_unknown_default(root, home, repo, single):
 
 def track_origin(repo):
     git(repo, "config", "remote.origin.url", "../origin.git")
+    git(repo, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
     git(repo, "config", "branch.feature.remote", "origin")
     git(repo, "config", "branch.feature.merge", "refs/heads/feature")
+    git(repo, "update-ref", "refs/remotes/origin/feature", "HEAD")
+    git(repo, "update-ref", "refs/remotes/origin/trunk", "HEAD")
 
 
 def test_worker_bare_push(root, home, repo, single):
@@ -363,8 +366,41 @@ def test_worker_bare_push(root, home, repo, single):
     git(repo, "config", "push.recurseSubmodules", "no")
     assert passed(run(bypass("git push", repo), home))
     git(repo, "config", "branch.feature.pushRemote", "origin")
-    git(repo, "config", "push.recurseSubmodules", "check")
     assert passed(run(bypass("git push", repo), home))
+
+
+def test_worker_bare_push_inherited_recursion(root, home, repo, single):
+    track_origin(repo)
+    git(repo, "config", "submodule.recurse", "true")
+    result = run(bypass("git push", repo), home)
+    assert force_asked(result, FORCE_ASK_REASON), result
+
+    git(repo, "config", "push.recurseSubmodules", "no")
+    assert passed(run(bypass("git push", repo), home))
+    git(repo, "config", "push.recurseSubmodules", "check")
+    assert force_asked(run(bypass("git push", repo), home), FORCE_ASK_REASON)
+
+    git(repo, "config", "push.recurseSubmodules", "no")
+    git(repo, "config", "--remove-section", "submodule")
+    git(repo, "config", "submodule.recurse", "true")
+    assert force_asked(run(bypass("git push", repo), home), FORCE_ASK_REASON)
+    git(repo, "config", "push.recurseSubmodules", "on-demand")
+    git(repo, "config", "submodule.recurse", "false")
+    assert passed(run(bypass("git push", repo), home))
+
+
+def test_worker_bare_push_missing_upstream(root, home, repo, single):
+    track_origin(repo)
+    git(repo, "update-ref", "-d", "refs/remotes/origin/feature")
+    result = run(bypass("git push", repo), home)
+    assert force_asked(result, FORCE_ASK_REASON), result
+
+
+def test_worker_bare_push_dangling_default(root, home, repo, single):
+    track_origin(repo)
+    git(repo, "update-ref", "-d", "refs/remotes/origin/trunk")
+    result = run(bypass("git push", repo), home)
+    assert force_asked(result, FORCE_ASK_REASON), result
 
 
 def test_worker_bare_push_config(root, home, repo, single):
