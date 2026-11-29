@@ -463,20 +463,6 @@ SETTINGS = [
         maximum=100,
     ),
     _g(
-        "budget.codex_worker_tokens",
-        "ORCH_CODEX_WORKER_TOKEN_BUDGET",
-        "int",
-        50000000,
-        "Total tokens (cached input included) of one Codex worker session at which TOKEN BUDGET goes to its architect, once per worker pane and limit; 0 turns it off",
-    ),
-    _g(
-        "budget.claude_worker_tokens",
-        "ORCH_CLAUDE_WORKER_TOKEN_BUDGET",
-        "int",
-        600000,
-        "Context tokens of one Claude worker session at which TOKEN BUDGET goes to its architect, once per worker pane and limit; 0 turns it off",
-    ),
-    _g(
         "install.repo_path",
         "ORCH_REPO_PATH",
         "str",

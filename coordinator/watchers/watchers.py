@@ -19,9 +19,7 @@ from time import monotonic as _monotonic
 
 import alert_policy
 import audit
-import codex_budget
 import discovery
-import orch_settings
 import question_remind
 import todo_answers
 import update_popup
@@ -519,59 +517,6 @@ def subject_cleared(line):
     )
 
 
-BUDGET_PREFIX = "budget:"
-BUDGET_SETTINGS = {
-    "codex": "ORCH_CODEX_WORKER_TOKEN_BUDGET",
-    "claude": "ORCH_CLAUDE_WORKER_TOKEN_BUDGET",
-}
-
-
-def token_budget(agent, raw):
-    """(tokens, mark) for a Codex or Claude worker at or over its family's token budget; mark is `<family>:<limit>`."""
-    family = agent.get("agent")
-    name = BUDGET_SETTINGS.get(family)
-    sid = (agent.get("agent_session") or {}).get("value")
-    if not name or not sid:
-        return None
-    limit = int(os.environ.get(name) or orch_settings.BY_ENV[name].default)
-    tokens = (
-        raw.get("codex_tokens", {}).get(sid)
-        if family == "codex"
-        else raw["usage"].get(sid, {}).get("tokens")
-    )
-    if limit <= 0 or tokens is None or int(tokens) < limit:
-        return None
-    return int(tokens), f"{family}:{limit}"
-
-
-def budget_eligible(agent, owners):
-    """The owner workspace of a worker pane; None for an architect or an unowned pane."""
-    return None if architect_like(agent) else owners.get(agent.get("workspace_id"))
-
-
-def budget_events(previous, remembered, raw, owners):
-    """`TOKEN BUDGET <pane> owner=<workspace> tokens=<n>` once per pane and limit; the mark stays while the pane does."""
-    rows = agents(raw["herdr"])
-    panes = {row["pane_id"] for row in rows}
-    for key, value in previous.items():
-        if key.startswith(BUDGET_PREFIX) and key[len(BUDGET_PREFIX) :] in panes:
-            remembered[key] = value
-    events = []
-    for agent in rows:
-        owner = budget_eligible(agent, owners)
-        found = token_budget(agent, raw) if owner else None
-        if not found:
-            continue
-        key = BUDGET_PREFIX + agent["pane_id"]
-        reported = remembered.get(key, "").split()
-        if found[1] not in reported:
-            events.append(
-                f"TOKEN BUDGET {agent['pane_id']} owner={owner} tokens={found[0]}"
-            )
-            remembered[key] = " ".join([*reported, found[1]])
-    return events
-
-
 RECYCLE_LINES = (
     "RECYCLE ",
     "RECYCLE-WORKER ",
@@ -684,7 +629,6 @@ def reduce_context(before, after, raw):
                 file=sys.stderr,
             )
             remembered[marker] = "logged"
-    events += budget_events(previous, remembered, raw, owners)
     fails = workspace_failures(previous, raw)
     if fails:
         remembered[WORKSPACE_FAILS] = str(fails)
@@ -2240,7 +2184,6 @@ def cycle_pass(base, mode, collector, failures, budget):
                             "TODO ANSWER ",
                             "TODO AUTO-CLOSED ",
                             "SLOT ",
-                            "TOKEN BUDGET ",
                         )
                     )
                 ]
@@ -2665,30 +2608,14 @@ def collect(mode, before, scope="", base=None):
             collect_idle(raw, before, started)
             return raw
         usage = {}
-        codex_tokens = {}
-        codex_root = codex_budget.store_root()
-        workspaces = workspace_list()
-        owners = workspace_owners({"workspaces": workspaces})
         for agent in agents(raw):
             sid = (agent.get("agent_session") or {}).get("value")
             if not sid:
                 continue
-            if agent.get("agent") == "codex":
-                if not budget_eligible(agent, owners):
-                    continue
-                tokens = codex_budget.worker_tokens(codex_root, sid)
-                if tokens is not None:
-                    codex_tokens[sid] = tokens
-                continue
             value = session_usage(sid)
             if value:
                 usage[sid] = value
-        return {
-            "herdr": raw,
-            "usage": usage,
-            "codex_tokens": codex_tokens,
-            "workspaces": workspaces,
-        }
+        return {"herdr": raw, "usage": usage, "workspaces": workspace_list()}
     if mode == "hog":
         return process_rows(command)
     if mode == "host":

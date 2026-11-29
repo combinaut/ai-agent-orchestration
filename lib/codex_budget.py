@@ -4,8 +4,6 @@
 import contextlib
 import json
 import os
-import re
-import sqlite3
 import stat
 import sys
 import time
@@ -26,7 +24,6 @@ TAIL_BYTES = 256 * 1024
 MAX_EPOCH = 10**11
 MAX_COUNT = 10**18
 MARGIN = "ORCH_CODEX_BUDGET_MARGIN_PCT"
-DATABASE = re.compile(r"state_(\d+)\.sqlite\Z")
 
 
 def store_root(environ=None):
@@ -147,44 +144,6 @@ def reading(root):
         return None
     resets_at, used = max(found)
     return {"used": used, "resets_at": resets_at}
-
-
-def session_tokens(path):
-    """total_token_usage.total_tokens of the last `token_count` event in a rollout, or None."""
-    payload = next(token_counts(path), None)
-    info = (payload or {}).get("info")
-    total = info.get("total_token_usage") if isinstance(info, dict) else None
-    value = total.get("total_tokens") if isinstance(total, dict) else None
-    return int(value) if in_range(value, MAX_COUNT) and value == int(value) else None
-
-
-def rollout_for(root, session):
-    """The rollout file of a session, from the newest state_<n>.sqlite, when it lies under sessions/."""
-    root = root.resolve()
-    matches = (
-        (DATABASE.fullmatch(path.name), path) for path in root.glob("state_*.sqlite")
-    )
-    databases = [(int(match[1]), path) for match, path in matches if match]
-    if not databases:
-        return None
-    uri = max(databases)[1].as_uri() + "?mode=ro"
-    with contextlib.closing(sqlite3.connect(uri, timeout=0.1, uri=True)) as db:
-        row = db.execute(
-            "SELECT rollout_path FROM threads WHERE id=?", (session,)
-        ).fetchone()
-    if not row or not isinstance(row[0], str):
-        return None
-    path = Path(row[0]).resolve()
-    return path if path.is_relative_to((root / "sessions").resolve()) else None
-
-
-def worker_tokens(root, session):
-    """The session's total tokens, cached input included; None when unreadable."""
-    try:
-        path = rollout_for(root, session)
-        return session_tokens(path) if path else None
-    except (OSError, ValueError, sqlite3.Error):
-        return None
 
 
 @dataclass

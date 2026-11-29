@@ -1,8 +1,6 @@
-import contextlib
 import json
 import os
 import signal
-import sqlite3
 import sys
 import tempfile
 from pathlib import Path
@@ -124,7 +122,7 @@ class CodexBudgetTest(IsolatedTestCase):
         os.mkfifo(pipe)
         self.fail_after(5)
         with self.assertRaisesRegex(OSError, "not a regular file"):
-            budget.session_tokens(pipe)
+            budget.tail_lines(pipe)
 
     def test_an_exported_margin_outside_0_to_100_is_refused(self):
         config = self.root / "orchestration.toml"
@@ -185,11 +183,6 @@ class CodexBudgetTest(IsolatedTestCase):
         self.nested_rollout([token_count(40, NOW + DAY)])
         with self.refuse_deep_records():
             self.assertEqual(budget.reading(self.root)["used"], 40.0)
-
-    def test_a_too_deeply_nested_record_is_skipped_by_the_session_total(self):
-        path = self.nested_rollout([token_count(total=77)])
-        with self.refuse_deep_records():
-            self.assertEqual(budget.session_tokens(path), 77)
 
     def test_a_margin_of_100_never_refuses(self):
         found = {"used": 110.0, "resets_at": NOW + 7 * DAY - 1}
@@ -266,48 +259,6 @@ class CodexBudgetTest(IsolatedTestCase):
                     "2026/11/29", "bad", [good, token_count(used, resets)], NOW
                 )
                 self.assertEqual(budget.reading(self.root)["used"], 40.0)
-
-    def test_unusable_token_totals_read_as_unknown(self):
-        for total in (float("inf"), float("nan"), -1, 1.5, 10**400):
-            with self.subTest(total=str(total)[:12]):
-                path = self.rollout("2026/11/29", "t", [token_count(total=total)], NOW)
-                self.assertIsNone(budget.session_tokens(path))
-
-    def store(self, rows, number=1):
-        path = self.root / f"state_{number}.sqlite"
-        with contextlib.closing(sqlite3.connect(path)) as db:
-            db.execute("CREATE TABLE threads (id TEXT, rollout_path TEXT)")
-            db.executemany("INSERT INTO threads VALUES (?, ?)", rows)
-            db.commit()
-
-    def test_a_relative_store_root_finds_the_session(self):
-        path = self.rollout("2026/11/29", "s1", [token_count(total=77)], NOW)
-        self.store([("s1", str(path))])
-        self.addCleanup(os.chdir, os.getcwd())
-        os.chdir(self.root.parent)
-        self.assertEqual(budget.worker_tokens(Path(self.root.name), "s1"), 77)
-
-    def test_a_null_rollout_path_reads_as_unknown(self):
-        self.store([("s1", None)])
-        self.assertIsNone(budget.worker_tokens(self.root, "s1"))
-
-    def test_session_tokens_include_cached_input_from_the_last_count(self):
-        last = token_count(total=900)
-        last["payload"]["info"]["total_token_usage"].update(
-            input_tokens=850, cached_input_tokens=800, output_tokens=50
-        )
-        path = self.rollout("2026/11/29", "s", [token_count(total=10), last], NOW)
-        self.assertEqual(budget.session_tokens(path), 900)
-
-    def test_worker_tokens_find_the_rollout_through_the_newest_state_store(self):
-        path = self.rollout("2026/11/29", "s1", [token_count(total=77)], NOW)
-        outside = self.root / "elsewhere.jsonl"
-        outside.write_text(json.dumps(token_count(total=5)) + "\n")
-        for n, rows in ((1, []), (5, [("s1", str(path)), ("s2", str(outside))])):
-            self.store(rows, n)
-        self.assertEqual(budget.worker_tokens(self.root, "s1"), 77)
-        self.assertIsNone(budget.worker_tokens(self.root, "s2"))
-        self.assertIsNone(budget.worker_tokens(self.root, "missing"))
 
     def test_check_reads_the_margin_setting(self):
         self.rollout("2026/11/29", "a", [token_count(22, NOW + 6 * DAY)], NOW)

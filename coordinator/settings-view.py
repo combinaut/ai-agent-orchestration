@@ -102,8 +102,6 @@ APPLIES = {
         "workers.wait_s",
         "workers.wait_repeat_s",
         "workers.idle_s",
-        "budget.codex_worker_tokens",
-        "budget.claude_worker_tokens",
     ),
     **_applies(
         BOTH,
