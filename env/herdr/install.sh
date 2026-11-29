@@ -194,8 +194,9 @@ env_install() {
     origin=$(git -C "$path" remote get-url origin 2>/dev/null || true)
     if ! radar_origin_matches "$origin"; then
       may_keep=0
+      # origin names the fork only after its fetch succeeds.
+      git -C "$path" fetch -q "$url" '+refs/heads/*:refs/remotes/origin/*'
       git -C "$path" remote set-url origin "$url"
-      git -C "$path" fetch -q origin
       say "replaced" "Radar origin $origin -> $url"
     fi
   fi
@@ -239,7 +240,7 @@ env_install() {
   radar_start
   if ! radar_daemon_wait start "$path" "$known"; then
     radar_start
-    radar_daemon_wait start "$path" "$known" || die "Radar's daemon did not answer this Herdr session after two state-start runs; run install.sh again, or see: $HERDR_EXE plugin log list --plugin $RADAR_ID"
+    radar_daemon_wait start "$path" "$known" || die "no new Radar daemon answered this Herdr session after two state-start runs; run install.sh again, or see: $HERDR_EXE plugin log list --plugin $RADAR_ID"
   fi
   say "running" "Radar daemon (mise Node $RADAR_NODE)"
   install_popups

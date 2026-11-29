@@ -636,6 +636,20 @@ CASES
   [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
 }
 
+@test "a failed fetch during origin repair does not let the next run keep the foreign checkout" {
+  fresh_install
+  install_ok --env herdr
+  RADAR="$HOME/.claude/herdr-radar"
+  git -C "$RADAR" checkout -q main
+  git -C "$RADAR" remote set-url origin "$RADAR_ORIGIN"
+  mv "$RADAR_ORIGIN" "$RADAR_ORIGIN.off"
+  run /bin/bash "$CLONE/install.sh" --env herdr
+  [ "$status" -ne 0 ]
+  mv "$RADAR_ORIGIN.off" "$RADAR_ORIGIN"
+  install_ok --env herdr
+  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
+}
+
 @test "dirty or invalid Radar checkout is refused before runtime installation" {
   fresh_install
   install_ok --env herdr

@@ -980,7 +980,7 @@ os.execvp(sys.argv[2], sys.argv[2:])' "$TMP/install.pgid" /bin/bash "$CLONE/inst
   run env HERDR_NO_DAEMON=1 ORCH_RADAR_WAIT_TRIES=2 ORCH_RADAR_WAIT_SLEEP=0 /bin/bash "$CLONE/install.sh" --env herdr
   kill "$(cat "$TMP/other.pid")" 2>/dev/null || true
   [ "$status" -ne 0 ]
-  contains "$output" "Radar's daemon did not answer this Herdr session after two state-start runs"
+  contains "$output" 'no new Radar daemon answered this Herdr session after two state-start runs'
 }
 
 @test "a first install does not wait for a daemon that was never there" {
@@ -1016,7 +1016,7 @@ os.execvp(sys.argv[2], sys.argv[2:])' "$TMP/install.pgid" /bin/bash "$CLONE/inst
   fresh_install
   run env HERDR_NO_DAEMON=1 ORCH_RADAR_WAIT_TRIES=2 ORCH_RADAR_WAIT_SLEEP=0 /bin/bash "$CLONE/install.sh" --env herdr
   [ "$status" -ne 0 ]
-  contains "$output" "Radar's daemon did not answer this Herdr session after two state-start runs"
+  contains "$output" 'no new Radar daemon answered this Herdr session after two state-start runs'
   [ "$(grep -c 'state-start' "$HERDR_CALLS")" -eq 2 ]
 }
 
