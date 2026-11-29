@@ -1,10 +1,12 @@
 import contextlib
 import fcntl
+import hashlib
 import importlib.util
 import io
 import json
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -1022,6 +1024,277 @@ class UpdatePopupTest(IsolatedTestCase):
         rendered = self.frame()
         self.assertIn("Remind in", rendered)
         self.assertNotIn("↑↓ scroll", rendered)
+
+    def test_watcher_tracks_real_popup_in_herdr_plugin_state_dir(self):
+        sha = self.commit("upstream popup layout fix")
+        plugin_dir = self.home / ".local/state/herdr/plugins/combinaut.update"
+        launches = self.root / "herdr-launches.log"
+        pids_file = self.root / "popup-pids.log"
+        popup_out = self.root / "popup-pty.log"
+        holder = self.root / "pty_holder.py"
+        holder.write_text(
+            "import fcntl, os, pty, select, signal, struct, subprocess, sys, termios, time\n"
+            "view, pids_path, out_path = sys.argv[1], sys.argv[2], sys.argv[3]\n"
+            "master, slave = pty.openpty()\n"
+            "fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 32, 100, 0, 0))\n"
+            "proc = subprocess.Popen([sys.executable, view, '--popup'], stdin=slave, stdout=slave, stderr=slave, close_fds=True)\n"
+            "os.close(slave)\n"
+            "with open(pids_path, 'a') as fh:\n"
+            "    fh.write(f'{os.getpid()} {proc.pid}\\n')\n"
+            "    fh.flush()\n"
+            "deadline = time.monotonic() + 25\n"
+            "with open(out_path, 'ab') as log:\n"
+            "    while proc.poll() is None and time.monotonic() < deadline:\n"
+            "        try:\n"
+            "            ready, _, _ = select.select([master], [], [], 0.1)\n"
+            "            if ready:\n"
+            "                chunk = os.read(master, 4096)\n"
+            "                if not chunk:\n"
+            "                    break\n"
+            "                log.write(chunk)\n"
+            "                log.flush()\n"
+            "        except OSError:\n"
+            "            break\n"
+            "if proc.poll() is None:\n"
+            "    proc.kill()\n"
+            "proc.wait(timeout=5)\n"
+            "os.close(master)\n"
+        )
+        fake_herdr = self.root / "fake-herdr"
+        fake_herdr.write_text(
+            f"#!{sys.executable}\n"
+            "import os, subprocess, sys\n"
+            "if sys.argv[1:4] != ['plugin', 'pane', 'open']:\n"
+            "    sys.exit(0)\n"
+            f"with open({str(launches)!r}, 'a') as fh:\n"
+            "    fh.write('open\\n')\n"
+            "env = dict(os.environ)\n"
+            "for i, arg in enumerate(sys.argv):\n"
+            "    if arg == '--env' and i + 1 < len(sys.argv):\n"
+            "        key, value = sys.argv[i + 1].split('=', 1)\n"
+            "        env[key] = value\n"
+            f"env['HERDR_PLUGIN_STATE_DIR'] = {str(plugin_dir)!r}\n"
+            "env['TERM'] = 'xterm'\n"
+            "env.pop('HERDR_PANE_ID', None)\n"
+            "subprocess.Popen(\n"
+            f"    [sys.executable, {str(holder)!r}, {str(WATCHERS.parent / 'update-view.py')!r}, {str(pids_file)!r}, {str(popup_out)!r}],\n"
+            "    env=env,\n"
+            "    stdin=subprocess.DEVNULL,\n"
+            "    stdout=subprocess.DEVNULL,\n"
+            "    stderr=subprocess.DEVNULL,\n"
+            "    start_new_session=True,\n"
+            ")\n"
+            "print('{}')\n"
+        )
+        fake_herdr.chmod(0o755)
+
+        def reap():
+            if not pids_file.exists():
+                return
+            rows = pids_file.read_text().splitlines()
+            pids_file.unlink(missing_ok=True)
+            for row in rows:
+                holder_pid, view_pid = (int(x) for x in row.split())
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(view_pid, signal.SIGKILL)
+                deadline = time.monotonic() + 2
+                while time.monotonic() < deadline:
+                    if update_popup.process_signature(view_pid) is None:
+                        break
+                    time.sleep(0.02)
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(holder_pid, signal.SIGKILL)
+
+        self.addCleanup(reap)
+        watcher_env = {
+            k: v for k, v in self.env.items() if k != "HERDR_PLUGIN_STATE_DIR"
+        }
+        watcher_env["HERDR_BIN_PATH"] = str(fake_herdr)
+        ps_blocked = False
+        try:
+            subprocess.run(
+                ["ps", "-p", str(os.getpid())],
+                capture_output=True,
+                timeout=1,
+                check=False,
+            )
+        except OSError:
+            ps_blocked = True
+        if ps_blocked:
+            shim_dir = self.root / "ps-bin"
+            shim_dir.mkdir()
+            view_cmd = f"{sys.executable} {WATCHERS.parent / 'update-view.py'} --popup"
+            ps_shim = shim_dir / "ps"
+            ps_shim.write_text(
+                f"#!{sys.executable}\n"
+                "import os, sys\n"
+                "pid = int(sys.argv[sys.argv.index('-p') + 1])\n"
+                "try:\n"
+                "    os.kill(pid, 0)\n"
+                "except OSError:\n"
+                "    sys.exit(1)\n"
+                f"known = set()\n"
+                f"if os.path.exists({str(pids_file)!r}):\n"
+                f"    for line in open({str(pids_file)!r}):\n"
+                "        parts = line.split()\n"
+                "        if len(parts) == 2:\n"
+                "            known.add(int(parts[1]))\n"
+                "if pid == os.getppid() or pid in known:\n"
+                f"    print('Sun Nov 29 13:00:00 2026 ' + {view_cmd!r})\n"
+                "    sys.exit(0)\n"
+                "sys.exit(1)\n"
+            )
+            ps_shim.chmod(0o755)
+            watcher_env["PATH"] = f"{shim_dir}:{watcher_env['PATH']}"
+        with (
+            patch.dict(os.environ, {"PATH": watcher_env["PATH"]}),
+            patch.object(
+                update_popup,
+                "doctor_advice",
+                return_value={"models": [], "tools": []},
+            ),
+            patch.object(todo_popup, "rpc", return_value={"result": {"panes": []}}),
+        ):
+            update_popup.watch_pass(watcher_env, now=1_700_000_000.0)
+            receipts = list(plugin_dir.glob("update-popup-*.json"))
+            self.assertEqual(len(receipts), 1)
+            self.assertEqual(
+                list((self.home / ".claude/coordinator").glob("*-popup-*.json")), []
+            )
+            self.assertEqual(update_popup.popup_state(watcher_env), "own")
+            state = update_popup.read_state(update_popup.state_path(watcher_env))
+            self.assertEqual(state.get("shown_sha"), sha)
+            self.assertNotIn("open_failed_at", state)
+
+            update_popup.watch_pass(watcher_env, now=1_700_000_305.0)
+            self.assertEqual(launches.read_text().splitlines(), ["open"])
+            reap()
+
+            remind = question_remind.remind_path(update_popup.state_path(watcher_env))
+            update_popup.schedule_remind(sha, 1_700_000_310.0, watcher_env)
+            self.assertTrue(remind.exists())
+
+            update_popup.watch_pass(watcher_env, now=1_700_000_400.0)
+            state = update_popup.read_state(update_popup.state_path(watcher_env))
+            self.assertNotIn("open_failed_at", state)
+            self.assertFalse(remind.exists())
+            self.assertEqual(launches.read_text().splitlines(), ["open", "open"])
+            reap()
+
+            update_popup.watch_pass(watcher_env, now=1_700_000_705.0)
+            self.assertEqual(launches.read_text().splitlines(), ["open", "open"])
+
+    def test_other_popup_check_detects_todo_and_settings_in_plugin_state_dirs(self):
+        self.commit("upstream while sibling popup open")
+        watcher_env = {
+            k: v for k, v in self.env.items() if k != "HERDR_PLUGIN_STATE_DIR"
+        }
+        session = hashlib.sha256(watcher_env["HERDR_SOCKET_PATH"].encode()).hexdigest()[
+            :16
+        ]
+        plugins_root = self.home / ".local/state/herdr/plugins"
+        sibling_popups = (
+            (
+                "combinaut.todo",
+                WATCHERS.parent / "user-todo-view.py",
+                "ORCH_TODO_POPUP_TOKEN",
+                "todo-popup",
+                "to-do popup",
+            ),
+            (
+                "combinaut.settings",
+                WATCHERS.parent / "settings-view.py",
+                "ORCH_SETTINGS_POPUP_TOKEN",
+                "settings-popup",
+                "settings popup",
+            ),
+        )
+        for plugin_id, view_path, token_env, stem, name in sibling_popups:
+            with self.subTest(plugin=plugin_id):
+                shutil.rmtree(plugins_root, ignore_errors=True)
+                shutil.rmtree(self.state_dir, ignore_errors=True)
+                identity = {
+                    "started": "Sun Nov 29 13:00:00 2026",
+                    "command": f"{sys.executable} {view_path} --popup",
+                }
+                popup_env = {
+                    **watcher_env,
+                    "HERDR_PLUGIN_STATE_DIR": str(plugins_root / plugin_id),
+                    token_env: "tok-sibling",
+                }
+                with (
+                    update_popup._patched_environ(popup_env),
+                    patch.object(todo_popup, "process_identity", return_value=identity),
+                ):
+                    todo_popup.configure(view_path, plugin_id, token_env, stem, name)
+                    todo_popup.register()
+                expected = plugins_root / plugin_id / f"{stem}-{session}.json"
+                self.assertTrue(expected.is_file())
+                self.assertFalse((plugins_root / "combinaut.update").exists())
+                with (
+                    patch.object(
+                        update_popup, "process_signature", return_value=identity
+                    ),
+                    patch.object(
+                        todo_popup, "rpc", return_value={"result": {"panes": []}}
+                    ),
+                    patch.object(update_popup.subprocess, "run") as run,
+                ):
+                    self.assertEqual(update_popup.popup_state(watcher_env), "other")
+                    self.assertEqual(
+                        update_popup.open_if_free(watcher_env), update_popup.BUSY
+                    )
+                    run.assert_not_called()
+                    action_env = {
+                        **watcher_env,
+                        "HERDR_PLUGIN_STATE_DIR": str(
+                            plugins_root / "combinaut.update"
+                        ),
+                    }
+                    self.assertEqual(update_popup.popup_state(action_env), "other")
+                    self.assertEqual(
+                        update_popup.open_if_free(action_env), update_popup.BUSY
+                    )
+                    run.assert_not_called()
+                with (
+                    patch.object(
+                        update_popup, "process_signature", return_value=identity
+                    ),
+                    patch.object(
+                        todo_popup, "rpc", return_value={"result": {"panes": []}}
+                    ),
+                    patch.object(update_popup, "open_if_free") as opener,
+                ):
+                    update_popup.watch_pass(watcher_env, now=1_700_000_000.0)
+                    opener.assert_not_called()
+                state = update_popup.read_state(update_popup.state_path(watcher_env))
+                self.assertNotIn("open_failed_at", state)
+                self.assertNotIn("shown_sha", state)
+
+    def test_parse_doctor_json_preserves_multiple_upgrades_for_list_model_setting(self):
+        payload = json.dumps(
+            {
+                "checks": {
+                    "pi models": {
+                        "ok": False,
+                        "message": (
+                            "models.pi_models → lmstudio/qwen-4 (newer listed generation in the same tier). "
+                            "models.pi_models → ollama/llama-4 (the CLI names this successor)."
+                        ),
+                        "changes": [],
+                        "command": [],
+                    }
+                }
+            }
+        )
+        parsed = update_popup.parse_doctor_json(payload)
+        self.assertEqual(
+            parsed["models"],
+            [
+                "models.pi_models → lmstudio/qwen-4 (newer listed generation in the same tier)",
+                "models.pi_models → ollama/llama-4 (the CLI names this successor)",
+            ],
+        )
 
 
 if __name__ == "__main__":

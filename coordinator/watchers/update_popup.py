@@ -200,11 +200,13 @@ def parse_doctor_json(raw):
         if not isinstance(item, dict):
             continue
         if name.endswith(" models"):
-            seen_keys = set()
+            seen = set()
             message = str(item.get("message") or "")
             reasons = {
-                m[1]: m[2]
-                for m in re.finditer(r"([a-z0-9_.]+)\s*→\s*\S+\s*\(([^()]+)\)", message)
+                (m[1], m[2]): m[3]
+                for m in re.finditer(
+                    r"([a-z0-9_.]+)\s*→\s*(\S+?)\s*\(([^()]+)\)", message
+                )
             }
             for change in item.get("changes") or ():
                 if (
@@ -214,17 +216,21 @@ def parse_doctor_json(raw):
                     and change.get("model")
                 ):
                     key = str(change["key"])
-                    seen_keys.add(key)
-                    why = f" ({reasons[key]})" if key in reasons else ""
-                    models.append(
-                        f"{key}: {change['current']} → {change['model']}{why}"
+                    target = str(change["model"])
+                    seen.add((key, target))
+                    why = (
+                        f" ({reasons[(key, target)]})"
+                        if (key, target) in reasons
+                        else ""
                     )
+                    models.append(f"{key}: {change['current']} → {target}{why}")
             for match in re.finditer(
                 r"([a-z0-9_.]+)\s*→\s*(\S+?)(?:\s*\(([^()]+)\))?(?:\.(?=\s|$)|$)",
                 message,
             ):
-                if match[1] not in seen_keys:
-                    seen_keys.add(match[1])
+                pair = (match[1], match[2])
+                if pair not in seen:
+                    seen.add(pair)
                     why = f" ({match[3]})" if match[3] else ""
                     models.append(f"{match[1]} → {match[2]}{why}")
         command = item.get("command")
@@ -321,11 +327,34 @@ def record_live(record):
     )
 
 
-def other_popup_open(own_path):
-    suffix = own_path.name.removeprefix(STEM)
-    for candidate in own_path.parent.glob(f"*-popup{suffix}"):
-        if candidate != own_path and record_live(todo_popup.read_record(candidate)):
-            return True
+def own_popup_open(own_paths):
+    return any(
+        record_live(todo_popup.read_record(candidate)) for candidate in own_paths
+    )
+
+
+def other_popup_candidates(own_paths):
+    seen = set(own_paths)
+    for own_path in own_paths:
+        suffix = own_path.name.removeprefix(STEM)
+        patterns = [(own_path.parent, f"*-popup{suffix}")]
+        if own_path.parent.name == PLUGIN:
+            patterns.append((own_path.parent.parent, f"*/*-popup{suffix}"))
+        for base, pattern in patterns:
+            if not base.is_dir():
+                continue
+            for candidate in base.glob(pattern):
+                if candidate not in seen:
+                    seen.add(candidate)
+                    yield candidate
+
+
+def other_popup_open(own_paths):
+    if any(
+        record_live(todo_popup.read_record(candidate))
+        for candidate in other_popup_candidates(own_paths)
+    ):
+        return True
     try:
         panes = todo_popup.rpc("pane.list", {}).get("result", {}).get("panes", [])
     except (OSError, ValueError, KeyError):
@@ -343,15 +372,16 @@ def open_if_free(environ=None):
         if environ is not None:
             stack.enter_context(_patched_environ(env))
         configure_popup()
+        own_paths = todo_popup.pidfiles()
         path = todo_popup.pidfile()
         with path.with_suffix(".lock").open("a") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return BUSY
-            if record_live(todo_popup.read_record(path)):
+            if own_popup_open(own_paths):
                 return ALREADY_OPEN
-            if other_popup_open(path):
+            if other_popup_open(own_paths):
                 return BUSY
             token = uuid.uuid4().hex
             command = [
@@ -400,12 +430,13 @@ def open_if_free(environ=None):
                 break
             deadline = time.monotonic() + 5
             while time.monotonic() < deadline:
-                record = todo_popup.read_record(path)
-                if record and (
-                    record.get("token") == token
-                    or todo_popup.registered_after(record, opened_at)
-                ):
-                    return OPENED
+                for candidate in own_paths:
+                    record = todo_popup.read_record(candidate)
+                    if record and (
+                        record.get("token") == token
+                        or todo_popup.registered_after(record, opened_at)
+                    ):
+                        return OPENED
                 time.sleep(0.05)
             return 1
 
@@ -426,10 +457,10 @@ def popup_state(environ):
     env = dict(os.environ if environ is None else environ)
     with _patched_environ(env):
         configure_popup()
-        path = todo_popup.pidfile()
-        if record_live(todo_popup.read_record(path)):
+        own_paths = todo_popup.pidfiles()
+        if own_popup_open(own_paths):
             return "own"
-        if other_popup_open(path):
+        if other_popup_open(own_paths):
             return "other"
         return "free"
 
