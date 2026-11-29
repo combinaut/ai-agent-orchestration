@@ -185,9 +185,42 @@ class DoctorTest(IsolatedTestCase):
     def test_codex_rules_block_missing(self):
         codex, _ = self.codex_install()
         (codex / "AGENTS.md").write_text("my own text\n")
-        self.assertIn("Claude rules", doctor.codex_setup(self.ctx).message)
+        self.assertIn("marker", doctor.codex_setup(self.ctx).message)
         (codex / "AGENTS.md").write_text("<!-- orchestration-rules:start x -->\n")
-        self.assertIn("Claude rules", doctor.codex_setup(self.ctx).message)
+        self.assertIn("marker", doctor.codex_setup(self.ctx).message)
+
+    def test_codex_markers_the_installer_refuses(self):
+        codex, _ = self.codex_install()
+        start = "<!-- orchestration-rules:start x -->\n"
+        end = "<!-- orchestration-rules:end -->\n"
+        cases = (end, end + start, start + start + end, start + end + end)
+        for text in cases:
+            with self.subTest(text=text):
+                (codex / "AGENTS.md").write_text(text)
+                self.assertFalse(doctor.codex_setup(self.ctx).ok)
+
+    def test_codex_agents_linked_to_claude_md(self):
+        codex, link = self.codex_install()
+        claude = self.home / ".claude/CLAUDE.md"
+        claude.parent.mkdir(exist_ok=True)
+        claude.write_text("my rules\n")
+        (codex / "AGENTS.md").unlink()
+        (codex / "AGENTS.md").symlink_to(claude)
+        self.assertTrue(doctor.codex_setup(self.ctx).ok)
+        link.unlink()
+        self.assertIn("demo", doctor.codex_setup(self.ctx).message)
+
+    def test_codex_default_home(self):
+        codex, _ = self.codex_install()
+        codex.rename(self.home / ".codex")
+        self.ctx.env.pop("CODEX_HOME")
+        self.assertTrue(doctor.codex_setup(self.ctx).ok)
+
+    def test_codex_unreadable_settings(self):
+        self.ctx.values = {}
+        result = doctor.codex_setup(self.ctx)
+        self.assertFalse(result.ok)
+        self.assertIn("Fix settings", result.message)
 
     def test_codex_override_hides_rules(self):
         codex, _ = self.codex_install()

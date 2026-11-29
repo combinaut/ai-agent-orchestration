@@ -125,7 +125,7 @@ Codex gets the same global rules and orch skills as agy.
 - **Rules.** `install.sh` keeps one marked block in `$CODEX_HOME/AGENTS.md` (default `~/.codex/AGENTS.md`) with a copy of your `~/.claude/CLAUDE.md` and each `~/.claude/rules/<name>.md` without `paths:`. It is a copy because Codex has no include syntax. Every install or update run, `--links-only` too, rebuilds the block; run `install.sh` after editing those files. Starting a Codex worker does not rebuild it.
 - **Your text.** Every line outside the block stays. The file is backed up before a change and keeps its mode; a symlinked `AGENTS.md` stays a link. Edits inside the block are replaced. With incomplete or repeated markers, or when `AGENTS.md` is your `CLAUDE.md`, the installer prints a `skipped` line and leaves the file as it is.
 - **Override.** Codex ignores `AGENTS.md` when `AGENTS.override.md` beside it has text; the installer prints a `warning` line.
-- **Skills.** Codex reads `~/.agents/skills`, linked folders included, where `install.sh` links every orch skill (see the [installer](installer.md#-what-installsh-does)). Nothing is added under `$CODEX_HOME/skills`.
+- **Skills.** Codex reads `~/.agents/skills`, linked folders included, where `install.sh` links every orch skill (see the [installer](installer.md#-what-the-installer-does)). A name that another skill already holds there stays as it is (`collision` line), and `orch-doctor` reports it. Nothing is added under `$CODEX_HOME/skills`.
 - **Size.** The installer prints no size warning for the block: codex-cli 0.172.0 loads a 40,000-byte global `AGENTS.md` whole.
 
 `orch-doctor` checks the block, the override and the skill links while Codex is enabled.

@@ -168,12 +168,25 @@ def codex_setup(ctx):
         return Result(True, "Codex is disabled.")
     home = Path(ctx.env.get("CODEX_HOME") or ctx.home / ".codex")
     rules = home / "AGENTS.md"
-    text = rules.read_text(errors="replace") if rules.is_file() else ""
-    if not all(
-        marker in text
-        for marker in ("<!-- orchestration-rules:start", "<!-- orchestration-rules:end")
-    ):
-        return Result(False, "Run install.sh to give Codex your Claude rules.")
+    claude = ctx.home / ".claude/CLAUDE.md"
+    linked = rules.is_file() and claude.is_file() and rules.samefile(claude)
+    if not linked:
+        lines = (
+            rules.read_text(errors="replace").splitlines() if rules.is_file() else []
+        )
+        starts, ends = (
+            [
+                i
+                for i, line in enumerate(lines)
+                if line.startswith(f"<!-- orchestration-rules:{edge} ")
+            ]
+            for edge in ("start", "end")
+        )
+        if len(starts) != 1 or len(ends) != 1 or starts[0] > ends[0]:
+            return Result(
+                False,
+                "Run install.sh and fix any Codex marker problem it reports.",
+            )
     override = home / "AGENTS.override.md"
     if override.is_file() and override.read_text(errors="replace").strip():
         return Result(

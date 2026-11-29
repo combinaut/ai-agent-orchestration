@@ -465,7 +465,9 @@ agy_size_check() {
 
 # rule_has_paths <rule file>: its frontmatter limits it to some paths.
 rule_has_paths() {
-  [ "$(head -n 1 "$1")" = --- ] && sed -n '2,/^---$/p' "$1" | grep -q '^paths:'
+  local text
+  text=$(tr -d '\r' <"$1")
+  [ "$(head -n 1 <<<"$text")" = --- ] && sed -n '2,/^---$/p' <<<"$text" | grep -q '^paths:'
 }
 
 # write_file <dest> <text> <note>: writes text to dest, backing up a different file.

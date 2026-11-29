@@ -1734,7 +1734,8 @@ TOML
 
 @test "install gives Codex the global Claude rules and keeps your own AGENTS.md text" {
   mkdir -p "$HOME/.claude/rules" "$HOME/.codex"
-  printf 'my claude rule\n' >"$HOME/.claude/CLAUDE.md"
+  printf -- '---\npaths: "src/**"\n---\nmy claude rule\n' >"$HOME/.claude/CLAUDE.md"
+  printf -- '---\r\npaths: "src/**"\r\n---\r\ncrlf scoped rule\r\n' >"$HOME/.claude/rules/crlf.md"
   printf 'always rule' >"$HOME/.claude/rules/always.md"
   printf -- '---\npaths: "src/**"\n---\nscoped rule\n' >"$HOME/.claude/rules/scoped.md"
   printf 'my codex-only text\n' >"$HOME/.codex/AGENTS.md"
@@ -1746,6 +1747,7 @@ TOML
   grep -qxF 'always rule' "$agents"
   run grep -qF 'scoped rule' "$agents"
   [ "$status" -eq 1 ]
+  [ ! -e "$HOME/.gemini/config/plugins/ai-agent-orchestration/rules/claude-crlf.md" ]
   # The block holds the sections install.sh adds to CLAUDE.md in the same run.
   grep -qF '<!-- orchestration:start' "$agents"
   [ "$(find "$agents" -perm 640)" = "$agents" ]
@@ -1806,4 +1808,12 @@ TOML
   printf 'override\n' >"$HOME/.codex/AGENTS.override.md"
   install_ok
   contains "$output" "$HOME/.codex/AGENTS.override.md makes Codex ignore AGENTS.md"
+}
+
+@test "install leaves a looping Codex AGENTS.md link alone" {
+  mkdir -p "$HOME/.codex"
+  ln -s AGENTS.md "$HOME/.codex/AGENTS.md"
+  fresh_install
+  contains "$output" "$HOME/.codex/AGENTS.md: cannot resolve symlink"
+  [ "$(readlink "$HOME/.codex/AGENTS.md")" = AGENTS.md ]
 }
