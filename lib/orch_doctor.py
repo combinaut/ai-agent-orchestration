@@ -161,6 +161,13 @@ def agy_rules(ctx):
     return Result(True, "Gemini rules and guard are installed.")
 
 
+CODEX_MARKERS = (
+    "<!-- orchestration-rules:start (managed by ai-agent-orchestration install.sh; "
+    "edits inside are replaced) -->",
+    "<!-- orchestration-rules:end -->",
+)
+
+
 def codex_setup(ctx):
     if not ctx.values:
         return Result(False, "Fix settings to determine whether Codex is enabled.")
@@ -175,12 +182,8 @@ def codex_setup(ctx):
             rules.read_text(errors="replace").splitlines() if rules.is_file() else []
         )
         starts, ends = (
-            [
-                i
-                for i, line in enumerate(lines)
-                if line.startswith(f"<!-- orchestration-rules:{edge} ")
-            ]
-            for edge in ("start", "end")
+            [i for i, line in enumerate(lines) if line == marker]
+            for marker in CODEX_MARKERS
         )
         if len(starts) != 1 or len(ends) != 1 or starts[0] > ends[0]:
             return Result(

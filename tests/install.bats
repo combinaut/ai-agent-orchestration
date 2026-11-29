@@ -1796,6 +1796,9 @@ TOML
   ln -sf "$HOME/.claude/CLAUDE.md" "$agents"
   install_ok
   contains "$output" "$agents is your CLAUDE.md"
+  printf 'override\n' >"$HOME/.codex/AGENTS.override.md"
+  install_ok
+  contains "$output" "$HOME/.codex/AGENTS.override.md makes Codex ignore AGENTS.md"
   run grep -qF 'orchestration-rules' "$HOME/.claude/CLAUDE.md"
   [ "$status" -eq 1 ]
 }

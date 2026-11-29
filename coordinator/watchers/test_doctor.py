@@ -165,9 +165,7 @@ class DoctorTest(IsolatedTestCase):
         (agents / "demo").symlink_to(skill)
         codex = self.home / "codex-home"
         codex.mkdir()
-        (codex / "AGENTS.md").write_text(
-            "<!-- orchestration-rules:start x -->\n<!-- orchestration-rules:end -->\n"
-        )
+        (codex / "AGENTS.md").write_text("\n".join(doctor.CODEX_MARKERS) + "\n")
         self.ctx.env["CODEX_HOME"] = str(codex)
         return codex, agents / "demo"
 
@@ -186,14 +184,14 @@ class DoctorTest(IsolatedTestCase):
         codex, _ = self.codex_install()
         (codex / "AGENTS.md").write_text("my own text\n")
         self.assertIn("marker", doctor.codex_setup(self.ctx).message)
-        (codex / "AGENTS.md").write_text("<!-- orchestration-rules:start x -->\n")
+        (codex / "AGENTS.md").write_text(doctor.CODEX_MARKERS[0] + "\n")
         self.assertIn("marker", doctor.codex_setup(self.ctx).message)
 
     def test_codex_markers_the_installer_refuses(self):
         codex, _ = self.codex_install()
-        start = "<!-- orchestration-rules:start x -->\n"
-        end = "<!-- orchestration-rules:end -->\n"
-        cases = (end, end + start, start + start + end, start + end + end)
+        start, end = (marker + "\n" for marker in doctor.CODEX_MARKERS)
+        edited = start.replace(" -->", " x -->")
+        cases = (end, end + start, start + start + end, start + end + end, edited + end)
         for text in cases:
             with self.subTest(text=text):
                 (codex / "AGENTS.md").write_text(text)
@@ -209,6 +207,11 @@ class DoctorTest(IsolatedTestCase):
         self.assertTrue(doctor.codex_setup(self.ctx).ok)
         link.unlink()
         self.assertIn("demo", doctor.codex_setup(self.ctx).message)
+
+    def test_codex_markers_match_the_installer(self):
+        installer = (Path(doctor.ROOT) / "install.sh").read_text()
+        for marker in doctor.CODEX_MARKERS:
+            self.assertIn(f"='{marker}'", installer)
 
     def test_codex_default_home(self):
         codex, _ = self.codex_install()

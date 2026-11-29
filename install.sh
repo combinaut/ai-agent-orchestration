@@ -1302,12 +1302,12 @@ codex_rules() {
     say "skipped" "$dir/AGENTS.md: cannot resolve symlink; leaving it unchanged"
     return
   fi
+  if [ -f "$dir/AGENTS.override.md" ] && grep -q '[^[:space:]]' "$dir/AGENTS.override.md"; then
+    say "warning" "$dir/AGENTS.override.md makes Codex ignore AGENTS.md, so it misses your Claude rules; empty or remove the override"
+  fi
   if [ "$target" -ef "$CLAUDE_DIR/CLAUDE.md" ]; then
     say "skipped" "$dir/AGENTS.md is your CLAUDE.md; Codex gets no copy of ~/.claude/rules"
     return
-  fi
-  if [ -f "$dir/AGENTS.override.md" ] && grep -q '[^[:space:]]' "$dir/AGENTS.override.md"; then
-    say "warning" "$dir/AGENTS.override.md makes Codex ignore AGENTS.md, so it misses your Claude rules; empty or remove the override"
   fi
   info=absent
   [ ! -f "$target" ] || info=$(block_markers "$target" "$start" "$end")
