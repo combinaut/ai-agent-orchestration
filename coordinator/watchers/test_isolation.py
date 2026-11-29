@@ -177,6 +177,20 @@ class IsolationTests(IsolatedTestCase):
             self.assertFalse(marker.exists(), result.stderr)
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_fixture_bootstrap_ignores_exported_env_function(self):
+        function = '() { printf "banner\\n"; }'
+        # Bash versions use different names for exported functions.
+        env = dict(os.environ, env=function, **{"BASH_FUNC_env%%": function})
+        result = subprocess.run(
+            [sys.executable, "-c", "import test_support"],
+            cwd=Path(__file__).parent,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_python3_children_bypass_a_shim_that_needs_the_caller_home(self):
         with tempfile.TemporaryDirectory() as directory:
             shim = Path(directory) / "python3"
