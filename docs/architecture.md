@@ -78,7 +78,7 @@ flowchart LR
 | Coordinator | `ORCH_COORDINATOR_MODEL` (smart tier) |
 | Architect | `ORCH_ARCHITECT_MODEL` |
 | Worker, routine | Codex at `ORCH_CODEX_WORKER_MODEL` (the default) |
-| Worker stuck after a real attempt; security, guard or installer review | Codex at `ORCH_CODEX_SMART_MODEL`, reasoning effort `ORCH_CODEX_SMART_REASONING_EFFORT` (default `medium`) |
+| Worker stuck after a real attempt; security, guard or installer review | Codex at `ORCH_CODEX_SMART_MODEL`; reasoning effort for the stuck worker `ORCH_CODEX_SMART_REASONING_EFFORT` (default `medium`), for the review `ORCH_CODEX_REVIEW_REASONING_EFFORT` (default `high`) |
 | Worker on a local or DeepSeek model | pi at `ORCH_PI_WORKER_MODEL` (routine), `ORCH_PI_SMART_MODEL` (hard) or one entry of `ORCH_PI_MODELS`; only when set. DeepSeek only in repos that opted in |
 | Worker on Grok / Cursor models | cursor at `ORCH_CURSOR_WORKER_MODEL` (routine) or `ORCH_CURSOR_SMART_MODEL` (hard); only when set. One model serves both tiers |
 | Worker on Gemini models | gemini at `ORCH_GEMINI_WORKER_MODEL` (the default) or `ORCH_GEMINI_SMART_MODEL` (only for a security, guard or installer review and a worker stuck after a real attempt) through the `agy` CLI; only when set. One model serves both tiers |

@@ -228,7 +228,7 @@ def line(verdict):
 
 
 def valid_margin(text):
-    """The margin setting as a number from 0 to 100; an exported value skips the file's range check."""
+    """The margin setting as a number from 0 to 100; loading settings does not range-check it."""
     value = float(text)
     if not 0 <= value <= 100:
         raise ValueError(f"{MARGIN} must be a number from 0 to 100, not {text}")
