@@ -86,11 +86,11 @@ def denied(result, reason):
     }
 
 
-def force_asked(result, reason=None):
+def force_asked(result, reason):
     if result.returncode != 0 or result.stderr:
         return False
     reply = json.loads(result.stdout)
-    return reply["decision"] == "force_ask" and reason in (None, reply["reason"])
+    return reply["decision"] == "force_ask" and reply["reason"] == reason
 
 
 def bypass(command, cwd, flag=True):

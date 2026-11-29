@@ -109,7 +109,7 @@ def program_name(word):
 
 
 def heavy_slot_child(words):
-    """The command heavy-slot take runs, or None when words are not a take."""
+    """The command heavy-slot take runs; None for any other command or a take this parser rejects."""
     if len(words) < 2 or program_name(words[0]) != "heavy-slot" or words[1] != "take":
         return None
     args = words[2:]
