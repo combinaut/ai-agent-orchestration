@@ -1,6 +1,7 @@
 import contextlib
 import json
 import os
+import signal
 import sqlite3
 import sys
 import tempfile
@@ -78,6 +79,63 @@ class CodexBudgetTest(IsolatedTestCase):
             NOW - 100,
         )
         self.assertEqual(budget.reading(self.root)["used"], 40.0)
+
+    def limit(self, bucket, used, resets_at):
+        row = token_count(used, resets_at)
+        row["payload"]["rate_limits"]["limit_id"] = bucket
+        return row
+
+    def test_another_limit_in_another_file_does_not_hide_the_shared_one(self):
+        day = "2026/11/29"
+        self.rollout(day, "shared", [self.limit("codex", 90, NOW + DAY)], NOW - 50)
+        other = self.limit("codex_bengalfox", 0, NOW + 2 * DAY)
+        self.rollout(day, "other", [other], NOW)
+        self.assertEqual(budget.reading(self.root)["used"], 90.0)
+
+    def test_a_later_event_of_another_limit_does_not_hide_the_shared_one(self):
+        rows = [
+            self.limit("codex", 90, NOW + DAY),
+            self.limit("codex_bengalfox", 0, NOW + DAY),
+        ]
+        self.rollout("2026/11/29", "mixed", rows, NOW)
+        self.assertEqual(budget.reading(self.root)["used"], 90.0)
+
+    def fail_after(self, seconds):
+        def expired(signum, frame):
+            raise AssertionError("the read blocked")
+
+        previous = signal.signal(signal.SIGALRM, expired)
+        self.addCleanup(signal.signal, signal.SIGALRM, previous)
+        self.addCleanup(signal.alarm, 0)
+        signal.alarm(seconds)
+
+    def test_named_pipes_are_not_ranked_and_a_healthy_sibling_reads(self):
+        day = "2026/11/29"
+        path = self.rollout(day, "real", [token_count(86, NOW + DAY)], NOW - 100)
+        for n in range(4):
+            pipe = path.with_name(f"rollout-pipe{n}.jsonl")
+            os.mkfifo(pipe)
+            os.utime(pipe, (NOW, NOW))
+        self.fail_after(5)
+        self.assertEqual(budget.reading(self.root)["used"], 86.0)
+
+    def test_a_named_pipe_swapped_in_after_ranking_does_not_block(self):
+        pipe = self.root / "rollout-pipe.jsonl"
+        os.mkfifo(pipe)
+        self.fail_after(5)
+        with self.assertRaisesRegex(OSError, "not a regular file"):
+            budget.session_tokens(pipe)
+
+    def test_an_exported_margin_outside_0_to_100_is_refused(self):
+        config = self.root / "orchestration.toml"
+        config.write_text("")
+        env = {"CODEX_HOME": str(self.root), "ORCH_CONFIG": str(config)}
+        for value in ("nan", "inf", "-1", "101"):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(ValueError, "from 0 to 100"),
+            ):
+                budget.check(dict(env, ORCH_CODEX_BUDGET_MARGIN_PCT=value), NOW)
 
     def test_the_weekly_window_may_be_the_secondary_one(self):
         rows = [token_count(12, NOW + DAY, window="secondary")]
@@ -188,7 +246,7 @@ class CodexBudgetTest(IsolatedTestCase):
 
         real_open = open
         with patch.object(
-            budget, "open", lambda *a: Growing(real_open(*a)), create=True
+            budget, "open", lambda *a, **k: Growing(real_open(*a, **k)), create=True
         ):
             budget.tail_lines(path)
         self.assertLessEqual(sum(consumed), 262144 + 1)

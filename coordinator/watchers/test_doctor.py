@@ -65,6 +65,14 @@ class DoctorTest(IsolatedTestCase):
         self.assertIn("unknown", result.message)
         self.assertIn("starts are still allowed", result.message)
 
+    def test_codex_budget_rejects_an_unusable_margin(self):
+        self.codex_week(86)
+        self.ctx.values["ORCH_PROVIDERS"] = "claude,codex"
+        self.ctx.values["ORCH_CODEX_BUDGET_MARGIN_PCT"] = "nan"
+        result = doctor.codex_weekly(self.ctx)
+        self.assertFalse(result.ok)
+        self.assertIn("from 0 to 100", result.message)
+
     def test_codex_budget_on_pace_or_off_is_fine(self):
         self.ctx.values["ORCH_PROVIDERS"] = "claude,codex"
         self.codex_week(20)

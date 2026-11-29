@@ -222,10 +222,12 @@ def codex_weekly(ctx):
         return Result(False, "Fix settings to determine whether Codex is enabled.")
     if "codex" not in settings.enabled_providers(ctx.values):
         return Result(True, "Codex is disabled.")
+    try:
+        margin = codex_budget.valid_margin(ctx.values[codex_budget.MARGIN])
+    except ValueError as error:
+        return Result(False, f"{error}.")
     verdict = codex_budget.pace(
-        codex_budget.reading(codex_budget.store_root(ctx.env)),
-        time.time(),
-        float(ctx.values[codex_budget.MARGIN]),
+        codex_budget.reading(codex_budget.store_root(ctx.env)), time.time(), margin
     )
     line = codex_budget.line(verdict)
     if verdict.over:

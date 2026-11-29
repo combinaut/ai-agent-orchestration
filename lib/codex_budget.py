@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import sys
 import time
 from dataclasses import dataclass
@@ -17,6 +18,8 @@ if str(LIB) not in sys.path:
 
 WEEK_S = 7 * 86400
 WEEK_MINUTES = 10080
+# The quota all models share; records without a limit_id carry it too.
+SHARED_LIMITS = (None, "codex")
 DAYS = 3
 FILES = 4
 TAIL_BYTES = 256 * 1024
@@ -61,12 +64,20 @@ def newest_files(root):
             continue
         for path in paths:
             with contextlib.suppress(OSError):
-                found.append((path.stat().st_mtime, path))
+                status = path.stat()
+                if stat.S_ISREG(status.st_mode):
+                    found.append((status.st_mtime, path))
     return [path for _, path in sorted(found, reverse=True)[:FILES]]
 
 
+def nonblocking(path, flags):
+    return os.open(path, flags | os.O_NONBLOCK)
+
+
 def tail_lines(path):
-    with open(path, "rb") as stream:
+    with open(path, "rb", opener=nonblocking) as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise OSError(f"{path}: not a regular file")
         stream.seek(0, 2)
         size = stream.tell()
         offset = max(0, size - TAIL_BYTES)
@@ -103,8 +114,14 @@ def token_counts(path):
 
 
 def weekly_window(rate_limits):
+    """The shared quota's weekly window in one record, or None."""
+    if (
+        not isinstance(rate_limits, dict)
+        or rate_limits.get("limit_id") not in SHARED_LIMITS
+    ):
+        return None
     for name in ("primary", "secondary"):
-        window = rate_limits.get(name) if isinstance(rate_limits, dict) else None
+        window = rate_limits.get(name)
         if (
             isinstance(window, dict)
             and window.get("window_minutes") == WEEK_MINUTES
@@ -210,12 +227,20 @@ def line(verdict):
     )
 
 
+def valid_margin(text):
+    """The margin setting as a number from 0 to 100; an exported value skips the file's range check."""
+    value = float(text)
+    if not 0 <= value <= 100:
+        raise ValueError(f"{MARGIN} must be a number from 0 to 100, not {text}")
+    return value
+
+
 def margin(environ=None):
     import orch_settings  # needs a newer Python than the rest of this module
 
     environ = os.environ if environ is None else environ
     values = orch_settings.resolved_global(orch_settings.config_path(environ), environ)
-    return float(values[MARGIN])
+    return valid_margin(values[MARGIN])
 
 
 def check(environ=None, now=None):

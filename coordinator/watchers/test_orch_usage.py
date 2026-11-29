@@ -206,6 +206,19 @@ class CodexWeeklyTests(IsolatedTestCase):
             line,
         )
 
+    def test_an_unusable_exported_margin_is_not_shown_as_a_pace(self):
+        with tempfile.TemporaryDirectory() as home:
+            config = Path(home) / "orchestration.toml"
+            config.write_text("")
+            env = {
+                "CODEX_HOME": home,
+                "ORCH_CONFIG": str(config),
+                "ORCH_CODEX_BUDGET_MARGIN_PCT": "nan",
+            }
+            with patch.dict(os.environ, env):
+                line = orch_usage.codex_weekly()
+        self.assertIn("from 0 to 100", line)
+
     def test_an_unreadable_settings_file_names_the_reason(self):
         error = orch_settings.ConfigError("needs Python 3.11")
         with patch.object(orch_usage.codex_budget, "check", side_effect=error):
