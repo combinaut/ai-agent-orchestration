@@ -52,6 +52,7 @@ macOS or Linux, Bash 3.2 or newer; `git`, `jq`, `python3`, `curl`; `gh` for the 
    - It installs missing mise with its [official installer](https://mise.jdx.dev/getting-started.html), installs `env/herdr/node.pin` through mise, and links the pinned combinaut Radar fork. Foreign Radar installations are replaced.
    - Herdr's `config.toml` is compared outside Radar's managed blocks before and after Radar starts. When it changed there, the previous file is saved to the backups directory and a `WARNING` line names it.
 9. Adds the marked orchestration block from `snippets/CLAUDE.md.snippet` to `~/.claude/CLAUDE.md`, or atomically replaces the text between those markers on later runs (backing up the old file first). An older unmarked orchestration section is left unchanged and the installer tells you to add the two markers once; custom text inside them is replaced on the next run.
+10. Writes your global Claude rules into a marked block in `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` ([details](workers.md#codex-global-rules-and-skills)). This step also runs with `--links-only`.
 
 ## 🔗 Files linked into `~/.claude`
 
@@ -105,6 +106,7 @@ macOS or Linux, Bash 3.2 or newer; `git`, `jq`, `python3`, `curl`; `gh` for the 
 | (generated) | `~/.gemini/config/plugins/ai-agent-orchestration/hooks.json` (written) | The `ai-agent-orchestration-guard-bash` PreToolUse hook for `run_command` and `manage_task`: `ORCH_CONFIG=<config> python3 ~/.claude/hooks/guard-bash-agy.py`; a different file is backed up and rewritten |
 | your `~/.claude/CLAUDE.md` | `~/.gemini/config/plugins/ai-agent-orchestration/rules/AGENTS.md` (link) | Your global rules, always on for agy; a warning line when the file is over agy's 24,000-byte rule cap |
 | your `~/.claude/rules/<name>.md` | `~/.gemini/config/plugins/ai-agent-orchestration/rules/claude-<name>.md` (written) | `trigger: always_on` and an `@[<name>.md](<path>)` include of the file, so edits reach agy without a new install; a rule with `paths:` frontmatter is skipped, a file whose source is gone is removed, and a warning line names a file over 24,000 bytes or rules over about 20,000 tokens in all (agy then gives workers file paths instead of the text) |
+| your `~/.claude/CLAUDE.md` and `~/.claude/rules/<name>.md` | `$CODEX_HOME/AGENTS.md` (marked block, written) | Your global rules for Codex; a rule with `paths:` frontmatter is skipped, and text outside the block stays ([details](workers.md#codex-global-rules-and-skills)) |
 | `chrome/pr-tabs/host/pr_tabs_host.py` | `~/.claude/chrome-pr-tabs/pr-tabs-host` (rendered launcher) and Chrome's `NativeMessagingHosts/orch.pr_tabs.json`, only when a Chrome profile exists | Native messaging host for the [Chrome PR tabs](pr-tabs.md) extension |
 
 ## 🩺 Troubleshooting

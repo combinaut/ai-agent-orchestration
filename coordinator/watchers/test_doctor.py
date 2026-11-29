@@ -155,6 +155,53 @@ class DoctorTest(IsolatedTestCase):
         self.ctx.values["ORCH_PROVIDERS"] = "claude,gemini"
         self.assertFalse(doctor.agy_rules(self.ctx).ok)
 
+    def codex_install(self):
+        self.ctx.values["ORCH_PROVIDERS"] = "claude,codex"
+        self.ctx.clone = self.home / "clone"
+        skill = self.ctx.clone / "skills/demo"
+        skill.mkdir(parents=True)
+        agents = self.home / ".agents/skills"
+        agents.mkdir(parents=True)
+        (agents / "demo").symlink_to(skill)
+        codex = self.home / "codex-home"
+        codex.mkdir()
+        (codex / "AGENTS.md").write_text(
+            "<!-- orchestration-rules:start x -->\n<!-- orchestration-rules:end -->\n"
+        )
+        self.ctx.env["CODEX_HOME"] = str(codex)
+        return codex, agents / "demo"
+
+    def test_codex_rules_only_when_enabled(self):
+        self.ctx.values["ORCH_PROVIDERS"] = "claude"
+        self.assertTrue(doctor.codex_setup(self.ctx).ok)
+        self.ctx.values["ORCH_PROVIDERS"] = "claude,codex"
+        self.assertFalse(doctor.codex_setup(self.ctx).ok)
+
+    def test_codex_installed(self):
+        self.codex_install()
+        self.assertTrue(doctor.codex_setup(self.ctx).ok)
+        self.assertIn("Codex rules", [name for name, _, _ in doctor.CHECKS])
+
+    def test_codex_rules_block_missing(self):
+        codex, _ = self.codex_install()
+        (codex / "AGENTS.md").write_text("my own text\n")
+        self.assertIn("Claude rules", doctor.codex_setup(self.ctx).message)
+        (codex / "AGENTS.md").write_text("<!-- orchestration-rules:start x -->\n")
+        self.assertIn("Claude rules", doctor.codex_setup(self.ctx).message)
+
+    def test_codex_override_hides_rules(self):
+        codex, _ = self.codex_install()
+        (codex / "AGENTS.override.md").write_text("\n")
+        self.assertTrue(doctor.codex_setup(self.ctx).ok)
+        (codex / "AGENTS.override.md").write_text("mine\n")
+        self.assertIn("override", doctor.codex_setup(self.ctx).message)
+
+    def test_codex_skill_not_ours(self):
+        _, link = self.codex_install()
+        link.unlink()
+        link.mkdir()
+        self.assertIn("demo", doctor.codex_setup(self.ctx).message)
+
     def test_prunable_git_records(self):
         self.ctx.run = Mock(
             return_value="worktree /gone\0HEAD abc\0prunable gitdir missing\0\0"

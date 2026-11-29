@@ -161,6 +161,37 @@ def agy_rules(ctx):
     return Result(True, "Gemini rules and guard are installed.")
 
 
+def codex_setup(ctx):
+    if not ctx.values:
+        return Result(False, "Fix settings to determine whether Codex is enabled.")
+    if "codex" not in settings.enabled_providers(ctx.values):
+        return Result(True, "Codex is disabled.")
+    home = Path(ctx.env.get("CODEX_HOME") or ctx.home / ".codex")
+    rules = home / "AGENTS.md"
+    text = rules.read_text(errors="replace") if rules.is_file() else ""
+    if not all(
+        marker in text
+        for marker in ("<!-- orchestration-rules:start", "<!-- orchestration-rules:end")
+    ):
+        return Result(False, "Run install.sh to give Codex your Claude rules.")
+    override = home / "AGENTS.override.md"
+    if override.is_file() and override.read_text(errors="replace").strip():
+        return Result(
+            False, "Empty or remove AGENTS.override.md; it hides the Codex rules."
+        )
+    missing = [
+        skill.name
+        for skill in sorted((ctx.clone / "skills").glob("*/"))
+        if (ctx.home / ".agents/skills" / skill.name).resolve() != skill.resolve()
+    ]
+    if missing:
+        return Result(
+            False,
+            f"Run install.sh; not linked in ~/.agents/skills: {', '.join(missing)}.",
+        )
+    return Result(True, "Codex rules and skills are installed.")
+
+
 def worktrees(ctx):
     from discovery import saved
 
@@ -222,6 +253,7 @@ CHECKS = [
     ("Install", install, "Check the install clone and its upstream."),
     ("Herdr", herdr, "Check the Herdr server, binary and socket."),
     ("Gemini rules", agy_rules, "Run install.sh to restore the Gemini plugin."),
+    ("Codex rules", codex_setup, "Run install.sh and read its Codex lines."),
     (
         "Worktrees",
         worktrees,
