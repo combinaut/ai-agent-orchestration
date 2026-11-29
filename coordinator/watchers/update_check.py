@@ -36,7 +36,7 @@ TOOLS_BUSY = "Updated orchestrator; another tool update batch is already running
 TOOLS_FAILED = "Updated orchestrator; a tool update failed (see Doctor update log)."
 INSTALL_MARK = "== install"
 STEP_MARK = "@step "
-# install.sh's step words and what the tab calls them.
+# install.sh's step words and the state shown for each.
 STEP_STATES = {
     "plan": "waiting",
     "running": "running",
