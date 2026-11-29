@@ -192,7 +192,7 @@ def bypass_reply(command, cwd, flag_ok):
             return {"decision": "deny", "reason": reason}
     if not flag_ok:
         raise ValueError("BypassSandbox is not a boolean")
-    if words is None or not listed_words(words):
+    if not listed_words(words):
         return {"decision": "force_ask", "reason": FORCE_ASK_REASON}
     return None
 

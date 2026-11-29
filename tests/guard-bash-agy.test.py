@@ -101,6 +101,8 @@ LISTED = [
     "orch-signal heartbeat --new-job",
     "orch-signal ask --text 'a > b; c | d && e $(f) `g`'",
     'orch-signal done --summary "ok: a > b"',
+    "orch-signal ask --text 'a \" > b'",
+    'orch-signal done --summary "ok: \' > b"',
     f"{ROOT}/orch-signal heartbeat",
     f"{ROOT}/orch-signal-agy done --outcome succeeded",
     "heavy-slot take x --note 'a b' -- gh run watch 1",
@@ -226,6 +228,7 @@ FORCE_ASK = [
     "orch-signal ask \\",
     'orch-signal ask --text "a\\$b"',
     "heavy-slot",
+    "heavy-slot take x --bogus 1 -- gh run watch 1",
     "heavy-slot take '$X' -- gh run watch 1",
 ]
 
