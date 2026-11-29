@@ -144,6 +144,17 @@ LISTED = [
     "git commit -m 'fix: a; b'",
     "git push -u origin feature",
     "gh pr view 1 --json url",
+    "gh pr view https://github.com/o/r/pull/1",
+    "gh pr list -R o/r",
+    "gh pr list --repo github.com/o/r",
+    "gh pr list -R=github.com/o/r",
+    "gh pr list --repo=github.com/o/r",
+    "gh pr list -Rgithub.com/o/r",
+    "gh pr list -dRgithub.com/o/r",
+    "gh pr list --repo https://github.com/o/r",
+    "gh pr list --repo=https://github.com/o/r",
+    "gh pr list --repo=git@github.com:o/r",
+    "gh issue list --search=https://github.com/o/r",
     "gh issue list",
     "gh api repos/o/r/pulls/1/comments",
     "gh api 'repos/{owner}/{repo}/pulls'",
@@ -247,6 +258,27 @@ FORCE_ASK = [
     'orch-signal done --summary "a" > /tmp/new',
     "heavy-slot take '$X' -- gh run watch 1",
 ]
+GH_FORCE_ASK = [
+    "gh pr list -R other.example/o/r",
+    "gh issue list --repo other.example/o/r",
+    "gh pr list -R=other.example/o/r",
+    "gh issue list --repo=other.example/o/r",
+    "gh pr list -Rother.example/o/r",
+    "gh pr list -dRother.example/o/r",
+    "gh pr list --repo=https://other.example/o/r",
+    "gh pr list --repo=git@other.example:o/r",
+    "gh pr view https://other.example/o/r/pull/1",
+    "gh issue list --search=https://other.example/o/r",
+    "gh pr view https://github.com.other.example/o/r/pull/1",
+    "gh pr view https://github.com@other.example/o/r/pull/1",
+    "gh pr view 1 --web",
+    "gh pr view 1 -w",
+    "gh pr view 1 --web=true",
+    "gh pr view 1 -w=true",
+    "gh pr list -dw",
+    "github-write pr view https://other.example/o/r/pull/1",
+    "heavy-slot take x -- gh run view 1 --web",
+]
 
 
 def test_bypass_listed(root, home, repo, single):
@@ -280,6 +312,16 @@ def test_bypass_force_ask(root, home, repo, single):
     ):
         result = run(bypass(command, repo), home)
         assert force_asked(result, FORCE_ASK_REASON), (command, result)
+
+
+def test_bypass_gh_options(root, home, repo, single):
+    for command in GH_FORCE_ASK:
+        result = run(bypass(command, repo), home)
+        assert result.stdout and force_asked(result, FORCE_ASK_REASON), (
+            command,
+            result,
+        )
+        assert passed(run(bypass(command, repo, False), home)), command
 
 
 def test_heavy_slot_child(root, home, repo, single):
