@@ -3168,6 +3168,10 @@ pkill -f vite
         "herdr agent start agent-tooling --kind claude --pane w1:p2 -- --model m "
         '--name "Architect::Tooling" --remote-control "Architect::Tooling"',
     )
+    case(
+        "herdr allows a tab label containing agent start",
+        "herdr tab rename w1:t1 agent start architecture review",
+    )
     for kind in ("agy", "gemini"):
         for name, command in [
             ("start", f"herdr agent start w --kind {kind} --pane w1:p2 -- --model m"),

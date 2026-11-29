@@ -2166,9 +2166,21 @@ def pi_info(args):
 
 def herdr_subcommand(args):
     """The (group, verb) pair of a herdr call and the arguments after it."""
-    for index in range(len(args) - 1):
-        if (args[index], args[index + 1]) in HERDR_PAIRS:
-            return (args[index], args[index + 1]), args[index + 2 :]
+    index = 0
+    while index < len(args) and args[index].startswith("-") and args[index] != "--":
+        if args[index] in (
+            "--machine",
+            "--remote",
+            "--remote-keybindings",
+            "--session",
+            "--socket",
+        ):
+            index += 2
+        else:
+            index += 1
+    pair = tuple(args[index : index + 2])
+    if pair in HERDR_PAIRS:
+        return pair, args[index + 2 :]
     return None, []
 
 
@@ -2214,7 +2226,7 @@ def guard_pi(executable, args, where=".", disabled=()):
                 return (
                     "Herdr agent names cannot contain 'architect'; choose a job name."
                 )
-            kinds = pi_kind(args)
+            kinds = pi_kind(rest)
             if "cursor" in kinds:
                 return CURSOR_REASON
             if "agy" in kinds or "gemini" in kinds:
