@@ -2172,6 +2172,18 @@ def herdr_subcommand(args):
     return None, []
 
 
+def herdr_start_name(args):
+    args = iter(args)
+    for arg in args:
+        if arg == "--":
+            break
+        if arg in ("--kind", "--pane", "--timeout"):
+            next(args, None)
+        elif not arg.startswith("-"):
+            return arg
+    return ""
+
+
 def pi_kind(args):
     """The --kind values of a herdr agent start, trimmed and lowercased as herdr reads them."""
     kinds = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--kind"] + [
@@ -2181,7 +2193,7 @@ def pi_kind(args):
 
 
 def guard_pi(executable, args, where=".", disabled=()):
-    """Enforce the pi, Cursor and agy launchers and model restrictions on agent starts."""
+    """Enforce launcher, name and model restrictions on agent starts."""
     if executable == "agy":
         if any(
             re.sub(r"^-+", "--", a.split("=", 1)[0]) in AGY_BYPASS_FLAGS for a in args
@@ -2198,6 +2210,8 @@ def guard_pi(executable, args, where=".", disabled=()):
         pair, rest = herdr_subcommand(args)
         text = " ".join(rest[1:][1 if rest[1:2] == ["--"] else 0 :])
         if pair == ("agent", "start"):
+            if "architect" in herdr_start_name(rest).lower():
+                return "Herdr agent names cannot contain 'architect'; choose a job name."
             kinds = pi_kind(args)
             if "cursor" in kinds:
                 return CURSOR_REASON

@@ -3148,6 +3148,26 @@ pkill -f vite
                 f"cursor pane command position {wrapper}{command}",
                 f"herdr pane run w1:p2 '{wrapper}{command}'",
             )
+    for agent_name in ("architect", "Architect-x", "my-architect"):
+        case(
+            f"herdr refuses worker name {agent_name}",
+            f"herdr agent start {agent_name} --kind claude --pane w1:p2",
+            True,
+        )
+    case(
+        "herdr refuses an architect name after start options for Codex",
+        "herdr agent start --kind codex --pane w1:p2 my-architect",
+        True,
+    )
+    case(
+        "herdr allows a normal worker name",
+        "herdr agent start fix-login-bug --kind claude --pane w1:p2",
+    )
+    case(
+        "herdr allows the Coordinator to start an architect successor",
+        'herdr agent start agent-tooling --kind claude --pane w1:p2 -- --model m '
+        '--name "Architect::Tooling" --remote-control "Architect::Tooling"',
+    )
     for kind in ("agy", "gemini"):
         for name, command in [
             ("start", f"herdr agent start w --kind {kind} --pane w1:p2 -- --model m"),
