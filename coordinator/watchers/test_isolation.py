@@ -1,6 +1,9 @@
 import os
+import shlex
 import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
@@ -8,6 +11,45 @@ from unittest.mock import Mock
 from test_support import IsolatedTestCase, guard_popen
 
 import worker_signals
+
+PATH_OVERRIDES = (
+    "AGY_CONVERSATIONS_DIR",
+    "CLAUDE_CONFIG_DIR",
+    "CODEX_HOME",
+    "GIT_CONFIG_GLOBAL",
+    "GITHUB_POLL_STATE",
+    "HERDR_BIN_PATH",
+    "HERDR_PLUGIN_STATE_DIR",
+    "HERDR_SOCKET_PATH",
+    "ORCH_CLAUDE_DIR",
+    "ORCH_CLOSED_DIR",
+    "ORCH_CONFIG",
+    "ORCH_HEAVY_SLOTS_DIR",
+    "ORCH_HERDR_BIN",
+    "ORCH_HERDR_SOCKET",
+    "ORCH_PATH",
+    "ORCH_PYTHON",
+    "ORCH_REPO_PATH",
+    "ORCH_USER_QUESTIONS_DIR",
+    "ORCH_USER_TODO_OUTPUT",
+    "ORCH_USER_TODO_STATE",
+    "ORCH_USER_TODO_STATUS_DIR",
+    "PR_TABS_LOG",
+    "XDG_CACHE_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_STATE_HOME",
+)
+AFFECTED_TESTS = (
+    "test_isolation.IsolationTests.test_inherited_path_overrides_are_cleared",
+    "test_balance_followup.BalanceFollowupTests"
+    ".test_linux_cycle_persists_and_prunes_samples",
+    "test_todo_answers.TodoAnswerTests"
+    ".test_discarded_undelivered_answer_emits_one_user_notice",
+    "test_codex_subagents.SubagentWakeTests"
+    ".test_codex_store_shape_wakes_idle_parent_once",
+    "test_settings.RemoteReadTest"
+    ".test_without_a_known_clone_only_the_committed_file_applies",
+)
 
 
 class IsolationTests(IsolatedTestCase):
@@ -30,6 +72,73 @@ class IsolationTests(IsolatedTestCase):
         base = Path(os.environ["TEST_TOOL_LOG"]).parent
         for path in (Path.home(), worker_signals.directory()):
             self.assertTrue(path.is_relative_to(base), path)
+
+    def test_inherited_path_overrides_do_not_reach_caller_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            outer = Path(directory)
+            env = dict(os.environ)
+            for name in PATH_OVERRIDES:
+                env[name] = str(outer / name)
+            files = {
+                outer / "ORCH_HEAVY_SLOTS_DIR/outer.events": b"outer event\n",
+                outer / "ORCH_USER_TODO_OUTPUT": b"outer output\n",
+                outer / "ORCH_USER_TODO_STATE": b"{}\n",
+                outer / "ORCH_CONFIG": b"not toml [\n",
+                outer / "CODEX_HOME/state_999.sqlite": b"not a database\n",
+            }
+            for path, content in files.items():
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(content)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "import test_support, unittest; unittest.main(module=None)",
+                    *AFFECTED_TESTS,
+                ],
+                cwd=Path(__file__).parent,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            self.assertEqual(
+                {path: path.read_bytes() if path.exists() else None for path in files},
+                files,
+                result.stderr,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_python3_children_bypass_a_shim_that_needs_the_caller_home(self):
+        with tempfile.TemporaryDirectory() as directory:
+            shim = Path(directory) / "python3"
+            shim.write_text(
+                f'#!/bin/sh\n[ "$HOME" = {shlex.quote(directory)} ] || exit 1\n'
+                f'exec {shlex.quote(sys.executable)} "$@"\n'
+            )
+            shim.chmod(0o755)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "import test_support, subprocess; "
+                    "subprocess.run(['python3', '-c', 'pass'], check=True)",
+                ],
+                cwd=Path(__file__).parent,
+                env=dict(
+                    os.environ,
+                    HOME=directory,
+                    PATH=f"{directory}:{os.environ['PATH']}",
+                ),
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_inherited_path_overrides_are_cleared(self):
+        fixtures = {"HERDR_BIN_PATH", "ORCH_USER_QUESTIONS_DIR"}
+        self.assertEqual(set(os.environ) & set(PATH_OVERRIDES) - fixtures, set())
 
     def test_inherited_alert_settings_are_cleared(self):
         self.assertEqual(

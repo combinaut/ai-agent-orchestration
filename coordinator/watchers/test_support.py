@@ -5,6 +5,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,10 +19,22 @@ for tool in TOOLS:
     stub = TEST_TOOLS_DIR / tool
     stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >>"$TEST_TOOL_LOG"\n')
     stub.chmod(0o755)
+PATH_OVERRIDES = {
+    "AGY_CONVERSATIONS_DIR",
+    "CLAUDE_CONFIG_DIR",
+    "CODEX_HOME",
+    "GIT_CONFIG_GLOBAL",
+    "GITHUB_POLL_STATE",
+    "PR_TABS_LOG",
+    "XDG_CACHE_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_STATE_HOME",
+}
 for key in tuple(os.environ):
-    if key.startswith(("HERDR_", "ORCH_ALERT_")):
+    if key.startswith(("HERDR_", "ORCH_")) or key in PATH_OVERRIDES:
         os.environ.pop(key)
 (TEST_TOOLS_DIR / "home").mkdir()
+(TEST_TOOLS_DIR / "python3").symlink_to(sys.executable)
 os.environ.update(
     {
         "HOME": str(TEST_TOOLS_DIR / "home"),

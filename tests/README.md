@@ -8,8 +8,10 @@ Herdr execution with `sandbox-exec`; Linux uses Bubblewrap tripwires over those
 paths and an empty fixture runtime directory as a second layer.
 
 Python's module-level fixture installs logging fakes for `launchctl`, `systemctl`,
-and `herdr` before test discovery and points `HOME` at a per-run temporary
-directory. A discovery check requires every test case to
+and `herdr` before test discovery, points `HOME` at a per-run temporary
+directory and clears inherited `HERDR_*`, `ORCH_*` and other path overrides.
+`python3` on its `PATH` is the interpreter that runs the suite.
+A discovery check requires every test case to
 inherit `IsolatedTestCase`; existing command mocks still provide scenario-specific
 responses.
 
