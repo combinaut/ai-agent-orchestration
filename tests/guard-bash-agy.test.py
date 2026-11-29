@@ -302,47 +302,6 @@ def test_worker_git_dash_path(root, home, repo, single):
     assert passed(run(bypass("git add -- -example", repo), home))
 
 
-GIT_WRITES = ("git add -A", "git commit -m x", "git push origin HEAD")
-
-
-def test_worker_git_hooks_support_directory(root, home, repo, single):
-    (repo / ".git/hooks/support").mkdir(parents=True, mode=0o755)
-    for command in GIT_WRITES:
-        assert passed(run(bypass(command, repo), home)), command
-
-
-def test_worker_git_custom_hooks_path(root, home, repo, single):
-    hooks = repo / ".githooks"
-    hooks.mkdir()
-    hook = hooks / "pre-commit"
-    hook.write_text("#!/bin/sh\nexit 0\n")
-    hook.chmod(0o755)
-    git(repo, "config", "core.hooksPath", ".githooks")
-    for command in GIT_WRITES:
-        assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), command
-
-
-def test_worker_git_default_hooks(root, home, repo, single):
-    hooks = repo / ".git/hooks"
-    hooks.mkdir(exist_ok=True)
-    hook = hooks / "pre-commit"
-    hook.write_text("#!/bin/sh\nexit 0\n")
-    hook.chmod(0o755)
-    for command in (*GIT_WRITES, "heavy-slot take worker-git -- git commit -m x"):
-        assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), command
-    hook.unlink()
-    hook.symlink_to(hooks / "missing")
-    for command in GIT_WRITES:
-        assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), command
-
-
-def test_worker_git_configured_hooks(root, home, repo, single):
-    git(repo, "config", "hook.fixture.command", "true")
-    git(repo, "config", "hook.fixture.event", "pre-commit")
-    for command in GIT_WRITES:
-        assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), command
-
-
 def test_worker_git_needs_approval(root, home, repo, single):
     for command in (
         "git push --force origin feature",

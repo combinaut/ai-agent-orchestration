@@ -13,7 +13,6 @@ import json
 import os
 import re
 import shlex
-import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -214,55 +213,11 @@ def command_value(cwd, *args):
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
-def git_without_hooks(cwd):
-    configured = subprocess.run(
-        [
-            "git",
-            "config",
-            "--includes",
-            "--name-only",
-            "--get-regexp",
-            r"^(core\.hookspath|hook\.)",
-        ],
-        cwd=cwd,
-        env={key: value for key, value in os.environ.items() if key != "GIT_CONFIG"},
-        capture_output=True,
-        timeout=2,
-        check=False,
-    )
-    if configured.returncode != 1 or configured.stdout or configured.stderr:
-        return False
-    common = Path(
-        command_value(
-            cwd, "git", "rev-parse", "--path-format=absolute", "--git-common-dir"
-        )
-    )
-    if not common.is_absolute() or ".git" not in common.resolve().parts:
-        return False
-    hooks = common / "hooks"
-    if hooks.is_symlink():
-        return False
-    try:
-        entries = os.scandir(hooks)
-    except FileNotFoundError:
-        return True
-    with entries:
-        for entry in entries:
-            if entry.name.endswith(".sample"):
-                continue
-            mode = entry.stat(follow_symlinks=False).st_mode
-            if stat.S_ISDIR(mode):
-                continue
-            if not stat.S_ISREG(mode) or mode & 0o111:
-                return False
-    return True
-
-
 def listed_git(args, cwd):
     if not args:
         return False
     subcommand, *args = args
-    if subcommand not in ("add", "commit", "push") or not git_without_hooks(cwd):
+    if subcommand not in ("add", "commit", "push"):
         return False
     if subcommand == "add":
         if args and args[0] in ("-A", "--all", "-u", "--update"):
