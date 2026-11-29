@@ -25,3 +25,13 @@ nested_first_run() {
   nested_first_run CODEX_HOME="$BATS_TEST_TMPDIR/codex"
   [ "$status" -eq 0 ]
 }
+
+@test "suite setup keeps fixture git steps off the caller's GIT_INDEX_FILE" {
+  git init -q "$BATS_TEST_TMPDIR/caller"
+  printf 'caller\n' >"$BATS_TEST_TMPDIR/caller/caller.txt"
+  GIT_INDEX_FILE="$BATS_TEST_TMPDIR/caller.index" git -C "$BATS_TEST_TMPDIR/caller" add caller.txt
+  cp "$BATS_TEST_TMPDIR/caller.index" "$BATS_TEST_TMPDIR/caller.index.orig"
+  nested_first_run GIT_INDEX_FILE="$BATS_TEST_TMPDIR/caller.index"
+  cmp "$BATS_TEST_TMPDIR/caller.index.orig" "$BATS_TEST_TMPDIR/caller.index"
+  [ "$status" -eq 0 ]
+}
