@@ -543,6 +543,7 @@ class PopupExitTest(ViewCase):
         record = {"pid": 4321, "identity": {"command": "settings-view.py --popup"}}
         with (
             patch.object(sys, "argv", ["settings-view.py", "--open-popup"]),
+            patch.object(popup, "configure") as configure,
             patch.object(popup, "pidfile", return_value=pidfile),
             patch.object(popup, "read_record", return_value=record),
             patch.object(
@@ -554,6 +555,13 @@ class PopupExitTest(ViewCase):
             patch.object(popup.subprocess, "run") as run,
         ):
             self.assertEqual(self.view.main(), 0)
+        configure.assert_called_once_with(
+            self.view.__file__,
+            "combinaut.settings",
+            "ORCH_SETTINGS_POPUP_TOKEN",
+            "settings-popup",
+            "settings popup",
+        )
         run.assert_not_called()
 
     def test_leaving_the_popup_closes_the_updater(self):
