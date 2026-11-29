@@ -1963,6 +1963,9 @@ TOML
   fresh_install
   not_contains "$output" 'AGENTS.override.md'
   agents="$HOME/.codex/AGENTS.md"
+  printf 'override\n' >"$HOME/.codex/AGENTS.override.md"
+  install_ok
+  contains "$output" "$HOME/.codex/AGENTS.override.md makes Codex ignore AGENTS.md"
   printf 'mine\n<!-- orchestration-rules:end -->\n' >"$TMP/broken"
   sed -n '/orchestration-rules:start/p' "$agents" >>"$TMP/broken"
   cp "$TMP/broken" "$agents"
@@ -1972,8 +1975,6 @@ TOML
   ln -sf "$HOME/.claude/CLAUDE.md" "$agents"
   install_ok
   contains "$output" "$agents is your CLAUDE.md"
-  printf 'override\n' >"$HOME/.codex/AGENTS.override.md"
-  install_ok
   contains "$output" "$HOME/.codex/AGENTS.override.md makes Codex ignore AGENTS.md"
   run grep -qF 'orchestration-rules' "$HOME/.claude/CLAUDE.md"
   [ "$status" -eq 1 ]

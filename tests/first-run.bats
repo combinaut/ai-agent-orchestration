@@ -12,7 +12,18 @@ setup() {
       # shellcheck disable=SC2034 # teardown_fixture reads FIXTURE_TMP.
       FIXTURE_TMP=$TMP
       export HOME="$TMP/home" XDG_CONFIG_HOME="$TMP/home/.config"
-      mkdir -p "$HOME/.claude"
+      BIN="$TMP/bin"
+      mkdir -p "$HOME/.claude" "$BIN"
+      cat >"$BIN/gh" <<'EOF'
+#!/usr/bin/env bash
+case "$1 ${2:-}" in
+  'auth status') [ ! -e "${GH_LOGGED_OUT:-}" ] ;;
+  'api user') echo "${GH_LOGIN:-octo-login}" ;;
+  *) exit 0 ;;
+esac
+EOF
+      chmod +x "$BIN/gh"
+      export PATH="$BIN:$PATH"
       return 0
       ;;
   esac
@@ -28,7 +39,7 @@ ask_keys_direct() {
 import re, sys
 text = open(sys.argv[1]).read()
 for name in sys.argv[2:]:
-    m = re.search(rf"(?m)^{re.escape(name)}\(\)\s*[\{{(].*?^\s*[\}})]\s*$", text, re.S)
+    m = re.search(rf"(?m)^{re.escape(name)}\(\)\s*[\{{(].*?^[\}})]\s*$", text, re.S)
     assert m, f"missing function {name}"
     print(m.group(0))
 PY

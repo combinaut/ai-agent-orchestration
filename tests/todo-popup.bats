@@ -52,7 +52,7 @@ popup_sync_direct() {
 import re, sys
 text = open(sys.argv[1]).read()
 for name in sys.argv[2:]:
-    m = re.search(rf"(?m)^{re.escape(name)}\(\)\s*[\{{(].*?^\s*[\}})]\s*$", text, re.S)
+    m = re.search(rf"(?m)^{re.escape(name)}\(\)\s*[\{{(].*?^[\}})]\s*$", text, re.S)
     assert m, f"missing function {name}"
     print(m.group(0))
 PY
@@ -89,9 +89,12 @@ PY
 }
 
 @test "popup registration enables on absent todo_popup key and explicit enable" {
+  popup_sync_direct
+  contains "$(cat "$HCONF")" "$START"
   sed -i.bak '/^todo_popup/d' "$HOME/.claude/orchestration.toml"
   run grep -q todo_popup "$HOME/.claude/orchestration.toml"
   [ "$status" -eq 1 ]
+  rm -f "$HERDR_TODO_PLUGIN"
   popup_sync_direct
   [ "$(cat "$HERDR_TODO_PLUGIN")" = "$ROOT/env/herdr/todo-plugin" ]
   contains "$(cat "$HCONF")" "$START"

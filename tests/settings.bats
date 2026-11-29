@@ -93,7 +93,7 @@ ORCH_PATH=$HOME/bin:/usr/bin" ] || { echo "$output"; false; }
   done
 }
 
-@test "effort settings validator rejects bad values and accepts valid ones with or without a config file" {
+@test "effort settings validator rejects bad values and accepts valid ones across Claude and Codex keys" {
   every_value global >"$ORCH_CONFIG"
   run python3 - "$ROOT/lib" "$ORCH_CONFIG" <<'PY'
 import sys
@@ -110,36 +110,35 @@ claude_efforts = (
 )
 for name in claude_efforts:
     for bad in ("bogus", "High", "high xhigh"):
-        for label, fn in (
-            ("file", lambda n=name, b=bad: s.resolved_global(cfg, {n: b})),
-            ("none", lambda n=name, b=bad: s.check_resolved_env({n: b})),
-        ):
-            try:
-                fn()
-            except s.ConfigError as err:
-                msg = str(err)
-                assert f'unknown value "{bad}"; known: empty, low, medium, high, xhigh, max' in msg, (label, name, bad, msg)
-                assert f"({name})" in msg, (label, name, bad, msg)
-            else:
-                raise AssertionError(f"expected error for {label} {name}={bad!r}")
-    for good in ("xhigh", ""):
+        try:
+            s.check_resolved_env({name: bad})
+        except s.ConfigError as err:
+            msg = str(err)
+            assert f'unknown value "{bad}"; known: empty, low, medium, high, xhigh, max' in msg, (name, bad, msg)
+            assert f"({name})" in msg, (name, bad, msg)
+        else:
+            raise AssertionError(f"expected error for {name}={bad!r}")
+    for good in ("", "low", "medium", "high", "xhigh", "max"):
         values = s.resolved_global(cfg, {name: good})
         assert values[name] == good, (name, good, values[name])
         s.check_resolved_env({name: good})
 
-codex = "ORCH_CODEX_SMART_REASONING_EFFORT"
-for label, fn in (
-    ("file", lambda: s.resolved_global(cfg, {codex: "high xhigh"})),
-    ("none", lambda: s.check_resolved_env({codex: "high xhigh"})),
-):
-    try:
-        fn()
-    except s.ConfigError as err:
-        assert f"{codex}: must be one lowercase word" in str(err), (label, err)
-    else:
-        raise AssertionError(f"expected error for {label} {codex}")
-assert s.resolved_global(cfg, {codex: "high"})[codex] == "high"
-s.check_resolved_env({codex: "high"})
+codex_efforts = (
+    "ORCH_CODEX_SMART_REASONING_EFFORT",
+    "ORCH_CODEX_WORKER_REASONING_EFFORT",
+    "ORCH_CODEX_REVIEW_REASONING_EFFORT",
+)
+for name in codex_efforts:
+    for bad in ("high xhigh", "High"):
+        try:
+            s.check_resolved_env({name: bad})
+        except s.ConfigError as err:
+            assert f"{name}: must be one lowercase word" in str(err), (name, bad, err)
+        else:
+            raise AssertionError(f"expected error for {name}={bad!r}")
+    for good in ("low", "medium", "high", "xhigh"):
+        assert s.resolved_global(cfg, {name: good})[name] == good
+        s.check_resolved_env({name: good})
 PY
   [ "$status" -eq 0 ] || { echo "$output"; false; }
 }
@@ -158,12 +157,14 @@ PY
     ORCH_CODEX_SMART_REASONING_EFFORT="high" run load_settings global
     [ "$status" -eq 0 ]
     printf '%s\n' "$output" | grep -qxF "ORCH_CODEX_SMART_REASONING_EFFORT=high"
+    for name in ORCH_COORDINATOR_EFFORT ORCH_ARCHITECT_EFFORT ORCH_WORKER_EFFORT ORCH_REVIEWER_EFFORT; do
+      # shellcheck disable=SC2016 # The child shell expands these.
+      run bash -c '. "$1/coordinator/watchers/coord-lib.sh"; printf -v "$2" %s "$3"; orch_load_config' _ "$ROOT" "$name" "high xhigh"
+      [ "$status" -eq 2 ] || { echo "$config unexported $name: $status"; false; }
+      printf '%s\n' "$output" | grep -qF "($name): unknown value"
+    done
     # shellcheck disable=SC2016 # The child shell expands these.
-    run bash -c '. "$1/coordinator/watchers/coord-lib.sh"; export ORCH_COORDINATOR_EFFORT="high xhigh"; orch_load_config' _ "$ROOT"
-    [ "$status" -eq 2 ]
-    printf '%s\n' "$output" | grep -qF "(ORCH_COORDINATOR_EFFORT): unknown value"
-    # shellcheck disable=SC2016 # The child shell expands these.
-    run bash -c '. "$1/coordinator/watchers/coord-lib.sh"; ORCH_COORDINATOR_EFFORT="High"; orch_load_config' _ "$ROOT"
+    run bash -c '. "$1/coordinator/watchers/coord-lib.sh"; export ORCH_COORDINATOR_EFFORT="High"; orch_load_config' _ "$ROOT"
     [ "$status" -eq 2 ]
     printf '%s\n' "$output" | grep -qF "(ORCH_COORDINATOR_EFFORT): unknown value"
     for good in xhigh ""; do

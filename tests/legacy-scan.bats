@@ -43,8 +43,7 @@ make_tiny_map_repo() {
   git -C "$seed" branch -M main
   git init --bare -q "$TMP/origin.git"
   git -C "$TMP/origin.git" symbolic-ref HEAD refs/heads/main
-  git -C "$seed" remote add origin "$TMP/origin.git"
-  git -C "$seed" push -q origin main
+  git -C "$TMP/origin.git" fetch -q "$seed" main:main
   git clone -q "$TMP/origin.git" "$MAP_REPO"
 }
 
