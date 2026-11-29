@@ -2095,7 +2095,7 @@ class DeliveryTest(IsolatedTestCase):
         self.assertIn(line, self.feed_lines())
         self.assertEqual(self.deliver(now + 2, modes=("host", "context")), [])
 
-    def test_only_a_worker_recycle_names_an_owner_in_a_context_line(self):
+    def test_only_worker_recycle_and_token_budget_name_an_owner_in_a_context_line(self):
         self.assertEqual(
             inbox.OWNER.match(self.WORKER_LINE.format("wMS")).group(1), "wMS"
         )

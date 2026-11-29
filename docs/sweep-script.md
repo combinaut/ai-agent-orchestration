@@ -26,7 +26,7 @@ Each slice starts one `finalize-code-comments` agent and one `finalize-change-fo
 
 | Runtime | Command |
 |---|---|
-| `codex` (default when `codex` is in `providers.enabled`) | all agents use `codex exec -m <model> -C <checkout> -s read-only ...` with persistence so every recorded thread id has a transcript |
+| `codex` | all agents use `codex exec -m <model> -C <checkout> -s read-only ...` with persistence so every recorded thread id has a transcript |
 | `claude` | all agents use `claude -p ...` with persistence so every recorded session id has a transcript; structured answers are read from the persisted `StructuredOutput` tool call |
 
 The script writes the PR diff and each slice's diff (`git diff --no-ext-diff --no-textconv`) to a temporary folder outside the checkout and names the file in each prompt; the folder is removed when the run ends. Claude agents have no shell. Codex agents have one inside the read-only sandbox: a command can run a program from the checkout (`rg --pre`), but it cannot write files or reach the network.

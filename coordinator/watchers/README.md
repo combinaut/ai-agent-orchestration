@@ -36,10 +36,18 @@ once per live session. With a known window, remaining percentage uses the token 
 unknown window uses `recycle.pct` for SOFT. Each stage starts once per session/owner;
 HARD remains pending across decreasing readings. Only the Herdr
 agent name labels it, never the terminal title, which changes while a worker runs. A worker without an owner tag, a
-sensor (Codex panes have none) or a session id emits nothing. When the workspace list cannot be read, new worker lines
+context sensor (Codex panes have none) or a session id emits no recycle line. When the workspace list cannot be read, new worker lines
 wait, saved ones are kept, architect lines still go out, and stderr gets
 `context: herdr workspace list unreadable (<error>); worker recycle alerts wait` (the workers watcher says `workers: … WORKER IDLE alerts wait`). An owner change clears the old line
 and starts one with the new owner; a departed session clears its saved SOFT or HARD line.
+The notifier sends each SOFT/HARD start natively to `bindings/architect-<owner>.json`, as it sends a PR event
+with an owner. Until that binding file exists, and while a binding of a dead session fails each send,
+the message waits in the outbox (one try per 60 seconds, dropped after an hour). It is not an action line, so the
+Coordinator's Monitor stays quiet. The architect then runs the
+[worker recycle](../../skills/architect/references/worker-recycle.md): ask NOW or FINISH in tokens at soft;
+silence defers a re-ask until idle/done, while hard orders the next call boundary. A live heavy slot
+delays even hard until release. The watcher has no Codex context sensor for recycling; its architect checks native context
+readings and asks through `codex queue`, using the fallback procedure in that reference.
 
 The same pass sends `TOKEN BUDGET <pane> owner=<workspace> tokens=<n>` to the owning architect once per worker pane and limit.
 A Codex worker counts the `total_token_usage.total_tokens` (cached input included) of the last `token_count` event in its
@@ -47,14 +55,6 @@ session file, found through the newest `state_<n>.sqlite` of `CODEX_HOME` (defau
 `budget.codex_worker_tokens`; a Claude worker counts its `.tokens` context reading against `budget.claude_worker_tokens`.
 Each read covers the last 256 KiB of one file per Codex pane. The mark stays in `context.json` while the pane exists; 0
 turns a limit off.
-The notifier sends each SOFT/HARD start natively to `bindings/architect-<owner>.json`, as it sends a PR event
-with an owner. Until that binding file exists, and while a binding of a dead session fails each send,
-the message waits in the outbox (one try per 60 seconds, dropped after an hour). It is not an action line, so the
-Coordinator's Monitor stays quiet. The architect then runs the
-[worker recycle](../../skills/architect/references/worker-recycle.md): ask NOW or FINISH in tokens at soft;
-silence defers a re-ask until idle/done, while hard orders the next call boundary. A live heavy slot
-delays even hard until release. Codex has no watcher usage sensor; its architect checks native context
-readings and asks through `codex queue`, using the fallback procedure in that reference.
 
 ## Run the watchers without services
 

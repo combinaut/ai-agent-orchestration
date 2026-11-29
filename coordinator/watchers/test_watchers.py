@@ -682,7 +682,7 @@ class WatcherTests(IsolatedTestCase):
         with patch.dict(os.environ, dict(self.BUDGET, ORCH_RECYCLE_TOKENS="900000")):
             self.assertEqual(w.reduce("context", None, raw)[1], [])
 
-    def test_context_worker_without_a_sensor_or_off_claude_stays_quiet(self):
+    def test_context_worker_without_a_sensor_or_off_claude_gets_no_recycle(self):
         sensorless = worker_context(310000)
         del sensorless["usage"]["session-worker-001"]
         codex = worker_context(310000)

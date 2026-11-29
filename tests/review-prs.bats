@@ -509,7 +509,7 @@ assert prs.needs_dispatch(pr, ledger) == (False, None), ledger
   grep -qF 'a fresh Sonnet pane for a Haiku or Sonnet author' "$ROOT/skills/coordinate/SKILL.md"
   grep -qF 'Haiku for mechanical, well-specified, low-risk work' "$ROOT/skills/coordinate/SKILL.md"
   grep -qF 'Light jobs (lookups, read-only checks, a watch, a CI check, a docs fix' "$ROOT/skills/architect/SKILL.md"
-  grep -qF 'run on Haiku or the lightest Gemini model' "$ROOT/skills/architect/SKILL.md"
+  grep -qF 'run on Haiku; on Gemini they run on the worker model' "$ROOT/skills/architect/SKILL.md"
   # shellcheck disable=SC2016 # Backticks are literal text in the pinned line.
   grep -qF 'Normal reviews run on Sonnet or the Codex worker model at `high`' "$ROOT/skills/architect/SKILL.md"
   # shellcheck disable=SC2016 # Backticks are literal text in the pinned line.

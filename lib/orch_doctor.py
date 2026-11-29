@@ -229,7 +229,10 @@ def codex_weekly(ctx):
     )
     line = codex_budget.line(verdict)
     if verdict.over:
-        return Result(False, f"{line}. New Codex starts are refused; use Claude tiers.")
+        return Result(
+            False,
+            f"{line}. codex-start.sh and orch-sweep --runtime codex refuse; use Claude tiers.",
+        )
     return Result(True, line[0].upper() + line[1:] + ".")
 
 

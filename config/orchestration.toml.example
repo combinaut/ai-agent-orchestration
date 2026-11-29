@@ -111,9 +111,9 @@ park_idle = false
 [budget]
 # Percentage points Codex weekly use may run ahead of the elapsed share of the week before codex-start.sh and a codex orch-sweep refuse; 100 turns the guard off
 codex_margin_pct = 10
-# Total tokens (cached input included) of one Codex worker session at which TOKEN BUDGET goes to its architect once; 0 turns it off
+# Total tokens (cached input included) of one Codex worker session at which TOKEN BUDGET goes to its architect, once per worker pane and limit; 0 turns it off
 codex_worker_tokens = 50000000
-# Context tokens of one Claude worker session at which TOKEN BUDGET goes to its architect once; 0 turns it off
+# Context tokens of one Claude worker session at which TOKEN BUDGET goes to its architect, once per worker pane and limit; 0 turns it off
 claude_worker_tokens = 600000
 
 [install]

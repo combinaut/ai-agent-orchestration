@@ -14,17 +14,9 @@ import codex_budget  # noqa: E402
 FRESH_S = 6 * 3600
 
 
-def when(epoch):
-    return time.strftime('%Y-%m-%d %H:%M', time.localtime(epoch))
-
-
 def age(seconds):
     minutes = max(int(seconds // 60), 0)
     return f'{minutes}m' if minutes < 60 else f'{minutes // 60}h{minutes % 60:02d}m'
-
-
-def number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def weekly(usage_dir, now):
@@ -36,9 +28,9 @@ def weekly(usage_dir, now):
             data = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
-        if 0 <= now - mtime <= FRESH_S and isinstance(data, dict) and number(data.get('seven_day_pct')):
+        if 0 <= now - mtime <= FRESH_S and isinstance(data, dict) and codex_budget.number(data.get('seven_day_pct')):
             resets = data.get('seven_day_resets_at')
-            found.append((resets if number(resets) else -math.inf, data['seven_day_pct'], mtime))
+            found.append((resets if codex_budget.number(resets) else -math.inf, data['seven_day_pct'], mtime))
     if not found:
         return 'weekly: unknown'
     latest = max(item[0] for item in found)
@@ -47,8 +39,8 @@ def weekly(usage_dir, now):
     if resets == -math.inf:
         return f'weekly: {pct:g}% {reading}'
     if resets <= now:
-        return f'weekly: unknown (window reset at {when(resets)})'
-    return f'weekly: {pct:g}% resets {when(resets)} {reading}'
+        return f'weekly: unknown (window reset at {codex_budget.when(resets)})'
+    return f'weekly: {pct:g}% resets {codex_budget.when(resets)} {reading}'
 
 
 def cost_of(text):
