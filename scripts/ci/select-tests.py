@@ -55,6 +55,7 @@ MACOS_NATIVE = {
     "coordinator/watchers/test_platform.py",
     "coordinator/watchers/test_prs_watch.py",
     "coordinator/watchers/test_runtime.py",
+    "coordinator/watchers/test_support.py",
     "coordinator/watchers/watcher_platform.py",
     "coordinator/watchers/watcher_runtime.py",
     "heavy-slot",

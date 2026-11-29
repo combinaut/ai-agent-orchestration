@@ -158,6 +158,12 @@ class SelectionTests(unittest.TestCase):
             {"ubuntu_suites": self.FULL, "macos_suites": self.SHORT},
         )
 
+    def test_watcher_isolation_helper_selects_short_macos(self):
+        self.assertEqual(
+            ci.select(["coordinator/watchers/test_support.py"]),
+            {"ubuntu_suites": ["watchers"], "macos_suites": self.SHORT},
+        )
+
     def test_dispatch_runs_full_suites(self):
         self.assertEqual(
             ci.event_plan({}, "workflow_dispatch"),
