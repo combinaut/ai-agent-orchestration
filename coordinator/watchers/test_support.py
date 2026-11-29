@@ -1,4 +1,4 @@
-"""All Python test cases isolate service managers and Herdr from the host."""
+"""All Python test cases isolate HOME, service managers and Herdr from the host."""
 
 import atexit
 import os
@@ -21,8 +21,10 @@ for tool in TOOLS:
 for key in tuple(os.environ):
     if key.startswith(("HERDR_", "ORCH_ALERT_")):
         os.environ.pop(key)
+(TEST_TOOLS_DIR / "home").mkdir()
 os.environ.update(
     {
+        "HOME": str(TEST_TOOLS_DIR / "home"),
         "PATH": f"{TEST_TOOLS_DIR}:{os.environ.get('PATH', '')}",
         "HERDR_BIN_PATH": str(TEST_TOOLS_DIR / "herdr"),
         "ORCH_USER_QUESTIONS_DIR": str(TEST_TOOLS_DIR / "questions"),

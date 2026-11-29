@@ -7,6 +7,8 @@ from unittest.mock import Mock
 
 from test_support import IsolatedTestCase, guard_popen
 
+import worker_signals
+
 
 class IsolationTests(IsolatedTestCase):
     def assert_spawn_blocked(self, args, message, **kwargs):
@@ -23,6 +25,11 @@ class IsolationTests(IsolatedTestCase):
             self.assertEqual(shutil.which(tool), str(base / tool))
             subprocess.run([tool, "fixture"], check=True)
         self.assertEqual((base / "calls").read_text().splitlines(), ["fixture"] * 3)
+
+    def test_home_and_worker_signals_are_per_run_fixtures(self):
+        base = Path(os.environ["TEST_TOOL_LOG"]).parent
+        for path in (Path.home(), worker_signals.directory()):
+            self.assertTrue(path.is_relative_to(base), path)
 
     def test_inherited_alert_settings_are_cleared(self):
         self.assertEqual(
