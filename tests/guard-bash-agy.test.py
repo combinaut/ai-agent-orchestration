@@ -109,6 +109,11 @@ LISTED = [
     "git commit -m 'fix: deny heavy-slot take a-b -- git push origin main'",
     "orch-signal ask --text a -- git push origin main",
     "orch-signal ask --text heavy-slot git push origin main",
+    "git add -- agent heavy-slot",
+    "git commit -m 'add files' -- agent heavy-slot",
+    "gh issue list --label heavy-slot -- agent",
+    "orch-signal ask --text heavy-slot -- git push origin main",
+    "git add -- pkill heavy-slot",
     "gh pr comment 250 --body 'Verified heavy-slot take a-b -- git push origin main'",
     'orch-signal done --summary "ok: \' > b"',
     f"{ROOT}/orch-signal heartbeat",
@@ -238,6 +243,8 @@ FORCE_ASK = [
     "heavy-slot",
     "heavy-slot take x --bogus 1 -- gh run watch 1",
     "heavy-slot take a-b '\\--' git push origin main",
+    "orch-signal ask --text 'a' > /tmp/new",
+    'orch-signal done --summary "a" > /tmp/new',
     "heavy-slot take '$X' -- gh run watch 1",
 ]
 
@@ -288,7 +295,25 @@ def test_heavy_slot_child(root, home, repo, single):
 
 
 def test_shell_words(root, home, repo, single):
-    assert _adapter.shell_words("a 'b c'--<x") == [("a", 1), ("b c--", 9), ("x", 11)]
+    words = _adapter.shell_words
+    assert words("a 'b c'--<x") == [
+        ("a", 1, True),
+        ("b c--", 9, False),
+        ("x", 11, False),
+    ]
+    assert words('"it\'s" b') == [("it's", 6, True), ("b", 8, False)]
+    assert words("a '' b") == [("a", 1, True), ("", 4, False), ("b", 6, False)]
+    assert words("a\\") == [("a\\", 2, True)]
+    assert [(w, f) for w, _, f in words("a;b&c|d>e(f)g\nh")] == [
+        ("a", True),
+        ("b", True),
+        ("c", True),
+        ("d", True),
+        ("e", False),
+        ("f", True),
+        ("g", True),
+        ("h", True),
+    ]
 
 
 def test_github_write_options(root, home, repo, single):
@@ -387,6 +412,8 @@ def setup(root):
         "user.name=t",
         "-c",
         "user.email=t@t",
+        "-c",
+        "commit.gpgsign=false",
         "commit",
         "-q",
         "--allow-empty",

@@ -177,10 +177,12 @@ def guard(command, cwd):
 
 
 def shell_words(command):
-    """Each word of command with its quotes removed, and the offset where it ends."""
+    """Each word of command with its quotes removed, the offset where it ends, and
+    whether it is the first word of a command."""
     text = command + " "
     words = []
     word = None
+    first = True
     quote = None
     i = 0
     while i < len(text):
@@ -195,8 +197,10 @@ def shell_words(command):
             word = (word or "") + text[i]
         elif quote is None and (c.isspace() or c in ";&|<>()"):
             if word is not None:
-                words.append((word, i))
+                words.append((word, i, first))
+                first = False
             word = None
+            first = first or c in ";&|()\n"
         else:
             word = (word or "") + c
         i += 1
@@ -204,13 +208,14 @@ def shell_words(command):
 
 
 def bypass_reply(command, cwd, flag_ok):
-    words = shell_words(command)
-    if any(word.rsplit("/", 1)[-1] == "heavy-slot" for word, _ in words):
-        for word, end in words:
-            if word == "--":
-                reason = guard(command[end:], cwd)
-                if reason is not None:
-                    return {"decision": "deny", "reason": reason}
+    take = False
+    for word, end, first in shell_words(command):
+        if first:
+            take = word.rsplit("/", 1)[-1] == "heavy-slot"
+        elif take and word == "--":
+            reason = guard(command[end:], cwd)
+            if reason is not None:
+                return {"decision": "deny", "reason": reason}
     if not flag_ok:
         raise ValueError("BypassSandbox is not a boolean")
     words = simple_words(command)
