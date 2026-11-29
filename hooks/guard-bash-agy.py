@@ -213,10 +213,52 @@ def command_value(cwd, *args):
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
+def git_without_hooks(cwd):
+    configured = subprocess.run(
+        [
+            "git",
+            "config",
+            "--includes",
+            "--name-only",
+            "--get-regexp",
+            r"^(core\.hookspath|hook\.)",
+        ],
+        cwd=cwd,
+        env={key: value for key, value in os.environ.items() if key != "GIT_CONFIG"},
+        capture_output=True,
+        timeout=2,
+        check=False,
+    )
+    if configured.returncode != 1 or configured.stdout or configured.stderr:
+        return False
+    common = Path(
+        command_value(
+            cwd, "git", "rev-parse", "--path-format=absolute", "--git-common-dir"
+        )
+    )
+    if not common.is_absolute() or ".git" not in common.resolve().parts:
+        return False
+    hooks = common / "hooks"
+    if hooks.is_symlink():
+        return False
+    try:
+        entries = os.scandir(hooks)
+    except FileNotFoundError:
+        return True
+    with entries:
+        return not any(
+            entry.is_symlink() or entry.stat(follow_symlinks=False).st_mode & 0o111
+            for entry in entries
+            if not entry.name.endswith(".sample")
+        )
+
+
 def listed_git(args, cwd):
     if not args:
         return False
     subcommand, *args = args
+    if subcommand not in ("add", "commit", "push") or not git_without_hooks(cwd):
+        return False
     if subcommand == "add":
         if args and args[0] in ("-A", "--all", "-u", "--update"):
             args = args[1:]
@@ -241,8 +283,6 @@ def listed_git(args, cwd):
                 not a.startswith(":") and inside_checkout(a, cwd) for a in paths[1:]
             )
         )
-    if subcommand != "push":
-        return False
     if args[:1] in (["-u"], ["--set-upstream"]):
         args = args[1:]
     if len(args) != 2 or args[0] != "origin":
