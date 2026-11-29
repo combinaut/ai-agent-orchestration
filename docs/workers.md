@@ -143,6 +143,8 @@ For operations that need the network, Docker socket or a Git index write, use `B
 
 Git push accepts an explicit branch or ref naming the worker's current branch on `origin`. The hook consults the local `origin/HEAD` when present and keeps the shared main/master rules. Docker uses a Unix-socket context, the context's default builder and local build inputs. Docker options that expose the host or publish a build require approval. PR body files must resolve inside the checkout. GitHub browser flags and explicit GitHub hosts other than `github.com` require approval. The `gh run list` workflow filter (`-w`) is allowed.
 
+For `close_worker.py`, `herdr integration install antigravity-cli` supplies the fallback session ID when local agy conversation lookup cannot decide.
+
 At any permission prompt from a gemini worker, the user presses "Yes, run command" only for a call they want, never an "always" option.
 
 ### Terminal sandbox paths

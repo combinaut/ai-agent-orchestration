@@ -4,7 +4,8 @@ a manage_task send_input types into a running command.
 A deny prints {"decision": "deny", "reason": ...}; a pass prints nothing: agy reads
 "{}" as a deny. Errors fail open, except on a BypassSandbox run_command.
 A BypassSandbox run_command that is not one simple listed command prints
-{"decision": "force_ask", ...}; so does any error on that path.
+{"decision": "force_ask", ...}; so does any error on that path. Recognized
+destructive or deployment commands also require confirmation in the sandbox.
 """
 
 import datetime
@@ -63,6 +64,10 @@ GUARD_ERROR_REASON = (
     "The Bash guard could not read or check this command outside the terminal "
     "sandbox; approve it only if you expect it."
 )
+SANDBOX_ASK_REASON = (
+    "This destructive or deployment command requires approval even in the "
+    "terminal sandbox. Approve it only if you expect it."
+)
 
 
 def log_failure(exc, command=None, kind="fail-open"):
@@ -77,8 +82,7 @@ def log_failure(exc, command=None, kind="fail-open"):
 
 
 def simple_words(command):
-    """Words of one simple command; None on an unquoted operator, brace or #, a $ or
-    backtick outside single quotes, a backslash or a line break."""
+    """Words of one command without shell operators, comments, expansions or line breaks."""
     if any(c in command for c in "\n\r\\"):
         return None
     quote = None
@@ -216,10 +220,14 @@ def listed_git(args, cwd):
     if subcommand == "add":
         if args and args[0] in ("-A", "--all", "-u", "--update"):
             args = args[1:]
-        if args[:1] == ["--"]:
+        literal_paths = args[:1] == ["--"]
+        if literal_paths:
             args = args[1:]
         return all(
-            not a.startswith(("-", ":")) and inside_checkout(a, cwd) for a in args
+            not a.startswith(":")
+            and (literal_paths or not a.startswith("-"))
+            and inside_checkout(a, cwd)
+            for a in args
         )
     if subcommand == "commit":
         if args[:1] in (["-a"], ["--all"], ["--allow-empty"]):
@@ -430,7 +438,7 @@ def has_builder_override():
     )
 
 
-def listed_words(words, cwd="."):
+def listed_words(words, cwd):
     if not words or any(w in ("-c", "-e") for w in words[1:]):
         return False
     program = program_name(words[0])
@@ -478,7 +486,7 @@ def guard(command, cwd):
     return None
 
 
-def shell_words(command):
+def shell_words(command, skip_comments=False):
     """Each word of command with its quotes removed, the offset where it ends, and
     whether it is the first word of a command."""
     text = command + " "
@@ -489,6 +497,11 @@ def shell_words(command):
     i = 0
     while i < len(text):
         c = text[i]
+        if skip_comments and quote is None and word is None and c == "#":
+            i = text.find("\n", i)
+            if i < 0:
+                break
+            continue
         if c == quote:
             quote = None
         elif quote is None and c in "'\"":
@@ -513,7 +526,7 @@ def needs_confirmation(command):
     """Ask before direct destructive or deployment commands, even in the sandbox."""
     words = []
     stages = []
-    for word, _, first in shell_words(command):
+    for word, _, first in shell_words(command, skip_comments=True):
         if first:
             words = []
             stages.append(words)
@@ -615,7 +628,7 @@ def main():
         if reply is None and bypass:
             reply = bypass_reply(command, cwd, flag_ok)
         if reply is None and run and needs_confirmation(command):
-            reply = {"decision": "force_ask", "reason": FORCE_ASK_REASON}
+            reply = {"decision": "force_ask", "reason": SANDBOX_ASK_REASON}
         if reply is not None:
             print(json.dumps(reply))
     except Exception as exc:
