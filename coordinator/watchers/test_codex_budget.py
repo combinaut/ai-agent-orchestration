@@ -205,7 +205,7 @@ class CodexBudgetTest(IsolatedTestCase):
     def test_an_append_during_the_read_cannot_pass_the_read_cap(self):
         path = self.rollout("2026/11/29", "grow", [], NOW)
         path.write_text("y" * 300000 + "\n")
-        consumed = []
+        offsets = []
 
         class Growing:
             def __init__(self, stream):
@@ -215,6 +215,7 @@ class CodexBudgetTest(IsolatedTestCase):
                 return self
 
             def __exit__(self, *exc):
+                offsets.append(os.lseek(self.stream.fileno(), 0, os.SEEK_CUR))
                 self.stream.close()
 
             def __getattr__(self, name):
@@ -227,22 +228,13 @@ class CodexBudgetTest(IsolatedTestCase):
                         writer.write(b"z" * 600000)
                 return position
 
-            def read(self, *size):
-                data = self.stream.read(*size)
-                consumed.append(len(data))
-                return data
-
-            def readline(self, *size):
-                data = self.stream.readline(*size)
-                consumed.append(len(data))
-                return data
-
         real_open = open
         with patch.object(
             budget, "open", lambda *a, **k: Growing(real_open(*a, **k)), create=True
         ):
             budget.tail_lines(path)
-        self.assertLessEqual(sum(consumed), 262144 + 1)
+        # The read starts 262145 bytes before the 300001 byte end; the descriptor stops there.
+        self.assertEqual(offsets, [300001])
 
     def test_unusable_numbers_are_skipped(self):
         good = token_count(40, NOW + DAY)

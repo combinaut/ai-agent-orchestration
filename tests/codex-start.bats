@@ -7,6 +7,7 @@ setup() {
   ROOT=$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)
   SCRIPT="$ROOT/coordinator/codex-start.sh"
   TMP=$(mktemp -d "${TMPDIR:-/tmp}/codex-start-bats.XXXXXX")
+  PY=$(python3 -c 'import sys; print(sys.executable)')
   export HOME="$TMP/home"
   export PATH="$TMP/bin:$PATH"
   export HERDR_CALLS="$TMP/herdr.calls"
@@ -111,7 +112,7 @@ teardown() {
 
 # codex_week <used percent> <seconds until reset>: a Codex session file whose last token_count carries that weekly window.
 codex_week() {
-  write_codex_rollout "$HOME/.codex/sessions/2026/11/29/rollout-a.jsonl" python3 "$1" "$2"
+  write_codex_rollout "$HOME/.codex/sessions/2026/11/29/rollout-a.jsonl" "$PY" "$1" "$2"
 }
 
 @test "weekly Codex use over pace refuses the start and names a Claude tier" {

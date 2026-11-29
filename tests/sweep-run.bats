@@ -7,6 +7,7 @@ load codex_rollout
 setup() {
   ROOT=$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)
   TMP=$(mktemp -d "${TMPDIR:-/tmp}/sweep-run-bats.XXXXXX")
+  PY=$(python3 -c 'import sys; print(sys.executable)')
   export TMP HOME="$TMP/home" XDG_CACHE_HOME="$TMP/cache" PYTHONDONTWRITEBYTECODE=1
   export CODEX_HOME="$TMP/codex" CLAUDE_CONFIG_DIR="$TMP/claude"
   mkdir -p "$HOME" "$TMP/bin"
@@ -54,7 +55,7 @@ path_without() {
   local dir kept="$TMP/bin"
   ln -sf "$(command -v bash)" "$TMP/bin/bash"
   ln -sf "$(command -v git)" "$TMP/bin/git"
-  ln -sf "$(python3 -c 'import sys; print(sys.executable)')" "$TMP/bin/python3"
+  ln -sf "$PY" "$TMP/bin/python3"
   local IFS=:
   for dir in $PATH; do
     [ -x "$dir/$1" ] || kept="$kept:$dir"
@@ -70,7 +71,7 @@ write() {
 
 # codex_weekly <used percent> <seconds until reset>: a Codex session file whose last token_count carries that weekly window.
 codex_weekly() {
-  write_codex_rollout "$CODEX_HOME/sessions/2026/11/29/rollout-budget.jsonl" python3 "$1" "$2"
+  write_codex_rollout "$CODEX_HOME/sessions/2026/11/29/rollout-budget.jsonl" "$PY" "$1" "$2"
 }
 
 commit() {

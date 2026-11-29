@@ -72,7 +72,7 @@ def nonblocking(path, flags):
 
 
 def tail_lines(path):
-    with open(path, "rb", opener=nonblocking) as stream:
+    with open(path, "rb", buffering=0, opener=nonblocking) as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise OSError(f"{path}: not a regular file")
         stream.seek(0, 2)
