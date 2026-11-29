@@ -331,6 +331,18 @@ def test_worker_push_config(root, home, repo, single):
         git(repo, "config", "--unset", key)
 
 
+def test_worker_push_unknown_default(root, home, repo, single):
+    command = "git push origin HEAD"
+    git(repo, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+    assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), (
+        "missing origin/HEAD"
+    )
+    git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/trunk")
+    assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), (
+        "invalid origin/HEAD"
+    )
+
+
 def test_worker_github(root, home, repo, single):
     for command in (
         "github-write --timeout 60 pr create --head feature --draft --title Title --body Text",
@@ -443,7 +455,6 @@ def test_worker_sandbox(root, home, repo, single):
         "gh pr merge 1 -sR other.example/o/r",
         "bats test.bats && ./scripts/deploy-staging",
         "bash ./scripts/deploy-staging",
-        "mise run deploy:staging",
         "npm run deploy:production",
         "git push --force-with-lease origin feature",
     ):
@@ -460,6 +471,23 @@ def test_worker_sandbox_comment(root, home, repo, single):
     assert passed(run(bypass(command, repo, False), home)), command
     command = "printf '%s' ok # comment\ngit clean -fd"
     assert force_asked(run(bypass(command, repo, False), home), SANDBOX_ASK_REASON)
+
+
+def test_worker_deploy_plan_test(root, home, repo, single):
+    command = "heavy-slot take worker-tests -- mise run ci:deploy-plan:test"
+    assert passed(run(bypass(command, repo, False), home)), command
+    assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), command
+    for task in (
+        "deploy:test",
+        "deploy:staging",
+        "deploy-staging:test",
+        "release:test",
+        "kamal:test",
+    ):
+        command = f"mise run {task}"
+        assert force_asked(
+            run(bypass(command, repo, False), home), SANDBOX_ASK_REASON
+        ), command
 
 
 def test_bypass_listed(root, home, repo, single):
@@ -637,6 +665,7 @@ def setup(root):
         "init",
     )
     git(repo, "worktree", "add", "-q", str(root / "linked"), "-b", "other")
+    git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
     single = root / "single"
     single.mkdir()
     git(single, "init", "-q")

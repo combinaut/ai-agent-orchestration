@@ -256,6 +256,7 @@ def listed_git(args, cwd):
     if (
         not branch
         or branch in ("main", "master")
+        or not default.startswith("refs/remotes/origin/")
         or default == f"refs/remotes/origin/{branch}"
     ):
         return False
@@ -565,17 +566,23 @@ def needs_confirmation(command):
             or name == "kamal"
             and "deploy" in args
             or name in ("mise", "npm", "yarn")
-            and args
-            and (
-                "deploy" in re.split(r"[-_.:]", args[0])
-                or args[0] == "run"
-                and len(args) > 1
-                and "deploy" in re.split(r"[-_.:]", args[1])
-            )
+            and deploy_task(args)
             or "deploy" in re.split(r"[-_.:]", name)
         ):
             return True
     return False
+
+
+def deploy_task(args):
+    if args[:1] == ["run"]:
+        args = args[1:]
+    if not args:
+        return False
+    task = args[0]
+    first, *rest = task.split(":")
+    if first in ("deploy", "release", "kamal") or first.startswith("deploy-"):
+        return True
+    return "deploy" in re.split(r"[-_.:]", task) and (not rest or rest[-1] != "test")
 
 
 def listed_merge(program, args):
