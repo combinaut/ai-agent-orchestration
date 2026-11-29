@@ -25,6 +25,7 @@ PATH_OVERRIDES = {
     "CODEX_HOME",
     "GIT_CONFIG_GLOBAL",
     "GITHUB_POLL_STATE",
+    "GIT_INDEX_FILE",
     "PR_TABS_LOG",
     "XDG_CACHE_HOME",
     "XDG_CONFIG_HOME",
@@ -34,7 +35,9 @@ for key in tuple(os.environ):
     if key.startswith(("HERDR_", "ORCH_")) or key in PATH_OVERRIDES:
         os.environ.pop(key)
 (TEST_TOOLS_DIR / "home").mkdir()
-(TEST_TOOLS_DIR / "python3").symlink_to(sys.executable)
+python3 = TEST_TOOLS_DIR / "python3"
+python3.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+python3.chmod(0o755)
 os.environ.update(
     {
         "HOME": str(TEST_TOOLS_DIR / "home"),

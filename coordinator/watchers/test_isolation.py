@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import venv
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -18,6 +19,7 @@ PATH_OVERRIDES = (
     "CODEX_HOME",
     "GIT_CONFIG_GLOBAL",
     "GITHUB_POLL_STATE",
+    "GIT_INDEX_FILE",
     "HERDR_BIN_PATH",
     "HERDR_PLUGIN_STATE_DIR",
     "HERDR_SOCKET_PATH",
@@ -28,7 +30,7 @@ PATH_OVERRIDES = (
     "ORCH_HERDR_BIN",
     "ORCH_HERDR_SOCKET",
     "ORCH_PATH",
-    "ORCH_PYTHON",
+    "ORCH_PYTHON3",
     "ORCH_REPO_PATH",
     "ORCH_USER_QUESTIONS_DIR",
     "ORCH_USER_TODO_OUTPUT",
@@ -49,6 +51,7 @@ AFFECTED_TESTS = (
     ".test_codex_store_shape_wakes_idle_parent_once",
     "test_settings.RemoteReadTest"
     ".test_without_a_known_clone_only_the_committed_file_applies",
+    "test_legacy_rules.RulesTests.test_the_map_ends_promptly_on_a_backtracking_pattern",
 )
 
 
@@ -89,6 +92,16 @@ class IsolationTests(IsolatedTestCase):
             for path, content in files.items():
                 path.parent.mkdir(exist_ok=True)
                 path.write_bytes(content)
+            git = ["git", "-C", str(outer / "repo")]
+            subprocess.run(["git", "init", "-q", str(outer / "repo")], check=True)
+            (outer / "repo/caller.txt").write_text("caller\n")
+            index = outer / "GIT_INDEX_FILE"
+            subprocess.run(
+                [*git, "add", "caller.txt"],
+                env=dict(os.environ, GIT_INDEX_FILE=str(index)),
+                check=True,
+            )
+            files[index] = index.read_bytes()
             result = subprocess.run(
                 [
                     sys.executable,
@@ -135,6 +148,28 @@ class IsolationTests(IsolatedTestCase):
                 timeout=60,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_python3_children_keep_the_virtual_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve() / "venv"
+            venv.create(home)
+            site = next(home.glob("lib/python*/site-packages"))
+            (site / "venv_only_marker.py").write_text("")
+            result = subprocess.run(
+                [
+                    str(home / "bin/python3"),
+                    "-c",
+                    "import test_support, subprocess; subprocess.run(['python3', '-c', "
+                    "'import sys, venv_only_marker; print(sys.prefix)'], check=True)",
+                ],
+                cwd=Path(__file__).parent,
+                env=dict(os.environ, PATH=f"{home / 'bin'}:{os.environ['PATH']}"),
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), str(home))
 
     def test_inherited_path_overrides_are_cleared(self):
         fixtures = {"HERDR_BIN_PATH", "ORCH_USER_QUESTIONS_DIR"}

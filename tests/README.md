@@ -2,7 +2,8 @@
 
 Tests run under an OS sandbox during collection and execution. Bats suite setup
 puts logging-only service-manager stubs first on PATH for test execution, including
-files that do not load `test_helper`. Collection relies on the OS sandbox.
+files that do not load `test_helper`, and unsets an inherited `ORCH_CONFIG` and
+`CODEX_HOME`. Collection relies on the OS sandbox.
 macOS denies host service-manager and
 Herdr execution with `sandbox-exec`; Linux uses Bubblewrap tripwires over those
 paths and an empty fixture runtime directory as a second layer.
