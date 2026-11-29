@@ -21,11 +21,12 @@ lists. Ubuntu selects checks from changed paths.
 | Anything else, including broadly shared libraries, installer and CI infrastructure | full suite |
 
 PRs run the short macOS suite for shell scripts, native-host code and manifests,
-macOS service templates and adapters, process identity and signal handling,
-and test or CI infrastructure. The short suite uses the Bats `macos` tag and
-selected watcher tests. Unknown paths also select the short suite. Portable
-changes such as extension UI, command-policy Python, Linux services and
-documentation skip the macOS job.
+macOS service templates and adapters, and process identity and signal handling.
+Changes to the test runner, shared installer fixtures and isolation helpers, or CI
+configuration also select the short suite, which runs Bats cases tagged
+`macos` and selected watcher tests. Unknown paths select the short suite.
+Portable-only changes such as extension UI, command-policy Python, sweep-record
+tests, Linux services and documentation skip the required macOS job.
 
 PRs compare their head with the merge base of the PR's base and head. Pushes to
 main compare the event's previous and new main SHAs. Renames include both the old
@@ -35,5 +36,6 @@ macOS and keep Ubuntu path selection. Manual dispatch runs both full suites.
 
 The required job names remain `Validate (macos-latest)` and
 `Validate (ubuntu-latest)`. A macOS job skipped by its job condition is a successful
-required check in GitHub. The `full-macos` PR label runs a separate, optional
-full macOS job for comparison. There are no workflow-level path filters.
+required check in GitHub. Adding the `full-macos` label triggers the optional
+full macOS workflow. Required PR validation runs on open, reopen and new
+commits. There are no workflow-level path filters.

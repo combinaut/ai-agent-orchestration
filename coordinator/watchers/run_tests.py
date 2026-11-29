@@ -18,6 +18,9 @@ def main():
     loader = unittest.TestLoader()
     args = sys.argv[1:]
     if args[:1] == ["--cases"]:
+        if len(args) == 1:
+            print("--cases requires at least one test name", file=sys.stderr)
+            return 2
         suite = loader.loadTestsFromNames(args[1:])
     else:
         suite = loader.discover(".", pattern=args[0] if args else "test_*.py")

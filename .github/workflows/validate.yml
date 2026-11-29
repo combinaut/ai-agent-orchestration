@@ -2,7 +2,6 @@ name: Validate
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
   push:
     branches: [main]
@@ -36,16 +35,6 @@ jobs:
       - uses: ./.github/actions/validate
         with:
           suites: ${{ needs.changes.outputs.macos_suites || (github.event_name == 'pull_request' && 'macos-short' || 'all pr-tabs hog balance workers audit units tripwire') }}
-
-  macos-full-pilot:
-    name: Validate (macos-latest, full pilot)
-    if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-macos') && (github.event.action != 'labeled' || github.event.label.name == 'full-macos') }}
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - run: brew install shellcheck bats-core ripgrep parallel
-      - uses: ./.github/actions/validate
 
   ubuntu:
     name: Validate (ubuntu-latest)
