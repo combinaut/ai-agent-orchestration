@@ -54,6 +54,7 @@ refused_and_alive() {
   ln -s "$HELPER" "$TMP/hop"
   ln -s "$TMP/hop" "$TMP/heavy-slot"
   mkdir -p "$TMP/coordinator/watchers"
+  # shellcheck disable=SC2016 # The fake library expands $TEST_ROOT when it runs.
   echo 'touch "$TEST_ROOT/fake-lib-loaded"' >"$TMP/coordinator/watchers/coord-lib.sh"
   run "$TMP/heavy-slot" count
   [ "$status" -eq 0 ]
