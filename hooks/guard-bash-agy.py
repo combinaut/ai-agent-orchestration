@@ -210,11 +210,36 @@ def inside_checkout(path, cwd):
     return (root / path).resolve().is_relative_to(root)
 
 
-def command_value(cwd, *args):
+def command_value(cwd, *args, raw=False):
     result = subprocess.run(
-        args, cwd=cwd, capture_output=True, text=True, timeout=2, check=False
+        args, cwd=cwd, capture_output=True, text=not raw, timeout=2, check=False
     )
+    if raw:
+        return result.stdout if result.returncode == 0 else b""
     return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def listed_bare_push(cwd, branch):
+    def config(key, option="--get"):
+        return command_value(cwd, "git", "config", "--null", option, key, raw=True)
+
+    if (
+        config(f"branch.{branch}.remote") != b"origin\0"
+        or config(f"branch.{branch}.merge", "--get-all")
+        != os.fsencode(f"refs/heads/{branch}\0")
+        or config("push.default") not in (b"", b"simple\0", b"current\0", b"upstream\0")
+    ):
+        return False
+    push_remote = config(f"branch.{branch}.pushRemote") or config("remote.pushDefault")
+    if push_remote not in (b"", b"origin\0") or config(
+        "remote.origin.push", "--get-all"
+    ):
+        return False
+    push_urls = config("remote.origin.pushurl", "--get-all")
+    return not push_urls or (
+        push_urls.count(b"\0") == 1
+        and push_urls == config("remote.origin.url", "--get-all")
+    )
 
 
 def listed_git(args, cwd):
@@ -247,10 +272,12 @@ def listed_git(args, cwd):
                 not a.startswith(":") and inside_checkout(a, cwd) for a in paths[1:]
             )
         )
-    if args[:1] in (["-u"], ["--set-upstream"]):
-        args = args[1:]
-    if len(args) != 2 or args[0] != "origin":
-        return False
+    bare = not args
+    if not bare:
+        if args[:1] in (["-u"], ["--set-upstream"]):
+            args = args[1:]
+        if len(args) != 2 or args[0] != "origin":
+            return False
     branch = command_value(cwd, "git", "symbolic-ref", "--quiet", "HEAD").removeprefix(
         "refs/heads/"
     )
@@ -264,7 +291,10 @@ def listed_git(args, cwd):
         or default == f"refs/remotes/origin/{branch}"
     ):
         return False
-    if args[1] not in (
+    if bare:
+        if not listed_bare_push(cwd, branch):
+            return False
+    elif args[1] not in (
         branch,
         "HEAD",
         f"HEAD:{branch}",
