@@ -71,6 +71,7 @@ new_registered() {
   contains "$(cat "$CALLS")" "${OLD}watcher-hog"
 }
 
+# bats test_tags=macos
 @test "an old service that will not stop keeps its file and nothing new starts" {
   # shellcheck disable=SC2046
   seed_old $(old_watchers)
@@ -88,6 +89,7 @@ new_registered() {
   [ "$status" -ne 0 ]
 }
 
+# bats test_tags=macos
 @test "a second install after the migration removes and starts nothing" {
   # shellcheck disable=SC2046
   seed_old $(old_watchers) $(old_legacy_map)
@@ -102,6 +104,7 @@ new_registered() {
   not_contains "$(sed "1,${before}d" "$CALLS")" 'disable --now'
 }
 
+# bats test_tags=macos
 @test "turning services off stops and removes the old generation" {
   # shellcheck disable=SC2046
   seed_old $(old_watchers) $(old_legacy_map)
@@ -110,6 +113,7 @@ new_registered() {
   no_old_left
 }
 
+# bats test_tags=macos
 @test "the old legacy map job is replaced by the new one" {
   # shellcheck disable=SC2046
   seed_old $(old_legacy_map)

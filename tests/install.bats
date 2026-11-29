@@ -275,6 +275,7 @@ raise SystemExit(result.returncode)
   contains "$output" 'RECYCLE pane-1 Architect::fixture'
 }
 
+# bats test_tags=macos
 @test "watcher service key is off by default" {
   fresh_install
   [ ! -e "$HOME/.claude/coordinator/watchers/service/macos/orch.coord-watcher-context.plist" ]
@@ -1311,6 +1312,7 @@ CASES
   done
 }
 
+# bats test_tags=macos
 @test "hog services render at five seconds and share the inbox" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET '/tmp/socket'
@@ -1334,6 +1336,7 @@ CASES
   contains "$output" "$stop"
 }
 
+# bats test_tags=macos
 @test "balance services render at sixty seconds and share the inbox" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET '/tmp/socket'
@@ -1357,6 +1360,7 @@ CASES
   contains "$output" "$stop"
 }
 
+# bats test_tags=macos
 @test "workers services render at sixty seconds and share the inbox" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET '/tmp/socket'
@@ -1429,6 +1433,7 @@ PY
   contains "$output" 'orch.coord-watcher-pulls watcher (set ORCH_PR_AUTHOR in'
 }
 
+# bats test_tags=macos
 @test "audit services render at thirty minutes and share the inbox" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET '/tmp/socket' ORCH_PR_AUTHOR 'me'
@@ -1532,6 +1537,7 @@ EOF
   contains "$output" 'removed stale'
 }
 
+# bats test_tags=macos
 @test "every rendered service carries a custom config and the audit wrapper reads it" {
   fresh_install
   custom="$TMP/custom config & <audit>.toml"
@@ -1542,6 +1548,7 @@ EOF
   check_service_config "$custom"
 }
 
+# bats test_tags=macos
 @test "relative custom config remains usable from the service working directory" {
   fresh_install
   prepare_custom_service_config "$TMP/relative config.toml"
@@ -1551,6 +1558,7 @@ EOF
   check_service_config "$(cd "$TMP" && pwd -P)/relative config.toml"
 }
 
+# bats test_tags=macos
 @test "every rendered service carries the default config selected by the installer" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"

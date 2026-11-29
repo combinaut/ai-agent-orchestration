@@ -129,6 +129,7 @@ prefs() {
   jq -n --arg id "$2" '{extensions: {settings: {($id): {location: 4}}}}' >"$1"
 }
 
+# bats test_tags=macos
 @test "a profile without the extension gets the load steps once, the path on the clipboard and chrome://extensions open" {
   prefs "$CHROME_DIR/Default/Preferences" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   fresh_install
@@ -148,6 +149,7 @@ prefs() {
   [ ! -e "$GUI_CALLS" ]
 }
 
+# bats test_tags=macos
 @test "a stale profile without a Chrome to open stays quiet" {
   mkdir -p "$CHROME_DIR"
   printf '#!/bin/sh\nexit 1\n' >"$BIN/open"

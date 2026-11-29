@@ -266,6 +266,7 @@ EOF
   contains "$output" "args: $ROOT/coordinator/watchers/notify-inbox.py --deliver"
 }
 
+# bats test_tags=macos
 @test "rendered inbox services start the config-loading wrapper" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -288,6 +289,7 @@ EOF
   [ "$(config_get ORCH_HERDR_BIN)" = /opt/herdr/bin/herdr ]
 }
 
+# bats test_tags=macos
 @test "printed service start commands run as printed when the path has a space" {
   use_home "$TMP/home with space"
   fresh_install
@@ -368,6 +370,7 @@ EOF
   [ "$(cat "$HOME/.claude/orchestration.toml")" = "$before" ]
 }
 
+# bats test_tags=macos
 @test "watcher services register for login, a re-run changes nothing and stale services go" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -428,6 +431,7 @@ EOF
   [ "$(printf '%s\n' "$output" | tr -d '\r' | grep -c '^restarted ')" -eq "$(printf '%s\n' "$expected" | wc -l)" ]
 }
 
+# bats test_tags=macos
 @test "a watcher that fails to restart onto new code makes install exit non-zero" {
   fresh_install
   [ "$status" -eq 0 ]
@@ -444,6 +448,7 @@ EOF
   not_contains "$output" 'Done:'
 }
 
+# bats test_tags=macos
 @test "a failed registration keeps the revision so the next run retries" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -455,6 +460,7 @@ EOF
   [ ! -e "$HOME/.claude/coordinator/watchers/.registered-revision" ]
 }
 
+# bats test_tags=macos
 @test "a stale service that will not stop keeps its file and the revision" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -484,6 +490,7 @@ EOF
   not_contains "$(cat "$LAUNCHCTL_CALLS" "$SYSTEMCTL_CALLS" 2>/dev/null)" 'enable --now'
 }
 
+# bats test_tags=macos
 @test "a stopped watcher starts again, a stuck one keeps its old copy, and turning services off removes them" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -519,6 +526,7 @@ EOF
   [ -z "$(find "$dir" -name 'orch.coord-watcher-*')" ]
 }
 
+# bats test_tags=macos
 @test "an update restores a missing current watcher registration" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -801,6 +809,7 @@ EOF
   [ "$status" -eq 1 ]
 }
 
+# bats test_tags=macos
 @test "install fails and prints the bootout command for a job that will not start or unload" {
   [ "$(uname -s)" = Darwin ] || skip "only the macOS adapter starts jobs with kickstart"
   fresh_install
@@ -815,6 +824,7 @@ EOF
   [ ! -e "$HOME/.claude/coordinator/watchers/.registered-revision" ]
 }
 
+# bats test_tags=macos
 @test "install exits non-zero and says so when a watcher service is not registered" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -826,6 +836,7 @@ EOF
   not_contains "$output" 'Done:'
 }
 
+# bats test_tags=macos
 @test "a service folder that cannot be written reports the failure and bootstraps nothing" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -847,6 +858,7 @@ EOF
   [ ! -e "$HOME/.claude/coordinator/watchers/.registered-revision" ]
 }
 
+# bats test_tags=macos
 @test "turning services off with a stale service that will not stop drops the revision" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -876,6 +888,7 @@ EOF
   [ ! -e "$HOME/.claude/coordinator/watchers/.registered-revision" ]
 }
 
+# bats test_tags=macos
 @test "failed stale cleanup with no rendered services makes install fail" {
   fresh_install
   [ "$status" -eq 0 ]

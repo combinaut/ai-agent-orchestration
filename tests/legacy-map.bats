@@ -275,6 +275,7 @@ keep_previous_map() {
   esac
 }
 
+# bats test_tags=macos
 @test "the legacy map repo defaults to the open-work clone whose repo settings turn the legacy scan on" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE 1 ORCH_HERDR_BIN /bin/echo ORCH_HERDR_SOCKET /tmp/socket
@@ -304,6 +305,7 @@ keep_previous_map() {
   esac
 }
 
+# bats test_tags=macos
 @test "the legacy map default asks the configured Herdr session of the env this install runs" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE 1 ORCH_HERDR_BIN "$BIN/herdr" ORCH_HERDR_SOCKET "$TMP/herdr.sock"
@@ -318,6 +320,7 @@ keep_previous_map() {
   esac
 }
 
+# bats test_tags=macos
 @test "the legacy map default expands \$HOME in the configured Herdr paths" {
   fresh_install
   ln -s "$BIN/herdr" "$HOME/herdr-link"
