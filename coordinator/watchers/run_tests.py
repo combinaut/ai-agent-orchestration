@@ -16,9 +16,11 @@ def cases(suite):
 
 def main():
     loader = unittest.TestLoader()
-    suite = loader.discover(
-        ".", pattern=sys.argv[1] if len(sys.argv) > 1 else "test_*.py"
-    )
+    args = sys.argv[1:]
+    if args[:1] == ["--cases"]:
+        suite = loader.loadTestsFromNames(args[1:])
+    else:
+        suite = loader.discover(".", pattern=args[0] if args else "test_*.py")
     if loader.errors:
         print("\n".join(loader.errors), file=sys.stderr)
         return 1

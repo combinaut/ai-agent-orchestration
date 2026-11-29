@@ -316,6 +316,7 @@ raise SystemExit(result.returncode)
   [ -z "$(find "$HOME/.claude/coordinator" -name '*.bak*')" ]
 }
 
+# bats test_tags=macos
 @test "settings merge keeps an existing hook and status line" {
   fresh_install
   printf '%s\n' '{"statusLine":{"command":"mine"},"hooks":{"Stop":[{"hooks":[{"command":"stop"}]}]}}' >"$HOME/.claude/settings.json"
@@ -730,6 +731,7 @@ shallow_radar() {
   not_contains "$output" 'already installed'
 }
 
+# bats test_tags=macos
 @test "watcher services use platform settings and migrate a stopped legacy service" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET "\$HOME/socket&name"
@@ -1000,6 +1002,7 @@ CASES
 
 
 
+# bats test_tags=macos
 @test "bootstrap ignores platform adapters in the caller directory" {
   mkdir -p "$TMP/lib/platform"
   for adapter in macos linux; do
@@ -1267,6 +1270,7 @@ CASES
   [ -z "$(find "$runtime" -name '.herdr-plugin.*' -type f)" ]
 }
 
+# bats test_tags=macos
 @test "host services render with shared inbox and print lifecycle commands" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET '/tmp/socket'
@@ -1659,9 +1663,10 @@ EOF
   [ ! -e "$HOME/.claude/ai-agent-orchestration" ]
 }
 
+# bats test_tags=macos
 @test "update hook reports a config the loader rejects" {
   printf '%s\n' '[pr]' 'nope = 1' >"$TMP/bad.toml"
-  run env ORCH_CONFIG="$TMP/bad.toml" bash "$BATS_TEST_DIRNAME/../hooks/orch-update-check.sh"
+  run env ORCH_CONFIG="$TMP/bad.toml" /bin/bash "$BATS_TEST_DIRNAME/../hooks/orch-update-check.sh"
   [ "$status" -ne 0 ]
   contains "$output" "orch-update-check: $TMP/bad.toml: pr.nope: unknown key"
 }

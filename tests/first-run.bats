@@ -69,6 +69,7 @@ EOF
   [ -z "$(find "$HOME/.claude" -maxdepth 1 -name 'settings.json.bak*')" ]
 }
 
+# bats test_tags=macos
 @test "first run on a terminal asks for empty keys and writes the answers" {
   fresh_install
   mkdir -p "$HOME/.codex"
@@ -318,6 +319,7 @@ EOF
   [ "$(config_line ORCH_HERDR_BIN)" = "ORCH_HERDR_BIN=\"$(cd "$TMP/rel-bin" && pwd -P)/herdr\"" ]
 }
 
+# bats test_tags=macos
 @test "macOS migration commands quote paths with spaces" {
   [ "$(uname -s)" = Darwin ] || skip "only the macOS adapter prints migration commands"
   use_home "$TMP/home with space"
@@ -329,6 +331,7 @@ EOF
   printf '%s\n' "$output" | grep -E "^  launchctl bootstrap gui/$(id -u) [^ ]*home\\\\ with\\\\ space/\.claude/coordinator/watchers/service/macos/" >/dev/null
 }
 
+# bats test_tags=macos
 @test "the pty helper fails when it times out" {
   run env PTY_TIMEOUT=1 python3 "$ROOT/tests/pty_run.py" /bin/sleep 5
   [ "$status" -eq 124 ]
@@ -554,6 +557,7 @@ EOF
   esac
 }
 
+# bats test_tags=macos
 @test "macOS registration persists a missing watcher before launchd confirms it" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -585,6 +589,7 @@ EOF
   [ "$(grep -c '^bootstrap ' "$calls")" -eq 1 ]
 }
 
+# bats test_tags=macos
 @test "macOS registration waits for a slow unload before it bootstraps" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -609,6 +614,7 @@ EOF
   [ "$(grep -c '^bootstrap ' "$calls")" -eq 1 ]
 }
 
+# bats test_tags=macos
 @test "macOS registration retries a bootstrap that fails right after the unload" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -634,6 +640,7 @@ EOF
   [ "$(grep -c '^bootstrap ' "$calls")" -eq 3 ]
 }
 
+# bats test_tags=macos
 @test "macOS registration accepts a failed bootstrap when launchd reports the job loaded" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -651,6 +658,7 @@ EOF
   platform_register_service "$rendered"
 }
 
+# bats test_tags=macos
 @test "macOS registration starts a job that launchd loads without running" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -674,6 +682,7 @@ EOF
   [ "$(grep -n "^kickstart gui/$(id -u)/orch.coord-watcher-hog$" "$calls" | cut -d: -f1)" -gt "$(grep -n '^bootstrap ' "$calls" | cut -d: -f1)" ]
 }
 
+# bats test_tags=macos
 @test "macOS registration unloads a job it cannot start and tells the user to run install.sh again" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -700,6 +709,7 @@ EOF
   [ "$(grep -cF "launchctl bootstrap" "$TMP/register.out")" -eq 0 ]
 }
 
+# bats test_tags=macos
 @test "macOS registration waits for a job it cannot start to unload before it reports it" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -731,6 +741,7 @@ EOF
   [ "$lingering" -eq 0 ]
 }
 
+# bats test_tags=macos
 @test "macOS registration tells the user to boot out a job that never unloads" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -893,6 +904,7 @@ EOF
   [ ! -e "$HOME/.claude/coordinator/watchers/.registered-revision" ]
 }
 
+# bats test_tags=macos
 @test "services are not offered while macOS legacy jobs are still loaded" {
   [ "$(uname -s)" = Darwin ] || skip "only the macOS adapter defers the migration"
   fresh_install

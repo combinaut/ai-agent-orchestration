@@ -2,6 +2,7 @@ name: Validate
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
   push:
     branches: [main]
@@ -14,8 +15,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      macos: ${{ steps.select.outputs.macos }}
-      suites: ${{ steps.select.outputs.suites }}
+      ubuntu_suites: ${{ steps.select.outputs.ubuntu_suites }}
+      macos_suites: ${{ steps.select.outputs.macos_suites }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,16 +27,25 @@ jobs:
   macos:
     name: Validate (macos-latest)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.macos != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.macos_suites != '') }}
     runs-on: macos-latest
-    # The full macOS suite currently takes about 40 minutes.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - run: brew install shellcheck bats-core ripgrep parallel
       - uses: ./.github/actions/validate
         with:
-          suites: ${{ needs.changes.outputs.suites || 'all pr-tabs hog balance workers audit units tripwire' }}
+          suites: ${{ needs.changes.outputs.macos_suites || (github.event_name == 'pull_request' && 'macos-short' || 'all pr-tabs hog balance workers audit units tripwire') }}
+
+  macos-full-pilot:
+    name: Validate (macos-latest, full pilot)
+    if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-macos') && (github.event.action != 'labeled' || github.event.label.name == 'full-macos') }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install shellcheck bats-core ripgrep parallel
+      - uses: ./.github/actions/validate
 
   ubuntu:
     name: Validate (ubuntu-latest)
@@ -48,4 +58,4 @@ jobs:
       - run: scripts/ci/install-deps-ubuntu.sh
       - uses: ./.github/actions/validate
         with:
-          suites: ${{ needs.changes.outputs.suites || 'all pr-tabs hog balance workers audit units tripwire' }}
+          suites: ${{ needs.changes.outputs.ubuntu_suites || 'all pr-tabs hog balance workers audit units tripwire' }}

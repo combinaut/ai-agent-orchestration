@@ -55,6 +55,7 @@ new_registered() {
   done
 }
 
+# bats test_tags=macos
 @test "an update stops and removes the whole old generation and registers the new one" {
   # shellcheck disable=SC2046
   seed_old $(old_watchers) $(old_legacy_map)
@@ -120,6 +121,7 @@ new_registered() {
   esac
 }
 
+# bats test_tags=macos
 @test "macOS cleanup waits for an old job that unloads late" {
   [ "$(uname -s)" = Darwin ] || skip "launchd only"
   agents="$TMP/LaunchAgents"

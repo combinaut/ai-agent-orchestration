@@ -209,6 +209,7 @@ keep_previous_map() {
   [ -f "$HOME/.claude/coordinator/legacy-map.tsv" ]
 }
 
+# bats test_tags=macos
 @test "install.sh links the script and renders the daily job only when a repo is set" {
   fresh_install
   [ -L "$HOME/.claude/coordinator/legacy-map.sh" ]
@@ -287,6 +288,7 @@ keep_previous_map() {
   esac
 }
 
+# bats test_tags=macos
 @test "an open-work clone whose path has a space is read as one path" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE 1 ORCH_HERDR_BIN /bin/echo ORCH_HERDR_SOCKET /tmp/socket
