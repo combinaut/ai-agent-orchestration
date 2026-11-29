@@ -676,6 +676,18 @@ shallow_radar() {
   [ "$(git -C "$RADAR" rev-parse HEAD)" = "$tip" ]
 }
 
+@test "a shallow checkout of a former origin's own branch reaches the pin" {
+  fresh_install
+  install_ok --env herdr
+  RADAR="$HOME/.claude/herdr-radar"
+  git clone -q --bare "$RADAR_ORIGIN" "$TMP/former.git"
+  git -C "$TMP/former.git" branch legacy-main "$RADAR_OLD"
+  rm -rf "$RADAR"
+  git clone -q --depth 1 --branch legacy-main "file://$TMP/former.git" "$RADAR"
+  install_ok --env herdr
+  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
+}
+
 @test "dirty or invalid Radar checkout is refused before runtime installation" {
   fresh_install
   install_ok --env herdr
