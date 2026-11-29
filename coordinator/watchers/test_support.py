@@ -21,7 +21,8 @@ for tool in TOOLS:
     stub.chmod(0o755)
 SCRUB = Path(__file__).resolve().parents[2] / "tests/scrub-env.bash"
 scrubbed = subprocess.check_output(
-    ["/bin/bash", "-c", '. "$1" && scrub_test_env && env -0', "scrub", str(SCRUB)]
+    ["/bin/bash", "-c", '. "$1" && scrub_test_env && env -0', "scrub", str(SCRUB)],
+    env={key: value for key, value in os.environ.items() if key != "BASH_ENV"},
 )
 kept = dict(
     os.fsdecode(entry).split("=", 1) for entry in scrubbed.split(b"\0") if entry

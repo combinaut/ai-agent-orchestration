@@ -114,6 +114,20 @@ class IsolationTests(IsolatedTestCase):
                 check=True,
             )
             files[index] = index.read_bytes()
+            userbase = str(outer / "pyuser")
+            code = "import site; print(site.getusersitepackages())"
+            output = subprocess.check_output(
+                [sys.executable, "-c", code],
+                env=dict(os.environ, PYTHONUSERBASE=userbase),
+                text=True,
+            )
+            site = Path(output.strip())
+            site.mkdir(parents=True)
+            marker = outer / "usercustomize.ran"
+            (site / "usercustomize.py").write_text(
+                f"open({str(marker)!r}, 'w').close()\n"
+            )
+            env["PYTHONUSERBASE"] = userbase
             result = subprocess.run(
                 [
                     sys.executable,
@@ -131,6 +145,7 @@ class IsolationTests(IsolatedTestCase):
                 text=True,
                 timeout=120,
             )
+            self.assertFalse(marker.exists(), result.stderr)
             self.assertEqual(
                 {path: path.read_bytes() if path.exists() else None for path in files},
                 files,
@@ -138,32 +153,26 @@ class IsolationTests(IsolatedTestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_override_regression_runs_no_caller_user_site_startup(self):
+    def test_fixture_bootstrap_reads_no_bash_startup_file(self):
         with tempfile.TemporaryDirectory() as directory:
-            env = dict(os.environ, PYTHONUSERBASE=directory)
-            code = "import site; print(site.getusersitepackages())"
-            output = subprocess.check_output(
-                [sys.executable, "-c", code], env=env, text=True
-            )
-            site = Path(output.strip())
-            site.mkdir(parents=True)
             marker = Path(directory) / "startup.ran"
-            (site / "usercustomize.py").write_text(
-                f"open({str(marker)!r}, 'w').close()\n"
-            )
+            startup = Path(directory) / "bash_env"
+            startup.write_text(f"echo banner\n: >{shlex.quote(str(marker))}\n")
+            # A near-empty environment: the banner lands on a key the fixture reads.
+            env = {
+                "AO_TEST_SANDBOX": os.environ["AO_TEST_SANDBOX"],
+                "BASH_ENV": str(startup),
+                "HOME": directory,
+                "PATH": os.environ["PATH"],
+                "PYTHONDONTWRITEBYTECODE": "1",
+            }
             result = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "unittest",
-                    "test_isolation.IsolationTests"
-                    ".test_inherited_path_overrides_do_not_reach_caller_files",
-                ],
+                [sys.executable, "-c", "import test_support"],
                 cwd=Path(__file__).parent,
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=180,
+                timeout=60,
             )
             self.assertFalse(marker.exists(), result.stderr)
             self.assertEqual(result.returncode, 0, result.stderr)
