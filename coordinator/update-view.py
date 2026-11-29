@@ -153,7 +153,9 @@ class App:
             updated=POPUP_UPDATED,
         )
         self.doctor_runs = update_check.Runs()
-        self.doctor_thread, self.doctor_found = None, None
+        self.doctor_thread, self.doctor_found, self.check_found = None, None, None
+        self.checked_clone = None
+        self.pending_update = False
         self.advisor = advisor if advisor is not None else {"models": [], "tools": []}
         self.advisor_loaded = advisor is not None
         self.closing = False
@@ -200,6 +202,7 @@ class App:
         if self.clone_unknown():
             return
         repo = self.clone()
+        self.checked_clone = repo
         seeded = self.updates.seed(repo)
         if seeded and self.updates.upstream_sha:
             update_popup.mark_shown(self.updates.upstream_sha, self.environ)
@@ -212,8 +215,11 @@ class App:
                 self.advisor_loaded = True
         if seeded and self.advisor_loaded:
             return
+        if not seeded:
+            self.updates.lines, self.updates.offer = [update_check.CHECKING], False
 
         def work():
+            offer = seeded
             if not seeded:
                 info = update_check.inspect_clone(
                     repo, self.doctor_runs, fetch=True, shown=update_check.POPUP_SHOWN
@@ -221,15 +227,17 @@ class App:
                 lines, offer = update_check.format_status(
                     info, HEADING, "", update_check.POPUP_SHOWN
                 )
-                self.updates.found = (lines, offer, info["upstream_sha"])
-            if not self.advisor_loaded:
+                self.check_found = (lines, offer, info["upstream_sha"])
+            if offer and not self.advisor_loaded:
                 self.doctor_found = self.doctor_fn(self.environ, self.doctor_runs)
 
         self.doctor_thread = threading.Thread(target=work, daemon=True)
         self.doctor_thread.start()
 
     def offered(self):
-        return self.updates.offer and not self.clone_unknown()
+        return (
+            self.updates.offer and not self.pending_update and not self.clone_unknown()
+        )
 
     def tool_commands(self):
         return [
@@ -240,15 +248,25 @@ class App:
 
     def poll(self):
         self.updates.poll()
-        if self.doctor_thread and not self.doctor_thread.is_alive():
-            self.doctor_thread = None
-            self.updates.poll()
+        if self.check_found is not None:
+            self.updates.lines, self.updates.offer, sha = self.check_found
+            self.check_found = None
+            if sha:
+                self.updates.upstream_sha = sha
             if self.updates.offer and self.updates.upstream_sha:
                 update_popup.mark_shown(self.updates.upstream_sha, self.environ)
+        if self.doctor_thread and not self.doctor_thread.is_alive():
+            self.doctor_thread = None
             if self.doctor_found is not None:
                 self.advisor = self.doctor_found
                 self.advisor_loaded = True
                 self.doctor_found = None
+            else:
+                self.advisor_loaded = True
+            if self.pending_update:
+                self.pending_update = False
+                if not self.clone_unknown() and self.updates.offer:
+                    self._launch_update()
         if self.updates.ran and self.updates.lines == [update_check.UPDATING_TOOLS]:
             try:
                 with (self.folder / "updates.log").open("rb") as stream:
@@ -261,16 +279,13 @@ class App:
         return (
             list(self.updates.lines),
             self.updates.offer,
+            self.pending_update,
             self.advisor,
             self.doctor_thread is not None,
             self.tool_log,
         )
 
-    def start_update(self):
-        self.load()
-        if self.clone_unknown() or not self.offered():
-            return
-        self.picker, self.status, self.scroll = None, "", 0
+    def _launch_update(self):
         update_popup.clear_remind(self.environ)
         if self.updates.upstream_sha:
             update_popup.mark_shown(self.updates.upstream_sha, self.environ)
@@ -282,12 +297,23 @@ class App:
             environ=self.environ,
         )
 
+    def start_update(self):
+        self.load()
+        if self.clone_unknown() or not self.offered():
+            return
+        self.picker, self.status, self.scroll = None, "", 0
+        if self.doctor_thread is not None and not self.advisor_loaded:
+            self.pending_update = True
+            return
+        self._launch_update()
+
     def remind(self, until):
         update_popup.schedule_remind(self.updates.upstream_sha, until, self.environ)
         self.picker = None
         self.closing = True
 
     def later(self):
+        self.pending_update = False
         if not self.updates.ran and self.updates.upstream_sha:
             update_popup.dismiss(self.updates.upstream_sha, self.environ)
         self.closing = True
@@ -385,9 +411,10 @@ class App:
             self.load()
             if (
                 not self.clone_unknown()
-                and not self.updates.offer
                 and not self.updates.ran
+                and not self.pending_update
                 and self.doctor_thread is None
+                and self.clone() != self.checked_clone
             ):
                 self.start_checks()
         self.poll()
@@ -399,6 +426,8 @@ class App:
     def body_lines(self, width):
         if self.clone_unknown():
             raw = [BROKEN_FILE]
+        elif self.pending_update:
+            raw = [CHECKING_ADVISOR]
         else:
             raw = list(self.updates.lines)
             if self.offered():

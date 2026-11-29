@@ -1,3 +1,4 @@
+import contextlib
 import importlib.util
 import io
 import json
@@ -20,6 +21,7 @@ import question_remind
 import todo_popup
 import update_check
 import update_popup
+import watchers
 from reminder_picker import SGR
 
 WATCHERS = Path(__file__).resolve().parent
@@ -525,6 +527,199 @@ class UpdatePopupTest(IsolatedTestCase):
                 {"type": "user", "message": {"role": "user", "content": note_line}},
             ],
         )
+
+    def test_popup_shows_check_result_without_refetching_when_nothing_pre_fetched(self):
+        fetches = []
+        real_inspect = update_check.inspect_clone
+
+        def spy(repo, runs=None, fetch=True, shown=update_check.SHOWN):
+            if fetch:
+                fetches.append(True)
+            return real_inspect(repo, runs=runs, fetch=fetch, shown=shown)
+
+        with (
+            patch.object(update_check, "inspect_clone", side_effect=spy),
+            patch.object(self.view, "REFRESH_S", 0),
+        ):
+            self.out = io.StringIO()
+            app = self.view.App(
+                self.env,
+                self.out,
+                lambda: self.size,
+                doctor_fn=lambda *_: {"models": [], "tools": []},
+            )
+            self.addCleanup(app.close)
+            if app.doctor_thread:
+                app.doctor_thread.join(30)
+            if app.updates.thread:
+                app.updates.thread.join(30)
+            for _ in range(3):
+                app.tick()
+            self.assertIn("Orchestrator is up to date.", self.frame())
+            self.assertEqual(len(fetches), 1)
+
+            self.commit("unfetched fix")
+            out2 = io.StringIO()
+            app2 = self.view.App(
+                self.env,
+                out2,
+                lambda: self.size,
+                doctor_fn=lambda *_: {"models": [], "tools": []},
+            )
+            self.addCleanup(app2.close)
+            if app2.doctor_thread:
+                app2.doctor_thread.join(30)
+            if app2.updates.thread:
+                app2.updates.thread.join(30)
+            app2.tick()
+            frame2 = SGR.sub("", out2.getvalue().split("\033[2J")[-1])
+            self.assertIn("New version: 1 new change\r\n", frame2)
+            self.assertIn("- unfetched fix", frame2)
+            self.assertEqual(len(fetches), 2)
+
+    def test_git_timeout_while_recording_update_note_keeps_update_green_and_runs_tools(
+        self,
+    ):
+        for failing_subcmd in ("describe", "rev-list"):
+            with self.subTest(failing_subcmd=failing_subcmd):
+                target = self.commit(f"ship {failing_subcmd}")
+                marker = self.root / f"tool-{failing_subcmd}.txt"
+                real_git = update_check.git
+                pulled = False
+
+                def flaky_git(repo, *args, **kwargs):
+                    nonlocal pulled
+                    if args and args[0] == "pull":
+                        res = real_git(repo, *args, **kwargs)
+                        pulled = True
+                        return res
+                    if pulled and args and args[0] == failing_subcmd:
+                        raise subprocess.TimeoutExpired("git", 15)
+                    return real_git(repo, *args, **kwargs)
+
+                with patch.object(update_check, "git", side_effect=flaky_git):
+                    rc = update_check.run_update(
+                        str(self.clone),
+                        {
+                            "notify": True,
+                            "folder": str(doctor_tab.state_folder(self.env)),
+                            "commands": [
+                                [
+                                    sys.executable,
+                                    "-c",
+                                    f"from pathlib import Path; Path({str(marker)!r}).write_text('ok\\n')",
+                                ]
+                            ],
+                        },
+                    )
+                self.assertEqual(rc, 0)
+                self.assertEqual(self.git(self.clone, "rev-parse", "HEAD"), target)
+                self.assertEqual(marker.read_text(), "ok\n")
+
+    def test_update_now_while_advisor_loading_waits_and_runs_tool_updates(self):
+        target = self.commit("ship while loading")
+        self.git(self.clone, "fetch", "-q", "origin")
+        marker = self.root / "late-tool.txt"
+        started = threading.Event()
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def slow_doctor(*_args):
+            started.set()
+            release.wait(10)
+            return {
+                "models": [],
+                "tools": [
+                    {
+                        "tool": "codex",
+                        "message": "0.9.0 → 0.10.0",
+                        "command": [
+                            sys.executable,
+                            "-c",
+                            f"from pathlib import Path; Path({str(marker)!r}).write_text('late-ok\\n')",
+                        ],
+                    }
+                ],
+            }
+
+        self.out = io.StringIO()
+        app = self.view.App(
+            self.env,
+            self.out,
+            lambda: self.size,
+            doctor_fn=slow_doctor,
+        )
+        self.addCleanup(app.close)
+        self.assertTrue(started.wait(5))
+        self.keys(app, "u")
+        release.set()
+        if app.doctor_thread:
+            app.doctor_thread.join(10)
+        app.tick()
+        self.assertIsNotNone(app.updates.process)
+        app.updates.process.wait(60)
+        app.tick()
+        self.assertIn("Updated.", self.frame())
+        self.assertEqual(self.git(self.clone, "rev-parse", "HEAD"), target)
+        self.assertEqual(marker.read_text(), "late-ok\n")
+
+    def test_failed_popup_open_backs_off_doctor_and_open_retries(self):
+        self.commit("new version")
+        doctor_runs = []
+        open_tries = []
+        now = 1_700_000_000.0
+        with (
+            patch.object(update_popup, "popup_state", return_value="free"),
+            patch.object(
+                update_popup,
+                "doctor_advice",
+                side_effect=lambda *_a, **_k: (
+                    doctor_runs.append(1) or {"models": [], "tools": []}
+                ),
+            ),
+            patch.object(
+                update_popup,
+                "open_if_free",
+                side_effect=lambda *_a, **_k: open_tries.append(1) or 1,
+            ),
+        ):
+            for step in range(5):
+                update_popup.watch_pass(self.env, now=now + step * 60)
+            self.assertEqual(len(doctor_runs), 1)
+            self.assertEqual(len(open_tries), 1)
+            update_popup.watch_pass(
+                self.env, now=now + getattr(update_popup, "OPEN_RETRY_S", 300)
+            )
+            self.assertEqual(len(open_tries), 2)
+
+    def test_resolve_settings_does_not_grow_sys_path(self):
+        update_popup.resolve_settings(self.env)
+        before = list(sys.path)
+        for _ in range(10):
+            update_popup.resolve_settings(self.env)
+        self.assertEqual(sys.path, before)
+
+    def test_answers_watcher_prints_answer_line_before_running_update_popup_pass(self):
+        buf = io.StringIO()
+        seen_stdout = []
+        line = '{"mode": "answers", "events": ["ANSWER"]}'
+        with (
+            patch.object(
+                sys,
+                "argv",
+                ["watchers.py", "answers", "--state-dir", str(self.root / "w")],
+            ),
+            patch.object(watchers, "answers_lock", contextlib.nullcontext),
+            patch.object(watchers, "cycle_pass", return_value=line),
+            patch.object(sys, "stdout", buf),
+            patch.object(
+                update_popup,
+                "watch_pass",
+                side_effect=lambda *_a, **_k: seen_stdout.append(buf.getvalue()),
+            ),
+        ):
+            watchers.main()
+        self.assertEqual(seen_stdout, [line + "\n"])
 
 
 if __name__ == "__main__":

@@ -2149,13 +2149,7 @@ def cycle(base, mode, collector, failures=READ_FAILURES, budget=None):
     with runtime.deadline(2 * budget, mode):
         if mode == "answers":
             with answers_lock():
-                line = cycle_pass(base, mode, collector, failures, budget)
-            if not getattr(collector, "fixture", False):
-                with contextlib.suppress(
-                    OSError, ValueError, RuntimeError, subprocess.SubprocessError
-                ):
-                    update_popup.watch_pass()
-            return line
+                return cycle_pass(base, mode, collector, failures, budget)
         return cycle_pass(base, mode, collector, failures, budget)
 
 
@@ -2758,8 +2752,6 @@ def main():
                     return json.loads(args.fixture.read_text())
                 return collect(mode, before, args.scope, args.state_dir)
 
-            collector.fixture = bool(args.fixture)
-
             if mode == "answers" and args.preview_answers:
                 with runtime.deadline(
                     2 * WATCH_TIMING["answers"]["soft_budget"], "answers preview"
@@ -2773,6 +2765,16 @@ def main():
             if line:
                 with runtime.deadline(runtime.ITERATION_TIMEOUT, f"{mode} output"):
                     print(line, flush=True)
+            if mode == "answers" and not args.fixture and not args.preview_answers:
+                with (
+                    runtime.deadline(
+                        2 * WATCH_TIMING["answers"]["soft_budget"], "update popup"
+                    ),
+                    contextlib.suppress(
+                        OSError, ValueError, RuntimeError, subprocess.SubprocessError
+                    ),
+                ):
+                    update_popup.watch_pass()
 
 
 if __name__ == "__main__":

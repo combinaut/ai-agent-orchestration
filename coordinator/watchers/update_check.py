@@ -383,13 +383,18 @@ def run_update(repo, plan=None):
             if code:
                 return code
             if plan and plan.get("notify"):
-                after = git(repo, "rev-parse", "HEAD")
-                count = int(git(repo, "rev-list", "--count", f"{before}..{after}"))
                 try:
+                    after = git(repo, "rev-parse", "HEAD")
+                    count = int(git(repo, "rev-list", "--count", f"{before}..{after}"))
                     import update_popup
 
                     update_popup.record_completed_update(repo, count)
-                except (OSError, RuntimeError, ValueError) as error:
+                except (
+                    OSError,
+                    RuntimeError,
+                    ValueError,
+                    subprocess.SubprocessError,
+                ) as error:
                     print(f"WARNING: post-update note failed: {error}", flush=True)
             if not plan or not plan.get("commands"):
                 return 0

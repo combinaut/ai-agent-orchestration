@@ -24,6 +24,7 @@ STEM = "update-popup"
 NAME = "update popup"
 CHECK_INTERVAL_S = 900
 ADVISOR_FRESH_S = 120
+OPEN_RETRY_S = 300
 DOCTOR_S = 20
 OPENED = question_remind.OPENED
 ALREADY_OPEN = question_remind.ALREADY_OPEN
@@ -269,7 +270,9 @@ def doctor_advice(environ=None, runs=None, timeout=DOCTOR_S):
 
 
 def resolve_settings(environ):
-    sys.path.insert(0, str(ROOT / "lib"))
+    lib_dir = str(ROOT / "lib")
+    if lib_dir not in sys.path:
+        sys.path.insert(0, lib_dir)
     import orch_settings
 
     try:
@@ -474,24 +477,35 @@ def watch_pass(environ=None, now=None, check_interval=CHECK_INTERVAL_S):
             write_state(path, data)
         shown = str(data.get("shown_sha") or "")
         dismissed = str(data.get("dismissed_sha") or "")
+        failed_at = data.get("open_failed_at")
+    open_backed_off = (
+        isinstance(failed_at, (int, float)) and 0 <= now - failed_at < OPEN_RETRY_S
+    )
     if available == dismissed:
         return
     if available != shown:
-        if popup_state(env) != "free":
+        if open_backed_off or popup_state(env) != "free":
             return
-        advice = doctor_advice(env)
-        with state_lock(env) as path:
-            data = read_state(path)
-            data["advisor"] = {"sha": available, "at": now, **advice}
-            write_state(path, data)
-        if open_if_free(env) == OPENED:
+        advice = cached_advice(env, available, now)
+        if advice is None:
+            advice = doctor_advice(env)
             with state_lock(env) as path:
                 data = read_state(path)
+                data["advisor"] = {"sha": available, "at": now, **advice}
+                write_state(path, data)
+        status = open_if_free(env)
+        with state_lock(env) as path:
+            data = read_state(path)
+            if status == OPENED:
                 data["shown_sha"] = available
+                data.pop("open_failed_at", None)
                 write_state(path, data)
                 question_remind.remind_path(path).unlink(missing_ok=True)
+            elif status != ALREADY_OPEN:
+                data["open_failed_at"] = now
+                write_state(path, data)
         return
-    if not question_remind.remind_path(state_path(env)).is_file():
+    if open_backed_off or not question_remind.remind_path(state_path(env)).is_file():
         return
 
     def opener(_slug, _target):
@@ -499,11 +513,23 @@ def watch_pass(environ=None, now=None, check_interval=CHECK_INTERVAL_S):
         if state == "other":
             return BUSY
         if state == "free":
-            advice = doctor_advice(env)
-            with state_lock(env) as locked:
-                current = read_state(locked)
-                current["advisor"] = {"sha": available, "at": now, **advice}
+            advice = cached_advice(env, available, now)
+            if advice is None:
+                advice = doctor_advice(env)
+                with state_lock(env) as locked:
+                    current = read_state(locked)
+                    current["advisor"] = {"sha": available, "at": now, **advice}
+                    write_state(locked, current)
+        status = open_if_free(env)
+        with state_lock(env) as locked:
+            current = read_state(locked)
+            if status in (OPENED, ALREADY_OPEN):
+                if "open_failed_at" in current:
+                    current.pop("open_failed_at", None)
+                    write_state(locked, current)
+            else:
+                current["open_failed_at"] = now
                 write_state(locked, current)
-        return open_if_free(env)
+        return status
 
     question_remind.reopen_due(state_dir(env), now, opener, suffix=".json")
