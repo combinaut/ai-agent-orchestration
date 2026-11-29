@@ -2079,13 +2079,11 @@ def read_bytes(path):
     return data
 
 
-def write_value(path, setting, value, check=None, create=False):
+def write_value(path, setting, value):
     """Atomically sets one setting in the file (through a symlink, keeping its mode); starts over when another writer changed the file."""
     write_config(
         path,
         lambda label, text, _: changed_text(label, text, setting, value),
-        check=check,
-        create=create,
     )
 
 

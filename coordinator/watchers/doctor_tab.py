@@ -246,10 +246,11 @@ class DoctorTab:
             app.load()
             current = doctor.Context(self.env).values.get(setting.env)
             if current == change["current"]:
-                self.notice = (
-                    app.save(setting, change["model"], app.value(setting))
-                    or f"{setting.key} is ready to apply."
-                )
+                self.notice = app.save(setting, change["model"], app.value(setting))
+                if not self.notice and setting in app.pending:
+                    app.status = (
+                        f"{setting.key} is ready to apply. {app.status}".rstrip()
+                    )
             else:
                 self.notice = "Model changed since diagnosis. Reopen Doctor."
             self.mode = ""

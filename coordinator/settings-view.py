@@ -420,12 +420,16 @@ class App:
         """Stages one value and returns any validation error."""
         self.load()
         reason = self.blocked(setting)
-        current = self.values.get(setting, setting.default)
-        baseline, _ = self.pending.get(setting, (current, current))
-        if not reason and (self.value(setting) != original or current != baseline):
-            reason = "changed in the file while you edited; Esc and open it again"
         if reason:
             return reason
+        current = self.values.get(setting, setting.default)
+        baseline, _ = self.pending.get(setting, (current, current))
+        if current != baseline:
+            if self.field or self.editor:
+                return "changed in the file. Esc, then r to revert this edit."
+            return "changed in the file. Press r to revert this edit."
+        if self.value(setting) != original:
+            return "changed in the file while you edited. Press Esc and reopen it."
         try:
             orch_settings.validate_edit(self.path, setting, value, self.environ)
         except orch_settings.ConfigError as error:
@@ -909,7 +913,13 @@ class App:
         lines = ["─" * width]
         if self.confirm_close:
             hint = CLOSE_HINT if self.pending else RETRY_CLOSE_HINT
-            return (lines + wrap(hint, width))[:limit]
+            lines += wrap(hint, width)
+            if self.pending and self.unsent:
+                lines += wrap(
+                    "Skip discards new edits and drops the notification. Saved settings stay.",
+                    width,
+                )
+            return lines[:limit]
         error = (self.field and self.field.error) or (self.editor and self.editor.error)
         if error:
             lines += wrap(clean(error), width)[:3]

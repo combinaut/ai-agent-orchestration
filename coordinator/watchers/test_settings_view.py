@@ -402,6 +402,30 @@ class DoctorScrollTest(ViewCase):
         self.keys(app, "m", DOWN, DOWN)
         self.assertIn("> models.pick2", self.frame())
 
+    def test_applying_a_doctor_model_clears_its_ready_notice(self):
+        app, panel = self.doctor_app()
+        self.size = Size(100, 30)
+        self.path.write_text('[models]\ncoordinator = "old-model"\n')
+        panel.results = {
+            "models": self.view.doctor_tab.doctor.Result(
+                False,
+                "suggestions",
+                changes=[
+                    {
+                        "key": "models.coordinator",
+                        "current": "old-model",
+                        "model": "new-model",
+                    }
+                ],
+            )
+        }
+        self.keys(app, "m", ENTER)
+        self.assertIn("models.coordinator is ready to apply.", self.frame())
+        self.keys(app, "a")
+        self.assertNotIn("is ready to apply", self.frame())
+        self.assertIn("Sent to the Coordinator", self.frame())
+        self.assertEqual(self.saved("models.coordinator"), "new-model")
+
 
 class UpdateKeyTest(ViewCase):
     def app(self):
@@ -1078,7 +1102,7 @@ class EditTest(ViewCase):
         self.keys(app, "y")
         self.assertEqual(len(app.field.text), self.view.FIELD_MAX)
 
-    def test_u_writes_the_default(self):
+    def test_u_stages_the_default(self):
         app = self.at("pr.author")
         self.keys(app, "u")
         self.assertEqual(app.value(s.BY_KEY["pr.author"]), "")
@@ -1166,9 +1190,8 @@ class ApplyTest(ViewCase):
     def sent(self):
         return self.feed.read_text().splitlines() if self.feed.exists() else []
 
-    def test_the_footer_counts_only_settings_with_pending_changes(self):
+    def test_the_footer_count_falls_when_a_staged_edit_is_reverted(self):
         app = self.app()
-        app.render()
         self.assertNotIn("not applied", self.frame())
         self.change(app, "herdr.todo_pane", " ")
         self.assertIn("\r\n1 change not applied\r\n", self.frame())
@@ -1338,6 +1361,28 @@ class ApplyTest(ViewCase):
         self.assertIs(self.saved("herdr.todo_pane"), False)
         (line,) = self.sent()
         self.assertIn("SETTINGS APPLY herdr.todo_pane (start)", line)
+
+    def test_a_staged_edit_conflict_explains_how_to_revert(self):
+        app = self.two_changes()
+        self.path.write_text(self.TEXT.replace('"me"', '"other"'))
+        self.keys(app, ENTER, ENTER)
+        self.assertIn("Esc, then r to revert this edit", self.frame())
+
+    def test_skipping_with_new_edits_and_an_unsent_notification_explains_both(self):
+        app = self.two_changes()
+        self.feed.mkdir()
+        self.keys(app, "a")
+        committed = self.path.read_text()
+        self.assertEqual(self.saved("pr.author"), "mex")
+        self.change(app, "herdr.todo_pane", " ")
+        self.keys(app, "q")
+        self.assertIn(
+            "Skip discards new edits and drops the notification. Saved settings stay.",
+            self.frame(),
+        )
+        self.keys(app, "s")
+        self.assertTrue(app.closing)
+        self.assertEqual(self.path.read_text(), committed)
 
 
 class OverrideAndErrorTest(ViewCase):
