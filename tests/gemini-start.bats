@@ -181,7 +181,7 @@ teardown() {
 @test "agy gets only the wrapper and selected GitHub and Git command prefixes" {
   run "$SCRIPT" w1 pane1 worker "$REPORTS"
   [ "$status" -eq 0 ]
-  diff -u - <(allow_rules | grep -vE '^(read_file|write_file)\(/') <<RULES
+  LC_ALL=C sort <<RULES | diff -u - <(allow_rules | grep -vE '^(read_file|write_file)\(/' | LC_ALL=C sort)
 command($WRAPPER)
 command(gh pr view)
 command(gh pr list)
