@@ -4,7 +4,7 @@
 # <report-dir> is a direct subfolder of ~/.claude/worker-reports, the one folder there the worker may write unless the heavy-slot dir overlaps worker-reports.
 # It adds the pane's folder to trustedWorkspaces in agy's settings, so agy shows no trust prompt.
 # The model comes from models.gemini_worker or models.gemini_smart (agy model ids, e.g. gemini-4-neon-medium).
-# In agy's Auto mode, --settings grants sandbox paths and command prefixes for orch-signal-agy and selected gh and git subcommands.
+# In agy's Auto mode, --settings grants sandbox paths and command prefixes for orch-signal-agy and selected gh subcommands.
 case ${ZSH_EVAL_CONTEXT:-} in *:file*) echo "run it, do not source it" >&2; return 1 ;; esac
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail

@@ -124,10 +124,6 @@ def settings(cwd, reads, writes, wrapper):
             "command(gh issue list)",
             "command(gh run view)",
             "command(gh run list)",
-            "command(git log)",
-            "command(git show)",
-            "command(git diff)",
-            "command(git status)",
         ]
     )
     return {"permissions": {"allow": rules}}
