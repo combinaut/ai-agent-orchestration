@@ -600,15 +600,39 @@ CASES
   contains "$(cat "$HERDR_CALLS")" 'state-start'
 }
 
-@test "herdr off-pin Radar returns to pin and restarts" {
+@test "Radar behind the pin moves forward to it and restarts" {
   fresh_install
   install_ok --env herdr
   RADAR="$HOME/.claude/herdr-radar"
-  git -C "$RADAR" checkout -q main
+  git -C "$RADAR" checkout -q "$RADAR_OLD"
   : >"$HERDR_CALLS"
   install_ok --env herdr
   contains "$(cat "$HERDR_CALLS")" 'state-stop'
   contains "$(cat "$HERDR_CALLS")" 'state-start'
+  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
+}
+
+@test "Radar ahead of the pin keeps its checkout" {
+  fresh_install
+  install_ok --env herdr
+  RADAR="$HOME/.claude/herdr-radar"
+  git -C "$RADAR" checkout -q main
+  ahead=$(git -C "$RADAR" rev-parse HEAD)
+  [ "$ahead" != "$RADAR_PIN" ]
+  : >"$HERDR_CALLS"
+  install_ok --env herdr
+  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$ahead" ]
+  contains "$output" "kept ${ahead:0:7}, which contains pin ${RADAR_PIN:0:7}"
+  not_contains "$(cat "$HERDR_CALLS")" 'state-stop'
+}
+
+@test "Radar ahead of the pin on a foreign origin returns to the pin" {
+  fresh_install
+  install_ok --env herdr
+  RADAR="$HOME/.claude/herdr-radar"
+  git -C "$RADAR" checkout -q main
+  git -C "$RADAR" remote set-url origin "$RADAR_ORIGIN"
+  install_ok --env herdr
   [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
 }
 
