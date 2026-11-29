@@ -206,6 +206,8 @@ env_install() {
   if [ "$head" = "$pin" ]; then
     say "radar" "already at pin ${pin:0:7} ($path)"
   else
+    # Ancestry is only known with full history.
+    [ "$(git -C "$path" rev-parse --is-shallow-repository)" != true ] || git -C "$path" fetch -q --unshallow origin
     git -C "$path" cat-file -e "$pin^{commit}" 2>/dev/null || git -C "$path" fetch -q origin
     git -C "$path" cat-file -e "$pin^{commit}" 2>/dev/null || die "pinned commit $pin not found in $path (origin $(git -C "$path" remote get-url origin 2>/dev/null)). Fix: git -C $path remote set-url origin $RADAR_URL"
     if [ "$may_keep" = 1 ] && git -C "$path" merge-base --is-ancestor "$pin" "$head"; then

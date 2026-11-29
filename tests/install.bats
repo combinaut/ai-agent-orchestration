@@ -650,6 +650,32 @@ CASES
   [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
 }
 
+# shallow_radar: replaces the installed checkout with a depth-one clone of the fork's main.
+shallow_radar() {
+  fresh_install
+  install_ok --env herdr
+  RADAR="$HOME/.claude/herdr-radar"
+  rm -rf "$RADAR"
+  git clone -q --depth 1 "file://$RADAR_ORIGIN" "$RADAR"
+  tip=$(git -C "$RADAR" rev-parse HEAD)
+  [ "$(git -C "$RADAR" rev-parse --is-shallow-repository)" = true ]
+}
+
+@test "a shallow Radar checkout ahead of the pin that has the pin object is kept" {
+  shallow_radar
+  git -C "$RADAR" fetch -q --depth 1 origin "$RADAR_PIN"
+  install_ok --env herdr
+  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$tip" ]
+}
+
+@test "a shallow Radar checkout ahead of the pin without the pin object is kept" {
+  shallow_radar
+  run git -C "$RADAR" cat-file -e "$RADAR_PIN^{commit}"
+  [ "$status" -ne 0 ]
+  install_ok --env herdr
+  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$tip" ]
+}
+
 @test "dirty or invalid Radar checkout is refused before runtime installation" {
   fresh_install
   install_ok --env herdr
