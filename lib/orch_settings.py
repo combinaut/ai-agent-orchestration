@@ -56,7 +56,7 @@ class Setting:
         self.nonempty = nonempty
         self.shared = shared
         self.pattern, self.pattern_doc = pattern, pattern_doc
-        # Number range, enforced by edit_setting.
+        # Number range for settings edits.
         self.minimum, self.maximum, self.above = minimum, maximum, above
 
     @property
@@ -2123,8 +2123,10 @@ def write_config(path, change, check=None, create=False):
     raise ConfigError(f"{label}: the file keeps changing; nothing written")
 
 
-def edit_settings(path, pending, create=False):
+def edit_settings(path, pending, environ, create=False):
     """Writes staged values together after checking their original values."""
+    for setting, (_, value) in pending.items():
+        validate_edit(path, setting, value, environ)
 
     def change(label, text, exists):
         current = validate(parse(text, label), label, "global") if exists else {}
@@ -2154,8 +2156,7 @@ def value_problem(setting, value):
     return None
 
 
-def edit_setting(path, setting, value, environ, create=False):
-    """One user edit of the global file: refused when a variable overrides it or the result would not load."""
+def validate_edit(path, setting, value, environ):
     if setting.env in environ:
         raise ConfigError(f"{setting.key}: env {setting.env} wins; nothing written")
     if not check_type(setting, value):
@@ -2163,7 +2164,7 @@ def edit_setting(path, setting, value, environ, create=False):
     problem = value_problem(setting, value)
     if problem:
         raise ConfigError(f"{setting.key}: {problem}")
-    write_value(path, setting, value, check=check_resolves, create=create)
+    validate({setting.table: {setting.name: value}}, os.fspath(path), "global")
 
 
 def set_key(path, env, text):

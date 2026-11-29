@@ -26,6 +26,7 @@ WATCHER = (
 )
 BOTH = "next script run; watchers after they restart"
 INSTALL = "after you run install.sh"
+UPDATE_POPUP = "next update check; plugin setup after you run install.sh"
 SCRIPTS_AND_SERVICES = "next script run; services after you run install.sh"
 WATCHER_SESSION = "watchers after they restart; sessions at their next recycle"
 SCRIPTS_AND_SESSIONS = "next script run; a running session at its next recycle"
@@ -129,13 +130,13 @@ APPLIES = {
         "herdr.socket",
         "herdr.todo_popup",
         "herdr.settings_popup",
-        "herdr.update_popup",
     ),
     **_applies(SCRIPTS_AND_SERVICES, "watchers.python3", "herdr.bin"),
     **_applies(ALL_READERS, "heavy_slots.max", "recycle.pct"),
     "recycle.tokens": WATCHER_SESSION,
     "review.finalize_commands": SCRIPTS_AND_SESSIONS,
     "herdr.todo_pane": COORDINATOR_PANE,
+    "herdr.update_popup": UPDATE_POPUP,
 }
 
 EFFECT = {
@@ -144,6 +145,7 @@ EFFECT = {
     WATCHER: "Takes effect after the watchers restart.",
     BOTH: "Takes effect on the next run and after the watchers restart.",
     INSTALL: "Takes effect after you rerun the installer.",
+    UPDATE_POPUP: "Applies on the next update check. Enabling may need the installer.",
     SCRIPTS_AND_SERVICES: "Takes effect on the next run and for services after reinstalling.",
     WATCHER_SESSION: "Takes effect after watcher restart and session recycle.",
     SCRIPTS_AND_SESSIONS: "Takes effect on the next run and at session recycle.",
@@ -422,14 +424,10 @@ class App:
         baseline, _ = self.pending.get(setting, (current, current))
         if not reason and (self.value(setting) != original or current != baseline):
             reason = "changed in the file while you edited; Esc and open it again"
-        if not reason:
-            reason = orch_settings.value_problem(setting, value)
         if reason:
             return reason
         try:
-            orch_settings.validate(
-                {setting.table: {setting.name: value}}, str(self.path), "global"
-            )
+            orch_settings.validate_edit(self.path, setting, value, self.environ)
         except orch_settings.ConfigError as error:
             return str(error).removeprefix(f"{self.path}: ")
         if value == baseline:
@@ -473,7 +471,9 @@ class App:
                 if self.error:
                     self.status = self.error
                     return False
-                orch_settings.edit_settings(self.path, self.pending, create=self.create)
+                orch_settings.edit_settings(
+                    self.path, self.pending, self.environ, create=self.create
+                )
                 self.unsent.update(
                     dict.fromkeys(setting.key for setting in self.pending)
                 )
@@ -712,6 +712,10 @@ class App:
             self.request_close()
         elif token == "a":
             self.apply()
+        elif token == "r" and (setting := self.current()) in self.pending:
+            del self.pending[setting]
+            self.load()
+            self.status = ""
         elif token == "u" and self.update_open():
             self.load()
             if not self.clone_unknown():
@@ -929,6 +933,8 @@ class App:
             hint = OFFER_HINT if self.offered() else UPDATE_HINT
         else:
             hint = MAIN_HINT
+            if setting in self.pending:
+                hint = "r Revert · " + hint
         hints = [f"\033[2m{row}{RESET}" for row in wrap(hint, width)[:2]]
         unapplied = self.unsent.keys() | {setting.key for setting in self.pending}
         if unapplied:

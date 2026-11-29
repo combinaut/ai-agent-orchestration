@@ -47,7 +47,8 @@ On a selected setting, `u` selects its default. `/` matches the full key (for ex
 - Only the changed value is rewritten. Comments, other lines, line endings, the file mode and a symlink stay. Comments inside a multi-line list you change move above its key. A key written in a form that cannot be changed in place (such as an inline table) is refused; edit it by hand.
 - A file that does not load is shown with its error and is not edited. Apply creates a missing default file from the example. A missing `ORCH_CONFIG` file is an error.
 - A setting overridden by an `ORCH_*` variable shows that value and cannot be changed. The editor sees only its own environment (in the popup, the one Herdr runs it in): a variable exported in another shell or service is not shown.
-- **Apply.** The footer counts changes still waiting to be applied. `a` checks for a running Feed Monitor with a heartbeat at most 180 seconds old, writes confirmed changes together, and appends one `SETTINGS APPLY <key>, <key> ...` line to the Coordinator's feed. The Coordinator handles any follow-up steps for the changed settings ([the rule](../skills/coordinate/SKILL.md)). If the write fails, the popup keeps the edits. If sending fails after the write, Apply can retry the notification.
+- **Apply.** The footer counts changes still waiting to be applied. `a` checks for a running Feed Monitor with a heartbeat at most 180 seconds old, writes confirmed changes together, and appends one `SETTINGS APPLY <key>, <key> ...` line to the Coordinator's feed. The Coordinator handles any follow-up steps for the changed settings ([the rule](../skills/coordinate/SKILL.md)). If a setting changed on disk, select its row and press `r` to discard that edit before applying the rest.
+- If notification fails after the write, the saved values stay on disk. On the close prompt, `a` retries and closes on success, `s` closes without notifying the Coordinator, and Esc returns to the editor.
 
 Limits: file 1 MiB, text field 4096 characters, list 200 entries, filter 64 characters, 3 write attempts when another program changes the file. One settings popup per Herdr session.
 
@@ -62,7 +63,7 @@ Each time the `update` tab opens, it runs `git fetch` in the background in the c
 - `An update is already running.` while an update, started from this or another popup, has not finished.
 - `Fix the settings file first.` when the settings file does not load and `ORCH_REPO_PATH` is not set. Nothing is checked or updated until it loads.
 
-When an update is available, `u` runs `git pull --ff-only` in the clone and then its `./install.sh`, and shows `Updated` or the error in one line. It never forces, resets or stashes. On Doctor, `u` previews pending tool updates. On a selected setting, including filter matches, `u` writes its default. The update runs in its own session with no terminal, so `install.sh` asks no questions.
+When an update is available, `u` runs `git pull --ff-only` in the clone and then its `./install.sh`, and shows `Updated` or the error in one line. It never forces, resets or stashes. On Doctor, `u` previews pending tool updates. On a selected setting, including filter matches, `u` selects its default. Apply writes the default to the file. The update runs in its own session with no terminal, so `install.sh` asks no questions.
 
 A lock file in the clone's git directory allows one update per clone. Closing the popup stops a check that is still running; a started update keeps going.
 

@@ -1020,11 +1020,11 @@ class EditTest(ViewCase):
                 self.keys(app, key)
                 self.assertTrue(app.closing)
 
-    def test_space_toggles_a_boolean_and_keeps_the_rest_of_the_file(self):
+    def test_space_stages_a_boolean_without_writing_the_file(self):
         app = self.at("herdr.todo_pane")
         self.keys(app, " ")
         self.assertIs(app.value(s.BY_KEY["herdr.todo_pane"]), False)
-        self.assertTrue(self.path.read_text().startswith(self.TEXT))
+        self.assertEqual(self.path.read_text(), self.TEXT)
         self.keys(app, " ")
         self.assertIs(app.value(s.BY_KEY["herdr.todo_pane"]), True)
 
@@ -1034,7 +1034,7 @@ class EditTest(ViewCase):
         self.assertEqual(self.saved("pr.author"), "me")
         self.keys(app, ENTER)
         self.assertEqual(app.value(s.BY_KEY["pr.author"]), "my q")
-        self.assertIn("# who", self.path.read_text())
+        self.assertEqual(self.path.read_text(), self.TEXT)
 
     def test_number_fields_save_integers_and_decimals(self):
         for key, typed, expected in (
@@ -1326,6 +1326,19 @@ class ApplyTest(ViewCase):
         self.assertEqual(self.path.read_text(), other)
         self.assertEqual(self.sent(), [])
 
+    def test_discarding_one_conflicting_edit_keeps_the_rest_of_the_batch(self):
+        app = self.two_changes()
+        self.path.write_text(self.TEXT.replace('"me"', '"other"'))
+        self.keys(app, "q", "a")
+        self.keys(app, ESC)
+        self.assertIn("r Revert", self.frame())
+        self.keys(app, "r", "q", "a")
+        self.assertTrue(app.closing)
+        self.assertEqual(self.saved("pr.author"), "other")
+        self.assertIs(self.saved("herdr.todo_pane"), False)
+        (line,) = self.sent()
+        self.assertIn("SETTINGS APPLY herdr.todo_pane (start)", line)
+
 
 class OverrideAndErrorTest(ViewCase):
     def test_an_environment_override_is_shown_and_nothing_is_written(self):
@@ -1391,15 +1404,17 @@ class ScreenTest(ViewCase):
     def test_the_selected_row_shows_its_purpose_and_when_it_applies(self):
         self.size = Size(200, 30)
         self.at("host.load_max")
-        self.assertIn("Sets the system load that triggers an alert.", self.frame())
+        description = "Sets the system load that triggers an alert."
+        self.assertIn(description, self.frame().split("\r\n"))
+        self.assertNotIn("load_max", self.view.HELP["host.load_max"])
         self.assertIn("Takes effect after the watchers restart.", self.frame())
 
-    def test_the_description_does_not_repeat_the_key(self):
-        self.size = Size(200, 30)
-        self.at("host.load_max")
-        description = self.view.HELP["host.load_max"]
-        self.assertIn(description, self.frame().split("\r\n"))
-        self.assertNotIn("load_max", description)
+    def test_update_popup_timing_covers_checks_and_setup(self):
+        self.at("herdr.update_popup")
+        self.assertIn(
+            "Applies on the next update check. Enabling may need the installer.",
+            self.frame(),
+        )
 
     def test_the_list_scrolls_to_keep_the_selection_visible(self):
         self.size = Size(100, 14)

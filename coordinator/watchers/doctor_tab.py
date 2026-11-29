@@ -196,7 +196,7 @@ class DoctorTab:
         if self.mode == "update":
             return "Enter run all · Esc back · ↑↓ scroll"
         if self.mode == "models":
-            return "↑↓ choose · Enter confirm and save · Esc back"
+            return "↑↓ choose · Enter confirm · Esc back"
         if self.mode == "log":
             return "↑↓ scroll · Esc back"
         actions = []
@@ -208,6 +208,7 @@ class DoctorTab:
             actions.append("u preview updates")
         if self.log:
             actions.append("l update log")
+        actions.append("a Apply")
         return " · ".join([*actions, "↑↓ scroll", "←→ tabs", "q close"])
 
     def escape(self):
