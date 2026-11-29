@@ -235,10 +235,13 @@ def listed_bare_push(cwd, branch):
         "remote.origin.push", "--get-all"
     ):
         return False
-    push_urls = config("remote.origin.pushurl", "--get-all")
-    return not push_urls or (
-        push_urls.count(b"\0") == 1
-        and push_urls == config("remote.origin.url", "--get-all")
+    url = config("remote.origin.url", "--get-all")
+    push_url = config("remote.origin.pushurl", "--get-all")
+    if url == b"\0" or url.count(b"\0") != 1 or (push_url and push_url != url):
+        return False
+    fetch_url = command_value(cwd, "git", "remote", "get-url", "origin", raw=True)
+    return bool(fetch_url) and fetch_url == command_value(
+        cwd, "git", "remote", "get-url", "--push", "origin", raw=True
     )
 
 

@@ -359,6 +359,13 @@ def test_worker_bare_push(root, home, repo, single):
         git(repo, "config", "push.default", mode)
         assert passed(run(bypass("git push", repo), home)), mode
 
+    git(repo, "config", "remote.pushDefault", "origin")
+    git(repo, "config", "push.recurseSubmodules", "no")
+    assert passed(run(bypass("git push", repo), home))
+    git(repo, "config", "branch.feature.pushRemote", "origin")
+    git(repo, "config", "push.recurseSubmodules", "check")
+    assert passed(run(bypass("git push", repo), home))
+
 
 def test_worker_bare_push_config(root, home, repo, single):
     track_origin(repo)
@@ -381,6 +388,7 @@ def test_worker_bare_push_config(root, home, repo, single):
         ("branch.feature.pushRemote", "other", None),
         ("remote.pushDefault", "other", None),
         ("remote.origin.push", "refs/heads/feature:refs/heads/other", None),
+        ("url.../other.git.pushInsteadOf", "../origin.git", None),
     ):
         git(repo, "config", key, value)
         result = run(bypass("git push", repo), home)
@@ -393,6 +401,7 @@ def test_worker_bare_push_config(root, home, repo, single):
     for key, added, matching in (
         ("branch.feature.merge", "refs/heads/other", "refs/heads/feature"),
         ("remote.origin.pushurl", "../other.git", "../origin.git"),
+        ("remote.origin.url", "../other.git", "../origin.git"),
     ):
         git(repo, "config", "--add", key, added)
         git(repo, "config", "--add", key, matching)
