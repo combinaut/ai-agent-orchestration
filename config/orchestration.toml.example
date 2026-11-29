@@ -98,7 +98,7 @@ architects = true
 # Tokens used at which RECYCLE fires
 tokens = 300000
 # Worker tokens at which the architect asks for a clean point
-worker_soft_tokens = 300000
+worker_soft_tokens = 250000
 # Worker hard limit: known window clamps to 60 percent; unknown window uses at least soft
 worker_hard_tokens = 450000
 # Seconds before deferring a worker re-ask until idle or done
@@ -107,6 +107,14 @@ worker_ask_timeout_s = 600
 pct = 55
 # Park architects that have no open PR, worker or watcher
 park_idle = false
+
+[budget]
+# Percentage points Codex weekly use may run ahead of the elapsed share of the week before codex-start.sh and a codex orch-sweep refuse; 100 turns the guard off
+codex_margin_pct = 10
+# Total tokens (cached input included) of one Codex worker session at which TOKEN BUDGET goes to its architect once; 0 turns it off
+codex_worker_tokens = 50000000
+# Context tokens of one Claude worker session at which TOKEN BUDGET goes to its architect once; 0 turns it off
+claude_worker_tokens = 600000
 
 [install]
 # The clone install.sh keeps up to date and links into ~/.claude; empty means ~/.claude/ai-agent-orchestration

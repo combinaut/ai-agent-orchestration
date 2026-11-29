@@ -231,6 +231,9 @@ def hog_facts(line):
 
 
 def context_facts(line):
+    budget = re.match(r"TOKEN BUDGET (\S+) owner=\S+ tokens=\d+$", line)
+    if budget:
+        return [fact(f"context:budget:{budget.group(1)}", line, terminal=True)]
     gone = re.match(r"RECYCLE(?:-WORKER(?:-SOFT|-HARD)?)? (.+) cleared$", line)
     if gone:
         return [clear(f"context:{gone.group(1)}", exact=True)]

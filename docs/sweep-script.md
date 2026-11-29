@@ -31,7 +31,7 @@ Each slice starts one `finalize-code-comments` agent and one `finalize-change-fo
 
 The script writes the PR diff and each slice's diff (`git diff --no-ext-diff --no-textconv`) to a temporary folder outside the checkout and names the file in each prompt; the folder is removed when the run ends. Claude agents have no shell. Codex agents have one inside the read-only sandbox: a command can run a program from the checkout (`rg --pre`), but it cannot write files or reach the network.
 
-Without `--runtime` the run uses `codex` when `providers.enabled` includes it, else `claude`; `--runtime` always wins. When the chosen program is not on `PATH`, the error names the other runtime.
+Without `--runtime` the run uses `claude`. `--runtime codex` refuses before any agent starts while Codex's weekly use is ahead of the week's pace plus `budget.codex_margin_pct`. When the chosen program is not on `PATH`, the error names the other runtime.
 
 The model comes from the settings: `models.codex_worker`, else `models.codex_smart`, for Codex; `sonnet` when `providers.claude` lists it or lists no tier, else the first listed tier, for Claude. `--model` overrides it. The record names it.
 

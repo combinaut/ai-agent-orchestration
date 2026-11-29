@@ -28,7 +28,7 @@ remains in the agent list. Departed session ids are pruned.
 
 Workers recycle through their architect. Each context pass also reads `herdr workspace list`. A Claude pane that is
 neither the Coordinator nor an architect, in a workspace with an `owner` tag, emits
-`RECYCLE-WORKER-SOFT <pane> owner=<workspace> <name> <amount>` at `recycle.worker_soft_tokens` (300000),
+`RECYCLE-WORKER-SOFT <pane> owner=<workspace> <name> <amount>` at `recycle.worker_soft_tokens` (250000),
 then `RECYCLE-WORKER-HARD` at `min(recycle.worker_hard_tokens, 0.6 × model window)` (configured hard: 450000).
 The status line publishes `.window` and `.model` next to `.tokens`. With missing window metadata,
 there is no clamp: hard is at least soft and otherwise uses the configured hard. The watcher logs it
@@ -40,6 +40,13 @@ sensor (Codex panes have none) or a session id emits nothing. When the workspace
 wait, saved ones are kept, architect lines still go out, and stderr gets
 `context: herdr workspace list unreadable (<error>); worker recycle alerts wait` (the workers watcher says `workers: … WORKER IDLE alerts wait`). An owner change clears the old line
 and starts one with the new owner; a departed session clears its saved SOFT or HARD line.
+
+The same pass sends `TOKEN BUDGET <pane> owner=<workspace> tokens=<n>` to the owning architect once per worker pane and limit.
+A Codex worker counts the `total_token_usage.total_tokens` (cached input included) of the last `token_count` event in its
+session file, found through the newest `state_<n>.sqlite` of `CODEX_HOME` (default `~/.codex`), against
+`budget.codex_worker_tokens`; a Claude worker counts its `.tokens` context reading against `budget.claude_worker_tokens`.
+Each read covers the last 256 KiB of one file per Codex pane. The mark stays in `context.json` while the pane exists; 0
+turns a limit off.
 The notifier sends each SOFT/HARD start natively to `bindings/architect-<owner>.json`, as it sends a PR event
 with an owner. Until that binding file exists, and while a binding of a dead session fails each send,
 the message waits in the outbox (one try per 60 seconds, dropped after an hour). It is not an action line, so the

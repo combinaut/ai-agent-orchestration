@@ -2076,6 +2076,25 @@ class DeliveryTest(IsolatedTestCase):
             self.fyi_lines(),
         )
 
+    def test_a_token_budget_line_goes_to_its_owner_once(self):
+        now = self.context_cycle("wMS")
+        self.assertEqual(self.deliver(now, modes=("host", "context")), [])
+        with patch.dict(os.environ, {"ORCH_CLAUDE_WORKER_TOKEN_BUDGET": "200000"}):
+            for _ in range(2):
+                w.cycle(
+                    self.base,
+                    "context",
+                    lambda before: worker_context(250000, owner="wMS"),
+                )
+        os.utime(self.base / "context.heartbeat", (now, now))
+        line = "context: TOKEN BUDGET workspace-task:p1 owner=wMS tokens=250000 (start)"
+        self.assertEqual(
+            self.deliver(now + 1, modes=("host", "context")),
+            [("architect-wMS.json", line + ". No reply needed.")],
+        )
+        self.assertIn(line, self.feed_lines())
+        self.assertEqual(self.deliver(now + 2, modes=("host", "context")), [])
+
     def test_only_a_worker_recycle_names_an_owner_in_a_context_line(self):
         self.assertEqual(
             inbox.OWNER.match(self.WORKER_LINE.format("wMS")).group(1), "wMS"

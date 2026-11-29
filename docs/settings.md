@@ -98,7 +98,7 @@ A family left out is never started: the installer does not ask for its models, a
 
 ## Doctor
 
-Run `./orch-doctor` from a checkout, or `orch-doctor` after installation. It prints a line for each check. Exit status 0 means all checks passed, 1 means a problem was found, and 2 means the doctor failed. Use `--json` for scripts. The Doctor tab runs the same checks in the background when opened. Its install check runs `git fetch` in the configured clone. The watcher check reads producer heartbeats.
+Run `./orch-doctor` from a checkout, or `orch-doctor` after installation. It prints a line for each check. Exit status 0 means all checks passed, 1 means a problem was found, and 2 means the doctor failed. Use `--json` for scripts. The Doctor tab runs the same checks in the background when opened. Its install check runs `git fetch` in the configured clone. The watcher check reads producer heartbeats. The Codex budget check fails when Codex's weekly use is ahead of the week's pace plus `budget.codex_margin_pct`.
 
 The model checks use the Claude and Codex CLI catalogs and the model listings of enabled providers. Each suggestion names the setting and reason. For a configured scalar model with no environment override, press **m**, select the change and press **Enter** to save it to the global file. Suggestions for lists such as `models.pi_models` and for environment overrides appear as text. The checks also compare installed tools against their release sources. Press **u** to preview the exact update commands and **Enter** to run the batch. Herdr uses handoff. The batch runs sequentially, continues when the popup closes, and gives each command ten minutes. Press **l** to read output and exit statuses, including after reopening the popup.
 
@@ -146,11 +146,14 @@ Press **i** or run `orch-doctor --ai` to ask Claude for advice. It uses the firs
 | `models.gemini_smart` | `ORCH_GEMINI_SMART_MODEL` | empty | Gemini model for hard work through the agy CLI (for example gemini-4-neon-high); empty or a placeholder means gemini_worker serves it too. With gemini on, set at least one of the two |
 | `remote_control.architects` | `ORCH_REMOTE_CONTROL_ARCHITECTS` | `true` | Give architect sessions Remote Control on start and recycle |
 | `recycle.tokens` | `ORCH_RECYCLE_TOKENS` | `300000` | Tokens used at which RECYCLE fires |
-| `recycle.worker_soft_tokens` | `ORCH_WORKER_SOFT_TOKENS` | `300000` | Worker tokens at which the architect asks for a clean point |
+| `recycle.worker_soft_tokens` | `ORCH_WORKER_SOFT_TOKENS` | `250000` | Worker tokens at which the architect asks for a clean point |
 | `recycle.worker_hard_tokens` | `ORCH_WORKER_HARD_TOKENS` | `450000` | Worker hard limit: known window clamps to 60 percent; unknown window uses at least soft |
 | `recycle.worker_ask_timeout_s` | `ORCH_WORKER_ASK_TIMEOUT_S` | `600` | Seconds before deferring a worker re-ask until idle or done |
 | `recycle.pct` | `ORCH_RECYCLE_PCT` | `55` | Context percentage used when the token sensor is absent |
 | `recycle.park_idle` | `ORCH_PARK_IDLE` | `false` | Park architects that have no open PR, worker or watcher |
+| `budget.codex_margin_pct` | `ORCH_CODEX_BUDGET_MARGIN_PCT` | `10` | Percentage points Codex weekly use may run ahead of the elapsed share of the week before codex-start.sh and a codex orch-sweep refuse; 100 turns the guard off |
+| `budget.codex_worker_tokens` | `ORCH_CODEX_WORKER_TOKEN_BUDGET` | `50000000` | Total tokens (cached input included) of one Codex worker session at which TOKEN BUDGET goes to its architect once; 0 turns it off |
+| `budget.claude_worker_tokens` | `ORCH_CLAUDE_WORKER_TOKEN_BUDGET` | `600000` | Context tokens of one Claude worker session at which TOKEN BUDGET goes to its architect once; 0 turns it off |
 | `install.repo_path` | `ORCH_REPO_PATH` | empty | The clone install.sh keeps up to date and links into ~/.claude; empty means ~/.claude/ai-agent-orchestration |
 | `install.env` | `ORCH_ENV` | empty | Env adapter install.sh runs without --env (a directory under env/); empty means herdr, "none" skips the env step |
 | `install.radar_path` | `ORCH_RADAR_PATH` | empty | Herdr Radar checkout; empty means ~/.claude/herdr-radar |

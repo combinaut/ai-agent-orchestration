@@ -39,7 +39,7 @@ def model_window(value):
 
 
 def limits(value):
-    soft = int(os.environ.get("ORCH_WORKER_SOFT_TOKENS", 300000))
+    soft = int(os.environ.get("ORCH_WORKER_SOFT_TOKENS", 250000))
     hard = int(os.environ.get("ORCH_WORKER_HARD_TOKENS", 450000))
     window = model_window(value)
     hard = min(hard, int(window * 0.6)) if window is not None else max(soft, hard)

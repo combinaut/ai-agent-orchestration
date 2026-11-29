@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""The weekly limit read from the status line files, then session count and cost per workspace label from the ledger."""
+"""The weekly limit read from the status line files, Codex's weekly limit against its pace, then session count and cost per workspace label from the ledger."""
 import csv
 import json
 import math
 import sys
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
+
+import codex_budget  # noqa: E402
 
 FRESH_S = 6 * 3600
 
@@ -82,9 +86,17 @@ def ledger_lines(ledger):
     return out
 
 
+def codex_weekly():
+    try:
+        return codex_budget.line(codex_budget.check())
+    except (codex_budget.orch_settings.ConfigError, OSError, ValueError, KeyError) as error:
+        return f'codex weekly: unknown (settings unreadable: {type(error).__name__})'
+
+
 def main():
     home = Path.home()
     print(weekly(home / '.claude/context-usage', time.time()))
+    print(codex_weekly())
     print('\n'.join(ledger_lines(home / '.claude/coordinator/usage-ledger.tsv')))
     return 0
 

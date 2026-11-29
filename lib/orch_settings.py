@@ -422,7 +422,7 @@ SETTINGS = [
         "recycle.worker_soft_tokens",
         "ORCH_WORKER_SOFT_TOKENS",
         "int",
-        300000,
+        250000,
         "Worker tokens at which the architect asks for a clean point",
     ),
     _g(
@@ -453,6 +453,28 @@ SETTINGS = [
         "bool",
         False,
         "Park architects that have no open PR, worker or watcher",
+    ),
+    _g(
+        "budget.codex_margin_pct",
+        "ORCH_CODEX_BUDGET_MARGIN_PCT",
+        "number",
+        10,
+        "Percentage points Codex weekly use may run ahead of the elapsed share of the week before codex-start.sh and a codex orch-sweep refuse; 100 turns the guard off",
+        maximum=100,
+    ),
+    _g(
+        "budget.codex_worker_tokens",
+        "ORCH_CODEX_WORKER_TOKEN_BUDGET",
+        "int",
+        50000000,
+        "Total tokens (cached input included) of one Codex worker session at which TOKEN BUDGET goes to its architect once; 0 turns it off",
+    ),
+    _g(
+        "budget.claude_worker_tokens",
+        "ORCH_CLAUDE_WORKER_TOKEN_BUDGET",
+        "int",
+        600000,
+        "Context tokens of one Claude worker session at which TOKEN BUDGET goes to its architect once; 0 turns it off",
     ),
     _g(
         "install.repo_path",

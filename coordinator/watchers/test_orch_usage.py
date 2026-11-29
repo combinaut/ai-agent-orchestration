@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import tempfile
@@ -5,6 +7,7 @@ import unittest
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
+from unittest.mock import patch
 
 from test_support import IsolatedTestCase
 
@@ -160,6 +163,38 @@ class LedgerTests(IsolatedTestCase):
 
     def test_missing_ledger(self):
         self.assertEqual(orch_usage.ledger_lines(self.path), ["ledger: none yet"])
+
+
+class CodexWeeklyTests(IsolatedTestCase):
+    def test_the_codex_line_shows_use_and_pace(self):
+        with tempfile.TemporaryDirectory() as home:
+            folder = Path(home) / "sessions/2026/11/29"
+            folder.mkdir(parents=True)
+            window = {"used_percent": 30, "window_minutes": 10080, "resets_at": NOW}
+            row = {
+                "type": "event_msg",
+                "payload": {"type": "token_count", "rate_limits": {"primary": window}},
+            }
+            (folder / "rollout-a.jsonl").write_text(json.dumps(row) + "\n")
+            config = Path(home) / "orchestration.toml"
+            config.write_text("")
+            env = {"HOME": home, "CODEX_HOME": home, "ORCH_CONFIG": str(config)}
+            with (
+                patch.dict(os.environ, env),
+                patch.object(
+                    orch_usage.codex_budget.time, "time", return_value=NOW - 3.5 * 86400
+                ),
+            ):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    orch_usage.main()
+        line = out.getvalue().splitlines()[1]
+        self.assertTrue(
+            line.startswith(
+                "codex weekly: 30% used, pace allows 60% (on pace), resets "
+            ),
+            line,
+        )
 
 
 if __name__ == "__main__":

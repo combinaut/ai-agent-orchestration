@@ -41,6 +41,7 @@ EOF
   PR=https://github.com/acme/app/pull/7
   printf %s "$HEAD_SHA" >"$TMP/pr_head"
   printf %s "$BASE_SHA" >"$TMP/pr_base_sha"
+  codex_weekly 0 518400
 }
 
 teardown() {
@@ -51,6 +52,14 @@ teardown() {
 write() {
   mkdir -p "$REPO/$(dirname "$1")"
   seq -f "$1 line %g" "$2" >"$REPO/$1"
+}
+
+# codex_weekly <used percent> <seconds until reset>: a Codex session file whose last token_count carries that weekly window.
+codex_weekly() {
+  mkdir -p "$CODEX_HOME/sessions/2026/11/29"
+  python3 -c 'import json,sys,time
+row = {"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {"primary": {"used_percent": float(sys.argv[2]), "window_minutes": 10080, "resets_at": int(time.time()) + int(sys.argv[3])}}}}
+open(sys.argv[1], "w").write(json.dumps(row) + "\n")' "$CODEX_HOME/sessions/2026/11/29/rollout-budget.jsonl" "$1" "$2"
 }
 
 commit() {
@@ -90,7 +99,7 @@ sweep() {
 }
 
 run_sweep() {
-  sweep run --pr "$PR" --head "$HEAD_SHA" --base-ref main --record "$TMP/record.json" "$@"
+  sweep run --pr "$PR" --head "$HEAD_SHA" --base-ref main --record "$TMP/record.json" --runtime codex "$@"
 }
 
 # as_comment [login]: adds the posted sweep comment to $TMP/comments.json, by login (default me).
@@ -2044,15 +2053,25 @@ PYTEST
   [ "$status" -eq 0 ]
 }
 
-@test "with codex off in providers.enabled and no --runtime the sweep runs on claude" {
-  ORCH_PROVIDERS=claude,pi run_sweep --no-comment
+@test "with codex enabled and no --runtime the sweep runs on claude" {
+  ORCH_PROVIDERS=claude,codex sweep run --pr "$PR" --head "$HEAD_SHA" --base-ref main --record "$TMP/record.json" --no-comment
   [ "$status" -eq 0 ]
   [ "$(field 'r["runtime"]')" = claude ]
   [ "$(field 'r["model"]')" = sonnet ]
 }
 
-@test "with codex enabled and no --runtime the sweep still runs on codex" {
-  ORCH_PROVIDERS=claude,codex run_sweep --no-comment
+@test "a codex sweep over the weekly pace refuses before any agent starts and names the Claude runtime" {
+  codex_weekly 86 518400
+  run_sweep --no-comment
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *'Codex weekly use 86% is over pace (24% allowed now'*'Use a Claude tier instead.'* ]]
+  [ ! -e "$TMP/agent.calls" ]
+  [ ! -e "$TMP/record.json" ]
+}
+
+@test "a codex sweep on pace runs" {
+  codex_weekly 20 518400
+  run_sweep --no-comment
   [ "$status" -eq 0 ]
   [ "$(field 'r["runtime"]')" = codex ]
 }

@@ -25,6 +25,7 @@ from pathlib import Path
 LIB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LIB))
 
+import codex_budget  # noqa: E402
 import orch_settings  # noqa: E402
 import sweep_record  # noqa: E402
 
@@ -374,11 +375,18 @@ def resolved_settings():
 
 
 def runtime_for(given):
-    """--runtime, else codex when it is an enabled provider, else claude."""
-    if given:
-        return given
-    enabled = resolved_settings().get("ORCH_PROVIDERS", "").split(",")
-    return "codex" if "codex" in enabled else "claude"
+    """--runtime, else claude; codex refuses when its weekly use is over pace."""
+    runtime = given or "claude"
+    if runtime == "codex":
+        try:
+            verdict = codex_budget.check()
+        except (orch_settings.ConfigError, OSError, ValueError, KeyError) as error:
+            raise Failure(f"settings: {error}") from error
+        if verdict.over:
+            raise Failure(codex_budget.refusal(verdict, "orch-sweep --runtime codex"))
+        if verdict.state != "ok":
+            print(codex_budget.line(verdict), file=sys.stderr)
+    return runtime
 
 
 def model_for(runtime, given):

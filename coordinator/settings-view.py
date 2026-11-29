@@ -42,6 +42,7 @@ APPLIES = {
         RUN,
         "doctor.ai",
         "doctor.timeout_s",
+        "budget.codex_margin_pct",
         "heavy_slots.kill_grace",
         "heavy_slots.long_run",
         "models.pi_models",
@@ -101,6 +102,8 @@ APPLIES = {
         "workers.wait_s",
         "workers.wait_repeat_s",
         "workers.idle_s",
+        "budget.codex_worker_tokens",
+        "budget.claude_worker_tokens",
     ),
     **_applies(
         BOTH,
@@ -140,7 +143,10 @@ APPLIES = {
 # Every section of the schema is on exactly one tab.
 TABS = (
     ("Models", ("providers", "models", "pi")),
-    ("Workers", ("workers", "recycle", "heavy_slots", "review", "guard", "focus")),
+    (
+        "Workers",
+        ("workers", "recycle", "budget", "heavy_slots", "review", "guard", "focus"),
+    ),
     ("GitHub", ("pr", "pr_tabs", "audit", "legacy")),
     ("Watchers", ("watchers", "alerts", "hog", "host")),
     ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),

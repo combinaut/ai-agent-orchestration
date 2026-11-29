@@ -11,6 +11,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+import codex_budget
 import orch_settings as settings
 import update_check
 
@@ -216,6 +217,22 @@ def bindings(ctx):
     return Result(True, "No stale native peer bindings.")
 
 
+def codex_weekly(ctx):
+    if not ctx.values:
+        return Result(False, "Fix settings to determine whether Codex is enabled.")
+    if "codex" not in settings.enabled_providers(ctx.values):
+        return Result(True, "Codex is disabled.")
+    verdict = codex_budget.pace(
+        codex_budget.reading(codex_budget.store_root(ctx.env)),
+        time.time(),
+        float(ctx.values[codex_budget.MARGIN]),
+    )
+    line = codex_budget.line(verdict)
+    if verdict.over:
+        return Result(False, f"{line}. New Codex starts are refused; use Claude tiers.")
+    return Result(True, line[0].upper() + line[1:] + ".")
+
+
 CHECKS = [
     ("Settings", configuration, "Run orch-settings."),
     ("Watchers", watchers, "Inspect the watcher services and their state directory."),
@@ -229,6 +246,7 @@ CHECKS = [
     ),
     ("Heavy slots", slots, "Run heavy-slot list and inspect its error."),
     ("Bindings", bindings, "Inspect the bindings directory and rebind stale sessions."),
+    ("Codex budget", codex_weekly, "Run orch-usage and read its codex weekly line."),
 ]
 
 

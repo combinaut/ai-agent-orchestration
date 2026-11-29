@@ -5,12 +5,14 @@ setup() {
   ROOT=$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)
   SCRIPT="$ROOT/coordinator/codex-start.sh"
   TMP=$(mktemp -d "${TMPDIR:-/tmp}/codex-start-bats.XXXXXX")
+  PY=$(python3 -c 'import sys; print(sys.executable)')
   export HOME="$TMP/home"
   export PATH="$TMP/bin:$PATH"
   export HERDR_CALLS="$TMP/herdr.calls"
   export ORCH_CONFIG="$TMP/orchestration.toml"
   unset ORCH_CODEX_WORKER_MODEL ORCH_CODEX_SMART_MODEL
   unset ORCH_CODEX_WORKER_REASONING_EFFORT ORCH_CODEX_REVIEW_REASONING_EFFORT
+  unset CODEX_HOME ORCH_CODEX_BUDGET_MARGIN_PCT ORCH_PROVIDERS
   mkdir -p "$HOME" "$TMP/bin"
   printf '[models]\ncodex_worker = "worker-model"\ncodex_smart = "smart-model"\n' >"$ORCH_CONFIG"
   cat >"$TMP/bin/herdr" <<'SH'
@@ -104,4 +106,41 @@ teardown() {
   run "$SCRIPT" w1 w1-p2 worker
   [ "$status" -eq 1 ]
   [ ! -e "$HERDR_CALLS" ]
+}
+
+# codex_week <used percent> <seconds until reset>: a Codex session file whose last token_count carries that weekly window.
+codex_week() {
+  mkdir -p "$HOME/.codex/sessions/2026/11/29"
+  "$PY" -c 'import json,sys,time
+row = {"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {"primary": {"used_percent": float(sys.argv[2]), "window_minutes": 10080, "resets_at": int(time.time()) + int(sys.argv[3])}}}}
+open(sys.argv[1], "w").write(json.dumps(row) + "\n")' "$HOME/.codex/sessions/2026/11/29/rollout-a.jsonl" "$1" "$2"
+}
+
+@test "weekly Codex use over pace refuses the start and names a Claude tier" {
+  codex_week 86 518400
+  run "$SCRIPT" w1 w1-p2 worker
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'codex-start.sh: Codex weekly use 86% is over pace (24% allowed now'*'Use a Claude tier instead.'* ]]
+  [ ! -e "$HERDR_CALLS" ]
+}
+
+@test "weekly Codex use on pace starts" {
+  codex_week 20 518400
+  run "$SCRIPT" w1 w1-p2 worker
+  [ "$status" -eq 0 ]
+  [ -s "$HERDR_CALLS" ]
+}
+
+@test "the margin setting moves the pace" {
+  codex_week 30 518400
+  printf '[budget]\ncodex_margin_pct = 20\n' >>"$ORCH_CONFIG"
+  run "$SCRIPT" w1 w1-p2 worker
+  [ "$status" -eq 0 ]
+}
+
+@test "unknown weekly Codex use starts and says so" {
+  run "$SCRIPT" w1 w1-p2 worker
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'codex weekly: unknown'*'starting anyway'* ]]
+  [ -s "$HERDR_CALLS" ]
 }

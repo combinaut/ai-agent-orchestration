@@ -22,6 +22,11 @@ model=${!setting:-}
 case "$model" in "" | "<"*">") model=${!other:-} ;; esac
 case "$model" in "" | "<"*">" | -*) echo "codex-start.sh: set $key ($setting) in $(orch_config_path)" >&2; exit 1 ;; esac
 
+(
+  orch_export_config
+  "$ORCH_LOADER_PYTHON" -I "$(dirname "$(orch_settings_module)")/codex_budget.py" codex-start.sh
+) || exit 1
+
 herdr_bin=${ORCH_HERDR_BIN:-herdr}
 orch_need_cmd "$herdr_bin"
 case "$tier" in

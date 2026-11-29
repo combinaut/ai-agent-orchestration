@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -35,6 +36,35 @@ class DoctorTest(IsolatedTestCase):
     def test_missing_enabled_models(self):
         self.ctx.values.update(ORCH_CODEX_WORKER_MODEL="", ORCH_CODEX_SMART_MODEL="")
         self.assertIn("models.codex_worker", doctor.configuration(self.ctx).message)
+
+    def codex_week(self, used):
+        folder = self.home / ".codex/sessions/2026/11/29"
+        folder.mkdir(parents=True)
+        window = {
+            "used_percent": used,
+            "window_minutes": 10080,
+            "resets_at": int(time.time()) + 6 * 86400,
+        }
+        row = {
+            "type": "event_msg",
+            "payload": {"type": "token_count", "rate_limits": {"primary": window}},
+        }
+        (folder / "rollout-a.jsonl").write_text(json.dumps(row) + "\n")
+
+    def test_codex_budget_over_pace_is_a_problem(self):
+        self.codex_week(86)
+        self.ctx.values["ORCH_PROVIDERS"] = "claude,codex"
+        result = doctor.codex_weekly(self.ctx)
+        self.assertFalse(result.ok)
+        self.assertIn("86% used, pace allows 24% (over pace)", result.message)
+
+    def test_codex_budget_on_pace_unknown_or_off_is_fine(self):
+        self.ctx.values["ORCH_PROVIDERS"] = "claude,codex"
+        self.assertIn("unknown", doctor.codex_weekly(self.ctx).message)
+        self.codex_week(20)
+        self.assertTrue(doctor.codex_weekly(self.ctx).ok)
+        self.ctx.values["ORCH_PROVIDERS"] = "claude"
+        self.assertEqual(doctor.codex_weekly(self.ctx).message, "Codex is disabled.")
 
     def test_watcher_check_leaves_notifier_lock_available(self):
         from watch_timing import WATCH_TIMING
