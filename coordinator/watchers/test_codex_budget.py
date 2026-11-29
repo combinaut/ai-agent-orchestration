@@ -82,6 +82,16 @@ class CodexBudgetTest(IsolatedTestCase):
         self.assertIsNone(budget.reading(self.root))
         self.assertEqual(len(budget.newest_files(self.root)), 3)
 
+    def test_only_the_newest_files_of_those_day_folders_are_read(self):
+        day = "2026/11/29"
+        self.rollout(day, "fifth", [token_count(70, NOW + DAY)], NOW - 100)
+        newer = [
+            self.rollout(day, f"n{age}", [token_count(total=1)], NOW - age)
+            for age in range(budget.FILES)
+        ]
+        self.assertEqual(budget.newest_files(self.root), newer)
+        self.assertIsNone(budget.reading(self.root))
+
     def test_session_tokens_include_cached_input_from_the_last_count(self):
         path = self.rollout(
             "2026/11/29", "s", [token_count(total=10), token_count(total=900)], NOW
