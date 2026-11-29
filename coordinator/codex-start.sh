@@ -25,7 +25,7 @@ case "$model" in "" | "<"*">" | -*) echo "codex-start.sh: set $key ($setting) in
 (
   orch_export_config
   "$ORCH_LOADER_PYTHON" -I "$(dirname "$(orch_settings_module)")/codex_budget.py" codex-start.sh
-) || exit 1
+) || exit $?
 
 herdr_bin=${ORCH_HERDR_BIN:-herdr}
 orch_need_cmd "$herdr_bin"
