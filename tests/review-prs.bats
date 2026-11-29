@@ -508,7 +508,12 @@ assert prs.needs_dispatch(pr, ledger) == (False, None), ledger
   done
   grep -qF 'a fresh Sonnet pane for a Haiku or Sonnet author' "$ROOT/skills/coordinate/SKILL.md"
   grep -qF 'Haiku for mechanical, well-specified, low-risk work' "$ROOT/skills/coordinate/SKILL.md"
-  grep -qF 'Haiku: lookups, read-only checks' "$ROOT/skills/architect/SKILL.md"
+  grep -qF 'Light jobs (lookups, read-only checks, a watch, a CI check, a docs fix' "$ROOT/skills/architect/SKILL.md"
+  grep -qF 'run on Haiku or the lightest Gemini model' "$ROOT/skills/architect/SKILL.md"
+  grep -qF 'Normal reviews run on Sonnet or the Codex worker model at `high`' "$ROOT/skills/architect/SKILL.md"
+  grep -qF '`reviewer` (the worker model) is the default; `smart-reviewer` only for a security, guard or installer review' "$ROOT/skills/architect/SKILL.md"
+  grep -qF 'A worker never waits for CI on a timer or a heartbeat loop' "$ROOT/skills/architect/SKILL.md"
+  grep -qF 'Never wait for CI on a timer or a heartbeat loop' "$ROOT/worker-reports/machine-rules.md"
   grep -qF '(Opus for an Opus author)' "$ROOT/docs/settings.md"
   grep -qF 'installer or watchers, or a HIGH finding' "$ROOT/docs/settings.md"
   grep -qF 'installer or watchers, or a HIGH finding' "$ROOT/docs/architecture.md"

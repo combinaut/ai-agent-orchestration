@@ -167,7 +167,10 @@ class CoverageTest(ViewCase):
 
 TABS = [
     ("Models", ("providers", "models", "pi")),
-    ("Workers", ("workers", "recycle", "heavy_slots", "review", "guard", "focus")),
+    (
+        "Workers",
+        ("workers", "recycle", "budget", "heavy_slots", "review", "guard", "focus"),
+    ),
     ("GitHub", ("pr", "pr_tabs", "audit", "legacy")),
     ("Watchers", ("watchers", "alerts", "hog", "host")),
     ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),

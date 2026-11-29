@@ -2084,10 +2084,10 @@ class DeliveryTest(IsolatedTestCase):
                 w.cycle(
                     self.base,
                     "context",
-                    lambda before: worker_context(250000, owner="wMS"),
+                    lambda before: worker_context(210000, owner="wMS"),
                 )
         os.utime(self.base / "context.heartbeat", (now, now))
-        line = "context: TOKEN BUDGET workspace-task:p1 owner=wMS tokens=250000 (start)"
+        line = "context: TOKEN BUDGET workspace-task:p1 owner=wMS tokens=210000 (start)"
         self.assertEqual(
             self.deliver(now + 1, modes=("host", "context")),
             [("architect-wMS.json", line + ". No reply needed.")],

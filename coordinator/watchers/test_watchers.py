@@ -445,7 +445,10 @@ class WatcherTests(IsolatedTestCase):
 
     def test_context_worker_over_the_threshold_alerts_its_owner_once_per_crossing(self):
         raw = worker_context(299999)
-        with patch.dict(os.environ, {"ORCH_RECYCLE_TOKENS": "300000"}):
+        with patch.dict(
+            os.environ,
+            {"ORCH_RECYCLE_TOKENS": "300000", "ORCH_WORKER_SOFT_TOKENS": "300000"},
+        ):
             self.assertEqual(self.events(raw), [])
             raw["usage"]["session-worker-001"]["tokens"] = 300000
             self.assertEqual(self.events(raw), [worker_line("300k")])
