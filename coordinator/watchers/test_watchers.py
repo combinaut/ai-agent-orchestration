@@ -390,6 +390,24 @@ class WatcherTests(IsolatedTestCase):
                 self.assertTrue(any(line.startswith("NOSENSOR") for line in events))
                 self.assertTrue(any(line.endswith("400k") for line in events))
 
+    def test_context_collect_reads_codex_session_tokens(self):
+        raw, rows = self.context_pair()
+        rows[1]["agent"] = "codex"
+        sid = w.identity(rows[1])
+        with (
+            patch.dict(os.environ, {"HERDR_ENV": "1"}),
+            patch.object(w, "command", return_value=json.dumps(raw["herdr"])),
+            patch.object(Path, "home", return_value=self.base),
+            patch.object(
+                w.codex_budget,
+                "worker_tokens",
+                side_effect=lambda root, session: {sid: 1234}.get(session),
+            ),
+        ):
+            collected = w.collect("context", None)
+        self.assertEqual(collected["codex_tokens"], {sid: 1234})
+        self.assertNotIn(sid, collected["usage"])
+
     def test_context_percentage_read_error_is_isolated(self):
         raw, rows = self.context_pair()
         bad, good = map(w.identity, rows)

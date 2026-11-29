@@ -171,8 +171,9 @@ class CodexBudgetTest(IsolatedTestCase):
                 path = self.rollout("2026/11/29", "t", [token_count(total=total)], NOW)
                 self.assertIsNone(budget.session_tokens(path))
 
-    def store(self, rows):
-        with contextlib.closing(sqlite3.connect(self.root / "state_1.sqlite")) as db:
+    def store(self, rows, number=1):
+        path = self.root / f"state_{number}.sqlite"
+        with contextlib.closing(sqlite3.connect(path)) as db:
             db.execute("CREATE TABLE threads (id TEXT, rollout_path TEXT)")
             db.executemany("INSERT INTO threads VALUES (?, ?)", rows)
             db.commit()
@@ -201,11 +202,7 @@ class CodexBudgetTest(IsolatedTestCase):
         outside = self.root / "elsewhere.jsonl"
         outside.write_text(json.dumps(token_count(total=5)) + "\n")
         for n, rows in ((1, []), (5, [("s1", str(path)), ("s2", str(outside))])):
-            db = sqlite3.connect(self.root / f"state_{n}.sqlite")
-            db.execute("CREATE TABLE threads (id TEXT, rollout_path TEXT)")
-            db.executemany("INSERT INTO threads VALUES (?, ?)", rows)
-            db.commit()
-            db.close()
+            self.store(rows, n)
         self.assertEqual(budget.worker_tokens(self.root, "s1"), 77)
         self.assertIsNone(budget.worker_tokens(self.root, "s2"))
         self.assertIsNone(budget.worker_tokens(self.root, "missing"))

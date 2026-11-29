@@ -2114,7 +2114,7 @@ PYTEST
   [ "$(field 'r["model"]')" = sonnet ]
 }
 
-@test "a codex sweep over the weekly pace refuses before any agent starts and names the Claude runtime" {
+@test "a codex sweep over the weekly pace refuses before any agent starts and says to use a Claude tier" {
   codex_weekly 86 518400
   run_sweep --no-comment
   [ "$status" -eq 1 ]

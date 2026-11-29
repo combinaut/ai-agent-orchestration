@@ -135,7 +135,7 @@ def session_tokens(path):
     """total_token_usage.total_tokens of the last `token_count` event in a rollout, or None."""
     payload = next(token_counts(path), None)
     info = (payload or {}).get("info")
-    total = (info or {}).get("total_token_usage") if isinstance(info, dict) else None
+    total = info.get("total_token_usage") if isinstance(info, dict) else None
     value = total.get("total_tokens") if isinstance(total, dict) else None
     return int(value) if in_range(value, MAX_COUNT) and value == int(value) else None
 
