@@ -35,3 +35,44 @@ nested_first_run() {
   cmp "$BATS_TEST_TMPDIR/caller.index.orig" "$BATS_TEST_TMPDIR/caller.index"
   [ "$status" -eq 0 ]
 }
+
+@test "the test entry point keeps caller variables away from every suite" {
+  fake="$BATS_TEST_TMPDIR/checkout" caller="$BATS_TEST_TMPDIR/caller"
+  mkdir -p "$fake/tests/platform" "$caller/home"
+  cp "$BATS_TEST_DIRNAME/run.sh" "$BATS_TEST_DIRNAME/scrub-env.bash" "$fake/tests/"
+  # The adapter stands in for the suites: fixture Git steps, then a Python child.
+  cat >"$fake/tests/platform/macos.sh" <<'EOF'
+run_isolated_tests() {
+  git init -q "$PROBE/fixture" && : >"$PROBE/fixture/fixture.txt" &&
+    git -C "$PROBE/fixture" add -A &&
+    git -C "$PROBE/fixture" -c user.email=t@example.invalid -c user.name=t commit -qm fixture &&
+    git -C "$PROBE/fixture" config probe.key fixture &&
+    python3 -c pass && env >"$PROBE/env"
+}
+EOF
+  cp "$fake/tests/platform/macos.sh" "$fake/tests/platform/linux.sh"
+  git init -q "$caller/repo"
+  printf 'caller\n' >"$caller/repo/caller.txt"
+  git -C "$caller/repo" add caller.txt
+  git -C "$caller/repo" -c user.email=t@example.invalid -c user.name=t commit -qm caller
+  GIT_INDEX_FILE="$caller/index" git -C "$caller/repo" add caller.txt
+  printf '[user]\n\tname = caller\n' >"$caller/gitconfig"
+  site=$(env -u PYTHONNOUSERSITE HOME="$caller/home" python3 -c 'import site; print(site.getusersitepackages())')
+  mkdir -p "$site"
+  printf 'open(%s, "w").close()\n' "'$caller/usercustomize.ran'" >"$site/usercustomize.py"
+  cp -R "$caller" "$caller.orig"
+
+  run env -u PYTHONNOUSERSITE PROBE="$BATS_TEST_TMPDIR" HOME="$caller/home" \
+    GIT_DIR="$caller/repo/.git" GIT_INDEX_FILE="$caller/index" GIT_CONFIG_GLOBAL="$caller/gitconfig" \
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=caller.key GIT_CONFIG_VALUE_0=caller \
+    ORCH_CONFIG="$caller/orch.toml" ORCH_REPO_PATH="$caller/clone" CONFIG_FILE="$caller/installer.toml" \
+    CODEX_HOME="$caller/codex" HERDR_PANE_ID=caller ORCH_TEST_JOBS=7 \
+    bash "$fake/tests/run.sh"
+
+  diff -r "$caller.orig" "$caller"
+  [ "$status" -eq 0 ]
+  leaked=$(grep -E '^(GIT_|ORCH_|HERDR_|CONFIG_FILE=|CODEX_HOME=)' "$BATS_TEST_TMPDIR/env" | grep -v '^ORCH_TEST_JOBS=' || true)
+  [ -z "$leaked" ]
+  grep -qx 'ORCH_TEST_JOBS=7' "$BATS_TEST_TMPDIR/env"
+  grep -qx 'PYTHONNOUSERSITE=1' "$BATS_TEST_TMPDIR/env"
+}

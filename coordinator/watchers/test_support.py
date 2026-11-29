@@ -19,20 +19,25 @@ for tool in TOOLS:
     stub = TEST_TOOLS_DIR / tool
     stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >>"$TEST_TOOL_LOG"\n')
     stub.chmod(0o755)
+SCRUB = Path(__file__).resolve().parents[2] / "tests/scrub-env.bash"
+scrubbed = subprocess.check_output(
+    ["/bin/bash", "-c", '. "$1" && scrub_test_env && env -0', "scrub", str(SCRUB)]
+)
+kept = dict(
+    os.fsdecode(entry).split("=", 1) for entry in scrubbed.split(b"\0") if entry
+)
+os.environ["PYTHONNOUSERSITE"] = kept["PYTHONNOUSERSITE"]
 PATH_OVERRIDES = {
     "AGY_CONVERSATIONS_DIR",
     "CLAUDE_CONFIG_DIR",
-    "CODEX_HOME",
-    "GIT_CONFIG_GLOBAL",
     "GITHUB_POLL_STATE",
-    "GIT_INDEX_FILE",
     "PR_TABS_LOG",
     "XDG_CACHE_HOME",
     "XDG_CONFIG_HOME",
     "XDG_STATE_HOME",
 }
 for key in tuple(os.environ):
-    if key.startswith(("HERDR_", "ORCH_")) or key in PATH_OVERRIDES:
+    if key not in kept or key in PATH_OVERRIDES:
         os.environ.pop(key)
 (TEST_TOOLS_DIR / "home").mkdir()
 python3 = TEST_TOOLS_DIR / "python3"

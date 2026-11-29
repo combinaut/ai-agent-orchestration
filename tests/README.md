@@ -2,15 +2,19 @@
 
 Tests run under an OS sandbox during collection and execution. Bats suite setup
 puts logging-only service-manager stubs first on PATH for test execution, including
-files that do not load `test_helper`, and unsets an inherited `ORCH_CONFIG`,
-`CODEX_HOME` and `GIT_INDEX_FILE`. Collection relies on the OS sandbox.
+files that do not load `test_helper`. Collection relies on the OS sandbox.
 macOS denies host service-manager and
 Herdr execution with `sandbox-exec`; Linux uses Bubblewrap tripwires over those
 paths and an empty fixture runtime directory as a second layer.
 
+`tests/scrub-env.bash` unsets inherited `GIT_*`, `HERDR_*`, `ORCH_*` (except
+`ORCH_TEST_JOBS`), `CONFIG_FILE` and `CODEX_HOME`, and sets
+`PYTHONNOUSERSITE=1`. `tests/run.sh` calls it before any suite starts; Bats suite
+setup and the Python fixture call it too.
+
 Python's module-level fixture installs logging fakes for `launchctl`, `systemctl`,
 and `herdr` before test discovery, points `HOME` at a per-run temporary
-directory and clears inherited `HERDR_*`, `ORCH_*` and other path overrides.
+directory and clears other inherited path overrides.
 `python3` on its `PATH` is the interpreter that runs the suite.
 A discovery check requires every test case to
 inherit `IsolatedTestCase`; existing command mocks still provide scenario-specific

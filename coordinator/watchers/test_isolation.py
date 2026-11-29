@@ -17,9 +17,13 @@ PATH_OVERRIDES = (
     "AGY_CONVERSATIONS_DIR",
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
+    "CONFIG_FILE",
+    "GIT_COMMON_DIR",
     "GIT_CONFIG_GLOBAL",
+    "GIT_DIR",
     "GITHUB_POLL_STATE",
     "GIT_INDEX_FILE",
+    "GIT_WORK_TREE",
     "HERDR_BIN_PATH",
     "HERDR_PLUGIN_STATE_DIR",
     "HERDR_SOCKET_PATH",
@@ -80,6 +84,7 @@ class IsolationTests(IsolatedTestCase):
         with tempfile.TemporaryDirectory() as directory:
             outer = Path(directory)
             env = dict(os.environ)
+            env.pop("PYTHONNOUSERSITE", None)
             for name in PATH_OVERRIDES:
                 env[name] = str(outer / name)
             files = {
@@ -174,6 +179,7 @@ class IsolationTests(IsolatedTestCase):
     def test_inherited_path_overrides_are_cleared(self):
         fixtures = {"HERDR_BIN_PATH", "ORCH_USER_QUESTIONS_DIR"}
         self.assertEqual(set(os.environ) & set(PATH_OVERRIDES) - fixtures, set())
+        self.assertEqual(os.environ.get("PYTHONNOUSERSITE"), "1")
 
     def test_inherited_alert_settings_are_cleared(self):
         self.assertEqual(
