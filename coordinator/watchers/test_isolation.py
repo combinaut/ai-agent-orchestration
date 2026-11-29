@@ -118,9 +118,10 @@ class IsolationTests(IsolatedTestCase):
                 [
                     sys.executable,
                     "-c",
-                    "import test_isolation, unittest; "
+                    "import sys, test_isolation, unittest; "
+                    "run = unittest.main(module=None, exit=False); "
                     "test_isolation.assert_child_environment(); "
-                    "unittest.main(module=None)",
+                    "sys.exit(not run.result.wasSuccessful())",
                     *AFFECTED_TESTS,
                 ],
                 cwd=Path(__file__).parent,
