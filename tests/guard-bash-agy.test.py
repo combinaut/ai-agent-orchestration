@@ -719,6 +719,33 @@ def test_command_cwd_workspace_scope(root, home, repo, single):
     assert result.stdout and json.loads(result.stdout)["decision"] == "force_ask"
 
 
+def test_command_cwd_subfolder(root, home, repo, single):
+    subfolder = repo / "app"
+    subfolder.mkdir()
+    cases = (("git status", False), ("npm test", False), ("git push origin HEAD", True))
+    results = {}
+    for command, outside_sandbox in cases:
+        payload = bypass(command, repo, outside_sandbox)
+        payload["workspacePaths"] = [str(repo)]
+        payload["toolCall"]["args"]["Cwd"] = str(subfolder)
+        results[command] = passed(run(payload, home))
+    assert all(results.values()), results
+
+
+def test_command_cwd_other_checkouts(root, home, repo, single):
+    nested = repo / "nested"
+    git(repo, "worktree", "add", "-q", "-b", "nested-feature", str(nested))
+    for path in (root / "linked", repo / ".." / "linked", nested):
+        payload = bypass("git push origin HEAD", repo)
+        payload["workspacePaths"] = [str(root)]
+        payload["toolCall"]["args"]["Cwd"] = str(path)
+        result = run(payload, home)
+        assert result.stdout and json.loads(result.stdout)["decision"] == "force_ask", (
+            path,
+            result,
+        )
+
+
 def test_sandbox_git_global_options(root, home, repo, single):
     for command in (
         "git -C . clean -fdx",

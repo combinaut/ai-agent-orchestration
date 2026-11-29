@@ -668,6 +668,21 @@ def real_directory(value):
         return None
 
 
+def same_checkout_scope(cwd, root):
+    if root is None or not cwd.is_relative_to(root):
+        return False
+    while cwd != root:
+        try:
+            (cwd / ".git").lstat()
+        except FileNotFoundError:
+            cwd = cwd.parent
+        except OSError:
+            return False
+        else:
+            return False
+    return True
+
+
 def command_directory(data, requested):
     hook_cwd = data.get("cwd")
     workspaces = data.get("workspacePaths") or []
@@ -677,11 +692,18 @@ def command_directory(data, requested):
     cwd = real_directory(requested)
     if cwd is None:
         return None, True
-    matches_hook = cwd == real_directory(hook_cwd) if hook_cwd else bool(workspaces)
+    matches_hook = (
+        same_checkout_scope(cwd, real_directory(hook_cwd))
+        if hook_cwd
+        else bool(workspaces)
+    )
     matches_workspace = not workspaces or (
         isinstance(workspaces, list)
         and any(
-            root is not None and cwd.is_relative_to(root)
+            root is not None
+            and (
+                cwd.is_relative_to(root) if hook_cwd else same_checkout_scope(cwd, root)
+            )
             for root in map(real_directory, workspaces)
         )
     )
