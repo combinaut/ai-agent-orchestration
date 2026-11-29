@@ -161,6 +161,52 @@ def agy_rules(ctx):
     return Result(True, "Gemini rules and guard are installed.")
 
 
+CODEX_MARKERS = (
+    "<!-- orchestration-rules:start (managed by ai-agent-orchestration install.sh; "
+    "edits inside are replaced) -->",
+    "<!-- orchestration-rules:end -->",
+)
+
+
+def codex_setup(ctx):
+    if not ctx.values:
+        return Result(False, "Fix settings to determine whether Codex is enabled.")
+    if "codex" not in settings.enabled_providers(ctx.values):
+        return Result(True, "Codex is disabled.")
+    home = Path(ctx.env.get("CODEX_HOME") or ctx.home / ".codex")
+    rules = home / "AGENTS.md"
+    claude = ctx.home / ".claude/CLAUDE.md"
+    linked = rules.is_file() and claude.is_file() and rules.samefile(claude)
+    if not linked:
+        text = rules.read_bytes().decode(errors="replace") if rules.is_file() else ""
+        lines = [line.removesuffix("\r") for line in text.split("\n")]
+        starts, ends = (
+            [i for i, line in enumerate(lines) if line == marker]
+            for marker in CODEX_MARKERS
+        )
+        if len(starts) != 1 or len(ends) != 1 or starts[0] > ends[0]:
+            return Result(
+                False,
+                "Run install.sh and fix any Codex marker problem it reports.",
+            )
+    override = home / "AGENTS.override.md"
+    if override.is_file() and override.read_text(errors="replace").strip():
+        return Result(
+            False, "Empty or remove AGENTS.override.md; it hides the Codex rules."
+        )
+    missing = [
+        skill.name
+        for skill in sorted((ctx.clone / "skills").glob("*/"))
+        if (ctx.home / ".agents/skills" / skill.name).resolve() != skill.resolve()
+    ]
+    if missing:
+        return Result(
+            False,
+            f"Run install.sh; not linked in ~/.agents/skills: {', '.join(missing)}.",
+        )
+    return Result(True, "Codex rules and skills are installed.")
+
+
 def worktrees(ctx):
     from discovery import saved
 
@@ -222,6 +268,7 @@ CHECKS = [
     ("Install", install, "Check the install clone and its upstream."),
     ("Herdr", herdr, "Check the Herdr server, binary and socket."),
     ("Gemini rules", agy_rules, "Run install.sh to restore the Gemini plugin."),
+    ("Codex rules", codex_setup, "Run install.sh and read its Codex lines."),
     (
         "Worktrees",
         worktrees,
@@ -232,10 +279,10 @@ CHECKS = [
 ]
 
 
-def inspect(ctx, publish=None):
+def inspect(ctx, publish=None, advisor_only=False):
     from doctor_advisor import advisor_checks
 
-    checks = CHECKS + advisor_checks(ctx)
+    checks = advisor_checks(ctx) if advisor_only else CHECKS + advisor_checks(ctx)
 
     def one(check):
         name, fn, hint = check
@@ -346,9 +393,14 @@ def main(argv=None):
     parser.add_argument(
         "--ai", action="store_true", help="ask Claude for suggested changes"
     )
+    parser.add_argument(
+        "--advisor",
+        action="store_true",
+        help="run only model and tool upgrade checks",
+    )
     args = parser.parse_args(argv)
     ctx = Context(os.environ)
-    results, code = inspect(ctx)
+    results, code = inspect(ctx, advisor_only=True) if args.advisor else inspect(ctx)
     if args.ai:
         try:
             ai = ask_ai(ctx, results)

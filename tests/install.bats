@@ -25,7 +25,7 @@ load test_helper
   fresh_install
   settings="$HOME/.claude/settings.json"
   cp "$settings" "$TMP/settings-before.json"
-  find "$HOME" -path "$CLONE" -prune -o -path "$HOME/.claude/.orch-links" -prune -o -path "$HOME/.gemini/config/plugins/ai-agent-orchestration/rules" -prune -o -type f -exec cksum {} \; | LC_ALL=C sort >"$TMP/home-before.cksum"
+  find "$HOME" -path "$CLONE" -prune -o -path "$HOME/.claude/.orch-links" -prune -o -path "$HOME/.gemini/config/plugins/ai-agent-orchestration/rules" -prune -o -path "*/home/.codex/AGENTS.md*" -prune -o -type f -exec cksum {} \; | LC_ALL=C sort >"$TMP/home-before.cksum"
   : >"$LAUNCHCTL_CALLS"
   : >"$SYSTEMCTL_CALLS"
   : >"$HERDR_CALLS"
@@ -44,7 +44,7 @@ load test_helper
   [ -f "$HOME/.gemini/config/plugins/ai-agent-orchestration/rules/claude-links-only.md" ]
   [ ! -e "$HOME/.gemini/config/plugins/ai-agent-orchestration/rules/claude-links-only-old.md" ]
   cmp "$TMP/settings-before.json" "$settings"
-  find "$HOME" -path "$CLONE" -prune -o -path "$HOME/.claude/.orch-links" -prune -o -path "$HOME/.gemini/config/plugins/ai-agent-orchestration/rules" -prune -o -type f -exec cksum {} \; | LC_ALL=C sort >"$TMP/home-after.cksum"
+  find "$HOME" -path "$CLONE" -prune -o -path "$HOME/.claude/.orch-links" -prune -o -path "$HOME/.gemini/config/plugins/ai-agent-orchestration/rules" -prune -o -path "*/home/.codex/AGENTS.md*" -prune -o -type f -exec cksum {} \; | LC_ALL=C sort >"$TMP/home-after.cksum"
   cmp "$TMP/home-before.cksum" "$TMP/home-after.cksum"
   [ ! -s "$LAUNCHCTL_CALLS" ]
   [ ! -s "$SYSTEMCTL_CALLS" ]
@@ -626,16 +626,6 @@ CASES
   not_contains "$(cat "$HERDR_CALLS")" 'state-stop'
 }
 
-@test "Radar ahead of the pin on a foreign origin returns to the pin" {
-  fresh_install
-  install_ok --env herdr
-  RADAR="$HOME/.claude/herdr-radar"
-  git -C "$RADAR" checkout -q main
-  git -C "$RADAR" remote set-url origin "$RADAR_ORIGIN"
-  install_ok --env herdr
-  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
-}
-
 @test "a failed fetch during origin repair does not let the next run keep the foreign checkout" {
   fresh_install
   install_ok --env herdr
@@ -684,6 +674,22 @@ shallow_radar() {
   git -C "$TMP/former.git" branch legacy-main "$RADAR_OLD"
   rm -rf "$RADAR"
   git clone -q --depth 1 --branch legacy-main "file://$TMP/former.git" "$RADAR"
+  install_ok --env herdr
+  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
+}
+
+@test "a repaired origin that lacked the pin passes the next install" {
+  fresh_install
+  install_ok --env herdr
+  RADAR="$HOME/.claude/herdr-radar"
+  git init -q --bare "$TMP/former.git"
+  git -C "$TMP/former.git" symbolic-ref HEAD refs/heads/main
+  git -C "$TMP/former.git" fetch -q "$TMP/radar-source" "$RADAR_OLD:refs/heads/main"
+  rm -rf "$RADAR"
+  git clone -q "file://$TMP/former.git" "$RADAR"
+  run git -C "$RADAR" cat-file -e "$RADAR_PIN^{commit}"
+  [ "$status" -ne 0 ]
+  install_ok --env herdr
   install_ok --env herdr
   [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
 }
@@ -1808,13 +1814,203 @@ TOML
   not_contains "$output" "r1.md is"
 }
 
+@test "install gives Codex the global Claude rules and keeps your own AGENTS.md text" {
+  mkdir -p "$HOME/.claude/rules" "$HOME/.codex"
+  printf -- '---\npaths: "src/**"\n---\nmy claude rule\n' >"$HOME/.claude/CLAUDE.md"
+  printf -- '---\r\npaths: "src/**"\r\n---\r\ncrlf scoped rule\r\n' >"$HOME/.claude/rules/crlf.md"
+  printf 'always rule' >"$HOME/.claude/rules/always.md"
+  printf -- '---\npaths: "src/**"\n---\nscoped rule\n' >"$HOME/.claude/rules/scoped.md"
+  printf 'my codex-only text\n' >"$HOME/.codex/AGENTS.md"
+  chmod 640 "$HOME/.codex/AGENTS.md"
+  fresh_install
+  agents="$HOME/.codex/AGENTS.md"
+  [ "$(head -n 1 "$agents")" = 'my codex-only text' ]
+  grep -qxF 'my claude rule' "$agents"
+  grep -qxF 'always rule' "$agents"
+  run grep -qF 'scoped rule' "$agents"
+  [ "$status" -eq 1 ]
+  [ ! -e "$HOME/.gemini/config/plugins/ai-agent-orchestration/rules/claude-crlf.md" ]
+  # The block holds the sections install.sh adds to CLAUDE.md in the same run.
+  grep -qF '<!-- orchestration:start' "$agents"
+  [ "$(find "$agents" -perm 640)" = "$agents" ]
+  [ "$(cat "$HOME"/.claude/backups/*/home/.codex/AGENTS.md)" = 'my codex-only text' ]
+}
+
+@test "a re-run refreshes only the Codex rules block" {
+  mkdir -p "$HOME/.claude/rules"
+  printf 'old rule\r\n' >"$HOME/.claude/rules/mine.md"
+  fresh_install
+  agents="$HOME/.codex/AGENTS.md"
+  install_ok
+  contains "$output" "already set     $agents: Claude rules for Codex"
+  printf 'text after the block\n' >>"$agents"
+  printf 'new rule\n' >"$HOME/.claude/rules/mine.md"
+  run /bin/bash "$CLONE/install.sh" --links-only
+  [ "$status" -eq 0 ]
+  contains "$output" "backed up       $agents -> "
+  grep -qxF 'new rule' "$agents"
+  run grep -qxF 'old rule' "$agents"
+  [ "$status" -eq 1 ]
+  [ "$(tail -n 1 "$agents")" = 'text after the block' ]
+  [ "$(grep -c 'orchestration-rules:start' "$agents")" = 1 ]
+}
+
+@test "the Codex rules follow CODEX_HOME and a linked AGENTS.md" {
+  export CODEX_HOME="$TMP/codex home"
+  mkdir -p "$CODEX_HOME"
+  printf 'dotfile text\n' >"$TMP/dotfile.md"
+  ln -s "$TMP/dotfile.md" "$CODEX_HOME/AGENTS.md"
+  fresh_install
+  [ -L "$CODEX_HOME/AGENTS.md" ]
+  grep -qF 'orchestration-rules:start' "$TMP/dotfile.md"
+  [ ! -e "$HOME/.codex" ]
+}
+
+@test "install leaves an AGENTS.md that is CLAUDE.md or has broken markers" {
+  fresh_install
+  agents="$HOME/.codex/AGENTS.md"
+  printf 'mine\n<!-- orchestration-rules:end -->\n' >"$TMP/broken"
+  sed -n '/orchestration-rules:start/p' "$agents" >>"$TMP/broken"
+  cp "$TMP/broken" "$agents"
+  install_ok
+  contains "$output" "$agents: orchestration-rules markers are incomplete or ambiguous"
+  cmp "$TMP/broken" "$agents"
+  ln -sf "$HOME/.claude/CLAUDE.md" "$agents"
+  install_ok
+  contains "$output" "$agents is your CLAUDE.md"
+  printf 'override\n' >"$HOME/.codex/AGENTS.override.md"
+  install_ok
+  contains "$output" "$HOME/.codex/AGENTS.override.md makes Codex ignore AGENTS.md"
+  run grep -qF 'orchestration-rules' "$HOME/.claude/CLAUDE.md"
+  [ "$status" -eq 1 ]
+}
+
+@test "install warns when AGENTS.override.md hides the Codex rules" {
+  mkdir -p "$HOME/.codex"
+  printf '\n' >"$HOME/.codex/AGENTS.override.md"
+  fresh_install
+  not_contains "$output" 'AGENTS.override.md'
+  printf 'override\n' >"$HOME/.codex/AGENTS.override.md"
+  install_ok
+  contains "$output" "$HOME/.codex/AGENTS.override.md makes Codex ignore AGENTS.md"
+}
+
+@test "install leaves a looping Codex AGENTS.md link alone" {
+  mkdir -p "$HOME/.codex"
+  ln -s AGENTS.md "$HOME/.codex/AGENTS.md"
+  fresh_install
+  contains "$output" "$HOME/.codex/AGENTS.md: cannot resolve symlink"
+  [ "$(readlink "$HOME/.codex/AGENTS.md")" = AGENTS.md ]
+}
+
+# codex_marker <start|end>: the marker line install.sh writes into Codex's AGENTS.md.
+codex_marker() {
+  sed -n "s/^  local $1='\(<!-- orchestration-rules:.*\)'\$/\1/p" "$CLONE/install.sh"
+}
+
+@test "a dangling Codex AGENTS.md link to a missing CLAUDE.md creates nothing" {
+  fresh_install
+  rm "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md"
+  ln -s ../.claude/CLAUDE.md "$HOME/.codex/AGENTS.md"
+  install_ok --links-only
+  [ ! -e "$HOME/.claude/CLAUDE.md" ]
+  contains "$output" "$HOME/.codex/AGENTS.md is your CLAUDE.md"
+}
+
+@test "install never writes a Codex AGENTS.md that is one of the rule files" {
+  mkdir -p "$HOME/.claude/rules" "$HOME/.codex"
+  agents="$HOME/.codex/AGENTS.md"
+  shared="$HOME/.claude/rules/shared.md"
+  printf 'shared line\n' >"$shared"
+  ln -s "$shared" "$agents"
+  fresh_install
+  [ "$(cat "$shared")" = 'shared line' ]
+  contains "$output" "$agents is the same file as $shared"
+  rm "$agents"
+  ln "$shared" "$agents"
+  install_ok
+  [ "$(cat "$shared")" = 'shared line' ]
+  contains "$output" "$agents is the same file as $shared"
+  rm "$agents" "$shared"
+  printf 'own line\n' >"$agents"
+  ln -s "$agents" "$shared"
+  install_ok
+  [ "$(cat "$agents")" = 'own line' ]
+  contains "$output" "$agents is the same file as $shared"
+  rm "$agents"
+  install_ok
+  [ ! -e "$agents" ]
+  contains "$output" "$agents is the same file as $shared"
+}
+
+@test "only a top-level frontmatter paths key scopes a rule for Codex and agy" {
+  mkdir -p "$HOME/.claude/rules"
+  rules="$HOME/.claude/rules"
+  printf -- '---\n  description: d\n  paths: [src/**]\n---\nindented-body\n' >"$rules/indented.md"
+  # shellcheck disable=SC2016 # The backticks are literal Markdown fences.
+  printf -- '---\n---\n```yaml\npaths: x\n```\nempty-body\n---\n' >"$rules/empty.md"
+  printf -- '---\nmeta:\n  paths: x\n---\nnested-body\n' >"$rules/nested.md"
+  printf -- '---\n\npaths: is a word here\nunclosed-body\n' >"$rules/unclosed.md"
+  fresh_install
+  agents="$HOME/.codex/AGENTS.md"
+  plugin="$HOME/.gemini/config/plugins/ai-agent-orchestration/rules"
+  run grep -qF indented-body "$agents"
+  [ "$status" -eq 1 ]
+  [ ! -e "$plugin/claude-indented.md" ]
+  for name in empty nested unclosed; do
+    grep -qF "$name-body" "$agents"
+    [ -f "$plugin/claude-$name.md" ]
+  done
+}
+
+@test "a marker line in a rule leaves the Codex AGENTS.md as it was" {
+  fresh_install
+  agents="$HOME/.codex/AGENTS.md"
+  rule="$HOME/.claude/rules/example.md"
+  cp "$agents" "$TMP/before"
+  mkdir -p "$HOME/.claude/rules"
+  # shellcheck disable=SC2016 # The backticks are literal Markdown fences.
+  printf '```html\n%s\n```\n' "$(codex_marker end)" >"$rule"
+  printf -- '---\npaths: x\n---\n%s\n' "$(codex_marker end)" >"$HOME/.claude/rules/scoped.md"
+  install_ok
+  not_contains "$output" "scoped.md holds"
+  cmp "$TMP/before" "$agents"
+  not_contains "$output" "backed up       $agents"
+  contains "$output" "$rule holds an orchestration-rules marker line"
+}
+
+@test "a CR-only Codex AGENTS.md with a block gets no second block" {
+  fresh_install
+  agents="$HOME/.codex/AGENTS.md"
+  printf 'own\r%s\rold\r%s\r' "$(codex_marker start)" "$(codex_marker end)" >"$agents"
+  cp "$agents" "$TMP/before"
+  install_ok
+  cmp "$TMP/before" "$agents"
+  contains "$output" "$agents: orchestration-rules markers are incomplete or ambiguous"
+}
+
+@test "the install summary counts Codex skips" {
+  skipped() { sed -n 's/^Done: .* \([0-9]*\) skipped.*/\1/p' <<<"$output"; }
+  fresh_install
+  install_ok --links-only
+  base=$(skipped)
+  mkdir -p "$HOME/.claude/rules"
+  printf -- '---\npaths: x\n---\nscoped\n' >"$HOME/.claude/rules/scoped.md"
+  install_ok --links-only
+  # One skip each for agy and Codex.
+  [ "$(skipped)" -eq $((base + 2)) ]
+  printf '%s\n' '<!-- orchestration-rules:end -->' >>"$HOME/.codex/AGENTS.md"
+  install_ok --links-only
+  [ "$(skipped)" -eq $((base + 2)) ]
+}
+
 progress_lines() { printf '%s\n' "$1" | grep '^@step ' || true; }
 
 STEP_PLAN='@step plan Link shared files
 @step plan Update settings
 @step plan Set up the environment
 @step plan Set up background services
-@step plan Update CLAUDE.md'
+@step plan Update agent rules'
 
 @test "progress lines name every step first, then each one running and done" {
   fresh_install
@@ -1829,8 +2025,8 @@ STEP_PLAN='@step plan Link shared files
 @step done Set up the environment
 @step running Set up background services
 @step done Set up background services
-@step running Update CLAUDE.md
-@step done Update CLAUDE.md" ]
+@step running Update agent rules
+@step done Update agent rules" ]
 }
 
 @test "progress lines end with the failed step when the installer stops in it" {
@@ -1852,5 +2048,5 @@ STEP_PLAN='@step plan Link shared files
   ORCH_INSTALL_PROGRESS=1 LAUNCHCTL_NOT_LOADED=1 install_fails
   contains "$output" '@step failed Set up background services'
   not_contains "$output" '@step done Set up background services'
-  [ "$(progress_lines "$output" | tail -n 1)" = '@step done Update CLAUDE.md' ]
+  [ "$(progress_lines "$output" | tail -n 1)" = '@step done Update agent rules' ]
 }
