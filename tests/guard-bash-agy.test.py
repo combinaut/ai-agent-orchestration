@@ -687,6 +687,51 @@ def test_workspace_path(root, home, repo, single):
     assert "decision" in json.loads(result.stdout), result
 
 
+def test_command_cwd_protected_branches(root, home, repo, single):
+    command = "git push -u origin HEAD"
+    observed = {}
+    for branch in ("main", "trunk"):
+        checkout = root / branch
+        git(repo, "worktree", "add", "-q", "-b", branch, str(checkout))
+        payload = bypass(command, repo)
+        payload["toolCall"]["args"]["Cwd"] = str(checkout)
+        result = run(payload, home)
+        observed[branch] = (
+            json.loads(result.stdout)["decision"] if result.stdout else "pass"
+        )
+    assert observed == {"main": "deny", "trunk": "force_ask"}, observed
+
+
+def test_command_cwd_workspace_scope(root, home, repo, single):
+    alias = root / "checkout-link"
+    alias.symlink_to(repo, target_is_directory=True)
+    payload = bypass("git push origin HEAD", repo)
+    payload["toolCall"]["args"]["Cwd"] = str(alias)
+    assert passed(run(payload, home))
+    payload["workspacePaths"] = [str(single)]
+    result = run(payload, home)
+    assert result.stdout and json.loads(result.stdout)["decision"] == "force_ask"
+    payload["workspacePaths"] = [str(repo)]
+    del payload["cwd"]
+    assert passed(run(payload, home))
+    payload["toolCall"]["args"].update(BypassSandbox=False, Cwd="relative")
+    result = run(payload, home)
+    assert result.stdout and json.loads(result.stdout)["decision"] == "force_ask"
+
+
+def test_sandbox_git_global_options(root, home, repo, single):
+    for command in (
+        "git -C . clean -fdx",
+        "git -c x=y reset --hard",
+        "git --no-pager -C. -cx=y clean -fdx",
+        "git --git-dir=.git --work-tree=. reset --hard",
+        "git --git-dir .git --work-tree . clean -fdx",
+    ):
+        result = run(bypass(command, repo, False), home)
+        assert force_asked(result, SANDBOX_ASK_REASON), (command, result)
+    assert passed(run(bypass("git -c x=y status", repo, False), home))
+
+
 def test_send_input(root, home, repo, single):
     args = {"Action": "send_input", "Input": PUSH_MAIN, "TaskId": "c/task-1"}
     result = run(agy(None, repo, tool="manage_task", args=args), home)

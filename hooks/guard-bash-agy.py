@@ -68,6 +68,10 @@ SANDBOX_ASK_REASON = (
     "This destructive or deployment command requires approval even in the "
     "terminal sandbox. Approve it only if you expect it."
 )
+CWD_ASK_REASON = (
+    "The command's working directory differs from the hook's scope or could "
+    "not be verified. Approve it only if you expect it."
+)
 
 
 def log_failure(exc, command=None, kind="fail-open"):
@@ -523,6 +527,50 @@ def shell_words(command, skip_comments=False):
     return words
 
 
+def git_subcommand_args(args):
+    value_options = (
+        "-C",
+        "-c",
+        "--git-dir",
+        "--work-tree",
+        "--namespace",
+        "--super-prefix",
+        "--config-env",
+        "--attr-source",
+    )
+    flag_options = (
+        "-p",
+        "-P",
+        "--paginate",
+        "--no-pager",
+        "--bare",
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "--no-optional-locks",
+        "--no-advice",
+        "--literal-pathspecs",
+        "--glob-pathspecs",
+        "--noglob-pathspecs",
+        "--icase-pathspecs",
+    )
+    index = 0
+    while index < len(args):
+        option = args[index]
+        name, separator, _ = option.partition("=")
+        if option in value_options:
+            index += 2
+        elif (
+            option in flag_options
+            or separator
+            and name in (*value_options, "--exec-path")
+            or option.startswith(("-C", "-c"))
+        ):
+            index += 1
+        else:
+            break
+    return args[index:]
+
+
 def needs_confirmation(command):
     """Ask before direct destructive or deployment commands, even in the sandbox."""
     words = []
@@ -548,6 +596,8 @@ def needs_confirmation(command):
                 break
         if not stage:
             continue
+        if name == "git":
+            args = git_subcommand_args(args)
         if (
             name == "git"
             and (
@@ -608,6 +658,36 @@ def bypass_reply(command, cwd, flag_ok):
     return None
 
 
+def real_directory(value):
+    if not isinstance(value, str) or not os.path.isabs(value):
+        return None
+    try:
+        directory = Path(value).resolve(strict=True)
+        return directory if directory.is_dir() else None
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def command_directory(data, requested):
+    hook_cwd = data.get("cwd")
+    workspaces = data.get("workspacePaths") or []
+    if requested is None:
+        return hook_cwd or (workspaces[0] if workspaces else None), False
+
+    cwd = real_directory(requested)
+    if cwd is None:
+        return None, True
+    matches_hook = cwd == real_directory(hook_cwd) if hook_cwd else bool(workspaces)
+    matches_workspace = not workspaces or (
+        isinstance(workspaces, list)
+        and any(
+            root is not None and cwd.is_relative_to(root)
+            for root in map(real_directory, workspaces)
+        )
+    )
+    return str(cwd), not (matches_hook and matches_workspace)
+
+
 def main():
     command = None
     bypass = False
@@ -627,13 +707,18 @@ def main():
             command = args["Input"]
         else:
             return 0
-        cwd = data.get("cwd") or (data.get("workspacePaths") or [None])[0]
+        cwd, ask_cwd = command_directory(data, args.get("Cwd") if run else None)
+        if ask_cwd and cwd is None:
+            print(json.dumps({"decision": "force_ask", "reason": CWD_ASK_REASON}))
+            return 0
         if not isinstance(command, str) or not isinstance(cwd, str):
             raise ValueError("invalid hook input")
         reason = guard(command, cwd)
         reply = {"decision": "deny", "reason": reason} if reason is not None else None
         if reply is None and bypass:
             reply = bypass_reply(command, cwd, flag_ok)
+        if reply is None and ask_cwd:
+            reply = {"decision": "force_ask", "reason": CWD_ASK_REASON}
         if reply is None and run and needs_confirmation(command):
             reply = {"decision": "force_ask", "reason": SANDBOX_ASK_REASON}
         if reply is not None:
