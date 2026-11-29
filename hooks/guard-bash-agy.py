@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -246,11 +247,15 @@ def git_without_hooks(cwd):
     except FileNotFoundError:
         return True
     with entries:
-        return not any(
-            entry.is_symlink() or entry.stat(follow_symlinks=False).st_mode & 0o111
-            for entry in entries
-            if not entry.name.endswith(".sample")
-        )
+        for entry in entries:
+            if entry.name.endswith(".sample"):
+                continue
+            mode = entry.stat(follow_symlinks=False).st_mode
+            if stat.S_ISDIR(mode):
+                continue
+            if not stat.S_ISREG(mode) or mode & 0o111:
+                return False
+    return True
 
 
 def listed_git(args, cwd):
