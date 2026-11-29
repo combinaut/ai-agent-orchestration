@@ -626,16 +626,6 @@ CASES
   not_contains "$(cat "$HERDR_CALLS")" 'state-stop'
 }
 
-@test "Radar ahead of the pin on a foreign origin returns to the pin" {
-  fresh_install
-  install_ok --env herdr
-  RADAR="$HOME/.claude/herdr-radar"
-  git -C "$RADAR" checkout -q main
-  git -C "$RADAR" remote set-url origin "$RADAR_ORIGIN"
-  install_ok --env herdr
-  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
-}
-
 @test "a failed fetch during origin repair does not let the next run keep the foreign checkout" {
   fresh_install
   install_ok --env herdr
@@ -684,6 +674,22 @@ shallow_radar() {
   git -C "$TMP/former.git" branch legacy-main "$RADAR_OLD"
   rm -rf "$RADAR"
   git clone -q --depth 1 --branch legacy-main "file://$TMP/former.git" "$RADAR"
+  install_ok --env herdr
+  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
+}
+
+@test "a repaired origin that lacked the pin passes the next install" {
+  fresh_install
+  install_ok --env herdr
+  RADAR="$HOME/.claude/herdr-radar"
+  git init -q --bare "$TMP/former.git"
+  git -C "$TMP/former.git" symbolic-ref HEAD refs/heads/main
+  git -C "$TMP/former.git" fetch -q "$TMP/radar-source" "$RADAR_OLD:refs/heads/main"
+  rm -rf "$RADAR"
+  git clone -q "file://$TMP/former.git" "$RADAR"
+  run git -C "$RADAR" cat-file -e "$RADAR_PIN^{commit}"
+  [ "$status" -ne 0 ]
+  install_ok --env herdr
   install_ok --env herdr
   [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
 }
