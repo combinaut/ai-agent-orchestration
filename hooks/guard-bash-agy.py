@@ -44,6 +44,16 @@ BYPASS_LIST = {
 UNQUOTED_STOPS = set(";&|<>()#{}")
 HEAVY_SLOT_OPTIONS = ("--wait-max", "--note")
 EXPANDING_CHARS = set("$*?[]~")
+GH_READ_BOOLEAN_SHORTS = {
+    ("pr", "view"): "c",
+    ("pr", "list"): "d",
+    ("pr", "diff"): "",
+    ("pr", "checks"): "",
+    ("issue", "view"): "c",
+    ("issue", "list"): "",
+    ("run", "view"): "v",
+    ("run", "list"): "a",
+}
 FORCE_ASK_REASON = (
     "Outside the terminal sandbox, the guard asks for every command except one "
     "simple listed command: orch-signal, orch-signal-agy, github-write with listed "
@@ -137,6 +147,8 @@ def github_write_args(args):
 
 
 def listed_gh_options(args):
+    subcommand = tuple(args[:2])
+    boolean_shorts = GH_READ_BOOLEAN_SHORTS.get(subcommand)
     for i, word in enumerate(args):
         _, scheme_sep, address = word.partition("://")
         if scheme_sep and (
@@ -147,8 +159,16 @@ def listed_gh_options(args):
         if word.startswith("--"):
             name, _, value = word.partition("=")
         elif word.startswith("-"):
-            # A short flag can follow a boolean shorthand on the gh read subcommands.
-            short = word[1:].lstrip("acdv")
+            short = word[1:]
+            if boolean_shorts is None:
+                # For other subcommands, the guard cannot tell a bundle from an attached value.
+                flags = short.split("=", 1)[0]
+                if flags[:1] not in ("R", "w") and any(c in flags for c in "Rw"):
+                    return False
+            elif boolean_shorts:
+                short = short.lstrip(boolean_shorts)
+            if short.startswith("w") and subcommand == ("run", "list"):
+                continue  # -w selects the workflow here.
             name = {"R": "--repo", "w": "--web"}.get(short[:1])
             value = short[1:].removeprefix("=")
         else:

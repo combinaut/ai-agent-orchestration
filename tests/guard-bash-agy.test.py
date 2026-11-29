@@ -144,6 +144,7 @@ LISTED = [
     "git commit -m 'fix: a; b'",
     "git push -u origin feature",
     "gh pr view 1 --json url",
+    "gh pr list -awendy",
     "gh pr view https://github.com/o/r/pull/1",
     "gh pr list -R o/r",
     "gh pr list --repo github.com/o/r",
@@ -159,6 +160,8 @@ LISTED = [
     "gh api repos/o/r/pulls/1/comments",
     "gh api 'repos/{owner}/{repo}/pulls'",
     "gh run list --branch feature",
+    "gh run list -w ci.yml",
+    "gh run list -awci.yml",
     "gh run view 1",
     "gh run watch 1",
 ]
@@ -276,6 +279,8 @@ GH_FORCE_ASK = [
     "gh pr view 1 --web=true",
     "gh pr view 1 -w=true",
     "gh pr list -dw",
+    "gh pr create -fw",
+    "gh pr merge 1 -sR other.example/o/r",
     "github-write pr view https://other.example/o/r/pull/1",
     "heavy-slot take x -- gh run view 1 --web",
 ]
@@ -292,9 +297,12 @@ def test_bypass_listed(root, home, repo, single):
 
 
 def test_bypass_force_ask(root, home, repo, single):
-    for command in FORCE_ASK:
+    for command in [*FORCE_ASK, *GH_FORCE_ASK]:
         result = run(bypass(command, repo), home)
-        assert force_asked(result, FORCE_ASK_REASON), (command, result)
+        assert result.stdout and force_asked(result, FORCE_ASK_REASON), (
+            command,
+            result,
+        )
     (root / "\\`x\\`").symlink_to(ROOT)
     command = f'"{root}/\\`x\\`/orch-signal" heartbeat'
     assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), command
@@ -312,16 +320,6 @@ def test_bypass_force_ask(root, home, repo, single):
     ):
         result = run(bypass(command, repo), home)
         assert force_asked(result, FORCE_ASK_REASON), (command, result)
-
-
-def test_bypass_gh_options(root, home, repo, single):
-    for command in GH_FORCE_ASK:
-        result = run(bypass(command, repo), home)
-        assert result.stdout and force_asked(result, FORCE_ASK_REASON), (
-            command,
-            result,
-        )
-        assert passed(run(bypass(command, repo, False), home)), command
 
 
 def test_heavy_slot_child(root, home, repo, single):
@@ -425,7 +423,7 @@ def test_bypass_fail_closed(root, home, repo, single):
 
 
 def test_sandboxed_untouched(root, home, repo, single):
-    for command in FORCE_ASK[:3]:
+    for command in [*FORCE_ASK[:3], *GH_FORCE_ASK]:
         assert passed(run(agy(command, repo), home)), command
         assert passed(run(bypass(command, repo, False), home)), command
         assert passed(run(bypass(command, repo, None), home)), command
