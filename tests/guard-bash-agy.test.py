@@ -102,6 +102,14 @@ LISTED = [
     "orch-signal ask --text 'a > b; c | d && e $(f) `g`'",
     'orch-signal done --summary "ok: a > b"',
     "orch-signal ask --text 'a \" > b'",
+    "orch-signal-agy done --outcome succeeded --report /tmp/r.md"
+    " --summary 'Verified heavy-slot -- git push origin main is denied'",
+    "orch-signal-agy done --outcome succeeded --report /tmp/r.md"
+    " --summary 'heavy-slot -- pkill -f vite #'",
+    "git commit -m 'fix: deny heavy-slot take a-b -- git push origin main'",
+    "orch-signal ask --text a -- git push origin main",
+    "orch-signal ask --text heavy-slot git push origin main",
+    "gh pr comment 250 --body 'Verified heavy-slot take a-b -- git push origin main'",
     'orch-signal done --summary "ok: \' > b"',
     f"{ROOT}/orch-signal heartbeat",
     f"{ROOT}/orch-signal-agy done --outcome succeeded",
@@ -229,6 +237,7 @@ FORCE_ASK = [
     'orch-signal ask --text "a\\$b"',
     "heavy-slot",
     "heavy-slot take x --bogus 1 -- gh run watch 1",
+    "heavy-slot take a-b '\\--' git push origin main",
     "heavy-slot take '$X' -- gh run watch 1",
 ]
 
@@ -238,7 +247,8 @@ def test_bypass_listed(root, home, repo, single):
     bin_dir.mkdir(parents=True)
     (bin_dir / "orch-signal-agy").symlink_to(ROOT / "orch-signal-agy")
     wrapper = f"{bin_dir}/orch-signal-agy heartbeat --new-job"
-    for command in [*LISTED, wrapper]:
+    prose = f"{bin_dir}/orch-signal-agy done --summary 'heavy-slot -- {PUSH_MAIN}'"
+    for command in [*LISTED, wrapper, prose]:
         assert passed(run(bypass(command, repo), home)), command
 
 
@@ -249,6 +259,20 @@ def test_bypass_force_ask(root, home, repo, single):
     (root / "\\`x\\`").symlink_to(ROOT)
     command = f'"{root}/\\`x\\`/orch-signal" heartbeat'
     assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), command
+    fake_bin = root / "fakehome/.local/bin"
+    fake_bin.mkdir(parents=True)
+    (fake_bin / "orch-signal-agy").symlink_to(ROOT / "orch-signal-agy")
+    (root / "hop").symlink_to(ROOT / "heavy-slot")
+    (root / "heavy-slot").symlink_to(root / "hop")
+    (home / ".local/bin").mkdir(parents=True)
+    (home / ".local/bin/orch-signal").symlink_to(root / "hop")
+    for command in (
+        f"{fake_bin}/orch-signal-agy heartbeat",
+        f"{root}/heavy-slot count",
+        f"{home}/.local/bin/orch-signal heartbeat",
+    ):
+        result = run(bypass(command, repo), home)
+        assert force_asked(result, FORCE_ASK_REASON), (command, result)
 
 
 def test_heavy_slot_child(root, home, repo, single):
@@ -261,6 +285,10 @@ def test_heavy_slot_child(root, home, repo, single):
     assert child(["heavy-slot"]) is None
     assert child(["orch-signal", "take", "x", "--", "gh", "run", "list"]) is None
     assert child(["heavy-slot", "stop", "x", "--", "gh", "run", "list"]) is None
+
+
+def test_shell_words(root, home, repo, single):
+    assert _adapter.shell_words("a 'b c'--<x") == [("a", 1), ("b c--", 9), ("x", 11)]
 
 
 def test_github_write_options(root, home, repo, single):
@@ -292,6 +320,19 @@ def test_bypass_deny_wins(root, home, repo, single):
     ):
         result = run(bypass(prefix + PUSH_MAIN, repo), home)
         assert denied(result, guard_reason(PUSH_MAIN, repo, home)), (prefix, result)
+    redirect = PUSH_MAIN + " > /tmp/new"
+    for command, child in (
+        ("heavy-slot take a-b --note -- -- " + redirect, redirect),
+        ("heavy-slot take 'a?b' --note -- -- " + PUSH_MAIN, PUSH_MAIN),
+        ("heavy-slot take a-b --bogus 1 --note -- -- " + PUSH_MAIN, PUSH_MAIN),
+        ("heavy-slot take a-b --</dev/null " + PUSH_MAIN, "</dev/null " + PUSH_MAIN),
+        ("heavy-slot take a-b '--' " + redirect, redirect),
+        ("heavy''-slot take a-b -- " + redirect, redirect),
+        (f"{ROOT}/heavy-slot take a-b -- " + redirect, redirect),
+        ("heavy-slot take a-b \\-- " + redirect, redirect),
+    ):
+        result = run(bypass(command, repo), home)
+        assert denied(result, guard_reason(child, repo, home)), (command, result)
 
 
 def test_bypass_fail_closed(root, home, repo, single):

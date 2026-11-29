@@ -10,7 +10,6 @@ A BypassSandbox run_command that is not one simple listed command prints
 import datetime
 import json
 import os
-import re
 import shlex
 import subprocess
 import sys
@@ -96,9 +95,8 @@ def program_name(word):
     if "/" not in word:
         return word
     name = word.rsplit("/", 1)[1]
-    if name not in ORCH_TOOLS or not word.startswith("/"):
-        return None
-    if any(c in word for c in EXPANDING_CHARS):
+    bins = (ORCH_ROOT, Path(os.path.expanduser("~")) / ".local/bin")
+    if name not in ORCH_TOOLS or word not in (str(d / name) for d in bins):
         return None
     if os.path.realpath(word) == os.path.realpath(ORCH_ROOT / name):
         return name
@@ -178,20 +176,44 @@ def guard(command, cwd):
     return None
 
 
+def shell_words(command):
+    """Each word of command with its quotes removed, and the offset where it ends."""
+    text = command + " "
+    words = []
+    word = None
+    quote = None
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c == quote:
+            quote = None
+        elif quote is None and c in "'\"":
+            quote = c
+            word = word or ""
+        elif c == "\\" and quote != "'" and i + 1 < len(command):
+            i += 1
+            word = (word or "") + text[i]
+        elif quote is None and (c.isspace() or c in ";&|<>()"):
+            if word is not None:
+                words.append((word, i))
+            word = None
+        else:
+            word = (word or "") + c
+        i += 1
+    return words
+
+
 def bypass_reply(command, cwd, flag_ok):
-    if "heavy-slot" in command:
-        for tail in re.finditer(r"\s--\s", command):
-            reason = guard(command[tail.end() :], cwd)
-            if reason is not None:
-                return {"decision": "deny", "reason": reason}
-    words = simple_words(command)
-    child = heavy_slot_child(words) if words else None
-    if child is not None:
-        reason = guard(shlex.join(child), cwd)
-        if reason is not None:
-            return {"decision": "deny", "reason": reason}
+    words = shell_words(command)
+    if any(word.rsplit("/", 1)[-1] == "heavy-slot" for word, _ in words):
+        for word, end in words:
+            if word == "--":
+                reason = guard(command[end:], cwd)
+                if reason is not None:
+                    return {"decision": "deny", "reason": reason}
     if not flag_ok:
         raise ValueError("BypassSandbox is not a boolean")
+    words = simple_words(command)
     if not listed_words(words):
         return {"decision": "force_ask", "reason": FORCE_ASK_REASON}
     return None
