@@ -116,7 +116,8 @@ def weekly_window(rate_limits):
 
 
 def reading(root):
-    """{used, resets_at} from the newest session file that carries the weekly window, or None."""
+    """{used, resets_at}: the highest use of the latest weekly window in the newest session files, or None."""
+    found = []
     for path in newest_files(root):
         try:
             windows = (weekly_window(p.get("rate_limits")) for p in token_counts(path))
@@ -124,11 +125,11 @@ def reading(root):
         except OSError:
             continue
         if window:
-            return {
-                "used": float(window["used_percent"]),
-                "resets_at": float(window["resets_at"]),
-            }
-    return None
+            found.append((float(window["resets_at"]), float(window["used_percent"])))
+    if not found:
+        return None
+    resets_at, used = max(found)
+    return {"used": used, "resets_at": resets_at}
 
 
 def session_tokens(path):
@@ -182,7 +183,7 @@ class Verdict:
 
 
 def pace(found, now, margin):
-    """`over` when the weekly use is past the elapsed share of the week plus the margin."""
+    """`over` when use is past the week's elapsed share plus the margin; never with a margin of 100 or more."""
     if not found:
         return Verdict("unknown")
     if found["resets_at"] <= now:

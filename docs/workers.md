@@ -116,7 +116,7 @@ Pruning uses the existing answers lock, so answer publication cannot race cancel
 successful `ask` prints only its answer to stdout; timeout exits nonzero with one
 clear line. The architect should use `list` to recover pending IDs after recycle.
 
-The watcher has no Codex context sensor for recycling; its architect checks native context readings at idle/done and before new work, and sends asks through `codex queue`. Model-window lookup and the complete decision procedure are in [`worker-recycle.md`](../skills/architect/references/worker-recycle.md).
+The watcher has no Codex context sensor for recycling; a Codex worker's architect checks native context readings at idle/done and before new work, and sends asks through `codex queue`. Model-window lookup and the complete decision procedure are in [`worker-recycle.md`](../skills/architect/references/worker-recycle.md).
 
 ## Gemini workers (agy)
 

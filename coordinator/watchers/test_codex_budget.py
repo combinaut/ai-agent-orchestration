@@ -62,13 +62,20 @@ class CodexBudgetTest(IsolatedTestCase):
         passed = {"used": 99.0, "resets_at": NOW - 1}
         self.assertEqual(budget.pace(passed, NOW, 0).state, "reset")
 
-    def test_the_newest_file_with_a_weekly_window_wins(self):
-        self.rollout("2026/11/28", "old", [token_count(90, NOW + DAY)], NOW - 100)
+    def test_a_later_write_to_an_older_session_keeps_the_highest_use(self):
+        day = "2026/11/29"
+        rows = [token_count(10, NOW + DAY), token_count(total=5)]
+        self.rollout(day, "touched", rows, NOW)
+        self.rollout(day, "higher", [token_count(90, NOW + DAY)], NOW - 50)
+        self.assertEqual(budget.reading(self.root)["used"], 90.0)
+
+    def test_the_latest_weekly_window_beats_a_higher_use_of_an_earlier_one(self):
+        self.rollout("2026/11/28", "old", [token_count(90, NOW + DAY)], NOW - 10)
         self.rollout(
             "2026/11/29",
             "new",
-            [token_count(40, NOW + DAY), token_count(total=5)],
-            NOW - 10,
+            [token_count(40, NOW + 8 * DAY), token_count(total=5)],
+            NOW - 100,
         )
         self.assertEqual(budget.reading(self.root)["used"], 40.0)
 
