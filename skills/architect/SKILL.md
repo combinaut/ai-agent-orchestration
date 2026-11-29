@@ -209,8 +209,9 @@ No code starts until the Coordinator answers `LEGACY OK`. Other projects skip th
 
 ## A worker owns its PR's review cycle
 
-Every brief that ends in a PR says so explicitly: the worker **watches and resolves review comments
-automatically and continuously**, until nothing is outstanding. Not one round, not on request.
+Every brief that ends in a PR says so explicitly: the worker **owns resolving review comments
+and CI**, until nothing is outstanding. Not one round: it takes a new round each time the architect's
+message starts one, and does not watch between rounds.
 
 **On every dispatch, arm one watch per worker** for `orch-signal ask`, PR head changes,
 CI state changes and writes to its report file, as well as completion. Reuse the shared
@@ -282,7 +283,7 @@ Report what actually happened: a survived mutation, a skipped check, a claim you
 
 ## Quota
 
-Treat smart-model quota as scarce. Prefer worker → worker → smart escalation over a smart model for every task. Balance work across providers so one subscription is not exhausted while useful capacity remains in the other. Keep your own replies and tool output lean. `orch-usage` prints the weekly limit % and the cost per workspace.
+Treat smart-model quota as scarce. Prefer worker → worker → smart escalation over a smart model for every task. Balance work across providers so one subscription is not exhausted while useful capacity remains in the other. Keep your own replies and tool output lean. `orch-usage` prints the weekly limit %, the Codex weekly use and its pace, and the cost per workspace.
 
 ## Herdr, Codex and watcher specifics
 

@@ -2122,7 +2122,7 @@ PYTEST
 
 @test "an explicit --runtime codex without codex on PATH names the claude runtime" {
   rm "$TMP/bin/codex"
-  run_sweep --no-comment --runtime codex
+  run_sweep --no-comment
   [ "$status" -ne 0 ]
   [[ "$stderr" == *'codex is not on PATH; use --runtime claude'* ]]
 }

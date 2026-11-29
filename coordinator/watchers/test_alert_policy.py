@@ -2099,6 +2099,8 @@ class DeliveryTest(IsolatedTestCase):
         self.assertEqual(
             inbox.OWNER.match(self.WORKER_LINE.format("wMS")).group(1), "wMS"
         )
+        budget = "context: TOKEN BUDGET wW:p1 owner=wMS tokens=700000 (start)"
+        self.assertEqual(inbox.OWNER.match(budget).group(1), "wMS")
         for line in (
             "context: RECYCLE wJ:p8 owner=wMS Architect::x 310k (start)",
             "context: NOSENSOR wJ:p8 owner=wMS Architect::x (start)",

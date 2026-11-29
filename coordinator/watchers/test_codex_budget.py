@@ -75,7 +75,7 @@ class CodexBudgetTest(IsolatedTestCase):
         self.rollout("2026/11/29", "a", rows, NOW)
         self.assertEqual(budget.reading(self.root)["used"], 12.0)
 
-    def test_only_the_newest_day_folders_and_files_are_read(self):
+    def test_only_the_newest_day_folders_are_read(self):
         self.rollout("2026/10/01", "oldest", [token_count(70, NOW + DAY)], NOW)
         for day in ("2026/11/27", "2026/11/28", "2026/11/29"):
             self.rollout(day, day[-2:], [token_count(total=1)], NOW - 50)
@@ -90,6 +90,12 @@ class CodexBudgetTest(IsolatedTestCase):
             for age in range(budget.FILES)
         ]
         self.assertEqual(budget.newest_files(self.root), newer)
+        self.assertIsNone(budget.reading(self.root))
+
+    def test_only_the_tail_of_a_file_is_read(self):
+        filler = {"type": "filler", "payload": "x" * budget.TAIL_BYTES}
+        rows = [token_count(70, NOW + DAY), filler]
+        self.rollout("2026/11/29", "long", rows, NOW)
         self.assertIsNone(budget.reading(self.root))
 
     def test_session_tokens_include_cached_input_from_the_last_count(self):

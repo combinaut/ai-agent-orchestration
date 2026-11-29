@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from importlib.machinery import SourceFileLoader
@@ -195,6 +196,30 @@ class CodexWeeklyTests(IsolatedTestCase):
             ),
             line,
         )
+
+    def test_an_unreadable_settings_file_names_the_reason(self):
+        error = orch_usage.codex_budget.orch_settings.ConfigError("needs Python 3.11")
+        with patch.object(orch_usage.codex_budget, "check", side_effect=error):
+            self.assertIn("needs Python 3.11", orch_usage.codex_weekly())
+
+
+class LoaderPythonTests(IsolatedTestCase):
+    def run_loader(self, version, returncode=0):
+        found = subprocess.CompletedProcess([], returncode, "/opt/new/python3", "")
+        with (
+            patch.object(orch_usage.subprocess, "run", return_value=found),
+            patch.object(orch_usage.os, "execv") as execv,
+        ):
+            orch_usage.use_loader_python(version)
+        return execv
+
+    def test_an_old_python_reruns_under_the_loader_python(self):
+        execv = self.run_loader((3, 9))
+        self.assertEqual(execv.call_args.args[0], "/opt/new/python3")
+
+    def test_a_new_python_or_no_loader_python_stays(self):
+        self.run_loader((3, 11)).assert_not_called()
+        self.run_loader((3, 9), returncode=2).assert_not_called()
 
 
 if __name__ == "__main__":

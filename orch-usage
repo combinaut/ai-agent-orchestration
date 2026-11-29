@@ -3,11 +3,14 @@
 import csv
 import json
 import math
+import os
+import subprocess
 import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / 'lib'))
 
 import codex_budget  # noqa: E402
 
@@ -82,7 +85,17 @@ def codex_weekly():
     try:
         return codex_budget.line(codex_budget.check())
     except (codex_budget.orch_settings.ConfigError, OSError, ValueError, KeyError) as error:
-        return f'codex weekly: unknown (settings unreadable: {type(error).__name__})'
+        return f'codex weekly: unknown (settings unreadable: {error})'
+
+
+def use_loader_python(version=sys.version_info):
+    """Below Python 3.11, re-runs under the interpreter coord-lib.sh's orch_python picks, when there is one."""
+    if version >= (3, 11):
+        return
+    command = ['/bin/bash', '-c', '. "$1" && orch_python', 'bash', str(ROOT / 'coordinator/watchers/coord-lib.sh')]
+    found = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    if found.returncode == 0:
+        os.execv(found.stdout, [found.stdout, '-I', __file__, *sys.argv[1:]])
 
 
 def main():
@@ -94,4 +107,5 @@ def main():
 
 
 if __name__ == '__main__':
+    use_loader_python()
     sys.exit(main())
