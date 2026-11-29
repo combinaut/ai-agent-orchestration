@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every test entry point calls this to drop caller variables that steer the tests. Compatible with macOS bash 3.2.
+# Compatible with macOS bash 3.2.
 
 scrub_test_env() {
   local name
@@ -9,5 +9,5 @@ scrub_test_env() {
       GIT_* | HERDR_* | ORCH_* | CONFIG_FILE | CODEX_HOME) unset "$name" ;;
     esac
   done
-  export PYTHONNOUSERSITE=1
+  export PYTHONNOUSERSITE=1 GIT_CONFIG_GLOBAL=/dev/null
 }

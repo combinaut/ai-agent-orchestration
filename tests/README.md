@@ -9,7 +9,8 @@ paths and an empty fixture runtime directory as a second layer.
 
 `tests/scrub-env.bash` unsets inherited `GIT_*`, `HERDR_*`, `ORCH_*` (except
 `ORCH_TEST_JOBS`), `CONFIG_FILE` and `CODEX_HOME`, and sets
-`PYTHONNOUSERSITE=1`. `tests/run.sh` calls it before any suite starts; Bats suite
+`PYTHONNOUSERSITE=1` and `GIT_CONFIG_GLOBAL=/dev/null`, so Git reads no user-wide
+config file. `tests/run.sh` calls it before any suite starts; Bats suite
 setup and the Python fixture call it too.
 
 Python's module-level fixture installs logging fakes for `launchctl`, `systemctl`,

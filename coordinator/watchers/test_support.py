@@ -26,7 +26,8 @@ scrubbed = subprocess.check_output(
 kept = dict(
     os.fsdecode(entry).split("=", 1) for entry in scrubbed.split(b"\0") if entry
 )
-os.environ["PYTHONNOUSERSITE"] = kept["PYTHONNOUSERSITE"]
+for key in ("GIT_CONFIG_GLOBAL", "PYTHONNOUSERSITE"):
+    os.environ[key] = kept[key]
 PATH_OVERRIDES = {
     "AGY_CONVERSATIONS_DIR",
     "CLAUDE_CONFIG_DIR",

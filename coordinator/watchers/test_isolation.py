@@ -46,7 +46,6 @@ PATH_OVERRIDES = (
     "XDG_STATE_HOME",
 )
 AFFECTED_TESTS = (
-    "test_isolation.IsolationTests.test_inherited_path_overrides_are_cleared",
     "test_balance_followup.BalanceFollowupTests"
     ".test_linux_cycle_persists_and_prunes_samples",
     "test_todo_answers.TodoAnswerTests"
@@ -57,6 +56,14 @@ AFFECTED_TESTS = (
     ".test_without_a_known_clone_only_the_committed_file_applies",
     "test_legacy_rules.RulesTests.test_the_map_ends_promptly_on_a_backtracking_pattern",
 )
+
+
+def assert_child_environment():
+    fixtures = {"GIT_CONFIG_GLOBAL", "HERDR_BIN_PATH", "ORCH_USER_QUESTIONS_DIR"}
+    leaked = set(os.environ) & set(PATH_OVERRIDES) - fixtures
+    assert not leaked, leaked
+    for name, value in (("GIT_CONFIG_GLOBAL", os.devnull), ("PYTHONNOUSERSITE", "1")):
+        assert os.environ.get(name) == value, (name, os.environ.get(name))
 
 
 class IsolationTests(IsolatedTestCase):
@@ -111,7 +118,9 @@ class IsolationTests(IsolatedTestCase):
                 [
                     sys.executable,
                     "-c",
-                    "import test_support, unittest; unittest.main(module=None)",
+                    "import test_isolation, unittest; "
+                    "test_isolation.assert_child_environment(); "
+                    "unittest.main(module=None)",
                     *AFFECTED_TESTS,
                 ],
                 cwd=Path(__file__).parent,
@@ -175,11 +184,6 @@ class IsolationTests(IsolatedTestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.strip(), str(home))
-
-    def test_inherited_path_overrides_are_cleared(self):
-        fixtures = {"HERDR_BIN_PATH", "ORCH_USER_QUESTIONS_DIR"}
-        self.assertEqual(set(os.environ) & set(PATH_OVERRIDES) - fixtures, set())
-        self.assertEqual(os.environ.get("PYTHONNOUSERSITE"), "1")
 
     def test_inherited_alert_settings_are_cleared(self):
         self.assertEqual(

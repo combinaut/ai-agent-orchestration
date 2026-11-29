@@ -60,9 +60,13 @@ EOF
   site=$(env -u PYTHONNOUSERSITE HOME="$caller/home" python3 -c 'import site; print(site.getusersitepackages())')
   mkdir -p "$site"
   printf 'open(%s, "w").close()\n' "'$caller/usercustomize.ran'" >"$site/usercustomize.py"
+  # Git configs that fail any commit that reads them.
+  mkdir -p "$caller/xdg/git"
+  printf '[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n' >"$caller/xdg/git/config"
+  cp "$caller/xdg/git/config" "$caller/home/.gitconfig"
   cp -R "$caller" "$caller.orig"
 
-  run env -u PYTHONNOUSERSITE PROBE="$BATS_TEST_TMPDIR" HOME="$caller/home" \
+  run env -u PYTHONNOUSERSITE PROBE="$BATS_TEST_TMPDIR" HOME="$caller/home" XDG_CONFIG_HOME="$caller/xdg" \
     GIT_DIR="$caller/repo/.git" GIT_INDEX_FILE="$caller/index" GIT_CONFIG_GLOBAL="$caller/gitconfig" \
     GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=caller.key GIT_CONFIG_VALUE_0=caller \
     ORCH_CONFIG="$caller/orch.toml" ORCH_REPO_PATH="$caller/clone" CONFIG_FILE="$caller/installer.toml" \
@@ -71,8 +75,9 @@ EOF
 
   diff -r "$caller.orig" "$caller"
   [ "$status" -eq 0 ]
-  leaked=$(grep -E '^(GIT_|ORCH_|HERDR_|CONFIG_FILE=|CODEX_HOME=)' "$BATS_TEST_TMPDIR/env" | grep -v '^ORCH_TEST_JOBS=' || true)
+  leaked=$(grep -E '^(GIT_|ORCH_|HERDR_|CONFIG_FILE=|CODEX_HOME=)' "$BATS_TEST_TMPDIR/env" | grep -vxE 'ORCH_TEST_JOBS=7|GIT_CONFIG_GLOBAL=/dev/null' || true)
   [ -z "$leaked" ]
   grep -qx 'ORCH_TEST_JOBS=7' "$BATS_TEST_TMPDIR/env"
   grep -qx 'PYTHONNOUSERSITE=1' "$BATS_TEST_TMPDIR/env"
+  grep -qx 'GIT_CONFIG_GLOBAL=/dev/null' "$BATS_TEST_TMPDIR/env"
 }
