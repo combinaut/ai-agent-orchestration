@@ -57,7 +57,7 @@ EOF
   git -C "$caller/repo" -c user.email=t@example.invalid -c user.name=t commit -qm caller
   GIT_INDEX_FILE="$caller/index" git -C "$caller/repo" add caller.txt
   printf '[user]\n\tname = caller\n' >"$caller/gitconfig"
-  site=$(env -u PYTHONNOUSERSITE HOME="$caller/home" python3 -c 'import site; print(site.getusersitepackages())')
+  site=$(PYTHONNOUSERSITE=1 PYTHONUSERBASE="$caller/pyuser" python3 -c 'import site; print(site.getusersitepackages())')
   mkdir -p "$site"
   printf 'open(%s, "w").close()\n' "'$caller/usercustomize.ran'" >"$site/usercustomize.py"
   # Git configs that fail any commit that reads them.
@@ -67,6 +67,7 @@ EOF
   cp -R "$caller" "$caller.orig"
 
   run env -u PYTHONNOUSERSITE PROBE="$BATS_TEST_TMPDIR" HOME="$caller/home" XDG_CONFIG_HOME="$caller/xdg" XDG_CACHE_HOME="$caller/cache" \
+    PYTHONUSERBASE="$caller/pyuser" \
     GIT_DIR="$caller/repo/.git" GIT_INDEX_FILE="$caller/index" GIT_CONFIG_GLOBAL="$caller/gitconfig" \
     GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=caller.key GIT_CONFIG_VALUE_0=caller \
     ORCH_CONFIG="$caller/orch.toml" ORCH_REPO_PATH="$caller/clone" CONFIG_FILE="$caller/installer.toml" \
@@ -80,4 +81,16 @@ EOF
   grep -qx 'ORCH_TEST_JOBS=7' "$BATS_TEST_TMPDIR/env"
   grep -qx 'PYTHONNOUSERSITE=1' "$BATS_TEST_TMPDIR/env"
   grep -qx 'GIT_CONFIG_GLOBAL=/dev/null' "$BATS_TEST_TMPDIR/env"
+}
+
+@test "the entry-point isolation test leaves the caller's Python user base alone" {
+  base="$BATS_TEST_TMPDIR/userbase" marker="$BATS_TEST_TMPDIR/startup.ran"
+  site=$(PYTHONUSERBASE="$base" python3 -c 'import site; print(site.getusersitepackages())')
+  mkdir -p "$site"
+  printf 'open(%s, "w").close()\n' "'$marker'" >"$site/usercustomize.py"
+  cp "$site/usercustomize.py" "$BATS_TEST_TMPDIR/usercustomize.orig"
+  run env PYTHONUSERBASE="$base" bats --filter '^the test entry point keeps caller' "$BATS_TEST_DIRNAME/suite-isolation.bats" 3>&-
+  cmp "$BATS_TEST_TMPDIR/usercustomize.orig" "$site/usercustomize.py"
+  [ ! -e "$marker" ]
+  [ "$status" -eq 0 ]
 }

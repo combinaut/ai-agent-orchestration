@@ -117,6 +117,7 @@ class IsolationTests(IsolatedTestCase):
             result = subprocess.run(
                 [
                     sys.executable,
+                    "-s",
                     "-c",
                     "import sys, test_isolation, unittest; "
                     "run = unittest.main(module=None, exit=False); "
@@ -135,6 +136,36 @@ class IsolationTests(IsolatedTestCase):
                 files,
                 result.stderr,
             )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_override_regression_runs_no_caller_user_site_startup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = dict(os.environ, PYTHONUSERBASE=directory)
+            code = "import site; print(site.getusersitepackages())"
+            output = subprocess.check_output(
+                [sys.executable, "-c", code], env=env, text=True
+            )
+            site = Path(output.strip())
+            site.mkdir(parents=True)
+            marker = Path(directory) / "startup.ran"
+            (site / "usercustomize.py").write_text(
+                f"open({str(marker)!r}, 'w').close()\n"
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "unittest",
+                    "test_isolation.IsolationTests"
+                    ".test_inherited_path_overrides_do_not_reach_caller_files",
+                ],
+                cwd=Path(__file__).parent,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            self.assertFalse(marker.exists(), result.stderr)
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_python3_children_bypass_a_shim_that_needs_the_caller_home(self):
