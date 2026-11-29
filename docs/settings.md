@@ -154,6 +154,8 @@ Press **i** or run `orch-doctor --ai` to ask Claude for advice. It uses the firs
 | `recycle.pct` | `ORCH_RECYCLE_PCT` | `55` | Context percentage used when the token sensor is absent |
 | `recycle.park_idle` | `ORCH_PARK_IDLE` | `false` | Park architects that have no open PR, worker or watcher |
 | `budget.codex_margin_pct` | `ORCH_CODEX_BUDGET_MARGIN_PCT` | `10` | Percentage points Codex weekly use may run ahead of the elapsed share of the week before codex-start.sh and a codex orch-sweep refuse; 100 turns the guard off |
+| `budget.codex_worker_tokens` | `ORCH_CODEX_WORKER_TOKEN_BUDGET` | `50000000` | Total tokens (cached input included) of one Codex worker session at which TOKEN BUDGET goes to its architect, once per worker pane and limit; 0 turns it off |
+| `budget.claude_worker_tokens` | `ORCH_CLAUDE_WORKER_TOKEN_BUDGET` | `600000` | Context tokens of one Claude worker session at which TOKEN BUDGET goes to its architect, once per worker pane and limit; 0 turns it off |
 | `install.repo_path` | `ORCH_REPO_PATH` | empty | The clone install.sh keeps up to date and links into ~/.claude; empty means ~/.claude/ai-agent-orchestration |
 | `install.env` | `ORCH_ENV` | empty | Env adapter install.sh runs without --env (a directory under env/); empty means herdr, "none" skips the env step |
 | `install.radar_path` | `ORCH_RADAR_PATH` | empty | Herdr Radar checkout; empty means ~/.claude/herdr-radar |

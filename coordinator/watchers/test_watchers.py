@@ -390,6 +390,45 @@ class WatcherTests(IsolatedTestCase):
                 self.assertTrue(any(line.startswith("NOSENSOR") for line in events))
                 self.assertTrue(any(line.endswith("400k") for line in events))
 
+    def collect_codex(self, owner, role=None):
+        raw, rows = self.context_pair()
+        rows[1].update(
+            agent="codex",
+            workspace_id="wTask",
+            name="fixture-worker",
+            terminal_title_stripped="Fixture task",
+            tokens={"role": role} if role else {},
+        )
+        sid = w.identity(rows[1])
+        tokens = {"owner": owner} if owner else {}
+        listing = {
+            "result": {"workspaces": [{"workspace_id": "wTask", "tokens": tokens}]}
+        }
+
+        def command(*args):
+            return json.dumps(listing if "workspace" in args else raw["herdr"])
+
+        with (
+            patch.dict(os.environ, {"HERDR_ENV": "1"}),
+            patch.object(w, "command", side_effect=command),
+            patch.object(Path, "home", return_value=self.base),
+            patch.object(w.codex_budget, "worker_tokens", return_value=1234) as read,
+        ):
+            collected = w.collect("context", None)
+        return sid, collected, read
+
+    def test_context_collect_reads_codex_session_tokens(self):
+        sid, collected, _ = self.collect_codex("wArch")
+        self.assertEqual(collected["codex_tokens"], {sid: 1234})
+        self.assertNotIn(sid, collected["usage"])
+
+    def test_context_collect_skips_codex_panes_that_cannot_alert(self):
+        for owner, role in ((None, None), ("wArch", "architect")):
+            with self.subTest(owner=owner, role=role):
+                _, collected, read = self.collect_codex(owner, role)
+                read.assert_not_called()
+                self.assertEqual(collected["codex_tokens"], {})
+
     def test_context_percentage_read_error_is_isolated(self):
         raw, rows = self.context_pair()
         bad, good = map(w.identity, rows)
@@ -613,7 +652,86 @@ class WatcherTests(IsolatedTestCase):
             )
             self.assertEqual(w.reduce("context", after, raw), (before, []))
 
-    def test_context_worker_without_a_sensor_or_off_claude_stays_quiet(self):
+    BUDGET = {
+        "ORCH_CODEX_WORKER_TOKEN_BUDGET": "1000000",
+        "ORCH_CLAUDE_WORKER_TOKEN_BUDGET": "500000",
+        "ORCH_RECYCLE_TOKENS": "300000",
+        "ORCH_WORKER_SOFT_TOKENS": "900000",
+        "ORCH_WORKER_HARD_TOKENS": "900000",
+    }
+
+    def codex_context(self, tokens, owner="wArch"):
+        raw = worker_context(1000, owner)
+        w.agents(raw["herdr"])[1]["agent"] = "codex"
+        del raw["usage"]["session-worker-001"]
+        raw["codex_tokens"] = {"session-worker-001": tokens}
+        return raw
+
+    def test_token_budget_goes_once_per_pane_for_a_codex_worker(self):
+        line = "TOKEN BUDGET workspace-task:p1 owner=wArch tokens=1000000"
+        with patch.dict(os.environ, self.BUDGET):
+            before, events = w.reduce("context", None, self.codex_context(999999))
+            self.assertEqual(events, [])
+            after, events = w.reduce("context", before, self.codex_context(1000000))
+            self.assertEqual(events, [line])
+            again, events = w.reduce("context", after, self.codex_context(2000000))
+            self.assertEqual(events, [])
+            self.assertEqual(again, after)
+
+    def test_token_budget_reads_the_claude_context_tokens(self):
+        with patch.dict(os.environ, self.BUDGET):
+            _, events = w.reduce("context", None, worker_context(500000))
+        self.assertEqual(
+            events, ["TOKEN BUDGET workspace-task:p1 owner=wArch tokens=500000"]
+        )
+
+    def test_token_budget_fires_again_only_for_a_new_limit_or_a_new_pane(self):
+        with patch.dict(os.environ, self.BUDGET):
+            state, _ = w.reduce("context", None, self.codex_context(3000000))
+            gone = self.codex_context(3000000)
+            w.agents(gone["herdr"]).pop()
+            state, _ = w.reduce("context", state, gone)
+            state, events = w.reduce("context", state, self.codex_context(3000000))
+            self.assertEqual(len(events), 1)
+        with patch.dict(
+            os.environ, dict(self.BUDGET, ORCH_CODEX_WORKER_TOKEN_BUDGET="2000000")
+        ):
+            _, events = w.reduce("context", state, self.codex_context(3000000))
+            self.assertEqual(
+                events, ["TOKEN BUDGET workspace-task:p1 owner=wArch tokens=3000000"]
+            )
+
+    def test_token_budget_never_repeats_a_limit_however_many_follow(self):
+        limits = [str(1000000 + step) for step in range(9)]
+        state, counts = None, []
+        for limit in limits * 2:
+            env = dict(self.BUDGET, ORCH_CODEX_WORKER_TOKEN_BUDGET=limit)
+            with patch.dict(os.environ, env):
+                state, events = w.reduce("context", state, self.codex_context(3000000))
+            counts.append(len(events))
+        self.assertEqual(counts, [1] * 9 + [0] * 9)
+
+    def test_token_budget_needs_an_owner_and_a_positive_limit(self):
+        with patch.dict(os.environ, self.BUDGET):
+            self.assertEqual(
+                w.reduce("context", None, self.codex_context(5000000, None))[1], []
+            )
+        with patch.dict(
+            os.environ, dict(self.BUDGET, ORCH_CODEX_WORKER_TOKEN_BUDGET="0")
+        ):
+            self.assertEqual(
+                w.reduce("context", None, self.codex_context(5000000))[1], []
+            )
+
+    def test_token_budget_never_names_an_architect(self):
+        raw = worker_context(1000)
+        raw["usage"]["session-architect-001"] = {"tokens": 800000}
+        for row in raw["workspaces"]["result"]["workspaces"]:
+            row["tokens"] = {"owner": "wArch"}
+        with patch.dict(os.environ, dict(self.BUDGET, ORCH_RECYCLE_TOKENS="900000")):
+            self.assertEqual(w.reduce("context", None, raw)[1], [])
+
+    def test_context_worker_without_a_sensor_or_off_claude_gets_no_recycle(self):
         sensorless = worker_context(310000)
         del sensorless["usage"]["session-worker-001"]
         codex = worker_context(310000)

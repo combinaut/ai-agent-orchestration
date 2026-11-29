@@ -2076,10 +2076,78 @@ class DeliveryTest(IsolatedTestCase):
             self.fyi_lines(),
         )
 
-    def test_only_a_worker_recycle_names_an_owner_in_a_context_line(self):
+    def test_the_first_budget_alert_survives_a_context_state_reset(self):
+        (self.base / "context.json").write_text("{not json")
+        with patch.dict(os.environ, {"ORCH_CLAUDE_WORKER_TOKEN_BUDGET": "200000"}):
+            events = [
+                line
+                for _ in range(2)
+                for line in json.loads(
+                    w.cycle(
+                        self.base,
+                        "context",
+                        lambda before: worker_context(210000, owner="wMS"),
+                    )
+                    or '{"events": []}'
+                )["events"]
+            ]
+        self.assertEqual(
+            [line for line in events if line.startswith("TOKEN BUDGET ")],
+            ["TOKEN BUDGET workspace-task:p1 owner=wMS tokens=210000"],
+        )
+
+    def test_a_budget_alert_from_before_the_first_cursor_reaches_its_owner(self):
+        with patch.dict(os.environ, {"ORCH_CLAUDE_WORKER_TOKEN_BUDGET": "200000"}):
+            for _ in range(2):
+                w.cycle(
+                    self.base,
+                    "context",
+                    lambda before: worker_context(210000, owner="wMS"),
+                )
+        (self.base / "host.heartbeat").touch()
+        now = (self.base / "context.heartbeat").stat().st_mtime
+        line = "context: TOKEN BUDGET workspace-task:p1 owner=wMS tokens=210000 (start)"
+        sent = self.deliver(now + 1, modes=("context",))
+        self.assertEqual(
+            [item for item in sent if "TOKEN BUDGET" in item[1]],
+            [("architect-wMS.json", line + ". No reply needed.")],
+        )
+        self.assertEqual(self.feed_lines().count(line), 1)
+        self.assertEqual(self.deliver(now + 2, modes=("context",)), [])
+
+    def test_a_context_snapshot_leaves_out_budget_marks(self):
+        saved = {w.BUDGET_PREFIX + "wW:p1": "codex:1000000"}
+        self.assertEqual(inbox.snapshot_lines("context", saved), [])
+
+    def test_a_token_budget_line_goes_to_its_owner_once(self):
+        now = self.context_cycle("wMS")
+        self.assertEqual(self.deliver(now, modes=("host", "context")), [])
+        with patch.dict(os.environ, {"ORCH_CLAUDE_WORKER_TOKEN_BUDGET": "200000"}):
+            for _ in range(2):
+                w.cycle(
+                    self.base,
+                    "context",
+                    lambda before: worker_context(210000, owner="wMS"),
+                )
+        os.utime(self.base / "context.heartbeat", (now, now))
+        line = "context: TOKEN BUDGET workspace-task:p1 owner=wMS tokens=210000 (start)"
+        self.assertEqual(
+            self.deliver(now + 1, modes=("host", "context")),
+            [("architect-wMS.json", line + ". No reply needed.")],
+        )
+        self.assertIn(line, self.feed_lines())
+        self.assertEqual(self.deliver(now + 2, modes=("host", "context")), [])
+        facts = policy.context_facts(
+            "TOKEN BUDGET workspace-task:p1 owner=wMS tokens=210000"
+        )
+        self.assertTrue(facts and facts[0]["terminal"], facts)
+
+    def test_only_worker_recycle_and_token_budget_name_an_owner_in_a_context_line(self):
         self.assertEqual(
             inbox.OWNER.match(self.WORKER_LINE.format("wMS")).group(1), "wMS"
         )
+        budget = "context: TOKEN BUDGET wW:p1 owner=wMS tokens=700000 (start)"
+        self.assertEqual(inbox.OWNER.match(budget).group(1), "wMS")
         for line in (
             "context: RECYCLE wJ:p8 owner=wMS Architect::x 310k (start)",
             "context: NOSENSOR wJ:p8 owner=wMS Architect::x (start)",

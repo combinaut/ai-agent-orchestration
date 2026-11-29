@@ -53,7 +53,7 @@ WAIT_OWNER = re.compile(
     r"^workers: WORKER WAITING .+ pane=\S+ owner=([A-Za-z0-9_-]+) \d+m session=\S+"
 )
 OWNER = re.compile(
-    r"^(?:pulls: \S+ \S+#\d+|context: RECYCLE-WORKER(?:-SOFT|-HARD)? \S+|workers: WORKER IDLE \S+|workers: WORKER (?:DONE|QUESTION) \S+) owner=([A-Za-z0-9_-]+) "
+    r"^(?:pulls: \S+ \S+#\d+|context: RECYCLE-WORKER(?:-SOFT|-HARD)? \S+|context: TOKEN BUDGET \S+|workers: WORKER IDLE \S+|workers: WORKER (?:DONE|QUESTION) \S+) owner=([A-Za-z0-9_-]+) "
 )
 
 spec = importlib.util.spec_from_file_location("reader", w.ROOT / "read-alerts.py")
@@ -251,6 +251,7 @@ def native_messages(args, stamped, fallback, patterns):
                         " RECYCLE-WORKER ",
                         " RECYCLE-WORKER-SOFT ",
                         " RECYCLE-WORKER-HARD ",
+                        " TOKEN BUDGET ",
                     )
                 )
                 or " WORKER IDLE " in line
@@ -552,7 +553,7 @@ def snapshot_lines(mode, before):
         return [
             line
             for key, line in before.items()
-            if not key.startswith(w.WINDOW_WARN_PREFIX)
+            if not key.startswith((w.WINDOW_WARN_PREFIX, w.BUDGET_PREFIX))
         ]
     if mode == "hog":
         return list(before.values())
@@ -765,6 +766,16 @@ def history(base, cursor, modes, now, late=None):
                 ] = max(event["seq"] for event in events)
                 if fresh:
                     seen = max(event["seq"] for event in events)
+        if mode == "context" and fresh and late is not None:
+            for event in events:
+                alert = json.loads(event["line"])
+                lines = [
+                    line
+                    for line in alert.get("events", [])
+                    if line.startswith("TOKEN BUDGET ")
+                ]
+                if lines and now - event.get("at", now) <= OUTBOX_KEEP_SECONDS:
+                    late.append(dict(alert, events=lines))
         if mode not in cursor and events:
             seen = max(event["seq"] for event in events)
             cursor[mode] = {"seq": seen, "stale": False, "since": now}
