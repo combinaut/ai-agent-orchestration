@@ -42,10 +42,10 @@ def opened(opener, slug, question):
         return False
 
 
-def reminder_identity(path):
+def reminder_snapshot(path):
     try:
         info = path.stat()
-        return info.st_dev, info.st_ino
+        return info.st_dev, info.st_ino, path.read_text()
     except OSError:
         return None
 
@@ -53,25 +53,27 @@ def reminder_identity(path):
 def reopen_due(directory, now, opener, budget=None, clock=time.monotonic, suffix=".md"):
     """Reopen items whose `<stem>.remind` deadline has passed (`question` has `suffix`).
     `opener(slug, target)` returns `OPENED`, `ALREADY_OPEN`, or a non-zero failure status.
-    Unlinks `.remind` on success only if its file identity matches the due file read before opening."""
+    Unlinks `.remind` on success only if its file identity and content match the due file read before opening."""
     budget = REOPEN_BUDGET if budget is None else budget
     reopened, started = [], clock()
     for path in sorted(Path(directory).glob("*.remind"), key=reminder_age):
         question = path.with_suffix(suffix)
-        before = reminder_identity(path)
+        before = reminder_snapshot(path)
+        if before is None:
+            continue
         try:
-            until = float(path.read_text())
-        except (OSError, ValueError):
+            until = float(before[2])
+        except ValueError:
             path.unlink(missing_ok=True)
             continue
         if not question.is_file():
             path.unlink(missing_ok=True)
         elif until <= now and clock() - started < budget:
             if opened(opener, path.stem, question):
-                if before is not None and reminder_identity(path) == before:
+                if reminder_snapshot(path) == before:
                     path.unlink(missing_ok=True)
                 reopened.append(path.stem)
-            elif before is not None and reminder_identity(path) == before:
+            elif reminder_snapshot(path) == before:
                 try:
                     os.utime(path)
                 except FileNotFoundError:

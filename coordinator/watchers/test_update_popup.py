@@ -860,6 +860,25 @@ class UpdatePopupTest(IsolatedTestCase):
                 self.assertTrue(remind.is_file())
                 self.assertEqual(float(remind.read_text()), future)
 
+        q_dir = self.root / "reopen-same-inode"
+        q_dir.mkdir()
+        (q_dir / "item.json").write_text("{}\n")
+        q_remind = q_dir / "item.remind"
+        q_remind.write_text(f"{now}\n")
+        fixed_stat = os.stat_result((0o100644, 42, 1, 1, 0, 0, 12, 0, 0, 0))
+        with patch.object(Path, "stat", return_value=fixed_stat):
+            question_remind.reopen_due(
+                q_dir,
+                now + 10,
+                lambda *_a: (
+                    question_remind.write_remind(q_dir / "item.json", now + 900)
+                    or question_remind.OPENED
+                ),
+                suffix=".json",
+            )
+        self.assertTrue(q_remind.is_file())
+        self.assertEqual(float(q_remind.read_text()), now + 900)
+
     def test_launch_exception_records_open_retry_backoff(self):
         self.commit("v1")
         now = 1_700_000_000.0

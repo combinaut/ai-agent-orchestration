@@ -536,16 +536,9 @@ def watch_pass(environ=None, now=None, check_interval=CHECK_INTERVAL_S):
                 return OPENED
             if due_until > now:
                 return OPENED
-            current = read_state(locked)
-            due_seq = current.get("remind_seq")
-            remind_file.unlink(missing_ok=True)
+            due_seq = read_state(locked).get("remind_seq")
         state = popup_state(env)
         if state == "other":
-            with state_lock(env) as locked:
-                current = read_state(locked)
-                remind_file = question_remind.remind_path(locked)
-                if current.get("remind_seq") == due_seq and not remind_file.exists():
-                    question_remind.write_remind(locked, due_until)
             return BUSY
         if state == "free":
             advice = cached_advice(env, available, now, clone)
@@ -571,11 +564,11 @@ def watch_pass(environ=None, now=None, check_interval=CHECK_INTERVAL_S):
                 if "open_failed_at" in current:
                     current.pop("open_failed_at", None)
                     write_state(locked, current)
+                if current.get("remind_seq") == due_seq:
+                    remind_file.unlink(missing_ok=True)
             else:
                 current["open_failed_at"] = now
                 write_state(locked, current)
-                if current.get("remind_seq") == due_seq and not remind_file.exists():
-                    question_remind.write_remind(locked, due_until)
         return status
 
     question_remind.reopen_due(state_dir(env), now, opener, suffix=".json")
