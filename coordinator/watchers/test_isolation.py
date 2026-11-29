@@ -61,9 +61,12 @@ AFFECTED_TESTS = (
 def assert_child_environment():
     fixtures = {"GIT_CONFIG_GLOBAL", "HERDR_BIN_PATH", "ORCH_USER_QUESTIONS_DIR"}
     leaked = set(os.environ) & set(PATH_OVERRIDES) - fixtures
-    assert not leaked, leaked
+    if leaked:
+        raise AssertionError(leaked)
     for name, value in (("GIT_CONFIG_GLOBAL", os.devnull), ("PYTHONNOUSERSITE", "1")):
-        assert os.environ.get(name) == value, (name, os.environ.get(name))
+        actual = os.environ.get(name)
+        if actual != value:
+            raise AssertionError((name, actual))
 
 
 class IsolationTests(IsolatedTestCase):
