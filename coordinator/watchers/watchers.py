@@ -24,6 +24,7 @@ import discovery
 import orch_settings
 import question_remind
 import todo_answers
+import update_popup
 import watcher_runtime as runtime
 import worker_recycle as recycle_policy
 import worker_signals
@@ -2828,6 +2829,16 @@ def main():
             if line:
                 with runtime.deadline(runtime.ITERATION_TIMEOUT, f"{mode} output"):
                     print(line, flush=True)
+            if mode == "answers" and not args.fixture and not args.preview_answers:
+                with (
+                    runtime.deadline(
+                        2 * WATCH_TIMING["answers"]["soft_budget"], "update popup"
+                    ),
+                    contextlib.suppress(
+                        OSError, ValueError, RuntimeError, subprocess.SubprocessError
+                    ),
+                ):
+                    update_popup.watch_pass()
 
 
 if __name__ == "__main__":
