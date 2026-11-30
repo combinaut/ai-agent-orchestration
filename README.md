@@ -138,7 +138,15 @@ Click the Orch Tabs button on the Chrome toolbar to browse grouped PRs and jump 
 
 Open Herdr’s Agents panel to see worker activity grouped by architect. [Read more](docs/architecture.md#radar).
 
-<a href="docs/assets/radar.png"><img src="docs/assets/readme/radar.png" alt="Radar Agents panel with a demo Coordinator, architect, and workers" width="800"></a>
+<a href="docs/assets/readme/radar.png"><img src="docs/assets/readme/radar.png" alt="Radar Agents panel in active order with two demo architects, their workers, and a Coordinator" width="800"></a>
+
+**To get this view**
+
+- Use a terminal Nerd Font such as JetBrainsMono Nerd Font Mono. Install Radar’s own provider glyphs with `herdr plugin action invoke hhdebb.herdr-radar.install-font` and set `variant = "font"` in Radar’s `config.toml`.
+- From a Herdr pane, run `node <radar-checkout>/bin/agent-view.js --active` to group sessions by recent activity.
+- Give each worker workspace an `owner` token set to its architect’s workspace ID. Use `role=architect` and `role=coordinator` on the corresponding panes. See [workspace and pane tags](docs/architecture.md#-roles).
+- In Radar’s `config.toml`, set `group_colors = true`, `group_gap = true`, `group_headers = false`, `group_indent = 0`, and `row_label = "title"`.
+- For the purple background, set `sidebar_bg = "#291b47"` under Herdr’s `[theme.custom]`. Set `active_row_bg_dark = "#483b70"` under Radar’s `[colors]` for the selected row.
 
 ### How it works
 
