@@ -104,16 +104,18 @@ def main():
     if not alert or alert["reset"] <= time.time():
         return
     quota_popup.configure_popup()
-    popup_terminal.serve(
-        lambda out: App(
+
+    def make_app(out):
+        app = App(
             out,
             os.get_terminal_size,
             alert,
             lambda remind: quota_popup.respond(env, alert, remind),
-        ),
-        "--popup" in sys.argv[1:],
-        stop,
-    )
+        )
+        app.closing = not quota_popup.claim_alert(env, alert)
+        return app
+
+    popup_terminal.serve(make_app, "--popup" in sys.argv[1:], stop)
 
 
 if __name__ == "__main__":

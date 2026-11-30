@@ -23,7 +23,6 @@ from usage_records import (
     number,
     quota_sample,
 )
-from usage_workers import live_workers
 
 WEEK = 7 * 86400
 FIVE_HOURS = 5 * 3600
@@ -467,6 +466,8 @@ def collect_limits(home, codex_home, cancelled, now):
 
 
 def collect(cancelled):
+    from usage_workers import live_workers
+
     home = Path.home()
     codex_home = Path(os.environ.get("CODEX_HOME") or home / ".codex")
     now = time.time()

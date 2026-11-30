@@ -46,6 +46,13 @@ def enabled(env):
     return settings[SETTING] != "0"
 
 
+def window_ready(windows, key, now):
+    if key not in windows:
+        return True
+    deadline = windows[key]["remind_at"]
+    return deadline is not None and deadline <= now
+
+
 def eligible_alert(limits, windows, now):
     for provider in usage_data.PROVIDERS:
         for window in limits.get(provider, ()):
@@ -65,10 +72,8 @@ def eligible_alert(limits, windows, now):
                     float(window.reset),
                 ]
             )
-            if key in windows:
-                deadline = windows[key].get("remind_at")
-                if deadline is None or now < deadline:
-                    continue
+            if not window_ready(windows, key, now):
+                continue
             return {
                 "key": key,
                 "provider": provider,
@@ -84,6 +89,22 @@ def eligible_alert(limits, windows, now):
 def current_alert(env):
     state = update_popup.read_state(state_path(env))
     return state.get("active", {}).get(env.get("HERDR_SOCKET_PATH"))
+
+
+def claim_alert(env, alert, now=None):
+    now = time.time() if now is None else now
+    with state_lock(env) as path:
+        state = update_popup.read_state(path)
+        active = state.get("active", {}).get(env["HERDR_SOCKET_PATH"])
+        if active != alert or now >= alert["reset"]:
+            return False
+        key = alert["key"]
+        windows = state["windows"]
+        if not window_ready(windows, key, now):
+            return False
+        windows[key] = {"reset": alert["reset"], "remind_at": None}
+        update_popup.write_state(path, state)
+        return True
 
 
 def respond(env, alert, remind, now=None):
@@ -131,15 +152,12 @@ def watch_pass(environ=None, now=None):
         active = state["active"] = {
             socket: queued
             for socket, queued in state.get("active", {}).items()
-            if queued["key"] in windows
+            if queued["reset"] > now
         }
         alert = eligible_alert(limits, windows, now)
         if alert is None:
             update_popup.write_state(path, state)
             return
-        key = alert["key"]
-        previous = windows.get(key)
-        windows[key] = {"reset": alert["reset"], "remind_at": None}
         socket = env["HERDR_SOCKET_PATH"]
         prior_alert = active.get(socket)
         active[socket] = alert
@@ -152,10 +170,6 @@ def watch_pass(environ=None, now=None):
             )
         finally:
             if not opened:
-                if previous is None:
-                    windows.pop(key)
-                else:
-                    windows[key] = previous
                 if prior_alert is None:
                     active.pop(socket)
                 else:

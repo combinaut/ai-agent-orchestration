@@ -11,4 +11,14 @@ title = "AI quota alert"
 placement = "popup"
 width = "60%"
 height = "42%"
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/quota-view.py\" --popup"]
+command = [
+  "bash",
+  "-c",
+  '''
+set -e
+. "$HOME/.claude/coordinator/watchers/coord-lib.sh"
+orch_load_config
+orch_watcher_python
+exec "$ORCH_WATCHER_PYTHON" "$HOME/.claude/coordinator/quota-view.py" --popup
+''',
+]
