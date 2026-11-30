@@ -22,6 +22,9 @@ from popup_terminal import ESCAPES, fit, split_input  # noqa: E402
 from reminder_picker import RESET, SGR, cells  # noqa: E402
 
 TABS = ("Overview", *data.PROVIDERS.values())
+REFRESH_INTERVAL = 120
+VALUE_COLUMN = 13
+PERCENT_WIDTH = len("100.0% left")
 PALETTE = {
     "claude": "\033[38;2;184;87;58m",
     "codex": "\033[38;2;0;125;139m",
@@ -30,6 +33,7 @@ PALETTE = {
     "tight": "\033[38;2;151;110;16m",
     "short": "\033[38;2;202;67;63m",
     "secondary": "\033[38;2;117;117;117m",
+    "divider": "\033[2m",
     "active": "\033[1;7m",
     "heading": "\033[1m",
 }
@@ -88,9 +92,17 @@ def duration(seconds):
 
 
 def limit_lines(window, now, provider, color, overview=False):
-    label = f"  {clean(window.label):<10}"
+    label = f"  {clean(window.label)}"
+    label_width = cells(label)
+    lines = []
+    indent = " " * VALUE_COLUMN
+    if label_width >= VALUE_COLUMN:
+        lines.append(label)
+        prefix = indent
+    else:
+        prefix = label + " " * (VALUE_COLUMN - label_width)
     if window.reset is not None and window.reset <= now:
-        return [f"{label} unknown"]
+        return [*lines, f"{prefix}unknown"]
     reset_text = "reset unknown"
     if window.reset is not None:
         reset_text = (
@@ -101,7 +113,7 @@ def limit_lines(window, now, provider, color, overview=False):
         )
     reset = style(reset_text, "secondary", color)
     if window.used is None:
-        return [f"{label} unknown  {reset}"]
+        return [*lines, f"{prefix}unknown  {reset}"]
     status, time_left = pace(window, now)
     left = 100 - window.used
     width = 20
@@ -126,7 +138,12 @@ def limit_lines(window, now, provider, color, overview=False):
         "unknown": "pace unknown",
     }[status]
     reading = style(message, "secondary" if status == "unknown" else status, color)
-    return [f"{label} {left:5.1f}% left  {bar}  {reset}", f"             {reading}"]
+    percentage = f"{left:.1f}% left"
+    return [
+        *lines,
+        f"{prefix}{percentage:<{PERCENT_WIDTH}}  {bar}  {reset}",
+        f"{indent}{reading}",
+    ]
 
 
 def limits_for(snapshot, provider, overview):
@@ -176,7 +193,8 @@ def cost_rows(costs, width):
         for amount in amounts:
             yield amount.rjust(width) if len(amount) <= width else "…"
         return
-    for (label, cost, missing), amount in zip(costs, amounts):
+    labels = []
+    for label, cost, missing in costs:
         label = clean(label)
         note = f" ({missing} unpriced)" if cost is not None and missing else ""
         if len(note) >= name_width:
@@ -184,9 +202,11 @@ def cost_rows(costs, width):
         label_width = name_width - len(note)
         if cells(label) > label_width:
             label = fit(label, label_width - 1).removesuffix(RESET).rstrip() + "…"
-        left = label + note
-        padding = " " * (name_width - cells(left) + 2)
-        yield f"{indent}{left}{padding}{amount:>{amount_width}}"
+        labels.append(label + note)
+    column_width = max(map(cells, labels))
+    for label, amount in zip(labels, amounts):
+        padding = " " * (column_width - cells(label) + 2)
+        yield f"{indent}{label}{padding}{amount:>{amount_width}}"
 
 
 def content(snapshot, tab, now, color, width):
@@ -221,7 +241,12 @@ def content(snapshot, tab, now, color, width):
             )
             count = "unknown" if snapshot.workers is None else f"{len(workers)} running"
             models = "  " + style(by_model, "secondary", color) if by_model else ""
-            lines.extend([f"  Workers    {count}{models}", ""])
+            divider = (
+                style("─" * width, "divider", color)
+                if provider != providers[-1]
+                else ""
+            )
+            lines.extend([f"  {'Workers':<{VALUE_COLUMN - 2}}{count}{models}", divider])
             continue
         lines.extend(
             [
@@ -258,12 +283,19 @@ class App:
         self.snapshot = data.Snapshot()
         self.pending = None
         self.refresh_requested = True
+        self.next_refresh = 0
         self.previous = ""
 
     def tick(self):
-        if self.refresh_requested:
+        if self.closing:
+            return
+        now = time.monotonic()
+        if self.pending is None and (
+            self.refresh_requested or now >= self.next_refresh
+        ):
             self.pending = self.refresh()
             self.refresh_requested = False
+            self.next_refresh = now + REFRESH_INTERVAL
         if self.pending is not None and self.pending.done():
             self.snapshot = refresh_limits(self.pending.result(), self.snapshot)
             self.pending = None

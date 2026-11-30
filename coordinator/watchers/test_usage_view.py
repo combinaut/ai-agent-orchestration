@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import sqlite3
 import tempfile
 import time
@@ -123,7 +124,7 @@ class UsageViewTest(IsolatedTestCase):
         ]
         result = Future()
         result.set_result(data.Snapshot(costs=costs))
-        width = 44
+        width = 100
         app = view.App(
             io.StringIO(),
             lambda: result,
@@ -132,22 +133,145 @@ class UsageViewTest(IsolatedTestCase):
         )
         app.feed("2")
         app.tick()
-        frame = app.previous
-        self.assertFalse(SGR.search(frame))
-        short, wide, truncated, unknown = [
-            next(line for line in frame.splitlines() if line.startswith("   " + label))
-            for label in ("Short", "東京", "Research", "Unpriced")
-        ]
-        for line, amount in (
-            (short, "$9.50"),
-            (wide, "$0.00"),
-            (truncated, "$1,234.56"),
-        ):
-            self.assertTrue(line.endswith(amount), line)
-            self.assertEqual(cells(line[: line.rindex(".")]), width - 3, line)
-        self.assertIn("… (2 unpriced)", truncated)
-        self.assertTrue(unknown.endswith("unknown"))
-        self.assertEqual(cells(unknown), width)
+        for width in (100, 44):
+            with self.subTest(width=width):
+                app.tick()
+                self.assertFalse(SGR.search(app.previous))
+                short, wide, longest, unknown = [
+                    next(
+                        line
+                        for line in app.previous.splitlines()
+                        if line.startswith("   " + label)
+                    )
+                    for label in ("Short", "東京", "Research", "Unpriced")
+                ]
+                if width == 100:
+                    self.assertEqual(
+                        longest,
+                        "   Research and development workspace (2 unpriced)  $1,234.56",
+                    )
+                else:
+                    self.assertIn("… (2 unpriced)", longest)
+                end = cells(longest)
+                self.assertLessEqual(end, width)
+                for line, amount in (
+                    (short, "$9.50"),
+                    (wide, "$0.00"),
+                    (longest, "$1,234.56"),
+                ):
+                    self.assertTrue(line.endswith(amount), line)
+                    self.assertEqual(cells(line[: line.rindex(".")]), end - 3, line)
+                self.assertTrue(unknown.endswith("unknown"))
+                self.assertEqual(cells(unknown), end)
+
+    def test_automatic_refresh_waits_120_seconds_and_stops_on_close(self):
+        now = 500
+        starts = []
+
+        def refresh():
+            starts.append(now)
+            result = Future()
+            if len(starts) == 1:
+                result.set_result(data.Snapshot())
+            return result
+
+        app = view.App(
+            io.StringIO(),
+            refresh,
+            lambda: os.terminal_size((80, 30)),
+            {"NO_COLOR": "1"},
+        )
+        with patch.object(view.time, "monotonic", side_effect=lambda: now):
+            app.tick()
+            now = 619.9
+            app.tick()
+            self.assertEqual(starts, [500])
+            now = 620
+            app.tick()
+            self.assertEqual(starts, [500, 620])
+            now = 740
+            app.tick()
+            self.assertEqual(starts, [500, 620])
+            app.pending.set_result(data.Snapshot())
+            app.feed("q")
+            app.tick()
+            app.tick()
+            self.assertEqual(starts, [500, 620])
+
+    def test_overview_separates_provider_sections(self):
+        width = 55
+        rule = "─" * width
+        result = Future()
+        result.set_result(data.Snapshot())
+        for no_color in ("", "1"):
+            with self.subTest(no_color=bool(no_color)):
+                app = view.App(
+                    io.StringIO(),
+                    lambda: result,
+                    lambda: os.terminal_size((width, 30)),
+                    {"NO_COLOR": no_color},
+                )
+                app.tick()
+                plain = SGR.sub("", app.previous)
+                self.assertEqual(plain.splitlines().count(rule), 3)
+                for provider in ("Codex", "Gemini"):
+                    self.assertIn(f"Workers    unknown\r\n{rule}\r\n {provider}", plain)
+                if no_color:
+                    self.assertFalse(SGR.search(app.previous))
+                else:
+                    self.assertEqual(app.previous.count("\x1b[2m" + rule), 2)
+
+    def test_value_and_bar_columns_align_across_tabs(self):
+        now = 1_900_000_000
+        weekly = data.Window("Weekly", 55, now + data.WEEK // 2, data.WEEK, now)
+        five_hour = data.Window("5-hour", 95, now + 3600, data.FIVE_HOURS, now)
+        gateway = data.Window("Gateway spend", 0, observed=now)
+        result = Future()
+        result.set_result(
+            data.Snapshot(
+                {
+                    "claude": [weekly, five_hour, gateway],
+                    "codex": [weekly, five_hour],
+                    "gemini": [weekly, five_hour],
+                },
+                workers=[],
+            )
+        )
+        app = view.App(
+            io.StringIO(),
+            lambda: result,
+            lambda: os.terminal_size((100, 40)),
+            {"NO_COLOR": "1"},
+        )
+        with patch.object(view.time, "time", return_value=now):
+            for tab in "1234":
+                with self.subTest(tab=tab):
+                    app.feed(tab)
+                    app.tick()
+                    lines = app.previous.splitlines()
+                    values = [
+                        (line, match.start())
+                        for line in lines
+                        if (match := re.search(r"\d+\.\d% left", line))
+                    ]
+                    self.assertIn("5.0% left", app.previous)
+                    self.assertIn("45.0% left", app.previous)
+                    self.assertTrue(values)
+                    for line, start in values:
+                        self.assertEqual(start, 13, line)
+                        self.assertEqual(re.search(r"[█░▎]", line).start(), 26, line)
+                    pace = [
+                        line
+                        for line in lines
+                        if line.lstrip().startswith(
+                            ("runs out", "lasts", "pace unknown")
+                        )
+                    ]
+                    self.assertEqual(len(pace), len(values))
+                    for line in pace:
+                        self.assertEqual(len(line) - len(line.lstrip()), 13, line)
+                    if tab == "1":
+                        self.assertIn("  Workers    0 running", lines)
 
     def test_refresh_keeps_missing_detail_windows_as_unknown(self):
         now = 1_900_000_000
