@@ -9,7 +9,8 @@ Run these with `BypassSandbox: true` on the first try; they cannot work inside t
 - Stage, commit and push separately with `git add -- <files>`, `git commit -m '<message>'`, then `git push -u origin HEAD` from your feature branch. These routine commands run automatically and can run the repository’s Git hooks and configured programs. Use trusted checkouts and Git configuration.
 - Use `github-write [--timeout <seconds>] pr create|comment|edit` for PR writes, including edits to labels. For creation, pass `--head <your-pushed-branch>` and either a title and body or `--fill`. Keep body files inside your checkout. For an inline reply, use `github-write api repos/OWNER/REPO/pulls/NUMBER/comments/ID/replies -f body=<text>` with a single-line body.
 - Use `docker build [-t <tag>] <context>`, `docker buildx build [-t <tag>] <context>` or `docker run [--rm] <image> [args...]` with a local Docker context and its default builder. Keep build contexts inside your worktree.
-- `gh` reads, `git fetch`, `git ls-remote` and `herdr` also need the network or a Unix socket. The hook checks their subcommands. Git fetch and ls-remote require approval.
+- Use `git fetch` or `git fetch --prune origin` for network fetches. Use `git merge --ff-only origin/main`, `git checkout HEAD -- <path>` or `git switch <branch>` for routine Git writes.
+- `gh` reads, `git ls-remote` and `herdr` also need the network or a Unix socket. The hook checks their subcommands. Git ls-remote requires approval.
 
 For a command outside the sandbox, run one command per line with no redirects, pipes, chaining, expansion or environment assignments. Deploys, PR merges, force pushes, hard resets, Git clean and writes beyond the folders granted by the sandbox require approval outside the sandbox. The hook also prompts for recognized forms inside the sandbox on a best-effort basis. Main/master pushes are subject to the shared Bash guard.
 

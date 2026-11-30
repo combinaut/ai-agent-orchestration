@@ -5,7 +5,7 @@ A deny prints {"decision": "deny", "reason": ...}; a pass prints nothing: agy re
 "{}" as a deny. Errors fail open, except on a BypassSandbox run_command.
 A BypassSandbox run_command that is not one simple listed command prints
 {"decision": "force_ask", ...}; so does any error on that path. Recognized
-destructive or deployment commands also require confirmation in the sandbox.
+destructive, deployment and unlisted Git forms also require confirmation in the sandbox.
 """
 
 import datetime
@@ -50,12 +50,25 @@ GH_READ_BOOLEAN_SHORTS = {
     ("run", "view"): "v",
     ("run", "list"): "a",
 }
+GIT_READS = {"status", "log", "diff", "show", "rev-parse"}
+GIT_ROUTINE = GIT_READS | {"branch", "checkout", "fetch", "merge", "switch"}
+GIT_REMOTE_CHANGES = {
+    "add",
+    "rename",
+    "remove",
+    "rm",
+    "set-head",
+    "set-branches",
+    "set-url",
+    "prune",
+    "update",
+}
 FORCE_ASK_REASON = (
     "Outside the terminal sandbox, the guard asks for every command except one "
     "simple listed command: orch-signal, orch-signal-agy, selected GitHub reads "
     "and github-write pull request writes, heavy-slot (take only with a listed "
-    "command after --), herdr reads and report-metadata, routine Git on the current "
-    "branch, or a local Docker build or run, with no redirect, pipe, chain, comment, brace, $ "
+    "command after --), herdr reads and report-metadata, routine Git in the current "
+    "checkout, or a local Docker build or run, with no redirect, pipe, chain, comment, brace, $ "
     "or backtick outside single quotes, backslash, second line, -c or -e. For gh, "
     "web flags and explicit URLs or repositories on other hosts also require approval. "
     "Approve this command only if you expect it."
@@ -65,7 +78,7 @@ GUARD_ERROR_REASON = (
     "sandbox; approve it only if you expect it."
 )
 SANDBOX_ASK_REASON = (
-    "This destructive or deployment command requires approval even in the "
+    "The guard requires approval for this command even in the "
     "terminal sandbox. Approve it only if you expect it."
 )
 CWD_ASK_REASON = (
@@ -274,10 +287,58 @@ def listed_bare_push(cwd, branch):
     )
 
 
+def git_ref(value):
+    return bool(value) and not value.startswith(("-", "+")) and ":" not in value
+
+
+def listed_routine_git(subcommand, args, cwd):
+    if subcommand in GIT_READS:
+        flags = ("--output", "--no-index", "--parseopt")
+        return not any(a.partition("=")[0] in flags for a in args)
+    if subcommand == "branch":
+        flags = {
+            "--list",
+            "-l",
+            "-a",
+            "--all",
+            "-r",
+            "--remotes",
+            "-v",
+            "-vv",
+            "--verbose",
+            "--show-current",
+        }
+        return all(
+            a in flags or "--list" in args and not a.startswith("-") for a in args
+        )
+    if subcommand == "checkout":
+        return (
+            len(args) >= 3
+            and git_ref(args[0])
+            and args[1] == "--"
+            and all(not a.startswith(":") and inside_checkout(a, cwd) for a in args[2:])
+        )
+    if subcommand == "switch":
+        if args[:1] in (["-c"], ["--create"]):
+            return 1 <= len(args[1:]) <= 2 and all(git_ref(a) for a in args[1:])
+        return len(args) == 1 and (args[0] == "-" or git_ref(args[0]))
+    if subcommand == "fetch":
+        refs = [
+            a
+            for a in args
+            if a not in ("-p", "--prune", "--no-tags", "--no-recurse-submodules")
+        ]
+        return not refs or (refs[0] == "origin" and all(git_ref(a) for a in refs[1:]))
+    refs = [a for a in args if a not in ("--ff", "--ff-only", "--no-ff", "--no-edit")]
+    return len(refs) <= 1 and all(git_ref(a) for a in refs)
+
+
 def listed_git(args, cwd):
     if not args:
         return False
     subcommand, *args = args
+    if subcommand in GIT_ROUTINE:
+        return listed_routine_git(subcommand, args, cwd)
     if subcommand not in ("add", "commit", "push"):
         return False
     if subcommand == "add":
@@ -316,11 +377,27 @@ def listed_git(args, cwd):
     default = command_value(
         cwd, "git", "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"
     )
-    if (
-        not branch
-        or branch in ("main", "master")
-        or not default.startswith("refs/remotes/origin/")
-        or default == f"refs/remotes/origin/{branch}"
+    if not branch or branch in ("main", "master"):
+        return False
+    if default:
+        if (
+            not default.startswith("refs/remotes/origin/")
+            or default == f"refs/remotes/origin/{branch}"
+        ):
+            return False
+    elif (
+        bare
+        or not command_value(cwd, "git", "config", "--get", "remote.origin.url")
+        or not any(
+            command_value(
+                cwd,
+                "git",
+                "rev-parse",
+                "--verify",
+                f"refs/remotes/origin/{name}^{{commit}}",
+            )
+            for name in ("main", "master")
+        )
     ):
         return False
     if bare:
@@ -332,6 +409,10 @@ def listed_git(args, cwd):
         f"HEAD:{branch}",
         f"HEAD:refs/heads/{branch}",
         f"refs/heads/{branch}",
+    ):
+        return False
+    elif ":" not in args[1] and command_value(
+        cwd, "git", "config", "--null", "--get-all", "remote.origin.push", raw=True
     ):
         return False
     return (
@@ -518,11 +599,13 @@ def has_builder_override():
 
 
 def listed_words(words, cwd):
-    if not words or any(w in ("-c", "-e") for w in words[1:]):
+    if not words:
         return False
     program = program_name(words[0])
     if program == "git":
         return listed_git(words[1:], cwd)
+    if any(w in ("-c", "-e") for w in words[1:]):
+        return False
     if program == "docker":
         return listed_docker(words[1:], cwd)
     if program == "gh":
@@ -645,8 +728,8 @@ def git_subcommand_args(args):
     return args[index:]
 
 
-def needs_confirmation(command):
-    """Ask before direct destructive or deployment commands, even in the sandbox."""
+def needs_confirmation(command, cwd):
+    """Ask before destructive, deployment or unlisted Git forms, even in the sandbox."""
     words = []
     stages = []
     for word, _, first in shell_words(command, skip_comments=True):
@@ -674,6 +757,7 @@ def needs_confirmation(command):
             args = git_subcommand_args(args)
         if (
             name == "git"
+            and args
             and (
                 args[:1] == ["clean"]
                 or args[:1] == ["reset"]
@@ -684,6 +768,11 @@ def needs_confirmation(command):
                     or a.startswith(("+", "--force-with-lease"))
                     for a in args[1:]
                 )
+                or args[0] in GIT_ROUTINE
+                and not listed_routine_git(args[0], args[1:], cwd)
+                or args[0] == "remote"
+                and len(args) > 1
+                and args[1] in GIT_REMOTE_CHANGES
             )
             or name in ("gh", "github-write")
             and listed_merge(name, args)
@@ -815,7 +904,7 @@ def main():
             reply = bypass_reply(command, cwd, flag_ok)
         if reply is None and ask_cwd:
             reply = {"decision": "force_ask", "reason": CWD_ASK_REASON}
-        if reply is None and run and needs_confirmation(command):
+        if reply is None and run and needs_confirmation(command, cwd):
             reply = {"decision": "force_ask", "reason": SANDBOX_ASK_REASON}
         if reply is not None:
             print(json.dumps(reply))

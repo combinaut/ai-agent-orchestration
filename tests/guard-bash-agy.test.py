@@ -189,7 +189,6 @@ FORCE_ASK = [
     "heavy-slot take x -- perl -e 'x'",
     "touch /tmp/new",
     "FOO=1 git push",
-    "git fetch",
     "git -C /tmp commit -m x",
     "git",
     "gh repo clone o/r",
@@ -297,6 +296,78 @@ def test_worker_git(root, home, repo, single):
         assert passed(run(bypass(command, repo), home)), command
 
 
+def test_worker_routine_git(root, home, repo, single):
+    commands = (
+        "git fetch",
+        "git fetch --prune origin",
+        "git fetch origin main",
+        "git merge --ff-only origin/main",
+        "git checkout HEAD -- README.md",
+        "git switch feature",
+        "git switch -c next origin/main",
+        "git status --short",
+        "git log -5 --oneline",
+        "git diff --stat HEAD",
+        "git show HEAD",
+        "git rev-parse --show-toplevel",
+        "git branch",
+        "git branch -a",
+        "git branch --list feature",
+    )
+    blocked = [
+        command for command in commands if not passed(run(bypass(command, repo), home))
+    ]
+    assert not blocked, blocked
+
+
+def test_worker_routine_git_needs_approval(root, home, repo, single):
+    commands = (
+        "git fetch --force origin",
+        "git fetch origin feature:main",
+        "git merge --squash origin/main",
+        "git checkout -f feature",
+        "git checkout HEAD -- ../README.md",
+        "git switch --discard-changes feature",
+        "git diff --output=changes.txt",
+        "git branch -D feature",
+        "git branch another",
+        "git remote set-url origin elsewhere",
+        "git remote add other elsewhere",
+    )
+    for command in commands:
+        assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), command
+    for command in commands:
+        assert force_asked(
+            run(bypass(command, repo, False), home), SANDBOX_ASK_REASON
+        ), command
+
+
+def test_worker_explicit_push_without_origin_head(root, home, repo, single):
+    track_origin(repo)
+    git(repo, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    commands = (
+        "git push origin feature",
+        "git push -u origin feature",
+        "git push origin HEAD",
+    )
+    blocked = [
+        command for command in commands if not passed(run(bypass(command, repo), home))
+    ]
+    assert not blocked, blocked
+    assert force_asked(run(bypass("git push", repo), home), FORCE_ASK_REASON)
+    for branch in ("main", "master"):
+        command = f"git push origin {branch}"
+        assert denied(
+            run(bypass(command, repo), home), guard_reason(command, repo, home)
+        )
+        git(repo, "branch", "-m", branch)
+        command = "git push origin HEAD"
+        assert denied(
+            run(bypass(command, repo), home), guard_reason(command, repo, home)
+        )
+
+
 def test_worker_git_dash_path(root, home, repo, single):
     (repo / "-example").touch()
     assert passed(run(bypass("git add -- -example", repo), home))
@@ -323,6 +394,7 @@ def test_worker_push_config(root, home, repo, single):
     git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
     for key, value in (
         ("remote.origin.mirror", "true"),
+        ("remote.origin.push", "refs/heads/feature:refs/heads/main"),
         ("push.recurseSubmodules", "on-demand"),
         ("push.followTags", "true"),
     ):

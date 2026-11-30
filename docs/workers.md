@@ -138,7 +138,7 @@ A gemini worker runs the `agy` CLI through `gemini-start.sh`, which starts `herd
 
 Session grants preserve personal permission denials in `~/.gemini/antigravity-cli/settings.json`.
 
-The session grants the signal wrapper and the prefixes `gh pr view`, `gh pr list`, `gh pr diff`, `gh pr checks`, `gh issue view`, `gh issue list`, `gh run view`, and `gh run list`. It also grants prefixes for Git staging, committing and pushing, `github-write`, and local Docker builds and runs. According to [agy's permissions docs](https://antigravity.google/docs/permissions?tab=cli), a matching prefix skips Auto's safety check. The PreToolUse hook checks the full command and can still require approval, including for commands with an allowed prefix.
+The session grants the signal wrapper and the prefixes `gh pr view`, `gh pr list`, `gh pr diff`, `gh pr checks`, `gh issue view`, `gh issue list`, `gh run view`, and `gh run list`. It also grants prefixes for the routine Git commands below, `github-write`, and local Docker builds and runs. According to [agy's permissions docs](https://antigravity.google/docs/permissions?tab=cli), a matching prefix skips Auto's safety check. The PreToolUse hook checks the full command and can still require approval, including for commands with an allowed prefix.
 
 The session also grants the installed and resolved paths of the checkout's `github-write` wrapper and the prefixes `gh api graphql -f` and `gh api graphql --raw-field`. The hook allows one literal GraphQL query with either flag. Start the query value with `query` or `{`, and put any fragment definitions after the query operation. The word `mutation` in any case, a query loaded from a file or shell variable, or additional flags require approval when leaving the sandbox.
 
@@ -151,6 +151,9 @@ For operations that need the network, Docker socket or a Git index write, use `B
 | Operation | Example |
 |---|---|
 | Stage and commit files within the worker's checkout | `git add -- README.md`, then `git commit -m 'Update README'` |
+| Fetch from the configured remote | `git fetch`, `git fetch --prune origin` |
+| Bring a ref into the current branch | `git merge --ff-only origin/main` |
+| Check out a path or switch branches | `git checkout HEAD -- README.md`, `git switch feature` |
 | Push the current feature branch | `git push -u origin HEAD` |
 | Create a PR from an already-pushed branch | `github-write pr create --head feature --draft --title Title --body Summary` |
 | Comment, edit or add/remove PR labels | `github-write pr comment 42 --body Thanks`, `github-write pr edit 42 --add-label testing` |
@@ -158,8 +161,10 @@ For operations that need the network, Docker socket or a Git index write, use `B
 | Read GitHub GraphQL data | `gh api graphql -f 'query=query { viewer { login } }'` |
 | Build with a worktree context or run a local container | `docker build -t smoke .`, `docker buildx build .`, `docker run --rm smoke` |
 
-Git push accepts an explicit branch or ref naming the worker's current branch on `origin`. The hook requires a valid local `origin/HEAD` to identify the default branch and keeps the shared main/master rules.
-Bare `git push` requires same-name tracking on `origin`, one matching fetch and push destination, and compatible push settings without configured push refspecs.
+Read-only Git commands include `git status`, `git log`, `git diff`, `git show`, `git rev-parse`, and `git branch` listing forms. Branch changes through `git branch` and changes to remote configuration require approval.
+
+Git push accepts an explicit branch or ref naming the worker's current branch on `origin`. The hook protects the default named by `origin/HEAD` and applies the shared main/master rules. With a configured `origin` and no `origin/HEAD`, explicit pushes require a local `origin/main` or `origin/master` tracking ref. A source-only push requires approval when `remote.origin.push` can map it to another destination.
+Bare `git push` requires a valid `origin/HEAD`, same-name tracking on `origin`, one matching fetch and push destination, and compatible push settings without configured push refspecs.
 
 Docker uses a Unix-socket context, the context's default builder and local build inputs. Docker options that expose the host or publish a build require approval. PR body files must resolve inside the checkout. GitHub browser flags and explicit GitHub hosts other than `github.com` require approval. The `gh run list` workflow filter (`-w`) is allowed.
 
