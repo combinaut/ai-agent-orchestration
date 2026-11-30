@@ -48,6 +48,7 @@ class Window:
     duration: float | None = None
     observed: float | None = None
     bucket_id: str | None = None
+    quota_group: str | None = None
 
 
 @dataclass
@@ -67,9 +68,9 @@ def epoch(value):
         return None
 
 
-def window(label, used, reset, duration, observed, *, bucket_id=None):
+def window(label, used, reset, duration, observed, *, bucket_id=None, quota_group=None):
     used = used if number(used) and 0 <= used <= 100 else None
-    return Window(label, used, epoch(reset), duration, observed, bucket_id)
+    return Window(label, used, epoch(reset), duration, observed, bucket_id, quota_group)
 
 
 def claude_limits(home, now):
@@ -358,6 +359,7 @@ def gemini_windows(report, now):
         name = group.get("name")
         if not isinstance(name, str) or not name:
             continue
+        quota_group = None if name == "Gemini Models" else name
         for bucket in array(group.get("buckets")):
             bucket = mapping(bucket)
             cadence = bucket.get("window")
@@ -373,9 +375,18 @@ def gemini_windows(report, now):
                 if number(remaining) and 0 <= remaining <= 1
                 else None
             )
-            if name != "Gemini Models":
+            if quota_group is not None:
                 label = f"{name} {label}"
-            limits.append(window(label, used, bucket.get("reset_time"), duration, now))
+            limits.append(
+                window(
+                    label,
+                    used,
+                    bucket.get("reset_time"),
+                    duration,
+                    now,
+                    quota_group=quota_group,
+                )
+            )
     return limits
 
 

@@ -138,7 +138,7 @@ def limits_for(snapshot, provider, overview):
     return available + [data.Window(label) for label in wanted if label not in index]
 
 
-def retain_missing_limits(current, previous):
+def refresh_limits(current, previous):
     def identity(window):
         return (window.bucket_id, window.duration) if window.bucket_id else window.label
 
@@ -150,6 +150,17 @@ def retain_missing_limits(current, previous):
             replace(window, used=None, reset=None, observed=None)
             for window in windows
             if identity(window) not in seen
+        ]
+    if gemini := limits.get("gemini"):
+        visible_groups = {
+            window.quota_group
+            for window in gemini
+            if window.used != 0 or window.reset is not None
+        }
+        limits["gemini"] = [
+            window
+            for window in gemini
+            if window.quota_group is None or window.quota_group in visible_groups
         ]
     return replace(current, limits=limits)
 
@@ -254,7 +265,7 @@ class App:
             self.pending = self.refresh()
             self.refresh_requested = False
         if self.pending is not None and self.pending.done():
-            self.snapshot = retain_missing_limits(self.pending.result(), self.snapshot)
+            self.snapshot = refresh_limits(self.pending.result(), self.snapshot)
             self.pending = None
         self.draw()
 

@@ -241,6 +241,68 @@ class UsageViewTest(IsolatedTestCase):
             [],
         )
 
+    def test_gemini_tab_only_shows_non_gemini_groups_with_activity(self):
+        now = 1_900_000_000
+
+        def snapshot(remaining=1, reset=None):
+            full = {"window": "weekly", "remaining_fraction": 1}
+            groups = [
+                {"name": "Gemini Models", "buckets": [full]},
+                {
+                    "name": "Claude and GPT models",
+                    "buckets": [
+                        {
+                            "window": "weekly",
+                            "remaining_fraction": remaining,
+                            "reset_time": reset,
+                        },
+                        {"window": "5h", "remaining_fraction": 1},
+                    ],
+                },
+            ]
+            report = {
+                "status": "SUCCESS",
+                "command": {"name": "usage", "data": {"groups": groups}},
+            }
+            return data.Snapshot({"gemini": data.gemini_windows(report, now)})
+
+        cases = [
+            (snapshot(reset="1970-01-01T00:00:00Z"), False),
+            (data.Snapshot(), False),
+            (snapshot(0.75), True),
+            (data.Snapshot(), True),
+            (snapshot(), False),
+            (snapshot(reset=now + 3600), True),
+            (snapshot(), False),
+        ]
+        snapshots = iter(snap for snap, _ in cases)
+
+        def refresh():
+            result = Future()
+            result.set_result(next(snapshots))
+            return result
+
+        app = view.App(
+            io.StringIO(),
+            refresh,
+            lambda: os.terminal_size((100, 30)),
+            {"NO_COLOR": "1"},
+        )
+        app.feed("4")
+        with patch.object(view.time, "time", return_value=now):
+            for index, (_, visible) in enumerate(cases):
+                with self.subTest(refresh=index):
+                    app.feed("r")
+                    app.tick()
+                    self.assertRegex(
+                        app.previous, r"(?m)^  Weekly\s+(100\.0% left|unknown)"
+                    )
+                    for window in ("Weekly", "5-hour"):
+                        self.assertEqual(
+                            f"Claude and GPT models {window}" in app.previous,
+                            visible,
+                        )
+
     def test_codex_prefers_live_weekly_and_falls_back_on_failure(self):
         live = {
             "rateLimits": {
