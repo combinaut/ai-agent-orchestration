@@ -20,6 +20,7 @@ import todo_popup  # noqa: E402
 import usage_data as data  # noqa: E402
 from popup_terminal import ESCAPES, fit, split_input  # noqa: E402
 from reminder_picker import RESET, SGR, cells  # noqa: E402
+from usage_data import duration, pace  # noqa: E402
 
 TABS = ("Overview", *data.PROVIDERS.values())
 REFRESH_INTERVAL = 120
@@ -50,45 +51,6 @@ def style(text, shade, color):
 
 def clean(value):
     return "".join(char if char.isprintable() else "�" for char in str(value))
-
-
-def pace(window, now):
-    if (
-        window.used is None
-        or window.reset is None
-        or window.reset <= now
-        or window.duration is None
-        or window.observed is None
-    ):
-        return "unknown", None
-    if window.used >= 100:
-        return "short", 0
-    elapsed = window.observed - (window.reset - window.duration)
-    if elapsed <= 0:
-        return "unknown", None
-    if not window.used:
-        return "good", None
-    rate = window.used / elapsed
-    depletion = window.observed + (100 - window.used) / rate
-    if depletion < window.reset:
-        return "short", max(0, depletion - now)
-    if (depletion - window.reset) * rate <= 10:
-        return "tight", depletion - now
-    return "good", depletion - now
-
-
-def duration(seconds):
-    minutes = max(int(seconds // 60), 0)
-    if not minutes:
-        return "<1m"
-    days, short = divmod(minutes, 24 * 60)
-    hours, minutes = divmod(short, 60)
-    parts = [
-        f"{value}{unit}"
-        for value, unit in ((days, "d"), (hours, "h"), (minutes, "m"))
-        if value
-    ]
-    return " ".join(parts[:2])
 
 
 def limit_lines(window, now, provider, color, overview=False):

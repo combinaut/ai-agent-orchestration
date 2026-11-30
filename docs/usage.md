@@ -8,6 +8,10 @@ Use ← and → or keys **1**–**4** to switch between Overview, Claude, Codex,
 
 The popup shows **unknown** when a reading is missing or unavailable. To remove the binding, set `herdr.usage_popup = false` and rerun the installer.
 
+## Quota alerts in Herdr
+
+The quota alert opens when a Claude, Codex, or Gemini weekly or 5-hour limit has less than 25% left and the AI usage pace projects that it will run out before reset. It waits for other popups to close. Each limit window alerts once. **Remind** lets it alert again after one hour if the quota still qualifies. **Ignore** or **Esc** silences the window until reset. Set `herdr.quota_popup = false` to turn alerts off.
+
 ## Weekly usage from the terminal
 
 Run `orch-usage` to print the last reported Claude weekly quota and the recorded session costs by workspace. The quota comes from the [Claude Code status line](status-line.md). Costs come from the [closed-session ledger](architecture.md#-context-recycle).

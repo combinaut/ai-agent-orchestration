@@ -582,6 +582,13 @@ SETTINGS = [
         'install.sh links a Herdr plugin that opens a popup titled "Update Orchestrator" when a new orchestrator version is available; `false` unlinks the plugin and stops opening the popup. Needs the herdr env',
     ),
     _g(
+        "herdr.quota_popup",
+        "ORCH_HERDR_QUOTA_POPUP",
+        "bool",
+        True,
+        "Shows a Herdr popup when a weekly or 5-hour AI quota has under 25% left and is projected to run out before reset",
+    ),
+    _g(
         "user_todo.status_dir",
         "ORCH_USER_TODO_STATUS_DIR",
         "str",

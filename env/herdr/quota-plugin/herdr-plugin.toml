@@ -1,0 +1,14 @@
+id = "combinaut.quota"
+name = "Quota alert"
+version = "1.0.0"
+min_herdr_version = "0.9.0"
+description = "Warns when an AI quota is projected to run out before reset."
+platforms = ["linux", "macos"]
+
+[[panes]]
+id = "view"
+title = "AI quota alert"
+placement = "popup"
+width = "60%"
+height = "42%"
+command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/quota-view.py\" --popup"]
