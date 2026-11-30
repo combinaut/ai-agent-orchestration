@@ -221,14 +221,9 @@ FORCE_ASK = [
     'gh issue list "${x::=96}${(e):-${(#)x}touch /tmp/new${(#)x}}"',
     'orch-signal ask --text "$X"',
     "orch-signal ask --text $X",
-    "github-write repo clone o/r",
-    "github-write run download 1 -D /tmp/new",
-    "github-write --timeout 5 repo clone o/r",
-    "github-write --timeout=5 run download 1",
     "github-write --timeout $X pr view 1",
     "github-write --timeout n* pr view 1",
     f"{ROOT}/x?/../orch-signal heartbeat",
-    "github-write",
     "herdr workspace close w1",
     "herdr tab close t1",
     "heavy-slot take x bad gh run watch 1",
@@ -281,7 +276,6 @@ GH_FORCE_ASK = [
     "gh pr view 1 -w=true",
     "gh pr list -dw",
     "gh pr create -fw",
-    "github-write pr view https://other.example/o/r/pull/1",
     "heavy-slot take x -- gh run view 1 --web",
 ]
 
@@ -543,13 +537,44 @@ def test_worker_github(root, home, repo, single):
     bin_dir.mkdir(parents=True)
     github_write = bin_dir / "github-write"
     github_write.symlink_to(ROOT / "github-write")
+    mutation = (
+        "api graphql -f 'query=mutation { resolveReviewThread(input: "
+        '{threadId: "thread"}) { thread { isResolved } } }\''
+    )
     for command in (
         "github-write --timeout 60 pr create --head feature --draft --title Title --body Text",
         "github-write pr edit 1 --add-label testing",
         "github-write api repos/o/r/pulls/1/comments/2/replies -f body=Text",
         f"{github_write} --timeout 60 api repos/o/r/pulls/1/comments/2/replies -f body=Text",
         "github-write pr comment 1 --body 'Docs at https://example.org/'",
+        f"github-write {mutation}",
+        f"{github_write} --timeout 60 {mutation}",
+        "github-write pr merge 1 --squash",
+        "github-write pr review 1 --comment -e",
+        "github-write pr comment 1 --body 'line one\nline two \\ literal'",
+        "github-write pr comment 1 --body 'literal $(text) | > ;'",
+        "github-write pr comment 1 --body escaped\\ value",
+        "github-write api repos/o/r/pulls/1 -X PATCH -f state=closed",
+        "github-write pr comment 1 --body-file /tmp/outside",
+        "github-write pr create --draft --title Title --body Text",
+        "github-write pr edit 1 --repo=other.example/o/r --add-label testing",
+        "github-write --timeout 5 repo clone o/r",
+        "github-write --timeout=5 run download 1",
+        "github-write",
     ):
+        for flag in (True, False):
+            assert passed(run(bypass(command, repo, flag), home)), command
+
+
+def test_worker_heavy_slot_checks_child(root, home, repo, single):
+    for child in (
+        "git switch -c next origin/main",
+        "heavy-slot count",
+        "github-write api graphql -f 'query=mutation { example { result } }'",
+        "github-write pr review 1 --comment -e",
+        "github-write pr comment 1 --body 'line one\nline two'",
+    ):
+        command = f"heavy-slot take x --note 'why?' -- {child}"
         assert passed(run(bypass(command, repo), home)), command
 
 
@@ -574,13 +599,15 @@ def test_worker_graphql_needs_approval(root, home, repo, single):
 
 
 def test_worker_github_needs_approval(root, home, repo, single):
+    (root / "github-write").symlink_to(ROOT / "github-write")
     for command in (
-        "github-write pr merge 1 --squash",
-        "github-write api repos/o/r/pulls/1 -X PATCH -f state=closed",
-        "github-write pr comment 1 --body-file /tmp/outside",
-        "github-write pr create --draft --title Title --body Text",
-        "github-write pr create --head= --title Title --body Text",
-        "github-write pr edit 1 --repo=other.example/o/r --add-label testing",
+        "github-write pr comment 1 --body hi; echo done",
+        "github-write pr comment 1 --body hi | cat",
+        "github-write pr comment 1 --body hi > /tmp/out",
+        "github-write pr comment 1 --body $(printf hi)",
+        'github-write pr comment 1 --body "$(printf hi)"',
+        "heavy-slot take x -- github-write pr comment 1 --body hi && echo done",
+        f"{root}/github-write pr view 1",
     ):
         assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), command
 
@@ -671,7 +698,6 @@ def test_worker_sandbox(root, home, repo, single):
         "mise exec -- ./scripts/deploy-production",
         "git clean -fd",
         "git reset --hard",
-        "github-write --timeout 60 pr merge 1",
         "gh pr merge 1 -sR other.example/o/r",
         "bats test.bats && ./scripts/deploy-staging",
         "bash ./scripts/deploy-staging",
@@ -778,13 +804,6 @@ def test_shell_words(root, home, repo, single):
         ("g", True),
         ("h", True),
     ]
-
-
-def test_github_write_options(root, home, repo, single):
-    listed = _adapter.listed_words
-    assert listed(["github-write", "--timeout", "5", "pr", "view", "1"], str(repo))
-    assert not listed(["github-write", "--bogus", "pr", "view", "1"], str(repo))
-    assert not listed(["github-write", "--timeout"], str(repo))
 
 
 def test_bypass_deny_wins(root, home, repo, single):

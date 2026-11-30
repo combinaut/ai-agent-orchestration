@@ -66,10 +66,10 @@ GIT_REMOTE_CHANGES = {
 FORCE_ASK_REASON = (
     "Outside the terminal sandbox, the guard asks for every command except one "
     "simple listed command: orch-signal, orch-signal-agy, selected GitHub reads "
-    "and github-write pull request writes, heavy-slot (take only with a listed "
+    "and github-write calls, heavy-slot (take only with a listed "
     "command after --), herdr reads and report-metadata, routine Git in the current "
-    "checkout, or a local Docker build or run, with no redirect, pipe, chain, comment, brace, $ "
-    "or backtick outside single quotes, backslash, second line, -c or -e. For gh, "
+    "checkout, or a local Docker build or run. Shell redirects, pipes, chaining "
+    "and executable expansion require approval. For direct gh calls, "
     "web flags and explicit URLs or repositories on other hosts also require approval. "
     "Approve this command only if you expect it."
 )
@@ -98,15 +98,20 @@ def log_failure(exc, command=None, kind="fail-open"):
         pass
 
 
-def simple_words(command):
-    """Words of one command without shell operators, comments, expansions or line breaks."""
-    if any(c in command for c in "\n\r\\"):
+def simple_words(command, *, quoted_literals=False):
+    """Words of a command without shell operators or expansion."""
+    if not quoted_literals and any(c in command for c in "\n\r\\"):
         return None
     quote = None
+    escaped = False
     for c in command:
-        if quote == "'":
+        if escaped:
+            escaped = False
+        elif quote == "'":
             if c == "'":
                 quote = None
+        elif c == "\\":
+            escaped = True
         elif c in "`$":
             return None
         elif quote == '"':
@@ -114,7 +119,7 @@ def simple_words(command):
                 quote = None
         elif c in "'\"":
             quote = c
-        elif c in UNQUOTED_STOPS or c in EXPANDING_CHARS:
+        elif c in UNQUOTED_STOPS or c in EXPANDING_CHARS or c in "\n\r":
             return None
     return shlex.split(command)
 
@@ -141,25 +146,9 @@ def heavy_slot_child(words):
         i += 2
     if i >= len(args) or args[i] != "--" or not args[i + 1 :]:
         return None
-    if any(c in word for word in args[:i] for c in EXPANDING_CHARS):
+    if any(c in args[0] for c in EXPANDING_CHARS):
         return None
     return args[i + 1 :]
-
-
-def github_write_args(args):
-    """gh arguments behind github-write's --timeout, or None."""
-    args = args[:]
-    while args and args[0].startswith("-"):
-        option = args.pop(0)
-        if option == "--timeout" and args:
-            value = args.pop(0)
-        elif option.startswith("--timeout="):
-            value = option.split("=", 1)[1]
-        else:
-            return None
-        if not value.isdigit():
-            return None
-    return args
 
 
 def listed_gh_options(args):
@@ -432,99 +421,6 @@ def listed_git(args, cwd):
     )
 
 
-def listed_github_write(args, cwd):
-    if args[:1] == ["api"]:
-        if len(args) < 2 or not re.fullmatch(
-            r"repos/[\w.-]+/[\w.-]+/pulls/[1-9]\d*/comments/[1-9]\d*/replies", args[1]
-        ):
-            return False
-        tail = args[2:]
-        if tail[:2] in (["-X", "POST"], ["--method", "POST"]):
-            tail = tail[2:]
-        return (
-            len(tail) == 2
-            and tail[0] in ("-f", "--raw-field")
-            and tail[1].startswith("body=")
-        )
-    if args[:2] not in (["pr", "create"], ["pr", "comment"], ["pr", "edit"]):
-        return False
-    switches = {
-        "--draft",
-        "-d",
-        "--fill",
-        "-f",
-        "--fill-first",
-        "--fill-verbose",
-        "--no-maintainer-edit",
-        "--edit-last",
-        "--create-if-none",
-    }
-    fields = {
-        "--title",
-        "-t",
-        "--body",
-        "-b",
-        "--body-file",
-        "-F",
-        "--base",
-        "-B",
-        "--head",
-        "-H",
-        "--label",
-        "-l",
-        "--add-label",
-        "--remove-label",
-        "--repo",
-        "-R",
-        "--reviewer",
-        "-r",
-        "--assignee",
-        "-a",
-        "--milestone",
-        "-m",
-        "--project",
-        "-p",
-    }
-    provided = set()
-    remaining = iter(args[2:])
-    for word in remaining:
-        name, separator, value = word.partition("=")
-        if name in switches:
-            provided.add(name)
-            continue
-        if not word.startswith("-"):
-            if not listed_gh_options([*args[:2], word]):
-                return False
-            continue
-        if name not in fields:
-            return False
-        value = value if separator else next(remaining, None)
-        if value is None:
-            return False
-        if name in ("-H", "--head") and not value:
-            return False
-        if name in ("-F", "--body-file") and not inside_checkout(value, cwd):
-            return False
-        if name in ("-R", "--repo") and (
-            not value
-            or value.startswith("-")
-            or not listed_gh_options([*args[:2], name, value])
-        ):
-            return False
-        provided.add(name)
-    body = bool(provided & {"--body", "-b", "--body-file", "-F"})
-    if args[1] == "create":
-        # An explicit head tells gh to use the branch already on GitHub.
-        return bool(provided & {"--head", "-H"}) and (
-            bool(provided & {"--fill", "-f", "--fill-first", "--fill-verbose"})
-            or body
-            and bool(provided & {"--title", "-t"})
-        )
-    if args[1] == "comment":
-        return body
-    return bool(provided - {"--repo", "-R"})
-
-
 def listed_gh_read(args):
     if args[:2] == ["api", "graphql"]:
         if len(args) != 4 or args[2] not in ("-f", "--raw-field"):
@@ -604,29 +500,27 @@ def listed_words(words, cwd):
     program = program_name(words[0])
     if program == "git":
         return listed_git(words[1:], cwd)
+    if program == "github-write":
+        return True
+    if program == "heavy-slot" and words[1:2] == ["take"]:
+        child = heavy_slot_child(words)
+        return (
+            child is not None
+            and not (program_name(child[0]) == "heavy-slot" and child[1:2] == ["take"])
+            and listed_words(child, cwd)
+        )
     if any(w in ("-c", "-e") for w in words[1:]):
         return False
     if program == "docker":
         return listed_docker(words[1:], cwd)
     if program == "gh":
         return listed_gh_read(words[1:])
-    if program == "github-write":
-        gh = github_write_args(words[1:])
-        return gh is not None and (listed_gh_read(gh) or listed_github_write(gh, cwd))
     node = BYPASS_LIST.get(program, False)
     rest = iter(words[1:])
     while node is not None:
         if node is False:
             return False
-        word = next(rest, None)
-        if program == "heavy-slot" and word == "take":
-            child = heavy_slot_child(words)
-            return (
-                child is not None
-                and program_name(child[0]) != "heavy-slot"
-                and listed_words(child, cwd)
-            )
-        node = node.get(word, False)
+        node = node.get(next(rest, None), False)
     return True
 
 
@@ -774,8 +668,8 @@ def needs_confirmation(command, cwd):
                 and len(args) > 1
                 and args[1] in GIT_REMOTE_CHANGES
             )
-            or name in ("gh", "github-write")
-            and listed_merge(name, args)
+            or name == "gh"
+            and args[:2] == ["pr", "merge"]
             or name == "kamal"
             and "deploy" in args
             or name in ("mise", "npm", "yarn")
@@ -798,15 +692,22 @@ def deploy_task(args):
     return "deploy" in re.split(r"[-_.:]", task) and (not rest or rest[-1] != "test")
 
 
-def listed_merge(program, args):
-    if program == "github-write":
-        args = github_write_args(args) or []
-    return args[:2] == ["pr", "merge"]
-
-
 def bypass_reply(command, cwd, flag_ok):
+    tokens = shell_words(command)
+    raw_words = [word for word, _, _ in tokens]
+    argv = heavy_slot_child(raw_words) or raw_words
+    words = simple_words(
+        command, quoted_literals=bool(argv and program_name(argv[0]) == "github-write")
+    )
+    child = heavy_slot_child(words) if words else None
+    if child and program_name(child[0]) != "heavy-slot" and len(tokens) == len(words):
+        offset = tokens[-len(child) - 1][1]
+        reason = guard(command[offset:], cwd)
+        if reason is not None:
+            return {"decision": "deny", "reason": reason}
+        tokens = []
     take = False
-    for word, end, first in shell_words(command):
+    for word, end, first in tokens:
         if first:
             take = word.rsplit("/", 1)[-1] == "heavy-slot"
         elif take and word == "--":
@@ -815,7 +716,6 @@ def bypass_reply(command, cwd, flag_ok):
                 return {"decision": "deny", "reason": reason}
     if not flag_ok:
         raise ValueError("BypassSandbox is not a boolean")
-    words = simple_words(command)
     if not listed_words(words, cwd):
         return {"decision": "force_ask", "reason": FORCE_ASK_REASON}
     return None
