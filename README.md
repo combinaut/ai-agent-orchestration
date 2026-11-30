@@ -106,7 +106,7 @@ Press `prefix+shift+u` in Herdr to check AI quotas, reset times, and active work
 
 ### Update popup
 
-The popup opens automatically in Herdr when the update watcher finds new changes. Review what’s available, then update or set a reminder. [Read more](docs/settings.md#standalone-update-popup).
+When enabled, the popup opens automatically in Herdr when an update is available and no other popup is open. Review the changes, then update or set a reminder. [Read more](docs/settings.md#standalone-update-popup).
 
 <a href="docs/assets/update-popup.png"><img src="docs/assets/readme/update-popup.png" alt="Update popup with sample changes and update controls" width="800"></a>
 
