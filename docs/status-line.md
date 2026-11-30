@@ -1,6 +1,6 @@
 # Claude Code status line
 
-The installer adds a status line to Claude Code. It shows the model, remaining context percentage, context tokens in use, and the current directory or repository. In a Git checkout it shows the branch or linked worktree. It also shows the output style when you use a custom one.
+The installer configures the included status line when Claude Code has no status-line command. It shows the model, remaining context percentage, context tokens in use, and the current directory or repository. In a Git checkout it shows the branch or linked worktree. It also shows the output style when you use a custom one.
 
 ![Claude Code status line showing Sonnet, context use, an example repository and branch, and the output style](assets/status-line.png)
 

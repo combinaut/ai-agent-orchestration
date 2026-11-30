@@ -88,7 +88,7 @@ Workers get a soft recycle ask and a hard limit capped at 60% of their known mod
   <br><a href="docs/assets/settings-popup.png"><img src="docs/assets/settings-popup.png" alt="Settings popup with the Herdr tab selected" width="420"></a>
 - [AI usage popup](docs/usage.md). Open `prefix+shift+u` to check quotas, reset times, and active workers.
   <br><a href="docs/assets/ai-usage.png"><img src="docs/assets/ai-usage.png" alt="AI usage overview with demo quotas and worker counts" width="420"></a>
-- [Update popup](docs/settings.md#-update-from-the-popup). See incoming changes and run or defer the update.
+- [Update popup](docs/settings.md#standalone-update-popup). See incoming changes and run or defer the update.
   <br><a href="docs/assets/update-popup.png"><img src="docs/assets/update-popup.png" alt="Update popup with sample changes and update controls" width="420"></a>
 - [Doctor](docs/settings.md#doctor). Check the install, watchers, and agent tools from Settings or `orch-doctor`.
   <br><a href="docs/assets/doctor.png"><img src="docs/assets/doctor.png" alt="Doctor tab with sample check results" width="420"></a>
