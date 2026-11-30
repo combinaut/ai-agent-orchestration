@@ -142,11 +142,11 @@ Open Herdr’s Agents panel to see worker activity grouped by architect. [Read m
 
 **To get this view**
 
-- Use a terminal Nerd Font such as JetBrainsMono Nerd Font Mono. Install Radar’s own provider glyphs with `herdr plugin action invoke hhdebb.herdr-radar.install-font` and set `variant = "font"` in Radar’s `config.toml`.
+- Use a terminal Nerd Font such as JetBrainsMono Nerd Font Mono and set `variant = "font"` in Radar’s `config.toml`. Run `herdr plugin action invoke hhdebb.herdr-radar.install-font` to install the provider glyphs and map them in existing Ghostty or kitty configs. Other terminals may need explicit codepoint mapping or Radar’s patched `dist/JetBrainsMonoHerdr-Regular.ttf` font.
 - From a Herdr pane, run `node <radar-checkout>/bin/agent-view.js --active` to group sessions by recent activity.
 - Give each worker workspace an `owner` token set to its architect’s workspace ID. Use `role=architect` and `role=coordinator` on the corresponding panes. See [workspace and pane tags](docs/architecture.md#-roles).
-- In Radar’s `config.toml`, set `group_colors = true`, `group_gap = true`, `group_headers = false`, `group_indent = 0`, and `row_label = "title"`.
-- For the purple background, set `sidebar_bg = "#291b47"` under Herdr’s `[theme.custom]`. Set `active_row_bg_dark = "#483b70"` under Radar’s `[colors]` for the selected row.
+- In `$(herdr plugin config-dir hhdebb.herdr-radar)/config.toml`, set `group_colors = true`, `group_gap = true`, `group_headers = false`, `group_indent = 0`, and `row_label = "title"`. After editing, run `herdr plugin action invoke hhdebb.herdr-radar.state-stop`, then `herdr plugin action invoke hhdebb.herdr-radar.state-start`.
+- For the purple background and selected row, set `sidebar_bg = "#291b47"` and `active_row_bg = "#483b70"` in your own Herdr `[theme.custom]` table. If Radar already supplies that table, move it outside Radar’s managed markers first. Your table takes precedence.
 
 ### How it works
 
