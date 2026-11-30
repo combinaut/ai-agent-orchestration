@@ -2,7 +2,7 @@
 
 Each validation runner runs ShellCheck, Ruff and the CI dependency-map tests.
 `scripts/ci/select-tests.py` emits separate `ubuntu_suites` and `macos_suites`
-lists. Ubuntu selects checks from changed paths.
+lists. For PRs, Ubuntu selects checks from changed paths.
 
 | Paths | Selected checks |
 | --- | --- |

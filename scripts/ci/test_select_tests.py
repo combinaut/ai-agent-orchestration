@@ -99,12 +99,6 @@ class SelectionTests(unittest.TestCase):
             "lib/sweep_run.py": ["bats:sweep-run"],
             "docs/sweep-script.md": ["bats:sweep-run"],
             "tests/install.bats": ["bats:install"],
-        }.items():
-            with self.subTest(path=path):
-                self.assertEqual(ci.select([path])["ubuntu_suites"], suites)
-
-    def test_ubuntu_selects_suites_for_explicit_paths(self):
-        for path, suites in {
             "hooks/guard-bash.py": ["bats:install", "guard", "guard-agy"],
             "hooks/guard-bash-agy.py": ["bats:install", "guard-agy"],
             "tests/guard-bash-agy.test.py": ["guard-agy"],
@@ -220,8 +214,11 @@ class SelectionTests(unittest.TestCase):
         )
 
     def test_push_runs_full_suites_for_targeted_paths(self):
-        with patch.object(ci, "changed_files", return_value=["lib/sweep_record.py"]):
+        with patch.object(
+            ci, "changed_files", return_value=["lib/sweep_record.py"]
+        ) as diff:
             plan = ci.event_plan({"before": "old-main", "after": "new-main"}, "push")
+        diff.assert_not_called()
         self.assertEqual(plan, {"ubuntu_suites": self.FULL, "macos_suites": self.FULL})
 
     def test_pull_request_uses_merge_base(self):
