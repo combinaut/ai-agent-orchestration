@@ -24,6 +24,7 @@ setup() {
   setup_fixture
 }
 
+# bats test_tags=macos
 @test "fresh one-liner installs links and watchers runtime directories" {
   fresh_install
   [ -L "$HOME/.claude/coordinator/watchers/todo_answers.py" ]
@@ -333,6 +334,7 @@ raise SystemExit(result.returncode)
   [ -z "$(find "$HOME/.claude/coordinator" -name '*.bak*')" ]
 }
 
+# bats test_tags=macos
 @test "settings merge keeps an existing hook and status line" {
   fresh_install
   printf '%s\n' '{"statusLine":{"command":"mine"},"hooks":{"Stop":[{"hooks":[{"command":"stop"}]}]}}' >"$HOME/.claude/settings.json"
@@ -765,6 +767,7 @@ shallow_radar() {
   not_contains "$output" 'already installed'
 }
 
+# bats test_tags=macos
 @test "watcher services use platform settings and migrate a stopped legacy service" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET "\$HOME/socket&name"
@@ -1085,6 +1088,7 @@ CASES
 
 
 
+# bats test_tags=macos
 @test "bootstrap ignores platform adapters in the caller directory" {
   mkdir -p "$TMP/lib/platform"
   for adapter in macos linux; do
@@ -1352,6 +1356,7 @@ CASES
   [ -z "$(find "$runtime" -name '.herdr-plugin.*' -type f)" ]
 }
 
+# bats test_tags=macos
 @test "host services render with shared inbox and print lifecycle commands" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET '/tmp/socket'
@@ -1382,6 +1387,7 @@ CASES
   contains "$output" "removed stale"
 }
 
+# bats test_tags=macos
 @test "hog services render at five seconds and share the inbox" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET '/tmp/socket'
@@ -1405,6 +1411,7 @@ CASES
   contains "$output" "$stop"
 }
 
+# bats test_tags=macos
 @test "balance services render at sixty seconds and share the inbox" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET '/tmp/socket'
@@ -1428,6 +1435,7 @@ CASES
   contains "$output" "$stop"
 }
 
+# bats test_tags=macos
 @test "workers services render at sixty seconds and share the inbox" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET '/tmp/socket'
@@ -1500,6 +1508,7 @@ PY
   contains "$output" 'orch.coord-watcher-pulls watcher (set ORCH_PR_AUTHOR in'
 }
 
+# bats test_tags=macos
 @test "audit services render at thirty minutes and share the inbox" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET '/tmp/socket' ORCH_PR_AUTHOR 'me'
@@ -1603,6 +1612,7 @@ EOF
   contains "$output" 'removed stale'
 }
 
+# bats test_tags=macos
 @test "every rendered service carries a custom config and the audit wrapper reads it" {
   fresh_install
   custom="$TMP/custom config & <audit>.toml"
@@ -1613,6 +1623,7 @@ EOF
   check_service_config "$custom"
 }
 
+# bats test_tags=macos
 @test "relative custom config remains usable from the service working directory" {
   fresh_install
   prepare_custom_service_config "$TMP/relative config.toml"
@@ -1622,6 +1633,7 @@ EOF
   check_service_config "$(cd "$TMP" && pwd -P)/relative config.toml"
 }
 
+# bats test_tags=macos
 @test "every rendered service carries the default config selected by the installer" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -1725,9 +1737,10 @@ EOF
   [ ! -e "$HOME/.claude/ai-agent-orchestration" ]
 }
 
+# bats test_tags=macos
 @test "update hook reports a config the loader rejects" {
   printf '%s\n' '[pr]' 'nope = 1' >"$TMP/bad.toml"
-  run env ORCH_CONFIG="$TMP/bad.toml" bash "$BATS_TEST_DIRNAME/../hooks/orch-update-check.sh"
+  run env ORCH_CONFIG="$TMP/bad.toml" /bin/bash "$BATS_TEST_DIRNAME/../hooks/orch-update-check.sh"
   [ "$status" -ne 0 ]
   contains "$output" "orch-update-check: $TMP/bad.toml: pr.nope: unknown key"
 }
@@ -2095,4 +2108,51 @@ codex_marker() {
   printf '%s\n' '<!-- orchestration-rules:end -->' >>"$HOME/.codex/AGENTS.md"
   install_ok --links-only
   [ "$(skipped)" -eq $((base + 2)) ]
+}
+
+progress_lines() { printf '%s\n' "$1" | grep '^@step ' || true; }
+
+STEP_PLAN='@step plan Link shared files
+@step plan Update settings
+@step plan Set up the environment
+@step plan Set up background services
+@step plan Update agent rules'
+
+@test "progress lines name every step first, then each one running and done" {
+  fresh_install
+  not_contains "$output" '@step '
+  ORCH_INSTALL_PROGRESS=1 install_ok
+  [ "$(progress_lines "$output")" = "$STEP_PLAN
+@step running Link shared files
+@step done Link shared files
+@step running Update settings
+@step done Update settings
+@step running Set up the environment
+@step done Set up the environment
+@step running Set up background services
+@step done Set up background services
+@step running Update agent rules
+@step done Update agent rules" ]
+}
+
+@test "progress lines end with the failed step when the installer stops in it" {
+  fresh_install
+  ORCH_INSTALL_PROGRESS=1 install_fails --env nope
+  [ "$(progress_lines "$output")" = "$STEP_PLAN
+@step running Link shared files
+@step done Link shared files
+@step running Update settings
+@step done Update settings
+@step running Set up the environment
+@step failed Set up the environment" ]
+}
+
+@test "progress lines mark failed services and still finish the last step" {
+  [ "$(uname -s)" = Darwin ] || skip "the unloaded-service stub is launchd's"
+  fresh_install
+  prepare_custom_service_config "$HOME/.claude/orchestration.toml"
+  ORCH_INSTALL_PROGRESS=1 LAUNCHCTL_NOT_LOADED=1 install_fails
+  contains "$output" '@step failed Set up background services'
+  not_contains "$output" '@step done Set up background services'
+  [ "$(progress_lines "$output" | tail -n 1)" = '@step done Update agent rules' ]
 }

@@ -111,6 +111,7 @@ EOF
   [ -z "$(find "$HOME/.claude" -maxdepth 1 -name 'settings.json.bak*')" ]
 }
 
+# bats test_tags=macos
 @test "first run on a terminal asks for empty keys and writes the answers" {
   fresh_install
   mkdir -p "$HOME/.codex"
@@ -239,6 +240,7 @@ CASES
   contains "$output" "args: $ROOT/coordinator/watchers/notify-inbox.py --deliver"
 }
 
+# bats test_tags=macos
 @test "rendered inbox services start the config-loading wrapper" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -261,6 +263,7 @@ CASES
   [ "$(config_get ORCH_HERDR_BIN)" = /opt/herdr/bin/herdr ]
 }
 
+# bats test_tags=macos
 @test "printed service start commands run as printed when the path has a space" {
   use_home "$TMP/home with space"
   fresh_install
@@ -292,6 +295,7 @@ CASES
   [ "$(config_line ORCH_HERDR_BIN)" = "ORCH_HERDR_BIN=\"$(cd "$TMP/rel-bin" && pwd -P)/herdr\"" ]
 }
 
+# bats test_tags=macos
 @test "macOS migration commands quote paths with spaces" {
   [ "$(uname -s)" = Darwin ] || skip "only the macOS adapter prints migration commands"
   use_home "$TMP/home with space"
@@ -303,6 +307,7 @@ CASES
   printf '%s\n' "$output" | grep -E "^  launchctl bootstrap gui/$(id -u) [^ ]*home\\\\ with\\\\ space/\.claude/coordinator/watchers/service/macos/" >/dev/null
 }
 
+# bats test_tags=macos
 @test "the pty helper fails when it times out" {
   run env PTY_TIMEOUT=1 python3 "$ROOT/tests/pty_run.py" /bin/sleep 5
   [ "$status" -eq 124 ]
@@ -340,6 +345,7 @@ CASES
   [ "$(cat "$HOME/.claude/orchestration.toml")" = "$before" ]
 }
 
+# bats test_tags=macos
 @test "watcher services register for login, a re-run changes nothing and stale services go" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -400,6 +406,7 @@ CASES
   [ "$(printf '%s\n' "$output" | tr -d '\r' | grep -c '^restarted ')" -eq "$(printf '%s\n' "$expected" | wc -l)" ]
 }
 
+# bats test_tags=macos
 @test "a watcher that fails to restart onto new code makes install exit non-zero" {
   fresh_install
   [ "$status" -eq 0 ]
@@ -416,6 +423,7 @@ CASES
   not_contains "$output" 'Done:'
 }
 
+# bats test_tags=macos
 @test "a failed registration keeps the revision so the next run retries" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -427,6 +435,7 @@ CASES
   [ ! -e "$HOME/.claude/coordinator/watchers/.registered-revision" ]
 }
 
+# bats test_tags=macos
 @test "a stale service that will not stop keeps its file and the revision" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -456,6 +465,7 @@ CASES
   not_contains "$(cat "$LAUNCHCTL_CALLS" "$SYSTEMCTL_CALLS" 2>/dev/null)" 'enable --now'
 }
 
+# bats test_tags=macos
 @test "a stopped watcher starts again, a stuck one keeps its old copy, and turning services off removes them" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -491,6 +501,7 @@ CASES
   [ -z "$(find "$dir" -name 'orch.coord-watcher-*')" ]
 }
 
+# bats test_tags=macos
 @test "an update restores a missing current watcher registration" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -529,6 +540,7 @@ CASES
   esac
 }
 
+# bats test_tags=macos
 @test "macOS registration persists a missing watcher before launchd confirms it" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -560,6 +572,7 @@ CASES
   [ "$(grep -c '^bootstrap ' "$calls")" -eq 1 ]
 }
 
+# bats test_tags=macos
 @test "macOS registration waits for a slow unload before it bootstraps" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -584,6 +597,7 @@ CASES
   [ "$(grep -c '^bootstrap ' "$calls")" -eq 1 ]
 }
 
+# bats test_tags=macos
 @test "macOS registration retries a bootstrap that fails right after the unload" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -609,6 +623,7 @@ CASES
   [ "$(grep -c '^bootstrap ' "$calls")" -eq 3 ]
 }
 
+# bats test_tags=macos
 @test "macOS registration accepts a failed bootstrap when launchd reports the job loaded" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -626,6 +641,7 @@ CASES
   platform_register_service "$rendered"
 }
 
+# bats test_tags=macos
 @test "macOS registration starts a job that launchd loads without running" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -649,6 +665,7 @@ CASES
   [ "$(grep -n "^kickstart gui/$(id -u)/orch.coord-watcher-hog$" "$calls" | cut -d: -f1)" -gt "$(grep -n '^bootstrap ' "$calls" | cut -d: -f1)" ]
 }
 
+# bats test_tags=macos
 @test "macOS registration unloads a job it cannot start and tells the user to run install.sh again" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -675,6 +692,7 @@ CASES
   [ "$(grep -cF "launchctl bootstrap" "$TMP/register.out")" -eq 0 ]
 }
 
+# bats test_tags=macos
 @test "macOS registration waits for a job it cannot start to unload before it reports it" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -706,6 +724,7 @@ CASES
   [ "$lingering" -eq 0 ]
 }
 
+# bats test_tags=macos
 @test "macOS registration tells the user to boot out a job that never unloads" {
   rendered="$TMP/orch.coord-watcher-hog.plist"
   agents="$TMP/LaunchAgents"
@@ -765,6 +784,7 @@ CASES
   [ "$status" -eq 1 ]
 }
 
+# bats test_tags=macos
 @test "install fails and prints the bootout command for a job that will not start or unload" {
   [ "$(uname -s)" = Darwin ] || skip "only the macOS adapter starts jobs with kickstart"
   fresh_install
@@ -779,6 +799,7 @@ CASES
   [ ! -e "$HOME/.claude/coordinator/watchers/.registered-revision" ]
 }
 
+# bats test_tags=macos
 @test "install exits non-zero and says so when a watcher service is not registered" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -790,6 +811,7 @@ CASES
   not_contains "$output" 'Done:'
 }
 
+# bats test_tags=macos
 @test "a service folder that cannot be written reports the failure and bootstraps nothing" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -811,6 +833,7 @@ CASES
   [ ! -e "$HOME/.claude/coordinator/watchers/.registered-revision" ]
 }
 
+# bats test_tags=macos
 @test "turning services off with a stale service that will not stop drops the revision" {
   fresh_install
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
@@ -840,6 +863,7 @@ CASES
   [ ! -e "$HOME/.claude/coordinator/watchers/.registered-revision" ]
 }
 
+# bats test_tags=macos
 @test "failed stale cleanup with no rendered services makes install fail" {
   fresh_install
   [ "$status" -eq 0 ]
@@ -868,6 +892,7 @@ CASES
   [ ! -e "$HOME/.claude/coordinator/watchers/.registered-revision" ]
 }
 
+# bats test_tags=macos
 @test "services are not offered while macOS legacy jobs are still loaded" {
   [ "$(uname -s)" = Darwin ] || skip "only the macOS adapter defers the migration"
   fresh_install

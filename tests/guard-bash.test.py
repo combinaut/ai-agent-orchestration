@@ -2,11 +2,13 @@
 """Policy integration tests plus in-memory mutation checks for guard-bash."""
 
 import importlib.util
+import io
 import json
 import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -44,6 +46,43 @@ def hook(command, cwd, timeout=20):
         )
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(HOOK, "timeout", "", "guard timed out")
+
+
+class CaseTimeout(BaseException):
+    pass
+
+
+def hook_in_process(command, cwd, timeout=20):
+    payload = json.dumps(
+        {"tool_name": "Bash", "cwd": str(cwd), "tool_input": {"command": command}}
+    )
+    stdin = io.StringIO(payload)
+    stdout = io.StringIO()
+    stderr = io.StringIO()
+    saved_stdin, saved_stdout, saved_stderr = sys.stdin, sys.stdout, sys.stderr
+    saved_path = list(sys.path)
+    guard.shell_tokens.cache_clear()
+    guard.attribution_scan_text.cache_clear()
+
+    def on_timeout(signum, frame):
+        raise CaseTimeout
+
+    previous_handler = signal.signal(signal.SIGALRM, on_timeout)
+    try:
+        sys.stdin, sys.stdout, sys.stderr = stdin, stdout, stderr
+        signal.setitimer(signal.ITIMER_REAL, timeout)
+        returncode = guard.main()
+        signal.setitimer(signal.ITIMER_REAL, 0)
+    except CaseTimeout:
+        return subprocess.CompletedProcess(HOOK, "timeout", "", "guard timed out")
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
+        sys.stdin, sys.stdout, sys.stderr = saved_stdin, saved_stdout, saved_stderr
+        sys.path[:] = saved_path
+    return subprocess.CompletedProcess(
+        HOOK, returncode, stdout.getvalue(), stderr.getvalue()
+    )
 
 
 def check_installer(repo, root, push_cwd):
@@ -110,6 +149,42 @@ def check_installer(repo, root, push_cwd):
         sum(
             h["command"] == command_name
             for entry in settings["hooks"]["PreToolUse"]
+            for h in entry["hooks"]
+        )
+        == 1
+    )
+
+    matcher_home = root / "matcher-home"
+    (matcher_home / ".claude").mkdir(parents=True)
+    (matcher_home / ".claude/settings.json").write_text(
+        json.dumps(
+            {
+                "hooks": {
+                    "PreToolUse": [
+                        {
+                            "matcher": "Read",
+                            "hooks": [{"type": "command", "command": command_name}],
+                        }
+                    ]
+                }
+            }
+        )
+    )
+    matcher_env = env.copy()
+    matcher_env["HOME"] = str(matcher_home)
+    third = subprocess.run(command, env=matcher_env, capture_output=True, text=True)
+    assert third.returncode == 0, third.stderr
+    matcher_settings = json.loads((matcher_home / ".claude/settings.json").read_text())
+    entries = matcher_settings["hooks"]["PreToolUse"]
+    assert (
+        sum(h["command"] == command_name for entry in entries for h in entry["hooks"])
+        == 2
+    )
+    assert (
+        sum(
+            h["command"] == command_name
+            for entry in entries
+            if entry.get("matcher") == "Bash"
             for h in entry["hooks"]
         )
         == 1
@@ -3770,61 +3845,28 @@ pkill -f vite
         case(name, command)
     failed = []
     for name, command, deny, cwd in cases:
-        reason = guard.evaluate(command, str(cwd))
-        if bool(reason) != deny:
+        result = hook_in_process(command, cwd)
+        expected = 2 if deny else 0
+        if result.returncode != expected:
             failed.append(name)
-            print("FAIL", name, "expected", deny, "got", bool(reason), reason or "")
+            print(
+                "FAIL",
+                name,
+                "expected",
+                expected,
+                "got",
+                result.returncode,
+                result.stderr.strip(),
+            )
     print(
         f"Tests: {len(cases)} cases ({sum(c[2] for c in cases)} deny, {sum(not c[2] for c in cases)} allow); {len(failed)} failures"
     )
     if failed:
         sys.exit(1)
-    cases_by_name = {name: (command, deny, cwd) for name, command, deny, cwd in cases}
-    cli_cases = [
-        "push main",
-        "Codex trailer",
-        "shared deepen fetch",
-        "substitution pgrep kill",
-        "incident heredoc script run directly",
-        "disk script via bash",
-        "inline bash -c pkill",
-        "webapp batch all objects",
-        "rg files home pipeline",
-        "herdr pi start on DeepSeek",
-        "trailing comment with apostrophe",
-        "env PID kill",
-    ]
-    for name in cli_cases:
-        command, deny, cwd = cases_by_name[name]
-        result = hook(command, cwd)
-        expected = 2 if deny else 0
-        assert result.returncode == expected, (
-            name,
-            expected,
-            result.returncode,
-            result.stderr,
-        )
-        if deny:
-            assert result.stderr.strip(), name
-    non_bash = subprocess.run(
-        [sys.executable, str(HOOK)],
-        input=json.dumps(
-            {
-                "tool_name": "Read",
-                "cwd": str(repo),
-                "tool_input": {"command": "git push origin main"},
-            }
-        ),
-        capture_output=True,
-        text=True,
-        timeout=20,
-    )
-    assert non_bash.returncode == 0 and not non_bash.stderr
     assert (
         "removeprefix" not in HOOK.read_text()
         and "removesuffix" not in HOOK.read_text()
     )
-    full_mutations = os.environ.get("GUARD_FULL_MUTATIONS") == "1"
     for disabled, witness in [
         ("guard_push", "push main"),
         ("guard_attribution", "Codex trailer"),
@@ -3837,25 +3879,54 @@ pkill -f vite
         ("guard_search_roots", "rg files home pipeline"),
         ("guard_pi", "herdr pi start on DeepSeek"),
     ]:
-        if full_mutations:
-            caught = [
-                name
-                for name, command, deny, cwd in cases
-                if bool(guard.evaluate(command, str(cwd), disabled=(disabled,))) != deny
-            ]
-            assert witness in caught, (disabled, caught)
-            print(
-                f"Mutation: disable {disabled} -> {len(caught)} test failures; witness: {witness}"
-            )
-        else:
-            command, deny, cwd = cases_by_name[witness]
-            assert (
-                bool(guard.evaluate(command, str(cwd), disabled=(disabled,))) != deny
-            ), (
-                disabled,
-                witness,
-            )
-            print(f"Mutation: disable {disabled} -> witness caught: {witness}")
+        caught = [
+            name
+            for name, command, deny, cwd in cases
+            if bool(guard.evaluate(command, cwd, disabled=(disabled,))) != deny
+        ]
+        assert witness in caught, (disabled, caught)
+        print(
+            f"Mutation: disable {disabled} -> {len(caught)} test failures; witness: {witness}"
+        )
+    saved_streams = (sys.stdin, sys.stdout, sys.stderr)
+    saved_path = list(sys.path)
+    saved_alarm = signal.getsignal(signal.SIGALRM)
+    with patch.object(guard, "evaluate", side_effect=lambda *args: time.sleep(1)):
+        timed_out = hook_in_process("git status", repo, timeout=0.05)
+    assert (
+        timed_out.returncode == "timeout" and timed_out.stderr == "guard timed out"
+    ), timed_out
+    assert (sys.stdin, sys.stdout, sys.stderr) == saved_streams
+    assert sys.path == saved_path
+    assert signal.getsignal(signal.SIGALRM) is saved_alarm
+    assert signal.getitimer(signal.ITIMER_REAL) == (0.0, 0.0)
+    after_timeout = hook_in_process("git status", repo)
+    assert after_timeout.returncode == 0 and not after_timeout.stderr
+    cli_allow = hook("git status", repo)
+    assert cli_allow.returncode == 0 and not cli_allow.stdout and not cli_allow.stderr
+    cli_deny = hook("git push origin main", repo)
+    assert (
+        cli_deny.returncode == 2
+        and not cli_deny.stdout
+        and cli_deny.stderr.strip() == guard.PUSH_REASON
+    ), (cli_deny.returncode, cli_deny.stdout, cli_deny.stderr)
+    cli_other_tool = subprocess.run(
+        [sys.executable, str(HOOK)],
+        input=json.dumps(
+            {
+                "tool_name": "Read",
+                "cwd": str(repo),
+                "tool_input": {"command": "git push origin main"},
+            }
+        ),
+        capture_output=True,
+        text=True,
+    )
+    assert (
+        cli_other_tool.returncode == 0
+        and not cli_other_tool.stdout
+        and not cli_other_tool.stderr
+    )
     for bad in (
         "{",
         "{}",

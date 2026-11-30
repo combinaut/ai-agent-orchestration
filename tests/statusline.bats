@@ -191,6 +191,7 @@ setup() {
   [[ "$linked_raw" == *"$OSC"* ]] || return 1
 }
 
+# bats test_tags=macos
 @test "non-ASCII branch name is encoded byte by byte under C, inherited, and UTF-8 locales" {
   make_repo "$REPO" 'café' git@github.com:acme/proj.git
   track "$REPO" origin 'café'
