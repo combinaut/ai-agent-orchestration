@@ -41,6 +41,34 @@ BYPASS_LIST = {
 UNQUOTED_STOPS = set(";&|<>()#{}")
 SHELL_REDIRECT = re.compile(r"&>>?|<<<|<<-?|<>|<&|>>|>&|>\||[<>]")
 HEAVY_SLOT_OPTIONS = ("--wait-max", "--note")
+GH_API_FIELDS = {"-f", "--raw-field", "-F", "--field"}
+GH_API_VALUES = GH_API_FIELDS | {
+    "-X",
+    "--method",
+    "--input",
+    "-H",
+    "--header",
+    "-q",
+    "--jq",
+    "-t",
+    "--template",
+    "--hostname",
+    "-p",
+    "--preview",
+    "--cache",
+}
+GH_REPO_PATH = r"repos/[^/]+/[^/]+"
+GH_REST_DISCUSSION = re.compile(
+    GH_REPO_PATH
+    + r"/(?:(?:issues|pulls)/(?:\d+/)?comments(?:/\d+(?:/replies)?)?"
+    + r"|pulls/\d+/reviews(?:/\d+(?:/comments|/dismissals|/events)?)?)"
+)
+GH_GRAPHQL_MERGE = re.compile(
+    r"\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)[\s,]*\("
+)
+GH_GRAPHQL_TEXT = re.compile(
+    r'"""(?:\\"""|.)*?"""|"(?:\\.|[^"\\])*"|#[^\r\n]*', re.DOTALL
+)
 EXPANDING_CHARS = set("$*?[]~")
 GH_READ_BOOLEAN_SHORTS = {
     ("pr", "view"): "c",
@@ -151,6 +179,76 @@ def heavy_slot_child(words):
     if any(c in args[0] for c in EXPANDING_CHARS):
         return None
     return args[i + 1 :]
+
+
+def is_heavy_slot_take(words):
+    return (
+        len(words) >= 2 and Path(words[0]).name == "heavy-slot" and words[1] == "take"
+    )
+
+
+def github_api_needs_confirmation(args):
+    endpoint = ""
+    method = ""
+    fields = []
+    has_input = False
+    remaining = iter(args)
+    for word in remaining:
+        option, separator, value = word.partition("=")
+        if (
+            word.startswith(("-X", "-f", "-F", "-H", "-q", "-t", "-p"))
+            and len(word) > 2
+        ):
+            option, separator, value = word[:2], "=", word[2:].removeprefix("=")
+        if option in GH_API_VALUES:
+            value = value if separator else next(remaining, "")
+            if option in ("-X", "--method"):
+                method = value.upper()
+            elif option in GH_API_FIELDS:
+                fields.append((option, value))
+            elif option == "--input":
+                has_input = True
+        elif not word.startswith("-") and not endpoint:
+            endpoint = word
+
+    if method in ("GET", "HEAD") or not (method or fields or has_input):
+        return False
+    path = urlsplit(endpoint).path.strip("/")
+    if path == "graphql":
+        return has_input or any(
+            field.startswith("query=")
+            and (
+                option in ("-F", "--field")
+                and field.startswith("query=@")
+                or GH_GRAPHQL_MERGE.search(GH_GRAPHQL_TEXT.sub(" ", field))
+            )
+            for option, field in fields
+        )
+    if GH_REST_DISCUSSION.fullmatch(path):
+        return False
+    if re.fullmatch(GH_REPO_PATH + r"/pulls", path):
+        return method not in ("", "POST")
+    if method == "PATCH" and re.fullmatch(GH_REPO_PATH + r"/pulls/\d+", path):
+        edit_fields = {"title", "body", "base", "maintainer_can_modify", "draft"}
+        return (
+            has_input
+            or not fields
+            or any(field.partition("=")[0] not in edit_fields for _, field in fields)
+        )
+    return True
+
+
+def github_write_needs_confirmation(args):
+    while args and args[0].startswith("-"):
+        option = args[0]
+        args = (
+            args[2:]
+            if option in ("--timeout", "--repo", "-R", "--hostname")
+            else args[1:]
+        )
+    return args[:2] in (["pr", "merge"], ["workflow", "run"], ["run", "rerun"]) or (
+        args[:1] == ["api"] and github_api_needs_confirmation(args[1:])
+    )
 
 
 def listed_gh_options(args):
@@ -553,12 +651,12 @@ def listed_words(words, cwd):
     if program == "git":
         return listed_git(words[1:], cwd)
     if program == "github-write":
-        return True
+        return not github_write_needs_confirmation(words[1:])
     if program == "heavy-slot" and words[1:2] == ["take"]:
         child = heavy_slot_child(words)
         return (
             child is not None
-            and not (program_name(child[0]) == "heavy-slot" and child[1:2] == ["take"])
+            and not is_heavy_slot_take(child)
             and listed_words(child, cwd)
         )
     if any(w in ("-c", "-e") for w in words[1:]):
@@ -721,6 +819,7 @@ def needs_confirmation(command, cwd):
         words.append(word)
     for stage in stages:
         uncertain_git_context = len(stages) > 1
+        seen_slot = False
         while stage:
             program, *args = stage
             name = Path(program).name
@@ -730,8 +829,12 @@ def needs_confirmation(command, cwd):
             elif name == "env":
                 uncertain_git_context = True
                 stage = args[1:] if args[:1] == ["--"] else args
-            elif name == "heavy-slot":
-                stage = heavy_slot_child(stage) or []
+            elif is_heavy_slot_take(stage):
+                child = heavy_slot_child(stage)
+                if seen_slot or child is None:
+                    return True
+                seen_slot = True
+                stage = child
             elif name in ("mise", "bundle") and "--" in args:
                 stage = args[args.index("--") + 1 :]
             elif name in ("bundle", "mise") and args[:1] == ["exec"]:
@@ -769,6 +872,8 @@ def needs_confirmation(command, cwd):
             )
             or name == "gh"
             and args[:2] == ["pr", "merge"]
+            or name == "github-write"
+            and github_write_needs_confirmation(args)
             or name == "kamal"
             and "deploy" in args
             or name in ("mise", "npm", "yarn")
@@ -791,20 +896,11 @@ def deploy_task(args):
     return "deploy" in re.split(r"[-_.:]", task) and (not rest or rest[-1] != "test")
 
 
-def bypass_reply(command, cwd, flag_ok):
-    tokens = shell_words(command)
-    raw_words = [word for word, _, _ in tokens]
-    argv = heavy_slot_child(raw_words) or raw_words
-    words = simple_words(
-        command, quoted_literals=bool(argv and program_name(argv[0]) == "github-write")
-    )
+def slot_child_denial(command, cwd, words, tokens):
     child = heavy_slot_child(words) if words else None
     if child and program_name(child[0]) != "heavy-slot" and len(tokens) == len(words):
         offset = tokens[-len(child) - 1][1]
-        reason = guard(command[offset:], cwd)
-        if reason is not None:
-            return {"decision": "deny", "reason": reason}
-        tokens = []
+        return guard(command[offset:], cwd)
     take = False
     for word, end, first in tokens:
         if first:
@@ -812,7 +908,33 @@ def bypass_reply(command, cwd, flag_ok):
         elif take and word == "--":
             reason = guard(command[end:], cwd)
             if reason is not None:
-                return {"decision": "deny", "reason": reason}
+                return reason
+    return None
+
+
+def command_reply(command, cwd, bypass, flag_ok):
+    tokens = shell_words(command, skip_comments=not bypass)
+    words = None
+    if bypass or any(
+        first and Path(word).name == "heavy-slot" for word, _, first in tokens
+    ):
+        raw_words = [word for word, _, _ in tokens]
+        argv = heavy_slot_child(raw_words) or raw_words
+        try:
+            words = simple_words(
+                command,
+                quoted_literals=bool(argv and program_name(argv[0]) == "github-write"),
+            )
+            reason = slot_child_denial(command, cwd, words, tokens)
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as exc:
+            if bypass:
+                raise
+            log_failure(exc, command, "fail-closed")
+            return {"decision": "force_ask", "reason": GUARD_ERROR_REASON}
+        if reason is not None:
+            return {"decision": "deny", "reason": reason}
+    if not bypass:
+        return None
     if not flag_ok:
         raise ValueError("BypassSandbox is not a boolean")
     if not listed_words(words, cwd):
@@ -899,8 +1021,8 @@ def main():
             raise ValueError("invalid hook input")
         reason = guard(command, cwd)
         reply = {"decision": "deny", "reason": reason} if reason is not None else None
-        if reply is None and bypass:
-            reply = bypass_reply(command, cwd, flag_ok)
+        if reply is None and run:
+            reply = command_reply(command, cwd, bypass, flag_ok)
         if reply is None and ask_cwd:
             reply = {"decision": "force_ask", "reason": CWD_ASK_REASON}
         if reply is None and run and not bypass and needs_confirmation(command, cwd):

@@ -659,12 +659,13 @@ def test_worker_github(root, home, repo, single):
         "github-write pr comment 1 --body 'Docs at https://example.org/'",
         f"github-write {mutation}",
         f"{github_write} --timeout 60 {mutation}",
-        "github-write pr merge 1 --squash",
+        """github-write api graphql -f 'query=mutation { addComment(input: {body: "See mergePullRequest(example)"}) { clientMutationId } }'""",
+        "github-write pr ready 1",
         "github-write pr review 1 --comment -e",
         "github-write pr comment 1 --body 'line one\nline two \\ literal'",
         "github-write pr comment 1 --body 'literal $(text) | > ;'",
         "github-write pr comment 1 --body escaped\\ value",
-        "github-write api repos/o/r/pulls/1 -X PATCH -f state=closed",
+        "github-write api repos/o/r/pulls/1 -XPATCH -f title=Updated",
         "github-write pr comment 1 --body-file /tmp/outside",
         "github-write pr create --draft --title Title --body Text",
         "github-write pr edit 1 --repo=other.example/o/r --add-label testing",
@@ -686,6 +687,68 @@ def test_worker_heavy_slot_checks_child(root, home, repo, single):
     ):
         command = f"heavy-slot take x --note 'why?' -- {child}"
         assert passed(run(bypass(command, repo), home)), command
+
+
+def test_worker_unrecognized_heavy_slot_take(root, home, repo, single):
+    child = "git branch --merged HEAD"
+    for flag, reason in ((False, SANDBOX_ASK_REASON), (True, FORCE_ASK_REASON)):
+        assert force_asked(run(bypass(child, repo, flag), home), reason), child
+        for prefix in (
+            "./heavy-slot take worker-test --",
+            "heavy-slot take worker-test --bogus --",
+        ):
+            command = f"{prefix} {child}"
+            assert force_asked(run(bypass(command, repo, flag), home), reason), command
+        assert passed(
+            run(bypass("heavy-slot take worker-test -- git status", repo, flag), home)
+        )
+
+
+def test_worker_heavy_slot_preserves_child_denial(root, home, repo, single):
+    for flag in (False, True):
+        direct = run(bypass(PUSH_MAIN, repo, flag), home)
+        assert denied(direct, guard_reason(PUSH_MAIN, repo, home))
+        for prefix in (
+            "heavy-slot take worker-test --",
+            f"{ROOT}/heavy-slot take worker-test --note -- --",
+        ):
+            command = f"{prefix} {PUSH_MAIN}"
+            wrapped = run(bypass(command, repo, flag), home)
+            assert (
+                wrapped.returncode == direct.returncode
+                and wrapped.stdout == direct.stdout
+            )
+
+
+def test_worker_nested_heavy_slot_asks(root, home, repo, single):
+    child = "heavy-slot take worker-inner -- git status"
+    for flag, reason in ((False, SANDBOX_ASK_REASON), (True, FORCE_ASK_REASON)):
+        assert passed(run(bypass(child, repo, flag), home)), child
+        command = f"heavy-slot take worker-outer -- {child}"
+        assert force_asked(run(bypass(command, repo, flag), home), reason), command
+        command = f"heavy-slot take worker-outer -- mise exec -- {child}"
+        assert force_asked(run(bypass(command, repo, flag), home), reason), command
+
+
+def test_worker_github_protected_writes_ask(root, home, repo, single):
+    commands = (
+        "github-write pr merge 1 --squash",
+        "github-write --timeout=60 workflow run deploy.yml",
+        "github-write run rerun 1",
+        "github-write api repos/o/r/actions/workflows/deploy.yml/dispatches -f ref=feature",
+        "github-write api repos/o/r/pulls/1 -X PATCH -f state=closed",
+        "github-write api -XPUT repos/o/r/pulls/1/merge",
+        "github-write api graphql -f 'query=mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+        "github-write api graphql -f 'query=mutation { mergePullRequest, (input: {}) { clientMutationId } }'",
+        "github-write api graphql --input query.json",
+    )
+    accepted = [
+        (command, flag)
+        for command in commands
+        for flag, reason in ((False, SANDBOX_ASK_REASON), (True, FORCE_ASK_REASON))
+        if not force_asked(run(bypass(command, repo, flag), home), reason)
+    ]
+    assert not accepted, accepted
 
 
 def test_worker_graphql_query(root, home, repo, single):
