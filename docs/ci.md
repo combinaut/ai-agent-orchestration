@@ -12,8 +12,8 @@ lists. For PRs, Ubuntu selects checks from changed paths.
 | `chrome/pr-tabs/host/**` | also chrome-host Bats and native-host Python tests |
 | Extension manifest | also chrome-host Bats (checks the extension ID) |
 | `tests/*.bats` | that Bats suite |
-| Guard source | both guard Python suites and installer Bats |
-| agy guard adapter source | agy guard Python tests and installer Bats |
+| Guard source | both guard Python suites plus first-run, installer and settings Bats |
+| agy guard adapter source | agy guard Python tests plus first-run and installer Bats |
 | Guard and agy guard test files | the corresponding guard Python suite |
 | To-do panel test, JS, HTML and Python | Node panel tests for the JS and its tests, watcher Python tests for the panel source files |
 | Gemini launcher and agy sandbox settings | gemini-start Bats |
