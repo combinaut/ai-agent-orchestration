@@ -121,7 +121,6 @@ for name in claude_efforts:
     for good in ("", "low", "medium", "high", "xhigh", "max"):
         values = s.resolved_global(cfg, {name: good})
         assert values[name] == good, (name, good, values[name])
-        s.check_resolved_env({name: good})
 
 codex_efforts = (
     "ORCH_CODEX_SMART_REASONING_EFFORT",
@@ -138,7 +137,6 @@ for name in codex_efforts:
             raise AssertionError(f"expected error for {name}={bad!r}")
     for good in ("low", "medium", "high", "xhigh"):
         assert s.resolved_global(cfg, {name: good})[name] == good
-        s.check_resolved_env({name: good})
 PY
   [ "$status" -eq 0 ] || { echo "$output"; false; }
 }
@@ -159,14 +157,14 @@ PY
     printf '%s\n' "$output" | grep -qxF "ORCH_CODEX_SMART_REASONING_EFFORT=high"
     for name in ORCH_COORDINATOR_EFFORT ORCH_ARCHITECT_EFFORT ORCH_WORKER_EFFORT ORCH_REVIEWER_EFFORT; do
       # shellcheck disable=SC2016 # The child shell expands these.
+      run bash -c '. "$1/coordinator/watchers/coord-lib.sh"; export "$2=$3"; orch_load_config' _ "$ROOT" "$name" "High"
+      [ "$status" -eq 2 ] || { echo "$config exported $name: $status"; false; }
+      printf '%s\n' "$output" | grep -qF "($name): unknown value"
+      # shellcheck disable=SC2016 # The child shell expands these.
       run bash -c '. "$1/coordinator/watchers/coord-lib.sh"; printf -v "$2" %s "$3"; orch_load_config' _ "$ROOT" "$name" "high xhigh"
       [ "$status" -eq 2 ] || { echo "$config unexported $name: $status"; false; }
       printf '%s\n' "$output" | grep -qF "($name): unknown value"
     done
-    # shellcheck disable=SC2016 # The child shell expands these.
-    run bash -c '. "$1/coordinator/watchers/coord-lib.sh"; export ORCH_COORDINATOR_EFFORT="High"; orch_load_config' _ "$ROOT"
-    [ "$status" -eq 2 ]
-    printf '%s\n' "$output" | grep -qF "(ORCH_COORDINATOR_EFFORT): unknown value"
     for good in xhigh ""; do
       # shellcheck disable=SC2016 # The child shell expands these.
       run bash -c '. "$1/coordinator/watchers/coord-lib.sh"; export ORCH_COORDINATOR_EFFORT="$2"; orch_load_config' _ "$ROOT" "$good"

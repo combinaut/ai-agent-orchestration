@@ -14,15 +14,7 @@ setup() {
       export HOME="$TMP/home" XDG_CONFIG_HOME="$TMP/home/.config"
       BIN="$TMP/bin"
       mkdir -p "$HOME/.claude" "$BIN"
-      cat >"$BIN/gh" <<'EOF'
-#!/usr/bin/env bash
-case "$1 ${2:-}" in
-  'auth status') [ ! -e "${GH_LOGGED_OUT:-}" ] ;;
-  'api user') echo "${GH_LOGIN:-octo-login}" ;;
-  *) exit 0 ;;
-esac
-EOF
-      chmod +x "$BIN/gh"
+      stub_gh "$BIN"
       export PATH="$BIN:$PATH"
       return 0
       ;;
@@ -35,15 +27,7 @@ ask_keys_direct() {
   local answers=$1
   shift
   if [ -z "${INSTALL_ASK_DEFS:-}" ]; then
-    INSTALL_ASK_DEFS=$(python3 - "$ROOT/install.sh" say die config_value config_file_value config_stamp load_config_cache ask detect_default write_config_key settings_cli fill_keys ask_config_keys <<'PY'
-import re, sys
-text = open(sys.argv[1]).read()
-for name in sys.argv[2:]:
-    m = re.search(rf"(?m)^{re.escape(name)}\(\)\s*[\{{(].*?^[\}})]\s*$", text, re.S)
-    assert m, f"missing function {name}"
-    print(m.group(0))
-PY
-    )
+    INSTALL_ASK_DEFS=$(extract_install_fns say die config_value config_file_value config_stamp ask detect_default write_config_key settings_cli fill_keys ask_config_keys)
   fi
   # shellcheck disable=SC2016 # The inner bash evaluates the extracted definitions and answers.
   run env "$@" /bin/bash -eu -c '

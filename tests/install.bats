@@ -17,23 +17,11 @@ setup() {
       FIXTURE_TMP=$TMP
       export HOME="$TMP/home" XDG_CONFIG_HOME="$TMP/home/.config"
       unset CODEX_HOME
-      mkdir -p "$HOME" "$TMP/bin"
+      mkdir -p "$HOME"
       return 0
       ;;
   esac
   setup_fixture
-}
-
-# extract_install_fns <fn...>: prints definitions of named functions from install.sh.
-extract_install_fns() {
-  python3 - "$ROOT/install.sh" "$@" <<'PY'
-import re, sys
-text = open(sys.argv[1]).read()
-for name in sys.argv[2:]:
-    m = re.search(rf"(?m)^{re.escape(name)}\(\)\s*[\{{(].*?^[\}})]\s*$", text, re.S)
-    assert m, f"missing function {name}"
-    print(m.group(0))
-PY
 }
 
 @test "fresh one-liner installs links and watchers runtime directories" {
@@ -1983,8 +1971,8 @@ TOML
 @test "Codex rule updater leaves looping symlinks and CR-only AGENTS.md intact" {
   local defs start end agents
   defs=$(extract_install_fns say skip die backup_name resolve_link_path real_path same_file rule_has_paths block_markers claude_md_mode replace_claude_md_block append_claude_md_block codex_rules_block codex_rules)
-  start=$(sed -n "s/^  local start='\(<!-- orchestration-rules:.*\)'\$/\1/p" "$ROOT/install.sh")
-  end=$(sed -n "s/^  local end='\(<!-- orchestration-rules:.*\)'\$/\1/p" "$ROOT/install.sh")
+  start=$(codex_marker start "$ROOT")
+  end=$(codex_marker end "$ROOT")
   mkdir -p "$HOME/.claude" "$HOME/.codex"
   printf 'claude rule\n' >"$HOME/.claude/CLAUDE.md"
   agents="$HOME/.codex/AGENTS.md"
@@ -2018,9 +2006,9 @@ TOML
   contains "$output" "$agents: orchestration-rules markers are incomplete or ambiguous"
 }
 
-# codex_marker <start|end>: the marker line install.sh writes into Codex's AGENTS.md.
+# codex_marker <start|end> [repo-dir]: the marker line install.sh writes into Codex's AGENTS.md.
 codex_marker() {
-  sed -n "s/^  local $1='\(<!-- orchestration-rules:.*\)'\$/\1/p" "$CLONE/install.sh"
+  sed -n "s/^  local $1='\(<!-- orchestration-rules:.*\)'\$/\1/p" "${2:-$CLONE}/install.sh"
 }
 
 @test "a dangling Codex AGENTS.md link to a missing CLAUDE.md creates nothing" {

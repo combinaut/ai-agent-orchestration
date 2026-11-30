@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 # shellcheck disable=SC2154,SC2016 # bats provides status and output; stub bodies stay literal.
 
+load test_helper
+
 setup() {
   ROOT=$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)
   TMP=$(mktemp -d "${TMPDIR:-/tmp}/legacy-wrapper-bats.XXXXXX")
@@ -20,14 +22,6 @@ setup() {
 
 teardown() {
   rm -rf "$TMP"
-}
-
-contains() {
-  printf '%s' "$1" | grep -F -- "$2" >/dev/null || {
-    echo "missing: $2"
-    echo "actual:  $1"
-    return 1
-  }
 }
 
 make_tiny_map_repo() {

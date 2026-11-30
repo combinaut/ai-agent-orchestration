@@ -48,15 +48,7 @@ popup_install() { run env "$@" /bin/bash "$CLONE/install.sh" --env herdr; [ "$st
 # popup_sync_direct [VAR=val...]: runs env/herdr/install.sh's install_popup directly against the light fixture.
 popup_sync_direct() {
   local helper_defs
-  helper_defs=$(python3 - "$ROOT/install.sh" say die backup_name config_value config_file_value config_stamp load_config_cache resolve_link_path claude_md_mode <<'PY'
-import re, sys
-text = open(sys.argv[1]).read()
-for name in sys.argv[2:]:
-    m = re.search(rf"(?m)^{re.escape(name)}\(\)\s*[\{{(].*?^[\}})]\s*$", text, re.S)
-    assert m, f"missing function {name}"
-    print(m.group(0))
-PY
-  )
+  helper_defs=$(extract_install_fns say die backup_name config_value config_file_value config_stamp resolve_link_path claude_md_mode)
   # shellcheck disable=SC2016 # The inner bash evaluates the extracted definitions and env vars.
   run env "$@" /bin/bash -eu -c '
     eval "$1"
