@@ -323,6 +323,7 @@ def test_worker_routine_git_needs_approval(root, home, repo, single):
         "git checkout HEAD -- ../README.md",
         "git switch --discard-changes feature",
         "git diff --output=changes.txt",
+        "git branch -d feature",
         "git branch -D feature",
         "git branch another",
         "git remote set-url origin elsewhere",
@@ -334,6 +335,111 @@ def test_worker_routine_git_needs_approval(root, home, repo, single):
         assert force_asked(
             run(bypass(command, repo, False), home), SANDBOX_ASK_REASON
         ), command
+
+
+def prepare_checkout_paths(repo):
+    (repo / "notes").mkdir()
+    (repo / "notes/one.txt").write_text("saved\n")
+    (repo / "clean.txt").write_text("saved\n")
+    git(repo, "add", "notes", "clean.txt")
+    git(
+        repo,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "paths",
+    )
+
+
+def test_worker_checkout_clean(root, home, repo, single):
+    prepare_checkout_paths(repo)
+    (repo / "notes/one.txt").write_text("local work\n")
+    for flag in (True, False):
+        assert passed(run(bypass("git checkout HEAD -- clean.txt", repo, flag), home))
+
+
+def test_worker_checkout_unstaged(root, home, repo, single):
+    prepare_checkout_paths(repo)
+    (repo / "notes/one.txt").write_text("local work\n")
+    for flag, reason in ((True, FORCE_ASK_REASON), (False, SANDBOX_ASK_REASON)):
+        command = "git checkout HEAD -- notes/one.txt"
+        assert force_asked(run(bypass(command, repo, flag), home), reason), command
+
+
+def test_worker_checkout_staged_directory(root, home, repo, single):
+    prepare_checkout_paths(repo)
+    (repo / "notes/one.txt").write_text("local work\n")
+    git(repo, "add", "notes/one.txt")
+    for flag, reason in ((True, FORCE_ASK_REASON), (False, SANDBOX_ASK_REASON)):
+        command = "git checkout HEAD -- clean.txt notes"
+        assert force_asked(run(bypass(command, repo, flag), home), reason), command
+
+
+def test_worker_checkout_assume_unchanged(root, home, repo, single):
+    prepare_checkout_paths(repo)
+    git(repo, "update-index", "--assume-unchanged", "notes/one.txt")
+    (repo / "notes/one.txt").write_text("local work\n")
+    command = "git checkout HEAD -- notes"
+    for flag, reason in ((True, FORCE_ASK_REASON), (False, SANDBOX_ASK_REASON)):
+        assert force_asked(run(bypass(command, repo, flag), home), reason), command
+
+
+def test_worker_checkout_status_failure(root, home, repo, single):
+    command = "git checkout HEAD -- clean.txt"
+    for flag, reason in ((True, FORCE_ASK_REASON), (False, SANDBOX_ASK_REASON)):
+        assert force_asked(run(bypass(command, root, flag), home), reason), command
+
+
+def test_worker_push_other_remote_in_sandbox(root, home, repo, single):
+    track_origin(repo)
+    git(repo, "remote", "add", "upstream", "../upstream.git")
+    command = "git push upstream feature"
+    assert force_asked(run(bypass(command, repo, False), home), SANDBOX_ASK_REASON)
+    assert passed(run(bypass("git push origin feature", repo, False), home))
+
+
+def test_worker_bare_push_without_default_in_sandbox(root, home, repo, single):
+    track_origin(repo)
+    assert passed(run(bypass("git push", repo, False), home))
+    git(repo, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+    git(repo, "update-ref", "refs/remotes/origin/master", "HEAD")
+    assert force_asked(run(bypass("git push", repo, False), home), SANDBOX_ASK_REASON)
+
+
+def test_worker_branch_listing_forms(root, home, repo, single):
+    blocked = [
+        (command, flag)
+        for command in (
+            "git branch -avv",
+            "git branch --contains HEAD",
+            "git branch --contains",
+        )
+        for flag in (True, False)
+        if not passed(run(bypass(command, repo, flag), home))
+    ]
+    assert not blocked, blocked
+
+
+def test_worker_sandbox_git_redirect(root, home, repo, single):
+    command = "git branch --show-current"
+    assert passed(run(bypass(command, repo, False), home))
+    assert passed(run(bypass(command + " 2>/dev/null", repo, False), home))
+    assert force_asked(
+        run(
+            bypass(command + " 2>&1; git branch -D feature 2>/dev/null", repo, False),
+            home,
+        ),
+        SANDBOX_ASK_REASON,
+    )
+    assert force_asked(
+        run(bypass("git push origin feature '2'>/dev/null", repo, False), home),
+        SANDBOX_ASK_REASON,
+    )
 
 
 def test_worker_explicit_push_without_origin_head(root, home, repo, single):
@@ -389,11 +495,15 @@ def test_worker_push_config(root, home, repo, single):
     for key, value in (
         ("remote.origin.mirror", "true"),
         ("remote.origin.push", "refs/heads/feature:refs/heads/main"),
+        ("remote.origin.push", "refs/heads/feature:refs/heads/feature"),
         ("push.recurseSubmodules", "on-demand"),
         ("push.followTags", "true"),
     ):
         git(repo, "config", key, value)
         assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), key
+        assert force_asked(
+            run(bypass(command, repo, False), home), SANDBOX_ASK_REASON
+        ), key
         git(repo, "config", "--unset", key)
 
 

@@ -4,8 +4,9 @@ a manage_task send_input types into a running command.
 A deny prints {"decision": "deny", "reason": ...}; a pass prints nothing: agy reads
 "{}" as a deny. Errors fail open, except on a BypassSandbox run_command.
 A BypassSandbox run_command that is not one simple listed command prints
-{"decision": "force_ask", ...}; so does any error on that path. Recognized
-destructive, deployment and unlisted Git forms also require confirmation in the sandbox.
+{"decision": "force_ask", ...}; so does any error on that path. The sandbox check
+covers selected destructive and deployment commands, Git remote changes, and
+push or routine Git forms that fail their checks.
 """
 
 import datetime
@@ -38,6 +39,7 @@ BYPASS_LIST = {
     },
 }
 UNQUOTED_STOPS = set(";&|<>()#{}")
+SHELL_REDIRECT = re.compile(r"&>>?|<<<|<<-?|<>|<&|>>|>&|>\||[<>]")
 HEAVY_SLOT_OPTIONS = ("--wait-max", "--note")
 EXPANDING_CHARS = set("$*?[]~")
 GH_READ_BOOLEAN_SHORTS = {
@@ -280,6 +282,45 @@ def git_ref(value):
     return bool(value) and not value.startswith(("-", "+")) and ":" not in value
 
 
+def checkout_paths_clean(paths, cwd):
+    git = [
+        "git",
+        "--no-optional-locks",
+        "--literal-pathspecs",
+        "-c",
+        "core.fsmonitor=false",
+    ]
+    options = dict(cwd=cwd, capture_output=True, timeout=1, check=True)
+    try:
+        if not all(
+            not path.startswith(":") and inside_checkout(path, cwd) for path in paths
+        ):
+            return False
+        status = subprocess.run(
+            [
+                *git,
+                "status",
+                "--porcelain=v1",
+                "-z",
+                "--untracked-files=all",
+                "--ignored=matching",
+                "--ignore-submodules=none",
+                "--",
+                *paths,
+            ],
+            **options,
+        )
+        if status.stdout:
+            return False
+        listed = subprocess.run([*git, "ls-files", "-v", "-z", "--", *paths], **options)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        return False
+    return not any(
+        entry.startswith(b"S ") or entry[:1].islower()
+        for entry in listed.stdout.split(b"\0")
+    )
+
+
 def listed_routine_git(subcommand, args, cwd):
     if subcommand in GIT_READS:
         flags = ("--output", "--no-index", "--parseopt")
@@ -287,25 +328,36 @@ def listed_routine_git(subcommand, args, cwd):
     if subcommand == "branch":
         flags = {
             "--list",
-            "-l",
-            "-a",
             "--all",
-            "-r",
             "--remotes",
-            "-v",
-            "-vv",
             "--verbose",
             "--show-current",
+            "--contains",
         }
-        return all(
-            a in flags or "--list" in args and not a.startswith("-") for a in args
-        )
+        list_patterns = "--list" in args
+        contains_ref = False
+        for arg in args:
+            if contains_ref and git_ref(arg):
+                contains_ref = False
+                continue
+            contains_ref = arg == "--contains"
+            if (
+                arg in flags
+                or re.fullmatch(r"-[alrv]+", arg)
+                or arg.startswith("--contains=")
+                and git_ref(arg.split("=", 1)[1])
+                or list_patterns
+                and not arg.startswith("-")
+            ):
+                continue
+            return False
+        return True
     if subcommand == "checkout":
         return (
             len(args) >= 3
             and git_ref(args[0])
             and args[1] == "--"
-            and all(not a.startswith(":") and inside_checkout(a, cwd) for a in args[2:])
+            and checkout_paths_clean(args[2:], cwd)
         )
     if subcommand == "switch":
         if args[:1] in (["-c"], ["--create"]):
@@ -542,7 +594,7 @@ def guard(command, cwd):
     return None
 
 
-def shell_words(command, skip_comments=False):
+def shell_words(command, skip_comments=False, skip_redirects=False):
     """Each word of command with its quotes removed, the offset where it ends, and
     whether it is the first word of a command."""
     text = command + " "
@@ -550,6 +602,19 @@ def shell_words(command, skip_comments=False):
     word = None
     first = True
     quote = None
+    quoted_word = False
+    redirect_target = False
+
+    def finish_word(end, io_number=False):
+        nonlocal word, first, quoted_word, redirect_target
+        if word is not None:
+            if not redirect_target and not io_number:
+                words.append((word, end, first))
+                first = False
+            redirect_target = False
+        word = None
+        quoted_word = False
+
     i = 0
     while i < len(text):
         c = text[i]
@@ -563,15 +628,38 @@ def shell_words(command, skip_comments=False):
         elif quote is None and c in "'\"":
             quote = c
             word = word or ""
-        elif c == "\\" and quote != "'" and i + 1 < len(command):
+            quoted_word = True
+        elif (
+            c == "\\"
+            and i + 1 < len(command)
+            and (quote is None or quote == '"' and text[i + 1] in '`$"\\\n')
+        ):
             i += 1
-            word = (word or "") + text[i]
+            if text[i] != "\n":
+                word = (word or "") + text[i]
+                quoted_word = True
+        elif (
+            skip_redirects
+            and quote is None
+            and (redirect := SHELL_REDIRECT.match(text, i))
+            and text[redirect.end()] != "("
+        ):
+            io_number = bool(
+                c in "<>"
+                and word
+                and not quoted_word
+                and word.isascii()
+                and word.isdecimal()
+            )
+            finish_word(i, io_number)
+            redirect_target = True
+            i = redirect.end()
+            continue
         elif quote is None and (c.isspace() or c in ";&|<>()"):
-            if word is not None:
-                words.append((word, i, first))
-                first = False
-            word = None
-            first = first or c in ";&|()\n"
+            finish_word(i)
+            if c in ";&|()\n":
+                first = True
+                redirect_target = False
         else:
             word = (word or "") + c
         i += 1
@@ -623,21 +711,28 @@ def git_subcommand_args(args):
 
 
 def needs_confirmation(command, cwd):
-    """Ask before destructive, deployment or unlisted Git forms, even in the sandbox."""
+    """Ask about selected destructive commands, deploys, remote changes and disallowed push or routine Git forms."""
     words = []
     stages = []
-    for word, _, first in shell_words(command, skip_comments=True):
+    for word, _, first in shell_words(command, skip_comments=True, skip_redirects=True):
         if first:
             words = []
             stages.append(words)
         words.append(word)
     for stage in stages:
+        uncertain_git_context = len(stages) > 1
         while stage:
             program, *args = stage
             name = Path(program).name
             if "=" in program and not program.startswith("="):
+                uncertain_git_context = True
                 stage = args
-            elif name in ("mise", "heavy-slot", "bundle") and "--" in args:
+            elif name == "env":
+                uncertain_git_context = True
+                stage = args[1:] if args[:1] == ["--"] else args
+            elif name == "heavy-slot":
+                stage = heavy_slot_child(stage) or []
+            elif name in ("mise", "bundle") and "--" in args:
                 stage = args[args.index("--") + 1 :]
             elif name in ("bundle", "mise") and args[:1] == ["exec"]:
                 stage = args[1:]
@@ -648,7 +743,17 @@ def needs_confirmation(command, cwd):
         if not stage:
             continue
         if name == "git":
-            args = git_subcommand_args(args)
+            subcommand_args = git_subcommand_args(args)
+            if subcommand_args[:1] in (["push"], ["checkout"]) and (
+                uncertain_git_context or subcommand_args != args
+            ):
+                return True
+            args = subcommand_args
+            if args[:1] == ["push"]:
+                try:
+                    return not listed_git(args, cwd)
+                except (OSError, subprocess.SubprocessError):
+                    return True
         if (
             name == "git"
             and args
@@ -656,12 +761,6 @@ def needs_confirmation(command, cwd):
                 args[:1] == ["clean"]
                 or args[:1] == ["reset"]
                 and "--hard" in args
-                or args[:1] == ["push"]
-                and any(
-                    a in ("-f", "--force", "--force-if-includes")
-                    or a.startswith(("+", "--force-with-lease"))
-                    for a in args[1:]
-                )
                 or args[0] in GIT_ROUTINE
                 and not listed_routine_git(args[0], args[1:], cwd)
                 or args[0] == "remote"
@@ -804,7 +903,7 @@ def main():
             reply = bypass_reply(command, cwd, flag_ok)
         if reply is None and ask_cwd:
             reply = {"decision": "force_ask", "reason": CWD_ASK_REASON}
-        if reply is None and run and needs_confirmation(command, cwd):
+        if reply is None and run and not bypass and needs_confirmation(command, cwd):
             reply = {"decision": "force_ask", "reason": SANDBOX_ASK_REASON}
         if reply is not None:
             print(json.dumps(reply))

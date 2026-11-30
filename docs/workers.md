@@ -163,7 +163,9 @@ For operations that need the network, Docker socket or a Git index write, use `B
 
 Read-only Git commands include `git status`, `git log`, `git diff`, `git show`, `git rev-parse`, and `git branch` listing forms. Branch changes through `git branch` and changes to remote configuration require approval.
 
-Git push accepts an explicit branch or ref naming the worker's current branch on `origin`. The hook protects the default named by `origin/HEAD` and applies the shared main/master rules. With a configured `origin` and no `origin/HEAD`, explicit pushes require a local `origin/main` or `origin/master` tracking ref. A source-only push requires approval when `remote.origin.push` can map it to another destination.
+Path checkout requires an unchanged selection. The hook checks the index and working tree for every selected path, including directory contents, and asks for approval if any path has local changes or the check fails.
+
+Git push accepts an explicit branch or ref naming the worker's current branch on `origin`. The hook applies the same push checks in both sandbox modes. It protects the default named by `origin/HEAD` and applies the shared main/master rules. With a configured `origin` and no `origin/HEAD`, explicit pushes require a local `origin/main` or `origin/master` tracking ref. A source-only push requires approval whenever `remote.origin.push` is configured.
 Bare `git push` requires a valid `origin/HEAD`, same-name tracking on `origin`, one matching fetch and push destination, and compatible push settings without configured push refspecs.
 
 Docker uses a Unix-socket context, the context's default builder and local build inputs. Docker options that expose the host or publish a build require approval. Direct `gh` calls with browser flags or explicit hosts other than `github.com` require approval. The `gh run list` workflow filter (`-w`) is allowed.
