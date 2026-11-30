@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -222,6 +223,23 @@ def test_shared_decision_contract(root, home, repo):
     assert any("exit 1: fixture error" in line for line in lines), lines
 
 
+def test_guard_timeout_blocks_before_hook_deadline(root, home, repo):
+    adapter = root / ADAPTER.name
+    adapter.write_text(ADAPTER.read_text())
+    (root / GUARD.name).write_text("import time\ntime.sleep(12)\n")
+    payload = agy_payload(
+        "run_command", {"CommandLine": "git status", "BypassSandbox": True}, repo
+    )
+    start = time.monotonic()
+    result = decision(payload, home, adapter)
+    elapsed = time.monotonic() - start
+    assert elapsed < 10, (elapsed, result)
+    assert result and result["decision"] == "deny", result
+    assert "timed out" in result["reason"], result
+    log = (home / ".claude/hooks/guard-bash.log").read_text()
+    assert "guard-bash-agy fail-closed: TimeoutExpired:" in log, log
+
+
 def setup(root):
     home = root / "home"
     (home / ".claude/hooks").mkdir(parents=True)
@@ -256,6 +274,7 @@ def main():
         test_task_input_and_unrelated_tools,
         test_malformed_events_block,
         test_shared_decision_contract,
+        test_guard_timeout_blocks_before_hook_deadline,
     ):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()

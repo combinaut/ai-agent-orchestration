@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 GUARD = Path(__file__).resolve().with_name("guard-bash.py")
+GUARD_TIMEOUT = 8  # The installed agy hook has a 10-second deadline.
 EVENT_ERROR = "The agy hook could not read the command or its working directory."
 GUARD_ERROR = (
     "The agy hook could not obtain a valid decision from the shared Bash guard."
@@ -119,11 +120,16 @@ def main():
             input=json.dumps(payload),
             capture_output=True,
             text=True,
+            timeout=GUARD_TIMEOUT,
             check=False,
         )
         reply = agy_decision(result)
     except Exception as error:
         log_failure(error)
+        if isinstance(error, subprocess.TimeoutExpired):
+            failure_reason = (
+                "The shared Bash guard timed out while checking the command."
+            )
         reply = {"decision": "deny", "reason": failure_reason}
     if reply is not None:
         print(json.dumps(reply))
