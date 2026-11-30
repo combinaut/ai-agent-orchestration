@@ -1,4 +1,7 @@
+import importlib.util
+import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -309,3 +312,40 @@ class QuotaPopupTest(IsolatedTestCase):
             }
         )
         self.assertEqual(quota_popup.current_alert(self.env)["suggestion"], "gemini")
+
+    def test_stale_apply_click_keeps_alert_open_for_remind(self):
+        reset = NOW + 7200
+        self.check(
+            {
+                "claude": [Window("5-hour", 85, reset, FIVE_HOURS, NOW)],
+                "codex": [Window("5-hour", 20, reset, FIVE_HOURS, NOW)],
+            }
+        )
+        alert = quota_popup.current_alert(self.env)
+        spec = importlib.util.spec_from_file_location("quota_view", quota_popup.VIEW)
+        view = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(view)
+        app = view.App(
+            io.StringIO(),
+            lambda: os.terminal_size((80, 12)),
+            alert,
+            lambda action: quota_popup.respond(self.env, alert, action, now=NOW),
+            self.env,
+        )
+        with patch.object(view.time, "time", return_value=NOW):
+            app.tick()
+        row, first, _, _ = next(hit for hit in app.hits if hit[3] == "apply")
+
+        path = quota_popup.state_path(self.env)
+        state = quota_popup.update_popup.read_state(path)
+        state["worker_avoidances"] = {"codex": reset}
+        quota_popup.update_popup.write_state(path, state)
+        app.feed(f"\x1b[<0;{first};{row}M")
+
+        self.assertFalse(app.closing)
+        self.assertEqual(quota_popup.update_popup.read_state(path), state)
+        app.feed("r")
+        self.assertTrue(app.closing)
+        self.assertIsNone(quota_popup.current_alert(self.env))
+        updated = quota_popup.update_popup.read_state(path)
+        self.assertEqual(updated["windows"][alert["key"]]["remind_at"], NOW + 3600)

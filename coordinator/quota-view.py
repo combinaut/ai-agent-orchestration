@@ -92,8 +92,7 @@ class App:
             self.previous = frame
 
     def choose(self, action):
-        self.respond(action)
-        self.closing = True
+        self.closing = self.respond(action)
 
     def feed(self, text):
         keys, self.buf = popup_terminal.split_input(self.buf + text)

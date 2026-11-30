@@ -152,18 +152,21 @@ def respond(env, alert, action, now=None):
         active = state.get("active", {})
         socket = env["HERDR_SOCKET_PATH"]
         if active.get(socket) != alert:
-            return
+            return False
+        if action == "apply":
+            avoidances = orch_settings.active_worker_avoidances(state, now)
+            suggestion = alert.get("suggestion")
+            if not suggestion or suggestion in avoidances or now >= alert["reset"]:
+                return False
+            family = alert["provider"]
+            avoidances[family] = max(avoidances.get(family, 0), alert["reset"])
+            state["worker_avoidances"] = avoidances
+            state.pop("worker_preference", None)
         entry = state["windows"][alert["key"]]
         entry["remind_at"] = remind_until("1h", now) if action == "remind" else None
-        if action == "apply" and alert.get("suggestion") and now < alert["reset"]:
-            avoidances = orch_settings.active_worker_avoidances(state, now)
-            family = alert["provider"]
-            if alert["suggestion"] not in avoidances:
-                avoidances[family] = max(avoidances.get(family, 0), alert["reset"])
-                state["worker_avoidances"] = avoidances
-                state.pop("worker_preference", None)
         active.pop(socket)
         update_popup.write_state(path, state)
+        return True
 
 
 def watch_pass(environ=None, now=None):
