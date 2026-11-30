@@ -38,6 +38,18 @@ count() { grep -c "$1" "$HCONF" || true; }
   [ "$(count "$TODO_START")" -eq 1 ]
 }
 
+@test "AI usage has its own plugin and key, and can be disabled independently" {
+  fresh_install
+  install_ok --env herdr
+  contains "$(cat "$HERDR_CALLS")" '/env/herdr/usage-plugin'
+  contains "$(cat "$HCONF")" 'key = "prefix+shift+u"'
+  contains "$(cat "$HCONF")" 'command = "combinaut.usage.open"'
+  popups_install ORCH_HERDR_USAGE_POPUP=0
+  contains "$(cat "$HERDR_CALLS")" 'plugin unlink combinaut.usage'
+  not_contains "$(cat "$HCONF")" 'combinaut.usage.open'
+  contains "$(cat "$HCONF")" 'combinaut.settings.open'
+}
+
 @test "settings popup false in the config file is never installed" {
   fresh_install
   python3 -I "$CLONE/lib/orch_settings.py" set "$HOME/.claude/orchestration.toml" ORCH_HERDR_SETTINGS_POPUP 0
