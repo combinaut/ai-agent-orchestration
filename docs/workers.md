@@ -134,9 +134,11 @@ While Codex is enabled, `orch-doctor` checks the override, the skill links and t
 
 A gemini worker runs the `agy` CLI through `gemini-start.sh`, which starts `herdr agent start --kind agy` with `--model` from settings, `--mode auto` and `--settings` (the session's sandbox paths and command rules, below). Usage: `gemini-start.sh <name> <pane> <worker|smart> <report-dir>`, with no other arguments; `<report-dir>` is a direct subfolder of `~/.claude/worker-reports`, not a link, and is created when missing. It never passes `--dangerously-skip-permissions` (no gate at all), `--remote-agent` or `--remote-control`. agy sends the code a worker reads and the prompts it gets to Google; see docs/settings.md.
 
-Gemini workers use `--mode auto` with the terminal sandbox. Commands that need the network, a Unix socket or Git index writes can request `BypassSandbox: true`. Antigravity applies its native permissions and safety checks to those requests. The launcher grants selected command prefixes for this session, including the installed signal and GitHub write wrappers and routine Git, GitHub and Docker commands. Matching grants skip Auto’s check and personal permission rules still apply. [Antigravity CLI permissions](https://antigravity.google/docs/permissions?tab=cli)
+Gemini workers use `--mode auto` with the terminal sandbox. Commands that need the network, a Unix socket or Git index writes can request `BypassSandbox: true`. Antigravity applies its native permissions and safety checks to those requests. Matching session grants skip Auto’s check. The settings generator defines the session grants. [Session settings generator](../coordinator/agy-sandbox-settings.py)
 
-The shared Bash guard makes the same hook decision for Gemini, Claude and Codex. Inside and outside the sandbox, the Gemini adapter forwards commands to that guard and reports its decision. [Bash guard](bash-guard.md)
+Personal Antigravity allow, ask and deny rules are set separately in the `permissions` section of `~/.gemini/antigravity-cli/settings.json`. Personal ask and deny rules take precedence over session grants. [Antigravity CLI permissions](https://antigravity.google/docs/permissions?tab=cli)
+
+Inside and outside the sandbox, the Gemini adapter forwards commands to the Bash guard shared with Claude and Codex. It translates valid decisions and blocks a command if it cannot obtain one. [Bash guard](bash-guard.md)
 
 Run RSpec, `bundle exec`, Bats, Vitest, Yarn/npm tests, pytest, Python tests and `mise exec` inside the terminal sandbox. Use `heavy-slot take` for tests that need a slot. Mise needs its tools installed and its configuration already trusted. Use `github-write` for GitHub writes and follow the shared Git and deployment rules.
 
@@ -148,7 +150,7 @@ At any permission prompt from a gemini worker, the user presses "Yes, run comman
 
 ### Terminal sandbox paths
 
-agy's terminal sandbox blocks the user's home folder except a few caches, keeps `.git` read-only even in the workspace, and has no network or Unix sockets. `gemini-start.sh` passes `--settings` with `read_file(...)` and `write_file(...)` rules, which agy adds to the sandbox's read-only and read-write path lists, and the `command(...)` allow rules, all for that session only; they are never written to agy's settings files, and your own `deny` rules still apply. `coordinator/agy-sandbox-settings.py` builds them; paths that do not exist are left out, and a symlinked path is granted at the link and its target.
+agy's terminal sandbox blocks the user's home folder except a few caches, keeps `.git` read-only even in the workspace, and has no network or Unix sockets. `gemini-start.sh` passes `--settings` with `read_file(...)` and `write_file(...)` rules, which agy adds to the sandbox's read-only and read-write path lists, and the `command(...)` allow rules, all for that session only; they are never written to agy's settings files, and your own `deny` rules still apply. The generator skips missing paths and grants a symlinked path at both the link and its target. [Session settings generator](../coordinator/agy-sandbox-settings.py)
 
 | Rule | Path | For |
 |---|---|---|

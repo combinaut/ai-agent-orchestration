@@ -117,25 +117,109 @@ def test_task_input_and_unrelated_tools(root, home, repo):
         ("manage_task", {"Action": "status", "Input": PUSH_MAIN}),
         ("view_file", {"CommandLine": PUSH_MAIN}),
     ):
-        assert decision(agy_payload(tool, args, repo), home) is None
+        assert decision(agy_payload(tool, args), home) is None
 
 
-def test_adapter_errors_fail_open(root, home, repo):
+def test_malformed_events_block(root, home, repo):
+    payloads = {
+        "invalid JSON": "invalid JSON",
+        "missing command": agy_payload("run_command", {}, repo),
+        "non-string command": agy_payload("run_command", {"CommandLine": 42}, repo),
+        "missing cwd": agy_payload("run_command", {"CommandLine": "git status"}),
+        "relative Cwd without workspace": agy_payload(
+            "run_command", {"CommandLine": "git status", "Cwd": "relative"}
+        ),
+        "missing task input": agy_payload(
+            "manage_task", {"Action": "send_input"}, repo
+        ),
+    }
+    fail_open = []
+    for label, payload in payloads.items():
+        result = decision(payload, home)
+        if not result or result["decision"] != "deny" or not result["reason"]:
+            fail_open.append(label)
+    assert not fail_open, fail_open
+    lines = (home / ".claude/hooks/guard-bash.log").read_text().splitlines()
+    assert len(lines) == len(payloads), lines
+    assert all("guard-bash-agy fail-closed" in line for line in lines), lines
+
+
+def structured_output(permission, reason):
+    return json.dumps(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": permission,
+                "permissionDecisionReason": reason,
+            }
+        }
+    ).encode()
+
+
+def test_shared_decision_contract(root, home, repo):
     adapter = root / ADAPTER.name
     adapter.write_text(ADAPTER.read_text())
-    (root / GUARD.name).write_text(
-        "import sys\nprint('fixture error', file=sys.stderr)\nsys.exit(1)\n"
+    guard = root / GUARD.name
+    cases = (
+        ("silent pass", 0, b"", b"", None, None),
+        ("exit-2 denial", 2, b"", b"Fixture denial\n", "deny", "Fixture denial"),
+        (
+            "structured ask",
+            0,
+            structured_output("ask", "Fixture approval"),
+            b"",
+            "force_ask",
+            "Fixture approval",
+        ),
+        (
+            "structured deny",
+            0,
+            structured_output("deny", "Fixture denial"),
+            b"",
+            "deny",
+            "Fixture denial",
+        ),
+        ("malformed JSON", 0, b"unreadable output", b"", "deny", None),
+        (
+            "unknown decision",
+            0,
+            structured_output("unknown", "fixture"),
+            b"",
+            "deny",
+            None,
+        ),
+        ("invalid encoding", 0, b"\xff", b"", "deny", None),
+        ("guard failure", 1, b"", b"fixture error\n", "deny", None),
+        ("missing denial reason", 2, b"", b"", "deny", None),
     )
-    for bypass in (False, True):
-        payload = agy_payload(
-            "run_command", {"CommandLine": PUSH_MAIN, "BypassSandbox": bypass}, repo
+    differences = []
+    for label, status, stdout, stderr, action, reason in cases:
+        guard.write_text(
+            f"import sys\nsys.stdout.buffer.write({stdout!r})\n"
+            f"sys.stderr.buffer.write({stderr!r})\nsys.exit({status})\n"
         )
-        assert decision(payload, home, adapter) is None
-    assert decision("invalid JSON", home) is None
+        for bypass in (False, True):
+            payload = agy_payload(
+                "run_command",
+                {"CommandLine": "git status", "BypassSandbox": bypass},
+                repo,
+            )
+            result = decision(payload, home, adapter)
+            expected = (
+                result
+                and result["decision"] == action
+                and result["reason"]
+                and (reason is None or result["reason"] == reason)
+                if action
+                else result is None
+            )
+            if not expected:
+                differences.append((label, bypass, result))
+    assert not differences, differences
     lines = (home / ".claude/hooks/guard-bash.log").read_text().splitlines()
-    assert len(lines) == 3, lines
-    assert all("guard-bash-agy fail-open" in line for line in lines), lines
-    assert "exit 1: fixture error" in lines[0], lines
+    assert len(lines) == 10, lines
+    assert all("guard-bash-agy fail-closed" in line for line in lines), lines
+    assert any("exit 1: fixture error" in line for line in lines), lines
 
 
 def setup(root):
@@ -170,7 +254,8 @@ def main():
         test_shared_guard_parity,
         test_working_directory,
         test_task_input_and_unrelated_tools,
-        test_adapter_errors_fail_open,
+        test_malformed_events_block,
+        test_shared_decision_contract,
     ):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
