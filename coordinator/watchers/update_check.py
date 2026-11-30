@@ -284,7 +284,7 @@ class Updater:
         return self.thread is not None or self.process is not None
 
     def seed(self, repo):
-        """Loads any already-fetched upstream changes without a network fetch."""
+        """Loads an available update from local refs."""
         if self.busy() or self.ran:
             return False
         info = inspect_clone(repo, self.runs, fetch=False, shown=self.shown)

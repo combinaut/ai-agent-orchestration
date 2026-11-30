@@ -394,13 +394,27 @@ remove_stale_links() {
   done <"$MANIFEST"
 }
 
+remove_unmanaged_coordinator_links() {
+  local link target managed=$'\n'$MANAGED
+  [ -f "$MANIFEST" ] || return 0
+  while IFS= read -r link; do
+    case "$link" in "$CLAUDE_DIR"/coordinator/*) ;; *) continue ;; esac
+    [ -L "$link" ] || continue
+    target=$(readlink "$link") || continue
+    [ "$target" = "$ORCH_REPO/${link#"$CLAUDE_DIR"/}" ] || continue
+    case "$managed" in *$'\n'"$link"$'\n'*) continue ;; esac
+    rm "$link"
+    say "removed stale" "$link"
+  done <"$MANIFEST"
+}
+
 write_manifest() {
   printf '%s' "$MANAGED" >"$MANIFEST.tmp"
   mv "$MANIFEST.tmp" "$MANIFEST"
 }
 
 link_shared_files() {
-  local d f name backup agents owned real claude_real kind path
+  local d f name backup agents owned real claude_real kind path coordinator_files
   local -a coordinator_paths=()
   for d in heavy-slots context-usage; do
     if [ ! -d "$CLAUDE_DIR/$d" ]; then
@@ -445,13 +459,19 @@ link_shared_files() {
       agy/*) link_entry "$ORCH_REPO/$path" "$AGY_PLUGIN/${kind#agy/}" ;;
     esac
   done <"$ORCH_REPO/install-paths"
+  coordinator_files=$(mktemp) || die "cannot create the coordinator file list"
+  if ! git -C "$ORCH_REPO" ls-files -z -- "${coordinator_paths[@]}" >"$coordinator_files"; then
+    rm -f "$coordinator_files"
+    die "cannot list coordinator files"
+  fi
   # Real directories, linked files: the watchers write state next to themselves.
   while IFS= read -r -d '' f; do
     if [ ! -f "$ORCH_REPO/$f" ] || [ -L "$ORCH_REPO/$f" ]; then
       continue
     fi
     link_entry "$ORCH_REPO/$f" "$CLAUDE_DIR/$f"
-  done < <(git -C "$ORCH_REPO" ls-files -z -- "${coordinator_paths[@]}")
+  done <"$coordinator_files"
+  rm -f "$coordinator_files"
   for d in $RUNTIME_DIRS; do
     [ -d "$ORCH_REPO/$(dirname "$d")" ] || continue
     real_parents "$CLAUDE_DIR/$d/."
@@ -1449,6 +1469,7 @@ fi
 remove_stale_links
 move_skill_backups
 link_shared_files
+remove_unmanaged_coordinator_links
 write_manifest
 # shellcheck disable=SC2031
 if [ "$LINKS_ONLY" = 1 ]; then
