@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
@@ -157,3 +158,24 @@ class QuotaPopupTest(IsolatedTestCase):
         settings = dict(line.split("=", 1) for line in result.splitlines())
         self.assertEqual(settings["ORCH_WORKER_AVOID"], "")
         self.assertEqual(settings["ORCH_WORKER_AVOID_UNTIL"], "")
+
+    def test_poll_clock_is_sampled_after_acquiring_state_lock(self):
+        clock = NOW
+        state_lock = quota_popup.state_lock
+        self.collect.return_value = {}
+
+        @contextmanager
+        def lock_after_another_pass(env):
+            nonlocal clock
+            with state_lock(env) as path:
+                if clock == NOW:
+                    clock += 1
+                    quota_popup.update_popup.write_state(path, {"checked_at": clock})
+                yield path
+
+        with (
+            patch.object(quota_popup.time, "time", side_effect=lambda: clock),
+            patch.object(quota_popup, "state_lock", lock_after_another_pass),
+        ):
+            quota_popup.watch_pass(self.env)
+        self.collect.assert_not_called()

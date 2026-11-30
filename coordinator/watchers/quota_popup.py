@@ -152,8 +152,8 @@ def watch_pass(environ=None, now=None):
     if settings is None:
         return
     enabled = settings["ORCH_PROVIDERS"].split(",")
-    stamp = time.time() if now is None else now
     with state_lock(env) as path:
+        stamp = time.time() if now is None else now
         state = update_popup.read_state(path)
         if 0 <= stamp - state.get("checked_at", -POLL_INTERVAL) < POLL_INTERVAL:
             return
