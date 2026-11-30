@@ -447,7 +447,9 @@ link_shared_files() {
   done <"$ORCH_REPO/install-paths"
   # Real directories, linked files: the watchers write state next to themselves.
   while IFS= read -r -d '' f; do
-    [ -f "$ORCH_REPO/$f" ] && [ ! -L "$ORCH_REPO/$f" ] || continue
+    if [ ! -f "$ORCH_REPO/$f" ] || [ -L "$ORCH_REPO/$f" ]; then
+      continue
+    fi
     link_entry "$ORCH_REPO/$f" "$CLAUDE_DIR/$f"
   done < <(git -C "$ORCH_REPO" ls-files -z -- "${coordinator_paths[@]}")
   for d in $RUNTIME_DIRS; do
