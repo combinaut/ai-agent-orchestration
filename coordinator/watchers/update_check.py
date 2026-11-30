@@ -151,12 +151,22 @@ def require_clean_main(repo, runs=None):
         raise Blocked("This copy has local changes, so it cannot be updated here.")
 
 
-def installed_changes(repo, before, after, runs=None):
-    paths = [
-        line.split(maxsplit=1)[1]
-        for line in INSTALL_PATHS.read_text().splitlines()
-        if line and not line.startswith("#")
-    ]
+def installed_paths(environ=None):
+    env = os.environ if environ is None else environ
+    home = Path(env.get("HOME") or Path.home())
+    launcher = home / ".claude/chrome-pr-tabs/pr-tabs-host"
+    chrome = launcher.is_file() and os.access(launcher, os.X_OK)
+    paths = []
+    for line in INSTALL_PATHS.read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        kind, pathspec = line.split(maxsplit=1)
+        if kind != "chrome" or chrome:
+            paths.append(pathspec)
+    return paths
+
+
+def installed_changes(repo, before, after, paths, runs=None):
     log = git(
         repo,
         "log",
@@ -166,6 +176,7 @@ def installed_changes(repo, before, after, runs=None):
         "--diff-filter=ACDMRTUXB",
         "--no-renames",
         "--no-patch",
+        "--no-show-signature",
         "--format=%H%x00%s",
         f"{before}..{after}",
         "--",
@@ -175,7 +186,9 @@ def installed_changes(repo, before, after, runs=None):
     return [line.split("\0", 1) for line in log.split("\n")] if log else []
 
 
-def inspect_clone(repo, runs=None, fetch=True, shown=SHOWN, current_range=None):
+def inspect_clone(
+    repo, runs=None, fetch=True, shown=SHOWN, current_range=None, environ=None
+):
     """State of repo against its upstream; fetch=False reads only local refs."""
 
     def ask(*args, timeout=GIT_S):
@@ -192,10 +205,11 @@ def inspect_clone(repo, runs=None, fetch=True, shown=SHOWN, current_range=None):
             raise Blocked(
                 "This copy has its own commits, so it cannot be updated here."
             )
-        checked_range = [head, tip]
+        paths = installed_paths(environ)
+        checked_range = [head, tip, paths]
         changes = []
         if head != tip and checked_range != current_range:
-            changes = installed_changes(repo, head, tip, runs=runs)
+            changes = installed_changes(repo, head, tip, paths, runs=runs)
     except Blocked as blocked:
         return {
             "offer": False,
@@ -283,11 +297,13 @@ class Updater:
     def busy(self):
         return self.thread is not None or self.process is not None
 
-    def seed(self, repo):
+    def seed(self, repo, environ=None):
         """Loads an available update from local refs."""
         if self.busy() or self.ran:
             return False
-        info = inspect_clone(repo, self.runs, fetch=False, shown=self.shown)
+        info = inspect_clone(
+            repo, self.runs, fetch=False, shown=self.shown, environ=environ
+        )
         if not info["offer"]:
             return False
         self.lines, self.offer = format_status(
@@ -461,7 +477,9 @@ def run_update(repo, plan=None):
             if plan and plan.get("notify") and before:
                 try:
                     after = git(repo, "rev-parse", "HEAD")
-                    count = len(installed_changes(repo, before, after))
+                    count = len(
+                        installed_changes(repo, before, after, installed_paths())
+                    )
                     if count:
                         import update_popup
 

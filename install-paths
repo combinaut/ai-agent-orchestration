@@ -8,9 +8,9 @@ runtime :(glob)skills/*/**
 runtime :(glob)rules/*.md
 runtime snippets/CLAUDE.md.snippet
 runtime config/orchestration.toml.example
-runtime chrome/pr-tabs/extension.id
-runtime chrome/pr-tabs/extension/
-runtime chrome/pr-tabs/host/
+chrome chrome/pr-tabs/extension.id
+chrome chrome/pr-tabs/extension/
+chrome chrome/pr-tabs/host/
 coordinator coordinator/
 coordinator :(exclude,glob)coordinator/**/*.pyc
 coordinator :(exclude,glob)coordinator/watchers/test_*.py

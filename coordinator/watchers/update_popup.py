@@ -486,6 +486,7 @@ def watch_pass(environ=None, now=None, check_interval=CHECK_INTERVAL_S):
             fetch=True,
             shown=update_check.POPUP_SHOWN,
             current_range=current_range,
+            environ=env,
         )
         with state_lock(env) as path:
             data = read_state(path)
@@ -504,7 +505,7 @@ def watch_pass(environ=None, now=None, check_interval=CHECK_INTERVAL_S):
     if not available:
         return
     local = update_check.inspect_clone(
-        clone, fetch=False, shown=update_check.POPUP_SHOWN
+        clone, fetch=False, shown=update_check.POPUP_SHOWN, environ=env
     )
     if not local["offer"]:
         if local["current"]:

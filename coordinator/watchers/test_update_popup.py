@@ -210,6 +210,48 @@ class UpdatePopupTest(IsolatedTestCase):
         self.assertEqual(info["count"], 1)
         self.assertEqual(info["subjects"], ["feature"])
 
+    def test_signed_commit_is_listed_when_git_shows_signatures(self):
+        key = self.root / "git-signing"
+        subprocess.run(
+            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)],
+            check=True,
+        )
+        self.git(self.origin, "config", "gpg.format", "ssh")
+        self.git(self.origin, "config", "user.signingKey", str(key))
+        self.git(self.origin, "config", "commit.gpgSign", "true")
+        self.commit("signed change")
+        self.git(self.clone, "fetch", "-q", "origin")
+        signers = self.root / "allowed-signers"
+        signers.write_text("t@example.invalid " + key.with_suffix(".pub").read_text())
+        self.git(self.clone, "config", "gpg.format", "ssh")
+        self.git(self.clone, "config", "gpg.ssh.allowedSignersFile", str(signers))
+        self.git(self.clone, "config", "log.showSignature", "true")
+
+        self.assertIn("- signed change", self.make_app().updates.lines)
+
+    def test_chrome_only_commit_requires_the_installed_launcher(self):
+        self.commit("chrome change", path="chrome/pr-tabs/extension/manifest.json")
+        now = 1_700_000_000.0
+        with (
+            patch.object(update_popup, "popup_state", return_value="free"),
+            patch.object(update_popup, "doctor_advice", return_value={}),
+            patch.object(
+                update_popup, "open_if_free", return_value=update_popup.OPENED
+            ) as opener,
+        ):
+            update_popup.watch_pass(self.env, now=now)
+            opener.assert_not_called()
+            self.assertIn(update_check.CURRENT, self.make_app().updates.lines)
+
+            launcher = self.home / ".claude/chrome-pr-tabs/pr-tabs-host"
+            launcher.parent.mkdir(parents=True)
+            launcher.write_text("#!/bin/sh\n")
+            launcher.chmod(0o755)
+
+            update_popup.watch_pass(self.env, now=now + update_popup.CHECK_INTERVAL_S)
+            opener.assert_called_once()
+            self.assertIn("- chrome change", self.make_app().updates.lines)
+
     def test_popup_shows_changes_truncation_and_advisor_items(self):
         self.commit(*(f"change {n}" for n in range(7)))
         self.git(self.clone, "fetch", "-q", "origin")
@@ -521,6 +563,7 @@ class UpdatePopupTest(IsolatedTestCase):
         self.git(self.origin, "tag", "v1.3.0")
         self.commit("feat one", "feat two")
         self.commit("CI only", path=".github/workflows/check.yml")
+        self.commit("chrome change", path="chrome/pr-tabs/host/pr_tabs_host.py")
         self.git(self.clone, "fetch", "-q", "--tags", "origin")
         notes = self.home / ".claude/coordinator/notes.md"
         notes.parent.mkdir(parents=True)
@@ -534,7 +577,7 @@ class UpdatePopupTest(IsolatedTestCase):
         self.assertEqual(len(lines), 2)
         self.assertRegex(
             lines[1],
-            r"^- \d{4}-\d\d-\d\d \d\d:\d\d: orch updated to v1\.3\.0-3-g[0-9a-f]+: 2 changes$",
+            r"^- \d{4}-\d\d-\d\d \d\d:\d\d: orch updated to v1\.3\.0-4-g[0-9a-f]+: 2 changes$",
         )
 
     def test_successful_popup_update_sends_same_line_to_coordinator_binding(self):
@@ -615,10 +658,10 @@ class UpdatePopupTest(IsolatedTestCase):
         fetches = []
         real_inspect = update_check.inspect_clone
 
-        def spy(repo, runs=None, fetch=True, shown=update_check.SHOWN):
+        def spy(repo, runs=None, fetch=True, shown=update_check.SHOWN, **kwargs):
             if fetch:
                 fetches.append(True)
-            return real_inspect(repo, runs=runs, fetch=fetch, shown=shown)
+            return real_inspect(repo, runs=runs, fetch=fetch, shown=shown, **kwargs)
 
         with (
             patch.object(update_check, "inspect_clone", side_effect=spy),

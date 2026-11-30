@@ -100,7 +100,7 @@ class DemoUpdater:
     def busy(self):
         return self.started_at is not None
 
-    def seed(self, _repo):
+    def seed(self, _repo, environ=None):
         return True
 
     def check(self, _repo):
@@ -225,7 +225,7 @@ class App:
             else {"models": [], "tools": []}
         )
         self.advisor_loaded = self.fixed_advisor is not None
-        seeded = self.updates.seed(repo)
+        seeded = self.updates.seed(repo, environ=self.environ)
         if seeded:
             self.offered_clone = repo
             if self.updates.update_sha:
@@ -247,7 +247,11 @@ class App:
             sha = self.updates.update_sha
             if not seeded:
                 info = update_check.inspect_clone(
-                    repo, runs, fetch=True, shown=update_check.POPUP_SHOWN
+                    repo,
+                    runs,
+                    fetch=True,
+                    shown=update_check.POPUP_SHOWN,
+                    environ=self.environ,
                 )
                 lines, offer = update_check.format_status(
                     info, HEADING, "", update_check.POPUP_SHOWN
