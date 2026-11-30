@@ -171,6 +171,7 @@ def installed_changes(repo, before, after, paths, runs=None):
         repo,
         "log",
         "--full-history",
+        "--simplify-merges",
         "--date-order",
         "--diff-merges=first-parent",
         "--diff-filter=ACDMRTUXB",

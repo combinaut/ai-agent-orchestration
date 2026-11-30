@@ -413,9 +413,17 @@ write_manifest() {
   mv "$MANIFEST.tmp" "$MANIFEST"
 }
 
+list_coordinator_files() {
+  local kind path
+  local -a paths=()
+  while read -r kind path; do
+    [ "$kind" != coordinator ] || paths+=("$path")
+  done <"$ORCH_REPO/install-paths"
+  git -C "$ORCH_REPO" ls-files -z -- "${paths[@]}"
+}
+
 link_shared_files() {
-  local d f name backup agents owned real claude_real kind path coordinator_files
-  local -a coordinator_paths=()
+  local coordinator_files=$1 d f name backup agents owned real claude_real kind path
   for d in heavy-slots context-usage; do
     if [ ! -d "$CLAUDE_DIR/$d" ]; then
       mkdir -p "$CLAUDE_DIR/$d"
@@ -453,17 +461,11 @@ link_shared_files() {
   done
   while read -r kind path; do
     case "$kind" in
-      coordinator) coordinator_paths+=("$path") ;;
       claude) link_entry "$ORCH_REPO/$path" "$CLAUDE_DIR/$path" ;;
       bin) link_entry "$ORCH_REPO/$path" "$HOME/.local/bin/$path" ;;
       agy/*) link_entry "$ORCH_REPO/$path" "$AGY_PLUGIN/${kind#agy/}" ;;
     esac
   done <"$ORCH_REPO/install-paths"
-  coordinator_files=$(mktemp) || die "cannot create the coordinator file list"
-  if ! git -C "$ORCH_REPO" ls-files -z -- "${coordinator_paths[@]}" >"$coordinator_files"; then
-    rm -f "$coordinator_files"
-    die "cannot list coordinator files"
-  fi
   # Real directories, linked files: the watchers write state next to themselves.
   while IFS= read -r -d '' f; do
     if [ ! -f "$ORCH_REPO/$f" ] || [ -L "$ORCH_REPO/$f" ]; then
@@ -471,7 +473,6 @@ link_shared_files() {
     fi
     link_entry "$ORCH_REPO/$f" "$CLAUDE_DIR/$f"
   done <"$coordinator_files"
-  rm -f "$coordinator_files"
   for d in $RUNTIME_DIRS; do
     [ -d "$ORCH_REPO/$(dirname "$d")" ] || continue
     real_parents "$CLAUDE_DIR/$d/."
@@ -1466,9 +1467,15 @@ if [ "$LINKS_ONLY" != 1 ]; then
   done
   step "$STEP_LINKS"
 fi
+coordinator_files=$(mktemp) || die "cannot create the coordinator file list"
+if ! list_coordinator_files >"$coordinator_files"; then
+  rm -f "$coordinator_files"
+  die "cannot list coordinator files"
+fi
 remove_stale_links
 move_skill_backups
-link_shared_files
+link_shared_files "$coordinator_files"
+rm -f "$coordinator_files"
 remove_unmanaged_coordinator_links
 write_manifest
 # shellcheck disable=SC2031

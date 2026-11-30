@@ -163,7 +163,6 @@ class UpdatePopupTest(IsolatedTestCase):
                 "CHANGELOG.md",
                 "tests/install.bats",
                 "coordinator/watchers/test_example.py",
-                "chrome/pr-tabs/test/example.test.ts",
                 "scripts/ci/setup.sh",
             ):
                 with self.subTest(path=path):
@@ -210,6 +209,18 @@ class UpdatePopupTest(IsolatedTestCase):
         self.assertEqual(info["count"], 1)
         self.assertEqual(info["subjects"], ["feature"])
 
+    def test_merging_docs_synced_with_installed_main_does_not_offer_an_update(self):
+        self.git(self.origin, "branch", "docs")
+        self.commit("installed feature")
+        self.git(self.clone, "pull", "-q", "--ff-only")
+        self.git(self.origin, "switch", "-q", "docs")
+        self.commit("docs only", path="docs/guide.md")
+        self.git(self.origin, "merge", "--no-ff", "-qm", "sync main into docs", "main")
+        self.git(self.origin, "switch", "-q", "main")
+        self.git(self.origin, "merge", "--no-ff", "-qm", "merge docs", "docs")
+
+        self.assertFalse(update_check.inspect_clone(self.clone)["offer"])
+
     def test_signed_commit_is_listed_when_git_shows_signatures(self):
         key = self.root / "git-signing"
         subprocess.run(
@@ -231,6 +242,7 @@ class UpdatePopupTest(IsolatedTestCase):
 
     def test_chrome_only_commit_requires_the_installed_launcher(self):
         self.commit("chrome change", path="chrome/pr-tabs/extension/manifest.json")
+        self.commit("chrome tests", path="chrome/pr-tabs/test/example.test.ts")
         now = 1_700_000_000.0
         with (
             patch.object(update_popup, "popup_state", return_value="free"),
@@ -250,7 +262,10 @@ class UpdatePopupTest(IsolatedTestCase):
 
             update_popup.watch_pass(self.env, now=now + update_popup.CHECK_INTERVAL_S)
             opener.assert_called_once()
-            self.assertIn("- chrome change", self.make_app().updates.lines)
+            self.assertEqual(
+                self.make_app().updates.lines,
+                ["New version: 1 new change", "", "- chrome change"],
+            )
 
     def test_popup_shows_changes_truncation_and_advisor_items(self):
         self.commit(*(f"change {n}" for n in range(7)))

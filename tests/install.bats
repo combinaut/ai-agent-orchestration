@@ -126,7 +126,9 @@ setup() {
 
 @test "a Git file list failure preserves the installer manifest and links" {
   fresh_install
-  local manifest="$HOME/.claude/.orch-links"
+  local manifest="$HOME/.claude/.orch-links" stale="$HOME/.claude/coordinator/watchers/removed.py"
+  ln -s "$(cd "$CLONE" && pwd -P)/coordinator/watchers/removed.py" "$stale"
+  printf '%s\n' "$stale" >>"$manifest"
   cp "$manifest" "$TMP/links-before"
   mv "$BIN/git" "$BIN/git-fixture"
   cat >"$BIN/git" <<'EOF'
@@ -140,6 +142,7 @@ EOF
   [ "$status" -ne 0 ]
   contains "$output" 'cannot list coordinator files'
   cmp "$TMP/links-before" "$manifest"
+  [ -L "$stale" ]
   [ -L "$HOME/.claude/coordinator/watchers/watchers.py" ]
 }
 
