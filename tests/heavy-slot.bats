@@ -1024,19 +1024,43 @@ twice_signal() {
 }
 
 @test "a second signal while the job is stopping writes no second KILLED line" {
-  # shellcheck disable=SC2016 # The child Bash expands $1.
-  ORCH_HEAVY_SLOTS_KILL_GRACE=30 "$HELPER" take agent-twice -- bash -c 'trap "echo t >>\"\$1\"" TERM; trap "" HUP; while :; do sleep 0.1; done' _ "$TMP/terms" &
-  pid=$!
-  wait_for_file "$ORCH_HEAVY_SLOTS_DIR/agent-twice"
-  child=$(cat "$ORCH_HEAVY_SLOTS_DIR/agent-twice")
-  kill -TERM "$pid"
-  wait_for_file "$(EVENTS)"
-  kill -HUP "$pid"
-  tries=0
-  while [ "$(wc -l <"$TMP/terms" 2>/dev/null || echo 0)" -lt 2 ] && [ "$tries" -lt 200 ]; do sleep 0.05; tries=$((tries + 1)); done
-  [ "$(wc -l <"$TMP/terms")" -ge 2 ]
+  mkfifo "$TMP/handshake"
+  {
+    ORCH_HEAVY_SLOTS_KILL_GRACE=30 "$HELPER" take agent-twice -- python3 -c '
+import os
+import signal
+import sys
+
+handshake = os.open(sys.argv[1], os.O_WRONLY)
+
+def acknowledge_term(signum, frame):
+    os.write(handshake, b"term\n")
+
+signal.signal(signal.SIGTERM, acknowledge_term)
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+os.write(handshake, b"ready\n")
+while True:
+    signal.pause()
+' "$TMP/handshake" 7>&- &
+    pid=$!
+    wait_for_file "$ORCH_HEAVY_SLOTS_DIR/agent-twice"
+    child=$(cat "$ORCH_HEAVY_SLOTS_DIR/agent-twice")
+
+    read -r -t 10 ready <&7 || ready=
+    if [ "$ready" = ready ]; then
+      kill -TERM "$pid"
+      read -r -t 10 first_term <&7 || first_term=
+      if [ "$first_term" = term ]; then
+        kill -HUP "$pid"
+        read -r -t 10 second_term <&7 || second_term=
+      fi
+    fi
+  } 7<>"$TMP/handshake"
   kill -KILL -- "-$child"
   wait "$pid" || true
+  [ "$ready" = ready ]
+  [ "$first_term" = term ]
+  [ "$second_term" = term ]
   [ "$(grep -c ' SLOT KILLED' "$(EVENTS)")" -eq 1 ]
 }
 
