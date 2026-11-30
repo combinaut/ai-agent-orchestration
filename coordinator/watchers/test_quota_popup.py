@@ -1,3 +1,6 @@
+import json
+import subprocess
+import sys
 import tempfile
 from dataclasses import replace
 from pathlib import Path
@@ -56,7 +59,7 @@ class QuotaPopupTest(IsolatedTestCase):
         windows = {"gemini": [window]}
         self.check(windows)
         quota_popup.respond(
-            self.env, quota_popup.current_alert(self.env), remind=False, now=NOW
+            self.env, quota_popup.current_alert(self.env), "dismiss", now=NOW
         )
         equivalent = replace(
             window, duration=float(window.duration), reset=float(window.reset)
@@ -75,7 +78,7 @@ class QuotaPopupTest(IsolatedTestCase):
         windows = {"codex": [window]}
         self.check(windows)
         quota_popup.respond(
-            self.env, quota_popup.current_alert(self.env), remind=True, now=NOW
+            self.env, quota_popup.current_alert(self.env), "remind", now=NOW
         )
         with patch.object(quota_popup, "POLL_INTERVAL", 1):
             self.check(windows, NOW + 3599)
@@ -96,3 +99,61 @@ class QuotaPopupTest(IsolatedTestCase):
         self.open.assert_called_once()
         self.check(self.collect.return_value, NOW + quota_popup.POLL_INTERVAL)
         self.assertEqual(self.open.call_count, 2)
+
+    def test_suggests_the_enabled_family_with_most_headroom(self):
+        self.env["ORCH_PROVIDERS"] = "claude,codex,gemini"
+        reset = NOW + 7200
+        self.check(
+            {
+                "claude": [Window("5-hour", 85, reset, FIVE_HOURS, NOW)],
+                "codex": [
+                    Window("5-hour", 40, reset, FIVE_HOURS, NOW),
+                    Window("Weekly", 10, reset, WEEK, NOW),
+                ],
+                "gemini": [Window("Weekly", 25, reset, WEEK, NOW)],
+            }
+        )
+        self.assertEqual(quota_popup.current_alert(self.env)["suggestion"], "gemini")
+
+    def test_suggestion_omits_disabled_and_exhausted_families(self):
+        self.env["ORCH_PROVIDERS"] = "claude,codex"
+        reset = NOW + 7200
+        self.check(
+            {
+                "claude": [Window("5-hour", 85, reset, FIVE_HOURS, NOW)],
+                "codex": [Window("Weekly", 100, reset, WEEK, NOW)],
+                "gemini": [Window("Weekly", 10, reset, WEEK, NOW)],
+            }
+        )
+        self.assertIsNone(quota_popup.current_alert(self.env)["suggestion"])
+
+    def test_apply_persists_source_family_until_its_reset(self):
+        reset = NOW + 7200
+        self.check(
+            {
+                "claude": [Window("5-hour", 85, reset, FIVE_HOURS, NOW)],
+                "codex": [Window("Weekly", 20, reset, WEEK, NOW)],
+            }
+        )
+        alert = quota_popup.current_alert(self.env)
+        quota_popup.respond(self.env, alert, "apply", now=NOW)
+        preference = quota_popup.orch_settings.worker_preference
+        self.assertEqual(preference(self.env, reset - 1), ("claude", reset))
+        self.assertIsNone(preference(self.env, reset))
+        self.assertEqual(Path(self.env["ORCH_CONFIG"]).read_text(), "")
+
+    def test_orch_settings_prints_empty_values_for_an_expired_preference(self):
+        path = quota_popup.state_path(self.env)
+        path.parent.mkdir(parents=True)
+        path.write_text(
+            json.dumps({"worker_preference": {"avoid": "codex", "until": 1}})
+        )
+        cli = Path(quota_popup.orch_settings.__file__)
+        result = subprocess.check_output(
+            [sys.executable, "-I", str(cli), "print", self.env["ORCH_CONFIG"]],
+            env=self.env,
+            text=True,
+        )
+        settings = dict(line.split("=", 1) for line in result.splitlines())
+        self.assertEqual(settings["ORCH_WORKER_AVOID"], "")
+        self.assertEqual(settings["ORCH_WORKER_AVOID_UNTIL"], "")

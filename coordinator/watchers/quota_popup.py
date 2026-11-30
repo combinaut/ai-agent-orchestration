@@ -11,6 +11,7 @@ import orch_settings
 import todo_popup
 import update_popup
 import usage_data
+from orch_settings import quota_state_path as state_path
 from reminder_picker import remind_until
 
 VIEW = Path(__file__).resolve().parent.parent / "quota-view.py"
@@ -25,10 +26,6 @@ def configure_popup():
     todo_popup.configure(VIEW, PLUGIN, TOKEN_ENV, STEM, "quota alert")
 
 
-def state_path(env):
-    return Path(env.get("HOME") or Path.home()) / ".claude/coordinator/quota-popup.json"
-
-
 @contextlib.contextmanager
 def state_lock(env):
     path = state_path(env)
@@ -38,12 +35,12 @@ def state_lock(env):
         yield path
 
 
-def enabled(env):
+def alert_settings(env):
     try:
         settings = orch_settings.resolved_global(orch_settings.config_path(env), env)
     except (orch_settings.ConfigError, OSError):
-        return False
-    return settings[SETTING] != "0"
+        return None
+    return settings if settings[SETTING] != "0" else None
 
 
 def window_ready(windows, key, now):
@@ -53,7 +50,27 @@ def window_ready(windows, key, now):
     return deadline is not None and deadline <= now
 
 
-def eligible_alert(limits, windows, now):
+def suggest_family(limits, enabled, provider, now):
+    headroom = {
+        family: min(
+            (
+                100 - window.used
+                for window in limits.get(family, ())
+                if window.duration in (usage_data.WEEK, usage_data.FIVE_HOURS)
+                and window.reset is not None
+                and window.reset > now
+                and window.used is not None
+            ),
+            default=0,
+        )
+        for family in enabled
+        if family != provider
+    }
+    best = max(headroom, key=headroom.get, default=None)
+    return best if best is not None and headroom[best] > 0 else None
+
+
+def eligible_alert(limits, windows, now, enabled=()):
     for provider in usage_data.PROVIDERS:
         for window in limits.get(provider, ()):
             if window.duration not in (usage_data.WEEK, usage_data.FIVE_HOURS):
@@ -77,6 +94,7 @@ def eligible_alert(limits, windows, now):
             return {
                 "key": key,
                 "provider": provider,
+                "suggestion": suggest_family(limits, enabled, provider, now),
                 "label": window.label,
                 "reset": window.reset,
                 "left": 100 - window.used,
@@ -107,7 +125,7 @@ def claim_alert(env, alert, now=None):
         return True
 
 
-def respond(env, alert, remind, now=None):
+def respond(env, alert, action, now=None):
     now = time.time() if now is None else now
     with state_lock(env) as path:
         state = update_popup.read_state(path)
@@ -116,19 +134,24 @@ def respond(env, alert, remind, now=None):
         if active.get(socket) != alert:
             return
         entry = state["windows"][alert["key"]]
-        entry["remind_at"] = remind_until("1h", now) if remind else None
+        entry["remind_at"] = remind_until("1h", now) if action == "remind" else None
+        if action == "apply" and alert.get("suggestion") and now < alert["reset"]:
+            state["worker_preference"] = {
+                "avoid": alert["provider"],
+                "until": alert["reset"],
+            }
         active.pop(socket)
         update_popup.write_state(path, state)
 
 
 def watch_pass(environ=None, now=None):
     env = dict(os.environ if environ is None else environ)
-    if (
-        env.get("HERDR_ENV") != "1"
-        or not env.get("HERDR_SOCKET_PATH")
-        or not enabled(env)
-    ):
+    if env.get("HERDR_ENV") != "1" or not env.get("HERDR_SOCKET_PATH"):
         return
+    settings = alert_settings(env)
+    if settings is None:
+        return
+    enabled = settings["ORCH_PROVIDERS"].split(",")
     stamp = time.time() if now is None else now
     with state_lock(env) as path:
         state = update_popup.read_state(path)
@@ -154,7 +177,7 @@ def watch_pass(environ=None, now=None):
             for socket, queued in state.get("active", {}).items()
             if queued["reset"] > now
         }
-        alert = eligible_alert(limits, windows, now)
+        alert = eligible_alert(limits, windows, now, enabled)
         if alert is None:
             update_popup.write_state(path, state)
             return

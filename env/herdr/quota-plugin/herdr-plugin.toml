@@ -10,7 +10,7 @@ id = "view"
 title = "AI quota alert"
 placement = "popup"
 width = "60%"
-height = "42%"
+height = "50%"
 command = [
   "bash",
   "-c",

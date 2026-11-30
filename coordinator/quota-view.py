@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -16,6 +17,7 @@ import quota_popup  # noqa: E402
 from reminder_picker import button_rows, wrap  # noqa: E402
 from usage_data import PROVIDERS, duration  # noqa: E402
 
+APPLY = ("a", "apply", "Apply until reset")
 BUTTONS = (("r", "remind", "Remind in 1 hour"), ("i", "dismiss", "Ignore"))
 MOUSE = re.compile(r"\x1b\[<0;(\d+);(\d+)M")
 
@@ -36,10 +38,12 @@ class App:
         if now >= alert["reset"]:
             self.closing = True
             return
+        provider = PROVIDERS[alert["provider"]]
+        suggestion = alert.get("suggestion")
         label = "".join(char for char in alert["label"] if char.isprintable())
         rows = [
             *wrap(
-                f"{PROVIDERS[alert['provider']]} · {label} · {alert['left']:.1f}% left",
+                f"{provider} · {label} · {alert['left']:.1f}% left",
                 width,
             ),
             "",
@@ -53,8 +57,18 @@ class App:
         rows.extend(
             wrap(f"{projection} Resets in {duration(alert['reset'] - now)}.", width)
         )
+        if suggestion:
+            reset = datetime.fromtimestamp(alert["reset"]).strftime("%a %H:%M")
+            rows.extend(
+                wrap(
+                    f"Suggestion: new workers use {PROVIDERS[suggestion]} instead of "
+                    f"{provider} until {provider} resets ({reset}).",
+                    width,
+                )
+            )
         rows.append("")
-        controls, spans = button_rows(width, True, True, BUTTONS)
+        buttons = (APPLY, *BUTTONS) if suggestion else BUTTONS
+        controls, spans = button_rows(width, True, True, buttons)
         rows = rows[: max(0, height - len(controls))]
         self.hits = [
             (len(rows) + row + 1, first, last, action)
@@ -70,7 +84,7 @@ class App:
             self.previous = frame
 
     def choose(self, action):
-        self.respond(action == "remind")
+        self.respond(action)
         self.closing = True
 
     def feed(self, text):
@@ -78,6 +92,8 @@ class App:
         for key in keys:
             if key in ("i", "\x03", *popup_terminal.ESCAPES):
                 self.choose("dismiss")
+            elif key == "a" and self.alert.get("suggestion"):
+                self.choose("apply")
             elif key == "r":
                 self.choose("remind")
             elif match := MOUSE.fullmatch(key):
@@ -110,7 +126,7 @@ def main():
             out,
             os.get_terminal_size,
             alert,
-            lambda remind: quota_popup.respond(env, alert, remind),
+            lambda action: quota_popup.respond(env, alert, action),
         )
         app.closing = not quota_popup.claim_alert(env, alert)
         return app

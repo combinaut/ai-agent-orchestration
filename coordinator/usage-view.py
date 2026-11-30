@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "watchers"))
 sys.path.insert(0, str(ROOT.parent / "lib"))
 
+import orch_settings  # noqa: E402
 import popup_terminal  # noqa: E402
 import todo_popup  # noqa: E402
 import usage_data as data  # noqa: E402
@@ -243,6 +244,7 @@ def content(snapshot, tab, now, color, width):
 class App:
     def __init__(self, out, refresh, size, environ):
         self.out, self.refresh, self.size = out, refresh, size
+        self.environ = environ
         self.color = not environ.get("NO_COLOR")
         self.buf = ""
         self.closing = False
@@ -307,7 +309,14 @@ class App:
                 shade = list(data.PROVIDERS)[idx - 1] if idx else "secondary"
                 tabs.append(style(f" {tab} ", shade, self.color))
         divider = style("─" * width, "secondary", self.color)
-        body = content(self.snapshot, self.tab, time.time(), self.color, width)
+        now = time.time()
+        body = content(self.snapshot, self.tab, now, self.color, width)
+        if self.tab == 0 and (
+            preference := orch_settings.worker_preference(self.environ, now)
+        ):
+            family, until = preference
+            reset = datetime.fromtimestamp(until).strftime("%a %H:%M")
+            body.insert(0, f" New workers avoid {data.PROVIDERS[family]} until {reset}")
         if self.pending is not None:
             body.insert(0, " Refreshing…")
         room = max(0, height - 3)
