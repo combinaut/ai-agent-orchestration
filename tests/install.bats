@@ -3,6 +3,25 @@
 
 load test_helper
 
+@test "fixture copies isolate source writes and commits pushed to origin" {
+  local next="$TMP/next"
+  local original
+  original=$(git -C "$ORIGIN" rev-parse main)
+  printf 'fixture change\n' >>"$SRC/env/herdr/radar.pin"
+  git -C "$SRC" add env/herdr/radar.pin
+  git -C "$SRC" -c user.email=test@example.invalid -c user.name=test commit -qm fixture-change
+  git -C "$SRC" push -q origin main
+  [ "$(git -C "$ORIGIN" rev-parse main)" != "$original" ]
+  printf 'fixture change\n' >>"$TMP/radar-source/README.md"
+
+  copy_installer_repos "$next"
+  [ "$(git -C "$next/origin.git" rev-parse main)" = "$original" ]
+  [ "$(git -C "$next/source" remote get-url origin)" = "$next/origin.git" ]
+  [ "$(git -C "$next/radar-source" remote get-url origin)" = "$next/radar.git" ]
+  git -C "$next/source" diff --exit-code
+  git -C "$next/radar-source" diff --exit-code
+}
+
 @test "fresh one-liner installs links and watchers runtime directories" {
   fresh_install
   [ -L "$HOME/.claude/coordinator/watchers/todo_answers.py" ]
