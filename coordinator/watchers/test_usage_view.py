@@ -114,6 +114,55 @@ class UsageViewTest(IsolatedTestCase):
         app.feed("q")
         self.assertTrue(app.closing)
 
+    def test_refresh_keeps_missing_detail_windows_as_unknown(self):
+        now = 1_900_000_000
+        known = data.Snapshot(
+            {
+                "codex": [
+                    data.Window("5-hour", 25, now + 3600, data.FIVE_HOURS, now),
+                    data.Window("Weekly", 15, now + 86400, data.WEEK, now),
+                ],
+                "claude": [data.Window("Gateway spend", 25, observed=now)],
+            }
+        )
+        partial = data.Snapshot(
+            {"codex": [data.Window("Weekly", 30, now + 86400, data.WEEK, now)]}
+        )
+        snapshots = iter((known, partial, data.Snapshot(), known))
+
+        def refresh():
+            future = Future()
+            future.set_result(next(snapshots))
+            return future
+
+        app = view.App(
+            io.StringIO(),
+            refresh,
+            lambda: os.terminal_size((80, 30)),
+            {"NO_COLOR": "1"},
+        )
+        with patch.object(view.time, "time", return_value=now):
+            app.feed("3")
+            app.tick()
+            self.assertRegex(app.previous, r"5-hour\s+75\.0% left")
+            app.feed("2")
+            app.tick()
+            self.assertRegex(app.previous, r"Gateway spend\s+75\.0% left")
+
+            for expected_weekly in (r"70\.0% left", "unknown"):
+                app.feed("3r")
+                app.tick()
+                self.assertRegex(app.previous, r"5-hour\s+unknown")
+                self.assertRegex(app.previous, rf"Weekly\s+{expected_weekly}")
+                app.feed("2")
+                app.tick()
+                self.assertRegex(app.previous, r"Gateway spend\s+unknown")
+                self.assertNotIn("% left", app.previous)
+
+            app.feed("r")
+            app.tick()
+            self.assertRegex(app.previous, r"Gateway spend\s+75\.0% left")
+
     def test_gemini_uses_measured_windows_and_leaves_missing_reset_unknown(self):
         groups = [
             {

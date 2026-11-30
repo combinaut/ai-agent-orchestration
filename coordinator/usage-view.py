@@ -7,6 +7,7 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -137,6 +138,22 @@ def limits_for(snapshot, provider, overview):
     return available + [data.Window(label) for label in wanted if label not in index]
 
 
+def retain_missing_limits(current, previous):
+    def identity(window):
+        return (window.bucket_id, window.duration) if window.bucket_id else window.label
+
+    limits = current.limits.copy()
+    for provider, windows in previous.limits.items():
+        reported = limits.get(provider, [])
+        seen = {identity(window) for window in reported}
+        limits[provider] = reported + [
+            replace(window, used=None, reset=None, observed=None)
+            for window in windows
+            if identity(window) not in seen
+        ]
+    return replace(current, limits=limits)
+
+
 def content(snapshot, tab, now, color):
     overview = tab == 0
     providers = list(data.PROVIDERS) if overview else [list(data.PROVIDERS)[tab - 1]]
@@ -216,7 +233,7 @@ class App:
             self.pending = self.refresh()
             self.refresh_requested = False
         if self.pending is not None and self.pending.done():
-            self.snapshot = self.pending.result()
+            self.snapshot = retain_missing_limits(self.pending.result(), self.snapshot)
             self.pending = None
         self.draw()
 
