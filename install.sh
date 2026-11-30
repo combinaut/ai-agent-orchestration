@@ -418,7 +418,7 @@ list_coordinator_files() {
   local -a paths=()
   while read -r kind path; do
     [ "$kind" != coordinator ] || paths+=("$path")
-  done <"$ORCH_REPO/install-paths"
+  done <"$ORCH_REPO/install-paths" || return 1
   git -C "$ORCH_REPO" ls-files -z -- "${paths[@]}"
 }
 

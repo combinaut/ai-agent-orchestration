@@ -146,6 +146,21 @@ EOF
   [ -L "$HOME/.claude/coordinator/watchers/watchers.py" ]
 }
 
+@test "a missing install manifest preserves managed links" {
+  fresh_install
+  local stale="$HOME/.claude/coordinator/watchers/removed.py"
+  ln -s "$(cd "$CLONE" && pwd -P)/coordinator/watchers/removed.py" "$stale"
+  printf '%s\n' "$stale" >>"$HOME/.claude/.orch-links"
+  git -C "$CLONE" update-index --skip-worktree install-paths
+  rm "$CLONE/install-paths"
+  [ -z "$(git -C "$CLONE" status --porcelain)" ]
+
+  run /bin/bash "$CLONE/install.sh" --links-only
+  [ "$status" -ne 0 ]
+  [ -L "$stale" ]
+  contains "$output" 'cannot list coordinator files'
+}
+
 @test "CLAUDE.md marked orchestration block is replaced without changing surrounding text" {
   fresh_install
   claude_md="$HOME/.claude/CLAUDE.md"
