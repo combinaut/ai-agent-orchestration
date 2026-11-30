@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Shared fixture: tests never reach host service managers. Compatible with macOS bash 3.2.
 
-setup_file() (
+setup_file() {
+  local fixture_home="$BATS_FILE_TMPDIR/home"
+  HOME="$fixture_home" XDG_CONFIG_HOME="$fixture_home/.config" seed_installer_repos
+}
+
+seed_installer_repos() (
   set -e -o pipefail
   local ROOT TMP SRC ORIGIN RADAR_ORIGIN RADAR_PIN
   ROOT=$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)
@@ -9,7 +14,6 @@ setup_file() (
   SRC="$TMP/source"
   ORIGIN="$TMP/origin.git"
   RADAR_ORIGIN="$TMP/radar.git"
-  local -x HOME="$BATS_FILE_TMPDIR/home"
   mkdir -p "$HOME" "$SRC"
   configure_fixture_git
 

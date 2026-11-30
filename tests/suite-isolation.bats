@@ -37,6 +37,14 @@ nested_first_run() {
   [ "$status" -eq 0 ]
 }
 
+@test "suite setup keeps fixture git steps off the caller's XDG ignore file" {
+  local config="$BATS_TEST_TMPDIR/config"
+  mkdir -p "$config/git"
+  printf 'install.sh\n' >"$config/git/ignore"
+  nested_first_run XDG_CONFIG_HOME="$config"
+  [ "$status" -eq 0 ]
+}
+
 @test "the test entry point keeps caller Git, orchestration and installer settings away from every suite" {
   fake="$BATS_TEST_TMPDIR/checkout" caller="$BATS_TEST_TMPDIR/caller"
   mkdir -p "$fake/tests/platform" "$caller/home"
