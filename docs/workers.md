@@ -140,7 +140,7 @@ Session grants preserve personal permission denials in `~/.gemini/antigravity-cl
 
 The session grants the signal wrapper and the prefixes `gh pr view`, `gh pr list`, `gh pr diff`, `gh pr checks`, `gh issue view`, `gh issue list`, `gh run view`, and `gh run list`. It also grants prefixes for Git staging, committing and pushing, `github-write`, and local Docker builds and runs. According to [agy's permissions docs](https://antigravity.google/docs/permissions?tab=cli), a matching prefix skips Auto's safety check. The PreToolUse hook checks the full command and can still require approval, including for commands with an allowed prefix.
 
-The session also grants the installed and resolved paths of the checkout's `github-write` wrapper. For `gh api graphql`, the hook allows one literal query passed with `-f` or `--raw-field`. The word `mutation` in any case, a query loaded from a file or shell variable, or additional flags require approval when leaving the sandbox.
+The session also grants the installed and resolved paths of the checkout's `github-write` wrapper and the prefixes `gh api graphql -f` and `gh api graphql --raw-field`. The hook allows one literal GraphQL query with either flag. The word `mutation` in any case, a query loaded from a file or shell variable, or additional flags require approval when leaving the sandbox.
 
 Run RSpec, `bundle exec`, Bats, Vitest, Yarn/npm tests, pytest, Python tests and `mise exec` inside the terminal sandbox. Use `heavy-slot take` there for tests that need a slot. Mise needs its tools installed and its configuration already trusted. A `mise trust` that writes shared state requires approval.
 
