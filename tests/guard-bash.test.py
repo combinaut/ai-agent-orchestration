@@ -2,6 +2,7 @@
 """Policy integration tests plus in-memory mutation checks for guard-bash."""
 
 import importlib.util
+import io
 import json
 import os
 import re
@@ -44,6 +45,28 @@ def hook(command, cwd, timeout=20):
         )
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(HOOK, "timeout", "", "guard timed out")
+
+
+def hook_in_process(command, cwd):
+    payload = json.dumps(
+        {"tool_name": "Bash", "cwd": str(cwd), "tool_input": {"command": command}}
+    )
+    stdin = io.StringIO(payload)
+    stdout = io.StringIO()
+    stderr = io.StringIO()
+    saved_stdin, saved_stdout, saved_stderr = sys.stdin, sys.stdout, sys.stderr
+    saved_path = list(sys.path)
+    guard.shell_tokens.cache_clear()
+    guard.attribution_scan_text.cache_clear()
+    try:
+        sys.stdin, sys.stdout, sys.stderr = stdin, stdout, stderr
+        returncode = guard.main()
+    finally:
+        sys.stdin, sys.stdout, sys.stderr = saved_stdin, saved_stdout, saved_stderr
+        sys.path[:] = saved_path
+    return subprocess.CompletedProcess(
+        HOOK, returncode, stdout.getvalue(), stderr.getvalue()
+    )
 
 
 def check_installer(repo, root, push_cwd):
@@ -3806,7 +3829,7 @@ pkill -f vite
         case(name, command)
     failed = []
     for name, command, deny, cwd in cases:
-        result = hook(command, cwd)
+        result = hook_in_process(command, cwd)
         expected = 2 if deny else 0
         if result.returncode != expected:
             failed.append(name)
@@ -3849,6 +3872,31 @@ pkill -f vite
         print(
             f"Mutation: disable {disabled} -> {len(caught)} test failures; witness: {witness}"
         )
+    cli_allow = hook("git status", repo)
+    assert cli_allow.returncode == 0 and not cli_allow.stdout and not cli_allow.stderr
+    cli_deny = hook("git push origin main", repo)
+    assert (
+        cli_deny.returncode == 2
+        and not cli_deny.stdout
+        and cli_deny.stderr.strip() == guard.PUSH_REASON
+    ), (cli_deny.returncode, cli_deny.stdout, cli_deny.stderr)
+    cli_other_tool = subprocess.run(
+        [sys.executable, str(HOOK)],
+        input=json.dumps(
+            {
+                "tool_name": "Read",
+                "cwd": str(repo),
+                "tool_input": {"command": "git push origin main"},
+            }
+        ),
+        capture_output=True,
+        text=True,
+    )
+    assert (
+        cli_other_tool.returncode == 0
+        and not cli_other_tool.stdout
+        and not cli_other_tool.stderr
+    )
     for bad in (
         "{",
         "{}",
