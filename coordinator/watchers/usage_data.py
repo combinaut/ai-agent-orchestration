@@ -85,7 +85,7 @@ def claude_limits(home, now):
         if sample:
             reset, used, observed = sample
             limits.append(window(label, used, reset, duration, observed))
-        elif duration is not None:
+        elif prefix == "seven_day":
             limits.append(Window(label))
     return limits
 

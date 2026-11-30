@@ -187,6 +187,11 @@ def cost_rows(costs, width):
         f"${cost:,.2f}" if cost is not None else "unknown" for _, cost, _ in costs
     ]
     amount_width = max(map(len, amounts))
+    number_width = min(width, amount_width) - 1
+    amounts = [
+        "$" + amount[1:].rjust(number_width) if amount.startswith("$") else amount
+        for amount in amounts
+    ]
     indent = " " * min(3, max(0, width - amount_width - 3))
     name_width = width - len(indent) - 2 - amount_width
     if name_width < 1:

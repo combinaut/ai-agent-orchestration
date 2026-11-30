@@ -115,7 +115,7 @@ class UsageViewTest(IsolatedTestCase):
         app.feed("q")
         self.assertTrue(app.closing)
 
-    def test_cost_table_aligns_decimals_and_truncates_names_without_color(self):
+    def test_cost_table_aligns_currency_and_truncates_names_without_color(self):
         costs = [
             ("Short", 9.5, 0),
             ("東京", 0.0, 0),
@@ -155,11 +155,12 @@ class UsageViewTest(IsolatedTestCase):
                 end = cells(longest)
                 self.assertLessEqual(end, width)
                 for line, amount in (
-                    (short, "$9.50"),
-                    (wide, "$0.00"),
+                    (short, "$    9.50"),
+                    (wide, "$    0.00"),
                     (longest, "$1,234.56"),
                 ):
                     self.assertTrue(line.endswith(amount), line)
+                    self.assertEqual(cells(line[: line.rindex("$")]), end - 9, line)
                     self.assertEqual(cells(line[: line.rindex(".")]), end - 3, line)
                 self.assertTrue(unknown.endswith("unknown"))
                 self.assertEqual(cells(unknown), end)
@@ -321,6 +322,42 @@ class UsageViewTest(IsolatedTestCase):
             app.feed("r")
             app.tick()
             self.assertRegex(app.previous, r"Gateway spend\s+75\.0% left")
+
+    def test_claude_five_hour_needs_a_sample_and_survives_empty_refresh(self):
+        now = 1_900_000_000
+        sensor = self.home / ".claude/context-usage/session.usage"
+
+        def refresh():
+            result = Future()
+            result.set_result(
+                data.Snapshot({"claude": data.claude_limits(self.home, now)})
+            )
+            return result
+
+        app = view.App(
+            io.StringIO(),
+            refresh,
+            lambda: os.terminal_size((80, 30)),
+            {"NO_COLOR": "1"},
+        )
+        with patch.object(view.time, "time", return_value=now):
+            app.feed("2")
+            app.tick()
+            self.assertRegex(app.previous, r"Weekly\s+unknown")
+            self.assertNotIn("5-hour", app.previous)
+
+            sensor.parent.mkdir(parents=True)
+            sensor.write_text(json.dumps({"five_hour_pct": 25}))
+            os.utime(sensor, (now, now))
+            app.feed("r")
+            app.tick()
+            self.assertRegex(app.previous, r"5-hour\s+75\.0% left")
+
+            sensor.unlink()
+            app.feed("r")
+            app.tick()
+            self.assertRegex(app.previous, r"5-hour\s+unknown")
+            self.assertRegex(app.previous, r"Weekly\s+unknown")
 
     def test_gemini_uses_measured_windows_and_leaves_missing_reset_unknown(self):
         groups = [
