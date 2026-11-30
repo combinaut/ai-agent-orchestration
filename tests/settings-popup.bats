@@ -68,7 +68,7 @@ count() { grep -c "$1" "$HCONF" || true; }
   not_contains "$(cat "$HCONF")" "$TODO_START"
 }
 
-@test "a second install with both popups changes nothing" {
+@test "a second install with the popups on changes nothing" {
   fresh_install
   popups_install ORCH_HERDR_SETTINGS_POPUP=1
   cp "$HCONF" "$TMP/after-first"
@@ -88,7 +88,7 @@ count() { grep -c "$1" "$HCONF" || true; }
   [ "$(count 'prefix+shift+s')" -eq 1 ]
 }
 
-@test "an unpaired settings marker stops the install before either popup changes" {
+@test "an unpaired settings marker stops the install before any popup changes" {
   fresh_install
   printf '[ui]\n%s (managed by install.sh; edits inside are replaced)\n[theme]\n' "$START" >"$HCONF"
   cp "$HCONF" "$TMP/before"

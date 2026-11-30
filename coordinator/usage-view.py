@@ -171,7 +171,15 @@ def content(snapshot, tab, now, color):
             models = "  " + style(by_model, "secondary", color) if by_model else ""
             lines.extend([f"  Workers    {count}{models}", ""])
             continue
-        lines.extend(["", " " + style("Workspace cost this week", "heading", color)])
+        lines.extend(
+            [
+                "",
+                " "
+                + style(
+                    "Cumulative costs of sessions closed this week", "heading", color
+                ),
+            ]
+        )
         costs = snapshot.costs if provider == "claude" else None
         if costs:
             for label, cost, missing in costs:

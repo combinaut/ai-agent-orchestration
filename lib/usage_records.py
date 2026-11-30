@@ -8,6 +8,18 @@ from pathlib import Path
 FRESH_S = 6 * 3600
 
 
+class LedgerUnreadable(Exception):
+    """The usage ledger could not be read or parsed."""
+
+
+def mapping(value):
+    return value if isinstance(value, dict) else {}
+
+
+def array(value):
+    return value if isinstance(value, list) else []
+
+
 def number(value):
     return type(value) is int or isinstance(value, float) and math.isfinite(value)
 
@@ -52,6 +64,8 @@ def ledger_sessions(ledger):
                 session = row.get("session_id")
                 if session and row.get("closed_at") != "closed_at":
                     last[session] = row
-    except (OSError, csv.Error):
+    except FileNotFoundError:
         return None
+    except (OSError, csv.Error) as error:
+        raise LedgerUnreadable from error
     return last.values()

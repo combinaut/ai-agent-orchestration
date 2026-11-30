@@ -1,7 +1,6 @@
 """Model and token readings for live Herdr workers."""
 
 import json
-import os
 import sqlite3
 import time
 from contextlib import closing
@@ -9,10 +8,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import agy_conversation
+from usage_records import array, mapping
+from watcher_platform import herdr_bin
 from watchers import architect_like
 
 WORKERS_MAX = 100
-AGY_DATABASES_MAX = 100
 AGY_METADATA_BYTES = 128 * 1024
 
 
@@ -25,20 +25,10 @@ class Worker:
     tokens: int | None
 
 
-def mapping(value):
-    return value if isinstance(value, dict) else {}
-
-
-def array(value):
-    return value if isinstance(value, list) else []
-
-
 def gemini_worker(home, session, folder, deadline):
     store = home / ".gemini/antigravity-cli/conversations"
     if not session and folder:
-        session = agy_conversation.resolve(
-            folder, store, deadline=deadline, max_databases=AGY_DATABASES_MAX
-        )
+        session = agy_conversation.resolve(folder, store, deadline=deadline)
     if not session or time.monotonic() >= deadline:
         return None, None
     try:
@@ -101,9 +91,7 @@ def codex_workers(codex_home, sessions):
 
 
 def live_workers(home, codex_home, query, cancelled):
-    binary = (
-        os.environ.get("HERDR_BIN_PATH") or os.environ.get("ORCH_HERDR_BIN") or "herdr"
-    )
+    binary = herdr_bin()
     agents = mapping(mapping(query((binary, "agent", "list"))).get("result")).get(
         "agents"
     )

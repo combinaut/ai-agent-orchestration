@@ -102,7 +102,7 @@ def conversation_data(database):
 
 
 def protobuf_fields(data, wire_type=2):
-    """Yield protobuf fields of the requested wire type from one message."""
+    """Yield varints (wire type 0) or length-delimited fields (wire type 2)."""
     if not isinstance(data, bytes):
         raise ValueError("step payload is not a blob")
     offset = 0
@@ -165,15 +165,13 @@ def transcript(identifier, store=STORE):
         raise ValueError(f"agy conversation cannot read: {error}") from error
 
 
-def resolve(folder, store=STORE, *, deadline=None, max_databases=None):
+def resolve(folder, store=STORE, *, deadline=None):
     """Return the sole agy conversation for ``folder``, or ``None`` when unsure."""
     try:
         paths = workspace_paths(folder)
         matches = []
-        for index, database in enumerate(Path(store).glob("*.db")):
-            if (deadline is not None and time.monotonic() >= deadline) or (
-                max_databases is not None and index >= max_databases
-            ):
+        for database in Path(store).glob("*.db"):
+            if deadline is not None and time.monotonic() >= deadline:
                 return None
             if database.is_symlink():
                 continue

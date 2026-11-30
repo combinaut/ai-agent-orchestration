@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
-from usage_records import cost_of, ledger_sessions, quota_sample  # noqa: E402
+from usage_records import LedgerUnreadable, cost_of, ledger_sessions, quota_sample  # noqa: E402
 
 
 def when(epoch):
@@ -33,7 +33,10 @@ def weekly(usage_dir, now):
 
 
 def ledger_lines(ledger):
-    last = ledger_sessions(ledger)
+    try:
+        last = ledger_sessions(ledger)
+    except LedgerUnreadable:
+        return ["ledger: unreadable"]
     if last is None:
         return ["ledger: none yet"]
     totals = {}

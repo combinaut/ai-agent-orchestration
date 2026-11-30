@@ -4,14 +4,25 @@ import heapq
 import json
 import os
 import select
+import sqlite3
 import subprocess
 import tempfile
 import time
+from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from usage_records import FRESH_S, cost_of, ledger_sessions, number, quota_sample
+from usage_records import (
+    FRESH_S,
+    LedgerUnreadable,
+    array,
+    cost_of,
+    ledger_sessions,
+    mapping,
+    number,
+    quota_sample,
+)
 from usage_workers import live_workers
 
 WEEK = 7 * 86400
@@ -36,6 +47,7 @@ class Window:
     reset: float | None = None
     duration: float | None = None
     observed: float | None = None
+    bucket_id: str | None = None
 
 
 @dataclass
@@ -43,14 +55,6 @@ class Snapshot:
     limits: dict = field(default_factory=dict)
     costs: list | None = None
     workers: list | None = None
-
-
-def mapping(value):
-    return value if isinstance(value, dict) else {}
-
-
-def array(value):
-    return value if isinstance(value, list) else []
 
 
 def epoch(value):
@@ -63,9 +67,9 @@ def epoch(value):
         return None
 
 
-def window(label, used, reset, duration, observed):
+def window(label, used, reset, duration, observed, *, bucket_id=None):
     used = used if number(used) and 0 <= used <= 100 else None
-    return Window(label, used, epoch(reset), duration, observed)
+    return Window(label, used, epoch(reset), duration, observed, bucket_id)
 
 
 def claude_limits(home, now):
@@ -174,7 +178,9 @@ def codex_rpc(cancelled):
     return {}
 
 
-def codex_windows(bucket, observed, prefix="", *, rollout=False):
+def codex_windows(bucket, observed, limit_id, *, rollout=False):
+    name = bucket.get("limit_name" if rollout else "limitName") or limit_id
+    prefix = "" if limit_id == "codex" else f"{name} "
     limits = []
     for key in ("primary", "secondary"):
         entry = mapping(bucket.get(key))
@@ -189,29 +195,61 @@ def codex_windows(bucket, observed, prefix="", *, rollout=False):
                 entry.get("resets_at" if rollout else "resetsAt"),
                 minutes * 60,
                 observed,
+                bucket_id=None if limit_id == "codex" else limit_id,
             )
         )
     return limits
 
 
+def indexed_rollouts(codex_home, cutoff):
+    uri = (codex_home / "state_5.sqlite").absolute().as_uri() + "?mode=ro"
+    try:
+        with closing(sqlite3.connect(uri, uri=True, timeout=0.1)) as conn:
+            conn.set_progress_handler(lambda: 1, 1_000_000)
+            return {
+                Path(path)
+                for (path,) in conn.execute(
+                    "SELECT rollout_path FROM threads WHERE archived = 0 AND updated_at >= ? "
+                    "ORDER BY updated_at DESC LIMIT ?",
+                    (cutoff, ROLLOUTS_MAX),
+                )
+                if path
+            }
+    except sqlite3.Error:
+        return set()
+
+
 def recent_rollouts(codex_home, now):
     current = datetime.fromtimestamp(now, timezone.utc)
     cutoff = now - FRESH_S
+    store = (codex_home / "sessions").absolute()
+    indexed = indexed_rollouts(codex_home, cutoff)
 
-    def candidates():
+    def paths():
+        yield from indexed
         dates = {
             stamp.strftime("%Y/%m/%d")
             for moment in (current, current - timedelta(seconds=FRESH_S))
             for stamp in (moment, moment.astimezone())
         }
         for day in dates:
-            folder = codex_home / "sessions" / day
-            for path in folder.glob("rollout-*.jsonl"):
-                try:
-                    if (stamp := path.stat().st_mtime) >= cutoff:
-                        yield stamp, path
-                except OSError:
-                    continue
+            yield from (
+                path
+                for path in (store / day).glob("rollout-*.jsonl")
+                if path not in indexed
+            )
+
+    def candidates():
+        root = store.resolve()
+        for path in paths():
+            try:
+                if (
+                    path.resolve().is_relative_to(root)
+                    and (stamp := path.stat().st_mtime) >= cutoff
+                ):
+                    yield stamp, path
+            except (OSError, RuntimeError):
+                continue
 
     return heapq.nlargest(ROLLOUTS_MAX, candidates())
 
@@ -249,9 +287,7 @@ def rollout_limits(codex_home, now):
     return [
         limit
         for bucket, (stamp, rates) in sorted(latest.items())
-        for limit in codex_windows(
-            rates, stamp, "" if bucket == "codex" else f"{bucket} ", rollout=True
-        )
+        for limit in codex_windows(rates, stamp, bucket, rollout=True)
     ]
 
 
@@ -264,27 +300,25 @@ def codex_limits(codex_home, cancelled):
     limits = [
         limit
         for key, bucket in buckets.items()
-        for limit in codex_windows(
-            mapping(bucket),
-            observed,
-            "" if key == "codex" else f"{mapping(bucket).get('limitName') or key} ",
-        )
+        for limit in codex_windows(mapping(bucket), observed, key)
     ]
     if not cancelled() and not any(
         limit.label == "Weekly"
+        and limit.bucket_id is None
         and limit.used is not None
         and limit.reset
         and limit.reset > observed
         for limit in limits
     ):
         fallback = {
-            limit.label: limit for limit in rollout_limits(codex_home, observed)
+            (limit.bucket_id, limit.duration): limit
+            for limit in rollout_limits(codex_home, observed)
         }
         fallback.update(
             {
-                limit.label: limit
+                (limit.bucket_id, limit.duration): limit
                 for limit in limits
-                if limit.label not in fallback
+                if (limit.bucket_id, limit.duration) not in fallback
                 or (limit.used is not None and limit.reset and limit.reset > observed)
             }
         )
@@ -346,7 +380,10 @@ def gemini_windows(report, now):
 
 
 def weekly_costs(path, now):
-    rows = ledger_sessions(path)
+    try:
+        rows = ledger_sessions(path)
+    except LedgerUnreadable:
+        return None
     if rows is None:
         return None
     today = datetime.fromtimestamp(now).astimezone().date()
@@ -355,6 +392,8 @@ def weekly_costs(path, now):
     ).timestamp()
     totals = {}
     for row in rows:
+        if not (row.get("model") or "").startswith("claude-"):
+            continue
         stamp = epoch(row.get("closed_at"))
         if stamp is None or not monday <= stamp <= now:
             continue

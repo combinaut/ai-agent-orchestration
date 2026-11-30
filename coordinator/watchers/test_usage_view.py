@@ -1,10 +1,14 @@
 import importlib.util
 import io
+import json
 import os
 import sqlite3
+import tempfile
 import time
+import uuid
 from concurrent.futures import Future
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -22,6 +26,10 @@ data = view.data
 
 
 class UsageViewTest(IsolatedTestCase):
+    def setUp(self):
+        super().setUp()
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
     def test_linear_pace(self):
         window = data.Window("Weekly", 50, 1800, 3600, 0)
         self.assertEqual(view.pace(window, 0), ("tight", 1800))
@@ -171,6 +179,94 @@ class UsageViewTest(IsolatedTestCase):
             self.assertEqual(data.codex_limits(Path("."), lambda: False), fallback)
             rollout.assert_called_once()
 
+    def test_codex_fallback_merges_a_bucket_with_its_live_display_name(self):
+        now = 1_900_000_000
+        home = self.home
+        day = (
+            home
+            / "sessions"
+            / datetime.fromtimestamp(now, timezone.utc).strftime("%Y/%m/%d")
+        )
+        day.mkdir(parents=True)
+        for bucket in ("codex", "codex_extra"):
+            rollout = day / f"rollout-{bucket}.jsonl"
+            self.write_rollout(rollout, bucket, now)
+        live = {
+            "rateLimitsByLimitId": {
+                "codex_extra": {
+                    "limitName": "Extra",
+                    "primary": {
+                        "usedPercent": 12,
+                        "windowDurationMins": 10080,
+                        "resetsAt": now + 3600,
+                    },
+                },
+            },
+        }
+        with (
+            patch.object(data.time, "time", return_value=now),
+            patch.object(data, "codex_rpc", return_value=live),
+        ):
+            limits = data.codex_limits(home, lambda: False)
+        self.assertCountEqual(
+            [(limit.label, limit.used) for limit in limits],
+            [("Weekly", 40), ("Extra Weekly", 12)],
+        )
+
+    def test_codex_fallback_reads_recent_turns_from_older_threads(self):
+        now = 1_900_000_000
+        home = self.home
+        started = datetime.fromtimestamp(now, timezone.utc) - timedelta(days=3)
+        old = home / "sessions" / started.strftime("%Y/%m/%d") / "rollout-old.jsonl"
+        old.parent.mkdir(parents=True)
+        self.write_rollout(old, "codex", now)
+        with closing(sqlite3.connect(home / "state_5.sqlite")) as db:
+            db.execute(
+                "CREATE TABLE threads (rollout_path TEXT, updated_at INTEGER, archived INTEGER)"
+            )
+            db.execute("INSERT INTO threads VALUES (?, ?, 0)", (str(old), now - 1))
+            db.commit()
+        self.assertEqual([limit.used for limit in data.rollout_limits(home, now)], [40])
+
+    def write_rollout(self, path, bucket, now):
+        path.write_text(
+            json.dumps(
+                {
+                    "timestamp": datetime.fromtimestamp(
+                        now - 1, timezone.utc
+                    ).isoformat(),
+                    "payload": {
+                        "type": "token_count",
+                        "rate_limits": {
+                            "limit_id": bucket,
+                            "primary": {
+                                "used_percent": 40,
+                                "window_minutes": 10080,
+                                "resets_at": now + 3600,
+                            },
+                        },
+                    },
+                }
+            )
+            + "\n"
+        )
+        os.utime(path, (now, now))
+
+    def test_weekly_costs_include_only_claude_sessions_closed_this_week(self):
+        now = datetime(2030, 1, 3, 12).astimezone()
+        ledger = self.home / "usage-ledger.tsv"
+        ledger.write_text(
+            "closed_at\tworkspace_label\tsession_id\tmodel\tcost_usd\n"
+            f"{now.isoformat()}\tClaude work\ta\tclaude-sonnet-5-5\t1.25\n"
+            f"{now.isoformat()}\tClaude work\tb\tclaude-opus-5-5\t\n"
+            f"{now.isoformat()}\tOther work\tc\tgpt-6.1-sol\t\n"
+            f"{now.isoformat()}\tUnknown work\td\t\t\n"
+            f"{(now - timedelta(days=7)).isoformat()}\tOld Claude\te\tclaude-sonnet-5-5\t10\n"
+        )
+        self.assertEqual(
+            data.weekly_costs(ledger, now.timestamp()), [("Claude work", 1.25, 1)]
+        )
+
     def test_probe_output_is_capped(self):
         fd, writer = os.pipe()
         os.write(writer, b"0123456789")
@@ -189,7 +285,7 @@ class UsageViewTest(IsolatedTestCase):
         from usage_workers import gemini_worker
 
         session = "11111111-1111-4111-8111-111111111111"
-        home = Path.home()
+        home = self.home
         store = home / ".gemini/antigravity-cli/conversations"
         store.mkdir(parents=True)
         model = b"\x9a\x01\x04neon"
@@ -201,3 +297,32 @@ class UsageViewTest(IsolatedTestCase):
             db.commit()
         result = gemini_worker(home, session, None, time.monotonic() + 1)
         self.assertEqual(result, ("neon", 42))
+
+    def test_gemini_worker_can_match_a_workspace_in_a_store_over_100_sessions(self):
+        from usage_workers import gemini_worker
+
+        home = self.home
+        store = home / ".gemini/antigravity-cli/conversations"
+        store.mkdir(parents=True)
+        folder = Path("/example/unique-worktree")
+        uri = folder.as_uri().encode()
+        metadata = b"\x0a" + bytes([len(uri)]) + uri
+        for index in range(101):
+            session = uuid.UUID(int=index)
+            with closing(sqlite3.connect(store / f"{session}.db")) as db:
+                db.execute("CREATE TABLE trajectory_metadata_blob (data BLOB)")
+                if index == 100:
+                    db.execute(
+                        "INSERT INTO trajectory_metadata_blob VALUES (?)", (metadata,)
+                    )
+                    db.execute(
+                        "CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB)"
+                    )
+                    db.execute(
+                        "INSERT INTO gen_metadata VALUES (1, ?)",
+                        (b"\x0a\x07\x9a\x01\x04neon",),
+                    )
+                db.commit()
+        self.assertEqual(
+            gemini_worker(home, None, folder, time.monotonic() + 2), ("neon", None)
+        )
