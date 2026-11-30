@@ -40,6 +40,7 @@ SH
   WRAPPER="$HOME/.local/bin/orch-signal-agy"
   mkdir -p "$HOME/.local/bin"
   ln -s "$ROOT/orch-signal-agy" "$WRAPPER"
+  ln -s "$ROOT/github-write" "$HOME/.local/bin/github-write"
 }
 
 # allow_rules: the permissions.allow entries of the --settings JSON in the agent start call, one per line.
@@ -191,10 +192,14 @@ command(gh issue view)
 command(gh issue list)
 command(gh run view)
 command(gh run list)
+command(gh api graphql -f)
+command(gh api graphql --raw-field)
 command(git add)
 command(git commit)
 command(git push)
 command(github-write)
+command($HOME/.local/bin/github-write)
+command($ROOT/github-write)
 command(docker build)
 command(docker buildx build)
 command(docker run)

@@ -124,6 +124,8 @@ def settings(cwd, reads, writes, wrapper):
             "command(gh issue list)",
             "command(gh run view)",
             "command(gh run list)",
+            "command(gh api graphql -f)",
+            "command(gh api graphql --raw-field)",
             "command(git add)",
             "command(git commit)",
             "command(git push)",
@@ -133,6 +135,9 @@ def settings(cwd, reads, writes, wrapper):
             "command(docker run)",
         ]
     )
+    github_write = Path(wrapper).with_name("github-write")
+    if github_write.resolve() == orch_repo / "github-write":
+        grant(rules, "command", str(github_write))
     return {"permissions": {"allow": rules}}
 
 

@@ -140,7 +140,11 @@ Session grants preserve personal permission denials in `~/.gemini/antigravity-cl
 
 The session grants the signal wrapper and the prefixes `gh pr view`, `gh pr list`, `gh pr diff`, `gh pr checks`, `gh issue view`, `gh issue list`, `gh run view`, and `gh run list`. It also grants prefixes for Git staging, committing and pushing, `github-write`, and local Docker builds and runs. According to [agy's permissions docs](https://antigravity.google/docs/permissions?tab=cli), a matching prefix skips Auto's safety check. The PreToolUse hook checks the full command and can still require approval, including for commands with an allowed prefix.
 
+The session also grants the installed and resolved paths of the checkout's `github-write` wrapper. For `gh api graphql`, the hook allows one literal query passed with `-f` or `--raw-field`. The word `mutation` in any case, a query loaded from a file or shell variable, or additional flags require approval when leaving the sandbox.
+
 Run RSpec, `bundle exec`, Bats, Vitest, Yarn/npm tests, pytest, Python tests and `mise exec` inside the terminal sandbox. Use `heavy-slot take` there for tests that need a slot. Mise needs its tools installed and its configuration already trusted. A `mise trust` that writes shared state requires approval.
+
+Gemini briefs must tell workers to avoid `VAR=value` and `env VAR=value` in commands and use a test runner option or a repo wrapper script.
 
 For operations that need the network, Docker socket or a Git index write, use `BypassSandbox: true` and run each as a separate command:
 
@@ -151,6 +155,7 @@ For operations that need the network, Docker socket or a Git index write, use `B
 | Create a PR from an already-pushed branch | `github-write pr create --head feature --draft --title Title --body Summary` |
 | Comment, edit or add/remove PR labels | `github-write pr comment 42 --body Thanks`, `github-write pr edit 42 --add-label testing` |
 | Reply to an existing inline review comment | `github-write api repos/OWNER/REPO/pulls/42/comments/12/replies -f body=Fixed` |
+| Read GitHub GraphQL data | `gh api graphql -f 'query=query { viewer { login } }'` |
 | Build with a worktree context or run a local container | `docker build -t smoke .`, `docker buildx build .`, `docker run --rm smoke` |
 
 Git push accepts an explicit branch or ref naming the worker's current branch on `origin`. The hook requires a valid local `origin/HEAD` to identify the default branch and keeps the shared main/master rules.

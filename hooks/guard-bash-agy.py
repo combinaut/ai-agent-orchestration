@@ -445,6 +445,15 @@ def listed_github_write(args, cwd):
 
 
 def listed_gh_read(args):
+    if args[:2] == ["api", "graphql"]:
+        if len(args) != 4 or args[2] not in ("-f", "--raw-field"):
+            return False
+        field, _, query = args[3].partition("=")
+        return (
+            field == "query"
+            and bool(re.match(r"(?:query\b|\{)", query.lstrip()))
+            and not re.search(r"\bmutation\b", query, re.IGNORECASE)
+        )
     return (
         tuple(args[:2]) in GH_READ_BOOLEAN_SHORTS
         or args[:2] == ["run", "watch"]

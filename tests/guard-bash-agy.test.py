@@ -467,13 +467,38 @@ def test_worker_bare_push_branches(root, home, repo, single):
 
 
 def test_worker_github(root, home, repo, single):
+    bin_dir = home / ".local/bin"
+    bin_dir.mkdir(parents=True)
+    github_write = bin_dir / "github-write"
+    github_write.symlink_to(ROOT / "github-write")
     for command in (
         "github-write --timeout 60 pr create --head feature --draft --title Title --body Text",
         "github-write pr edit 1 --add-label testing",
         "github-write api repos/o/r/pulls/1/comments/2/replies -f body=Text",
+        f"{github_write} --timeout 60 api repos/o/r/pulls/1/comments/2/replies -f body=Text",
         "github-write pr comment 1 --body 'Docs at https://example.org/'",
     ):
         assert passed(run(bypass(command, repo), home)), command
+
+
+def test_worker_graphql_query(root, home, repo, single):
+    for command in (
+        "gh api graphql -f 'query=query { viewer { login } }'",
+        "gh api graphql --raw-field 'query={ viewer { login } }'",
+    ):
+        assert passed(run(bypass(command, repo), home)), command
+
+
+def test_worker_graphql_needs_approval(root, home, repo, single):
+    for command in (
+        "gh api graphql -f 'query=mutation { addComment(input: {}) { clientMutationId } }'",
+        "gh api graphql -f 'query=query { viewer { login } } # MuTaTiOn'",
+        "gh api graphql -F query=@query.graphql",
+        "gh api graphql --input query.json",
+        "gh api graphql -f 'query={ viewer { login } }' --input query.json",
+        'gh api graphql -f "query=$QUERY"',
+    ):
+        assert force_asked(run(bypass(command, repo), home), FORCE_ASK_REASON), command
 
 
 def test_worker_github_needs_approval(root, home, repo, single):
