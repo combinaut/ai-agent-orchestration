@@ -89,7 +89,7 @@ class DemoUpdater:
         self.clock = clock
         self.lines = list(DEMO_LINES)
         self.offer = True
-        self.upstream_sha = DEMO_SHA
+        self.update_sha = DEMO_SHA
         self.ran = False
         self.started_at = None
         self.with_tools = False
@@ -218,7 +218,7 @@ class App:
         self.check_found = None
         self.doctor_found = None
         self.updates.offer = False
-        self.updates.upstream_sha = ""
+        self.updates.update_sha = ""
         self.advisor = (
             dict(self.fixed_advisor)
             if self.fixed_advisor is not None
@@ -228,11 +228,11 @@ class App:
         seeded = self.updates.seed(repo)
         if seeded:
             self.offered_clone = repo
-            if self.updates.upstream_sha:
-                update_popup.mark_shown(self.updates.upstream_sha, self.environ)
+            if self.updates.update_sha:
+                update_popup.mark_shown(self.updates.update_sha, self.environ)
         if seeded and not self.advisor_loaded:
             cached = update_popup.cached_advice(
-                self.environ, self.updates.upstream_sha, self.clock(), repo
+                self.environ, self.updates.update_sha, self.clock(), repo
             )
             if cached is not None:
                 self.advisor = cached
@@ -244,7 +244,7 @@ class App:
 
         def work():
             offer = seeded
-            sha = self.updates.upstream_sha
+            sha = self.updates.update_sha
             if not seeded:
                 info = update_check.inspect_clone(
                     repo, runs, fetch=True, shown=update_check.POPUP_SHOWN
@@ -252,7 +252,7 @@ class App:
                 lines, offer = update_check.format_status(
                     info, HEADING, "", update_check.POPUP_SHOWN
                 )
-                sha = info["upstream_sha"]
+                sha = info["update_sha"]
                 self.check_found = (token, repo, lines, offer, sha)
             if offer and not self.advisor_loaded:
                 cached = update_popup.cached_advice(
@@ -288,7 +288,7 @@ class App:
             self.check_found = None
             if token is self.check_token:
                 self.updates.lines, self.updates.offer = lines, offer
-                self.updates.upstream_sha = sha if offer else ""
+                self.updates.update_sha = sha if offer else ""
                 self.offered_clone = repo if offer else None
                 if offer and sha:
                     update_popup.mark_shown(sha, self.environ)
@@ -336,8 +336,8 @@ class App:
                 self.start_checks()
             return
         update_popup.clear_remind(self.environ)
-        if self.updates.upstream_sha:
-            update_popup.mark_shown(self.updates.upstream_sha, self.environ)
+        if self.updates.update_sha:
+            update_popup.mark_shown(self.updates.update_sha, self.environ)
         self.updates.update(
             self.offered_clone,
             commands=self.tool_commands(),
@@ -360,7 +360,7 @@ class App:
         self._launch_update()
 
     def remind(self, until):
-        update_popup.schedule_remind(self.updates.upstream_sha, until, self.environ)
+        update_popup.schedule_remind(self.updates.update_sha, until, self.environ)
         self.picker = None
         self.closing = True
 
@@ -370,9 +370,9 @@ class App:
             not self.updates.ran
             and self.updates.offer
             and self.offered_clone == self.checked_clone
-            and self.updates.upstream_sha
+            and self.updates.update_sha
         ):
-            update_popup.dismiss(self.updates.upstream_sha, self.environ)
+            update_popup.dismiss(self.updates.update_sha, self.environ)
         self.closing = True
 
     def action(self, name):

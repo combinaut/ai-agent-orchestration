@@ -34,6 +34,8 @@ setup() {
   [ "$HOME/.local/bin/orch-signal-agy" -ef "$CLONE/orch-signal-agy" ]
   [ -L "$HOME/.claude/skills/architect" ]
   [ -L "$HOME/.claude/coordinator/watchers/watchers.py" ]
+  [ ! -L "$HOME/.claude/coordinator/watchers/test_update_popup.py" ]
+  [ ! -L "$HOME/.claude/coordinator/watchers/fixtures/answers.json" ]
   [ -L "$HOME/.claude/coordinator/legacy-scan.sh" ]
   [ -d "$HOME/.claude/coordinator/watchers/bindings" ]
 
