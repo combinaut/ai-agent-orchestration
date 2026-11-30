@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 from test_support import IsolatedTestCase
 
-from reminder_picker import SGR
+from reminder_picker import SGR, cells
 
 spec = importlib.util.spec_from_file_location(
     "usage_view", Path(__file__).resolve().parents[1] / "usage-view.py"
@@ -113,6 +113,41 @@ class UsageViewTest(IsolatedTestCase):
         self.assertEqual(app.tab, 1)
         app.feed("q")
         self.assertTrue(app.closing)
+
+    def test_cost_table_aligns_decimals_and_truncates_names_without_color(self):
+        costs = [
+            ("Short", 9.5, 0),
+            ("東京", 0.0, 0),
+            ("Research and development workspace", 1234.56, 2),
+            ("Unpriced", None, 1),
+        ]
+        result = Future()
+        result.set_result(data.Snapshot(costs=costs))
+        width = 44
+        app = view.App(
+            io.StringIO(),
+            lambda: result,
+            lambda: os.terminal_size((width, 30)),
+            {"NO_COLOR": "1"},
+        )
+        app.feed("2")
+        app.tick()
+        frame = app.previous
+        self.assertFalse(SGR.search(frame))
+        short, wide, truncated, unknown = [
+            next(line for line in frame.splitlines() if line.startswith("   " + label))
+            for label in ("Short", "東京", "Research", "Unpriced")
+        ]
+        for line, amount in (
+            (short, "$9.50"),
+            (wide, "$0.00"),
+            (truncated, "$1,234.56"),
+        ):
+            self.assertTrue(line.endswith(amount), line)
+            self.assertEqual(cells(line[: line.rindex(".")]), width - 3, line)
+        self.assertIn("… (2 unpriced)", truncated)
+        self.assertTrue(unknown.endswith("unknown"))
+        self.assertEqual(cells(unknown), width)
 
     def test_refresh_keeps_missing_detail_windows_as_unknown(self):
         now = 1_900_000_000

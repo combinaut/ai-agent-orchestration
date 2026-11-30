@@ -19,7 +19,7 @@ import popup_terminal  # noqa: E402
 import todo_popup  # noqa: E402
 import usage_data as data  # noqa: E402
 from popup_terminal import ESCAPES, fit, split_input  # noqa: E402
-from reminder_picker import RESET, SGR  # noqa: E402
+from reminder_picker import RESET, SGR, cells  # noqa: E402
 
 TABS = ("Overview", *data.PROVIDERS.values())
 PALETTE = {
@@ -154,7 +154,31 @@ def retain_missing_limits(current, previous):
     return replace(current, limits=limits)
 
 
-def content(snapshot, tab, now, color):
+def cost_rows(costs, width):
+    amounts = [
+        f"${cost:,.2f}" if cost is not None else "unknown" for _, cost, _ in costs
+    ]
+    amount_width = max(map(len, amounts))
+    indent = " " * min(3, max(0, width - amount_width - 3))
+    name_width = width - len(indent) - 2 - amount_width
+    if name_width < 1:
+        for amount in amounts:
+            yield amount.rjust(width) if len(amount) <= width else "…"
+        return
+    for (label, cost, missing), amount in zip(costs, amounts):
+        label = clean(label)
+        note = f" ({missing} unpriced)" if cost is not None and missing else ""
+        if len(note) >= name_width:
+            note = ""
+        label_width = name_width - len(note)
+        if cells(label) > label_width:
+            label = fit(label, label_width - 1).removesuffix(RESET).rstrip() + "…"
+        left = label + note
+        padding = " " * (name_width - cells(left) + 2)
+        yield f"{indent}{left}{padding}{amount:>{amount_width}}"
+
+
+def content(snapshot, tab, now, color, width):
     overview = tab == 0
     providers = list(data.PROVIDERS) if overview else [list(data.PROVIDERS)[tab - 1]]
     lines = []
@@ -199,10 +223,7 @@ def content(snapshot, tab, now, color):
         )
         costs = snapshot.costs if provider == "claude" else None
         if costs:
-            for label, cost, missing in costs:
-                amount = f"${cost:,.2f}" if cost is not None else "unknown"
-                note = f" ({missing} unpriced)" if cost is not None and missing else ""
-                lines.append(f"   {clean(label)}  {amount}{note}")
+            lines.extend(cost_rows(costs, width))
         else:
             lines.append("   unknown" if costs is None else "   No closed sessions")
         lines.extend(["", " " + style("Running now", "heading", color)])
@@ -276,7 +297,7 @@ class App:
                 shade = list(data.PROVIDERS)[idx - 1] if idx else "secondary"
                 tabs.append(style(f" {tab} ", shade, self.color))
         divider = style("─" * width, "secondary", self.color)
-        body = content(self.snapshot, self.tab, time.time(), self.color)
+        body = content(self.snapshot, self.tab, time.time(), self.color, width)
         if self.pending is not None:
             body.insert(0, " Refreshing…")
         room = max(0, height - 3)
