@@ -50,13 +50,29 @@ def window_ready(windows, key, now):
     return deadline is not None and deadline <= now
 
 
-def suggest_family(limits, enabled, provider, now):
+def gemini_worker_groups(settings):
+    groups = set()
+    for setting in ("ORCH_GEMINI_WORKER_MODEL", "ORCH_GEMINI_SMART_MODEL"):
+        model = settings[setting].lower()
+        if model.startswith("gemini-"):
+            groups.add(None)
+        elif model.startswith(("claude-", "gpt-")):
+            groups.add("Claude and GPT models")
+    return groups
+
+
+def worker_quota(provider, window, gemini_groups):
+    return provider != "gemini" or window.quota_group in gemini_groups
+
+
+def suggest_family(limits, enabled, provider, now, gemini_groups):
     headroom = {
         family: min(
             (
                 100 - window.used
                 for window in limits.get(family, ())
-                if window.duration in (usage_data.WEEK, usage_data.FIVE_HOURS)
+                if worker_quota(family, window, gemini_groups)
+                and window.duration in (usage_data.WEEK, usage_data.FIVE_HOURS)
                 and window.reset is not None
                 and window.reset > now
                 and window.used is not None
@@ -70,7 +86,7 @@ def suggest_family(limits, enabled, provider, now):
     return best if best is not None and headroom[best] > 0 else None
 
 
-def eligible_alert(limits, windows, now, enabled=()):
+def eligible_alert(limits, windows, now, enabled=(), *, gemini_groups=()):
     for provider in usage_data.PROVIDERS:
         for window in limits.get(provider, ()):
             if window.duration not in (usage_data.WEEK, usage_data.FIVE_HOURS):
@@ -94,7 +110,11 @@ def eligible_alert(limits, windows, now, enabled=()):
             return {
                 "key": key,
                 "provider": provider,
-                "suggestion": suggest_family(limits, enabled, provider, now),
+                "suggestion": (
+                    suggest_family(limits, enabled, provider, now, gemini_groups)
+                    if worker_quota(provider, window, gemini_groups)
+                    else None
+                ),
                 "label": window.label,
                 "reset": window.reset,
                 "left": 100 - window.used,
@@ -136,10 +156,12 @@ def respond(env, alert, action, now=None):
         entry = state["windows"][alert["key"]]
         entry["remind_at"] = remind_until("1h", now) if action == "remind" else None
         if action == "apply" and alert.get("suggestion") and now < alert["reset"]:
-            state["worker_preference"] = {
-                "avoid": alert["provider"],
-                "until": alert["reset"],
-            }
+            avoidances = orch_settings.active_worker_avoidances(state, now)
+            family = alert["provider"]
+            if alert["suggestion"] not in avoidances:
+                avoidances[family] = max(avoidances.get(family, 0), alert["reset"])
+                state["worker_avoidances"] = avoidances
+                state.pop("worker_preference", None)
         active.pop(socket)
         update_popup.write_state(path, state)
 
@@ -151,7 +173,7 @@ def watch_pass(environ=None, now=None):
     settings = alert_settings(env)
     if settings is None:
         return
-    enabled = settings["ORCH_PROVIDERS"].split(",")
+    gemini_groups = gemini_worker_groups(settings)
     with state_lock(env) as path:
         stamp = time.time() if now is None else now
         state = update_popup.read_state(path)
@@ -177,7 +199,15 @@ def watch_pass(environ=None, now=None):
             for socket, queued in state.get("active", {}).items()
             if queued["reset"] > now
         }
-        alert = eligible_alert(limits, windows, now, enabled)
+        avoidances = orch_settings.active_worker_avoidances(state, now)
+        enabled = [
+            family
+            for family in settings["ORCH_PROVIDERS"].split(",")
+            if family not in avoidances
+        ]
+        alert = eligible_alert(
+            limits, windows, now, enabled, gemini_groups=gemini_groups
+        )
         if alert is None:
             update_popup.write_state(path, state)
             return

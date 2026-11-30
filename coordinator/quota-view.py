@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT.parent / "lib"))
 
 import popup_terminal  # noqa: E402
 import quota_popup  # noqa: E402
+from orch_settings import worker_avoidances  # noqa: E402
 from reminder_picker import button_rows, wrap  # noqa: E402
 from usage_data import PROVIDERS, duration  # noqa: E402
 
@@ -23,12 +24,19 @@ MOUSE = re.compile(r"\x1b\[<0;(\d+);(\d+)M")
 
 
 class App:
-    def __init__(self, out, size, alert, respond):
+    def __init__(self, out, size, alert, respond, environ):
         self.out, self.size, self.alert, self.respond = out, size, alert, respond
+        self.environ = environ
         self.buf = ""
         self.closing = False
         self.previous = None
         self.hits = []
+
+    def suggestion(self, now):
+        family = self.alert.get("suggestion")
+        if family and family not in worker_avoidances(self.environ, now):
+            return family
+        return None
 
     def tick(self):
         width, height = self.size()
@@ -39,7 +47,7 @@ class App:
             self.closing = True
             return
         provider = PROVIDERS[alert["provider"]]
-        suggestion = alert.get("suggestion")
+        suggestion = self.suggestion(now)
         label = "".join(char for char in alert["label"] if char.isprintable())
         rows = [
             *wrap(
@@ -92,7 +100,7 @@ class App:
         for key in keys:
             if key in ("i", "\x03", *popup_terminal.ESCAPES):
                 self.choose("dismiss")
-            elif key == "a" and self.alert.get("suggestion"):
+            elif key == "a" and self.suggestion(time.time()):
                 self.choose("apply")
             elif key == "r":
                 self.choose("remind")
@@ -127,6 +135,7 @@ def main():
             os.get_terminal_size,
             alert,
             lambda action: quota_popup.respond(env, alert, action),
+            env,
         )
         app.closing = not quota_popup.claim_alert(env, alert)
         return app

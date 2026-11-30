@@ -311,12 +311,14 @@ class App:
         divider = style("─" * width, "secondary", self.color)
         now = time.time()
         body = content(self.snapshot, self.tab, now, self.color, width)
-        if self.tab == 0 and (
-            preference := orch_settings.worker_preference(self.environ, now)
-        ):
-            family, until = preference
-            reset = datetime.fromtimestamp(until).strftime("%a %H:%M")
-            body.insert(0, f" New workers avoid {data.PROVIDERS[family]} until {reset}")
+        if self.tab == 0:
+            avoidances = orch_settings.worker_avoidances(self.environ, now)
+            details = [
+                f"{data.PROVIDERS[family]} until {datetime.fromtimestamp(until):%a %H:%M}"
+                for family, until in sorted(avoidances.items())
+            ]
+            if details:
+                body[:0] = [" New workers avoid " + detail for detail in details]
         if self.pending is not None:
             body.insert(0, " Refreshing…")
         room = max(0, height - 3)

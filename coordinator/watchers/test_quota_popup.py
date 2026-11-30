@@ -2,8 +2,10 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -102,7 +104,9 @@ class QuotaPopupTest(IsolatedTestCase):
         self.assertEqual(self.open.call_count, 2)
 
     def test_suggests_the_enabled_family_with_most_headroom(self):
-        self.env["ORCH_PROVIDERS"] = "claude,codex,gemini"
+        self.env.update(
+            ORCH_PROVIDERS="claude,codex,gemini", ORCH_GEMINI_WORKER_MODEL="gemini-test"
+        )
         reset = NOW + 7200
         self.check(
             {
@@ -138,9 +142,9 @@ class QuotaPopupTest(IsolatedTestCase):
         )
         alert = quota_popup.current_alert(self.env)
         quota_popup.respond(self.env, alert, "apply", now=NOW)
-        preference = quota_popup.orch_settings.worker_preference
-        self.assertEqual(preference(self.env, reset - 1), ("claude", reset))
-        self.assertIsNone(preference(self.env, reset))
+        preference = quota_popup.orch_settings.worker_avoidances
+        self.assertEqual(preference(self.env, reset - 1), {"claude": reset})
+        self.assertEqual(preference(self.env, reset), {})
         self.assertEqual(Path(self.env["ORCH_CONFIG"]).read_text(), "")
 
     def test_orch_settings_prints_empty_values_for_an_expired_preference(self):
@@ -149,13 +153,7 @@ class QuotaPopupTest(IsolatedTestCase):
         path.write_text(
             json.dumps({"worker_preference": {"avoid": "codex", "until": 1}})
         )
-        cli = Path(quota_popup.orch_settings.__file__)
-        result = subprocess.check_output(
-            [sys.executable, "-I", str(cli), "print", self.env["ORCH_CONFIG"]],
-            env=self.env,
-            text=True,
-        )
-        settings = dict(line.split("=", 1) for line in result.splitlines())
+        settings = self.printed_preference()
         self.assertEqual(settings["ORCH_WORKER_AVOID"], "")
         self.assertEqual(settings["ORCH_WORKER_AVOID_UNTIL"], "")
 
@@ -179,3 +177,135 @@ class QuotaPopupTest(IsolatedTestCase):
         ):
             quota_popup.watch_pass(self.env)
         self.collect.assert_not_called()
+
+    def apply_alert(self, limits, now):
+        self.check(limits, now)
+        alert = quota_popup.current_alert(self.env)
+        self.assertIsNotNone(alert["suggestion"])
+        quota_popup.respond(self.env, alert, "apply", now=now)
+
+    def printed_preference(self):
+        cli = Path(quota_popup.orch_settings.__file__)
+        result = subprocess.check_output(
+            [sys.executable, "-I", str(cli), "print", self.env["ORCH_CONFIG"]],
+            env=self.env,
+            text=True,
+        )
+        return dict(line.split("=", 1) for line in result.splitlines())
+
+    def test_apply_keeps_the_later_deadline_for_one_family(self):
+        now = int(time.time())
+        weekly_reset = now + 72 * 3600
+        alternate = Window("Weekly", 20, weekly_reset, WEEK, now)
+        self.apply_alert(
+            {
+                "claude": [Window("Weekly", 90, weekly_reset, WEEK, now)],
+                "codex": [alternate],
+            },
+            now,
+        )
+        later = now + quota_popup.POLL_INTERVAL
+        self.apply_alert(
+            {
+                "claude": [Window("5-hour", 85, later + 7200, FIVE_HOURS, later)],
+                "codex": [alternate],
+            },
+            later,
+        )
+        self.assertEqual(
+            self.printed_preference()["ORCH_WORKER_AVOID_UNTIL"],
+            datetime.fromtimestamp(weekly_reset, timezone.utc).isoformat(),
+        )
+
+    def test_apply_keeps_avoidances_for_different_families(self):
+        self.env.update(
+            ORCH_PROVIDERS="claude,codex,gemini", ORCH_GEMINI_WORKER_MODEL="gemini-test"
+        )
+        now = int(time.time())
+        reset = now + 7200
+        alternate = Window("5-hour", 20, reset, FIVE_HOURS, now)
+        low = Window("5-hour", 85, reset, FIVE_HOURS, now)
+        self.apply_alert({"claude": [low], "codex": [alternate]}, now)
+        codex_reset = reset + 3600
+        self.apply_alert(
+            {"codex": [replace(low, reset=codex_reset)], "gemini": [alternate]},
+            now + quota_popup.POLL_INTERVAL,
+        )
+        settings = self.printed_preference()
+        self.assertEqual(settings["ORCH_WORKER_AVOID"], "claude,codex")
+        self.assertEqual(
+            settings["ORCH_WORKER_AVOID_UNTIL"].split(","),
+            [
+                datetime.fromtimestamp(reset, timezone.utc).isoformat(),
+                datetime.fromtimestamp(codex_reset, timezone.utc).isoformat(),
+            ],
+        )
+        self.assertEqual(
+            quota_popup.orch_settings.worker_avoidances(self.env, reset),
+            {"codex": codex_reset},
+        )
+
+    def test_suggestion_excludes_an_avoided_destination(self):
+        reset = NOW + 7200
+        quota_popup.update_popup.write_state(
+            quota_popup.state_path(self.env),
+            {"worker_preference": {"avoid": "claude", "until": reset}},
+        )
+        self.check(
+            {
+                "codex": [Window("5-hour", 85, reset, FIVE_HOURS, NOW)],
+                "claude": [Window("5-hour", 50, reset, FIVE_HOURS, NOW)],
+            }
+        )
+        self.assertIsNone(quota_popup.current_alert(self.env)["suggestion"])
+
+    def agy_limits(self):
+        self.env.update(
+            ORCH_PROVIDERS="claude,codex,gemini", ORCH_GEMINI_WORKER_MODEL="gemini-test"
+        )
+        groups = [
+            {
+                "name": name,
+                "buckets": [
+                    {
+                        "window": "5h",
+                        "remaining_fraction": remaining,
+                        "reset_time": NOW + 7200,
+                    }
+                ],
+            }
+            for name, remaining in (
+                ("Gemini Models", 0.9),
+                ("Claude and GPT models", 0),
+            )
+        ]
+        return quota_popup.usage_data.gemini_windows(
+            {
+                "status": "SUCCESS",
+                "command": {"name": "usage", "data": {"groups": groups}},
+            },
+            NOW,
+        )
+
+    def test_unrelated_agy_alert_is_informational(self):
+        limits = self.agy_limits()
+        self.check(
+            {
+                "gemini": limits,
+                "codex": [Window("5-hour", 20, NOW + 7200, FIVE_HOURS, NOW)],
+            }
+        )
+        alert = quota_popup.current_alert(self.env)
+        self.assertIn("Claude and GPT models", alert["label"])
+        self.assertIsNone(alert["suggestion"])
+
+    def test_unrelated_agy_quota_does_not_reduce_gemini_headroom(self):
+        limits = self.agy_limits()
+        self.check(
+            {
+                "claude": [Window("5-hour", 85, NOW + 7200, FIVE_HOURS, NOW)],
+                "codex": [Window("5-hour", 20, NOW + 7200, FIVE_HOURS, NOW)],
+                "gemini": limits,
+            }
+        )
+        self.assertEqual(quota_popup.current_alert(self.env)["suggestion"], "gemini")

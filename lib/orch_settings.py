@@ -1134,22 +1134,30 @@ def quota_state_path(environ):
     return home / ".claude/coordinator/quota-popup.json"
 
 
-def worker_preference(environ, now=None):
+def active_worker_avoidances(state, now):
+    saved = state.get("worker_avoidances", {})
+    legacy = state.get("worker_preference", {})
+    entries = list(saved.items()) if isinstance(saved, dict) else []
+    if isinstance(legacy, dict):
+        entries.append((legacy.get("avoid"), legacy.get("until")))
+    avoidances = {}
+    for family, until in entries:
+        if (
+            family in ("claude", "codex", "gemini")
+            and type(until) in (int, float)
+            and now < until < 253402300799
+        ):
+            avoidances[family] = max(avoidances.get(family, 0), until)
+    return avoidances
+
+
+def worker_avoidances(environ, now=None):
     now = time.time() if now is None else now
     try:
         state = json.loads(quota_state_path(environ).read_text())
-        preference = state.get("worker_preference", {})
-        family = preference.get("avoid")
-        until = preference.get("until")
-    except (OSError, ValueError, AttributeError):
-        return None
-    if (
-        family in ("claude", "codex", "gemini")
-        and type(until) in (int, float)
-        and now < until < 253402300799
-    ):
-        return family, until
-    return None
+    except (OSError, ValueError):
+        return {}
+    return active_worker_avoidances(state, now) if isinstance(state, dict) else {}
 
 
 def config_path(environ):
@@ -2413,13 +2421,11 @@ def main(argv):
             elif any(k.key == FINALIZE_SETTING for k in shared_values(path)):
                 warn_old_finalize(values[finalize.env].split(finalize.sep), path)
             shown = printed(values)
-            preference = worker_preference(os.environ)
-            family, until = preference or ("", None)
-            shown["ORCH_WORKER_AVOID"] = family
-            shown["ORCH_WORKER_AVOID_UNTIL"] = (
+            avoidances = sorted(worker_avoidances(os.environ).items())
+            shown["ORCH_WORKER_AVOID"] = ",".join(family for family, _ in avoidances)
+            shown["ORCH_WORKER_AVOID_UNTIL"] = ",".join(
                 datetime.fromtimestamp(until, timezone.utc).isoformat()
-                if until is not None
-                else ""
+                for _, until in avoidances
             )
             sys.stdout.write(print_lines(shown))
         elif command == "repo" and len(argv) == 3:
