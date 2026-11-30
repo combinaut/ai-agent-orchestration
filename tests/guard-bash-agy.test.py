@@ -751,6 +751,92 @@ def test_worker_github_protected_writes_ask(root, home, repo, single):
     assert not accepted, accepted
 
 
+def test_worker_github_repo_scoped_operations(root, home, repo, single):
+    operations = (
+        ("pr merge 1", "pr -R o/r merge 1"),
+        ("workflow run deploy.yml", "workflow --repo=o/r run deploy.yml"),
+        ("workflow run deploy.yml", "workflow run -R o/r deploy.yml"),
+        ("run rerun 1", "run -Ro/r rerun 1"),
+    )
+    unexpected = []
+    for launcher in ("gh", "github-write"):
+        pairs = operations
+        if launcher == "gh":
+            pairs += (("pr merge 1", "-R o/r pr merge 1"),)
+        for flag, reason in ((True, FORCE_ASK_REASON), (False, SANDBOX_ASK_REASON)):
+            for pair in pairs:
+                for operation in pair:
+                    command = f"{launcher} {operation}"
+                    if not force_asked(run(bypass(command, repo, flag), home), reason):
+                        unexpected.append((command, flag))
+            command = "github-write pr -R o/r ready 1"
+            assert passed(run(bypass(command, repo, flag), home)), command
+    assert not unexpected, unexpected
+
+
+def test_worker_github_api_grouped_method(root, home, repo, single):
+    endpoint = "repos/o/r/dispatches"
+    unexpected = []
+    for flag, reason in ((True, FORCE_ASK_REASON), (False, SANDBOX_ASK_REASON)):
+        for options in (
+            "-i -X POST",
+            "-iXPOST",
+            "-iX POST",
+            "-iX=POST",
+            "-iX",
+            "-i=XPOST",
+            "--method=",
+            "--unknown",
+        ):
+            command = f"github-write api {endpoint} {options}"
+            if not force_asked(run(bypass(command, repo, flag), home), reason):
+                unexpected.append((command, flag))
+        for options in ("-i -X GET", "-iXGET", "-iX GET"):
+            command = f"github-write api rate_limit {options}"
+            assert passed(run(bypass(command, repo, flag), home)), command
+    assert not unexpected, unexpected
+
+
+def test_worker_github_graphql_branch_merge(root, home, repo, single):
+    for flag, reason in ((True, FORCE_ASK_REASON), (False, SANDBOX_ASK_REASON)):
+        for operation in ("resolveReviewThread", "unresolveReviewThread"):
+            command = f"github-write api graphql -f 'query=mutation {{ {operation}(input: {{}}) {{ clientMutationId }} }}'"
+            assert passed(run(bypass(command, repo, flag), home)), command
+        command = "github-write api graphql -f 'query=mutation { mergeBranch(input: {}) { clientMutationId } }'"
+        assert force_asked(run(bypass(command, repo, flag), home), reason), command
+
+
+def test_worker_github_line_continuation(root, home, repo, single):
+    unexpected = []
+    for flag, reason in ((True, FORCE_ASK_REASON), (False, SANDBOX_ASK_REASON)):
+        for command in (
+            "github-write pr mer\\" + "\n" + "ge 1",
+            "github-write pr com\\" + "\n" + "ment 1 --body text",
+            'github-write pr "mer\\' + "\n" + 'ge" 1',
+        ):
+            if not force_asked(run(bypass(command, repo, flag), home), reason):
+                unexpected.append((command, flag))
+        for command in (
+            "github-write pr comment 1 --body 'line one\nline two'",
+            'github-write pr "com\\' + "\n" + 'ment" 1 --body text',
+        ):
+            assert passed(run(bypass(command, repo, flag), home)), command
+    assert not unexpected, unexpected
+
+
+def test_worker_sandbox_child_error_reason(root, home, repo, single):
+    adapter = fake_adapter(
+        root,
+        "import json, sys\n"
+        "command = json.load(sys.stdin)['tool_input']['command']\n"
+        "if command.strip() == 'git status': raise OSError('fixture child check failed')\n",
+    )
+    payload = bypass("heavy-slot take worker-test -- git status", repo, False)
+    reason = "The Bash guard could not check the heavy-slot child in the terminal sandbox. Approve it only if you expect it."
+    assert force_asked(run(payload, home, adapter=adapter), reason)
+    assert any("fail-closed" in line for line in log_lines(home))
+
+
 def test_worker_graphql_query(root, home, repo, single):
     for command in (
         "gh api graphql -f 'query=query { viewer { login } }'",

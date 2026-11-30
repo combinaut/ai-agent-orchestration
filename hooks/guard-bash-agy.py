@@ -2,7 +2,8 @@
 """agy PreToolUse hook: runs guard-bash.py on a run_command line or on the text
 a manage_task send_input types into a running command.
 A deny prints {"decision": "deny", "reason": ...}; a pass prints nothing: agy reads
-"{}" as a deny. Errors fail open, except on a BypassSandbox run_command.
+"{}" as a deny. Errors fail open except on a BypassSandbox run_command or a
+failed sandboxed child check for heavy-slot.
 A BypassSandbox run_command that is not one simple listed command prints
 {"decision": "force_ask", ...}; so does any error on that path. The sandbox check
 covers selected destructive and deployment commands, Git remote changes, and
@@ -57,6 +58,19 @@ GH_API_VALUES = GH_API_FIELDS | {
     "--preview",
     "--cache",
 }
+GH_API_SWITCHES = {
+    "-i",
+    "--include",
+    "--allow-escape-sequences",
+    "--paginate",
+    "--silent",
+    "--slurp",
+    "--verbose",
+    "-h",
+    "--help",
+}
+GH_REPO_OPTIONS = {"-R", "--repo", "--hostname"}
+GH_COMMAND_SWITCHES = {"-h", "--help", "--version"}
 GH_REPO_PATH = r"repos/[^/]+/[^/]+"
 GH_REST_DISCUSSION = re.compile(
     GH_REPO_PATH
@@ -64,7 +78,7 @@ GH_REST_DISCUSSION = re.compile(
     + r"|pulls/\d+/reviews(?:/\d+(?:/comments|/dismissals|/events)?)?)"
 )
 GH_GRAPHQL_MERGE = re.compile(
-    r"\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)[\s,]*\("
+    r"\b(?:mergeBranch|mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)[\s,]*\("
 )
 GH_GRAPHQL_TEXT = re.compile(
     r'"""(?:\\"""|.)*?"""|"(?:\\.|[^"\\])*"|#[^\r\n]*', re.DOTALL
@@ -107,6 +121,10 @@ GUARD_ERROR_REASON = (
     "The Bash guard could not read or check this command outside the terminal "
     "sandbox; approve it only if you expect it."
 )
+SANDBOX_CHILD_ERROR_REASON = (
+    "The Bash guard could not check the heavy-slot child in the terminal sandbox. "
+    "Approve it only if you expect it."
+)
 SANDBOX_ASK_REASON = (
     "The guard requires approval for this command even in the "
     "terminal sandbox. Approve it only if you expect it."
@@ -134,7 +152,15 @@ def simple_words(command, *, quoted_literals=False):
         return None
     quote = None
     escaped = False
+    words = []
     for c in command:
+        if escaped and c == "\n":
+            if quote is None:
+                return None
+            words.pop()
+            escaped = False
+            continue
+        words.append(c)
         if escaped:
             escaped = False
         elif quote == "'":
@@ -151,7 +177,7 @@ def simple_words(command, *, quoted_literals=False):
             quote = c
         elif c in UNQUOTED_STOPS or c in EXPANDING_CHARS or c in "\n\r":
             return None
-    return shlex.split(command)
+    return shlex.split("".join(words))
 
 
 def program_name(word):
@@ -187,30 +213,76 @@ def is_heavy_slot_take(words):
     )
 
 
+def gh_flag_values(word, remaining, value_options, switches):
+    options = word[1:]
+    while options:
+        if word.startswith("--"):
+            name, separator, value = word.partition("=")
+            inline = separator + value
+        else:
+            name, inline = "-" + options[0], options[1:]
+        if name in value_options:
+            value = inline.removeprefix("=") if inline else next(remaining, None)
+            if value is None or not value:
+                raise ValueError(f"missing value for {name}")
+            yield name, value
+            return
+        if name not in switches:
+            raise ValueError(f"unrecognized flag {name}")
+        if inline.startswith("=") and inline[1:].lower() not in (
+            "1",
+            "0",
+            "t",
+            "f",
+            "true",
+            "false",
+        ):
+            raise ValueError(f"invalid boolean for {name}")
+        if word.startswith("--") or inline.startswith("="):
+            return
+        options = inline
+
+
 def github_api_needs_confirmation(args):
     endpoint = ""
     method = ""
     fields = []
     has_input = False
     remaining = iter(args)
-    for word in remaining:
-        option, separator, value = word.partition("=")
-        if (
-            word.startswith(("-X", "-f", "-F", "-H", "-q", "-t", "-p"))
-            and len(word) > 2
-        ):
-            option, separator, value = word[:2], "=", word[2:].removeprefix("=")
-        if option in GH_API_VALUES:
-            value = value if separator else next(remaining, "")
-            if option in ("-X", "--method"):
-                method = value.upper()
-            elif option in GH_API_FIELDS:
-                fields.append((option, value))
-            elif option == "--input":
-                has_input = True
-        elif not word.startswith("-") and not endpoint:
-            endpoint = word
+    options_enabled = True
+    try:
+        for word in remaining:
+            if options_enabled and word == "--":
+                options_enabled = False
+            elif options_enabled and word.startswith("-") and word != "-":
+                for option, value in gh_flag_values(
+                    word, remaining, GH_API_VALUES, GH_API_SWITCHES
+                ):
+                    if option in ("-X", "--method"):
+                        method = value.upper()
+                        if method not in (
+                            "GET",
+                            "HEAD",
+                            "OPTIONS",
+                            "POST",
+                            "PATCH",
+                            "PUT",
+                            "DELETE",
+                        ):
+                            return True
+                    elif option in GH_API_FIELDS:
+                        fields.append((option, value))
+                    elif option == "--input":
+                        has_input = True
+            elif endpoint:
+                return True
+            else:
+                endpoint = word
+    except ValueError:
+        return True
 
+    if not endpoint:
+        return True
     if method in ("GET", "HEAD") or not (method or fields or has_input):
         return False
     path = urlsplit(endpoint).path.strip("/")
@@ -238,17 +310,33 @@ def github_api_needs_confirmation(args):
     return True
 
 
-def github_write_needs_confirmation(args):
-    while args and args[0].startswith("-"):
-        option = args[0]
-        args = (
-            args[2:]
-            if option in ("--timeout", "--repo", "-R", "--hostname")
-            else args[1:]
-        )
-    return args[:2] in (["pr", "merge"], ["workflow", "run"], ["run", "rerun"]) or (
-        args[:1] == ["api"] and github_api_needs_confirmation(args[1:])
-    )
+def gh_command_word(remaining, value_options):
+    for word in remaining:
+        if word == "--":
+            return next(remaining, "")
+        if not word.startswith("-"):
+            return word
+        tuple(gh_flag_values(word, remaining, value_options, GH_COMMAND_SWITCHES))
+    return ""
+
+
+def github_needs_confirmation(args, *, wrapper=False):
+    remaining = iter(args)
+    try:
+        options = GH_REPO_OPTIONS | {"--timeout"} if wrapper else GH_REPO_OPTIONS
+        group = gh_command_word(remaining, options)
+        if group == "api" and wrapper:
+            return github_api_needs_confirmation(remaining)
+        if group in ("pr", "workflow", "run"):
+            verb = gh_command_word(remaining, GH_REPO_OPTIONS)
+            return (group, verb) in (
+                ("pr", "merge"),
+                ("workflow", "run"),
+                ("run", "rerun"),
+            )
+    except ValueError:
+        return True
+    return False
 
 
 def listed_gh_options(args):
@@ -651,7 +739,7 @@ def listed_words(words, cwd):
     if program == "git":
         return listed_git(words[1:], cwd)
     if program == "github-write":
-        return not github_write_needs_confirmation(words[1:])
+        return not github_needs_confirmation(words[1:], wrapper=True)
     if program == "heavy-slot" and words[1:2] == ["take"]:
         child = heavy_slot_child(words)
         return (
@@ -692,7 +780,9 @@ def guard(command, cwd):
     return None
 
 
-def shell_words(command, skip_comments=False, skip_redirects=False):
+def shell_words(
+    command, skip_comments=False, skip_redirects=False, reject_continuations=False
+):
     """Each word of command with its quotes removed, the offset where it ends, and
     whether it is the first word of a command."""
     text = command + " "
@@ -733,6 +823,8 @@ def shell_words(command, skip_comments=False, skip_redirects=False):
             and (quote is None or quote == '"' and text[i + 1] in '`$"\\\n')
         ):
             i += 1
+            if reject_continuations and quote is None and text[i] == "\n":
+                return None
             if text[i] != "\n":
                 word = (word or "") + text[i]
                 quoted_word = True
@@ -871,9 +963,14 @@ def needs_confirmation(command, cwd):
                 and args[1] in GIT_REMOTE_CHANGES
             )
             or name == "gh"
-            and args[:2] == ["pr", "merge"]
+            and github_needs_confirmation(args)
             or name == "github-write"
-            and github_write_needs_confirmation(args)
+            and (
+                github_needs_confirmation(args, wrapper=True)
+                or "\\\n" in command
+                and shell_words(command, skip_comments=True, reject_continuations=True)
+                is None
+            )
             or name == "kamal"
             and "deploy" in args
             or name in ("mise", "npm", "yarn")
@@ -930,7 +1027,7 @@ def command_reply(command, cwd, bypass, flag_ok):
             if bypass:
                 raise
             log_failure(exc, command, "fail-closed")
-            return {"decision": "force_ask", "reason": GUARD_ERROR_REASON}
+            return {"decision": "force_ask", "reason": SANDBOX_CHILD_ERROR_REASON}
         if reason is not None:
             return {"decision": "deny", "reason": reason}
     if not bypass:
