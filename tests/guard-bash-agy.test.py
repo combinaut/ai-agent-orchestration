@@ -150,14 +150,15 @@ def test_malformed_events_block(root, home, repo):
     assert all("guard-bash-agy fail-closed" in line for line in lines), lines
 
 
-def structured_output(permission, reason):
+def structured_output(permission, reason, **fields):
     return json.dumps(
         {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
                 "permissionDecision": permission,
                 "permissionDecisionReason": reason,
-            }
+            },
+            **fields,
         }
     ).encode()
 
@@ -183,6 +184,25 @@ def test_shared_decision_contract(root, home, repo):
             b"",
             "auto_approve",
             None,
+        ),
+        (
+            "structured continue",
+            0,
+            structured_output("allow", None, **{"continue": True}),
+            b"",
+            "auto_approve",
+            None,
+        ),
+        *(
+            (
+                f"invalid continue {value!r}",
+                0,
+                structured_output("allow", None, **{"continue": value}),
+                b"",
+                "deny",
+                None,
+            )
+            for value in (False, "false", 0, 1, None)
         ),
         ("exit-2 denial", 2, b"", b"Fixture denial\n", "deny", "Fixture denial"),
         (
@@ -241,9 +261,48 @@ def test_shared_decision_contract(root, home, repo):
                 differences.append((label, bypass, result))
     assert not differences, differences
     lines = (home / ".claude/hooks/guard-bash.log").read_text().splitlines()
-    assert len(lines) == 10, lines
+    assert len(lines) == 2 * sum(
+        action == "deny" and reason is None for _, _, _, _, action, reason in cases
+    ), lines
     assert all("guard-bash-agy fail-closed" in line for line in lines), lines
     assert any("exit 1: fixture error" in line for line in lines), lines
+
+
+def test_shared_guard_evaluation_errors(root, home, repo):
+    adapter = root / ADAPTER.name
+    adapter.write_text(ADAPTER.read_text())
+    guard = root / GUARD.name
+    source = GUARD.read_text()
+    entry = "    sys.exit(main())"
+    assert source.count(entry) == 1
+    bash_payload = {
+        "tool_name": "Bash",
+        "cwd": str(repo),
+        "tool_input": {"command": "git status"},
+    }
+    payload = agy_payload("run_command", {"CommandLine": "git status"}, repo)
+    failures = []
+    for function in ("quiet_lookup", "runs"):
+        guard.write_text(
+            source.replace(
+                entry,
+                f"    def {function}(*args):\n"
+                f"        raise OSError('fixture evaluation error in {function}')\n"
+                f"{entry}",
+            )
+        )
+        result = run(guard, bash_payload, home)
+        assert (result.returncode, result.stdout, result.stderr) == (0, "", ""), result
+        reply = decision(payload, home, adapter)
+        if reply["decision"] != "deny" or not reply.get("reason"):
+            failures.append((function, reply))
+    assert not failures, failures
+    log = (home / ".claude/hooks/guard-bash.log").read_text()
+    assert (
+        "guard-bash fail-open: OSError: fixture evaluation error in quiet_lookup" in log
+    )
+    assert "guard-bash scan-error: OSError: fixture evaluation error in runs" in log
+    assert log.count("guard-bash-agy fail-closed: RuntimeError: exit 1:") == 2, log
 
 
 def test_guard_timeout_blocks_before_hook_deadline(root, home, repo):
@@ -297,6 +356,7 @@ def main():
         test_task_input_and_unrelated_tools,
         test_malformed_events_block,
         test_shared_decision_contract,
+        test_shared_guard_evaluation_errors,
         test_guard_timeout_blocks_before_hook_deadline,
     ):
         with tempfile.TemporaryDirectory() as folder:
