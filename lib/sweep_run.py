@@ -974,9 +974,66 @@ def fitting_body(record):
     )
 
 
-def cache_path(repo, number, head):
+def cache_dir(repo, number):
     root = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    return root / "review-prs" / "sweeps" / repo / str(number) / f"{head}.json"
+    return root / "review-prs" / "sweeps" / repo / str(number)
+
+
+def store_record(repo, number, record, staged):
+    """Links the staged record file to <id>.json, never replacing one, and indexes it under by-head/<head>/<id>."""
+    folder = cache_dir(repo, number)
+    rid = record["record_id"]
+    try:
+        os.link(staged, folder / f"{rid}.json")
+    except FileExistsError:
+        pass
+    index = folder / "by-head" / record["head"]
+    index.mkdir(parents=True, exist_ok=True)
+    (index / rid).touch()
+
+
+def read_record(path):
+    """The record in a cache file when it passes its own check, else None."""
+    why, record = sweep_record.problem(str(path), None)
+    if why or record.get("tool") != "orch-sweep":
+        return None
+    return record
+
+
+def local_record(repo, number, rid):
+    """The cached record with this id: <id>.json, else a legacy <head>.json whose content hash is the id."""
+    folder = cache_dir(repo, number)
+    record = read_record(folder / f"{rid}.json")
+    if record and sweep_record.record_id(record) == rid:
+        return record
+    for path in sorted(folder.glob("*.json")):
+        if sweep_record.SHA.fullmatch(path.stem):
+            record = read_record(path)
+            if record and sweep_record.record_id(record) == rid:
+                return record
+    return None
+
+
+def local_records(repo, number, head):
+    """(id, record) of the cached records of head, oldest first, a legacy <head>.json first of all."""
+    folder = cache_dir(repo, number)
+    found = {}
+    legacy = read_record(folder / f"{head}.json")
+    if legacy:
+        found[sweep_record.record_id(legacy)] = legacy
+    marks = sorted(
+        (
+            p
+            for p in (folder / "by-head" / head).glob("*")
+            if re.fullmatch(r"[0-9a-f]{64}", p.name)
+        ),
+        key=lambda p: (p.stat().st_mtime_ns, p.name),
+    )
+    for mark in marks:
+        record = local_record(repo, number, mark.name)
+        if record and record["head"] == head:
+            found.setdefault(mark.name, record)
+    return list(found.items())
 
 
 def worker_session(no_transcripts):
@@ -1051,7 +1108,7 @@ def run(args):
         signal.signal(signum, cancel_before_runner)
     for label, path in (
         ("--record", args.record),
-        ("the record cache", cache_path(repo, number, args.head)),
+        ("the record cache", cache_dir(repo, number) / "record.json"),
     ):
         if path and (
             Path(path).resolve().is_relative_to(top)
@@ -1186,7 +1243,9 @@ def run(args):
         "open_fix": sum(1 for i in items if i["class"] == "fix"),
         "deviation": None,
     }
-    paths = [cache_path(repo, number, args.head)] + (
+    record["record_id"] = sweep_record.record_id(record)
+    folder = cache_dir(repo, number)
+    paths = [folder / f"{record['record_id']}.json"] + (
         [Path(args.record)] if args.record else []
     )
     data = json.dumps(record, indent=1) + "\n"
@@ -1204,31 +1263,112 @@ def run(args):
                 f"the record fails its own check: {why.replace(staged[0], str(paths[0]))}"
             )
         compare(before, "record publication")
-        for temp, path in zip(staged, paths):
+        store_record(repo, number, record, staged[0])
+        for temp, path in zip(staged[1:], paths[1:]):
             os.replace(temp, path)
+        Path(staged[0]).unlink()
         staged = []
     finally:
         for temp in staged:
             Path(temp).unlink(missing_ok=True)
     print(f"RECORD {paths[-1]}")
+    print(f"RECORD_ID {record['record_id']}")
     if not args.no_comment:
-        body = fitting_body(record)
-        posted = start_github(
-            [sys.executable, "-I", str(LIB / "github_write_isolated.py"), "--timeout", "240", "api", "-X", "POST",
-             f"repos/{repo}/issues/{number}/comments", "--input", "-"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        )  # fmt: skip
-        try:
-            stdout, stderr = Runner.communicate(posted, json.dumps({"body": body}), 245)
-        except subprocess.TimeoutExpired:
-            raise Failure("posting the sweep comment timed out", 6) from None
-        finally:
-            stop(posted)
-            ACTIVE_GH.discard(posted)
-        if posted.returncode:
-            raise Failure(f"posting the sweep comment failed: {stderr.strip()}", 6)
-        print(f"COMMENT {json.loads(stdout).get('html_url', '')}")
+        comment = post_comment(repo, number, record)
+        print(f"COMMENT {comment.get('html_url', '')}")
     print(f"OK open_fix={record['open_fix']} kept={len(items)} findings={len(found)}")
+    return 0
+
+
+def post_comment(repo, number, record):
+    """Posts the record's sweep comment; the response, once its body decodes to the record's id."""
+    body = fitting_body(record)
+    posted = start_github(
+        [sys.executable, "-I", str(LIB / "github_write_isolated.py"), "--timeout", "240", "api", "-X", "POST",
+         f"repos/{repo}/issues/{number}/comments", "--input", "-"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )  # fmt: skip
+    try:
+        stdout, stderr = Runner.communicate(posted, json.dumps({"body": body}), 245)
+    except subprocess.TimeoutExpired:
+        raise Failure("posting the sweep comment timed out", 6) from None
+    finally:
+        stop(posted)
+        ACTIVE_GH.discard(posted)
+    if posted.returncode:
+        raise Failure(f"posting the sweep comment failed: {stderr.strip()}", 6)
+    try:
+        comment = json.loads(stdout)
+        echoed = sweep_record.comment_record(comment["body"])
+    except (ValueError, KeyError, TypeError) as error:
+        raise Failure(
+            f"the posted sweep comment cannot be read back: {error}", 2
+        ) from None
+    rid = sweep_record.record_id(record)
+    if echoed is None or sweep_record.record_id(echoed) != rid:
+        raise Failure(
+            f"the posted sweep comment {comment.get('html_url', '')} does not decode to record {rid}",
+            2,
+        )
+    return comment
+
+
+def published(repo, number, url, rid):
+    """The comment by the reviewer or PR author whose record has this id, else None."""
+    pr = json.loads(gh("api", f"repos/{repo}/pulls/{number}"))
+    me = json.loads(gh("api", "user")).get("login")
+    trusted = {me, (pr.get("user") or {}).get("login")} - {None}
+    pages = json.loads(
+        gh("api", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/comments")
+    )
+    found = None
+    for comment in (c for page in pages for c in page):
+        if (comment.get("user") or {}).get("login") not in trusted:
+            continue
+        record = sweep_record.comment_record(comment.get("body") or "")
+        if record and record.get("pr") == url and sweep_record.record_id(record) == rid:
+            found = (comment, record)
+    return found
+
+
+def ensure_published(url, rid, head=None):
+    """(comment, record) of record rid on the PR, posting the cached record when no comment holds it; the record must sweep head when given."""
+    repo, number = pr_ref(url)
+    if not re.fullmatch(r"[0-9a-f]{64}", rid):
+        raise Failure(f"{rid!r} is not a sweep record id")
+    found = published(repo, number, url, rid)
+    record = found[1] if found else local_record(repo, number, rid)
+    if record is None:
+        raise Failure(
+            f"no PR comment and no cached record in {cache_dir(repo, number)} holds sweep record {rid}"
+        )
+    if record["pr"] != url:
+        raise Failure(f"sweep record {rid} belongs to {record['pr']}, not {url}")
+    if head and record["head"] != head:
+        raise Failure(f"sweep record {rid} swept {record['head']}, not {head}")
+    return found or (post_comment(repo, number, record), record)
+
+
+def publish(args):
+    comment, record = ensure_published(args.pr, args.record)
+    print(f"RECORD_ID {args.record}")
+    print(f"COMMENT {comment.get('html_url', '')}")
+    print(
+        f"OK open_fix={record['open_fix']} kept={len(record['items'])} findings={record['findings']}"
+    )
+    return 0
+
+
+def records(args):
+    repo, number = pr_ref(args.pr)
+    if not sweep_record.SHA.fullmatch(args.head):
+        raise Failure(f"--head {args.head!r} is not a full 40-character SHA")
+    merge_base = (
+        git("merge-base", args.head, args.base_ref).strip() if args.base_ref else None
+    )
+    for rid, record in local_records(repo, number, args.head):
+        if record["pr"] == args.pr and merge_base in (None, record["base"]):
+            print(rid)
     return 0
 
 
@@ -1253,6 +1393,24 @@ def post_review(args):
         or set(payload) - {"body", "comments"}
     ):
         raise Failure('the review on stdin is {"body": "...", "comments": [...]}')
+    if args.sweep_record:
+        cites = sweep_record.cited_records(payload["body"])
+        if cites - {args.sweep_record}:
+            raise Failure(
+                f"the review body cites another sweep record than {args.sweep_record}"
+            )
+        comment, _ = ensure_published(args.pr, args.sweep_record, args.head)
+        print(f"RECORD_ID {args.sweep_record}")
+        print(f"COMMENT {comment.get('html_url', '')}")
+        if not cites:
+            line = f"Sweep record: {args.sweep_record}"
+            body = payload["body"]
+            trailer = re.search(r"\n*(\*\(Generated using [^\n]*\)\*\s*)$", body)
+            payload["body"] = (
+                f"{body[: trailer.start()]}\n\n{line}\n\n{trailer[1]}"
+                if trailer
+                else f"{body.rstrip()}\n\n{line}\n"
+            ).lstrip("\n")
     if args.event == "APPROVE":
         try:
             why = sweep_record.gate(args.pr, args.head, review_body=payload["body"])
@@ -1339,12 +1497,22 @@ def main(argv):
         "--event", required=True, choices=("APPROVE", "REQUEST_CHANGES", "COMMENT")
     )
     review.add_argument("--input", required=True, choices=("-",))
+    review.add_argument("--sweep-record")
+    share = commands.add_parser("publish")
+    share.add_argument("--pr", required=True)
+    share.add_argument("--record", required=True)
+    local = commands.add_parser("records")
+    local.add_argument("--pr", required=True)
+    local.add_argument("--head", required=True)
+    local.add_argument("--base-ref")
     args = parser.parse_args(argv[1:])
-    if getattr(args, "record", None):
+    if args.command == "run" and args.record:
         args.record = os.path.abspath(args.record)
     try:
         if args.command == "post-review":
             return post_review(args)
+        if args.command == "publish":
+            return publish(args)
         os.chdir(git("rev-parse", "--show-toplevel").strip())
         if args.command == "plan":
             print(json.dumps({"slices": plan(changes(args.base, args.head))}, indent=1))
@@ -1352,6 +1520,8 @@ def main(argv):
         if args.command == "tree":
             print(json.dumps(tree(), indent=1))
             return 0
+        if args.command == "records":
+            return records(args)
         if args.concurrency < 1 or args.agent_timeout < 1 or args.timeout < 1:
             raise Failure(
                 "--concurrency, --agent-timeout and --timeout must be at least 1"

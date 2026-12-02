@@ -121,7 +121,7 @@ remove_worktree() {
 
 sweep_bin=${ORCH_SWEEP_BIN:-$orch/orch-sweep}
 gate_bin=${ORCH_SWEEP_RECORD_BIN:-$orch/orch-sweep-record}
-sweep_comment="" sweep_comment_id="" open_fix=""
+sweep_comment="" sweep_comment_id="" sweep_record_id="" open_fix=""
 if [ -n "$finalize" ]; then
   gate_status=0
   gate_out=$(cd "$wt" && "$gate_bin" gate --pr "$url" --head "$sha" 2>&1) || gate_status=$?
@@ -134,13 +134,18 @@ if [ -n "$finalize" ]; then
   fi
   sweep_comment_id=$(sed -n 's/^RECORD_COMMENT \([0-9][0-9]*\)$/\1/p' <<<"$gate_out" | tail -1)
   [ -z "$sweep_comment_id" ] || sweep_comment="$url#issuecomment-$sweep_comment_id"
+  sweep_record_id=$(sed -n 's/^RECORD_ID \([0-9a-f]\{64\}\)$/\1/p' <<<"$gate_out" | tail -1)
   # A record with fix findings is reusable evidence; the review decides whether to dispute them.
   if [ "$gate_status" -ne 0 ] && ! grep -qx RECORD_REUSABLE <<<"$gate_out"; then
-    sweep() {
-      (cd "$wt" && heavy-slot take "review-$agent-sweep" --note "orch sweep" -- \
-        "$sweep_bin" run --pr "$url" --head "$sha" --base-ref "$remote/$base")
-    }
-    sweep_out=$(sweep 2>&1)
+    # The newest cached record of this exact head and merge base is published instead of a new run.
+    local_record=$(cd "$wt" && "$sweep_bin" records --pr "$url" --head "$sha" --base-ref "$remote/$base" 2>/dev/null | tail -1)
+    if [ -n "$local_record" ]; then
+      echo "LOCAL RECORD $local_record"
+      sweep_out=$(cd "$wt" && "$sweep_bin" publish --pr "$url" --record "$local_record" 2>&1)
+    else
+      sweep_out=$(cd "$wt" && heavy-slot take "review-$agent-sweep" --note "orch sweep" -- \
+        "$sweep_bin" run --pr "$url" --head "$sha" --base-ref "$remote/$base" 2>&1)
+    fi
     sweep_status=$?
     printf '%s\n' "$sweep_out"
     if [ "$sweep_status" -ne 0 ]; then
@@ -155,6 +160,7 @@ if [ -n "$finalize" ]; then
     sweep_comment=$(sed -n 's/^COMMENT //p' <<<"$sweep_out" | tail -1)
     sweep_comment_id=$(sed -n 's/.*#issuecomment-\([0-9][0-9]*\)$/\1/p' <<<"$sweep_comment")
     open_fix=$(sed -n 's/^OK open_fix=\([0-9]*\).*/\1/p' <<<"$sweep_out" | tail -1)
+    sweep_record_id=$(sed -n 's/^RECORD_ID \([0-9a-f]\{64\}\)$/\1/p' <<<"$sweep_out" | tail -1)
   fi
 fi
 
@@ -239,6 +245,7 @@ if [ -n "$finalize" ]; then
 fi
 
 printf -v post_command 'ORCH_REVIEW_FINALIZE_COMMANDS=%q %q post-review' "$finalize" "$sweep_bin"
+[ -z "$sweep_record_id" ] || post_command="$post_command --sweep-record $sweep_record_id"
 
 prompt="Review this GitHub pull request that requested my review.
 
