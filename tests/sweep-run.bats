@@ -2391,3 +2391,34 @@ json.dump([[{"id": 1, "user": {"login": "me"}, "body": sweep_run.comment_body(r)
   [[ "$stderr" == "ERROR: APPROVE refused: no orch-sweep comment by the reviewer or PR author holds the cited sweep record $rid" ]]
 }
 
+@test "post-review refuses a body whose open fence or HTML comment would hide the cited record" {
+  FAKE_PR_FINDINGS=1 run_sweep
+  first=$(record_id_of "$output")
+  as_comment
+  run_sweep
+  as_comment
+  : >"$TMP/gh.calls"
+  cd "$REPO"
+  for body in 'Looks good.\n\n```text\nexample' 'Looks good.\n\n<!-- note'; do
+    run --separate-stderr "$ROOT/orch-sweep" post-review --pr "$PR" --head "$HEAD_SHA" --event APPROVE --sweep-record "$first" --input - <<<"{\"body\": \"$body\"}"
+    [ "$status" -eq 1 ]
+    [[ "$stderr" == "ERROR: the line Sweep record: $first is not visible in the review body; close its open code fence or HTML comment" ]]
+  done
+  [ ! -s "$TMP/gh.calls" ]
+  [ ! -e "$TMP/review.json" ]
+}
+
+@test "the gate refuses a body that does not cite the expected record" {
+  FAKE_PR_FINDINGS=1 run_sweep
+  first=$(record_id_of "$output")
+  as_comment
+  run_sweep
+  as_comment
+  cd "$REPO"
+  run --separate-stderr python3 -c 'import sys
+sys.path.insert(0, sys.argv[1])
+import sweep_record
+print(sweep_record.gate(sys.argv[2], sys.argv[3], review_body="ok\n<!-- Sweep record: " + sys.argv[4] + " -->", expected_record=sys.argv[4]))' "$ROOT/lib" "$PR" "$HEAD_SHA" "$first"
+  [ "$status" -eq 0 ]
+  [ "$output" = "the review body does not cite the expected sweep record $first" ]
+}

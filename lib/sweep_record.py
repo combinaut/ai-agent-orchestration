@@ -941,10 +941,11 @@ class OpenFix(str):
     """A valid reusable record whose remaining fixes need reviewer assessment."""
 
 
-def gate(url, head, review_body=None, record_info=None):
+def gate(url, head, review_body=None, record_info=None, expected_record=None):
     """Why the PR may not be approved, else None; raises GateError on a failed read.
 
     record_info, when supplied, receives the validated comment id and record id for CLI output.
+    expected_record, when supplied, is the only record id the review body may cite.
     """
     match = GATE_PR_URL.fullmatch(url)
     if not match:
@@ -982,6 +983,10 @@ def gate(url, head, review_body=None, record_info=None):
     cited = cited_records(review_body)
     if len(cited) > 1:
         return f"the review cites {len(cited)} sweep records; cite one"
+    if expected_record and cited != {expected_record}:
+        return (
+            f"the review body does not cite the expected sweep record {expected_record}"
+        )
     pages = gh_json(
         "api", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/comments"
     )

@@ -1399,9 +1399,6 @@ def post_review(args):
             raise Failure(
                 f"the review body cites another sweep record than {args.sweep_record}"
             )
-        comment, _ = ensure_published(args.pr, args.sweep_record, args.head)
-        print(f"RECORD_ID {args.sweep_record}")
-        print(f"COMMENT {comment.get('html_url', '')}")
         if not cites:
             line = f"Sweep record: {args.sweep_record}"
             body = payload["body"]
@@ -1411,9 +1408,21 @@ def post_review(args):
                 if trailer
                 else f"{body.rstrip()}\n\n{line}\n"
             ).lstrip("\n")
+        if sweep_record.cited_records(payload["body"]) != {args.sweep_record}:
+            raise Failure(
+                f"the line Sweep record: {args.sweep_record} is not visible in the review body; close its open code fence or HTML comment"
+            )
+        comment, _ = ensure_published(args.pr, args.sweep_record, args.head)
+        print(f"RECORD_ID {args.sweep_record}")
+        print(f"COMMENT {comment.get('html_url', '')}")
     if args.event == "APPROVE":
         try:
-            why = sweep_record.gate(args.pr, args.head, review_body=payload["body"])
+            why = sweep_record.gate(
+                args.pr,
+                args.head,
+                review_body=payload["body"],
+                expected_record=args.sweep_record,
+            )
         except sweep_record.GateError as error:
             raise Failure(
                 f"APPROVE refused: cannot check the gate: {error}", 2
