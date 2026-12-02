@@ -74,7 +74,16 @@ case "$*" in
   'api -X POST repos/acme/app/issues/7/comments --input -')
     cat >"$TMP/posted.json"
     [ -z "${COMMENT_POST_FAIL:-}" ] || { echo "comment transport failed" >&2; exit 1; }
-    echo '{"html_url":"https://github.com/acme/app/pull/7#issuecomment-1"}' ;;
+    python3 -c 'import json,os,sys
+body = json.load(open(os.path.join(sys.argv[1], "posted.json")))["body"]
+cid = 1
+if sys.argv[2]:
+    path = os.path.join(sys.argv[1], "comments.json")
+    pages = json.load(open(path)) if os.path.exists(path) else [[]]
+    cid = len(pages[0]) + 1
+    pages[0].append({"id": cid, "html_url": f"https://github.com/acme/app/pull/7#issuecomment-{cid}", "user": {"login": "me"}, "body": body})
+    json.dump(pages, open(path, "w"))
+print(json.dumps({"id": cid, "html_url": f"https://github.com/acme/app/pull/7#issuecomment-{cid}", "body": body}))' "$TMP" "${COMMENTS_ECHO:-}" ;;
   'api -X POST repos/acme/app/pulls/7/reviews --input -')
     cat >"$TMP/review.json"
     [ -z "${REVIEW_POST_FAIL:-}" ] || { echo "transport outcome unknown" >&2; exit 1; }
@@ -113,6 +122,8 @@ pages = json.load(open(path))
 for c in pages[0]:
     r = sweep_record.comment_record(c["body"])
     exec(sys.argv[3])
+    if "record_id" in r:
+        r["record_id"] = sweep_record.record_id(r)
     c["body"] = sweep_run.comment_body(r)
 json.dump(pages, open(path, "w"))' "$TMP/comments.json" "$ROOT/lib" "$1"
 }
@@ -129,7 +140,11 @@ review() {
   run --separate-stderr "$ROOT/orch-sweep" post-review --pr "$PR" --head "$HEAD_SHA" --event "$1" --input - <<<"$input"
 }
 
-cache_file() { echo "$XDG_CACHE_HOME/review-prs/sweeps/acme/app/7/$HEAD_SHA.json"; }
+# cache_file: the newest cached record of $HEAD_SHA.
+cache_file() {
+  local dir="$XDG_CACHE_HOME/review-prs/sweeps/acme/app/7"
+  echo "$dir/$(python3 -c 'import pathlib,sys; d=pathlib.Path(sys.argv[1]); print(max(d.iterdir(), key=lambda p: p.stat().st_mtime_ns).name if d.is_dir() else "")' "$dir/by-head/$HEAD_SHA").json"
+}
 
 # field <expr>: a Python expression over the record r.
 field() {
@@ -257,7 +272,7 @@ assert f["old"] == "docs/guide.md", f' "$PLAN"
   python3 -c 'import json,sys
 p=sys.argv[1]
 r=json.load(open(p)); r["validator_ids"]=["forged"]
-open(p,"w").write(json.dumps(r))' "$TMP/record.json"
+r.pop("record_id",None);open(p,"w").write(json.dumps(r))' "$TMP/record.json"
   run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --exact --session worker-session
   [ "$status" -eq 1 ]
   [[ "$stderr" == *'validator forged is no supported Claude or Codex subagent transcript of session'* ]]
@@ -501,7 +516,7 @@ assert "```json" not in body
 assert body.rstrip().endswith("*(Generated using Codex)*"), body
 assert "**Kept**" in body and "| fix |" in body
 assert "<details>" not in body' "$TMP/posted.json" "$TMP/record.json" "$HEAD_SHA"
-  [ -f "$XDG_CACHE_HOME/review-prs/sweeps/acme/app/7/$HEAD_SHA.json" ]
+  cmp "$(cache_file)" "$TMP/record.json"
 }
 
 @test "the hidden comment record round-trips comment-ending finding text" {
@@ -530,6 +545,7 @@ record = sweep_record.comment_record(json.load(open(posted))["body"])
 for item in record["items"]:
     item.update({"class": "nit", "reason": "long -- reason " * 5000})
 record["open_fix"] = 0
+record["record_id"] = sweep_record.record_id(record)
 body = sweep_run.fitting_body(record)
 assert len(body) <= sweep_run.COMMENT_LIMIT and "<!-- orch-sweep-record-z\n" in body, len(body)
 assert "<!-- orch-sweep-record\n" not in body and "Tables left out" in body, body
@@ -1029,7 +1045,8 @@ print(sweep_run.gh("api", "x").strip())' "$ROOT/lib"
   run_sweep --no-comment
   [ "$status" -eq 0 ]
   cache="$XDG_CACHE_HOME/review-prs/sweeps/acme/app/7"
-  cp "$cache/$HEAD_SHA.json" "$TMP/older.json"
+  older=$(cache_file)
+  cp "$older" "$TMP/older.json"
   cd "$REPO"
   run --separate-stderr python3 -c 'import sys
 sys.path.insert(0, sys.argv[1])
@@ -1038,9 +1055,10 @@ sweep_record.FIELDS += ("required_by_this_test",)
 sys.exit(sweep_run.main(["orch-sweep", *sys.argv[2:]]))' "$ROOT/lib" run --pr "$PR" --head "$HEAD_SHA" --base-ref main --record "$TMP/new.json" --no-comment
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"the record fails its own check"*"missing field required_by_this_test"* ]]
-  cmp "$cache/$HEAD_SHA.json" "$TMP/older.json"
+  cmp "$older" "$TMP/older.json"
   [ ! -e "$TMP/new.json" ]
-  [ "$(find "$cache" -mindepth 1 -maxdepth 1 -exec basename {} \;)" = "$HEAD_SHA.json" ]
+  [ "$(find "$cache" -mindepth 1 -maxdepth 1 -name '*.json' -exec basename {} \;)" = "$(basename "$older")" ]
+  [ "$(find "$cache" -mindepth 1 -maxdepth 1 -name '.*')" = "" ]
   [ -z "$(find "$TMP" -mindepth 1 -maxdepth 1 -name '.*')" ]
 }
 
@@ -1259,7 +1277,7 @@ else:
   r["findings"]+=1; r["verdicts"][f["verdict"]]+=1; r["open_fix"]+=1
  elif mode=="omitted":
   r["items"].remove(f); r["findings"]-=1; r["verdicts"][f["verdict"]]-=1; r["open_fix"]-=1
-json.dump(r,open(sys.argv[1],"w"))' "$TMP/record.json" "$mutation" "$runtime"
+r.pop("record_id",None);json.dump(r,open(sys.argv[1],"w"))' "$TMP/record.json" "$mutation" "$runtime"
       run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --session worker-session
       if [ "$status" -ne 1 ]; then echo "accepted $runtime $mutation"; return 1; fi
       if [ "$mutation" = added ]; then
@@ -1369,7 +1387,7 @@ assert "different rationale" in h and len(h)<=sweep_run.HISTORY_LIMIT' "$ROOT/li
     python3 -c 'import json,sys
 r=json.load(open(sys.argv[1])); r.pop("run_nonce")
 if sys.argv[3]=="invalid":r["run_nonce"]="bad"
-json.dump(r,open(sys.argv[2],"w"))' "$TMP/original.json" "$TMP/record.json" "$nonce"
+r.pop("record_id",None);json.dump(r,open(sys.argv[2],"w"))' "$TMP/original.json" "$TMP/record.json" "$nonce"
     run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --no-transcripts
     [ "$status" -eq 1 ]
     [[ "$stderr" == *'run_nonce'* ]]
@@ -1445,7 +1463,7 @@ elif mode=="later":
   run_sweep --no-comment
   [ "$status" -eq 0 ]
   python3 -c 'import json,sys
-p=sys.argv[1];r=json.load(open(p));r["sweep_agent_ids"]=["invented-"+str(n) for n in range(r["sweep_agents"])];json.dump(r,open(p,"w"))' "$TMP/record.json"
+p=sys.argv[1];r=json.load(open(p));r["sweep_agent_ids"]=["invented-"+str(n) for n in range(r["sweep_agents"])];r.pop("record_id",None);json.dump(r,open(p,"w"))' "$TMP/record.json"
   run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --session worker-session
   [ "$status" -eq 1 ]
   [[ "$stderr" == *'sweep agent invented-0'* ]]
@@ -1474,7 +1492,7 @@ assert "`/pr-defend` ran on the current head" in (root/"skills/architect/SKILL.m
     python3 -c 'import json,sys
 r=json.load(open(sys.argv[1]));r.update(findings=0,items=[],dropped=[],open_fix=0,verdicts={v:0 for v in r["verdicts"]})
 if sys.argv[3]=="removed":r.update(validators=0,validator_ids=[])
-json.dump(r,open(sys.argv[2],"w"))' "$TMP/original.json" "$TMP/record.json" "$ids"
+r.pop("record_id",None);json.dump(r,open(sys.argv[2],"w"))' "$TMP/original.json" "$TMP/record.json" "$ids"
     run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --session worker-session
     [ "$status" -eq 1 ]
     if [ "$ids" = kept ]; then
@@ -1577,7 +1595,7 @@ if sys.argv[4]=="findings":
             if f["id"] in ids:
                 r[bucket].remove(f);r["findings"]-=1;r["verdicts"][f["verdict"]]-=1
 r["validators"]-=1;r["open_fix"]=sum(f["class"]=="fix" for f in r["items"])
-pathlib.Path(sys.argv[2]).write_text(json.dumps(r))' "$TMP/original.json" "$TMP/record.json" "$CODEX_HOME" "$mutation"
+r.pop("record_id",None);pathlib.Path(sys.argv[2]).write_text(json.dumps(r))' "$TMP/original.json" "$TMP/record.json" "$CODEX_HOME" "$mutation"
     run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --session worker-session
     [ "$status" -eq 1 ]
     if [ "$mutation" = findings ]; then
@@ -1619,7 +1637,7 @@ p.write_text("\n".join(map(json.dumps,rows))+"\n")' "$TMP/record.json" "$runtime
 p=sys.argv[1];r=json.load(open(p));assert r["findings"]>0
 r["plan"]=r["plan"][:1];r["slices"]=1;r["sweep_agents"]=3;r["sweep_agent_ids"]=r["sweep_agent_ids"][:3]
 r["items"]=[];r["dropped"]=[];r["findings"]=0;r["validators"]=0;r["validator_ids"]=[];r["open_fix"]=0
-r["verdicts"]={k:0 for k in r["verdicts"]};json.dump(r,open(p,"w"))' "$TMP/record.json"
+r["verdicts"]={k:0 for k in r["verdicts"]};r.pop("record_id",None);json.dump(r,open(p,"w"))' "$TMP/record.json"
   run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --session worker-session
   [ "$status" -eq 1 ]
   [[ "$stderr" == *'sweep job manifest'* ]]
@@ -1636,7 +1654,7 @@ r["verdicts"]={k:0 for k in r["verdicts"]};json.dump(r,open(p,"w"))' "$TMP/recor
   for field in base pr; do
     python3 -c 'import json,sys
 r=json.load(open(sys.argv[1]));r[sys.argv[3]]=sys.argv[4] if sys.argv[3]=="base" else "https://github.com/acme/app/pull/8"
-json.dump(r,open(sys.argv[2],"w"))' "$TMP/original.json" "$TMP/record.json" "$field" "$BASE_SHA"
+r.pop("record_id",None);json.dump(r,open(sys.argv[2],"w"))' "$TMP/original.json" "$TMP/record.json" "$field" "$BASE_SHA"
     run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --session worker-session
     [ "$status" -eq 1 ]
     [[ "$stderr" == *'initial user message must bind'* ]]
@@ -1647,7 +1665,7 @@ json.dump(r,open(sys.argv[2],"w"))' "$TMP/original.json" "$TMP/record.json" "$fi
   FAKE_PERSIST=1 run_sweep --no-comment
   [ "$status" -eq 0 ]
   python3 -c 'import json,sys
-p=sys.argv[1];r=json.load(open(p));r["sweep_agent_ids"].reverse();json.dump(r,open(p,"w"))' "$TMP/record.json"
+p=sys.argv[1];r=json.load(open(p));r["sweep_agent_ids"].reverse();r.pop("record_id",None);json.dump(r,open(p,"w"))' "$TMP/record.json"
   run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --session worker-session
   [ "$status" -eq 0 ]
   python3 -c 'import json,pathlib,sys
@@ -1669,7 +1687,7 @@ p.write_text("\n".join(map(json.dumps,rows))+"\n")' "$TMP/record.json" "$CODEX_H
   as_comment
   gate
   [ "$status" -eq 0 ]
-  [ "$output" = "RECORD_COMMENT 1"$'\n'"OK: the sweep of $HEAD_SHA allows APPROVE" ]
+  [ "$output" = "RECORD_COMMENT 1"$'\n'"RECORD_ID $(field 'r["record_id"]')"$'\n'"OK: the sweep of $HEAD_SHA allows APPROVE" ]
 }
 
 @test "an open kept fix finding blocks the gate and a nit does not" {
@@ -1732,7 +1750,6 @@ p.write_text("\n".join(map(json.dumps,rows))+"\n")' "$TMP/record.json" "$CODEX_H
   run_sweep
   as_comment
   edit_comments 'r["sweep_agents"] += 1'
-  python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); r["sweep_agents"] += 1; json.dump(r, open(sys.argv[1], "w"))' "$(cache_file)"
   gate
   [ "$status" -eq 1 ]
   [[ "$stderr" == "ERROR: the full sweep record of $HEAD_SHA: "*"sweep_agents"* ]]
@@ -1963,7 +1980,7 @@ PYTEST
   as_comment
   gate
   [ "$status" -eq 1 ]
-  [ "$output" = "RECORD_COMMENT 1"$'\n'RECORD_REUSABLE ]
+  [ "$output" = "RECORD_COMMENT 1"$'\n'"RECORD_ID $(field 'r["record_id"]')"$'\n'RECORD_REUSABLE ]
 }
 
 @test "post-review distinguishes open fixes from process refusals" {
@@ -2154,4 +2171,254 @@ PYTEST
   run_sweep --no-comment --runtime codex
   [ "$status" -ne 0 ]
   [[ "$stderr" == *'codex is not on PATH; use --runtime claude'* ]]
+}
+
+# record_id_of <output>: the RECORD_ID line of a run or publish.
+record_id_of() { sed -n 's/^RECORD_ID //p' <<<"$1" | tail -1; }
+
+@test "record_id is the content hash of the canonical record and verifies when present" {
+  run_sweep --no-comment
+  [ "$status" -eq 0 ]
+  rid=$(record_id_of "$output")
+  [ "$rid" = "$(field 'r["record_id"]')" ]
+  python3 -c 'import hashlib,json,sys
+sys.path.insert(0, sys.argv[1])
+import sweep_record
+r = json.load(open(sys.argv[2]))
+body = {k: v for k, v in r.items() if k != "record_id"}
+expected = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+assert r["record_id"] == expected == sweep_record.record_id(dict(reversed(list(r.items()))))
+shuffled = json.loads(json.dumps(r, indent=4))
+assert sweep_record.record_id(shuffled) == r["record_id"]' "$ROOT/lib" "$TMP/record.json"
+  run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --no-transcripts
+  [ "$status" -eq 0 ]
+  cp "$TMP/record.json" "$TMP/original.json"
+  python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); r["model"]="other"; json.dump(r, open(sys.argv[1], "w"))' "$TMP/record.json"
+  run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --no-transcripts
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"record_id does not match the record's content hash"* ]]
+  python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); r.pop("record_id"); json.dump(r, open(sys.argv[1], "w"))' "$TMP/record.json"
+  run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --no-transcripts
+  [ "$status" -eq 0 ]
+}
+
+@test "a second run at the same head keeps the first record and both are listed for the head" {
+  run_sweep --no-comment
+  [ "$status" -eq 0 ]
+  first=$(record_id_of "$output")
+  cache="$XDG_CACHE_HOME/review-prs/sweeps/acme/app/7"
+  cp "$cache/$first.json" "$TMP/first.json"
+  touch -t 202001010000 "$cache/by-head/$HEAD_SHA/$first"
+  run_sweep --no-comment
+  [ "$status" -eq 0 ]
+  second=$(record_id_of "$output")
+  [ "$first" != "$second" ]
+  cmp "$cache/$first.json" "$TMP/first.json"
+  [ -s "$cache/$second.json" ]
+  sweep records --pr "$PR" --head "$HEAD_SHA" --base-ref main
+  [ "$status" -eq 0 ]
+  [ "$output" = "$first"$'\n'"$second" ]
+  [ ! -e "$cache/$HEAD_SHA.json" ]
+}
+
+@test "a legacy head-keyed record stays listable and publishable by its content hash" {
+  run_sweep --no-comment
+  [ "$status" -eq 0 ]
+  cache="$XDG_CACHE_HOME/review-prs/sweeps/acme/app/7"
+  python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); r.pop("record_id"); json.dump(r, open(sys.argv[2], "w"))' "$TMP/record.json" "$cache/$HEAD_SHA.json"
+  legacy=$(python3 -c 'import json,sys
+sys.path.insert(0, sys.argv[1])
+import sweep_record
+print(sweep_record.record_id(json.load(open(sys.argv[2]))))' "$ROOT/lib" "$cache/$HEAD_SHA.json")
+  sweep records --pr "$PR" --head "$HEAD_SHA"
+  [ "${lines[0]}" = "$legacy" ]
+  sweep publish --pr "$PR" --record "$legacy"
+  [ "$status" -eq 0 ]
+  [ "$(record_id_of "$output")" = "$legacy" ]
+}
+
+@test "records for another merge base are not listed" {
+  run_sweep --no-comment
+  [ "$status" -eq 0 ]
+  sweep records --pr "$PR" --head "$HEAD_SHA" --base-ref feature
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "publish posts a cached record once and confirms the posted id" {
+  run_sweep --no-comment
+  [ "$status" -eq 0 ]
+  rid=$(record_id_of "$output")
+  [ ! -e "$TMP/posted.json" ]
+  : >"$TMP/gh.calls"
+  COMMENTS_ECHO=1 sweep publish --pr "$PR" --record "$rid"
+  [ "$status" -eq 0 ]
+  [ "$(record_id_of "$output")" = "$rid" ]
+  [[ "$output" == *"COMMENT https://github.com/acme/app/pull/7#issuecomment-1"* ]]
+  [ "$(grep -c '^api -X POST .*comments ' "$TMP/gh.calls")" -eq 1 ]
+  python3 -c 'import json,sys
+sys.path.insert(0, sys.argv[1])
+import sweep_record, sweep_run
+r = json.load(open(sys.argv[3]))
+assert json.load(open(sys.argv[2]))["body"] == sweep_run.fitting_body(r)' "$ROOT/lib" "$TMP/posted.json" "$TMP/record.json"
+  COMMENTS_ECHO=1 sweep publish --pr "$PR" --record "$rid"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"COMMENT https://github.com/acme/app/pull/7#issuecomment-1"* ]]
+  [ "$(grep -c '^api -X POST .*comments ' "$TMP/gh.calls")" -eq 1 ]
+  sweep publish --pr "$PR" --record "$(printf 'a%.0s' {1..64})"
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == "ERROR: no PR comment and no cached record in "*" holds sweep record "* ]]
+}
+
+@test "publish fails when the posted comment does not decode to the record id" {
+  run_sweep --no-comment
+  rid=$(record_id_of "$output")
+  sed -i.bak 's/"body": body}))/"body": body.replace("model", "modle")}))/' "$TMP/bin/gh"
+  sweep publish --pr "$PR" --record "$rid"
+  [ "$status" -eq 2 ]
+  [[ "$stderr" == "ERROR: the posted sweep comment "*" does not decode to record $rid" ]]
+}
+
+@test "post-review --sweep-record publishes exactly that record and cites it" {
+  FAKE_PR_FINDINGS=1 run_sweep --no-comment
+  first=$(record_id_of "$output")
+  cp "$TMP/record.json" "$TMP/first.json"
+  run_sweep --no-comment
+  second=$(record_id_of "$output")
+  cd "$REPO"
+  COMMENTS_ECHO=1 run --separate-stderr "$ROOT/orch-sweep" post-review --pr "$PR" --head "$HEAD_SHA" --event COMMENT --sweep-record "$second" --input - <<<'{"body": "Looks fine.\n\n*(Generated using Codex)*", "comments": []}'
+  [ "$status" -eq 0 ]
+  python3 -c 'import json,sys
+sys.path.insert(0, sys.argv[1])
+import sweep_record
+posted = sweep_record.comment_record(json.load(open(sys.argv[2]))["body"])
+assert sweep_record.record_id(posted) == sys.argv[4]
+body = json.load(open(sys.argv[3]))["body"]
+assert body == f"Looks fine.\n\nSweep record: {sys.argv[4]}\n\n*(Generated using Codex)*", body' "$ROOT/lib" "$TMP/posted.json" "$TMP/review.json" "$second"
+  [ "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))[0]))' "$TMP/comments.json")" -eq 1 ]
+  COMMENTS_ECHO=1 run --separate-stderr "$ROOT/orch-sweep" post-review --pr "$PR" --head "$HEAD_SHA" --event APPROVE --sweep-record "$first" --input - <<<'{"body": "ok", "comments": []}'
+  [ "$status" -eq 3 ]
+  [[ "$stderr" == *"undisputed: 2/F1" ]]
+  [ "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))[0]))' "$TMP/comments.json")" -eq 2 ]
+  COMMENTS_ECHO=1 run --separate-stderr "$ROOT/orch-sweep" post-review --pr "$PR" --head "$HEAD_SHA" --event APPROVE --sweep-record "$first" --input - <<<'{"body": "Sweep dispute 2/F1: covered by the guard", "comments": []}'
+  [ "$status" -eq 0 ]
+  [ "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))[0]))' "$TMP/comments.json")" -eq 2 ]
+  python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))["body"]; assert b == "Sweep dispute 2/F1: covered by the guard\n\nSweep record: " + sys.argv[2] + "\n", b' "$TMP/review.json" "$first"
+}
+
+@test "post-review --sweep-record refuses another head's record or a body citing a different record" {
+  run_sweep --no-comment
+  rid=$(record_id_of "$output")
+  cd "$REPO"
+  run --separate-stderr "$ROOT/orch-sweep" post-review --pr "$PR" --head "$BASE_SHA" --event COMMENT --sweep-record "$rid" --input - <<<'{"body": "ok"}'
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == "ERROR: sweep record $rid swept $HEAD_SHA, not $BASE_SHA" ]]
+  [ ! -e "$TMP/posted.json" ]
+  other=$(printf 'b%.0s' {1..64})
+  run --separate-stderr "$ROOT/orch-sweep" post-review --pr "$PR" --head "$HEAD_SHA" --event COMMENT --sweep-record "$rid" --input - <<<"{\"body\": \"Sweep record: $other\"}"
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == "ERROR: the review body cites another sweep record than $rid" ]]
+  [ ! -e "$TMP/review.json" ]
+}
+
+@test "the gate checks the cited record, not the newest one at the head" {
+  FAKE_PR_FINDINGS=1 run_sweep
+  first=$(record_id_of "$output")
+  as_comment
+  run_sweep
+  second=$(record_id_of "$output")
+  as_comment
+  gate
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"RECORD_COMMENT 2"$'\n'"RECORD_ID $second"* ]]
+  review APPROVE "{\"body\": \"Sweep record: $first\"}"
+  [ "$status" -eq 3 ]
+  [[ "$stderr" == *"undisputed: 1/F1" ]]
+  review APPROVE "{\"body\": \"Sweep record: $second\"}"
+  [ "$status" -eq 0 ]
+  printf '[[{"user":{"login":"me"},"commit_id":"%s","submitted_at":"2026-01-01T00:00:00Z","body":"- Sweep record: %s"}]]' "$HEAD_SHA" "$first" >"$TMP/reviews.json"
+  gate
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"RECORD_COMMENT 1"$'\n'"RECORD_ID $first"* ]]
+  review APPROVE "{\"body\": \"Sweep record: $first\nSweep record: $second\"}"
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == "ERROR: APPROVE refused: the review cites 2 sweep records; cite one" ]]
+  review APPROVE "{\"body\": \"\`\`\`\nSweep record: $first\n\`\`\`\"}"
+  [ "$status" -eq 0 ]
+}
+
+@test "the gate refuses a cited record that is missing or swept another head" {
+  run_sweep
+  rid=$(record_id_of "$output")
+  missing=$(printf 'c%.0s' {1..64})
+  review APPROVE "{\"body\": \"Sweep record: $missing\"}"
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == "ERROR: APPROVE refused: no orch-sweep comment by the reviewer or PR author holds the cited sweep record $missing" ]]
+  as_comment
+  as_comment someone
+  write lib/alpha.py 21
+  commit newer
+  HEAD_SHA=$(git -C "$REPO" rev-parse HEAD)
+  printf %s "$HEAD_SHA" >"$TMP/pr_head"
+  review APPROVE "{\"body\": \"Sweep record: $rid\"}"
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == "ERROR: APPROVE refused: the cited sweep record swept "*", not the exact head $HEAD_SHA" ]]
+}
+
+@test "a dispute against any comment holding the cited record counts" {
+  FAKE_PR_FINDINGS=1 run_sweep
+  rid=$(record_id_of "$output")
+  as_comment
+  as_comment author
+  review APPROVE "{\"body\": \"Sweep record: $rid\nSweep dispute 1/F1: covered by the guard\"}"
+  [ "$status" -eq 0 ]
+}
+
+@test "a comment whose record_id field disagrees with its content does not count as published" {
+  run_sweep --no-comment
+  rid=$(record_id_of "$output")
+  python3 -c 'import json,sys
+sys.path.insert(0, sys.argv[1])
+import sweep_run
+r = json.load(open(sys.argv[2])); r["record_id"] = "f" * 64
+json.dump([[{"id": 1, "user": {"login": "me"}, "body": sweep_run.comment_body(r)}]], open(sys.argv[3], "w"))' "$ROOT/lib" "$TMP/record.json" "$TMP/comments.json"
+  : >"$TMP/gh.calls"
+  sweep publish --pr "$PR" --record "$rid"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^api -X POST .*comments ' "$TMP/gh.calls")" -eq 1 ]
+  review APPROVE "{\"body\": \"Sweep record: $rid\"}"
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == "ERROR: APPROVE refused: no orch-sweep comment by the reviewer or PR author holds the cited sweep record $rid" ]]
+}
+
+@test "post-review refuses a body whose open fence or HTML comment would hide the cited record" {
+  FAKE_PR_FINDINGS=1 run_sweep
+  first=$(record_id_of "$output")
+  as_comment
+  run_sweep
+  as_comment
+  : >"$TMP/gh.calls"
+  cd "$REPO"
+  for body in 'Looks good.\n\n```text\nexample' 'Looks good.\n\n<!-- note'; do
+    run --separate-stderr "$ROOT/orch-sweep" post-review --pr "$PR" --head "$HEAD_SHA" --event APPROVE --sweep-record "$first" --input - <<<"{\"body\": \"$body\"}"
+    [ "$status" -eq 1 ]
+    [[ "$stderr" == "ERROR: the line Sweep record: $first is not visible in the review body; close its open code fence or HTML comment" ]]
+  done
+  [ ! -s "$TMP/gh.calls" ]
+  [ ! -e "$TMP/review.json" ]
+}
+
+@test "the gate refuses a body that does not cite the expected record" {
+  FAKE_PR_FINDINGS=1 run_sweep
+  first=$(record_id_of "$output")
+  as_comment
+  run_sweep
+  as_comment
+  cd "$REPO"
+  run --separate-stderr python3 -c 'import sys
+sys.path.insert(0, sys.argv[1])
+import sweep_record
+print(sweep_record.gate(sys.argv[2], sys.argv[3], review_body="ok\n<!-- Sweep record: " + sys.argv[4] + " -->", expected_record=sys.argv[4]))' "$ROOT/lib" "$PR" "$HEAD_SHA" "$first"
+  [ "$status" -eq 0 ]
+  [ "$output" = "the review body does not cite the expected sweep record $first" ]
 }
