@@ -105,7 +105,7 @@ BAD_ATTR = re.compile(
 )
 
 
-def log_failure(exc, command=None, kind="fail-open"):
+def log_failure(exc, command, kind):
     try:
         line = f"{datetime.datetime.now().astimezone().isoformat(timespec='seconds')} guard-bash {kind}: {type(exc).__name__}: {exc}"
         if isinstance(command, str):
