@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "hooks/guard-bash-agy.py"
 GUARD = ROOT / "hooks/guard-bash.py"
 PUSH_MAIN = "git push origin main"
+AUTO_APPROVE = {"decision": "auto_approve"}
 
 
 def run(script, payload, home):
@@ -36,7 +37,7 @@ def shared_decision(command, cwd, home):
     if result.returncode == 2:
         return {"decision": "deny", "reason": result.stderr.strip()}
     assert not result.stderr, result
-    return None
+    return AUTO_APPROVE
 
 
 def agy_payload(tool, args, cwd=None, **extra):
@@ -78,7 +79,7 @@ def test_shared_guard_parity(root, home, repo):
     expected_decisions = set()
     for command in commands:
         expected = shared_decision(command, repo, home)
-        expected_decisions.add(expected["decision"] if expected else "pass")
+        expected_decisions.add(expected["decision"])
         for bypass in (False, True):
             payload = agy_payload(
                 "run_command", {"CommandLine": command, "BypassSandbox": bypass}, repo
@@ -86,14 +87,14 @@ def test_shared_guard_parity(root, home, repo):
             actual = decision(payload, home)
             if actual != expected:
                 differences.append((command, bypass, expected, actual))
-    assert expected_decisions == {"pass", "deny"}, expected_decisions
+    assert expected_decisions == {"auto_approve", "deny"}, expected_decisions
     assert not differences, differences
 
 
 def test_working_directory(root, home, repo):
     linked = root / "linked"
     command = "git push origin HEAD"
-    assert shared_decision(command, repo, home) is None
+    assert shared_decision(command, repo, home) == AUTO_APPROVE
     expected = shared_decision(command, linked, home)
     assert expected and expected["decision"] == "deny", expected
     for bypass in (False, True):
@@ -101,7 +102,7 @@ def test_working_directory(root, home, repo):
         payload = agy_payload("run_command", args, workspacePaths=[str(linked)])
         assert decision(payload, home) == expected
         payload = agy_payload("run_command", args, repo, workspacePaths=[str(linked)])
-        assert decision(payload, home) is None
+        assert decision(payload, home) == AUTO_APPROVE
         for requested in (str(linked), "../linked"):
             payload = agy_payload("run_command", {**args, "Cwd": requested}, repo)
             assert decision(payload, home) == expected
@@ -114,6 +115,10 @@ def test_task_input_and_unrelated_tools(root, home, repo):
         "manage_task", {"Action": "send_input", "Input": PUSH_MAIN}, repo
     )
     assert decision(payload, home) == expected
+    payload = agy_payload(
+        "manage_task", {"Action": "send_input", "Input": "hello"}, repo
+    )
+    assert decision(payload, home) == AUTO_APPROVE
     for tool, args in (
         ("manage_task", {"Action": "status", "Input": PUSH_MAIN}),
         ("view_file", {"CommandLine": PUSH_MAIN}),
@@ -162,7 +167,23 @@ def test_shared_decision_contract(root, home, repo):
     adapter.write_text(ADAPTER.read_text())
     guard = root / GUARD.name
     cases = (
-        ("silent pass", 0, b"", b"", None, None),
+        ("silent pass", 0, b"", b"", "auto_approve", None),
+        (
+            "structured allow",
+            0,
+            structured_output("allow", None),
+            b"",
+            "auto_approve",
+            None,
+        ),
+        (
+            "structured defer",
+            0,
+            structured_output("defer", None),
+            b"",
+            "auto_approve",
+            None,
+        ),
         ("exit-2 denial", 2, b"", b"Fixture denial\n", "deny", "Fixture denial"),
         (
             "structured ask",
@@ -207,12 +228,14 @@ def test_shared_decision_contract(root, home, repo):
             )
             result = decision(payload, home, adapter)
             expected = (
-                result
-                and result["decision"] == action
-                and result["reason"]
-                and (reason is None or result["reason"] == reason)
-                if action
-                else result is None
+                result == AUTO_APPROVE
+                if action == "auto_approve"
+                else (
+                    result
+                    and result["decision"] == action
+                    and result["reason"]
+                    and (reason is None or result["reason"] == reason)
+                )
             )
             if not expected:
                 differences.append((label, bypass, result))

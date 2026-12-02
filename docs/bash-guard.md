@@ -4,7 +4,7 @@
 
 For Codex 0.166.0 and later, the hook receives a command's resolved workdir only through the top-level `cwd`; `tool_input` contains the command.
 
-For agy (Gemini) workers, `hooks/guard-bash-agy.py` sends each `run_command` and `manage_task send_input` to the same Bash guard used by Claude and Codex. It uses the command’s `Cwd` when supplied, then the hook’s `cwd` or the first workspace path. The adapter forwards shared denials and maps a structured PreToolUse ask to `force_ask`. It carries the reason through and prints nothing for a pass. The same translation applies with and without `BypassSandbox`. Antigravity’s own permissions and terminal sandbox apply separately.
+For agy (Gemini) workers, `hooks/guard-bash-agy.py` sends each `run_command` and `manage_task send_input` to the same Bash guard used by Claude and Codex. It uses the command’s `Cwd` when supplied, then the hook’s `cwd` or the first workspace path. The adapter forwards shared denials, maps a structured PreToolUse ask to `force_ask`, and returns `auto_approve` when the guard allows the command or has no objection. The same translation applies with and without `BypassSandbox`. Auto approval skips Antigravity’s default permission prompts. Explicit Antigravity permission rules and the terminal sandbox still apply.
 
 It denies:
 

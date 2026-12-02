@@ -79,7 +79,7 @@ def agy_decision(result):
     if result.returncode != 0:
         raise RuntimeError(f"exit {result.returncode}: {result.stderr.strip()}")
     if not result.stdout:
-        return None
+        return {"decision": "auto_approve"}
 
     output = json.loads(result.stdout)
     hook = output["hookSpecificOutput"]
@@ -104,7 +104,7 @@ def agy_decision(result):
             "reason": reason or "The shared Bash guard denied the command.",
         }
     if permission in ("allow", "defer"):
-        return None
+        return {"decision": "auto_approve"}
     raise ValueError("unknown shared guard permission decision")
 
 
