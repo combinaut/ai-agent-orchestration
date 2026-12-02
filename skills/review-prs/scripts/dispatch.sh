@@ -137,8 +137,12 @@ if [ -n "$finalize" ]; then
   sweep_record_id=$(sed -n 's/^RECORD_ID \([0-9a-f]\{64\}\)$/\1/p' <<<"$gate_out" | tail -1)
   # A record with fix findings is reusable evidence; the review decides whether to dispute them.
   if [ "$gate_status" -ne 0 ] && ! grep -qx RECORD_REUSABLE <<<"$gate_out"; then
-    # The newest cached record of this exact head and merge base is published instead of a new run.
-    local_record=$(cd "$wt" && "$sweep_bin" records --pr "$url" --head "$sha" --base-ref "$remote/$base" 2>/dev/null | tail -1)
+    # A cached record of this exact head and merge base is published; only without one does a sweep run.
+    if ! records_out=$(cd "$wt" && "$sweep_bin" records --pr "$url" --head "$sha" --base-ref "$remote/$base" 2>&1); then
+      echo "LOCAL RECORDS UNREADABLE ${records_out##*$'\n'}"
+      records_out=""
+    fi
+    local_record=$(tail -1 <<<"$records_out")
     if [ -n "$local_record" ]; then
       echo "LOCAL RECORD $local_record"
       sweep_out=$(cd "$wt" && "$sweep_bin" publish --pr "$url" --record "$local_record" 2>&1)

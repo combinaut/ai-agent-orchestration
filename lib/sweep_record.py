@@ -200,6 +200,11 @@ def record_id(record):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def holds(record, rid):
+    """Whether the record's content hash is rid and a present record_id field agrees."""
+    return record.get("record_id", rid) == rid and record_id(record) == rid
+
+
 def script_problem(record):
     """Why a record written by orch-sweep fails the checks of its own fields, else None."""
     missing = [field for field in SCRIPT_FIELDS if field not in record]
@@ -980,15 +985,16 @@ def gate(url, head, review_body=None, record_info=None):
     pages = gh_json(
         "api", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/comments"
     )
-    latest = None
+    latest, held = None, []
     for comment in (c for page in pages for c in page):
         if (comment.get("user") or {}).get("login") not in trusted:
             continue
         record = comment_record(comment.get("body") or "")
         if not record or record.get("pr") != url:
             continue
+        held.append((record_id(record), comment.get("id")))
         if cited:
-            if record_id(record) in cited:
+            if holds(record, next(iter(cited))):
                 latest = (record, comment.get("id"))
         elif record.get("head") == head and record.get("kind") == "full":
             latest = (record, comment.get("id"))
@@ -997,6 +1003,7 @@ def gate(url, head, review_body=None, record_info=None):
     if not latest:
         return f"no full orch-sweep comment by the reviewer or PR author for the exact head {head}"
     record, cid = latest
+    same = {c for rid, c in held if rid == record_id(record)}
     if record.get("head") != head:
         return f"the cited sweep record swept {record.get('head')}, not the exact head {head}"
     why = record_problem(record, head)
@@ -1014,7 +1021,7 @@ def gate(url, head, review_body=None, record_info=None):
     undisputed = [
         f"{cid}/{item['id']}"
         for item in record["items"]
-        if item["class"] == "fix" and (cid, item["id"]) not in disputes
+        if item["class"] == "fix" and not any((c, item["id"]) in disputes for c in same)
     ]
     if undisputed:
         return OpenFix(

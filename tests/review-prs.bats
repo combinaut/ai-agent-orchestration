@@ -78,7 +78,10 @@ EOF
 printf '%s|%s\n' "$(pwd -P)" "$*" >>"$TMP/sweep.calls"
 printf '%s\n' "${HERDR_PANE_ID:-}" >"$TMP/sweep.pane"
 case "$1" in
-  records) [ -z "${LOCAL_RECORD:-}" ] || echo "$LOCAL_RECORD"; exit 0 ;;
+  records)
+    [ -z "${RECORDS_FAIL:-}" ] || { echo "ERROR: git merge-base failed" >&2; exit 1; }
+    [ -z "${LOCAL_RECORD:-}" ] || echo "$LOCAL_RECORD"
+    exit 0 ;;
   publish)
     echo "RECORD_ID $5"
     echo "COMMENT https://github.com/acme/app/pull/7#issuecomment-11"
@@ -1892,6 +1895,15 @@ for state in ("pending", "blocked"):
   contains "$prompt" "post-review --sweep-record $rid --pr https://github.com/acme/app/pull/7 --head $SHA"
   contains "$prompt" 'Sweep dispute 11/<finding-id>'
   contains "$prompt" '(open fixes: 1)'
+}
+
+@test "an unreadable record cache is reported and a sweep runs" {
+  stub_review_tools
+  : >"$TMP/none.toml"
+  RECORDS_FAIL=1 LOCAL_RECORD=x dispatch
+  [ "$status" -eq 0 ]
+  contains "$output" "LOCAL RECORDS UNREADABLE ERROR: git merge-base failed"
+  [[ "$(tail -1 "$TMP/sweep.calls")" == *"|run --pr https://github.com/acme/app/pull/7 --head $SHA --base-ref origin/main" ]]
 }
 
 @test "a re-request with missing evidence runs a sweep" {

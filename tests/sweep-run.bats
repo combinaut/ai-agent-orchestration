@@ -2365,3 +2365,29 @@ assert body == f"Looks fine.\n\nSweep record: {sys.argv[4]}\n\n*(Generated using
   [[ "$stderr" == "ERROR: APPROVE refused: the cited sweep record swept "*", not the exact head $HEAD_SHA" ]]
 }
 
+@test "a dispute against any comment holding the cited record counts" {
+  FAKE_PR_FINDINGS=1 run_sweep
+  rid=$(record_id_of "$output")
+  as_comment
+  as_comment author
+  review APPROVE "{\"body\": \"Sweep record: $rid\nSweep dispute 1/F1: covered by the guard\"}"
+  [ "$status" -eq 0 ]
+}
+
+@test "a comment whose record_id field disagrees with its content does not count as published" {
+  run_sweep --no-comment
+  rid=$(record_id_of "$output")
+  python3 -c 'import json,sys
+sys.path.insert(0, sys.argv[1])
+import sweep_run
+r = json.load(open(sys.argv[2])); r["record_id"] = "f" * 64
+json.dump([[{"id": 1, "user": {"login": "me"}, "body": sweep_run.comment_body(r)}]], open(sys.argv[3], "w"))' "$ROOT/lib" "$TMP/record.json" "$TMP/comments.json"
+  : >"$TMP/gh.calls"
+  sweep publish --pr "$PR" --record "$rid"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^api -X POST .*comments ' "$TMP/gh.calls")" -eq 1 ]
+  review APPROVE "{\"body\": \"Sweep record: $rid\"}"
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == "ERROR: APPROVE refused: no orch-sweep comment by the reviewer or PR author holds the cited sweep record $rid" ]]
+}
+

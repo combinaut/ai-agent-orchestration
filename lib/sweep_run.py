@@ -1305,7 +1305,7 @@ def post_comment(repo, number, record):
             f"the posted sweep comment cannot be read back: {error}", 2
         ) from None
     rid = sweep_record.record_id(record)
-    if echoed is None or sweep_record.record_id(echoed) != rid:
+    if echoed is None or not sweep_record.holds(echoed, rid):
         raise Failure(
             f"the posted sweep comment {comment.get('html_url', '')} does not decode to record {rid}",
             2,
@@ -1326,7 +1326,7 @@ def published(repo, number, url, rid):
         if (comment.get("user") or {}).get("login") not in trusted:
             continue
         record = sweep_record.comment_record(comment.get("body") or "")
-        if record and record.get("pr") == url and sweep_record.record_id(record) == rid:
+        if record and record.get("pr") == url and sweep_record.holds(record, rid):
             found = (comment, record)
     return found
 
