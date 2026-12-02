@@ -131,8 +131,7 @@ def main():
                 "The shared Bash guard timed out while checking the command."
             )
         reply = {"decision": "deny", "reason": failure_reason}
-    if reply is not None:
-        print(json.dumps(reply))
+    print(json.dumps(reply))
 
 
 if __name__ == "__main__":
