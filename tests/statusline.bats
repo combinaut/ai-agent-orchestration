@@ -431,16 +431,36 @@ with open(sys.argv[1], "w") as handle:
 PY
 }
 
-@test "usage summary segment is appended plain after output style when cache exists" {
+@test "usage summary segment uses popup colors and honours NO_COLOR" {
   mkdir -p "$HOME/.local/bin"
   ln -s "$BATS_TEST_DIRNAME/../orch-usage" "$HOME/.local/bin/orch-usage"
   write_usage_cache 96 58 24
-  run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<'JSON'
+  run env -u NO_COLOR /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<'JSON'
 {"model":{"display_name":"Claude"},"workspace":{"current_dir":"/tmp"},"output_style":{"name":"ELI5"}}
 JSON
   [ "$status" -eq 0 ]
   plain=$(strip_all "$output")
   [ "$plain" = "Claude | tmp | ELI5 | C 96%↑ · X 58%↑ · G 24%" ]
+  expected_usage=$(python3 - "$BATS_TEST_DIRNAME/../coordinator/watchers" "$BATS_TEST_DIRNAME/../lib" <<'PY'
+import sys
+sys.path[:0] = [sys.argv[1], sys.argv[2]]
+import usage_data
+from reminder_picker import RESET
+p = usage_data.PALETTE
+print(
+    f"{p['claude']}C{RESET} {p['short']}96%{RESET}{p['short']}↑{RESET}"
+    f" · {p['codex']}X{RESET} {p['short']}58%{RESET}{p['short']}↑{RESET}"
+    f" · {p['gemini']}G{RESET} {p['good']}24%{RESET}",
+    end="",
+)
+PY
+)
+  [[ "$output" == *$'\033[2m|\033[0m '"$expected_usage" ]] || return 1
+
+  run env NO_COLOR=1 /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<'JSON'
+{"model":{"display_name":"Claude"},"workspace":{"current_dir":"/tmp"},"output_style":{"name":"ELI5"}}
+JSON
+  [ "$status" -eq 0 ]
   [[ "$output" == *$'\033[2m|\033[0m C 96%↑ · X 58%↑ · G 24%' ]] || return 1
 }
 
@@ -546,6 +566,7 @@ TOML
   [ "$(strip_all "$output")" = "proj | Claude" ]
 
   printf 'statusline.blocks = ["branch", "model"]\n' >"$cfg"
+  rm -f "$HOME/.claude/coordinator/statusline-blocks"
   ORCH_CONFIG="$cfg" run_line "$REPO"
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = $'\xee\x9c\xa5'" main | Claude" ]
@@ -608,36 +629,77 @@ JSON
   [ "$output" = "$unset_out" ]
 }
 
-@test "statusline.blocks deduplicates repeated names and ignores unknown names" {
+@test "ORCH_STATUSLINE_BLOCKS deduplicates repeated names and ignores unknown names" {
   make_repo "$REPO" main
-  mkdir -p "$HOME/.claude"
-  printf '[statusline]\nblocks = ["model", "model", "unknown", "repo"]\n' >"$HOME/.claude/orchestration.toml"
-  run_line "$REPO"
+  ORCH_STATUSLINE_BLOCKS="model,model,unknown,repo" run_line "$REPO"
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = "Claude | proj" ]
 }
 
-@test "inline-table statusline parsing matches only a top-level blocks array key" {
+@test "derived cache is regenerated after a toml edit and read without orch-settings otherwise" {
   make_repo "$REPO" main
-  cfg="$BATS_TEST_TMPDIR/inline.toml"
+  mkdir -p "$HOME/.claude" "$HOME/.local/bin"
+  ln -s "$BATS_TEST_DIRNAME/../orch-settings" "$HOME/.local/bin/orch-settings"
+  cfg="$HOME/.claude/orchestration.toml"
+  cache="$HOME/.claude/coordinator/statusline-blocks"
 
-  printf 'statusline = { other_blocks = ["repo"], blocks = ["model"] }\n' >"$cfg"
-  ORCH_CONFIG="$cfg" run_line "$REPO"
-  [ "$status" -eq 0 ]
-  [ "$(strip_all "$output")" = "Claude" ]
-
-  printf 'statusline = { note = "blocks", other = ["model"] }\n' >"$cfg"
-  ORCH_CONFIG="$cfg" run_line "$REPO"
-  [ "$status" -eq 0 ]
-  [ "$(strip_all "$output")" = "Claude | proj | "$'\xee\x9c\xa5'" main" ]
-
-  printf 'statusline = { nested = { blocks = ["model"] } }\n' >"$cfg"
-  ORCH_CONFIG="$cfg" run_line "$REPO"
-  [ "$status" -eq 0 ]
-  [ "$(strip_all "$output")" = "Claude | proj | "$'\xee\x9c\xa5'" main" ]
-
-  printf 'statusline = { blocks = ["repo", "model"] }\n' >"$cfg"
-  ORCH_CONFIG="$cfg" run_line "$REPO"
+  printf '[statusline]\nblocks = ["repo", "model"]\n' >"$cfg"
+  run_line "$REPO"
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = "proj | Claude" ]
+  [ -f "$cache" ]
+  [ "$(cat "$cache")" = $'repo\nmodel' ]
+
+  # Warm cache: replace orch-settings with a failing marker to prove no settings reader runs.
+  marker="$BATS_TEST_TMPDIR/settings-ran"
+  rm -f "$HOME/.local/bin/orch-settings"
+  printf '#!/bin/sh\ntouch "%s"\nexit 99\n' "$marker" >"$HOME/.local/bin/orch-settings"
+  chmod +x "$HOME/.local/bin/orch-settings"
+  run_line "$REPO"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "proj | Claude" ]
+  [ ! -e "$marker" ]
+
+  # Editing orchestration.toml (newer mtime) regenerates the cache once.
+  rm -f "$HOME/.local/bin/orch-settings"
+  ln -s "$BATS_TEST_DIRNAME/../orch-settings" "$HOME/.local/bin/orch-settings"
+  printf '[statusline]\nblocks = ["branch", "model"]\n' >"$cfg"
+  python3 - "$cfg" "$cache" <<'PY'
+import os, sys, time
+now = time.time()
+os.utime(sys.argv[2], (now - 10, now - 10))
+os.utime(sys.argv[1], (now, now))
+PY
+  run_line "$REPO"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = $'\xee\x9c\xa5'" main | Claude" ]
+  [ "$(cat "$cache")" = $'branch\nmodel' ]
+}
+
+@test "broken orchestration.toml falls back to the default block order" {
+  make_repo "$REPO" main
+  mkdir -p "$HOME/.claude" "$HOME/.claude/coordinator" "$HOME/.local/bin"
+  ln -s "$BATS_TEST_DIRNAME/../orch-settings" "$HOME/.local/bin/orch-settings"
+  cfg="$HOME/.claude/orchestration.toml"
+  cache="$HOME/.claude/coordinator/statusline-blocks"
+
+  printf 'model\n' >"$cache"
+  printf '[statusline\n' >"$cfg"
+  python3 - "$cfg" "$cache" <<'PY'
+import os, sys, time
+now = time.time()
+os.utime(sys.argv[2], (now - 10, now - 10))
+os.utime(sys.argv[1], (now, now))
+PY
+  run_line "$REPO"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "Claude | proj | "$'\xee\x9c\xa5'" main" ]
+  [ "$(cat "$cache")" = "model" ]
+
+  rm -f "$cache"
+  printf '[statusline]\nblocks = ["bogus"]\n' >"$cfg"
+  run_line "$REPO"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "Claude | proj | "$'\xee\x9c\xa5'" main" ]
+  [ ! -e "$cache" ]
 }

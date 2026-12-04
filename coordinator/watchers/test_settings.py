@@ -1599,6 +1599,9 @@ class StatuslineBlocksTest(SettingsTest):
             )["ORCH_STATUSLINE_BLOCKS"],
             "repo,branch",
         )
+        self.assertEqual(
+            self.resolve(ORCH_STATUSLINE_BLOCKS="")["ORCH_STATUSLINE_BLOCKS"], ""
+        )
 
     def test_unknown_and_duplicate_blocks_are_rejected(self):
         self.assertIn(
@@ -1626,9 +1629,26 @@ class StatuslineBlocksTest(SettingsTest):
             with self.subTest(bad=bad):
                 with self.assertRaisesRegex(s.ConfigError, pattern):
                     self.resolve(ORCH_STATUSLINE_BLOCKS=bad)
-        self.assertEqual(
-            self.resolve(ORCH_STATUSLINE_BLOCKS="")["ORCH_STATUSLINE_BLOCKS"], ""
-        )
+
+    def test_statusline_cache_and_default_cli(self):
+        env = {"HOME": str(self.base / "cache-home")}
+        s.write_statusline_cache(["repo", "model"], env)
+        cache = s.statusline_cache_path(env)
+        self.assertEqual(cache.read_text(), "repo\nmodel\n")
+        s.write_statusline_cache([], env)
+        self.assertEqual(cache.read_text(), "")
+        out = subprocess.run(
+            [
+                sys.executable,
+                str(REPO / "lib/orch_settings.py"),
+                "default",
+                "ORCH_STATUSLINE_BLOCKS",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        self.assertEqual(out, ",".join(s.STATUSLINE_BLOCKS))
 
 
 class DriftTest(SettingsTest):

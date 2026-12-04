@@ -379,13 +379,24 @@ def probe_statusline_values(environ, cwd=None):
     except (OSError, ValueError):
         pass
     usage = ""
+    usage_preview = ""
+    use_color = not environ.get("NO_COLOR")
     try:
         cache = usage_data.cache_path(home)
         if cache.is_file():
             limits, _ = usage_data.read_cache(cache)
-            usage = usage_data.summary_line(limits, time.time())
+            now = time.time()
+            usage = usage_data.summary_line(limits, now)
+            usage_preview = usage_data.summary_line(limits, now, color=use_color)
     except (OSError, ValueError):
         pass
+    if not usage_preview:
+        usage_preview = " · ".join(
+            f"{usage_data.style(tag, provider, use_color)} {usage_data.style(pct, 'good', use_color)}"
+            for (provider, tag), pct in zip(
+                usage_data.PROVIDER_TAGS, ("24%", "12%", "8%")
+            )
+        )
     return {
         "model": STATUSLINE_BY_ID["model"][2],
         "context": STATUSLINE_BY_ID["context"][2],
@@ -394,6 +405,7 @@ def probe_statusline_values(environ, cwd=None):
         "branch": branch,
         "style": style,
         "usage": usage or STATUSLINE_BY_ID["usage"][2],
+        "usage_preview": usage_preview,
     }
 
 
@@ -609,9 +621,17 @@ class App:
                 if self.error:
                     self.status = self.error
                     return False
+                statusline_setting = self.statusline_setting()
+                applied_statusline = (
+                    self.pending[statusline_setting][1]
+                    if statusline_setting in self.pending
+                    else None
+                )
                 orch_settings.edit_settings(
                     self.path, self.pending, self.environ, create=self.create
                 )
+                if applied_statusline is not None:
+                    self._refresh_statusline_cache(applied_statusline)
                 self.unsent.update(
                     dict.fromkeys(setting.key for setting in self.pending)
                 )
@@ -708,6 +728,12 @@ class App:
         self.statusline_synced = list(enabled)
         return True
 
+    def _refresh_statusline_cache(self, blocks):
+        try:
+            orch_settings.write_statusline_cache(blocks, self.environ)
+        except OSError:
+            pass
+
     def save_statusline(self):
         setting = self.statusline_setting()
         self.load()
@@ -726,6 +752,7 @@ class App:
         except (orch_settings.ConfigError, OSError) as error:
             self.status = str(error).removeprefix(f"{self.path}: ")
             return False
+        self._refresh_statusline_cache(entry[1])
         self.pending.pop(setting, None)
         self.load()
         self.status = "Saved status line"
@@ -803,6 +830,9 @@ class App:
             if block_id == "style" and (not val or val == "default"):
                 continue
             if not val:
+                continue
+            if block_id == "usage" and values.get("usage_preview"):
+                segments.append(values["usage_preview"])
                 continue
             piece = f"{icon}{clean(val)}"
             segments.append(f"{color}{piece}{RESET}" if color else piece)

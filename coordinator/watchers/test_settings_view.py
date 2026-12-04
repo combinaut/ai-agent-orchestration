@@ -1755,6 +1755,11 @@ class StatuslineEditorTest(ViewCase):
             ["repo", "context", "worktree", "branch", "style", "usage"],
         )
         self.assertIn('# mine\n[pr]\nauthor = "me"  # who\n', self.path.read_text())
+        cache = Path(os.environ["HOME"]) / ".claude/coordinator/statusline-blocks"
+        self.assertEqual(
+            cache.read_text(),
+            "repo\ncontext\nworktree\nbranch\nstyle\nusage\n",
+        )
         self.assertFalse(app.pending)
         self.keys(app, "q")
         self.assertTrue(app.closing)
@@ -1769,6 +1774,11 @@ class StatuslineEditorTest(ViewCase):
         self.assertEqual(
             self.saved("statusline.blocks"),
             ["context", "repo", "worktree", "branch", "style", "usage"],
+        )
+        cache = Path(os.environ["HOME"]) / ".claude/coordinator/statusline-blocks"
+        self.assertEqual(
+            cache.read_text(),
+            "context\nrepo\nworktree\nbranch\nstyle\nusage\n",
         )
         self.assertIn("SETTINGS APPLY statusline.blocks (start)", self.feed.read_text())
 
@@ -1858,6 +1868,13 @@ class StatuslineEditorTest(ViewCase):
         self.assertEqual(main_vals["branch"], "feat/demo")
         self.assertEqual(main_vals["style"], "terse")
         self.assertIn("C 30%", main_vals["usage"])
+        p = self.view.usage_data.PALETTE
+        self.assertIn(f"{p['claude']}C", main_vals["usage_preview"])
+        self.assertIn(f"{p['good']}30%", main_vals["usage_preview"])
+        plain_vals = self.view.probe_statusline_values(
+            {"HOME": str(home), "NO_COLOR": "1"}, cwd=str(repo)
+        )
+        self.assertEqual(plain_vals["usage_preview"], main_vals["usage"])
 
         wt_vals = self.view.probe_statusline_values({"HOME": str(home)}, cwd=str(wt))
         self.assertEqual(wt_vals["repo"], "demo-repo")

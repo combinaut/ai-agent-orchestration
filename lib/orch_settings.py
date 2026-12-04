@@ -151,6 +151,16 @@ SETTINGS = [
         minimum=1,
     ),
     _g(
+        "statusline.blocks",
+        "ORCH_STATUSLINE_BLOCKS",
+        "list",
+        list(STATUSLINE_BLOCKS),
+        "Status line blocks to show, in display order (model, context, repo, worktree, branch, style, usage)",
+        sep=",",
+        choices=STATUSLINE_BLOCKS,
+        unique=True,
+    ),
+    _g(
         "pr.author",
         "ORCH_PR_AUTHOR",
         "str",
@@ -779,16 +789,6 @@ SETTINGS = [
         "",
         "macOS app the popup's go to pane button brings to the front after focusing the Herdr pane; empty leaves the windows as they are",
     ),
-    _g(
-        "statusline.blocks",
-        "ORCH_STATUSLINE_BLOCKS",
-        "list",
-        list(STATUSLINE_BLOCKS),
-        "Status line blocks to show, in display order (model, context, repo, worktree, branch, style, usage)",
-        sep=",",
-        choices=STATUSLINE_BLOCKS,
-        unique=True,
-    ),
     _r(
         "guard.big_repo",
         "ORCH_BIG_REPO",
@@ -1177,6 +1177,25 @@ def resolved_global(path, environ):
     values[BY_KEY["providers.claude"].env] = ",".join(claude_tiers(values))
     values[BY_KEY["statusline.blocks"].env] = ",".join(statusline_blocks(values))
     return values
+
+
+def statusline_cache_path(environ=None):
+    home = Path((environ or os.environ).get("HOME") or Path.home())
+    return home / ".claude/coordinator/statusline-blocks"
+
+
+def write_statusline_cache(blocks, environ=None):
+    """Atomically writes one block name per line to ~/.claude/coordinator/statusline-blocks."""
+    target = statusline_cache_path(environ)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=target.parent, prefix=".statusline-blocks.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            if blocks:
+                stream.write("\n".join(blocks) + "\n")
+        os.replace(name, target)
+    finally:
+        Path(name).unlink(missing_ok=True)
 
 
 def quota_state_path(environ):
@@ -2531,13 +2550,16 @@ def main(argv):
             )
         elif command == "check" and len(argv) == 2:
             check_resolved_env(os.environ)
+        elif command == "default" and len(argv) == 3 and argv[2] in BY_ENV:
+            setting = BY_ENV[argv[2]]
+            print(env_value(setting, setting.default))
         elif command == "names" and len(argv) == 2:
             print(" ".join(env_names()))
         else:
             print(
                 "usage: orch_settings.py global <file> | print [<file>] | repo <dir> | migrate <env> <toml> <snippet-dir> "
                 "| upgrade [--watched <global-file>] <repo-file>... [--clones <dir>...] | set <file> <ORCH_NAME> <value>... | drop <file> | keys <file> | providers [<file>] | fill-models [<file>] "
-                "| example global|repo | table global|repo | check | names",
+                "| example global|repo | table global|repo | check | default <ORCH_NAME> | names",
                 file=sys.stderr,
             )
             return 2

@@ -60,239 +60,65 @@ if [ -n "$session_id" ]; then
   done
 fi
 
-# Extract the [...] slice of a top-level "blocks = [...]" entry from an inline table "{ ... }".
-extract_inline_blocks_array() {
-  local s=$1 i n ch q="" depth=0 start=1 seg lhs rhs
-  s=${s#\{}
-  n=${#s}
-  for ((i = 0; i <= n; i++)); do
-    ch=""
-    [ "$i" -lt "$n" ] && ch=${s:i:1}
-    if [ -n "$q" ]; then
-      if [ "$q" = '"' ] && [ "$ch" = "\\" ] && [ $((i + 1)) -lt "$n" ]; then
-        i=$((i + 1))
-      elif [ "$ch" = "$q" ]; then
-        q=""
-      fi
-      continue
-    fi
-    case $ch in
-      \"|\') q=$ch ;;
-      \[|\{) depth=$((depth + 1)) ;;
-      \]) depth=$((depth - 1)) ;;
-      \})
-        if [ "$depth" -eq 0 ]; then
-          seg=${s:start-1:i-start+1}
-          start=$((i + 2))
-          break
-        fi
-        depth=$((depth - 1))
-        ;;
-      ,|'')
-        if [ "$depth" -eq 0 ]; then
-          seg=${s:start-1:i-start+1}
-          start=$((i + 2))
-          if [[ "$seg" == *=* ]]; then
-            lhs=${seg%%=*}
-            rhs=${seg#*=}
-            lhs=${lhs#"${lhs%%[!$' \t']*}"}
-            lhs=${lhs%"${lhs##*[!$' \t']}"}
-            rhs=${rhs#"${rhs%%[!$' \t']*}"}
-            case $lhs in
-              blocks|\"blocks\"|\'blocks\')
-                [ "${rhs:0:1}" = "[" ] || return 1
-                printf '%s' "$rhs"
-                return 0
-                ;;
-            esac
-          fi
-        fi
-        ;;
-    esac
-  done
-  if [ -n "${seg:-}" ] && [[ "$seg" == *=* ]]; then
-    lhs=${seg%%=*}
-    rhs=${seg#*=}
-    lhs=${lhs#"${lhs%%[!$' \t']*}"}
-    lhs=${lhs%"${lhs##*[!$' \t']}"}
-    rhs=${rhs#"${rhs%%[!$' \t']*}"}
-    case $lhs in
-      blocks|\"blocks\"|\'blocks\')
-        [ "${rhs:0:1}" = "[" ] || return 1
-        printf '%s' "$rhs"
-        return 0
-        ;;
-    esac
+# Locate orch-settings in ~/.local/bin or next to this script.
+find_orch_settings() {
+  if [ -x "$HOME/.local/bin/orch-settings" ]; then
+    printf '%s' "$HOME/.local/bin/orch-settings"
+    return 0
   fi
-  return 1
+  local self=${BASH_SOURCE[0]} link sibling
+  while [ -L "$self" ]; do
+    link=$(readlink "$self")
+    case "$link" in /*) self=$link ;; *) self=$(cd "$(dirname "$self")" && pwd)/$link ;; esac
+  done
+  sibling="$(dirname "$self")/orch-settings"
+  [ -x "$sibling" ] || return 1
+  printf '%s' "$sibling"
 }
 
-# Parse statusline.blocks from orchestration.toml in pure Bash (no subprocesses).
-# Replaces blocks=() when configured.
+# Read blocks from ~/.claude/coordinator/statusline-blocks; regenerate atomically via orch-settings when missing or stale.
 load_statusline_blocks() {
   local cfg=${ORCH_CONFIG:-$HOME/.claude/orchestration.toml}
-  local cfg_text=""
-  [ -f "$cfg" ] || return 0
-  IFS= read -r -d '' cfg_text <"$cfg" || [ -n "$cfg_text" ] || return 0
-  [[ "$cfg_text" == *statusline* ]] || return 0
-
-  local table="" in_arr=0 ml="" line trimmed clean hdr lhs rhs tpart kpart matched
-  local i n ch q arr_q="" out item=""
+  local cache="$HOME/.claude/coordinator/statusline-blocks"
+  local reader out line raw_val="" found=0 tmp
   local -a parsed=()
-  while IFS= read -r line || [ -n "$line" ]; do
-    line=${line%$'\r'}
-    if [ -z "$ml" ]; then
-      trimmed=${line#"${line%%[!$' \t']*}"}
-      case $trimmed in
-        ""|\#*) continue ;;
-      esac
-      if [ "$in_arr" -eq 0 ] && [ "${trimmed:0:1}" != "[" ] && [ "$table" != "statusline" ] && [ -n "$table" ] && [[ "$trimmed" != *'"""'* ]] && [[ "$trimmed" != *"'''"* ]]; then
-        continue
-      fi
-    fi
 
-    # Strip comments and track triple-quoted multi-line strings.
-    if [ -z "$ml" ] && [[ "$line" != *'#'* ]] && [[ "$line" != *'"""'* ]] && [[ "$line" != *"'''"* ]]; then
-      clean=$line
-    else
-      out=""
-      q=""
-      n=${#line}
-      for ((i = 0; i < n; i++)); do
-        ch=${line:i:1}
-        if [ -n "$ml" ]; then
-          if [ "$ml" = '"""' ] && [ "$ch" = "\\" ]; then
-            i=$((i + 1))
-            continue
-          fi
-          if [ "${line:i:3}" = "$ml" ]; then
-            while [ "${line:i+3:1}" = "${ml:0:1}" ]; do
-              i=$((i + 1))
-            done
-            ml=""
-            i=$((i + 2))
-          fi
-          continue
-        fi
-        if [ -n "$q" ]; then
-          out+=$ch
-          if [ "$q" = '"' ] && [ "$ch" = "\\" ] && [ $((i + 1)) -lt "$n" ]; then
-            i=$((i + 1))
-            out+=${line:i:1}
-          elif [ "$ch" = "$q" ]; then
-            q=""
-          fi
-          continue
-        fi
-        if [ "${line:i:3}" = '"""' ] || [ "${line:i:3}" = "'''" ]; then
-          ml=${line:i:3}
-          i=$((i + 2))
-          continue
-        fi
-        if [ "$ch" = '"' ] || [ "$ch" = "'" ]; then
-          q=$ch
-          out+=$ch
-          continue
-        fi
-        if [ "$ch" = "#" ]; then
+  [ -f "$cfg" ] || return 0
+
+  if [ ! -f "$cache" ] || [ "$cfg" -nt "$cache" ]; then
+    reader=$(find_orch_settings) || return 0
+    out=$(unset ORCH_STATUSLINE_BLOCKS; "$reader" "$cfg" 2>/dev/null) || return 0
+    while IFS= read -r line; do
+      case "$line" in
+        ORCH_STATUSLINE_BLOCKS=*)
+          raw_val=${line#ORCH_STATUSLINE_BLOCKS=}
+          found=1
           break
-        fi
-        out+=$ch
-      done
-      clean=$out
+          ;;
+      esac
+    done <<<"$out"
+    [ "$found" -eq 1 ] || return 0
+    if [ -n "$raw_val" ]; then
+      IFS=',' read -r -a parsed <<<"$raw_val"
     fi
-
-    clean=${clean#"${clean%%[!$' \t']*}"}
-    clean=${clean%"${clean##*[!$' \t']}"}
-    [ -n "$clean" ] || continue
-
-    if [ "$in_arr" -eq 0 ]; then
-      if [ "${clean:0:1}" = "[" ]; then
-        if [ "${clean:0:2}" = "[[" ] || [ "${clean:${#clean}-1:1}" != "]" ]; then
-          table="__other__"
-          continue
-        fi
-        hdr=${clean:1:${#clean}-2}
-        hdr=${hdr#"${hdr%%[!$' \t']*}"}
-        hdr=${hdr%"${hdr##*[!$' \t']}"}
-        case $hdr in
-          *.*) table="__other__" ;;
-          statusline|\"statusline\"|\'statusline\') table="statusline" ;;
-          *) table="__other__" ;;
-        esac
-        continue
-      fi
-      if [ "$table" != "statusline" ] && [ -n "$table" ]; then
-        continue
-      fi
-      [[ "$clean" == *=* ]] || continue
-      lhs=${clean%%=*}
-      rhs=${clean#*=}
-      lhs=${lhs%"${lhs##*[!$' \t']}"}
-      rhs=${rhs#"${rhs%%[!$' \t']*}"}
-      matched=0
-      if [ "$table" = "statusline" ]; then
-        case $lhs in
-          blocks|\"blocks\"|\'blocks\') matched=1 ;;
-        esac
-      elif [ -z "$table" ]; then
-        if [[ "$lhs" == *.* ]]; then
-          tpart=${lhs%%.*}
-          kpart=${lhs#*.}
-          tpart=${tpart%"${tpart##*[!$' \t']}"}
-          kpart=${kpart#"${kpart%%[!$' \t']*}"}
-          case $tpart in
-            statusline|\"statusline\"|\'statusline\')
-              case $kpart in
-                blocks|\"blocks\"|\'blocks\') matched=1 ;;
-              esac
-              ;;
-          esac
-        else
-          case $lhs in
-            statusline|\"statusline\"|\'statusline\')
-              if [ "${rhs:0:1}" = "{" ] && rhs=$(extract_inline_blocks_array "$rhs"); then
-                matched=1
-              fi
-              ;;
-          esac
-        fi
-      fi
-      if [ "$matched" -eq 1 ] && [ "${rhs:0:1}" = "[" ]; then
-        in_arr=1
-        parsed=()
-        arr_q=""
-        item=""
-        clean=${rhs:1}
+    if mkdir -p "$(dirname "$cache")" 2>/dev/null && tmp=$(mktemp "$(dirname "$cache")/.statusline-blocks.XXXXXX" 2>/dev/null); then
+      if [ "${#parsed[@]}" -gt 0 ]; then
+        printf '%s\n' "${parsed[@]}" >"$tmp" 2>/dev/null
       else
-        continue
+        : >"$tmp" 2>/dev/null
+      fi
+      if ! mv -f "$tmp" "$cache" 2>/dev/null; then
+        rm -f "$tmp" 2>/dev/null
       fi
     fi
+    blocks=(${parsed[@]+"${parsed[@]}"})
+    return 0
+  fi
 
-    # Accumulate array items across lines until the closing "]".
-    n=${#clean}
-    for ((i = 0; i < n; i++)); do
-      ch=${clean:i:1}
-      if [ -n "$arr_q" ]; then
-        if [ "$arr_q" = '"' ] && [ "$ch" = "\\" ] && [ $((i + 1)) -lt "$n" ]; then
-          i=$((i + 1))
-          item+=${clean:i:1}
-        elif [ "$ch" = "$arr_q" ]; then
-          [ -n "$item" ] && parsed+=("$item")
-          item=""
-          arr_q=""
-        else
-          item+=$ch
-        fi
-      elif [ "$ch" = '"' ] || [ "$ch" = "'" ]; then
-        arr_q=$ch
-        item=""
-      elif [ "$ch" = "]" ]; then
-        blocks=(${parsed[@]+"${parsed[@]}"})
-        return 0
-      fi
-    done
-  done <<<"$cfg_text"
+  blocks=()
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "$line" ] && blocks+=("$line")
+  done <"$cache"
 }
 
 blocks=(model context repo worktree branch style usage)
@@ -360,12 +186,12 @@ link() {
   if [ -n "$1" ]; then printf '\033]8;;%s\a%s\033]8;;\a' "$1" "$2"; else printf '%s' "$2"; fi
 }
 
-# Run orch-usage --line in its own process group with a 1-second timeout.
+# Run orch-usage --line --color in its own process group with a 1-second timeout.
 run_usage_line() {
   local bin=$1 tmp pid watchdog line rc=0
   tmp=$(mktemp -d 2>/dev/null) || return 1
   set -m
-  "$bin" --line >"$tmp/output" 2>/dev/null &
+  "$bin" --line --color >"$tmp/output" 2>/dev/null &
   pid=$!
   (
     sleep 1

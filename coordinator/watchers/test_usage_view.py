@@ -66,6 +66,10 @@ class UsageViewTest(IsolatedTestCase):
         self.assertEqual(SGR.sub("", colored), plain)
         self.assertIn("runs out in", plain)
 
+    def test_palette_and_style_come_from_shared_usage_data(self):
+        self.assertIs(view.PALETTE, data.PALETTE)
+        self.assertIs(view.style, data.style)
+
     def test_keys_refresh_and_close(self):
         calls = []
         out = io.StringIO()
