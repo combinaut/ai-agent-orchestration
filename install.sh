@@ -857,7 +857,7 @@ merge_settings() {
 merge_agy_settings() {
   local slots
   slots=$(config_value ORCH_HEAVY_SLOTS_DIR)
-  "$INSTALL_PYTHON" -I "$ORCH_REPO/lib/agy_settings.py" allow "$ORCH_REPO" "$CONFIG" "${slots:-"$CLAUDE_DIR/heavy-slots"}"
+  "$INSTALL_PYTHON" -I "$ORCH_REPO/lib/agy_settings.py" allow -- "$ORCH_REPO" "$CONFIG" "${slots:-"$CLAUDE_DIR/heavy-slots"}"
 }
 
 # Lets sessions run bind-self.py and heavy-slot stop themselves in auto mode. Appends the missing rules to permissions.allow and keeps every entry you have.

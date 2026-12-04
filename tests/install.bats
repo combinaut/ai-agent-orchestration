@@ -2284,13 +2284,13 @@ STEP_PLAN='@step plan Link shared files
 
 @test "install warns and skips a relative agy heavy-slot write grant" {
   mkdir -p "$HOME/.claude"
-  printf '[heavy_slots]\ndir = "relative-slots"\n' >"$HOME/.claude/orchestration.toml"
+  printf '[heavy_slots]\ndir = "-slots"\n' >"$HOME/.claude/orchestration.toml"
   fresh_install
   settings="$HOME/.gemini/antigravity-cli/settings.json"
   jq -e '
     .permissions.allow as $allow |
     ($allow | index("command(heavy-slot)") != null) and
-    all($allow[]; endswith("/relative-slots)") | not)
+    all($allow[]; endswith("/-slots)") | not)
   ' "$settings"
-  contains "$output" "heavy_slots.dir must be absolute; skipped agy write rule"
+  contains "$output" "heavy_slots.dir must be absolute; skipped agy write rule for '-slots'"
 }
