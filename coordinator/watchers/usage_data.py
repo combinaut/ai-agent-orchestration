@@ -181,7 +181,7 @@ def codex_rpc(cancelled):
     from watcher_runtime import probe_process
 
     if cancelled():
-        return {}
+        return None
     deadline = time.monotonic() + PROBE_TIMEOUT
     try:
         with probe_process(
@@ -209,14 +209,15 @@ def codex_rpc(cancelled):
                     reply = mapping(json.loads(line))
                     if reply.get("id") == 1:
                         if "result" not in reply:
-                            return {}
+                            return None
                         send(method="initialized")
                         send(id=2, method="account/rateLimits/read")
                     elif reply.get("id") == 2:
-                        return mapping(reply.get("result"))
+                        result = reply.get("result")
+                        return result if isinstance(result, dict) else None
     except (OSError, ValueError):
         pass
-    return {}
+    return None
 
 
 def codex_windows(bucket, observed, limit_id, *, rollout=False):
@@ -335,6 +336,10 @@ def rollout_limits(codex_home, now):
 def codex_limits(codex_home, cancelled):
     result = codex_rpc(cancelled)
     observed = time.time()
+    if result is None:
+        if cancelled():
+            return None
+        return cached_readings(rollout_limits(codex_home, observed), observed) or None
     buckets = mapping(result.get("rateLimitsByLimitId"))
     if not buckets:
         buckets = {"codex": result.get("rateLimits")}
@@ -623,13 +628,14 @@ def collect_limits(home, codex_home, cancelled, now, *, force=False):
                 gemini_probed_at = now
             limits = {
                 "claude": claude,
-                "codex": codex,
+                "codex": cached_limits.get("codex", []) if codex is None else codex,
                 "gemini": cached_limits.get("gemini", []) if gemini is None else gemini,
             }
             if not cancelled():
                 write_cache(cache, limits, gemini_probed_at)
-            if gemini is None:
-                limits["gemini"] = cached_readings(limits["gemini"], now)
+            for provider, sample in (("codex", codex), ("gemini", gemini)):
+                if sample is None:
+                    limits[provider] = cached_readings(limits[provider], now)
             return limits
     except OSError:
         return cached_fallback(cache, now)
