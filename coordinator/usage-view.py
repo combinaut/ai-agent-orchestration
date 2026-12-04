@@ -361,7 +361,7 @@ def main():
     stop_refresh = threading.Event()
     with ThreadPoolExecutor(max_workers=1) as pool:
 
-        def refresh(force=False):
+        def refresh(force):
             return pool.submit(data.collect, stop_refresh.is_set, force=force)
 
         try:

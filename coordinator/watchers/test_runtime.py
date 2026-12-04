@@ -109,14 +109,20 @@ class RuntimeTests(IsolatedTestCase):
             "from unittest.mock import patch\n"
             "signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))\n"
             "stop = runtime.stop_probe\n"
+            "wait = runtime.wait_group_gone\n"
+            "def wait_with_marker(process, seconds):\n"
+            "    if wait(process, seconds):\n"
+            "        print('group gone', flush=True)\n"
             "def stop_with_signal(process):\n"
             "    signal.raise_signal(signal.SIGTERM)\n"
             "    stop(process)\n"
-            "with patch.object(runtime, 'stop_probe', stop_with_signal):\n"
+            "with (patch.object(runtime, 'stop_probe', stop_with_signal),\n"
+            "      patch.object(runtime, 'wait_group_gone', wait_with_marker)):\n"
             "    with runtime.probe_process([sys.executable, '-c', 'pass']):\n"
             "        pass\n"
         )
         self.assertEqual(result.returncode, 143, result.stderr)
+        self.assertEqual(result.stdout, "group gone\n")
 
     def test_probe_delivers_deadline_when_spawn_fails(self):
         result = self.child(

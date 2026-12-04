@@ -178,11 +178,11 @@ class LineTests(IsolatedTestCase):
         self.addCleanup(self.tmp.cleanup)
         self.home = Path(self.tmp.name)
 
-    def run_line(self, now=NOW):
+    def run_line(self):
         out = io.StringIO()
         with (
             patch.object(orch_usage.Path, "home", return_value=self.home),
-            patch.object(orch_usage.time, "time", return_value=now),
+            patch.object(orch_usage.time, "time", return_value=NOW),
             patch.object(
                 subprocess,
                 "Popen",
@@ -219,12 +219,12 @@ class LineTests(IsolatedTestCase):
             ],
         }
         usage_data.write_cache(usage_data.cache_path(self.home), limits, NOW)
-        rc, output = self.run_line(NOW)
+        rc, output = self.run_line()
         self.assertEqual(rc, 0)
         self.assertEqual(output, "C 42% · X 89%↑ · G 12%\n")
 
     def test_line_prints_nothing_when_cache_is_missing(self):
-        rc, output = self.run_line(NOW)
+        rc, output = self.run_line()
         self.assertEqual(rc, 0)
         self.assertEqual(output, "")
         self.assertFalse(usage_data.cache_path(self.home).exists())
@@ -258,12 +258,12 @@ class LineTests(IsolatedTestCase):
         }
         cache = usage_data.cache_path(self.home)
         usage_data.write_cache(cache, stale, NOW - 120)
-        rc, output = self.run_line(NOW)
+        rc, output = self.run_line()
         self.assertEqual(rc, 0)
         self.assertEqual(output, "C ? · X ? · G 12%\n")
 
         cache.write_text("{not json")
-        rc, output = self.run_line(NOW)
+        rc, output = self.run_line()
         self.assertEqual(rc, 0)
         self.assertEqual(output, "C ? · X ? · G ?\n")
 

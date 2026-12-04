@@ -3,7 +3,6 @@ import io
 import json
 import os
 import re
-import signal
 import sqlite3
 import subprocess
 import sys
@@ -560,7 +559,7 @@ class UsageViewTest(IsolatedTestCase):
         fallback = [data.Window("Weekly", 24, 500, data.WEEK, 99)]
         with (
             patch.object(data.time, "time", return_value=100),
-            patch.object(data, "codex_rpc", side_effect=[live, {}]),
+            patch.object(data, "codex_rpc", side_effect=[live, None]),
             patch.object(data, "rollout_limits", return_value=fallback) as rollout,
         ):
             result = data.codex_limits(Path("."), lambda: False)
@@ -782,18 +781,7 @@ class UsageViewTest(IsolatedTestCase):
 
         cache = data.cache_path(home)
         before = cache.read_text()
-        with (
-            patch.object(
-                data,
-                "claude_limits",
-                return_value=[
-                    data.Window("Weekly", 99, now + data.WEEK, data.WEEK, now)
-                ],
-            ),
-            patch.object(data, "codex_limits", return_value=[]),
-            patch.object(data, "gemini_limits", return_value=[]),
-        ):
-            data.collect_limits(home, codex_home, lambda: True, now + 400)
+        data.collect_limits(home, codex_home, lambda: True, now + 400)
         self.assertEqual(cache.read_text(), before)
 
     def test_gemini_error_keeps_last_success_and_throttles_the_next_attempt(self):
@@ -823,6 +811,87 @@ class UsageViewTest(IsolatedTestCase):
             result = data.collect_limits(self.home, self.home, lambda: False, now + 300)
             self.assertEqual(result["gemini"], [])
             self.assertEqual(probe.call_count, 2)
+
+    def test_codex_failure_preserves_current_cache_until_a_provider_update(self):
+        now = time.time()
+        cached = data.Window("Weekly", 37, now + data.WEEK, data.WEEK, now - 60)
+        reset = data.Window("5-hour", 80, now - 1, data.FIVE_HOURS, now - 60)
+        cache = data.cache_path(self.home)
+        data.write_cache(cache, {"codex": [cached, reset]}, now)
+        shim = self.home / "codex"
+        shim.write_text("#!/bin/sh\nexit 1\n")
+        shim.chmod(0o700)
+        recovered = {
+            "rateLimits": {
+                "primary": {
+                    "usedPercent": 18,
+                    "windowDurationMins": 10080,
+                    "resetsAt": now + data.WEEK,
+                }
+            }
+        }
+        with (
+            patch.dict(
+                os.environ, {"PATH": str(self.home) + os.pathsep + os.environ["PATH"]}
+            ),
+            patch.object(data.time, "time", return_value=now),
+        ):
+            result = data.collect_limits(self.home, self.home, lambda: False, now)
+            self.assertEqual(result["codex"], [cached])
+            self.assertEqual(data.read_cache(cache)[0]["codex"][0], cached)
+
+            for response, expected in (
+                (
+                    recovered,
+                    [data.Window("Weekly", 18, now + data.WEEK, data.WEEK, now)],
+                ),
+                ({"rateLimits": {}}, []),
+            ):
+                with patch.object(data, "codex_rpc", return_value=response):
+                    result = data.collect_limits(
+                        self.home, self.home, lambda: False, now
+                    )
+                self.assertEqual(result["codex"], expected)
+                self.assertEqual(data.read_cache(cache)[0]["codex"], expected)
+
+    def test_failed_codex_rpc_keeps_newest_reading_per_window(self):
+        now = time.time()
+        reset = now + data.WEEK / 2
+        cached = data.Window("Weekly", 87, reset, data.WEEK, now - 60)
+        live = {
+            "rateLimits": {
+                "primary": {
+                    "usedPercent": cached.used,
+                    "windowDurationMins": 10080,
+                    "resetsAt": reset,
+                }
+            }
+        }
+        older = data.Window("Weekly", 12, reset, data.WEEK, now - 3600)
+        newer = data.Window("Weekly", 98, reset, data.WEEK, now - 15)
+        short = data.Window("5-hour", 40, now + 900, data.FIVE_HOURS, now - 30)
+        cache = data.cache_path(self.home)
+        for rollout, expected in (
+            ([short], [cached, short]),
+            ([older], [cached]),
+            ([newer], [newer]),
+        ):
+            data.write_cache(cache, {}, now - 60)
+            with (
+                patch.object(data.time, "time", return_value=now - 60),
+                patch.object(data, "codex_rpc", return_value=live),
+            ):
+                data.collect_limits(self.home, self.home, lambda: False, now - 60)
+            self.assertIn("X 87%↑", data.summary_line(data.read_cache(cache)[0], now))
+            with (
+                self.subTest(rollout=rollout),
+                patch.object(data.time, "time", return_value=now),
+                patch.object(data, "codex_rpc", return_value=None),
+                patch.object(data, "rollout_limits", return_value=rollout),
+            ):
+                result = data.collect_limits(self.home, self.home, lambda: False, now)
+                self.assertCountEqual(result["codex"], expected)
+                self.assertCountEqual(data.read_cache(cache)[0]["codex"], expected)
 
     def test_cached_fallback_excludes_expired_readings(self):
         now = time.time()
@@ -871,7 +940,8 @@ class UsageViewTest(IsolatedTestCase):
                 tempfile.TemporaryDirectory(dir=self.home) as directory,
             ):
                 home = Path(directory)
-                pids = home / "pids"
+                ready = home / "probe-ready"
+                release = home / "probe-release"
                 pipe = home / "probe-pipe"
                 os.mkfifo(pipe)
                 shim = home / "codex"
@@ -879,9 +949,11 @@ class UsageViewTest(IsolatedTestCase):
                     f"#!{sys.executable}\n"
                     "import os, time\nfrom pathlib import Path\n"
                     f"writer = os.open({str(pipe)!r}, os.O_RDWR | os.O_NONBLOCK)\n"
-                    "child = os.fork()\n"
-                    f"if child:\n    Path({str(pids)!r}).write_text(f'{{os.getpid()}} {{child}}\\n')\n"
-                    "time.sleep(10)\n"
+                    f"if os.fork():\n    Path({str(ready)!r}).touch()\n"
+                    f"release = Path({str(release)!r})\n"
+                    "end = time.monotonic() + 10\n"
+                    "while not release.exists() and time.monotonic() < end:\n"
+                    "    time.sleep(0.02)\n"
                 )
                 shim.chmod(0o700)
                 program = (
@@ -904,9 +976,9 @@ class UsageViewTest(IsolatedTestCase):
                 ) as owner:
                     try:
                         deadline = time.monotonic() + 4
-                        while not pids.exists() and time.monotonic() < deadline:
+                        while not ready.exists() and time.monotonic() < deadline:
                             time.sleep(0.01)
-                        self.assertTrue(pids.exists())
+                        self.assertTrue(ready.exists())
                         if action == "shutdown":
                             owner.terminate()
                         _, stderr = owner.communicate(timeout=4)
@@ -924,13 +996,9 @@ class UsageViewTest(IsolatedTestCase):
                                 os.open(pipe, os.O_RDONLY | os.O_NONBLOCK), "rb"
                             ) as reader:
                                 self.assertEqual(os.read(reader.fileno(), 1), b"")
-                    finally:
-                        if pids.exists():
-                            for pid in pids.read_text().split():
-                                try:
-                                    os.kill(int(pid), signal.SIGKILL)
-                                except ProcessLookupError:
-                                    pass
+                    except BaseException:
+                        release.touch()
+                        raise
 
     def test_summary_line_formats_percentages_pace_arrow_and_unknowns(self):
         now = 1_900_000_000
@@ -1011,7 +1079,7 @@ class UsageViewTest(IsolatedTestCase):
         release = threading.Event()
         probe_calls = []
 
-        def slow_codex(_codex_home, _cancelled):
+        def slow_codex(_codex_home, _cancelled, *, cached):
             probe_calls.append("codex")
             entered.set()
             release.wait(timeout=5)

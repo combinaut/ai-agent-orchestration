@@ -1608,7 +1608,7 @@ PY
 }
 
 # bats test_tags=macos
-@test "usage watcher service renders at sixty seconds and skips when usage_auto_refresh is false" {
+@test "usage watcher service uses the default cadence and skips when usage_auto_refresh is false" {
   fresh_install
   config_set ORCH_WATCHERS_SERVICE '1' ORCH_HERDR_BIN '/bin/echo' ORCH_HERDR_SOCKET '/tmp/socket'
   install_ok
@@ -1620,10 +1620,8 @@ PY
   usage="$services/orch.coord-watcher-usage.$suffix"
   [ -f "$usage" ]
   contains "$(cat "$usage")" 'coord-usage-watch.sh'
-  case "$adapter" in
-    macos) contains "$(cat "$usage")" '<string>60</string>' ;;
-    linux) contains "$(cat "$usage")" '"--interval" "60"' ;;
-  esac
+  contains "$(cat "$usage")" '--loop'
+  not_contains "$(cat "$usage")" '--interval'
   not_contains "$(cat "$usage")" '@ORCH_'
 
   rm -f "$usage"

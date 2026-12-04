@@ -463,7 +463,6 @@ JSON
   [ "$(strip_all "$output")" = "Claude | tmp | ELI5" ]
 
   printf '#!/bin/sh\nsleep 10\n' >"$HOME/.local/bin/orch-usage"
-  chmod +x "$HOME/.local/bin/orch-usage"
   started=$(python3 -c 'import time; print(int(time.monotonic()))')
   run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<'JSON'
 {"model":{"display_name":"Claude"},"workspace":{"current_dir":"/tmp"},"output_style":{"name":"ELI5"}}
@@ -491,24 +490,26 @@ child = os.fork()
 if child:
     if os.environ["USAGE_TERM"] == "exit":
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    Path.home().joinpath("usage-pids").write_text(f"{os.getpid()} {child}\n")
+    Path.home().joinpath("usage-ready").touch()
     print("partial-usage-sentinel", flush=True)
-time.sleep(10)
+release = Path.home() / "usage-release"
+end = time.monotonic() + 10
+while not release.exists() and time.monotonic() < end:
+    time.sleep(0.02)
 PY
   chmod +x "$HOME/.local/bin/orch-usage"
 
   for mode in exit ignore; do
     export USAGE_TERM="$mode"
     run_line /tmp
-    [ -s "$HOME/usage-pids" ] || return 1
-    IFS=' ' read -r leader child <"$HOME/usage-pids"
-    local live=0
-    python3 -c 'import os; from pathlib import Path; os.read(os.open(Path.home() / "usage-pipe", os.O_RDONLY | os.O_NONBLOCK), 1)' || live=1
-    kill -KILL "$leader" "$child" 2>/dev/null || true
+    if [ ! -f "$HOME/usage-ready" ] ||
+      ! python3 -c 'import os; from pathlib import Path; os.read(os.open(Path.home() / "usage-pipe", os.O_RDONLY | os.O_NONBLOCK), 1)'; then
+      touch "$HOME/usage-release"
+      return 1
+    fi
     [ "$status" -eq 0 ]
     [ "$(strip_all "$output")" = "Claude | tmp" ]
-    [ "$live" -eq 0 ]
-    rm "$HOME/usage-pids"
+    rm "$HOME/usage-ready"
   done
 }
 

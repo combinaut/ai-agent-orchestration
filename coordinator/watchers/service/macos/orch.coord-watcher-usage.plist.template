@@ -27,8 +27,6 @@
 		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/prod-context/usage.stderr</string>
 		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/coord-usage-watch.sh</string>
 		<string>--loop</string>
-		<string>--interval</string>
-		<string>60</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>
