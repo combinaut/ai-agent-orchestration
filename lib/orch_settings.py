@@ -887,7 +887,7 @@ class ConfigError(ValueError):
 
 
 def list_problem(setting, items):
-    """Why items break the setting's choices, required entries or nonempty rule, else None."""
+    """Why items break the setting's choices, uniqueness, required entries or nonempty rule, else None."""
     if setting.nonempty and not items:
         return f"must name at least one of {', '.join(setting.choices)}"
     if setting.choices is not None:
@@ -938,6 +938,21 @@ def claude_tiers(values):
     if problem:
         raise ConfigError(f"{setting.key} ({setting.env}): {problem}")
     return [t for t in CLAUDE_TIERS if t in names]
+
+
+def statusline_blocks(values):
+    """The status line blocks resolved ORCH_* values enable, in configured order."""
+    setting = BY_KEY["statusline.blocks"]
+    text = values.get(setting.env, "")
+    if text == "":
+        return []
+    names = text.split(setting.sep)
+    if "" in names:
+        raise ConfigError(f'{setting.key} ({setting.env}): entry "" is empty')
+    problem = list_problem(setting, names)
+    if problem:
+        raise ConfigError(f"{setting.key} ({setting.env}): {problem}")
+    return names
 
 
 def required_models(values):
@@ -1160,6 +1175,7 @@ def resolved_global(path, environ):
     }
     values[BY_KEY["providers.enabled"].env] = ",".join(enabled_providers(values))
     values[BY_KEY["providers.claude"].env] = ",".join(claude_tiers(values))
+    values[BY_KEY["statusline.blocks"].env] = ",".join(statusline_blocks(values))
     return values
 
 

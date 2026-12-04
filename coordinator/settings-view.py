@@ -658,22 +658,6 @@ class App:
             self.updates.check(self.clone())
         self.on_update = opened
 
-    # --- input ---
-
-    def current(self):
-        return self.rows[self.selected] if self.selected < len(self.rows) else None
-
-    def searching(self):
-        return bool(self.filtering or self.filter)
-
-    def show_tab(self, index):
-        self.tab = index % len(TABS)
-        self.rows = [x for x in self.settings if tab_of(x) == self.tab]
-        self.selected, self.top, self.status = 0, 0, ""
-        if self.tab == ADVANCED_TAB:
-            self.statusline_index = 0
-            self.statusline_preview_values = self.statusline_probe()
-
     # --- status line ---
 
     def statusline_setting(self):
@@ -724,6 +708,7 @@ class App:
 
     def save_statusline(self):
         setting = self.statusline_setting()
+        self.load()
         reason = self.blocked(setting)
         if reason:
             self.status = reason
@@ -732,10 +717,6 @@ class App:
             self.status = "nothing to save"
             return True
         entry = self.pending[setting]
-        self.load()
-        if self.error:
-            self.status = self.error
-            return False
         try:
             orch_settings.edit_settings(
                 self.path, {setting: entry}, self.environ, create=self.create
@@ -750,6 +731,8 @@ class App:
 
     def statusline_key(self, token):
         self.sync_statusline()
+        if token in ("\r", "\n"):
+            return True
         if token == "up":
             if self.statusline_index > 0:
                 self.statusline_index -= 1
@@ -785,6 +768,9 @@ class App:
             setting = self.statusline_setting()
             if setting in self.pending:
                 self.load()
+                if self.error:
+                    self.status = self.error
+                    return True
                 current = self.values.get(setting, setting.default)
                 if current != self.pending[setting][0]:
                     del self.pending[setting]
@@ -824,6 +810,22 @@ class App:
             else f"\033[2m(empty){RESET}"
         )
         return f"Preview: {rendered}"
+
+    # --- input ---
+
+    def current(self):
+        return self.rows[self.selected] if self.selected < len(self.rows) else None
+
+    def searching(self):
+        return bool(self.filtering or self.filter)
+
+    def show_tab(self, index):
+        self.tab = index % len(TABS)
+        self.rows = [x for x in self.settings if tab_of(x) == self.tab]
+        self.selected, self.top, self.status = 0, 0, ""
+        if self.tab == ADVANCED_TAB:
+            self.statusline_index = 0
+            self.statusline_preview_values = self.statusline_probe()
 
     def apply_filter(self):
         """The matches from every tab; without a filter, the selected row's tab."""

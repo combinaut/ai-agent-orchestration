@@ -60,6 +60,73 @@ if [ -n "$session_id" ]; then
   done
 fi
 
+# Extract the [...] slice of a top-level "blocks = [...]" entry from an inline table "{ ... }".
+extract_inline_blocks_array() {
+  local s=$1 i n ch q="" depth=0 start=1 seg lhs rhs
+  s=${s#\{}
+  n=${#s}
+  for ((i = 0; i <= n; i++)); do
+    ch=""
+    [ "$i" -lt "$n" ] && ch=${s:i:1}
+    if [ -n "$q" ]; then
+      if [ "$q" = '"' ] && [ "$ch" = "\\" ] && [ $((i + 1)) -lt "$n" ]; then
+        i=$((i + 1))
+      elif [ "$ch" = "$q" ]; then
+        q=""
+      fi
+      continue
+    fi
+    case $ch in
+      \"|\') q=$ch ;;
+      \[|\{) depth=$((depth + 1)) ;;
+      \]) depth=$((depth - 1)) ;;
+      \})
+        if [ "$depth" -eq 0 ]; then
+          seg=${s:start-1:i-start+1}
+          start=$((i + 2))
+          break
+        fi
+        depth=$((depth - 1))
+        ;;
+      ,|'')
+        if [ "$depth" -eq 0 ]; then
+          seg=${s:start-1:i-start+1}
+          start=$((i + 2))
+          if [[ "$seg" == *=* ]]; then
+            lhs=${seg%%=*}
+            rhs=${seg#*=}
+            lhs=${lhs#"${lhs%%[!$' \t']*}"}
+            lhs=${lhs%"${lhs##*[!$' \t']}"}
+            rhs=${rhs#"${rhs%%[!$' \t']*}"}
+            case $lhs in
+              blocks|\"blocks\"|\'blocks\')
+                [ "${rhs:0:1}" = "[" ] || return 1
+                printf '%s' "$rhs"
+                return 0
+                ;;
+            esac
+          fi
+        fi
+        ;;
+    esac
+  done
+  if [ -n "${seg:-}" ] && [[ "$seg" == *=* ]]; then
+    lhs=${seg%%=*}
+    rhs=${seg#*=}
+    lhs=${lhs#"${lhs%%[!$' \t']*}"}
+    lhs=${lhs%"${lhs##*[!$' \t']}"}
+    rhs=${rhs#"${rhs%%[!$' \t']*}"}
+    case $lhs in
+      blocks|\"blocks\"|\'blocks\')
+        [ "${rhs:0:1}" = "[" ] || return 1
+        printf '%s' "$rhs"
+        return 0
+        ;;
+    esac
+  fi
+  return 1
+}
+
 # Parse statusline.blocks from orchestration.toml in pure Bash (no subprocesses).
 # Replaces blocks=() when configured.
 load_statusline_blocks() {
@@ -69,8 +136,9 @@ load_statusline_blocks() {
   IFS= read -r -d '' cfg_text <"$cfg" || [ -n "$cfg_text" ] || return 0
   [[ "$cfg_text" == *statusline* ]] || return 0
 
-  local table="" in_arr=0 ml="" arr="" line trimmed clean hdr lhs rhs tpart kpart rest matched
-  local i j n m ch q out item
+  local table="" in_arr=0 ml="" line trimmed clean hdr lhs rhs tpart kpart matched
+  local i n ch q arr_q="" out item=""
+  local -a parsed=()
   while IFS= read -r line || [ -n "$line" ]; do
     line=${line%$'\r'}
     if [ -z "$ml" ]; then
@@ -78,31 +146,8 @@ load_statusline_blocks() {
       case $trimmed in
         ""|\#*) continue ;;
       esac
-      if [ "$in_arr" -eq 0 ] && [[ "$trimmed" != *'"""'* ]] && [[ "$trimmed" != *"'''"* ]]; then
-        if [ "${trimmed:0:1}" = "[" ]; then
-          if [ "${trimmed:0:2}" = "[[" ]; then
-            table="__other__"
-            continue
-          fi
-          clean=${trimmed%%#*}
-          clean=${clean%"${clean##*[!$' \t']}"}
-          if [ "${clean:${#clean}-1:1}" != "]" ]; then
-            table="__other__"
-            continue
-          fi
-          hdr=${clean:1:${#clean}-2}
-          hdr=${hdr#"${hdr%%[!$' \t']*}"}
-          hdr=${hdr%"${hdr##*[!$' \t']}"}
-          case $hdr in
-            *.*) table="__other__" ;;
-            statusline|\"statusline\"|\'statusline\') table="statusline" ;;
-            *) table="__other__" ;;
-          esac
-          continue
-        fi
-        if [ "$table" != "statusline" ] && [ -n "$table" ]; then
-          continue
-        fi
+      if [ "$in_arr" -eq 0 ] && [ "${trimmed:0:1}" != "[" ] && [ "$table" != "statusline" ] && [ -n "$table" ] && [[ "$trimmed" != *'"""'* ]] && [[ "$trimmed" != *"'''"* ]]; then
+        continue
       fi
     fi
 
@@ -206,12 +251,8 @@ load_statusline_blocks() {
         else
           case $lhs in
             statusline|\"statusline\"|\'statusline\')
-              if [ "${rhs:0:1}" = "{" ] && [[ "$rhs" == *blocks* ]]; then
-                rest=${rhs#*blocks}
-                if [[ "$rest" == *[* ]]; then
-                  rhs="[${rest#*[}"
-                  matched=1
-                fi
+              if [ "${rhs:0:1}" = "{" ] && rhs=$(extract_inline_blocks_array "$rhs"); then
+                matched=1
               fi
               ;;
           esac
@@ -219,53 +260,35 @@ load_statusline_blocks() {
       fi
       if [ "$matched" -eq 1 ] && [ "${rhs:0:1}" = "[" ]; then
         in_arr=1
-        arr=""
+        parsed=()
+        arr_q=""
+        item=""
         clean=${rhs:1}
       else
         continue
       fi
     fi
 
-    # Accumulate array content across lines until the closing "]".
-    q=""
+    # Accumulate array items across lines until the closing "]".
     n=${#clean}
     for ((i = 0; i < n; i++)); do
       ch=${clean:i:1}
-      arr+=$ch
-      if [ -n "$q" ]; then
-        if [ "$q" = '"' ] && [ "$ch" = "\\" ] && [ $((i + 1)) -lt "$n" ]; then
+      if [ -n "$arr_q" ]; then
+        if [ "$arr_q" = '"' ] && [ "$ch" = "\\" ] && [ $((i + 1)) -lt "$n" ]; then
           i=$((i + 1))
-          arr+=${clean:i:1}
-        elif [ "$ch" = "$q" ]; then
-          q=""
+          item+=${clean:i:1}
+        elif [ "$ch" = "$arr_q" ]; then
+          [ -n "$item" ] && parsed+=("$item")
+          item=""
+          arr_q=""
+        else
+          item+=$ch
         fi
       elif [ "$ch" = '"' ] || [ "$ch" = "'" ]; then
-        q=$ch
-      elif [ "$ch" = "]" ]; then
-        blocks=()
-        q=""
+        arr_q=$ch
         item=""
-        m=${#arr}
-        for ((j = 0; j < m; j++)); do
-          ch=${arr:j:1}
-          if [ -n "$q" ]; then
-            if [ "$q" = '"' ] && [ "$ch" = "\\" ] && [ $((j + 1)) -lt "$m" ]; then
-              j=$((j + 1))
-              item+=${arr:j:1}
-            elif [ "$ch" = "$q" ]; then
-              [ -n "$item" ] && blocks+=("$item")
-              item=""
-              q=""
-            else
-              item+=$ch
-            fi
-          elif [ "$ch" = '"' ] || [ "$ch" = "'" ]; then
-            q=$ch
-            item=""
-          elif [ "$ch" = "]" ]; then
-            break
-          fi
-        done
+      elif [ "$ch" = "]" ]; then
+        blocks=(${parsed[@]+"${parsed[@]}"})
         return 0
       fi
     done

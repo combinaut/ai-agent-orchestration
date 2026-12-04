@@ -75,6 +75,9 @@ class ViewCase(IsolatedTestCase):
     def updater(self):
         return NoUpdates()
 
+    def statusline_preview(self):
+        return None
+
     def app(self):
         self.out = io.StringIO()
         app = self.view.App(
@@ -90,6 +93,7 @@ class ViewCase(IsolatedTestCase):
                 escape=lambda: False,
                 scroll=0,
             ),
+            statusline_preview=self.statusline_preview(),
         )
         app.tick()
         return app
@@ -1655,25 +1659,8 @@ class StatuslineEditorTest(ViewCase):
             "usage": "C 24% · X 12% · G 8%",
         }
 
-    def app(self):
-        self.out = io.StringIO()
-        app = self.view.App(
-            self.env,
-            self.out,
-            lambda: self.size,
-            feed=self.feed,
-            updates=self.updater(),
-            doctor=unittest.mock.Mock(
-                lines=lambda: ["Doctor checks"],
-                hint=lambda: "Doctor",
-                key=lambda *_: False,
-                escape=lambda: False,
-                scroll=0,
-            ),
-            statusline_preview=lambda: dict(self.preview_values),
-        )
-        app.tick()
-        return app
+    def statusline_preview(self):
+        return lambda: dict(self.preview_values)
 
     def open_statusline(self):
         app = self.app()
@@ -1875,6 +1862,42 @@ class StatuslineEditorTest(ViewCase):
         self.assertEqual(wt_vals["repo"], "demo-repo")
         self.assertEqual(wt_vals["worktree"], "wt-demo")
         self.assertEqual(wt_vals["branch"], "feat/wt")
+
+    def test_enter_inside_status_line_keeps_selected_block(self):
+        probes = []
+        app = self.open_statusline()
+        app.statusline_probe = lambda: probes.append(1) or dict(self.preview_values)
+        self.keys(app, DOWN, DOWN, ENTER)
+        self.assertEqual(app.statusline_index, 2)
+        self.assertEqual(probes, [])
+        self.env["ORCH_STATUSLINE_BLOCKS"] = "repo,model"
+        app = self.open_statusline()
+        self.keys(app, DOWN, ENTER)
+        self.assertEqual(app.statusline_index, 1)
+        self.assertEqual(app.status, "")
+
+    def test_s_saves_after_fixing_a_temporarily_broken_file(self):
+        app = self.open_statusline()
+        self.keys(app, " ")
+        self.path.write_text("[pr\n")
+        app.load()
+        self.assertIn("invalid TOML", app.error)
+        self.path.write_text(self.TEXT)
+        self.keys(app, "s")
+        self.assertEqual(
+            self.saved("statusline.blocks"),
+            ["context", "repo", "worktree", "branch", "style", "usage"],
+        )
+        self.assertFalse(app.pending)
+
+    def test_r_on_broken_file_keeps_pending_edit_and_shows_error(self):
+        self.path.write_text('[statusline]\nblocks = ["repo", "model"]\n')
+        app = self.open_statusline()
+        self.keys(app, " ")
+        self.path.write_text("[pr\n")
+        self.keys(app, "r")
+        self.assertIn(s.BY_KEY["statusline.blocks"], app.pending)
+        self.assertIn("ERROR:", app.status)
 
 
 if __name__ == "__main__":

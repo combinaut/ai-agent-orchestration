@@ -411,24 +411,30 @@ JSON
   [ "$(find "$HOME/.claude/context-usage" -name ".s9.usage.*" | wc -l | tr -d " ")" = 0 ]
 }
 
-@test "usage summary segment is appended plain after output style when cache exists" {
-  mkdir -p "$HOME/.local/bin" "$HOME/.claude/coordinator"
-  ln -s "$BATS_TEST_DIRNAME/../orch-usage" "$HOME/.local/bin/orch-usage"
-  python3 - "$HOME/.claude/coordinator/usage-cache.json" <<'PY'
+write_usage_cache() {
+  mkdir -p "$HOME/.claude/coordinator"
+  python3 - "$HOME/.claude/coordinator/usage-cache.json" "$1" "$2" "$3" <<'PY'
 import json, sys, time
 now = time.time()
 week = 7 * 86400
+claude, codex, gemini = (int(x) for x in sys.argv[2:5])
 payload = {
     "gemini_probed_at": now,
     "limits": {
-        "claude": [{"label": "Weekly", "used": 96, "reset": now + week / 2, "duration": week, "observed": now, "bucket_id": None, "quota_group": None}],
-        "codex": [{"label": "Weekly", "used": 58, "reset": now + week / 2, "duration": week, "observed": now, "bucket_id": None, "quota_group": None}],
-        "gemini": [{"label": "Weekly", "used": 24, "reset": now + week / 2, "duration": week, "observed": now, "bucket_id": None, "quota_group": None}],
+        "claude": [{"label": "Weekly", "used": claude, "reset": now + week / 2, "duration": week, "observed": now, "bucket_id": None, "quota_group": None}],
+        "codex": [{"label": "Weekly", "used": codex, "reset": now + week / 2, "duration": week, "observed": now, "bucket_id": None, "quota_group": None}],
+        "gemini": [{"label": "Weekly", "used": gemini, "reset": now + week / 2, "duration": week, "observed": now, "bucket_id": None, "quota_group": None}],
     },
 }
 with open(sys.argv[1], "w") as handle:
     json.dump(payload, handle)
 PY
+}
+
+@test "usage summary segment is appended plain after output style when cache exists" {
+  mkdir -p "$HOME/.local/bin"
+  ln -s "$BATS_TEST_DIRNAME/../orch-usage" "$HOME/.local/bin/orch-usage"
+  write_usage_cache 96 58 24
   run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<'JSON'
 {"model":{"display_name":"Claude"},"workspace":{"current_dir":"/tmp"},"output_style":{"name":"ELI5"}}
 JSON
@@ -471,23 +477,9 @@ JSON
 @test "statusline.blocks reorders and filters blocks from orchestration.toml" {
   make_repo "$REPO" feat/order git@github.com:acme/proj.git
   track "$REPO" origin feat/order
-  mkdir -p "$HOME/.claude" "$HOME/.local/bin" "$HOME/.claude/coordinator"
+  mkdir -p "$HOME/.claude" "$HOME/.local/bin"
   ln -s "$BATS_TEST_DIRNAME/../orch-usage" "$HOME/.local/bin/orch-usage"
-  python3 - "$HOME/.claude/coordinator/usage-cache.json" <<'PY'
-import json, sys, time
-now = time.time()
-week = 7 * 86400
-payload = {
-    "gemini_probed_at": now,
-    "limits": {
-        "claude": [{"label": "Weekly", "used": 24, "reset": now + week / 2, "duration": week, "observed": now, "bucket_id": None, "quota_group": None}],
-        "codex": [{"label": "Weekly", "used": 12, "reset": now + week / 2, "duration": week, "observed": now, "bucket_id": None, "quota_group": None}],
-        "gemini": [{"label": "Weekly", "used": 8, "reset": now + week / 2, "duration": week, "observed": now, "bucket_id": None, "quota_group": None}],
-    },
-}
-with open(sys.argv[1], "w") as handle:
-    json.dump(payload, handle)
-PY
+  write_usage_cache 24 12 8
   printf '[statusline]\nblocks = ["usage", "branch", "model"]\n' >"$HOME/.claude/orchestration.toml"
   run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<JSON
 {"model":{"display_name":"Claude"},"workspace":{"current_dir":"$REPO"},"output_style":{"name":"ELI5"},"context_window":{"remaining_percentage":81,"current_usage":{"input_tokens":191000}}}
@@ -510,16 +502,12 @@ blocks = [
   "model",
 ] # trailing
 TOML
-  ORCH_CONFIG="$cfg" run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<JSON
-{"model":{"display_name":"Claude"},"workspace":{"current_dir":"$REPO"}}
-JSON
+  ORCH_CONFIG="$cfg" run_line "$REPO"
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = "proj | Claude" ]
 
   printf 'statusline.blocks = ["branch", "model"]\n' >"$cfg"
-  ORCH_CONFIG="$cfg" run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<JSON
-{"model":{"display_name":"Claude"},"workspace":{"current_dir":"$REPO"}}
-JSON
+  ORCH_CONFIG="$cfg" run_line "$REPO"
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = $'\xee\x9c\xa5'" main | Claude" ]
 }
@@ -544,16 +532,12 @@ JSON
   printf '#!/bin/sh\ntouch "%s"\necho "C 10%%"\n' "$marker" >"$HOME/.local/bin/orch-usage"
   chmod +x "$HOME/.local/bin/orch-usage"
   printf '[statusline]\nblocks = ["model", "usage"]\n' >"$HOME/.claude/orchestration.toml"
-  ORCH_STATUSLINE_BLOCKS="repo,model" run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<'JSON'
-{"model":{"display_name":"Claude"},"workspace":{"current_dir":"/tmp"}}
-JSON
+  ORCH_STATUSLINE_BLOCKS="repo,model" run_line /tmp
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = "tmp | Claude" ]
   [ ! -e "$marker" ]
 
-  ORCH_STATUSLINE_BLOCKS="" run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<'JSON'
-{"model":{"display_name":"Claude"},"workspace":{"current_dir":"/tmp"}}
-JSON
+  ORCH_STATUSLINE_BLOCKS="" run_line /tmp
   [ "$status" -eq 0 ]
   [ "$output" = "" ]
   [ ! -e "$marker" ]
@@ -583,8 +567,38 @@ JSON
   run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<<"$payload"
   [ "$status" -eq 0 ]
   [ "$output" = "$unset_out" ]
+}
+
+@test "statusline.blocks deduplicates repeated names and ignores unknown names" {
+  make_repo "$REPO" main
+  mkdir -p "$HOME/.claude"
   printf '[statusline]\nblocks = ["model", "model", "unknown", "repo"]\n' >"$HOME/.claude/orchestration.toml"
-  run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<<"$payload"
+  run_line "$REPO"
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = "Claude | proj" ]
+}
+
+@test "inline-table statusline parsing matches only a top-level blocks array key" {
+  make_repo "$REPO" main
+  cfg="$BATS_TEST_TMPDIR/inline.toml"
+
+  printf 'statusline = { other_blocks = ["repo"], blocks = ["model"] }\n' >"$cfg"
+  ORCH_CONFIG="$cfg" run_line "$REPO"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "Claude" ]
+
+  printf 'statusline = { note = "blocks", other = ["model"] }\n' >"$cfg"
+  ORCH_CONFIG="$cfg" run_line "$REPO"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "Claude | proj | "$'\xee\x9c\xa5'" main" ]
+
+  printf 'statusline = { nested = { blocks = ["model"] } }\n' >"$cfg"
+  ORCH_CONFIG="$cfg" run_line "$REPO"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "Claude | proj | "$'\xee\x9c\xa5'" main" ]
+
+  printf 'statusline = { blocks = ["repo", "model"] }\n' >"$cfg"
+  ORCH_CONFIG="$cfg" run_line "$REPO"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "proj | Claude" ]
 }

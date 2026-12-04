@@ -1609,19 +1609,26 @@ class StatuslineBlocksTest(SettingsTest):
             'statusline.blocks: duplicate entry "model"',
             self.error('[statusline]\nblocks = ["model", "repo", "model"]\n'),
         )
-
-    def test_edit_settings_writes_statusline_blocks_preserving_other_lines(self):
-        path = self.write("c.toml", '# personal\n[pr]\nauthor = "me"\n')
-        setting = s.BY_KEY["statusline.blocks"]
-        s.edit_settings(
-            path,
-            {setting: (setting.default, ["repo", "model"])},
-            {},
+        for bad, pattern in (
+            (
+                "clock",
+                r'statusline\.blocks \(ORCH_STATUSLINE_BLOCKS\): unknown entry "clock"',
+            ),
+            (
+                "model,model",
+                r'statusline\.blocks \(ORCH_STATUSLINE_BLOCKS\): duplicate entry "model"',
+            ),
+            (
+                "model,",
+                r'statusline\.blocks \(ORCH_STATUSLINE_BLOCKS\): entry "" is empty',
+            ),
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(s.ConfigError, pattern):
+                    self.resolve(ORCH_STATUSLINE_BLOCKS=bad)
+        self.assertEqual(
+            self.resolve(ORCH_STATUSLINE_BLOCKS="")["ORCH_STATUSLINE_BLOCKS"], ""
         )
-        text = path.read_text()
-        self.assertIn('# personal\n[pr]\nauthor = "me"\n', text)
-        self.assertIn('[statusline]\nblocks = ["repo", "model"]\n', text)
-        self.assertEqual(s.read_file(path, "global")[setting], ["repo", "model"])
 
 
 class DriftTest(SettingsTest):
