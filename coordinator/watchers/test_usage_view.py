@@ -749,6 +749,79 @@ class UsageViewTest(IsolatedTestCase):
             gemini_worker(home, None, folder, time.monotonic() + 2), ("neon", None)
         )
 
+    def test_live_workers_picks_parent_over_newer_child_and_does_not_duplicate_sessionless_rows(
+        self,
+    ):
+        from usage_workers import Worker, live_workers
+
+        home = self.home
+        store = home / ".gemini/antigravity-cli/conversations"
+        store.mkdir(parents=True)
+        folder = Path("/example/shared-worktree")
+        uri = folder.as_uri().encode()
+        parent_id = "11111111-1111-4111-8111-111111111111"
+        child_id = "22222222-2222-4222-8222-222222222222"
+        parent_meta = b"\x0a" + bytes([len(uri)]) + uri
+        child_meta = (
+            parent_meta + b"\x2a" + bytes([len(parent_id)]) + parent_id.encode()
+        )
+        entries = [
+            (parent_id, parent_meta, b"\x0a\x0d\x9a\x01\x04neon\x4a\x04\x52\x02\x08\x2a", 100),
+            (child_id, child_meta, b"\x0a\x0e\x9a\x01\x05flash\x4a\x04\x52\x02\x08\x0a", 200),
+        ]
+        for session, meta, gen_blob, mtime in entries:
+            db_path = store / f"{session}.db"
+            with closing(sqlite3.connect(db_path)) as db:
+                db.execute("CREATE TABLE trajectory_metadata_blob (data BLOB)")
+                db.execute("INSERT INTO trajectory_metadata_blob VALUES (?)", (meta,))
+                db.execute(
+                    "CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB)"
+                )
+                db.execute("INSERT INTO gen_metadata VALUES (1, ?)", (gen_blob,))
+                db.commit()
+            os.utime(db_path, (mtime, mtime))
+
+        def fake_query(argv):
+            if argv[1:] == ("agent", "list"):
+                return {
+                    "result": {
+                        "agents": [
+                            {
+                                "agent": "agy",
+                                "agent_status": "working",
+                                "name": "worker-a",
+                                "workspace_id": "ws1",
+                                "cwd": str(folder),
+                            },
+                            {
+                                "agent": "agy",
+                                "agent_status": "working",
+                                "name": "worker-b",
+                                "workspace_id": "ws1",
+                                "cwd": str(folder),
+                            },
+                        ]
+                    }
+                }
+            if argv[1:] == ("workspace", "list"):
+                return {
+                    "result": {
+                        "workspaces": [{"workspace_id": "ws1", "label": "ws-label"}]
+                    }
+                }
+            return {}
+
+        with patch("usage_workers.herdr_bin", return_value="herdr"):
+            result = live_workers(home, home / ".codex", fake_query, lambda: False)
+
+        self.assertEqual(
+            result,
+            [
+                Worker("gemini", "worker-a", "ws-label", "neon", 42),
+                Worker("gemini", "worker-b", "ws-label", None, None),
+            ],
+        )
+
     def test_collect_limits_caches_gemini_for_five_minutes_and_writes_cache(self):
         home = self.home
         codex_home = home / ".codex"

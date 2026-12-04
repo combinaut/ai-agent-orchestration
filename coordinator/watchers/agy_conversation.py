@@ -186,6 +186,20 @@ def _matches_folder(database, paths):
     return any(matches_workspace(data, paths) for data in conversation_data(database))
 
 
+def _has_parent(data, identifier):
+    """Return whether ``data`` records a parent or distinct root conversation."""
+    fields = dict(protobuf_fields(data))
+    if fields.get(5):
+        return True
+    root = fields.get(6)
+    if root:
+        try:
+            return str(uuid.UUID(root.decode())) != identifier
+        except (UnicodeDecodeError, ValueError):
+            return False
+    return False
+
+
 def resolve(folder, store=STORE, *, deadline=None):
     """Return the sole agy conversation for ``folder``, or ``None`` when unsure."""
     try:
@@ -229,7 +243,10 @@ def resolve_latest(folder, store=STORE, *, deadline=None):
             if deadline is not None and time.monotonic() >= deadline:
                 return None
             try:
-                if _matches_folder(database, paths):
+                rows = conversation_data(database)
+                if any(matches_workspace(data, paths) for data in rows) and not any(
+                    _has_parent(data, identifier) for data in rows
+                ):
                     return identifier
             except (OSError, sqlite3.Error, TooDeep, TypeError, ValueError):
                 continue

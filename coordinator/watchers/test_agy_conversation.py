@@ -61,6 +61,12 @@ class ConversationResolutionTests(IsolatedTestCase):
             + uri
         )
 
+    def child_metadata(self, uri, parent, root=None):
+        data = self.metadata(uri) + b"\x2a" + self.varint(len(parent)) + parent
+        if root is not None:
+            data += b"\x32" + self.varint(len(root)) + root
+        return data
+
     def nested_metadata(self, uri):
         data = self.metadata(uri)
         for _ in range(agy_conversation.MAX_DEPTH + 1):
@@ -220,6 +226,51 @@ class ConversationResolutionTests(IsolatedTestCase):
         )
 
         self.assertEqual(agy_conversation.resolve_latest(folder, self.store), valid)
+
+    def test_resolve_latest_excludes_child_conversations_when_child_wrote_later(self):
+        folder = self.root / "shared"
+        parent = "11111111-1111-1111-1111-111111111111"
+        child = "22222222-2222-2222-2222-222222222222"
+        self.conversation(parent, folder)
+        self.conversation(
+            child,
+            folder,
+            self.child_metadata(f"file://{folder}".encode(), parent.encode(), parent.encode()),
+        )
+        os.utime(self.store / f"{parent}.db", (100, 100))
+        os.utime(self.store / f"{child}.db", (200, 200))
+
+        self.assertEqual(agy_conversation.resolve_latest(folder, self.store), parent)
+
+    def test_resolve_latest_picks_most_recent_root_when_multiple_roots_remain(self):
+        folder = self.root / "shared"
+        older_root = "11111111-1111-1111-1111-111111111111"
+        newer_root = "22222222-2222-2222-2222-222222222222"
+        child = "33333333-3333-3333-3333-333333333333"
+        self.conversation(older_root, folder)
+        self.conversation(newer_root, folder)
+        self.conversation(
+            child,
+            folder,
+            self.child_metadata(f"file://{folder}".encode(), newer_root.encode()),
+        )
+        os.utime(self.store / f"{older_root}.db", (100, 100))
+        os.utime(self.store / f"{newer_root}.db", (200, 200))
+        os.utime(self.store / f"{child}.db", (300, 300))
+
+        self.assertEqual(agy_conversation.resolve_latest(folder, self.store), newer_root)
+
+    def test_resolve_latest_returns_none_when_only_child_conversations_match(self):
+        folder = self.root / "shared"
+        parent = "11111111-1111-1111-1111-111111111111"
+        child = "22222222-2222-2222-2222-222222222222"
+        self.conversation(
+            child,
+            folder,
+            self.child_metadata(f"file://{folder}".encode(), parent.encode()),
+        )
+
+        self.assertIsNone(agy_conversation.resolve_latest(folder, self.store))
 
 
 if __name__ == "__main__":
