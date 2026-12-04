@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import heapq
 import json
 import os
@@ -504,7 +503,7 @@ def read_cache(path):
     try:
         payload = mapping(json.loads(Path(path).read_text()))
     except (OSError, ValueError):
-        return {}, None, None
+        return {}, None
     raw_limits = mapping(payload.get("limits"))
     limits = {}
     for provider in PROVIDERS:
@@ -515,16 +514,11 @@ def read_cache(path):
             for raw in array(raw_limits.get(provider))
             if (item := window_from_dict(raw)) is not None
         ]
-    return (
-        limits,
-        epoch(payload.get("gemini_probed_at")),
-        epoch(payload.get("updated_at")),
-    )
+    return limits, epoch(payload.get("gemini_probed_at"))
 
 
-def write_cache(path, limits, gemini_probed_at, updated_at):
+def write_cache(path, limits, gemini_probed_at):
     payload = {
-        "updated_at": updated_at,
         "gemini_probed_at": gemini_probed_at,
         "limits": {
             provider: [window_to_dict(item) for item in limits.get(provider, ())]
@@ -535,35 +529,6 @@ def write_cache(path, limits, gemini_probed_at, updated_at):
         question_remind.atomic_write(path, json.dumps(payload, sort_keys=True))
     except OSError:
         pass
-
-
-def cache_fresh(limits, updated_at, now):
-    return (
-        updated_at is not None
-        and all(provider in limits for provider in PROVIDERS)
-        and 0 <= now - updated_at < REFRESH_INTERVAL
-    )
-
-
-def line_limits(home, codex_home, now):
-    cache = cache_path(home)
-    limits, _, updated_at = read_cache(cache)
-    if cache_fresh(limits, updated_at, now):
-        return limits
-    lock_path = cache.with_suffix(".lock")
-    try:
-        lock_path.parent.mkdir(parents=True, exist_ok=True)
-        with lock_path.open("a") as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                return limits
-            limits, _, updated_at = read_cache(cache)
-            if cache_fresh(limits, updated_at, now):
-                return limits
-            return collect_limits(home, codex_home, lambda: False, now)
-    except OSError:
-        return limits
 
 
 def weekly_window(limits, provider):
@@ -599,7 +564,7 @@ def summary_line(limits, now):
 
 def collect_limits(home, codex_home, cancelled, now, *, force=False):
     cache = cache_path(home)
-    cached_limits, gemini_probed_at, _ = read_cache(cache)
+    cached_limits, gemini_probed_at = read_cache(cache)
     claude = claude_limits(home, now)
     codex = codex_limits(codex_home, cancelled)
     gemini_fresh = (
@@ -620,7 +585,7 @@ def collect_limits(home, codex_home, cancelled, now, *, force=False):
         "gemini": gemini,
     }
     if not cancelled():
-        write_cache(cache, limits, gemini_probed_at, now)
+        write_cache(cache, limits, gemini_probed_at)
     return limits
 
 
