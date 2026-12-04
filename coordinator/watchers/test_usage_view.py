@@ -781,18 +781,7 @@ class UsageViewTest(IsolatedTestCase):
 
         cache = data.cache_path(home)
         before = cache.read_text()
-        with (
-            patch.object(
-                data,
-                "claude_limits",
-                return_value=[
-                    data.Window("Weekly", 99, now + data.WEEK, data.WEEK, now)
-                ],
-            ),
-            patch.object(data, "codex_limits", return_value=[]),
-            patch.object(data, "gemini_limits", return_value=[]),
-        ):
-            data.collect_limits(home, codex_home, lambda: True, now + 400)
+        data.collect_limits(home, codex_home, lambda: True, now + 400)
         self.assertEqual(cache.read_text(), before)
 
     def test_gemini_error_keeps_last_success_and_throttles_the_next_attempt(self):
@@ -864,6 +853,45 @@ class UsageViewTest(IsolatedTestCase):
                     )
                 self.assertEqual(result["codex"], expected)
                 self.assertEqual(data.read_cache(cache)[0]["codex"], expected)
+
+    def test_failed_codex_rpc_keeps_newest_reading_per_window(self):
+        now = time.time()
+        reset = now + data.WEEK / 2
+        cached = data.Window("Weekly", 87, reset, data.WEEK, now - 60)
+        live = {
+            "rateLimits": {
+                "primary": {
+                    "usedPercent": cached.used,
+                    "windowDurationMins": 10080,
+                    "resetsAt": reset,
+                }
+            }
+        }
+        older = data.Window("Weekly", 12, reset, data.WEEK, now - 3600)
+        newer = data.Window("Weekly", 98, reset, data.WEEK, now - 15)
+        short = data.Window("5-hour", 40, now + 900, data.FIVE_HOURS, now - 30)
+        cache = data.cache_path(self.home)
+        for rollout, expected in (
+            ([short], [cached, short]),
+            ([older], [cached]),
+            ([newer], [newer]),
+        ):
+            data.write_cache(cache, {}, now - 60)
+            with (
+                patch.object(data.time, "time", return_value=now - 60),
+                patch.object(data, "codex_rpc", return_value=live),
+            ):
+                data.collect_limits(self.home, self.home, lambda: False, now - 60)
+            self.assertIn("X 87%↑", data.summary_line(data.read_cache(cache)[0], now))
+            with (
+                self.subTest(rollout=rollout),
+                patch.object(data.time, "time", return_value=now),
+                patch.object(data, "codex_rpc", return_value=None),
+                patch.object(data, "rollout_limits", return_value=rollout),
+            ):
+                result = data.collect_limits(self.home, self.home, lambda: False, now)
+                self.assertCountEqual(result["codex"], expected)
+                self.assertCountEqual(data.read_cache(cache)[0]["codex"], expected)
 
     def test_cached_fallback_excludes_expired_readings(self):
         now = time.time()
@@ -1051,7 +1079,7 @@ class UsageViewTest(IsolatedTestCase):
         release = threading.Event()
         probe_calls = []
 
-        def slow_codex(_codex_home, _cancelled):
+        def slow_codex(_codex_home, _cancelled, *, cached):
             probe_calls.append("codex")
             entered.set()
             release.wait(timeout=5)

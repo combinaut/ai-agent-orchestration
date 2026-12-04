@@ -333,13 +333,21 @@ def rollout_limits(codex_home, now):
     ]
 
 
-def codex_limits(codex_home, cancelled):
+def codex_limits(codex_home, cancelled, *, cached=()):
     result = codex_rpc(cancelled)
     observed = time.time()
     if result is None:
         if cancelled():
             return None
-        return cached_readings(rollout_limits(codex_home, observed), observed) or None
+        fallback = {}
+        readings = cached_readings(
+            [*cached, *rollout_limits(codex_home, observed)], observed
+        )
+        for limit in readings:
+            key = (limit.bucket_id, limit.duration)
+            if key not in fallback or limit.observed > fallback[key].observed:
+                fallback[key] = limit
+        return list(fallback.values()) or None
     buckets = mapping(result.get("rateLimitsByLimitId"))
     if not buckets:
         buckets = {"codex": result.get("rateLimits")}
@@ -615,7 +623,9 @@ def collect_limits(home, codex_home, cancelled, now, *, force=False):
                 return cached_fallback(cache, now)
             cached_limits, gemini_probed_at = read_cache(cache)
             claude = claude_limits(home, now)
-            codex = codex_limits(codex_home, cancelled)
+            codex = codex_limits(
+                codex_home, cancelled, cached=cached_limits.get("codex", ())
+            )
             gemini_fresh = (
                 not force
                 and "gemini" in cached_limits
