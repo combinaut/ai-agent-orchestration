@@ -716,6 +716,39 @@ class UsageViewTest(IsolatedTestCase):
             gemini_worker(home, None, folder, time.monotonic() + 2), ("neon", None)
         )
 
+    def test_gemini_worker_picks_most_recently_active_conversation_when_folder_is_shared(
+        self,
+    ):
+        from usage_workers import gemini_worker
+
+        home = self.home
+        store = home / ".gemini/antigravity-cli/conversations"
+        store.mkdir(parents=True)
+        folder = Path("/example/shared-worktree")
+        uri = folder.as_uri().encode()
+        metadata = b"\x0a" + bytes([len(uri)]) + uri
+        entries = [
+            ("11111111-1111-4111-8111-111111111111", b"\x0a\x06\x9a\x01\x03old", 100),
+            ("22222222-2222-4222-8222-222222222222", b"\x0a\x07\x9a\x01\x04neon", 200),
+        ]
+        for session, blob, mtime in entries:
+            db_path = store / f"{session}.db"
+            with closing(sqlite3.connect(db_path)) as db:
+                db.execute("CREATE TABLE trajectory_metadata_blob (data BLOB)")
+                db.execute(
+                    "INSERT INTO trajectory_metadata_blob VALUES (?)", (metadata,)
+                )
+                db.execute(
+                    "CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB)"
+                )
+                db.execute("INSERT INTO gen_metadata VALUES (1, ?)", (blob,))
+                db.commit()
+            os.utime(db_path, (mtime, mtime))
+
+        self.assertEqual(
+            gemini_worker(home, None, folder, time.monotonic() + 2), ("neon", None)
+        )
+
     def test_collect_limits_caches_gemini_for_five_minutes_and_writes_cache(self):
         home = self.home
         codex_home = home / ".codex"

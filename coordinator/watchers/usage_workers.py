@@ -28,7 +28,7 @@ class Worker:
 def gemini_worker(home, session, folder, deadline):
     store = home / ".gemini/antigravity-cli/conversations"
     if not session and folder:
-        session = agy_conversation.resolve(folder, store, deadline=deadline)
+        session = agy_conversation.resolve_latest(folder, store, deadline=deadline)
     if not session or time.monotonic() >= deadline:
         return None, None
     try:
