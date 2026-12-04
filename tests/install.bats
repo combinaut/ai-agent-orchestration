@@ -2240,7 +2240,10 @@ STEP_PLAN='@step plan Link shared files
   chmod 640 "$settings"
   export ORCH_HEAVY_SLOTS_DIR="$TMP/custom-slots"
   fresh_install
-  jq -e --arg home "$HOME" --arg clone "$(cd "$CLONE" && pwd -P)" --arg slots "$ORCH_HEAVY_SLOTS_DIR" '
+  local agy_home slots
+  agy_home=$(python3 -c 'from pathlib import Path; print(Path.home())')
+  slots=$(python3 -c 'import os; print(os.path.abspath(os.environ["ORCH_HEAVY_SLOTS_DIR"]))')
+  jq -e --arg home "$agy_home" --arg clone "$(cd "$CLONE" && pwd -P)" --arg slots "$slots" '
     .trustedWorkspaces == ["/work"] and
     .permissions.deny == ["command(git clean)"] and
     .permissions.ask == ["command(git push)"] and
@@ -2273,6 +2276,6 @@ STEP_PLAN='@step plan Link shared files
   printf '%s\n' '{"permissions":' >"$TMP/agy-before"
   cp "$TMP/agy-before" "$settings"
   fresh_install
-  contains "$output" "$settings is not valid JSON"
+  contains "$output" "/.gemini/antigravity-cli/settings.json is not valid JSON; skipped agy permission rules"
   cmp "$TMP/agy-before" "$settings"
 }
