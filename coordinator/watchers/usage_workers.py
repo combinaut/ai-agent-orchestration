@@ -55,13 +55,6 @@ def _gemini_session_usage(store, session, deadline):
     return None, None
 
 
-def gemini_worker(home, session, folder, deadline):
-    store = home / ".gemini/antigravity-cli/conversations"
-    if not session and folder:
-        session = agy_conversation.resolve_latest(folder, store, deadline=deadline)
-    return _gemini_session_usage(store, session, deadline)
-
-
 def claude_worker(home, session):
     path = home / ".claude/context-usage" / session
     model = tokens = None

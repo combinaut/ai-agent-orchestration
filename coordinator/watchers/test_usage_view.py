@@ -670,8 +670,8 @@ class UsageViewTest(IsolatedTestCase):
                     )
                 )
 
-    def test_gemini_worker_reads_model_and_context_tokens(self):
-        from usage_workers import gemini_worker
+    def test_gemini_session_usage_reads_model_and_context_tokens(self):
+        from usage_workers import _gemini_session_usage
 
         session = "11111111-1111-4111-8111-111111111111"
         home = self.home
@@ -684,11 +684,11 @@ class UsageViewTest(IsolatedTestCase):
             db.execute("CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB)")
             db.execute("INSERT INTO gen_metadata VALUES (1, ?)", (blob,))
             db.commit()
-        result = gemini_worker(home, session, None, time.monotonic() + 1)
+        result = _gemini_session_usage(store, session, time.monotonic() + 1)
         self.assertEqual(result, ("neon", 42))
 
-    def test_gemini_worker_can_match_a_workspace_in_a_store_over_100_sessions(self):
-        from usage_workers import gemini_worker
+    def test_live_workers_can_match_a_workspace_in_a_store_over_100_sessions(self):
+        from usage_workers import Worker, live_workers
 
         home = self.home
         store = home / ".gemini/antigravity-cli/conversations"
@@ -712,41 +712,34 @@ class UsageViewTest(IsolatedTestCase):
                         (b"\x0a\x07\x9a\x01\x04neon",),
                     )
                 db.commit()
+
+        def fake_query(argv):
+            if argv[1:] == ("agent", "list"):
+                return {
+                    "result": {
+                        "agents": [
+                            {
+                                "agent": "agy",
+                                "agent_status": "working",
+                                "name": "worker-a",
+                                "workspace_id": "ws1",
+                                "cwd": str(folder),
+                            }
+                        ]
+                    }
+                }
+            if argv[1:] == ("workspace", "list"):
+                return {
+                    "result": {
+                        "workspaces": [{"workspace_id": "ws1", "label": "ws-label"}]
+                    }
+                }
+            return {}
+
+        with patch("usage_workers.herdr_bin", return_value="herdr"):
+            result = live_workers(home, home / ".codex", fake_query, lambda: False)
         self.assertEqual(
-            gemini_worker(home, None, folder, time.monotonic() + 2), ("neon", None)
-        )
-
-    def test_gemini_worker_picks_most_recently_active_conversation_when_folder_is_shared(
-        self,
-    ):
-        from usage_workers import gemini_worker
-
-        home = self.home
-        store = home / ".gemini/antigravity-cli/conversations"
-        store.mkdir(parents=True)
-        folder = Path("/example/shared-worktree")
-        uri = folder.as_uri().encode()
-        metadata = b"\x0a" + bytes([len(uri)]) + uri
-        entries = [
-            ("11111111-1111-4111-8111-111111111111", b"\x0a\x06\x9a\x01\x03old", 100),
-            ("22222222-2222-4222-8222-222222222222", b"\x0a\x07\x9a\x01\x04neon", 200),
-        ]
-        for session, blob, mtime in entries:
-            db_path = store / f"{session}.db"
-            with closing(sqlite3.connect(db_path)) as db:
-                db.execute("CREATE TABLE trajectory_metadata_blob (data BLOB)")
-                db.execute(
-                    "INSERT INTO trajectory_metadata_blob VALUES (?)", (metadata,)
-                )
-                db.execute(
-                    "CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB)"
-                )
-                db.execute("INSERT INTO gen_metadata VALUES (1, ?)", (blob,))
-                db.commit()
-            os.utime(db_path, (mtime, mtime))
-
-        self.assertEqual(
-            gemini_worker(home, None, folder, time.monotonic() + 2), ("neon", None)
+            result, [Worker("gemini", "worker-a", "ws-label", "neon", None)]
         )
 
     def test_live_workers_picks_parent_over_newer_child_and_does_not_duplicate_sessionless_rows(
