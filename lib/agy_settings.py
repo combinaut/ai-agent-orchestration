@@ -135,7 +135,7 @@ def read_settings(path):
 def write_settings(path, data, mode):
     fd, temp = tempfile.mkstemp(prefix=".settings.", dir=path.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        with os.fdopen(fd, "w", encoding="utf-8", errors="backslashreplace") as stream:
             os.fchmod(stream.fileno(), mode)
             json.dump(data, stream, indent=2, ensure_ascii=False, allow_nan=False)
             stream.write("\n")

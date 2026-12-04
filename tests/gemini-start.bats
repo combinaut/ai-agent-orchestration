@@ -40,7 +40,6 @@ SH
   WRAPPER="$HOME/.local/bin/orch-signal-agy"
   mkdir -p "$HOME/.local/bin"
   ln -s "$ROOT/orch-signal-agy" "$WRAPPER"
-  ln -s "$ROOT/github-write" "$HOME/.local/bin/github-write"
 }
 
 install_rules() {
@@ -405,6 +404,24 @@ settings_dir() {
 seed_settings() {
   mkdir -p "${SETTINGS%/*}"
   printf '%s\n' "$1" >"$SETTINGS"
+}
+
+@test "install preserves escaped surrogates and literal Unicode when adding rules" {
+  seed_settings '{"surrogate": "\ud800", "note": "é"}'
+  install_rules
+  run python3 - "$SETTINGS" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_text(encoding="utf-8")
+data = json.loads(raw)
+assert "command(git commit)" in data["permissions"]["allow"]
+assert data["surrogate"] == "\ud800"
+assert data["note"] == "é"
+assert "é" in raw
+PYTHON
+  [ "$status" -eq 0 ]
 }
 
 @test "a symlinked pane folder is trusted by its resolved path" {
