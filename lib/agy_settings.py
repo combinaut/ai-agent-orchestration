@@ -73,6 +73,13 @@ def git_config_files():
         xdg / "config",
         Path(global_config).expanduser() if global_config else home / ".gitconfig",
     ]
+    for scope in (("--global",), ("--file", str(xdg / "config"))):
+        listed = git("config", *scope, "--includes", "--show-origin", "-z", "--list")
+        pending.extend(
+            Path(origin.removeprefix("file:"))
+            for origin in listed.split("\0")[::2]
+            if origin.startswith("file:")
+        )
     files = [home / ".gitconfig", xdg / "ignore", xdg / "attributes"]
     seen = set()
     while pending:

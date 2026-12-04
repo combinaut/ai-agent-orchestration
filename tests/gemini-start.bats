@@ -356,6 +356,24 @@ checkout_copy() {
   ! has_rule "read_file($HOME/other.inc)" || false
 }
 
+@test "Git origins include a target matched by a global remote URL" {
+  cat >"$HOME/.gitconfig" <<'GITCONFIG'
+[includeIf "hasconfig:remote.*.url:https://example.invalid/active/**"]
+  path = ~/active.inc
+[includeIf "hasconfig:remote.*.url:https://example.invalid/inactive/**"]
+  path = ~/inactive.inc
+[remote "origin"]
+  url = https://example.invalid/active/project
+GITCONFIG
+  printf '[core]\n  excludesFile = ~/remote-ignore\n' >"$HOME/active.inc"
+  printf '[user]\n  name = inactive\n' >"$HOME/inactive.inc"
+  : >"$HOME/remote-ignore"
+  install_rules
+  has_rule "read_file($HOME/active.inc)"
+  has_rule "read_file($HOME/remote-ignore)"
+  ! has_rule "read_file($HOME/inactive.inc)" || false
+}
+
 @test "an empty GIT_CONFIG_GLOBAL file is readable" {
   : >"$HOME/global.conf"
   export GIT_CONFIG_GLOBAL="$HOME/global.conf"

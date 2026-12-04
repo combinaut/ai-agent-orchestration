@@ -5,7 +5,7 @@ trigger: always_on
 
 The same shared Bash guard checks shell commands in Gemini, Claude and Codex. Gemini forwards the guard's decision inside and outside the terminal sandbox. Antigravity also applies its native permissions and sandbox rules.
 
-Run test runners, `mise exec` and `heavy-slot take` for tests inside the sandbox. Mise needs its tools installed and its configuration already trusted. The installer adds write rules for the worker reports, heavy-slot and worker-signals directories to the user's Antigravity settings.
+Run test runners, `mise exec` and `heavy-slot take` for tests inside the sandbox. Mise needs its tools installed and its configuration already trusted. The installer adds write rules for the worker reports and worker-signals directories to the user's Antigravity settings. The installer adds a heavy-slot write rule only when the configured or default slot path is absolute after home-directory expansion.
 
 Use `BypassSandbox: true` for commands that need the network, Docker or Herdr sockets, or access to Git metadata outside the worktree, including Git index writes. Use `github-write` for GitHub writes and follow the shared Git and deployment rules.
 
