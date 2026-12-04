@@ -766,8 +766,18 @@ class UsageViewTest(IsolatedTestCase):
             parent_meta + b"\x2a" + bytes([len(parent_id)]) + parent_id.encode()
         )
         entries = [
-            (parent_id, parent_meta, b"\x0a\x0d\x9a\x01\x04neon\x4a\x04\x52\x02\x08\x2a", 100),
-            (child_id, child_meta, b"\x0a\x0e\x9a\x01\x05flash\x4a\x04\x52\x02\x08\x0a", 200),
+            (
+                parent_id,
+                parent_meta,
+                b"\x0a\x0d\x9a\x01\x04neon\x4a\x04\x52\x02\x08\x2a",
+                100,
+            ),
+            (
+                child_id,
+                child_meta,
+                b"\x0a\x0e\x9a\x01\x05flash\x4a\x04\x52\x02\x08\x0a",
+                200,
+            ),
         ]
         for session, meta, gen_blob, mtime in entries:
             db_path = store / f"{session}.db"

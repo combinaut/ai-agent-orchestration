@@ -181,11 +181,6 @@ def _activity_mtime(database):
     return newest
 
 
-def _matches_folder(database, paths):
-    """Return whether ``database`` records any workspace path in ``paths``."""
-    return any(matches_workspace(data, paths) for data in conversation_data(database))
-
-
 def _has_parent(data, identifier):
     """Return whether ``data`` records a parent or distinct root conversation."""
     fields = dict(protobuf_fields(data))
@@ -212,7 +207,10 @@ def resolve(folder, store=STORE, *, deadline=None):
                 continue
             try:
                 identifier = str(uuid.UUID(database.stem))
-                if _matches_folder(database, paths):
+                if any(
+                    matches_workspace(data, paths)
+                    for data in conversation_data(database)
+                ):
                     matches.append(identifier)
                     if len(matches) > 1:
                         return None

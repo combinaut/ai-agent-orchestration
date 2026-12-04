@@ -163,9 +163,7 @@ def live_workers(home, codex_home, query, cancelled):
                     )
                     if resolved and resolved not in claimed_gemini:
                         claimed_gemini.add(resolved)
-                        model, tokens = _gemini_session_usage(
-                            store, resolved, deadline
-                        )
+                        model, tokens = _gemini_session_usage(store, resolved, deadline)
         workers.append(
             Worker(
                 provider,

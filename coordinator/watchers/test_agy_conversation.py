@@ -235,7 +235,9 @@ class ConversationResolutionTests(IsolatedTestCase):
         self.conversation(
             child,
             folder,
-            self.child_metadata(f"file://{folder}".encode(), parent.encode(), parent.encode()),
+            self.child_metadata(
+                f"file://{folder}".encode(), parent.encode(), parent.encode()
+            ),
         )
         os.utime(self.store / f"{parent}.db", (100, 100))
         os.utime(self.store / f"{child}.db", (200, 200))
@@ -258,7 +260,9 @@ class ConversationResolutionTests(IsolatedTestCase):
         os.utime(self.store / f"{newer_root}.db", (200, 200))
         os.utime(self.store / f"{child}.db", (300, 300))
 
-        self.assertEqual(agy_conversation.resolve_latest(folder, self.store), newer_root)
+        self.assertEqual(
+            agy_conversation.resolve_latest(folder, self.store), newer_root
+        )
 
     def test_resolve_latest_returns_none_when_only_child_conversations_match(self):
         folder = self.root / "shared"
