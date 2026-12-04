@@ -1,0 +1,218 @@
+"""Update Antigravity CLI settings for the installer and Gemini launcher."""
+
+import argparse
+import fcntl
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+COMMANDS = (
+    "gh pr view",
+    "gh pr list",
+    "gh pr diff",
+    "gh pr checks",
+    "gh issue view",
+    "gh issue list",
+    "gh run view",
+    "gh run list",
+    "gh api graphql -f",
+    "gh api graphql --raw-field",
+    "git add",
+    "git branch",
+    "git checkout",
+    "git commit",
+    "git diff",
+    "git fetch",
+    "git log",
+    "git merge",
+    "git push",
+    "git rev-parse",
+    "git show",
+    "git status",
+    "git switch",
+    "docker build",
+    "docker buildx build",
+    "docker run",
+)
+
+
+def git(*args):
+    """Return Git stdout, or an empty string if Git fails or is unavailable."""
+    try:
+        result = subprocess.run(
+            ["git", *args], capture_output=True, text=True, timeout=10, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return result.stdout if result.returncode == 0 else ""
+
+
+def git_config_files():
+    home = Path.home()
+    xdg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "git"
+    global_config = os.environ.get("GIT_CONFIG_GLOBAL")
+    pending = [
+        xdg / "config",
+        Path(global_config).expanduser() if global_config else home / ".gitconfig",
+    ]
+    files = [home / ".gitconfig", xdg / "ignore", xdg / "attributes"]
+    seen = set()
+    while pending:
+        path = Path(os.path.abspath(pending.pop()))
+        if path in seen or not path.is_file():
+            continue
+        seen.add(path)
+        files.append(path)
+        config = ("config", "--file", str(path), "--no-includes", "-z")
+        for entry in git(*config, "--list").split("\0"):
+            key, _, value = entry.partition("\n")
+            if value and (
+                key == "include.path"
+                or (key.startswith("includeif.") and key.endswith(".path"))
+            ):
+                pending.append(path.parent / Path(value).expanduser())
+        for key in ("core.excludesfile", "core.attributesfile"):
+            files.extend(
+                Path(value)
+                for value in git(*config, "--path", "--get-all", key).split("\0")
+                if value
+            )
+    return [path for path in files if path.is_file()]
+
+
+def path_rules(action, paths):
+    for path in paths:
+        absolute = os.path.abspath(os.path.expanduser(path))
+        yield f"{action}({absolute})"
+        yield f"{action}({os.path.realpath(absolute)})"
+
+
+def worker_rules(checkout, config, slots):
+    home = Path.home()
+    claude = home / ".claude"
+    coordinator = claude / "coordinator"
+    reports = claude / "worker-reports"
+    yield from path_rules(
+        "read_file", [checkout, coordinator, reports, config, *git_config_files()]
+    )
+    yield from path_rules(
+        "write_file", [reports, slots, coordinator / "worker-signals"]
+    )
+    for tool in ("orch-signal-agy", "heavy-slot", "github-write"):
+        for command in (tool, f"~/.local/bin/{tool}", str(home / ".local/bin" / tool)):
+            yield f"command({command})"
+    yield from (f"command({command})" for command in COMMANDS)
+
+
+class InvalidSettings(ValueError):
+    pass
+
+
+def reject_constant(value):
+    raise ValueError(value)
+
+
+def read_settings(path):
+    try:
+        with path.open("rb") as stream:
+            mode = stat.S_IMODE(os.fstat(stream.fileno()).st_mode)
+            raw = stream.read()
+    except FileNotFoundError:
+        return {}, 0o600
+    try:
+        data = json.loads(raw.decode("utf-8"), parse_constant=reject_constant)
+    except ValueError as error:
+        raise InvalidSettings("is not valid JSON") from error
+    if not isinstance(data, dict):
+        raise InvalidSettings("is not a JSON object")
+    return data, mode
+
+
+def write_settings(path, data, mode):
+    fd, temp = tempfile.mkstemp(prefix=".settings.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            os.fchmod(stream.fileno(), mode)
+            json.dump(data, stream, indent=2, ensure_ascii=False, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+
+
+def allow(data, checkout, config, slots):
+    permissions = data.setdefault("permissions", {})
+    if not isinstance(permissions, dict):
+        raise InvalidSettings("has a permissions value that is not an object")
+    allowed = permissions.setdefault("allow", [])
+    if not isinstance(allowed, list):
+        raise InvalidSettings("has a permissions.allow value that is not a list")
+    additions = [
+        rule
+        for rule in dict.fromkeys(worker_rules(checkout, config, slots))
+        if rule not in allowed
+    ]
+    allowed.extend(additions)
+    return bool(additions)
+
+
+def trust(data, cwd):
+    trusted = data.setdefault("trustedWorkspaces", [])
+    if not isinstance(trusted, list):
+        raise InvalidSettings("has a trustedWorkspaces that is not a list")
+    folder = os.path.realpath(cwd)
+    if folder in trusted:
+        return False
+    trusted.append(folder)
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    trust_parser = commands.add_parser("trust")
+    trust_parser.add_argument("cwd")
+    allow_parser = commands.add_parser("allow")
+    allow_parser.add_argument("checkout")
+    allow_parser.add_argument("config")
+    allow_parser.add_argument("slots")
+    args = parser.parse_args()
+
+    shown = Path.home() / ".gemini/antigravity-cli/settings.json"
+    try:
+        path = shown.resolve()
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # The launcher and installer share this lock.
+        with path.with_name(path.name + ".orch-lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            data, mode = read_settings(path)
+            changed = (
+                trust(data, args.cwd)
+                if args.command == "trust"
+                else allow(data, args.checkout, args.config, args.slots)
+            )
+            if changed:
+                write_settings(path, data, mode)
+    except InvalidSettings as error:
+        if args.command == "trust":
+            sys.exit(f"gemini-start.sh: {shown} {error}; fix it, then start again")
+        print(
+            f"warning: {shown} {error}; skipped agy permission rules", file=sys.stderr
+        )
+    except (OSError, RuntimeError, ValueError) as error:
+        if args.command == "trust":
+            sys.exit(f"gemini-start.sh: cannot write {shown}: {error}")
+        print(
+            f"warning: could not update agy permissions in {shown}: {error}",
+            file=sys.stderr,
+        )
+
+
+if __name__ == "__main__":
+    main()

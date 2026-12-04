@@ -1,5 +1,4 @@
 #!/bin/bash -p
-# Agy's session allowlist names this wrapper's full path.
 # -p ignores BASH_ENV and exported functions.
 set -euo pipefail
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin
