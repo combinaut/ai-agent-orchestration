@@ -154,14 +154,14 @@ The terminal sandbox restricts access to home, keeps `.git` read-only in the wor
 |---|---|---|
 | `read_file` | the orch checkout and `~/.claude/coordinator` | orch tools and coordinator files |
 | `read_file` | the orch configuration file | loading worker settings |
-| `read_file` | existing global and XDG Git configuration, global includes reachable from those files (including conditional includes), and Git ignore and attributes files | reading user Git settings |
+| `read_file` | existing global and XDG Git configuration, global includes reachable from those files (conditional includes active during installation), and Git ignore and attributes files | reading user Git settings |
 | `read_file`, `write_file` | `~/.claude/worker-reports` | reading briefs and writing reports |
 | `write_file` | `~/.claude/coordinator/worker-signals` | recording worker heartbeat and status |
 | `write_file` | the heavy-slot directory (`heavy_slots.dir`, default `~/.claude/heavy-slots`) | reserving a test slot |
 
 Use the same absolute heavy-slot directory at full install and when running Gemini workers. To use a different directory, run a full install with that path or add its `write_file(...)` rule to your Antigravity settings.
 
-The installer adds command rules for routine `git`, `gh`, and `docker` commands, and for bare, tilde-prefixed, and absolute forms of the installed `orch-signal-agy`, `heavy-slot`, and `github-write` commands. Use `BypassSandbox: true` with Git commands that need the common Git directory outside the worker's worktree or need to write the index. The shared Bash guard checks those commands.
+The installer adds command rules for routine `git`, `gh`, and `docker` commands, and for bare, tilde-prefixed, and absolute forms of the installed `orch-signal-agy`, `heavy-slot`, and `github-write` commands. Use `BypassSandbox: true` with Git commands that need the common Git directory outside the worker's worktree or need to write the index. The shared Bash guard checks those commands. [Worker guidance for commands that need network or socket access](../snippets/agy-sandbox.md)
 
 agy reads global skills and rules only from `~/.gemini/config/`, not from `~/.claude` or `~/.agents/skills`. `install.sh` builds the plugin `~/.gemini/config/plugins/ai-agent-orchestration/` with the orch skills, your `~/.claude/CLAUDE.md` as `rules/AGENTS.md`, and each `~/.claude/rules/<name>.md` without `paths:` as an always-on include (see the [file table](installer.md#-files-linked-into-claude)), so a gemini worker gets the orch skills and your global rules in every repo. The plugin's `hooks.json` runs the [Bash guard](bash-guard.md) on every agy shell command and on text sent to a running command, so its rules apply to gemini workers too; agy 1.5.18 runs it from this plugin layout (a live run). `install.sh` also links `snippets/agy-sandbox.md` as `rules/orch-agy-sandbox.md`. `gemini-start.sh` refuses to start while `plugin.json`, `rules/AGENTS.md`, `rules/orch-agy-sandbox.md` or `hooks.json` is missing or dangling; run `install.sh`.
 

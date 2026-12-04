@@ -1909,6 +1909,7 @@ TOML
   check_doc_contains skills/architect/SKILL.md 'joins the running turn'
   check_doc_contains skills/finalize-sweep/SKILL.md '## Report-only mode'
   check_doc_contains skills/finalize-sweep/SKILL.md 'max-slices=<n>'
+  check_doc_contains docs/workers.md '](../snippets/agy-sandbox.md)'
   for doc in skills/architect/references/worker-close.md skills/architect/SKILL.md skills/coordinate/SKILL.md docs/architecture.md; do
     check_doc_contains "$doc" 'composer-state.py'
   done
@@ -2278,4 +2279,18 @@ STEP_PLAN='@step plan Link shared files
   fresh_install
   contains "$output" "/.gemini/antigravity-cli/settings.json is not valid JSON; skipped agy permission rules"
   cmp "$TMP/agy-before" "$settings"
+}
+
+
+@test "install warns and skips a relative agy heavy-slot write grant" {
+  mkdir -p "$HOME/.claude"
+  printf '[heavy_slots]\ndir = "relative-slots"\n' >"$HOME/.claude/orchestration.toml"
+  fresh_install
+  settings="$HOME/.gemini/antigravity-cli/settings.json"
+  jq -e '
+    .permissions.allow as $allow |
+    ($allow | index("command(heavy-slot)") != null) and
+    all($allow[]; endswith("/relative-slots)") | not)
+  ' "$settings"
+  contains "$output" "heavy_slots.dir must be absolute; skipped agy write rule"
 }

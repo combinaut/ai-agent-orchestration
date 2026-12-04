@@ -302,6 +302,8 @@ checkout_copy() {
 
 @test "git conditional includes and default ignore and attributes files are readable" {
   printf '[includeIf "gitdir:%s/main/"]\n\tpath = ~/.gitconfig.work\n' "$TMP" >"$HOME/.gitconfig"
+  git init -q "$TMP/main"
+  cd "$TMP/main"
   printf '[user]\n\tname = work\n' >"$HOME/.gitconfig.work"
   mkdir -p "$HOME/.config/git"
   : >"$HOME/.config/git/ignore"
@@ -346,7 +348,9 @@ checkout_copy() {
   has_rule "read_file($HOME/comment.inc)"
 }
 
-@test "empty conditional includes are readable across repositories" {
+@test "only active conditional Git includes receive read grants" {
+  git init -q "$HOME/main"
+  cd "$HOME/main"
   printf '[includeIf "gitdir:%s/main/"]\n\tpath = ~/work.inc\n[includeIf "gitdir:./main/"]\n\tpath = ~/relative.inc\n[includeIf "gitdir:%s/other/"]\n\tpath = ~/other.inc\n' "$HOME" "$HOME" >"$HOME/.gitconfig"
   : >"$HOME/work.inc"
   : >"$HOME/relative.inc"
@@ -354,7 +358,7 @@ checkout_copy() {
   install_rules
   has_rule "read_file($HOME/work.inc)"
   has_rule "read_file($HOME/relative.inc)"
-  has_rule "read_file($HOME/other.inc)"
+  ! has_rule "read_file($HOME/other.inc)" || false
 }
 
 @test "an empty GIT_CONFIG_GLOBAL file is readable" {
@@ -471,6 +475,41 @@ refused_unchanged() {
 
 @test "broken JSON is refused and left unchanged" {
   refused_unchanged '{"trustedWorkspaces": [' 'is not valid JSON'
+}
+
+@test "duplicate agy settings keys are refused at every object level" {
+  for input in '{"permissions":{"deny":["command(git clean)"]},"permissions":{"allow":[]}}' '{"permissions":{"deny":[],"deny":["command(git clean)"]}}'; do
+    refused_unchanged "$input" 'is not valid JSON (duplicate object key)'
+    install_rules
+    [[ "$output" == *"is not valid JSON"* ]] || false
+    cmp "$TMP/before" "$SETTINGS"
+  done
+}
+
+@test "an agy settings save during the installer write is retained" {
+  seed_settings '{"model":"old"}'
+  run python3 -I - "$ROOT/lib/agy_settings.py" allow "$ROOT" "$ORCH_CONFIG" "$HOME/.claude/heavy-slots" <<'PYTHON'
+import os
+import runpy
+import sys
+from pathlib import Path
+
+settings = Path.home() / ".gemini/antigravity-cli/settings.json"
+fsync = os.fsync
+
+def save_personal_settings(fd):
+    fsync(fd)
+    saved = settings.with_suffix(".saved")
+    saved.write_text('{"model":"new"}\n', encoding="utf-8")
+    saved.replace(settings)
+
+os.fsync = save_personal_settings
+runpy.run_path(sys.argv.pop(1), run_name="__main__")
+PYTHON
+  [ "$status" -eq 0 ]
+  [ "$(cat "$SETTINGS")" = '{"model":"new"}' ]
+  [[ "$output" == *"settings changed during update"* ]] || false
+  [ "$(settings_dir)" = 'settings.json settings.json.orch-lock ' ]
 }
 
 @test "a top level that is not an object is refused and left unchanged" {

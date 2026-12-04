@@ -51,6 +51,20 @@ def git(*args):
     return result.stdout if result.returncode == 0 else ""
 
 
+def condition_holds(condition, folder):
+    """Evaluate an includeIf in the installer’s Git context."""
+    kind, _, pattern = condition.partition(":")
+    if kind in ("gitdir", "gitdir/i") and pattern.startswith("./"):
+        condition = f"{kind}:{os.path.realpath(folder)}/{pattern[2:]}"
+    quoted = condition.replace("\\", "\\\\").replace('"', '\\"')
+    with tempfile.TemporaryDirectory() as temp:
+        marker, probe = os.path.join(temp, "marker"), os.path.join(temp, "probe")
+        Path(marker).write_text("[orch]\n\tprobe = yes\n")
+        Path(probe).write_text(f'[includeIf "{quoted}"]\n\tpath = "{marker}"\n')
+        found = git("config", "--file", probe, "--includes", "orch.probe")
+    return found.strip() == "yes"
+
+
 def git_config_files():
     home = Path.home()
     xdg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "git"
@@ -70,9 +84,12 @@ def git_config_files():
         config = ("config", "--file", str(path), "--no-includes", "-z")
         for entry in git(*config, "--list").split("\0"):
             key, _, value = entry.partition("\n")
-            if value and (
-                key == "include.path"
-                or (key.startswith("includeif.") and key.endswith(".path"))
+            if not value:
+                continue
+            if key == "include.path" or (
+                key.startswith("includeif.")
+                and key.endswith(".path")
+                and condition_holds(key[len("includeif.") : -len(".path")], path.parent)
             ):
                 pending.append(path.parent / Path(value).expanduser())
         for key in ("core.excludesfile", "core.attributesfile"):
@@ -99,9 +116,14 @@ def worker_rules(checkout, config, slots):
     yield from path_rules(
         "read_file", [checkout, coordinator, reports, config, *git_config_files()]
     )
-    yield from path_rules(
-        "write_file", [reports, slots, coordinator / "worker-signals"]
-    )
+    yield from path_rules("write_file", [reports, coordinator / "worker-signals"])
+    if os.path.isabs(os.path.expanduser(slots)):
+        yield from path_rules("write_file", [slots])
+    else:
+        print(
+            f"warning: heavy_slots.dir must be absolute; skipped agy write rule for {slots!r}",
+            file=sys.stderr,
+        )
     for tool in ("orch-signal-agy", "heavy-slot", "github-write"):
         for command in (tool, f"~/.local/bin/{tool}", str(home / ".local/bin" / tool)):
             yield f"command({command})"
@@ -116,23 +138,46 @@ def reject_constant(value):
     raise ValueError(value)
 
 
-def read_settings(path):
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise InvalidSettings("is not valid JSON (duplicate object key)")
+        result[key] = value
+    return result
+
+
+def settings_snapshot(path):
     try:
         with path.open("rb") as stream:
-            mode = stat.S_IMODE(os.fstat(stream.fileno()).st_mode)
-            raw = stream.read()
+            content = stream.read()
+            info = os.fstat(stream.fileno())
     except FileNotFoundError:
-        return {}, 0o600
+        return None, 0o600, None
+    version = (info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns)
+    return content, stat.S_IMODE(info.st_mode), version
+
+
+def read_settings(raw):
+    if raw is None:
+        return {}
     try:
-        data = json.loads(raw.decode("utf-8"), parse_constant=reject_constant)
+        data = json.loads(
+            raw.decode("utf-8"),
+            parse_constant=reject_constant,
+            object_pairs_hook=unique_object,
+        )
+    except InvalidSettings:
+        raise
     except ValueError as error:
         raise InvalidSettings("is not valid JSON") from error
     if not isinstance(data, dict):
         raise InvalidSettings("is not a JSON object")
-    return data, mode
+    return data
 
 
-def write_settings(path, data, mode):
+def write_settings(path, shown, data, original):
+    _, mode, _ = original
     fd, temp = tempfile.mkstemp(prefix=".settings.", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", errors="backslashreplace") as stream:
@@ -141,6 +186,10 @@ def write_settings(path, data, mode):
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
+        if shown.resolve() != path or settings_snapshot(path) != original:
+            raise OSError(
+                "settings changed during update; retry with the latest settings"
+            )
         os.replace(temp, path)
     finally:
         Path(temp).unlink(missing_ok=True)
@@ -191,14 +240,15 @@ def main():
         # The launcher and installer share this lock.
         with path.with_name(path.name + ".orch-lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            data, mode = read_settings(path)
+            original = settings_snapshot(path)
+            data = read_settings(original[0])
             changed = (
                 trust(data, args.cwd)
                 if args.command == "trust"
                 else allow(data, args.checkout, args.config, args.slots)
             )
             if changed:
-                write_settings(path, data, mode)
+                write_settings(path, shown, data, original)
     except InvalidSettings as error:
         if args.command == "trust":
             sys.exit(f"gemini-start.sh: {shown} {error}; fix it, then start again")
