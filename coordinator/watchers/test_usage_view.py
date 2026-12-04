@@ -205,6 +205,7 @@ class UsageViewTest(IsolatedTestCase):
             app.tick()
             self.assertEqual(starts, [(500, False), (560, False), (690, False)])
             app.pending.set_result(data.Snapshot())
+            app.tick()
             app.feed("q")
             now = 900
             app.tick()
@@ -850,6 +851,10 @@ class UsageViewTest(IsolatedTestCase):
             ],
         }
         self.assertEqual(data.summary_line(stale_or_reset, now), "C ? · X ? · G ?")
+        missing_observed = {
+            "claude": [data.Window("Weekly", 42, now + data.WEEK // 2, data.WEEK, None)]
+        }
+        self.assertEqual(data.summary_line(missing_observed, now), "C ? · X ? · G ?")
 
     def test_overlapping_collect_limits_runs_do_not_both_probe(self):
         import threading
@@ -971,3 +976,46 @@ class UsageViewTest(IsolatedTestCase):
                 ),
             ):
                 self.assertIsNone(usage_watch.watch_pass(off_env, now=now + 400))
+
+    def test_coord_usage_watch_uses_python_311_and_does_not_pin_auto_refresh_env(self):
+        import subprocess
+        import sys
+
+        script = Path(__file__).resolve().parent / "coord-usage-watch.sh"
+        cfg = self.home / "orchestration.toml"
+        cfg.write_text("[herdr]\nusage_auto_refresh = true\n")
+        fake_bin = self.home / "bin"
+        fake_bin.mkdir()
+        old_py = fake_bin / "python3"
+        old_py.write_text(
+            "#!/bin/sh\n"
+            'for a in "$@"; do\n'
+            '  case "$a" in *version_info*) echo False; exit 0 ;; esac\n'
+            "done\n"
+            "echo OLD_PYTHON_USED >&2\n"
+            "exit 9\n"
+        )
+        old_py.chmod(0o755)
+        probe_py = fake_bin / "python3.11"
+        probe_py.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            'if any("version_info" in a for a in sys.argv[1:]):\n'
+            '    print("True")\n'
+            "    sys.exit(0)\n"
+            'if len(sys.argv) > 1 and sys.argv[1].endswith("orch_settings.py"):\n'
+            "    os.execv(sys.executable, [sys.executable, *sys.argv[1:]])\n"
+            'print("ENV=" + repr(os.environ.get("ORCH_HERDR_USAGE_AUTO_REFRESH")))\n'
+        )
+        probe_py.chmod(0o755)
+        env = {
+            "HOME": str(self.home),
+            "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "ORCH_CONFIG": str(cfg),
+            "ORCH_PYTHON_FALLBACKS": str(probe_py),
+        }
+        result = subprocess.run(
+            [str(script)], env=env, capture_output=True, text=True, timeout=5
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "ENV=None")

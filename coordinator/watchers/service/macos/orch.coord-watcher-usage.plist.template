@@ -26,8 +26,6 @@
 		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/watcher-log-exec.sh</string>
 		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/prod-context/usage.stderr</string>
 		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/coord-usage-watch.sh</string>
-		<string>--state-dir</string>
-		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/prod-context</string>
 		<string>--loop</string>
 		<string>--interval</string>
 		<string>60</string>

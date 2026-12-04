@@ -554,7 +554,8 @@ def summary_line(limits, now):
             item is None
             or item.used is None
             or (item.reset is not None and item.reset <= now)
-            or (item.observed is not None and not 0 <= now - item.observed <= FRESH_S)
+            or item.observed is None
+            or not 0 <= now - item.observed <= FRESH_S
         ):
             parts.append(f"{tag} ?")
             continue

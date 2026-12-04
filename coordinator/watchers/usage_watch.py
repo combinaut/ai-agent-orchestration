@@ -29,7 +29,6 @@ def watch_pass(environ=None, now=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--state-dir", type=Path, default=None)
     parser.add_argument("--loop", action="store_true")
     parser.add_argument("--interval", type=int, default=usage_data.REFRESH_INTERVAL)
     args = parser.parse_args(argv)

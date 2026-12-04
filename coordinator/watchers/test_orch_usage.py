@@ -12,6 +12,8 @@ from unittest.mock import patch
 
 from test_support import IsolatedTestCase
 
+import usage_data
+
 SCRIPT = Path(__file__).resolve().parents[2] / "orch-usage"
 _loader = SourceFileLoader("orch_usage", str(SCRIPT))
 orch_usage = module_from_spec(spec_from_loader("orch_usage", _loader))
@@ -188,14 +190,17 @@ class LineTests(IsolatedTestCase):
                     "orch-usage --line must not spawn processes"
                 ),
             ),
+            patch.object(
+                usage_data,
+                "collect_limits",
+                side_effect=AssertionError("orch-usage --line must not probe"),
+            ),
             redirect_stdout(out),
         ):
             rc = orch_usage.main(["--line"])
         return rc, out.getvalue()
 
     def test_line_reads_cache_only_and_formats_summary(self):
-        import usage_data
-
         limits = {
             "claude": [
                 usage_data.Window(
@@ -214,31 +219,17 @@ class LineTests(IsolatedTestCase):
             ],
         }
         usage_data.write_cache(usage_data.cache_path(self.home), limits, NOW)
-        with patch.object(
-            usage_data,
-            "collect_limits",
-            side_effect=AssertionError("orch-usage --line must not probe"),
-        ):
-            rc, output = self.run_line(NOW)
+        rc, output = self.run_line(NOW)
         self.assertEqual(rc, 0)
         self.assertEqual(output, "C 42% · X 89%↑ · G 12%\n")
 
     def test_line_prints_nothing_when_cache_is_missing(self):
-        import usage_data
-
-        with patch.object(
-            usage_data,
-            "collect_limits",
-            side_effect=AssertionError("orch-usage --line must not probe"),
-        ):
-            rc, output = self.run_line(NOW)
+        rc, output = self.run_line(NOW)
         self.assertEqual(rc, 0)
         self.assertEqual(output, "")
         self.assertFalse(usage_data.cache_path(self.home).exists())
 
     def test_line_keeps_stale_or_corrupt_cache_read_only(self):
-        import usage_data
-
         stale = {
             "claude": [
                 usage_data.Window(
@@ -260,22 +251,12 @@ class LineTests(IsolatedTestCase):
         }
         cache = usage_data.cache_path(self.home)
         usage_data.write_cache(cache, stale, NOW - 120)
-        with patch.object(
-            usage_data,
-            "collect_limits",
-            side_effect=AssertionError("orch-usage --line must not probe"),
-        ):
-            rc, output = self.run_line(NOW)
+        rc, output = self.run_line(NOW)
         self.assertEqual(rc, 0)
         self.assertEqual(output, "C ? · X ? · G 12%\n")
 
         cache.write_text("{not json")
-        with patch.object(
-            usage_data,
-            "collect_limits",
-            side_effect=AssertionError("orch-usage --line must not probe"),
-        ):
-            rc, output = self.run_line(NOW)
+        rc, output = self.run_line(NOW)
         self.assertEqual(rc, 0)
         self.assertEqual(output, "C ? · X ? · G ?\n")
 

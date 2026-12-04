@@ -117,7 +117,6 @@ APPLIES = {
         "user_todo.output",
         "user_todo.state",
         "user_questions.dir",
-        "herdr.usage_auto_refresh",
     ),
     **_applies(
         INSTALL,
@@ -133,7 +132,12 @@ APPLIES = {
         "herdr.settings_popup",
         "herdr.usage_popup",
     ),
-    **_applies(SCRIPTS_AND_SERVICES, "watchers.python3", "herdr.bin"),
+    **_applies(
+        SCRIPTS_AND_SERVICES,
+        "watchers.python3",
+        "herdr.bin",
+        "herdr.usage_auto_refresh",
+    ),
     **_applies(ALL_READERS, "heavy_slots.max", "recycle.pct"),
     "recycle.tokens": WATCHER_SESSION,
     "review.finalize_commands": SCRIPTS_AND_SESSIONS,
