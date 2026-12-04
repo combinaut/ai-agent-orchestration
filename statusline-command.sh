@@ -60,6 +60,63 @@ if [ -n "$session_id" ]; then
   done
 fi
 
+# Run a command in its own process group with a 1-second timeout; emit stdout on exit 0.
+run_bounded() {
+  local tmp pid watchdog rc=0
+  tmp=$(mktemp -d 2>/dev/null) || return 1
+  set -m
+  "$@" >"$tmp/output" 2>/dev/null &
+  pid=$!
+  (
+    sleep 1
+    mkdir "$tmp/finished" || exit 0
+    kill -TERM -- "-$pid"
+    sleep 0.1
+    kill -KILL -- "-$pid"
+  ) >/dev/null 2>&1 &
+  watchdog=$!
+  set +m
+  wait "$pid" 2>/dev/null || rc=$?
+  if mkdir "$tmp/finished" 2>/dev/null; then
+    kill -TERM -- "-$watchdog" 2>/dev/null
+    wait "$watchdog" 2>/dev/null
+    if [ "$rc" -eq 0 ]; then
+      cat "$tmp/output" 2>/dev/null || true
+    fi
+  else
+    wait "$watchdog" 2>/dev/null
+    rc=124
+  fi
+  rm -rf "$tmp"
+  return "$rc"
+}
+
+config_stamp() {
+  local raw sec hms size frac
+  if raw=$(stat -L -f '%Fm %z' "$1" 2>/dev/null); then
+    case "$raw" in
+      [0-9]*.[0-9]*' '[0-9]*)
+        printf '%s' "$raw"
+        return 0
+        ;;
+    esac
+  fi
+  if raw=$(stat -L -c '%Y %y %s' "$1" 2>/dev/null) && [ -n "$raw" ]; then
+    read -r sec _ hms _ size <<<"$raw"
+    case "$hms" in
+      *.*) frac=${hms#*.} ;;
+      *) frac="000000000" ;;
+    esac
+    case "$sec.$frac $size" in
+      [0-9]*.[0-9]*' '[0-9]*)
+        printf '%s.%s %s' "$sec" "$frac" "$size"
+        return 0
+        ;;
+    esac
+  fi
+  return 1
+}
+
 # Locate orch-settings in ~/.local/bin or next to this script.
 find_orch_settings() {
   if [ -x "$HOME/.local/bin/orch-settings" ]; then
@@ -81,45 +138,60 @@ load_statusline_blocks() {
   local default_cfg="$HOME/.claude/orchestration.toml"
   local cfg=${ORCH_CONFIG:-$default_cfg}
   local cache="$HOME/.claude/coordinator/statusline-blocks"
-  local use_cache=0
+  local use_cache=0 stamp="" after_stamp="" cached_stamp=""
   local reader out line raw_val="" found=0 tmp
   local -a parsed=()
 
   [ -f "$cfg" ] || return 0
-  [ "$cfg" = "$default_cfg" ] && use_cache=1
+  if [ "$cfg" = "$default_cfg" ]; then
+    use_cache=1
+    stamp=$(config_stamp "$cfg") || stamp=""
+  fi
 
-  if [ "$use_cache" -eq 0 ] || [ ! -r "$cache" ] || [ "$cfg" -nt "$cache" ]; then
-    reader=$(find_orch_settings) || return 0
-    out=$(unset ORCH_STATUSLINE_BLOCKS; "$reader" "$cfg" 2>/dev/null) || return 0
-    while IFS= read -r line; do
-      case "$line" in
-        ORCH_STATUSLINE_BLOCKS=*)
-          raw_val=${line#ORCH_STATUSLINE_BLOCKS=}
-          found=1
-          break
-          ;;
-      esac
-    done <<<"$out"
-    [ "$found" -eq 1 ] || return 0
-    if [ -n "$raw_val" ]; then
-      IFS=',' read -r -a parsed <<<"$raw_val"
+  if [ "$use_cache" -eq 1 ] && [ -n "$stamp" ] && [ -r "$cache" ]; then
+    if {
+      {
+        IFS= read -r cached_stamp || cached_stamp=""
+        if [ "$cached_stamp" = "# $stamp" ]; then
+          while IFS= read -r line || [ -n "$line" ]; do
+            [ -n "$line" ] && parsed+=("$line")
+          done
+        else
+          false
+        fi
+      } <"$cache"
+    } 2>/dev/null; then
+      blocks=(${parsed[@]+"${parsed[@]}"})
+      return 0
     fi
-    if [ "$use_cache" -eq 1 ] && mkdir -p "$(dirname "$cache")" 2>/dev/null && tmp=$(mktemp "$(dirname "$cache")/.statusline-blocks.XXXXXX" 2>/dev/null); then
-      if { [ "${#parsed[@]}" -eq 0 ] || printf '%s\n' "${parsed[@]}" >"$tmp"; } 2>/dev/null && mv -f "$tmp" "$cache" 2>/dev/null; then
+    parsed=()
+  fi
+
+  reader=$(find_orch_settings) || return 0
+  out=$(unset ORCH_STATUSLINE_BLOCKS; run_bounded "$reader" "$cfg") || return 0
+  while IFS= read -r line; do
+    case "$line" in
+      ORCH_STATUSLINE_BLOCKS=*)
+        raw_val=${line#ORCH_STATUSLINE_BLOCKS=}
+        found=1
+        break
+        ;;
+    esac
+  done <<<"$out"
+  [ "$found" -eq 1 ] || return 0
+  if [ -n "$raw_val" ]; then
+    IFS=',' read -r -a parsed <<<"$raw_val"
+  fi
+  if [ "$use_cache" -eq 1 ] && [ -n "$stamp" ]; then
+    after_stamp=$(config_stamp "$cfg") || after_stamp=""
+    if [ "$after_stamp" = "$stamp" ] && mkdir -p "$(dirname "$cache")" 2>/dev/null && tmp=$(mktemp "$(dirname "$cache")/.statusline-blocks.XXXXXX" 2>/dev/null); then
+      if { { printf '# %s\n' "$stamp" && { [ "${#parsed[@]}" -eq 0 ] || printf '%s\n' "${parsed[@]}"; }; } >"$tmp"; } 2>/dev/null && mv -f "$tmp" "$cache" 2>/dev/null; then
         :
       else
         rm -f "$tmp" 2>/dev/null
       fi
     fi
-    blocks=(${parsed[@]+"${parsed[@]}"})
-    return 0
   fi
-
-  {
-    while IFS= read -r line || [ -n "$line" ]; do
-      [ -n "$line" ] && parsed+=("$line")
-    done <"$cache"
-  } 2>/dev/null || return 0
   blocks=(${parsed[@]+"${parsed[@]}"})
 }
 
@@ -188,38 +260,6 @@ link() {
   if [ -n "$1" ]; then printf '\033]8;;%s\a%s\033]8;;\a' "$1" "$2"; else printf '%s' "$2"; fi
 }
 
-# Run orch-usage --line --color in its own process group with a 1-second timeout.
-run_usage_line() {
-  local bin=$1 tmp pid watchdog line rc=0
-  tmp=$(mktemp -d 2>/dev/null) || return 1
-  set -m
-  "$bin" --line --color >"$tmp/output" 2>/dev/null &
-  pid=$!
-  (
-    sleep 1
-    mkdir "$tmp/finished" || exit 0
-    kill -TERM -- "-$pid"
-    sleep 0.1
-    kill -KILL -- "-$pid"
-  ) >/dev/null 2>&1 &
-  watchdog=$!
-  set +m
-  wait "$pid" 2>/dev/null || rc=$?
-  if mkdir "$tmp/finished" 2>/dev/null; then
-    kill -TERM -- "-$watchdog" 2>/dev/null
-    wait "$watchdog" 2>/dev/null
-    if [ "$rc" -eq 0 ]; then
-      IFS= read -r line <"$tmp/output" || true
-      [ -n "$line" ] && printf '%s' "$line"
-    fi
-  else
-    wait "$watchdog" 2>/dev/null
-    rc=124
-  fi
-  rm -rf "$tmp"
-  return "$rc"
-}
-
 branch=""
 worktree=""
 repo_url=""
@@ -283,6 +323,10 @@ fi
 segments=()
 seen_blocks=" "
 for block in ${blocks[@]+"${blocks[@]}"}; do
+  case "$block" in
+    model|context|repo|worktree|branch|style|usage) ;;
+    *) continue ;;
+  esac
   case "$seen_blocks" in *" $block "*) continue ;; esac
   seen_blocks="$seen_blocks$block "
   case "$block" in
@@ -313,7 +357,8 @@ for block in ${blocks[@]+"${blocks[@]}"}; do
     usage)
       usage_bin="$HOME/.local/bin/orch-usage"
       if [ -x "$usage_bin" ]; then
-        usage_line=$(run_usage_line "$usage_bin")
+        usage_line=$(run_bounded "$usage_bin" --line --color)
+        usage_line=${usage_line%%$'\n'*}
         [ -n "$usage_line" ] && segments+=("$usage_line")
       fi
       ;;

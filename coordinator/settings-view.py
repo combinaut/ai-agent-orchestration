@@ -730,7 +730,7 @@ class App:
 
     def _refresh_statusline_cache(self, blocks):
         try:
-            orch_settings.write_statusline_cache(blocks, self.environ)
+            orch_settings.write_statusline_cache(blocks, self.environ, source=self.path)
         except OSError:
             pass
 

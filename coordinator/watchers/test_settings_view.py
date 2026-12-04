@@ -1650,7 +1650,10 @@ class StatuslineEditorTest(ViewCase):
     def setUp(self):
         super().setUp()
         self.home = self.path.parent / "home"
-        self.env["HOME"] = str(self.home)
+        self.path = self.home / ".claude/orchestration.toml"
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(self.TEXT)
+        self.env = {"HOME": str(self.home), "ORCH_CONFIG": str(self.path)}
         self.size = Size(110, 36)
         self.preview_values = {
             "model": "Opus 5.5",
@@ -1758,9 +1761,10 @@ class StatuslineEditorTest(ViewCase):
         )
         self.assertIn('# mine\n[pr]\nauthor = "me"  # who\n', self.path.read_text())
         cache = self.home / ".claude/coordinator/statusline-blocks"
+        stamp = s.statusline_config_stamp(self.path)
         self.assertEqual(
             cache.read_text(),
-            "repo\ncontext\nworktree\nbranch\nstyle\nusage\n",
+            f"# {stamp}\nrepo\ncontext\nworktree\nbranch\nstyle\nusage\n",
         )
         self.assertFalse(
             (
@@ -1783,9 +1787,10 @@ class StatuslineEditorTest(ViewCase):
             ["context", "repo", "worktree", "branch", "style", "usage"],
         )
         cache = self.home / ".claude/coordinator/statusline-blocks"
+        stamp = s.statusline_config_stamp(self.path)
         self.assertEqual(
             cache.read_text(),
-            "context\nrepo\nworktree\nbranch\nstyle\nusage\n",
+            f"# {stamp}\ncontext\nrepo\nworktree\nbranch\nstyle\nusage\n",
         )
         self.assertFalse(
             (
@@ -1928,6 +1933,29 @@ class StatuslineEditorTest(ViewCase):
         self.keys(app, "r")
         self.assertIn(s.BY_KEY["statusline.blocks"], app.pending)
         self.assertIn("ERROR:", app.status)
+
+    def test_saving_alternate_orch_config_leaves_default_cache_untouched(self):
+        default_cfg = self.home / ".claude/orchestration.toml"
+        default_cfg.parent.mkdir(parents=True, exist_ok=True)
+        default_cfg.write_text('[statusline]\nblocks = ["model"]\n')
+        cache = self.home / ".claude/coordinator/statusline-blocks"
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        sentinel = "# sentinel\nmodel\n"
+        cache.write_text(sentinel)
+
+        alt_cfg = self.path.parent / "alt.toml"
+        alt_cfg.write_text('[statusline]\nblocks = ["model"]\n')
+        self.path = alt_cfg
+        self.env["ORCH_CONFIG"] = str(alt_cfg)
+
+        app = self.open_statusline()
+        self.keys(app, " ", "s")
+        self.assertEqual(self.saved("statusline.blocks"), [])
+        self.assertEqual(cache.read_text(), sentinel)
+
+        self.keys(app, " ", "q", "a")
+        self.assertEqual(self.saved("statusline.blocks"), ["model"])
+        self.assertEqual(cache.read_text(), sentinel)
 
 
 if __name__ == "__main__":

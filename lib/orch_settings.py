@@ -940,19 +940,28 @@ def claude_tiers(values):
     return [t for t in CLAUDE_TIERS if t in names]
 
 
-def statusline_blocks(values):
+def statusline_blocks(values, *, warn_unknown=False):
     """The status line blocks resolved ORCH_* values enable, in configured order."""
     setting = BY_KEY["statusline.blocks"]
     text = values.get(setting.env, "")
     if text == "":
         return []
-    names = text.split(setting.sep)
-    if "" in names:
-        raise ConfigError(f'{setting.key} ({setting.env}): entry "" is empty')
-    problem = list_problem(setting, names)
-    if problem:
-        raise ConfigError(f"{setting.key} ({setting.env}): {problem}")
-    return names
+    known = set(STATUSLINE_BLOCKS)
+    seen = set()
+    blocks = []
+    unknown = []
+    for name in text.split(setting.sep):
+        if name in known:
+            if name not in seen:
+                seen.add(name)
+                blocks.append(name)
+        elif name not in unknown:
+            unknown.append(name)
+    if warn_unknown and unknown:
+        warn(
+            f"{setting.key} ({setting.env}): ignoring unknown entries {', '.join(json.dumps(x) for x in unknown)}"
+        )
+    return blocks
 
 
 def required_models(values):
@@ -1175,8 +1184,21 @@ def resolved_global(path, environ):
     }
     values[BY_KEY["providers.enabled"].env] = ",".join(enabled_providers(values))
     values[BY_KEY["providers.claude"].env] = ",".join(claude_tiers(values))
-    values[BY_KEY["statusline.blocks"].env] = ",".join(statusline_blocks(values))
+    values[BY_KEY["statusline.blocks"].env] = ",".join(
+        statusline_blocks(values, warn_unknown=True)
+    )
     return values
+
+
+def default_config_path(environ=None):
+    home = Path((environ or os.environ).get("HOME") or Path.home())
+    return home / ".claude/orchestration.toml"
+
+
+def statusline_config_stamp(path):
+    st = Path(path).stat()
+    sec, nsec = divmod(st.st_mtime_ns, 1_000_000_000)
+    return f"{sec}.{nsec:09d} {st.st_size}"
 
 
 def statusline_cache_path(environ=None):
@@ -1184,13 +1206,22 @@ def statusline_cache_path(environ=None):
     return home / ".claude/coordinator/statusline-blocks"
 
 
-def write_statusline_cache(blocks, environ=None):
-    """Atomically writes one block name per line to ~/.claude/coordinator/statusline-blocks."""
+def write_statusline_cache(blocks, environ=None, *, source=None):
+    """Atomically writes source stamp and one block name per line to ~/.claude/coordinator/statusline-blocks."""
+    default_cfg = default_config_path(environ)
+    if source is not None:
+        if Path(source).resolve() != default_cfg.resolve():
+            return
+        stamp = statusline_config_stamp(source)
+    else:
+        stamp = statusline_config_stamp(default_cfg) if default_cfg.is_file() else ""
     target = statusline_cache_path(environ)
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=target.parent, prefix=".statusline-blocks.")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            if stamp:
+                stream.write(f"# {stamp}\n")
             if blocks:
                 stream.write("\n".join(blocks) + "\n")
         os.replace(name, target)

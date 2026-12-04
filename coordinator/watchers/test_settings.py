@@ -1603,7 +1603,9 @@ class StatuslineBlocksTest(SettingsTest):
             self.resolve(ORCH_STATUSLINE_BLOCKS="")["ORCH_STATUSLINE_BLOCKS"], ""
         )
 
-    def test_unknown_and_duplicate_blocks_are_rejected(self):
+    def test_unknown_and_duplicate_blocks_are_rejected_in_file_and_sanitized_in_env(
+        self,
+    ):
         self.assertIn(
             'statusline.blocks: unknown entry "clock"; known: model, context, repo, worktree, branch, style, usage',
             self.error('[statusline]\nblocks = ["model", "clock"]\n'),
@@ -1612,31 +1614,54 @@ class StatuslineBlocksTest(SettingsTest):
             'statusline.blocks: duplicate entry "model"',
             self.error('[statusline]\nblocks = ["model", "repo", "model"]\n'),
         )
-        for bad, pattern in (
-            (
-                "clock",
-                r'statusline\.blocks \(ORCH_STATUSLINE_BLOCKS\): unknown entry "clock"',
-            ),
-            (
-                "model,model",
-                r'statusline\.blocks \(ORCH_STATUSLINE_BLOCKS\): duplicate entry "model"',
-            ),
-            (
-                "model,",
-                r'statusline\.blocks \(ORCH_STATUSLINE_BLOCKS\): entry "" is empty',
-            ),
+        cfg = self.write("orchestration.toml", '[pr]\nauthor = "me"\n')
+        for override, expected, warned in (
+            ("model,model,unknown,repo", "model,repo", "unknown"),
+            ("unknown model,model", "model", "unknown model"),
+            ("model,", "model", '""'),
         ):
-            with self.subTest(bad=bad):
-                with self.assertRaisesRegex(s.ConfigError, pattern):
-                    self.resolve(ORCH_STATUSLINE_BLOCKS=bad)
+            with self.subTest(override=override):
+                env = {
+                    **os.environ,
+                    "ORCH_CONFIG": str(cfg),
+                    "ORCH_STATUSLINE_BLOCKS": override,
+                }
+                for cmd in ("print", "providers", "fill-models"):
+                    proc = subprocess.run(
+                        [
+                            sys.executable,
+                            str(REPO / "lib/orch_settings.py"),
+                            cmd,
+                            str(cfg),
+                        ],
+                        capture_output=True,
+                        text=True,
+                        env=env,
+                    )
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    self.assertIn("WARNING:", proc.stderr)
+                    self.assertIn(warned, proc.stderr)
+                    if cmd == "print":
+                        self.assertIn(
+                            f"ORCH_STATUSLINE_BLOCKS={expected}\n", proc.stdout
+                        )
 
     def test_statusline_cache_and_default_cli(self):
-        env = {"HOME": str(self.base / "cache-home")}
-        s.write_statusline_cache(["repo", "model"], env)
+        home = self.base / "cache-home"
+        env = {"HOME": str(home)}
+        default_cfg = home / ".claude/orchestration.toml"
+        default_cfg.parent.mkdir(parents=True, exist_ok=True)
+        default_cfg.write_text('[statusline]\nblocks = ["repo", "model"]\n')
+        stamp = s.statusline_config_stamp(default_cfg)
+        s.write_statusline_cache(["repo", "model"], env, source=default_cfg)
         cache = s.statusline_cache_path(env)
-        self.assertEqual(cache.read_text(), "repo\nmodel\n")
-        s.write_statusline_cache([], env)
-        self.assertEqual(cache.read_text(), "")
+        self.assertEqual(cache.read_text(), f"# {stamp}\nrepo\nmodel\n")
+        alt_cfg = self.base / "alt.toml"
+        alt_cfg.write_text("[statusline]\nblocks = []\n")
+        s.write_statusline_cache([], env, source=alt_cfg)
+        self.assertEqual(cache.read_text(), f"# {stamp}\nrepo\nmodel\n")
+        s.write_statusline_cache([], env, source=default_cfg)
+        self.assertEqual(cache.read_text(), f"# {stamp}\n")
         out = subprocess.run(
             [
                 sys.executable,
