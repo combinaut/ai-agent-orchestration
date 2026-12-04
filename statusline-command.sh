@@ -78,14 +78,17 @@ find_orch_settings() {
 
 # Read blocks from ~/.claude/coordinator/statusline-blocks; regenerate atomically via orch-settings when missing or stale.
 load_statusline_blocks() {
-  local cfg=${ORCH_CONFIG:-$HOME/.claude/orchestration.toml}
+  local default_cfg="$HOME/.claude/orchestration.toml"
+  local cfg=${ORCH_CONFIG:-$default_cfg}
   local cache="$HOME/.claude/coordinator/statusline-blocks"
+  local use_cache=0
   local reader out line raw_val="" found=0 tmp
   local -a parsed=()
 
   [ -f "$cfg" ] || return 0
+  [ "$cfg" = "$default_cfg" ] && use_cache=1
 
-  if [ ! -f "$cache" ] || [ "$cfg" -nt "$cache" ]; then
+  if [ "$use_cache" -eq 0 ] || [ ! -r "$cache" ] || [ "$cfg" -nt "$cache" ]; then
     reader=$(find_orch_settings) || return 0
     out=$(unset ORCH_STATUSLINE_BLOCKS; "$reader" "$cfg" 2>/dev/null) || return 0
     while IFS= read -r line; do
@@ -101,13 +104,10 @@ load_statusline_blocks() {
     if [ -n "$raw_val" ]; then
       IFS=',' read -r -a parsed <<<"$raw_val"
     fi
-    if mkdir -p "$(dirname "$cache")" 2>/dev/null && tmp=$(mktemp "$(dirname "$cache")/.statusline-blocks.XXXXXX" 2>/dev/null); then
-      if [ "${#parsed[@]}" -gt 0 ]; then
-        printf '%s\n' "${parsed[@]}" >"$tmp" 2>/dev/null
+    if [ "$use_cache" -eq 1 ] && mkdir -p "$(dirname "$cache")" 2>/dev/null && tmp=$(mktemp "$(dirname "$cache")/.statusline-blocks.XXXXXX" 2>/dev/null); then
+      if { [ "${#parsed[@]}" -eq 0 ] || printf '%s\n' "${parsed[@]}" >"$tmp"; } 2>/dev/null && mv -f "$tmp" "$cache" 2>/dev/null; then
+        :
       else
-        : >"$tmp" 2>/dev/null
-      fi
-      if ! mv -f "$tmp" "$cache" 2>/dev/null; then
         rm -f "$tmp" 2>/dev/null
       fi
     fi
@@ -115,10 +115,12 @@ load_statusline_blocks() {
     return 0
   fi
 
-  blocks=()
-  while IFS= read -r line || [ -n "$line" ]; do
-    [ -n "$line" ] && blocks+=("$line")
-  done <"$cache"
+  {
+    while IFS= read -r line || [ -n "$line" ]; do
+      [ -n "$line" ] && parsed+=("$line")
+    done <"$cache"
+  } 2>/dev/null || return 0
+  blocks=(${parsed[@]+"${parsed[@]}"})
 }
 
 blocks=(model context repo worktree branch style usage)

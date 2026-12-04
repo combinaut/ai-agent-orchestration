@@ -548,28 +548,43 @@ JSON
   [[ "$output" == *"${OSC}https://github.com/acme/proj/tree/feat/order${BEL}"* ]] || return 1
 }
 
-@test "statusline.blocks supports multi-line TOML arrays with comments, dotted keys, and ORCH_CONFIG" {
+@test "non-default ORCH_CONFIG reads that file without reading or polluting the default cache" {
   make_repo "$REPO" main
-  cfg="$BATS_TEST_TMPDIR/custom.toml"
-  cat >"$cfg" <<'TOML'
-[pr]
-author = "me"
-[statusline]
-blocks = [
-  "repo", # show repo first
-  # comment only line
-  "model",
-] # trailing
-TOML
-  ORCH_CONFIG="$cfg" run_line "$REPO"
+  mkdir -p "$HOME/.claude" "$HOME/.local/bin"
+  ln -s "$BATS_TEST_DIRNAME/../orch-settings" "$HOME/.local/bin/orch-settings"
+  default_cfg="$HOME/.claude/orchestration.toml"
+  cache="$HOME/.claude/coordinator/statusline-blocks"
+  custom_cfg="$BATS_TEST_TMPDIR/custom.toml"
+
+  printf '[statusline]\nblocks = ["model"]\n' >"$default_cfg"
+  run_line "$REPO"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "Claude" ]
+  [ "$(cat "$cache")" = "model" ]
+
+  printf '[statusline]\nblocks = ["repo", "model"]\n' >"$custom_cfg"
+  python3 - "$custom_cfg" "$cache" <<'PY'
+import os, sys, time
+now = time.time()
+os.utime(sys.argv[1], (now - 20, now - 20))
+os.utime(sys.argv[2], (now, now))
+PY
+  ORCH_CONFIG="$custom_cfg" run_line "$REPO"
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = "proj | Claude" ]
+  [ "$(cat "$cache")" = "model" ]
 
-  printf 'statusline.blocks = ["branch", "model"]\n' >"$cfg"
-  rm -f "$HOME/.claude/coordinator/statusline-blocks"
-  ORCH_CONFIG="$cfg" run_line "$REPO"
+  printf '[statusline]\nblocks = ["branch", "model"]\n' >"$custom_cfg"
+  python3 - "$custom_cfg" "$cache" <<'PY'
+import os, sys, time
+now = time.time()
+os.utime(sys.argv[2], (now - 20, now - 20))
+os.utime(sys.argv[1], (now, now))
+PY
+  ORCH_CONFIG="$custom_cfg" run_line "$REPO"
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = $'\xee\x9c\xa5'" main | Claude" ]
+  [ "$(cat "$cache")" = "model" ]
 }
 
 @test "empty statusline.blocks emits empty line while still writing session sensors" {
@@ -702,4 +717,60 @@ PY
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = "Claude | proj | "$'\xee\x9c\xa5'" main" ]
   [ ! -e "$cache" ]
+}
+
+@test "failed cache write does not replace statusline-blocks with an empty file" {
+  make_repo "$REPO" main
+  mkdir -p "$HOME/.claude" "$HOME/.claude/coordinator" "$HOME/.local/bin" "$BATS_TEST_TMPDIR/shim"
+  ln -s "$BATS_TEST_DIRNAME/../orch-settings" "$HOME/.local/bin/orch-settings"
+  cfg="$HOME/.claude/orchestration.toml"
+  cache="$HOME/.claude/coordinator/statusline-blocks"
+  printf 'model\n' >"$cache"
+  printf '[statusline]\nblocks = ["repo", "model"]\n' >"$cfg"
+  python3 - "$cfg" "$cache" <<'PY'
+import os, sys, time
+now = time.time()
+os.utime(sys.argv[2], (now - 10, now - 10))
+os.utime(sys.argv[1], (now, now))
+PY
+
+  real_mktemp=$(PATH=/usr/bin:/bin command -v mktemp)
+  cat >"$BATS_TEST_TMPDIR/shim/mktemp" <<SH
+#!/bin/sh
+out=\$("$real_mktemp" "\$@") || exit \$?
+case "\$out" in
+  *.statusline-blocks.*) chmod 444 "\$out" ;;
+esac
+printf '%s\n' "\$out"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/shim/mktemp"
+
+  PATH="$BATS_TEST_TMPDIR/shim:$PATH" run_line "$REPO"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "proj | Claude" ]
+  [ "$(cat "$cache")" = "model" ]
+  [ "$(find "$HOME/.claude/coordinator" -name ".statusline-blocks.*" | wc -l | tr -d " ")" = 0 ]
+}
+
+@test "unreadable warm cache falls back cleanly instead of emitting a blank line" {
+  make_repo "$REPO" main
+  mkdir -p "$HOME/.claude" "$HOME/.claude/coordinator" "$HOME/.local/bin"
+  cfg="$HOME/.claude/orchestration.toml"
+  cache="$HOME/.claude/coordinator/statusline-blocks"
+  printf '[statusline]\nblocks = ["model"]\n' >"$cfg"
+  printf 'model\n' >"$cache"
+  python3 - "$cfg" "$cache" <<'PY'
+import os, sys, time
+now = time.time()
+os.utime(sys.argv[1], (now - 10, now - 10))
+os.utime(sys.argv[2], (now, now))
+PY
+  chmod 000 "$cache"
+
+  printf '#!/bin/sh\nexit 1\n' >"$HOME/.local/bin/orch-settings"
+  chmod +x "$HOME/.local/bin/orch-settings"
+  run_line "$REPO"
+  chmod 600 "$cache"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "Claude | proj | "$'\xee\x9c\xa5'" main" ]
 }

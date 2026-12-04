@@ -1649,6 +1649,8 @@ SHIFT_UP, SHIFT_DOWN = "\x1b[1;2A", "\x1b[1;2B"
 class StatuslineEditorTest(ViewCase):
     def setUp(self):
         super().setUp()
+        self.home = self.path.parent / "home"
+        self.env["HOME"] = str(self.home)
         self.size = Size(110, 36)
         self.preview_values = {
             "model": "Opus 5.5",
@@ -1755,10 +1757,15 @@ class StatuslineEditorTest(ViewCase):
             ["repo", "context", "worktree", "branch", "style", "usage"],
         )
         self.assertIn('# mine\n[pr]\nauthor = "me"  # who\n', self.path.read_text())
-        cache = Path(os.environ["HOME"]) / ".claude/coordinator/statusline-blocks"
+        cache = self.home / ".claude/coordinator/statusline-blocks"
         self.assertEqual(
             cache.read_text(),
             "repo\ncontext\nworktree\nbranch\nstyle\nusage\n",
+        )
+        self.assertFalse(
+            (
+                Path(os.environ["HOME"]) / ".claude/coordinator/statusline-blocks"
+            ).exists()
         )
         self.assertFalse(app.pending)
         self.keys(app, "q")
@@ -1775,10 +1782,15 @@ class StatuslineEditorTest(ViewCase):
             self.saved("statusline.blocks"),
             ["context", "repo", "worktree", "branch", "style", "usage"],
         )
-        cache = Path(os.environ["HOME"]) / ".claude/coordinator/statusline-blocks"
+        cache = self.home / ".claude/coordinator/statusline-blocks"
         self.assertEqual(
             cache.read_text(),
             "context\nrepo\nworktree\nbranch\nstyle\nusage\n",
+        )
+        self.assertFalse(
+            (
+                Path(os.environ["HOME"]) / ".claude/coordinator/statusline-blocks"
+            ).exists()
         )
         self.assertIn("SETTINGS APPLY statusline.blocks (start)", self.feed.read_text())
 
