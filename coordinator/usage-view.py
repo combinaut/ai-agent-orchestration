@@ -24,7 +24,8 @@ from reminder_picker import RESET, SGR, cells  # noqa: E402
 from usage_data import duration, pace  # noqa: E402
 
 TABS = ("Overview", *data.PROVIDERS.values())
-REFRESH_INTERVAL = 120
+REFRESH_INTERVAL = 60
+AUTO_REFRESH_SETTING = "ORCH_HERDR_USAGE_AUTO_REFRESH"
 VALUE_COLUMN = 13
 PERCENT_WIDTH = len("100.0% left")
 PALETTE = {
@@ -241,17 +242,29 @@ def content(snapshot, tab, now, color, width):
     return lines
 
 
+def auto_refresh_enabled(environ):
+    try:
+        settings = orch_settings.resolved_global(
+            orch_settings.config_path(environ), environ
+        )
+    except (orch_settings.ConfigError, OSError):
+        return environ.get(AUTO_REFRESH_SETTING, "1") != "0"
+    return settings.get(AUTO_REFRESH_SETTING, "1") != "0"
+
+
 class App:
     def __init__(self, out, refresh, size, environ):
         self.out, self.refresh, self.size = out, refresh, size
         self.environ = environ
         self.color = not environ.get("NO_COLOR")
+        self.auto_refresh = auto_refresh_enabled(environ)
         self.buf = ""
         self.closing = False
         self.tab = self.scroll = 0
         self.snapshot = data.Snapshot()
         self.pending = None
         self.refresh_requested = True
+        self.force_refresh = False
         self.next_refresh = 0
         self.previous = ""
 
@@ -259,15 +272,18 @@ class App:
         if self.closing:
             return
         now = time.monotonic()
-        if self.pending is None and (
-            self.refresh_requested or now >= self.next_refresh
-        ):
-            self.pending = self.refresh()
+        due = self.auto_refresh and now >= self.next_refresh
+        if self.pending is None and (self.refresh_requested or due):
+            force = self.force_refresh
+            self.pending = self.refresh(force)
             self.refresh_requested = False
+            self.force_refresh = False
             self.next_refresh = now + REFRESH_INTERVAL
         if self.pending is not None and self.pending.done():
             self.snapshot = refresh_limits(self.pending.result(), self.snapshot)
             self.pending = None
+            if now >= self.next_refresh:
+                self.next_refresh = now + REFRESH_INTERVAL
         self.draw()
 
     def feed(self, text):
@@ -287,6 +303,7 @@ class App:
                 self.scroll = max(0, self.scroll + (1 if arrow == "down" else -1))
             elif key == "r" and self.pending is None:
                 self.refresh_requested = True
+                self.force_refresh = True
 
     def lone_escape(self):
         if self.buf == "\x1b":
@@ -355,8 +372,8 @@ def main():
     stop_refresh = threading.Event()
     with ThreadPoolExecutor(max_workers=1) as pool:
 
-        def refresh():
-            return pool.submit(data.collect, stop_refresh.is_set)
+        def refresh(force=False):
+            return pool.submit(data.collect, stop_refresh.is_set, force=force)
 
         try:
             popup_terminal.serve(

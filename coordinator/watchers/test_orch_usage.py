@@ -1,10 +1,14 @@
+import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
+from unittest.mock import patch
 
 from test_support import IsolatedTestCase
 
@@ -164,6 +168,75 @@ class LedgerTests(IsolatedTestCase):
 
     def test_missing_ledger(self):
         self.assertEqual(orch_usage.ledger_lines(self.path), ["ledger: none yet"])
+
+
+class LineTests(IsolatedTestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name)
+
+    def run_line(self, now=NOW):
+        out = io.StringIO()
+        with (
+            patch.object(orch_usage.Path, "home", return_value=self.home),
+            patch.object(orch_usage.time, "time", return_value=now),
+            patch.object(
+                subprocess,
+                "Popen",
+                side_effect=AssertionError(
+                    "orch-usage --line must not spawn processes"
+                ),
+            ),
+            redirect_stdout(out),
+        ):
+            rc = orch_usage.main(["--line"])
+        return rc, out.getvalue().strip()
+
+    def test_line_reads_cache_only_and_formats_summary(self):
+        import usage_data
+
+        limits = {
+            "claude": [
+                usage_data.Window(
+                    "Weekly", 42, NOW + usage_data.WEEK // 2, usage_data.WEEK, NOW
+                )
+            ],
+            "codex": [
+                usage_data.Window(
+                    "Weekly", 89, NOW + usage_data.WEEK // 2, usage_data.WEEK, NOW
+                )
+            ],
+            "gemini": [
+                usage_data.Window(
+                    "Weekly", 12, NOW + usage_data.WEEK // 2, usage_data.WEEK, NOW
+                )
+            ],
+        }
+        usage_data.write_cache(usage_data.cache_path(self.home), limits, NOW, NOW)
+        rc, line = self.run_line(NOW)
+        self.assertEqual(rc, 0)
+        self.assertEqual(line, "C 42% · X 89%↑ · G 12%")
+
+    def test_line_prints_unknowns_when_cache_missing_or_corrupt(self):
+        rc, line = self.run_line(NOW)
+        self.assertEqual(rc, 0)
+        self.assertEqual(line, "C ? · X ? · G ?")
+
+        import usage_data
+
+        cache = usage_data.cache_path(self.home)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text("{not json")
+        rc, line = self.run_line(NOW)
+        self.assertEqual(rc, 0)
+        self.assertEqual(line, "C ? · X ? · G ?")
+
+    def test_unknown_flag_exits_with_error(self):
+        err = io.StringIO()
+        with redirect_stderr(err):
+            rc = orch_usage.main(["--bogus"])
+        self.assertEqual(rc, 2)
 
 
 if __name__ == "__main__":

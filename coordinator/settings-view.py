@@ -53,6 +53,7 @@ APPLIES = {
         "pr_tabs.org",
         "pr_tabs.default_repo",
         "pr_tabs.open_all",
+        "herdr.usage_auto_refresh",
     ),
     **_applies(
         SESSION,
@@ -215,6 +216,7 @@ HELP = {
     "herdr.todo_pane": "Shows your to-do list beside the Coordinator.",
     "herdr.settings_popup": "Enables the keyboard shortcut for opening this settings popup.",
     "herdr.usage_popup": "Enables the keyboard shortcut for opening the AI usage popup.",
+    "herdr.usage_auto_refresh": "Refreshes the AI usage popup automatically while it is open.",
     "herdr.update_popup": "Shows a popup when a new orchestrator version is ready.",
     "herdr.quota_popup": "Warns when a weekly or 5-hour AI quota is below 25% and may run out before reset.",
     "user_todo.status_dir": "Sets the folder the to-do list reads for work status.",

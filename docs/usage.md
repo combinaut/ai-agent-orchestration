@@ -4,7 +4,9 @@ In Herdr, press `prefix+shift+u` to open AI usage. The overview shows Claude, Co
 
 ![AI usage overview with sample quotas and worker counts](assets/ai-usage.png)
 
-Use ← and → or keys **1**–**4** to switch between Overview, Claude, Codex, and Gemini. The provider tabs list running workers and the token count reported for each session. The Claude tab also groups recorded costs for sessions closed this week by workspace. Press **r** to refresh and **q** or **Esc** to close.
+Use ← and → or keys **1**–**4** to switch between Overview, Claude, Codex, and Gemini. The provider tabs list running workers and the token count reported for each session. The Claude tab also groups recorded costs for sessions closed this week by workspace. Press **r** to refresh immediately and **q** or **Esc** to close.
+
+While open, the popup refreshes automatically about every 60 seconds for Claude and Codex, and at most every 5 minutes for Gemini (`agy -p /usage`), reusing the cached Gemini reading between runs. At most one collection runs at a time; a scheduled tick is skipped if the previous collection is still running. Press **r** to force a fresh probe of all providers immediately. Set `herdr.usage_auto_refresh = false` to refresh only on open and **r**.
 
 The popup shows **unknown** when a reading is missing or unavailable. To remove the binding, set `herdr.usage_popup = false` and rerun the installer.
 
@@ -15,3 +17,16 @@ The quota alert opens when a Claude, Codex, or Gemini weekly or 5-hour limit has
 ## Weekly usage from the terminal
 
 Run `orch-usage` to print the last reported Claude weekly quota and the recorded session costs by workspace. The quota comes from the [Claude Code status line](status-line.md). Costs come from the [closed-session ledger](architecture.md#-context-recycle).
+
+Run `orch-usage --line` for a one-line status summary such as `C 42% · X 89%↑ · G 12%` (weekly used percentage per provider; `↑` when the projected pace runs out before reset; `?` when missing, reset, or older than 6 hours). It only reads `~/.claude/coordinator/usage-cache.json`, written by the AI usage collector, so it returns immediately without spawning provider probes.
+
+To show it in Herdr's tab bar status area (`~/.config/herdr/config.toml`):
+
+```toml
+[ui]
+tab_bar_right = [
+  { type = "command", command = "orch-usage --line", interval_seconds = 30 },
+]
+```
+
+Herdr's `ui.tab_bar_right` command entries do not support click actions; use `prefix+shift+u` to open the AI usage popup.

@@ -1,5 +1,7 @@
 """Read the quota, cost and live worker records for the AI usage popup."""
 
+from __future__ import annotations
+
 import heapq
 import json
 import os
@@ -13,6 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import question_remind
 from usage_records import (
     FRESH_S,
     LedgerUnreadable,
@@ -31,6 +34,8 @@ PROBE_TIMEOUT = 6
 TAIL_BYTES = 256 * 1024
 ROLLOUTS_MAX = 48
 PROVIDERS = {"claude": "Claude", "codex": "Codex", "gemini": "Gemini"}
+PROVIDER_TAGS = (("claude", "C"), ("codex", "X"), ("gemini", "G"))
+GEMINI_REFRESH_INTERVAL = 5 * 60
 OVERVIEW = {
     "claude": ("Weekly",),
     "codex": ("Weekly",),
@@ -457,22 +462,142 @@ def weekly_costs(path, now):
     return sorted(result, key=lambda row: (-(row[1] or 0), row[0]))
 
 
-def collect_limits(home, codex_home, cancelled, now):
+def cache_path(home):
+    return Path(home) / ".claude/coordinator/usage-cache.json"
+
+
+def window_to_dict(item):
     return {
-        "claude": claude_limits(home, now),
-        "codex": codex_limits(codex_home, cancelled),
-        "gemini": gemini_limits(cancelled),
+        "label": item.label,
+        "used": item.used,
+        "reset": item.reset,
+        "duration": item.duration,
+        "observed": item.observed,
+        "bucket_id": item.bucket_id,
+        "quota_group": item.quota_group,
     }
 
 
-def collect(cancelled):
+def window_from_dict(raw):
+    entry = mapping(raw)
+    label = entry.get("label")
+    if not isinstance(label, str) or not label:
+        return None
+    span = entry.get("duration")
+    observed = entry.get("observed")
+    bucket_id = entry.get("bucket_id")
+    quota_group = entry.get("quota_group")
+    return window(
+        label,
+        entry.get("used"),
+        entry.get("reset"),
+        span if number(span) and span > 0 else None,
+        observed if number(observed) and 0 <= observed < 253402300799 else None,
+        bucket_id=bucket_id if isinstance(bucket_id, str) else None,
+        quota_group=quota_group if isinstance(quota_group, str) else None,
+    )
+
+
+def read_cache(path):
+    try:
+        payload = mapping(json.loads(Path(path).read_text()))
+    except (OSError, ValueError):
+        return {}, None
+    raw_limits = mapping(payload.get("limits"))
+    limits = {}
+    for provider in PROVIDERS:
+        if provider not in raw_limits:
+            continue
+        limits[provider] = [
+            item
+            for raw in array(raw_limits.get(provider))
+            if (item := window_from_dict(raw)) is not None
+        ]
+    return limits, epoch(payload.get("gemini_probed_at"))
+
+
+def write_cache(path, limits, gemini_probed_at, updated_at):
+    payload = {
+        "version": 1,
+        "updated_at": updated_at,
+        "gemini_probed_at": gemini_probed_at,
+        "limits": {
+            provider: [window_to_dict(item) for item in limits.get(provider, ())]
+            for provider in PROVIDERS
+        },
+    }
+    try:
+        question_remind.atomic_write(path, json.dumps(payload, sort_keys=True))
+    except OSError:
+        pass
+
+
+def weekly_window(limits, provider):
+    return next(
+        (
+            item
+            for item in limits.get(provider, ())
+            if item.label == "Weekly"
+            and item.bucket_id is None
+            and item.quota_group is None
+        ),
+        None,
+    )
+
+
+def summary_line(limits, now):
+    parts = []
+    for provider, tag in PROVIDER_TAGS:
+        item = weekly_window(limits, provider)
+        if (
+            item is None
+            or item.used is None
+            or (item.reset is not None and item.reset <= now)
+            or (item.observed is not None and not 0 <= now - item.observed <= FRESH_S)
+        ):
+            parts.append(f"{tag} ?")
+            continue
+        status, _ = pace(item, now)
+        arrow = "↑" if status == "short" else ""
+        parts.append(f"{tag} {round(item.used)}%{arrow}")
+    return " · ".join(parts)
+
+
+def collect_limits(home, codex_home, cancelled, now, *, force=False):
+    cache = cache_path(home)
+    cached_limits, gemini_probed_at = read_cache(cache)
+    claude = claude_limits(home, now)
+    codex = codex_limits(codex_home, cancelled)
+    gemini_fresh = (
+        not force
+        and "gemini" in cached_limits
+        and gemini_probed_at is not None
+        and 0 <= now - gemini_probed_at < GEMINI_REFRESH_INTERVAL
+    )
+    if gemini_fresh:
+        gemini = cached_limits["gemini"]
+    else:
+        gemini = gemini_limits(cancelled)
+        if not cancelled():
+            gemini_probed_at = now
+    limits = {
+        "claude": claude,
+        "codex": codex,
+        "gemini": gemini,
+    }
+    if not cancelled():
+        write_cache(cache, limits, gemini_probed_at, now)
+    return limits
+
+
+def collect(cancelled, *, force=False):
     from usage_workers import live_workers
 
     home = Path.home()
     codex_home = Path(os.environ.get("CODEX_HOME") or home / ".codex")
     now = time.time()
     return Snapshot(
-        collect_limits(home, codex_home, cancelled, now),
+        collect_limits(home, codex_home, cancelled, now, force=force),
         weekly_costs(home / ".claude/coordinator/usage-ledger.tsv", now),
         live_workers(
             home, codex_home, lambda args: json_command(args, cancelled), cancelled

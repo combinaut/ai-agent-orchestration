@@ -577,6 +577,13 @@ SETTINGS = [
         "install.sh links the AI usage popup on prefix+shift+u in the herdr env; `false` removes the key and plugin",
     ),
     _g(
+        "herdr.usage_auto_refresh",
+        "ORCH_HERDR_USAGE_AUTO_REFRESH",
+        "bool",
+        True,
+        "Refresh the AI usage popup automatically while it is open (Claude and Codex every 60 s, Gemini at most every 5 min); `false` refreshes only on open and r",
+    ),
+    _g(
         "herdr.update_popup",
         "ORCH_HERDR_UPDATE_POPUP",
         "bool",
