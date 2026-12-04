@@ -46,6 +46,7 @@ class Setting:
         minimum=0,
         maximum=None,
         above=None,
+        unique=False,
     ):
         self.key, self.env, self.kind, self.default = key, env, kind, default
         self.scope, self.doc, self.sep, self.paths = scope, doc, sep, paths
@@ -56,6 +57,7 @@ class Setting:
             why,
         )
         self.nonempty = nonempty
+        self.unique = unique
         self.shared = shared
         self.pattern, self.pattern_doc = pattern, pattern_doc
         # Number range for settings edits.
@@ -112,6 +114,15 @@ PROVIDERS = [
 REQUIRED_PROVIDERS = ["claude"]
 CLAUDE_TIERS = ["haiku", "sonnet", "opus", "fable"]
 EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"]
+STATUSLINE_BLOCKS = [
+    "model",
+    "context",
+    "repo",
+    "worktree",
+    "branch",
+    "style",
+    "usage",
+]
 
 DEFAULT_PATH = [
     "~/.local/bin",
@@ -768,6 +779,16 @@ SETTINGS = [
         "",
         "macOS app the popup's go to pane button brings to the front after focusing the Herdr pane; empty leaves the windows as they are",
     ),
+    _g(
+        "statusline.blocks",
+        "ORCH_STATUSLINE_BLOCKS",
+        "list",
+        list(STATUSLINE_BLOCKS),
+        "Status line blocks to show, in display order (model, context, repo, worktree, branch, style, usage)",
+        sep=",",
+        choices=STATUSLINE_BLOCKS,
+        unique=True,
+    ),
     _r(
         "guard.big_repo",
         "ORCH_BIG_REPO",
@@ -873,6 +894,12 @@ def list_problem(setting, items):
         unknown = [item for item in items if item not in setting.choices]
         if unknown:
             return f"unknown entry {json.dumps(unknown[0])}; known: {', '.join(setting.choices)}"
+    if setting.unique:
+        seen = set()
+        for item in items:
+            if item in seen:
+                return f"duplicate entry {json.dumps(item)}"
+            seen.add(item)
     missing = [item for item in setting.required if item not in items]
     if items and missing:
         return f"must include {json.dumps(missing[0])}" + (

@@ -173,7 +173,7 @@ TABS = [
     ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),
     ("Doctor", ()),
     ("Update", ()),
-    ("Advanced", ("install", "doctor")),
+    ("Advanced", ("install", "doctor", "statusline")),
 ]
 
 
@@ -220,8 +220,14 @@ class TabTest(ViewCase):
                 app.show_tab(tab)
                 lines, _, rows = app.body(self.size.columns)
                 labels = [SGR.sub("", lines[index])[2:].split()[0] for index in rows]
-                self.assertEqual(labels, [setting.name for setting in app.rows])
-                self.assertEqual(len(labels), len(set(labels)))
+                regular = [
+                    setting.name
+                    for setting in app.rows
+                    if setting.key != self.view.STATUSLINE_KEY
+                ]
+                self.assertEqual(labels, regular)
+                names = [setting.name for setting in app.rows]
+                self.assertEqual(len(names), len(set(names)))
 
     def test_the_longest_setting_name_keeps_a_gap_before_its_value(self):
         longest = max(s.listed("global"), key=lambda setting: len(setting.name))
@@ -1630,6 +1636,245 @@ class ScreenTest(ViewCase):
         self.click(app, "herdr.todo_pane", self.view.VALUE_COLUMN)
         self.assertIsNotNone(app.field)
         self.assertEqual(self.path.read_text(), self.TEXT)
+
+
+SHIFT_UP, SHIFT_DOWN = "\x1b[1;2A", "\x1b[1;2B"
+
+
+class StatuslineEditorTest(ViewCase):
+    def setUp(self):
+        super().setUp()
+        self.size = Size(110, 36)
+        self.preview_values = {
+            "model": "Opus 5.5",
+            "context": "81% 191k",
+            "repo": "ai-agent-orchestration",
+            "worktree": "",
+            "branch": "main",
+            "style": "ELI5",
+            "usage": "C 24% · X 12% · G 8%",
+        }
+
+    def app(self):
+        self.out = io.StringIO()
+        app = self.view.App(
+            self.env,
+            self.out,
+            lambda: self.size,
+            feed=self.feed,
+            updates=self.updater(),
+            doctor=unittest.mock.Mock(
+                lines=lambda: ["Doctor checks"],
+                hint=lambda: "Doctor",
+                key=lambda *_: False,
+                escape=lambda: False,
+                scroll=0,
+            ),
+            statusline_preview=lambda: dict(self.preview_values),
+        )
+        app.tick()
+        return app
+
+    def open_statusline(self):
+        app = self.app()
+        self.select(app, "statusline.blocks")
+        return app
+
+    def test_advanced_tab_shows_status_line_section_blocks_and_preview(self):
+        app = self.app()
+        self.keys(app, LEFT)
+        frame = self.frame()
+        self.assertIn("Status line", frame)
+        for label in (
+            "[x] Model",
+            "[x] Context",
+            "[x] Repo",
+            "[x] Worktree",
+            "[x] Branch",
+            "[x] Output style",
+            "[x] AI usage",
+        ):
+            self.assertIn(label, frame)
+        self.assertIn("hidden in a worktree", frame)
+        self.assertIn("hidden when default", frame)
+        self.assertIn(
+            "Preview: Opus 5.5 | 81% 191k | ai-agent-orchestration | \ue725 main | ELI5 | C 24% · X 12% · G 8%",
+            frame,
+        )
+
+    def test_arrows_move_between_advanced_settings_and_status_line_blocks(self):
+        app = self.app()
+        self.keys(app, LEFT)
+        for _ in range(5):
+            self.keys(app, DOWN)
+        self.assertEqual(app.current().key, "statusline.blocks")
+        self.assertEqual(app.statusline_index, 0)
+        self.keys(app, DOWN, DOWN)
+        self.assertEqual(app.statusline_index, 2)
+        self.keys(app, UP, UP, UP)
+        self.assertEqual(app.current().key, "doctor.timeout_s")
+
+    def test_space_toggles_block_and_updates_preview(self):
+        app = self.open_statusline()
+        self.keys(app, " ")
+        frame = self.frame()
+        self.assertIn("[ ] Model", frame)
+        self.assertNotIn("Preview: Opus 5.5", frame)
+        self.assertIn("Preview: 81% 191k |", frame)
+        self.assertEqual(
+            app.value(s.BY_KEY["statusline.blocks"]),
+            ["context", "repo", "worktree", "branch", "style", "usage"],
+        )
+
+    def test_shift_arrows_reorder_blocks_and_update_preview(self):
+        app = self.open_statusline()
+        self.keys(app, SHIFT_DOWN, SHIFT_DOWN)
+        self.assertEqual(app.statusline_index, 2)
+        self.assertEqual(
+            app.value(s.BY_KEY["statusline.blocks"])[:3],
+            ["context", "repo", "model"],
+        )
+        self.assertIn(
+            "Preview: 81% 191k | ai-agent-orchestration | Opus 5.5 |",
+            self.frame(),
+        )
+        self.keys(app, SHIFT_UP)
+        self.assertEqual(app.statusline_index, 1)
+        self.assertEqual(
+            app.value(s.BY_KEY["statusline.blocks"])[:3],
+            ["context", "model", "repo"],
+        )
+
+    def test_r_resets_to_default_order_and_all_enabled(self):
+        self.path.write_text('[statusline]\nblocks = ["repo", "model"]\n')
+        app = self.open_statusline()
+        self.assertIn("Preview: ai-agent-orchestration | Opus 5.5\r\n", self.frame())
+        self.keys(app, "r")
+        self.assertEqual(
+            app.value(s.BY_KEY["statusline.blocks"]),
+            s.STATUSLINE_BLOCKS,
+        )
+        self.assertIn(
+            "Preview: Opus 5.5 | 81% 191k | ai-agent-orchestration |",
+            self.frame(),
+        )
+
+    def test_s_saves_setting_to_file_and_q_closes_cleanly(self):
+        app = self.open_statusline()
+        self.keys(app, " ", DOWN, SHIFT_DOWN, "s")
+        self.assertEqual(
+            self.saved("statusline.blocks"),
+            ["repo", "context", "worktree", "branch", "style", "usage"],
+        )
+        self.assertIn('# mine\n[pr]\nauthor = "me"  # who\n', self.path.read_text())
+        self.assertFalse(app.pending)
+        self.keys(app, "q")
+        self.assertTrue(app.closing)
+
+    def test_unsaved_statusline_edit_prompts_on_q_and_applies_with_a(self):
+        app = self.open_statusline()
+        self.keys(app, " ", "q")
+        self.assertFalse(app.closing)
+        self.assertIn("Unsaved changes.", self.frame())
+        self.keys(app, "a")
+        self.assertTrue(app.closing)
+        self.assertEqual(
+            self.saved("statusline.blocks"),
+            ["context", "repo", "worktree", "branch", "style", "usage"],
+        )
+        self.assertIn("SETTINGS APPLY statusline.blocks (start)", self.feed.read_text())
+
+    def test_preview_respects_worktree_and_default_style_hide_rules(self):
+        self.preview_values.update(
+            {"worktree": "feat-wt", "branch": "feat/wt", "style": "default"}
+        )
+        self.open_statusline()
+        preview = next(
+            line for line in self.frame().split("\r\n") if line.startswith("Preview: ")
+        )
+        self.assertIn("\uf402 feat-wt", preview)
+        self.assertNotIn("\ue725 feat/wt", preview)
+        self.assertNotIn("default", preview)
+
+    def test_env_override_blocks_statusline_edits_and_writes_nothing(self):
+        self.env["ORCH_STATUSLINE_BLOCKS"] = "repo,model"
+        app = self.open_statusline()
+        for key in (" ", SHIFT_DOWN, "r", "s"):
+            self.keys(app, key)
+        self.assertEqual(self.path.read_text(), self.TEXT)
+        self.assertIn("nothing written", app.status)
+
+    def test_filter_enter_on_statusline_blocks_jumps_to_advanced_section(self):
+        app = self.app()
+        self.keys(app, "/", *"statusline.blocks", ENTER, ENTER)
+        self.assertEqual(self.active(), "advanced")
+        self.assertFalse(app.searching())
+        self.assertIsNone(app.editor)
+        self.assertEqual(app.current().key, "statusline.blocks")
+
+    def test_clicking_a_status_line_block_selects_it(self):
+        app = self.app()
+        self.keys(app, LEFT)
+        line = next(
+            n
+            for n, text in enumerate(self.frame().split("\r\n"), 1)
+            if "[x] Repo" in text
+        )
+        app.feed(f"\x1b[<0;5;{line}M")
+        self.assertEqual(app.current().key, "statusline.blocks")
+        self.assertEqual(app.statusline_index, 2)
+
+    def test_probe_reads_real_git_repo_worktree_style_and_usage_cache(self):
+        root = self.path.parent
+        repo = root / "demo-repo"
+        repo.mkdir()
+        git_env = {
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.invalid",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.invalid",
+        }
+        subprocess.run(
+            ["git", "-C", str(repo), "init", "-q", "-b", "feat/demo"],
+            check=True,
+            env=git_env,
+        )
+        subprocess.run(
+            ["git", "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "init"],
+            check=True,
+            env=git_env,
+        )
+        wt = root / "wt-demo"
+        subprocess.run(
+            ["git", "-C", str(repo), "worktree", "add", "-q", "-b", "feat/wt", str(wt)],
+            check=True,
+            env=git_env,
+        )
+        home = root / "probe-home"
+        (home / ".claude/coordinator").mkdir(parents=True)
+        (home / ".claude/settings.json").write_text('{"outputStyle":"terse"}\n')
+        now = time.time()
+        week = 7 * 86400
+        (home / ".claude/coordinator/usage-cache.json").write_text(
+            '{"gemini_probed_at":%f,"limits":{"claude":[{"label":"Weekly","used":30,"reset":%f,"duration":%d,"observed":%f,"bucket_id":null,"quota_group":null}]}}'
+            % (now, now + week / 2, week, now)
+        )
+        main_vals = self.view.probe_statusline_values(
+            {"HOME": str(home)}, cwd=str(repo)
+        )
+        self.assertEqual(main_vals["repo"], "demo-repo")
+        self.assertEqual(main_vals["worktree"], "")
+        self.assertEqual(main_vals["branch"], "feat/demo")
+        self.assertEqual(main_vals["style"], "terse")
+        self.assertIn("C 30%", main_vals["usage"])
+
+        wt_vals = self.view.probe_statusline_values({"HOME": str(home)}, cwd=str(wt))
+        self.assertEqual(wt_vals["repo"], "demo-repo")
+        self.assertEqual(wt_vals["worktree"], "wt-demo")
+        self.assertEqual(wt_vals["branch"], "feat/wt")
 
 
 if __name__ == "__main__":

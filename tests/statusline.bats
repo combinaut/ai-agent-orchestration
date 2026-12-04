@@ -467,3 +467,124 @@ JSON
   [ "$(strip_all "$output")" = "Claude | tmp | ELI5" ]
   [ "$elapsed" -lt 4 ]
 }
+
+@test "statusline.blocks reorders and filters blocks from orchestration.toml" {
+  make_repo "$REPO" feat/order git@github.com:acme/proj.git
+  track "$REPO" origin feat/order
+  mkdir -p "$HOME/.claude" "$HOME/.local/bin" "$HOME/.claude/coordinator"
+  ln -s "$BATS_TEST_DIRNAME/../orch-usage" "$HOME/.local/bin/orch-usage"
+  python3 - "$HOME/.claude/coordinator/usage-cache.json" <<'PY'
+import json, sys, time
+now = time.time()
+week = 7 * 86400
+payload = {
+    "gemini_probed_at": now,
+    "limits": {
+        "claude": [{"label": "Weekly", "used": 24, "reset": now + week / 2, "duration": week, "observed": now, "bucket_id": None, "quota_group": None}],
+        "codex": [{"label": "Weekly", "used": 12, "reset": now + week / 2, "duration": week, "observed": now, "bucket_id": None, "quota_group": None}],
+        "gemini": [{"label": "Weekly", "used": 8, "reset": now + week / 2, "duration": week, "observed": now, "bucket_id": None, "quota_group": None}],
+    },
+}
+with open(sys.argv[1], "w") as handle:
+    json.dump(payload, handle)
+PY
+  printf '[statusline]\nblocks = ["usage", "branch", "model"]\n' >"$HOME/.claude/orchestration.toml"
+  run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<JSON
+{"model":{"display_name":"Claude"},"workspace":{"current_dir":"$REPO"},"output_style":{"name":"ELI5"},"context_window":{"remaining_percentage":81,"current_usage":{"input_tokens":191000}}}
+JSON
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "C 24% · X 12% · G 8% | "$'\xee\x9c\xa5'" feat/order | Claude" ]
+  [[ "$output" == *"${OSC}https://github.com/acme/proj/tree/feat/order${BEL}"* ]] || return 1
+}
+
+@test "statusline.blocks supports multi-line TOML arrays with comments, dotted keys, and ORCH_CONFIG" {
+  make_repo "$REPO" main
+  cfg="$BATS_TEST_TMPDIR/custom.toml"
+  cat >"$cfg" <<'TOML'
+[pr]
+author = "me"
+[statusline]
+blocks = [
+  "repo", # show repo first
+  # comment only line
+  "model",
+] # trailing
+TOML
+  ORCH_CONFIG="$cfg" run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<JSON
+{"model":{"display_name":"Claude"},"workspace":{"current_dir":"$REPO"}}
+JSON
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "proj | Claude" ]
+
+  printf 'statusline.blocks = ["branch", "model"]\n' >"$cfg"
+  ORCH_CONFIG="$cfg" run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<JSON
+{"model":{"display_name":"Claude"},"workspace":{"current_dir":"$REPO"}}
+JSON
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = $'\xee\x9c\xa5'" main | Claude" ]
+}
+
+@test "empty statusline.blocks emits empty line while still writing session sensors" {
+  mkdir -p "$HOME/.claude"
+  printf '[statusline]\nblocks = []\n' >"$HOME/.claude/orchestration.toml"
+  run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<'JSON'
+{"session_id":"empty1","model":{"id":"claude-opus-5-5","display_name":"Opus"},"workspace":{"current_dir":"/tmp"},"context_window":{"context_window_size":200000,"remaining_percentage":75,"current_usage":{"input_tokens":50000}}}
+JSON
+  [ "$status" -eq 0 ]
+  [ "$output" = "" ]
+  [ "$(cat "$HOME/.claude/context-usage/empty1")" = "75" ]
+  [ "$(cat "$HOME/.claude/context-usage/empty1.tokens")" = "50000" ]
+  [ "$(cat "$HOME/.claude/context-usage/empty1.window")" = "200000" ]
+  [ "$(cat "$HOME/.claude/context-usage/empty1.model")" = "claude-opus-5-5" ]
+}
+
+@test "ORCH_STATUSLINE_BLOCKS overrides orchestration.toml and disabling usage skips orch-usage" {
+  mkdir -p "$HOME/.claude" "$HOME/.local/bin"
+  marker="$BATS_TEST_TMPDIR/usage-ran"
+  printf '#!/bin/sh\ntouch "%s"\necho "C 10%%"\n' "$marker" >"$HOME/.local/bin/orch-usage"
+  chmod +x "$HOME/.local/bin/orch-usage"
+  printf '[statusline]\nblocks = ["model", "usage"]\n' >"$HOME/.claude/orchestration.toml"
+  ORCH_STATUSLINE_BLOCKS="repo,model" run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<'JSON'
+{"model":{"display_name":"Claude"},"workspace":{"current_dir":"/tmp"}}
+JSON
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "tmp | Claude" ]
+  [ ! -e "$marker" ]
+
+  ORCH_STATUSLINE_BLOCKS="" run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<'JSON'
+{"model":{"display_name":"Claude"},"workspace":{"current_dir":"/tmp"}}
+JSON
+  [ "$status" -eq 0 ]
+  [ "$output" = "" ]
+  [ ! -e "$marker" ]
+}
+
+@test "reordered blocks keep hide rules for branch in a worktree and default output style" {
+  make_repo "$REPO" main git@github.com:acme/proj.git
+  git -C "$REPO" worktree add -q -b feat/wt "$BATS_TEST_TMPDIR/wt"
+  mkdir -p "$HOME/.claude"
+  printf '[statusline]\nblocks = ["branch", "style", "worktree", "repo"]\n' >"$HOME/.claude/orchestration.toml"
+  run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<JSON
+{"model":{"display_name":"Claude"},"workspace":{"current_dir":"$BATS_TEST_TMPDIR/wt"},"output_style":{"name":"default"}}
+JSON
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = $'\xef\x90\x82'" wt | proj" ]
+}
+
+@test "unset statusline.blocks is byte-identical to the full default order" {
+  make_repo "$REPO" feat/same git@github.com:acme/proj.git
+  track "$REPO" origin feat/same
+  payload='{"model":{"display_name":"Claude"},"workspace":{"current_dir":"'"$REPO"'"},"output_style":{"name":"ELI5"},"context_window":{"remaining_percentage":81,"current_usage":{"input_tokens":191000}}}'
+  run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<<"$payload"
+  [ "$status" -eq 0 ]
+  unset_out=$output
+  mkdir -p "$HOME/.claude"
+  printf '[statusline]\nblocks = ["model", "context", "repo", "worktree", "branch", "style", "usage"]\n' >"$HOME/.claude/orchestration.toml"
+  run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<<"$payload"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$unset_out" ]
+  printf '[statusline]\nblocks = ["model", "model", "unknown", "repo"]\n' >"$HOME/.claude/orchestration.toml"
+  run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<<"$payload"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "Claude | proj" ]
+}

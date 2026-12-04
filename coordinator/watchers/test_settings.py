@@ -1562,6 +1562,68 @@ class ClaudeTiersTest(SettingsTest):
             self.resolve(ORCH_CLAUDE_TIERS="")
 
 
+class StatuslineBlocksTest(SettingsTest):
+    resolve = ProvidersTest.resolve
+
+    def test_default_enables_all_blocks_in_display_order(self):
+        expected = [
+            "model",
+            "context",
+            "repo",
+            "worktree",
+            "branch",
+            "style",
+            "usage",
+        ]
+        self.assertEqual(s.BY_KEY["statusline.blocks"].default, expected)
+        self.assertEqual(
+            self.resolve()["ORCH_STATUSLINE_BLOCKS"],
+            ",".join(expected),
+        )
+
+    def test_custom_order_empty_list_and_env_override_are_preserved(self):
+        self.assertEqual(
+            self.resolve('[statusline]\nblocks = ["usage", "repo", "model"]\n')[
+                "ORCH_STATUSLINE_BLOCKS"
+            ],
+            "usage,repo,model",
+        )
+        self.assertEqual(
+            self.resolve("[statusline]\nblocks = []\n")["ORCH_STATUSLINE_BLOCKS"],
+            "",
+        )
+        self.assertEqual(
+            self.resolve(
+                '[statusline]\nblocks = ["model"]\n',
+                ORCH_STATUSLINE_BLOCKS="repo,branch",
+            )["ORCH_STATUSLINE_BLOCKS"],
+            "repo,branch",
+        )
+
+    def test_unknown_and_duplicate_blocks_are_rejected(self):
+        self.assertIn(
+            'statusline.blocks: unknown entry "clock"; known: model, context, repo, worktree, branch, style, usage',
+            self.error('[statusline]\nblocks = ["model", "clock"]\n'),
+        )
+        self.assertIn(
+            'statusline.blocks: duplicate entry "model"',
+            self.error('[statusline]\nblocks = ["model", "repo", "model"]\n'),
+        )
+
+    def test_edit_settings_writes_statusline_blocks_preserving_other_lines(self):
+        path = self.write("c.toml", '# personal\n[pr]\nauthor = "me"\n')
+        setting = s.BY_KEY["statusline.blocks"]
+        s.edit_settings(
+            path,
+            {setting: (setting.default, ["repo", "model"])},
+            {},
+        )
+        text = path.read_text()
+        self.assertIn('# personal\n[pr]\nauthor = "me"\n', text)
+        self.assertIn('[statusline]\nblocks = ["repo", "model"]\n', text)
+        self.assertEqual(s.read_file(path, "global")[setting], ["repo", "model"])
+
+
 class DriftTest(SettingsTest):
     def test_coord_lib_keeps_every_schema_setting(self):
         text = (REPO / "coordinator/watchers/coord-lib.sh").read_text()

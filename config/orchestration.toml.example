@@ -222,6 +222,10 @@ open_all = ""
 # macOS app the popup's go to pane button brings to the front after focusing the Herdr pane; empty leaves the windows as they are
 terminal_app = ""
 
+[statusline]
+# Status line blocks to show, in display order (model, context, repo, worktree, branch, style, usage)
+blocks = ["model", "context", "repo", "worktree", "branch", "style", "usage"]
+
 [review]
 # Slash commands workers run before calling a PR done or ready, and again after every merge or rebase of the base; empty skips this step. The global file sets it for every repo; a repo file overrides it
 finalize_commands = ["/finalize-sweep"]

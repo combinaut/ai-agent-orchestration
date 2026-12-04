@@ -60,7 +60,241 @@ if [ -n "$session_id" ]; then
   done
 fi
 
-dir_name=$(basename "$dir" 2>/dev/null)
+# Parse statusline.blocks from orchestration.toml in pure Bash (no subprocesses).
+# Replaces blocks=() when configured.
+load_statusline_blocks() {
+  local cfg=${ORCH_CONFIG:-$HOME/.claude/orchestration.toml}
+  local cfg_text=""
+  [ -f "$cfg" ] || return 0
+  IFS= read -r -d '' cfg_text <"$cfg" || [ -n "$cfg_text" ] || return 0
+  [[ "$cfg_text" == *statusline* ]] || return 0
+
+  local table="" in_arr=0 ml="" arr="" line trimmed clean hdr lhs rhs tpart kpart rest matched
+  local i j n m ch q out item
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    if [ -z "$ml" ]; then
+      trimmed=${line#"${line%%[!$' \t']*}"}
+      case $trimmed in
+        ""|\#*) continue ;;
+      esac
+      if [ "$in_arr" -eq 0 ] && [[ "$trimmed" != *'"""'* ]] && [[ "$trimmed" != *"'''"* ]]; then
+        if [ "${trimmed:0:1}" = "[" ]; then
+          if [ "${trimmed:0:2}" = "[[" ]; then
+            table="__other__"
+            continue
+          fi
+          clean=${trimmed%%#*}
+          clean=${clean%"${clean##*[!$' \t']}"}
+          if [ "${clean:${#clean}-1:1}" != "]" ]; then
+            table="__other__"
+            continue
+          fi
+          hdr=${clean:1:${#clean}-2}
+          hdr=${hdr#"${hdr%%[!$' \t']*}"}
+          hdr=${hdr%"${hdr##*[!$' \t']}"}
+          case $hdr in
+            *.*) table="__other__" ;;
+            statusline|\"statusline\"|\'statusline\') table="statusline" ;;
+            *) table="__other__" ;;
+          esac
+          continue
+        fi
+        if [ "$table" != "statusline" ] && [ -n "$table" ]; then
+          continue
+        fi
+      fi
+    fi
+
+    # Strip comments and track triple-quoted multi-line strings.
+    if [ -z "$ml" ] && [[ "$line" != *'#'* ]] && [[ "$line" != *'"""'* ]] && [[ "$line" != *"'''"* ]]; then
+      clean=$line
+    else
+      out=""
+      q=""
+      n=${#line}
+      for ((i = 0; i < n; i++)); do
+        ch=${line:i:1}
+        if [ -n "$ml" ]; then
+          if [ "$ml" = '"""' ] && [ "$ch" = "\\" ]; then
+            i=$((i + 1))
+            continue
+          fi
+          if [ "${line:i:3}" = "$ml" ]; then
+            while [ "${line:i+3:1}" = "${ml:0:1}" ]; do
+              i=$((i + 1))
+            done
+            ml=""
+            i=$((i + 2))
+          fi
+          continue
+        fi
+        if [ -n "$q" ]; then
+          out+=$ch
+          if [ "$q" = '"' ] && [ "$ch" = "\\" ] && [ $((i + 1)) -lt "$n" ]; then
+            i=$((i + 1))
+            out+=${line:i:1}
+          elif [ "$ch" = "$q" ]; then
+            q=""
+          fi
+          continue
+        fi
+        if [ "${line:i:3}" = '"""' ] || [ "${line:i:3}" = "'''" ]; then
+          ml=${line:i:3}
+          i=$((i + 2))
+          continue
+        fi
+        if [ "$ch" = '"' ] || [ "$ch" = "'" ]; then
+          q=$ch
+          out+=$ch
+          continue
+        fi
+        if [ "$ch" = "#" ]; then
+          break
+        fi
+        out+=$ch
+      done
+      clean=$out
+    fi
+
+    clean=${clean#"${clean%%[!$' \t']*}"}
+    clean=${clean%"${clean##*[!$' \t']}"}
+    [ -n "$clean" ] || continue
+
+    if [ "$in_arr" -eq 0 ]; then
+      if [ "${clean:0:1}" = "[" ]; then
+        if [ "${clean:0:2}" = "[[" ] || [ "${clean:${#clean}-1:1}" != "]" ]; then
+          table="__other__"
+          continue
+        fi
+        hdr=${clean:1:${#clean}-2}
+        hdr=${hdr#"${hdr%%[!$' \t']*}"}
+        hdr=${hdr%"${hdr##*[!$' \t']}"}
+        case $hdr in
+          *.*) table="__other__" ;;
+          statusline|\"statusline\"|\'statusline\') table="statusline" ;;
+          *) table="__other__" ;;
+        esac
+        continue
+      fi
+      if [ "$table" != "statusline" ] && [ -n "$table" ]; then
+        continue
+      fi
+      [[ "$clean" == *=* ]] || continue
+      lhs=${clean%%=*}
+      rhs=${clean#*=}
+      lhs=${lhs%"${lhs##*[!$' \t']}"}
+      rhs=${rhs#"${rhs%%[!$' \t']*}"}
+      matched=0
+      if [ "$table" = "statusline" ]; then
+        case $lhs in
+          blocks|\"blocks\"|\'blocks\') matched=1 ;;
+        esac
+      elif [ -z "$table" ]; then
+        if [[ "$lhs" == *.* ]]; then
+          tpart=${lhs%%.*}
+          kpart=${lhs#*.}
+          tpart=${tpart%"${tpart##*[!$' \t']}"}
+          kpart=${kpart#"${kpart%%[!$' \t']*}"}
+          case $tpart in
+            statusline|\"statusline\"|\'statusline\')
+              case $kpart in
+                blocks|\"blocks\"|\'blocks\') matched=1 ;;
+              esac
+              ;;
+          esac
+        else
+          case $lhs in
+            statusline|\"statusline\"|\'statusline\')
+              if [ "${rhs:0:1}" = "{" ] && [[ "$rhs" == *blocks* ]]; then
+                rest=${rhs#*blocks}
+                if [[ "$rest" == *[* ]]; then
+                  rhs="[${rest#*[}"
+                  matched=1
+                fi
+              fi
+              ;;
+          esac
+        fi
+      fi
+      if [ "$matched" -eq 1 ] && [ "${rhs:0:1}" = "[" ]; then
+        in_arr=1
+        arr=""
+        clean=${rhs:1}
+      else
+        continue
+      fi
+    fi
+
+    # Accumulate array content across lines until the closing "]".
+    q=""
+    n=${#clean}
+    for ((i = 0; i < n; i++)); do
+      ch=${clean:i:1}
+      arr+=$ch
+      if [ -n "$q" ]; then
+        if [ "$q" = '"' ] && [ "$ch" = "\\" ] && [ $((i + 1)) -lt "$n" ]; then
+          i=$((i + 1))
+          arr+=${clean:i:1}
+        elif [ "$ch" = "$q" ]; then
+          q=""
+        fi
+      elif [ "$ch" = '"' ] || [ "$ch" = "'" ]; then
+        q=$ch
+      elif [ "$ch" = "]" ]; then
+        blocks=()
+        q=""
+        item=""
+        m=${#arr}
+        for ((j = 0; j < m; j++)); do
+          ch=${arr:j:1}
+          if [ -n "$q" ]; then
+            if [ "$q" = '"' ] && [ "$ch" = "\\" ] && [ $((j + 1)) -lt "$m" ]; then
+              j=$((j + 1))
+              item+=${arr:j:1}
+            elif [ "$ch" = "$q" ]; then
+              [ -n "$item" ] && blocks+=("$item")
+              item=""
+              q=""
+            else
+              item+=$ch
+            fi
+          elif [ "$ch" = '"' ] || [ "$ch" = "'" ]; then
+            q=$ch
+            item=""
+          elif [ "$ch" = "]" ]; then
+            break
+          fi
+        done
+        return 0
+      fi
+    done
+  done <<<"$cfg_text"
+}
+
+blocks=(model context repo worktree branch style usage)
+if [ -n "${ORCH_STATUSLINE_BLOCKS+x}" ]; then
+  blocks=()
+  if [ -n "$ORCH_STATUSLINE_BLOCKS" ]; then
+    IFS=',' read -r -a blocks <<<"$ORCH_STATUSLINE_BLOCKS"
+  fi
+else
+  load_statusline_blocks
+fi
+
+need_git=0
+need_ctx=0
+for block in ${blocks[@]+"${blocks[@]}"}; do
+  case "$block" in
+    repo|worktree|branch) need_git=1 ;;
+    context) need_ctx=1 ;;
+  esac
+done
+
+dir_name=""
+if [ "$need_git" -eq 1 ]; then
+  dir_name=$(basename "$dir" 2>/dev/null)
+fi
 
 # https://host/owner/repo for an ssh, ssh:// or https remote URL, credentials dropped; fails otherwise.
 web_url() {
@@ -128,7 +362,7 @@ branch=""
 worktree=""
 repo_url=""
 branch_url=""
-if [ -n "$dir" ] && git -C "$dir" --no-optional-locks rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+if [ "$need_git" -eq 1 ] && [ -n "$dir" ] && git -C "$dir" --no-optional-locks rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   branch=$(git -C "$dir" --no-optional-locks branch --show-current 2>/dev/null)
   toplevel=$(git -C "$dir" --no-optional-locks rev-parse --show-toplevel 2>/dev/null)
   remote=""
@@ -169,7 +403,7 @@ if [ -n "$dir" ] && git -C "$dir" --no-optional-locks rev-parse --is-inside-work
 fi
 
 ctx=""
-if [ -n "$remaining" ]; then
+if [ "$need_ctx" -eq 1 ] && [ -n "$remaining" ]; then
   pct=$(printf '%.0f' "$remaining" 2>/dev/null || echo "$remaining")
   if [ "$pct" -le 15 ] 2>/dev/null; then
     ctx_color='1;31'
@@ -185,26 +419,47 @@ if [ -n "$remaining" ]; then
 fi
 
 segments=()
-[ -n "$model" ] && segments+=("$(printf '\033[32m%s\033[0m' "$model")")
-[ -n "$ctx" ] && segments+=("$ctx")
-[ -n "$dir_name" ] && segments+=("$(printf '\033[33m%s\033[0m' "$(link "$repo_url" "$dir_name")")")
-# \xef\x90\x82 = U+F402 Nerd Font oct-repo-forked (worktree)
-[ -n "$worktree" ] && segments+=("$(printf '\033[34m\xef\x90\x82 %s\033[0m' "$(link "$branch_url" "$worktree")")")
-# \xee\x9c\xa5 = U+E725 Nerd Font git-branch (devicons)
-if [ -n "$branch" ] && [ -z "$worktree" ]; then
-  segments+=("$(printf '\033[36m\xee\x9c\xa5 %s\033[0m' "$(link "$branch_url" "$branch")")")
-fi
-if [ -n "$style" ] && [ "$style" != "default" ]; then
-  segments+=("$(printf '\033[35m%s\033[0m' "$style")")
-fi
-usage_bin="$HOME/.local/bin/orch-usage"
-if [ -x "$usage_bin" ]; then
-  usage_line=$(run_usage_line "$usage_bin")
-  [ -n "$usage_line" ] && segments+=("$usage_line")
-fi
+seen_blocks=" "
+for block in ${blocks[@]+"${blocks[@]}"}; do
+  case "$seen_blocks" in *" $block "*) continue ;; esac
+  seen_blocks="$seen_blocks$block "
+  case "$block" in
+    model)
+      [ -n "$model" ] && segments+=("$(printf '\033[32m%s\033[0m' "$model")")
+      ;;
+    context)
+      [ -n "$ctx" ] && segments+=("$ctx")
+      ;;
+    repo)
+      [ -n "$dir_name" ] && segments+=("$(printf '\033[33m%s\033[0m' "$(link "$repo_url" "$dir_name")")")
+      ;;
+    worktree)
+      # \xef\x90\x82 = U+F402 Nerd Font oct-repo-forked (worktree)
+      [ -n "$worktree" ] && segments+=("$(printf '\033[34m\xef\x90\x82 %s\033[0m' "$(link "$branch_url" "$worktree")")")
+      ;;
+    branch)
+      # \xee\x9c\xa5 = U+E725 Nerd Font git-branch (devicons)
+      if [ -n "$branch" ] && [ -z "$worktree" ]; then
+        segments+=("$(printf '\033[36m\xee\x9c\xa5 %s\033[0m' "$(link "$branch_url" "$branch")")")
+      fi
+      ;;
+    style)
+      if [ -n "$style" ] && [ "$style" != "default" ]; then
+        segments+=("$(printf '\033[35m%s\033[0m' "$style")")
+      fi
+      ;;
+    usage)
+      usage_bin="$HOME/.local/bin/orch-usage"
+      if [ -x "$usage_bin" ]; then
+        usage_line=$(run_usage_line "$usage_bin")
+        [ -n "$usage_line" ] && segments+=("$usage_line")
+      fi
+      ;;
+  esac
+done
 
 output=""
-for segment in "${segments[@]}"; do
+for segment in ${segments[@]+"${segments[@]}"}; do
   if [ -z "$output" ]; then
     output="$segment"
   else
