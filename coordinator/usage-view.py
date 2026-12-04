@@ -25,7 +25,6 @@ from usage_data import duration, pace  # noqa: E402
 
 TABS = ("Overview", *data.PROVIDERS.values())
 REFRESH_INTERVAL = data.REFRESH_INTERVAL
-AUTO_REFRESH_SETTING = "ORCH_HERDR_USAGE_AUTO_REFRESH"
 VALUE_COLUMN = 13
 PERCENT_WIDTH = len("100.0% left")
 PALETTE = {
@@ -242,22 +241,12 @@ def content(snapshot, tab, now, color, width):
     return lines
 
 
-def auto_refresh_enabled(environ):
-    try:
-        settings = orch_settings.resolved_global(
-            orch_settings.config_path(environ), environ
-        )
-    except (orch_settings.ConfigError, OSError):
-        return environ.get(AUTO_REFRESH_SETTING, "1") != "0"
-    return settings.get(AUTO_REFRESH_SETTING, "1") != "0"
-
-
 class App:
     def __init__(self, out, refresh, size, environ):
         self.out, self.refresh, self.size = out, refresh, size
         self.environ = environ
         self.color = not environ.get("NO_COLOR")
-        self.auto_refresh = auto_refresh_enabled(environ)
+        self.auto_refresh = data.auto_refresh_enabled(environ)
         self.buf = ""
         self.closing = False
         self.tab = self.scroll = 0

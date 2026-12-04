@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import heapq
 import json
 import os
@@ -37,6 +38,7 @@ PROVIDERS = {"claude": "Claude", "codex": "Codex", "gemini": "Gemini"}
 PROVIDER_TAGS = (("claude", "C"), ("codex", "X"), ("gemini", "G"))
 REFRESH_INTERVAL = 60
 GEMINI_REFRESH_INTERVAL = 5 * 60
+AUTO_REFRESH_SETTING = "ORCH_HERDR_USAGE_AUTO_REFRESH"
 OVERVIEW = {
     "claude": ("Weekly",),
     "codex": ("Weekly",),
@@ -562,31 +564,55 @@ def summary_line(limits, now):
     return " · ".join(parts)
 
 
+def auto_refresh_enabled(environ):
+    import orch_settings
+
+    try:
+        settings = orch_settings.resolved_global(
+            orch_settings.config_path(environ), environ
+        )
+    except (orch_settings.ConfigError, OSError):
+        return environ.get(AUTO_REFRESH_SETTING, "1") != "0"
+    return settings.get(AUTO_REFRESH_SETTING, "1") != "0"
+
+
 def collect_limits(home, codex_home, cancelled, now, *, force=False):
     cache = cache_path(home)
-    cached_limits, gemini_probed_at = read_cache(cache)
-    claude = claude_limits(home, now)
-    codex = codex_limits(codex_home, cancelled)
-    gemini_fresh = (
-        not force
-        and "gemini" in cached_limits
-        and gemini_probed_at is not None
-        and 0 <= now - gemini_probed_at < GEMINI_REFRESH_INTERVAL
-    )
-    if gemini_fresh:
-        gemini = cached_limits["gemini"]
-    else:
-        gemini = gemini_limits(cancelled)
-        if not cancelled():
-            gemini_probed_at = now
-    limits = {
-        "claude": claude,
-        "codex": codex,
-        "gemini": gemini,
-    }
-    if not cancelled():
-        write_cache(cache, limits, gemini_probed_at)
-    return limits
+    if cancelled():
+        return read_cache(cache)[0]
+    lock_path = cache.with_suffix(".lock")
+    try:
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        with lock_path.open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return read_cache(cache)[0]
+            cached_limits, gemini_probed_at = read_cache(cache)
+            claude = claude_limits(home, now)
+            codex = codex_limits(codex_home, cancelled)
+            gemini_fresh = (
+                not force
+                and "gemini" in cached_limits
+                and gemini_probed_at is not None
+                and 0 <= now - gemini_probed_at < GEMINI_REFRESH_INTERVAL
+            )
+            if gemini_fresh:
+                gemini = cached_limits["gemini"]
+            else:
+                gemini = gemini_limits(cancelled)
+                if not cancelled():
+                    gemini_probed_at = now
+            limits = {
+                "claude": claude,
+                "codex": codex,
+                "gemini": gemini,
+            }
+            if not cancelled():
+                write_cache(cache, limits, gemini_probed_at)
+            return limits
+    except OSError:
+        return read_cache(cache)[0]
 
 
 def collect(cancelled, *, force=False):

@@ -850,3 +850,124 @@ class UsageViewTest(IsolatedTestCase):
             ],
         }
         self.assertEqual(data.summary_line(stale_or_reset, now), "C ? · X ? · G ?")
+
+    def test_overlapping_collect_limits_runs_do_not_both_probe(self):
+        import threading
+
+        home = self.home
+        codex_home = home / ".codex"
+        now = 1_900_000_000
+        cached = {
+            "claude": [data.Window("Weekly", 15, now + data.WEEK, data.WEEK, now - 60)],
+            "codex": [],
+            "gemini": [],
+        }
+        data.write_cache(data.cache_path(home), cached, now - 60)
+
+        entered = threading.Event()
+        release = threading.Event()
+        probe_calls = []
+
+        def slow_codex(_codex_home, _cancelled):
+            probe_calls.append("codex")
+            entered.set()
+            release.wait(timeout=5)
+            return [data.Window("Weekly", 50, now + data.WEEK, data.WEEK, now)]
+
+        with (
+            patch.object(
+                data,
+                "claude_limits",
+                side_effect=lambda *_a: (
+                    probe_calls.append("claude")
+                    or [data.Window("Weekly", 40, now + data.WEEK, data.WEEK, now)]
+                ),
+            ),
+            patch.object(data, "codex_limits", side_effect=slow_codex),
+            patch.object(
+                data,
+                "gemini_limits",
+                side_effect=lambda *_a: probe_calls.append("gemini") or [],
+            ),
+        ):
+            first_result = {}
+
+            def run_first():
+                first_result["limits"] = data.collect_limits(
+                    home, codex_home, lambda: False, now
+                )
+
+            thread = threading.Thread(target=run_first)
+            thread.start()
+            self.assertTrue(entered.wait(timeout=5))
+
+            second = data.collect_limits(
+                home, codex_home, lambda: False, now, force=True
+            )
+            release.set()
+            thread.join(timeout=5)
+
+        self.assertEqual(probe_calls, ["claude", "codex"])
+        self.assertEqual(second["claude"][0].used, 15)
+        self.assertEqual(first_result["limits"]["codex"][0].used, 50)
+
+    def test_usage_watch_pass_refreshes_cache_and_respects_auto_refresh_off(self):
+        import usage_watch
+
+        now = 1_900_000_000
+        cfg = self.home / "orchestration.toml"
+        cfg.write_text("")
+        env = {
+            "HOME": str(self.home),
+            "CODEX_HOME": str(self.home / ".codex"),
+            "ORCH_CONFIG": str(cfg),
+        }
+        gemini_calls = []
+        with (
+            patch.object(
+                data,
+                "claude_limits",
+                return_value=[
+                    data.Window("Weekly", 42, now + data.WEEK, data.WEEK, now)
+                ],
+            ),
+            patch.object(
+                data,
+                "codex_limits",
+                return_value=[
+                    data.Window("Weekly", 89, now + data.WEEK, data.WEEK, now)
+                ],
+            ),
+            patch.object(
+                data,
+                "gemini_limits",
+                side_effect=lambda _c: (
+                    gemini_calls.append(True)
+                    or [data.Window("Weekly", 12, now + data.WEEK, data.WEEK, now)]
+                ),
+            ),
+        ):
+            result = usage_watch.watch_pass(env, now=now)
+            self.assertIsNotNone(result)
+            self.assertEqual(len(gemini_calls), 1)
+            self.assertTrue(data.cache_path(self.home).is_file())
+
+            usage_watch.watch_pass(env, now=now + 60)
+            self.assertEqual(len(gemini_calls), 1)
+
+        cfg.write_text("[herdr]\nusage_auto_refresh = false\n")
+        for label, off_env in (
+            ("config", env),
+            ("env", {"HOME": str(self.home), "ORCH_HERDR_USAGE_AUTO_REFRESH": "0"}),
+        ):
+            with (
+                self.subTest(source=label),
+                patch.object(
+                    data,
+                    "collect_limits",
+                    side_effect=AssertionError(
+                        "must not collect when auto_refresh is off"
+                    ),
+                ),
+            ):
+                self.assertIsNone(usage_watch.watch_pass(off_env, now=now + 400))
