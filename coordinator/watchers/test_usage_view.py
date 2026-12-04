@@ -884,7 +884,6 @@ class UsageViewTest(IsolatedTestCase):
                     "time.sleep(10)\n"
                 )
                 shim.chmod(0o700)
-                # The owned launcher records both PIDs for fixture cleanup.
                 program = (
                     "import sys, usage_watch as watch\n"
                     f"watch.PASS_BUDGET = {0.75 if action == 'deadline' else 30}\n"
@@ -1117,9 +1116,6 @@ class UsageViewTest(IsolatedTestCase):
                 self.assertIsNone(usage_watch.watch_pass(off_env, now=now + 400))
 
     def test_coord_usage_watch_uses_python_311_and_does_not_pin_auto_refresh_env(self):
-        import subprocess
-        import sys
-
         script = Path(__file__).resolve().parent / "coord-usage-watch.sh"
         cfg = self.home / "orchestration.toml"
         cfg.write_text("[herdr]\nusage_auto_refresh = true\n")

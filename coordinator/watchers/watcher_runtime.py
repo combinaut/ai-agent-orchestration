@@ -25,7 +25,7 @@ _ACTIVE_PROBE = None
 
 
 def kill_command(process):
-    # Only the private process group created by run(), never a host job.
+    # The PID identifies a private process group.
     try:
         github_poll.kill_capture(process)
     except (ProcessLookupError, PermissionError):
@@ -57,22 +57,26 @@ def probe_process(argv, **kwargs):
     def terminate(signum, _frame):
         raise SystemExit(128 + signum)
 
-    signals = (signal.SIGTERM, signal.SIGINT, signal.SIGALRM)
+    stops = (signal.SIGTERM, signal.SIGINT)
+    signals = (*stops, signal.SIGALRM)
     handlers = {signum: signal.signal(signum, defer) for signum in signals}
     try:
-        process = subprocess.Popen(argv, start_new_session=True, **kwargs)
-        _ACTIVE_PROBE = process
-        for signum in signals:
-            signal.signal(
-                signum, terminate if signum == signal.SIGTERM else handlers[signum]
-            )
-            if signum in pending:
-                signal.raise_signal(signum)
+        try:
+            process = subprocess.Popen(argv, start_new_session=True, **kwargs)
+            _ACTIVE_PROBE = process
+        finally:
+            for signum, handler in handlers.items():
+                signal.signal(
+                    signum, terminate if signum == signal.SIGTERM else handler
+                )
+            for signum in signals:
+                if signum in pending:
+                    pending.remove(signum)
+                    signal.raise_signal(signum)
         yield process
     finally:
-        for signum in signals[:2]:
-            signal.signal(signum, signal.SIG_IGN)
-        signal.signal(signal.SIGALRM, handlers[signal.SIGALRM])
+        for signum in stops:
+            signal.signal(signum, defer)
         try:
             if process is not None:
                 with process:
@@ -81,6 +85,9 @@ def probe_process(argv, **kwargs):
             _ACTIVE_PROBE = None
             for signum, handler in handlers.items():
                 signal.signal(signum, handler)
+            for signum in stops:
+                if signum in pending:
+                    signal.raise_signal(signum)
 
 
 def run(argv, timeout=None):
