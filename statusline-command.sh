@@ -133,7 +133,6 @@ find_orch_settings() {
   printf '%s' "$sibling"
 }
 
-# Read blocks from ~/.claude/coordinator/statusline-blocks; regenerate atomically via orch-settings when missing or stale.
 load_statusline_blocks() {
   local default_cfg="$HOME/.claude/orchestration.toml"
   local cfg=${ORCH_CONFIG:-$default_cfg}

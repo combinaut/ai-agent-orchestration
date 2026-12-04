@@ -940,7 +940,7 @@ def claude_tiers(values):
     return [t for t in CLAUDE_TIERS if t in names]
 
 
-def statusline_blocks(values, *, warn_unknown=False):
+def statusline_blocks(values):
     """The status line blocks resolved ORCH_* values enable, in configured order."""
     setting = BY_KEY["statusline.blocks"]
     text = values.get(setting.env, "")
@@ -957,7 +957,7 @@ def statusline_blocks(values, *, warn_unknown=False):
                 blocks.append(name)
         elif name not in unknown:
             unknown.append(name)
-    if warn_unknown and unknown:
+    if unknown:
         warn(
             f"{setting.key} ({setting.env}): ignoring unknown entries {', '.join(json.dumps(x) for x in unknown)}"
         )
@@ -1184,9 +1184,7 @@ def resolved_global(path, environ):
     }
     values[BY_KEY["providers.enabled"].env] = ",".join(enabled_providers(values))
     values[BY_KEY["providers.claude"].env] = ",".join(claude_tiers(values))
-    values[BY_KEY["statusline.blocks"].env] = ",".join(
-        statusline_blocks(values, warn_unknown=True)
-    )
+    values[BY_KEY["statusline.blocks"].env] = ",".join(statusline_blocks(values))
     return values
 
 
@@ -1206,22 +1204,18 @@ def statusline_cache_path(environ=None):
     return home / ".claude/coordinator/statusline-blocks"
 
 
-def write_statusline_cache(blocks, environ=None, *, source=None):
+def write_statusline_cache(blocks, environ=None, *, source):
     """Atomically writes source stamp and one block name per line to ~/.claude/coordinator/statusline-blocks."""
     default_cfg = default_config_path(environ)
-    if source is not None:
-        if Path(source).resolve() != default_cfg.resolve():
-            return
-        stamp = statusline_config_stamp(source)
-    else:
-        stamp = statusline_config_stamp(default_cfg) if default_cfg.is_file() else ""
+    if Path(source).resolve() != default_cfg.resolve():
+        return
+    stamp = statusline_config_stamp(source)
     target = statusline_cache_path(environ)
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=target.parent, prefix=".statusline-blocks.")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            if stamp:
-                stream.write(f"# {stamp}\n")
+            stream.write(f"# {stamp}\n")
             if blocks:
                 stream.write("\n".join(blocks) + "\n")
         os.replace(name, target)

@@ -1151,7 +1151,8 @@ class App:
         elif kind == "cycle":
             text = choice_label(value)
         elif kind == "checklist":
-            text = f"{', '.join(value) or 'automatic'} >"
+            empty = "(empty)" if setting.key == STATUSLINE_KEY else "automatic"
+            text = f"{', '.join(value) or empty} >"
         elif kind == "list":
             text = f"{len(value)} {'entry' if len(value) == 1 else 'entries'} >"
         elif kind == "number":
@@ -1382,7 +1383,7 @@ class App:
         }
         self.statusline_hits = {
             len(head) + line - self.top + 1: idx
-            for line, idx in getattr(self, "_block_rows", {}).items()
+            for line, idx in self._block_rows.items()
             if 0 <= line - self.top < len(window)
         }
         lines = [fit(line, width) for line in head + window + footer]

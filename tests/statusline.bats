@@ -560,31 +560,21 @@ JSON
   run_line "$REPO"
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = "Claude" ]
+  before_cache=$(cat "$cache")
   [ "$(tail -n +2 "$cache")" = "model" ]
 
-  printf '[statusline]\nblocks = ["repo", "model"]\n' >"$custom_cfg"
-  python3 - "$custom_cfg" "$cache" <<'PY'
-import os, sys, time
-now = time.time()
-os.utime(sys.argv[1], (now - 20, now - 20))
-os.utime(sys.argv[2], (now, now))
+  printf '[statusline]\nblocks = ["style"]\n' >"$custom_cfg"
+  python3 - "$default_cfg" "$custom_cfg" <<'PY'
+import os, sys
+st = os.stat(sys.argv[1])
+os.utime(sys.argv[2], ns=(st.st_atime_ns, st.st_mtime_ns))
 PY
-  ORCH_CONFIG="$custom_cfg" run_line "$REPO"
+  ORCH_CONFIG="$custom_cfg" run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<JSON
+{"model":{"display_name":"Claude"},"workspace":{"current_dir":"$REPO"},"output_style":{"name":"ELI5"}}
+JSON
   [ "$status" -eq 0 ]
-  [ "$(strip_all "$output")" = "proj | Claude" ]
-  [ "$(tail -n +2 "$cache")" = "model" ]
-
-  printf '[statusline]\nblocks = ["branch", "model"]\n' >"$custom_cfg"
-  python3 - "$custom_cfg" "$cache" <<'PY'
-import os, sys, time
-now = time.time()
-os.utime(sys.argv[2], (now - 20, now - 20))
-os.utime(sys.argv[1], (now, now))
-PY
-  ORCH_CONFIG="$custom_cfg" run_line "$REPO"
-  [ "$status" -eq 0 ]
-  [ "$(strip_all "$output")" = $'\xee\x9c\xa5'" main | Claude" ]
-  [ "$(tail -n +2 "$cache")" = "model" ]
+  [ "$(strip_all "$output")" = "ELI5" ]
+  [ "$(cat "$cache")" = "$before_cache" ]
 }
 
 @test "empty statusline.blocks emits empty line while still writing session sensors" {
@@ -680,16 +670,9 @@ JSON
   [ "$(strip_all "$output")" = "proj | Claude" ]
   [ ! -e "$marker" ]
 
-  # Editing orchestration.toml (newer mtime) regenerates the cache once.
   rm -f "$HOME/.local/bin/orch-settings"
   ln -s "$BATS_TEST_DIRNAME/../orch-settings" "$HOME/.local/bin/orch-settings"
   printf '[statusline]\nblocks = ["branch", "model"]\n' >"$cfg"
-  python3 - "$cfg" "$cache" <<'PY'
-import os, sys, time
-now = time.time()
-os.utime(sys.argv[2], (now - 10, now - 10))
-os.utime(sys.argv[1], (now, now))
-PY
   run_line "$REPO"
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = $'\xee\x9c\xa5'" main | Claude" ]
@@ -705,12 +688,6 @@ PY
 
   printf 'model\n' >"$cache"
   printf '[statusline\n' >"$cfg"
-  python3 - "$cfg" "$cache" <<'PY'
-import os, sys, time
-now = time.time()
-os.utime(sys.argv[2], (now - 10, now - 10))
-os.utime(sys.argv[1], (now, now))
-PY
   run_line "$REPO"
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = "Claude | proj | "$'\xee\x9c\xa5'" main" ]
@@ -732,12 +709,6 @@ PY
   cache="$HOME/.claude/coordinator/statusline-blocks"
   printf 'model\n' >"$cache"
   printf '[statusline]\nblocks = ["repo", "model"]\n' >"$cfg"
-  python3 - "$cfg" "$cache" <<'PY'
-import os, sys, time
-now = time.time()
-os.utime(sys.argv[2], (now - 10, now - 10))
-os.utime(sys.argv[1], (now, now))
-PY
 
   real_mktemp=$(PATH=/usr/bin:/bin command -v mktemp)
   cat >"$BATS_TEST_TMPDIR/shim/mktemp" <<SH
@@ -759,19 +730,17 @@ SH
 
 @test "unreadable warm cache falls back cleanly instead of emitting a blank line" {
   make_repo "$REPO" main
-  mkdir -p "$HOME/.claude" "$HOME/.claude/coordinator" "$HOME/.local/bin"
+  mkdir -p "$HOME/.claude" "$HOME/.local/bin"
+  ln -s "$BATS_TEST_DIRNAME/../orch-settings" "$HOME/.local/bin/orch-settings"
   cfg="$HOME/.claude/orchestration.toml"
   cache="$HOME/.claude/coordinator/statusline-blocks"
   printf '[statusline]\nblocks = ["model"]\n' >"$cfg"
-  printf 'model\n' >"$cache"
-  python3 - "$cfg" "$cache" <<'PY'
-import os, sys, time
-now = time.time()
-os.utime(sys.argv[1], (now - 10, now - 10))
-os.utime(sys.argv[2], (now, now))
-PY
+  run_line "$REPO"
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "Claude" ]
   chmod 000 "$cache"
 
+  rm -f "$HOME/.local/bin/orch-settings"
   printf '#!/bin/sh\nexit 1\n' >"$HOME/.local/bin/orch-settings"
   chmod +x "$HOME/.local/bin/orch-settings"
   run_line "$REPO"

@@ -1957,6 +1957,14 @@ class StatuslineEditorTest(ViewCase):
         self.assertEqual(self.saved("statusline.blocks"), ["model"])
         self.assertEqual(cache.read_text(), sentinel)
 
+    def test_search_shows_empty_statusline_blocks_as_empty_not_automatic(self):
+        self.path.write_text("[statusline]\nblocks = []\n")
+        app = self.app()
+        self.keys(app, "/", *"statusline.blocks")
+        frame = self.frame()
+        self.assertIn("(empty) >", frame)
+        self.assertNotIn("automatic >", frame)
+
 
 if __name__ == "__main__":
     unittest.main()

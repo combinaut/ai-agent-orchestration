@@ -25,7 +25,6 @@ from usage_data import duration, pace, style  # noqa: E402
 
 TABS = ("Overview", *data.PROVIDERS.values())
 REFRESH_INTERVAL = data.REFRESH_INTERVAL
-PALETTE = data.PALETTE
 VALUE_COLUMN = 13
 PERCENT_WIDTH = len("100.0% left")
 ARROWS = {
