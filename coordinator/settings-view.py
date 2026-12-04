@@ -223,7 +223,7 @@ HELP = {
     "herdr.todo_pane": "Shows your to-do list beside the Coordinator.",
     "herdr.settings_popup": "Enables the keyboard shortcut for opening this settings popup.",
     "herdr.usage_popup": "Enables the keyboard shortcut for opening the AI usage popup.",
-    "herdr.usage_auto_refresh": "Refreshes AI usage automatically in the background and while the popup is open.",
+    "herdr.usage_auto_refresh": "Refreshes AI usage automatically in the background and while the popup is open. Quota alerts (herdr.quota_popup) probe independently.",
     "herdr.update_popup": "Shows a popup when a new orchestrator version is ready.",
     "herdr.quota_popup": "Warns when a weekly or 5-hour AI quota is below 25% and may run out before reset.",
     "user_todo.status_dir": "Sets the folder the to-do list reads for work status.",

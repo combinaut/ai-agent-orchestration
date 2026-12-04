@@ -592,7 +592,7 @@ SETTINGS = [
         "ORCH_HERDR_USAGE_AUTO_REFRESH",
         "bool",
         True,
-        "Refresh AI usage automatically in the background watcher and while the popup is open (Claude and Codex every 60 s, Gemini at most every 5 min); `false` stops background refreshes and refreshes the popup only on open and r",
+        "Automatically refresh AI usage in the background watcher and while the popup is open. With `false`, the usage watcher skips collection and the popup refreshes only on open and r. `herdr.quota_popup` probes independently. Disable both settings to stop automatic provider probes",
     ),
     _g(
         "herdr.update_popup",

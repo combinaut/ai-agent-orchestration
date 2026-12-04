@@ -69,14 +69,18 @@ def main(argv=None):
     if args == ["--line"]:
         import usage_data
 
-        cache = usage_data.cache_path(home)
-        if not cache.is_file():
+        try:
+            limits, _ = usage_data.read_cache(
+                usage_data.cache_path(home), missing_ok=False
+            )
+        except FileNotFoundError:
             return 0
-        limits, _ = usage_data.read_cache(cache)
         print(usage_data.summary_line(limits, time.time()))
         return 0
     if args:
-        print(f"usage: orch-usage [--line] (unknown: {' '.join(args)})", file=sys.stderr)
+        print(
+            f"usage: orch-usage [--line] (unknown: {' '.join(args)})", file=sys.stderr
+        )
         return 2
     print(weekly(home / ".claude/context-usage", time.time()))
     print("\n".join(ledger_lines(home / ".claude/coordinator/usage-ledger.tsv")))
