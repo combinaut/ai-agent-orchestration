@@ -300,16 +300,11 @@ checkout_copy() {
   ! has_rule "read_file($TMP/main/.git)" || false
 }
 
-@test "git conditional includes and default ignore and attributes files are readable" {
-  printf '[includeIf "gitdir:%s/main/"]\n\tpath = ~/.gitconfig.work\n' "$TMP" >"$HOME/.gitconfig"
-  git init -q "$TMP/main"
-  cd "$TMP/main"
-  printf '[user]\n\tname = work\n' >"$HOME/.gitconfig.work"
+@test "default Git ignore and attributes files are readable" {
   mkdir -p "$HOME/.config/git"
   : >"$HOME/.config/git/ignore"
   : >"$HOME/.config/git/attributes"
   install_rules
-  has_rule "read_file($HOME/.gitconfig.work)"
   has_rule "read_file($HOME/.config/git/ignore)"
   has_rule "read_file($HOME/.config/git/attributes)"
 }

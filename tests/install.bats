@@ -2239,7 +2239,7 @@ STEP_PLAN='@step plan Link shared files
   mkdir -p "$(dirname "$settings")"
   printf '%s\n' '{"permissions":{"allow":["command(mise)","command(git commit)","command(mise)"],"deny":["command(git clean)"],"ask":["command(git push)"]},"trustedWorkspaces":["/work"]}' >"$settings"
   chmod 640 "$settings"
-  export ORCH_HEAVY_SLOTS_DIR="$TMP/custom-slots"
+  export ORCH_HEAVY_SLOTS_DIR="$TMP/custom-\$HOME-slots"
   fresh_install
   local agy_home slots
   agy_home=$(python3 -c 'from pathlib import Path; print(Path.home())')

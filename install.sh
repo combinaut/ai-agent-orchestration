@@ -856,7 +856,7 @@ merge_settings() {
 
 merge_agy_settings() {
   local slots
-  slots=$(placeholder_value ORCH_HEAVY_SLOTS_DIR)
+  slots=$(config_value ORCH_HEAVY_SLOTS_DIR)
   "$INSTALL_PYTHON" -I "$ORCH_REPO/lib/agy_settings.py" allow "$ORCH_REPO" "$CONFIG" "${slots:-"$CLAUDE_DIR/heavy-slots"}"
 }
 
