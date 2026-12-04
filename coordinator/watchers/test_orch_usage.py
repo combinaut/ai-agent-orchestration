@@ -219,18 +219,169 @@ class LineTests(IsolatedTestCase):
         self.assertEqual(line, "C 42% · X 89%↑ · G 12%")
 
     def test_line_prints_unknowns_when_cache_missing_or_corrupt(self):
-        rc, line = self.run_line(NOW)
-        self.assertEqual(rc, 0)
-        self.assertEqual(line, "C ? · X ? · G ?")
+        import usage_data
+
+        with (
+            patch.object(usage_data, "claude_limits", return_value=[]),
+            patch.object(usage_data, "codex_limits", return_value=[]),
+            patch.object(usage_data, "gemini_limits", return_value=[]),
+        ):
+            rc, line = self.run_line(NOW)
+            self.assertEqual(rc, 0)
+            self.assertEqual(line, "C ? · X ? · G ?")
+
+            cache = usage_data.cache_path(self.home)
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text("{not json")
+            rc, line = self.run_line(NOW + 10)
+            self.assertEqual(rc, 0)
+            self.assertEqual(line, "C ? · X ? · G ?")
+
+    def test_line_fills_missing_or_corrupt_cache_and_serves_fresh_reads_from_cache(
+        self,
+    ):
+        import usage_data
+
+        claude_calls = []
+        codex_calls = []
+        gemini_calls = []
+
+        def fake_claude(_home, now):
+            claude_calls.append(now)
+            return [
+                usage_data.Window(
+                    "Weekly", 42, now + usage_data.WEEK // 2, usage_data.WEEK, now
+                )
+            ]
+
+        def fake_codex(_codex_home, _cancelled):
+            codex_calls.append(True)
+            return [
+                usage_data.Window(
+                    "Weekly", 89, NOW + usage_data.WEEK // 2, usage_data.WEEK, NOW
+                )
+            ]
+
+        def fake_gemini(_cancelled):
+            gemini_calls.append(True)
+            return [
+                usage_data.Window(
+                    "Weekly", 12, NOW + usage_data.WEEK // 2, usage_data.WEEK, NOW
+                )
+            ]
+
+        with (
+            patch.object(usage_data, "claude_limits", side_effect=fake_claude),
+            patch.object(usage_data, "codex_limits", side_effect=fake_codex),
+            patch.object(usage_data, "gemini_limits", side_effect=fake_gemini),
+        ):
+            rc, line = self.run_line(NOW)
+            self.assertEqual(rc, 0)
+            self.assertEqual(line, "C 42% · X 89%↑ · G 12%")
+            self.assertEqual(
+                (len(claude_calls), len(codex_calls), len(gemini_calls)), (1, 1, 1)
+            )
+            self.assertTrue(usage_data.cache_path(self.home).is_file())
+
+            rc, line = self.run_line(NOW + 30)
+            self.assertEqual(rc, 0)
+            self.assertEqual(line, "C 42% · X 89%↑ · G 12%")
+            self.assertEqual(
+                (len(claude_calls), len(codex_calls), len(gemini_calls)), (1, 1, 1)
+            )
+
+            usage_data.cache_path(self.home).write_text("{corrupt")
+            rc, line = self.run_line(NOW + 35)
+            self.assertEqual(rc, 0)
+            self.assertEqual(line, "C 42% · X 89%↑ · G 12%")
+            self.assertEqual(
+                (len(claude_calls), len(codex_calls), len(gemini_calls)), (2, 2, 2)
+            )
+
+    def test_line_refreshes_stale_cache_and_keeps_gemini_five_minute_rule(self):
+        import usage_data
+
+        claude_pct = 40
+        gemini_calls = []
+
+        def fake_claude(_home, now):
+            return [
+                usage_data.Window(
+                    "Weekly",
+                    claude_pct,
+                    now + usage_data.WEEK // 2,
+                    usage_data.WEEK,
+                    now,
+                )
+            ]
+
+        def fake_codex(_codex_home, _cancelled):
+            return [
+                usage_data.Window(
+                    "Weekly", 10, NOW + usage_data.WEEK // 2, usage_data.WEEK, NOW
+                )
+            ]
+
+        def fake_gemini(_cancelled):
+            gemini_calls.append(len(gemini_calls) + 1)
+            return [
+                usage_data.Window(
+                    "Weekly",
+                    10 * len(gemini_calls),
+                    NOW + usage_data.WEEK // 2,
+                    usage_data.WEEK,
+                    NOW,
+                )
+            ]
+
+        with (
+            patch.object(usage_data, "claude_limits", side_effect=fake_claude),
+            patch.object(usage_data, "codex_limits", side_effect=fake_codex),
+            patch.object(usage_data, "gemini_limits", side_effect=fake_gemini),
+        ):
+            rc, line = self.run_line(NOW)
+            self.assertEqual(rc, 0)
+            self.assertEqual(line, "C 40% · X 10% · G 10%")
+            self.assertEqual(len(gemini_calls), 1)
+
+            claude_pct = 45
+            rc, line = self.run_line(NOW + 60)
+            self.assertEqual(rc, 0)
+            self.assertEqual(line, "C 45% · X 10% · G 10%")
+            self.assertEqual(len(gemini_calls), 1)
+
+            rc, line = self.run_line(NOW + 300)
+            self.assertEqual(rc, 0)
+            self.assertEqual(line, "C 45% · X 10% · G 20%")
+            self.assertEqual(len(gemini_calls), 2)
+
+    def test_line_returns_cached_summary_when_refresh_lock_is_held(self):
+        import fcntl
 
         import usage_data
 
+        stale = {
+            "claude": [
+                usage_data.Window(
+                    "Weekly", 33, NOW + usage_data.WEEK // 2, usage_data.WEEK, NOW
+                )
+            ],
+            "codex": [],
+            "gemini": [],
+        }
         cache = usage_data.cache_path(self.home)
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text("{not json")
-        rc, line = self.run_line(NOW)
+        usage_data.write_cache(cache, stale, NOW, NOW)
+        lock_path = cache.with_suffix(".lock")
+        with lock_path.open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with patch.object(
+                usage_data,
+                "collect_limits",
+                side_effect=AssertionError("must not overlap locked refresh"),
+            ):
+                rc, line = self.run_line(NOW + 120)
         self.assertEqual(rc, 0)
-        self.assertEqual(line, "C ? · X ? · G ?")
+        self.assertEqual(line, "C 33% · X ? · G ?")
 
     def test_unknown_flag_exits_with_error(self):
         err = io.StringIO()

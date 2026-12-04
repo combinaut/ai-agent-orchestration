@@ -165,6 +165,120 @@ class UsageViewTest(IsolatedTestCase):
                 self.assertTrue(unknown.endswith("unknown"))
                 self.assertEqual(cells(unknown), end)
 
+    def test_automatic_refresh_waits_60_seconds_skips_in_flight_and_stops_on_close(
+        self,
+    ):
+        now = 500
+        starts = []
+
+        def refresh(force=False):
+            starts.append((now, force))
+            result = Future()
+            if len(starts) == 1:
+                result.set_result(data.Snapshot())
+            return result
+
+        app = view.App(
+            io.StringIO(),
+            refresh,
+            lambda: os.terminal_size((80, 30)),
+            {"NO_COLOR": "1"},
+        )
+        with patch.object(view.time, "monotonic", side_effect=lambda: now):
+            app.tick()
+            now = 559.9
+            app.tick()
+            self.assertEqual(starts, [(500, False)])
+            now = 560
+            app.tick()
+            self.assertEqual(starts, [(500, False), (560, False)])
+            now = 620
+            app.tick()
+            self.assertEqual(starts, [(500, False), (560, False)])
+            now = 630
+            app.pending.set_result(data.Snapshot())
+            app.tick()
+            now = 689.9
+            app.tick()
+            self.assertEqual(starts, [(500, False), (560, False)])
+            now = 690
+            app.tick()
+            self.assertEqual(starts, [(500, False), (560, False), (690, False)])
+            app.pending.set_result(data.Snapshot())
+            app.feed("q")
+            now = 900
+            app.tick()
+            self.assertEqual(starts, [(500, False), (560, False), (690, False)])
+
+    def test_r_forces_refresh_and_skips_when_in_flight(self):
+        calls = []
+        pending = None
+
+        def refresh(force=False):
+            nonlocal pending
+            calls.append(force)
+            result = Future()
+            if len(calls) != 2:
+                result.set_result(data.Snapshot())
+            else:
+                pending = result
+            return result
+
+        app = view.App(
+            io.StringIO(),
+            refresh,
+            lambda: os.terminal_size((80, 30)),
+            {"NO_COLOR": "1"},
+        )
+        app.tick()
+        self.assertEqual(calls, [False])
+        app.feed("r")
+        app.tick()
+        self.assertEqual(calls, [False, True])
+        app.feed("r")
+        app.tick()
+        self.assertEqual(calls, [False, True])
+        pending.set_result(data.Snapshot())
+        app.tick()
+        app.tick()
+        self.assertEqual(calls, [False, True])
+        app.feed("r")
+        app.tick()
+        self.assertEqual(calls, [False, True, True])
+
+    def test_auto_refresh_setting_off_only_refreshes_on_open_and_r(self):
+        cfg = self.home / "orchestration.toml"
+        cfg.write_text("[herdr]\nusage_auto_refresh = false\n")
+        for label, environ in (
+            ("config", {"NO_COLOR": "1", "ORCH_CONFIG": str(cfg)}),
+            ("env", {"NO_COLOR": "1", "ORCH_HERDR_USAGE_AUTO_REFRESH": "0"}),
+        ):
+            with self.subTest(source=label):
+                now = 500
+                calls = []
+
+                def refresh(force=False):
+                    calls.append((now, force))
+                    result = Future()
+                    result.set_result(data.Snapshot())
+                    return result
+
+                app = view.App(
+                    io.StringIO(),
+                    refresh,
+                    lambda: os.terminal_size((80, 30)),
+                    environ,
+                )
+                with patch.object(view.time, "monotonic", side_effect=lambda: now):
+                    app.tick()
+                    self.assertEqual(calls, [(500, False)])
+                    now = 1100
+                    app.tick()
+                    self.assertEqual(calls, [(500, False)])
+                    app.feed("r")
+                    app.tick()
+                    self.assertEqual(calls, [(500, False), (1100, True)])
+
     def test_overview_separates_provider_sections(self):
         width = 55
         rule = "─" * width
@@ -599,118 +713,6 @@ class UsageViewTest(IsolatedTestCase):
         self.assertEqual(
             gemini_worker(home, None, folder, time.monotonic() + 2), ("neon", None)
         )
-
-    def test_automatic_refresh_waits_60_seconds_skips_in_flight_and_stops_on_close(
-        self,
-    ):
-        now = 500
-        starts = []
-
-        def refresh(force=False):
-            starts.append((now, force))
-            result = Future()
-            if len(starts) == 1:
-                result.set_result(data.Snapshot())
-            return result
-
-        app = view.App(
-            io.StringIO(),
-            refresh,
-            lambda: os.terminal_size((80, 30)),
-            {"NO_COLOR": "1"},
-        )
-        with patch.object(view.time, "monotonic", side_effect=lambda: now):
-            app.tick()
-            now = 559.9
-            app.tick()
-            self.assertEqual(starts, [(500, False)])
-            now = 560
-            app.tick()
-            self.assertEqual(starts, [(500, False), (560, False)])
-            now = 620
-            app.tick()
-            self.assertEqual(starts, [(500, False), (560, False)])
-            now = 630
-            app.pending.set_result(data.Snapshot())
-            app.tick()
-            now = 689.9
-            app.tick()
-            self.assertEqual(starts, [(500, False), (560, False)])
-            now = 690
-            app.tick()
-            self.assertEqual(starts, [(500, False), (560, False), (690, False)])
-            app.pending.set_result(data.Snapshot())
-            app.feed("q")
-            now = 900
-            app.tick()
-            self.assertEqual(starts, [(500, False), (560, False), (690, False)])
-
-    def test_r_forces_refresh_and_skips_when_in_flight(self):
-        calls = []
-        pending = None
-
-        def refresh(force=False):
-            nonlocal pending
-            calls.append(force)
-            result = Future()
-            if len(calls) != 2:
-                result.set_result(data.Snapshot())
-            else:
-                pending = result
-            return result
-
-        app = view.App(
-            io.StringIO(),
-            refresh,
-            lambda: os.terminal_size((80, 30)),
-            {"NO_COLOR": "1"},
-        )
-        app.tick()
-        self.assertEqual(calls, [False])
-        app.feed("r")
-        app.tick()
-        self.assertEqual(calls, [False, True])
-        app.feed("r")
-        app.tick()
-        self.assertEqual(calls, [False, True])
-        pending.set_result(data.Snapshot())
-        app.tick()
-        app.feed("r")
-        app.tick()
-        self.assertEqual(calls, [False, True, True])
-
-    def test_auto_refresh_setting_off_only_refreshes_on_open_and_r(self):
-        cfg = self.home / "orchestration.toml"
-        cfg.write_text("[herdr]\nusage_auto_refresh = false\n")
-        for label, environ in (
-            ("config", {"NO_COLOR": "1", "ORCH_CONFIG": str(cfg)}),
-            ("env", {"NO_COLOR": "1", "ORCH_HERDR_USAGE_AUTO_REFRESH": "0"}),
-        ):
-            with self.subTest(source=label):
-                now = 500
-                calls = []
-
-                def refresh(force=False):
-                    calls.append((now, force))
-                    result = Future()
-                    result.set_result(data.Snapshot())
-                    return result
-
-                app = view.App(
-                    io.StringIO(),
-                    refresh,
-                    lambda: os.terminal_size((80, 30)),
-                    environ,
-                )
-                with patch.object(view.time, "monotonic", side_effect=lambda: now):
-                    app.tick()
-                    self.assertEqual(calls, [(500, False)])
-                    now = 1100
-                    app.tick()
-                    self.assertEqual(calls, [(500, False)])
-                    app.feed("r")
-                    app.tick()
-                    self.assertEqual(calls, [(500, False), (1100, True)])
 
     def test_collect_limits_caches_gemini_for_five_minutes_and_writes_cache(self):
         home = self.home

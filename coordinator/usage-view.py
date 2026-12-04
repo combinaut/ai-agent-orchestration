@@ -24,7 +24,7 @@ from reminder_picker import RESET, SGR, cells  # noqa: E402
 from usage_data import duration, pace  # noqa: E402
 
 TABS = ("Overview", *data.PROVIDERS.values())
-REFRESH_INTERVAL = 60
+REFRESH_INTERVAL = data.REFRESH_INTERVAL
 AUTO_REFRESH_SETTING = "ORCH_HERDR_USAGE_AUTO_REFRESH"
 VALUE_COLUMN = 13
 PERCENT_WIDTH = len("100.0% left")

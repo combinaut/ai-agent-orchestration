@@ -2,6 +2,7 @@
 """The weekly limit read from the status line files, then session count and cost per workspace label from the ledger."""
 
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -69,8 +70,10 @@ def main(argv=None):
     if args == ["--line"]:
         import usage_data
 
-        limits, _ = usage_data.read_cache(usage_data.cache_path(home))
-        print(usage_data.summary_line(limits, time.time()))
+        codex_home = Path(os.environ.get("CODEX_HOME") or home / ".codex")
+        now = time.time()
+        limits = usage_data.line_limits(home, codex_home, now)
+        print(usage_data.summary_line(limits, now))
         return 0
     if args:
         print(f"usage: orch-usage [--line] (unknown: {' '.join(args)})", file=sys.stderr)

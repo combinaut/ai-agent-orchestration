@@ -18,14 +18,14 @@ The quota alert opens when a Claude, Codex, or Gemini weekly or 5-hour limit has
 
 Run `orch-usage` to print the last reported Claude weekly quota and the recorded session costs by workspace. The quota comes from the [Claude Code status line](status-line.md). Costs come from the [closed-session ledger](architecture.md#-context-recycle).
 
-Run `orch-usage --line` for a one-line status summary such as `C 42% · X 89%↑ · G 12%` (weekly used percentage per provider; `↑` when the projected pace runs out before reset; `?` when missing, reset, or older than 6 hours). It only reads `~/.claude/coordinator/usage-cache.json`, written by the AI usage collector, so it returns immediately without spawning provider probes.
+Run `orch-usage --line` for a one-line status summary such as `C 42% · X 89%↑ · G 12%` (weekly used percentage per provider; `↑` when the projected pace runs out before reset; `?` when missing, reset, or older than 6 hours). It reads `~/.claude/coordinator/usage-cache.json` and returns immediately when the cache is under 60 seconds old. When the cache is missing, unreadable, or older than 60 seconds, it fills the cache through the same collector (keeping the 5-minute cache for Gemini and skipping overlapping refreshes).
 
 To show it in Herdr's tab bar status area (`~/.config/herdr/config.toml`):
 
 ```toml
 [ui]
 tab_bar_right = [
-  { type = "command", command = "orch-usage --line", interval_seconds = 30 },
+  { type = "command", command = "orch-usage --line", interval_seconds = 30, timeout_seconds = 10 },
 ]
 ```
 
