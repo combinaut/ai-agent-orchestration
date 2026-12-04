@@ -229,6 +229,13 @@ class LineTests(IsolatedTestCase):
         self.assertEqual(output, "")
         self.assertFalse(usage_data.cache_path(self.home).exists())
 
+    def test_line_prints_unknown_when_cache_is_unreadable(self):
+        with (
+            patch.object(Path, "stat", side_effect=PermissionError),
+            patch.object(Path, "read_text", side_effect=PermissionError),
+        ):
+            self.assertEqual(self.run_line(), (0, "C ? · X ? · G ?\n"))
+
     def test_line_keeps_stale_or_corrupt_cache_read_only(self):
         stale = {
             "claude": [

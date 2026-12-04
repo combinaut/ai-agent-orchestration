@@ -106,21 +106,32 @@ link() {
 # Run orch-usage --line in its own process group with a 1-second timeout.
 run_usage_line() {
   local bin=$1 tmp pid watchdog line rc=0
-  tmp=$(mktemp 2>/dev/null) || return 1
+  tmp=$(mktemp -d 2>/dev/null) || return 1
   set -m
-  "$bin" --line >"$tmp" 2>/dev/null &
+  "$bin" --line >"$tmp/output" 2>/dev/null &
   pid=$!
-  ( sleep 1; kill -TERM -- "-$pid" 2>/dev/null; sleep 0.1; kill -KILL -- "-$pid" 2>/dev/null ) >/dev/null 2>&1 &
+  (
+    sleep 1
+    mkdir "$tmp/finished" || exit 0
+    kill -TERM -- "-$pid"
+    sleep 0.1
+    kill -KILL -- "-$pid"
+  ) >/dev/null 2>&1 &
   watchdog=$!
   set +m
   wait "$pid" 2>/dev/null || rc=$?
-  kill -TERM -- "-$watchdog" 2>/dev/null
-  wait "$watchdog" 2>/dev/null
-  if [ "$rc" -eq 0 ]; then
-    IFS= read -r line <"$tmp" || true
-    [ -n "$line" ] && printf '%s' "$line"
+  if mkdir "$tmp/finished" 2>/dev/null; then
+    kill -TERM -- "-$watchdog" 2>/dev/null
+    wait "$watchdog" 2>/dev/null
+    if [ "$rc" -eq 0 ]; then
+      IFS= read -r line <"$tmp/output" || true
+      [ -n "$line" ] && printf '%s' "$line"
+    fi
+  else
+    wait "$watchdog" 2>/dev/null
+    rc=124
   fi
-  rm -f "$tmp"
+  rm -rf "$tmp"
   return "$rc"
 }
 

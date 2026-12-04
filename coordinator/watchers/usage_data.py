@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import heapq
 import json
+import logging
 import os
 import select
 import sqlite3
@@ -154,40 +155,36 @@ def read_chunks(proc, deadline, cancelled):
         yield chunk
 
 
-def stop_child(proc):
-    if proc.poll() is None:
-        proc.kill()
-
-
 def json_command(args, cancelled, **kwargs):
+    from watcher_runtime import probe_process
+
     if cancelled():
         return None
     deadline = time.monotonic() + PROBE_TIMEOUT
     try:
-        with subprocess.Popen(
+        with probe_process(
             args,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             **kwargs,
         ) as proc:
-            try:
-                raw = b"".join(read_chunks(proc, deadline, cancelled))
-                if proc.wait(timeout=max(0, deadline - time.monotonic())) == 0:
-                    return json.loads(raw)
-            finally:
-                stop_child(proc)
+            raw = b"".join(read_chunks(proc, deadline, cancelled))
+            if proc.wait(timeout=max(0, deadline - time.monotonic())) == 0:
+                return json.loads(raw)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         pass
     return None
 
 
 def codex_rpc(cancelled):
+    from watcher_runtime import probe_process
+
     if cancelled():
         return {}
     deadline = time.monotonic() + PROBE_TIMEOUT
     try:
-        with subprocess.Popen(
+        with probe_process(
             ["codex", "app-server", "--listen", "stdio://"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -200,26 +197,23 @@ def codex_rpc(cancelled):
                 )
                 proc.stdin.flush()
 
-            try:
-                send(
-                    id=1,
-                    method="initialize",
-                    params={"clientInfo": {"name": "orch-usage", "version": "1"}},
-                )
-                pending = b""
-                for chunk in read_chunks(proc, deadline, cancelled):
-                    *lines, pending = (pending + chunk).split(b"\n")
-                    for line in lines:
-                        reply = mapping(json.loads(line))
-                        if reply.get("id") == 1:
-                            if "result" not in reply:
-                                return {}
-                            send(method="initialized")
-                            send(id=2, method="account/rateLimits/read")
-                        elif reply.get("id") == 2:
-                            return mapping(reply.get("result"))
-            finally:
-                stop_child(proc)
+            send(
+                id=1,
+                method="initialize",
+                params={"clientInfo": {"name": "orch-usage", "version": "1"}},
+            )
+            pending = b""
+            for chunk in read_chunks(proc, deadline, cancelled):
+                *lines, pending = (pending + chunk).split(b"\n")
+                for line in lines:
+                    reply = mapping(json.loads(line))
+                    if reply.get("id") == 1:
+                        if "result" not in reply:
+                            return {}
+                        send(method="initialized")
+                        send(id=2, method="account/rateLimits/read")
+                    elif reply.get("id") == 2:
+                        return mapping(reply.get("result"))
     except (OSError, ValueError):
         pass
     return {}
@@ -397,10 +391,15 @@ def gemini_limits(cancelled):
 def gemini_windows(report, now):
     report = mapping(report)
     command = mapping(report.get("command"))
-    if report.get("status") != "SUCCESS" or command.get("name") != "usage":
-        return []
+    groups = mapping(command.get("data")).get("groups")
+    if (
+        report.get("status") != "SUCCESS"
+        or command.get("name") != "usage"
+        or not isinstance(groups, list)
+    ):
+        return None
     limits = []
-    for group in array(mapping(command.get("data")).get("groups")):
+    for group in groups:
         group = mapping(group)
         name = group.get("name")
         if not isinstance(name, str) or not name:
@@ -501,9 +500,13 @@ def window_from_dict(raw):
     )
 
 
-def read_cache(path):
+def read_cache(path, *, missing_ok=True):
     try:
         payload = mapping(json.loads(Path(path).read_text()))
+    except FileNotFoundError:
+        if not missing_ok:
+            raise
+        return {}, None
     except (OSError, ValueError):
         return {}, None
     raw_limits = mapping(payload.get("limits"))
@@ -546,17 +549,30 @@ def weekly_window(limits, provider):
     )
 
 
+def current_reading(item, now):
+    return (
+        item is not None
+        and item.used is not None
+        and (item.reset is None or item.reset > now)
+        and item.observed is not None
+        and 0 <= now - item.observed <= FRESH_S
+    )
+
+
+def cached_readings(limits, now):
+    return [item for item in limits if current_reading(item, now)]
+
+
+def cached_fallback(path, now):
+    limits, _ = read_cache(path)
+    return {provider: cached_readings(items, now) for provider, items in limits.items()}
+
+
 def summary_line(limits, now):
     parts = []
     for provider, tag in PROVIDER_TAGS:
         item = weekly_window(limits, provider)
-        if (
-            item is None
-            or item.used is None
-            or (item.reset is not None and item.reset <= now)
-            or item.observed is None
-            or not 0 <= now - item.observed <= FRESH_S
-        ):
+        if not current_reading(item, now):
             parts.append(f"{tag} ?")
             continue
         status, _ = pace(item, now)
@@ -572,15 +588,18 @@ def auto_refresh_enabled(environ):
         settings = orch_settings.resolved_global(
             orch_settings.config_path(environ), environ
         )
-    except (orch_settings.ConfigError, OSError):
-        return environ.get(AUTO_REFRESH_SETTING, "1") != "0"
+    except (orch_settings.ConfigError, OSError) as error:
+        logging.getLogger(__name__).warning(
+            "Skipping automatic usage collection: %s", error
+        )
+        return False
     return settings.get(AUTO_REFRESH_SETTING, "1") != "0"
 
 
 def collect_limits(home, codex_home, cancelled, now, *, force=False):
     cache = cache_path(home)
     if cancelled():
-        return read_cache(cache)[0]
+        return cached_fallback(cache, now)
     lock_path = cache.with_suffix(".lock")
     try:
         lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -588,7 +607,7 @@ def collect_limits(home, codex_home, cancelled, now, *, force=False):
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                return read_cache(cache)[0]
+                return cached_fallback(cache, now)
             cached_limits, gemini_probed_at = read_cache(cache)
             claude = claude_limits(home, now)
             codex = codex_limits(codex_home, cancelled)
@@ -598,22 +617,22 @@ def collect_limits(home, codex_home, cancelled, now, *, force=False):
                 and gemini_probed_at is not None
                 and 0 <= now - gemini_probed_at < GEMINI_REFRESH_INTERVAL
             )
-            if gemini_fresh:
-                gemini = cached_limits["gemini"]
-            else:
+            gemini = None
+            if not gemini_fresh and not cancelled():
                 gemini = gemini_limits(cancelled)
-                if not cancelled():
-                    gemini_probed_at = now
+                gemini_probed_at = now
             limits = {
                 "claude": claude,
                 "codex": codex,
-                "gemini": gemini,
+                "gemini": cached_limits.get("gemini", []) if gemini is None else gemini,
             }
             if not cancelled():
                 write_cache(cache, limits, gemini_probed_at)
+            if gemini is None:
+                limits["gemini"] = cached_readings(limits["gemini"], now)
             return limits
     except OSError:
-        return read_cache(cache)[0]
+        return cached_fallback(cache, now)
 
 
 def collect(cancelled, *, force=False):

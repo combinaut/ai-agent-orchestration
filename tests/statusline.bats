@@ -448,7 +448,7 @@ JSON
   [ "$(strip_all "$output")" = "Claude | tmp | ELI5" ]
 
   rm -f "$HOME/.local/bin/orch-usage"
-  printf '#!/bin/sh\nexit 1\n' >"$HOME/.local/bin/orch-usage"
+  printf '#!/bin/sh\nprintf "failed-usage-sentinel\\n"\nexit 1\n' >"$HOME/.local/bin/orch-usage"
   chmod +x "$HOME/.local/bin/orch-usage"
   run /bin/bash "$BATS_TEST_DIRNAME/../statusline-command.sh" <<'JSON'
 {"model":{"display_name":"Claude"},"workspace":{"current_dir":"/tmp"},"output_style":{"name":"ELI5"}}
@@ -466,4 +466,42 @@ JSON
   [ "$status" -eq 0 ]
   [ "$(strip_all "$output")" = "Claude | tmp | ELI5" ]
   [ "$elapsed" -lt 4 ]
+}
+
+@test "usage timeout discards partial output and kills the leader and child" {
+  mkdir -p "$HOME/.local/bin"
+  mkfifo "$HOME/usage-pipe"
+  cat >"$HOME/.local/bin/orch-usage" <<'PY'
+#!/usr/bin/env python3
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+writer = os.open(Path.home() / "usage-pipe", os.O_RDWR | os.O_NONBLOCK)
+child = os.fork()
+if child:
+    if os.environ["USAGE_TERM"] == "exit":
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    Path.home().joinpath("usage-pids").write_text(f"{os.getpid()} {child}\n")
+    print("partial-usage-sentinel", flush=True)
+time.sleep(10)
+PY
+  chmod +x "$HOME/.local/bin/orch-usage"
+
+  for mode in exit ignore; do
+    export USAGE_TERM="$mode"
+    run_line /tmp
+    [ -s "$HOME/usage-pids" ] || return 1
+    IFS=' ' read -r leader child <"$HOME/usage-pids"
+    local live=0
+    python3 -c 'import os; from pathlib import Path; os.read(os.open(Path.home() / "usage-pipe", os.O_RDONLY | os.O_NONBLOCK), 1)' || live=1
+    kill -KILL "$leader" "$child" 2>/dev/null || true
+    [ "$status" -eq 0 ]
+    [ "$(strip_all "$output")" = "Claude | tmp" ]
+    [ "$live" -eq 0 ]
+    rm "$HOME/usage-pids"
+  done
 }

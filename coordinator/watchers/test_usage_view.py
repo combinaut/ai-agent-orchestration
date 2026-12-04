@@ -3,7 +3,10 @@ import io
 import json
 import os
 import re
+import signal
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -478,9 +481,8 @@ class UsageViewTest(IsolatedTestCase):
             (other.label, other.used, other.reset),
             ("Claude and GPT models Weekly", 0, None),
         )
-        self.assertEqual(
+        self.assertIsNone(
             data.gemini_windows({"status": "ERROR", "command": report["command"]}, 30),
-            [],
         )
 
     def test_gemini_tab_only_shows_non_gemini_groups_with_activity(self):
@@ -793,6 +795,143 @@ class UsageViewTest(IsolatedTestCase):
         ):
             data.collect_limits(home, codex_home, lambda: True, now + 400)
         self.assertEqual(cache.read_text(), before)
+
+    def test_gemini_error_keeps_last_success_and_throttles_the_next_attempt(self):
+        now = time.time()
+        cached = data.Window("Weekly", 22, now + data.WEEK / 2, data.WEEK, now - 600)
+        cache = data.cache_path(self.home)
+        data.write_cache(cache, {"gemini": [cached]}, now - 600)
+        empty = {
+            "status": "SUCCESS",
+            "command": {"name": "usage", "data": {"groups": []}},
+        }
+        with (
+            patch.object(data, "codex_limits", return_value=[]),
+            patch.object(data, "json_command", side_effect=[None, empty]) as probe,
+        ):
+            for stamp in (now, now + 60):
+                result = data.collect_limits(self.home, self.home, lambda: False, stamp)
+                self.assertEqual(result["gemini"], [cached])
+                self.assertEqual(
+                    data.read_cache(cache),
+                    (
+                        {"claude": result["claude"], "codex": [], "gemini": [cached]},
+                        now,
+                    ),
+                )
+            probe.assert_called_once()
+            result = data.collect_limits(self.home, self.home, lambda: False, now + 300)
+            self.assertEqual(result["gemini"], [])
+            self.assertEqual(probe.call_count, 2)
+
+    def test_cached_fallback_excludes_expired_readings(self):
+        now = time.time()
+        fresh = data.Window("Weekly", 42, now + data.WEEK, data.WEEK, now - 60)
+        cached = {
+            "claude": [
+                fresh,
+                data.Window("5-hour", 90, now - 1, data.FIVE_HOURS, now - 60),
+            ],
+            "codex": [
+                data.Window("Weekly", 90, now + 60, data.WEEK, now - data.FRESH_S - 1)
+            ],
+            "gemini": [data.Window("Weekly", 90, now + 60, data.WEEK)],
+        }
+        data.write_cache(data.cache_path(self.home), cached, now)
+        for error in (BlockingIOError, PermissionError):
+            with (
+                self.subTest(error=error),
+                patch.object(data.fcntl, "flock", side_effect=error),
+            ):
+                result = data.collect_limits(self.home, self.home, lambda: False, now)
+                self.assertEqual(result, {"claude": [fresh], "codex": [], "gemini": []})
+
+    def test_invalid_settings_skip_automatic_collection_and_log_error(self):
+        import usage_watch
+
+        config = self.home / ".config/orchestration/orchestration.toml"
+        config.parent.mkdir(parents=True)
+        config.write_text(
+            '[herdr]\nusage_auto_refresh = false\n[watchers]\nservice = "bad"\n'
+        )
+        env = {"HOME": str(self.home), "ORCH_CONFIG": str(config)}
+        with (
+            patch.object(data, "collect_limits") as collect,
+            self.assertLogs("usage_data", "WARNING") as logged,
+        ):
+            self.assertIsNone(usage_watch.watch_pass(env))
+        collect.assert_not_called()
+        self.assertIn("watchers.service", logged.output[0])
+
+    def test_probe_timeout_watcher_shutdown_and_pass_deadline_kill_descendants(self):
+        watcher_dir = Path(data.__file__).parent
+        for action in ("timeout", "shutdown", "deadline"):
+            with (
+                self.subTest(action=action),
+                tempfile.TemporaryDirectory(dir=self.home) as directory,
+            ):
+                home = Path(directory)
+                pids = home / "pids"
+                pipe = home / "probe-pipe"
+                os.mkfifo(pipe)
+                shim = home / "codex"
+                shim.write_text(
+                    f"#!{sys.executable}\n"
+                    "import os, time\nfrom pathlib import Path\n"
+                    f"writer = os.open({str(pipe)!r}, os.O_RDWR | os.O_NONBLOCK)\n"
+                    "child = os.fork()\n"
+                    f"if child:\n    Path({str(pids)!r}).write_text(f'{{os.getpid()}} {{child}}\\n')\n"
+                    "time.sleep(10)\n"
+                )
+                shim.chmod(0o700)
+                # The owned launcher records both PIDs for fixture cleanup.
+                program = (
+                    "import sys, usage_watch as watch\n"
+                    f"watch.PASS_BUDGET = {0.75 if action == 'deadline' else 30}\n"
+                    f"watch.usage_data.PROBE_TIMEOUT = {0.75 if action == 'timeout' else 6}\n"
+                    "watch.usage_data.gemini_limits = lambda cancelled: []\n"
+                    "sys.exit(watch.main([]))\n"
+                )
+                env = {
+                    **os.environ,
+                    "HOME": str(home),
+                    "PATH": str(home) + os.pathsep + os.environ["PATH"],
+                }
+                with subprocess.Popen(
+                    [sys.executable, "-c", program],
+                    cwd=watcher_dir,
+                    env=env,
+                    stderr=subprocess.PIPE,
+                ) as owner:
+                    try:
+                        deadline = time.monotonic() + 4
+                        while not pids.exists() and time.monotonic() < deadline:
+                            time.sleep(0.01)
+                        self.assertTrue(pids.exists())
+                        if action == "shutdown":
+                            owner.terminate()
+                        _, stderr = owner.communicate(timeout=4)
+                        self.assertEqual(
+                            owner.returncode,
+                            {"timeout": 0, "shutdown": 143, "deadline": 70}[action],
+                            stderr,
+                        )
+                        lock_path = data.cache_path(home).with_suffix(".lock")
+                        with lock_path.open("a") as lock:
+                            data.fcntl.flock(
+                                lock, data.fcntl.LOCK_EX | data.fcntl.LOCK_NB
+                            )
+                            with open(
+                                os.open(pipe, os.O_RDONLY | os.O_NONBLOCK), "rb"
+                            ) as reader:
+                                self.assertEqual(os.read(reader.fileno(), 1), b"")
+                    finally:
+                        if pids.exists():
+                            for pid in pids.read_text().split():
+                                try:
+                                    os.kill(int(pid), signal.SIGKILL)
+                                except ProcessLookupError:
+                                    pass
 
     def test_summary_line_formats_percentages_pace_arrow_and_unknowns(self):
         now = 1_900_000_000
