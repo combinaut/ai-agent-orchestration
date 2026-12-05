@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bash policy hook. Parses shell words; never executes the input.
-Broad-read config errors deny the read. Evaluation errors fail open by default.
+Broad-read config errors deny the read. Evaluation errors fail open by default; a RecursionError or MemoryError denies the command.
 Not a shell interpreter: dynamic variables, aliases and arbitrary shell wrappers
 are intentionally outside coverage. Git probes are read-only and time-bounded.
 """
@@ -16,6 +16,7 @@ import stat
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
 
 STRICT_ERRORS = "--strict-errors" in sys.argv[1:]
@@ -375,7 +376,7 @@ def file_text(name, cwd):
 def guard_attribution(args, cwd, opts, raw):
     if not args:
         return None
-    raw = attribution_scan_text(raw)
+    raw = attribution_scan_text(raw, READING[0])
     text = []
     files = []
     if args[0] == "commit":
@@ -486,8 +487,96 @@ BLOCK_OPENERS = {"while", "until", "for", "if", "case", "select", "{"}
 BLOCK_CLOSERS = {"done", "fi", "esac", "}"}
 
 
-def mask_quoted(command):
-    """Drops unquoted comments, marks redirection fd prefixes, keeps unquoted backtick bodies in one word, and masks quoted operators and single-quoted $ and backticks."""
+HEREDOC_MARK = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_]\w*)\2")
+COMMENT_BEFORE = frozenset(" \t\r\n;&|()<>`")
+
+
+def heredoc_end(text, start, marker, strip):
+    """Index just past the closing marker line of a heredoc whose body starts at `start`, or the end of the text."""
+    index = start
+    while index <= len(text):
+        end = text.find("\n", index)
+        end = len(text) if end < 0 else end
+        line = text[index:end]
+        if (line.lstrip("\t") if strip else line) == marker:
+            return end
+        index = end + 1
+    return len(text)
+
+
+def old_join(text):
+    return re.sub(r"\\\n[ \t]*", "", text)
+
+
+def join_lines(text):
+    """Joins a backslash and the newline after it where the shell does (odd counts only, not in single quotes, $'...' or comments), but leaves the body of each heredoc that HEREDOC_MARK finds as written; a final backslash is dropped. Callers also check `old_join`."""
+    if "\\" not in text:
+        return text
+    out, stack, pending, last, index = [], [""], [], "", 0
+    while index < len(text):
+        char, context = text[index], stack[-1]
+        step = 1
+        if context == "'":
+            if char == "'":
+                stack.pop()
+        elif char == "\\":
+            if index + 1 == len(text):
+                index += 1
+                continue
+            step = 2
+            if text[index + 1] == "\n" and context != "$'":
+                index += 2
+                continue
+        elif context == "$'":
+            if char == "'":
+                stack.pop()
+        elif context == '"':
+            if char == '"':
+                stack.pop()
+            elif text.startswith("$(", index):
+                stack.append("(")
+                step = 2
+        elif char in "'\"":
+            stack.append(char)
+        elif text.startswith("$'", index):
+            stack.append("$'")
+            step = 2
+        elif text.startswith("$(", index):
+            stack.append("(")
+            step = 2
+        elif char == "(" and context == "(":
+            stack.append("(")
+        elif char == ")" and context == "(":
+            stack.pop()
+        elif char == "#" and (not last or last in COMMENT_BEFORE):
+            end = text.find("\n", index)
+            step = (len(text) if end < 0 else end) - index
+        elif text.startswith("<<<", index):
+            step = 3
+        elif text.startswith("<<", index):
+            mark = HEREDOC_MARK.match(text, index)
+            if mark:
+                pending.append((mark[3], bool(mark[1])))
+                step = mark.end() - index
+        elif char == "\n" and pending:
+            out.append(char)
+            index += 1
+            for marker, strip in pending:
+                end = heredoc_end(text, index, marker, strip)
+                out.append(text[index:end])
+                index = end
+            pending = []
+            last = out[-1][-1:] or "\n"
+            continue
+        out.append(text[index : index + step])
+        last = text[index + step - 1]
+        index += step
+    return "".join(out)
+
+
+def mask_quoted(command, pairs=False):
+    """Drops unquoted comments, marks redirection fd prefixes, keeps unquoted backtick bodies in one word, and masks quoted operators and single-quoted $ and backticks.
+    With `pairs`, a backslash pair in double quotes stays unmasked, so shlex reads it as one backslash, as the shell does outside a `$(…)`."""
     out, quote, index = [], "", 0
     while index < len(command):
         char = command[index]
@@ -517,6 +606,15 @@ def mask_quoted(command):
             )
             index = end + 1
             continue
+        if (
+            pairs
+            and char == "\\"
+            and quote == '"'
+            and command[index + 1 : index + 2] == "\\"
+        ):
+            out.append(char * 2)
+            index += 2
+            continue
         if char == "\\" and quote != "'" and index + 1 < len(command):
             out += [char, MASK.get(command[index + 1], command[index + 1])]
             index += 2
@@ -538,17 +636,60 @@ def unmask(word):
     return word.translate(UNMASK)
 
 
-@functools.lru_cache(maxsize=8)
+READING = ["new"]
+STREAM_BREAK = "\n\n"
+
+
+def line_reading(reading):
+    return old_join if reading == "old" else join_lines
+
+
+def readings(text):
+    """The readings a text needs: the shell's line joins; every pair joined when it has a backslash; and, when it has a backslash pair and a double quote, the shell's line joins with a pair in double quotes read as one backslash. mask_quoted cannot tell a `$(…)` inside double quotes, so that last reading is an extra one."""
+    yield "new"
+    if "\\" in text:
+        yield "old"
+        if '"' in text and "\\\\" in text:
+            yield "pairs"
+
+
 def shell_tokens(command):
+    return tokenize(command, READING[0])
+
+
+@functools.lru_cache(maxsize=8)
+def tokenize(command, reading):
     lex = shlex.shlex(
-        mask_quoted(expand_heredocs(re.sub(r"\\\n[ \t]*", "", command))),
+        mask_quoted(
+            expand_heredocs(line_reading(reading)(command)), reading == "pairs"
+        ),
         posix=True,
         punctuation_chars=OPERATOR_CHARS,
     )
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
     lex.commenters = ""
-    return tuple(part for token in lex for part in split_operators(token)) + (";",)
+    tokens = tuple(part for token in lex for part in split_operators(token)) + (";",)
+    if "&>" in tokens or "&>>" in tokens:
+        # bash and zsh read `&>` as one redirect; dash reads `&` then `>`, so what follows the target runs as a command.
+        tokens += (STREAM_BREAK,) + dash_reading(tokens)
+    return tokens
+
+
+def dash_reading(tokens):
+    out, skip = [], False
+    for index, token in enumerate(tokens):
+        following = tokens[index + 1 : index + 2]
+        if skip:
+            skip = False
+        elif token == "&>" and following in (("&",), ("|",)):
+            out += ["&", ">" + following[0]]
+            skip = True
+        elif token in ("&>", "&>>"):
+            out += ["&", token[1:]]
+        else:
+            out.append(token)
+    return tuple(out)
 
 
 def split_operators(token):
@@ -1233,8 +1374,8 @@ def stdin_program(words, where, pipeline, redirects, env, written):
     return None
 
 
-def runs(entries, disabled):
-    """Yields (label, code, cwd, file) for each piece of code the commands run: inline shell text, shell stdin and script files."""
+def runs(entries, disabled, pane=True):
+    """Yields (label, code, cwd, file) for each piece of code the commands run: inline shell text, shell stdin, script files and, with `pane`, herdr pane text."""
     env, written = {}, {}
     for words, where, pipeline, redirects in entries:
         words = list(words)
@@ -1257,6 +1398,9 @@ def runs(entries, disabled):
             before = written_or_disk_text(key, written) if append else ""
             written[key] = capped(joined([before, text])) if before else text
         if "guard_inline_shell" not in disabled:
+            pair, rest = herdr_subcommand(words[1:]) if name == "herdr" else (None, [])
+            if pane and pair in (("pane", "run"), ("pane", "send-text")):
+                yield "pane text", herdr_text(rest), where, None
             for text in shell_programs(words):
                 yield "an inline shell program", text, where, None
             if name in SCRIPT_SHELLS and not shell_programs(words):
@@ -1298,9 +1442,9 @@ def kill_words(entries, text):
     )
 
 
-def bounded(code):
-    """Joins line continuations, then cuts code at a heredoc marker over 256 characters or after SCRIPT_HEREDOC_LIMIT `<<`; the heredoc matcher is quadratic on unterminated ones."""
-    code = re.sub(r"\\\n[ \t]*", "", code)
+def bounded(code, join=old_join):
+    """Joins line continuations with `join`, then cuts code at a heredoc marker over 256 characters or after SCRIPT_HEREDOC_LIMIT `<<`; the heredoc matcher is quadratic on unterminated ones."""
+    code = join(code)
     long_marker = re.search(r"<<-?[ \t]*['\"]?\w{257}", code)
     if long_marker:
         code = code[: long_marker.start()]
@@ -1320,7 +1464,7 @@ class TooLarge(Exception):
     pass
 
 
-def code_kills(code, cwd, disabled, depth, state):
+def code_kills(code, cwd, disabled, depth, state, joined=False):
     """True when code a shell runs kills broadly, directly or through code it runs in turn."""
     if isinstance(code, ScriptText):
         if code.too_large:
@@ -1334,8 +1478,20 @@ def code_kills(code, cwd, disabled, depth, state):
             return False
         finally:
             state["seen"] = seen
-    code = bounded(code)
-    state["left"] -= len(code)
+    if not joined:
+        previous = READING[0]
+        try:
+            for reading in readings(code):
+                text = line_reading(reading)(code)
+                READING[0] = reading
+                if code_kills(text, cwd, disabled, depth, state, True):
+                    return True
+        finally:
+            READING[0] = previous
+        return False
+    code = bounded(code, lambda text: text)
+    if READING[0] == "new":
+        state["left"] -= len(code)
     if state["left"] < 0:
         raise ScanBudget(f"more than {SCRIPT_SCAN_BUDGET} bytes of code to scan")
     if time.monotonic() >= state["deadline"]:
@@ -1353,9 +1509,10 @@ def code_kills(code, cwd, disabled, depth, state):
         return False
     for _, inner, where, key in runs(entries, disabled):
         if key:
-            if (key, depth, where) in state["seen"]:
+            visit = (key, depth, where, text_readings(inner))
+            if visit in state["seen"]:
                 continue
-            state["seen"].add((key, depth, where))
+            state["seen"].add(visit)
         if code_kills(inner, where, disabled, depth + 1, state):
             return True
     return False
@@ -1363,11 +1520,13 @@ def code_kills(code, cwd, disabled, depth, state):
 
 def guard_script_kill(raw, cwd, disabled):
     """Denies a broad kill in code a command runs: inline shell text, shell stdin, a script it writes or a script on disk.
-    An exhausted budget denies unscanned shell code; other scan errors are logged."""
+    An exhausted budget denies unscanned shell code; RecursionError and MemoryError propagate; other scan errors are logged."""
     try:
         entries = command_entries(raw, cwd)
     except ValueError:
         return None
+    except (RecursionError, MemoryError):
+        raise
     except Exception as exc:
         report_scan_error(exc, raw)
         return None
@@ -1377,7 +1536,8 @@ def guard_script_kill(raw, cwd, disabled):
         "deadline": time.monotonic() + SCRIPT_SCAN_SECONDS,
     }
     try:
-        for label, code, where, _ in runs(entries, disabled):
+        # guard_pi gives pane text in the command itself the same check as the command itself.
+        for label, code, where, _ in runs(entries, disabled, pane=False):
             if code_kills(code, where, disabled, 1, state):
                 return f"{BROAD_KILL_REASON} Found inside {label}."
     except TooLarge as exc:
@@ -1385,34 +1545,36 @@ def guard_script_kill(raw, cwd, disabled):
     except ScanBudget as exc:
         log_failure(exc, raw, "scan-budget")
         return "script scan budget exhausted with shell code left unchecked; split the command into smaller scripts."
+    except (RecursionError, MemoryError):
+        raise
     except Exception as exc:
         report_scan_error(exc, raw)
     return None
 
 
 def guard_script_search_roots(raw, cwd, disabled):
-    """Checks inline shell programs such as bash -c without rereading script input."""
+    """Checks inline shell programs such as bash -c without rereading script input.
+    A program is checked once per run for each text, folder, rule set and pane depth; line readings and &> streams often repeat it."""
     if "guard_search_roots" in disabled:
         return None
     try:
         entries = command_entries(raw, cwd)
     except (ValueError, OSError):
         return None
+    nested = (
+        *disabled,
+        "guard_inline_shell",
+        "guard_disk_script",
+        "guard_written_script",
+    )
     for words, where, _, _ in entries:
         words, _ = unwrap(list(words))
         for code in shell_programs(words):
-            reason = evaluate(
-                code,
-                where,
-                disabled=(
-                    *disabled,
-                    "guard_inline_shell",
-                    "guard_disk_script",
-                    "guard_written_script",
-                ),
-            )
-            if reason == SEARCH_ROOT_REASON:
-                return reason
+            key = (code, where, nested, PANE_NEST[0])
+            if key not in CHECKED_PROGRAMS:
+                CHECKED_PROGRAMS[key] = evaluate(code, where, disabled=nested)
+            if CHECKED_PROGRAMS[key] == SEARCH_ROOT_REASON:
+                return SEARCH_ROOT_REASON
     return None
 
 
@@ -1621,7 +1783,8 @@ def guard_search_roots(executable, args, cwd):
 def expand_heredocs(command):
     # Handle common direct heredocs and $(cat <<EOF ... EOF) message forms.
     pattern = re.compile(
-        r"<<(-?)[ \t]*(['\"]?)([A-Za-z_][\w]*)\2[^\n]*\n(.*?)\n[\t]*\3(?=\s|$)", re.S
+        r"(?<!<)<<(-?)[ \t]*(['\"]?)([A-Za-z_][\w]*)\2[^\n]*\n(.*?)\n[\t]*\3(?=\s|$)",
+        re.S,
     )
 
     def replace(m):
@@ -1664,28 +1827,83 @@ def redirections(words):
     ]
 
 
+PIPE_STAGE_LIMIT = 512
+PIPE_REASON = f"Command has a pipe of more than {PIPE_STAGE_LIMIT} stages; split it into smaller commands."
+COMMAND_WORD_LIMIT = 2**18
+COMMAND_WORD_REASON = f"Command has more than {COMMAND_WORD_LIMIT} words to check, counting each command once per folder it may run in; split it into smaller commands."
+
+
+class PipeTooLong(BaseException):
+    """A BaseException, so no `except Exception` on the way to the outermost evaluate can turn it into an allow."""
+
+
+class TooManyWords(BaseException):
+    """command_entries keeps every entry commands() yields, once per folder a command may run in, so memory grows with commands times folders.
+    A BaseException for the same reason as PipeTooLong."""
+
+
+class PipeView(Sequence):
+    """The first `length` stages of a pipe list that commands() only appends to: it reads as a copy made at the yield, without the copy."""
+
+    __slots__ = ("stages", "length")
+
+    def __init__(self, stages, length):
+        self.stages = stages
+        self.length = length
+
+    def __len__(self):
+        return self.length
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return self.stages[: self.length][index]
+        return self.stages[range(self.length)[index]]
+
+
 def commands(command, cwd, redirects=None):
-    """Yields (words, cwd, pipeline); redirects, when given, holds the segment's redirections at each yield."""
+    """Yields (words, cwd, pipeline), pipeline being a PipeView of the pipe so far; redirects, when given, holds the segment's redirections at each yield.
+    Each command counts 1 + its words, redirections included, once per folder it may run in, over both &> streams."""
     segment = []
     pipeline = []
     stack = []
     currents = {str(cwd)}
     control_before = None
     previous_status = None
+    dash_stream = False
+    counted = 0
     for token in shell_tokens(command):
+        if token == STREAM_BREAK:
+            dash_stream = True
+            segment, pipeline, stack = [], [], []
+            currents, control_before, previous_status = {str(cwd)}, None, None
+            continue
         if is_operator(token):
             found = redirections(segment) if redirects is not None else []
+            raw_words = len(segment)
             segment = without_redirections(segment)
             if segment:
                 pipeline.append(segment[:])
+                if len(pipeline) > PIPE_STAGE_LIMIT:
+                    raise PipeTooLong(f"more than {PIPE_STAGE_LIMIT} stages in a pipe")
+                counted += (1 + raw_words) * len(currents)
+                if counted > COMMAND_WORD_LIMIT:
+                    raise TooManyWords(
+                        f"more than {COMMAND_WORD_LIMIT} words, counted per folder"
+                    )
+                stages = PipeView(pipeline, len(pipeline))
                 for current in currents:
                     if redirects is not None:
                         redirects[:] = found
-                    yield segment[:], current, pipeline[:]
+                    yield segment[:], current, stages
                 cd_args = segment[1:]
                 while segment[0] == "cd" and cd_args[:1] in (["--"], ["-L"], ["-P"]):
                     cd_args = cd_args[1:]
-                if segment[0] == "cd" and len(cd_args) == 1 and "$" not in cd_args[0]:
+                if (
+                    segment[0] == "cd"
+                    and not (dash_stream and token == "&")
+                    and len(cd_args) == 1
+                    and "$" not in cd_args[0]
+                ):
                     candidates = {
                         os.path.abspath(
                             os.path.join(current, os.path.expanduser(cd_args[0]))
@@ -2128,7 +2346,7 @@ def comment_segment(words):
 
 
 @functools.lru_cache(maxsize=8)
-def attribution_scan_text(command):
+def attribution_scan_text(command, reading):
     return "\n".join(
         " ".join(segment)
         for segment in shell_segments(command)
@@ -2149,6 +2367,13 @@ def raw_fallback(command):
     return None
 
 
+PANE_NEST = [0]
+PANE_SEEN = set()
+PANE_TEXTS = {}
+PANE_NEST_LIMIT = 3
+PANE_NEST_REASON = (
+    "Pane text nests pane commands more than 3 levels deep; send it in smaller steps."
+)
 HERDR_PAIRS = (
     ("agent", "start"),
     ("agent", "prompt"),
@@ -2196,6 +2421,11 @@ def herdr_subcommand(args):
     return None, []
 
 
+def herdr_text(rest):
+    """The text of a herdr pane run, send-text or agent prompt: the words after the target and an optional `--`."""
+    return " ".join(rest[1:][1 if rest[1:2] == ["--"] else 0 :])
+
+
 def herdr_start_name(args):
     args = iter(args)
     for arg in args:
@@ -2232,7 +2462,7 @@ def guard_pi(executable, args, where=".", disabled=()):
         return None if pi_info(args[1:]) else CURSOR_REASON
     if executable == "herdr":
         pair, rest = herdr_subcommand(args)
-        text = " ".join(rest[1:][1 if rest[1:2] == ["--"] else 0 :])
+        text = herdr_text(rest)
         if pair == ("agent", "start"):
             if "architect" in herdr_start_name(rest).lower():
                 return (
@@ -2264,9 +2494,23 @@ def guard_pi(executable, args, where=".", disabled=()):
         elif pair in (("pane", "run"), ("pane", "send-text")):
             if MODEL_COMMAND.match(text):
                 return PI_REASON
-            return evaluate(text, where, disabled) or guard_pi_text(
-                text, where, disabled, 0, strict=True
-            )
+            if PANE_NEST[0] >= PANE_NEST_LIMIT:
+                return PANE_NEST_REASON
+            # Each folder and reading parses its own copy of the pane text; one shared copy keeps PANE_SEEN small.
+            text = PANE_TEXTS.setdefault(text, text)
+            visit = (text, where, tuple(disabled), READING[0], PANE_NEST[0])
+            if visit in PANE_SEEN:
+                return None
+            PANE_NEST[0] += 1
+            try:
+                reason = evaluate(text, where, disabled) or guard_pi_text(
+                    text, where, disabled, 0, strict=True
+                )
+            finally:
+                PANE_NEST[0] -= 1
+            if not reason:
+                PANE_SEEN.add(visit)
+            return reason
         elif pair == ("agent", "prompt"):
             if MODEL_COMMAND.match(text):
                 return PI_REASON
@@ -2442,11 +2686,61 @@ def evaluate_words(words, where, command, disabled, pipeline):
     return None
 
 
+EVALUATE_SECONDS = 5
+EVALUATE_DEADLINE = [None]
+CHECKED_PROGRAMS = {}
+DEADLINE_REASON = f"Command takes more than {EVALUATE_SECONDS} seconds to check; split it into smaller commands."
+
+
+class EvaluateDeadline(BaseException):
+    """A BaseException, so no `except Exception` between a nested check and the outermost evaluate can turn it into an allow."""
+
+
 def evaluate(command, cwd, disabled=()):
+    """Checks the command. The outermost call denies when a nested check starts more than EVALUATE_SECONDS after it, when a pipe passes PIPE_STAGE_LIMIT stages, or when one commands() call counts more than COMMAND_WORD_LIMIT words."""
+    if EVALUATE_DEADLINE[0] is not None:
+        if time.monotonic() >= EVALUATE_DEADLINE[0]:
+            raise EvaluateDeadline(f"more than {EVALUATE_SECONDS} seconds to check")
+        return evaluate_readings(command, cwd, disabled)
+    EVALUATE_DEADLINE[0] = time.monotonic() + EVALUATE_SECONDS
+    CHECKED_PROGRAMS.clear()
+    try:
+        return evaluate_readings(command, cwd, disabled)
+    except EvaluateDeadline as exc:
+        log_failure(exc, command, "deadline")
+        return DEADLINE_REASON
+    except PipeTooLong as exc:
+        log_failure(exc, command, "pipe-stages")
+        return PIPE_REASON
+    except TooManyWords as exc:
+        log_failure(exc, command, "command-words")
+        return COMMAND_WORD_REASON
+    finally:
+        EVALUATE_DEADLINE[0] = None
+
+
+def evaluate_readings(command, cwd, disabled):
+    """Checks the command under each of its `readings`; any reading that denies denies."""
     if command.strip() == "agy -p /usage --output-format json":
         return None
+    previous = READING[0]
+    if not PANE_NEST[0]:
+        PANE_SEEN.clear()
+        PANE_TEXTS.clear()
     try:
-        normalized_command = re.sub(r"\\\n[ \t]*", "", command)
+        for reading in readings(command):
+            normalized = line_reading(reading)(command)
+            READING[0] = reading
+            reason = evaluate_reading(command, normalized, cwd, disabled)
+            if reason:
+                return reason
+    finally:
+        READING[0] = previous
+    return None
+
+
+def evaluate_reading(command, normalized_command, cwd, disabled):
+    try:
         if "guard_memory" not in disabled and "guard_broad_kill" not in disabled:
             reason = guard_broad_kill(normalized_command) or guard_script_kill(
                 normalized_command, cwd, disabled
@@ -2488,6 +2782,14 @@ def evaluate(command, cwd, disabled=()):
         return raw_fallback(normalized_command)
 
 
+RECURSION_REASON = (
+    "Command text nests too deeply to check; split it into smaller commands."
+)
+MEMORY_REASON = (
+    "Command needs too much memory to check; split it into smaller commands."
+)
+
+
 def main():
     command = None
     try:
@@ -2499,6 +2801,14 @@ def main():
         if not isinstance(command, str) or not isinstance(cwd, str):
             raise ValueError("invalid hook input")
         reason = evaluate(command, cwd)
+    except RecursionError as exc:
+        log_failure(exc, command, "fail-closed")
+        print(RECURSION_REASON, file=sys.stderr)
+        return 2
+    except MemoryError as exc:
+        log_failure(exc, command, "fail-closed")
+        print(MEMORY_REASON, file=sys.stderr)
+        return 2
     except Exception as exc:
         log_failure(exc, command, "fail-closed" if STRICT_ERRORS else "fail-open")
         return 1 if STRICT_ERRORS else 0
@@ -2509,4 +2819,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except MemoryError:
+        os._exit(2)
