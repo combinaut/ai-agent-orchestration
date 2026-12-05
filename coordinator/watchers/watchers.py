@@ -2264,6 +2264,7 @@ def _safe_sensor_name(value):
         and value not in (".", "..")
         and "/" not in value
         and "\\" not in value
+        and "\x00" not in value
         and not any(char.isspace() for char in value)
     )
 
@@ -2314,7 +2315,7 @@ def pane_session(pane_id, sid):
         with pane_file.open() as stream:
             pane_mtime_ns = os.fstat(stream.fileno()).st_mtime_ns
             raw = stream.read(257)
-    except OSError:
+    except (OSError, ValueError):
         return sid
     if len(raw) > 256:
         return sid

@@ -752,7 +752,7 @@ class WatcherTests(IsolatedTestCase):
 
     def collect_context_from_disk(self, raw):
         with (
-            patch.dict(os.environ, {"HERDR_ENV": "1", "ORCH_RECYCLE_TOKENS": "300000"}),
+            patch.dict(os.environ, {"HERDR_ENV": "1"}),
             patch.object(
                 w,
                 "command",
@@ -907,6 +907,7 @@ class WatcherTests(IsolatedTestCase):
             "   \n",
             "../context-usage/session-escaped\n",
             "a b\n",
+            "session-escaped\x00\n",
             "x" * 260 + "\n",
         ):
             with self.subTest(content=repr(content[:20])):
@@ -917,6 +918,17 @@ class WatcherTests(IsolatedTestCase):
                 self.assertEqual(
                     collected["usage"]["session-architect-001"], {"tokens": 1000}
                 )
+
+        bad_utf8 = self.base / ".claude/context-usage/panes/workspace-demo:p1"
+        bad_utf8.write_bytes(b"\xff\xfe\n")
+        os.utime(bad_utf8, (2000, 2000))
+        collected = self.collect_context_from_disk(raw)
+        self.assertEqual(collected["usage"]["session-architect-001"], {"tokens": 1000})
+
+        nul_pane = copy.deepcopy(raw)
+        w.agents(nul_pane["herdr"])[0]["pane_id"] = "workspace-demo\x00:p1"
+        collected = self.collect_context_from_disk(nul_pane)
+        self.assertEqual(collected["usage"]["session-architect-001"], {"tokens": 1000})
 
         w.agents(raw["herdr"])[0]["agent"] = "codex"
         self.write_sensor_file(
