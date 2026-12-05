@@ -2693,6 +2693,8 @@ def collect(mode, before, scope="", base=None):
                 else sid
             )
             value = session_usage(target)
+            if not value and target != sid:
+                value = session_usage(sid)
             if value:
                 usage[sid] = value
         return {"herdr": raw, "usage": usage, "workspaces": workspace_list()}

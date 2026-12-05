@@ -824,6 +824,43 @@ class WatcherTests(IsolatedTestCase):
             events = list(w.conditions("context", collected).values())
         self.assertEqual(events, ["RECYCLE workspace-demo:p1 Architect::Example 305k"])
 
+    def test_context_keeps_herdr_reading_until_compacted_session_has_usage(self):
+        raw = worker_context(1000)
+        self.write_sensor_file(
+            ".claude/context-usage/session-architect-001.tokens", "263000\n", 1000
+        )
+        self.write_sensor_file(
+            ".claude/context-usage/session-compacted-002.model",
+            "claude-opus-5-5\n",
+            2000,
+        )
+        self.write_sensor_file(
+            ".claude/context-usage/session-compacted-002.window", "1000000\n", 2000
+        )
+        self.write_sensor_file(
+            ".claude/context-usage/panes/workspace-demo:p1",
+            "session-compacted-002\n",
+            2000,
+        )
+
+        collected = self.collect_context_from_disk(raw)
+        self.assertEqual(
+            collected["usage"]["session-architect-001"], {"tokens": 263000}
+        )
+        with patch.dict(os.environ, {"ORCH_RECYCLE_TOKENS": "300000"}):
+            self.assertEqual(w.conditions("context", collected), {})
+
+        self.write_sensor_file(
+            ".claude/context-usage/session-compacted-002.tokens", "310000\n", 2100
+        )
+        collected = self.collect_context_from_disk(raw)
+        self.assertEqual(collected["usage"]["session-architect-001"]["tokens"], 310000)
+        with patch.dict(os.environ, {"ORCH_RECYCLE_TOKENS": "300000"}):
+            self.assertEqual(
+                list(w.conditions("context", collected).values()),
+                ["RECYCLE workspace-demo:p1 Architect::Example 310k"],
+            )
+
     def test_context_without_pane_record_reads_herdr_session(self):
         raw = worker_context(1000)
         self.write_sensor_file(
