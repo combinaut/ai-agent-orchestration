@@ -988,6 +988,173 @@ class UpdateTest(ViewCase):
             self.settle(app)
 
 
+class OutdatedCodeTest(ViewCase):
+    """The settings popup after the installed settings schema changed under it."""
+
+    NEW_KEY = "\n[statusline]\nkey_from_newer_code = true\n"
+    BROKEN = "Fix the settings file first."
+
+    def setUp(self):
+        super().setUp()
+        root = self.path.parent
+        self.origin, self.clone = root / "origin", root / "clone"
+        patcher = patch.dict(
+            os.environ,
+            {
+                "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_AUTHOR_NAME": "t",
+                "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                "GIT_COMMITTER_NAME": "t",
+                "GIT_COMMITTER_EMAIL": "t@example.invalid",
+            },
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.origin.mkdir()
+        self.git(self.origin, "init", "-q", "-b", "main")
+        stub = self.origin / "install.sh"
+        stub.write_text("#!/bin/sh\n")
+        stub.chmod(0o755)
+        self.git(self.origin, "add", "install.sh")
+        self.commit("first")
+        self.git(root, "clone", "-q", str(self.origin), str(self.clone))
+        self.path.write_text(f'[install]\nrepo_path = "{self.clone}"\n')
+
+    updater = UpdateTest.updater
+    git = UpdateTest.git
+    commit = UpdateTest.commit
+    settle = UpdateTest.settle
+    open_tab = UpdateTest.open_tab
+
+    def schema(self):
+        copy = self.path.parent / "loaded_orch_settings.py"
+        copy.write_text("old schema\n")
+        patcher = patch.object(self.view.orch_settings, "__file__", str(copy))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return copy
+
+    def change_code(self, copy):
+        copy.write_text("new schema\n")
+        with self.path.open("a") as stream:
+            stream.write(self.NEW_KEY)
+
+    def shown(self, app):
+        app.last_refresh = None
+        app.tick()
+        return " ".join(self.frame().split())
+
+    def run_update(self, code):
+        copy = self.schema()
+        stub = self.origin / "install.sh"
+        stub.write_text(
+            "#!/bin/sh\n"
+            "echo 'ERROR: link broke'\n"
+            f"echo new >'{copy}'\n"
+            f"printf '\\n[statusline]\\nkey_from_newer_code = true\\n' >>'{self.path}'\n"
+            f"echo '@step done link'\nexit {code}\n"
+        )
+        self.git(self.origin, "add", "install.sh")
+        self.git(self.origin, "commit", "-q", "-m", "new setting")
+        app, frame = self.open_tab()
+        self.assertIn("u Update now", frame)
+        self.keys(app, "u")
+        self.updates.process.wait(60)
+        frame = self.shown(app)
+        self.assertNotIn(self.BROKEN, frame)
+        self.assertNotIn("unknown key", frame)
+        self.assertIn("done link", frame)
+        return frame
+
+    def test_own_update_that_adds_a_key_keeps_its_result(self):
+        import update_check
+
+        self.assertIn(update_check.UPDATED, self.run_update(0))
+
+    def test_own_failed_update_keeps_its_reason(self):
+        frame = self.run_update(1)
+        self.assertIn("Update failed: link broke", frame)
+        self.assertIn("The code on disk changed. Close and reopen this popup.", frame)
+        self.assertNotIn("Updated.", frame)
+
+    def test_outside_update_asks_to_reopen_and_allows_nothing(self):
+        import update_check
+
+        copy = self.schema()
+        self.commit("pending change")
+        app, frame = self.open_tab()
+        self.assertIn("u Update now", frame)
+        self.change_code(copy)
+        before = self.path.read_bytes()
+        frame = self.shown(app)
+        self.assertIn(update_check.UPDATED, frame)
+        self.assertNotIn(self.BROKEN, frame)
+        self.assertNotIn("unknown key", frame)
+        self.assertNotIn("u Update now", frame)
+        self.keys(app, "u")
+        self.assertFalse(self.updates.ran)
+        with patch.object(self.updates, "check") as check:
+            self.keys(app, LEFT, RIGHT)
+        check.assert_not_called()
+        self.select(app, "pr.author")
+        setting = s.BY_KEY["pr.author"]
+        self.assertEqual(
+            app.save(setting, "x", app.value(setting)), update_check.UPDATED
+        )
+        self.assertEqual(app.pending, {})
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_staged_edit_is_not_applied_after_the_code_changed(self):
+        import update_check
+
+        copy = self.schema()
+        app = self.app()
+        setting = s.BY_KEY["pr.author"]
+        self.assertEqual(app.save(setting, "x", app.value(setting)), "")
+        self.change_code(copy)
+        before = self.path.read_bytes()
+        self.assertFalse(app.apply())
+        self.assertEqual(app.status, update_check.UPDATED)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_doctor_does_nothing_after_the_code_changed(self):
+        copy = self.schema()
+        app = self.app()
+        self.change_code(copy)
+        app.load()
+        app.show_tab(self.view.DOCTOR_TAB)
+        app.render()
+        app.doctor.open.assert_not_called()
+
+    def test_open_doctor_preview_runs_nothing_after_the_code_changed(self):
+        copy = self.schema()
+        app = self.app()
+        panel = self.view.doctor_tab.DoctorTab(self.env)
+        self.addCleanup(panel.close)
+        panel.results = {"Tool": unittest.mock.Mock(command=["true"])}
+        panel.mode = "update"
+        app.doctor, app.on_doctor = panel, True
+        app.show_tab(self.view.DOCTOR_TAB)
+        self.change_code(copy)
+        app.load()
+        with patch.object(self.view.doctor_tab, "start_batch") as start:
+            self.keys(app, "\r")
+        start.assert_not_called()
+
+    def test_broken_file_with_unchanged_code_still_shows_the_error(self):
+        import update_check
+
+        self.schema()
+        with self.path.open("a") as stream:
+            stream.write(self.NEW_KEY)
+        app, frame = self.open_tab()
+        frame = " ".join(frame.split())
+        self.assertIn(self.BROKEN, frame)
+        self.assertIn("unknown key", frame)
+        self.assertNotIn(update_check.UPDATED, frame)
+
+
 class TitleTest(ViewCase):
     def test_the_view_leaves_the_title_to_the_popup_border(self):
         app = self.app()
