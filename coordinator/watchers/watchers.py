@@ -207,7 +207,8 @@ def worker_recycle(agent, value, owners):
     """`RECYCLE-WORKER-{SOFT,HARD} <pane> owner=<workspace> [<name>] <amount>` for a worker over the threshold whose workspace has
     an owner tag. Only the agent name labels it: a terminal title changes while the worker runs."""
     owner = owners.get(agent.get("workspace_id"))
-    stage = recycle_policy.stage(value) if owner else None
+    codex_home = _codex_home() if agent.get("agent") == "codex" else None
+    stage = recycle_policy.stage(value, codex_home=codex_home) if owner else None
     amount = (
         (
             f"{int(value['tokens']) // 1000}k"
@@ -623,15 +624,16 @@ def reduce_context(before, after, raw):
             remembered[marker] = previous[marker]
             continue
         value = raw["usage"].get(sid, {})
+        codex_home = _codex_home() if agent.get("agent") == "codex" else None
         if (
             agent.get("agent") in ("claude", "codex")
             and not architect_like(agent)
             and owners.get(agent.get("workspace_id"))
             and (value.get("tokens") is not None or value.get("remaining") is not None)
-            and recycle_policy.model_window(value) is None
+            and recycle_policy.model_window(value, codex_home=codex_home) is None
         ):
             print(
-                f"context: {agent['pane_id']} model window unavailable; using configured worker hard limit {recycle_policy.limits(value)[1]} tokens (no clamp)",
+                f"context: {agent['pane_id']} model window unavailable; using configured worker hard limit {recycle_policy.limits(value, codex_home=codex_home)[1]} tokens (no clamp)",
                 file=sys.stderr,
             )
             remembered[marker] = "logged"
@@ -2437,7 +2439,7 @@ def _codex_tail_usage(lines):
             continue
         try:
             event = json.loads(line)
-        except (ValueError, UnicodeDecodeError):
+        except ValueError:
             continue
         if not isinstance(event, dict):
             continue
@@ -2484,7 +2486,7 @@ def codex_session_usage(sid):
             if first_line and len(first_line) <= CODEX_ROLLOUT_TAIL_BYTES:
                 try:
                     header = json.loads(first_line)
-                except (ValueError, UnicodeDecodeError):
+                except ValueError:
                     header = None
                 if isinstance(header, dict) and header.get("type") == "session_meta":
                     meta = header.get("payload")
@@ -2493,12 +2495,17 @@ def codex_session_usage(sid):
             stream.seek(0, os.SEEK_END)
             size = stream.tell()
             offset = max(0, size - CODEX_ROLLOUT_TAIL_BYTES)
-            stream.seek(offset)
-            chunk = stream.read(CODEX_ROLLOUT_TAIL_BYTES)
             if offset > 0:
-                _, sep, chunk = chunk.partition(b"\n")
-                if not sep:
-                    return {}
+                stream.seek(offset - 1)
+                raw_tail = stream.read(CODEX_ROLLOUT_TAIL_BYTES + 1)
+                preceding, chunk = raw_tail[:1], raw_tail[1:]
+                if preceding != b"\n":
+                    _, sep, chunk = chunk.partition(b"\n")
+                    if not sep:
+                        return {}
+            else:
+                stream.seek(0)
+                chunk = stream.read(CODEX_ROLLOUT_TAIL_BYTES)
             tokens, window, model = _codex_tail_usage(chunk.splitlines())
             if tokens is None:
                 return {}
@@ -2512,7 +2519,7 @@ def codex_session_usage(sid):
                         continue
                     try:
                         event = json.loads(line)
-                    except (ValueError, UnicodeDecodeError):
+                    except ValueError:
                         continue
                     if (
                         isinstance(event, dict)
