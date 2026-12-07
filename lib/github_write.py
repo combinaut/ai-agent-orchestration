@@ -20,6 +20,7 @@ import github_poll
 MAX_ATTEMPTS = 4
 DEFAULT_TIMEOUT = 300
 MAX_TIMEOUT = 600
+WITHDRAWAL_FLAGS = {"ready": "--undo", "merge": "--disable-auto"}
 VALUE_FLAGS = {
     "-R",
     "--repo",
@@ -44,6 +45,7 @@ def gate_target(args):
     repo = None
     match_head = None
     flags = []
+    withdrawals = {}
     positional = False
     remaining = iter(args[1:])
     for arg in remaining:
@@ -71,15 +73,26 @@ def gate_target(args):
                     flags.extend((name, value))
             else:
                 flags.append(arg)
+                if name in WITHDRAWAL_FLAGS.values():
+                    withdrawals[name] = not equals or value in {
+                        "1",
+                        "t",
+                        "T",
+                        "true",
+                        "True",
+                        "TRUE",
+                    }
         elif command is None:
-            if arg not in {"ready", "merge"}:
+            if arg not in WITHDRAWAL_FLAGS:
                 return None
             command = arg
         elif selector is not None:
             raise ValueError("expected a single pull request selector")
         else:
             selector = arg
-    return (command, selector, repo, match_head, flags) if command else None
+    if command is None or withdrawals.get(WITHDRAWAL_FLAGS[command]):
+        return None
+    return command, selector, repo, match_head, flags
 
 
 def gate_write(target, timeout):

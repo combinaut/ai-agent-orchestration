@@ -2,8 +2,9 @@
 
 setup() {
   CLONE="$BATS_TEST_TMPDIR/clone"
-  mkdir -p "$CLONE/lib"
+  mkdir -p "$CLONE/lib" "$CLONE/coordinator/watchers"
   cp "$BATS_TEST_DIRNAME/../github-write" "$CLONE/github-write"
+  cp "$BATS_TEST_DIRNAME/../coordinator/watchers/coord-lib.sh" "$CLONE/coordinator/watchers/"
   printf '%s\n' 'import sys' 'print(*sys.argv[1:], sep="\n")' 'sys.exit(23)' >"$CLONE/lib/github_write.py"
 }
 
@@ -28,9 +29,11 @@ gate_fixture() {
   PR=https://github.com/acme/app/pull/7
   export GITHUB_POLL_STATE_DIR="$BATS_TEST_TMPDIR/state"
   export WRITE_LOG="$BATS_TEST_TMPDIR/writes"
+  export GH_CALL_LOG="$BATS_TEST_TMPDIR/calls"
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   cat >"$BATS_TEST_TMPDIR/bin/gh" <<'EOF'
 #!/usr/bin/env bash
+printf '%s\n' "$*" >>"$GH_CALL_LOG"
 case "$*" in
   'pr ready '*|'pr merge '*|'pr comment '*)
     printf '%s\n' "$*" >>"$WRITE_LOG"
@@ -73,4 +76,31 @@ EOF
   [ "$status" -eq 0 ]
   [ "$output" = 'write attempted' ]
   [ "$(cat "$WRITE_LOG")" = "pr comment $PR --body evidence" ]
+}
+
+@test "github-write admits withdrawals without acceptance evidence" {
+  gate_fixture
+  for operation in 'ready --undo' 'merge --disable-auto'; do
+    read -r command flag <<<"$operation"
+    for suffix in '' '=true'; do
+      run env GITHUB_POLL_STATE_DIR="$BATS_TEST_TMPDIR/$command$suffix" \
+        "$WRAPPER" --timeout 10 pr "$command" "$PR" "$flag$suffix"
+      [ "$status" -eq 0 ]
+      [ "$output" = 'write attempted' ]
+      [ "$(cat "$GH_CALL_LOG")" = "pr $command $PR $flag$suffix" ]
+      rm "$GH_CALL_LOG"
+    done
+  done
+}
+
+@test "github-write gates ready and merge with withdrawal flags set to false" {
+  gate_fixture
+  for operation in 'ready --undo=false' 'merge --disable-auto=false'; do
+    read -r command flag <<<"$operation"
+    run env GITHUB_POLL_STATE_DIR="$BATS_TEST_TMPDIR/$command" \
+      "$WRAPPER" --timeout 10 pr "$command" "$PR" "$flag"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'FAIL '* ]]
+    [ ! -e "$WRITE_LOG" ]
+  done
 }

@@ -166,6 +166,38 @@ PY
   [ "$(wc -l <"$GH_READ_LOG" | tr -d ' ')" -eq 1 ]
 }
 
+@test "github-write uses the configured Python with an older Python on PATH" {
+  fixture 'acceptance_gate = false'
+  export FIXTURE_PYTHON
+  FIXTURE_PYTHON=$(command -v python3)
+  export ORCH_PYTHON3="$BATS_TEST_TMPDIR/configured-python"
+  export CONFIGURED_PYTHON_LOG="$BATS_TEST_TMPDIR/configured-python.log"
+  cat >"$ORCH_PYTHON3" <<'SH'
+#!/bin/sh
+printf '%s\n' "$1" >>"$CONFIGURED_PYTHON_LOG"
+exec "$FIXTURE_PYTHON" "$@"
+SH
+  if /usr/bin/python3 -I -c 'import sys; sys.exit(sys.version_info >= (3, 11))' 2>/dev/null; then
+    ln -s /usr/bin/python3 "$BATS_TEST_TMPDIR/bin/python3"
+  else
+    cat >"$BATS_TEST_TMPDIR/bin/python3" <<'SH'
+#!/bin/sh
+if [ "$1" = "-I" ] && [ "$2" = "-c" ]; then
+  echo False
+  exit 0
+fi
+echo 'PATH Python has no tomllib' >&2
+exit 91
+SH
+    chmod +x "$BATS_TEST_TMPDIR/bin/python3"
+  fi
+  chmod +x "$ORCH_PYTHON3"
+  run "$ROOT/github-write" --timeout 15 pr ready "$PR"
+  [ "$status" -eq 0 ]
+  [ "$output" = "pr ready -- $PR" ]
+  grep -qxF "$ROOT/lib/github_write.py" "$CONFIGURED_PYTHON_LOG"
+}
+
 @test "github-write checks ready after acquiring the write lock" {
   fixture 'finalize_commands = []'
   review reviewer-session "$HEAD_SHA"
