@@ -1120,13 +1120,13 @@ class WatcherTests(IsolatedTestCase):
             sid,
             [
                 self.codex_meta_line(sid),
-                self.codex_turn_context_line("gpt-6.2-astra"),
-                self.codex_token_count_line(170000, window=None, total_tokens=500000),
+                self.codex_turn_context_line("gpt-6.2-sol"),
+                self.codex_token_count_line(290000, window=None, total_tokens=500000),
             ],
         )
         collected = self.collect_context_from_disk(raw)
         self.assertEqual(
-            collected["usage"][sid], {"tokens": 170000, "model": "gpt-6.2-astra"}
+            collected["usage"][sid], {"tokens": 290000, "model": "gpt-6.2-sol"}
         )
         with (
             patch.object(Path, "home", return_value=self.base),
@@ -1143,15 +1143,10 @@ class WatcherTests(IsolatedTestCase):
                 {
                     "models": [
                         {
-                            "slug": "gpt-6.2-astra",
-                            "context_window": 272000,
-                            "effective_context_window_percent": 95,
-                        },
-                        {
                             "slug": "gpt-6.2-sol",
                             "context_window": 500000,
                             "effective_context_window_percent": 95,
-                        },
+                        }
                     ]
                 }
             ),
@@ -1159,27 +1154,12 @@ class WatcherTests(IsolatedTestCase):
         )
         with patch.object(Path, "home", return_value=self.base):
             _, events = w.reduce("context", None, collected)
-        self.assertEqual(events, [worker_line("170k").replace("-SOFT", "-HARD")])
-
-        sol_sid = "01a25276-36cb-72a3-b974-a4c686f4d3af"
-        sol_raw = self.codex_worker_raw(sol_sid)
-        self.write_codex_rollout(
-            sol_sid,
-            [
-                self.codex_meta_line(sol_sid),
-                self.codex_turn_context_line("gpt-6.2-sol"),
-                self.codex_token_count_line(290000, window=None, total_tokens=500000),
-            ],
-        )
-        sol_collected = self.collect_context_from_disk(sol_raw)
-        with patch.object(Path, "home", return_value=self.base):
-            _, events = w.reduce("context", None, sol_collected)
         self.assertEqual(events, [worker_line("290k").replace("-SOFT", "-HARD")])
 
         self.write_codex_rollout(
-            sol_sid,
+            sid,
             [
-                self.codex_meta_line(sol_sid),
+                self.codex_meta_line(sid),
                 self.codex_turn_context_line("gpt-6.2-sol"),
                 self.codex_token_count_line(290000, window=475000, total_tokens=500000),
             ],
@@ -1191,7 +1171,7 @@ class WatcherTests(IsolatedTestCase):
             ),
             1000,
         )
-        live_collected = self.collect_context_from_disk(sol_raw)
+        live_collected = self.collect_context_from_disk(raw)
         with patch.object(Path, "home", return_value=self.base):
             _, events = w.reduce("context", None, live_collected)
         self.assertEqual(events, [worker_line("290k").replace("-SOFT", "-HARD")])
@@ -1199,21 +1179,12 @@ class WatcherTests(IsolatedTestCase):
         custom_codex = self.base / "custom-codex"
         (custom_codex / "models_cache.json").parent.mkdir(parents=True, exist_ok=True)
         (custom_codex / "models_cache.json").write_text(
-            json.dumps(
-                {
-                    "models": [
-                        {"slug": "gpt-6.2-astra", "context_window": 272000},
-                        {"slug": "gpt-6.2-sol", "context_window": 200000},
-                    ]
-                }
-            )
+            json.dumps({"models": [{"slug": "gpt-6.2-sol", "context_window": 200000}]})
         )
         with (
             patch.object(Path, "home", return_value=self.base),
             patch.dict(os.environ, {"CODEX_HOME": str(custom_codex)}),
         ):
-            _, events = w.reduce("context", None, collected)
-            self.assertEqual(events, [worker_line("170k").replace("-SOFT", "-HARD")])
             claude_raw = worker_context(305000)
             claude_raw["usage"]["session-worker-001"] = {
                 "tokens": 305000,
@@ -1221,10 +1192,10 @@ class WatcherTests(IsolatedTestCase):
             }
             _, claude_events = w.reduce("context", None, claude_raw)
             self.assertEqual(claude_events, [worker_line("305k")])
-            codex_override_raw = self.codex_worker_raw(sol_sid)
+            codex_override_raw = self.codex_worker_raw(sid)
             codex_override_raw["usage"] = {
                 "session-architect-001": {"tokens": 1000},
-                sol_sid: {"tokens": 305000, "model": "gpt-6.2-sol"},
+                sid: {"tokens": 305000, "model": "gpt-6.2-sol"},
             }
             _, codex_events = w.reduce("context", None, codex_override_raw)
             self.assertEqual(
