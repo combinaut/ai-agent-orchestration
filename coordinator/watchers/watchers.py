@@ -2514,7 +2514,7 @@ def codex_session_usage(sid):
             if window is None and model is None and offset > 0:
                 stream.seek(0)
                 head = stream.read(CODEX_ROLLOUT_TAIL_BYTES)
-                for line in head.splitlines():
+                for line in reversed(head.splitlines()):
                     if b'"turn_context"' not in line:
                         continue
                     try:

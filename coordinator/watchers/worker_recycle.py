@@ -37,10 +37,14 @@ def model_window(value, *, codex_home=None):
                 or row["context_window"] <= 0
             ):
                 return None
-            pct = row.get("effective_context_window_percent")
-            if pct is not None and (type(pct) is not int or not 1 <= pct <= 100):
-                return None
             if row["slug"] == model:
+                pct = (
+                    row.get("effective_context_window_percent")
+                    if codex_home is not None
+                    else None
+                )
+                if pct is not None and (type(pct) is not int or not 1 <= pct <= 100):
+                    return None
                 window = (
                     row["context_window"] * pct // 100
                     if pct is not None

@@ -1146,7 +1146,12 @@ class WatcherTests(IsolatedTestCase):
                             "slug": "gpt-6.2-sol",
                             "context_window": 500000,
                             "effective_context_window_percent": 95,
-                        }
+                        },
+                        {
+                            "slug": "gpt-other",
+                            "context_window": 500000,
+                            "effective_context_window_percent": 0,
+                        },
                     ]
                 }
             ),
@@ -1219,10 +1224,95 @@ class WatcherTests(IsolatedTestCase):
                     ),
                     1000,
                 )
-                with patch.object(Path, "home", return_value=self.base):
-                    self.assertIsNone(
-                        w.recycle_policy.model_window({"model": "gpt-6.2-sol"})
+                self.assertIsNone(
+                    w.recycle_policy.model_window(
+                        {"model": "gpt-6.2-sol"}, codex_home=self.base / ".codex"
                     )
+                )
+
+    def test_claude_worker_keeps_nominal_default_cache_thresholds(self):
+        model = "gpt-6.2-sol"
+        for root, window, percent in (
+            (".codex", 500000, 95),
+            ("custom-codex", 200000, 50),
+        ):
+            self.write_sensor_file(
+                f"{root}/models_cache.json",
+                json.dumps(
+                    {
+                        "models": [
+                            {
+                                "slug": model,
+                                "context_window": window,
+                                "effective_context_window_percent": percent,
+                            }
+                        ]
+                    }
+                ),
+                1000,
+            )
+
+        with (
+            patch.object(Path, "home", return_value=self.base),
+            patch.dict(os.environ, {"CODEX_HOME": str(self.base / "custom-codex")}),
+        ):
+            self.assertEqual(
+                w.recycle_policy.limits({"model": model}), (300000, 300000)
+            )
+            for tokens, expected in (
+                (290000, []),
+                (300000, [worker_line("300k").replace("-SOFT", "-HARD")]),
+            ):
+                with self.subTest(tokens=tokens):
+                    raw = worker_context(tokens)
+                    raw["usage"]["session-worker-001"] = {
+                        "tokens": tokens,
+                        "model": model,
+                    }
+                    _, events = w.reduce("context", None, raw)
+                    self.assertEqual(events, expected)
+
+    def test_codex_worker_fallback_uses_latest_model_in_rollout_head(self):
+        sid = "01a25274-0000-0000-0000-000000000024"
+        self.write_sensor_file(
+            ".claude/context-usage/session-architect-001.tokens", "1000\n", 1000
+        )
+        old_model = "gpt-6.2-sol"
+        current_model = "gpt-6.1-sol"
+        pad = json.dumps({"type": "response_item", "payload": {"text": "x" * 4000}})
+        self.write_codex_rollout(
+            sid,
+            [
+                self.codex_meta_line(sid),
+                self.codex_turn_context_line(old_model),
+                self.codex_turn_context_line(current_model),
+                *([pad] * (w.CODEX_ROLLOUT_TAIL_BYTES // len(pad) + 1)),
+                self.codex_token_count_line(290000, window=None),
+            ],
+        )
+        self.write_sensor_file(
+            ".codex/models_cache.json",
+            json.dumps(
+                {
+                    "models": [
+                        {"slug": old_model, "context_window": 1000000},
+                        {
+                            "slug": current_model,
+                            "context_window": 500000,
+                            "effective_context_window_percent": 95,
+                        },
+                    ]
+                }
+            ),
+            1000,
+        )
+        collected = self.collect_context_from_disk(self.codex_worker_raw(sid))
+        self.assertEqual(
+            collected["usage"][sid], {"tokens": 290000, "model": current_model}
+        )
+        with patch.object(Path, "home", return_value=self.base):
+            _, events = w.reduce("context", None, collected)
+        self.assertEqual(events, [worker_line("290k").replace("-SOFT", "-HARD")])
 
     def test_codex_worker_missing_eventless_and_garbled_rollouts_yield_no_reading(self):
         self.write_sensor_file(

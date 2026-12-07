@@ -6,7 +6,7 @@ The context watcher reads Claude's `~/.claude/context-usage/<session-id>.tokens`
 
 Workers use `recycle.worker_soft_tokens` (300000) and `recycle.worker_hard_tokens` (450000). With a known positive model window, effective hard is `min(configured hard, floor(0.6 × model window))`, even when it falls below soft. The actual session `.window` is the truth for every Claude tier; Opus 5.5 can report 1000000. There is no Claude model-window table. If the window is missing, unreadable or invalid, there is no clamp: hard is `max(soft, configured hard)`. The watcher logs this once per live session and prunes that warning record when the session leaves. No invented window can produce a HARD or latch one. Equal soft and hard sends HARD directly at the crossing.
 
-For Codex, `worker_recycle.py` reads the exact `gpt-`-prefixed model's positive `context_window` in `~/.codex/models_cache.json` (or `$CODEX_HOME/models_cache.json` when the context watcher evaluates a Codex worker with `CODEX_HOME` set; Claude workers always use `~/.codex/models_cache.json`) when the active reading has no window, scaling by `effective_context_window_percent` when present so the fallback matches Codex's reported effective window (or using the nominal `context_window` when absent). If the cache is missing, corrupt, invalid or lacks the model, its fallback is also no clamp. Obtain actual windows before choosing different model assumptions; never guess one.
+For a Codex reading without a window, the watcher looks up the exact `gpt-`-prefixed model in `$CODEX_HOME/models_cache.json` (default `~/.codex/models_cache.json`) and applies the matching model's `effective_context_window_percent` when available. Claude workers and unqualified decision-helper calls use the nominal window from the default cache for GPT models. A missing, corrupt, invalid or non-matching cache supplies no clamp.
 
 The message shape remains `context: RECYCLE-WORKER-SOFT <pane> owner=<you> <name> <amount> (start). No reply needed.` (or `RECYCLE-WORKER-HARD`). Messages use `bindings/architect-$HERDR_WORKSPACE_ID.json`, wait in the existing outbox when unbound, retry every 60 seconds and expire after an hour. Each stage fires once per session/owner crossing; HARD stays latched for that session and owner even if later readings decrease.
 
@@ -20,7 +20,7 @@ For Codex workers, the context watcher reads the bounded tail of the session's r
 4. Silence for `recycle.worker_ask_timeout_s` (600) is never NOW. Record a pending re-ask and ask again only when the worker next goes idle/done. Invalid replies need a valid token estimate; they do not authorize a forced recycle.
 5. HARD is the only forced stop: no ask; once any live slot releases, order handoff at the next call boundary. A HARD message supersedes a pending SOFT question or FINISH allowance.
 
-Use the same tested decision helper when choosing the next action, passing fresh sensor metadata and verified live-slot ownership:
+Use the same tested decision helper with fresh sensor metadata and verified live-slot ownership. For a Codex fallback reading, pass the watcher-resolved effective window as `value.window`.
 
 ```bash
 printf '%s\n' '{"value":{"tokens":310000,"window":1000000},"answer":"FINISH 10000 checks","slot":false,"elapsed":0,"idle":false,"pending":false,"hard_pending":false}' | python3 ~/.claude/coordinator/watchers/worker_recycle.py
