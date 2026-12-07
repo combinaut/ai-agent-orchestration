@@ -43,12 +43,10 @@ Read `orch-settings` at every dispatch and skip the comma-separated families in 
 - Open PRs: full GitHub URL, head SHA, state, what each waits on.
 - Workers: pane id, worktree, model.
 - Standing decisions: one line each — `decision · decided by (user + date + short quote, or architect) · why · how to re-check`.
-- Decisions log: link to `decisions_<initiative>.md` in the same memory folder.
+- Decisions log: link to `decisions_<initiative>.md` in the same memory folder (append-only, for long reasons; written in the same step as each decision: `decision`, `who`, `why`, `evidence`, `date`).
 - Rules that bit us: one line per rule, each linking the feedback memory file (or doc) that holds it.
 - Open user questions.
 - Coordinator session name.
-
-Long reasons go into the append-only `decisions_<initiative>.md` in the same memory folder as the handoff, linked from the handoff, written in the same step as each decision (`decision`, `who`, `why`, `evidence`, `date`). Keep `handoff_<initiative>.md` under about 4,000 characters.
 
 Reply with its path and stop. The Coordinator starts your successor in a fresh pane on `$ORCH_ARCHITECT_MODEL` with `<effort flag>` (architect: `ORCH_ARCHITECT_EFFORT`), with the same Claude session name, Herdr agent name, tab name, owner and role tags. The successor starts by reading in order (never the old transcript): (1) `handoff_<initiative>.md`, (2) every file linked under "Rules that bit us" before its first action, (3) the linked `decisions_<initiative>.md`, then (4) re-verify architect-made decisions it is about to build on. User decisions stand as given; any decision made by an architect, predecessor, or worker is a claim — re-check it read-only (reader of a key, caller of a function, live behaviour) before building on it, and note the result. It then takes over your workers by pane id, which it finds with `orch-agents`, and closes your pane with `~/.claude/coordinator/watchers/close-pane.sh <old pane id>`; you never close yourself. Close any pane on purpose the same way: the script marks the pane as closed on purpose and removes the mark when the close fails.
 Workers never recycle themselves: for a worker in a workspace you own, the context watcher sends you `RECYCLE-WORKER-SOFT` / `RECYCLE-WORKER-HARD` at the worker thresholds; follow [references/worker-recycle.md](references/worker-recycle.md).
