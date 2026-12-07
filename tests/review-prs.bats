@@ -77,6 +77,17 @@ EOF
 #!/usr/bin/env bash
 printf '%s|%s\n' "$(pwd -P)" "$*" >>"$TMP/sweep.calls"
 printf '%s\n' "${HERDR_PANE_ID:-}" >"$TMP/sweep.pane"
+case "$1" in
+  records)
+    [ -z "${RECORDS_FAIL:-}" ] || { echo "ERROR: git merge-base failed" >&2; exit 1; }
+    [ -z "${LOCAL_RECORD:-}" ] || echo "$LOCAL_RECORD"
+    exit 0 ;;
+  publish)
+    echo "RECORD_ID $5"
+    echo "COMMENT https://github.com/acme/app/pull/7#issuecomment-11"
+    echo "OK open_fix=1 kept=1 findings=1"
+    exit 0 ;;
+esac
 [ -z "${SWEEP_EXIT:-}" ] || { echo "ERROR: sweep exit $SWEEP_EXIT" >&2; exit "$SWEEP_EXIT"; }
 [ -z "${SWEEP_FAILS:-}" ] || { echo "ERROR: validator 1: exited 1" >&2; exit 4; }
 echo "COMMENT https://github.com/acme/app/pull/7#issuecomment-9"
@@ -344,7 +355,7 @@ fork_head_missing_from_pull_ref() {
   HERDR_PANE_ID=owning-worker SWEEP_OPEN_FIX=2 dispatch
   [ "$status" -eq 0 ]
   [ "$(cat "$TMP/sweep.pane")" = owning-worker ]
-  [[ "$(cat "$TMP/sweep.calls")" == */review-prs/worktrees/rev7"|run --pr https://github.com/acme/app/pull/7 --head $SHA --base-ref origin/main" ]]
+  [[ "$(tail -1 "$TMP/sweep.calls")" == */review-prs/worktrees/rev7"|run --pr https://github.com/acme/app/pull/7 --head $SHA --base-ref origin/main" ]]
   grep -qx "take review-rev7-sweep --note orch sweep -- $BIN/orch-sweep-stub run --pr https://github.com/acme/app/pull/7 --head $SHA --base-ref origin/main" "$TMP/heavy-slot.calls"
   prompt=$(cat "$TMP/review.prompt")
   contains "$prompt" 'Sweep dispute 9/<finding-id>: <specific code reason>'
@@ -1867,6 +1878,32 @@ for state in ("pending", "blocked"):
   [ "$status" -eq 0 ]
   [ ! -e "$TMP/sweep.calls" ]
   [ ! -e "$TMP/heavy-slot.calls" ]
+}
+
+@test "dispatch publishes a cached record of the exact head instead of running a sweep" {
+  stub_review_tools
+  : >"$TMP/none.toml"
+  rid=$(printf 'd%.0s' {1..64})
+  LOCAL_RECORD=$rid dispatch
+  [ "$status" -eq 0 ]
+  contains "$output" "LOCAL RECORD $rid"
+  [[ "$(sed -n 1p "$TMP/sweep.calls")" == *"|records --pr https://github.com/acme/app/pull/7 --head $SHA --base-ref origin/main" ]]
+  [[ "$(sed -n 2p "$TMP/sweep.calls")" == *"|publish --pr https://github.com/acme/app/pull/7 --record $rid" ]]
+  [ "$(wc -l <"$TMP/sweep.calls" | tr -d ' ')" -eq 2 ]
+  [ ! -e "$TMP/heavy-slot.calls" ]
+  prompt=$(cat "$TMP/review.prompt")
+  contains "$prompt" "post-review --sweep-record $rid --pr https://github.com/acme/app/pull/7 --head $SHA"
+  contains "$prompt" 'Sweep dispute 11/<finding-id>'
+  contains "$prompt" '(open fixes: 1)'
+}
+
+@test "an unreadable record cache is reported and a sweep runs" {
+  stub_review_tools
+  : >"$TMP/none.toml"
+  RECORDS_FAIL=1 LOCAL_RECORD=x dispatch
+  [ "$status" -eq 0 ]
+  contains "$output" "LOCAL RECORDS UNREADABLE ERROR: git merge-base failed"
+  [[ "$(tail -1 "$TMP/sweep.calls")" == *"|run --pr https://github.com/acme/app/pull/7 --head $SHA --base-ref origin/main" ]]
 }
 
 @test "a re-request with missing evidence runs a sweep" {

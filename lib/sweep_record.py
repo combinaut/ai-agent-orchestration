@@ -193,11 +193,25 @@ def finding_problem(finding):
     return None
 
 
+def record_id(record):
+    """sha256 of the record's canonical JSON: sorted keys, compact, without record_id."""
+    body = {k: v for k, v in record.items() if k != "record_id"}
+    text = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def holds(record, rid):
+    """Whether the record's content hash is rid and a present record_id field agrees."""
+    return record.get("record_id", rid) == rid and record_id(record) == rid
+
+
 def script_problem(record):
     """Why a record written by orch-sweep fails the checks of its own fields, else None."""
     missing = [field for field in SCRIPT_FIELDS if field not in record]
     if missing:
         return f"missing field {missing[0]}"
+    if "record_id" in record and record["record_id"] != record_id(record):
+        return "record_id does not match the record's content hash"
     if record["version"] != 1 or isinstance(record["version"], bool):
         return "version must be 1"
     if not isinstance(record["run_nonce"], str) or not re.fullmatch(
@@ -868,10 +882,10 @@ def pr_merge_base(base, head):
     return found.strip()
 
 
-def review_disputes(body):
-    """Scoped disputes in visible prose, excluding comments, quotations and fenced examples."""
+def visible_lines(body):
+    """Visible prose lines of a review body, list markers stripped; comments, quotations and fenced examples left out."""
     body = re.sub(r"<!--.*?(?:-->|$)", "", body or "", flags=re.S)
-    disputes, fence, quoted = set(), None, False
+    fence, quoted = None, False
     for line in body.splitlines():
         listed = re.match(r"^\s*(?:[-+*]|[0-9]+[.)])\s+", line)
         line = re.sub(r"^\s*(?:[-+*]|[0-9]+[.)])\s+", "", line).lstrip()
@@ -898,6 +912,13 @@ def review_disputes(body):
         if marker:
             fence = marker[1]
             continue
+        yield line
+
+
+def review_disputes(body):
+    """Scoped disputes in visible prose."""
+    disputes = set()
+    for line in visible_lines(body):
         match = re.fullmatch(r"Sweep dispute ([0-9]+)/([^:\n]+):[ \t]+(.+)", line)
         if match:
             reason = re.sub(r"<[^>]*>", "", match[3]).strip(" \t*_`~")
@@ -907,14 +928,24 @@ def review_disputes(body):
     return disputes
 
 
+def cited_records(body):
+    """Record ids cited on visible `Sweep record: <id>` lines."""
+    return {
+        match[1]
+        for line in visible_lines(body)
+        if (match := re.fullmatch(r"Sweep record: ([0-9a-f]{64})\s*", line))
+    }
+
+
 class OpenFix(str):
     """A valid reusable record whose remaining fixes need reviewer assessment."""
 
 
-def gate(url, head, review_body=None, record_info=None):
+def gate(url, head, review_body=None, record_info=None, expected_record=None):
     """Why the PR may not be approved, else None; raises GateError on a failed read.
 
-    record_info, when supplied, receives the validated comment id for CLI output.
+    record_info, when supplied, receives the validated comment id and record id for CLI output.
+    expected_record, when supplied, is the only record id the review body may cite.
     """
     match = GATE_PR_URL.fullmatch(url)
     if not match:
@@ -934,36 +965,7 @@ def gate(url, head, review_body=None, record_info=None):
     trusted = {me, (pr.get("user") or {}).get("login")} - {None}
     if not me:
         raise GateError("cannot read the reviewer login")
-    pages = gh_json(
-        "api", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/comments"
-    )
-    latest = None
-    for comment in (c for page in pages for c in page):
-        if (comment.get("user") or {}).get("login") not in trusted:
-            continue
-        record = comment_record(comment.get("body") or "")
-        if (
-            record
-            and record.get("pr") == url
-            and record.get("head") == head
-            and record.get("kind") == "full"
-        ):
-            latest = (record, comment.get("id"))
-    if not latest:
-        return f"no full orch-sweep comment by the reviewer or PR author for the exact head {head}"
-    record, cid = latest
-    why = record_problem(record, head)
-    if why:
-        return why
-    why = gate_since(record["base"], head)
-    if why:
-        return why
-    if record["base"] != merge_base:
-        return f"the PR base changed since the full sweep: it swept from {record['base']}, and {base_ref} gives {merge_base}; run orch-sweep run"
-    if record_info is not None:
-        record_info["comment_id"] = cid
-    has_fixes = record["open_fix"]
-    if review_body is None and has_fixes:
+    if review_body is None:
         reviews = gh_json(
             "api", "--paginate", "--slurp", f"repos/{repo}/pulls/{number}/reviews"
         )
@@ -977,12 +979,54 @@ def gate(url, head, review_body=None, record_info=None):
         ]
         review_body = (
             max(own, key=lambda r: r["submitted_at"]).get("body") if own else ""
+        ) or ""
+    cited = cited_records(review_body)
+    if len(cited) > 1:
+        return f"the review cites {len(cited)} sweep records; cite one"
+    if expected_record and cited != {expected_record}:
+        return (
+            f"the review body does not cite the expected sweep record {expected_record}"
         )
+    pages = gh_json(
+        "api", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/comments"
+    )
+    latest, held = None, []
+    for comment in (c for page in pages for c in page):
+        if (comment.get("user") or {}).get("login") not in trusted:
+            continue
+        record = comment_record(comment.get("body") or "")
+        if not record or record.get("pr") != url:
+            continue
+        held.append((record_id(record), comment.get("id")))
+        if cited:
+            if holds(record, next(iter(cited))):
+                latest = (record, comment.get("id"))
+        elif record.get("head") == head and record.get("kind") == "full":
+            latest = (record, comment.get("id"))
+    if cited and not latest:
+        return f"no orch-sweep comment by the reviewer or PR author holds the cited sweep record {next(iter(cited))}"
+    if not latest:
+        return f"no full orch-sweep comment by the reviewer or PR author for the exact head {head}"
+    record, cid = latest
+    same = {c for rid, c in held if rid == record_id(record)}
+    if record.get("head") != head:
+        return f"the cited sweep record swept {record.get('head')}, not the exact head {head}"
+    why = record_problem(record, head)
+    if why:
+        return why
+    why = gate_since(record["base"], head)
+    if why:
+        return why
+    if record["base"] != merge_base:
+        return f"the PR base changed since the full sweep: it swept from {record['base']}, and {base_ref} gives {merge_base}; run orch-sweep run"
+    if record_info is not None:
+        record_info["comment_id"] = cid
+        record_info["record_id"] = record_id(record)
     disputes = review_disputes(review_body)
     undisputed = [
         f"{cid}/{item['id']}"
         for item in record["items"]
-        if item["class"] == "fix" and (cid, item["id"]) not in disputes
+        if item["class"] == "fix" and not any((c, item["id"]) in disputes for c in same)
     ]
     if undisputed:
         return OpenFix(
@@ -1024,6 +1068,7 @@ def main(argv):
             return 2
         if record_info.get("comment_id"):
             print(f"RECORD_COMMENT {record_info['comment_id']}", flush=True)
+            print(f"RECORD_ID {record_info['record_id']}", flush=True)
         if found:
             if isinstance(found, OpenFix):
                 print("RECORD_REUSABLE", flush=True)
