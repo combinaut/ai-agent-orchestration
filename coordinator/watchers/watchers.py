@@ -2363,6 +2363,8 @@ def _codex_rollout_path(codex_home, sid):
         sessions_root = sessions_dir.resolve()
         if not sessions_root.is_dir():
             return None, None
+    except TimeoutError:
+        raise
     except OSError:
         return None, None
     db_model = None
@@ -2372,6 +2374,8 @@ def _codex_rollout_path(codex_home, sid):
             for path in codex_home.glob("state_*.sqlite")
             if (match := CODEX_STATE_DB.fullmatch(path.name))
         ]
+    except TimeoutError:
+        raise
     except OSError:
         databases = []
     if databases:
@@ -2399,6 +2403,8 @@ def _codex_rollout_path(codex_home, sid):
                     candidate = Path(row[0]).resolve()
                     if candidate.is_relative_to(sessions_root) and candidate.is_file():
                         return candidate, db_model
+        except TimeoutError:
+            raise
         except (sqlite3.Error, OSError, ValueError):
             pass
     escaped = glob.escape(sid)
@@ -2412,6 +2418,8 @@ def _codex_rollout_path(codex_home, sid):
             if not resolved.is_relative_to(sessions_root) or not resolved.is_file():
                 continue
             mtime = resolved.stat().st_mtime_ns
+        except TimeoutError:
+            raise
         except OSError:
             continue
         if mtime > best_mtime:

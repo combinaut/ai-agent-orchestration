@@ -974,19 +974,14 @@ class WatcherTests(IsolatedTestCase):
         collected = self.collect_context_from_disk(raw)
         self.assertNotIn("session-architect-001", collected["usage"])
 
-    def write_codex_rollout(
-        self,
-        sid,
-        lines,
-        rel_dir="2026/12/07",
-        stamp="2026-12-07T22-42-04",
-        mtime=None,
-    ):
-        path = self.base / ".codex/sessions" / rel_dir / f"rollout-{stamp}-{sid}.jsonl"
+    def write_codex_rollout(self, sid, lines):
+        path = (
+            self.base
+            / ".codex/sessions/2026/12/07"
+            / f"rollout-2026-12-07T22-42-04-{sid}.jsonl"
+        )
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("".join(line + "\n" for line in lines))
-        if mtime is not None:
-            os.utime(path, (mtime, mtime))
         return path
 
     def codex_meta_line(self, sid):
@@ -1027,10 +1022,8 @@ class WatcherTests(IsolatedTestCase):
             }
         )
 
-    def codex_worker_raw(
-        self, sid="01a25274-ef96-7a83-889d-fb8b9b0d348c", owner="wArch"
-    ):
-        raw = worker_context(1000, owner=owner)
+    def codex_worker_raw(self, sid):
+        raw = worker_context(1000)
         raw["usage"] = {}
         worker = w.agents(raw["herdr"])[1]
         worker["agent"] = "codex"
@@ -1362,6 +1355,35 @@ class WatcherTests(IsolatedTestCase):
             )
         with patch.object(Path, "home", return_value=self.base):
             self.assertEqual(w.codex_session_usage(escape_sid), {})
+
+        with (
+            patch.object(Path, "home", return_value=self.base),
+            patch.object(w.sqlite3, "connect", side_effect=TimeoutError("deadline")),
+        ):
+            with self.assertRaises(TimeoutError):
+                w.codex_session_usage(tail_sid)
+
+        with (
+            patch.object(Path, "home", return_value=self.base),
+            patch.object(Path, "glob", side_effect=[TimeoutError("deadline"), []]),
+        ):
+            with self.assertRaises(TimeoutError):
+                w.codex_session_usage(tail_sid)
+
+        with (
+            patch.object(Path, "home", return_value=self.base),
+            patch.object(Path, "resolve", side_effect=TimeoutError("deadline")),
+        ):
+            with self.assertRaises(TimeoutError):
+                w.codex_session_usage(tail_sid)
+
+        db_path.unlink()
+        with (
+            patch.object(Path, "home", return_value=self.base),
+            patch.object(Path, "stat", side_effect=TimeoutError("deadline")),
+        ):
+            with self.assertRaises(TimeoutError):
+                w.codex_session_usage(tail_sid)
 
     def test_codex_worker_ignores_claude_files_and_claude_worker_unchanged(self):
         codex_sid = "01a25274-0000-0000-0000-000000000030"
