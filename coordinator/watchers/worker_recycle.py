@@ -17,7 +17,8 @@ def model_window(value):
     model = value.get("model", "")
     if model.startswith("gpt-"):
         try:
-            cache = json.loads((Path.home() / ".codex/models_cache.json").read_text())
+            codex_home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+            cache = json.loads((codex_home / "models_cache.json").read_text())
         except (OSError, ValueError):
             return None
         rows = cache.get("models") if isinstance(cache, dict) else None
