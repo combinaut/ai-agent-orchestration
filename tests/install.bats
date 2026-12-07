@@ -2001,7 +2001,6 @@ PY
   check_doc_contains skills/coordinate/SKILL.md 'decisions_<initiative>.md'
   check_doc_contains skills/coordinate/SKILL.md 'architect-made, predecessor-made, or worker-made decision'
   check_doc_contains docs/architecture.md 'standing decisions ('
-  check_doc_contains docs/architecture.md 'decisions_<initiative>.md'
   # shellcheck disable=SC2016 # The backticks are literal skill text.
   check_doc_contains docs/architecture.md 'When active decisions or rule links would push the handoff past ~4,000 characters, move the overflow into `decisions_<initiative>.md` (or a rules index) behind one compact link.'
   check_doc_contains docs/architecture.md 'including any linked rules index'
