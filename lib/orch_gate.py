@@ -161,18 +161,6 @@ def record_review(url, head, node, identity, event):
     )
 
 
-def configured(pr):
-    base = pr["baseRefOid"]
-    label = f"{pr['url']}@{base}:{orch_settings.REPO_FILE}"
-    config = sweep_record.base_settings_text(base, orch_settings.REPO_FILE)
-    return {
-        setting.key: value
-        for setting, value in orch_settings.validate(
-            orch_settings.parse(config, label), label, "repo"
-        ).items()
-    }
-
-
 def approval(pr, records):
     head = pr["headRefOid"]
     author = read_record(records / "author.json", head)
@@ -234,14 +222,13 @@ def check(selector, *, repo=None, allow_opt_out=False, timeout=45, stream=sys.st
     """Print all checks and return the pinned PR only when the gate passes."""
     try:
         pr = snapshot(selector, repo, timeout)
-        config = configured(pr)
+        config = sweep_record.committed_settings(pr["url"], pr["baseRefOid"])
         if allow_opt_out and config.get("review.acceptance_gate") is False:
             return pr
         head = pr["headRefOid"]
         records = record_dir(pr["url"], head)
         review, review_issue = approval(pr, records)
-        finalize_setting = orch_settings.BY_KEY[orch_settings.FINALIZE_SETTING]
-        finalize = bool(config.get(finalize_setting.key, finalize_setting.default))
+        finalize = sweep_record.finalize_enabled(config)
         try:
             sweep_issue = sweep_problem(pr, review) if finalize else None
         except GateError as error:

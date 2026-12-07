@@ -842,19 +842,27 @@ def base_settings_text(base, filename):
     return gate_git("show", f"{base}:{filename}") if listed.strip() else ""
 
 
-def finalize_enabled(repo, base):
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+def committed_settings(repo, base):
     import orch_settings
 
-    if "ORCH_REVIEW_FINALIZE_COMMANDS" in os.environ:
-        return bool(os.environ["ORCH_REVIEW_FINALIZE_COMMANDS"])
+    label = f"{repo}@{base}:{orch_settings.REPO_FILE}"
     text = base_settings_text(base, orch_settings.REPO_FILE)
     try:
-        return bool(
-            orch_settings.load_remote(repo, base, text)["ORCH_REVIEW_FINALIZE_COMMANDS"]
-        )
+        return {
+            setting.key: value
+            for setting, value in orch_settings.validate(
+                orch_settings.parse(text, label), label, "repo"
+            ).items()
+        }
     except (orch_settings.ConfigError, OSError) as error:
-        raise GateError(f"cannot read finalize settings: {error}") from error
+        raise GateError(f"cannot read committed settings: {error}") from error
+
+
+def finalize_enabled(config):
+    import orch_settings
+
+    setting = orch_settings.BY_KEY[orch_settings.FINALIZE_SETTING]
+    return bool(config.get(setting.key, setting.default))
 
 
 def pr_merge_base(base, head):
@@ -959,7 +967,7 @@ def gate_evidence(
 def gate(url, head, review_body=None, record_info=None):
     """Why the PR may not be approved, else None; raises GateError on a failed read.
 
-    record_info, when supplied, receives the validated comment id for CLI output.
+    record_info, when supplied, receives the sweep status for CLI output.
     """
     match = GATE_PR_URL.fullmatch(url)
     if not match:
@@ -971,10 +979,12 @@ def gate(url, head, review_body=None, record_info=None):
     live = (pr.get("head") or {}).get("sha")
     if live != head:
         return f"the PR head is {live}, not {head}"
-    if not finalize_enabled(repo, (pr.get("base") or {}).get("sha")):
+    base = pr.get("base") or {}
+    if not finalize_enabled(committed_settings(repo, base.get("sha"))):
+        if record_info is not None:
+            record_info["disabled"] = True
         return None
-    base_ref = (pr.get("base") or {}).get("ref")
-    merge_base = pr_merge_base((pr.get("base") or {}).get("sha"), head)
+    merge_base = pr_merge_base(base.get("sha"), head)
     me = gh_json("api", "user").get("login")
     trusted = {me, (pr.get("user") or {}).get("login")} - {None}
     if not me:
@@ -1000,7 +1010,7 @@ def gate(url, head, review_body=None, record_info=None):
     return gate_evidence(
         url,
         head,
-        base_ref,
+        base.get("ref"),
         merge_base,
         trusted,
         (c for page in pages for c in page),
@@ -1042,6 +1052,8 @@ def main(argv):
             return 2
         if record_info.get("comment_id"):
             print(f"RECORD_COMMENT {record_info['comment_id']}", flush=True)
+        if record_info.get("disabled"):
+            print("SWEEP_DISABLED")
         if found:
             if isinstance(found, OpenFix):
                 print("RECORD_REUSABLE", flush=True)

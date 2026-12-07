@@ -5,11 +5,13 @@ setup() {
   ROOT=$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)
   export HOME="$BATS_TEST_TMPDIR/home" GITHUB_POLL_STATE_DIR="$BATS_TEST_TMPDIR/poll"
   export SNAPSHOT="$BATS_TEST_TMPDIR/pr.json" GH_READ_LOG="$BATS_TEST_TMPDIR/reads"
+  export GH_CALL_LOG="$BATS_TEST_TMPDIR/calls"
   export HERDR_PANE_ID=fixture AUTHOR_SESSION=author-session
   mkdir -p "$HOME" "$BATS_TEST_TMPDIR/bin" "$BATS_TEST_TMPDIR/repo"
   export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
   cat >"$BATS_TEST_TMPDIR/bin/gh" <<'SH'
 #!/bin/sh
+printf '%s\n' "$*" >>"$GH_CALL_LOG"
 case "$1 $2" in
   'pr view')
     printf '%s\n' "$*" >>"$GH_READ_LOG"
@@ -183,6 +185,17 @@ PY
   [[ "$(cat "$GH_READ_LOG")" == *'--repo acme/app -- 7' ]]
 }
 
+@test "github-write rejects a trailing --repo without calling GitHub" {
+  fixture 'finalize_commands = []'
+  review reviewer-session "$HEAD_SHA"
+  for command in ready merge; do
+    run "$ROOT/github-write" --timeout 15 pr "$command" --repo
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'flag needs an argument: --repo'* ]]
+    [ ! -e "$GH_CALL_LOG" ]
+  done
+}
+
 @test "record-author pins the live head and preserves the original writing session" {
   fixture 'finalize_commands = []'
   rm "$RECORDS/author.json"
@@ -202,7 +215,14 @@ PY
   rm "$RECORDS/defend.json"
   run "$ROOT/orch-gate" record-defend "$PR" --head "$HEAD_SHA"
   [ "$status" -eq 0 ]
-  [[ "$(cat "$RECORDS/defend.json")" == *"$HEAD_SHA"* ]]
+  run python3 - "$RECORDS/defend.json" "$HEAD_SHA" <<'PY'
+import json, sys
+from pathlib import Path
+
+record = json.loads(Path(sys.argv[1]).read_text())
+assert record == {"kind": "codex", "session": "author-session", "head": sys.argv[2]}
+PY
+  [ "$status" -eq 0 ]
   [ ! -e "$GH_READ_LOG" ]
 }
 

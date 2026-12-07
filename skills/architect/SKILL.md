@@ -277,7 +277,7 @@ Before you report a task complete, every line must hold:
 
 Run `orch-gate check <pr-url>` in the PR clone. It checks independent approval, the published sweep, and the defense record for the current head. See the [acceptance gate command](../../docs/orch-gate.md).
 
-When something fails the gate, it goes back to the pane that owns the branch. You do not fix it.
+Send failures back to the pane that owns the branch when wrapper enforcement is enabled. When the committed live base sets `review.acceptance_gate = false`, use the standalone check as a diagnostic and follow the checklist above.
 
 Report what actually happened: a survived mutation, a skipped check, a claim you could not verify, a claim that was disproved and how.
 

@@ -60,7 +60,9 @@ def gate_target(args):
                 name, equals, value = arg[:2], "=", arg[2:]
             if name in VALUE_FLAGS:
                 if not equals:
-                    value = next(remaining, "")
+                    value = next(remaining, None)
+                    if value is None:
+                        raise ValueError(f"flag needs an argument: {name}")
                 if name in {"-R", "--repo"}:
                     repo = value
                 elif name == "--match-head-commit":

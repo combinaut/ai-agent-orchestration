@@ -59,6 +59,15 @@ commit() {
   git -C "$REPO" commit -qm "$1"
 }
 
+base_opts_out() {
+  git -C "$REPO" switch -q main
+  printf '[review]\nfinalize_commands = []\n' >"$REPO/.orchestration.toml"
+  commit base-opt-out
+  BASE_SHA=$(git -C "$REPO" rev-parse HEAD)
+  printf %s "$BASE_SHA" >"$TMP/pr_base_sha"
+  git -C "$REPO" switch -q feature
+}
+
 # stub_gh: a gh for acme/app#7 that serves $TMP/comments.json when present and saves a posted comment.
 stub_gh() {
   cat >"$TMP/bin/gh" <<'EOF'
@@ -1870,10 +1879,15 @@ for fault in ("timeout", "oserror", "nonzero"):
   [ -s "$TMP/review.json" ]
 }
 
-@test "the finalize opt-out permits posting without a sweep" {
-  ORCH_REVIEW_FINALIZE_COMMANDS='' review APPROVE
-  [ "$status" -eq 0 ]
-  [ -s "$TMP/review.json" ]
+@test "the committed base requires a sweep for both review entry points despite a global opt-out" {
+  export ORCH_REVIEW_FINALIZE_COMMANDS=''
+  gate
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *'no full orch-sweep comment'* ]]
+  review APPROVE
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *'no full orch-sweep comment'* ]]
+  [ ! -e "$TMP/review.json" ]
 }
 
 @test "review body disputes need a reason and the exact sweep comment" {
@@ -1948,7 +1962,8 @@ for fault in ("timeout", "oserror", "nonzero"):
 }
 
 @test "post-review records a confirmed self-approval as a head-pinned COMMENT" {
-  ORCH_REVIEW_FINALIZE_COMMANDS='' REVIEW_SELF_APPROVE=1 review APPROVE
+  base_opts_out
+  REVIEW_SELF_APPROVE=1 review APPROVE
   [ "$status" -eq 0 ]
   [ "$(grep -c '^api -X POST .*reviews ' "$TMP/gh.calls")" -eq 2 ]
   record="$HOME/.claude/coordinator/gates/acme/app/7/$HEAD_SHA/reviews/PRR_fixture.json"
@@ -1965,7 +1980,8 @@ PY
 }
 
 @test "post-review does not replay an unrelated validation failure" {
-  ORCH_REVIEW_FINALIZE_COMMANDS='' REVIEW_OTHER_422=1 review APPROVE
+  base_opts_out
+  REVIEW_OTHER_422=1 review APPROVE
   [ "$status" -eq 2 ]
   [ "$(grep -c '^api -X POST .*reviews ' "$TMP/gh.calls")" -eq 1 ]
 }
@@ -2002,12 +2018,10 @@ PYTEST
 }
 
 @test "a base opt-out survives its removal from the PR checkout" {
-  git -C "$REPO" switch -q main
-  printf '[review]\nfinalize_commands = []\n' >"$REPO/.orchestration.toml"
-  commit base-opt-out
-  BASE_SHA=$(git -C "$REPO" rev-parse HEAD)
-  printf %s "$BASE_SHA" >"$TMP/pr_base_sha"
-  git -C "$REPO" switch -q feature
+  base_opts_out
+  gate
+  [ "$status" -eq 0 ]
+  [[ "$output" == *SWEEP_DISABLED* ]]
   review APPROVE
   [ "$status" -eq 0 ]
   [ -s "$TMP/review.json" ]
