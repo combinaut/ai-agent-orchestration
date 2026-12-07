@@ -1238,14 +1238,27 @@ def submit_review(repo, number, review):
     return posted.returncode, stdout, stderr
 
 
-def confirmed_self_approval(stderr):
+def confirmed_self_approval(stdout, stderr):
+    reason = r"(?:cannot|can not|can't) approve your own pull request\.?"
+    diagnostics = re.findall(r"^gh: (.+) \(HTTP 422\)\s*$", stderr, re.MULTILINE)
+    if any(re.fullmatch(reason, line, re.IGNORECASE) for line in diagnostics):
+        return True
+    if not diagnostics:
+        return False
+    try:
+        response = json.loads(stdout)
+    except ValueError:
+        return False
+    errors = response.get("errors") if isinstance(response, dict) else None
+    if not isinstance(errors, list):
+        return False
+    messages = (
+        item.get("message") if isinstance(item, dict) else item for item in errors
+    )
     return any(
-        re.fullmatch(
-            r"gh: (?:cannot|can not|can't) approve your own pull request\.? \(HTTP 422\)",
-            line.strip(),
-            re.IGNORECASE,
-        )
-        for line in stderr.splitlines()
+        isinstance(message, str)
+        and re.fullmatch(rf"(?:Review )?{reason}", message, re.IGNORECASE)
+        for message in messages
     )
 
 
@@ -1289,7 +1302,7 @@ def post_review(args):
         "comments": payload.get("comments", []),
     }
     status, stdout, stderr = submit_review(repo, number, review)
-    if status and identity and confirmed_self_approval(stderr):
+    if status and identity and confirmed_self_approval(stdout, stderr):
         review["event"] = "COMMENT"
         review["body"] = f"Verdict: APPROVE\n\n{review['body']}"
         status, stdout, stderr = submit_review(repo, number, review)

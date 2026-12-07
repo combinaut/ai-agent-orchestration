@@ -18,9 +18,9 @@ github-write --timeout 240 workflow run validate.yml --repo owner/repo
 ```
 
 `github-write pr ready` and `github-write pr merge` check the current head with
-the [acceptance gate](orch-gate.md) before launching the write. Both accept a PR
-URL, number, branch, or the current branch. Merge also supplies the verified
-SHA to `gh pr merge --match-head-commit`.
+the [acceptance gate](orch-gate.md) after taking the write lock and waiting
+for any shared cooldown. Both accept a PR URL, number, branch, or the current
+branch. Merge supplies the verified SHA to `gh pr merge --match-head-commit`.
 
 It takes a machine-shared write lock (one retrying write globally), uses the same cooldown state as readers, and holds that lock while waiting. At most four started attempts occur in one call; the total wait and execution stay within `--timeout` (300 seconds by default, capped at 600). On a confirmed secondary-limit, abuse-detection 403, or 429 it honours `Retry-After`, then a primary-limit reset with zero remaining, else backs off from 60 seconds exponentially, with 0–5 seconds of jitter. A busy read admission means no write was attempted, so the wrapper waits and retries it until the write deadline. A peer blocked on `github-write.lock` reports its holder PID and age from `github-write-holder.json`. A successful write resets the shared exponent. A permission 403 or any non-limit error fails immediately. Timeouts and transport failures are never replayed because the server may already have applied the write. Test-only `GITHUB_WRITE_BACKOFF_BASE` and `GITHUB_WRITE_JITTER_MAX` shorten the fallback delay.
 

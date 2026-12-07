@@ -18,6 +18,7 @@ printf '%s\n' "$*" >>"$TMP/review-herdr.calls"
 case "$1 $2" in
   'pane close') [ -z "${PANE_CLOSE_FAILS:-}" ] || exit 1 ;;
   'pane split') printf '%s\n' '{"result":{"pane":{"pane_id":"w9-p2"}}}' ;;
+  'agent get') echo '{"result":{"agent":{"agent":"codex","agent_session":{"value":"reviewer-session"}}}}' ;;
   'agent prompt')
     if [ -n "${PROMPT_REJECTED:-}" ]; then echo '{"error":{"code":"agent_blocked"}}' >&2; exit 1; fi
     printf '%s' "$4" >"$TMP/review.prompt"
@@ -44,7 +45,7 @@ case "$*" in
   'api --paginate --slurp repos/acme/app/issues/7/comments') echo '[[]]' ;;
   'api -X POST repos/acme/app/pulls/7/reviews --input -')
     cat >"$TMP/post-review.json"
-    echo '{"html_url":"https://github.com/acme/app/pull/7#review-posted"}' ;;
+    echo '{"html_url":"https://github.com/acme/app/pull/7#review-posted","node_id":"PRR_fixture"}' ;;
 
   'api repos/acme/app/pulls/7 --jq .base.ref') [ -z "${BASE_READ_FAILS:-}" ] || exit 1; echo main ;;
   'api repos/acme/app/pulls/7 --jq [.head.repo.owner.login // "-", .head.repo.name // "-", .head.ref // "-"] | @tsv')
@@ -2000,6 +2001,7 @@ setting, value = parts.pop(0).split("=", 1)
 assert setting == "ORCH_REVIEW_FINALIZE_COMMANDS" and value == "", command
 env = dict(os.environ)
 env.pop(setting, None)
+env["HERDR_PANE_ID"] = "w9-p2"
 args = [helper, "post-review", "--pr", "https://github.com/acme/app/pull/7", "--head", head, "--event", "APPROVE", "--input", "-"]
 control = subprocess.run(args, cwd=clone, env=env, input=json.dumps({"body":"ready"}), text=True, capture_output=True)
 assert control.returncode == 1 and "no full orch-sweep comment" in control.stderr, control

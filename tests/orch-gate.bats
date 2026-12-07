@@ -11,7 +11,22 @@ setup() {
   cat >"$BATS_TEST_TMPDIR/bin/gh" <<'SH'
 #!/bin/sh
 case "$1 $2" in
-  'pr view') printf '%s\n' "$*" >>"$GH_READ_LOG"; cat "$SNAPSHOT" ;;
+  'pr view')
+    printf '%s\n' "$*" >>"$GH_READ_LOG"
+    if [ "${CHECK_GATE_WRITE_LOCK:-}" ]; then
+      python3 - <<'PY' || exit 1
+import fcntl, os
+from pathlib import Path
+with (Path(os.environ["GITHUB_POLL_STATE_DIR"]) / "github-write.lock").open("a") as lock:
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        pass
+    else:
+        raise SystemExit("gate read ran outside the write lock")
+PY
+    fi
+    cat "$SNAPSHOT" ;;
   'pr ready'|'pr merge') printf '%s\n' "$*" ;;
   *) exit 1 ;;
 esac
@@ -149,6 +164,16 @@ PY
   [ "$(wc -l <"$GH_READ_LOG" | tr -d ' ')" -eq 1 ]
 }
 
+@test "github-write checks ready after acquiring the write lock" {
+  fixture 'finalize_commands = []'
+  review reviewer-session "$HEAD_SHA"
+  export CHECK_GATE_WRITE_LOCK=1
+  run "$ROOT/github-write" --timeout 15 pr ready "$PR"
+  [ "$status" -eq 0 ]
+  [ "$output" = "pr ready -- $PR" ]
+  [ "$(wc -l <"$GH_READ_LOG" | tr -d ' ')" -eq 1 ]
+}
+
 @test "github-write pins merge to the verified head and resolved PR" {
   fixture 'finalize_commands = []'
   review reviewer-session "$HEAD_SHA"
@@ -166,6 +191,7 @@ PY
   [ ! -e "$RECORDS/author.json" ]
   run "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
   [ "$status" -eq 0 ]
+  [[ "$(tail -1 "$GH_READ_LOG")" == 'pr view --json url,headRefOid -- '* ]]
   AUTHOR_SESSION=other-session run "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
   [ "$status" -ne 0 ]
   [[ "$(cat "$RECORDS/author.json")" == *'author-session'* ]]

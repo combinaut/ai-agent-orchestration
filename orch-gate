@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Check the acceptance gate for a GitHub pull request.
 set -euo pipefail
 
 self=${BASH_SOURCE[0]}

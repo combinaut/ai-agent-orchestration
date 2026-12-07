@@ -28,8 +28,8 @@ def pr_parts(url):
     return match[1].lower(), str(int(match[2]))
 
 
-def snapshot(selector, repo=None, timeout=45):
-    argv = ["gh", "pr", "view", "--json", FIELDS]
+def snapshot(selector, repo=None, timeout=45, fields=FIELDS):
+    argv = ["gh", "pr", "view", "--json", fields]
     if repo:
         argv.extend(("--repo", repo))
     if selector:
@@ -240,7 +240,8 @@ def check(selector, *, repo=None, allow_opt_out=False, timeout=45, stream=sys.st
         head = pr["headRefOid"]
         records = record_dir(pr["url"], head)
         review, review_issue = approval(pr, records)
-        finalize = bool(config.get("review.finalize_commands", ["/finalize-sweep"]))
+        finalize_setting = orch_settings.BY_KEY[orch_settings.FINALIZE_SETTING]
+        finalize = bool(config.get(finalize_setting.key, finalize_setting.default))
         try:
             sweep_issue = sweep_problem(pr, review) if finalize else None
         except GateError as error:
@@ -295,7 +296,7 @@ def main(argv):
         path = record_dir(args.pr_url, args.head)
         identity = worker_identity()
         if args.command == "record-author":
-            pr = snapshot(args.pr_url)
+            pr = snapshot(args.pr_url, fields="url,headRefOid")
             if pr["headRefOid"] != args.head:
                 raise GateError(f"the live PR head is {pr['headRefOid']}")
             path /= "author.json"

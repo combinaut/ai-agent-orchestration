@@ -1,8 +1,8 @@
 # Pull request acceptance gate
 
 Run `orch-gate check <pr-url>` in a clone with the PR's current head and base
-commits. The command reads GitHub once through the shared poller and prints one
-PASS or FAIL line for each requirement.
+commits. The command uses one GitHub CLI invocation through the shared poller
+and prints one PASS or FAIL line for each requirement.
 
 - **Independent review.** The author runs `orch-gate record-author <pr-url>
   --head <pushed-sha>` after opening the PR and after pushing each new head.

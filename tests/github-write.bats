@@ -63,7 +63,7 @@ EOF
   gate_fixture
   run "$WRAPPER" --timeout 10 --repo acme/app pr ready "$PR"
   [ "$status" -ne 0 ]
-  [[ "$output" == *'FAIL '* ]]
+  [[ "$output" == *'unrecognized arguments: --repo'* ]]
   [ ! -e "$WRITE_LOG" ]
 }
 

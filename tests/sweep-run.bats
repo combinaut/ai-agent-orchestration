@@ -97,10 +97,15 @@ PY
     cat >"$TMP/review.json"
     [ -z "${REVIEW_POST_FAIL:-}" ] || { echo "transport outcome unknown" >&2; exit 1; }
     if [ -n "${REVIEW_SELF_APPROVE:-}" ] && grep -q '"event": "APPROVE"' "$TMP/review.json"; then
-      echo 'gh: Can not approve your own pull request (HTTP 422)' >&2
+      echo '{"message":"Unprocessable Entity","errors":["Review Can not approve your own pull request"],"status":"422"}'
+      echo 'gh: Unprocessable Entity (HTTP 422)' >&2
       exit 1
     fi
-    [ -z "${REVIEW_OTHER_422:-}" ] || { echo 'gh: Review body is required (HTTP 422)' >&2; exit 1; }
+    if [ -n "${REVIEW_OTHER_422:-}" ]; then
+      echo '{"message":"Unprocessable Entity","errors":[{"message":"Review body is required"}],"status":"422"}'
+      echo 'gh: Unprocessable Entity (HTTP 422)' >&2
+      exit 1
+    fi
     echo '{"html_url":"https://github.com/acme/app/pull/7#pullrequestreview-1","node_id":"PRR_fixture"}' ;;
   *) echo "gh stub: unexpected $*" >&2; exit 1 ;;
 esac

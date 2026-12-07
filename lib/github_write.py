@@ -37,14 +37,15 @@ VALUE_FLAGS = {
 
 def gate_target(args):
     """Resolve the selector separately from options that take a value."""
-    group = None
+    if args[:1] != ["pr"]:
+        return None
     command = None
     selector = None
     repo = None
     match_head = None
     flags = []
     positional = False
-    remaining = iter(args)
+    remaining = iter(args[1:])
     for arg in remaining:
         if not positional and arg == "--":
             positional = True
@@ -68,10 +69,6 @@ def gate_target(args):
                     flags.extend((name, value))
             else:
                 flags.append(arg)
-        elif group is None:
-            if arg != "pr":
-                return None
-            group = arg
         elif command is None:
             if arg not in {"ready", "merge"}:
                 return None
@@ -83,10 +80,7 @@ def gate_target(args):
     return (command, selector, repo, match_head, flags) if command else None
 
 
-def gate_write(args, timeout):
-    target = gate_target(args)
-    if target is None:
-        return args
+def gate_write(target, timeout):
     import orch_gate
 
     command, selector, repo, match_head, flags = target
@@ -210,6 +204,7 @@ def run(argv, *, timeout=DEFAULT_TIMEOUT, stdin=None):
     holder_path = directory / "github-write-holder.json"
     started = time.monotonic()
     deadline = started + timeout
+    target = gate_target(argv[1:])
     with open(lock_path, "a+") as lock:
         while True:
             try:
@@ -234,6 +229,16 @@ def run(argv, *, timeout=DEFAULT_TIMEOUT, stdin=None):
                     raise TimeoutError(
                         "GitHub write timeout exhausted before an attempt"
                     )
+                if target is not None:
+                    gated_args = gate_write(target, remaining)
+                    if gated_args is None:
+                        return subprocess.CompletedProcess(argv, 1, "", "")
+                    argv = [argv[0], *gated_args]
+                    remaining = deadline - time.monotonic()
+                    if remaining < 2:
+                        raise TimeoutError(
+                            "GitHub write timeout exhausted after the gate check"
+                        )
                 try:
                     result = github_poll.run(
                         argv,
@@ -250,6 +255,10 @@ def run(argv, *, timeout=DEFAULT_TIMEOUT, stdin=None):
                     )
                 except (github_poll.Busy, github_poll.Cooldown):
                     # Admission failed before gh started, so no write outcome exists.
+                    if target is not None:
+                        raise TimeoutError(
+                            "GitHub write admission changed after the gate check; write not attempted"
+                        ) from None
                     if time.monotonic() >= deadline:
                         raise TimeoutError(
                             "GitHub write deadline exceeded; write not attempted"
@@ -282,27 +291,17 @@ def main():
         type=timeout_value,
         default=DEFAULT_TIMEOUT,
     )
-    parser.add_argument("-R", "--repo")
     parser.add_argument("gh", nargs=argparse.REMAINDER, help="arguments passed to gh")
     args = parser.parse_args()
     if not args.gh:
         parser.error(
             "pass gh arguments, for example: api -X POST repos/owner/repo/issues"
         )
-    started = time.monotonic()
+    stdin = (
+        sys.stdin.read() if reads_stdin(args.gh) and not sys.stdin.isatty() else None
+    )
     try:
-        argv = ["--repo", args.repo, *args.gh] if args.repo else args.gh
-        argv = gate_write(argv, args.timeout)
-        if argv is None:
-            return 1
-        stdin = (
-            sys.stdin.read() if reads_stdin(argv) and not sys.stdin.isatty() else None
-        )
-        result = run(
-            ["gh", *argv],
-            timeout=args.timeout - (time.monotonic() - started),
-            stdin=stdin,
-        )
+        result = run(["gh", *args.gh], timeout=args.timeout, stdin=stdin)
     except (
         OSError,
         TimeoutError,
