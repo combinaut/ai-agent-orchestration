@@ -1977,6 +1977,22 @@ PY
   check_doc_contains skills/architect/SKILL.md '**`/pr-defend` ran on the current head**'
   check_doc_contains skills/architect/SKILL.md 'is not part of the default worker brief'
   check_doc_contains skills/architect/SKILL.md 'joins the running turn'
+  # shellcheck disable=SC2016 # The backticks are literal skill text.
+  check_doc_contains skills/architect/SKILL.md 'Standing decisions: one line each — `decision · decided by (user + date + short quote, or architect) · why · how to re-check`.'
+  # shellcheck disable=SC2016 # The backticks are literal skill text.
+  check_doc_contains skills/architect/SKILL.md 'Decisions log: link to `decisions_<initiative>.md`'
+  check_doc_contains skills/architect/SKILL.md 'Rules that bit us: one line per rule, each linking the feedback memory file (or doc) that holds it.'
+  check_doc_contains skills/architect/SKILL.md 'User decisions stand as given; any decision made by an architect, predecessor, or worker is a claim'
+  run grep -qiF 'standing user decisions' "$ROOT/skills/architect/SKILL.md" "$ROOT/docs/architecture.md"
+  [ "$status" -eq 1 ]
+  check_doc_contains skills/coordinate/references/recycle.md "every file linked under 'Rules that bit us' before your first action"
+  check_doc_contains skills/coordinate/references/recycle.md 'decisions_<initiative>.md'
+  check_doc_contains skills/coordinate/references/recycle.md 're-verify read-only any architect-made or worker-made decision'
+  check_doc_contains skills/coordinate/SKILL.md 'Rules that bit us'
+  check_doc_contains skills/coordinate/SKILL.md 'decisions_<initiative>.md'
+  check_doc_contains docs/architecture.md 'standing decisions ('
+  check_doc_contains docs/architecture.md 'decisions_<initiative>.md'
+  check_doc_contains docs/architecture.md 'Rules that bit us'
   check_doc_contains skills/finalize-sweep/SKILL.md '## Report-only mode'
   check_doc_contains skills/finalize-sweep/SKILL.md 'max-slices=<n>'
   check_doc_contains docs/workers.md '](../snippets/agy-sandbox.md)'
