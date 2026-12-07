@@ -805,6 +805,13 @@ SETTINGS = [
         sep="|",
     ),
     _r(
+        "review.acceptance_gate",
+        "ORCH_REVIEW_ACCEPTANCE_GATE",
+        "bool",
+        True,
+        "Require acceptance evidence before github-write marks a PR ready or merges it; enforced from the committed base settings",
+    ),
+    _r(
         "review.finalize_commands",
         "ORCH_REVIEW_FINALIZE_COMMANDS",
         "list",

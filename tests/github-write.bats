@@ -22,3 +22,55 @@ setup() {
   [ "$status" -eq 23 ]
   [ "$output" = marker ]
 }
+
+gate_fixture() {
+  WRAPPER="$BATS_TEST_DIRNAME/../github-write"
+  PR=https://github.com/acme/app/pull/7
+  export GITHUB_POLL_STATE_DIR="$BATS_TEST_TMPDIR/state"
+  export WRITE_LOG="$BATS_TEST_TMPDIR/writes"
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  cat >"$BATS_TEST_TMPDIR/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  'pr ready '*|'pr merge '*|'pr comment '*)
+    printf '%s\n' "$*" >>"$WRITE_LOG"
+    printf 'write attempted\n'
+    ;;
+  *) printf 'evidence unavailable\n' >&2; exit 1 ;;
+esac
+EOF
+  chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+}
+
+@test "github-write refuses pr ready when gate evidence is unavailable" {
+  gate_fixture
+  run "$WRAPPER" --timeout 10 pr ready "$PR"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'FAIL '* ]]
+  [ ! -e "$WRITE_LOG" ]
+}
+
+@test "github-write refuses pr merge when gate evidence is unavailable" {
+  gate_fixture
+  run "$WRAPPER" --timeout 10 pr merge --squash "$PR"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'FAIL '* ]]
+  [ ! -e "$WRITE_LOG" ]
+}
+
+@test "github-write refuses ready when the repo option precedes pr" {
+  gate_fixture
+  run "$WRAPPER" --timeout 10 --repo acme/app pr ready "$PR"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'FAIL '* ]]
+  [ ! -e "$WRITE_LOG" ]
+}
+
+@test "github-write passes pr comment through without gate evidence" {
+  gate_fixture
+  run "$WRAPPER" --timeout 10 pr comment "$PR" --body evidence
+  [ "$status" -eq 0 ]
+  [ "$output" = 'write attempted' ]
+  [ "$(cat "$WRITE_LOG")" = "pr comment $PR --body evidence" ]
+}

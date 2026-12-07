@@ -8,6 +8,7 @@ write, so replaying it could duplicate comments, reviews, or dispatches.
 
 import argparse
 import fcntl
+import io
 import math
 import os
 import subprocess
@@ -19,6 +20,91 @@ import github_poll
 MAX_ATTEMPTS = 4
 DEFAULT_TIMEOUT = 300
 MAX_TIMEOUT = 600
+VALUE_FLAGS = {
+    "-R",
+    "--repo",
+    "-A",
+    "--author-email",
+    "-b",
+    "--body",
+    "-F",
+    "--body-file",
+    "-t",
+    "--subject",
+    "--match-head-commit",
+}
+
+
+def gate_target(args):
+    """Resolve the selector separately from options that take a value."""
+    group = None
+    command = None
+    selector = None
+    repo = None
+    match_head = None
+    flags = []
+    positional = False
+    remaining = iter(args)
+    for arg in remaining:
+        if not positional and arg == "--":
+            positional = True
+            continue
+        if not positional and arg.startswith("-"):
+            name, equals, value = arg.partition("=")
+            if (
+                not equals
+                and arg[:2] in {"-R", "-A", "-b", "-F", "-t"}
+                and len(arg) > 2
+            ):
+                name, equals, value = arg[:2], "=", arg[2:]
+            if name in VALUE_FLAGS:
+                if not equals:
+                    value = next(remaining, "")
+                if name in {"-R", "--repo"}:
+                    repo = value
+                elif name == "--match-head-commit":
+                    match_head = value
+                else:
+                    flags.extend((name, value))
+            else:
+                flags.append(arg)
+        elif group is None:
+            if arg != "pr":
+                return None
+            group = arg
+        elif command is None:
+            if arg not in {"ready", "merge"}:
+                return None
+            command = arg
+        elif selector is not None:
+            raise ValueError("expected a single pull request selector")
+        else:
+            selector = arg
+    return (command, selector, repo, match_head, flags) if command else None
+
+
+def gate_write(args, timeout):
+    target = gate_target(args)
+    if target is None:
+        return args
+    import orch_gate
+
+    command, selector, repo, match_head, flags = target
+    lines = io.StringIO()
+    pr = orch_gate.check(
+        selector, repo=repo, allow_opt_out=True, timeout=min(45, timeout), stream=lines
+    )
+    if pr is None:
+        sys.stderr.write(lines.getvalue())
+        return None
+    if command == "merge":
+        head = pr["headRefOid"]
+        if match_head is not None and match_head != head:
+            raise ValueError(
+                f"the requested merge head differs from the verified head {head}"
+            )
+        flags.extend(("--match-head-commit", head))
+    return ["pr", command, *flags, "--", pr["url"]]
 
 
 def positive_float(value, name):
@@ -196,18 +282,34 @@ def main():
         type=timeout_value,
         default=DEFAULT_TIMEOUT,
     )
+    parser.add_argument("-R", "--repo")
     parser.add_argument("gh", nargs=argparse.REMAINDER, help="arguments passed to gh")
     args = parser.parse_args()
     if not args.gh:
         parser.error(
             "pass gh arguments, for example: api -X POST repos/owner/repo/issues"
         )
-    stdin = (
-        sys.stdin.read() if reads_stdin(args.gh) and not sys.stdin.isatty() else None
-    )
+    started = time.monotonic()
     try:
-        result = run(["gh", *args.gh], timeout=args.timeout, stdin=stdin)
-    except (OSError, TimeoutError, RuntimeError, subprocess.TimeoutExpired) as error:
+        argv = ["--repo", args.repo, *args.gh] if args.repo else args.gh
+        argv = gate_write(argv, args.timeout)
+        if argv is None:
+            return 1
+        stdin = (
+            sys.stdin.read() if reads_stdin(argv) and not sys.stdin.isatty() else None
+        )
+        result = run(
+            ["gh", *argv],
+            timeout=args.timeout - (time.monotonic() - started),
+            stdin=stdin,
+        )
+    except (
+        OSError,
+        TimeoutError,
+        RuntimeError,
+        ValueError,
+        subprocess.TimeoutExpired,
+    ) as error:
         print(str(error), file=sys.stderr)
         return 1
     sys.stdout.write(result.stdout)

@@ -835,18 +835,20 @@ def record_problem(record, head):
     return None
 
 
+def base_settings_text(base, filename):
+    if not isinstance(base, str) or not SHA.fullmatch(base):
+        raise GateError("the PR response has no valid base.sha")
+    listed = gate_git("ls-tree", "--name-only", base, "--", filename)
+    return gate_git("show", f"{base}:{filename}") if listed.strip() else ""
+
+
 def finalize_enabled(repo, base):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import orch_settings
 
     if "ORCH_REVIEW_FINALIZE_COMMANDS" in os.environ:
         return bool(os.environ["ORCH_REVIEW_FINALIZE_COMMANDS"])
-    if not isinstance(base, str) or not SHA.fullmatch(base):
-        raise GateError("the PR response has no valid base.sha")
-    listed = gate_git("ls-tree", "--name-only", base, "--", orch_settings.REPO_FILE)
-    text = (
-        gate_git("show", f"{base}:{orch_settings.REPO_FILE}") if listed.strip() else ""
-    )
+    text = base_settings_text(base, orch_settings.REPO_FILE)
     try:
         return bool(
             orch_settings.load_remote(repo, base, text)["ORCH_REVIEW_FINALIZE_COMMANDS"]
@@ -911,6 +913,49 @@ class OpenFix(str):
     """A valid reusable record whose remaining fixes need reviewer assessment."""
 
 
+def gate_evidence(
+    url, head, base_ref, merge_base, trusted, comments, review_body, record_info=None
+):
+    latest = None
+    for comment in comments:
+        if (comment.get("user") or {}).get("login") not in trusted:
+            continue
+        record = comment_record(comment.get("body") or "")
+        if (
+            record
+            and record.get("pr") == url
+            and record.get("head") == head
+            and record.get("kind") == "full"
+        ):
+            latest = (record, comment.get("id"))
+    if not latest:
+        return f"no full orch-sweep comment by the reviewer or PR author for the exact head {head}"
+    record, cid = latest
+    why = record_problem(record, head)
+    if why:
+        return why
+    why = gate_since(record["base"], head)
+    if why:
+        return why
+    if record["base"] != merge_base:
+        return f"the PR base changed since the full sweep: it swept from {record['base']}, and {base_ref} gives {merge_base}; run orch-sweep run"
+    if record_info is not None:
+        record_info["comment_id"] = cid
+    if record["open_fix"] and callable(review_body):
+        review_body = review_body()
+    disputes = review_disputes(review_body if isinstance(review_body, str) else None)
+    undisputed = [
+        f"{cid}/{item['id']}"
+        for item in record["items"]
+        if item["class"] == "fix" and (cid, item["id"]) not in disputes
+    ]
+    if undisputed:
+        return OpenFix(
+            f"the full sweep of {head} has {len(undisputed)} open fix findings; disputes parsed: {len(disputes)}; undisputed: {', '.join(undisputed)}"
+        )
+    return None
+
+
 def gate(url, head, review_body=None, record_info=None):
     """Why the PR may not be approved, else None; raises GateError on a failed read.
 
@@ -937,33 +982,8 @@ def gate(url, head, review_body=None, record_info=None):
     pages = gh_json(
         "api", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/comments"
     )
-    latest = None
-    for comment in (c for page in pages for c in page):
-        if (comment.get("user") or {}).get("login") not in trusted:
-            continue
-        record = comment_record(comment.get("body") or "")
-        if (
-            record
-            and record.get("pr") == url
-            and record.get("head") == head
-            and record.get("kind") == "full"
-        ):
-            latest = (record, comment.get("id"))
-    if not latest:
-        return f"no full orch-sweep comment by the reviewer or PR author for the exact head {head}"
-    record, cid = latest
-    why = record_problem(record, head)
-    if why:
-        return why
-    why = gate_since(record["base"], head)
-    if why:
-        return why
-    if record["base"] != merge_base:
-        return f"the PR base changed since the full sweep: it swept from {record['base']}, and {base_ref} gives {merge_base}; run orch-sweep run"
-    if record_info is not None:
-        record_info["comment_id"] = cid
-    has_fixes = record["open_fix"]
-    if review_body is None and has_fixes:
+
+    def latest_review_body():
         reviews = gh_json(
             "api", "--paginate", "--slurp", f"repos/{repo}/pulls/{number}/reviews"
         )
@@ -975,20 +995,18 @@ def gate(url, head, review_body=None, record_info=None):
             and r.get("commit_id") == head
             and r.get("submitted_at")
         ]
-        review_body = (
-            max(own, key=lambda r: r["submitted_at"]).get("body") if own else ""
-        )
-    disputes = review_disputes(review_body)
-    undisputed = [
-        f"{cid}/{item['id']}"
-        for item in record["items"]
-        if item["class"] == "fix" and (cid, item["id"]) not in disputes
-    ]
-    if undisputed:
-        return OpenFix(
-            f"the full sweep of {head} has {len(undisputed)} open fix findings; disputes parsed: {len(disputes)}; undisputed: {', '.join(undisputed)}"
-        )
-    return None
+        return max(own, key=lambda r: r["submitted_at"]).get("body") if own else ""
+
+    return gate_evidence(
+        url,
+        head,
+        base_ref,
+        merge_base,
+        trusted,
+        (c for page in pages for c in page),
+        latest_review_body if review_body is None else review_body,
+        record_info,
+    )
 
 
 class Parser(argparse.ArgumentParser):
