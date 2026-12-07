@@ -1981,7 +1981,9 @@ PY
   check_doc_contains skills/architect/SKILL.md 'Standing decisions: one line each — `decision · decided by (user + date + short quote, or architect) · why · how to re-check`.'
   # shellcheck disable=SC2016 # The backticks are literal skill text.
   check_doc_contains skills/architect/SKILL.md 'Decisions log: link to `decisions_<initiative>.md`'
-  check_doc_contains skills/architect/SKILL.md 'When the handoff would pass its limit, older decisions move to the log'
+  # shellcheck disable=SC2016 # The backticks are literal skill text.
+  check_doc_contains skills/architect/SKILL.md 'When active decisions or rule links would push the handoff past ~4,000 characters, move the overflow into `decisions_<initiative>.md` (or a rules index) behind one compact link.'
+  check_doc_contains skills/architect/SKILL.md 'including any linked rules index'
   check_doc_contains skills/architect/SKILL.md 'Rules that bit us: one line per rule, each linking the feedback memory file (or doc) that holds it.'
   # shellcheck disable=SC2016 # The backticks are literal skill text.
   check_doc_contains skills/architect/SKILL.md '(4) `~/.claude/coordinator/notes.md`'
@@ -1993,14 +1995,16 @@ PY
   # shellcheck disable=SC2016 # The backticks are literal skill text.
   check_doc_contains skills/coordinate/references/recycle.md '(4) `~/.claude/coordinator/notes.md`'
   check_doc_contains skills/coordinate/references/recycle.md 're-verify read-only any architect-made or worker-made decision'
-  check_doc_contains skills/coordinate/references/recycle.md "treat every decision line without 'decided by' as a claim unless it quotes the user"
+  check_doc_contains skills/coordinate/references/recycle.md 'including any linked rules index'
+  check_doc_contains skills/coordinate/references/recycle.md "keep entries under a legacy 'Standing user decisions' heading as user decisions (the heading is their attribution), treat unclassified entries elsewhere without 'decided by' as claims unless they quote the user"
   check_doc_contains skills/coordinate/SKILL.md 'Rules that bit us'
   check_doc_contains skills/coordinate/SKILL.md 'decisions_<initiative>.md'
   check_doc_contains skills/coordinate/SKILL.md 'architect-made, predecessor-made, or worker-made decision'
   check_doc_contains docs/architecture.md 'standing decisions ('
   check_doc_contains docs/architecture.md 'decisions_<initiative>.md'
   # shellcheck disable=SC2016 # The backticks are literal skill text.
-  check_doc_contains docs/architecture.md 'When the handoff would pass its limit, older decisions move to `decisions_<initiative>.md`'
+  check_doc_contains docs/architecture.md 'When active decisions or rule links would push the handoff past ~4,000 characters, move the overflow into `decisions_<initiative>.md` (or a rules index) behind one compact link.'
+  check_doc_contains docs/architecture.md 'including any linked rules index'
   # shellcheck disable=SC2016 # The backticks are literal doc text.
   check_doc_contains docs/architecture.md 'and `~/.claude/coordinator/notes.md`'
   check_doc_contains docs/architecture.md 'Rules that bit us'
