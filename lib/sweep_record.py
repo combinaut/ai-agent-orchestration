@@ -16,6 +16,9 @@ import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import orch_settings
+
 from coordinator.watchers import agy_conversation
 
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -843,8 +846,6 @@ def base_settings_text(base, filename):
 
 
 def committed_settings(repo, base):
-    import orch_settings
-
     label = f"{repo}@{base}:{orch_settings.REPO_FILE}"
     text = base_settings_text(base, orch_settings.REPO_FILE)
     try:
@@ -859,8 +860,6 @@ def committed_settings(repo, base):
 
 
 def finalize_enabled(config):
-    import orch_settings
-
     setting = orch_settings.BY_KEY[orch_settings.FINALIZE_SETTING]
     return bool(config.get(setting.key, setting.default))
 
