@@ -112,7 +112,6 @@ PY
   review reviewer-session "$HEAD_SHA"
   cd "$BATS_TEST_TMPDIR" || return 1
   run "$ROOT/orch-gate" check "$PR"
-  echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *'PASS finalize sweep - disabled by the live base settings'* ]]
 }

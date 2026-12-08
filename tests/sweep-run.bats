@@ -1948,7 +1948,6 @@ for fault in ("timeout", "oserror", "nonzero"):
   [ "$status" -eq 0 ]
   cd "$TMP" || return 1
   run "$ROOT/orch-gate" check "$PR"
-  echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *'PASS finalize sweep'* ]]
   HEAD_SHA="$BASE_SHA"
