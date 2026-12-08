@@ -184,7 +184,7 @@ awaiting requested human review is waiting on review; keep its watch armed.
 idle — it cannot poll forever without spinning in a sleep loop, burning tokens invisibly. So you run
 a cheap background poll over the session's PRs (unresolved threads, failing checks, a
 CHANGES_REQUESTED review) and notify the **owning pane** using the Messages rule when something lands. Never fix it yourself,
-and never leave a pane spinning. The worker's side of the review cycle is in [references/brief.md](references/brief.md). Read [references/watchers.md](references/watchers.md) before you arm, write or trust a watcher, or poll GitHub repeatedly.
+and never leave a pane spinning. The worker's side of the review cycle is in [references/brief.md](references/brief.md). Read [references/watchers.md](references/watchers.md) before you arm, write or trust a watcher, poll GitHub repeatedly, or check a commit signature.
 
 ## Acceptance gate — you own the quality of what workers deliver
 

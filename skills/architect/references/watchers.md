@@ -1,6 +1,6 @@
 # Watchers, polling and Herdr grouping
 
-Read this file before you arm, write or trust a watcher or Monitor, poll GitHub repeatedly, or set up Radar.
+Read this file before you arm, write or trust a watcher or Monitor, poll GitHub repeatedly, set up Radar, or check a commit signature.
 
 - **Three background watchers, always:** a worker-stopped watcher (exits when an agent leaves `working`), a PR watcher (new threads, failing checks → wake the owning pane), and a new-PR watcher that opens each new PR in the browser.
 - **Shared GitHub polling.** Repeated GitHub reads, including shell wait loops and per-PR monitors, use `python3 <orch-root>/lib/github_poll.py <gh arguments>` rather than starting independent raw `gh` loops. Use the existing pulls/PR watcher when it supplies the needed events. Contention and cooldown are failed reads: retain the last evidence and report repeated failures. Never turn a failed command or empty pipeline into a cleared condition. Extra monitors require accepting the measured contention cost. See [GitHub polling](../../../docs/github-polling.md) for bounds, measured cost, and state.
