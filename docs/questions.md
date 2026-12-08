@@ -1,6 +1,6 @@
 # User questions
 
-The questions panel is the Coordinator's only; architects ask the user inline in their own pane with `AskUserQuestion`. Every Coordinator question pane opens below the caller pane (`HERDR_PANE_ID`) without taking focus. The opener validates `HERDR_PANE_ID` against the live pane list and splits that pane in its workspace. With no caller pane, or one that has disappeared, it falls back to the last `Q: ` pane, then the `To-do` label or `todo` token, then the pane tagged `role=coordinator`.
+The questions panel is the Coordinator's only; architects ask the user inline in their own pane with `AskUserQuestion` and keep the question in their status file under `## Waits on the user` until answered. Every Coordinator question pane opens below the caller pane (`HERDR_PANE_ID`) without taking focus. The opener validates `HERDR_PANE_ID` against the live pane list and splits that pane in its workspace. With no caller pane, or one that has disappeared, it falls back to the last `Q: ` pane, then the `To-do` label or `todo` token, then the pane tagged `role=coordinator`.
 
 ![The Q panel with the reminder picker open](assets/question-reminders.png)
 
