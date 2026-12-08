@@ -9,6 +9,9 @@ from pathlib import Path
 from test_support import IsolatedTestCase
 
 SCRIPT = Path(__file__).with_name("initiative-check.py")
+TEMPLATE = (
+    Path(__file__).resolve().parents[2] / "skills/architect/references/handoff.md"
+)
 NAME = "Architect::Demo"
 BIG_PICTURE = "Big picture changes since last handoff: none\n"
 
@@ -108,4 +111,18 @@ class InitiativeCheckTests(IsolatedTestCase):
         for text, code in cases.items():
             with self.subTest(text=text):
                 self.handoff.write_text(text)
+                self.assertEqual(self.check().returncode, code)
+
+    def test_template_placeholder_refuses(self):
+        self.touch(self.started + 60)
+        template = next(
+            line
+            for line in TEMPLATE.read_text().splitlines()
+            if line.startswith("- Big picture changes since last handoff:")
+        )
+        label = "Big picture changes since last handoff:"
+        cases = {template: 1, f"- {label} none": 0, f"- {label} Added the page": 0}
+        for text, code in cases.items():
+            with self.subTest(text=text):
+                self.handoff.write_text(text + "\n")
                 self.assertEqual(self.check().returncode, code)

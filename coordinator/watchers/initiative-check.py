@@ -15,10 +15,12 @@ BIG_PICTURE = re.compile(
     r"^\W*Big picture changes since last handoff[*_`]*:(.*)$", re.M
 )
 MARKUP = " \t*_`"
+PLACEHOLDER = "<what changed in `initiative_<initiative>.md`, or none>"
 
 
 def big_picture_filled(text):
-    return any(m.group(1).strip(MARKUP) for m in BIG_PICTURE.finditer(text))
+    values = (m.group(1).strip(MARKUP) for m in BIG_PICTURE.finditer(text))
+    return any(value and value != PLACEHOLDER for value in values)
 
 
 def alive(pid):
