@@ -31,9 +31,14 @@ PY
     cat "$SNAPSHOT" ;;
   'api repos/acme/app/git/trees/'*)
     [ "$2" = "repos/acme/app/git/trees/$BASE_SHA" ] || exit 1
+    case "${SLOW_SETTINGS_READ:-}" in
+      tree) exec sleep 6 ;;
+      blob) sleep 1.5 ;;
+    esac
     printf '{"tree":[{"path":".orchestration.toml","sha":"%s"}]}\n' "$SETTINGS_BLOB" ;;
   'api repos/acme/app/git/blobs/'*)
     [ "$2" = "repos/acme/app/git/blobs/$SETTINGS_BLOB" ] || exit 1
+    if [ "${SLOW_SETTINGS_READ:-}" = blob ]; then exec sleep 6; fi
     printf '{"content":"%s"}\n' "$SETTINGS_CONTENT" ;;
   'pr ready'|'pr merge') printf '%s\n' "$*" ;;
   *) exit 1 ;;
@@ -75,7 +80,7 @@ print(json.dumps(dict(url=os.environ["PR"], headRefOid=os.environ["HEAD_SHA"],
 review() {
   local session=$1 head=$2 state=${3:-APPROVED} body=${4:-}
   mkdir -p "$RECORDS/reviews"
-  printf '{"kind":"codex","session":"%s","event":"%s","head":"%s"}\n' "$session" "$state" "$HEAD_SHA" >"$RECORDS/reviews/PRR_fixture.json"
+  printf '{"kind":"%s","session":"%s","event":"%s","head":"%s"}\n' "${5:-codex}" "$session" "$state" "$HEAD_SHA" >"$RECORDS/reviews/PRR_fixture.json"
   python3 - "$head" "$state" "$body" <<'PY'
 import json, os, sys
 with open(os.environ["SNAPSHOT"]) as source:
@@ -226,6 +231,61 @@ SH
   [ "$(wc -l <"$GH_READ_LOG" | tr -d ' ')" -eq 1 ]
 }
 
+@test "slow settings reads release the write lock at the caller deadline" {
+  fixture 'acceptance_gate = false'
+  python3 - "$ROOT/github-write" <<'PY'
+import fcntl
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+for stage in ("tree", "blob"):
+    state = Path(os.environ["GITHUB_POLL_STATE_DIR"]) / stage
+    lock_path = state / "github-write.lock"
+    started = time.monotonic()
+    with subprocess.Popen(
+        [sys.argv[1], "--timeout", "3", "pr", "ready", os.environ["PR"]],
+        env=dict(os.environ, GITHUB_POLL_STATE_DIR=str(state), SLOW_SETTINGS_READ=stage),
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    ) as writer:
+        try:
+            time.sleep(max(0, started + 4 - time.monotonic()))
+            with lock_path.open() as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError as error:
+                    raise AssertionError(f"{stage}: writer still holds the lock") from error
+            stdout, stderr = writer.communicate(timeout=1)
+            assert writer.returncode == 1 and not stdout, (stage, stdout, stderr)
+            assert f"/git/{stage}s/" in stderr, stderr
+        finally:
+            if writer.poll() is None:
+                writer.communicate(timeout=10)
+PY
+  run grep -q '^pr ready' "$GH_CALL_LOG"
+  [ "$status" -eq 1 ]
+}
+
+@test "the gate refuses to start a GitHub read with no time remaining" {
+  run python3 - "$ROOT/lib" <<'PY'
+import sys
+import time
+
+sys.path.insert(0, sys.argv[1])
+import sweep_record
+
+try:
+    sweep_record.gh_json("api", "user", deadline=time.monotonic() - 1)
+except sweep_record.GateError as error:
+    print(error)
+PY
+  [ "$status" -eq 0 ]
+  [ "$output" = "GitHub gate deadline exceeded" ]
+  [ ! -e "$GH_CALL_LOG" ]
+}
+
 @test "github-write pins merge to the verified head and resolved PR" {
   fixture 'finalize_commands = []'
   review reviewer-session "$HEAD_SHA"
@@ -260,7 +320,7 @@ SH
   [[ "$(cat "$RECORDS/author.json")" == *'author-session'* ]]
 }
 
-@test "record-author uses the active Gemini conversation in a reused worktree" {
+@test "Gemini author identity survives activity in another conversation" {
   fixture 'finalize_commands = []'
   rm "$RECORDS/author.json"
   export AGY_CONVERSATIONS_DIR="$BATS_TEST_TMPDIR/conversations"
@@ -269,7 +329,7 @@ SH
   mkdir "$AGY_CONVERSATIONS_DIR"
   cat >"$BATS_TEST_TMPDIR/bin/herdr" <<'SH'
 #!/bin/sh
-printf '{"result":{"agent":{"agent":"agy","cwd":"%s"}}}\n' "$AGY_WORKTREE"
+printf '{"result":{"agent":{"agent":"agy","pane_id":"%s","cwd":"%s"}}}\n' "${AGY_REPORTED_PANE:-$3}" "$AGY_WORKTREE"
 SH
   python3 - "$session" <<'PY'
 import os, sqlite3, sys
@@ -290,14 +350,41 @@ for mtime, session in enumerate(("00000000-0000-4000-8000-000000000001", sys.arg
         db.execute("INSERT INTO trajectory_metadata_blob VALUES (?)", (b"\x0a" + length + uri,))
     os.utime(path, (mtime, mtime))
 PY
+  AGY_REPORTED_PANE=unexpected-pane run "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'Herdr returned a different Gemini pane'* ]]
+  [ ! -e "$RECORDS/author.json" ]
   run "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
-  echo "$output"
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  python3 - <<'PY'
+import os, sqlite3
+from pathlib import Path
+
+other = Path(os.environ["AGY_CONVERSATIONS_DIR"]) / "00000000-0000-4000-8000-000000000001.db"
+with sqlite3.connect(other) as db:
+    db.execute("CREATE TABLE activity (data BLOB)")
+PY
+  run "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  rm "$RECORDS/defend.json"
+  run "$ROOT/orch-gate" record-defend "$PR" --head "$HEAD_SHA"
   [ "$status" -eq 0 ]
-  grep -q "\"session\": \"$session\"" "$RECORDS/author.json"
-  review "$session" "$HEAD_SHA"
+  same_pane=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["session"])' "$RECORDS/defend.json")
+  review "$same_pane" "$HEAD_SHA" APPROVED '' agy
   run "$ROOT/orch-gate" check "$PR"
   [ "$status" -eq 1 ]
   [[ "$output" == *'FAIL independent review - no independent recorded approval'* ]]
+  review "$session" "$HEAD_SHA" APPROVED '' agy
+  run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'FAIL independent review - no independent recorded approval'* ]]
+  rm "$RECORDS/defend.json"
+  HERDR_PANE_ID=other-pane run "$ROOT/orch-gate" record-defend "$PR" --head "$HEAD_SHA"
+  [ "$status" -eq 0 ]
+  other_pane=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["session"])' "$RECORDS/defend.json")
+  review "$other_pane" "$HEAD_SHA" APPROVED '' agy
+  run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -eq 0 ]
 }
 
 @test "record-defend writes its head and Herdr identity without a GitHub read" {

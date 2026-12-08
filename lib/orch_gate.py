@@ -2,6 +2,7 @@
 """Check the evidence required before a pull request is marked ready or merged."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -19,6 +20,7 @@ import sweep_record  # noqa: E402
 CHECKS = ("independent review", "finalize sweep", "pr-defend")
 FIELDS = "url,headRefOid,baseRefOid,baseRefName,author,reviews,comments"
 KINDS = {"claude", "codex", "agy"}
+AGY_PANE_PREFIX = "agy-pane-"
 GateError = sweep_record.GateError
 
 
@@ -29,13 +31,14 @@ def pr_parts(url):
     return match[1].lower(), str(int(match[2]))
 
 
-def snapshot(selector, repo=None, timeout=45, fields=FIELDS):
+def snapshot(selector, repo=None, *, deadline=None, fields=FIELDS):
     argv = ["gh", "pr", "view", "--json", fields]
     if repo:
         argv.extend(("--repo", repo))
     if selector:
         argv.extend(("--", selector))
     try:
+        timeout = sweep_record.github_timeout(deadline)
         result = github_poll.run(
             argv,
             lambda env, pass_fds: github_poll.capture(
@@ -98,18 +101,12 @@ def worker_identity(timeout=10):
         )
         agent = json.loads(done.stdout)["result"]["agent"]
         kind = agent.get("agent")
-        session = agent.get("agent_session")
-        if kind == "agy" and session is None:
-            workspace = Path(agent["cwd"])
-            if not workspace.is_absolute():
-                raise ValueError("Herdr did not report an absolute pane directory")
-            value = sweep_record.agy_conversation.resolve_latest(
-                str(workspace),
-                sweep_record.agy_store(),
-                deadline=time.monotonic() + timeout,
-            )
+        if kind == "agy":
+            if agent.get("pane_id") != pane:
+                raise ValueError("Herdr returned a different Gemini pane")
+            value = AGY_PANE_PREFIX + hashlib.sha256(pane.encode()).hexdigest()
         else:
-            value = session["value"]
+            value = agent["agent_session"]["value"]
         if not isinstance(value, str) or not sweep_record.TOKEN.fullmatch(value):
             raise ValueError("invalid worker session id")
         return {"kind": kind, "session": value}
@@ -178,6 +175,10 @@ def approval(pr, records):
         reviewer = read_record(records / "reviews" / f"{node}.json", head)
         if not reviewer or reviewer["session"] == author["session"]:
             continue
+        if reviewer["kind"] == author["kind"] == "agy" and reviewer[
+            "session"
+        ].startswith(AGY_PANE_PREFIX) != author["session"].startswith(AGY_PANE_PREFIX):
+            continue
         state = review.get("state")
         if reviewer.get("event") != state:
             continue
@@ -189,7 +190,7 @@ def approval(pr, records):
     return None, "no independent recorded approval on this head"
 
 
-def sweep_problem(pr, review):
+def sweep_problem(pr, review, deadline):
     repo, _ = pr_parts(pr["url"])
     base = pr["baseRefOid"]
     comments = [
@@ -211,7 +212,7 @@ def sweep_problem(pr, review):
         pr["url"],
         head,
         pr["baseRefName"],
-        lambda: sweep_record.github_merge_base(repo, base, head),
+        lambda: sweep_record.github_merge_base(repo, base, head, deadline=deadline),
         trusted,
         comments,
         (review or {}).get("body"),
@@ -223,12 +224,18 @@ def print_failure(error, stream):
         print(f"FAIL {label} - {sweep_record.one_line(str(error))}", file=stream)
 
 
-def check(selector, *, repo=None, allow_opt_out=False, timeout=45, stream=sys.stdout):
+def check(
+    selector, *, repo=None, allow_opt_out=False, deadline=None, stream=sys.stdout
+):
     """Print all checks and return the pinned PR only when the gate passes."""
+    if deadline is None:
+        deadline = time.monotonic() + sweep_record.GH_TIMEOUT
     try:
-        pr = snapshot(selector, repo, timeout)
+        pr = snapshot(selector, repo, deadline=deadline)
         pr_repo, _ = pr_parts(pr["url"])
-        config = sweep_record.committed_settings(pr_repo, pr["baseRefOid"], remote=True)
+        config = sweep_record.committed_settings(
+            pr_repo, pr["baseRefOid"], remote=True, deadline=deadline
+        )
         if allow_opt_out and config.get("review.acceptance_gate") is False:
             return pr
         head = pr["headRefOid"]
@@ -236,7 +243,7 @@ def check(selector, *, repo=None, allow_opt_out=False, timeout=45, stream=sys.st
         review, review_issue = approval(pr, records)
         finalize = sweep_record.finalize_enabled(config)
         try:
-            sweep_issue = sweep_problem(pr, review) if finalize else None
+            sweep_issue = sweep_problem(pr, review, deadline) if finalize else None
         except GateError as error:
             sweep_issue = str(error)
         defense = read_record(records / "defend.json", head)

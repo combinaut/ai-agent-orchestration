@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zlib
 from pathlib import Path
 
@@ -805,13 +806,23 @@ class GateError(Exception):
     """A gate that cannot read GitHub, Git or its settings."""
 
 
-def gh_json(*args):
+def github_timeout(deadline):
+    timeout = (
+        GH_TIMEOUT if deadline is None else min(GH_TIMEOUT, deadline - time.monotonic())
+    )
+    if timeout <= 0:
+        raise GateError("GitHub gate deadline exceeded")
+    return timeout
+
+
+def gh_json(*args, deadline=None):
+    timeout = github_timeout(deadline)
     try:
         done = subprocess.run(
-            ["gh", *args], capture_output=True, text=True, timeout=GH_TIMEOUT
+            ["gh", *args], capture_output=True, text=True, timeout=timeout
         )
     except subprocess.TimeoutExpired:
-        raise GateError(f"gh {' '.join(args)} timed out after {GH_TIMEOUT}s") from None
+        raise GateError(f"gh {' '.join(args)} timed out after {timeout:.3g}s") from None
     except OSError as error:
         raise GateError(f"cannot run gh: {error}") from error
     if done.returncode:
@@ -843,23 +854,25 @@ def base_settings_text(base, filename):
     return gate_git("show", f"{base}:{filename}") if listed.strip() else ""
 
 
-def github_settings_text(repo, base, filename):
-    tree = gh_json("api", f"repos/{repo}/git/trees/{base}")["tree"]
+def github_settings_text(repo, base, filename, deadline):
+    tree = gh_json("api", f"repos/{repo}/git/trees/{base}", deadline=deadline)["tree"]
     for entry in tree:
         if entry["path"] == filename:
-            blob = gh_json("api", f"repos/{repo}/git/blobs/{entry['sha']}")
+            blob = gh_json(
+                "api", f"repos/{repo}/git/blobs/{entry['sha']}", deadline=deadline
+            )
             return base64.b64decode(blob["content"]).decode()
     return ""
 
 
-def committed_settings(repo, base, *, remote=False):
+def committed_settings(repo, base, *, remote=False, deadline=None):
     if not isinstance(base, str) or not SHA.fullmatch(base):
         raise GateError("the PR response has no valid base.sha")
     filename = orch_settings.REPO_FILE
     label = f"{repo}@{base}:{filename}"
     try:
         text = (
-            github_settings_text(repo, base, filename)
+            github_settings_text(repo, base, filename, deadline)
             if remote
             else base_settings_text(base, filename)
         )
@@ -891,8 +904,10 @@ def pr_merge_base(base, head):
     return found.strip()
 
 
-def github_merge_base(repo, base, head):
-    comparison = gh_json("api", f"repos/{repo}/compare/{base}...{head}?per_page=1")
+def github_merge_base(repo, base, head, *, deadline):
+    comparison = gh_json(
+        "api", f"repos/{repo}/compare/{base}...{head}?per_page=1", deadline=deadline
+    )
     return comparison["merge_base_commit"]["sha"]
 
 

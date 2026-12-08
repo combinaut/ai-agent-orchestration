@@ -78,6 +78,7 @@ case "$*" in
   'api repos/acme/app/pulls/7') printf '{"title":"Add alpha","body":"%s","user":{"login":"author"},"base":{"ref":"%s","sha":"%s"},"head":{"sha":"%s"}}\n' "$(cat "$TMP/pr_body" 2>/dev/null || echo 'Adds alpha and its test.')" "$(cat "$TMP/pr_base" 2>/dev/null || echo main)" "$(cat "$TMP/pr_base_sha")" "$(cat "$TMP/pr_head" 2>/dev/null)" ;;
   "api repos/acme/app/git/trees/$(cat "$TMP/pr_base_sha")") echo '{"tree":[]}' ;;
   "api repos/acme/app/compare/$(cat "$TMP/pr_base_sha")...$(cat "$TMP/pr_head")?per_page=1")
+    if [ "${SLOW_COMPARE:-}" ]; then exec sleep 6; fi
     printf '{"merge_base_commit":{"sha":"%s"}}\n' "$(cat "$TMP/pr_base_sha")" ;;
   'api user') echo '{"login":"me"}' ;;
   'api --paginate --slurp repos/acme/app/issues/7/comments') cat "$TMP/comments.json" 2>/dev/null || echo '[[]]' ;;
@@ -1319,28 +1320,9 @@ json.dump(r,open(sys.argv[1],"w"))' "$TMP/record.json" "$mutation" "$runtime"
 }
 
 @test "a Gemini pane without a Herdr session can attest a Claude sweep" {
-  local session=11111111-1111-1111-1111-111111111111
-  export AGY_CONVERSATIONS_DIR="$TMP/agy"
-  mkdir -p "$AGY_CONVERSATIONS_DIR"
-  python3 - "$TMP/herdr-agent.json" "$REPO" "$AGY_CONVERSATIONS_DIR/$session.db" <<'PY'
-import json, sqlite3, sys
-from pathlib import Path
-
-record, workspace, database = map(Path, sys.argv[1:])
-record.write_text(json.dumps({"result": {"agent": {
-    "agent": "agy", "pane_id": "test-pane", "cwd": str(workspace),
-}}}))
-uri = workspace.as_uri().encode()
-size = bytearray()
-n = len(uri)
-while n > 127:
-    size.append((n & 127) | 128)
-    n >>= 7
-size.append(n)
-with sqlite3.connect(database) as db:
-    db.execute("CREATE TABLE trajectory_metadata_blob (id TEXT, data BLOB)")
-    db.execute("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)", (b"\x0a" + size + uri,))
-PY
+  local session
+  session=$(python3 -c 'import hashlib,sys; print("agy-pane-" + hashlib.sha256(sys.argv[1].encode()).hexdigest())' "$HERDR_PANE_ID")
+  printf '{"result":{"agent":{"agent":"agy","pane_id":"%s"}}}\n' "$HERDR_PANE_ID" >"$TMP/herdr-agent.json"
 
   FAKE_FINDINGS=1 FAKE_PERSIST=1 run_sweep --runtime claude --no-comment
   [ "$status" -eq 0 ] || { printf '%s\n' "$stderr"; return 1; }
@@ -1955,6 +1937,26 @@ for fault in ("timeout", "oserror", "nonzero"):
   run "$ROOT/orch-gate" check "$PR"
   [ "$status" -ne 0 ]
   [[ "$output" == *'FAIL finalize sweep'* ]]
+}
+
+@test "slow sweep comparison respects the write deadline" {
+  run_sweep
+  [ "$status" -eq 0 ]
+  cd "$TMP" || return 1
+  GITHUB_POLL_STATE_DIR="$TMP/write-poll" SLOW_COMPARE=1 python3 - "$ROOT/github-write" "$PR" <<'PY'
+import subprocess
+import sys
+
+writer, pr = sys.argv[1:]
+result = subprocess.run(
+    [writer, "--timeout", "3", "pr", "ready", pr],
+    capture_output=True, text=True, timeout=5,
+)
+assert result.returncode == 1, result
+assert "FAIL finalize sweep - gh api repos/acme/app/compare/" in result.stderr, result
+PY
+  run grep -q '^pr ready' "$TMP/gh.calls"
+  [ "$status" -eq 1 ]
 }
 
 @test "post-review records a confirmed self-approval as a head-pinned COMMENT" {

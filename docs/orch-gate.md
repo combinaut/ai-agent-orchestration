@@ -1,8 +1,8 @@
 # Pull request acceptance gate
 
-Run `orch-gate check <pr-url>` in a clone with the PR's current head and base
-commits. The command uses one GitHub CLI invocation through the shared poller
-and prints one PASS or FAIL line for each requirement.
+Run `orch-gate check <pr-url>` from any directory. The command reads the PR,
+its committed base settings, and the merge base for published sweep evidence
+from GitHub. It prints one PASS or FAIL line for each requirement.
 
 - **Independent review.** The author runs `orch-gate record-author <pr-url>
   --head <pushed-sha>` after opening the PR and after pushing each new head.
@@ -21,12 +21,14 @@ and prints one PASS or FAIL line for each requirement.
 The local JSON files live under
 `~/.claude/coordinator/gates/<owner>/<repo>/<pr-number>/<head>/`. The author
 and defense records are `author.json` and `defend.json`. Review records use
-`reviews/<github-review-node-id>.json`. Each record includes the head and
-the Herdr session ID and agent kind (Claude, Codex, or Gemini). Run the
+`reviews/<github-review-node-id>.json`. Each record includes the head,
+agent kind, and worker identity. Claude and Codex use Herdr session IDs.
+Gemini uses the verified Herdr pane ID to derive a stable identity. Run the
 record-writing commands on the same machine as the gate from the pane that
 performed the work. Missing evidence fails the corresponding check.
 
 Use `github-write --timeout 60 pr ready <pr-url>` to mark the PR ready and
 `github-write --timeout 60 pr merge <pr-url> --squash` to merge it. A failed
-gate prevents the write. A repository can opt out of these wrapper checks
+gate prevents the write. The write's timeout includes the gate's GitHub reads.
+A repository can opt out of these wrapper checks
 by committing `[review]` with `acceptance_gate = false` to its base branch.
