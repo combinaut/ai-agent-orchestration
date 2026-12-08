@@ -102,9 +102,9 @@ def worker_identity(timeout=10):
         )
         agent = json.loads(done.stdout)["result"]["agent"]
         kind = agent.get("agent")
-        if kind == "agy":
-            if agent.get("pane_id") != pane:
-                raise ValueError("Herdr returned a different Gemini pane")
+        if kind == "agy" and agent.get("pane_id") != pane:
+            raise ValueError("Herdr returned a different Gemini pane")
+        if kind == "agy" and agent.get("agent_session") is None:
             value = AGY_PANE_PREFIX + hashlib.sha256(pane.encode()).hexdigest()
         else:
             value = agent["agent_session"]["value"]

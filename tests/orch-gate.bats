@@ -317,12 +317,37 @@ PY
   [[ "$(tail -1 "$GH_READ_LOG")" == 'pr view --json url,headRefOid -- '* ]]
 }
 
-@test "a recovered Gemini author records the same head and neither pane can approve" {
+@test "a Gemini conversation in two verified panes cannot approve its own head" {
+  fixture 'finalize_commands = []'
+  export GEMINI_SESSION=00000000-0000-4000-8000-000000000001
+  cat >"$BATS_TEST_TMPDIR/bin/herdr" <<'SH'
+#!/bin/sh
+printf '{"result":{"agent":{"agent":"agy","pane_id":"%s","agent_session":{"value":"%s"}}}}\n' "$3" "$GEMINI_SESSION"
+SH
+  "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
+  export HERDR_PANE_ID=review-pane
+  for uuid in "$GEMINI_SESSION" 00000000-0000-4000-8000-000000000002; do
+    rm "$RECORDS/defend.json"
+    GEMINI_SESSION="$uuid" "$ROOT/orch-gate" record-defend "$PR" --head "$HEAD_SHA"
+    session=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["session"])' "$RECORDS/defend.json")
+    review "$session" "$HEAD_SHA" APPROVED '' agy
+    run "$ROOT/orch-gate" check "$PR"
+    if [ "$uuid" = "$GEMINI_SESSION" ]; then
+      [ "$status" -eq 1 ]
+      [[ "$output" == *'FAIL independent review - no independent recorded approval'* ]]
+    else
+      [ "$status" -eq 0 ]
+    fi
+    [ "$session" = "$uuid" ]
+  done
+}
+
+@test "a recovered Gemini author without a session ID records both panes" {
   fixture 'finalize_commands = []'
   rm "$RECORDS/author.json"
   cat >"$BATS_TEST_TMPDIR/bin/herdr" <<'SH'
 #!/bin/sh
-printf '{"result":{"agent":{"agent":"agy","pane_id":"%s","agent_session":{"value":"%s-session"}}}}\n' "$3" "$3"
+printf '{"result":{"agent":{"agent":"agy","pane_id":"%s"}}}\n' "$3"
 SH
   for pane in original recovered; do
     HERDR_PANE_ID="$pane" "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"

@@ -24,10 +24,10 @@ The local JSON files live under
 `~/.claude/coordinator/gates/<owner>/<repo>/<pr-number>/<head>/`. The author
 and defense records are `author.json` and `defend.json`. Review records use
 `reviews/<github-review-node-id>.json`. Each record includes the head,
-agent kind, and worker identity. Claude and Codex use Herdr session IDs.
-Gemini uses the verified Herdr pane ID to derive a stable identity. Run the
-record-writing commands on the same machine as the gate from the pane that
-performed the work. Missing evidence fails the corresponding check.
+agent kind, and worker identity. Claude, Codex and Gemini use Herdr session IDs.
+When Herdr omits a Gemini session ID, the gate derives a key from the verified
+pane ID. Run the record-writing commands on the same machine as the gate from
+the pane that performed the work. Missing evidence fails the corresponding check.
 
 Use `github-write --timeout 60 pr ready <pr-url>` to mark the PR ready and
 `github-write --timeout 60 pr merge <pr-url> --squash` to merge it. A failed
