@@ -144,6 +144,7 @@ APPLIES = {
     **_applies(ALL_READERS, "heavy_slots.max", "recycle.pct"),
     "recycle.tokens": WATCHER_SESSION,
     "review.finalize_commands": SCRIPTS_AND_SESSIONS,
+    "review.attribution_trailer": SCRIPTS_AND_SESSIONS,
     "herdr.todo_pane": COORDINATOR_PANE,
     "herdr.usage_auto_refresh": USAGE_WATCHER,
     "herdr.update_popup": WATCHER_POPUP,
@@ -255,6 +256,7 @@ HELP = {
     "statusline.blocks": "Chooses which blocks the status line shows and in what order.",
     "review.finalize_commands": "Chooses the checks workers run before handing off a pull request.",
     "review.finalize_comment": "Posts review sweep findings on the pull request.",
+    "review.attribution_trailer": "Ends sweep comments and review bodies with the attribution line.",
 }
 
 # Every section of the schema is on exactly one tab.
