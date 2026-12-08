@@ -1998,7 +1998,6 @@ PY
   check_doc_contains skills/coordinate/references/recycle.md 'decisions_<initiative>.md'
   # shellcheck disable=SC2016 # The backticks are literal skill text.
   check_doc_contains skills/coordinate/references/recycle.md '(1) `initiative_<initiative>.md` next to the handoff'
-  # shellcheck disable=SC2016 # The backticks are literal skill text.
   check_doc_contains skills/coordinate/references/recycle.md 'initiative-check.py --handoff <path>'
   # shellcheck disable=SC2016 # The backticks are literal skill text.
   check_doc_contains skills/coordinate/references/recycle.md '(5) `~/.claude/coordinator/notes.md`'

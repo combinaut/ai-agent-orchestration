@@ -89,3 +89,23 @@ class InitiativeCheckTests(IsolatedTestCase):
         result = self.check()
         self.assertEqual(result.returncode, 2)
         self.assertIn(NAME, result.stderr)
+
+    def test_stale_handoff_refuses_with_current_page(self):
+        self.touch(self.started + 60)
+        os.utime(self.handoff, (self.started - 60, self.started - 60))
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("handoff_demo.md not rewritten", result.stdout)
+
+    def test_markdown_label_needs_a_value(self):
+        self.touch(self.started + 60)
+        label = "Big picture changes since last handoff:"
+        cases = {
+            f"- **{label}**\nOpen PRs: none\n": 1,
+            f"- **{label}** none\n": 0,
+            f"- **{label[:-1]}**: none\n": 0,
+        }
+        for text, code in cases.items():
+            with self.subTest(text=text):
+                self.handoff.write_text(text)
+                self.assertEqual(self.check().returncode, code)

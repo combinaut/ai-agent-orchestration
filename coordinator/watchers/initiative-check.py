@@ -1,4 +1,4 @@
-"""Refuse an architect handoff whose initiative page was not edited in the architect's current session.
+"""Refuse an architect handoff whose initiative page or handoff was not written in the architect's current session.
 
 Usage: initiative-check.py --handoff <memory>/handoff_<name>.md --architect <session name>
 Exit 0 OK, 1 refused (one REFUSE line on stdout), 2 usage or no live session."""
@@ -11,7 +11,14 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-BIG_PICTURE = re.compile(r"^\W*Big picture changes since last handoff:[ \t]*\S", re.M)
+BIG_PICTURE = re.compile(
+    r"^\W*Big picture changes since last handoff[*_`]*:(.*)$", re.M
+)
+MARKUP = " \t*_`"
+
+
+def big_picture_filled(text):
+    return any(m.group(1).strip(MARKUP) for m in BIG_PICTURE.finditer(text))
 
 
 def alive(pid):
@@ -64,10 +71,14 @@ def main():
         return 1
     try:
         handoff = args.handoff.read_text()
+        handoff_mtime = args.handoff.stat().st_mtime
     except OSError as error:
         print(f"REFUSE: cannot read {args.handoff}: {error}")
         return 1
-    if not BIG_PICTURE.search(handoff):
+    if handoff_mtime <= started:
+        print(f"REFUSE: {args.handoff.name} not rewritten since the session started")
+        return 1
+    if not big_picture_filled(handoff):
         print(
             f"REFUSE: {args.handoff.name} lacks a filled 'Big picture changes since last handoff:' line"
         )

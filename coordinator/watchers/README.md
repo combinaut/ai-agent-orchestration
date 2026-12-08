@@ -81,7 +81,7 @@ Operational steps:
 2. On an architect recycle, before starting the successor, the Coordinator runs
    `python3 ~/.claude/coordinator/watchers/initiative-check.py --handoff <memory>/handoff_<initiative>.md --architect "<session name>"`.
    It reads only: the newest live `~/.claude/sessions/<pid>.json` with that `name` gives the session start, and
-   `initiative_<initiative>.md` next to the handoff must be modified after it; the handoff must hold a filled
+   `initiative_<initiative>.md` next to the handoff and the handoff itself must be modified after it; the handoff must hold a filled
    `Big picture changes since last handoff:` line. Exit 0 prints `OK`, exit 1 prints one `REFUSE:` line, exit 2 means no live
    session by that name or a handoff not named `handoff_<initiative>.md`.
 3. Laptop sleep suspends watcher execution; heartbeats can be stale after wake.
