@@ -6,11 +6,13 @@ from GitHub. It prints one PASS or FAIL line for each requirement.
 
 - **Independent review.** The author runs `orch-gate record-author <pr-url>
   --head <pushed-sha>` after opening the PR and after pushing each new head.
+  After recovery or recycle, the successor author runs it again for the current
+  head from the new pane.
   The reviewer submits approval with `orch-sweep post-review`, which records
   the review's GitHub ID and the reviewer's Herdr identity. On a confirmed GitHub
   self-approval HTTP 422, it submits a COMMENT review beginning with
-  `Verdict: APPROVE` on the same commit. The reviewer session must differ from the
-  author session. Two sessions can use the same agent family.
+  `Verdict: APPROVE` on the same commit. The reviewer session must differ from
+  every recorded author session. Two sessions can use the same agent family.
 - **Finalize sweep.** The gate uses the published full `orch-sweep run` record
   and the same exact-head, live merge-base, and fix-dispute checks as
   `orch-sweep-record gate`. An empty `review.finalize_commands` list in the

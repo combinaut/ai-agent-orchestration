@@ -306,7 +306,7 @@ PY
   done
 }
 
-@test "record-author pins the live head and preserves the original writing session" {
+@test "record-author pins the live head" {
   fixture 'finalize_commands = []'
   rm "$RECORDS/author.json"
   run "$ROOT/orch-gate" record-author "$PR" --head "$BASE_SHA"
@@ -315,9 +315,60 @@ PY
   run "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
   [ "$status" -eq 0 ]
   [[ "$(tail -1 "$GH_READ_LOG")" == 'pr view --json url,headRefOid -- '* ]]
-  AUTHOR_SESSION=other-session run "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
-  [ "$status" -ne 0 ]
-  [[ "$(cat "$RECORDS/author.json")" == *'author-session'* ]]
+}
+
+@test "a recovered Gemini author records the same head and neither pane can approve" {
+  fixture 'finalize_commands = []'
+  rm "$RECORDS/author.json"
+  cat >"$BATS_TEST_TMPDIR/bin/herdr" <<'SH'
+#!/bin/sh
+printf '{"result":{"agent":{"agent":"agy","pane_id":"%s","agent_session":{"value":"%s-session"}}}}\n' "$3" "$3"
+SH
+  for pane in original recovered; do
+    HERDR_PANE_ID="$pane" "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
+  done
+  for pane in original recovered independent; do
+    rm "$RECORDS/defend.json"
+    HERDR_PANE_ID="$pane" "$ROOT/orch-gate" record-defend "$PR" --head "$HEAD_SHA"
+    session=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["session"])' "$RECORDS/defend.json")
+    review "$session" "$HEAD_SHA" APPROVED '' agy
+    run "$ROOT/orch-gate" check "$PR"
+    if [ "$pane" = independent ]; then
+      [ "$status" -eq 0 ]
+    else
+      [ "$status" -eq 1 ]
+      [[ "$output" == *'FAIL independent review - no independent recorded approval'* ]]
+    fi
+  done
+}
+
+@test "concurrent author writes retain the existing author and each new session once" {
+  fixture 'finalize_commands = []'
+  GITHUB_POLL_STATE_DIR="$BATS_TEST_TMPDIR/second-poll" AUTHOR_SESSION=second \
+    "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA" &
+  second_pid=$!
+  AUTHOR_SESSION=third "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
+  wait "$second_pid"
+  "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
+  python3 - "$RECORDS/author.json" <<'PY'
+import json, sys
+
+with open(sys.argv[1]) as source:
+    authors = json.load(source)["authors"]
+assert sorted(a["session"] for a in authors) == ["author-session", "second", "third"], authors
+PY
+}
+
+@test "a damaged author list prevents approval and re-recording" {
+  fixture 'finalize_commands = []'
+  printf '{"head":"%s","authors":[{"kind":"codex","session":"valid"},{}]}\n' "$HEAD_SHA" >"$RECORDS/author.json"
+  review reviewer-session "$HEAD_SHA"
+  run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'FAIL independent review - invalid author record'* ]]
+  run "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'invalid author record'* ]]
 }
 
 @test "Gemini author identity survives activity in another conversation" {
@@ -356,6 +407,7 @@ PY
   [ ! -e "$RECORDS/author.json" ]
   run "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  cp "$RECORDS/author.json" "$BATS_TEST_TMPDIR/first-author.json"
   python3 - <<'PY'
 import os, sqlite3
 from pathlib import Path
@@ -366,6 +418,7 @@ with sqlite3.connect(other) as db:
 PY
   run "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  cmp "$BATS_TEST_TMPDIR/first-author.json" "$RECORDS/author.json"
   rm "$RECORDS/defend.json"
   run "$ROOT/orch-gate" record-defend "$PR" --head "$HEAD_SHA"
   [ "$status" -eq 0 ]

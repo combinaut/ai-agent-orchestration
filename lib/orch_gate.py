@@ -2,6 +2,7 @@
 """Check the evidence required before a pull request is marked ready or merged."""
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -161,10 +162,56 @@ def record_review(url, head, node, identity, event):
     )
 
 
+def read_authors(path, head):
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except ValueError as error:
+        raise GateError(f"invalid author record at {path}") from error
+    if isinstance(record, dict) and record.get("head") == head:
+        authors = record.get("authors")
+        if authors is None and is_identity(record):
+            return [{"kind": record["kind"], "session": record["session"]}]
+        if isinstance(authors, list) and authors and all(map(is_identity, authors)):
+            return authors
+    raise GateError(f"invalid author record at {path}")
+
+
+def record_author(path, head, identity):
+    if not is_identity(identity):
+        raise GateError("the writing session must be Claude, Codex or Gemini")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with path.with_suffix(".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            authors = read_authors(path, head)
+            if identity not in authors:
+                github_poll.write_state(
+                    path, {"head": head, "authors": [*authors, identity]}
+                )
+    except OSError as error:
+        raise GateError(f"cannot save {path}: {error}") from error
+    return path
+
+
+def independent(reviewer, author):
+    if reviewer["session"] == author["session"]:
+        return False
+    if reviewer["kind"] == author["kind"] == "agy":
+        return reviewer["session"].startswith(AGY_PANE_PREFIX) == author[
+            "session"
+        ].startswith(AGY_PANE_PREFIX)
+    return True
+
+
 def approval(pr, records):
     head = pr["headRefOid"]
-    author = read_record(records / "author.json", head)
-    if not author:
+    try:
+        authors = read_authors(records / "author.json", head)
+    except GateError as error:
+        return None, str(error)
+    if not authors:
         return None, "no author session record for the head"
     for review in reversed(pr["reviews"]):
         node = review.get("id", "")
@@ -173,11 +220,7 @@ def approval(pr, records):
         if (review.get("commit") or {}).get("oid") != head:
             continue
         reviewer = read_record(records / "reviews" / f"{node}.json", head)
-        if not reviewer or reviewer["session"] == author["session"]:
-            continue
-        if reviewer["kind"] == author["kind"] == "agy" and reviewer[
-            "session"
-        ].startswith(AGY_PANE_PREFIX) != author["session"].startswith(AGY_PANE_PREFIX):
+        if not reviewer or not all(independent(reviewer, author) for author in authors):
             continue
         state = review.get("state")
         if reviewer.get("event") != state:
@@ -299,10 +342,10 @@ def main(argv):
             pr = snapshot(args.pr_url, fields="url,headRefOid")
             if pr["headRefOid"] != args.head:
                 raise GateError(f"the live PR head is {pr['headRefOid']}")
-            path /= "author.json"
+            path = record_author(path / "author.json", args.head, identity)
         else:
-            path /= "defend.json"
-        print(write_record(path, args.head, identity))
+            path = write_record(path / "defend.json", args.head, identity)
+        print(path)
         return 0
     except GateError as error:
         print(f"ERROR {sweep_record.one_line(str(error))}", file=sys.stderr)
