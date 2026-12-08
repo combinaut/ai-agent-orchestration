@@ -76,6 +76,9 @@ printf '%s\n' "$*" >>"$TMP/gh.calls"
 [ -z "${GH_DOWN:-}" ] || { echo "gh down" >&2; exit 1; }
 case "$*" in
   'api repos/acme/app/pulls/7') printf '{"title":"Add alpha","body":"%s","user":{"login":"author"},"base":{"ref":"%s","sha":"%s"},"head":{"sha":"%s"}}\n' "$(cat "$TMP/pr_body" 2>/dev/null || echo 'Adds alpha and its test.')" "$(cat "$TMP/pr_base" 2>/dev/null || echo main)" "$(cat "$TMP/pr_base_sha")" "$(cat "$TMP/pr_head" 2>/dev/null)" ;;
+  "api repos/acme/app/git/trees/$(cat "$TMP/pr_base_sha")") echo '{"tree":[]}' ;;
+  "api repos/acme/app/compare/$(cat "$TMP/pr_base_sha")...$(cat "$TMP/pr_head")?per_page=1")
+    printf '{"merge_base_commit":{"sha":"%s"}}\n' "$(cat "$TMP/pr_base_sha")" ;;
   'api user') echo '{"login":"me"}' ;;
   'api --paginate --slurp repos/acme/app/issues/7/comments') cat "$TMP/comments.json" 2>/dev/null || echo '[[]]' ;;
   'api --paginate --slurp repos/acme/app/pulls/7/comments') echo '[[]]' ;;
@@ -1344,13 +1347,6 @@ PY
   [ "$(field 'r["runtime"]')" = claude ]
   run --separate-stderr "$ROOT/orch-sweep-record" check --record "$TMP/record.json" --head "$HEAD_SHA" --exact --session "$session"
   [ "$status" -eq 0 ] || { printf '%s\n' "$stderr"; return 1; }
-
-  cp "$AGY_CONVERSATIONS_DIR/$session.db" "$AGY_CONVERSATIONS_DIR/22222222-2222-2222-2222-222222222222.db"
-  rm "$TMP/agent.calls"
-  run_sweep --runtime claude --no-comment
-  [ "$status" -eq 1 ]
-  [[ "$stderr" == *'worker session unavailable'* ]]
-  [ ! -e "$TMP/agent.calls" ]
 }
 
 @test "ORCH_HERDR_SESSION_TIMEOUT_S is how long the herdr session lookup may take" {
@@ -1947,11 +1943,12 @@ for fault in ("timeout", "oserror", "nonzero"):
   [ ! -e "$TMP/review.json" ]
 }
 
-@test "acceptance gate reuses a published sweep for the current head and live base" {
+@test "acceptance gate reuses a published sweep for the live head and base outside its checkout" {
   run_sweep
   [ "$status" -eq 0 ]
-  cd "$REPO" || return 1
+  cd "$TMP" || return 1
   run "$ROOT/orch-gate" check "$PR"
+  echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *'PASS finalize sweep'* ]]
   HEAD_SHA="$BASE_SHA"

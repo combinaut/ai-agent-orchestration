@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -102,8 +103,10 @@ def worker_identity(timeout=10):
             workspace = Path(agent["cwd"])
             if not workspace.is_absolute():
                 raise ValueError("Herdr did not report an absolute pane directory")
-            value = sweep_record.agy_conversation.resolve(
-                str(workspace), sweep_record.agy_store()
+            value = sweep_record.agy_conversation.resolve_latest(
+                str(workspace),
+                sweep_record.agy_store(),
+                deadline=time.monotonic() + timeout,
             )
         else:
             value = session["value"]
@@ -187,6 +190,8 @@ def approval(pr, records):
 
 
 def sweep_problem(pr, review):
+    repo, _ = pr_parts(pr["url"])
+    base = pr["baseRefOid"]
     comments = [
         {
             "id": int(match[1]),
@@ -206,7 +211,7 @@ def sweep_problem(pr, review):
         pr["url"],
         head,
         pr["baseRefName"],
-        sweep_record.pr_merge_base(pr["baseRefOid"], head),
+        lambda: sweep_record.github_merge_base(repo, base, head),
         trusted,
         comments,
         (review or {}).get("body"),
@@ -222,7 +227,8 @@ def check(selector, *, repo=None, allow_opt_out=False, timeout=45, stream=sys.st
     """Print all checks and return the pinned PR only when the gate passes."""
     try:
         pr = snapshot(selector, repo, timeout)
-        config = sweep_record.committed_settings(pr["url"], pr["baseRefOid"])
+        pr_repo, _ = pr_parts(pr["url"])
+        config = sweep_record.committed_settings(pr_repo, pr["baseRefOid"], remote=True)
         if allow_opt_out and config.get("review.acceptance_gate") is False:
             return pr
         head = pr["headRefOid"]

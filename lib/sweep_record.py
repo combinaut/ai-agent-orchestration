@@ -839,23 +839,37 @@ def record_problem(record, head):
 
 
 def base_settings_text(base, filename):
-    if not isinstance(base, str) or not SHA.fullmatch(base):
-        raise GateError("the PR response has no valid base.sha")
     listed = gate_git("ls-tree", "--name-only", base, "--", filename)
     return gate_git("show", f"{base}:{filename}") if listed.strip() else ""
 
 
-def committed_settings(repo, base):
-    label = f"{repo}@{base}:{orch_settings.REPO_FILE}"
-    text = base_settings_text(base, orch_settings.REPO_FILE)
+def github_settings_text(repo, base, filename):
+    tree = gh_json("api", f"repos/{repo}/git/trees/{base}")["tree"]
+    for entry in tree:
+        if entry["path"] == filename:
+            blob = gh_json("api", f"repos/{repo}/git/blobs/{entry['sha']}")
+            return base64.b64decode(blob["content"]).decode()
+    return ""
+
+
+def committed_settings(repo, base, *, remote=False):
+    if not isinstance(base, str) or not SHA.fullmatch(base):
+        raise GateError("the PR response has no valid base.sha")
+    filename = orch_settings.REPO_FILE
+    label = f"{repo}@{base}:{filename}"
     try:
+        text = (
+            github_settings_text(repo, base, filename)
+            if remote
+            else base_settings_text(base, filename)
+        )
         return {
             setting.key: value
             for setting, value in orch_settings.validate(
                 orch_settings.parse(text, label), label, "repo"
             ).items()
         }
-    except (orch_settings.ConfigError, OSError) as error:
+    except (OSError, ValueError) as error:
         raise GateError(f"cannot read committed settings: {error}") from error
 
 
@@ -875,6 +889,11 @@ def pr_merge_base(base, head):
             f"git cannot find the merge base of live base {base} and {head}"
         )
     return found.strip()
+
+
+def github_merge_base(repo, base, head):
+    comparison = gh_json("api", f"repos/{repo}/compare/{base}...{head}?per_page=1")
+    return comparison["merge_base_commit"]["sha"]
 
 
 def review_disputes(body):
@@ -921,7 +940,16 @@ class OpenFix(str):
 
 
 def gate_evidence(
-    url, head, base_ref, merge_base, trusted, comments, review_body, record_info=None
+    url,
+    head,
+    base_ref,
+    merge_base,
+    trusted,
+    comments,
+    review_body,
+    record_info=None,
+    *,
+    check_ancestry=False,
 ):
     latest = None
     for comment in comments:
@@ -941,9 +969,11 @@ def gate_evidence(
     why = record_problem(record, head)
     if why:
         return why
-    why = gate_since(record["base"], head)
-    if why:
-        return why
+    if check_ancestry:
+        why = gate_since(record["base"], head)
+        if why:
+            return why
+    merge_base = merge_base()
     if record["base"] != merge_base:
         return f"the PR base changed since the full sweep: it swept from {record['base']}, and {base_ref} gives {merge_base}; run orch-sweep run"
     if record_info is not None:
@@ -1010,11 +1040,12 @@ def gate(url, head, review_body=None, record_info=None):
         url,
         head,
         base.get("ref"),
-        merge_base,
+        lambda: merge_base,
         trusted,
         (c for page in pages for c in page),
         latest_review_body if review_body is None else review_body,
         record_info,
+        check_ancestry=True,
     )
 
 

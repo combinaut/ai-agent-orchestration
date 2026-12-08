@@ -29,6 +29,12 @@ with (Path(os.environ["GITHUB_POLL_STATE_DIR"]) / "github-write.lock").open("a")
 PY
     fi
     cat "$SNAPSHOT" ;;
+  'api repos/acme/app/git/trees/'*)
+    [ "$2" = "repos/acme/app/git/trees/$BASE_SHA" ] || exit 1
+    printf '{"tree":[{"path":".orchestration.toml","sha":"%s"}]}\n' "$SETTINGS_BLOB" ;;
+  'api repos/acme/app/git/blobs/'*)
+    [ "$2" = "repos/acme/app/git/blobs/$SETTINGS_BLOB" ] || exit 1
+    printf '{"content":"%s"}\n' "$SETTINGS_CONTENT" ;;
   'pr ready'|'pr merge') printf '%s\n' "$*" ;;
   *) exit 1 ;;
 esac
@@ -51,6 +57,9 @@ fixture() {
   git add .orchestration.toml
   git commit -qm base
   BASE_SHA=$(git rev-parse HEAD)
+  export SETTINGS_BLOB SETTINGS_CONTENT
+  SETTINGS_BLOB=$(git rev-parse "$BASE_SHA:.orchestration.toml")
+  SETTINGS_CONTENT=$(base64 <.orchestration.toml | tr -d '\n')
   git commit --allow-empty -qm head
   HEAD_SHA=$(git rev-parse HEAD)
   python3 -c 'import json, os
@@ -79,7 +88,7 @@ with open(os.environ["SNAPSHOT"], "w") as target:
 PY
 }
 
-@test "gate passes a same-family independent approval at the exact head and reads GitHub once" {
+@test "gate passes a same-family independent approval at the exact head and reads the PR snapshot once" {
   fixture 'finalize_commands = []'
   review reviewer-session "$HEAD_SHA"
   run "$ROOT/orch-gate" check "$PR"
@@ -96,6 +105,16 @@ PY
   run "$ROOT/orch-gate" check "$PR"
   [ "$status" -ne 0 ]
   [[ "$output" == *'FAIL independent review'* ]]
+}
+
+@test "gate reads the pinned base settings outside the PR checkout" {
+  fixture 'finalize_commands = []'
+  review reviewer-session "$HEAD_SHA"
+  cd "$BATS_TEST_TMPDIR" || return 1
+  run "$ROOT/orch-gate" check "$PR"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'PASS finalize sweep - disabled by the live base settings'* ]]
 }
 
 @test "gate refuses a recorded approval attached to a stale GitHub commit" {
@@ -240,6 +259,46 @@ SH
   AUTHOR_SESSION=other-session run "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
   [ "$status" -ne 0 ]
   [[ "$(cat "$RECORDS/author.json")" == *'author-session'* ]]
+}
+
+@test "record-author uses the active Gemini conversation in a reused worktree" {
+  fixture 'finalize_commands = []'
+  rm "$RECORDS/author.json"
+  export AGY_CONVERSATIONS_DIR="$BATS_TEST_TMPDIR/conversations"
+  export AGY_WORKTREE="$PWD"
+  session=00000000-0000-4000-8000-000000000002
+  mkdir "$AGY_CONVERSATIONS_DIR"
+  cat >"$BATS_TEST_TMPDIR/bin/herdr" <<'SH'
+#!/bin/sh
+printf '{"result":{"agent":{"agent":"agy","cwd":"%s"}}}\n' "$AGY_WORKTREE"
+SH
+  python3 - "$session" <<'PY'
+import os, sqlite3, sys
+from pathlib import Path
+
+store = Path(os.environ["AGY_CONVERSATIONS_DIR"])
+uri = Path(os.environ["AGY_WORKTREE"]).as_uri().encode()
+length = bytearray()
+remaining = len(uri)
+while remaining >= 128:
+    length.append((remaining & 127) | 128)
+    remaining >>= 7
+length.append(remaining)
+for mtime, session in enumerate(("00000000-0000-4000-8000-000000000001", sys.argv[1]), 1):
+    path = store / (session + ".db")
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE trajectory_metadata_blob (data BLOB)")
+        db.execute("INSERT INTO trajectory_metadata_blob VALUES (?)", (b"\x0a" + length + uri,))
+    os.utime(path, (mtime, mtime))
+PY
+  run "$ROOT/orch-gate" record-author "$PR" --head "$HEAD_SHA"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -q "\"session\": \"$session\"" "$RECORDS/author.json"
+  review "$session" "$HEAD_SHA"
+  run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'FAIL independent review - no independent recorded approval'* ]]
 }
 
 @test "record-defend writes its head and Herdr identity without a GitHub read" {
