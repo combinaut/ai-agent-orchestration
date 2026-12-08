@@ -29,4 +29,4 @@ Overwrite (never append) `handoff_<initiative>.md` in memory, under about 12,000
 - Open user questions.
 - Coordinator session name.
 
-Before the handoff, edit `initiative_<initiative>.md` (at least a dated `no change` log line). The Coordinator runs `initiative-check.py` on the handoff and refuses it when the page was not edited in this session or the "Big picture changes" line is empty; on `REFUSE`, fix what it names and reply with the path again.
+Before the handoff, edit `initiative_<initiative>.md` (at least a dated `no change` log line).
