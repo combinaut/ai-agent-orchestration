@@ -17,7 +17,7 @@ A slot is a file in `~/.claude/heavy-slots/` that holds the job's pid. `take` re
 - If the cap stays full, `take` prints `NEED SLOT`.
 - `take` exits 73 when the slot directory is not writable (for example in a sandbox). Run it again with write access to that directory.
 - Never create slot files by hand. Stop a job with `heavy-slot stop`, never with `pkill`.
-- The audit reports `STALESLOT` for a file whose pid is gone.
+- The audit reports `STALESLOT` when a recorded PID and its process group are both gone.
 - `prune`, `count`, and `take` remove a record only when its PID and process group are both gone. A PID-only record uses its PID as the process group ID.
 - A PID or process group that `heavy-slot` may not signal counts as live. Pruning uses the same lock as `take` and requires write access to an existing slot directory.
 - The balance watcher uses the same cap.

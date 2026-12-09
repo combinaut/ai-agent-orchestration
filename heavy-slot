@@ -86,6 +86,7 @@ LOCK_HELD=0
 case $SLOT_MAX in ''|*[!0-9]*|0) printf 'heavy-slot: ORCH_HEAVY_SLOTS_MAX must be a positive integer\n' >&2; exit 64 ;; esac
 case $KILL_GRACE in ''|*[!0-9]*) printf 'heavy-slot: ORCH_HEAVY_SLOTS_KILL_GRACE must be a non-negative integer\n' >&2; exit 64 ;; esac
 case $LONG_RUN in ''|*[!0-9]*) printf 'heavy-slot: ORCH_HEAVY_SLOTS_LONG_RUN must be a non-negative integer\n' >&2; exit 64 ;; esac
+KILL_GRACE=$((10#$KILL_GRACE))
 LONG_RUN=$((10#$LONG_RUN))
 
 usage() {
@@ -213,13 +214,17 @@ file_age() {
   printf '%s' "$((now - mtime))"
 }
 
+read_slot() {
+  { read -r "$2" "$3" || true; } 2>/dev/null <"$1"
+}
+
 # The slot lock covers the liveness check, deletion and publication.
 scan_slots() {
   local file pid pgid name
   SLOT_COUNT=0
   for file in "$SLOT_DIR"/*; do
     [ -f "$file" ] && [ ! -L "$file" ] || continue
-    read -r pid pgid 2>/dev/null <"$file" || continue
+    read_slot "$file" pid pgid || continue
     if slot_is_live "$pid" "$pgid"; then
       SLOT_COUNT=$((SLOT_COUNT + 1))
     elif valid_process_id "$pid" && valid_process_id "${pgid:-$pid}"; then
@@ -249,7 +254,7 @@ list_slots() {
   [ -d "$SLOT_DIR" ] || return 0
   for file in "$SLOT_DIR"/*; do
     [ -f "$file" ] || continue
-    read -r pid pgid <"$file" || true
+    read_slot "$file" pid pgid || continue
     age=$(file_age "$file")
     state=live
     slot_is_live "$pid" "$pgid" || state=stale
@@ -288,9 +293,10 @@ clear_lock() {
 }
 
 take_lock() {
-  local deadline=${1:-} holder started reclaim_status
+  local deadline=${1:-} job_pid=${2:-} holder started reclaim_status
   mkdir -p "$SLOT_DIR" 2>/dev/null || { cannot_write_slot_dir; return $?; }
   while ! mkdir "$LOCK_DIR" 2>/dev/null; do
+    if [ -n "$job_pid" ] && ! is_pid_live "$job_pid"; then return 1; fi
     if ! test -d "$LOCK_DIR"; then
       probe_slot_dir
     else
@@ -414,7 +420,7 @@ record_identity() {
   read -r start rest <<<"$IDENTITY"
   if [ -n "$start" ]; then
     CLEANUP_MODE=1
-    if take_lock "$(( $(date +%s) + 1 ))"; then
+    if take_lock "$(( $(date +%s) + KILL_GRACE + LOCK_MAX_AGE ))" "$2"; then
       read -r held rest 2>/dev/null <"$SLOT_DIR/$1" || true
       if [ "$held" = "$2" ] && mkdir -p "$IDS_DIR" 2>/dev/null &&
         printf '%s %s\n' "$2" "$start" >"$IDS_DIR/$1" 2>/dev/null; then

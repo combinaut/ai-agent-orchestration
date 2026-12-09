@@ -453,6 +453,30 @@ install_failing_mv() {
   [ ! -e "$ORCH_HEAVY_SLOTS_DIR/agent-dead" ]
 }
 
+@test "a live PID record without a trailing newline counts toward capacity" {
+  printf '%s' "$$" >"$ORCH_HEAVY_SLOTS_DIR/agent-live"
+  ORCH_HEAVY_SLOTS_MAX=1 run "$HELPER" take agent-next --wait-max 0 -- true
+  [ "$status" -eq 75 ]
+}
+
+@test "list skips a slot removed before it opens the record" {
+  printf '999999\n' >"$ORCH_HEAVY_SLOTS_DIR/agent-vanished"
+  # shellcheck disable=SC2317,SC2329 # The list process calls the exported function.
+  function [ {
+    if builtin [ "$1" = -f ] && builtin [ "${2:-}" = "$TEST_ROOT/slots/agent-vanished" ]; then
+      mv "$2" "$TEST_ROOT/vanished"
+      return 0
+    fi
+    builtin [ "$@"
+  }
+  export -f '['
+  run "$HELPER" list
+  unset -f '['
+  [ -e "$TMP/vanished" ]
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
 @test "prune holds the capacity lock from the process check through deletion" {
   printf '999999\n' >"$ORCH_HEAVY_SLOTS_DIR/agent-reuse"
   mkfifo "$TMP/prune-release"
@@ -1318,6 +1342,25 @@ SH
 
 # shellcheck disable=SC2016 # The shim's bash expands this.
 HANG='echo $$ >"$TEST_ROOT/hung"; exec sleep 60'
+
+@test "identity publication waits for a cleanup lock held within the kill grace" {
+  identity_shim
+  # shellcheck disable=SC2016 # The probe expands the release path.
+  ORCH_HEAVY_SLOTS_KILL_GRACE=4 ORCH_PYTHON3="$TMP/identity-python" \
+    HOOK='echo ready >"$TEST_ROOT/probe-ready"; until [ -e "$TEST_ROOT/probe-release" ]; do sleep 0.05; done' \
+    "$HELPER" take agent-identity -- sleep 30 3>&- &
+  wait_for_file "$TMP/probe-ready"
+  read -r job_pid <"$ORCH_HEAVY_SLOTS_DIR/agent-identity"
+  mkdir "$ORCH_HEAVY_SLOTS_DIR/.lock"
+  printf '%s\n' "$$" >"$ORCH_HEAVY_SLOTS_DIR/.lock/pid"
+  date +%s >"$ORCH_HEAVY_SLOTS_DIR/.lock/started"
+  : >"$TMP/probe-release"
+  sleep 2
+  mv "$ORCH_HEAVY_SLOTS_DIR/.lock" "$TMP/released-lock"
+  wait_for_file "$ORCH_HEAVY_SLOTS_DIR/.ids/agent-identity"
+  read -r recorded_pid _ <"$ORCH_HEAVY_SLOTS_DIR/.ids/agent-identity"
+  [ "$recorded_pid" = "$job_pid" ]
+}
 
 @test "a pruned take cannot overwrite its successor's identity" {
   identity_shim
