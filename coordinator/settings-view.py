@@ -125,7 +125,6 @@ APPLIES = {
     ),
     **_applies(
         INSTALL,
-        "pr.author",
         "legacy.map_repo",
         "install.repo_path",
         "install.env",
@@ -139,6 +138,7 @@ APPLIES = {
     ),
     **_applies(
         SCRIPTS_AND_SERVICES,
+        "pr.author",
         "watchers.python3",
         "herdr.bin",
     ),
