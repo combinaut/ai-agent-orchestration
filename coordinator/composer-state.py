@@ -62,7 +62,7 @@ def parse_lines(screen):
 
 
 def is_rule(plain):
-    """Composer borders start at column 0 and may embed a session name; typed lines are indented."""
+    """Composer borders start at column 0 and may embed a session name; continuation lines are indented."""
     line = plain.rstrip()
     if not line or line[0].isspace() or is_prompt(line):
         return False
