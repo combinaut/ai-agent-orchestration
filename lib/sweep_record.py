@@ -859,9 +859,7 @@ def actor_login(actor):
 def trusted_sweep_logins(author, own_login, reviewer):
     if own_login and author != own_login:
         return {own_login}
-    if own_login:
-        return {own_login, reviewer} - {""}
-    return {reviewer} - {"", author}
+    return {author, reviewer} - {""}
 
 
 def record_problem(record, head):

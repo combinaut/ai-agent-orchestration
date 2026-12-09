@@ -200,6 +200,17 @@ PY
   [[ "$output" == *"PASS pr-defend - recorded on $HEAD_SHA"* ]]
 }
 
+@test "gate accepts same-account sweep and approval evidence with no configured login" {
+  fixture ''
+  sweep_comment same-login
+  review reviewer-session "$HEAD_SHA" COMMENTED 'Verdict: APPROVE'
+  ORCH_PR_AUTHOR='' run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'PASS independent review'* ]]
+  [[ "$output" == *'PASS finalize sweep'* ]]
+  [[ "$output" == *'PASS pr-defend'* ]]
+}
+
 @test "gate refuses an outside PR sweep posted by its author or another login" {
   fixture '' outside-login
   rm "$RECORDS/author.json"
@@ -282,13 +293,13 @@ PY
   [ "$(grep -cxF 'api user' "$GH_CALL_LOG")" -eq 1 ]
 }
 
-@test "gate reports an @me lookup failure under independent review" {
+@test "gate reports an @me lookup failure and leaves the sweep unchecked" {
   outside_fixture
   review reviewer-session "$HEAD_SHA"
   ORCH_PR_AUTHOR=@me FAIL_VIEWER_LOOKUP=1 run "$ROOT/orch-gate" check "$PR"
   [ "$status" -ne 0 ]
   [[ "$output" == *'FAIL independent review - gh api user failed: user endpoint unavailable'* ]]
-  [[ "$output" == *'FAIL finalize sweep - no full orch-sweep comment by a trusted login'* ]]
+  [[ "$output" == *'FAIL finalize sweep - not checked because the configured GitHub login could not be resolved'* ]]
   [[ "$output" == *'PASS pr-defend'* ]]
 }
 

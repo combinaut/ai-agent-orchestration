@@ -21,7 +21,9 @@ from GitHub. It prints one PASS or FAIL line for each requirement.
 - **Finalize sweep.** The gate uses the published full `orch-sweep run` record
   and the same exact-head, live merge-base, and fix-dispute checks as
   `orch-sweep-record gate`. An outside PR's sweep must be published under the
-  configured `pr.author` login. An empty `review.finalize_commands` list in the
+  configured `pr.author` login. If resolving that setting fails, the gate
+  reports the error under independent review and marks the sweep as unchecked.
+  An empty `review.finalize_commands` list in the
   committed live base skips this requirement. [Sweep script](sweep-script.md)
 - **PR defense.** `/pr-defend` calls `orch-gate record-defend <pr-url> --head
   <sha>` after confirming its report still covers the live head and base.

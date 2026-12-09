@@ -293,14 +293,15 @@ def check(
             review, review_issue = approval(pr, records, author, own_login, deadline)
         except GateError as error:
             review, review_issue = None, str(error)
-        try:
-            sweep_issue = (
-                sweep_problem(pr, review, author, own_login or "", deadline)
-                if finalize
-                else None
-            )
-        except GateError as error:
-            sweep_issue = str(error)
+        sweep_issue = None
+        if finalize:
+            if own_login is None:
+                sweep_issue = "not checked because the configured GitHub login could not be resolved"
+            else:
+                try:
+                    sweep_issue = sweep_problem(pr, review, author, own_login, deadline)
+                except GateError as error:
+                    sweep_issue = str(error)
         defense = read_record(records / "defend.json", head)
     except (
         GateError,
