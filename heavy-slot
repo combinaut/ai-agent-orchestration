@@ -215,7 +215,9 @@ file_age() {
 }
 
 read_slot() {
-  { read -r "$2" "$3" || true; } 2>/dev/null <"$1"
+  local record
+  { IFS= read -r -d '' record && return 1; :; } 2>/dev/null <"$1" || return 1
+  read -r "$2" "$3" <<< "${record//[[:space:]]/ }"
 }
 
 # The slot lock covers the liveness check, deletion and publication.
@@ -223,11 +225,14 @@ scan_slots() {
   local file pid pgid name
   SLOT_COUNT=0
   for file in "$SLOT_DIR"/*; do
-    [ -f "$file" ] && [ ! -L "$file" ] || continue
+    [ -f "$file" ] || continue
     read_slot "$file" pid pgid || continue
+    if ! valid_process_id "$pid" || ! valid_process_id "${pgid:-$pid}"; then
+      continue
+    fi
     if slot_is_live "$pid" "$pgid"; then
       SLOT_COUNT=$((SLOT_COUNT + 1))
-    elif valid_process_id "$pid" && valid_process_id "${pgid:-$pid}"; then
+    elif [ ! -L "$file" ]; then
       name=${file##*/}
       rm -f "$NOTES_DIR/$name" "$IDS_DIR/$name" && rm -f "$file" || return 73
     fi
@@ -514,7 +519,7 @@ take_slot() {
       rm -f "$SLOT_FILE" || { release_lock; die "cannot replace $SLOT_FILE"; }
     fi
     if [ -e "$SLOT_FILE" ] || [ -L "$SLOT_FILE" ]; then
-      [ ! -f "$SLOT_FILE" ] || read -r existing_pid existing_group 2>/dev/null <"$SLOT_FILE" || true
+      [ ! -f "$SLOT_FILE" ] || read_slot "$SLOT_FILE" existing_pid existing_group || true
       release_lock
       if slot_is_live "$existing_pid" "$existing_group"; then
         printf 'heavy-slot: slot %s is already live (pid %s)\n' "$name" "$existing_pid" >&2

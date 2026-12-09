@@ -453,6 +453,48 @@ install_failing_mv() {
   [ ! -e "$ORCH_HEAVY_SLOTS_DIR/agent-dead" ]
 }
 
+@test "live symlinked records count toward capacity and prune preserves dead links" {
+  printf '%s\n' "$$" >"$TMP/live-record"
+  printf '999999\n' >"$TMP/dead-record"
+  ln -s "$TMP/live-record" "$ORCH_HEAVY_SLOTS_DIR/agent-live-link"
+  ln -s "$TMP/dead-record" "$ORCH_HEAVY_SLOTS_DIR/agent-dead-link"
+
+  run "$HELPER" count
+  [ "$status" -eq 0 ]
+  count=$output
+  ORCH_HEAVY_SLOTS_MAX=1 run "$HELPER" take agent-next --wait-max 0 -- true
+  [ "$count" = 1 ]
+  [ "$status" -eq 75 ]
+  run "$HELPER" prune
+  [ "$status" -eq 0 ]
+  [ -L "$ORCH_HEAVY_SLOTS_DIR/agent-live-link" ]
+  [ -L "$ORCH_HEAVY_SLOTS_DIR/agent-dead-link" ]
+  [ "$(cat "$TMP/dead-record")" = 999999 ]
+}
+
+@test "prune and count read the whole slot record" {
+  in_own_session sleep 30 3>&- &
+  pid=$!
+  tries=0
+  until kill -0 -- "-$pid" 2>/dev/null; do
+    [ "$tries" -lt 100 ] || return 1
+    sleep 0.05
+    tries=$((tries + 1))
+  done
+  printf '999999\n%s\n' "$pid" >"$ORCH_HEAVY_SLOTS_DIR/agent-group"
+  printf '999999\n999998\nunexpected\n' >"$ORCH_HEAVY_SLOTS_DIR/agent-invalid"
+  printf '999999\0unexpected\n' >"$ORCH_HEAVY_SLOTS_DIR/agent-nul"
+
+  run "$HELPER" prune
+  [ "$status" -eq 0 ]
+  [ -f "$ORCH_HEAVY_SLOTS_DIR/agent-group" ]
+  [ -f "$ORCH_HEAVY_SLOTS_DIR/agent-invalid" ]
+  [ -f "$ORCH_HEAVY_SLOTS_DIR/agent-nul" ]
+  run "$HELPER" count
+  [ "$status" -eq 0 ]
+  [ "$output" = 1 ]
+}
+
 @test "a live PID record without a trailing newline counts toward capacity" {
   printf '%s' "$$" >"$ORCH_HEAVY_SLOTS_DIR/agent-live"
   ORCH_HEAVY_SLOTS_MAX=1 run "$HELPER" take agent-next --wait-max 0 -- true
