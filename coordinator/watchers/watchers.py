@@ -572,6 +572,15 @@ def displayed_recycle_reading(line):
     return {"remaining": 100 - (amount + 0.5)}
 
 
+def worker_window(current, saved, codex_home):
+    window = recycle_policy.model_window(current, codex_home=codex_home)
+    if window is None and current.get("model", saved.get("model")) == saved.get(
+        "model"
+    ):
+        return saved.get("window")
+    return window
+
+
 def below_recycle_limit(line, reading, current, codex_home):
     if reading is None:
         reading = displayed_recycle_reading(line)
@@ -580,9 +589,9 @@ def below_recycle_limit(line, reading, current, codex_home):
     if line.startswith("RECYCLE "):
         return recycle_amount(reading) is None
 
+    window = worker_window(current, reading, codex_home)
     usage = {
-        "model": current.get("model", reading.get("model", "")),
-        "window": current.get("window", reading.get("window")),
+        "window": reading.get("window", window),
         **{
             field: reading[field]
             for field in ("tokens", "remaining")
@@ -593,7 +602,7 @@ def below_recycle_limit(line, reading, current, codex_home):
     hard_stage = line.startswith("RECYCLE-WORKER-HARD ")
     if tokens is None:
         return not hard_stage and recycle_amount(usage) is None
-    soft, hard = recycle_policy.limits(usage, codex_home=codex_home)
+    soft, hard = recycle_policy.limits({"window": window}, codex_home=codex_home)
     return tokens < (hard if hard_stage else soft)
 
 
@@ -626,7 +635,7 @@ def reduce_context(before, after, raw):
             and line.startswith("RECYCLE-WORKER-SOFT ")
             and old.split()[2] == line.split()[2]
         ):
-            # HARD stays latched per session and owner.
+            # HARD survives a same-owner SOFT dip while its saved reading qualifies.
             after[key] = line.replace("RECYCLE-WORKER-SOFT ", "RECYCLE-WORKER-HARD ", 1)
     moved = {
         key
@@ -673,11 +682,16 @@ def reduce_context(before, after, raw):
     saved_readings = {
         key: reading for key, reading in readings.items() if key in remembered
     }
-    saved_readings.update(
-        (key, dict(raw["usage"][key]))
-        for key, line in remembered.items()
-        if line.startswith(RECYCLE_LINES) and current_lines.get(key) == line
-    )
+    for key, line in current_lines.items():
+        if not line.startswith(RECYCLE_LINES) or after[key] != line:
+            continue
+        reading = dict(raw["usage"][key])
+        if line.startswith("RECYCLE-WORKER"):
+            codex_home = _codex_home() if present[key].get("agent") == "codex" else None
+            window = worker_window(reading, readings.get(key, {}), codex_home)
+            if window is not None:
+                reading["window"] = window
+        saved_readings[key] = reading
     if saved_readings:
         remembered[RECYCLE_READINGS] = saved_readings
     owners = workspace_owners(raw)
@@ -713,7 +727,7 @@ def reduce_context(before, after, raw):
     return remembered, events
 
 
-def restore_hard_readings(before, events):
+def restore_hard_readings(before, events, usage):
     readings = dict(before.get(RECYCLE_READINGS, {}))
     missing = {
         recycle_cleared(line): key
@@ -727,11 +741,32 @@ def restore_hard_readings(before, events):
         if not missing:
             break
         for line in reversed(json.loads(batch["line"]).get("events", ())):
-            if line.startswith("RECYCLE-WORKER-HARD "):
-                key = missing.pop(recycle_cleared(line), None)
-                reading = displayed_recycle_reading(line)
-                if key is not None and reading is not None:
-                    readings[key] = reading
+            if not line.startswith("RECYCLE-WORKER-HARD "):
+                continue
+            key = missing.pop(
+                line if line.endswith(" cleared") else recycle_cleared(line), None
+            )
+            if key is None:
+                continue
+            reading = displayed_recycle_reading(line)
+            if reading is None:
+                continue
+            latest = displayed_recycle_reading(before[key]) or {}
+            if "remaining" in reading and "remaining" in latest:
+                reading = min(reading, latest, key=lambda value: value["remaining"])
+            elif latest:
+                window = usage.get(key, {}).get("window")
+                started_tokens = recycle_policy.used_tokens(
+                    dict(reading, window=window)
+                )
+                latest_tokens = recycle_policy.used_tokens(dict(latest, window=window))
+                if (
+                    started_tokens is not None
+                    and latest_tokens is not None
+                    and latest_tokens > started_tokens
+                ):
+                    reading = latest
+            readings[key] = reading
     return {**before, RECYCLE_READINGS: readings}
 
 
@@ -2308,7 +2343,9 @@ def cycle_pass(base, mode, collector, failures, budget):
                 before = state["before"]
                 raw = collector(before)
                 if mode == "context" and before:
-                    before = restore_hard_readings(before, state["events"])
+                    before = restore_hard_readings(
+                        before, state["events"], raw["usage"]
+                    )
                 after, reduced_events = reduce(mode, before, raw)
             reduced = True
             if not state.get("baseline_pending") or mode == "answers":

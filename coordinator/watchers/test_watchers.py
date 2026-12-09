@@ -538,6 +538,39 @@ class WatcherTests(IsolatedTestCase):
                 [worker_line("cleared").replace("-SOFT", "-HARD"), worker_line("305k")],
             )
 
+    def test_context_keeps_a_newer_qualifying_legacy_hard_reading(self):
+        for name, first, second, amount in (
+            ("tokens", {"tokens": 460000}, {"tokens": 480000}, "460k"),
+            ("percentage", {"remaining": 54}, {"remaining": 52}, "46%"),
+            ("mixed", {"remaining": 54}, {"tokens": 480000}, "46%"),
+        ):
+            with self.subTest(name=name), patch.object(self, "base", self.base / name):
+                raw = worker_context(0)
+                raw["usage"]["session-worker-001"] = dict(first, window=1000000)
+                self.assertEqual(
+                    self.events(raw), [worker_line(amount).replace("-SOFT", "-HARD")]
+                )
+                raw["usage"]["session-worker-001"] = dict(second, window=1000000)
+                self.assertEqual(self.events(raw), [])
+                state_path = self.base / "context.json"
+                state = json.loads(state_path.read_text())
+                state["before"].pop(w.RECYCLE_READINGS)
+                state_path.write_text(json.dumps(state))
+                with patch.dict(os.environ, {"ORCH_WORKER_HARD_TOKENS": "470000"}):
+                    self.assertEqual(self.events(raw), [])
+
+    def test_context_rechecks_saved_worker_percentage_against_a_new_window(self):
+        raw = worker_context(0)
+        usage = {"remaining": 30, "window": 250000}
+        raw["usage"]["session-worker-001"] = usage
+        self.assertEqual(
+            self.events(raw), [worker_line("70%").replace("-SOFT", "-HARD")]
+        )
+        usage.update(remaining=90, window=1000000)
+        self.assertEqual(
+            self.events(raw), [worker_line("cleared").replace("-SOFT", "-HARD")]
+        )
+
     def test_context_rearms_worker_percentage_fallback(self):
         raw = worker_context(0)
         raw["usage"]["session-worker-001"] = {"remaining": 43}
@@ -1124,6 +1157,36 @@ class WatcherTests(IsolatedTestCase):
         worker["agent"] = "codex"
         worker["agent_session"] = {"agent": "codex", "kind": "id", "value": sid}
         return raw
+
+    def test_codex_hard_latch_survives_a_temporary_model_cache_failure(self):
+        sid = "codex-fixture"
+        raw = self.codex_worker_raw(sid)
+        raw["usage"] = {
+            "session-architect-001": {"tokens": 1000},
+            sid: {"tokens": 150000, "model": "gpt-fixture"},
+        }
+        cache = self.base / "models_cache.json"
+        cached_model = json.dumps(
+            {"models": [{"slug": "gpt-fixture", "context_window": 250000}]}
+        )
+        with patch.dict(os.environ, {"CODEX_HOME": str(self.base)}):
+            cache.write_text(cached_model)
+            self.assertEqual(
+                self.events(raw), [worker_line("150k").replace("-SOFT", "-HARD")]
+            )
+            cache.write_text("unreadable")
+            during_failure = self.events(raw)
+            cache.write_text(cached_model)
+            after_recovery = self.events(raw)
+            self.assertEqual((during_failure, after_recovery), ([], []))
+            cache.write_text(
+                json.dumps(
+                    {"models": [{"slug": "gpt-fixture", "context_window": 350000}]}
+                )
+            )
+            self.assertEqual(
+                self.events(raw), [worker_line("cleared").replace("-SOFT", "-HARD")]
+            )
 
     def test_codex_worker_soft_hard_clamp_and_latch(self):
         sid = "01a25274-ef96-7a83-889d-fb8b9b0d348c"
