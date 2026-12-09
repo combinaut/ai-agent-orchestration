@@ -739,13 +739,17 @@ def reduce_architect_idle(previous, raw):
             "agent_status"
         ) not in IDLE_STATUSES:
             continue
-        pane, session = row["pane_id"], identity(row)
+        pane = row["pane_id"]
+        session = (row.get("agent_session") or {}).get("value")
+        seq = row.get("state_change_seq")
         old = previous.get(pane, {})
-        entry = (
-            dict(old)
-            if old.get("session") == session
-            else dict(session=session, since=now)
-        )
+        old_session = old.get("session")
+        same_session = not (session and old_session and session != old_session)
+        old_seq = old.get("seq") if same_session else None
+        same_state = seq is None or old_seq is None or seq == old_seq
+        entry = dict(old) if old and same_session and same_state else dict(since=now)
+        entry["session"] = session or old_session
+        entry["seq"] = seq if seq is not None else old_seq
         elapsed = now - entry["since"]
         if not entry.get("fired") and elapsed >= threshold:
             label = (

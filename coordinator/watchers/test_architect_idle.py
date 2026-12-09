@@ -14,14 +14,17 @@ PANE = "wA:p1"
 LINE = f"ARCHITECT IDLE {PANE} Architect::example 30m"
 
 
-def architect_snapshot(now, status="idle", role="architect", session="s1"):
+def architect_snapshot(
+    now, status="idle", role="architect", session="s1", state_change_seq=None
+):
     row = dict(
         pane_id=PANE,
         workspace_id="wA",
         agent="codex",
         name="Architect::example",
         agent_status=status,
-        agent_session={"value": session},
+        agent_session={"value": session} if session else None,
+        state_change_seq=state_change_seq,
         tokens={"role": role},
     )
     return dict(result={"agents": [row]}, workspaces={}, observed_at=now)
@@ -62,9 +65,30 @@ class ArchitectIdleTests(IsolatedTestCase):
         self.assertEqual(self.step(3720), [LINE])
 
     def test_a_replacement_session_starts_its_own_clock(self):
-        self.step(0)
+        self.step(0, state_change_seq=10)
+        self.assertEqual(self.step(60, session=None), [])
         self.assertEqual(self.step(1800, session="s2"), [])
-        self.assertEqual(self.step(3600, session="s2"), [LINE])
+        self.assertEqual(self.step(1860, session="s2", state_change_seq=30), [])
+        self.assertEqual(self.step(3600, session="s2", state_change_seq=30), [LINE])
+
+    def test_missing_session_metadata_keeps_the_clock_and_fired_state(self):
+        self.step(0)
+        self.assertEqual(self.step(60, session=None), [])
+        self.assertEqual(self.step(120), [])
+        self.assertEqual(self.step(1800), [LINE])
+        self.assertEqual(self.step(1860, session=None), [])
+        self.assertEqual(self.step(1920), [])
+        self.assertEqual(self.step(3720), [])
+
+    def test_work_between_polls_restarts_the_clock(self):
+        self.step(0, state_change_seq=10)
+        self.assertEqual(self.step(60, state_change_seq=12), [])
+        self.assertEqual(self.step(120), [])
+        self.assertEqual(self.step(1800, status="done", state_change_seq=12), [])
+        self.assertEqual(self.step(1860, status="done", state_change_seq=12), [LINE])
+        self.assertEqual(self.step(1920), [])
+        self.assertEqual(self.step(1980, state_change_seq=14), [])
+        self.assertEqual(self.step(3780, state_change_seq=14), [LINE])
 
     def test_a_name_without_the_architect_tag_is_ineligible(self):
         self.step(0, role="coordinator")

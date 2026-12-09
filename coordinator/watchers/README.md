@@ -327,7 +327,8 @@ blocker alerts. Dedupe survives service restarts.
 `role=architect`. The workers watcher uses its existing 60-second `herdr agent list` poll.
 The timer starts on the first idle or done observation and fires once at or after
 `architects.idle_s` (default 1800 seconds). A blocked, working, or other non-idle
-status ends the period. The elapsed time is reported in whole minutes.
+status ends the period. A change in the session ID or Herdr's effective-state
+sequence starts a fresh period. The elapsed time is reported in whole minutes.
 
 ### close-worker.sh
 
