@@ -165,7 +165,7 @@ SETTINGS = [
         "ORCH_PR_AUTHOR",
         "str",
         "",
-        'GitHub login whose open PRs the audit watches in the repos of the open workspaces ("@me" works); required by the audit watcher',
+        'GitHub login used by the acceptance gate and required by the audit watcher ("@me" works)',
     ),
     _g(
         "pr.since",

@@ -205,23 +205,11 @@ def independent(reviewer, author):
     return True
 
 
-def outside_author(pr, deadline):
-    login = (pr.get("author") or {}).get("login")
-    if not login:
-        return False
-    own_login = orch_settings.resolved_global(
-        orch_settings.config_path(os.environ), os.environ
-    )["ORCH_PR_AUTHOR"]
-    if own_login == "@me":
-        own_login = sweep_record.gh_json("api", "user", deadline=deadline).get("login")
-    return bool(own_login and login.casefold() != own_login.casefold())
-
-
-def approval(pr, records, deadline):
+def approval(pr, records, outside):
     head = pr["headRefOid"]
     try:
         authors = read_authors(records / "author.json", head)
-        if not authors and not outside_author(pr, deadline):
+        if not authors and not outside:
             return None, "no author session record for the head"
     except GateError as error:
         return None, str(error)
@@ -245,7 +233,7 @@ def approval(pr, records, deadline):
     return None, "no independent recorded approval on this head"
 
 
-def sweep_problem(pr, review, deadline):
+def sweep_problem(pr, review, author, own_login, deadline):
     repo, _ = pr_parts(pr["url"])
     base = pr["baseRefOid"]
     comments = [
@@ -257,11 +245,9 @@ def sweep_problem(pr, review, deadline):
         for comment in pr["comments"]
         if (match := re.search(r"#issuecomment-(\d+)$", comment.get("url") or ""))
     ]
-    trusted = {
-        actor["login"]
-        for actor in (pr.get("author"), (review or {}).get("author"))
-        if actor and actor.get("login")
-    }
+    trusted = sweep_record.trusted_sweep_logins(
+        author, own_login, sweep_record.actor_login((review or {}).get("author"))
+    )
     head = pr["headRefOid"]
     return sweep_record.gate_evidence(
         pr["url"],
@@ -295,10 +281,22 @@ def check(
             return pr
         head = pr["headRefOid"]
         records = record_dir(pr["url"], head)
-        review, review_issue = approval(pr, records, deadline)
+        author = sweep_record.actor_login(pr.get("author"))
+        own_login = ""
+        try:
+            if author:
+                own_login = sweep_record.configured_author_login(deadline=deadline)
+            outside = bool(author and own_login and author != own_login)
+            review, review_issue = approval(pr, records, outside)
+        except GateError as error:
+            review, review_issue = None, str(error)
         finalize = sweep_record.finalize_enabled(config)
         try:
-            sweep_issue = sweep_problem(pr, review, deadline) if finalize else None
+            sweep_issue = (
+                sweep_problem(pr, review, author, own_login, deadline)
+                if finalize
+                else None
+            )
         except GateError as error:
             sweep_issue = str(error)
         defense = read_record(records / "defend.json", head)

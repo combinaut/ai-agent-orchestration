@@ -52,7 +52,8 @@ PY
       printf 'user endpoint unavailable\n' >&2
       exit 1
     fi
-    printf '{"login":"same-login"}\n' ;;
+    viewer_reply='{"login":"same-login"}'
+    printf '%s\n' "${VIEWER_REPLY:-$viewer_reply}" ;;
   'pr ready'|'pr merge') printf '%s\n' "$*" ;;
   *) exit 1 ;;
 esac
@@ -93,8 +94,13 @@ print(json.dumps(dict(url=os.environ["PR"], headRefOid=os.environ["HEAD_SHA"],
 outside_fixture() {
   fixture '' outside-login
   rm "$RECORDS/author.json"
-  PYTHONPATH="$ROOT/lib" python3 - <<'PY'
+  sweep_comment "${1:-same-login}"
+}
+
+sweep_comment() {
+  PYTHONPATH="$ROOT/lib" python3 - "$1" <<'PY'
 import json, os
+import sys
 from pathlib import Path
 from sweep_record import CLEAN_TREE, MARKER
 
@@ -108,8 +114,8 @@ record = dict(tool="orch-sweep", version=1, run_nonce="0" * 32,
     plan=[dict(name="gate", lines=1, files=[dict(path="gate.py", lines=1)])],
     pr_text=1, sweep_agent_ids=["comments", "footprint", "pr-text"], items=[],
     dropped=[], open_fix=0, deviation=None)
-pr["comments"] = [dict(url=pr["url"] + "#issuecomment-1", author=pr["author"],
-    body=f"{MARKER}\n```json\n{json.dumps(record)}\n```")]
+pr["comments"].append(dict(url=f"{pr['url']}#issuecomment-{len(pr['comments']) + 1}",
+    author={"login": sys.argv[1]}, body=f"{MARKER}\n```json\n{json.dumps(record)}\n```"))
 path.write_text(json.dumps(pr))
 PY
 }
@@ -118,13 +124,13 @@ review() {
   local session=$1 head=$2 state=${3:-APPROVED} body=${4:-}
   mkdir -p "$RECORDS/reviews"
   printf '{"kind":"%s","session":"%s","event":"%s","head":"%s"}\n' "${5:-codex}" "$session" "$state" "$HEAD_SHA" >"$RECORDS/reviews/PRR_fixture.json"
-  python3 - "$head" "$state" "$body" <<'PY'
+  python3 - "$head" "$state" "$body" "${REVIEW_LOGIN:-same-login}" <<'PY'
 import json, os, sys
 with open(os.environ["SNAPSHOT"]) as source:
     snap = json.load(source)
-head, state, body = sys.argv[1:]
+head, state, body, login = sys.argv[1:]
 snap["reviews"] = [dict(id="PRR_fixture", state=state, body=body,
-    author={"login": "same-login"}, commit={"oid": head})]
+    author={"login": login}, commit={"oid": head})]
 with open(os.environ["SNAPSHOT"], "w") as target:
     json.dump(snap, target)
 PY
@@ -194,6 +200,24 @@ PY
   [[ "$output" == *"PASS pr-defend - recorded on $HEAD_SHA"* ]]
 }
 
+@test "gate refuses an outside PR sweep posted by its author or another login" {
+  fixture '' outside-login
+  rm "$RECORDS/author.json"
+  REVIEW_LOGIN=reviewer-login review reviewer-session "$HEAD_SHA"
+  for untrusted_login in outside-login reviewer-login; do
+    sweep_comment "$untrusted_login"
+    run "$ROOT/orch-gate" check "$PR"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *'PASS independent review'* ]]
+    [[ "$output" == *'FAIL finalize sweep'* ]]
+    [[ "$output" == *'PASS pr-defend'* ]]
+  done
+
+  sweep_comment SAME-LOGIN
+  run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -eq 0 ]
+}
+
 @test "gate refuses an outside PR without a recorded approval on its head" {
   outside_fixture
   for reviewed_head in "$BASE_SHA" "$HEAD_SHA"; do
@@ -241,6 +265,27 @@ PY
   ORCH_PR_AUTHOR=@me FAIL_VIEWER_LOOKUP=1 run "$ROOT/orch-gate" check "$PR"
   [ "$status" -ne 0 ]
   [[ "$output" == *'FAIL independent review - gh api user failed: user endpoint unavailable'* ]]
+  [[ "$output" == *'FAIL finalize sweep - no full orch-sweep comment by a trusted login'* ]]
+  [[ "$output" == *'PASS pr-defend'* ]]
+}
+
+@test "gate reports a malformed GitHub viewer reply under independent review" {
+  fixture 'finalize_commands = []' outside-login
+  for reply in '[]' '{}' '{"login":12}' '{"login":""}'; do
+    ORCH_PR_AUTHOR=@me VIEWER_REPLY="$reply" run "$ROOT/orch-gate" check "$PR"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *'FAIL independent review - cannot read the authenticated GitHub login'* ]]
+    [[ "$output" == *'PASS finalize sweep'* ]]
+    [[ "$output" == *'PASS pr-defend'* ]]
+  done
+}
+
+@test "gate reports invalid global settings under independent review" {
+  fixture 'finalize_commands = []' outside-login
+  printf '[bad\n' >"$ORCH_CONFIG"
+  run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"FAIL independent review - $ORCH_CONFIG"* ]]
   [[ "$output" == *'PASS finalize sweep'* ]]
   [[ "$output" == *'PASS pr-defend'* ]]
 }

@@ -37,7 +37,7 @@ EOF
   commit feature
   HEAD_SHA=$(git -C "$REPO" rev-parse HEAD)
   export ORCH_CONFIG="$TMP/none.toml"
-  : >"$ORCH_CONFIG"
+  printf '[pr]\nauthor = "author"\n' >"$ORCH_CONFIG"
   unset ORCH_REVIEW_FINALIZE_COMMANDS
   PR=https://github.com/acme/app/pull/7
   printf %s "$HEAD_SHA" >"$TMP/pr_head"
@@ -1795,7 +1795,7 @@ p.write_text("\n".join(map(json.dumps,rows))+"\n")' "$TMP/record.json" "$CODEX_H
   printf %s "$NEW" >"$TMP/pr_head"
   gate "$NEW"
   [ "$status" -eq 1 ]
-  [[ "$stderr" == "ERROR: no full orch-sweep comment by the reviewer or PR author for the exact head $NEW" ]]
+  [[ "$stderr" == "ERROR: no full orch-sweep comment by a trusted login for the exact head $NEW" ]]
 }
 
 @test "the gate exits 2 when GitHub cannot be read, and 1 for a finding" {
@@ -1839,8 +1839,38 @@ p.write_text("\n".join(map(json.dumps,rows))+"\n")' "$TMP/record.json" "$CODEX_H
 @test "post-review refuses APPROVE when the gate fails and posts nothing" {
   review APPROVE
   [ "$status" -eq 1 ]
-  [[ "$stderr" == "ERROR: APPROVE refused: no full orch-sweep comment by the reviewer or PR author for the exact head $HEAD_SHA" ]]
+  [[ "$stderr" == "ERROR: APPROVE refused: no full orch-sweep comment by a trusted login for the exact head $HEAD_SHA" ]]
   [ ! -e "$TMP/review.json" ]
+}
+
+@test "post-review refuses outside PR sweep comments from the author and authenticated reviewer" {
+  run_sweep
+  as_comment author
+  as_comment me
+  ORCH_PR_AUTHOR=maintainer review APPROVE
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *'APPROVE refused: no full orch-sweep comment'* ]]
+  [ ! -e "$TMP/review.json" ]
+
+  as_comment Maintainer
+  as_comment author
+  ORCH_PR_AUTHOR=maintainer gate
+  [ "$status" -eq 0 ]
+  [ "$output" = "RECORD_COMMENT 3"$'\n'"OK: the sweep of $HEAD_SHA allows APPROVE" ]
+  ORCH_PR_AUTHOR=maintainer review APPROVE
+  [ "$status" -eq 0 ]
+}
+
+@test "sweep gate with no configured login accepts only a reviewer distinct from the PR author" {
+  run_sweep
+  as_comment author
+  ORCH_PR_AUTHOR='' gate
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *'no full orch-sweep comment by a trusted login'* ]]
+
+  as_comment me
+  ORCH_PR_AUTHOR='' gate
+  [ "$status" -eq 0 ]
 }
 
 @test "post-review refuses an unswept newer head even when PR metadata lags" {
@@ -2114,7 +2144,7 @@ PYTEST
   edit_comments 'r["pr"] = "https://github.com/acme/app/pull/8"'
   review APPROVE
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"by the reviewer or PR author"* ]]
+  [[ "$stderr" == *"by a trusted login"* ]]
   [ ! -e "$TMP/review.json" ]
 }
 
@@ -2215,7 +2245,7 @@ PYTEST
   as_comment someone
   gate
   [ "$status" -eq 1 ]
-  [[ "$stderr" == "ERROR: no full orch-sweep comment by the reviewer or PR author for the exact head"* ]]
+  [[ "$stderr" == "ERROR: no full orch-sweep comment by a trusted login for the exact head"* ]]
 }
 
 
