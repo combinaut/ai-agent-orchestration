@@ -539,9 +539,15 @@ assert prs.needs_dispatch(pr, ledger) == (False, None), ledger
 
 @test "every Claude start and recycle line pins the effort flag placeholder next to --model" {
   # shellcheck disable=SC2016 # The backticks are literal skill text.
-  grep -qF -- '$ORCH_ARCHITECT_MODEL <effort flag> --name "<architect name>"` (`<effort flag>` from `ORCH_ARCHITECT_EFFORT`)' "$ROOT/skills/coordinate/references/recycle.md"
+  grep -qF -- '$ORCH_ARCHITECT_MODEL <effort flag>` (`<effort flag>` from `ORCH_ARCHITECT_EFFORT`)' "$ROOT/skills/coordinate/references/recycle.md"
   # shellcheck disable=SC2016 # The backticks are literal skill text.
-  grep -qF -- '$ORCH_COORDINATOR_MODEL <effort flag> --name Coordinator --remote-control "Coordinator"` (`<effort flag>` from `ORCH_COORDINATOR_EFFORT`)' "$ROOT/skills/coordinate/references/recycle.md"
+  grep -qF -- '$ORCH_COORDINATOR_MODEL <effort flag> --remote-control "Coordinator"` (`<effort flag>` from `ORCH_COORDINATOR_EFFORT`)' "$ROOT/skills/coordinate/references/recycle.md"
+  # shellcheck disable=SC2016 # The backticks are literal skill text.
+  grep -qF -- '--env "CLAUDE_CODE_SESSION_NAME=<architect name>"' "$ROOT/skills/coordinate/references/recycle.md"
+  # shellcheck disable=SC2016 # The backticks are literal skill text.
+  grep -qF -- '--env "CLAUDE_CODE_SESSION_NAME=Coordinator"' "$ROOT/skills/coordinate/references/recycle.md"
+  run grep -nE -- '--name[[:space:]=]' "$ROOT/skills/coordinate/references/recycle.md"
+  [ "$status" -eq 1 ]
   # shellcheck disable=SC2016 # The backticks are literal skill text.
   grep -qF -- '`<effort flag>` after the model: worker `ORCH_WORKER_EFFORT`, reviewer `ORCH_REVIEWER_EFFORT`;' "$ROOT/skills/architect/references/dispatch.md"
   # shellcheck disable=SC2016 # The backticks are literal skill text.
