@@ -38,7 +38,7 @@ EOF
   HEAD_SHA=$(git -C "$REPO" rev-parse HEAD)
   export ORCH_CONFIG="$TMP/none.toml"
   printf '[pr]\nauthor = "author"\n' >"$ORCH_CONFIG"
-  unset ORCH_REVIEW_FINALIZE_COMMANDS
+  unset ORCH_REVIEW_FINALIZE_COMMANDS ORCH_PR_AUTHOR
   PR=https://github.com/acme/app/pull/7
   printf %s "$HEAD_SHA" >"$TMP/pr_head"
   printf %s "$BASE_SHA" >"$TMP/pr_base_sha"

@@ -205,12 +205,15 @@ def independent(reviewer, author):
     return True
 
 
-def approval(pr, records, outside):
+def approval(pr, records, author, own_login, deadline):
     head = pr["headRefOid"]
     try:
         authors = read_authors(records / "author.json", head)
-        if not authors and not outside:
-            return None, "no author session record for the head"
+        if not authors:
+            if author and own_login is None:
+                own_login = sweep_record.configured_author_login(deadline=deadline)
+            if not (author and own_login and author != own_login):
+                return None, "no author session record for the head"
     except GateError as error:
         return None, str(error)
     for review in reversed(pr["reviews"]):
@@ -282,18 +285,17 @@ def check(
         head = pr["headRefOid"]
         records = record_dir(pr["url"], head)
         author = sweep_record.actor_login(pr.get("author"))
-        own_login = ""
+        finalize = sweep_record.finalize_enabled(config)
+        own_login = None
         try:
-            if author:
+            if finalize:
                 own_login = sweep_record.configured_author_login(deadline=deadline)
-            outside = bool(author and own_login and author != own_login)
-            review, review_issue = approval(pr, records, outside)
+            review, review_issue = approval(pr, records, author, own_login, deadline)
         except GateError as error:
             review, review_issue = None, str(error)
-        finalize = sweep_record.finalize_enabled(config)
         try:
             sweep_issue = (
-                sweep_problem(pr, review, author, own_login, deadline)
+                sweep_problem(pr, review, author, own_login or "", deadline)
                 if finalize
                 else None
             )

@@ -251,12 +251,35 @@ PY
   [[ "$output" == *'FAIL independent review - no author session record'* ]]
 }
 
+@test "gate skips the configured login lookup with an author record and sweep disabled" {
+  fixture 'finalize_commands = []'
+  review reviewer-session "$HEAD_SHA"
+  ORCH_PR_AUTHOR=@me FAIL_VIEWER_LOOKUP=1 run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -eq 0 ]
+  [ "$(grep -cxF 'api user' "$GH_CALL_LOG")" -eq 0 ]
+}
+
+@test "gate requires the configured sweep publisher when the PR author is missing" {
+  fixture '' ''
+  REVIEW_LOGIN=reviewer-login review reviewer-session "$HEAD_SHA"
+  sweep_comment reviewer-login
+  run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'PASS independent review'* ]]
+  [[ "$output" == *'FAIL finalize sweep - no full orch-sweep comment by a trusted login'* ]]
+  [[ "$output" == *'PASS pr-defend'* ]]
+
+  sweep_comment same-login
+  run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -eq 0 ]
+}
+
 @test "gate resolves the configured @me login before allowing an outside PR" {
   outside_fixture
   review reviewer-session "$HEAD_SHA"
   ORCH_PR_AUTHOR=@me run "$ROOT/orch-gate" check "$PR"
   [ "$status" -eq 0 ]
-  grep -qxF 'api user' "$GH_CALL_LOG"
+  [ "$(grep -cxF 'api user' "$GH_CALL_LOG")" -eq 1 ]
 }
 
 @test "gate reports an @me lookup failure under independent review" {
@@ -271,6 +294,7 @@ PY
 
 @test "gate reports a malformed GitHub viewer reply under independent review" {
   fixture 'finalize_commands = []' outside-login
+  rm "$RECORDS/author.json"
   for reply in '[]' '{}' '{"login":12}' '{"login":""}'; do
     ORCH_PR_AUTHOR=@me VIEWER_REPLY="$reply" run "$ROOT/orch-gate" check "$PR"
     [ "$status" -ne 0 ]
@@ -282,6 +306,7 @@ PY
 
 @test "gate reports invalid global settings under independent review" {
   fixture 'finalize_commands = []' outside-login
+  rm "$RECORDS/author.json"
   printf '[bad\n' >"$ORCH_CONFIG"
   run "$ROOT/orch-gate" check "$PR"
   [ "$status" -ne 0 ]
