@@ -481,12 +481,21 @@ install_failing_mv() {
 }
 
 @test "a pid this process may not signal counts as live" {
-  printf '1\n' >"$ORCH_HEAVY_SLOTS_DIR/agent-other"
+  printf '999999\n' >"$ORCH_HEAVY_SLOTS_DIR/agent-other"
+  # shellcheck disable=SC2317,SC2329 # heavy-slot calls the exported function.
+  kill() {
+    if [ "$*" = '-0 999999' ]; then
+      printf 'kill: (999999) - Operation not permitted\n' >&2
+      return 1
+    fi
+    builtin kill "$@"
+  }
+  export -f kill
   run "$HELPER" count
   [ "$status" -eq 0 ]
   [ "$output" = 1 ]
   run "$HELPER" list
-  [[ "$output" == *"agent-other pid=1 "*live ]] || false
+  [[ "$output" == *"agent-other pid=999999 "*live ]]
 }
 
 @test "slot is removed after a normal exit and a failure" {
