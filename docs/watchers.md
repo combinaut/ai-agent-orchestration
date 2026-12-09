@@ -15,6 +15,8 @@ The watchers write alerts to files. One notifier turns them into a feed at `~/.c
 
 ## 🔔 With services
 
+On each successful scan, the context watcher checks saved recycle readings against the current limits. A reading below its limit clears the condition and allows a fresh alert on the next crossing. A restart with the same limits keeps qualifying conditions open.
+
 Set `[watchers] service = true` (with `[herdr] bin` and `socket`) and run the installer again. It registers the watchers with launchd (macOS) or `systemd --user` (Linux), so they run now and at login. The audit and pulls watchers register only when `pr.author` is set in the config file, not just exported. Setting `service` back to `false` removes them. Off by default.
 
 ## ✋ Without services

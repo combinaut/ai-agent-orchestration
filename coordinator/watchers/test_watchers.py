@@ -453,6 +453,101 @@ class WatcherTests(IsolatedTestCase):
             raw["usage"]["session-worker-001"]["tokens"] = 440000
             self.assertEqual(self.events(raw), [])
 
+    def test_context_restart_keeps_an_architect_at_the_exact_token_limit(self):
+        raw = worker_context(1000)
+        raw["usage"]["session-architect-001"]["tokens"] = 300500
+        with patch.dict(os.environ, {"ORCH_RECYCLE_TOKENS": "300500"}):
+            before, _ = w.reduce("context", None, raw)
+            before = json.loads(json.dumps(before))
+            after, events = w.reduce("context", before, raw)
+        self.assertEqual(events, [])
+        self.assertEqual(after, before)
+        with patch.dict(os.environ, {"ORCH_RECYCLE_TOKENS": "300501"}):
+            _, events = w.reduce("context", before, raw)
+        self.assertEqual(
+            events, ["RECYCLE workspace-demo:p1 Architect::Example cleared"]
+        )
+
+    def test_context_worker_limit_changes_rearm_each_stage(self):
+        for stage, reading, limit, raised in (
+            ("SOFT", 310000, "ORCH_WORKER_SOFT_TOKENS", 350000),
+            ("HARD", 460000, "ORCH_WORKER_HARD_TOKENS", 500000),
+        ):
+            with self.subTest(stage=stage):
+                raw = worker_context(reading)
+                usage = raw["usage"]["session-worker-001"]
+                line = worker_line("{amount}").replace("-SOFT", "-" + stage)
+                with patch.dict(os.environ, {"ORCH_RECYCLE_TOKENS": "600000"}):
+                    before, events = w.reduce("context", None, raw)
+                    self.assertEqual(
+                        events, [line.format(amount=f"{reading // 1000}k")]
+                    )
+                    usage["tokens"] = 305000
+                    before, events = w.reduce("context", before, raw)
+                    self.assertEqual(events, [])
+                    before = json.loads(json.dumps(before))
+                    if stage == "HARD":
+                        with patch.dict(os.environ, {limit: "455000"}):
+                            _, events = w.reduce("context", before, raw)
+                        self.assertEqual(events, [])
+                    with patch.dict(os.environ, {limit: str(raised)}):
+                        usage["tokens"] = raised
+                        _, events = w.reduce("context", before, raw)
+                        self.assertEqual(
+                            events,
+                            [
+                                line.format(amount="cleared"),
+                                line.format(amount=f"{raised // 1000}k"),
+                            ],
+                        )
+                        usage["tokens"] = 305000
+                        before, events = w.reduce("context", before, raw)
+                        self.assertEqual(
+                            events,
+                            [line.format(amount="cleared")]
+                            + ([worker_line("305k")] if stage == "HARD" else []),
+                        )
+                        usage["tokens"] = raised
+                        after, events = w.reduce("context", before, raw)
+                        self.assertEqual(
+                            events,
+                            ([worker_line("cleared")] if stage == "HARD" else [])
+                            + [line.format(amount=f"{raised // 1000}k")],
+                        )
+                        _, events = w.reduce("context", after, raw)
+                        self.assertEqual(events, [])
+
+    def test_context_restores_a_legacy_hard_latch_from_its_start(self):
+        raw = worker_context(460000)
+        self.assertEqual(
+            self.events(raw), [worker_line("460k").replace("-SOFT", "-HARD")]
+        )
+        state_path = self.base / "context.json"
+        state = json.loads(state_path.read_text())
+        state["before"].pop(w.RECYCLE_READINGS)
+        state["before"]["session-worker-001"] = worker_line("305k").replace(
+            "-SOFT", "-HARD"
+        )
+        state_path.write_text(json.dumps(state))
+        raw["usage"]["session-worker-001"]["tokens"] = 305000
+        with patch.dict(os.environ, {"ORCH_WORKER_HARD_TOKENS": "455000"}):
+            self.assertEqual(self.events(raw), [])
+        with patch.dict(os.environ, {"ORCH_WORKER_HARD_TOKENS": "500000"}):
+            self.assertEqual(
+                self.events(raw),
+                [worker_line("cleared").replace("-SOFT", "-HARD"), worker_line("305k")],
+            )
+
+    def test_context_rearms_worker_percentage_fallback(self):
+        raw = worker_context(0)
+        raw["usage"]["session-worker-001"] = {"remaining": 43}
+        with patch.dict(os.environ, {"ORCH_RECYCLE_PCT": "55"}):
+            before, events = w.reduce("context", None, raw)
+            self.assertEqual(events, [worker_line("57%")])
+        with patch.dict(os.environ, {"ORCH_RECYCLE_PCT": "60"}):
+            _, events = w.reduce("context", before, raw)
+            self.assertEqual(events, [worker_line("cleared")])
+
     def test_missing_worker_window_does_not_force_handoff_or_latch(self):
         raw = worker_context(180000)
         raw["usage"]["session-worker-001"].pop("window")
