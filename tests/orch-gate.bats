@@ -94,7 +94,7 @@ print(json.dumps(dict(url=os.environ["PR"], headRefOid=os.environ["HEAD_SHA"],
 outside_fixture() {
   fixture '' outside-login
   rm "$RECORDS/author.json"
-  sweep_comment "${1:-same-login}"
+  sweep_comment same-login
 }
 
 sweep_comment() {
