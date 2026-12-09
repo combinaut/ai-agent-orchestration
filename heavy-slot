@@ -199,6 +199,10 @@ slot_is_live() {
   is_pid_live "$1" || is_group_live "${2:-$1}"
 }
 
+slot_ids_valid() {
+  valid_process_id "$1" && valid_process_id "${2:-$1}"
+}
+
 file_mtime() {
   if stat -f %m "$1" >/dev/null 2>&1; then
     stat -f %m "$1"
@@ -227,12 +231,9 @@ scan_slots() {
   for file in "$SLOT_DIR"/*; do
     [ -f "$file" ] || continue
     read_slot "$file" pid pgid || continue
-    if ! valid_process_id "$pid" || ! valid_process_id "${pgid:-$pid}"; then
-      continue
-    fi
     if slot_is_live "$pid" "$pgid"; then
       SLOT_COUNT=$((SLOT_COUNT + 1))
-    elif [ ! -L "$file" ]; then
+    elif [ ! -L "$file" ] && slot_ids_valid "$pid" "$pgid"; then
       name=${file##*/}
       rm -f "$NOTES_DIR/$name" "$IDS_DIR/$name" && rm -f "$file" || return 73
     fi
@@ -502,7 +503,7 @@ stop_slot() {
 }
 
 take_slot() {
-  local name=$1 max=$2 existing_pid='' existing_group='' status deadline now remaining pause waited=0
+  local name=$1 max=$2 existing_pid existing_group status deadline now remaining pause waited=0
   shift 2
   probe_slot_dir
   orch_python >/dev/null 2>&1 || true
@@ -515,18 +516,20 @@ take_slot() {
       exit 75
     fi
     scan_slots || { status=$?; release_lock; exit "$status"; }
-    if [ -L "$SLOT_FILE" ] && [ ! -e "$SLOT_FILE" ]; then
-      rm -f "$SLOT_FILE" || { release_lock; die "cannot replace $SLOT_FILE"; }
-    fi
     if [ -e "$SLOT_FILE" ] || [ -L "$SLOT_FILE" ]; then
+      existing_pid='' existing_group=''
       [ ! -f "$SLOT_FILE" ] || read_slot "$SLOT_FILE" existing_pid existing_group || true
-      release_lock
       if slot_is_live "$existing_pid" "$existing_group"; then
+        release_lock
         printf 'heavy-slot: slot %s is already live (pid %s)\n' "$name" "$existing_pid" >&2
+        exit 65
+      elif [ -L "$SLOT_FILE" ] && { [ ! -e "$SLOT_FILE" ] || slot_ids_valid "$existing_pid" "$existing_group"; }; then
+        rm -f "$SLOT_FILE" || { release_lock; die "cannot replace $SLOT_FILE"; }
       else
+        release_lock
         printf 'heavy-slot: slot %s already exists\n' "$name" >&2
+        exit 65
       fi
-      exit 65
     fi
     if [ "$SLOT_COUNT" -lt "$SLOT_MAX" ]; then
       trap cleanup EXIT

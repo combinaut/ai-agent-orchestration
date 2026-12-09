@@ -495,6 +495,37 @@ install_failing_mv() {
   [ "$output" = 1 ]
 }
 
+@test "a malformed record with a live PID counts toward capacity" {
+  printf '%s unknown\n' "$$" >"$ORCH_HEAVY_SLOTS_DIR/agent-invalid"
+
+  run "$HELPER" count
+  [ "$status" -eq 0 ]
+  [ "$output" = 1 ]
+  ORCH_HEAVY_SLOTS_MAX=1 run "$HELPER" take agent-next --wait-max 0 -- true
+  [ "$status" -eq 75 ]
+  [ -f "$ORCH_HEAVY_SLOTS_DIR/agent-invalid" ]
+}
+
+@test "take replaces a dead slot link and preserves its target" {
+  printf '999999\n999998\n' >"$TMP/dead-record"
+  printf '999999\nunknown\n' >"$TMP/invalid-record"
+  printf '%s\n' "$$" >"$TMP/live-record"
+  ln -s "$TMP/dead-record" "$ORCH_HEAVY_SLOTS_DIR/agent-dead-link"
+  ln -s "$TMP/invalid-record" "$ORCH_HEAVY_SLOTS_DIR/agent-invalid-link"
+  ln -s "$TMP/live-record" "$ORCH_HEAVY_SLOTS_DIR/agent-live-link"
+
+  run "$HELPER" take agent-dead-link --wait-max 0 -- true
+  [ "$status" -eq 0 ]
+  [ ! -L "$ORCH_HEAVY_SLOTS_DIR/agent-dead-link" ]
+  [ "$(cat "$TMP/dead-record")" = $'999999\n999998' ]
+  run "$HELPER" take agent-invalid-link --wait-max 0 -- true
+  [ "$status" -eq 65 ]
+  [ -L "$ORCH_HEAVY_SLOTS_DIR/agent-invalid-link" ]
+  run "$HELPER" take agent-live-link --wait-max 0 -- true
+  [ "$status" -eq 65 ]
+  [ -L "$ORCH_HEAVY_SLOTS_DIR/agent-live-link" ]
+}
+
 @test "a live PID record without a trailing newline counts toward capacity" {
   printf '%s' "$$" >"$ORCH_HEAVY_SLOTS_DIR/agent-live"
   ORCH_HEAVY_SLOTS_MAX=1 run "$HELPER" take agent-next --wait-max 0 -- true
