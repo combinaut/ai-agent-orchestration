@@ -419,6 +419,26 @@ GITCONFIG
   has_rule "read_file($HOME/.config/git/config)"
 }
 
+@test "install lets agy read anywhere and adds no blanket write rule" {
+  install_rules
+  has_rule 'read_file(/)'
+  ! has_rule 'write_file(/)' || false
+}
+
+@test "every start adds the one read rule and keeps the user's rules" {
+  seed_settings "{\"permissions\":{\"allow\":[\"command(echo)\"],\"deny\":[\"command(git clean)\"]},\"trustedWorkspaces\":[\"$PANE_CWD\"]}"
+  for _ in 1 2; do
+    run "$SCRIPT" w1 pane1 worker "$REPORTS"
+    [ "$status" -eq 0 ]
+  done
+  [ "$(jq -c '.permissions' "$SETTINGS")" = '{"allow":["command(echo)","read_file(/)"],"deny":["command(git clean)"]}' ]
+  [ "$(jq -c 'has("allowNonWorkspaceAccess")' "$SETTINGS")" = false ]
+}
+
+@test "a start with an allow list that is not a list is refused and left unchanged" {
+  refused_unchanged '{"permissions": {"allow": "x"}}' 'has a permissions.allow value that is not a list'
+}
+
 @test "paths that do not exist get no rule" {
   install_rules
   has_rule "read_file($ORCH_CONFIG)"
@@ -483,14 +503,14 @@ PYTHON
   chmod 640 "$SETTINGS"
   run "$SCRIPT" w1 pane1 worker "$REPORTS"
   [ "$status" -eq 0 ]
-  [ "$(jq -cS 'del(.trustedWorkspaces)' "$SETTINGS")" = '{"model":"m","note":"é","permissions":{"deny":["command(git clean)"]}}' ]
+  [ "$(jq -cS 'del(.trustedWorkspaces)' "$SETTINGS")" = '{"model":"m","note":"é","permissions":{"allow":["read_file(/)"],"deny":["command(git clean)"]}}' ]
   [ "$(trusted)" = "[\"/\",\"/a\",\"$PANE_CWD\"]" ]
   grep -q 'é' "$SETTINGS"
   [ "$(mode_of "$SETTINGS")" = 0o640 ]
 }
 
 @test "a trusted folder is not added twice and the file is not rewritten" {
-  seed_settings "{\"trustedWorkspaces\":[\"$PANE_CWD\"]}"
+  seed_settings "{\"permissions\":{\"allow\":[\"read_file(/)\"]},\"trustedWorkspaces\":[\"$PANE_CWD\"]}"
   cp "$SETTINGS" "$TMP/before"
   run "$SCRIPT" w1 pane1 worker "$REPORTS"
   [ "$status" -eq 0 ]

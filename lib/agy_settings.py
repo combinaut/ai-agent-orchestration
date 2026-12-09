@@ -40,6 +40,10 @@ COMMANDS = (
 )
 
 
+# agy reads any file without a prompt; a write outside the workspace still prompts.
+READ_ANYWHERE = "read_file(/)"
+
+
 def git(*args):
     """Return Git stdout, or an empty string if Git fails or is unavailable."""
     try:
@@ -120,6 +124,7 @@ def worker_rules(checkout, config, slots):
     claude = home / ".claude"
     coordinator = claude / "coordinator"
     reports = claude / "worker-reports"
+    yield READ_ANYWHERE
     yield from path_rules(
         "read_file", [checkout, coordinator, reports, config, *git_config_files()]
     )
@@ -202,18 +207,14 @@ def write_settings(path, shown, data, original):
         Path(temp).unlink(missing_ok=True)
 
 
-def allow(data, checkout, config, slots):
+def add_allowed(data, rules):
     permissions = data.setdefault("permissions", {})
     if not isinstance(permissions, dict):
         raise InvalidSettings("has a permissions value that is not an object")
     allowed = permissions.setdefault("allow", [])
     if not isinstance(allowed, list):
         raise InvalidSettings("has a permissions.allow value that is not a list")
-    additions = [
-        rule
-        for rule in dict.fromkeys(worker_rules(checkout, config, slots))
-        if rule not in allowed
-    ]
+    additions = [rule for rule in dict.fromkeys(rules) if rule not in allowed]
     allowed.extend(additions)
     return bool(additions)
 
@@ -222,9 +223,10 @@ def trust(data, cwd):
     trusted = data.setdefault("trustedWorkspaces", [])
     if not isinstance(trusted, list):
         raise InvalidSettings("has a trustedWorkspaces that is not a list")
+    changed = add_allowed(data, [READ_ANYWHERE])
     folder = os.path.realpath(cwd)
     if folder in trusted:
-        return False
+        return changed
     trusted.append(folder)
     return True
 
@@ -252,7 +254,9 @@ def main():
             changed = (
                 trust(data, args.cwd)
                 if args.command == "trust"
-                else allow(data, args.checkout, args.config, args.slots)
+                else add_allowed(
+                    data, worker_rules(args.checkout, args.config, args.slots)
+                )
             )
             if changed:
                 write_settings(path, shown, data, original)

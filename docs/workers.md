@@ -153,6 +153,7 @@ The terminal sandbox restricts access to home, keeps `.git` read-only in the wor
 
 | Rule | Path | For |
 |---|---|---|
+| `read_file` | `/` | reading any file without a prompt, such as the sweep record cache and installed skills; a file-tool write outside the workspace still prompts |
 | `read_file` | the orch checkout and `~/.claude/coordinator` | orch tools and coordinator files |
 | `read_file` | the orch configuration file | loading worker settings |
 | `read_file` | existing global and XDG Git configuration, global includes reachable from those files (conditional includes active during installation), and Git ignore and attributes files | reading user Git settings |
@@ -166,7 +167,7 @@ The installer adds command rules for routine `git`, `gh`, and `docker` commands,
 
 agy reads global skills and rules only from `~/.gemini/config/`, not from `~/.claude` or `~/.agents/skills`. `install.sh` builds the plugin `~/.gemini/config/plugins/ai-agent-orchestration/` with the orch skills, your `~/.claude/CLAUDE.md` as `rules/AGENTS.md`, and each `~/.claude/rules/<name>.md` without `paths:` as an always-on include (see the [file table](installer.md#-files-linked-into-claude)), so a gemini worker gets the orch skills and your global rules in every repo. The plugin's `hooks.json` runs the [Bash guard](bash-guard.md) on every agy shell command and on text sent to a running command, so its rules apply to gemini workers too; agy 1.5.18 runs it from this plugin layout (a live run). `install.sh` also links `snippets/agy-sandbox.md` as `rules/orch-agy-sandbox.md`. `gemini-start.sh` refuses to start while `plugin.json`, `rules/AGENTS.md`, `rules/orch-agy-sandbox.md` or `hooks.json` is missing or dangling; run `install.sh`.
 
-Before the start, `gemini-start.sh` adds the resolved path of the pane's folder to `trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json` (agy matches the exact path), so agy shows no trust prompt. It changes no other value, and refuses to start when that file is not a JSON object or `trustedWorkspaces` is not a list.
+Before the start, `gemini-start.sh` adds the resolved path of the pane's folder to `trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json` (agy matches the exact path), so agy shows no trust prompt. It also adds `read_file(/)` to `permissions.allow`. It changes no other value, and refuses to start when that file is not a JSON object, or `permissions`, `permissions.allow` or `trustedWorkspaces` has the wrong type. An explicit `ask` or `deny` rule of yours still applies. agy's `allowNonWorkspaceAccess` switch stays unset, because it also lets file-tool writes through.
 
 agy loads a plugin rule through its link (a live worker followed `rules/orch-agy-sandbox.md`); loading the skills and expanding the includes is untested.
 

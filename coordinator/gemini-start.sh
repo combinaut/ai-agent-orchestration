@@ -2,7 +2,7 @@
 # Starts a Gemini (agy) worker in an existing herdr pane:
 #   gemini-start.sh <agent-name> <pane-id> <worker|smart> <report-dir> [--add-dir <linked-worktree>]...
 # <report-dir> is a direct subfolder of ~/.claude/worker-reports, created when missing.
-# It adds the pane's folder to trustedWorkspaces in agy's settings, so agy shows no trust prompt.
+# In agy's settings it adds the pane's folder to trustedWorkspaces and read_file(/) to permissions.allow.
 # The model comes from models.gemini_worker or models.gemini_smart (agy model ids, e.g. gemini-4-neon-medium).
 case ${ZSH_EVAL_CONTEXT:-} in *:file*) echo "run it, do not source it" >&2; return 1 ;; esac
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
