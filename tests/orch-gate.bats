@@ -8,6 +8,10 @@ setup() {
   export GH_CALL_LOG="$BATS_TEST_TMPDIR/calls"
   export HERDR_PANE_ID=fixture AUTHOR_SESSION=author-session
   mkdir -p "$HOME" "$BATS_TEST_TMPDIR/bin" "$BATS_TEST_TMPDIR/repo"
+  export ORCH_CONFIG="$HOME/.claude/orchestration.toml"
+  unset ORCH_PR_AUTHOR
+  mkdir -p "$HOME/.claude"
+  printf '[pr]\nauthor = "same-login"\n' >"$ORCH_CONFIG"
   export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
   cat >"$BATS_TEST_TMPDIR/bin/gh" <<'SH'
 #!/bin/sh
@@ -40,6 +44,10 @@ PY
     [ "$2" = "repos/acme/app/git/blobs/$SETTINGS_BLOB" ] || exit 1
     if [ "${SLOW_SETTINGS_READ:-}" = blob ]; then exec sleep 6; fi
     printf '{"content":"%s"}\n' "$SETTINGS_CONTENT" ;;
+  'api repos/acme/app/compare/'*)
+    [ "$2" = "repos/acme/app/compare/$BASE_SHA...$HEAD_SHA?per_page=1" ] || exit 1
+    printf '{"merge_base_commit":{"sha":"%s"}}\n' "$BASE_SHA" ;;
+  'api user') printf '{"login":"same-login"}\n' ;;
   'pr ready'|'pr merge') printf '%s\n' "$*" ;;
   *) exit 1 ;;
 esac
@@ -67,14 +75,38 @@ fixture() {
   SETTINGS_CONTENT=$(base64 <.orchestration.toml | tr -d '\n')
   git commit --allow-empty -qm head
   HEAD_SHA=$(git rev-parse HEAD)
-  python3 -c 'import json, os
+  python3 -c 'import json, os, sys
 print(json.dumps(dict(url=os.environ["PR"], headRefOid=os.environ["HEAD_SHA"],
-    baseRefOid=os.environ["BASE_SHA"], baseRefName="main", author={"login": "same-login"},
-    reviews=[], comments=[])))' >"$SNAPSHOT"
+    baseRefOid=os.environ["BASE_SHA"], baseRefName="main", author={"login": sys.argv[1]},
+    reviews=[], comments=[])))' "${2-same-login}" >"$SNAPSHOT"
   RECORDS="$HOME/.claude/coordinator/gates/acme/app/7/$HEAD_SHA"
   mkdir -p "$RECORDS"
   printf '{"kind":"codex","session":"author-session","head":"%s"}\n' "$HEAD_SHA" >"$RECORDS/author.json"
   printf '{"kind":"codex","session":"architect-session","head":"%s"}\n' "$HEAD_SHA" >"$RECORDS/defend.json"
+}
+
+outside_fixture() {
+  fixture '' outside-login
+  rm "$RECORDS/author.json"
+  PYTHONPATH="$ROOT/lib" python3 - <<'PY'
+import json, os
+from pathlib import Path
+from sweep_record import CLEAN_TREE, MARKER
+
+path = Path(os.environ["SNAPSHOT"])
+pr = json.loads(path.read_text())
+head = pr["headRefOid"]
+record = dict(tool="orch-sweep", version=1, run_nonce="0" * 32,
+    pr=pr["url"], runtime="codex", model="test", kind="full", mode="agents",
+    head=head, base=pr["baseRefOid"], tree=dict(CLEAN_TREE, head=head), clean=True,
+    slices=1, sweep_agents=3, validators=0, findings=0, validator_ids=[], verdicts={},
+    plan=[dict(name="gate", lines=1, files=[dict(path="gate.py", lines=1)])],
+    pr_text=1, sweep_agent_ids=["comments", "footprint", "pr-text"], items=[],
+    dropped=[], open_fix=0, deviation=None)
+pr["comments"] = [dict(url=pr["url"] + "#issuecomment-1", author=pr["author"],
+    body=f"{MARKER}\n```json\n{json.dumps(record)}\n```")]
+path.write_text(json.dumps(pr))
+PY
 }
 
 review() {
@@ -138,13 +170,61 @@ PY
   [[ "$output" == *'FAIL independent review'* ]]
 }
 
-@test "gate refuses a GitHub approval without an author record" {
-  fixture 'finalize_commands = []'
+@test "gate refuses a GitHub approval without an author record for the configured login" {
+  fixture 'finalize_commands = []' SAME-LOGIN
   review reviewer-session "$HEAD_SHA"
   rm "$RECORDS/author.json"
   run "$ROOT/orch-gate" check "$PR"
   [ "$status" -ne 0 ]
-  [[ "$output" == *'FAIL independent review'* ]]
+  [[ "$output" == *'FAIL independent review - no author session record'* ]]
+}
+
+@test "gate passes an outside PR with a recorded approval, a published sweep and a defense" {
+  outside_fixture
+  review reviewer-session "$HEAD_SHA"
+  run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"PASS independent review - recorded approval on $HEAD_SHA"* ]]
+  [[ "$output" == *"PASS finalize sweep - verified on $HEAD_SHA"* ]]
+  [[ "$output" == *"PASS pr-defend - recorded on $HEAD_SHA"* ]]
+}
+
+@test "gate refuses an outside PR without a recorded approval on its head" {
+  outside_fixture
+  for reviewed_head in "$BASE_SHA" "$HEAD_SHA"; do
+    review reviewer-session "$reviewed_head"
+    if [ "$reviewed_head" = "$HEAD_SHA" ]; then
+      rm "$RECORDS/reviews/PRR_fixture.json"
+    fi
+    run "$ROOT/orch-gate" check "$PR"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *'FAIL independent review - no independent recorded approval'* ]]
+    [[ "$output" == *'PASS finalize sweep'* ]]
+    [[ "$output" == *'PASS pr-defend'* ]]
+  done
+}
+
+@test "gate requires an author record when the author or configured login is missing" {
+  fixture 'finalize_commands = []' ''
+  review reviewer-session "$HEAD_SHA"
+  rm "$RECORDS/author.json"
+  run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'FAIL independent review - no author session record'* ]]
+
+  outside_fixture
+  review reviewer-session "$HEAD_SHA"
+  ORCH_PR_AUTHOR='' run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'FAIL independent review - no author session record'* ]]
+}
+
+@test "gate resolves the configured @me login before allowing an outside PR" {
+  outside_fixture
+  review reviewer-session "$HEAD_SHA"
+  ORCH_PR_AUTHOR=@me run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -eq 0 ]
+  grep -qxF 'api user' "$GH_CALL_LOG"
 }
 
 @test "gate accepts a recorded COMMENT fallback with the exact approval verdict" {
