@@ -584,10 +584,15 @@ def worker_window(current, saved, codex_home):
 def below_recycle_limit(line, reading, current, codex_home):
     if reading is None:
         reading = displayed_recycle_reading(line)
+    if line.startswith("RECYCLE "):
+        has_current = (
+            current.get("tokens") is not None or current.get("remaining") is not None
+        )
+        return (has_current and recycle_amount(current) is None) or (
+            reading is not None and recycle_amount(reading) is None
+        )
     if reading is None:
         return False
-    if line.startswith("RECYCLE "):
-        return recycle_amount(reading) is None
 
     window = worker_window(current, reading, codex_home)
     usage = {

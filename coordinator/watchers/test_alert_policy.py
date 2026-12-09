@@ -396,6 +396,39 @@ class PolicyTest(IsolatedTestCase):
                     lines, [f"{line} 223k (clear)", f"{line} 332k (start)"]
                 )
 
+    def test_context_feed_rearms_after_a_live_reading_drops_below_the_limit(self):
+        raw = worker_context(1000)
+        sid = "session-architect-001"
+        line = "context: RECYCLE workspace-demo:p1 Architect::Example"
+        with patch.dict(os.environ, {"ORCH_RECYCLE_TOKENS": "300000"}):
+            raw["usage"][sid] = {"tokens": 362000}
+            before, events = w.reduce("context", None, raw)
+            self.assertEqual(
+                self.run_at(0, {"mode": "context", "events": events}),
+                [f"{line} 362k (start)"],
+            )
+
+            raw["usage"][sid] = {}
+            before, events = w.reduce("context", before, raw)
+            self.assertIn(sid, before)
+            self.run_at(60, {"mode": "context", "events": events})
+
+            raw["usage"][sid] = {"tokens": 290000}
+            before, events = w.reduce("context", before, raw)
+            lines = self.run_at(120, {"mode": "context", "events": events})
+            self.assertEqual(
+                [entry for entry in lines if entry.startswith(line)],
+                [f"{line} 362k (clear)"],
+            )
+            self.assertNotIn(sid, before)
+
+            raw["usage"][sid] = {"tokens": 300000}
+            _, events = w.reduce("context", before, raw)
+            self.assertEqual(
+                self.run_at(180, {"mode": "context", "events": events}),
+                [f"{line} 300k (start)"],
+            )
+
     def test_worker_recycle_starts_once_and_clears_when_the_session_leaves(self):
         line = "RECYCLE-WORKER wW:p1 owner=wA fix-42"
         self.assertEqual(
