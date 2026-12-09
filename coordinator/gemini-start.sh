@@ -59,7 +59,10 @@ linked_worktree() {
 
 agent_args=(--model "$model" --mode accept-edits --sandbox)
 while [ "$#" -gt 0 ]; do
-  [ "$1" = --add-dir ] && [ "$#" -ge 2 ] || { echo "gemini-start.sh: expected --add-dir <absolute-linked-worktree>" >&2; exit 2; }
+  if [ "$1" != --add-dir ] || [ "$#" -lt 2 ]; then
+    echo "gemini-start.sh: expected --add-dir <absolute-linked-worktree>" >&2
+    exit 2
+  fi
   case "$2" in /*) ;; *) echo "gemini-start.sh: --add-dir needs an absolute path" >&2; exit 2 ;; esac
   dir=$(cd -P -- "$2" && pwd -P) || exit 2
   if ! linked_worktree "$dir"; then
