@@ -3215,7 +3215,7 @@ pkill -f vite
     )
     case(
         "herdr allows the Coordinator to split an architect pane with CLAUDE_CODE_SESSION_NAME",
-        'herdr pane split w1:p1 --env "CLAUDE_CODE_SESSION_NAME=Architect::Tooling" --no-focus',
+        'herdr pane split w1:p1 --direction down --env "CLAUDE_CODE_SESSION_NAME=Architect::Tooling" --no-focus',
     )
     case(
         "herdr allows the Coordinator to start an architect successor",
