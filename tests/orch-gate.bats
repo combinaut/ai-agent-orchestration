@@ -47,7 +47,12 @@ PY
   'api repos/acme/app/compare/'*)
     [ "$2" = "repos/acme/app/compare/$BASE_SHA...$HEAD_SHA?per_page=1" ] || exit 1
     printf '{"merge_base_commit":{"sha":"%s"}}\n' "$BASE_SHA" ;;
-  'api user') printf '{"login":"same-login"}\n' ;;
+  'api user')
+    if [ "${FAIL_VIEWER_LOOKUP:-}" ]; then
+      printf 'user endpoint unavailable\n' >&2
+      exit 1
+    fi
+    printf '{"login":"same-login"}\n' ;;
   'pr ready'|'pr merge') printf '%s\n' "$*" ;;
   *) exit 1 ;;
 esac
@@ -208,9 +213,12 @@ PY
   fixture 'finalize_commands = []' ''
   review reviewer-session "$HEAD_SHA"
   rm "$RECORDS/author.json"
-  run "$ROOT/orch-gate" check "$PR"
+  ORCH_PR_AUTHOR=@me FAIL_VIEWER_LOOKUP=1 run "$ROOT/orch-gate" check "$PR"
   [ "$status" -ne 0 ]
   [[ "$output" == *'FAIL independent review - no author session record'* ]]
+  [[ "$output" == *'PASS finalize sweep'* ]]
+  [[ "$output" == *'PASS pr-defend'* ]]
+  [ "$(grep -cxF 'api user' "$GH_CALL_LOG")" -eq 0 ]
 
   outside_fixture
   review reviewer-session "$HEAD_SHA"
@@ -225,6 +233,16 @@ PY
   ORCH_PR_AUTHOR=@me run "$ROOT/orch-gate" check "$PR"
   [ "$status" -eq 0 ]
   grep -qxF 'api user' "$GH_CALL_LOG"
+}
+
+@test "gate reports an @me lookup failure under independent review" {
+  outside_fixture
+  review reviewer-session "$HEAD_SHA"
+  ORCH_PR_AUTHOR=@me FAIL_VIEWER_LOOKUP=1 run "$ROOT/orch-gate" check "$PR"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'FAIL independent review - gh api user failed: user endpoint unavailable'* ]]
+  [[ "$output" == *'PASS finalize sweep'* ]]
+  [[ "$output" == *'PASS pr-defend'* ]]
 }
 
 @test "gate accepts a recorded COMMENT fallback with the exact approval verdict" {

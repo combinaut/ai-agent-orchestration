@@ -207,22 +207,24 @@ def independent(reviewer, author):
 
 def outside_author(pr, deadline):
     login = (pr.get("author") or {}).get("login")
+    if not login:
+        return False
     own_login = orch_settings.resolved_global(
         orch_settings.config_path(os.environ), os.environ
     )["ORCH_PR_AUTHOR"]
     if own_login == "@me":
         own_login = sweep_record.gh_json("api", "user", deadline=deadline).get("login")
-    return bool(login and own_login and login.casefold() != own_login.casefold())
+    return bool(own_login and login.casefold() != own_login.casefold())
 
 
 def approval(pr, records, deadline):
     head = pr["headRefOid"]
     try:
         authors = read_authors(records / "author.json", head)
+        if not authors and not outside_author(pr, deadline):
+            return None, "no author session record for the head"
     except GateError as error:
         return None, str(error)
-    if not authors and not outside_author(pr, deadline):
-        return None, "no author session record for the head"
     for review in reversed(pr["reviews"]):
         node = review.get("id", "")
         if not isinstance(node, str) or not sweep_record.TOKEN.fullmatch(node):
