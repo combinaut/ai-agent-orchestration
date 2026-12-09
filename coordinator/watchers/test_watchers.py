@@ -524,7 +524,8 @@ class WatcherTests(IsolatedTestCase):
         )
         state_path = self.base / "context.json"
         state = json.loads(state_path.read_text())
-        state["before"].pop(w.RECYCLE_READINGS)
+        self.assertNotIn(w.RECYCLE_READINGS, state["before"])
+        state.pop(w.RECYCLE_READINGS)
         state["before"]["session-worker-001"] = worker_line("305k").replace(
             "-SOFT", "-HARD"
         )
@@ -554,7 +555,7 @@ class WatcherTests(IsolatedTestCase):
                 self.assertEqual(self.events(raw), [])
                 state_path = self.base / "context.json"
                 state = json.loads(state_path.read_text())
-                state["before"].pop(w.RECYCLE_READINGS)
+                state.pop(w.RECYCLE_READINGS)
                 state_path.write_text(json.dumps(state))
                 with patch.dict(os.environ, {"ORCH_WORKER_HARD_TOKENS": "470000"}):
                     self.assertEqual(self.events(raw), [])

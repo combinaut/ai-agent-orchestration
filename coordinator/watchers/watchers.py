@@ -2348,10 +2348,14 @@ def cycle_pass(base, mode, collector, failures, budget):
                 before = state["before"]
                 raw = collector(before)
                 if mode == "context" and before:
+                    if RECYCLE_READINGS in state:
+                        before = {**before, RECYCLE_READINGS: state[RECYCLE_READINGS]}
                     before = restore_hard_readings(
                         before, state["events"], raw["usage"]
                     )
                 after, reduced_events = reduce(mode, before, raw)
+                if mode == "context":
+                    state[RECYCLE_READINGS] = after.pop(RECYCLE_READINGS, {})
             reduced = True
             if not state.get("baseline_pending") or mode == "answers":
                 events += reduced_events
