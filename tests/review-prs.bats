@@ -570,8 +570,10 @@ assert prs.needs_dispatch(pr, ledger) == (False, None), ledger
 }
 
 @test "architect and Coordinator recycles pass CLAUDE_CODE_SESSION_NAME without --name" {
-  grep -qF -- '--env "CLAUDE_CODE_SESSION_NAME=<architect name>"' "$ROOT/skills/coordinate/references/recycle.md"
-  grep -qF -- '--env "CLAUDE_CODE_SESSION_NAME=Coordinator"' "$ROOT/skills/coordinate/references/recycle.md"
+  grep -qF -- 'herdr tab create --workspace <workspace> --label "<tab>" --env "CLAUDE_CODE_SESSION_NAME=<architect name>" --no-focus' "$ROOT/skills/coordinate/references/recycle.md"
+  grep -qF -- 'herdr pane split <old pane> --direction down --env "CLAUDE_CODE_SESSION_NAME=<architect name>" --no-focus' "$ROOT/skills/coordinate/references/recycle.md"
+  # shellcheck disable=SC2016 # $HERDR_WORKSPACE_ID is literal skill text.
+  grep -qF -- 'herdr tab create --workspace "$HERDR_WORKSPACE_ID" --label Coordinator --env "CLAUDE_CODE_SESSION_NAME=Coordinator" --no-focus' "$ROOT/skills/coordinate/references/recycle.md"
   run grep -nE -- '--name[[:space:]=]' "$ROOT/skills/coordinate/references/recycle.md"
   [ "$status" -eq 1 ]
 }
