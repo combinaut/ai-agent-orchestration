@@ -10,6 +10,7 @@ import json
 import math
 import os
 import re
+import shlex
 import signal
 import sqlite3
 import subprocess
@@ -233,6 +234,42 @@ def worker_recycle(agent, value, owners):
     )
 
 
+GIT_OPTION_ARGS = frozenset(
+    {
+        "-C",
+        "-c",
+        "--git-dir",
+        "--work-tree",
+        "--namespace",
+        "--super-prefix",
+        "--config-env",
+        "--attr-source",
+    }
+)
+
+
+def git_subcommand(command):
+    if not command:
+        return None
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        tokens = command.split()
+    i = 1
+    while i < len(tokens):
+        token = tokens[i]
+        if token == "--":
+            return None
+        if token in GIT_OPTION_ARGS:
+            i += 2
+            continue
+        if token.startswith("-"):
+            i += 1
+            continue
+        return token
+    return None
+
+
 def conditions(mode, raw):
     if mode in PRESSURE_SETTINGS:
         return thresholds(
@@ -286,6 +323,7 @@ def conditions(mode, raw):
                 kind = kind or (
                     "GITLONG"
                     if age >= int(os.environ.get("ORCH_HOG_GIT_AGE_S", 180))
+                    and git_subcommand(proc.get("command")) != "fsmonitor--daemon"
                     else None
                 )
             if kind:
