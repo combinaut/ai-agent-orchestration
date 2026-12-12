@@ -195,7 +195,7 @@ Before you report a task complete, every line must hold:
 
 1. **Rendered output changed?** There is a before/after against the base branch, produced by running
    both, with the differences enumerated. "Should be identical" is not a result.
-2. **Mutation table has a kill per guard and a unique kill per test.** A survived mutation or a test without a unique kill is a finding.
+2. **Mutation table has a kill per guard and a unique kill per test.** A survived mutation or a test without a unique kill is a finding. The author tables the mutants ([references/brief.md](references/brief.md)); the reviewer checks the table and never changes the reviewed tree ([references/reviewer.md](references/reviewer.md)).
 3. **A pure refactor edited no spec**, and the test count matches before and after.
 4. **Linter and formatter both ran**, with their real output. Lint passing is not CI passing.
 5. **CI is green on the actual head commit**, not on an earlier one.
