@@ -124,6 +124,13 @@ def pressure_limits(mode):
     }[mode]
 
 
+def is_fsmonitor_daemon(command):
+    # ps joins argv with spaces, so option values cannot be told from the subcommand: match the last words only.
+    return bool(
+        re.search(r" fsmonitor--daemon run( --\S+)*$", " ".join(command.split()))
+    )
+
+
 def thresholds(mode, values):
     return {
         key: f"{key}={values[key]}"
@@ -286,6 +293,7 @@ def conditions(mode, raw):
                 kind = kind or (
                     "GITLONG"
                     if age >= int(os.environ.get("ORCH_HOG_GIT_AGE_S", 180))
+                    and not is_fsmonitor_daemon(proc.get("command", ""))
                     else None
                 )
             if kind:
