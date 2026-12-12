@@ -1889,8 +1889,21 @@ class WatcherTests(IsolatedTestCase):
                 "age": 180,
                 "start": "one",
                 "comm": "/usr/bin/git",
-                "command": "/usr/bin/git -C /repo -c core.fsmonitor=true fsmonitor--daemon run",
-            }
+                "command": (
+                    "/opt/homebrew/bin/git -c protocol.ext.allow=never "
+                    '-c core.alternateRefsCommand=f() { git --git-dir="$1" for-each-ref '
+                    "--format='%(objectname)'; }; f -c submodule.recurse=false "
+                    "fsmonitor--daemon run"
+                ),
+            },
+            {
+                "pid": "44",
+                "rss": 1000,
+                "age": 180,
+                "start": "two",
+                "comm": "/opt/Git Tools/bin/git",
+                "command": "/opt/Git Tools/bin/git fsmonitor--daemon run",
+            },
         ]
         self.assertIsNone(self.cycle("hog", raw))
         self.assertEqual(w.conditions("hog", raw), {})
