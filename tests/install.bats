@@ -571,13 +571,16 @@ EOF
   managed="ORCH_CONFIG=$custom python3 ~/.claude/hooks/guard-bash.py"
   legacy='python3 ~/.claude/hooks/guard-bash.py'
   local defs vars
-  defs=$(extract_install_fns say skip die backup_name placeholder_value merge_settings)
+  mkdir -p "$TMP/bin"
+  printf '#!/bin/sh\nexit 1\n' >"$TMP/bin/claude"
+  chmod +x "$TMP/bin/claude"
+  defs=$(extract_install_fns say skip die backup_name placeholder_value claude_guard_extra merge_settings)
   vars=$(grep -E '^(HOOK_CMD|GUARD_BASH_CMD|STATUSLINE_CMD|BASH_MATCHER_JQ|MANAGED_GUARD_RE|SUPPORTED_GUARD_RE)=' "$ROOT/install.sh")
   while IFS='|' read -r name matcher hook preserve expected bash_expected; do
     printf 'case %s\n' "$name"
     jq -n --arg matcher "$matcher" --arg hook "$hook" '{hooks: {PreToolUse: [{matcher: $matcher, hooks: [{type: "command", command: $hook}]}]}}' >"$HOME/.claude/settings.json"
     # shellcheck disable=SC2016 # The inner bash evaluates the extracted definitions.
-    run env ORCH_CONFIG="$custom" /bin/bash -eu -c '
+    run env PATH="$TMP/bin:$PATH" ORCH_CONFIG="$custom" /bin/bash -eu -c '
       eval "$1"
       eval "$2"
       CLAUDE_DIR="$HOME/.claude"
@@ -2402,4 +2405,141 @@ STEP_PLAN='@step plan Link shared files
     all($allow[]; endswith("/-slots)") | not)
   ' "$settings"
   contains "$output" "heavy_slots.dir must be absolute; skipped agy write rule for '-slots'"
+}
+
+stub_claude_version() {
+  printf '#!/bin/sh\necho "%s (Claude Code)"\n' "$1" >"$BIN/claude"
+  chmod +x "$BIN/claude"
+}
+
+# bats test_tags=guard-fail-closed
+@test "Bash guard hook fails closed on Claude Code 2.1.295 or newer and a second run changes nothing" {
+  stub_claude_version 2.1.339
+  fresh_install
+  settings="$HOME/.claude/settings.json"
+  jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.command | endswith("guard-bash.py"))] | length == 1 and all(.onFailure == "block" and .timeout == 60)' "$settings"
+  cp "$settings" "$TMP/settings-first.json"
+  install_ok
+  cmp "$settings" "$TMP/settings-first.json"
+}
+
+# bats test_tags=guard-fail-closed
+@test "Bash guard hook gets no fail-closed keys on an older Claude Code, and the installer says why" {
+  stub_claude_version 2.1.294
+  fresh_install
+  jq -e '[.hooks.PreToolUse[].hooks[] | select(.command | endswith("guard-bash.py"))] | length == 1 and all(has("onFailure") | not) and all(has("timeout") | not)' "$HOME/.claude/settings.json"
+  contains "$output" 'Claude Code 2.1.295 or newer not found; a new guard entry gets no onFailure/timeout; run install.sh again after you update Claude Code'
+}
+
+# bats test_tags=guard-fail-closed
+@test "Bash guard hook gets no fail-closed keys when the Claude Code version is unknown" {
+  printf '#!/bin/sh\nexit 1\n' >"$BIN/claude"
+  chmod +x "$BIN/claude"
+  fresh_install
+  jq -e '[.hooks.PreToolUse[].hooks[] | select(.command | endswith("guard-bash.py"))] | length == 1 and all(has("onFailure") | not)' "$HOME/.claude/settings.json"
+  contains "$output" 'a new guard entry gets no onFailure/timeout'
+}
+
+# bats test_tags=guard-fail-closed
+@test "an existing entry this repo wrote gains the fail-closed keys and a user's own entry stays untouched" {
+  stub_claude_version 2.1.339
+  mkdir -p "$HOME/.claude"
+  jq -n '{hooks: {PreToolUse: [{matcher: "Bash", hooks: [{type: "command", command: "python3 ~/.claude/hooks/guard-bash.py"}, {type: "command", command: "python3 /opt/mine/other.py"}]}]}}' >"$HOME/.claude/settings.json"
+  fresh_install
+  settings="$HOME/.claude/settings.json"
+  jq -e '[.hooks.PreToolUse[].hooks[] | select(.command | endswith("guard-bash.py"))] | length == 1 and all(.onFailure == "block" and .timeout == 60)' "$settings"
+  jq -e '[.hooks.PreToolUse[].hooks[] | select(.command == "python3 /opt/mine/other.py")] | length == 1 and all(keys == ["command", "type"])' "$settings"
+  cp "$settings" "$TMP/settings-first.json"
+  install_ok
+  cmp "$settings" "$TMP/settings-first.json"
+}
+
+# bats test_tags=guard-fail-closed
+@test "the current managed Bash entry without keys gains block and 60 on Claude Code 2.1.295 or newer" {
+  stub_claude_version 2.1.294
+  fresh_install
+  settings="$HOME/.claude/settings.json"
+  jq -e '[.hooks.PreToolUse[].hooks[] | select(.command | endswith("guard-bash.py"))] | length == 1 and all(has("onFailure") | not)' "$settings"
+  stub_claude_version 2.1.339
+  install_ok
+  jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.command | startswith("ORCH_CONFIG=") and endswith("guard-bash.py"))] | length == 1 and all(.onFailure == "block" and .timeout == 60)' "$settings"
+}
+
+# bats test_tags=guard-fail-closed
+@test "a managed Bash entry with onFailure continue keeps it, gains the timeout and prints a note" {
+  stub_claude_version 2.1.294
+  fresh_install
+  settings="$HOME/.claude/settings.json"
+  jq '.hooks.PreToolUse[0].hooks[0].onFailure = "continue"' "$settings" >"$TMP/continue.json"
+  cp "$TMP/continue.json" "$settings"
+  stub_claude_version 2.1.339
+  install_ok
+  jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.command | endswith("guard-bash.py"))] | length == 1 and all(.onFailure == "continue" and .timeout == 60)' "$settings"
+  contains "$output" 'guard hook has onFailure "continue" and fails open; delete that key and run install.sh again to fail closed'
+  before=$(find "$HOME/.claude/backups" -name 'settings.json*' | wc -l)
+  install_ok
+  [ "$(find "$HOME/.claude/backups" -name 'settings.json*' | wc -l)" -eq "$before" ]
+}
+
+# bats test_tags=guard-fail-closed
+@test "an ORCH_CONFIG move on an entry that keeps its keys gets the new command and no no-keys note" {
+  stub_claude_version 2.1.294
+  mkdir -p "$HOME/.claude"
+  jq -n '{hooks: {PreToolUse: [{matcher: "Bash", hooks: [{type: "command", command: "ORCH_CONFIG=/old/orchestration.toml python3 ~/.claude/hooks/guard-bash.py", onFailure: "block", timeout: 60}]}]}}' >"$HOME/.claude/settings.json"
+  fresh_install
+  jq -e '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.command | endswith("guard-bash.py"))] | length == 1 and all((.command | startswith("ORCH_CONFIG=/old/") | not) and .onFailure == "block" and .timeout == 60)' "$HOME/.claude/settings.json"
+  not_contains "$output" 'a new guard entry gets no onFailure/timeout'
+}
+
+# bats test_tags=guard-fail-closed
+@test "a managed guard entry under the matcher * fails open, says so, and a second run makes no backup" {
+  stub_claude_version 2.1.294
+  fresh_install
+  settings="$HOME/.claude/settings.json"
+  jq '.hooks.PreToolUse[0].matcher = "*"' "$settings" >"$TMP/star.json"
+  cp "$TMP/star.json" "$settings"
+  install_ok
+  not_contains "$output" 'is not under the matcher "Bash"'
+  stub_claude_version 2.1.339
+  install_ok
+  contains "$output" 'guard entry this installer wrote is not under the matcher "Bash", so it gets no onFailure/timeout; move it under "Bash" and run install.sh again'
+  jq -e '[.hooks.PreToolUse[] | select(.matcher == "*") | .hooks[]] | length == 1 and all(has("onFailure") | not)' "$settings"
+  before=$(find "$HOME/.claude/backups" -name 'settings.json*' 2>/dev/null | wc -l)
+  install_ok
+  [ "$(find "$HOME/.claude/backups" -name 'settings.json*' 2>/dev/null | wc -l)" -eq "$before" ]
+}
+
+# bats test_tags=guard-fail-closed
+@test "a managed guard entry under a matcher other than Bash gets the new command and no fail-closed keys" {
+  stub_claude_version 2.1.339
+  mkdir -p "$HOME/.claude"
+  jq -n '{hooks: {PreToolUse: [{matcher: "*", hooks: [{type: "command", command: "python3 ~/.claude/hooks/guard-bash.py"}]}]}}' >"$HOME/.claude/settings.json"
+  fresh_install
+  jq -e '[.hooks.PreToolUse[] | select(.matcher == "*") | .hooks[]] | length == 1 and all(.command | startswith("ORCH_CONFIG=")) and all(has("onFailure") | not) and all(has("timeout") | not)' "$HOME/.claude/settings.json"
+  contains "$output" 'guard entry this installer wrote is not under the matcher "Bash"'
+}
+
+# bats test_tags=guard-fail-closed
+@test "a pre-release Claude Code version gets no fail-closed keys" {
+  stub_claude_version 2.1.295-beta.1
+  fresh_install
+  jq -e '[.hooks.PreToolUse[].hooks[] | select(.command | endswith("guard-bash.py"))] | length == 1 and all(has("onFailure") | not)' "$HOME/.claude/settings.json"
+}
+
+# bats test_tags=guard-fail-closed
+@test "a first line of claude --version that is not a version gets no fail-closed keys" {
+  printf '#!/bin/sh\necho "warning: node 18.0.0 is old"\necho "2.1.339 (Claude Code)"\n' >"$BIN/claude"
+  chmod +x "$BIN/claude"
+  fresh_install
+  jq -e '[.hooks.PreToolUse[].hooks[] | select(.command | endswith("guard-bash.py"))] | length == 1 and all(has("onFailure") | not)' "$HOME/.claude/settings.json"
+}
+
+# bats test_tags=guard-fail-closed
+@test "a rerun without a new enough Claude Code keeps the keys and prints no note about writing without them" {
+  stub_claude_version 2.1.339
+  fresh_install
+  stub_claude_version 2.1.294
+  install_ok
+  jq -e '[.hooks.PreToolUse[].hooks[] | select(.command | endswith("guard-bash.py"))] | length == 1 and all(.onFailure == "block" and .timeout == 60)' "$HOME/.claude/settings.json"
+  not_contains "$output" 'a new guard entry gets no onFailure/timeout'
 }
