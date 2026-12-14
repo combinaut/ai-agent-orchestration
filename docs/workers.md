@@ -133,11 +133,13 @@ While Codex is enabled, `orch-doctor` checks the override, the skill links and t
 
 ## Gemini workers (agy)
 
-Start each Gemini worker in its own worktree with `gemini-start.sh <name> <pane> <worker|smart> <report-dir> [--add-dir <directory>]...`. The launcher creates the report directory if needed. Pass an absolute path for each additional workspace directory.
+Start each Gemini worker in its own worktree with `gemini-start.sh <name> <pane> <worker|smart> <report-dir> [--add-dir <directory>]...`. The launcher creates the report directory if needed and passes its resolved path as `--add-dir`. Pass an absolute path for each additional workspace directory.
 
 The launcher runs `herdr agent start --kind agy` with the configured model and `--mode accept-edits`. This lets agy edit workspace files and leaves shell approvals to the plugin and user permissions. agy sends prompts and code the worker reads to Google. See [settings](settings.md).
 
 The [Bash guard](bash-guard.md) checks shell commands and input sent to running commands. The adapter auto-approves allowed commands and blocks commands when it cannot obtain a valid decision. The installer leaves [Antigravity permissions](https://antigravity.google/docs/permissions?tab=cli) unchanged, including any existing allow, ask and deny rules.
+
+The [file hook](bash-guard.md) auto-approves reads, writes and edits inside and outside the workspace unless a Claude user rule denies the path. Explicit Antigravity permissions and organization policies still apply.
 
 Use `heavy-slot take` for tests that need a slot and `github-write` for GitHub writes. Follow the shared Git and deployment rules.
 

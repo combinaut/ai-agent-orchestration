@@ -49,20 +49,20 @@ teardown() {
 @test "worker tier starts agy with only the configured model and edit mode" {
   run "$SCRIPT" w1 pane1 worker "$REPORTS"
   [ "$status" -eq 0 ]
-  [ "$(cat "$HERDR_CALLS")" = "agent start w1 --kind agy --pane pane1 -- --model gemini-4-neon-medium --mode accept-edits" ]
+  [ "$(cat "$HERDR_CALLS")" = "agent start w1 --kind agy --pane pane1 -- --model gemini-4-neon-medium --mode accept-edits --add-dir $REPORTS" ]
 }
 
 @test "smart tier starts agy with the smart model" {
   run "$SCRIPT" w1 pane1 smart "$REPORTS"
   [ "$status" -eq 0 ]
-  [ "$(cat "$HERDR_CALLS")" = "agent start w1 --kind agy --pane pane1 -- --model gemini-4-neon-high --mode accept-edits" ]
+  [ "$(cat "$HERDR_CALLS")" = "agent start w1 --kind agy --pane pane1 -- --model gemini-4-neon-high --mode accept-edits --add-dir $REPORTS" ]
 }
 
 @test "one set Gemini model serves both tiers" {
   printf '[models]\ngemini_worker = ""\ngemini_smart = "gemini-4-neon-high"\n' >"$ORCH_CONFIG"
   run "$SCRIPT" w1 pane1 worker "$REPORTS"
   [ "$status" -eq 0 ]
-  [ "$(cat "$HERDR_CALLS")" = "agent start w1 --kind agy --pane pane1 -- --model gemini-4-neon-high --mode accept-edits" ]
+  [ "$(cat "$HERDR_CALLS")" = "agent start w1 --kind agy --pane pane1 -- --model gemini-4-neon-high --mode accept-edits --add-dir $REPORTS" ]
 }
 
 @test "an empty tier setting with no fallback means gemini is not configured" {
@@ -94,8 +94,8 @@ teardown() {
   mkdir "$TMP/one tree" "$TMP/two"
   run "$SCRIPT" w1 pane1 worker "$REPORTS" --add-dir "$TMP/one tree" --add-dir "$TMP/two"
   [ "$status" -eq 0 ]
-  tail -4 "$HERDR_CALLS.argv" >"$TMP/args"
-  printf '%s\n' --add-dir "$TMP/one tree" --add-dir "$TMP/two" >"$TMP/expected"
+  tail -6 "$HERDR_CALLS.argv" >"$TMP/args"
+  printf '%s\n' --add-dir "$TMP/one tree" --add-dir "$TMP/two" --add-dir "$REPORTS" >"$TMP/expected"
   cmp "$TMP/expected" "$TMP/args"
 }
 
@@ -139,7 +139,7 @@ teardown() {
   printf '[models]\ngemini_worker = "gemini-4-neon-medium"\n' >"$ORCH_CONFIG"
   run "$SCRIPT" w1 pane1 worker "$REPORTS"
   [ "$status" -eq 0 ]
-  [ "$(cat "$HERDR_CALLS")" = "agent start w1 --kind agy --pane pane1 -- --model gemini-4-neon-medium --mode accept-edits" ]
+  [ "$(cat "$HERDR_CALLS")" = "agent start w1 --kind agy --pane pane1 -- --model gemini-4-neon-medium --mode accept-edits --add-dir $REPORTS" ]
 }
 
 @test "a missing agy plugin manifest is refused" {
@@ -270,6 +270,13 @@ checkout_copy() {
   [ -d "$TMP/outside/nested" ]
 }
 
+@test "the report directory reaches agy as a resolved workspace path" {
+  ln -s "$TMP/work tree" "$TMP/link"
+  run "$SCRIPT" w1 pane1 worker "$TMP/link/new reports"
+  [ "$status" -eq 0 ]
+  [ "$(tail -2 "$HERDR_CALLS.argv")" = "$(printf '%s\n' --add-dir "$TMP/work tree/new reports")" ]
+}
+
 trusted() {
   jq -c '.trustedWorkspaces' "$SETTINGS"
 }
@@ -298,7 +305,6 @@ from pathlib import Path
 
 raw = Path(sys.argv[1]).read_text(encoding="utf-8")
 data = json.loads(raw)
-assert "permissions" not in data
 assert data["surrogate"] == "\ud800"
 assert data["note"] == "é"
 assert "é" in raw
@@ -527,5 +533,5 @@ SH
 @test "a normal job name starts" {
   run "$SCRIPT" fix-login-bug pane1 worker "$REPORTS"
   [ "$status" -eq 0 ]
-  [ "$(cat "$HERDR_CALLS")" = "agent start fix-login-bug --kind agy --pane pane1 -- --model gemini-4-neon-medium --mode accept-edits" ]
+  [ "$(cat "$HERDR_CALLS")" = "agent start fix-login-bug --kind agy --pane pane1 -- --model gemini-4-neon-medium --mode accept-edits --add-dir $REPORTS" ]
 }

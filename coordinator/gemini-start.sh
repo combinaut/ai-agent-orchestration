@@ -82,4 +82,5 @@ case "$cwd" in /*) ;; *) echo "gemini-start.sh: pane $pane has no absolute direc
 slots=${ORCH_HEAVY_SLOTS_DIR:-"$HOME/.claude/heavy-slots"}
 mkdir -p -- "$report_dir" "$slots"
 
-exec "$herdr_bin" agent start "$name" --kind agy --pane "$pane" -- "${agent_args[@]}"
+report_dir=$(cd -P -- "$report_dir" && pwd -P)
+exec "$herdr_bin" agent start "$name" --kind agy --pane "$pane" -- "${agent_args[@]}" --add-dir "$report_dir"

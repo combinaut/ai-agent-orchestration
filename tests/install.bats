@@ -2063,7 +2063,7 @@ PYTHON
   hooks="$HOME/.gemini/config/plugins/ai-agent-orchestration/hooks.json"
   [ -f "$hooks" ] && [ ! -L "$hooks" ]
   [ "$(jq -r 'keys[]' "$hooks")" = ai-agent-orchestration-guard-bash ]
-  [ "$(jq -r '.[].PreToolUse[0].matcher' "$hooks")" = 'run_command|manage_task' ]
+  [ "$(jq -r '.[].PreToolUse[0].matcher' "$hooks")" = 'run_command|manage_task|read_file|write_file|edit_file' ]
   cmd=$(jq -r '.[].PreToolUse[0].hooks[0].command' "$hooks")
   claude=$(jq -r '[.hooks.PreToolUse[].hooks[].command | select(endswith("guard-bash.py"))][0]' "$HOME/.claude/settings.json")
   [ "$cmd" = "${claude%guard-bash.py}guard-bash-agy.py" ]

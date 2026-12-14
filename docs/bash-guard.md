@@ -6,6 +6,8 @@ For Codex 0.166.0 and later, the hook receives a command's resolved workdir only
 
 For agy (Gemini) workers, `hooks/guard-bash-agy.py` sends each `run_command` and `manage_task send_input` to the same Bash guard used by Claude and Codex. It uses the command’s `Cwd` when supplied, then the hook’s `cwd` or the first workspace path. The adapter forwards shared denials, maps a structured PreToolUse ask to `force_ask`, and returns `auto_approve` when the guard allows the command or has no objection. The same translation applies with and without `BypassSandbox`. Auto approval skips Antigravity’s default permission prompts. Explicit Antigravity permission rules still apply.
 
+The same [PreToolUse hook](https://antigravity.google/docs/hooks/) checks `read_file`, `write_file` and `edit_file` against `permissions.deny` in `~/.claude/settings.json` on each call. `Read` blocks all three operations. `Edit` and `Write` block changes. The hook checks the requested and resolved paths, including directory ancestors. It supports `*`, `?`, character classes and recursive `**` segments. Prefixes `//`, `~/` and `/` anchor patterns at the filesystem root, home and the Claude settings directory respectively. Relative denies apply at any depth, including outside the workspace. Negated exceptions do not reopen denied paths. The hook auto-approves other file calls and denies malformed events or unreadable settings. Missing settings supply no rules.
+
 It denies:
 
 - A raw `herdr agent start` of any kind whose Herdr agent name contains `architect`, ignoring case. The Coordinator can still pass an architect's Claude session name to `--remote-control` after `--`, and to `--env CLAUDE_CODE_SESSION_NAME=…` on `tab create` or `pane split`.
