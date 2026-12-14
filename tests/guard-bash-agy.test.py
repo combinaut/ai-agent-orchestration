@@ -135,10 +135,12 @@ def test_file_tools_outside_workspace(root, home, repo):
 def test_file_denies(root, home, repo):
     settings = home / ".claude/settings.json"
     rules = [
-        "Read(**/.env)",
+        "Read(.env)",
+        "Read(**/Config/*.YML)",
         "Edit(*.pem)",
         "Write(**/*.key)",
         "Read(~/private/**)",
+        "Read(~/Sec/**)",
         "Read(/local.txt)",
         f"Edit(/{root}/restricted/*/data)",
         "Bash(*)",
@@ -147,6 +149,12 @@ def test_file_denies(root, home, repo):
     (repo / "alias").symlink_to(home / "private")
     (repo / ".env").symlink_to(root / "ordinary")
     for tool, path in (
+        ("read_file", root / ".ENV"),
+        ("write_file", root / ".ENV"),
+        ("edit_file", root / ".ENV"),
+        ("read_file", home / "SEC/q"),
+        ("read_file", "config/data.yml"),
+        ("read_file", (home / "private/q").as_uri()),
         ("read_file", root / ".env"),
         ("read_file", ".env"),
         ("read_file", "alias/file"),
@@ -170,6 +178,8 @@ def test_file_denies(root, home, repo):
 def test_malformed_events_block(root, home, repo):
     payloads = {
         "invalid JSON": "invalid JSON",
+        "file URI": agy_payload("write_file", {"Path": "FiLe:///report.md"}, repo),
+        "non-file URI": agy_payload("edit_file", {"Path": "https://example.org"}, repo),
         "missing file path": agy_payload("read_file", {}, repo),
         "empty file path": agy_payload("edit_file", {"Path": ""}, repo),
         "relative file without cwd": agy_payload("write_file", {"Path": "file"}),

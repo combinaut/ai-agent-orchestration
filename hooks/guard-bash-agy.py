@@ -8,6 +8,7 @@ import subprocess
 import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
+from urllib.parse import urlsplit
 
 GUARD = Path(__file__).resolve().with_name("guard-bash.py")
 GUARD_TIMEOUT = 8  # The installed agy hook has a 10-second deadline.
@@ -46,6 +47,13 @@ def working_directory(data, requested):
     return str(Path(cwd) / requested) if requested is not None else cwd
 
 
+def folded_paths(path):
+    return {
+        Path(os.path.normpath(path).casefold()),
+        Path(str(path.resolve()).casefold()),
+    }
+
+
 def matches_path(parts, pattern):
     # Each position is the next path component after the matched prefix.
     positions = {0}
@@ -58,7 +66,7 @@ def matches_path(parts, pattern):
             positions = {
                 i + 1
                 for i in positions
-                if i < len(parts) and fnmatchcase(parts[i], segment)
+                if i < len(parts) and fnmatchcase(parts[i], segment.casefold())
             }
     return bool(positions)
 
@@ -84,7 +92,7 @@ def denied_path(paths, pattern):
         segments = segments[1:]
     return any(
         matches_path(path.relative_to(anchor).parts, segments)
-        for anchor in (base, base.resolve())
+        for anchor in folded_paths(base)
         for path in paths
         if path.is_relative_to(anchor)
     )
@@ -93,14 +101,18 @@ def denied_path(paths, pattern):
 def file_decision(data):
     call = data["toolCall"]
     value = call["args"]["Path"]
-    if not isinstance(value, str) or not value.strip():
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or urlsplit(value.strip()).scheme
+    ):
         raise ValueError("invalid file path")
     path = Path(value).expanduser()
     if not path.is_absolute():
         path = Path(working_directory(data, None)) / path
     if not path.is_absolute():
         raise ValueError("invalid file working directory")
-    paths = {Path(os.path.normpath(path)), path.resolve()}
+    paths = folded_paths(path)
 
     settings = Path.home() / ".claude/settings.json"
     try:

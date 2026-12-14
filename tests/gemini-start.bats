@@ -46,7 +46,7 @@ teardown() {
   rm -rf "$TMP"
 }
 
-@test "worker tier starts agy with only the configured model and edit mode" {
+@test "worker tier starts agy with the configured model, edit mode and report directory" {
   run "$SCRIPT" w1 pane1 worker "$REPORTS"
   [ "$status" -eq 0 ]
   [ "$(cat "$HERDR_CALLS")" = "agent start w1 --kind agy --pane pane1 -- --model gemini-4-neon-medium --mode accept-edits --add-dir $REPORTS" ]
