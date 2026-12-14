@@ -273,7 +273,7 @@ def test_shared_guard_evaluation_errors(root, home, repo):
     adapter.write_text(ADAPTER.read_text())
     guard = root / GUARD.name
     source = GUARD.read_text()
-    entry = "    sys.exit(main())"
+    entry = "    try:\n        sys.exit(main())"
     assert source.count(entry) == 1
     bash_payload = {
         "tool_name": "Bash",
@@ -286,7 +286,7 @@ def test_shared_guard_evaluation_errors(root, home, repo):
         guard.write_text(
             source.replace(
                 entry,
-                f"    def {function}(*args):\n"
+                f"    def {function}(*args, **kwargs):\n"
                 f"        raise OSError('fixture evaluation error in {function}')\n"
                 f"{entry}",
             )
