@@ -400,7 +400,7 @@ def main():
             return
         failure_reason = GUARD_ERROR
         result = subprocess.run(
-            [sys.executable, "-I", str(GUARD), "--strict-errors"],
+            [sys.executable, "-I", "-S", str(GUARD), "--strict-errors"],
             input=json.dumps(payload),
             capture_output=True,
             text=True,

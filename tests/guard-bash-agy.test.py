@@ -400,7 +400,9 @@ def test_shared_decision_contract(root, home, repo):
     adapter = root / ADAPTER.name
     adapter.write_text(ADAPTER.read_text())
     guard = root / GUARD.name
-    guard.write_text("import sys\nsys.exit(0 if sys.flags.isolated else 1)\n")
+    guard.write_text(
+        "import sys\nsys.exit(0 if sys.flags.isolated and sys.flags.no_site else 1)\n"
+    )
     event = agy_payload("run_command", {"CommandLine": "git status"}, repo)
     assert decision(event, home, adapter) == AUTO_APPROVE
 
