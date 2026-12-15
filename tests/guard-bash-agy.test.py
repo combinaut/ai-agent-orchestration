@@ -291,10 +291,11 @@ def test_project_file_denies(root, home, repo):
         (repo, "read_file", "nested/secrets/data", "deny"),
         (repo, "read_file", "personal", "deny"),
         (repo, "read_file", "user", "deny"),
-        (nested, "read_file", "personal", "deny"),
+        (nested, "read_file", "../personal", "deny"),
+        (nested, "read_file", "personal", "auto_approve"),
         (linked, "read_file", "personal", "deny"),
-        (linked, "read_file", repo / "private", "auto_approve"),
-        (nested, "read_file", ".env", "auto_approve"),
+        (linked, "read_file", repo / "private", "deny"),
+        (nested, "read_file", ".env", "deny"),
         (repo, "read_file", linked / ".env", "auto_approve"),
         (repo, "edit_file", "nested/src/code", "auto_approve"),
         (repo, "write_file", "nested/keys/data", "auto_approve"),
@@ -305,7 +306,7 @@ def test_project_file_denies(root, home, repo):
     event = agy_payload(
         "read_file", {"Path": str(linked / ".env")}, repo, workspacePaths=[str(linked)]
     )
-    assert decision(event, home)["decision"] == "deny"
+    assert decision(event, home) == AUTO_APPROVE
     event = agy_payload("read_file", {"Path": "ordinary"}, repo)
     shared.write_text("{")
     assert decision(event, home)["decision"] == "deny"
@@ -313,6 +314,83 @@ def test_project_file_denies(root, home, repo):
     local.unlink()
     local.symlink_to(root / "missing")
     assert decision(event, home)["decision"] == "deny"
+
+
+def test_target_project(root, home, repo):
+    reports = home / ".claude/worker-reports/topic"
+    reports.mkdir(parents=True)
+    (home / ".claude/settings.json").write_text(
+        '{"permissions":{"deny":["Read(user)"]}}'
+    )
+    config = repo / ".claude"
+    config.mkdir()
+    shared = config / "settings.json"
+    shared.write_text('{"permissions":{"deny":["Read(*.key)", "Edit(/report.md)"]}}')
+    (config / "settings.local.json").write_text(
+        '{"permissions":{"deny":["Read(/personal)"]}}'
+    )
+    (reports / "alias").symlink_to(repo)
+    (reports / "plain-link").symlink_to(repo / "probe.key")
+    (repo / "alias.key").symlink_to(reports / "plain")
+    nested = repo / "nested"
+    nested.mkdir()
+    for first, second in ((reports, repo), (repo, reports)):
+        workspaces = [str(first), str(second)]
+        for cwd, tool, path, expected in (
+            (None, "read_file", repo / "probe.key", "deny"),
+            (reports, "edit_file", repo / "report.md", "deny"),
+            (reports, "read_file", repo / "personal", "deny"),
+            (reports, "read_file", reports / "alias/probe.key", "deny"),
+            (reports, "read_file", reports / "plain-link", "deny"),
+            (reports, "read_file", repo / "alias.key", "deny"),
+            (None, "write_file", reports / "report.md", "auto_approve"),
+            (None, "read_file", root / "outside.key", "auto_approve"),
+            (None, "read_file", root / "user", "deny"),
+            (None, "read_file", "plain", "deny"),
+            (repo, "read_file", "plain", "auto_approve"),
+        ):
+            event = agy_payload(
+                tool, {"Path": str(path)}, cwd, workspacePaths=workspaces
+            )
+            assert decision(event, home)["decision"] == expected, (
+                first,
+                cwd,
+                tool,
+                path,
+            )
+        event = agy_payload(
+            "run_command", {"CommandLine": "git status"}, workspacePaths=workspaces
+        )
+        assert decision(event, home)["decision"] == "deny"
+        event["toolCall"]["args"]["Cwd"] = str(repo)
+        assert decision(event, home) == AUTO_APPROVE
+
+    def read(path):
+        event = agy_payload(
+            "read_file", {"Path": str(path)}, reports, workspacePaths=[str(nested)]
+        )
+        return decision(event, home)["decision"]
+
+    assert read(nested / "probe.key") == "deny"
+    (nested / ".claude").mkdir()
+    (nested / ".claude/settings.local.json").write_text(
+        '{"permissions":{"deny":["Read(/nested-only)"]}}'
+    )
+    assert read(nested / "nested-only") == "deny"
+    assert read(nested / "probe.key") == "auto_approve"
+    preferences = root / "preferences"
+    preferences.write_text('{"permissions":{"deny":["Read(/private)"]}}')
+    (reports / ".claude").mkdir()
+    (reports / ".claude/settings.json").symlink_to(preferences)
+    for tool, path in (("read_file", reports / "private"), ("edit_file", preferences)):
+        event = agy_payload(
+            tool, {"Path": str(path)}, repo, workspacePaths=[str(reports)]
+        )
+        assert decision(event, home)["decision"] == "deny", path
+
+    shared.write_text("{")
+    assert read(repo / "plain") == "deny"
+    assert read(reports / "plain") == "auto_approve"
 
 
 def test_protected_file_writes(root, home, repo):
@@ -708,6 +786,7 @@ def main():
         test_file_tools_outside_workspace,
         test_file_denies,
         test_project_file_denies,
+        test_target_project,
         test_protected_file_writes,
         test_report_workspace,
         test_guard_files,

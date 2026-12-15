@@ -119,7 +119,7 @@ def working_directory(data, requested):
         workspaces = data.get("workspacePaths", [])
         if not isinstance(workspaces, list):
             raise ValueError("invalid workspacePaths")
-        cwd = workspaces[0] if workspaces else None
+        cwd = workspaces[0] if len(workspaces) == 1 else None
     cwd = path_arg(cwd)
     return str(Path(cwd) / requested) if requested is not None else cwd
 
@@ -272,7 +272,7 @@ def protected_path(path, local_root, workspaces):
         if path.suffix == ".md" and len(tail) >= 3:
             if tail[0] in ("agent-memory", "agent-memory-local"):
                 continue
-            if tail[0] == "projects" and tail[2] == "memory":
+            if local_root and tail[0] == "projects" and tail[2] == "memory":
                 project = re.sub(r"[^a-zA-Z0-9]", "-", str(local_root))
                 memory = Path.home() / ".claude/projects" / project / "memory"
                 if any(path.is_relative_to(base) for base in folded_paths(memory)):
@@ -281,27 +281,64 @@ def protected_path(path, local_root, workspaces):
     return False
 
 
+def present(path):
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def project_settings(root):
+    config = root / ".claude"
+    files = {config / "settings.json", config / "settings.local.json"}
+    if present(root / ".git"):
+        files.add(local_settings_root(root) / ".claude/settings.local.json")
+    return files
+
+
+def target_settings(path, roots):
+    anchors = {anchor for root in roots for anchor in folded_paths(root)}
+    for candidate in {Path(os.path.normpath(path)), path.resolve()}:
+        for parent in candidate.parents:
+            workspace = Path(str(parent).casefold()) in anchors
+            if not workspace and not present(parent / ".git"):
+                continue
+            settings = project_settings(parent)
+            if any(present(file) for file in settings):
+                yield parent, settings
+                break
+
+
 def file_decision(data):
     call = data["toolCall"]
-    value = path_arg(call["args"]["Path"])
-    cwd = Path(working_directory(data, None))
+    path = Path(path_arg(call["args"]["Path"])).expanduser()
     workspaces = data.get("workspacePaths", [])
     if not isinstance(workspaces, list):
         raise ValueError("invalid workspacePaths")
-    roots = (cwd, *(Path(path_arg(root)) for root in workspaces))
-    if not all(root.is_absolute() for root in roots):
+    roots = {Path(path_arg(root)) for root in workspaces}
+    cwd = Path(path_arg(data["cwd"])) if data.get("cwd") is not None else None
+    if cwd is not None:
+        roots.add(cwd)
+    elif len(roots) == 1:
+        cwd = next(iter(roots))
+    if not roots or not all(root.is_absolute() for root in roots):
         raise ValueError("invalid file working directory")
-    path = Path(value).expanduser()
     if not path.is_absolute():
+        if cwd is None:
+            raise ValueError("ambiguous relative file path")
         path = cwd / path
     paths = folded_paths(path)
-
-    local_root = local_settings_root(cwd)
+    projects = dict(target_settings(path, roots))
     user = Path.home() / ".claude/settings.json"
-    shared = cwd / ".claude/settings.json"
-    local = local_root / ".claude/settings.local.json"
     writing = call["name"] != "read_file"
     if writing:
+        local_root = local_settings_root(cwd) if cwd else None
+        protected_settings = {file for files in projects.values() for file in files}
+        for root in roots - projects.keys():
+            protected_settings.update(project_settings(root))
+        if local_root:
+            protected_settings.add(local_root / ".claude/settings.local.json")
         reports = {
             home / ".claude/worker-reports" for home in folded_paths(Path.home())
         }
@@ -315,8 +352,7 @@ def file_decision(data):
         kit = Path(str(GUARD.resolve().parents[1]).casefold())
         protected_files = (
             user,
-            shared,
-            local,
+            *protected_settings,
             gemini / "config/hooks.json",
             gemini / "config/plugins/ai-agent-orchestration/hooks.json",
             gemini / "antigravity-cli/settings.json",
@@ -332,10 +368,10 @@ def file_decision(data):
             return {"decision": "deny", "reason": "This path is protected."}
 
     tools = {"Read", "Edit", "Write"} if writing else {"Read"}
-    if (
-        settings_deny(user, paths, tools)
-        or settings_deny(shared, paths, tools, roots)
-        or settings_deny(local, paths, tools, roots)
+    if settings_deny(user, paths, tools) or any(
+        settings_deny(file, paths, tools, (root,))
+        for root, files in projects.items()
+        for file in files
     ):
         return {"decision": "deny", "reason": "A Claude rule denies this file."}
     return {"decision": "auto_approve"}
