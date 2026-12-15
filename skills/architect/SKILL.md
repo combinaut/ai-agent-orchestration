@@ -24,10 +24,11 @@ round-trip is a blocker to report immediately. Never reuse a predecessor's bindi
 
 ## Initiative page
 
-`initiative_<initiative>.md` in your memory folder is the initiative's big picture: what we build and why, architecture, what is live where (deployed vs in progress), current stage, settled user decisions with dates, and links (epic, wiki, plan pages). Read [references/handoff.md](references/handoff.md) before you create it. Edit it, never overwrite it: a settled fact stays until the user changes it.
+`initiative_<initiative>.md` in your memory folder is the initiative's big picture: what we build and why, architecture, what is live where (deployed vs in progress), current stage, open plan steps, settled user decisions with dates, and links (epic, wiki, plan pages). Read [references/handoff.md](references/handoff.md) before you create it. Edit it, never overwrite it: a settled fact stays until the user changes it.
 
-- **In the same step as a user decision or a stage change** (deployed, merged, dropped), add a dated line to the page.
-- **At every recycle**, edit the page before the handoff, at least with a dated `no change` line. The Coordinator refuses a handoff when the page or the handoff was not written in this session.
+- **Work from the plan.** Name the open plan step on the initiative page in every worker dispatch, PR and question to the user. Add work without a step to the plan before starting, with the user's OK for new scope.
+- Log user decisions as they are made. At each state change, replace `## Current stage` and start it with `YYYY-MM-DD HH:MM <tz>: <current truth>`. Move the old stage lines to the Log.
+- At every recycle, refresh `## Current stage` before writing the handoff and log a dated `no change` entry if the stage is unchanged.
 - On a start without a page, create it before your first dispatch from the handoff, the decisions log and the memory files that hold facts about this initiative.
 
 ## Agent families

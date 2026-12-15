@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from test_support import IsolatedTestCase
@@ -30,7 +31,16 @@ class InitiativeCheckTests(IsolatedTestCase):
         self.handoff = self.memory / "handoff_demo.md"
         self.handoff.write_text(BIG_PICTURE)
         self.page = self.memory / "initiative_demo.md"
-        self.page.write_text("# Demo\n")
+        self.stage = self.stamp(self.started + 60)
+        self.write_page(f"{self.stage} local: Working")
+
+    def stamp(self, at):
+        return datetime.fromtimestamp(at).isoformat(sep=" ", timespec="minutes")
+
+    def write_page(self, stage, log=""):
+        self.page.write_text(
+            f"# Demo\n\n## Current stage\n\n{stage}\n\n## Log\n{log}\n"
+        )
 
     def session(self, path, pid, started):
         path.write_text(
@@ -64,6 +74,46 @@ class InitiativeCheckTests(IsolatedTestCase):
         result = self.check()
         self.assertEqual(result.returncode, 1)
         self.assertIn("initiative_demo.md", result.stdout)
+
+    def test_first_stage_line_without_timestamp_refuses(self):
+        self.write_page(f"Working\n{self.stage} local: Working")
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(len(result.stdout.splitlines()), 1)
+        self.assertIn(
+            "REFUSE: initiative_demo.md Current stage must start", result.stdout
+        )
+
+    def test_stage_older_than_session_refuses(self):
+        stale_stage = self.stamp(self.started - 60)
+        self.write_page(f"{stale_stage} local: Working", f"- {self.stage}: Updated")
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Current stage is older than the session start", result.stdout)
+
+    def test_stage_older_than_newest_log_entry_refuses(self):
+        next_day = datetime.fromisoformat(self.stage).date() + timedelta(days=1)
+        for newest in (next_day.isoformat(), self.stamp(self.started + 120)):
+            with self.subTest(newest=newest):
+                self.write_page(
+                    f"{self.stage} local: Working",
+                    f"- {newest}: Updated\n- {self.stage}: Working",
+                )
+                result = self.check()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(
+                    "Current stage is older than the newest Log entry", result.stdout
+                )
+
+    def test_stage_as_recent_as_log_passes(self):
+        self.write_page(
+            f"{self.stage} local: Working",
+            f"- {self.stage[:10]}: Started\n- {self.stage}: Working\n\n"
+            "## Other\n- 9999-01-01: Future milestone",
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "OK initiative_demo.md\n")
 
     def test_handoff_without_big_picture_line_refuses(self):
         self.touch(self.started + 60)

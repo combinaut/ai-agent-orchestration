@@ -9,10 +9,10 @@ Read this file before you create the initiative page, and before you write a han
 - **What we build and why**: the goal in a few lines, and who asked for it.
 - **Architecture**: components, data flow, the repos and services involved.
 - **Live where**: per component, what is deployed (where, since when) and what is in progress (PR or branch).
-- **Current stage**: one line, dated.
+- Replace `## Current stage` at each state change and before each recycle. Start it with `YYYY-MM-DD HH:MM <tz>: <current truth>` and move the old stage lines to the Log.
 - **Settled user decisions**: one line each, `<date> · <decision> · "<short user quote>"`. A settled fact stays until the user changes it; a change adds a new dated line and marks the old one `superseded <date>`.
 - **Links**: epic, wiki and plan pages, the decisions log.
-- **Log**: dated lines, newest last: `- <date>: <what changed>`; at a recycle with nothing new, `- <date>: no change`.
+- **Log**: dated lines, newest last, in `- YYYY-MM-DD: <what changed>` or `- YYYY-MM-DD HH:MM: <what changed>` format. At a recycle with nothing new, log `no change`.
 
 Edit it, never overwrite it. Keep facts here, not in separate memory files: a fact a successor needs and the page lacks is moved onto the page.
 
