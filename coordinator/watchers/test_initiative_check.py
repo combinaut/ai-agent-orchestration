@@ -92,6 +92,17 @@ class InitiativeCheckTests(IsolatedTestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("Current stage is older than the session start", result.stdout)
 
+    def test_stage_in_session_opening_minute_passes(self):
+        started = datetime.fromtimestamp(self.started).replace(second=45, microsecond=0)
+        self.session(
+            self.home / f".claude/sessions/{os.getpid()}.json",
+            os.getpid(),
+            started.timestamp(),
+        )
+        self.write_page(f"{self.stamp(started.timestamp() + 5)} local: Working")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_stage_older_than_newest_log_entry_refuses(self):
         next_day = datetime.fromisoformat(self.stage).date() + timedelta(days=1)
         for newest in (next_day.isoformat(), self.stamp(self.started + 120)):

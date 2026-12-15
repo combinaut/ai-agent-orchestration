@@ -92,8 +92,9 @@ def page_refusal(text, since):
     stage = line_stamp(STAGE_STAMP, stage_line)
     if stage is None:
         return "Current stage must start with a YYYY-MM-DD HH:MM timestamp"
-    if stage < since:
-        return f"Current stage is older than the session start at {since:%Y-%m-%d %H:%M:%S}"
+    session_minute = since.replace(second=0, microsecond=0)
+    if stage < session_minute:
+        return f"Current stage is older than the session start minute at {session_minute:%Y-%m-%d %H:%M}"
     if log_stamps and stage < max(log_stamps):
         return "Current stage is older than the newest Log entry"
     if not has_plan:
