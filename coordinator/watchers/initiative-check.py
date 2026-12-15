@@ -17,6 +17,9 @@ BIG_PICTURE = re.compile(
 MARKUP = " \t*_`"
 PLACEHOLDER = "<what changed in `initiative_<initiative>.md`, or none>"
 SECTION = re.compile(r"^ {0,3}(#{1,2})[ \t]+(.*?)\s*$")
+ACTIVE_STEP = re.compile(
+    r"^ {0,3}[0-9]{1,9}[.)][ \t]+(?:.*[ \t])?<- WE ARE HERE(?=[ \t]|$)"
+)
 DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 TIME = r"[0-9]{2}:[0-9]{2}"
 STAGE_STAMP = re.compile(rf"^({DATE} {TIME})(?=\s|:|$)")
@@ -77,7 +80,7 @@ def page_refusal(text, since):
             level, title = heading.groups()
             section = title if level == "##" else ""
             has_plan = has_plan or section == "The plan"
-        elif section == "The plan" and "WE ARE HERE" in line:
+        elif section == "The plan" and ACTIVE_STEP.match(line):
             active_step = True
         elif section == "Current stage" and not stage_line and line.strip():
             stage_line = line
@@ -96,7 +99,7 @@ def page_refusal(text, since):
     if not has_plan:
         return "is missing the '## The plan' section"
     if not active_step:
-        return "'## The plan' must contain WE ARE HERE"
+        return "'## The plan' must mark a numbered step with <- WE ARE HERE"
     return None
 
 

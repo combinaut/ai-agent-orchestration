@@ -125,12 +125,21 @@ class InitiativeCheckTests(IsolatedTestCase):
     def test_plan_without_active_step_refuses(self):
         self.write_page(
             f"{self.stage} local: Working",
-            "WE ARE HERE",
+            "1. ⏳ Build the demo <- WE ARE HERE",
             plan="## The plan\n\n1. ⏳ Build the demo\n",
         )
         result = self.check()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("'## The plan' must contain WE ARE HERE", result.stdout)
+        self.assertIn("must mark a numbered step with <- WE ARE HERE", result.stdout)
+
+    def test_prose_mention_of_active_step_marker_refuses(self):
+        self.write_page(
+            f"{self.stage} local: Working",
+            plan="## The plan\n\n1. ⏳ Build the demo\n\nMark the active step with <- WE ARE HERE\n",
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("must mark a numbered step with <- WE ARE HERE", result.stdout)
 
     def test_handoff_without_big_picture_line_refuses(self):
         self.touch(self.started + 60)
