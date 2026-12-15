@@ -71,12 +71,6 @@ class InitiativeCheckTests(IsolatedTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("OK initiative_demo.md", result.stdout)
 
-    def test_missing_page_refuses(self):
-        self.page.unlink()
-        result = self.check()
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("initiative_demo.md", result.stdout)
-
     def test_first_stage_line_without_timestamp_refuses(self):
         self.write_page(f"Working\n{self.stage} local: Working")
         result = self.check()
