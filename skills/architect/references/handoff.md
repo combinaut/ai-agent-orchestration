@@ -15,7 +15,7 @@ The remaining sections follow:
 
 - **Architecture**: components, data flow, the repos and services involved.
 - **Live where**: per component, what is deployed (where, since when) and what is in progress (PR or branch).
-- At each state change, move the old stage lines to the Log and replace `## Current stage`. Start it with `YYYY-MM-DD HH:MM <tz>: <current truth>` using local time from `date '+%Y-%m-%d %H:%M %Z'`.
+- Write `## Current stage` when you create the page. At each state change, move the old stage lines to the Log and replace the section. Start it with `YYYY-MM-DD HH:MM <tz>: <current truth>` using local time from `date '+%Y-%m-%d %H:%M %Z'`.
 - **Settled user decisions**: one line each, `<date> · <decision> · "<short user quote>"`. A settled fact stays until the user changes it; a change adds a new dated line and marks the old one `superseded <date>`.
 - **Links**: epic, wiki and plan pages, the decisions log.
 - **Log**: dated lines, newest last, in `- YYYY-MM-DD: <what changed>` or `- YYYY-MM-DD HH:MM: <what changed>` format. At a recycle with nothing new, log `no change`.
