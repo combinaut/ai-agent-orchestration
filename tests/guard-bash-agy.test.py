@@ -175,6 +175,58 @@ def test_file_denies(root, home, repo):
         assert decision(event, home)["decision"] == "deny"
 
 
+def test_project_file_denies(root, home, repo):
+    linked = root / "linked"
+    nested = repo / "nested"
+    nested.mkdir()
+    (repo / ".claude").mkdir()
+    shared = repo / ".claude/settings.json"
+    local = repo / ".claude/settings.local.json"
+    rules = [
+        "Read(.env)",
+        "Edit(/src/**)",
+        "Write(keys/data)",
+        "Read(secrets/**)",
+        f"Read(/{repo}/private)",
+    ]
+    shared.write_text(json.dumps({"permissions": {"deny": rules}}))
+    local.write_text('{"permissions":{"deny":["Read(/personal)"]}}')
+    (home / ".claude/settings.json").write_text(
+        '{"permissions":{"deny":["Read(user)"]}}'
+    )
+
+    for cwd, tool, path, expected in (
+        (repo, "read_file", repo / ".env", "deny"),
+        (repo, "read_file", "nested/.ENV", "deny"),
+        (repo, "edit_file", "src/code", "deny"),
+        (repo, "write_file", "keys/data", "deny"),
+        (repo, "read_file", "nested/secrets/data", "deny"),
+        (repo, "read_file", "personal", "deny"),
+        (repo, "read_file", "user", "deny"),
+        (nested, "read_file", "personal", "deny"),
+        (linked, "read_file", "personal", "deny"),
+        (linked, "read_file", repo / "private", "auto_approve"),
+        (nested, "read_file", ".env", "auto_approve"),
+        (repo, "read_file", linked / ".env", "auto_approve"),
+        (repo, "edit_file", "nested/src/code", "auto_approve"),
+        (repo, "write_file", "nested/keys/data", "auto_approve"),
+    ):
+        event = agy_payload(tool, {"Path": str(path)}, cwd)
+        assert decision(event, home)["decision"] == expected, (cwd, tool, path)
+
+    event = agy_payload(
+        "read_file", {"Path": str(linked / ".env")}, repo, workspacePaths=[str(linked)]
+    )
+    assert decision(event, home)["decision"] == "deny"
+    event = agy_payload("read_file", {"Path": "ordinary"}, repo)
+    shared.write_text("{")
+    assert decision(event, home)["decision"] == "deny"
+    shared.unlink()
+    local.unlink()
+    local.symlink_to(root / "missing")
+    assert decision(event, home)["decision"] == "deny"
+
+
 def test_malformed_events_block(root, home, repo):
     payloads = {
         "invalid JSON": "invalid JSON",
@@ -182,6 +234,9 @@ def test_malformed_events_block(root, home, repo):
         "non-file URI": agy_payload("edit_file", {"Path": "https://example.org"}, repo),
         "missing file path": agy_payload("read_file", {}, repo),
         "empty file path": agy_payload("edit_file", {"Path": ""}, repo),
+        "absolute file without cwd": agy_payload(
+            "read_file", {"Path": str(repo / "file")}
+        ),
         "relative file without cwd": agy_payload("write_file", {"Path": "file"}),
         "missing command": agy_payload("run_command", {}, repo),
         "non-string command": agy_payload("run_command", {"CommandLine": 42}, repo),
@@ -410,6 +465,7 @@ def main():
         test_task_input_and_unrelated_tools,
         test_file_tools_outside_workspace,
         test_file_denies,
+        test_project_file_denies,
         test_malformed_events_block,
         test_shared_decision_contract,
         test_shared_guard_evaluation_errors,

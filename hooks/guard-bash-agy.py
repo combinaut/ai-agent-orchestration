@@ -71,7 +71,7 @@ def matches_path(parts, pattern):
     return bool(positions)
 
 
-def denied_path(paths, pattern):
+def denied_path(paths, pattern, roots):
     if pattern.startswith("//"):
         base = Path("/")
         pattern = pattern[2:]
@@ -79,13 +79,22 @@ def denied_path(paths, pattern):
         base = Path.home()
         pattern = pattern[2:]
     elif pattern.startswith("/"):
-        base = Path.home() / ".claude"
+        base = roots[0] if roots else Path.home() / ".claude"
         pattern = pattern[1:]
+    elif roots:
+        parts = Path(pattern).parts
+        if len(parts) == 1 or (len(parts) == 2 and parts[1] == "**"):
+            pattern = "**/" + pattern
+        return any(matches_from(paths, root, pattern) for root in roots)
     else:
-        # Relative denies also cover files outside the workspace.
+        # Relative user denies also cover files outside the workspace.
         segments = Path(pattern).parts
         return any(matches_path(path.parts[1:], ("**", *segments)) for path in paths)
 
+    return matches_from(paths, base, pattern)
+
+
+def matches_from(paths, base, pattern):
     segments = Path(pattern).parts
     while segments and not any(char in segments[0] for char in "*?["):
         base /= segments[0]
@@ -98,23 +107,48 @@ def denied_path(paths, pattern):
     )
 
 
-def file_decision(data):
-    call = data["toolCall"]
-    value = call["args"]["Path"]
-    if (
-        not isinstance(value, str)
-        or not value.strip()
-        or urlsplit(value.strip()).scheme
-    ):
-        raise ValueError("invalid file path")
-    path = Path(value).expanduser()
-    if not path.is_absolute():
-        path = Path(working_directory(data, None)) / path
-    if not path.is_absolute():
-        raise ValueError("invalid file working directory")
-    paths = folded_paths(path)
+def local_settings_root(cwd):
+    if os.name == "nt":
+        return cwd
+    directory = cwd.resolve()
+    for root in (directory, *directory.parents):
+        try:
+            marker = (root / ".git").stat()
+        except FileNotFoundError:
+            continue
+        if marker.st_uid != os.getuid():
+            return cwd
+        if (root / ".git").is_file():
+            common = subprocess.check_output(
+                [
+                    "git",
+                    "-C",
+                    str(root),
+                    "rev-parse",
+                    "--path-format=absolute",
+                    "--git-common-dir",
+                ],
+                env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=3,
+            )
+            git_dir = Path(common.rstrip("\n"))
+            if git_dir.name == ".git":
+                root = git_dir.parent
+        if root == Path.home().resolve():
+            return cwd
+        for entry in (root, root / ".git", root / ".claude"):
+            try:
+                if entry.stat().st_uid != os.getuid():
+                    return cwd
+            except FileNotFoundError:
+                continue
+        return root
+    return cwd
 
-    settings = Path.home() / ".claude/settings.json"
+
+def settings_deny(settings, paths, tools, roots=()):
     try:
         rules = json.loads(settings.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -124,7 +158,6 @@ def file_decision(data):
     deny = rules.get("permissions", {}).get("deny", [])
     if not isinstance(deny, list):
         raise ValueError("invalid permissions.deny")
-    tools = {"Read"} if call["name"] == "read_file" else {"Read", "Edit", "Write"}
     for rule in deny:
         tool, sep, rest = rule.partition("(")
         if tool not in tools:
@@ -132,11 +165,44 @@ def file_decision(data):
         if sep and not rest.endswith(")"):
             raise ValueError("invalid file deny rule")
         pattern = rest[:-1]
-        if not pattern or denied_path(paths, pattern):
-            return {
-                "decision": "deny",
-                "reason": "A Claude user rule denies this file.",
-            }
+        if not pattern or denied_path(paths, pattern, roots):
+            return True
+    return False
+
+
+def file_decision(data):
+    call = data["toolCall"]
+    value = call["args"]["Path"]
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or urlsplit(value.strip()).scheme
+    ):
+        raise ValueError("invalid file path")
+    cwd = Path(working_directory(data, None))
+    workspaces = data.get("workspacePaths", [])
+    if not isinstance(workspaces, list):
+        raise ValueError("invalid workspacePaths")
+    roots = (cwd, *map(Path, workspaces))
+    if not all(root.is_absolute() for root in roots):
+        raise ValueError("invalid file working directory")
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        path = cwd / path
+    paths = folded_paths(path)
+
+    tools = {"Read"} if call["name"] == "read_file" else {"Read", "Edit", "Write"}
+    if (
+        settings_deny(Path.home() / ".claude/settings.json", paths, tools)
+        or settings_deny(cwd / ".claude/settings.json", paths, tools, roots)
+        or settings_deny(
+            local_settings_root(cwd) / ".claude/settings.local.json",
+            paths,
+            tools,
+            roots,
+        )
+    ):
+        return {"decision": "deny", "reason": "A Claude rule denies this file."}
     return {"decision": "auto_approve"}
 
 
