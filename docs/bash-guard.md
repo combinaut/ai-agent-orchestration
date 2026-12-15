@@ -6,7 +6,7 @@ For Codex 0.166.0 and later, the hook receives a command's resolved workdir only
 
 For agy (Gemini) workers, `hooks/guard-bash-agy.py` sends each `run_command` and `manage_task send_input` to the same Bash guard used by Claude and Codex. It uses the command’s `Cwd` when supplied, then the hook’s `cwd` or the first workspace path. The adapter forwards shared denials, maps a structured PreToolUse ask to `force_ask`, and returns `auto_approve` when the guard allows the command or has no objection. The same translation applies with and without `BypassSandbox`. Auto approval skips Antigravity’s default permission prompts. Explicit Antigravity permission rules still apply.
 
-The adapter decodes one layer of JSON string quoting in agy tool arguments before checking files, commands and working directories. It denies paths that still contain quotes, a NUL byte or a line break.
+The adapter decodes one layer of JSON string quoting in agy tool arguments before checking files, commands and working directories. It denies paths that still contain a double quote, a NUL byte or a line break.
 
 The same [PreToolUse hook](https://antigravity.google/docs/hooks/) checks `read_file`, `write_file` and `edit_file` against `permissions.deny` on each call. It combines user rules from `~/.claude/settings.json`, shared rules from the working directory's `.claude/settings.json` and local rules from `.claude/settings.local.json` at the main checkout root. As in [Claude settings](https://code.claude.com/docs/en/settings), local settings stay in the working directory outside Git, on Windows, for a home-directory repository or when ownership checks fail. The working directory comes from `cwd` or the first workspace.
 

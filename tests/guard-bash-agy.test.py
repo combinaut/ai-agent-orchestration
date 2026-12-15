@@ -140,6 +140,23 @@ def test_quoted_arguments(root, home, repo):
     assert decision(event, home) == shared_decision(command, linked, home)
 
 
+def test_apostrophes_in_paths(root, home, repo):
+    cwd = repo / "o'brien"
+    cwd.mkdir()
+    (repo / "Bob's notes.md").touch()
+    (repo / "'notes.md'").touch()
+    (home / ".claude/settings.json").write_text(
+        '{"permissions":{"deny":["Read(notes.md)"]}}'
+    )
+    command = agy_payload("run_command", {"CommandLine": "git status"}, cwd)
+    file_read = agy_payload("read_file", {"Path": "Bob's notes.md"}, repo)
+    literal_read = agy_payload("read_file", {"Path": "'notes.md'"}, repo)
+    results = tuple(
+        decision(event, home) for event in (command, file_read, literal_read)
+    )
+    assert results == (AUTO_APPROVE, AUTO_APPROVE, AUTO_APPROVE), results
+
+
 def test_working_directory(root, home, repo):
     linked = root / "linked"
     command = "git push origin HEAD"
@@ -421,7 +438,6 @@ def test_malformed_events_block(root, home, repo):
     for path in (
         '"unfinished',
         'trailing"',
-        "'notes.md'",
         json.dumps('"nested"'),
         json.dumps("bad\0name"),
         json.dumps("bad\nname"),
@@ -664,6 +680,7 @@ def main():
     for test in (
         test_shared_guard_parity,
         test_quoted_arguments,
+        test_apostrophes_in_paths,
         test_working_directory,
         test_task_input_and_unrelated_tools,
         test_file_tools_outside_workspace,

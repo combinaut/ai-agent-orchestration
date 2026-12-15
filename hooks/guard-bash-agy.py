@@ -97,7 +97,7 @@ def path_arg(value):
     path = string_arg(value)
     if (
         not path.strip()
-        or any(char in path for char in "\"'\0\r\n")
+        or any(char in path for char in '"\0\r\n')
         or urlsplit(path.strip()).scheme
     ):
         raise ValueError("invalid path argument")
