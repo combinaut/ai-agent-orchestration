@@ -85,9 +85,10 @@ def log_failure(error):
 def string_arg(value):
     if not isinstance(value, str):
         raise ValueError("invalid string argument")
-    if value.startswith('"') and value.endswith('"'):
+    stripped = value.strip()
+    if stripped.startswith('"') and stripped.endswith('"'):
         try:
-            return json.loads(value)
+            return json.loads(stripped)
         except json.JSONDecodeError:
             pass
     return value
@@ -95,11 +96,13 @@ def string_arg(value):
 
 def path_arg(value):
     path = string_arg(value)
+    stripped = path.strip()
     if (
-        not path.strip()
-        or (path.startswith("'") and path.endswith("'"))
+        not stripped
+        or path != stripped
+        or (stripped.startswith("'") and stripped.endswith("'"))
         or any(char in path for char in '"\0\r\n')
-        or urlsplit(path.strip()).scheme
+        or urlsplit(path).scheme
     ):
         raise ValueError("invalid path argument")
     return path

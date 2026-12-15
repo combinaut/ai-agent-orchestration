@@ -132,6 +132,12 @@ def test_quoted_arguments(root, home, repo):
     )
     assert decision(event, home) == expected
 
+    expected = shared_decision(PUSH_MAIN, repo, home)
+    assert expected["decision"] == "deny"
+    for command in (json.dumps(PUSH_MAIN) + " ", "\u00a0" + json.dumps(PUSH_MAIN)):
+        event = agy_payload("run_command", {"CommandLine": command}, repo)
+        assert decision(event, home) == expected, command
+
     command = "git push origin HEAD"
     linked = root / "linked"
     event = agy_payload(
@@ -151,8 +157,23 @@ def test_apostrophes_in_paths(root, home, repo):
     file_read = agy_payload("read_file", {"Path": "Bob's notes.md"}, repo)
     assert decision(command, home) == AUTO_APPROVE
     assert decision(file_read, home) == AUTO_APPROVE
+    event = agy_payload("read_file", {"Path": "plain.md"}, repo)
+    assert decision(event, home) == AUTO_APPROVE
 
-    for path in ("notes.md", "'notes.md'", json.dumps("'notes.md'")):
+    for path in (
+        "notes.md",
+        "'notes.md'",
+        json.dumps("'notes.md'"),
+        " 'notes.md' ",
+        "'notes.md' ",
+        "\t'notes.md'",
+        "\u00a0'notes.md'",
+        json.dumps(" notes.md "),
+        "notes.md ",
+        "\u00a0notes.md",
+        '\t"notes.md"',
+        '\u00a0"notes.md"',
+    ):
         event = agy_payload("read_file", {"Path": path}, repo)
         result = decision(event, home)
         assert result["decision"] == "deny", (path, result)
