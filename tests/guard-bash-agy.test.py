@@ -306,6 +306,43 @@ def test_report_workspace(root, home, repo):
         assert decision(event, home)["decision"] == expected, (path, workspaces)
 
 
+def test_guard_files(root, home, repo):
+    adapter = home / ".claude/hooks" / ADAPTER.name
+    adapter.symlink_to(ADAPTER)
+    gemini = home / ".gemini"
+    config_target = root / "preferences"
+    config_target.mkdir()
+    gemini.symlink_to(config_target)
+    plugin = gemini / "config/plugins/ai-agent-orchestration"
+    plugin.mkdir(parents=True)
+    hooks = root / "registered-hooks"
+    (plugin / "hooks.json").symlink_to(hooks)
+    config = repo / ".claude"
+    commands = config / "commands"
+    commands.mkdir(parents=True)
+    for path, workspace in (
+        (plugin / "hooks.json", repo),
+        (gemini / "antigravity-cli/settings.json", repo),
+        (plugin / "plugin.json", plugin),
+        (config_target / "config/preferences", config_target),
+        (hooks, root),
+        (ADAPTER.resolve(), ROOT),
+        (GUARD.resolve(), ROOT),
+        (ROOT / "lib/orch_settings.py", ROOT),
+        (ROOT / "coordinator/watchers/coord-lib.sh", ROOT),
+        (commands / "x.md", config),
+        (commands / "x.md", commands),
+        (repo / ".git/config", repo / ".git"),
+        (repo / ".agents/hooks.json", repo),
+        (repo / ".agents/plugins/example/hooks.json", repo),
+    ):
+        event = agy_payload(
+            "write_file", {"Path": str(path)}, repo, workspacePaths=[str(workspace)]
+        )
+        result = decision(event, home, adapter)
+        assert result["decision"] == "deny" and "protected" in result["reason"], path
+
+
 def test_malformed_events_block(root, home, repo):
     payloads = {
         "invalid JSON": "invalid JSON",
@@ -547,6 +584,7 @@ def main():
         test_project_file_denies,
         test_protected_file_writes,
         test_report_workspace,
+        test_guard_files,
         test_malformed_events_block,
         test_shared_decision_contract,
         test_shared_guard_evaluation_errors,

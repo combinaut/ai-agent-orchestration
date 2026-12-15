@@ -11,7 +11,8 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from urllib.parse import urlsplit
 
-GUARD = Path(__file__).resolve().with_name("guard-bash.py")
+ADAPTER = Path(__file__).resolve()
+GUARD = ADAPTER.with_name("guard-bash.py")
 GUARD_TIMEOUT = 8  # The installed agy hook has a 10-second deadline.
 EVENT_ERROR = "The agy hook could not read the command or its working directory."
 GUARD_ERROR = (
@@ -20,6 +21,7 @@ GUARD_ERROR = (
 
 
 PROTECTED_DIRS = {
+    ".gemini",
     ".git",
     ".vscode",
     ".idea",
@@ -222,7 +224,7 @@ def settings_deny(settings, paths, tools, roots=()):
     return False
 
 
-def protected_path(path, cwd, workspaces):
+def protected_path(path, local_root, workspaces):
     depth = max(
         (len(root.parts) for root in workspaces if path.is_relative_to(root)),
         default=0,
@@ -233,7 +235,11 @@ def protected_path(path, cwd, workspaces):
     if parts[-1] in PROTECTED_FILES or PROTECTED_DIRS.intersection(parts):
         return True
     for i, part in enumerate(parts):
-        if parts[i : i + 2] == (".config", "git"):
+        if parts[i : i + 2] in (
+            (".config", "git"),
+            (".agents", "hooks.json"),
+            (".agents", "plugins"),
+        ):
             return True
         if part != ".claude":
             continue
@@ -244,7 +250,7 @@ def protected_path(path, cwd, workspaces):
             if tail[0] in ("agent-memory", "agent-memory-local"):
                 continue
             if tail[0] == "projects" and tail[2] == "memory":
-                project = re.sub(r"[^a-zA-Z0-9]", "-", str(local_settings_root(cwd)))
+                project = re.sub(r"[^a-zA-Z0-9]", "-", str(local_root))
                 memory = Path.home() / ".claude/projects" / project / "memory"
                 if any(path.is_relative_to(base) for base in folded_paths(memory)):
                     continue
@@ -273,18 +279,44 @@ def file_decision(data):
         path = cwd / path
     paths = folded_paths(path)
 
-    writing = call["name"] != "read_file"
-    protected = {"decision": "deny", "reason": "This path is protected."}
-    if writing:
-        anchors = {anchor for root in roots for anchor in folded_paths(root)}
-        if any(protected_path(candidate, cwd, anchors) for candidate in paths):
-            return protected
-
+    local_root = local_settings_root(cwd)
     user = Path.home() / ".claude/settings.json"
     shared = cwd / ".claude/settings.json"
-    local = local_settings_root(cwd) / ".claude/settings.local.json"
-    if writing and any(paths & folded_paths(file) for file in (user, shared, local)):
-        return protected
+    local = local_root / ".claude/settings.local.json"
+    writing = call["name"] != "read_file"
+    if writing:
+        reports = {
+            home / ".claude/worker-reports" for home in folded_paths(Path.home())
+        }
+        anchors = {
+            anchor
+            for root in roots
+            for anchor in folded_paths(root)
+            if not protected_path(anchor, local_root, reports)
+        }
+        gemini = Path.home() / ".gemini"
+        kit = GUARD.resolve().parents[1]
+        protected_files = (
+            user,
+            shared,
+            local,
+            ADAPTER,
+            GUARD,
+            kit / "lib/orch_settings.py",
+            kit / "coordinator/watchers/coord-lib.sh",
+            gemini / "config/hooks.json",
+            gemini / "config/plugins/ai-agent-orchestration/hooks.json",
+            gemini / "antigravity-cli/settings.json",
+        )
+        config = Path(str(gemini.resolve()).casefold())
+        if (
+            any(path.is_relative_to(config) for path in paths)
+            or any(
+                protected_path(candidate, local_root, anchors) for candidate in paths
+            )
+            or any(paths & folded_paths(file) for file in protected_files)
+        ):
+            return {"decision": "deny", "reason": "This path is protected."}
 
     tools = {"Read", "Edit", "Write"} if writing else {"Read"}
     if (
