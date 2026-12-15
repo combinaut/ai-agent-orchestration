@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -225,6 +226,52 @@ def test_project_file_denies(root, home, repo):
     local.unlink()
     local.symlink_to(root / "missing")
     assert decision(event, home)["decision"] == "deny"
+
+
+def test_protected_file_writes(root, home, repo):
+    linked = root / "linked"
+    config = linked / ".claude"
+    config.mkdir()
+    (linked / "alias").symlink_to(config)
+    (config / "out").symlink_to(root)
+    projects = home / ".claude/projects"
+    project = re.sub(r"[^a-zA-Z0-9]", "-", str(repo))
+    target = root / "preferences"
+    target.write_text("{}")
+    (repo / ".claude").mkdir()
+    (repo / ".claude/settings.local.json").symlink_to(target)
+    for tool, path in (
+        ("write_file", ".claude/settings.json"),
+        ("edit_file", ".claude/settings.local.json"),
+        ("edit_file", ".git"),
+        ("write_file", ".CLAUDE/settings.json"),
+        ("write_file", "alias/commands/task.md"),
+        ("edit_file", ".claude/out/plain"),
+        ("edit_file", target),
+        ("edit_file", ".config/git/config"),
+        ("write_file", ".vscode/tasks.json"),
+        ("write_file", ".zshrc"),
+        ("write_file", ".claude/worktrees/topic/.git/config"),
+        ("write_file", ".claude/agent-memory/helper/data.json"),
+        ("write_file", projects / "another/memory/notes.md"),
+    ):
+        event = agy_payload(tool, {"Path": str(path)}, linked)
+        result = decision(event, home)
+        assert result["decision"] == "deny" and "protected" in result["reason"], path
+
+    for tool, path in (
+        ("read_file", ".claude/settings.json"),
+        ("edit_file", ".claude/worktrees/topic/src/code"),
+        ("write_file", ".claude/agent-memory/helper/notes.md"),
+        ("write_file", ".github/workflows/check.yml"),
+        ("write_file", str(projects / project / "memory/notes.md")),
+    ):
+        event = agy_payload(tool, {"Path": path}, linked)
+        assert decision(event, home) == AUTO_APPROVE, path
+
+    (config / "settings.json").write_text("{")
+    event = agy_payload("write_file", {"Path": ".claude/settings.json"}, linked)
+    assert "protected" in decision(event, home)["reason"]
 
 
 def test_malformed_events_block(root, home, repo):
@@ -466,6 +513,7 @@ def main():
         test_file_tools_outside_workspace,
         test_file_denies,
         test_project_file_denies,
+        test_protected_file_writes,
         test_malformed_events_block,
         test_shared_decision_contract,
         test_shared_guard_evaluation_errors,

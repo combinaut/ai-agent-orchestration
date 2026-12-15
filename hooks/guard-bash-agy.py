@@ -4,6 +4,7 @@
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 from fnmatch import fnmatchcase
@@ -16,6 +17,57 @@ EVENT_ERROR = "The agy hook could not read the command or its working directory.
 GUARD_ERROR = (
     "The agy hook could not obtain a valid decision from the shared Bash guard."
 )
+
+
+PROTECTED_DIRS = {
+    ".git",
+    ".vscode",
+    ".idea",
+    ".husky",
+    ".cargo",
+    ".devcontainer",
+    ".yarn",
+    ".mvn",
+}
+PROTECTED_FILES = {
+    ".gitconfig",
+    ".gitmodules",
+    ".bashrc",
+    ".bash_profile",
+    ".bash_login",
+    ".bash_aliases",
+    ".bash_logout",
+    ".zshrc",
+    ".zprofile",
+    ".zshenv",
+    ".zlogin",
+    ".zlogout",
+    ".profile",
+    ".envrc",
+    ".npmrc",
+    ".yarnrc",
+    ".yarnrc.yml",
+    ".pnp.cjs",
+    ".pnp.loader.mjs",
+    ".pnpmfile.cjs",
+    "bunfig.toml",
+    ".bunfig.toml",
+    ".bazelrc",
+    ".bazelversion",
+    ".bazeliskrc",
+    ".pre-commit-config.yaml",
+    "lefthook.yml",
+    "lefthook.yaml",
+    ".lefthook.yml",
+    ".lefthook.yaml",
+    "gradle-wrapper.properties",
+    "maven-wrapper.properties",
+    ".devcontainer.json",
+    ".ripgreprc",
+    "pyrightconfig.json",
+    ".mcp.json",
+    ".claude.json",
+}
 
 
 def log_failure(error):
@@ -170,6 +222,29 @@ def settings_deny(settings, paths, tools, roots=()):
     return False
 
 
+def protected_path(path, cwd):
+    if path.name in PROTECTED_FILES or PROTECTED_DIRS.intersection(path.parts):
+        return True
+    for i, part in enumerate(path.parts):
+        if path.parts[i : i + 2] == (".config", "git"):
+            return True
+        if part != ".claude":
+            continue
+        tail = path.parts[i + 1 :]
+        if len(tail) >= 3 and tail[0] == "worktrees":
+            continue
+        if path.suffix == ".md" and len(tail) >= 3:
+            if tail[0] in ("agent-memory", "agent-memory-local"):
+                continue
+            if tail[0] == "projects" and tail[2] == "memory":
+                project = re.sub(r"[^a-zA-Z0-9]", "-", str(local_settings_root(cwd)))
+                memory = Path.home() / ".claude/projects" / project / "memory"
+                if any(path.is_relative_to(base) for base in folded_paths(memory)):
+                    continue
+        return True
+    return False
+
+
 def file_decision(data):
     call = data["toolCall"]
     value = call["args"]["Path"]
@@ -191,16 +266,22 @@ def file_decision(data):
         path = cwd / path
     paths = folded_paths(path)
 
-    tools = {"Read"} if call["name"] == "read_file" else {"Read", "Edit", "Write"}
+    writing = call["name"] != "read_file"
+    protected = {"decision": "deny", "reason": "This path is protected."}
+    if writing and any(protected_path(candidate, cwd) for candidate in paths):
+        return protected
+
+    user = Path.home() / ".claude/settings.json"
+    shared = cwd / ".claude/settings.json"
+    local = local_settings_root(cwd) / ".claude/settings.local.json"
+    if writing and any(paths & folded_paths(file) for file in (user, shared, local)):
+        return protected
+
+    tools = {"Read", "Edit", "Write"} if writing else {"Read"}
     if (
-        settings_deny(Path.home() / ".claude/settings.json", paths, tools)
-        or settings_deny(cwd / ".claude/settings.json", paths, tools, roots)
-        or settings_deny(
-            local_settings_root(cwd) / ".claude/settings.local.json",
-            paths,
-            tools,
-            roots,
-        )
+        settings_deny(user, paths, tools)
+        or settings_deny(shared, paths, tools, roots)
+        or settings_deny(local, paths, tools, roots)
     ):
         return {"decision": "deny", "reason": "A Claude rule denies this file."}
     return {"decision": "auto_approve"}
