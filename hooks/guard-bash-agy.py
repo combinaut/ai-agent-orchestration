@@ -11,8 +11,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from urllib.parse import urlsplit
 
-ADAPTER = Path(__file__).resolve()
-GUARD = ADAPTER.with_name("guard-bash.py")
+GUARD = Path(__file__).resolve().with_name("guard-bash.py")
 GUARD_TIMEOUT = 8  # The installed agy hook has a 10-second deadline.
 EVENT_ERROR = "The agy hook could not read the command or its working directory."
 GUARD_ERROR = (
@@ -295,22 +294,18 @@ def file_decision(data):
             if not protected_path(anchor, local_root, reports)
         }
         gemini = Path.home() / ".gemini"
-        kit = GUARD.resolve().parents[1]
+        kit = Path(str(GUARD.resolve().parents[1]).casefold())
         protected_files = (
             user,
             shared,
             local,
-            ADAPTER,
-            GUARD,
-            kit / "lib/orch_settings.py",
-            kit / "coordinator/watchers/coord-lib.sh",
             gemini / "config/hooks.json",
             gemini / "config/plugins/ai-agent-orchestration/hooks.json",
             gemini / "antigravity-cli/settings.json",
         )
         config = Path(str(gemini.resolve()).casefold())
         if (
-            any(path.is_relative_to(config) for path in paths)
+            any(path.is_relative_to(base) for base in (config, kit) for path in paths)
             or any(
                 protected_path(candidate, local_root, anchors) for candidate in paths
             )
@@ -405,7 +400,7 @@ def main():
             return
         failure_reason = GUARD_ERROR
         result = subprocess.run(
-            [sys.executable, str(GUARD), "--strict-errors"],
+            [sys.executable, "-I", str(GUARD), "--strict-errors"],
             input=json.dumps(payload),
             capture_output=True,
             text=True,

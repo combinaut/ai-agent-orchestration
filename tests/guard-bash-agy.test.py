@@ -48,7 +48,9 @@ def agy_payload(tool, args, cwd=None, **extra):
     return payload
 
 
-def decision(payload, home, adapter=ADAPTER):
+def decision(payload, home, adapter=None):
+    if adapter is None:
+        adapter = home / ".claude/hooks" / ADAPTER.name
     result = run(adapter, payload, home)
     assert result.returncode == 0 and not result.stderr, result
     return json.loads(result.stdout) if result.stdout else None
@@ -307,8 +309,7 @@ def test_report_workspace(root, home, repo):
 
 
 def test_guard_files(root, home, repo):
-    adapter = home / ".claude/hooks" / ADAPTER.name
-    adapter.symlink_to(ADAPTER)
+    kit = root / "kit"
     gemini = home / ".gemini"
     config_target = root / "preferences"
     config_target.mkdir()
@@ -320,16 +321,19 @@ def test_guard_files(root, home, repo):
     config = repo / ".claude"
     commands = config / "commands"
     commands.mkdir(parents=True)
+    (repo / "kit-alias").symlink_to(kit)
     for path, workspace in (
         (plugin / "hooks.json", repo),
         (gemini / "antigravity-cli/settings.json", repo),
         (plugin / "plugin.json", plugin),
         (config_target / "config/preferences", config_target),
         (hooks, root),
-        (ADAPTER.resolve(), ROOT),
-        (GUARD.resolve(), ROOT),
-        (ROOT / "lib/orch_settings.py", ROOT),
-        (ROOT / "coordinator/watchers/coord-lib.sh", ROOT),
+        (kit / "hooks/json.py", kit),
+        (kit / "lib/tomllib.py", kit),
+        (kit / "README.md", kit),
+        (repo / "kit-alias/README.md", repo),
+        (kit / "hooks" / ADAPTER.name, kit),
+        (kit / "hooks" / GUARD.name, kit),
         (commands / "x.md", config),
         (commands / "x.md", commands),
         (repo / ".git/config", repo / ".git"),
@@ -339,8 +343,12 @@ def test_guard_files(root, home, repo):
         event = agy_payload(
             "write_file", {"Path": str(path)}, repo, workspacePaths=[str(workspace)]
         )
-        result = decision(event, home, adapter)
+        result = decision(event, home)
         assert result["decision"] == "deny" and "protected" in result["reason"], path
+
+    linked = root / "linked"
+    event = agy_payload("write_file", {"Path": "hooks/guard-bash.py"}, linked)
+    assert decision(event, home) == AUTO_APPROVE
 
 
 def test_malformed_events_block(root, home, repo):
@@ -392,6 +400,10 @@ def test_shared_decision_contract(root, home, repo):
     adapter = root / ADAPTER.name
     adapter.write_text(ADAPTER.read_text())
     guard = root / GUARD.name
+    guard.write_text("import sys\nsys.exit(0 if sys.flags.isolated else 1)\n")
+    event = agy_payload("run_command", {"CommandLine": "git status"}, repo)
+    assert decision(event, home, adapter) == AUTO_APPROVE
+
     cases = (
         ("silent pass", 0, b"", b"", "auto_approve", None),
         (
@@ -571,6 +583,18 @@ def setup(root):
         "initial",
     )
     git("worktree", "add", "-q", "-b", "main", str(root / "linked"))
+    kit = root / "kit"
+    git("worktree", "add", "-q", "--detach", str(kit))
+    for source in (
+        ADAPTER,
+        GUARD,
+        ROOT / "lib/orch_settings.py",
+        ROOT / "coordinator/watchers/coord-lib.sh",
+    ):
+        target = kit / source.relative_to(ROOT)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.read_bytes())
+    (home / ".claude/hooks" / ADAPTER.name).symlink_to(kit / "hooks" / ADAPTER.name)
     return home, repo
 
 
