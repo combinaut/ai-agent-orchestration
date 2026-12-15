@@ -4,9 +4,15 @@ Read this file before you create the initiative page, and before you write a han
 
 ## Initiative page
 
-`initiative_<initiative>.md` in your memory folder holds the big picture a successor needs before anything else. Sections:
+`initiative_<initiative>.md` in your memory folder starts with these sections in order:
 
-- **What we build and why**: the goal in a few lines, and who asked for it.
+- `## End goal` defines what done looks like, who asked for it and why.
+- `## The plan` numbers steps from start to done, each marked ✅, ⏳ or ⬜, with owner, needs, PR number and title. Mark the active step with `<- WE ARE HERE`.
+- `## Now` maps each running worker and open PR to its plan step.
+- `## How it fits` states what the initiative gives the other architects.
+
+The remaining sections follow:
+
 - **Architecture**: components, data flow, the repos and services involved.
 - **Live where**: per component, what is deployed (where, since when) and what is in progress (PR or branch).
 - Replace `## Current stage` at each state change and before each recycle. Start it with `YYYY-MM-DD HH:MM <tz>: <current truth>` and move the old stage lines to the Log.

@@ -15,6 +15,7 @@ TEMPLATE = (
 )
 NAME = "Architect::Demo"
 BIG_PICTURE = "Big picture changes since last handoff: none\n"
+PLAN = "## The plan\n\n1. ⏳ Build the demo <- WE ARE HERE\n"
 
 
 class InitiativeCheckTests(IsolatedTestCase):
@@ -37,9 +38,9 @@ class InitiativeCheckTests(IsolatedTestCase):
     def stamp(self, at):
         return datetime.fromtimestamp(at).isoformat(sep=" ", timespec="minutes")
 
-    def write_page(self, stage, log=""):
+    def write_page(self, stage, log="", *, plan=PLAN):
         self.page.write_text(
-            f"# Demo\n\n## Current stage\n\n{stage}\n\n## Log\n{log}\n"
+            f"# Demo\n\n{plan}\n## Current stage\n\n{stage}\n\n## Log\n{log}\n"
         )
 
     def session(self, path, pid, started):
@@ -114,6 +115,22 @@ class InitiativeCheckTests(IsolatedTestCase):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout, "OK initiative_demo.md\n")
+
+    def test_missing_plan_refuses(self):
+        self.write_page(f"{self.stage} local: Working", plan="")
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("is missing the '## The plan' section", result.stdout)
+
+    def test_plan_without_active_step_refuses(self):
+        self.write_page(
+            f"{self.stage} local: Working",
+            "WE ARE HERE",
+            plan="## The plan\n\n1. ⏳ Build the demo\n",
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("'## The plan' must contain WE ARE HERE", result.stdout)
 
     def test_handoff_without_big_picture_line_refuses(self):
         self.touch(self.started + 60)

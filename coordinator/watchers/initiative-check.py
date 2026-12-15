@@ -1,4 +1,4 @@
-"""Check that an architect's handoff, initiative page and current stage are fresh.
+"""Check an architect's handoff and initiative page for freshness and a marked plan step.
 
 Usage: initiative-check.py --handoff <memory>/handoff_<name>.md --architect <session name>
 Exit 0 OK, 1 refused (one REFUSE line on stdout), 2 usage or no live session."""
@@ -65,8 +65,10 @@ def line_stamp(pattern, line):
     return None
 
 
-def stage_refusal(text, since):
+def page_refusal(text, since):
     section = ""
+    has_plan = False
+    active_step = False
     stage_line = ""
     log_stamps = []
     for line in text.splitlines():
@@ -74,6 +76,9 @@ def stage_refusal(text, since):
         if heading:
             level, title = heading.groups()
             section = title if level == "##" else ""
+            has_plan = has_plan or section == "The plan"
+        elif section == "The plan" and "WE ARE HERE" in line:
+            active_step = True
         elif section == "Current stage" and not stage_line and line.strip():
             stage_line = line
         elif section == "Log":
@@ -88,6 +93,10 @@ def stage_refusal(text, since):
         return f"Current stage is older than the session start at {since:%Y-%m-%d %H:%M:%S}"
     if log_stamps and stage < max(log_stamps):
         return "Current stage is older than the newest Log entry"
+    if not has_plan:
+        return "is missing the '## The plan' section"
+    if not active_step:
+        return "'## The plan' must contain WE ARE HERE"
     return None
 
 
@@ -133,7 +142,7 @@ def main():
     except (OSError, UnicodeError) as error:
         print(f"REFUSE: cannot read {page}: {error}")
         return 1
-    refusal = stage_refusal(page_text, since)
+    refusal = page_refusal(page_text, since)
     if refusal:
         print(f"REFUSE: {page.name} {refusal}")
         return 1
