@@ -85,6 +85,13 @@ class InitiativeCheckTests(IsolatedTestCase):
             "REFUSE: initiative_demo.md Current stage must start", result.stdout
         )
 
+    def test_bulleted_and_emphasized_stage_timestamp_passes(self):
+        for prefix in ("- ", "* ", "+ "):
+            with self.subTest(prefix=prefix):
+                self.write_page(f"{prefix}**{self.stage}** local: Working")
+                result = self.check()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_stage_older_than_session_refuses(self):
         stale_stage = self.stamp(self.started - 60)
         self.write_page(f"{stale_stage} local: Working", f"- {self.stage}: Updated")
@@ -127,6 +134,35 @@ class InitiativeCheckTests(IsolatedTestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout, "OK initiative_demo.md\n")
 
+    def test_section_heading_prefixes_ignore_case(self):
+        page = (
+            "# Demo\n\n## THE PLAN (rollout)\n\n1. ⏳ Build the demo <- WE ARE HERE\n"
+            f"\n## current Stage (local)\n\n{self.stage} local: Working\n"
+            "\n## LOG (rollout)\n\n- {}: Updated\n"
+        )
+        self.page.write_text(page.format(self.stage))
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        self.page.write_text(page.format(self.stamp(self.started + 120)))
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Current stage is older than the newest Log entry", result.stdout)
+
+    def test_recycle_stage_refresh_after_log_entry_passes(self):
+        log = f"- {self.stamp(time.time())}: no change"
+        self.write_page(f"{self.stage} local: Working", log)
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Current stage is older than the newest Log entry", result.stdout)
+
+        stamp = subprocess.check_output(
+            ["date", "+%Y-%m-%d %H:%M %Z"], text=True
+        ).strip()
+        self.write_page(f"{stamp}: Working", log)
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_missing_plan_refuses(self):
         self.write_page(f"{self.stage} local: Working", plan="")
         result = self.check()
@@ -142,6 +178,25 @@ class InitiativeCheckTests(IsolatedTestCase):
         result = self.check()
         self.assertEqual(result.returncode, 1)
         self.assertIn("must mark a numbered step with <- WE ARE HERE", result.stdout)
+
+    def test_numbered_table_row_can_mark_active_step(self):
+        self.write_page(
+            f"{self.stage} local: Working",
+            plan="## The plan\n\n| Step | Task | Status |\n| --- | --- | --- |\n"
+            "| 4 | Build the demo | ⏳ <- WE ARE HERE |\n",
+        )
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_formatted_active_step_marker_passes(self):
+        for marker in ("**<- WE ARE HERE**", "_<- WE ARE HERE_", "`<- WE ARE HERE`"):
+            with self.subTest(marker=marker):
+                self.write_page(
+                    f"{self.stage} local: Working",
+                    plan=f"## The plan\n\n1. ⏳ Build the demo {marker}\n",
+                )
+                result = self.check()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_prose_mention_of_active_step_marker_refuses(self):
         self.write_page(

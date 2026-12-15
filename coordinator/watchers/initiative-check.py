@@ -17,12 +17,16 @@ BIG_PICTURE = re.compile(
 MARKUP = " \t*_`"
 PLACEHOLDER = "<what changed in `initiative_<initiative>.md`, or none>"
 SECTION = re.compile(r"^ {0,3}(#{1,2})[ \t]+(.*?)\s*$")
+SECTION_NAME = re.compile(r"^(the plan|current stage|log)\b", re.IGNORECASE)
 ACTIVE_STEP = re.compile(
-    r"^ {0,3}[0-9]{1,9}[.)][ \t]+(?:.*[ \t])?<- WE ARE HERE(?=[ \t]|$)"
+    r"^ {0,3}(?:[0-9]{1,9}[.)][ \t]+|\|?[ \t]*[0-9]{1,9}[ \t]*\|)"
+    r"(?:.*[ \t|])?[*_`]*<- WE ARE HERE[*_`]*(?=[ \t|]|$)"
 )
 DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 TIME = r"[0-9]{2}:[0-9]{2}"
-STAGE_STAMP = re.compile(rf"^({DATE} {TIME})(?=\s|:|$)")
+STAGE_STAMP = re.compile(
+    rf"^ {{0,3}}(?:[-*+][ \t]+)?[*_]*({DATE} {TIME})(?=[ \t:*_]|$)"
+)
 LOG_STAMP = re.compile(rf"^- ({DATE}(?: {TIME})?)(?=\s|:|$)")
 
 
@@ -78,13 +82,14 @@ def page_refusal(text, since):
         heading = SECTION.match(line)
         if heading:
             level, title = heading.groups()
-            section = title if level == "##" else ""
-            has_plan = has_plan or section == "The plan"
-        elif section == "The plan" and ACTIVE_STEP.match(line):
+            name = SECTION_NAME.match(title) if level == "##" else None
+            section = name.group().lower() if name else ""
+            has_plan = has_plan or section == "the plan"
+        elif section == "the plan" and ACTIVE_STEP.match(line):
             active_step = True
-        elif section == "Current stage" and not stage_line and line.strip():
+        elif section == "current stage" and not stage_line and line.strip():
             stage_line = line
-        elif section == "Log":
+        elif section == "log":
             stamp = line_stamp(LOG_STAMP, line)
             if stamp is not None:
                 log_stamps.append(stamp)

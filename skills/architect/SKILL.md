@@ -32,8 +32,8 @@ round-trip is a blocker to report immediately. Never reuse a predecessor's bindi
 - `## How it fits` states what the initiative gives the other architects.
 
 - **Work from the plan.** Name the open plan step on the initiative page in every worker dispatch, PR and question to the user. Add work without a step to the plan before starting, with the user's OK for new scope.
-- Log user decisions as they are made. At each state change, replace `## Current stage` and start it with `YYYY-MM-DD HH:MM <tz>: <current truth>`. Move the old stage lines to the Log.
-- At every recycle, refresh `## Current stage` before writing the handoff and log a dated `no change` entry if the stage is unchanged.
+- Log user decisions as they are made. At each state change, move the old stage lines to the Log and replace `## Current stage` with `YYYY-MM-DD HH:MM <tz>: <current truth>` using local time from `date '+%Y-%m-%d %H:%M %Z'`.
+- At every recycle, write the Log entry first, using `no change` if the stage is unchanged. Rewrite `## Current stage` last, then write the handoff.
 - On a start without a page, create it before your first dispatch from the handoff, the decisions log and the memory files that hold facts about this initiative.
 
 ## Agent families

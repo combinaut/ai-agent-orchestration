@@ -15,7 +15,7 @@ The remaining sections follow:
 
 - **Architecture**: components, data flow, the repos and services involved.
 - **Live where**: per component, what is deployed (where, since when) and what is in progress (PR or branch).
-- Replace `## Current stage` at each state change and before each recycle. Start it with `YYYY-MM-DD HH:MM <tz>: <current truth>` and move the old stage lines to the Log.
+- At each state change, move the old stage lines to the Log and replace `## Current stage`. Start it with `YYYY-MM-DD HH:MM <tz>: <current truth>` using local time from `date '+%Y-%m-%d %H:%M %Z'`.
 - **Settled user decisions**: one line each, `<date> · <decision> · "<short user quote>"`. A settled fact stays until the user changes it; a change adds a new dated line and marks the old one `superseded <date>`.
 - **Links**: epic, wiki and plan pages, the decisions log.
 - **Log**: dated lines, newest last, in `- YYYY-MM-DD: <what changed>` or `- YYYY-MM-DD HH:MM: <what changed>` format. At a recycle with nothing new, log `no change`.
@@ -35,4 +35,4 @@ Overwrite (never append) `handoff_<initiative>.md` in memory, under about 12,000
 - Open user questions.
 - Coordinator session name.
 
-Before the handoff, edit `initiative_<initiative>.md` (at least a dated `no change` log line).
+At recycle, write the dated Log entry first, using `no change` if the stage is unchanged. Rewrite `## Current stage` last, then write the handoff.
