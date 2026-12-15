@@ -274,6 +274,38 @@ def test_protected_file_writes(root, home, repo):
     assert "protected" in decision(event, home)["reason"]
 
 
+def test_report_workspace(root, home, repo):
+    config = home / ".claude"
+    reports = config / "worker-reports/topic"
+    reports.mkdir(parents=True)
+    report = reports / "report.md"
+    shared = repo / ".claude/settings.json"
+    shared.parent.mkdir()
+    shared.write_text("{}")
+    (reports / "alias").symlink_to(shared)
+    (reports / "metadata").symlink_to(repo / ".git")
+    link = root / "reports"
+    link.symlink_to(reports)
+    for path, workspaces, expected in (
+        (report, [reports], "auto_approve"),
+        (report, [], "deny"),
+        (reports / ".git/x", [reports], "deny"),
+        (reports / "alias", [reports], "deny"),
+        (config / "settings.json", [config], "deny"),
+        (shared, [shared.parent], "deny"),
+        (report, [home, reports], "auto_approve"),
+        (link / "report.md", [link], "auto_approve"),
+        (reports / "metadata/config", [reports], "deny"),
+    ):
+        event = agy_payload(
+            "write_file",
+            {"Path": str(path)},
+            repo,
+            workspacePaths=list(map(str, workspaces)),
+        )
+        assert decision(event, home)["decision"] == expected, (path, workspaces)
+
+
 def test_malformed_events_block(root, home, repo):
     payloads = {
         "invalid JSON": "invalid JSON",
@@ -514,6 +546,7 @@ def main():
         test_file_denies,
         test_project_file_denies,
         test_protected_file_writes,
+        test_report_workspace,
         test_malformed_events_block,
         test_shared_decision_contract,
         test_shared_guard_evaluation_errors,

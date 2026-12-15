@@ -222,15 +222,22 @@ def settings_deny(settings, paths, tools, roots=()):
     return False
 
 
-def protected_path(path, cwd):
-    if path.name in PROTECTED_FILES or PROTECTED_DIRS.intersection(path.parts):
+def protected_path(path, cwd, workspaces):
+    depth = max(
+        (len(root.parts) for root in workspaces if path.is_relative_to(root)),
+        default=0,
+    )
+    parts = path.parts[depth:]
+    if not parts:
+        return False
+    if parts[-1] in PROTECTED_FILES or PROTECTED_DIRS.intersection(parts):
         return True
-    for i, part in enumerate(path.parts):
-        if path.parts[i : i + 2] == (".config", "git"):
+    for i, part in enumerate(parts):
+        if parts[i : i + 2] == (".config", "git"):
             return True
         if part != ".claude":
             continue
-        tail = path.parts[i + 1 :]
+        tail = parts[i + 1 :]
         if len(tail) >= 3 and tail[0] == "worktrees":
             continue
         if path.suffix == ".md" and len(tail) >= 3:
@@ -268,8 +275,10 @@ def file_decision(data):
 
     writing = call["name"] != "read_file"
     protected = {"decision": "deny", "reason": "This path is protected."}
-    if writing and any(protected_path(candidate, cwd) for candidate in paths):
-        return protected
+    if writing:
+        anchors = {anchor for root in roots for anchor in folded_paths(root)}
+        if any(protected_path(candidate, cwd, anchors) for candidate in paths):
+            return protected
 
     user = Path.home() / ".claude/settings.json"
     shared = cwd / ".claude/settings.json"
