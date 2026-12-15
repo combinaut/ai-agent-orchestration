@@ -144,17 +144,18 @@ def test_apostrophes_in_paths(root, home, repo):
     cwd = repo / "o'brien"
     cwd.mkdir()
     (repo / "Bob's notes.md").touch()
-    (repo / "'notes.md'").touch()
     (home / ".claude/settings.json").write_text(
         '{"permissions":{"deny":["Read(notes.md)"]}}'
     )
     command = agy_payload("run_command", {"CommandLine": "git status"}, cwd)
     file_read = agy_payload("read_file", {"Path": "Bob's notes.md"}, repo)
-    literal_read = agy_payload("read_file", {"Path": "'notes.md'"}, repo)
-    results = tuple(
-        decision(event, home) for event in (command, file_read, literal_read)
-    )
-    assert results == (AUTO_APPROVE, AUTO_APPROVE, AUTO_APPROVE), results
+    assert decision(command, home) == AUTO_APPROVE
+    assert decision(file_read, home) == AUTO_APPROVE
+
+    for path in ("notes.md", "'notes.md'", json.dumps("'notes.md'")):
+        event = agy_payload("read_file", {"Path": path}, repo)
+        result = decision(event, home)
+        assert result["decision"] == "deny", (path, result)
 
 
 def test_working_directory(root, home, repo):
