@@ -9,7 +9,7 @@ from pathlib import Path
 
 from status_file import unfenced_lines
 
-PARKED_WORKSPACE = re.compile(r"Paused: parked workspace=([A-Za-z0-9_-]+)")
+PARKED_WORKSPACE = re.compile(r"Paused: parked workspace=([A-Za-z0-9_-]+)[ \t]*")
 
 
 def parked_workspaces(status_dir):

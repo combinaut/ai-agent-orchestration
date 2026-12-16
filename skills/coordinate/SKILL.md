@@ -60,7 +60,7 @@ Before starting your Coordinator session, read [references/startup.md](reference
 - The to-do pane opens beside the Coordinator at start and follows its tab after a recycle (`~/.claude/coordinator/todo-pane.sh`, see startup); nobody opens it by hand. With `herdr.todo_pane = false` there is no to-do pane; the script handles that, so run it at startup either way.
 - Run `/todo-panel` when a comment sent to Claude arrives on the to-do panel URL (`~/.claude/coordinator/todo-panel/panel.json`), and once after each Coordinator recycle to watch the panel again.
 - Only the Coordinator opens question panes through `ask-user-question <slug> <file>`; architects ask inline with `AskUserQuestion` and keep the item in `## Waits on the user`. The shared answers watcher publishes the answers to the Coordinator.
-- "pause X" from the user: add a line `Paused: <reason>` to `~/.claude/coordinator/status/<X>.md`; "unpause X": remove it. The focus check skips a paused architect.
+- For "pause X", add `Paused: <reason>` to `~/.claude/coordinator/status/<X>.md`. For "unpause X", remove that line. The focus check skips the paused architect, and its waits stay visible in the to-do list.
 - Do not broadcast to parked or idle architects. Put broadcast rules in `~/.claude/coordinator/notes.md`; architects read it at the start of their next real turn and on recycle.
 
 ## What you do
