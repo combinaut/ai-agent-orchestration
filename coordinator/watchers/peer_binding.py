@@ -2,9 +2,22 @@
 
 import json
 import os
+import re
 import socket
 import stat
 from pathlib import Path
+
+PARKED_WORKSPACE = re.compile(r"^Paused: parked workspace=([A-Za-z0-9_-]+)$", re.M)
+
+
+def parked_workspaces(status_dir):
+    workspaces = set()
+    for path in status_dir.glob("*.md"):
+        try:
+            workspaces.update(PARKED_WORKSPACE.findall(path.read_text()))
+        except (OSError, ValueError):
+            continue
+    return workspaces
 
 
 def binding_data(path):

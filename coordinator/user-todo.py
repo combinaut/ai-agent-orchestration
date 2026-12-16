@@ -63,6 +63,8 @@ def status_items(directory, read=None):
             unreadable.append(str(path))
             continue
         read.append(path.name)
+        if any(line.startswith("Paused:") for line in lines):
+            continue
         section = None
         fenced = False
         for line in lines:
