@@ -133,7 +133,9 @@ class StaleBindingTests(IsolatedTestCase):
         self.deliver()
         self.assertEqual(self.sent, [])
         self.assertFalse((self.base / inbox.FEED_NAME).exists())
-        (status / "Other.md").write_text("Paused: parked workspace=wB\n")
+        (status / "Other.md").write_text(
+            "Paused: parked workspace=wB\n```\nPaused: parked workspace=wA\n```\n"
+        )
         path.unlink()
         self.deliver()
         self.assertIn("BINDING STALE architect-session wA", self.sent[0][1])

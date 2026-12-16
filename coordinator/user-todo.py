@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "watchers"))
 import todo_answers  # noqa: E402
+from status_file import unfenced_lines  # noqa: E402
 
 NOW = "## Waits on the user"
 PLACEHOLDERS = {"none", "none yet", "nothing", "nothing yet", "n/a", "-"}
@@ -58,7 +59,7 @@ def status_items(directory, read=None):
         return now, [str(directory)]
     for path in files:
         try:
-            lines = path.read_text().splitlines()
+            lines = list(unfenced_lines(path.read_text().splitlines()))
         except (OSError, ValueError):
             unreadable.append(str(path))
             continue
@@ -66,13 +67,7 @@ def status_items(directory, read=None):
         if any(line.startswith("Paused:") for line in lines):
             continue
         section = None
-        fenced = False
         for line in lines:
-            if line.strip().startswith("```"):
-                fenced = not fenced
-                continue
-            if fenced:
-                continue
             heading = line.rstrip().casefold()
             if heading == NOW.casefold():
                 section = now

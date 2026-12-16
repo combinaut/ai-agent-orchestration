@@ -34,7 +34,9 @@ class TodoTest(IsolatedTestCase):
             status = self.sample(
                 Path(tmp), "## Waits on the user\n- Parked wait\n\nPaused: parked\n"
             )
-            (status / "Active.md").write_text("## Waits on the user\n- Active wait\n")
+            (status / "Active.md").write_text(
+                "```\nPaused: example\n```\n## Waits on the user\n- Active wait\n"
+            )
             items, unreadable = todo.status_items(status)
             self.assertEqual([item["text"] for item in items], ["Active wait"])
             self.assertEqual(unreadable, [])

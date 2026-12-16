@@ -7,16 +7,21 @@ import socket
 import stat
 from pathlib import Path
 
-PARKED_WORKSPACE = re.compile(r"^Paused: parked workspace=([A-Za-z0-9_-]+)$", re.M)
+from status_file import unfenced_lines
+
+PARKED_WORKSPACE = re.compile(r"Paused: parked workspace=([A-Za-z0-9_-]+)")
 
 
 def parked_workspaces(status_dir):
     workspaces = set()
     for path in status_dir.glob("*.md"):
         try:
-            workspaces.update(PARKED_WORKSPACE.findall(path.read_text()))
+            lines = path.read_text().splitlines()
         except (OSError, ValueError):
             continue
+        for line in unfenced_lines(lines):
+            if match := PARKED_WORKSPACE.fullmatch(line):
+                workspaces.add(match[1])
     return workspaces
 
 
