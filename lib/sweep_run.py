@@ -767,6 +767,10 @@ finalize-sweep validator {head}
 Validate the sweep findings below for a pull request at commit {head} (merge base {merge_base}). The PR diff is in {diff}; the code at {head} is in the current directory. Report only: create, change or delete no file in the repository.
 For each finding check: is it true of the code, was it raised before and with what outcome (the PR comments below hold earlier sweeps), and does the plan allow it or did this PR not cause it. Use RESPECT_DROP when the earlier reason holds and DISPUTED_DROP when it does not.
 {VERDICT_TABLE}
+Does this case really happen? What does it cost when it does?
+Insist on safeguards for secrets, credentials, production data, deploy safety and failures seen in practice.
+Elsewhere, focus on day-to-day problems. An extra guard for a rare or theoretical case is a nonblocking nit.
+Block on unreadable code, including long functions or convoluted conditions that hide the control flow.
 {CLASSES}{big_repo_line}
 Answer with one JSON object and nothing else: {{"verdicts": [{{"id", "verdict", "class", "reason"}}]}}, exactly one entry per finding id.
 
@@ -837,17 +841,60 @@ def history(outcomes):
     return "\n".join(kept) or "- no findings"
 
 
+def collaborator(entry):
+    return entry.get("author_association") in {"OWNER", "MEMBER", "COLLABORATOR"}
+
+
+def claim(finding):
+    return finding["file"], " ".join(finding["summary"].split())
+
+
+def approved_disputes(reviews):
+    return {
+        (cid, fid, review.get("commit_id"))
+        for review in reviews
+        if collaborator(review) and review.get("state") == "APPROVED"
+        for cid, fid in sweep_record.review_disputes(review.get("body"))
+    }
+
+
+def disputed_claims(url, pr, comments, reviews):
+    disputes = approved_disputes(reviews)
+    ids = {cid for cid, _, _ in disputes}
+    claims = {}
+    for comment in comments:
+        cid = comment.get("id")
+        if cid not in ids or not trusted_comment(comment, pr):
+            continue
+        record = sweep_record.comment_record(comment.get("body") or "")
+        if (
+            not record
+            or record.get("tool") != "orch-sweep"
+            or record.get("pr") != url
+            or record.get("kind") != "full"
+        ):
+            continue
+        if sweep_record.record_problem(record, record.get("head")):
+            continue
+        for item in record["items"]:
+            key = cid, item["id"], record["head"]
+            if key in disputes and sweep_record.is_open_fix(item):
+                claims[claim(item)] = f"{cid}/{item['id']}"
+    return claims
+
+
+def trusted_comment(comment, pr):
+    login = (comment.get("user") or {}).get("login")
+    return collaborator(comment) or (login and login == pr.get("user", {}).get("login"))
+
+
 def context(pr, comments, threads, reviews):
     """The PR text, outcomes of the latest sweep comments within HISTORY_SWEEPS and HISTORY_BYTES, and the latest 50 other comments, thread comments and review summaries."""
     parts = [f"Title: {pr['title']}", f"Body:\n{pr['body'] or ''}"]
     others, outcomes, size, full = [], [], 0, False
     for c in reversed(comments):
         body = c.get("body") or ""
-        trusted = c.get("author_association") in {
-            "OWNER",
-            "MEMBER",
-            "COLLABORATOR",
-        } or (c.get("user") or {}).get("login") == pr.get("user", {}).get("login")
+        trusted = trusted_comment(c, pr)
         found = sweep_outcomes(body) if trusted and MARKER in body else None
         if found is None:
             others.append(c)
@@ -948,8 +995,9 @@ def comment_body(record, tables=("Kept", "Dropped"), indent=1, compressed=False)
         ]
         for i in rows:
             where = f"{i['file']}:{i['line']}" if i["line"] else i["file"]
+            label = f"disputed {code(i['dispute'])}" if "dispute" in i else i["class"]
             lines.append(
-                f"| {i['id']} | {i['class']} | {code(where)} | {cell(i['category'])} | {i['verdict']} | {cell(i['summary'])} | {cell(i.get('reason', ''))} |"
+                f"| {i['id']} | {label} | {code(where)} | {cell(i['category'])} | {i['verdict']} | {cell(i['summary'])} | {cell(i.get('reason', ''))} |"
             )
         lines.append("")
         if folded:
@@ -1151,6 +1199,7 @@ def run(args):
     for result in checked:
         given.update(result["answer"])
     verdicts = {v: 0 for v in sweep_record.VERDICTS}
+    disputes = disputed_claims(args.pr, pr, comments, reviews)
     items, dropped = [], []
     for f in found:
         v = given[f["id"]]
@@ -1159,7 +1208,12 @@ def run(args):
             "id": f["id"], "file": f["file"], "line": f["line"], "category": f["category"],
             "class": v["class"], "verdict": v["verdict"], "summary": f["summary"], "reason": v["reason"],
         }  # fmt: skip
-        (items if v["verdict"] in sweep_record.KEEP else dropped).append(entry)
+        if v["verdict"] not in sweep_record.KEEP:
+            dropped.append(entry)
+            continue
+        if v["class"] == "fix" and claim(f) in disputes:
+            entry["dispute"] = disputes[claim(f)]
+        items.append(entry)
     record = {
         "head": args.head,
         "base": merge_base,
@@ -1184,7 +1238,7 @@ def run(args):
         "sweep_agent_ids": [r["id"] for r in swept],
         "items": items,
         "dropped": dropped,
-        "open_fix": sum(1 for i in items if i["class"] == "fix"),
+        "open_fix": sum(map(sweep_record.is_open_fix, items)),
         "deviation": None,
     }
     paths = [cache_path(repo, number, args.head)] + (

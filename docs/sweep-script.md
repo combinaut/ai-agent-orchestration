@@ -66,6 +66,8 @@ The gate reads only a PR comment that holds an `orch-sweep run` record. A `/fina
 
 The gate emits `RECORD_COMMENT <id>` for its selected validated comment, including when open fixes prevent approval. `RECORD_REUSABLE` distinguishes that refusal from missing or stale evidence. Both lines are flushed before the `ERROR:` diagnostic, so combined output keeps the reason last.
 
+A new sweep carries disputes from approved reviews by owners, members and collaborators. The review must name a kept fix from a trusted sweep on this PR at the reviewed commit. The file path and summary must match, ignoring whitespace runs in the summary. The line and finding ID may change. The new record keeps the validator verdict and marks the fix with its original `dispute` reference. It does not count toward `open_fix`.
+
 Disputes are visible review-body lines: `Sweep dispute <sweep-comment-id>/<finding-id>: <specific code reason>`. List markers and indentation are accepted; fenced code, blockquotes and HTML comments are skipped. Reasons without a letter or digit, different sweep comments and reviews of other heads do not count. `post-review` evaluates only the body it is sending with APPROVE; dispute lines in a REQUEST_CHANGES, COMMENT or earlier review do not count toward it. Later gate checks read the reviewer's latest submitted review at that head.
 
 `review.finalize_commands = []` in the committed live base skips record checks, while review posting still pins and checks the requested head. Dispatch checks for reusable evidence before starting agents, does not rerun a sweep merely because its findings need assessment. The independent review supplies that assessment.
