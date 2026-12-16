@@ -115,6 +115,7 @@ BIG_REPO_RULE = (
     " (`--batch`, `--batch-check` or `--batch-all-objects`); read another ref"
     " with `git show <ref>:<path>`."
 )
+SELF_APPROVAL = "Verdict: APPROVE"
 CLASSES = (
     (LIB.parent / "skills/review-prs/references/finding-classes.txt")
     .read_text()
@@ -685,11 +686,15 @@ def write_diff(path, base, head, files):
     return path
 
 
-def review_rules(no_context=False, big_repo=False):
+def sweep_rules():
     text = skill_text("finalize-sweep")
     start = text.index("- **No context.**", text.index("## 3. Sweep"))
     block = text[start : text.index("\nBefore starting them", start)].strip()
-    rules = re.split(r"\n(?=- \*\*)", block)
+    return re.split(r"\n(?=- \*\*)", block)
+
+
+def review_rules(no_context=False, big_repo=False):
+    rules = sweep_rules()
     if not no_context:
         rules = [rule for rule in rules if not rule.startswith("- **No context.**")]
     if big_repo:
@@ -761,16 +766,14 @@ def validator_prompt(
     chunk, context, merge_base, head, diff, session, nonce, big_repo=False
 ):
     big_repo_line = f"\n{BIG_REPO_RULE}" if big_repo else ""
+    impact = next(rule for rule in sweep_rules() if rule.startswith("- **Impact.**"))
     return f"""ROLE: validator
 finalize-sweep validator {head}
 {binding(head, session, nonce)}
 Validate the sweep findings below for a pull request at commit {head} (merge base {merge_base}). The PR diff is in {diff}; the code at {head} is in the current directory. Report only: create, change or delete no file in the repository.
 For each finding check: is it true of the code, was it raised before and with what outcome (the PR comments below hold earlier sweeps), and does the plan allow it or did this PR not cause it. Use RESPECT_DROP when the earlier reason holds and DISPUTED_DROP when it does not.
 {VERDICT_TABLE}
-Does this case really happen? What does it cost when it does?
-Insist on safeguards for secrets, credentials, production data, deploy safety and failures seen in practice.
-Elsewhere, focus on day-to-day problems. An extra guard for a rare or theoretical case is a nonblocking nit.
-Block on unreadable code, including long functions or convoluted conditions that hide the control flow.
+{impact}
 {CLASSES}{big_repo_line}
 Answer with one JSON object and nothing else: {{"verdicts": [{{"id", "verdict", "class", "reason"}}]}}, exactly one entry per finding id.
 
@@ -849,11 +852,17 @@ def claim(finding):
     return finding["file"], " ".join(finding["summary"].split())
 
 
+def is_approval(review):
+    state = review.get("state")
+    first_line = (review.get("body") or "").partition("\n")[0].rstrip()
+    return state == "APPROVED" or (state == "COMMENTED" and first_line == SELF_APPROVAL)
+
+
 def approved_disputes(reviews):
     return {
         (cid, fid, review.get("commit_id"))
         for review in reviews
-        if collaborator(review) and review.get("state") == "APPROVED"
+        if collaborator(review) and is_approval(review)
         for cid, fid in sweep_record.review_disputes(review.get("body"))
     }
 
@@ -1398,7 +1407,7 @@ def post_review(args):
     status, stdout, stderr = submit_review(repo, number, review)
     if status and identity and confirmed_self_approval(stdout, stderr):
         review["event"] = "COMMENT"
-        review["body"] = f"Verdict: APPROVE\n\n{review['body']}"
+        review["body"] = f"{SELF_APPROVAL}\n\n{review['body']}"
         status, stdout, stderr = submit_review(repo, number, review)
     if status:
         raise Failure(f"review POST outcome unknown: {stderr.strip()}", 2)

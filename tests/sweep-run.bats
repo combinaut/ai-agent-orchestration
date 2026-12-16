@@ -2010,6 +2010,21 @@ for fault in ("timeout", "oserror", "nonzero"):
   [ "$status" -eq 0 ]
 }
 
+@test "a later sweep carries a self-approval posted as a comment" {
+  export FAKE_SOURCE=stable FAKE_PR_FINDINGS=1
+  run_sweep
+  [ "$status" -eq 0 ]
+  as_comment author
+  REVIEW_SELF_APPROVE=1 review APPROVE '{"body":"Sweep dispute 1/F1: covered by a guard"}'
+  [ "$status" -eq 0 ]
+  jq '[[{state:"COMMENTED", author_association:"MEMBER", commit_id, body}]]' "$TMP/review.json" >"$TMP/reviews.json"
+
+  run_sweep --no-comment
+  [ "$status" -eq 0 ]
+  [ "$(field 'r["items"][0]["dispute"]')" = 1/F1 ]
+  [ "$(field 'r["open_fix"]')" = 0 ]
+}
+
 @test "review body disputes need a reason and the exact sweep comment" {
   FAKE_PR_FINDINGS=1 run_sweep
   [ "$status" -eq 0 ]

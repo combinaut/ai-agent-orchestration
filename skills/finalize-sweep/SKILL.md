@@ -86,7 +86,7 @@ For each finding, a validator checks: is it true of the code, was it raised befo
 | `FALSE` | Not true of the code | Drop |
 | `NOT_WORTH_IT` | True, but too minor or debatable | Drop |
 
-Apply the impact rule from section 3. Class unreadable code as a blocking fix. A nit never blocks approval.
+Apply the impact rule from section 3. Unreadable code blocks approval. Nits never do.
 
 A `real-bug` finding must be traced to a concrete failure, otherwise it is `FALSE` or `NOT_WORTH_IT`. A `pr-text` finding is never `PREEXISTING`: the PR text belongs to this PR, even where the code it misdescribes came from the base.
 
