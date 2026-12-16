@@ -115,7 +115,6 @@ BIG_REPO_RULE = (
     " (`--batch`, `--batch-check` or `--batch-all-objects`); read another ref"
     " with `git show <ref>:<path>`."
 )
-SELF_APPROVAL = "Verdict: APPROVE"
 CLASSES = (
     (LIB.parent / "skills/review-prs/references/finding-classes.txt")
     .read_text()
@@ -852,17 +851,11 @@ def claim(finding):
     return finding["file"], " ".join(finding["summary"].split())
 
 
-def is_approval(review):
-    state = review.get("state")
-    first_line = (review.get("body") or "").partition("\n")[0].rstrip()
-    return state == "APPROVED" or (state == "COMMENTED" and first_line == SELF_APPROVAL)
-
-
 def approved_disputes(reviews):
     return {
         (cid, fid, review.get("commit_id"))
         for review in reviews
-        if collaborator(review) and is_approval(review)
+        if collaborator(review) and orch_gate.is_approval(review)
         for cid, fid in sweep_record.review_disputes(review.get("body"))
     }
 
@@ -876,12 +869,7 @@ def disputed_claims(url, pr, comments, reviews):
         if cid not in ids or not trusted_comment(comment, pr):
             continue
         record = sweep_record.comment_record(comment.get("body") or "")
-        if (
-            not record
-            or record.get("tool") != "orch-sweep"
-            or record.get("pr") != url
-            or record.get("kind") != "full"
-        ):
+        if not record or record.get("pr") != url or record.get("kind") != "full":
             continue
         if sweep_record.record_problem(record, record.get("head")):
             continue
@@ -1407,7 +1395,7 @@ def post_review(args):
     status, stdout, stderr = submit_review(repo, number, review)
     if status and identity and confirmed_self_approval(stdout, stderr):
         review["event"] = "COMMENT"
-        review["body"] = f"{SELF_APPROVAL}\n\n{review['body']}"
+        review["body"] = f"{orch_gate.SELF_APPROVAL}\n\n{review['body']}"
         status, stdout, stderr = submit_review(repo, number, review)
     if status:
         raise Failure(f"review POST outcome unknown: {stderr.strip()}", 2)
