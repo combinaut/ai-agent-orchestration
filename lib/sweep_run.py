@@ -967,9 +967,9 @@ def comment_body(record, tables=("Kept", "Dropped"), indent=1, compressed=False)
         + (f" Verdicts: {counts}." if counts else ""),
         "",
         *record_block(record, indent, compressed),
-        "",
-        TRAILERS[record["runtime"]],
     ]
+    if resolved_settings().get("ORCH_REVIEW_ATTRIBUTION_TRAILER") != "0":
+        lines += ["", TRAILERS[record["runtime"]]]
     return "\n".join(lines) + "\n"
 
 
@@ -1338,7 +1338,10 @@ def post_review(args):
         kind = (identity or orch_gate.worker_identity())["kind"]
     except orch_gate.GateError:
         kind = None
-    if kind in ("claude", "codex", "agy"):
+    if (
+        kind in ("claude", "codex", "agy")
+        and resolved_settings().get("ORCH_REVIEW_ATTRIBUTION_TRAILER") != "0"
+    ):
         family = "Gemini" if kind == "agy" else kind.capitalize()
         review["body"] = f"{review['body'].rstrip()}\n\nSent by {family}"
     status, stdout, stderr = submit_review(repo, number, review)
