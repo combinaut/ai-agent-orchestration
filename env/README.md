@@ -53,7 +53,7 @@ An env without the file, or `install.env = "none"`, has no open work: the watche
 
 ### Fixed agent order
 
-Herdr 0.9.5 and newer get `combinaut.agents`. The installer installs the [icon font](herdr/agents-plugin/font/THIRD_PARTY_NOTICES.md) and starts one Python renderer per session. It adds marked layout sections to Herdr’s config and keeps existing custom sections. For terminals without font fallback, choose Text in the [Sidebar tab](../docs/settings.md#sidebar).
+`combinaut.agents` needs Herdr 0.9.5 or newer and a `python3` command running Python 3.11 or newer in the Herdr server’s environment. The installer installs the [icon font](herdr/agents-plugin/font/THIRD_PARTY_NOTICES.md) and starts one Python renderer per session. It adds marked layout sections to Herdr’s config and keeps existing custom sections. For terminals without font fallback, choose Text in the [Sidebar tab](../docs/settings.md#sidebar).
 
 If Herdr is offline, the renderer starts when Herdr opens. For a pending managed Radar cleanup, open Herdr and rerun the installer.
 

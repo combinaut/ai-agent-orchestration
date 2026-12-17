@@ -25,7 +25,7 @@ herdr_version() { "$HERDR_EXE" --version 2>/dev/null | sed -n 's/^herdr \([0-9][
 
 env_check() {
   command -v curl >/dev/null 2>&1 || die "curl not found. Fix: $(platform_dependency_fix curl)"
-  command -v python3 >/dev/null 2>&1 || die "python3 not found. Fix: $(platform_dependency_fix python3)"
+  command -v python3 >/dev/null 2>&1 || die "python3 not found. The sidebar needs Python 3.11 or newer. Fix: $(platform_dependency_fix python3)"
 }
 
 runtime_path_hint() {
@@ -48,7 +48,7 @@ install_runtime() {
   if [ -n "$existing" ] && [ "$existing" != "$managed" ]; then
     HERDR_EXE=$existing
     version=$(herdr_version)
-    version_at_least "$version" 0 9 || die "Herdr at $existing reports ${version:-no readable version}; this setup needs 0.9 or newer. Fix: upgrade it the way you installed it, then run install.sh again"
+    version_at_least "$version" 0 9 || die "Herdr at $existing reports ${version:-no readable version}; this setup needs 0.9 or newer. The sidebar needs Herdr 0.9.5 or newer. Run $(printf '%q update && bash %q --env herdr' "$existing" "$ORCH_REPO/install.sh")"
     say "herdr" "already installed ($version, $existing)"
   else
     HERDR_EXE="$HOME/.local/bin/herdr"
@@ -86,10 +86,14 @@ run_plugin_action() {
   local plugin=$1 action=$2 log status attempt
   log=$("$HERDR_EXE" plugin action invoke "$plugin.$action" | jq -er '.result.log.log_id') || die "cannot start $plugin.$action"
   for ((attempt=0; attempt<60; attempt++)); do
-    status=$("$HERDR_EXE" plugin log list --plugin "$plugin" | jq -r --arg id "$log" '.result.logs[] | select(.log_id == $id) | .status')
+    status=$("$HERDR_EXE" plugin log list --plugin "$plugin" | jq -r --arg id "$log" '
+      .result.logs[] | select(.log_id == $id) |
+      if .status == "failed" and ((.stderr // "") | test("No module named .tomllib|python3: (not found|command not found)"))
+      then "missing-python" else .status end')
     case "$status" in
       succeeded) return ;;
       running|"") sleep 0.2 ;;
+      missing-python) die "$(sidebar_python_fix)" ;;
       *) break ;;
     esac
   done
@@ -101,19 +105,16 @@ remove_managed_radar() {
   [ -d "$runtime" ] && [ ! -L "$runtime" ] || return 0
   source=$("$HERDR_EXE" plugin list | sed -n 's/^- hhdebb[.]herdr-radar .*\[local:\(.*\)\]$/\1/p' | sed 's/; [0-9][0-9]* warning(s)$//')
   [ "$source" = "$(cd "$runtime" && pwd -P)" ] || return 0
-  if ! herdr_online; then
-    say "note" "Herdr is offline. Open Herdr and run install.sh again to finish Radar cleanup."
-    return 0
-  fi
   run_plugin_action hhdebb.herdr-radar unconfigure
   "$HERDR_EXE" plugin unlink hhdebb.herdr-radar >/dev/null
+  run_plugin_action combinaut.agents configure
 }
 
 env_install() {
   install_runtime
   popup_config_check
-  remove_managed_radar
   install_popups
+  install_sidebar
 }
 
 # popup_select <todo|settings|usage|update|quota|agents>: sets the popup the functions below work on.
@@ -289,19 +290,44 @@ install_popups() {
     popup_select "$name"
     install_popup
   done
-  case "$(herdr_version)" in
+}
+
+# shellcheck disable=SC2016 # The user’s shell expands HOME and PATH.
+sidebar_python_fix() {
+  local setup
+  if [ "${INSTALL_PYTHON##*/}" = python3 ]; then
+    printf -v setup 'export PATH=%q:"$PATH"' "$(dirname "$INSTALL_PYTHON")"
+  else
+    printf -v setup '%q -m venv --without-pip "$HOME/.local/share/herdr-python" && export PATH="$HOME/.local/share/herdr-python/bin:$PATH"' "$INSTALL_PYTHON"
+  fi
+  printf 'The sidebar needs Python 3.11 or newer as python3. Restart Herdr with %s && %q and run bash %q --env herdr in another terminal with the same PATH.' "$setup" "$HERDR_EXE" "$ORCH_REPO/install.sh"
+}
+
+install_sidebar() {
+  local version ready=1 online=1 retry exe
+  printf -v retry 'bash %q --env herdr' "$ORCH_REPO/install.sh"
+  printf -v exe '%q' "$HERDR_EXE"
+  version=$(herdr_version)
+  case "$version" in
     0.9|0.9.[0-4])
-      say "note" "The sidebar needs Herdr 0.9.5 or newer. Upgrade Herdr and run install.sh again."
-      return 0 ;;
+      say "note" "The sidebar needs Herdr 0.9.5 or newer (found $version). Run $exe update && $retry"
+      ready=0 ;;
   esac
+  if ! python3 -c 'import sys, tomllib; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+    say "note" "$(sidebar_python_fix)"
+    ready=0
+  fi
+  if ! herdr_online; then
+    say "note" "The Herdr server is not running. Start it with $exe and run $retry in another terminal. Radar cleanup runs on the next install with the sidebar running."
+    online=0
+  fi
+  [ "$ready" = 1 ] || return 0
   popup_select agents
   install_popup
   python3 "$ENV_DIR/install-icons.py"
-  if herdr_online; then
-    run_plugin_action combinaut.agents start
-  else
-    say "note" "Herdr is offline. The sidebar starts when Herdr opens."
-  fi
+  [ "$online" = 1 ] || return 0
+  run_plugin_action combinaut.agents start
+  remove_managed_radar
 }
 
 herdr_config_file() { printf '%s/herdr/config.toml' "${XDG_CONFIG_HOME:-$HOME/.config}"; }

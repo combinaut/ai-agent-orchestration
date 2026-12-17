@@ -885,37 +885,46 @@ EOF
   [ -f "$HOME/Library/Fonts/HerdrAgentIconsMax-Regular.ttf" ] || [ -f "$HOME/.local/share/fonts/HerdrAgentIconsMax-Regular.ttf" ]
 }
 
+seed_managed_radar() {
+  local runtime="$HOME/.claude/herdr-radar-runtime"
+  mkdir -p "$runtime"
+  printf '%s' "$(cd "$runtime" && pwd -P)" >"$HERDR_PLUGIN"
+}
+
+assert_radar_intact() {
+  [ -f "$HERDR_PLUGIN" ]
+  not_contains "$(cat "$HERDR_CALLS")" 'hhdebb.herdr-radar.unconfigure'
+  not_contains "$(cat "$HERDR_CALLS")" 'plugin unlink hhdebb.herdr-radar'
+}
+
 @test "upgrade unconfigures only the kit Radar link once" {
   fresh_install
-  runtime="$HOME/.claude/herdr-radar-runtime"
-  mkdir "$runtime"
+  seed_managed_radar
   printf '%s' "$TMP/foreign" >"$HERDR_PLUGIN"
-  install_ok --env herdr
+  HERDR_VERSION=0.9.5 install_ok --env herdr
   [ -f "$HERDR_PLUGIN" ]
-  printf '%s' "$(cd "$runtime" && pwd -P)" >"$HERDR_PLUGIN"
+  seed_managed_radar
   printf '\n[install]\nradar_path = "old"\n' >"$HOME/.claude/orchestration.toml"
   printf '\n[[keys.command]]\nkey = "prefix+y"\ncommand = "example"\n' >>"$HOME/.config/herdr/config.toml"
   cp "$HOME/.config/herdr/config.toml" "$TMP/keys"
   run "$CLONE/orch-settings"
   contains "$output" "Radar integration retired"
   not_contains "$output" "repos and architects come from the open work"
-  install_ok --env herdr
-  install_ok --env herdr
+  HERDR_VERSION=0.9.5 install_ok --env herdr
+  HERDR_VERSION=0.9.5 install_ok --env herdr
   cmp "$TMP/keys" "$HOME/.config/herdr/config.toml"
   not_contains "$(cat "$HOME/.claude/orchestration.toml")" 'radar_path'
   [ "$(grep -c 'action invoke hhdebb.herdr-radar.unconfigure' "$HERDR_CALLS")" -eq 1 ]
   [ "$(grep -c 'plugin unlink hhdebb.herdr-radar' "$HERDR_CALLS")" -eq 1 ]
+  [ "$(grep -A1 'plugin unlink hhdebb.herdr-radar' "$HERDR_CALLS" | tail -1)" = "herdr plugin action invoke combinaut.agents.configure" ]
 }
 
 @test "offline install links the sidebar and defers live actions until Herdr runs" {
   fresh_install
-  runtime="$HOME/.claude/herdr-radar-runtime"
-  mkdir "$runtime"
-  printf '%s' "$(cd "$runtime" && pwd -P)" >"$HERDR_PLUGIN"
+  seed_managed_radar
   HERDR_OFFLINE=1 HERDR_VERSION=0.9.5 install_ok --env herdr
-  contains "$output" "run install.sh again to finish Radar cleanup"
-  contains "$output" "sidebar starts when Herdr opens"
-  [ -f "$HERDR_PLUGIN" ]
+  [ "$(grep -c 'Herdr server is not running.*herdr and run bash .*install.sh --env herdr.*Radar cleanup runs on the next install' <<<"$output")" -eq 1 ]
+  assert_radar_intact
   [ -f "$HERDR_AGENTS_PLUGIN" ]
   not_contains "$(cat "$HERDR_CALLS")" "plugin action invoke"
   HERDR_VERSION=0.9.5 install_ok --env herdr
@@ -923,20 +932,58 @@ EOF
   contains "$(cat "$HERDR_CALLS")" "plugin action invoke combinaut.agents.start"
 }
 
+@test "sidebar keeps Radar when python3 lacks tomllib despite a compatible installer Python" {
+  fresh_install
+  seed_managed_radar
+  mkdir "$TMP/oldpy"
+  cat >"$TMP/oldpy/python3" <<EOF
+#!/bin/sh
+case "\$2" in *tomllib*) exit 1 ;; esac
+exec "$BIN/python3" "\$@"
+EOF
+  chmod +x "$TMP/oldpy/python3"
+  PATH="$TMP/oldpy:$PATH" ORCH_PYTHON3="$BIN/python3" HERDR_VERSION=0.9.5 install_ok --env herdr
+  [ "$(grep -c 'sidebar needs Python 3.11.*export PATH=.*herdr.*bash .*install.sh --env herdr' <<<"$output")" -eq 1 ]
+  [ ! -e "$HERDR_AGENTS_PLUGIN" ]
+  assert_radar_intact
+}
+
+@test "a Herdr server with an older python3 reports the sidebar fix and keeps Radar" {
+  fresh_install
+  seed_managed_radar
+  HERDR_VERSION=0.9.5 HERDR_ACTION_STATUS=failed HERDR_ACTION_ERROR="No module named 'tomllib'" install_fails --env herdr
+  [ "$(grep -c 'sidebar needs Python 3.11.*export PATH=.*herdr.*bash .*install.sh --env herdr' <<<"$output")" -eq 1 ]
+  assert_radar_intact
+}
+
+@test "failed sidebar link leaves the managed Radar plugin running" {
+  fresh_install
+  seed_managed_radar
+  HERDR_VERSION=0.9.5 HERDR_LINK_FAIL=agents-plugin install_fails --env herdr
+  contains "$output" "link failed"
+  assert_radar_intact
+}
+
 @test "sidebar action failure on a running server fails installation" {
   fresh_install
+  seed_managed_radar
   run env HERDR_VERSION=0.9.5 HERDR_ACTION_STATUS=failed /bin/bash "$CLONE/install.sh" --env herdr
   [ "$status" -ne 0 ]
   contains "$output" "plugin log list --plugin combinaut.agents"
+  assert_radar_intact
 }
 
 @test "agent ordering links once after a Herdr upgrade to the plugin minimum" {
   fresh_install
-  install_ok --env herdr
+  seed_managed_radar
+  HERDR_VERSION=0.9.4 install_ok --env herdr
   [ ! -f "$HERDR_AGENTS_PLUGIN" ]
-  contains "$output" "sidebar needs Herdr 0.9.5"
+  [ "$(grep -c 'sidebar needs Herdr 0.9.5.*herdr update && bash .*install.sh --env herdr' <<<"$output")" -eq 1 ]
+  assert_radar_intact
   export HERDR_VERSION=0.9.5
   install_ok --env herdr
+  [ ! -e "$HERDR_PLUGIN" ]
+  [ "$(grep 'plugin action invoke' "$HERDR_CALLS" | head -1)" = "herdr plugin action invoke combinaut.agents.start" ]
   [ "$(cat "$HERDR_AGENTS_PLUGIN")" = "$(cd "$CLONE" && pwd -P)/env/herdr/agents-plugin" ]
   : >"$HERDR_CALLS"
   install_ok --env herdr
@@ -1449,7 +1496,7 @@ EOF
   done
   run env PATH="$TMP/oldpy:$PATH" ORCH_PYTHON_FALLBACKS="" /bin/bash "$ROOT/install.sh"
   [ "$status" -ne 0 ]
-  contains "$output" "Python 3.11 or newer not found (the TOML config needs it)"
+  [ "$(grep -Ec 'Python 3.11 or newer not found.*sidebar.*(brew install python3|sudo apt-get install python3)' <<<"$output")" -eq 1 ]
 }
 
 @test "the one-liner reads install.repo_path with a compatible Python when python3 on PATH is older" {

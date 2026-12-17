@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -18,6 +19,7 @@ REFRESH_SECONDS = 1
 ORDER_SECONDS = 5
 APPEARANCE_SECONDS = 60
 HANDOFF_SECONDS = 8
+START_SECONDS = 5
 POLL_SECONDS = 0.1
 ERROR_LIMIT = 1024
 WRITE_BUDGET = 64
@@ -136,6 +138,7 @@ def log_error(error):
 
 
 def run(generation):
+    ready = False
     renderer = Renderer()
     lock = agent_order.order_path().with_suffix(".renderer")
     while True:
@@ -151,7 +154,11 @@ def run(generation):
             ):
                 return
             log_error(error)
-            delay = ORDER_SECONDS
+            delay = ORDER_SECONDS if ready else REFRESH_SECONDS
+        else:
+            if not ready:
+                os.write(sys.stdout.fileno(), b"1")
+                ready = True
         time.sleep(delay)
 
 
@@ -205,29 +212,42 @@ def claim(lock):
     return generation
 
 
+def configure():
+    groups = agent_order.apply() or agent_order.load(agent_order.order_path())
+    refresh_layout(sidebar_rows.settings(groups.options))
+
+
 def start():
     path = agent_order.order_path()
     with path.with_suffix(".start").open("a") as starter:
         if not try_lock(starter):
-            return
-        groups = agent_order.apply() or agent_order.load(path)
-        refresh_layout(sidebar_rows.settings(groups.options))
+            raise RuntimeError("Sidebar startup already in progress")
+        configure()
         lease = path.with_suffix(".renderer")
         lease.touch(exist_ok=True)
         with lease.open("r+") as lock:
             generation = claim(lock)
-            return subprocess.Popen(
+            child = subprocess.Popen(
                 [sys.executable, __file__, "--render", generation],
                 pass_fds=(lock.fileno(),),
                 start_new_session=True,
                 stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
             )
+            with child.stdout:
+                readable, _, _ = select.select([child.stdout], [], [], START_SECONDS)
+                if readable and child.stdout.read(1) == b"1" and child.poll() is None:
+                    return child
+            child.kill()
+            child.wait()
+            raise RuntimeError("Sidebar renderer did not complete its first frame")
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--render"]:
         run(sys.argv[2])
+    elif sys.argv[1:2] == ["--configure"]:
+        configure()
     else:
         start()

@@ -187,6 +187,7 @@ class RendererTest(IsolatedTestCase):
             "import sys, time, version\n"
             f"lease = Path({str(self.lease)!r})\n"
             f"Path({str(output)!r}).write_text(version.name)\n"
+            "print('1', end='', flush=True)\n"
             "while lease.read_text() == sys.argv[2]: time.sleep(.01)\n"
         )
         self.enterContext(patch.object(sidebar, "__file__", str(script)))
@@ -213,6 +214,19 @@ class RendererTest(IsolatedTestCase):
         second = launch("updated module")
         self.assertEqual(first.wait(timeout=3), 0)
         self.assertIsNone(second.poll())
+
+    def test_start_requires_a_frame_and_releases_the_lease_on_failure(self):
+        script = self.root / "renderer.py"
+        self.enterContext(patch.object(sidebar, "__file__", str(script)))
+        self.enterContext(patch.object(sidebar, "START_SECONDS", 0.3))
+        self.enterContext(patch.object(agent_order, "apply"))
+        self.enterContext(patch.object(sidebar, "refresh_layout"))
+        for code in ("raise SystemExit(1)", "import time; time.sleep(30)"):
+            script.write_text(code)
+            with self.assertRaisesRegex(RuntimeError, "first frame"):
+                sidebar.start()
+            with self.lease.open() as lease:
+                self.assertTrue(sidebar.try_lock(lease))
 
     def test_unmarked_handoff_skips_unrelated_processes(self):
         holders = subprocess.CompletedProcess([], 0, "123\n234\n")

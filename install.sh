@@ -222,7 +222,7 @@ refuse_local_changes() {
 
 # find_python: a Python 3.11 or newer (reading TOML needs tomllib), else exits.
 find_python() {
-  [ -n "$INSTALL_PYTHON" ] || die "Python 3.11 or newer not found (the TOML config needs it). Fix: $(platform_dependency_fix python3), or export ORCH_PYTHON3=/path/to/python3.11+"
+  [ -n "$INSTALL_PYTHON" ] || die "Python 3.11 or newer not found (the TOML config and sidebar need tomllib). Fix: $(platform_dependency_fix python3)"
 }
 
 preflight() {

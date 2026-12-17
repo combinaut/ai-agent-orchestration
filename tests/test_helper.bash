@@ -122,7 +122,7 @@ case "$1 ${2:-}" in
     echo '{"result":{"log":{"log_id":"test"}}}'
     ;;
   'plugin log')
-    printf '{"result":{"logs":[{"log_id":"test","status":"%s"}]}}\n' "${HERDR_ACTION_STATUS:-succeeded}"
+    jq -n --arg status "${HERDR_ACTION_STATUS:-succeeded}" --arg stderr "${HERDR_ACTION_ERROR:-}" '{result:{logs:[{log_id:"test",status:$status,stderr:$stderr}]}}'
     ;;
   'agent list') cat "$HERDR_AGENTS" ;;
 esac

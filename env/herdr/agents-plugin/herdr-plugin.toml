@@ -26,3 +26,8 @@ command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/watchers/agent_
 id = "start"
 title = "Agents: refresh sidebar"
 command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/watchers/sidebar.py\""]
+
+[[actions]]
+id = "configure"
+title = "Agents: apply sidebar layout"
+command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/watchers/sidebar.py\" --configure"]
