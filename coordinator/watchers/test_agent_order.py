@@ -2,11 +2,13 @@ import fcntl
 import json
 import os
 import tempfile
+from collections import Counter
 from unittest.mock import patch
 
 from test_support import IsolatedTestCase
 
 import agent_order as panel
+import sidebar_rows
 
 
 def snapshot(spaces, **roles):
@@ -87,6 +89,82 @@ class AgentOrderTest(IsolatedTestCase):
         self.assertEqual(
             json.loads(panel.order_path().read_text())["order"], ["b", "a"]
         )
+
+    def test_automatic_colors_follow_moves_and_survive_restart(self):
+        original = panel.apply().colors
+        self.assertEqual(original, {"a": "Blue", "b": "Violet"})
+        moved = panel.apply(step=1)
+        self.assertEqual(moved.order, ["b", "a"])
+        self.assertEqual(moved.colors, original)
+        self.assertEqual(panel.load(panel.order_path()).colors, original)
+
+    def test_migration_reserves_chosen_and_noncolliding_visible_colors(self):
+        data = snapshot(dict.fromkeys("abc"), **dict.fromkeys("abc", "architect"))
+        groups = panel.Groups(data, {"colors": {"b": "Blue"}})
+        self.assertEqual(groups.colors, {"a": "Violet", "b": "Blue", "c": "Ochre"})
+        groups.choose_colors({"c": "Blue"})
+        self.assertEqual(groups.colors["b"], "Blue")
+        self.assertEqual(groups.colors["c"], "Blue")
+        self.assertEqual(groups.state()["chosen_colors"], ["b", "c"])
+
+    def test_arrivals_use_free_colors_and_departures_release_them(self):
+        keys = list("abcdefgh")
+        full = panel.Groups(
+            snapshot(dict.fromkeys(keys), **dict.fromkeys(keys, "architect")), {}
+        )
+        self.assertEqual(set(full.colors.values()), set(sidebar_rows.SWATCHES))
+        keys.remove("b")
+        keys.append("new")
+        next_groups = panel.Groups(
+            snapshot(dict.fromkeys(keys), **dict.fromkeys(keys, "architect")),
+            full.state(),
+        )
+        expected = full.colors.copy()
+        expected["new"] = expected.pop("b")
+        self.assertEqual(next_groups.colors, expected)
+
+    def test_overflow_uses_least_used_color_and_respects_coordinator(self):
+        keys = [str(i) for i in range(2 * len(sidebar_rows.SWATCHES) - 1)]
+        saved = {}
+        for count in range(1, len(keys) + 1):
+            spaces = dict.fromkeys(["top", *keys[:count]])
+            data = snapshot(
+                spaces, top="coordinator", **dict.fromkeys(keys[:count], "architect")
+            )
+            groups = panel.Groups(data, saved)
+            usage = Counter(groups.colors.values())
+            usage[sidebar_rows.swatch(groups, "top")] += 1
+            counts = [usage[name] for name in sidebar_rows.SWATCHES]
+            self.assertLessEqual(max(counts) - min(counts), 1)
+            saved = groups.state()
+
+    def test_popup_merges_color_edits_with_latest_saved_groups(self):
+        popup = panel.apply()
+        popup.choose_colors({"a": "Violet"})
+        panel.apply(step=1)
+        self.data["workspaces"].append({"workspace_id": "c"})
+        self.data["panes"].append(dict(workspace_id="c", tokens=dict(role="architect")))
+        current = panel.apply()
+        current.choose_colors({"b": "Pink"})
+        current = panel.apply(edited=current)
+        result = panel.apply(edited=popup)
+        self.assertEqual(result.order, ["b", "a", "c"])
+        self.assertEqual(result.colors, {**current.colors, "a": "Violet"})
+        self.assertEqual(result.state()["chosen_colors"], ["a", "b"])
+
+    def test_second_save_does_not_replay_a_previous_color_edit(self):
+        popup = panel.apply()
+        popup.choose_colors({"a": "Pink"})
+        popup = panel.apply(edited=popup)
+        other = panel.load(panel.order_path())
+        other.choose_colors({"a": "Green"})
+        other.options["icons"] = "Off"
+        panel.apply(edited=other)
+        popup.options["bands"] = False
+        merged = panel.apply(edited=popup)
+        self.assertEqual(merged.colors["a"], "Green")
+        self.assertEqual(merged.options["icons"], "Off")
+        self.assertFalse(merged.options["bands"])
 
     def test_rejected_first_move_releases_view(self):
         self.rpc.side_effect = [{"snapshot": self.data}, {}, RuntimeError("closed"), {}]

@@ -61,6 +61,8 @@ class SidebarTab:
             self.key("r", app)
 
     def set_groups(self, groups):
+        groups.options = rows.settings(groups.options)
+        groups.reset_edits()
         self.groups = groups
         self.labels = order_labels(groups)
         self.dirty = False
@@ -70,7 +72,6 @@ class SidebarTab:
         if not env.get("HERDR_SOCKET_PATH"):
             return "Open settings in Herdr to edit the sidebar."
         self.set_groups(agent_order.load(agent_order.order_path()))
-        self.groups.options = rows.settings(self.groups.options)
         return ""
 
     def save(self):
@@ -119,9 +120,8 @@ class SidebarTab:
             return False
         key = self.groups.order[self.index]
         if token == "c":
-            self.groups.colors[key] = next_value(
-                list(rows.SWATCHES), rows.swatch(self.groups, key)
-            )
+            name = next_value(list(rows.SWATCHES), rows.swatch(self.groups, key))
+            self.groups.choose_colors({key: name})
             return True
         step = {"shift_up": -1, "shift_down": 1}.get(token)
         if step and agent_order.move(self.groups.order, key, step):

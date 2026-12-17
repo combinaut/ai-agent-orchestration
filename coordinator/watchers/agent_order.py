@@ -7,6 +7,7 @@ import os
 import sys
 from pathlib import Path
 
+import sidebar_colors
 import todo_popup
 from question_remind import atomic_write
 
@@ -63,11 +64,6 @@ class Groups:
             w["workspace_id"]: w.get("label") or w["workspace_id"] for w in spaces
         }
         self.options = saved.get("options", {})
-        self.colors = {
-            key: value
-            for key, value in saved.get("colors", {}).items()
-            if key in self.labels
-        }
         self.worktrees = {}
         primary = {}
         for space in spaces:
@@ -102,6 +98,44 @@ class Groups:
         self.order = [
             key for key in dict.fromkeys([*previous, *self.ids]) if key in architects
         ]
+        self.colors = {
+            key: value
+            for key, value in saved.get("colors", {}).items()
+            if key in architects and value in sidebar_colors.SWATCHES
+        }
+        self.chosen = self.colors.keys() & saved.get("chosen_colors", self.colors)
+        sidebar_colors.assign_colors(self.order, self.colors, self.pinned)
+        self.reset_edits()
+
+    def reset_edits(self):
+        self.initial_order = self.order.copy()
+        self.initial_options = self.options.copy()
+        self.initial_colors = self.colors.copy()
+        self.color_edits = {}
+
+    def choose_colors(self, edits):
+        self.color_edits.update({k: v for k, v in edits.items() if k in self.colors})
+        selected = set(self.color_edits.values())
+        self.colors = {
+            key: value
+            for key, value in self.initial_colors.items()
+            if key in self.chosen or value not in selected
+        }
+        self.colors.update(self.color_edits)
+        self.chosen.update(self.color_edits)
+        sidebar_colors.assign_colors(self.order, self.colors, self.pinned)
+
+    def merge(self, edited):
+        for key, value in edited.options.items():
+            if value != edited.initial_options.get(key):
+                self.options[key] = value
+        if edited.order != edited.initial_order:
+            self.order = [key for key in edited.order if key in self.order] + [
+                key for key in self.order if key not in edited.order
+            ]
+        if edited.color_edits:
+            self.choose_colors(edited.color_edits)
+        self.reset_edits()
 
     def state(self):
         return dict(
@@ -110,6 +144,7 @@ class Groups:
             owners=self.owners,
             options=self.options,
             colors=self.colors,
+            chosen_colors=sorted(self.chosen),
         )
 
     def spaces(self):
@@ -140,11 +175,7 @@ def apply(step=0, edited=None):
             return
         groups = load(path)
         if edited is not None:
-            groups.options = edited.options
-            groups.colors = edited.colors
-            groups.order = [key for key in edited.order if key in groups.order] + [
-                key for key in groups.order if key not in edited.order
-            ]
+            groups.merge(edited)
         if step and not groups.shift(step):
             return
         call("agent.view.set", **VIEW)

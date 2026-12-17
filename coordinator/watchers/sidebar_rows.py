@@ -1,17 +1,8 @@
 """Herdr row tokens shared by the panel and the settings preview."""
 
+from sidebar_colors import DEFAULT_COLOR, SWATCHES
 from sidebar_states import mark
 
-SWATCHES = {
-    "Blue": "#4889d4",
-    "Violet": "#a56bdb",
-    "Ochre": "#b27b36",
-    "Green": "#569737",
-    "Pink": "#c831c8",
-    "Indigo": "#747cdb",
-    "Cyan": "#318fa8",
-    "Teal": "#23867e",
-}
 VENDORS = "claude codex opencode omp cline mastracode kimi kilo maki pi hermes cursor copilot deepseek gemini gpt qwen".split()
 TOKEN_LIMIT = 80
 GLYPHS = {name: chr(0xE1A0 + index) for index, name in enumerate(VENDORS)}
@@ -46,10 +37,7 @@ def settings(values):
 
 
 def swatch(groups, owner):
-    names = list(SWATCHES)
-    index = groups.order.index(owner) if owner in groups.order else -1
-    chosen = groups.colors.get(owner)
-    return chosen if chosen in SWATCHES else names[index % len(names)]
+    return groups.colors.get(owner, DEFAULT_COLOR)
 
 
 def icon(agent, choice):

@@ -487,6 +487,15 @@ class SidebarTest(ViewCase):
         self.assertIn("> 1. b", self.frame())
         self.assertIn("4. d", self.frame())
 
+    def test_manual_colour_displaces_an_automatic_choice_and_survives_reload(self):
+        app = self.app_view
+        self.keys(app, "c")
+        preview = app.sidebar.groups.colors.copy()
+        self.assertEqual(preview, {"a": "Violet", "b": "Blue", "c": "Ochre"})
+        self.keys(app, "s", "r")
+        self.assertEqual(app.sidebar.groups.colors, preview)
+        self.assertEqual(app.sidebar.groups.state()["chosen_colors"], ["a"])
+
     def test_colour_leads_each_row_and_moves_with_the_architect(self):
         app = self.app_view
         self.keys(app, "c")

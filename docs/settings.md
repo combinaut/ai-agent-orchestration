@@ -18,7 +18,7 @@ A repo key in the global file (except the two `review.*` keys above), a global k
 
 With the herdr env, `prefix+shift+s` opens a popup titled "Settings Orchestrator" that edits the global file. `herdr.settings_popup = false` plus a run of `install.sh` removes the key and the plugin; `python3 ~/.claude/coordinator/settings-view.py` runs the same editor in any terminal.
 
-The popup opens on **Sidebar**. Use ← and → to switch tabs. Each global setting shows its short name, description and when a change takes effect. A value marked `default` comes from the built-in defaults. Only global settings are editable.
+The popup opens on **Sidebar**. Use ← and → to switch tabs. Each global setting shows its short name, description and when a change takes effect. A value marked `default` comes from the built-in defaults. The Sidebar tab also saves architect order, colours and display preferences. Edit repository settings in the repository’s TOML files.
 
 ![Sidebar tab with the Coordinator first and three architect groups](assets/settings-popup.png)
 
@@ -114,6 +114,8 @@ A family left out is never started: the installer does not ask for its models, a
 ## Sidebar
 
 In Herdr 0.9.5 or later, press **prefix+shift+s** to open **Sidebar**. The Coordinator stays first. Use ↑↓ to select an architect, Shift+↑↓ to move the whole group and **c** to cycle its colour. Press **s** to save the order in Agents and Spaces. This changes Space numbers. Press **r** to discard unsaved edits.
+
+Each architect keeps its colour when moved or restarted. New architects get an unused colour, or the least-used colour when all are taken. Manual choices take precedence.
 
 A solid block marks each architect. A thin line in the same colour runs beside its workers. Idle workers have grey titles and icons.
 
