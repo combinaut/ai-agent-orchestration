@@ -7,6 +7,7 @@ import sidebar_layout
 import sidebar_rows as rows
 from reminder_picker import RESET
 
+UNSAVED = "Unsaved sidebar changes"
 HINT = "↑↓ select · Shift+↑↓ move · c colour · e display · s save · r reset · ←→ tab · q close"
 DISPLAY_HINT = (
     "↑↓ select · Space change · e order · s save · r reset · ←→ tab · q close"
@@ -49,15 +50,22 @@ def order_labels(groups):
 class SidebarTab:
     def __init__(self):
         self.groups = None
+        self.dirty = False
         self.display = False
         self.index = 0
+
+    def open(self, app):
+        if self.dirty:
+            app.status = UNSAVED
+        else:
+            self.key("r", app)
 
     def set_groups(self, groups):
         self.groups = groups
         self.labels = order_labels(groups)
+        self.dirty = False
 
     def load(self, env):
-        self.groups = None
         self.index = 0
         if not env.get("HERDR_SOCKET_PATH"):
             return "Open settings in Herdr to edit the sidebar."
@@ -90,7 +98,8 @@ class SidebarTab:
                     0, min(self.index + (1 if token == "down" else -1), count - 1)
                 )
             elif self.change(token):
-                app.status = "Unsaved sidebar changes"
+                self.dirty = True
+                app.status = UNSAVED
             else:
                 return False
         except (OSError, RuntimeError, ValueError) as error:

@@ -869,7 +869,7 @@ class App:
         self.rows = [x for x in self.settings if tab_of(x) == self.tab]
         self.selected, self.top, self.status = 0, 0, ""
         if self.tab == SIDEBAR_TAB:
-            self.sidebar.key("r", self)
+            self.sidebar.open(self)
         if self.tab == ADVANCED_TAB:
             self.statusline_index = 0
             self.statusline_preview_values = self.statusline_probe()

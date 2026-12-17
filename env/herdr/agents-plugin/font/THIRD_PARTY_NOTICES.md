@@ -1,6 +1,6 @@
 # Third-party notices
 
-Font marks in `assets/svg/` are sourced from the following projects. Marks identify third-party products and do not imply affiliation or endorsement.
+The bundled font uses marks from the following projects. Marks identify third-party products and do not imply affiliation or endorsement.
 
 | Icon | Source |
 |---|---|

@@ -501,6 +501,20 @@ class SidebarTest(ViewCase):
         app.sidebar.groups.options["bands"] = False
         self.assertNotIn("█", "".join(app.sidebar.body()[0]))
 
+    def test_tab_navigation_preserves_edits_until_save_or_reset(self):
+        app = self.app_view
+        self.keys(app, "\x1b[1;2B", "c", "e", " ", RIGHT, LEFT)
+        self.assertIn("Unsaved sidebar changes", self.frame())
+        self.assertEqual(app.sidebar.groups.options["label"], "Tab")
+        self.keys(app, "e")
+        self.assertIn("2. a  1 worker", self.frame())
+        self.keys(app, "s", RIGHT, LEFT)
+        self.assertIn("2. a  1 worker", self.frame())
+        self.assertIn("a", app.sidebar.groups.colors)
+        self.keys(app, "\x1b[1;2B", RIGHT, LEFT, "r")
+        self.assertIn("1. b  2 workers", self.frame())
+        self.assertNotIn("Unsaved sidebar changes", self.frame())
+
     def test_preview_and_colour_survive_save(self):
         app = self.app_view
         self.keys(app, "c", "e", " ")
