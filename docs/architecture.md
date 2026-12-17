@@ -56,6 +56,8 @@ Workspace names stay true: `PR <n> · <job>` once a PR exists, `#<issue> · <job
 
 On Herdr 0.9.5 and newer, the agent order plugin adds state marks and workspace groups to Herdr’s Agents panel. It uses the worker workspace’s `owner` tag to group workers under their architect. The `role` tag puts the Coordinator or architect first in its group.
 
+![Agents grouped by architect in the Herdr sidebar](assets/agents.png)
+
 ## 💬 Messaging
 
 ```mermaid

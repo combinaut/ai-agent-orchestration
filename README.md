@@ -96,6 +96,20 @@ Workers get a soft recycle ask and a hard limit capped at 60% of their known mod
 
 ## Features
 
+### Sidebar
+
+On Herdr 0.9.5 and newer, the bundled sidebar plugin keeps the Agents panel in a fixed order. The Coordinator stays first. Each architect has a solid colour block and a matching line beside its workers. Vendor icons identify the agent tools. State marks show who’s working, waiting for input or done. Idle workers fade to grey.
+
+<a href="docs/assets/agents.png"><img src="docs/assets/readme/agents.png" alt="Agents panel with the Coordinator and three colour-coded groups of Claude, Codex and Antigravity agents" width="490"></a>
+
+### Settings popup
+
+Press `prefix+shift+s` in Herdr to open **Sidebar**. Select an architect with ↑ or ↓, move the group with Shift+↑ or Shift+↓, and press `s` to save the order in Agents and Spaces. Press `e` to customise the panel and the tab bar, including the to-do count. [See the Sidebar controls](docs/settings.md#sidebar).
+
+<a href="docs/assets/settings-popup.png"><img src="docs/assets/readme/settings-popup.png" alt="Sidebar tab showing architect order, group colours and worker counts" width="800"></a>
+
+Use ← and → to move between **Sidebar**, **Herdr**, **Source control**, **Models**, **Doctor**, **Update** and **Advanced**. Pull requests and audits live under **Source control**. Worker, watcher and status line settings live under **Advanced**. [Browse all settings](docs/settings.md#-edit-in-a-popup).
+
 ### To-do popup
 
 In Herdr, press `prefix+t` to answer, dismiss, or snooze to-do items. [Read more](docs/todo.md).
@@ -107,10 +121,6 @@ In Herdr, press `prefix+t` to answer, dismiss, or snooze to-do items. [Read more
 Open the private Claude panel published by the Coordinator with `/todo-panel` to submit answers to to-do items. [Read more](docs/todo.md#answering-from-a-claudeai-panel).
 
 <a href="docs/assets/todo-web-panel.png"><img src="docs/assets/readme/todo-web-panel.png" alt="Web panel with a selected answer and a text box" width="800"></a>
-
-### Settings popup
-
-Press `prefix+shift+s` in Herdr to edit global settings and see when changes take effect. [Read more](docs/settings.md#-edit-in-a-popup).
 
 ### AI usage popup
 
@@ -147,10 +157,6 @@ Look at the bottom of a Claude Code session to see the model, remaining context,
 Click the Orch Tabs button on the Chrome toolbar to browse grouped PRs and jump to the matching Herdr pane. [Read more](docs/pr-tabs.md).
 
 <a href="docs/assets/orch-tabs.png"><img src="docs/assets/readme/orch-tabs.png" alt="Orch Tabs popup with three demo pull requests" width="800"></a>
-
-### Sidebar
-
-Open settings with **prefix+shift+s** and choose **Sidebar** to order architects and customise the Agents panel and tab bar. [See the controls](docs/settings.md#sidebar).
 
 ### How it works
 

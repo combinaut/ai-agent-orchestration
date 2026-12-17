@@ -20,6 +20,8 @@ With the herdr env, `prefix+shift+s` opens a popup titled "Settings Orchestrator
 
 The popup opens on **Sidebar**. Use ← and → to switch tabs. Each global setting shows its short name, description and when a change takes effect. A value marked `default` comes from the built-in defaults. Only global settings are editable.
 
+![Sidebar tab with the Coordinator first and three architect groups](assets/settings-popup.png)
+
 | Tab | Sections |
 |---|---|
 | Sidebar | [Architect order and display](#sidebar) |
