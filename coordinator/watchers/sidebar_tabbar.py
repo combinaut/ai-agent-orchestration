@@ -64,7 +64,11 @@ def compose(panes, options):
         if options["path"] == "Compact":
             items.append(tree or repo)
         elif options["path"] == "Full":
-            items.append(cwd.replace(str(Path.home()), "~", 1))
+            home = Path.home()
+            path = Path(cwd)
+            if path.is_relative_to(home):
+                cwd = str(Path("~") / path.relative_to(home))
+            items.append(cwd)
         if options["branch"]:
             items.append(branch)
     if options["extras"]:

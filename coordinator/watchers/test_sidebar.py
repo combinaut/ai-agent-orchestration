@@ -75,6 +75,18 @@ class SidebarTest(IsolatedTestCase):
         self.options["extras"] = False
         self.assertEqual(sidebar_tabbar.compose(panes, self.options), "shop")
 
+    def test_full_path_abbreviates_only_the_home_directory_and_its_children(self):
+        self.options.update(path="Full", branch=False)
+        with patch.dict(os.environ, HOME="/home/demo"):
+            for cwd, expected in (
+                ("/home/demo", "~"),
+                ("/home/demo/shop", "~/shop"),
+                ("/home/demo-other", "/home/demo-other"),
+                ("/mnt/home/demo", "/mnt/home/demo"),
+            ):
+                panes = [dict(focused=True, cwd=cwd)]
+                self.assertEqual(sidebar_tabbar.compose(panes, self.options), expected)
+
     def test_session_title_precedes_short_agent_name(self):
         groups = agent_order.Groups(snapshot(dict(a=None), a="architect"), {})
         agent = dict(workspace_id="a", name="demo-123", tokens={"role": "architect"})
