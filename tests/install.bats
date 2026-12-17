@@ -882,9 +882,9 @@ EOF
   [ ! -e "$HOME/.claude/herdr-radar" ]
   [ ! -e "$HERDR_PLUGIN" ]
   contains "$(cat "$HERDR_CALLS")" "plugin action invoke combinaut.agents.start"
-  contains "$output" "Herdr Agent Icons Max"
+  contains "$output" "Herdr Sidebar Icons"
   [ -L "$HOME/.claude/coordinator/watchers/sidebar_colors.py" ]
-  [ -f "$HOME/Library/Fonts/HerdrAgentIconsMax-Regular.ttf" ] || [ -f "$HOME/.local/share/fonts/HerdrAgentIconsMax-Regular.ttf" ]
+  [ -f "$HOME/Library/Fonts/HerdrSidebarIcons-Regular.ttf" ] || [ -f "$HOME/.local/share/fonts/HerdrSidebarIcons-Regular.ttf" ]
 }
 
 seed_managed_radar() {
@@ -1025,7 +1025,7 @@ EOF
 @test "sidebar refuses a font symlink even with matching contents and keeps Radar" {
   fresh_install
   seed_managed_radar
-  font=HerdrAgentIconsMax-Regular.ttf
+  font=HerdrSidebarIcons-Regular.ttf
   directory="$HOME/.local/share/fonts"
   if [ "$(uname -s)" = Darwin ]; then directory="$HOME/Library/Fonts"; fi
   mkdir -p "$directory"

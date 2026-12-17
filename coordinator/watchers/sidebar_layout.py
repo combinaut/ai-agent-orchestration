@@ -133,9 +133,6 @@ def render(text, theme, palette="Plum"):
         if "custom" not in owned and palette != "Herdr":
             text += block("palette", background(theme, palette))
     if not any(key in ui.get("sidebar", {}) for key in ("agents", "spaces")):
-        if not {"sidebar_width", "sidebar_min_width", "sidebar_max_width"} & ui.keys():
-            width = block("width", "sidebar_width = 44\nsidebar_max_width = 50")
-            text = insert(text, "ui", width)
         text += block("rows", layout(theme))
     tomllib.loads(text)
     return text

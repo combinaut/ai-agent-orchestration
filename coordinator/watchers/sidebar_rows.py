@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import sys
 from functools import lru_cache
 
 from sidebar_colors import DEFAULT_COLOR, SWATCHES
@@ -10,8 +11,8 @@ from sidebar_states import mark
 
 VENDORS = "claude codex opencode omp cline mastracode kimi kilo maki pi hermes cursor copilot deepseek gemini gpt qwen".split()
 TOKEN_LIMIT = 80
-GLYPHS = {name: chr(0xE1A0 + index) for index, name in enumerate(VENDORS)}
-GLYPHS["agy"] = "\ue1b2"
+GLYPHS = {name: chr(0x102000 + index) for index, name in enumerate(VENDORS)}
+GLYPHS["agy"] = "\U00102012"
 OPTIONS = {
     "label": ("Row label", ("Name", "Tab", "Both")),
     "icons": ("Vendor icons", ("Font", "Text", "Off")),
@@ -37,7 +38,7 @@ OPTIONS = {
 @lru_cache(maxsize=1)
 def default_icons():
     terminal = os.environ.get("TERM_PROGRAM", "").lower()
-    if terminal == "apple_terminal" or os.environ.get("SSH_CONNECTION"):
+    if os.environ.get("SSH_CONNECTION"):
         return "Text"
     ghostty = terminal == "ghostty" or "GHOSTTY_RESOURCES_DIR" in os.environ
     if ghostty:
@@ -46,17 +47,27 @@ def default_icons():
             or "/Applications/Ghostty.app/Contents/MacOS/ghostty"
         )
         command = [exe, "+show-face", "--string=" + "".join(GLYPHS.values())]
+    elif sys.platform == "darwin":
+        script = f"""
+        ObjC.import("CoreText")
+        const base = $.CTFontCreateWithName($("Menlo"), 13, null)
+        const font = $.CTFontCreateForString(base, $("{GLYPHS["claude"]}"), $.CFRangeMake(0, 2))
+        ObjC.unwrap(ObjC.castRefToObject($.CTFontCopyFamilyName(font)))
+        """
+        command = ["/usr/bin/osascript", "-l", "JavaScript", "-e", script]
     else:
-        command = ["fc-match", "-f", "%{family}", "monospace:charset=e1a0-e1b0 e1b2"]
+        command = [
+            "fc-match",
+            "-f",
+            "%{family}",
+            "monospace:charset=102000-102010 102012",
+        ]
     try:
         result = subprocess.run(command, capture_output=True, timeout=1)
     except (OSError, subprocess.TimeoutExpired):
         return "Text"
     count = len(GLYPHS) if ghostty else 1
-    if (
-        result.returncode == 0
-        and result.stdout.count(b"Herdr Agent Icons Max") == count
-    ):
+    if result.returncode == 0 and result.stdout.count(b"Herdr Sidebar Icons") == count:
         return "Font"
     return "Text"
 

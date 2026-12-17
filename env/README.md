@@ -53,7 +53,7 @@ An env without the file, or `install.env = "none"`, has no open work: the watche
 
 ### Fixed agent order
 
-`combinaut.agents` needs Herdr 0.9.5 or newer and a `python3` command running Python 3.11 or newer in the Herdr server’s environment. The installer installs the [icon font](herdr/agents-plugin/font/THIRD_PARTY_NOTICES.md) and starts one Python renderer per session. It adds marked layout sections to Herdr’s config and keeps existing custom sections. The renderer checks for the icon font at startup and uses vendor names if it cannot confirm a match. If you see boxes, choose Text in the [Sidebar tab](../docs/settings.md#sidebar). To enable logos, map U+E1A0–U+E1B2 to Herdr Agent Icons Max, restart the terminal and Herdr, then choose Font.
+`combinaut.agents` needs Herdr 0.9.5 or newer and a `python3` command running Python 3.11 or newer in the Herdr server’s environment. The installer installs the [icon font](herdr/agents-plugin/font/THIRD_PARTY_NOTICES.md) and starts one Python renderer per session. It adds marked layout sections to Herdr’s config and keeps existing custom sections. The renderer checks for the icon font at startup and uses vendor names if it cannot confirm a match. If you see boxes, choose Text in the [Sidebar tab](../docs/settings.md#sidebar). macOS checks the Herdr Sidebar Icons font without Fontconfig. If the terminal has cached its font list, restart it and Herdr. Terminals with manual font mapping can use U+102000–U+102012 and the Font option.
 
 If Herdr is offline, the renderer starts when Herdr opens. For a pending managed Radar cleanup, open Herdr and rerun the installer.
 

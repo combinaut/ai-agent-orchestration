@@ -342,7 +342,7 @@ install_sidebar() {
   popup_select agents
   install_popup
   python3 "$ENV_DIR/install-icons.py"
-  say "note" "The sidebar uses text when it cannot confirm the icon font. For logos, map U+E1A0–U+E1B2 to Herdr Agent Icons Max, restart the terminal and Herdr, then choose Font in Sidebar."
+  say "note" "If you see vendor names instead of logos, restart your terminal and Herdr to load Herdr Sidebar Icons."
   [ "$online" = 1 ] || return 0
   run_plugin_action combinaut.agents start
   offer_radar_removal

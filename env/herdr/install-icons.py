@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def install():
-    source = Path(__file__).parent / "agents-plugin/font/HerdrAgentIconsMax-Regular.ttf"
+    source = Path(__file__).parent / "agents-plugin/font/HerdrSidebarIcons-Regular.ttf"
     directory = "Library/Fonts" if sys.platform == "darwin" else ".local/share/fonts"
     target = Path.home() / directory / source.name
     target.parent.mkdir(parents=True, exist_ok=True)

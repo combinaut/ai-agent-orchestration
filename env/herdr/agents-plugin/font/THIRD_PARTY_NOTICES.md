@@ -29,4 +29,4 @@ project's packaging, not the trademarks of the depicted brands.
 
 See each project's repository for license details and modifications.
 
-This bundle uses the [Herdr Agent Icons Max font](https://github.com/qintmb/herdr-icon-agent-ui/tree/2a6446d67ce2a15e6cc0f5eef05a0211b53f8aaa/dist) with the [Antigravity mark](https://github.com/lobehub/lobe-icons/blob/master/packages/static-svg/icons/antigravity.svg) added at U+E1B2. See LICENSE and LICENSE-LobeHub.
+This bundle uses the [Herdr Agent Icons Max font](https://github.com/qintmb/herdr-icon-agent-ui/tree/2a6446d67ce2a15e6cc0f5eef05a0211b53f8aaa/dist) with the [Antigravity mark](https://github.com/lobehub/lobe-icons/blob/master/packages/static-svg/icons/antigravity.svg) at U+102012. The bundled family is Herdr Sidebar Icons. Its marks use U+102000–U+102010 and U+102012. See LICENSE and LICENSE-LobeHub.

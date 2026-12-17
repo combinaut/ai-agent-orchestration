@@ -103,13 +103,13 @@ class SidebarTest(IsolatedTestCase):
             self.assertEqual(row["side_lead_done"], "✓ " + expected)
 
     def test_antigravity_and_gemini_have_distinct_marks(self):
-        self.assertEqual(sidebar_rows.icon({"agent": "agy"}, "Font"), "\ue1b2")
-        self.assertEqual(sidebar_rows.icon({"agent": "gemini"}, "Font"), "\ue1ae")
+        self.assertEqual(sidebar_rows.icon({"agent": "agy"}, "Font"), "\U00102012")
+        self.assertEqual(sidebar_rows.icon({"agent": "gemini"}, "Font"), "\U0010200e")
 
     def test_default_icons_require_the_vendor_face_and_probe_once(self):
         self.addCleanup(sidebar_rows.default_icons.cache_clear)
         cases = [
-            (subprocess.CompletedProcess([], 0, b"Herdr Agent Icons Max"), "Font"),
+            (subprocess.CompletedProcess([], 0, b"Herdr Sidebar Icons"), "Font"),
             (subprocess.CompletedProcess([], 0, b"STIX Two Math"), "Text"),
             (subprocess.TimeoutExpired("fc-match", 1), "Text"),
             (FileNotFoundError(), "Text"),
@@ -128,6 +128,30 @@ class SidebarTest(IsolatedTestCase):
                     self.assertEqual(sidebar_rows.settings({})["icons"], expected)
                 self.assertEqual(probe.call_count, 1)
                 self.assertEqual(probe.call_args.kwargs["timeout"], 1)
+
+    def test_mac_vendor_icons_without_fontconfig(self):
+        self.addCleanup(sidebar_rows.default_icons.cache_clear)
+        face = b"Herdr Sidebar Icons"
+        for terminal in ("Apple_Terminal", "iTerm.app", "ghostty"):
+            sidebar_rows.default_icons.cache_clear()
+            ghostty = terminal == "ghostty"
+            count = len(sidebar_rows.GLYPHS) if ghostty else 1
+            result = subprocess.CompletedProcess([], 0, face * count)
+            with (
+                patch.dict(
+                    os.environ,
+                    {"TERM_PROGRAM": terminal, "PATH": "/usr/bin:/bin"},
+                    clear=True,
+                ),
+                patch.object(sidebar_rows.sys, "platform", "darwin"),
+                patch.object(subprocess, "run", return_value=result) as probe,
+            ):
+                self.assertEqual(sidebar_rows.settings({})["icons"], "Font")
+                command = probe.call_args.args[0]
+                self.assertTrue(
+                    command[0].endswith("ghostty" if ghostty else "osascript")
+                )
+                self.assertIn(sidebar_rows.GLYPHS["claude"], command[-1])
 
     def test_plain_agent_without_a_title_uses_the_vendor_instead_of_ids(self):
         groups = agent_order.Groups(snapshot({"w1": None}), {})
@@ -301,7 +325,6 @@ class RendererTest(IsolatedTestCase):
         self.assertFalse(sidebar_layout.configure(options))
         config = tomllib.loads((self.root / "herdr/config.toml").read_text())
         ui = config["ui"]
-        self.assertGreaterEqual(ui["sidebar_width"], 40)
         self.assertEqual(ui["tab_bar_right"][0]["command"], sidebar_layout.TAB_COMMAND)
         row = ui["sidebar"]["agents"]["rows"][1]
         self.assertEqual(row[0]["token"], "$side_band")
