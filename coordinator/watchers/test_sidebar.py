@@ -68,10 +68,33 @@ class SidebarTest(IsolatedTestCase):
         self.options["extras"] = False
         self.assertEqual(sidebar_tabbar.compose(panes, self.options), "shop")
 
+    def test_session_title_precedes_short_agent_name(self):
+        groups = agent_order.Groups(snapshot(dict(a=None), a="architect"), {})
+        agent = dict(workspace_id="a", name="demo-123", tokens={"role": "architect"})
+        for terminal, tab, pane, expected in (
+            ("Architect::Demo::App", "1", None, "Architect::Demo::App"),
+            ("shell", "Architect::Ops", None, "Architect::Ops"),
+            (None, "1", "PR::Reviewer", "PR::Reviewer"),
+            ("Coordinator", "1", None, "Coordinator"),
+        ):
+            agent["terminal_title_stripped"] = terminal
+            row = sidebar_rows.tokens(
+                agent, groups, tab, "done", 0, self.options, pane=pane
+            )
+            self.assertEqual(row["side_done"], "✓ " + expected)
+
+    def test_agy_uses_the_gemini_star(self):
+        self.assertEqual(sidebar_rows.icon({"agent": "agy"}, "Font"), "\ue1ae")
+
     def test_worker_shares_band_and_has_its_own_mark(self):
         data = snapshot(dict(a=None, b="a"), a="architect")
         groups = agent_order.Groups(data, {})
-        agent = dict(workspace_id="b", agent="claude", name="Worker::Index")
+        agent = dict(
+            workspace_id="b",
+            agent="claude",
+            name="Worker::Index",
+            terminal_title_stripped="Architect::Demo",
+        )
         row = sidebar_rows.tokens(agent, groups, None, "done", 0, self.options)
         self.assertEqual(row["side_done"], "✓ Index")
         self.assertTrue(row["side_blue"].endswith("  \u200b"))

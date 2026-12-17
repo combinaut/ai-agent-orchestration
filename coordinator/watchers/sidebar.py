@@ -38,6 +38,7 @@ class Renderer:
 
     def rows(self, snapshot, groups, options, now):
         tabs = {t["tab_id"]: t["label"] for t in snapshot["tabs"]}
+        labels = {p["pane_id"]: p.get("label") for p in snapshot["panes"]}
         live = {}
         icons = {}
         seen = set()
@@ -55,7 +56,15 @@ class Renderer:
             first = owner not in seen
             tab = tabs.get(agent["tab_id"])
             row = sidebar_rows.tokens(
-                agent, groups, tab, status, now, options, first, gap
+                agent,
+                groups,
+                tab,
+                status,
+                now,
+                options,
+                first,
+                gap,
+                labels.get(agent["pane_id"]),
             )
             seen.add(owner)
             icons.setdefault(key, row["side_icon"])

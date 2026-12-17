@@ -31,7 +31,6 @@ def layout():
     brands = {
         "claude": "#de8058",
         "gpt": "#b6b4c9",
-        "agy": "#b6b4c9",
         "gemini": "#588bfa",
         "pi": "#ac84db",
     }

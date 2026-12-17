@@ -12,7 +12,7 @@ SWATCHES = {
     "Cyan": "#318fa8",
     "Teal": "#23867e",
 }
-VENDORS = "claude codex opencode omp cline mastracode kimi kilo maki pi hermes cursor copilot deepseek gemini gpt qwen agy".split()
+VENDORS = "claude codex opencode omp cline mastracode kimi kilo maki pi hermes cursor copilot deepseek gemini gpt qwen".split()
 TOKEN_LIMIT = 80
 GLYPHS = {name: chr(0xE1A0 + index) for index, name in enumerate(VENDORS)}
 OPTIONS = {
@@ -57,16 +57,33 @@ def icon(agent, choice):
     vendor = (agent.get("agent") or "").lower().split("-")[0]
     if not vendor or choice == "Off":
         return ""
-    if choice == "Font" and vendor == "codex":
-        return GLYPHS["gpt"]
-    if choice == "Font" and vendor in GLYPHS:
-        return GLYPHS[vendor]
+    if choice == "Font":
+        vendor = {"codex": "gpt", "agy": "gemini"}.get(vendor, vendor)
+        if vendor in GLYPHS:
+            return GLYPHS[vendor]
     return vendor[:3].title()
 
 
-def row_name(agent, workspace, tab, options):
+def session_title(agent, tab, pane, workspace):
+    role = agent.get("tokens", {}).get("role")
+    if role == "worker":
+        return None
+    terminal = agent.get("terminal_title_stripped") or agent.get("terminal_title")
+    label = tab if tab and not tab.isdecimal() else None
+    for title in (terminal, label, pane, agent.get("name"), workspace):
+        if title and (
+            title == "Coordinator" or title.startswith(("Architect::", "PR::"))
+        ):
+            return title
+    if role in ("architect", "coordinator"):
+        return terminal or label or pane
+    return None
+
+
+def row_name(agent, workspace, tab, options, session=None):
     name = (
-        agent.get("name")
+        session
+        or agent.get("name")
         or agent.get("title")
         or agent.get("terminal_title_stripped")
         or workspace
@@ -82,7 +99,7 @@ def row_name(agent, workspace, tab, options):
     return name
 
 
-def tokens(agent, groups, tab, status, now, options, first=False, gap=False):
+def tokens(agent, groups, tab, status, now, options, first=False, gap=False, pane=None):
     key = agent["workspace_id"]
     owner = groups.owners.get(key, key)
     colour = swatch(groups, owner)
@@ -90,7 +107,9 @@ def tokens(agent, groups, tab, status, now, options, first=False, gap=False):
     if options["tree"] and key in groups.worktrees:
         indent += "└─ "
     band = ("█" if owner == key else "│") if options["bands"] else ""
-    label = row_name(agent, groups.labels[key], tab, options)
+    workspace = groups.labels[key]
+    session = session_title(agent, tab, pane, workspace) if key == owner else None
+    label = row_name(agent, workspace, tab, options, session)
     title = " ".join(filter(None, [mark(status, now, options), label]))
     return {
         "side_gap": "⠀" if gap and options["gap"] else None,
