@@ -13,9 +13,9 @@ DISPLAY_HINT = (
 )
 
 
-def colour(name):
+def colour(name, symbol="▌"):
     rgb = bytes.fromhex(rows.SWATCHES[name][1:])
-    return f"\033[38;2;{rgb[0]};{rgb[1]};{rgb[2]}m▌{RESET}"
+    return f"\033[38;2;{rgb[0]};{rgb[1]};{rgb[2]}m{symbol}{RESET}"
 
 
 def next_value(choices, value):
@@ -163,7 +163,7 @@ def preview(values, key):
         return f"Fresh {values['fresh']} min · Idle · \033[2mFaded at {values['stale']} min{RESET}"
     mark = "✓ " if values["marks"] else ""
     agent = dict(name="Worker::Search", agent="codex")
-    label = rows.row_name(agent, "Docs", "Index", values)
+    label = rows.row_name(agent["name"], "Docs", "Index", values)
     icon = rows.icon(agent, values["icons"])
-    stripe = colour("Blue") if values["bands"] else ""
-    return f"{stripe}{' ' * values['indent']}{icon} {mark}{label}"
+    stripe = colour("Blue", "▎") if values["bands"] else ""
+    return " · ".join(filter(None, [stripe, icon, mark + label]))

@@ -9,22 +9,23 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from sidebar_rows import GLYPHS, SWATCHES
+from sidebar_rows import BOLD_FOR_LEADS, FADED, GLYPHS, SWATCHES, stripe
 
 TAB_COMMAND = 'cat "$HOME/.claude/sidebar${HERDR_SESSION:+-$HERDR_SESSION}.txt"'
 COLOURS = {
-    "working": "#cc902c",
-    "done": "#4da55b",
+    "working": "#c78b1f",
+    "done": "#4c9a5a",
     "blocked": "#de8d39",
-    "fresh": "#84ab8b",
+    "fresh": "#8c8e9c",
     "idle": "#868c99",
     "stale": "#707784",
     "unknown": "#888888",
 }
 
 
-def cell(name, colour):
-    return f'{{token = "$side_{name}", fg = "{colour}"}}'
+def cell(name, colour, bold=False):
+    weight = ", bold = true" if bold else ""
+    return f'{{token = "$side_{name}", fg = "{colour}"{weight}}}'
 
 
 def light_panel(theme):
@@ -44,8 +45,19 @@ def light_panel(theme):
 
 
 def layout(theme):
-    bands = [cell(name.lower(), colour) for name, colour in SWATCHES.items()]
-    titles = [cell(name, colour) for name, colour in COLOURS.items()]
+    band_rules = ", ".join(
+        f'{{equals = "{stripe(name, worker)}", fg = "{colour}"}}'
+        for name, colour in SWATCHES.items()
+        for worker in (False, True)
+    )
+    band = f'{{token = "$side_band", rules = [{band_rules}]}}'
+
+    titles = [
+        cell(name, colour, name not in BOLD_FOR_LEADS)
+        for name, colour in COLOURS.items()
+    ]
+    titles.extend(cell("lead_" + name, COLOURS[name], True) for name in BOLD_FOR_LEADS)
+    faded = [cell(name + "_icon", COLOURS[name]) for name in FADED]
     ink = "#000000" if light_panel(theme) else "#e9e9f0"
     brands = {
         "claude": "#d97757",
@@ -59,7 +71,8 @@ def layout(theme):
         for name, hex_code in brands.items()
     )
     icon = f'{{token = "$side_icon", rules = [{rules}]}}'
-    row = ", ".join([*bands, icon, *titles])
+    icons = ", ".join([icon, *faded])
+    row = ", ".join([band, icons, *titles])
     return f"""[ui.sidebar.agents]
 row_gap = 0
 rows = [
@@ -69,7 +82,7 @@ rows = [
 ]
 
 [ui.sidebar.spaces]
-rows = [["state_icon", "workspace", {icon}], ["branch", "git_status"]]"""
+rows = [["state_icon", "workspace", {icons}], ["branch", "git_status"]]"""
 
 
 def block(name, body):
@@ -107,7 +120,7 @@ def background(theme, palette):
     dark, selected = {"Plum": ("#291b47", "#483b70"), "Slate": ("#172032", "#354569")}[
         palette
     ]
-    light = 'sidebar_bg = "#f8f6ff"\nactive_row_bg = "#ddd8f4"'
+    light = 'sidebar_bg = "#f9f5d7"\nactive_row_bg = "#ddd8f4"'
     night = f'sidebar_bg = "{dark}"\nactive_row_bg = "{selected}"'
     if theme == "System":
         return f"[theme.custom.dark]\n{night}\n[theme.custom.light]\n{light}"

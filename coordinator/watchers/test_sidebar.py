@@ -81,7 +81,7 @@ class SidebarTest(IsolatedTestCase):
             row = sidebar_rows.tokens(
                 agent, groups, tab, "done", 0, self.options, pane=pane
             )
-            self.assertEqual(row["side_done"], "✓ " + expected)
+            self.assertEqual(row["side_lead_done"], "✓ " + expected)
 
     def test_antigravity_and_gemini_have_distinct_marks(self):
         self.assertEqual(sidebar_rows.icon({"agent": "agy"}, "Font"), "\ue1b2")
@@ -98,9 +98,47 @@ class SidebarTest(IsolatedTestCase):
         )
         row = sidebar_rows.tokens(agent, groups, None, "done", 0, self.options)
         self.assertEqual(row["side_done"], "✓ Index")
-        self.assertTrue(row["side_blue"].endswith("  \u200b"))
+        self.assertEqual(row["side_band"], "▎")
         self.assertTrue(row["side_icon"])
         self.assertEqual(sidebar.patch(dict(tokens={**row, "role": "worker"}), row), {})
+
+    def test_group_aligns_titles_and_fades_the_entire_idle_worker(self):
+        data = snapshot(dict(a=None, b="a"), a="architect")
+        groups = agent_order.Groups(data, {"colors": {"a": "Pink"}})
+        groups.worktrees["b"] = "repo"
+        lead = dict(workspace_id="a", name="Architect::Demo", agent="claude")
+        worker = dict(
+            workspace_id="b",
+            name="short",
+            agent="codex",
+            terminal_title_stripped="perf(db): covering index",
+        )
+
+        def render(agent, status):
+            return sidebar_rows.tokens(agent, groups, "1", status, 0, self.options)
+
+        head = render(lead, "done")
+        done = render(worker, "done")
+        self.assertEqual(head["side_band"].replace("█", "▎"), done["side_band"])
+        self.assertEqual(done["side_done"], "✓ perf(db): covering index")
+        for status in ("fresh", "idle", "stale"):
+            faded = render(worker, status)
+            self.assertEqual(faded["side_" + status], "perf(db): covering index")
+            self.assertEqual(faded[f"side_{status}_icon"], done["side_icon"])
+            self.assertIsNone(sidebar.patch({"tokens": done}, faded)["side_icon"])
+            self.assertIsNone(
+                sidebar.patch({"tokens": faded}, done)[f"side_{status}_icon"]
+            )
+
+    def test_worker_title_falls_back_to_named_tab_and_pane(self):
+        worker = dict(name="short")
+        self.assertEqual(
+            sidebar_rows.worker_title(worker, "Review changes", "pane"),
+            "Review changes",
+        )
+        self.assertEqual(
+            sidebar_rows.worker_title(worker, "1", "Review changes"), "Review changes"
+        )
 
     def test_large_frame_resumes_after_budget(self):
         renderer = sidebar.Renderer()

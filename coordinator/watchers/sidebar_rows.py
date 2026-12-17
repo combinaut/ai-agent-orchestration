@@ -7,7 +7,7 @@ SWATCHES = {
     "Violet": "#a56bdb",
     "Ochre": "#b27b36",
     "Green": "#569737",
-    "Pink": "#d45191",
+    "Pink": "#c831c8",
     "Indigo": "#747cdb",
     "Cyan": "#318fa8",
     "Teal": "#23867e",
@@ -19,11 +19,9 @@ GLYPHS["agy"] = "\ue1b2"
 OPTIONS = {
     "label": ("Row label", ("Name", "Tab", "Both")),
     "icons": ("Vendor icons", ("Font", "Text", "Off")),
-    "indent": ("Worker indent", (2, 4, 0)),
     "bands": ("Group colours", (True, False)),
     "headers": ("Group headings", (False, True)),
     "gap": ("Group spacing", (True, False)),
-    "tree": ("Worktree branches", (True, False)),
     "trim": ("Short names", (True, False)),
     "marks": ("State marks", (True, False)),
     "animate": ("Animate work", (True, False)),
@@ -67,8 +65,6 @@ def icon(agent, choice):
 
 def session_title(agent, tab, pane, workspace):
     role = agent.get("tokens", {}).get("role")
-    if role == "worker":
-        return None
     terminal = agent.get("terminal_title_stripped") or agent.get("terminal_title")
     label = tab if tab and not tab.isdecimal() else None
     for title in (terminal, label, pane, agent.get("name"), workspace):
@@ -77,18 +73,20 @@ def session_title(agent, tab, pane, workspace):
         ):
             return title
     if role in ("architect", "coordinator"):
-        return terminal or label or pane
-    return None
+        return terminal or label or pane or agent.get("name")
+    return worker_title(agent, tab, pane)
 
 
-def row_name(agent, workspace, tab, options, session=None):
-    name = (
-        session
-        or agent.get("name")
-        or agent.get("title")
-        or agent.get("terminal_title_stripped")
-        or workspace
-    )
+def worker_title(agent, tab, pane):
+    title = agent.get("terminal_title_stripped") or agent.get("terminal_title")
+    if title and title.startswith("Architect::"):
+        title = None
+    label = tab if tab and not tab.isdecimal() else None
+    return agent.get("title") or title or label or pane or agent.get("name")
+
+
+def row_name(name, workspace, tab, options):
+    name = name or workspace
     if options["trim"]:
         name = (
             name.removeprefix("Worker::").removeprefix(workspace + " - ") or workspace
@@ -100,24 +98,40 @@ def row_name(agent, workspace, tab, options, session=None):
     return name
 
 
+FADED = ("fresh", "idle", "stale")
+BOLD_FOR_LEADS = ("done", *FADED)
+
+
+def stripe(colour, worker):
+    # Invisible suffixes select a colour without widening the band.
+    return ("▎" if worker else "█") + "\u200b" * list(SWATCHES).index(colour)
+
+
 def tokens(agent, groups, tab, status, now, options, first=False, gap=False, pane=None):
     key = agent["workspace_id"]
     owner = groups.owners.get(key, key)
     colour = swatch(groups, owner)
-    indent = " " * options["indent"] if owner != key else ""
-    if options["tree"] and key in groups.worktrees:
-        indent += "└─ "
-    band = ("█" if owner == key else "│") if options["bands"] else ""
     workspace = groups.labels[key]
-    session = session_title(agent, tab, pane, workspace) if key == owner else None
-    label = row_name(agent, workspace, tab, options, session)
+    role = agent.get("tokens", {}).get("role")
+    worker = owner != key or role == "worker"
+    session = (
+        worker_title(agent, tab, pane)
+        if worker
+        else session_title(agent, tab, pane, workspace)
+    )
+    label = row_name(session, workspace, tab, options)
     title = " ".join(filter(None, [mark(status, now, options), label]))
+    if len(title) > TOKEN_LIMIT:
+        title = title[: TOKEN_LIMIT - 1] + "…"
+    faded = worker and status in FADED
+    icon_key = f"side_{status}_icon" if faded else "side_icon"
+    title_key = "side_lead_" if not worker and status in BOLD_FOR_LEADS else "side_"
     return {
         "side_gap": "⠀" if gap and options["gap"] else None,
         "side_group": groups.labels[owner][:TOKEN_LIMIT]
         if first and options["headers"]
         else None,
-        "side_" + colour.lower(): band + indent + "\u200b" if band or indent else None,
-        "side_icon": icon(agent, options["icons"]) or None,
-        "side_" + status: title[:TOKEN_LIMIT],
+        "side_band": stripe(colour, worker) if options["bands"] else None,
+        icon_key: icon(agent, options["icons"]) or None,
+        title_key + status: title,
     }

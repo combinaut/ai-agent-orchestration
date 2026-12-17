@@ -115,7 +115,9 @@ A family left out is never started: the installer does not ask for its models, a
 
 In Herdr 0.9.5 or later, press **prefix+shift+s** and select **Sidebar**. The Coordinator stays first. Use ↑↓ to select an architect, Shift+↑↓ to move the whole group and **c** to cycle its colour. Press **s** to save the order in Agents and Spaces. This changes Space numbers. Press **r** to discard unsaved edits.
 
-Press **e** to switch between the order and display controls. Select a setting with ↑↓ and press Space to cycle its values. Choose names or tab labels, icon style, indentation, group spacing, headings, state marks, idle thresholds, appearance and the path, branch and to-do segments of the tab bar. Press **s** to save. Order and row preferences belong to the Herdr session. The theme and layout use Herdr’s shared config. Hand-written theme, sidebar and tab bar settings take precedence.
+A solid block marks each architect. A thin line in the same colour runs beside its workers. Idle workers have grey titles and icons.
+
+Press **e** to switch between the order and display controls. Select a setting with ↑↓ and press Space to cycle its values. Choose titles or tab labels, icon style, group spacing, headings, state marks, idle thresholds, appearance and the path, branch and to-do segments of the tab bar. Press **s** to save. Order and row preferences belong to the Herdr session. The theme and layout use Herdr’s shared config. Hand-written theme, sidebar and tab bar settings take precedence.
 
 ## Doctor
 

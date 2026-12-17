@@ -67,11 +67,11 @@ class Renderer:
                 labels.get(agent["pane_id"]),
             )
             seen.add(owner)
-            icons.setdefault(key, row["side_icon"])
+            icons.setdefault(key, {k: v for k, v in row.items() if k.endswith("_icon")})
             yield "pane", agent, row
         self.activity = live
         for space in snapshot["workspaces"]:
-            yield "workspace", space, {"side_icon": icons.get(space["workspace_id"])}
+            yield "workspace", space, icons.get(space["workspace_id"], {})
 
     def paint(self, rows):
         rows = list(rows)
