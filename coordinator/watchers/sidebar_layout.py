@@ -46,11 +46,12 @@ def light_panel(theme):
 def layout(theme):
     bands = [cell(name.lower(), colour) for name, colour in SWATCHES.items()]
     titles = [cell(name, colour) for name, colour in COLOURS.items()]
+    ink = "#000000" if light_panel(theme) else "#e9e9f0"
     brands = {
-        "claude": "#de8058",
-        "gpt": "#b6b4c9",
+        "claude": "#d97757",
+        "gpt": ink,
         "gemini": "#4285f4",
-        "agy": "#16161c" if light_panel(theme) else "#e9e9f0",
+        "agy": ink,
         "pi": "#ac84db",
     }
     rules = ", ".join(
