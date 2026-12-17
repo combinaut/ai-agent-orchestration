@@ -896,6 +896,9 @@ EOF
   printf '\n[install]\nradar_path = "old"\n' >"$HOME/.claude/orchestration.toml"
   printf '\n[[keys.command]]\nkey = "prefix+y"\ncommand = "example"\n' >>"$HOME/.config/herdr/config.toml"
   cp "$HOME/.config/herdr/config.toml" "$TMP/keys"
+  run "$CLONE/orch-settings"
+  contains "$output" "Radar integration retired"
+  not_contains "$output" "repos and architects come from the open work"
   install_ok --env herdr
   install_ok --env herdr
   cmp "$TMP/keys" "$HOME/.config/herdr/config.toml"

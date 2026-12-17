@@ -1101,9 +1101,12 @@ def validate(data, label, scope):
             key = f"{table}.{name}"
             setting = BY_KEY.get(key)
             if setting is None and key in DROPPED:
-                warn(
-                    f"{label}: {key}: not read (repos and architects come from the open work); run install.sh to drop it"
+                reason = (
+                    "Radar integration retired"
+                    if key == "install.radar_path"
+                    else "repos and architects come from the open work"
                 )
+                warn(f"{label}: {key}: not read ({reason}). Run install.sh to drop it")
                 continue
             if key in REMOVED_KEYS:
                 raise ConfigError(

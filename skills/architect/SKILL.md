@@ -108,7 +108,7 @@ Never move a worker's pane into another workspace as a tab. `pane move` closes t
 
 **HARD RULE — tag every worker with its owner, in the same step that opens its workspace:** `herdr workspace report-metadata <worker-workspace-id> --source orchestrate --token owner="$HERDR_WORKSPACE_ID"`. The tree is drawn from that tag, not from where the workspace sits (Herdr grouping: [references/watchers.md](references/watchers.md)). An untagged worker shows up under the wrong architect. Re-tag it whenever a worker changes hands. Before reporting a dispatch done, confirm it: `herdr workspace get <worker-workspace-id>` shows `tokens.owner` equal to your workspace id.
 
-**Tag your own pane as the architect, once, when you start orchestrating:** `herdr pane report-metadata "$HERDR_PANE_ID" --source orchestrate --token role=architect`. The agent order plugin puts that pane first in its group, above any other pane in your workspace and above your workers, whatever their activity.
+**Tag your own pane as the architect, once, when you start orchestrating:** `herdr pane report-metadata "$HERDR_PANE_ID" --source orchestrate --token role=architect`. On Herdr 0.9.5 and newer, the agent order plugin puts that pane first in its group, above any other pane in your workspace and above your workers, whatever their activity.
 
 Never re-home a worker that holds the heavy-job slot; wait until it releases it.
 

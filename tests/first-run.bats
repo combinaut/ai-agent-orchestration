@@ -52,24 +52,6 @@ on_tty() {
 
 config_line() { printf '%s="%s"' "$1" "$(config_get "$1")"; }
 
-foreign_config() {
-  mkdir -p "$HOME/.config/herdr"
-  cat >"$HOME/.config/herdr/config.toml" <<'EOF'
-# my own settings
-[keys]
-prefix = "ctrl-a"
-
-# >>> my-plugin block
-[plugins.mine]
-enabled = true
-# <<< my-plugin block
-
-[ui]
-sidebar = "left"
-EOF
-  cp "$HOME/.config/herdr/config.toml" "$TMP/config.toml.orig"
-}
-
 @test "a replaced skill directory is backed up outside the skills directory" {
   fresh_install
   rm "$HOME/.claude/skills/architect"

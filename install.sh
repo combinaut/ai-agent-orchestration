@@ -747,14 +747,18 @@ upgrade_repo_files() {
   done <<<"$report"
 }
 
-# drop_removed_keys: removes the settings the open work replaced from $CONFIG, with one printed line.
+# Removes retired settings from the global file.
 drop_removed_keys() {
   local dropped
   if ! dropped=$(settings_cli drop "$CONFIG" 2>&1); then
     say "warning" "${dropped#ERROR: }"
     return 0
   fi
-  [ -z "$dropped" ] || say "dropped" "$CONFIG: $dropped"
+  [ -n "$dropped" ] || return 0
+  case " $dropped " in
+    *" install.radar_path "*) say "dropped" "$CONFIG: $dropped" ;;
+    *) say "dropped" "$CONFIG: $dropped (repos and architects come from the open work)" ;;
+  esac
 }
 
 personal_config() {

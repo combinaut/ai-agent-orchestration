@@ -17,7 +17,7 @@
 ![Claude Code · Codex](https://img.shields.io/badge/Claude_Code_·_Codex-orange)
 ![macOS · Linux](https://img.shields.io/badge/macOS_·_Linux-lightgrey)
 
-Run a team of Claude Code and Codex agents you can watch: one **Coordinator**, **architects** that plan, and **workers** in visible terminal panes. You talk to the Coordinator; it relays your orders to the architects, who split the work and start workers (Claude Code or Codex) in their own git worktrees. The Agents panel groups each worker under its architect from the worker's `owner` tag. One-line install for macOS and Linux.
+Run a team of Claude Code and Codex agents you can watch: one **Coordinator**, **architects** that plan, and **workers** in visible terminal panes. You talk to the Coordinator; it relays your orders to the architects, who split the work and start workers (Claude Code or Codex) in their own git worktrees. On Herdr 0.9.5 and newer, the Agents panel groups each worker under its architect from the worker's `owner` tag. One-line install for macOS and Linux.
 
 The installer puts the skills, watchers, hooks and status line into `~/.claude`. It starts no agent; you open those sessions yourself. The panes come from an env adapter ([`env/README.md`](env/README.md) shows how to add one). [Herdr](https://herdr.dev) is the one shipped, so the installer also sets up Herdr.
 
