@@ -13,7 +13,7 @@ DISPLAY_HINT = (
 )
 
 
-def colour(name, symbol="▌"):
+def colour(name, symbol="█"):
     rgb = bytes.fromhex(rows.SWATCHES[name][1:])
     return f"\033[38;2;{rgb[0]};{rgb[1]};{rgb[2]}m{symbol}{RESET}"
 
@@ -120,12 +120,20 @@ class SidebarTab:
             return True
         return False
 
+    def band(self, key):
+        if not self.groups or not self.groups.options["bands"]:
+            return ""
+        return colour(rows.swatch(self.groups, key)) + " "
+
     def body(self):
         if self.groups and self.display:
             return self.display_body()
+        coordinator = (
+            self.groups.pinned[0] if self.groups and self.groups.pinned else None
+        )
         lines = [
             f"\033[1mArchitect order (Coordinator always first){RESET}",
-            "  Coordinator",
+            f"{self.band(coordinator)}  Coordinator",
         ]
         if not self.groups:
             return lines, 0, {}
@@ -134,14 +142,8 @@ class SidebarTab:
             count = counts[key]
             workers = f"  {count} worker{'s' if count != 1 else ''}" if count else ""
             label = safe(self.labels[key])
-            stripe = (
-                colour(rows.swatch(self.groups, key))
-                if self.groups.options["bands"]
-                else ""
-            )
-            lines.append(
-                f"{'>' if index == self.index else ' '} {index + 1}. {label}{workers}  {stripe}"
-            )
+            cursor = ">" if index == self.index else " "
+            lines.append(f"{self.band(key)}{cursor} {index + 1}. {label}{workers}")
         if not self.groups.order:
             lines.append("No architects detected")
         lines.extend(

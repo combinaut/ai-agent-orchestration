@@ -447,6 +447,20 @@ class SidebarTest(ViewCase):
         self.assertIn("> 1. b", self.frame())
         self.assertIn("4. d", self.frame())
 
+    def test_colour_leads_each_row_and_moves_with_the_architect(self):
+        app = self.app_view
+        self.keys(app, "c")
+        lines = app.sidebar.body()[0]
+        for line in lines[1:5]:
+            self.assertTrue(line.startswith("\033[38;2;"))
+            self.assertEqual(line.count("█"), 1)
+        band, row = lines[2].split(">", 1)
+        self.assertEqual(row, " 1. a  1 worker")
+        self.keys(app, "\x1b[1;2B", "s")
+        self.assertEqual(app.sidebar.body()[0][3], band + "> 2. a  1 worker")
+        app.sidebar.groups.options["bands"] = False
+        self.assertNotIn("█", "".join(app.sidebar.body()[0]))
+
     def test_preview_and_colour_survive_save(self):
         app = self.app_view
         self.keys(app, "c", "e", " ")
