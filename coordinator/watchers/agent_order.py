@@ -7,7 +7,6 @@ import os
 import sys
 from pathlib import Path
 
-import popup_terminal
 import todo_popup
 from question_remind import atomic_write
 
@@ -62,6 +61,20 @@ class Groups:
         self.labels = {
             w["workspace_id"]: w.get("label") or w["workspace_id"] for w in spaces
         }
+        self.options = saved.get("options", {})
+        self.colors = {
+            key: value
+            for key, value in saved.get("colors", {}).items()
+            if key in self.labels
+        }
+        self.worktrees = {}
+        primary = {}
+        for space in spaces:
+            tree = space.get("worktree")
+            if tree:
+                target = self.worktrees if tree["is_linked_worktree"] else primary
+                target[space["workspace_id"]] = tree["repo_key"]
+        roots = {repo: key for key, repo in primary.items()}
         roles = pane_roles(snapshot["panes"])
         self.owners = {}
         self.pinned = []
@@ -83,12 +96,20 @@ class Groups:
                 self.owners[key] = owner
             elif key in previous:
                 architects.add(key)
+            elif self.worktrees.get(key) in roots:
+                self.owners[key] = roots[self.worktrees[key]]
         self.order = [
             key for key in dict.fromkeys([*previous, *self.ids]) if key in architects
         ]
 
     def state(self):
-        return dict(order=self.order, pinned=self.pinned, owners=self.owners)
+        return dict(
+            order=self.order,
+            pinned=self.pinned,
+            owners=self.owners,
+            options=self.options,
+            colors=self.colors,
+        )
 
     def spaces(self):
         groups = {key: [key] for key in self.pinned + self.order}
@@ -111,8 +132,6 @@ def load(path):
 def apply(step=0, edited=None):
     path = order_path()
     automatic = not step and edited is None
-    if automatic and not path.exists():
-        return
     with path.with_suffix(".lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if automatic else 0))
@@ -120,14 +139,17 @@ def apply(step=0, edited=None):
             return
         groups = load(path)
         if edited is not None:
-            groups.order = [key for key in edited if key in groups.order] + [
-                key for key in groups.order if key not in edited
+            groups.options = edited.options
+            groups.colors = edited.colors
+            groups.order = [key for key in edited.order if key in groups.order] + [
+                key for key in groups.order if key not in edited.order
             ]
         if step and not groups.shift(step):
             return
         call("agent.view.set", **VIEW)
         try:
             save(groups, path)
+            return groups
         except (OSError, RuntimeError, ValueError):
             if not path.exists():
                 call("agent.view.clear", source=VIEW["source"])
@@ -148,68 +170,5 @@ def watch_pass():
         apply()
 
 
-class Editor:
-    def __init__(self, out):
-        self.out = out
-        self.groups = load(order_path())
-        self.order = self.groups.order
-        self.index = 0
-        self.closing = False
-        self.buf = ""
-        self.status = "↑/↓ select   k/j move   Enter save   Esc cancel"
-
-    def tick(self):
-        width, height = os.get_terminal_size()
-        count = max(1, height - 2)
-        first = max(0, self.index - count + 1)
-        lines = ["Architects"]
-        for i in range(first, min(first + count, len(self.order))):
-            label = self.groups.labels[self.order[i]]
-            safe = "".join(c for c in label if c.isprintable())
-            lines.append(f"{'>' if i == self.index else ' '} {i + 1}. {safe}")
-        if not self.order:
-            lines.append("No architects detected")
-        lines.append(self.status)
-        self.out.write(
-            "\033[H\033[2J"
-            + "\r\n".join(popup_terminal.fit(line, width - 1) for line in lines)
-        )
-        self.out.flush()
-
-    def lone_escape(self):
-        if self.buf == "\x1b":
-            self.closing = True
-
-    def feed(self, text):
-        keys, self.buf = popup_terminal.split_input(self.buf + text)
-        for key in keys:
-            if key in ("q", *popup_terminal.ESCAPES):
-                self.closing = True
-                return
-            if key in ("\r", "\n"):
-                try:
-                    apply(edited=self.order)
-                    self.closing = True
-                except (OSError, RuntimeError, ValueError):
-                    self.status = "Could not apply order. Enter retries."
-                return
-            if key in ("k", "j", "\x1b[A", "\x1b[B") and self.order:
-                step = -1 if key in ("k", "\x1b[A") else 1
-                if key in ("k", "j"):
-                    move(self.order, self.order[self.index], step)
-                self.index = max(0, min(len(self.order) - 1, self.index + step))
-
-
-def main(action):
-    todo_popup.configure(
-        __file__, PLUGIN, "ORCH_AGENT_ORDER_TOKEN", "agent-order", "agent order"
-    )
-    if action == "open":
-        return todo_popup.open_popup(keep_existing=True)
-    if action == "--popup":
-        return popup_terminal.serve(Editor, True, lambda *_: sys.exit())
-    apply(step={"up": -1, "down": 1, "apply": 0}[action])
-
-
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    apply(step={"up": -1, "down": 1, "apply": 0}[sys.argv[1]])

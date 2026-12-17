@@ -754,7 +754,7 @@ drop_removed_keys() {
     say "warning" "${dropped#ERROR: }"
     return 0
   fi
-  [ -z "$dropped" ] || say "dropped" "$CONFIG: $dropped (repos and architects come from the open work)"
+  [ -z "$dropped" ] || say "dropped" "$CONFIG: $dropped"
 }
 
 personal_config() {

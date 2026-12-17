@@ -15,11 +15,13 @@ import doctor_tab  # noqa: E402
 import feed_attach  # noqa: E402
 import orch_settings  # noqa: E402
 import popup_terminal  # noqa: E402
+import sidebar_tab  # noqa: E402
 import todo_popup  # noqa: E402
 import update_check  # noqa: E402
 import usage_data  # noqa: E402
 from popup_terminal import ESCAPES, fit, split_input  # noqa: E402
 from reminder_picker import RESET, cells, wrap  # noqa: E402
+from sidebar_tabbar import _probe_git_info  # noqa: E402
 
 RUN = "at the next script run"
 SESSION = "new agent starts use it; a running session at its next recycle"
@@ -128,7 +130,6 @@ APPLIES = {
         "legacy.map_repo",
         "install.repo_path",
         "install.env",
-        "install.radar_path",
         "watchers.service",
         "watchers.path",
         "herdr.socket",
@@ -212,7 +213,6 @@ HELP = {
     "recycle.park_idle": "Parks architects that have no active work.",
     "install.repo_path": "Chooses the orchestrator checkout to install and update.",
     "install.env": "Chooses which environment integration to install.",
-    "install.radar_path": "Chooses the checkout used to install Herdr Radar.",
     "watchers.service": "Runs watchers as background services.",
     "watchers.python3": "Chooses the Python executable used by watchers.",
     "watchers.pr_scope": "Chooses which GitHub pull requests the watchers search.",
@@ -266,11 +266,12 @@ TABS = (
     ("GitHub", ("pr", "pr_tabs", "audit", "legacy")),
     ("Watchers", ("watchers", "architects", "alerts", "hog", "host")),
     ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),
+    ("Sidebar", ()),
     ("Doctor", ()),
     ("Update", ()),
     ("Advanced", ("install", "doctor", "statusline")),
 )
-DOCTOR_TAB, UPDATE_TAB, ADVANCED_TAB = range(len(TABS) - 3, len(TABS))
+SIDEBAR_TAB, DOCTOR_TAB, UPDATE_TAB, ADVANCED_TAB = range(len(TABS) - 4, len(TABS))
 STATUSLINE_KEY = "statusline.blocks"
 # (id, label, sample, ansi_color, icon, hide_note)
 STATUSLINE_SPEC = (
@@ -314,55 +315,6 @@ ARROW = re.compile(r"\x1b[\[O]([ABCD])")
 SHIFT_ARROWS = {"A": "shift_up", "B": "shift_down", "a": "shift_up", "b": "shift_down"}
 SHIFT_ARROW = re.compile(r"\x1b\[(?:1;2([AB])|([ab]))")
 MOUSE = re.compile(r"\x1b\[<0;(\d+);(\d+)M")
-
-
-def _read_git_head_branch(git_dir):
-    try:
-        head = (git_dir / "HEAD").read_text().strip()
-    except OSError:
-        return ""
-    return head[16:] if head.startswith("ref: refs/heads/") else ""
-
-
-def _probe_git_info(cwd):
-    try:
-        path = Path(cwd).resolve()
-    except OSError:
-        return Path(cwd).name, "", ""
-    for candidate in (path, *path.parents):
-        marker = candidate / ".git"
-        if marker.is_dir():
-            return candidate.name, "", _read_git_head_branch(marker)
-        if marker.is_file():
-            try:
-                line = marker.read_text().strip()
-            except OSError:
-                break
-            if not line.startswith("gitdir:"):
-                break
-            git_dir = Path(line[7:].strip())
-            if not git_dir.is_absolute():
-                git_dir = (candidate / git_dir).resolve()
-            else:
-                git_dir = git_dir.resolve()
-            branch = _read_git_head_branch(git_dir)
-            common_file = git_dir / "commondir"
-            if common_file.is_file():
-                try:
-                    raw = common_file.read_text().strip()
-                except OSError:
-                    raw = ""
-                if raw:
-                    common = Path(raw)
-                    common = (
-                        common.resolve()
-                        if common.is_absolute()
-                        else (git_dir / common).resolve()
-                    )
-                    if common != git_dir:
-                        return common.parent.name, candidate.name, branch
-            return candidate.name, "", branch
-    return path.name, "", ""
 
 
 def probe_statusline_values(environ, cwd=None):
@@ -508,6 +460,7 @@ class App:
     ):
         self.environ, self.out, self.size = environ, out, size
         self.doctor = doctor or doctor_tab.DoctorTab(environ)
+        self.sidebar = sidebar_tab.SidebarTab()
         self.on_doctor = False
         self.updates = updates or update_check.Updater()
         self.on_update, self.shown_update = False, None
@@ -663,6 +616,9 @@ class App:
         self.unsent.clear()
         self.status = SENT
         return True
+
+    def sidebar_open(self):
+        return self.tab == SIDEBAR_TAB and not self.searching()
 
     # --- update ---
 
@@ -873,6 +829,8 @@ class App:
         self.tab = index % len(TABS)
         self.rows = [x for x in self.settings if tab_of(x) == self.tab]
         self.selected, self.top, self.status = 0, 0, ""
+        if self.tab == SIDEBAR_TAB:
+            self.sidebar.key("r", self)
         if self.tab == ADVANCED_TAB:
             self.statusline_index = 0
             self.statusline_preview_values = self.statusline_probe()
@@ -891,7 +849,7 @@ class App:
 
     def close_filter(self):
         """Keep the current special-purpose tab when the filter selected no setting."""
-        if self.tab in (UPDATE_TAB, DOCTOR_TAB) and not self.filter:
+        if self.tab in (UPDATE_TAB, DOCTOR_TAB, SIDEBAR_TAB) and not self.filter:
             self.rows = []
         self.filtering, self.filter = False, ""
         self.apply_filter()
@@ -1051,6 +1009,10 @@ class App:
                 self.filter = (self.filter + token)[:FILTER_MAX]
             self.apply_filter()
         elif self.doctor_open() and not self.outdated and self.doctor.key(token, self):
+            return
+        elif (
+            self.sidebar_open() and not self.outdated and self.sidebar.key(token, self)
+        ):
             return
         elif self.in_statusline() and self.statusline_key(token):
             return
@@ -1244,6 +1206,8 @@ class App:
             self.doctor_open() or (self.update_open() and not self.updates.ran)
         ):
             return [], 0, {}
+        if self.sidebar_open():
+            return self.sidebar.body()
         if self.doctor_open():
             lines, focus = [], None
             for text in self.doctor.lines():
@@ -1351,6 +1315,10 @@ class App:
             hint = self.doctor.hint()
         elif self.update_open() or self.doctor_open():
             hint = OFFER_HINT if self.offered() else UPDATE_HINT
+        elif self.sidebar_open():
+            hint = (
+                sidebar_tab.DISPLAY_HINT if self.sidebar.display else sidebar_tab.HINT
+            )
         elif self.in_statusline():
             hint = STATUSLINE_HINT
         else:

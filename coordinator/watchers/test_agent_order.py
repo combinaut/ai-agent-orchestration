@@ -73,31 +73,43 @@ class AgentOrderTest(IsolatedTestCase):
         panel.watch_pass()
         self.rpc.assert_called_with("workspace.move_block", workspace_ids=expected)
 
-    def test_rejected_move_can_be_canceled(self):
-        editor = panel.Editor(None)
-        self.rpc.side_effect = [{"snapshot": self.data}, {}, RuntimeError("closed"), {}]
-        editor.feed("j\r")
-        self.assertFalse(editor.closing)
-        self.rpc.assert_called_with("agent.view.clear", source=panel.VIEW["source"])
-        editor.feed("q")
-        self.assertFalse(panel.order_path().exists())
-
-    def test_popup_cancel_and_save_with_new_arrival(self):
-        editor = panel.Editor(None)
-        editor.feed("jq")
-        self.assertFalse(panel.order_path().exists())
-        editor = panel.Editor(None)
-        editor.feed("\x1b[Bk")
-        self.data["workspaces"].append({"workspace_id": "c"})
-        self.data["panes"].append(dict(workspace_id="c", tokens=dict(role="architect")))
-        editor.feed("\r")
+    def test_first_pass_pins_coordinator_and_saves_current_architect_sequence(self):
+        self.data["workspaces"].reverse()
+        self.data["workspaces"].append({"workspace_id": "top"})
+        self.data["panes"].append(
+            dict(workspace_id="top", tokens=dict(role="coordinator"))
+        )
+        panel.watch_pass()
+        self.rpc.assert_any_call("agent.view.set", **panel.VIEW)
+        self.rpc.assert_called_with(
+            "workspace.move_block", workspace_ids=["top", "b", "a", "worker"]
+        )
         self.assertEqual(
-            json.loads(panel.order_path().read_text())["order"], ["b", "a", "c"]
+            json.loads(panel.order_path().read_text())["order"], ["b", "a"]
         )
 
-    def test_background_work_skips_inactive_and_busy_sessions(self):
-        panel.watch_pass()
-        panel.order_path().write_text("{}")
+    def test_rejected_first_move_releases_view(self):
+        self.rpc.side_effect = [{"snapshot": self.data}, {}, RuntimeError("closed"), {}]
+        with self.assertRaises(RuntimeError):
+            panel.watch_pass()
+        self.rpc.assert_called_with("agent.view.clear", source=panel.VIEW["source"])
+        self.assertFalse(panel.order_path().exists())
+
+    def test_owner_overrides_worktree_parent(self):
+        data = snapshot(
+            dict(main=None, other=None, linked=None),
+            main="architect",
+            other="architect",
+        )
+        for index in (0, 2):
+            data["workspaces"][index]["worktree"] = dict(
+                repo_key="demo", is_linked_worktree=index == 2
+            )
+        self.assertEqual(panel.Groups(data, {}).spaces(), ["main", "linked", "other"])
+        data["workspaces"][2]["tokens"]["owner"] = "other"
+        self.assertEqual(panel.Groups(data, {}).spaces(), ["main", "other", "linked"])
+
+    def test_busy_sessions_skip_background_work(self):
         with panel.order_path().with_suffix(".lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             panel.watch_pass()

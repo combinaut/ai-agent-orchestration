@@ -1,0 +1,91 @@
+import tomllib
+from unittest.mock import patch
+
+from test_support import IsolatedTestCase
+
+import agent_order
+import sidebar
+import sidebar_layout
+import sidebar_rows
+import sidebar_states
+import sidebar_tabbar
+from test_agent_order import snapshot
+
+
+class SidebarTest(IsolatedTestCase):
+    def setUp(self):
+        self.options = sidebar_rows.settings({})
+
+    def test_lifecycle_and_idle_tiers(self):
+        activity = sidebar_states.Activity(0)
+
+        def observe(status, now, focused=False):
+            return activity.update(
+                dict(agent_status=status, focused=focused), now, self.options
+            )
+
+        self.assertEqual(observe("working", 1), "working")
+        self.assertEqual(observe("idle", 2), "working")
+        self.assertEqual(observe("idle", 4), "done")
+        self.assertEqual(observe("idle", 42), "done")
+        self.assertEqual(observe("idle", 45, True), "fresh")
+        self.assertEqual(observe("idle", 2000), "idle")
+        self.assertEqual(observe("idle", 40000), "stale")
+        self.assertEqual(observe("blocked", 40001), "blocked")
+        self.assertEqual(observe("idle", 40002), "blocked")
+        self.assertEqual(observe("working", 40003), "working")
+
+    def test_layout_keeps_user_keys_and_manual_theme(self):
+        user = '[ui]\nsidebar_width = 40\n[theme]\nname = "custom"\n[[keys.command]]\nkey = "prefix+a"\ncommand = "self"\n'
+        first = sidebar_layout.render(user, "System")
+        self.assertEqual(sidebar_layout.render(first, "System"), first)
+        self.assertEqual(sidebar_layout.strip_blocks(first), user)
+        self.assertEqual(tomllib.loads(first)["theme"], {"name": "custom"})
+        self.assertEqual(
+            tomllib.loads(sidebar_layout.render("", "System"))["theme"]["auto_switch"],
+            True,
+        )
+
+    def test_completion_between_frames_and_seen_tick(self):
+        state = sidebar_states.Activity(0)
+        agent = dict(agent_status="idle", completion_seq=2)
+        self.assertEqual(state.update(agent, 1, self.options), "done")
+        self.assertEqual(
+            state.update(dict(agent, focused=True), 2, self.options), "fresh"
+        )
+        self.assertEqual(state.update(agent, 3, self.options), "fresh")
+
+    def test_layout_refresh_replaces_only_managed_settings(self):
+        text = sidebar_layout.render("", "System")
+        self.assertEqual(sidebar_layout.render(text, "System"), text)
+        dark = tomllib.loads(sidebar_layout.render(text, "Dark", "Slate"))
+        self.assertEqual(dark["theme"]["name"], "gruvbox")
+        self.assertNotIn("light", dark["theme"]["custom"])
+
+    def test_tabbar_segments(self):
+        panes = [dict(focused=True, cwd="/example/shop", tokens={"tabbar": "To-do 3"})]
+        self.assertEqual(sidebar_tabbar.compose(panes, self.options), "shop · To-do 3")
+        self.options["extras"] = False
+        self.assertEqual(sidebar_tabbar.compose(panes, self.options), "shop")
+
+    def test_worker_shares_band_and_has_its_own_mark(self):
+        data = snapshot(dict(a=None, b="a"), a="architect")
+        groups = agent_order.Groups(data, {})
+        agent = dict(workspace_id="b", agent="claude", name="Worker::Index")
+        row = sidebar_rows.tokens(agent, groups, None, "done", 0, self.options)
+        self.assertEqual(row["side_done"], "✓ Index")
+        self.assertTrue(row["side_blue"].endswith("  \u200b"))
+        self.assertTrue(row["side_icon"])
+        self.assertEqual(sidebar.patch(dict(tokens={**row, "role": "worker"}), row), {})
+
+    def test_large_frame_resumes_after_budget(self):
+        renderer = sidebar.Renderer()
+        rows = [("pane", dict(pane_id=i), {"side_idle": "·"}) for i in range(300)]
+        with patch.object(agent_order, "call") as rpc:
+            renderer.paint(rows)
+            self.assertEqual(rpc.call_count, sidebar.WRITE_BUDGET)
+            rpc.reset_mock()
+            renderer.paint(rows)
+            self.assertEqual(
+                rpc.call_args_list[0].kwargs["pane_id"], sidebar.WRITE_BUDGET
+            )

@@ -493,14 +493,6 @@ SETTINGS = [
         'Env adapter install.sh runs without --env (a directory under env/); empty means herdr, "none" skips the env step',
     ),
     _g(
-        "install.radar_path",
-        "ORCH_RADAR_PATH",
-        "str",
-        "",
-        "Herdr Radar checkout; empty means ~/.claude/herdr-radar",
-        paths=True,
-    ),
-    _g(
         "watchers.service",
         "ORCH_WATCHERS_SERVICE",
         "bool",
@@ -891,6 +883,7 @@ BY_ENV = {s.env: s for s in SETTINGS}
 
 
 DROPPED = {
+    "install.radar_path": "ORCH_RADAR_PATH",
     "pr.repos": "ORCH_PR_REPOS",
     "audit.git_watch_repos": "ORCH_GIT_WATCH_REPOS",
     "focus.skip_architects": "ORCH_FOCUS_SKIP_ARCHITECTS",

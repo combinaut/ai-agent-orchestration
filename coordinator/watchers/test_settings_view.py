@@ -176,6 +176,7 @@ TABS = [
     ("GitHub", ("pr", "pr_tabs", "audit", "legacy")),
     ("Watchers", ("watchers", "architects", "alerts", "hog", "host")),
     ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),
+    ("Sidebar", ()),
     ("Doctor", ()),
     ("Update", ()),
     ("Advanced", ("install", "doctor", "statusline")),
@@ -329,7 +330,6 @@ class AdvancedTabTest(ViewCase):
                 "Settings file:",
                 " repo_path ",
                 " env ",
-                " radar_path ",
             )
         ]
         self.assertEqual(order, sorted(order))
@@ -368,6 +368,65 @@ class AdvancedTabTest(ViewCase):
         self.keys(app, LEFT, LEFT, "/", *"herdr.todo_pane", ENTER, ESC)
         self.assertEqual(self.active(), "herdr")
         self.assertEqual(app.rows[app.selected].key, "herdr.todo_pane")
+
+
+class SidebarTest(ViewCase):
+    def setUp(self):
+        super().setUp()
+        import agent_order
+        from test_agent_order import snapshot
+
+        self.env.update(
+            HOME=str(self.path.parent),
+            HERDR_SOCKET_PATH="demo",
+            XDG_CONFIG_HOME=str(self.path.parent),
+        )
+        self.enterContext(patch.dict(os.environ, self.env))
+        self.order_path = agent_order.order_path()
+        self.order_path.parent.mkdir()
+        self.data = snapshot(
+            dict(a=None, b=None, c=None, one="a", two="b", three="b"),
+            a="architect",
+            b="architect",
+            c="architect",
+        )
+        self.rpc = self.enterContext(
+            patch.object(agent_order, "call", return_value={"snapshot": self.data})
+        )
+        self.app_view = self.app()
+        self.app_view.show_tab(self.view.SIDEBAR_TAB)
+        self.app_view.render()
+
+    def test_counts_move_reset_and_save_with_arrival(self):
+        app = self.app_view
+        self.assertIn("Coordinator", self.frame())
+        self.assertIn("> 1. a  1 worker", self.frame())
+        self.assertIn("2. b  2 workers", self.frame())
+        self.assertNotIn("3. c  0", self.frame())
+        self.keys(app, DOWN, "\x1b[1;2A")
+        self.assertIn("> 1. b", self.frame())
+        self.keys(app, "r")
+        self.assertIn("> 1. a", self.frame())
+        self.assertFalse(self.order_path.exists())
+        self.keys(app, "\x1b[1;2B")
+        self.data["workspaces"].append({"workspace_id": "d"})
+        self.data["panes"].append(dict(workspace_id="d", tokens=dict(role="architect")))
+        self.keys(app, "s")
+        self.rpc.assert_any_call(
+            "workspace.move_block",
+            workspace_ids=["b", "two", "three", "a", "one", "c", "d"],
+        )
+        self.keys(app, "r")
+        self.assertIn("> 1. b", self.frame())
+        self.assertIn("4. d", self.frame())
+
+    def test_preview_and_colour_survive_save(self):
+        app = self.app_view
+        self.keys(app, "c", "e", " ")
+        self.assertIn("Index", self.frame())
+        self.keys(app, "s", "r")
+        self.assertEqual(app.sidebar.groups.options["label"], "Tab")
+        self.assertIn("a", app.sidebar.groups.colors)
 
 
 class DoctorScrollTest(ViewCase):
@@ -1941,7 +2000,7 @@ class StatuslineEditorTest(ViewCase):
     def test_arrows_move_between_advanced_settings_and_status_line_blocks(self):
         app = self.app()
         self.keys(app, LEFT)
-        for _ in range(5):
+        for _ in range(len(app.rows) - 1):
             self.keys(app, DOWN)
         self.assertEqual(app.current().key, "statusline.blocks")
         self.assertEqual(app.statusline_index, 0)

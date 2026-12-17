@@ -39,20 +39,17 @@ setup() {
   [ -d "$HOME/.claude/coordinator/watchers/bindings" ]
 
   local next="$TMP/next"
-  printf 'fixture change\n' >>"$SRC/env/herdr/radar.pin"
-  git -C "$SRC" add env/herdr/radar.pin
+  printf 'fixture change\n' >>"$SRC/README.md"
+  git -C "$SRC" add README.md
   git -C "$SRC" -c user.email=test@example.invalid -c user.name=test commit -qm fixture-change
   git -C "$SRC" push -q origin HEAD:refs/heads/fixture-change
   [ "$(git -C "$ORIGIN" rev-parse fixture-change)" = "$(git -C "$SRC" rev-parse HEAD)" ]
-  printf 'fixture change\n' >>"$TMP/radar-source/README.md"
 
   copy_installer_repos "$next"
   run git -C "$next/origin.git" show-ref --verify --quiet refs/heads/fixture-change
   [ "$status" -eq 1 ]
   [ "$(git -C "$next/source" remote get-url origin)" = "$next/origin.git" ]
-  [ "$(git -C "$next/radar-source" remote get-url origin)" = "$next/radar.git" ]
   git -C "$next/source" diff --exit-code
-  git -C "$next/radar-source" diff --exit-code
   [ ! -e "$HOME/.claude/coordinator/watchers/service/macos/orch.coord-watcher-context.plist" ]
   [ ! -e "$HOME/.claude/coordinator/watchers/service/linux/orch.coord-watcher-context.service" ]
 }
@@ -692,146 +689,6 @@ CASES
   [ -L "$HOME/.claude/skills/architect" ]
 }
 
-@test "herdr fresh install links the pinned Radar checkout" {
-  fresh_install
-  install_ok --env herdr
-  RADAR="$HOME/.claude/herdr-radar"
-  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
-  contains "$(cat "$HERDR_CALLS")" 'plugin link'
-}
-
-@test "herdr already-linked Radar starts without linking or install" {
-  fresh_install
-  install_ok --env herdr
-  : >"$HERDR_CALLS"
-  install_ok --env herdr
-  not_contains "$(cat "$HERDR_CALLS")" 'plugin link'
-  not_contains "$(cat "$HERDR_CALLS")" 'install'
-  not_contains "$(cat "$HERDR_CALLS")" 'state-stop'
-  contains "$output" 'already installed (0.9.1'
-  contains "$(cat "$HERDR_CALLS")" 'state-start'
-}
-
-@test "Radar behind the pin moves forward to it and restarts" {
-  fresh_install
-  install_ok --env herdr
-  RADAR="$HOME/.claude/herdr-radar"
-  git -C "$RADAR" checkout -q "$RADAR_OLD"
-  : >"$HERDR_CALLS"
-  install_ok --env herdr
-  contains "$(cat "$HERDR_CALLS")" 'state-stop'
-  contains "$(cat "$HERDR_CALLS")" 'state-start'
-  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
-}
-
-@test "Radar ahead of the pin keeps its checkout" {
-  fresh_install
-  install_ok --env herdr
-  RADAR="$HOME/.claude/herdr-radar"
-  git -C "$RADAR" checkout -q main
-  ahead=$(git -C "$RADAR" rev-parse HEAD)
-  [ "$ahead" != "$RADAR_PIN" ]
-  : >"$HERDR_CALLS"
-  install_ok --env herdr
-  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$ahead" ]
-  contains "$output" "kept ${ahead:0:7}, which contains pin ${RADAR_PIN:0:7}"
-  not_contains "$(cat "$HERDR_CALLS")" 'state-stop'
-}
-
-@test "a failed fetch during origin repair does not let the next run keep the foreign checkout" {
-  fresh_install
-  install_ok --env herdr
-  RADAR="$HOME/.claude/herdr-radar"
-  git -C "$RADAR" checkout -q main
-  git -C "$RADAR" remote set-url origin "$RADAR_ORIGIN"
-  mv "$RADAR_ORIGIN" "$RADAR_ORIGIN.off"
-  run /bin/bash "$CLONE/install.sh" --env herdr
-  [ "$status" -ne 0 ]
-  mv "$RADAR_ORIGIN.off" "$RADAR_ORIGIN"
-  install_ok --env herdr
-  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
-}
-
-# shallow_radar: replaces the installed checkout with a depth-one clone of the fork's main.
-shallow_radar() {
-  fresh_install
-  install_ok --env herdr
-  RADAR="$HOME/.claude/herdr-radar"
-  rm -rf "$RADAR"
-  git clone -q --depth 1 "file://$RADAR_ORIGIN" "$RADAR"
-  tip=$(git -C "$RADAR" rev-parse HEAD)
-  [ "$(git -C "$RADAR" rev-parse --is-shallow-repository)" = true ]
-}
-
-@test "a shallow Radar checkout ahead of the pin that has the pin object is kept" {
-  shallow_radar
-  git -C "$RADAR" fetch -q --depth 1 origin "$RADAR_PIN"
-  install_ok --env herdr
-  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$tip" ]
-}
-
-@test "a shallow Radar checkout ahead of the pin without the pin object is kept" {
-  shallow_radar
-  run git -C "$RADAR" cat-file -e "$RADAR_PIN^{commit}"
-  [ "$status" -ne 0 ]
-  install_ok --env herdr
-  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$tip" ]
-}
-
-@test "a shallow checkout of a former origin's own branch reaches the pin" {
-  fresh_install
-  install_ok --env herdr
-  RADAR="$HOME/.claude/herdr-radar"
-  git clone -q --bare "$RADAR_ORIGIN" "$TMP/former.git"
-  git -C "$TMP/former.git" branch legacy-main "$RADAR_OLD"
-  rm -rf "$RADAR"
-  git clone -q --depth 1 --branch legacy-main "file://$TMP/former.git" "$RADAR"
-  install_ok --env herdr
-  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
-}
-
-@test "a repaired origin that lacked the pin passes the next install" {
-  fresh_install
-  install_ok --env herdr
-  RADAR="$HOME/.claude/herdr-radar"
-  git init -q --bare "$TMP/former.git"
-  git -C "$TMP/former.git" symbolic-ref HEAD refs/heads/main
-  git -C "$TMP/former.git" fetch -q "$TMP/radar-source" "$RADAR_OLD:refs/heads/main"
-  rm -rf "$RADAR"
-  git clone -q "file://$TMP/former.git" "$RADAR"
-  run git -C "$RADAR" cat-file -e "$RADAR_PIN^{commit}"
-  [ "$status" -ne 0 ]
-  install_ok --env herdr
-  install_ok --env herdr
-  [ "$(git -C "$RADAR" rev-parse HEAD)" = "$RADAR_PIN" ]
-}
-
-@test "dirty or invalid Radar checkout is refused before runtime installation" {
-  fresh_install
-  install_ok --env herdr
-  radar="$HOME/.claude/herdr-radar"
-  printf dirty >>"$radar/README.md"
-  mkdir "$TMP/not-a-clone"
-  hide_herdr
-  mv "$BIN/mise" "$BIN/mise.off"
-  for path in "$radar" "$TMP/not-a-clone"; do
-    : >"$CURL_CALLS"
-    : >"$MISE_CALLS"
-    : >"$HERDR_CALLS"
-    run env ORCH_RADAR_PATH="$path" /bin/bash "$CLONE/install.sh" --env herdr
-    [ "$status" -ne 0 ]
-    case "$path" in
-      "$radar") contains "$output" 'Herdr Radar checkout' ;;
-      *) contains "$output" 'not a git clone' ;;
-    esac
-    [ ! -s "$CURL_CALLS" ]
-    [ ! -s "$MISE_CALLS" ]
-    [ ! -s "$HERDR_CALLS" ]
-    [ ! -e "$HOME/.local/bin/herdr" ]
-    [ ! -e "$HOME/.local/bin/mise" ]
-  done
-}
-
 @test "missing herdr is installed from its official script" {
   fresh_install
   hide_herdr
@@ -940,30 +797,16 @@ EOF
   [ ! -e "$TMP/leftover.used" ]
   [ ! -e "$CURL_CALLS" ]
   contains "$(cat "$HERDR_CALLS")" 'plugin link'
-  contains "$(cat "$HERDR_CALLS")" 'state-start'
 }
 
 @test "herdr binary discovery ignores exported shell functions and upgrades relative PATH entries" {
-  local node_pin
-  node_pin=$(tr -d '[:space:]' <"$ROOT/env/herdr/node.pin")
-  mkdir -p "$TMP/fake-tools" "$TMP/ext-herdr"
-  cat >"$TMP/fake-tools/node" <<EOF
-#!/bin/sh
-echo "v$node_pin"
-EOF
-  cat >"$TMP/fake-tools/mise" <<EOF
-#!/bin/sh
-case "\$1" in
-  install) exit 0 ;;
-  which) echo "$TMP/fake-tools/node" ;;
-esac
-EOF
+  mkdir -p "$TMP/ext-herdr"
   cat >"$TMP/ext-herdr/herdr" <<EOF
 #!/bin/sh
 : >"$TMP/ext-herdr.ran"
 echo "herdr 0.9.1"
 EOF
-  chmod +x "$TMP/fake-tools/node" "$TMP/fake-tools/mise" "$TMP/ext-herdr/herdr"
+  chmod +x "$TMP/ext-herdr/herdr"
 
   # 1. Exported shell function named herdr: prove Bash imports it, and install_runtime still picks the executable on PATH.
   # shellcheck disable=SC2016 # Inner shells define, export, and check the function.
@@ -975,15 +818,15 @@ EOF
       [ "$(type -t herdr)" = function ]
       ROOT=$1
       ENV_DIR="$ROOT/env/herdr"
-      PATH="$2:$3:/usr/bin:/bin"
+      PATH="$2:/usr/bin:/bin"
       say() { printf "%-15s %s\n" "$1" "$2"; }
       die() { echo "ERROR: $*" >&2; exit 1; }
       platform_shell_profile() { echo "~/.profile"; }
       . "$ENV_DIR/install.sh"
       install_runtime
       printf "HERDR_EXE=%s\n" "$HERDR_EXE"
-    '\'' _ "$2" "$3" "$4"
-  ' _ "$TMP" "$ROOT" "$TMP/ext-herdr" "$TMP/fake-tools"
+    '\'' _ "$2" "$3"
+  ' _ "$TMP" "$ROOT" "$TMP/ext-herdr"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ -e "$TMP/ext-herdr.ran" ]
   [ ! -e "$TMP/fn-herdr.ran" ]
@@ -998,7 +841,7 @@ EOF
     cd "$HOME"
     ROOT=$1
     ENV_DIR="$ROOT/env/herdr"
-    PATH=".local/bin:$2:/usr/bin:/bin"
+    PATH=".local/bin:/usr/bin:/bin"
     say() { printf "%-15s %s\n" "$1" "$2"; }
     die() { echo "ERROR: $*" >&2; exit 1; }
     platform_shell_profile() { echo "~/.profile"; }
@@ -1008,7 +851,7 @@ EOF
       chmod +x "$HOME/.local/bin/herdr"
     }
     install_runtime
-  ' _ "$ROOT" "$TMP/fake-tools"
+  ' _ "$ROOT"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   contains "$output" 'upgraded (0.9.1)'
 }
@@ -1032,6 +875,35 @@ EOF
   not_contains "$(cat "$HERDR_CALLS")" 'plugin link'
 }
 
+@test "fresh install leaves Radar absent and installs the icon font" {
+  fresh_install
+  HERDR_VERSION=0.9.5 install_ok --env herdr
+  not_contains "$(cat "$HERDR_CALLS")" 'herdr-radar'
+  [ ! -e "$HOME/.claude/herdr-radar" ]
+  [ ! -e "$HERDR_PLUGIN" ]
+  contains "$(cat "$HERDR_CALLS")" "plugin action invoke combinaut.agents.start"
+  [ -f "$HOME/Library/Fonts/HerdrAgentIconsMax-Regular.ttf" ] || [ -f "$HOME/.local/share/fonts/HerdrAgentIconsMax-Regular.ttf" ]
+}
+
+@test "upgrade unconfigures only the kit Radar link once" {
+  fresh_install
+  runtime="$HOME/.claude/herdr-radar-runtime"
+  mkdir "$runtime"
+  printf '%s' "$TMP/foreign" >"$HERDR_PLUGIN"
+  install_ok --env herdr
+  [ -f "$HERDR_PLUGIN" ]
+  printf '%s' "$(cd "$runtime" && pwd -P)" >"$HERDR_PLUGIN"
+  printf '\n[install]\nradar_path = "old"\n' >"$HOME/.claude/orchestration.toml"
+  printf '\n[[keys.command]]\nkey = "prefix+y"\ncommand = "example"\n' >>"$HOME/.config/herdr/config.toml"
+  cp "$HOME/.config/herdr/config.toml" "$TMP/keys"
+  install_ok --env herdr
+  install_ok --env herdr
+  cmp "$TMP/keys" "$HOME/.config/herdr/config.toml"
+  not_contains "$(cat "$HOME/.claude/orchestration.toml")" 'radar_path'
+  [ "$(grep -c 'action invoke hhdebb.herdr-radar.unconfigure' "$HERDR_CALLS")" -eq 1 ]
+  [ "$(grep -c 'plugin unlink hhdebb.herdr-radar' "$HERDR_CALLS")" -eq 1 ]
+}
+
 @test "agent ordering links once after a Herdr upgrade to the plugin minimum" {
   fresh_install
   install_ok --env herdr
@@ -1048,46 +920,6 @@ EOF
   fresh_install
   install_ok --env herdr
   [ ! -e "$CURL_CALLS" ]
-}
-
-@test "missing mise is installed from its official script" {
-  fresh_install
-  mv "$BIN/mise" "$BIN/mise.off"
-  install_ok --env herdr
-  contains "$(cat "$CURL_CALLS")" https://mise.run
-}
-
-@test "Radar installs the pinned Node through mise even with system Node" {
-  fresh_install
-  install_ok --env herdr
-  contains "$(cat "$MISE_CALLS")" 'install node@22.20.0'
-  contains "$(cat "$HOME/.claude/herdr-radar-runtime/herdr-plugin.toml")" "$TMP/managed-node/node"
-  [ -z "$(git -C "$HOME/.claude/herdr-radar" status --porcelain)" ]
-}
-
-@test "mise install failure stops before plugin linking" {
-  fresh_install
-  run env MISE_FAIL=1 /bin/bash "$CLONE/install.sh" --env herdr
-  [ "$status" -ne 0 ]
-  not_contains "$(cat "$HERDR_CALLS")" 'plugin link'
-}
-
-@test "foreign Radar plugin is uninstalled and replaced" {
-  fresh_install
-  printf upstream >"$HERDR_PLUGIN"
-  install_ok --env herdr
-  contains "$(cat "$HERDR_CALLS")" 'plugin uninstall hhdebb.herdr-radar'
-  [ "$(cat "$HERDR_PLUGIN")" = "$(cd "$HOME/.claude" && pwd -P)/herdr-radar-runtime" ]
-  contains "$output" 'with combinaut/herdr-radar'
-}
-
-@test "foreign Radar origin is replaced by the fork" {
-  fresh_install
-  install_ok --env herdr
-  git -C "$HOME/.claude/herdr-radar" remote set-url origin "$RADAR_ORIGIN"
-  install_ok --env herdr
-  contains "$output" 'Radar origin'
-  [ "$(git -C "$HOME/.claude/herdr-radar" remote get-url origin)" = https://github.com/combinaut/herdr-radar.git ]
 }
 
 @test "failed official download never executes an installer" {
@@ -1112,14 +944,6 @@ CASES
 
 
 
-@test "wrong mise Node version stops before plugin linking" {
-  fresh_install
-  run env NODE_VERSION=18.0.0 /bin/bash "$CLONE/install.sh" --env herdr
-  [ "$status" -ne 0 ]
-  contains "$output" 'mise Node version does not match'
-  not_contains "$(cat "$HERDR_CALLS")" 'plugin link'
-}
-
 @test "empty official download is refused" {
   fresh_install
   hide_herdr
@@ -1128,29 +952,12 @@ CASES
   contains "$output" 'empty installer'
 }
 
-@test "runtime manifest is repaired and daemon restarted" {
-  fresh_install
-  install_ok --env herdr
-  printf broken >"$HOME/.claude/herdr-radar-runtime/herdr-plugin.toml"
-  : >"$HERDR_CALLS"
-  install_ok --env herdr
-  contains "$(cat "$HERDR_CALLS")" 'state-stop'
-  contains "$(cat "$HOME/.claude/herdr-radar-runtime/herdr-plugin.toml")" "$TMP/managed-node/node"
-}
-
 @test "Herdr still old after install is refused" {
   fresh_install
   hide_herdr
   run env HERDR_INSTALLED_VERSION=0.8.0 /bin/bash "$CLONE/install.sh" --env herdr
   [ "$status" -ne 0 ]
   contains "$output" 'Herdr install failed'
-}
-
-@test "missing mise Node executable is refused" {
-  fresh_install
-  rm "$TMP/managed-node/node"
-  install_fails --env herdr
-  contains "$output" 'mise did not provide Node'
 }
 
 @test "missing env prerequisites print platform fixes" {
@@ -1188,18 +995,12 @@ CASES
 
 @test "managed tools are reused without caller PATH changes" {
   fresh_install
-  for tool in herdr mise; do
-    if [ "$tool" = herdr ]; then hide_herdr; else mv "$BIN/$tool" "$BIN/$tool.off"; fi
-    install_ok --env herdr
-    : >"$CURL_CALLS"
-    install_ok --env herdr
-    [ ! -s "$CURL_CALLS" ]
-    if [ "$tool" = herdr ]; then show_herdr; else mv "$BIN/$tool.off" "$BIN/$tool"; fi
-    rm "$HOME/.local/bin/$tool"
-  done
+  hide_herdr
+  install_ok --env herdr
+  : >"$CURL_CALLS"
+  install_ok --env herdr
+  [ ! -s "$CURL_CALLS" ]
 }
-
-
 
 @test "managed tools print persistent PATH setup for the next shell" {
   fresh_install
@@ -1221,42 +1022,6 @@ CASES
   not_contains "$output" 'open a new shell'
 }
 
-@test "replacing foreign plugin restarts its existing daemon" {
-  fresh_install
-  install_ok --env herdr
-  printf foreign >"$HERDR_PLUGIN"
-  : >"$HERDR_CALLS"
-  install_ok --env herdr
-  calls=$(cat "$HERDR_CALLS")
-  contains "$calls" 'state-stop'
-  case "$calls" in *state-stop*state-start*) ;; *) false ;; esac
-}
-
-@test "repairing redirected runtime link restarts the daemon" {
-  fresh_install
-  install_ok --env herdr
-  runtime="$HOME/.claude/herdr-radar-runtime"
-  rm "$runtime/README.md"
-  printf foreign >"$TMP/foreign-readme"
-  ln -s "$TMP/foreign-readme" "$runtime/README.md"
-  : >"$HERDR_CALLS"
-  install_ok --env herdr
-  [ "$(readlink "$runtime/README.md")" = "$(cd "$HOME/.claude/herdr-radar" && pwd -P)/README.md" ]
-  calls=$(cat "$HERDR_CALLS")
-  case "$calls" in *state-stop*state-start*) ;; *) false ;; esac
-}
-
-@test "all manifest sections use the pinned Node interpreter" {
-  fresh_install
-  install_ok --env herdr
-  manifest="$HOME/.claude/herdr-radar-runtime/herdr-plugin.toml"
-  [ "$(grep -Fc "command = [\"$TMP/managed-node/node\"" "$manifest")" -eq 5 ]
-  not_contains "$(cat "$manifest")" 'command = ["node"'
-  for section in actions build panes startup events; do
-    contains "$(cat "$manifest")" "[[$section]]"
-  done
-}
-
 @test "heavy-slot installation prints PATH guidance when the managed bin is absent" {
   fresh_install
   install_ok --env herdr
@@ -1270,177 +1035,6 @@ CASES
     [ -L "$HOME/.local/bin/$helper" ]
     [ "$HOME/.local/bin/$helper" -ef "$CLONE/$helper" ]
   done
-}
-
-@test "equivalent fork origins preserve their authentication transport" {
-  fresh_install
-  install_ok --env herdr
-  radar="$HOME/.claude/herdr-radar"
-  for origin in git@github.com:combinaut/herdr-radar.git https://github.com/combinaut/herdr-radar ssh://git@github.com/combinaut/herdr-radar.git; do
-    git -C "$radar" remote set-url origin "$origin"
-    install_ok --env herdr
-    [ "$(git -C "$radar" remote get-url origin)" = "$origin" ]
-    not_contains "$output" 'Radar origin'
-  done
-}
-
-@test "plugin warning diagnostics do not trigger replacement or restart" {
-  fresh_install
-  install_ok --env herdr
-  : >"$HERDR_CALLS"
-  run env HERDR_PLUGIN_DIAGNOSTIC='; 10 warning(s)' /bin/bash "$CLONE/install.sh" --env herdr
-  [ "$status" -eq 0 ]
-  calls=$(cat "$HERDR_CALLS")
-  not_contains "$calls" 'plugin uninstall'
-  not_contains "$calls" 'plugin link'
-  not_contains "$calls" 'state-stop'
-  contains "$calls" 'state-start'
-}
-
-@test "mise calls ignore untrusted configuration in caller directory" {
-  fresh_install
-  project="$TMP/untrusted-project"
-  mkdir "$project"
-  printf '[tools]\nnode = "24"\n' >"$project/mise.toml"
-  for phase in install which; do
-    : >"$MISE_CWDS"
-    # shellcheck disable=SC2016 # The child shell receives the arguments.
-    run env MISE_UNTRUSTED_COMMAND="$phase" /bin/bash -c 'cd "$1"; exec /bin/bash "$2/install.sh" --env herdr' _ "$project" "$CLONE"
-    [ "$status" -eq 0 ]
-    [ "$(sort -u "$MISE_CWDS")" = "$(cd "$CLONE/env/herdr" && pwd -P)" ]
-  done
-}
-
-@test "custom Radar checkout keeps runtime inside Claude directory" {
-  fresh_install
-  checkout="$TMP/projects/radar"
-  run env ORCH_RADAR_PATH="$checkout" /bin/bash "$CLONE/install.sh" --env herdr
-  [ "$status" -eq 0 ]
-  [ -f "$HOME/.claude/herdr-radar-runtime/herdr-plugin.toml" ]
-  [ ! -e "$checkout-runtime" ]
-  [ "$(cat "$HERDR_PLUGIN")" = "$(cd "$HOME/.claude/herdr-radar-runtime" && pwd -P)" ]
-}
-
-@test "runtime pruning removes dangling links and restarts the daemon" {
-  fresh_install
-  install_ok --env herdr
-  runtime="$HOME/.claude/herdr-radar-runtime"
-  ln -s "$TMP/removed-source" "$runtime/removed-entry"
-  ln -s "$TMP/removed-source" "$runtime/.removed-entry"
-  ln -s "$TMP/removed-source" "$runtime/..removed-entry"
-  ln -s "$TMP" "$runtime/.valid-entry"
-  printf keep >"$runtime/personal-file"
-  : >"$HERDR_CALLS"
-  install_ok --env herdr
-  [ ! -L "$runtime/removed-entry" ]
-  [ ! -L "$runtime/.removed-entry" ]
-  [ ! -L "$runtime/..removed-entry" ]
-  [ -L "$runtime/.valid-entry" ]
-  [ "$(cat "$runtime/personal-file")" = keep ]
-  [ -L "$runtime/README.md" ]
-  contains "$(cat "$HERDR_CALLS")" state-stop
-}
-
-@test "manifest pinning rejects zero Node substitutions" {
-  printf 'command = ["python3", "script.py"]\n' >"$TMP/manifest.toml"
-  run python3 "$ROOT/env/herdr/pin-runtime.py" "$TMP/manifest.toml" "$TMP/managed-node/node"
-  [ "$status" -ne 0 ]
-  contains "$output" 'no Node commands'
-}
-
-@test "manifest pinning rejects remaining bare Node commands" {
-  cp "$ROOT/tests/fixtures/radar-plugin.toml" "$TMP/manifest.toml"
-  printf "\n[[startup]]\ncommand = [ 'node', 'extra.js' ]\n" >>"$TMP/manifest.toml"
-  run python3 "$ROOT/env/herdr/pin-runtime.py" "$TMP/manifest.toml" "$TMP/managed-node/node"
-  [ "$status" -ne 0 ]
-  contains "$output" 'unpinned Node command'
-}
-
-@test "redirected runtime root is backed up without touching its target" {
-  fresh_install
-  external="$TMP/external-runtime"
-  mkdir "$external"
-  printf keep >"$external/herdr-plugin.toml"
-  ln -s "$external" "$HOME/.claude/herdr-radar-runtime"
-  install_ok --env herdr
-  [ ! -L "$HOME/.claude/herdr-radar-runtime" ]
-  [ "$(cat "$external/herdr-plugin.toml")" = keep ]
-  [ ! -e "$external/README.md" ]
-  for backup in "$HOME"/.claude/backups/*/herdr-radar-runtime; do
-    [ -L "$backup" ]
-    [ "$(readlink "$backup")" = "$external" ]
-  done
-}
-
-@test "redirected manifest is replaced without touching external targets" {
-  fresh_install
-  install_ok --env herdr
-  manifest="$HOME/.claude/herdr-radar-runtime/herdr-plugin.toml"
-  for kind in foreign matching directory; do
-    target="$TMP/manifest-target-$kind"
-    case "$kind" in
-      foreign) printf keep >"$target" ;;
-      matching) cp "$manifest" "$target" ;;
-      directory) mkdir "$target"; printf keep >"$target/marker" ;;
-    esac
-    if [ "$kind" != directory ]; then cp "$target" "$TMP/before"; fi
-    rm "$manifest"
-    ln -s "$target" "$manifest"
-    : >"$HERDR_CALLS"
-    install_ok --env herdr
-    [ ! -L "$manifest" ]
-    [ -f "$manifest" ]
-    if [ "$kind" = directory ]; then
-      [ "$(cat "$target/marker")" = keep ]
-      [ "$(find "$target" -type f | wc -l | tr -d ' ')" -eq 1 ]
-    else
-      cmp -s "$TMP/before" "$target"
-    fi
-    contains "$(cat "$HERDR_CALLS")" state-stop
-  done
-}
-
-@test "manifest substitution ignores comments and unrelated keys" {
-  printf '# command = ["node", "comment.js"]\nprecommand = ["node", "unrelated.js"]\n' >"$TMP/noncommands.toml"
-  run python3 "$ROOT/env/herdr/pin-runtime.py" "$TMP/noncommands.toml" "$TMP/managed-node/node"
-  [ "$status" -ne 0 ]
-  contains "$output" 'no Node commands'
-  cat "$ROOT/tests/fixtures/radar-plugin.toml" "$TMP/noncommands.toml" >"$TMP/manifest.toml"
-  run python3 "$ROOT/env/herdr/pin-runtime.py" "$TMP/manifest.toml" "$TMP/managed-node/node"
-  [ "$status" -eq 0 ]
-  contains "$output" '# command = ["node", "comment.js"]'
-  contains "$output" 'precommand = ["node", "unrelated.js"]'
-}
-
-@test "manifest rendering failure removes its private temporary file" {
-  mkdir "$TMP/invalid-radar"
-  printf 'command = ["python3", "script.py"]\n' >"$TMP/invalid-radar/herdr-plugin.toml"
-  # shellcheck disable=SC2016 # The child shell receives the arguments.
-  run /bin/bash -eu -c '
-    . "$1/env/herdr/install.sh"
-    ENV_DIR="$1/env/herdr" CLAUDE_DIR="$HOME/.claude" RADAR_NODE="$3" moved=0
-    say() { :; }
-    die() { echo "$*"; exit 1; }
-    link_entry() { ln -s "$1" "$2"; }
-    prepare_plugin "$2"
-  ' _ "$ROOT" "$TMP/invalid-radar" "$TMP/managed-node/node"
-  [ "$status" -ne 0 ]
-  contains "$output" 'cannot pin the Radar runtime manifest'
-  [ -z "$(find "$HOME/.claude/herdr-radar-runtime" -name '.herdr-plugin.*' -type f)" ]
-  [ ! -e "$HOME/.claude/herdr-radar-runtime/herdr-plugin.toml" ]
-}
-
-@test "manifest publication failure removes its private temporary file" {
-  fresh_install
-  install_ok --env herdr
-  runtime="$HOME/.claude/herdr-radar-runtime"
-  rm "$runtime/herdr-plugin.toml"
-  mkdir "$runtime/herdr-plugin.toml"
-  printf keep >"$runtime/herdr-plugin.toml/marker"
-  install_fails --env herdr
-  contains "$output" 'cannot replace the Radar runtime manifest'
-  [ "$(cat "$runtime/herdr-plugin.toml/marker")" = keep ]
-  [ -z "$(find "$runtime" -name '.herdr-plugin.*' -type f)" ]
 }
 
 # bats test_tags=macos
@@ -1777,7 +1371,7 @@ EOF
     [[ "$output" == *"ORCH_CONFIG is not a regular file"* ]]
     [[ "$output" != *"incorrectly-continued"* ]]
 
-    run env ORCH_CONFIG="$config" ORCH_RADAR_PATH="$TMP" bash "$ROOT/hooks/orch-update-check.sh"
+    run env ORCH_CONFIG="$config" bash "$ROOT/hooks/orch-update-check.sh"
     [ "$status" -ne 0 ]
     [[ "$output" == *"ORCH_CONFIG is not a regular file"* ]]
   done

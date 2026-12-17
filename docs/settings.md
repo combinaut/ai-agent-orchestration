@@ -29,6 +29,7 @@ It lists every setting the global file accepts by its short name, such as `codex
 | GitHub | `pr`, `pr_tabs`, `audit`, `legacy` |
 | Watchers | `watchers`, `alerts`, `hog`, `host` |
 | Herdr | `herdr`, `user_todo`, `user_questions`, `remote_control` |
+| Sidebar | [Architect order and display](#sidebar) |
 | Doctor | [Doctor checks and advice](#doctor) |
 | Update | [Orchestrator updates](#-update-from-the-popup) |
 | Advanced | `install`, `doctor`, `statusline` |
@@ -110,6 +111,12 @@ A family left out is never started: the installer does not ask for its models, a
 
 `[providers] claude` lists the Claude worker tiers the architects may start: `haiku`, `sonnet`, `opus`, `fable` (the default is all four). Only these names, at least one; anything else stops with an `ERROR:`. The architects pick Claude tiers only from the list, and `orch-settings` prints it as `ORCH_CLAUDE_TIERS`. The Coordinator and architect models are their own settings.
 
+## Sidebar
+
+In Herdr 0.9.5 or later, press **prefix+shift+s** and select **Sidebar**. The Coordinator stays first. Use ↑↓ to select an architect, Shift+↑↓ to move the whole group and **c** to cycle its colour. Press **s** to save the order in Agents and Spaces. This changes Space numbers. Press **r** to discard unsaved edits.
+
+Press **e** to switch between the order and display controls. Select a setting with ↑↓ and press Space to cycle its values. Choose names or tab labels, icon style, indentation, group spacing, headings, state marks, idle thresholds, appearance and the path, branch and to-do segments of the tab bar. Press **s** to save. Order and row preferences belong to the Herdr session. The theme and layout use Herdr’s shared config. Hand-written theme, sidebar and tab bar settings take precedence.
+
 ## Doctor
 
 ![Doctor tab with sample check results](assets/doctor.png)
@@ -170,7 +177,6 @@ Press **i** or run `orch-doctor --ai` to ask Claude for advice. It uses the firs
 | `recycle.park_idle` | `ORCH_PARK_IDLE` | `false` | Park architects that have no open PR, worker or watcher |
 | `install.repo_path` | `ORCH_REPO_PATH` | empty | The clone install.sh keeps up to date and links into ~/.claude; empty means ~/.claude/ai-agent-orchestration |
 | `install.env` | `ORCH_ENV` | empty | Env adapter install.sh runs without --env (a directory under env/); empty means herdr, "none" skips the env step |
-| `install.radar_path` | `ORCH_RADAR_PATH` | empty | Herdr Radar checkout; empty means ~/.claude/herdr-radar |
 | `watchers.service` | `ORCH_WATCHERS_SERVICE` | `false` | Register the watchers as launchd or systemd user services; needs herdr.bin and herdr.socket |
 | `watchers.python3` | `ORCH_PYTHON3` | `"python3"` | Interpreter for the watcher scripts (3.11 or newer); services get it, or the installer's Python 3.11+ when it is older |
 | `watchers.pr_scope` | `ORCH_WATCHERS_PR_SCOPE` | empty | GitHub search scope for the PR watchers, for example "org:acme" |
@@ -285,7 +291,6 @@ These are read from the environment and never from a file.
 | `ORCH_REPO_URL` | empty | Git URL the installer clones instead of `https://github.com/combinaut/ai-agent-orchestration.git` (for forks and tests) |
 | `ORCH_PYTHON_FALLBACKS` | `/opt/homebrew/bin/python3 /usr/local/bin/python3` | Absolute interpreters the loader and the installer try after `python3` on `PATH`; empty tries none |
 | `ORCH_LAUNCHD_WAIT_TRIES`, `ORCH_LAUNCHD_WAIT_SLEEP` | `40`, `0.5` | macOS: how often and how long (seconds) the installer waits for launchd to unload a job |
-| `ORCH_RADAR_WAIT_TRIES`, `ORCH_RADAR_WAIT_SLEEP` | `40`, `0.5` | How often and how long (seconds) the herdr env waits for the old Radar daemon to exit and the new one to answer |
 | `ORCH_HERDR_SESSION_TIMEOUT_S` | `10` | Seconds `orch-sweep run` waits for Herdr to give the worker session. Must be an integer from 1 to 86400 |
 
 ## 🚚 Moving from `orchestration.env`
