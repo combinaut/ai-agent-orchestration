@@ -16,23 +16,21 @@ A repo key in the global file (except the two `review.*` keys above), a global k
 
 ## 🎛 Edit in a popup
 
-![Settings popup with the Herdr tab selected](assets/settings-popup.png)
-
 With the herdr env, `prefix+shift+s` opens a popup titled "Settings Orchestrator" that edits the global file. `herdr.settings_popup = false` plus a run of `install.sh` removes the key and the plugin; `python3 ~/.claude/coordinator/settings-view.py` runs the same editor in any terminal.
 
-It lists every setting the global file accepts by its short name, such as `codex_worker`, under the relevant tab, with the setting's description and when a change takes effect. A value the file does not set reads `default`. Repo-only settings are not listed. ← and → switch tabs. The Doctor and Update tabs show diagnostics and actions. The last tab, Advanced, shows the settings file path, the `install` and `doctor` settings, and the Status line editor.
+The popup opens on **Sidebar**. Use ← and → to switch tabs. Each global setting shows its short name, description and when a change takes effect. A value marked `default` comes from the built-in defaults. Only global settings are editable.
 
 | Tab | Sections |
 |---|---|
-| Models | `providers`, `models`, `pi` |
-| Workers | `workers`, `recycle`, `heavy_slots`, `review`, `guard`, `focus` |
-| GitHub | `pr`, `pr_tabs`, `audit`, `legacy` |
-| Watchers | `watchers`, `alerts`, `hog`, `host` |
-| Herdr | `herdr`, `user_todo`, `user_questions`, `remote_control` |
 | Sidebar | [Architect order and display](#sidebar) |
+| Herdr | `herdr`, `user_todo`, `user_questions`, `remote_control` |
+| Source control | Pull requests (`pr`), PR tabs (`pr_tabs`), Audits (`audit`), Legacy check (`legacy`) |
+| Models | `providers`, `models`, `pi` |
 | Doctor | [Doctor checks and advice](#doctor) |
 | Update | [Orchestrator updates](#-update-from-the-popup) |
-| Advanced | `install`, `doctor`, `statusline` |
+| Advanced | `workers`, `recycle`, `heavy_slots`, `review`, `guard`, `focus`, `watchers`, `architects`, `alerts`, `hog`, `host`, `install`, `doctor`, `statusline` |
+
+Source control and Advanced group settings under section headings. Guard and Focus point to the repository’s `.orchestration.toml`, where those settings belong. Advanced shows the settings file path at the top and the Status line editor at the bottom. Use `/` to jump to a full key such as `workers.idle_s` or `architects.idle_s`.
 
 Enter edits a value in its row or opens the list editor. Enter confirms a value, `s` confirms a list, and Esc cancels the field or list edit. Confirmed changes stay in the popup until Apply writes them to the file. An on/off setting or a fixed set of values shows `‹ value ›`, and ← and → change it.
 
@@ -45,7 +43,7 @@ Enter edits a value in its row or opens the list editor. Enter confirms a value,
 | other lists | Enter, then `a` add, Enter edit, `x` delete, `J`/`K` move, `s` confirm |
 | status line (`statusline.blocks`) | On the Advanced tab: ↑ and ↓ select, Space toggles on/off, Shift+↑ and Shift+↓ move, `s` saves, `r` resets to the default order |
 
-On a selected setting, `u` selects its default. `/` matches the full key (for example, `models.codex_worker`) across all tabs and groups matches by tab name. Clearing the filter shows the tab of the selected match. Esc leaves a field, then a list, then the filter. Opening Settings again keeps an existing popup and its edits. Esc or `q` from the settings list closes the popup immediately when it is clean. With unsaved changes, `a` applies and closes, `s` discards and closes, and Esc returns to the editor. Clicking a row selects it, and clicking its value opens the editor for that setting.
+On a selected setting, `u` selects its default. `/` matches the full key (for example, `models.codex_worker`) across all tabs and groups matches by tab and section. Clearing the filter shows the tab of the selected match. Esc leaves a field, then a list, then the filter. Opening Settings again keeps an existing popup and its edits. Esc or `q` from the settings list closes the popup immediately when it is clean. With unsaved changes, `a` applies and closes, `s` discards and closes, and Esc returns to the editor. Clicking a row selects it, and clicking its value opens the editor for that setting.
 
 - A value is checked before it is written: its type, its allowed values, and that the whole file still loads. The popup also checks number ranges (finite and not negative; `audit.page_prs` and `audit.page_nodes` 1-100; `alerts.escalate_ratio` above 1; `workers.wait_repeat_s` at least 60; `host.pressure_min_pct` and `recycle.pct` at most 100; `heavy_slots.max`, `audit.packs_max`, `audit.worktrees_max`, `legacy.scans_max`, `legacy.reads_max`, `workers.ask_timeout_s` and `doctor.timeout_s` at least 1) and refuses control characters.
 - Only the changed value is rewritten. Comments, other lines, line endings, the file mode and a symlink stay. Comments inside a multi-line list you change move above its key. A key written in a form that cannot be changed in place (such as an inline table) is refused; edit it by hand.
@@ -113,7 +111,7 @@ A family left out is never started: the installer does not ask for its models, a
 
 ## Sidebar
 
-In Herdr 0.9.5 or later, press **prefix+shift+s** and select **Sidebar**. The Coordinator stays first. Use ↑↓ to select an architect, Shift+↑↓ to move the whole group and **c** to cycle its colour. Press **s** to save the order in Agents and Spaces. This changes Space numbers. Press **r** to discard unsaved edits.
+In Herdr 0.9.5 or later, press **prefix+shift+s** to open **Sidebar**. The Coordinator stays first. Use ↑↓ to select an architect, Shift+↑↓ to move the whole group and **c** to cycle its colour. Press **s** to save the order in Agents and Spaces. This changes Space numbers. Press **r** to discard unsaved edits.
 
 A solid block marks each architect. A thin line in the same colour runs beside its workers. Idle workers have grey titles and icons.
 

@@ -28,7 +28,7 @@ from reminder_picker import SGR  # noqa: E402
 Size = namedtuple("Size", "columns lines")
 UP, DOWN, RIGHT, LEFT = "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D"
 ENTER, ESC, BACKSPACE, CLEAR = "\r", "\x1b", "\x7f", "\x15"
-FILLED = re.compile(r"\x1b\[[\d;]*48;5;\d+[\d;]*m ([a-z]+) \x1b\[0m")
+FILLED = re.compile(r"\x1b\[[\d;]*48;5;\d+[\d;]*m ([A-Za-z ]+) \x1b\[0m")
 
 
 def load_view():
@@ -171,21 +171,37 @@ class CoverageTest(ViewCase):
 
 
 TABS = [
-    ("Models", ("providers", "models", "pi")),
-    ("Workers", ("workers", "recycle", "heavy_slots", "review", "guard", "focus")),
-    ("GitHub", ("pr", "pr_tabs", "audit", "legacy")),
-    ("Watchers", ("watchers", "architects", "alerts", "hog", "host")),
-    ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),
     ("Sidebar", ()),
+    ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),
+    ("Source control", ("pr", "pr_tabs", "audit", "legacy")),
+    ("Models", ("providers", "models", "pi")),
     ("Doctor", ()),
     ("Update", ()),
-    ("Advanced", ("install", "doctor", "statusline")),
+    (
+        "Advanced",
+        (
+            "workers",
+            "recycle",
+            "heavy_slots",
+            "review",
+            "guard",
+            "focus",
+            "watchers",
+            "architects",
+            "alerts",
+            "hog",
+            "host",
+            "install",
+            "doctor",
+            "statusline",
+        ),
+    ),
 ]
 
 
 class TabTest(ViewCase):
     def tab_names(self):
-        return [name.lower() for name, _ in TABS]
+        return [name for name, _ in TABS]
 
     def test_the_tabs_are_in_order(self):
         self.assertEqual(list(self.view.TABS), TABS)
@@ -211,13 +227,13 @@ class TabTest(ViewCase):
                 self.keys(app, RIGHT)
         self.assertEqual(sorted(seen), sorted(x.key for x in s.listed("global")))
 
-    def test_rows_show_setting_names_without_section_headers(self):
+    def test_models_shows_short_names_without_section_headers(self):
         self.at("models.architect")
         self.assertRegex(self.frame(), r"> architect +\S")
         self.assertIn("\n  enabled ", self.frame())
         self.assertNotIn("[providers]", self.frame())
 
-    def test_each_tab_has_unique_short_labels(self):
+    def test_sections_list_their_settings_in_order(self):
         app = self.app()
         for tab, (title, tables) in enumerate(TABS):
             if not tables:
@@ -232,8 +248,19 @@ class TabTest(ViewCase):
                     if setting.key != self.view.STATUSLINE_KEY
                 ]
                 self.assertEqual(labels, regular)
-                names = [setting.name for setting in app.rows]
-                self.assertEqual(len(names), len(set(names)))
+
+    def test_source_control_headings_and_help(self):
+        app = self.app()
+        self.keys(app, RIGHT, RIGHT)
+        self.assertEqual(self.active(), "Source control")
+        lines, _, rows = app.body(120)
+        self.assertEqual(
+            [SGR.sub("", line) for i, line in enumerate(lines) if i not in rows],
+            ["Pull requests", "PR tabs", "Audits", "Legacy check"],
+        )
+        for _ in app.rows:
+            self.assertNotIn("github", self.frame().lower())
+            self.keys(app, DOWN)
 
     def test_the_longest_setting_name_keeps_a_gap_before_its_value(self):
         longest = max(s.listed("global"), key=lambda setting: len(setting.name))
@@ -249,7 +276,7 @@ class TabTest(ViewCase):
             else:
                 app.render()
             names.append(self.active())
-        self.assertEqual(names, ["models", "workers", "models", "advanced", "models"])
+        self.assertEqual(names, ["Sidebar", "Herdr", "Sidebar", "Advanced", "Sidebar"])
 
     def test_a_new_tab_starts_on_its_first_row(self):
         app = self.app()
@@ -273,11 +300,11 @@ class TabTest(ViewCase):
         self.size = Size(30, 30)
         app = self.app()
         self.keys(app, LEFT)
-        self.assertEqual(self.active(), "advanced")
+        self.assertEqual(self.active(), "Advanced")
 
     def test_the_help_line_names_the_tab_keys(self):
         self.size = Size(100, 30)
-        self.app()
+        self.at("models.architect")
         self.assertIn(
             "←→ tab · ↑↓ select · Enter edit · u default · a Apply · / filter · Esc/q close",
             self.frame(),
@@ -294,7 +321,7 @@ class TabLookTest(ViewCase):
         self.app()
         names = self.tab_rows()[0]
         self.assertEqual(SGR.findall(names), ["\033[1;48;5;141;38;5;16m", "\033[0m"])
-        self.assertIn("\033[1;48;5;141;38;5;16m models \033[0m", names)
+        self.assertIn("\033[1;48;5;141;38;5;16m Sidebar \033[0m", names)
 
     def test_a_thin_rule_runs_under_the_tab_row(self):
         for width in (100, 30):
@@ -310,7 +337,7 @@ class AdvancedTabTest(ViewCase):
         app = self.app()
         self.assertNotIn(str(self.path), self.frame())
         self.keys(app, LEFT)
-        self.assertEqual(self.active(), "advanced")
+        self.assertEqual(self.active(), "Advanced")
         self.assertIn(f"Settings file: {self.path}", self.frame())
         self.assertNotIn("no setting matches", self.frame())
 
@@ -320,24 +347,37 @@ class AdvancedTabTest(ViewCase):
         self.keys(app, LEFT)
         self.assertIn(str(self.path), self.frame().replace("\r\n", ""))
 
-    def test_the_install_settings_follow_the_path_without_a_second_heading(self):
+    def test_section_headings_follow_the_path_in_advanced(self):
         app = self.app()
         self.keys(app, LEFT)
-        frame = self.frame()
+        frame = "\n".join(SGR.sub("", line) for line in app.body(120)[0])
         order = [
             frame.index(text)
             for text in (
                 "Settings file:",
+                "Workers",
+                "Recycle",
+                "Heavy slots",
+                "Review",
+                "Guard",
+                "Focus",
+                "Watchers",
+                "Architects",
+                "Alerts",
+                "Resource hogs",
+                "Host",
+                "Install",
                 " repo_path ",
                 " env ",
+                "Doctor",
+                "Status line",
             )
         ]
         self.assertEqual(order, sorted(order))
-        self.assertNotIn("advanced", frame.split("\r\n")[2:])
 
     def test_an_install_setting_is_still_edited_on_the_advanced_tab(self):
-        app = self.app()
-        self.keys(app, LEFT, DOWN, ENTER, "x", ENTER)
+        app = self.at("install.env")
+        self.keys(app, ENTER, "x", ENTER)
         self.assertEqual(app.value(s.BY_KEY["install.env"]), "x")
 
     def test_a_short_advanced_tab_scrolls_back_up_to_the_path(self):
@@ -348,7 +388,7 @@ class AdvancedTabTest(ViewCase):
         self.assertNotIn("Settings file:", self.frame())
         self.keys(app, UP, UP)
         self.assertIn("Settings file:", self.frame())
-        self.assertIn("> repo_path ", self.frame())
+        self.assertEqual(app.current().table, "workers")
 
     def test_a_filter_with_no_match_on_the_advanced_tab_says_so(self):
         app = self.app()
@@ -361,12 +401,12 @@ class AdvancedTabTest(ViewCase):
             with self.subTest(closing=closing):
                 app = self.app()
                 self.keys(app, LEFT, LEFT, "/", closing)
-                self.assertEqual(self.active(), "update")
+                self.assertEqual(self.active(), "Update")
 
     def test_a_match_picked_from_the_update_tab_opens_its_own_tab(self):
         app = self.app()
         self.keys(app, LEFT, LEFT, "/", *"herdr.todo_pane", ENTER, ESC)
-        self.assertEqual(self.active(), "herdr")
+        self.assertEqual(self.active(), "Herdr")
         self.assertEqual(app.rows[app.selected].key, "herdr.todo_pane")
 
 
@@ -1286,8 +1326,7 @@ class OutdatedCodeTest(ViewCase):
 
     def test_click_before_the_next_refresh_opens_no_editor(self):
         copy = self.schema()
-        app = self.app()
-        app.render()
+        app = self.at("models.architect")
         self.change_code(copy)
         column, line = self.view.VALUE_COLUMN, next(iter(app.hits))
         app.feed(f"\x1b[<0;{column};{line}M")
@@ -1464,7 +1503,7 @@ class FilterTest(ViewCase):
         )
         lines = [line.rstrip() for line in self.frame().split("\r\n")]
         groups = [line for line in lines if line in dict(TABS)]
-        self.assertEqual(groups, ["Workers", "GitHub", "Watchers"])
+        self.assertEqual(groups, ["Source control", "Advanced"])
 
     def test_slash_alone_lists_every_tab(self):
         app = self.app()
@@ -1474,7 +1513,7 @@ class FilterTest(ViewCase):
     def test_the_active_tab_follows_the_selected_match(self):
         app = self.app()
         self.keys(app, "/", *"herdr.todo_pane", ENTER)
-        self.assertEqual(self.active(), "herdr")
+        self.assertEqual(self.active(), "Herdr")
 
     def test_escape_returns_to_the_tab_of_the_selected_match(self):
         app = self.app()
@@ -1944,7 +1983,7 @@ class ScreenTest(ViewCase):
 
     def test_the_list_scrolls_to_keep_the_selection_visible(self):
         self.size = Size(100, 14)
-        app = self.app()
+        app = self.at("providers.enabled")
         for _ in range(len(app.rows) + 5):
             self.keys(app, DOWN)
         self.assertEqual(app.selected, len(app.rows) - 1)
@@ -2017,8 +2056,7 @@ class StatuslineEditorTest(ViewCase):
         return app
 
     def test_advanced_tab_shows_status_line_section_blocks_and_preview(self):
-        app = self.app()
-        self.keys(app, LEFT)
+        self.open_statusline()
         frame = self.frame()
         self.assertIn("Status line", frame)
         for label in (
@@ -2165,14 +2203,13 @@ class StatuslineEditorTest(ViewCase):
     def test_filter_enter_on_statusline_blocks_jumps_to_advanced_section(self):
         app = self.app()
         self.keys(app, "/", *"statusline.blocks", ENTER, ENTER)
-        self.assertEqual(self.active(), "advanced")
+        self.assertEqual(self.active(), "Advanced")
         self.assertFalse(app.searching())
         self.assertIsNone(app.editor)
         self.assertEqual(app.current().key, "statusline.blocks")
 
     def test_clicking_a_status_line_block_selects_it(self):
-        app = self.app()
-        self.keys(app, LEFT)
+        app = self.open_statusline()
         line = next(
             n
             for n, text in enumerate(self.frame().split("\r\n"), 1)
