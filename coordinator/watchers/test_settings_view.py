@@ -434,8 +434,6 @@ class SidebarTest(ViewCase):
             patch.object(agent_order, "call", return_value={"snapshot": self.data})
         )
         self.app_view = self.app()
-        self.app_view.show_tab(self.view.SIDEBAR_TAB)
-        self.app_view.render()
 
     def test_order_uses_session_titles_through_move_and_save(self):
         for space, pane, label in zip(
