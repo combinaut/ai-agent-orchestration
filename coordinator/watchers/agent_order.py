@@ -36,11 +36,13 @@ def call(method, **params):
 
 def move(order, workspace, step):
     if workspace not in order:
-        return
+        return False
     index = order.index(workspace)
     target = index + step
-    if 0 <= target < len(order):
-        order[index], order[target] = order[target], order[index]
+    if not 0 <= target < len(order):
+        return False
+    order[index], order[target] = order[target], order[index]
+    return True
 
 
 def pane_roles(panes):
@@ -98,7 +100,7 @@ class Groups:
 
     def shift(self, step):
         key = os.environ.get("HERDR_WORKSPACE_ID")
-        move(self.order, self.owners.get(key) or key, step)
+        return move(self.order, self.owners.get(key) or key, step)
 
 
 def load(path):
@@ -121,8 +123,8 @@ def apply(step=0, edited=None):
             groups.order = [key for key in edited if key in groups.order] + [
                 key for key in groups.order if key not in edited
             ]
-        if step:
-            groups.shift(step)
+        if step and not groups.shift(step):
+            return
         call("agent.view.set", **VIEW)
         try:
             save(groups, path)

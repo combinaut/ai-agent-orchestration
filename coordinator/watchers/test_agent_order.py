@@ -45,24 +45,21 @@ class AgentOrderTest(IsolatedTestCase):
             panel.Groups(restored, groups.state()).spaces()[-2:], ["worker", "other"]
         )
 
-    def test_move_and_edges(self):
-        order = ["a", "b", "c"]
-        for key, step in [("a", -1), ("c", 1), ("missing", 1)]:
-            panel.move(order, key, step)
-        self.assertEqual(order, ["a", "b", "c"])
-        panel.move(order, "b", -1)
-        self.assertEqual(order, ["b", "a", "c"])
-        panel.move(order, "b", 1)
-        self.assertEqual(order, ["a", "b", "c"])
+    def test_shortcuts_outside_groups_and_at_edges_do_not_activate(self):
+        self.data["workspaces"].insert(0, {"workspace_id": "other"})
+        for key, step in [("a", -1), ("b", 1), ("other", 1)]:
+            os.environ["HERDR_WORKSPACE_ID"] = key
+            panel.apply(step=step)
+            self.rpc.assert_called_with("session.snapshot")
+            self.assertFalse(panel.order_path().exists())
 
     def setUp(self):
         home = self.enterContext(tempfile.TemporaryDirectory())
         env = dict(HOME=home, HERDR_SOCKET_PATH="test", HERDR_WORKSPACE_ID="worker")
         self.enterContext(patch.dict(os.environ, env))
         panel.order_path().parent.mkdir()
-        self.data = snapshot(
-            dict(a=None, b=None, worker="a"), a="architect", b="architect"
-        )
+        spaces = dict(a=None, b=None, worker="a")
+        self.data = snapshot(spaces, a="architect", b="architect")
         self.rpc = self.enterContext(
             patch.object(panel, "call", return_value={"snapshot": self.data})
         )
@@ -92,9 +89,7 @@ class AgentOrderTest(IsolatedTestCase):
         editor = panel.Editor(None)
         editor.feed("\x1b[Bk")
         self.data["workspaces"].append({"workspace_id": "c"})
-        self.data["panes"].append(
-            {"workspace_id": "c", "tokens": {"role": "architect"}}
-        )
+        self.data["panes"].append(dict(workspace_id="c", tokens=dict(role="architect")))
         editor.feed("\r")
         self.assertEqual(
             json.loads(panel.order_path().read_text())["order"], ["b", "a", "c"]
