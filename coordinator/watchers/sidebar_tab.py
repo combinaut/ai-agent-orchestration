@@ -26,23 +26,47 @@ def safe(text):
     return "".join(c for c in text if c.isprintable())
 
 
+def order_labels(groups):
+    snapshot = groups.snapshot
+    tabs = {tab["tab_id"]: tab["label"] for tab in snapshot.get("tabs", [])}
+    agents = {agent["pane_id"]: agent for agent in snapshot.get("agents", [])}
+    labels = {key: groups.labels[key] for key in groups.order}
+    tagged = agent_order.pane_roles(snapshot["panes"])
+    for pane in snapshot["panes"]:
+        key = pane["workspace_id"]
+        role = pane.get("tokens", {}).get("role")
+        if key not in labels or role != tagged.get(key):
+            continue
+        agent = pane | agents.get(pane.get("pane_id"), {})
+        title = rows.session_title(
+            agent, tabs.get(agent.get("tab_id")), pane.get("label"), groups.labels[key]
+        )
+        if title and (role == "architect" or title.startswith(("Architect::", "PR::"))):
+            labels[key] = title
+    return labels
+
+
 class SidebarTab:
     def __init__(self):
         self.groups = None
         self.display = False
         self.index = 0
 
+    def set_groups(self, groups):
+        self.groups = groups
+        self.labels = order_labels(groups)
+
     def load(self, env):
         self.groups = None
         self.index = 0
         if not env.get("HERDR_SOCKET_PATH"):
             return "Open settings in Herdr to edit the sidebar."
-        self.groups = agent_order.load(agent_order.order_path())
+        self.set_groups(agent_order.load(agent_order.order_path()))
         self.groups.options = rows.settings(self.groups.options)
         return ""
 
     def save(self):
-        self.groups = agent_order.apply(edited=self.groups)
+        self.set_groups(agent_order.apply(edited=self.groups))
         if sidebar_layout.configure(self.groups.options):
             agent_order.call("server.reload_config")
         if not self.display:
@@ -109,7 +133,7 @@ class SidebarTab:
         for index, key in enumerate(self.groups.order):
             count = counts[key]
             workers = f"  {count} worker{'s' if count != 1 else ''}" if count else ""
-            label = safe(self.groups.labels[key])
+            label = safe(self.labels[key])
             stripe = (
                 colour(rows.swatch(self.groups, key))
                 if self.groups.options["bands"]

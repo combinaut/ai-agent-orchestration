@@ -397,6 +397,33 @@ class SidebarTest(ViewCase):
         self.app_view.show_tab(self.view.SIDEBAR_TAB)
         self.app_view.render()
 
+    def test_order_uses_session_titles_through_move_and_save(self):
+        for space, pane, label in zip(
+            self.data["workspaces"][:3],
+            self.data["panes"],
+            ["Demo", "Custom Tools", "PR Reviewer"],
+        ):
+            space["label"] = label
+            pane.update(pane_id=pane["workspace_id"], tab_id=pane["workspace_id"])
+        self.data["agents"] = [
+            dict(
+                pane_id="a", name="demo-123", terminal_title_stripped="Architect::Demo"
+            ),
+            dict(pane_id="b", name="custom-tools"),
+        ]
+        self.data["tabs"] = [dict(tab_id="b", label="Architect::Custom::Tools")]
+        self.data["panes"][2]["label"] = "PR::Reviewer"
+        self.keys(self.app_view, "r")
+        self.assertIn("1. Architect::Demo  1 worker", self.frame())
+        self.assertIn("2. Architect::Custom::Tools  2 workers", self.frame())
+        self.assertIn("3. PR::Reviewer", self.frame())
+        self.keys(self.app_view, "\x1b[1;2B", "s")
+        self.assertIn("1. Architect::Custom::Tools  2 workers", self.frame())
+        self.assertIn("2. Architect::Demo  1 worker", self.frame())
+        self.data["panes"][0]["tokens"].clear()
+        self.keys(self.app_view, "r")
+        self.assertIn("2. Architect::Demo  1 worker", self.frame())
+
     def test_counts_move_reset_and_save_with_arrival(self):
         app = self.app_view
         self.assertIn("Coordinator", self.frame())

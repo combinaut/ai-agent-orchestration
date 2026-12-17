@@ -56,6 +56,7 @@ def pane_roles(panes):
 
 class Groups:
     def __init__(self, snapshot, saved):
+        self.snapshot = snapshot
         spaces = snapshot["workspaces"]
         self.ids = [w["workspace_id"] for w in spaces]
         self.labels = {
