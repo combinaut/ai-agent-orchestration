@@ -28,10 +28,8 @@ class AgentOrderTest(IsolatedTestCase):
             dict(
                 worker="a", other="missing", b="b", a=None, c=None, helper="b", top=None
             ),
-            a="architect",
-            b="architect",
-            c="architect",
             top="coordinator",
+            **dict.fromkeys(["a", "b", "c"], "architect"),
         )
         groups = panel.Groups(data, {"order": ["gone", "a", "b"]})
         self.assertEqual(groups.order, ["a", "b", "c"])
@@ -70,22 +68,20 @@ class AgentOrderTest(IsolatedTestCase):
         )
 
     def test_worker_action_moves_group_and_survives_recycle(self):
+        expected = ["b", "a", "worker"]
         panel.apply(step=1)
-        self.rpc.assert_called_with(
-            "workspace.move_block", workspace_ids=["b", "a", "worker"]
-        )
+        self.rpc.assert_called_with("workspace.move_block", workspace_ids=expected)
         self.rpc.reset_mock()
         self.data["panes"].clear()
         panel.watch_pass()
-        self.rpc.assert_called_with(
-            "workspace.move_block", workspace_ids=["b", "a", "worker"]
-        )
+        self.rpc.assert_called_with("workspace.move_block", workspace_ids=expected)
 
     def test_rejected_move_can_be_canceled(self):
         editor = panel.Editor(None)
-        self.rpc.side_effect = [{"snapshot": self.data}, {}, RuntimeError("closed")]
+        self.rpc.side_effect = [{"snapshot": self.data}, {}, RuntimeError("closed"), {}]
         editor.feed("j\r")
         self.assertFalse(editor.closing)
+        self.rpc.assert_called_with("agent.view.clear", source=panel.VIEW["source"])
         editor.feed("q")
         self.assertFalse(panel.order_path().exists())
 
@@ -95,13 +91,9 @@ class AgentOrderTest(IsolatedTestCase):
         self.assertFalse(panel.order_path().exists())
         editor = panel.Editor(None)
         editor.feed("\x1b[Bk")
-        self.data.update(
-            snapshot(
-                dict(a=None, b=None, c=None),
-                a="architect",
-                b="architect",
-                c="architect",
-            )
+        self.data["workspaces"].append({"workspace_id": "c"})
+        self.data["panes"].append(
+            {"workspace_id": "c", "tokens": {"role": "architect"}}
         )
         editor.feed("\r")
         self.assertEqual(
