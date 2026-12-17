@@ -59,14 +59,8 @@ class AgentOrderTest(IsolatedTestCase):
 
     def setUp(self):
         home = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(
-            patch.dict(
-                os.environ,
-                HOME=home,
-                HERDR_SOCKET_PATH="test",
-                HERDR_WORKSPACE_ID="worker",
-            )
-        )
+        env = dict(HOME=home, HERDR_SOCKET_PATH="test", HERDR_WORKSPACE_ID="worker")
+        self.enterContext(patch.dict(os.environ, env))
         panel.order_path().parent.mkdir()
         self.data = snapshot(
             dict(a=None, b=None, worker="a"), a="architect", b="architect"
@@ -80,11 +74,20 @@ class AgentOrderTest(IsolatedTestCase):
         self.rpc.assert_called_with(
             "workspace.move_block", workspace_ids=["b", "a", "worker"]
         )
+        self.rpc.reset_mock()
         self.data["panes"].clear()
         panel.watch_pass()
         self.rpc.assert_called_with(
             "workspace.move_block", workspace_ids=["b", "a", "worker"]
         )
+
+    def test_rejected_move_can_be_canceled(self):
+        editor = panel.Editor(None)
+        self.rpc.side_effect = [{"snapshot": self.data}, {}, RuntimeError("closed")]
+        editor.feed("j\r")
+        self.assertFalse(editor.closing)
+        editor.feed("q")
+        self.assertFalse(panel.order_path().exists())
 
     def test_popup_cancel_and_save_with_new_arrival(self):
         editor = panel.Editor(None)

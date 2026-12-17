@@ -124,12 +124,12 @@ def apply(step=0, edited=None):
         if step:
             groups.shift(step)
         call("agent.view.set", **VIEW)
-        text = json.dumps(groups.state()) + "\n"
-        if not path.exists() or path.read_text() != text:
-            atomic_write(path, text)
         desired = groups.spaces()
         if desired != groups.ids:
             call("workspace.move_block", workspace_ids=desired)
+        text = json.dumps(groups.state()) + "\n"
+        if not path.exists() or path.read_text() != text:
+            atomic_write(path, text)
 
 
 def watch_pass():
