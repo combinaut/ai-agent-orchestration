@@ -108,7 +108,15 @@ case "$1 ${2:-}" in
     ;;
   'plugin link')
     case "$3" in *"/${HERDR_LINK_FAIL:-none}") echo "link failed: $3" >&2; exit 1 ;; esac
-    case "$3" in */todo-plugin) printf '%s' "$3" >"$HERDR_TODO_PLUGIN" ;; */settings-plugin) printf '%s' "$3" >"$HERDR_SETTINGS_PLUGIN" ;; */usage-plugin) printf '%s' "$3" >"$HERDR_USAGE_PLUGIN" ;; */update-plugin) printf '%s' "$3" >"$HERDR_UPDATE_PLUGIN" ;; */agents-plugin) printf '%s' "$3" >"$HERDR_AGENTS_PLUGIN" ;; */quota-plugin) printf '%s' "$3" >"$HERDR_QUOTA_PLUGIN" ;; *) printf '%s' "$3" >"$HERDR_PLUGIN" ;; esac
+    case "$3" in
+      */todo-plugin) printf '%s' "$3" >"$HERDR_TODO_PLUGIN" ;;
+      */settings-plugin) printf '%s' "$3" >"$HERDR_SETTINGS_PLUGIN" ;;
+      */usage-plugin) printf '%s' "$3" >"$HERDR_USAGE_PLUGIN" ;;
+      */update-plugin) printf '%s' "$3" >"$HERDR_UPDATE_PLUGIN" ;;
+      */agents-plugin) printf '%s' "$3" >"$HERDR_AGENTS_PLUGIN" ;;
+      */quota-plugin) printf '%s' "$3" >"$HERDR_QUOTA_PLUGIN" ;;
+      *) echo "unknown plugin: $3" >&2; exit 1 ;;
+    esac
     ;;
   'plugin action')
     echo '{"result":{"log":{"log_id":"test"}}}'
