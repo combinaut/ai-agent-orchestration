@@ -895,6 +895,70 @@ assert_radar_intact() {
   [ -f "$HERDR_PLUGIN" ]
   not_contains "$(cat "$HERDR_CALLS")" 'hhdebb.herdr-radar.unconfigure'
   not_contains "$(cat "$HERDR_CALLS")" 'plugin unlink hhdebb.herdr-radar'
+  not_contains "$(cat "$HERDR_CALLS")" 'plugin uninstall hhdebb.herdr-radar'
+}
+
+user_radar_install() {
+  mkdir -p "$TMP/user plugin"
+  printf '%s' "$TMP/user plugin" >"$HERDR_PLUGIN"
+  : >"$HERDR_CALLS"
+  run env CI="${2:-}" ORCH_INSTALL_PROGRESS="${3:-0}" HERDR_VERSION=0.9.5 PTY_ANSWERS="$1" \
+    python3 "$ROOT/tests/pty_run.py" /bin/bash "$CLONE/install.sh" --env herdr
+}
+
+@test "sidebar asks once and unconfigures user Radar before unlinking or uninstalling on yes" {
+  fresh_install
+  for kind in local github; do
+    HERDR_RADAR_KIND="$kind" user_radar_install Yes
+    [ "$status" -eq 0 ]
+    [ "$(grep -cF 'Remove Radar now? [no]' <<<"$output")" -eq 1 ]
+    action="unlink"
+    if [ "$kind" = github ]; then action=uninstall; fi
+    [ "$(grep -E 'plugin (action invoke|unlink|uninstall)' "$HERDR_CALLS")" = "$(printf '%s\n' \
+      'herdr plugin action invoke combinaut.agents.start' \
+      'herdr plugin action invoke hhdebb.herdr-radar.unconfigure' \
+      "herdr plugin $action hhdebb.herdr-radar" \
+      'herdr plugin action invoke combinaut.agents.configure')" ]
+    [ ! -e "$HERDR_PLUGIN" ]
+    [ -d "$TMP/user plugin" ]
+  done
+}
+
+@test "sidebar keeps user Radar on no or Enter and prints both removal commands" {
+  fresh_install
+  local exe
+  printf -v exe '%q' "$(cd "$BATS_SERVICE_STUB_BIN" && pwd -P)/herdr"
+  for answer in no ""; do
+    user_radar_install "$answer"
+    [ "$status" -eq 0 ]
+    contains "$output" "Remove Radar now? [no]"
+    contains "$output" "$exe plugin action invoke hhdebb.herdr-radar.unconfigure and after it succeeds run $exe plugin unlink hhdebb.herdr-radar"
+    assert_radar_intact
+  done
+}
+
+@test "sidebar skips the user Radar prompt without a terminal, in CI and during updates" {
+  fresh_install
+  printf '%s' "$TMP/foreign" >"$HERDR_PLUGIN"
+  HERDR_VERSION=0.9.5 HERDR_RADAR_KIND=github install_ok --env herdr
+  not_contains "$output" "Remove Radar now?"
+  contains "$output" "plugin uninstall hhdebb.herdr-radar"
+  assert_radar_intact
+  for mode in ci update; do
+    if [ "$mode" = ci ]; then user_radar_install yes true; else user_radar_install yes "" 1; fi
+    [ "$status" -eq 0 ]
+    not_contains "$output" "Remove Radar now?"
+    contains "$output" "plugin unlink hhdebb.herdr-radar"
+    assert_radar_intact
+  done
+}
+
+@test "sidebar startup failure leaves user Radar untouched without asking" {
+  fresh_install
+  HERDR_ACTION_STATUS=failed user_radar_install yes
+  [ "$status" -ne 0 ]
+  not_contains "$output" "Remove Radar now?"
+  assert_radar_intact
 }
 
 @test "upgrade unconfigures only the kit Radar link once" {

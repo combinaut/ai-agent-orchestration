@@ -100,6 +100,8 @@ Workers get a soft recycle ask and a hard limit capped at 60% of their known mod
 
 On Herdr 0.9.5 and newer, the bundled sidebar plugin keeps the Agents panel in a fixed order. The Coordinator stays first. Each architect has a solid colour block and a matching line beside its workers. Vendor icons identify the agent tools. State marks show who’s working, waiting for input or done. Idle workers fade to grey.
 
+After the sidebar starts, the installer offers to remove Herdr Radar if you installed it yourself. Press Enter to keep it. Noninteractive installs keep it too.
+
 <a href="docs/assets/agents.png"><img src="docs/assets/readme/agents.png" alt="Agents panel with the Coordinator and three colour-coded groups of Claude, Codex and Antigravity agents" width="490"></a>
 
 ### Settings popup

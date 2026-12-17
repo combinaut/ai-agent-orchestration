@@ -88,6 +88,14 @@ case "$1 ${2:-}" in
   'pane list') printf '{"result":{"panes":[]}}\n' ;;
   '--version ') case "$0" in */.local/bin/*) echo "herdr ${HERDR_INSTALLED_VERSION:-0.9.1}" ;; *) echo "herdr ${HERDR_VERSION:-0.9.1}" ;; esac ;;
   'plugin list')
+    if [ "${3:-}" = --json ]; then
+      if [ -f "$HERDR_PLUGIN" ]; then
+        jq -n --arg kind "${HERDR_RADAR_KIND:-local}" --arg path "$(cat "$HERDR_PLUGIN")" '{result:{plugins:[{plugin_id:"hhdebb.herdr-radar",source:{kind:$kind},plugin_root:$path}]}}'
+      else
+        echo '{"result":{"plugins":[]}}'
+      fi
+      exit 0
+    fi
     [ ! -f "$HERDR_TODO_PLUGIN" ] || printf -- '- combinaut.todo (To-do popup) enabled [local:%s]\n' "$(cat "$HERDR_TODO_PLUGIN")"
     [ ! -f "$HERDR_SETTINGS_PLUGIN" ] || printf -- '- combinaut.settings (Settings popup) enabled [local:%s]\n' "$(cat "$HERDR_SETTINGS_PLUGIN")"
     [ ! -f "$HERDR_USAGE_PLUGIN" ] || printf -- '- combinaut.usage (AI usage) enabled [local:%s]\n' "$(cat "$HERDR_USAGE_PLUGIN")"
@@ -96,6 +104,9 @@ case "$1 ${2:-}" in
     [ ! -f "$HERDR_AGENTS_PLUGIN" ] || printf -- '- combinaut.agents (Agent order) enabled [local:%s]\n' "$(cat "$HERDR_AGENTS_PLUGIN")"
     [ ! -f "$HERDR_PLUGIN" ] || printf -- '- hhdebb.herdr-radar (Radar) enabled [local:%s]\n' "$(cat "$HERDR_PLUGIN")"
     exit 0
+    ;;
+  'plugin uninstall')
+    [ "$3" = hhdebb.herdr-radar ] && rm -f "$HERDR_PLUGIN"
     ;;
   'plugin unlink')
     [ "$3" != hhdebb.herdr-radar ] || rm -f "$HERDR_PLUGIN"

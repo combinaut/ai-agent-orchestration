@@ -100,13 +100,30 @@ run_plugin_action() {
   die "check $HERDR_EXE plugin log list --plugin $plugin for $action"
 }
 
-remove_managed_radar() {
-  local runtime="$CLAUDE_DIR/herdr-radar-runtime" source
-  [ -d "$runtime" ] && [ ! -L "$runtime" ] || return 0
-  source=$("$HERDR_EXE" plugin list | sed -n 's/^- hhdebb[.]herdr-radar .*\[local:\(.*\)\]$/\1/p' | sed 's/; [0-9][0-9]* warning(s)$//')
-  [ "$source" = "$(cd "$runtime" && pwd -P)" ] || return 0
+offer_radar_removal() {
+  local runtime="$CLAUDE_DIR/herdr-radar-runtime" source action exe ANSWER=no
+  source=$("$HERDR_EXE" plugin list --json | jq -r '
+    .result.plugins[] | select(.plugin_id == "hhdebb.herdr-radar") |
+    if .source.kind == "local" then "local:" + .plugin_root else .source.kind end')
+  case "$source" in
+    local:*) action="unlink" ;;
+    github) action=uninstall ;;
+    *) return 0 ;;
+  esac
+  if [ ! -d "$runtime" ] || [ -L "$runtime" ] || [ "$source" != "local:$(cd "$runtime" && pwd -P)" ]; then
+    if interactive && [ -z "${CI:-}" ] && [ "${ORCH_INSTALL_PROGRESS:-0}" != 1 ]; then
+      ask "Our sidebar replaces Herdr Radar. Remove Radar now?" no
+    fi
+    case "$ANSWER" in
+      [yY]|[yY][eE][sS]) ;;
+      *)
+        printf -v exe '%q' "$HERDR_EXE"
+        say "kept" "Herdr Radar. To remove it later, run $exe plugin action invoke hhdebb.herdr-radar.unconfigure and after it succeeds run $exe plugin $action hhdebb.herdr-radar"
+        return 0 ;;
+    esac
+  fi
   run_plugin_action hhdebb.herdr-radar unconfigure
-  "$HERDR_EXE" plugin unlink hhdebb.herdr-radar >/dev/null
+  "$HERDR_EXE" plugin "$action" hhdebb.herdr-radar >/dev/null
   run_plugin_action combinaut.agents configure
 }
 
@@ -327,7 +344,7 @@ install_sidebar() {
   python3 "$ENV_DIR/install-icons.py"
   [ "$online" = 1 ] || return 0
   run_plugin_action combinaut.agents start
-  remove_managed_radar
+  offer_radar_removal
 }
 
 herdr_config_file() { printf '%s/herdr/config.toml' "${XDG_CONFIG_HOME:-$HOME/.config}"; }
