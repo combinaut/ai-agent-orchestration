@@ -71,6 +71,17 @@ install_runtime() {
   fi
 }
 
+herdr_online() {
+  local reply
+  if reply=$("$HERDR_EXE" workspace list 2>&1); then
+    return 0
+  fi
+  case "$reply" in
+    *server_not_running*) return 1 ;;
+    *) die "cannot check Herdr server: $reply" ;;
+  esac
+}
+
 run_plugin_action() {
   local plugin=$1 action=$2 log status attempt
   log=$("$HERDR_EXE" plugin action invoke "$plugin.$action" | jq -er '.result.log.log_id') || die "cannot start $plugin.$action"
@@ -90,6 +101,10 @@ remove_managed_radar() {
   [ -d "$runtime" ] && [ ! -L "$runtime" ] || return 0
   source=$("$HERDR_EXE" plugin list | sed -n 's/^- hhdebb[.]herdr-radar .*\[local:\(.*\)\]$/\1/p' | sed 's/; [0-9][0-9]* warning(s)$//')
   [ "$source" = "$(cd "$runtime" && pwd -P)" ] || return 0
+  if ! herdr_online; then
+    say "note" "Herdr is offline. Open Herdr and run install.sh again to finish Radar cleanup."
+    return 0
+  fi
   run_plugin_action hhdebb.herdr-radar unconfigure
   "$HERDR_EXE" plugin unlink hhdebb.herdr-radar >/dev/null
 }
@@ -275,12 +290,18 @@ install_popups() {
     install_popup
   done
   case "$(herdr_version)" in
-    0.9|0.9.[0-4]) return 0 ;;
+    0.9|0.9.[0-4])
+      say "note" "The sidebar needs Herdr 0.9.5 or newer. Upgrade Herdr and run install.sh again."
+      return 0 ;;
   esac
   popup_select agents
   install_popup
   python3 "$ENV_DIR/install-icons.py"
-  run_plugin_action combinaut.agents start
+  if herdr_online; then
+    run_plugin_action combinaut.agents start
+  else
+    say "note" "Herdr is offline. The sidebar starts when Herdr opens."
+  fi
 }
 
 herdr_config_file() { printf '%s/herdr/config.toml' "${XDG_CONFIG_HOME:-$HOME/.config}"; }

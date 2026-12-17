@@ -907,10 +907,34 @@ EOF
   [ "$(grep -c 'plugin unlink hhdebb.herdr-radar' "$HERDR_CALLS")" -eq 1 ]
 }
 
+@test "offline install links the sidebar and defers live actions until Herdr runs" {
+  fresh_install
+  runtime="$HOME/.claude/herdr-radar-runtime"
+  mkdir "$runtime"
+  printf '%s' "$(cd "$runtime" && pwd -P)" >"$HERDR_PLUGIN"
+  HERDR_OFFLINE=1 HERDR_VERSION=0.9.5 install_ok --env herdr
+  contains "$output" "run install.sh again to finish Radar cleanup"
+  contains "$output" "sidebar starts when Herdr opens"
+  [ -f "$HERDR_PLUGIN" ]
+  [ -f "$HERDR_AGENTS_PLUGIN" ]
+  not_contains "$(cat "$HERDR_CALLS")" "plugin action invoke"
+  HERDR_VERSION=0.9.5 install_ok --env herdr
+  [ ! -f "$HERDR_PLUGIN" ]
+  contains "$(cat "$HERDR_CALLS")" "plugin action invoke combinaut.agents.start"
+}
+
+@test "sidebar action failure on a running server fails installation" {
+  fresh_install
+  run env HERDR_VERSION=0.9.5 HERDR_ACTION_STATUS=failed /bin/bash "$CLONE/install.sh" --env herdr
+  [ "$status" -ne 0 ]
+  contains "$output" "plugin log list --plugin combinaut.agents"
+}
+
 @test "agent ordering links once after a Herdr upgrade to the plugin minimum" {
   fresh_install
   install_ok --env herdr
   [ ! -f "$HERDR_AGENTS_PLUGIN" ]
+  contains "$output" "sidebar needs Herdr 0.9.5"
   export HERDR_VERSION=0.9.5
   install_ok --env herdr
   [ "$(cat "$HERDR_AGENTS_PLUGIN")" = "$(cd "$CLONE" && pwd -P)/env/herdr/agents-plugin" ]

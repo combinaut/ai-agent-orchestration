@@ -31,17 +31,23 @@ def cell(name, colour, bold=False):
 def light_panel(theme):
     if theme != "System":
         return theme == "Light"
-    if sys.platform != "darwin":
-        return False
+    mac = sys.platform == "darwin"
+    command = (
+        ["/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle"]
+        if mac
+        else ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"]
+    )
     try:
         result = subprocess.run(
-            ["/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle"],
+            command,
             capture_output=True,
             timeout=1,
         )
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return result.stdout.strip() != b"Dark"
+    if mac:
+        return result.stdout.strip() != b"Dark"
+    return result.returncode == 0 and b"prefer-dark" not in result.stdout
 
 
 def layout(theme):

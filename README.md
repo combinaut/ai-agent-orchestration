@@ -112,8 +112,6 @@ Open the private Claude panel published by the Coordinator with `/todo-panel` to
 
 Press `prefix+shift+s` in Herdr to edit global settings and see when changes take effect. [Read more](docs/settings.md#-edit-in-a-popup).
 
-<a href="docs/assets/settings-popup.png"><img src="docs/assets/readme/settings-popup.png" alt="Settings popup with the Herdr tab selected" width="800"></a>
-
 ### AI usage popup
 
 Press `prefix+shift+u` in Herdr to check AI quotas, reset times, and active worker counts. [Read more](docs/usage.md).

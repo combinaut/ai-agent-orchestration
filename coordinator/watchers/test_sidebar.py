@@ -1,4 +1,11 @@
+import fcntl
+import os
+import socket
+import subprocess
+import tempfile
+import time
 import tomllib
+from pathlib import Path
 from unittest.mock import patch
 
 from test_support import IsolatedTestCase
@@ -151,3 +158,133 @@ class SidebarTest(IsolatedTestCase):
             self.assertEqual(
                 rpc.call_args_list[0].kwargs["pane_id"], sidebar.WRITE_BUDGET
             )
+
+
+class RendererTest(IsolatedTestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                {
+                    "HOME": str(self.root),
+                    "XDG_CONFIG_HOME": str(self.root),
+                    "HERDR_SOCKET_PATH": str(self.root / "herdr.sock"),
+                },
+            )
+        )
+        self.path = agent_order.order_path()
+        self.path.parent.mkdir()
+        self.path.write_text("{}")
+        self.lease = self.path.with_suffix(".renderer")
+
+    def test_start_replaces_renderer_after_module_change(self):
+        script = self.root / "renderer.py"
+        module = self.root / "version.py"
+        output = self.root / "loaded"
+        script.write_text(
+            "from pathlib import Path\n"
+            "import sys, time, version\n"
+            f"lease = Path({str(self.lease)!r})\n"
+            f"Path({str(output)!r}).write_text(version.name)\n"
+            "while lease.read_text() == sys.argv[2]: time.sleep(.01)\n"
+        )
+        self.enterContext(patch.object(sidebar, "__file__", str(script)))
+        self.enterContext(
+            patch.object(
+                agent_order, "apply", return_value=agent_order.Groups(snapshot({}), {})
+            )
+        )
+        self.enterContext(patch.object(sidebar, "refresh_layout"))
+
+        def launch(version):
+            module.write_text(f"name = {version!r}")
+            child = sidebar.start()
+            self.addCleanup(child.wait, timeout=3)
+            self.addCleanup(child.terminate)
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                if output.exists() and output.read_text() == version:
+                    return child
+                time.sleep(0.01)
+            self.fail(f"Renderer did not load {version}")
+
+        first = launch("initial")
+        second = launch("updated module")
+        self.assertEqual(first.wait(timeout=3), 0)
+        self.assertIsNone(second.poll())
+
+    def test_unmarked_handoff_skips_unrelated_processes(self):
+        holders = subprocess.CompletedProcess([], 0, "123\n234\n")
+        other = subprocess.CompletedProcess([], 0, "python other.py --render")
+        renderer = subprocess.CompletedProcess(
+            [], 0, "python /kit/coordinator/watchers/sidebar.py --render"
+        )
+        with (
+            patch.object(subprocess, "run", side_effect=[holders, other, renderer]),
+            patch.object(os, "kill") as stop,
+        ):
+            sidebar.retire_unmarked_renderer(self.lease)
+            stop.assert_called_once_with(234, sidebar.signal.SIGTERM)
+
+    def test_handoff_times_out_without_starting_a_second_renderer(self):
+        self.lease.write_text("occupied")
+        with self.lease.open() as held, self.lease.open("r+") as contender:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            with (
+                patch.object(sidebar, "HANDOFF_SECONDS", 0),
+                self.assertRaises(TimeoutError),
+            ):
+                sidebar.claim(contender)
+
+    def test_system_appearance_switch_updates_ink_and_reloads_once(self):
+        snapshot = dict(workspaces=[], tabs=[], panes=[], agents=[])
+        renderer = sidebar.Renderer()
+        with (
+            patch.object(agent_order, "apply"),
+            patch.object(
+                agent_order, "call", return_value={"snapshot": snapshot}
+            ) as rpc,
+            patch.object(
+                sidebar_layout, "light_panel", side_effect=[True, False, False]
+            ) as probe,
+        ):
+            config = self.root / "herdr/config.toml"
+            renderer.tick(0)
+            self.assertIn("#000000", config.read_text())
+            rpc.reset_mock()
+            for t in range(1, sidebar.APPEARANCE_SECONDS):
+                renderer.tick(t)
+            self.assertEqual(probe.call_count, 1)
+            renderer.tick(sidebar.APPEARANCE_SECONDS)
+            self.assertIn("#e9e9f0", config.read_text())
+            renderer.tick(sidebar.APPEARANCE_SECONDS * 2)
+            reloads = [
+                c for c in rpc.call_args_list if c.args[0] == "server.reload_config"
+            ]
+            self.assertEqual(len(reloads), 1)
+
+    def test_malformed_replies_are_logged_and_retried(self):
+        self.lease.write_text("current")
+        errors = [
+            KeyError("agent"),
+            TypeError("invalid snapshot"),
+            ConnectionRefusedError(),
+        ]
+        with (
+            patch.object(sidebar.Renderer, "tick", side_effect=errors) as tick,
+            patch.object(sidebar.time, "sleep") as sleep,
+        ):
+            sidebar.run("current")
+        self.assertEqual(tick.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertIn(
+            "TypeError: invalid snapshot", self.path.with_suffix(".error").read_text()
+        )
+
+    def test_stalled_server_times_out(self):
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(os.environ["HERDR_SOCKET_PATH"])
+            server.listen(1)
+            with self.assertRaises(TimeoutError):
+                agent_order.call("session.snapshot")

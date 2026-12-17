@@ -81,6 +81,7 @@ setup_fixture() {
 printf 'herdr %s\n' "$*" >>"$HERDR_CALLS"
 case "$1 ${2:-}" in
   'workspace list')
+    if [ -n "${HERDR_OFFLINE:-}" ]; then echo 'server_not_running' >&2; exit 1; fi
     printf 'socket=%s\n' "${HERDR_SOCKET_PATH:-}" >>"$HERDR_CALLS"
     printf '{"result":{"workspaces":%s}}\n' "${HERDR_WORKSPACES:-[]}"
     ;;
@@ -93,7 +94,7 @@ case "$1 ${2:-}" in
     [ ! -f "$HERDR_UPDATE_PLUGIN" ] || printf -- '- combinaut.update (Update popup) enabled [local:%s]\n' "$(cat "$HERDR_UPDATE_PLUGIN")"
     [ ! -f "$HERDR_QUOTA_PLUGIN" ] || printf -- '- combinaut.quota (Quota alert) enabled [local:%s]\n' "$(cat "$HERDR_QUOTA_PLUGIN")"
     [ ! -f "$HERDR_AGENTS_PLUGIN" ] || printf -- '- combinaut.agents (Agent order) enabled [local:%s]\n' "$(cat "$HERDR_AGENTS_PLUGIN")"
-    [ ! -f "$HERDR_PLUGIN" ] || printf -- '- hhdebb.herdr-radar (Radar) enabled [local:%s%s]\n' "$(cat "$HERDR_PLUGIN")" "${HERDR_PLUGIN_DIAGNOSTIC:-}"
+    [ ! -f "$HERDR_PLUGIN" ] || printf -- '- hhdebb.herdr-radar (Radar) enabled [local:%s]\n' "$(cat "$HERDR_PLUGIN")"
     exit 0
     ;;
   'plugin unlink')

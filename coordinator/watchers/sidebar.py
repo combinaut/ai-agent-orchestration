@@ -2,6 +2,8 @@
 
 import fcntl
 import json
+import os
+import signal
 import subprocess
 import sys
 import time
@@ -14,8 +16,14 @@ from sidebar_states import FRAME_SECONDS, Activity
 
 REFRESH_SECONDS = 1
 ORDER_SECONDS = 5
+APPEARANCE_SECONDS = 60
+HANDOFF_SECONDS = 8
+POLL_SECONDS = 0.1
+ERROR_LIMIT = 1024
 WRITE_BUDGET = 64
 SOURCE = agent_order.VIEW["source"]
+STOP_ERRORS = ("plugin_disabled", "plugin_not_found", "server is shutting down")
+LSOF = "/usr/sbin/lsof" if sys.platform == "darwin" else "lsof"
 
 
 def patch(target, desired):
@@ -35,6 +43,7 @@ class Renderer:
         self.next_order = 0
         self.cursor = 0
         self.next_refresh = 0
+        self.next_appearance = 0
 
     def rows(self, snapshot, groups, options, now):
         tabs = {t["tab_id"]: t["label"] for t in snapshot["tabs"]}
@@ -102,6 +111,9 @@ class Renderer:
         snapshot = agent_order.call("session.snapshot")["snapshot"]
         groups = agent_order.Groups(snapshot, json.loads(path.read_text()))
         options = sidebar_rows.settings(groups.options)
+        if options["theme"] == "System" and now >= self.next_appearance:
+            self.next_appearance = now + APPEARANCE_SECONDS
+            refresh_layout(options)
         if now >= self.next_refresh:
             sidebar_tabbar.publish(sidebar_tabbar.compose(snapshot["panes"], options))
             self.next_refresh = now + REFRESH_SECONDS
@@ -110,47 +122,112 @@ class Renderer:
         return FRAME_SECONDS if working and options["animate"] else REFRESH_SECONDS
 
 
-def run():
+def refresh_layout(options):
+    if sidebar_layout.configure(options):
+        agent_order.call("server.reload_config")
+
+
+def log_error(error):
+    path = agent_order.order_path().with_suffix(".error")
+    try:
+        agent_order.atomic_write(path, f"{type(error).__name__}: {error}"[:ERROR_LIMIT])
+    except OSError as failure:
+        print(failure, file=sys.stderr)
+
+
+def run(generation):
     renderer = Renderer()
+    lock = agent_order.order_path().with_suffix(".renderer")
     while True:
         try:
+            if lock.read_text() != generation:
+                return
             delay = renderer.tick(time.monotonic())
         except (FileNotFoundError, ConnectionRefusedError):
             return
-        except (RuntimeError, OSError, ValueError) as error:
-            if "plugin_disabled" in str(error) or "plugin_not_found" in str(error):
+        except Exception as error:
+            if isinstance(error, RuntimeError) and any(
+                code in str(error) for code in STOP_ERRORS
+            ):
                 return
-            agent_order.atomic_write(
-                agent_order.order_path().with_suffix(".error"), str(error)[:1024]
-            )
+            log_error(error)
             delay = ORDER_SECONDS
         time.sleep(delay)
 
 
-def start():
-    groups = agent_order.apply()
-    if groups is None:
-        groups = agent_order.load(agent_order.order_path())
-    if sidebar_layout.configure(sidebar_rows.settings(groups.options)):
-        agent_order.call("server.reload_config")
-    path = agent_order.order_path()
-    with path.with_suffix(".renderer").open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+def retire_unmarked_renderer(path):
+    # Only the same user's renderer holding this socket's unmarked lock qualifies.
+    holders = subprocess.run(
+        [LSOF, "-t", "-a", "-u", str(os.getuid()), str(path)],
+        capture_output=True,
+        text=True,
+        timeout=1,
+    )
+    for value in holders.stdout.splitlines():
+        pid = int(value)
+        if pid <= 1 or pid == os.getpid():
+            continue
+        command = subprocess.run(
+            ["ps", "-ww", "-p", value, "-o", "command="],
+            capture_output=True,
+            text=True,
+            timeout=1,
+        ).stdout.strip()
+        if command.endswith("/coordinator/watchers/sidebar.py --render"):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
             return
-        subprocess.Popen(
-            [sys.executable, __file__, "--render"],
-            pass_fds=(lock.fileno(),),
-            start_new_session=True,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+
+
+def try_lock(lock):
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def claim(lock):
+    generation = os.urandom(16).hex()
+    if not try_lock(lock):
+        deadline = time.monotonic() + HANDOFF_SECONDS
+        if os.fstat(lock.fileno()).st_size:
+            os.pwrite(lock.fileno(), generation.encode(), 0)
+        else:
+            retire_unmarked_renderer(lock.name)
+        while not try_lock(lock):
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Sidebar renderer did not release its lock")
+            time.sleep(POLL_SECONDS)
+    os.pwrite(lock.fileno(), generation.encode(), 0)
+    return generation
+
+
+def start():
+    path = agent_order.order_path()
+    with path.with_suffix(".start").open("a") as starter:
+        if not try_lock(starter):
+            return
+        groups = agent_order.apply() or agent_order.load(path)
+        refresh_layout(sidebar_rows.settings(groups.options))
+        lease = path.with_suffix(".renderer")
+        lease.touch(exist_ok=True)
+        with lease.open("r+") as lock:
+            generation = claim(lock)
+            return subprocess.Popen(
+                [sys.executable, __file__, "--render", generation],
+                pass_fds=(lock.fileno(),),
+                start_new_session=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--render"]:
-        run()
+        run(sys.argv[2])
     else:
         start()
