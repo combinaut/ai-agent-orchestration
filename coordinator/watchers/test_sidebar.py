@@ -83,8 +83,9 @@ class SidebarTest(IsolatedTestCase):
             )
             self.assertEqual(row["side_done"], "✓ " + expected)
 
-    def test_agy_uses_the_gemini_star(self):
-        self.assertEqual(sidebar_rows.icon({"agent": "agy"}, "Font"), "\ue1ae")
+    def test_antigravity_and_gemini_have_distinct_marks(self):
+        self.assertEqual(sidebar_rows.icon({"agent": "agy"}, "Font"), "\ue1b2")
+        self.assertEqual(sidebar_rows.icon({"agent": "gemini"}, "Font"), "\ue1ae")
 
     def test_worker_shares_band_and_has_its_own_mark(self):
         data = snapshot(dict(a=None, b="a"), a="architect")

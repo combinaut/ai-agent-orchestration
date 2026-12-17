@@ -15,6 +15,7 @@ SWATCHES = {
 VENDORS = "claude codex opencode omp cline mastracode kimi kilo maki pi hermes cursor copilot deepseek gemini gpt qwen".split()
 TOKEN_LIMIT = 80
 GLYPHS = {name: chr(0xE1A0 + index) for index, name in enumerate(VENDORS)}
+GLYPHS["agy"] = "\ue1b2"
 OPTIONS = {
     "label": ("Row label", ("Name", "Tab", "Both")),
     "icons": ("Vendor icons", ("Font", "Text", "Off")),
@@ -58,7 +59,7 @@ def icon(agent, choice):
     if not vendor or choice == "Off":
         return ""
     if choice == "Font":
-        vendor = {"codex": "gpt", "agy": "gemini"}.get(vendor, vendor)
+        vendor = "gpt" if vendor == "codex" else vendor
         if vendor in GLYPHS:
             return GLYPHS[vendor]
     return vendor[:3].title()

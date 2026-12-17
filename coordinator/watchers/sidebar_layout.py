@@ -3,6 +3,8 @@
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -25,13 +27,30 @@ def cell(name, colour):
     return f'{{token = "$side_{name}", fg = "{colour}"}}'
 
 
-def layout():
+def light_panel(theme):
+    if theme != "System":
+        return theme == "Light"
+    if sys.platform != "darwin":
+        return False
+    try:
+        result = subprocess.run(
+            ["/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle"],
+            capture_output=True,
+            timeout=1,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.stdout.strip() != b"Dark"
+
+
+def layout(theme):
     bands = [cell(name.lower(), colour) for name, colour in SWATCHES.items()]
     titles = [cell(name, colour) for name, colour in COLOURS.items()]
     brands = {
         "claude": "#de8058",
         "gpt": "#b6b4c9",
-        "gemini": "#588bfa",
+        "gemini": "#4285f4",
+        "agy": "#16161c" if light_panel(theme) else "#e9e9f0",
         "pi": "#ac84db",
     }
     rules = ", ".join(
@@ -49,7 +68,7 @@ rows = [
 ]
 
 [ui.sidebar.spaces]
-rows = [["state_icon", "workspace", "$side_icon"], ["branch", "git_status"]]"""
+rows = [["state_icon", "workspace", {icon}], ["branch", "git_status"]]"""
 
 
 def block(name, body):
@@ -114,7 +133,7 @@ def render(text, theme, palette="Plum"):
         if "custom" not in owned and palette != "Herdr":
             text += block("palette", background(theme, palette))
     if not any(key in ui.get("sidebar", {}) for key in ("agents", "spaces")):
-        text += block("rows", layout())
+        text += block("rows", layout(theme))
     tomllib.loads(text)
     return text
 
