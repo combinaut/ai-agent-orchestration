@@ -106,6 +106,37 @@ class SidebarTest(IsolatedTestCase):
         self.assertEqual(sidebar_rows.icon({"agent": "agy"}, "Font"), "\ue1b2")
         self.assertEqual(sidebar_rows.icon({"agent": "gemini"}, "Font"), "\ue1ae")
 
+    def test_default_icons_require_the_vendor_face_and_probe_once(self):
+        self.addCleanup(sidebar_rows.default_icons.cache_clear)
+        cases = [
+            (subprocess.CompletedProcess([], 0, b"Herdr Agent Icons Max"), "Font"),
+            (subprocess.CompletedProcess([], 0, b"STIX Two Math"), "Text"),
+            (subprocess.TimeoutExpired("fc-match", 1), "Text"),
+            (FileNotFoundError(), "Text"),
+        ]
+        for result, expected in cases:
+            sidebar_rows.default_icons.cache_clear()
+            with (
+                patch.dict(os.environ, {}, clear=True),
+                patch.object(subprocess, "run", side_effect=[result]) as probe,
+            ):
+                self.assertEqual(
+                    sidebar_rows.settings({"icons": "Font"})["icons"], "Font"
+                )
+                probe.assert_not_called()
+                for _ in range(3):
+                    self.assertEqual(sidebar_rows.settings({})["icons"], expected)
+                self.assertEqual(probe.call_count, 1)
+                self.assertEqual(probe.call_args.kwargs["timeout"], 1)
+
+    def test_plain_agent_without_a_title_uses_the_vendor_instead_of_ids(self):
+        groups = agent_order.Groups(snapshot({"w1": None}), {})
+        agent = dict(agent="codex", workspace_id="w1", pane_id="w1:p1", name="w1:p1")
+        options = sidebar_rows.settings({"icons": "Text"})
+        row = sidebar_rows.tokens(agent, groups, "1", "working", 0, options)
+        self.assertEqual(row["side_icon"], "Codex")
+        self.assertEqual(row["side_working"], "⠋ Codex")
+
     def test_worker_shares_band_and_has_its_own_mark(self):
         data = snapshot(dict(a=None, b="a"), a="architect")
         groups = agent_order.Groups(data, {})
@@ -263,32 +294,30 @@ class RendererTest(IsolatedTestCase):
             ):
                 sidebar.claim(contender)
 
-    def test_system_appearance_switch_updates_ink_and_reloads_once(self):
-        snapshot = dict(workspaces=[], tabs=[], panes=[], agents=[])
-        renderer = sidebar.Renderer()
-        with (
-            patch.object(agent_order, "apply"),
-            patch.object(
-                agent_order, "call", return_value={"snapshot": snapshot}
-            ) as rpc,
-            patch.object(
-                sidebar_layout, "light_panel", side_effect=[True, False, False]
-            ) as probe,
-        ):
-            config = self.root / "herdr/config.toml"
-            renderer.tick(0)
-            self.assertIn("#000000", config.read_text())
-            rpc.reset_mock()
-            for t in range(1, sidebar.APPEARANCE_SECONDS):
-                renderer.tick(t)
-            self.assertEqual(probe.call_count, 1)
-            renderer.tick(sidebar.APPEARANCE_SECONDS)
-            self.assertIn("#e9e9f0", config.read_text())
-            renderer.tick(sidebar.APPEARANCE_SECONDS * 2)
-            reloads = [
-                c for c in rpc.call_args_list if c.args[0] == "server.reload_config"
-            ]
-            self.assertEqual(len(reloads), 1)
+    def test_fresh_install_uses_terminal_appearance_and_complete_sidebar_rows(self):
+        self.assertFalse((self.root / "herdr/config.toml").exists())
+        options = sidebar_rows.settings({})
+        self.assertTrue(sidebar_layout.configure(options))
+        self.assertFalse(sidebar_layout.configure(options))
+        config = tomllib.loads((self.root / "herdr/config.toml").read_text())
+        ui = config["ui"]
+        self.assertGreaterEqual(ui["sidebar_width"], 40)
+        self.assertEqual(ui["tab_bar_right"][0]["command"], sidebar_layout.TAB_COMMAND)
+        row = ui["sidebar"]["agents"]["rows"][1]
+        self.assertEqual(row[0]["token"], "$side_band")
+        self.assertEqual(row[1]["token"], "$side_icon")
+        self.assertIn("$side_idle_icon", [item["token"] for item in row])
+        self.assertIn("$side_working", [item["token"] for item in row])
+        self.assertTrue(config["theme"]["auto_switch"])
+        palette = config["theme"]["custom"]
+        self.assertEqual(palette["dark"]["sidebar_bg"], "#291b47")
+        self.assertEqual(palette["light"]["sidebar_bg"], "#f9f5d7")
+        for vendor in ("gpt", "agy"):
+            self.assertNotIn(
+                sidebar_rows.GLYPHS[vendor],
+                [rule["equals"] for rule in row[1]["rules"]],
+            )
+        self.assertTrue(options["bands"] and options["marks"] and options["extras"])
 
     def test_malformed_replies_are_logged_and_retried(self):
         self.lease.write_text("current")

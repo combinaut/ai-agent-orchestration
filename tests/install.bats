@@ -882,6 +882,7 @@ EOF
   [ ! -e "$HOME/.claude/herdr-radar" ]
   [ ! -e "$HERDR_PLUGIN" ]
   contains "$(cat "$HERDR_CALLS")" "plugin action invoke combinaut.agents.start"
+  contains "$output" "Herdr Agent Icons Max"
   [ -L "$HOME/.claude/coordinator/watchers/sidebar_colors.py" ]
   [ -f "$HOME/Library/Fonts/HerdrAgentIconsMax-Regular.ttf" ] || [ -f "$HOME/.local/share/fonts/HerdrAgentIconsMax-Regular.ttf" ]
 }

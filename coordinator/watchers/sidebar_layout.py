@@ -3,8 +3,6 @@
 import json
 import os
 import re
-import subprocess
-import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -28,28 +26,6 @@ def cell(name, colour, bold=False):
     return f'{{token = "$side_{name}", fg = "{colour}"{weight}}}'
 
 
-def light_panel(theme):
-    if theme != "System":
-        return theme == "Light"
-    mac = sys.platform == "darwin"
-    command = (
-        ["/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle"]
-        if mac
-        else ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"]
-    )
-    try:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            timeout=1,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    if mac:
-        return result.stdout.strip() != b"Dark"
-    return result.returncode == 0 and b"prefer-dark" not in result.stdout
-
-
 def layout(theme):
     band_rules = ", ".join(
         f'{{equals = "{stripe(name, worker)}", fg = "{colour}"}}'
@@ -64,17 +40,18 @@ def layout(theme):
     ]
     titles.extend(cell("lead_" + name, COLOURS[name], True) for name in BOLD_FOR_LEADS)
     faded = [cell(name + "_icon", COLOURS[name]) for name in FADED]
-    ink = "#000000" if light_panel(theme) else "#e9e9f0"
     brands = {
         "claude": "#d97757",
-        "gpt": ink,
         "gemini": "#4285f4",
-        "agy": ink,
         "pi": "#ac84db",
     }
+    if theme != "System":
+        ink = "#000000" if theme == "Light" else "#e9e9f0"
+        brands.update(gpt=ink, agy=ink)
     rules = ", ".join(
-        f'{{equals = "{GLYPHS[name]}", fg = "{hex_code}"}}'
+        f'{{equals = "{symbol}", fg = "{hex_code}"}}'
         for name, hex_code in brands.items()
+        for symbol in (GLYPHS[name], "Codex" if name == "gpt" else name.title())
     )
     icon = f'{{token = "$side_icon", rules = [{rules}]}}'
     icons = ", ".join([icon, *faded])
@@ -96,7 +73,7 @@ def block(name, body):
 
 
 def strip_blocks(text):
-    for name in ("rows", "tabs", "theme", "palette"):
+    for name in ("rows", "tabs", "width", "theme", "palette"):
         start, end = f"# >>> combinaut.agents {name}", f"# <<< combinaut.agents {name}"
         if start not in text and end not in text:
             continue
@@ -129,7 +106,10 @@ def background(theme, palette):
     light = 'sidebar_bg = "#f9f5d7"\nactive_row_bg = "#ddd8f4"'
     night = f'sidebar_bg = "{dark}"\nactive_row_bg = "{selected}"'
     if theme == "System":
-        return f"[theme.custom.dark]\n{night}\n[theme.custom.light]\n{light}"
+        return (
+            f'[theme.custom.dark]\n{night}\noverlay0 = "#d8d5eb"\noverlay1 = "#d8d5eb"\n'
+            f'[theme.custom.light]\n{light}\noverlay0 = "#44415a"\noverlay1 = "#44415a"'
+        )
     return "[theme.custom]\n" + (light if theme == "Light" else night)
 
 
@@ -153,6 +133,9 @@ def render(text, theme, palette="Plum"):
         if "custom" not in owned and palette != "Herdr":
             text += block("palette", background(theme, palette))
     if not any(key in ui.get("sidebar", {}) for key in ("agents", "spaces")):
+        if not {"sidebar_width", "sidebar_min_width", "sidebar_max_width"} & ui.keys():
+            width = block("width", "sidebar_width = 44\nsidebar_max_width = 50")
+            text = insert(text, "ui", width)
         text += block("rows", layout(theme))
     tomllib.loads(text)
     return text

@@ -119,6 +119,8 @@ Each architect keeps its colour when moved or restarted. New architects get an u
 
 A solid block marks each architect. A thin line in the same colour runs beside its workers. Idle workers have grey titles and icons.
 
+System appearance follows the terminal’s light or dark theme. The default icon style uses vendor names when the renderer cannot detect the icon font. Select Text to force names or Font to force logos.
+
 Press **e** to switch between the order and display controls. Select a setting with ↑↓ and press Space to cycle its values. Choose titles or tab labels, icon style, group spacing, headings, state marks, idle thresholds, appearance and the path, branch and to-do segments of the tab bar. Press **s** to save. Order and row preferences belong to the Herdr session. The theme and layout use Herdr’s shared config. Hand-written theme, sidebar and tab bar settings take precedence.
 
 ## Doctor

@@ -1,5 +1,10 @@
 """Herdr row tokens shared by the panel and the settings preview."""
 
+import os
+import shutil
+import subprocess
+from functools import lru_cache
+
 from sidebar_colors import DEFAULT_COLOR, SWATCHES
 from sidebar_states import mark
 
@@ -29,11 +34,41 @@ OPTIONS = {
 }
 
 
+@lru_cache(maxsize=1)
+def default_icons():
+    terminal = os.environ.get("TERM_PROGRAM", "").lower()
+    if terminal == "apple_terminal" or os.environ.get("SSH_CONNECTION"):
+        return "Text"
+    ghostty = terminal == "ghostty" or "GHOSTTY_RESOURCES_DIR" in os.environ
+    if ghostty:
+        exe = (
+            shutil.which("ghostty")
+            or "/Applications/Ghostty.app/Contents/MacOS/ghostty"
+        )
+        command = [exe, "+show-face", "--string=" + "".join(GLYPHS.values())]
+    else:
+        command = ["fc-match", "-f", "%{family}", "monospace:charset=e1a0-e1b0 e1b2"]
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=1)
+    except (OSError, subprocess.TimeoutExpired):
+        return "Text"
+    count = len(GLYPHS) if ghostty else 1
+    if (
+        result.returncode == 0
+        and result.stdout.count(b"Herdr Agent Icons Max") == count
+    ):
+        return "Font"
+    return "Text"
+
+
 def settings(values):
-    return {
+    options = {
         key: values[key] if values.get(key) in choices else choices[0]
         for key, (_, choices) in OPTIONS.items()
     }
+    if values.get("icons") not in OPTIONS["icons"][1]:
+        options["icons"] = default_icons()
+    return options
 
 
 def swatch(groups, owner):
@@ -48,7 +83,7 @@ def icon(agent, choice):
         vendor = "gpt" if vendor == "codex" else vendor
         if vendor in GLYPHS:
             return GLYPHS[vendor]
-    return vendor[:3].title()
+    return vendor[:6].title()
 
 
 def session_title(agent, tab, pane, workspace):
@@ -100,6 +135,8 @@ def tokens(agent, groups, tab, status, now, options, first=False, gap=False, pan
     owner = groups.owners.get(key, key)
     colour = swatch(groups, owner)
     workspace = groups.labels[key]
+    if workspace == key:
+        workspace = (agent.get("agent") or "Agent").title()
     role = agent.get("tokens", {}).get("role")
     worker = owner != key or role == "worker"
     session = (
@@ -107,6 +144,13 @@ def tokens(agent, groups, tab, status, now, options, first=False, gap=False, pan
         if worker
         else session_title(agent, tab, pane, workspace)
     )
+    if session in (
+        key,
+        agent.get("pane_id"),
+        agent.get("terminal_id"),
+        agent.get("tab_id"),
+    ):
+        session = None
     label = row_name(session, workspace, tab, options)
     title = " ".join(filter(None, [mark(status, now, options), label]))
     if len(title) > TOKEN_LIMIT:

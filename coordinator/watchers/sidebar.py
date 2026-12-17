@@ -17,7 +17,6 @@ from sidebar_states import FRAME_SECONDS, Activity
 
 REFRESH_SECONDS = 1
 ORDER_SECONDS = 5
-APPEARANCE_SECONDS = 60
 HANDOFF_SECONDS = 8
 START_SECONDS = 5
 POLL_SECONDS = 0.1
@@ -45,7 +44,6 @@ class Renderer:
         self.next_order = 0
         self.cursor = 0
         self.next_refresh = 0
-        self.next_appearance = 0
 
     def rows(self, snapshot, groups, options, now):
         tabs = {t["tab_id"]: t["label"] for t in snapshot["tabs"]}
@@ -113,9 +111,6 @@ class Renderer:
         snapshot = agent_order.call("session.snapshot")["snapshot"]
         groups = agent_order.Groups(snapshot, json.loads(path.read_text()))
         options = sidebar_rows.settings(groups.options)
-        if options["theme"] == "System" and now >= self.next_appearance:
-            self.next_appearance = now + APPEARANCE_SECONDS
-            refresh_layout(options)
         if now >= self.next_refresh:
             sidebar_tabbar.publish(sidebar_tabbar.compose(snapshot["panes"], options))
             self.next_refresh = now + REFRESH_SECONDS
