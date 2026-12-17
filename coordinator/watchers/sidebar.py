@@ -1,7 +1,6 @@
 """One renderer per Herdr socket."""
 
 import fcntl
-import json
 import os
 import select
 import signal
@@ -17,6 +16,7 @@ from sidebar_states import FRAME_SECONDS, Activity
 
 REFRESH_SECONDS = 1
 ORDER_SECONDS = 5
+SOCKET_GRACE_SECONDS = 30
 HANDOFF_SECONDS = 8
 START_SECONDS = 5
 POLL_SECONDS = 0.1
@@ -109,12 +109,17 @@ class Renderer:
             agent_order.apply()
             self.next_order = now + ORDER_SECONDS
         snapshot = agent_order.call("session.snapshot")["snapshot"]
-        groups = agent_order.Groups(snapshot, json.loads(path.read_text()))
+        groups = agent_order.Groups(snapshot, agent_order.read_state(path))
         options = sidebar_rows.settings(groups.options)
-        if now >= self.next_refresh:
-            sidebar_tabbar.publish(sidebar_tabbar.compose(snapshot["panes"], options))
-            self.next_refresh = now + REFRESH_SECONDS
         self.paint(self.rows(snapshot, groups, options, now))
+        if now >= self.next_refresh:
+            self.next_refresh = now + REFRESH_SECONDS
+            try:
+                sidebar_tabbar.publish(
+                    sidebar_tabbar.compose(snapshot["panes"], options)
+                )
+            except OSError as error:
+                log_error(error)
         working = any(item.status == "working" for item in self.activity.values())
         return FRAME_SECONDS if working and options["animate"] else REFRESH_SECONDS
 
@@ -134,15 +139,25 @@ def log_error(error):
 
 def run(generation):
     ready = False
+    disconnected = None
     renderer = Renderer()
     lock = agent_order.order_path().with_suffix(".renderer")
     while True:
         try:
             if lock.read_text() != generation:
                 return
-            delay = renderer.tick(time.monotonic())
-        except (FileNotFoundError, ConnectionRefusedError):
+        except FileNotFoundError:
             return
+        now = time.monotonic()
+        try:
+            delay = renderer.tick(now)
+        except (FileNotFoundError, ConnectionRefusedError) as error:
+            if disconnected is None:
+                disconnected = now
+                log_error(error)
+            if now - disconnected >= SOCKET_GRACE_SECONDS:
+                return
+            delay = REFRESH_SECONDS
         except Exception as error:
             if isinstance(error, RuntimeError) and any(
                 code in str(error) for code in STOP_ERRORS
@@ -151,6 +166,7 @@ def run(generation):
             log_error(error)
             delay = ORDER_SECONDS if ready else REFRESH_SECONDS
         else:
+            disconnected = None
             if not ready:
                 os.write(sys.stdout.fileno(), b"1")
                 ready = True
@@ -212,15 +228,33 @@ def configure():
     refresh_layout(sidebar_rows.settings(groups.options))
 
 
-def start():
+def recover():
+    try:
+        child = start(recovery=True)
+        if child is not None:
+            child.wait()
+    except Exception as error:
+        log_error(error)
+
+
+def start(recovery=False):
     path = agent_order.order_path()
     with path.with_suffix(".start").open("a") as starter:
         if not try_lock(starter):
             raise RuntimeError("Sidebar startup already in progress")
-        configure()
         lease = path.with_suffix(".renderer")
         lease.touch(exist_ok=True)
         with lease.open("r+") as lock:
+            if recovery:
+                if not try_lock(lock):
+                    return
+                plugins = agent_order.call("plugin.list")["plugins"]
+                if not any(
+                    p["plugin_id"] == agent_order.PLUGIN and p["enabled"]
+                    for p in plugins
+                ):
+                    return
+            configure()
             generation = claim(lock)
             child = subprocess.Popen(
                 [sys.executable, __file__, "--render", generation],

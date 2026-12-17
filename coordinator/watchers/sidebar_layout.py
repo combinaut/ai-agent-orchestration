@@ -73,7 +73,7 @@ def block(name, body):
 
 
 def strip_blocks(text):
-    for name in ("rows", "tabs", "width", "theme", "palette"):
+    for name in ("rows", "tabs", "theme", "palette"):
         start, end = f"# >>> combinaut.agents {name}", f"# <<< combinaut.agents {name}"
         if start not in text and end not in text:
             continue

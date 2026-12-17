@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import sys
+import threading
 from pathlib import Path
 
 import sidebar_colors
@@ -160,9 +161,15 @@ class Groups:
         return move(self.order, self.owners.get(key) or key, step)
 
 
+def read_state(path):
+    try:
+        return json.loads(path.read_text())
+    except FileNotFoundError:
+        return {}
+
+
 def load(path):
-    saved = json.loads(path.read_text()) if path.exists() else {}
-    return Groups(call("session.snapshot")["snapshot"], saved)
+    return Groups(call("session.snapshot")["snapshot"], read_state(path))
 
 
 def apply(step=0, edited=None):
@@ -197,9 +204,20 @@ def save(groups, path):
         atomic_write(path, text)
 
 
+_recovery = None
+
+
 def watch_pass():
-    if os.environ.get("HERDR_SOCKET_PATH"):
-        apply()
+    global _recovery
+    if not os.environ.get("HERDR_SOCKET_PATH") or (_recovery and _recovery.is_alive()):
+        return
+    import sidebar
+
+    _recovery = threading.Thread(target=sidebar.recover, daemon=True)
+    try:
+        _recovery.start()
+    except RuntimeError:
+        _recovery = None
 
 
 if __name__ == "__main__":

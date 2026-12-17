@@ -3,6 +3,7 @@ import os
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 import tomllib
 from pathlib import Path
@@ -107,7 +108,7 @@ class SidebarTest(IsolatedTestCase):
         self.assertEqual(sidebar_rows.icon({"agent": "gemini"}, "Font"), "\U0010200e")
 
     def test_default_icons_require_the_vendor_face_and_probe_once(self):
-        self.addCleanup(sidebar_rows.default_icons.cache_clear)
+        self.enterContext(patch.object(sidebar_rows, "_icon_cache", None))
         cases = [
             (subprocess.CompletedProcess([], 0, b"Herdr Sidebar Icons"), "Font"),
             (subprocess.CompletedProcess([], 0, b"STIX Two Math"), "Text"),
@@ -115,7 +116,7 @@ class SidebarTest(IsolatedTestCase):
             (FileNotFoundError(), "Text"),
         ]
         for result, expected in cases:
-            sidebar_rows.default_icons.cache_clear()
+            sidebar_rows._icon_cache = None
             with (
                 patch.dict(os.environ, {}, clear=True),
                 patch.object(subprocess, "run", side_effect=[result]) as probe,
@@ -129,11 +130,31 @@ class SidebarTest(IsolatedTestCase):
                 self.assertEqual(probe.call_count, 1)
                 self.assertEqual(probe.call_args.kwargs["timeout"], 1)
 
+    def test_font_timeout_retries_after_a_minute_then_caches_the_answer(self):
+        with (
+            patch.object(sidebar_rows, "_icon_cache", None),
+            patch.object(time, "monotonic", return_value=10) as clock,
+            patch.object(
+                sidebar_rows,
+                "probe_icons",
+                side_effect=[subprocess.TimeoutExpired("font", 1), "Font"],
+            ) as probe,
+        ):
+            for now, expected in [
+                (10, "Text"),
+                (69, "Text"),
+                (70, "Font"),
+                (700, "Font"),
+            ]:
+                clock.return_value = now
+                self.assertEqual(sidebar_rows.default_icons(), expected)
+            self.assertEqual(probe.call_count, 2)
+
     def test_mac_vendor_icons_without_fontconfig(self):
-        self.addCleanup(sidebar_rows.default_icons.cache_clear)
+        self.enterContext(patch.object(sidebar_rows, "_icon_cache", None))
         face = b"Herdr Sidebar Icons"
         for terminal in ("Apple_Terminal", "iTerm.app", "ghostty"):
-            sidebar_rows.default_icons.cache_clear()
+            sidebar_rows._icon_cache = None
             ghostty = terminal == "ghostty"
             count = len(sidebar_rows.GLYPHS) if ghostty else 1
             result = subprocess.CompletedProcess([], 0, face * count)
@@ -245,6 +266,119 @@ class RendererTest(IsolatedTestCase):
         self.path.write_text("{}")
         self.lease = self.path.with_suffix(".renderer")
 
+    def test_refused_connection_recovers_and_resets_the_socket_deadline(self):
+        self.lease.write_text("current")
+        frames = [
+            ConnectionRefusedError(),
+            1,
+            FileNotFoundError(),
+            1,
+            RuntimeError("plugin_disabled"),
+        ]
+        with (
+            patch.object(sidebar.Renderer, "tick", side_effect=frames) as tick,
+            patch.object(time, "monotonic", side_effect=[0, 1, 40, 41, 42]),
+            patch.object(time, "sleep") as sleep,
+            patch.object(sidebar.sys, "stdout") as stdout,
+            patch.object(os, "write") as ready,
+        ):
+            sidebar.run("current")
+        self.assertEqual(tick.call_count, 5)
+        self.assertEqual(sleep.call_count, 4)
+        ready.assert_called_once_with(stdout.fileno(), b"1")
+
+    def test_missing_socket_eventually_releases_renderer(self):
+        self.lease.write_text("current")
+        with (
+            patch.object(sidebar.Renderer, "tick", side_effect=FileNotFoundError()),
+            patch.object(
+                time, "monotonic", side_effect=[0, sidebar.SOCKET_GRACE_SECONDS]
+            ),
+            patch.object(time, "sleep") as sleep,
+        ):
+            sidebar.run("current")
+        sleep.assert_called_once_with(sidebar.REFRESH_SECONDS)
+
+    def test_missing_order_is_empty_until_the_next_order_pass(self):
+        renderer = sidebar.Renderer()
+        data = dict(snapshot({"a": None}, a="architect"), agents=[], tabs=[])
+        data["panes"][0]["pane_id"] = "a:1"
+        with (
+            patch.object(agent_order, "call", return_value={"snapshot": data}),
+            patch.object(sidebar_tabbar, "publish"),
+        ):
+            renderer.tick(0)
+            self.path.unlink()
+            renderer.tick(1)
+            self.assertFalse(self.path.exists())
+            renderer.tick(sidebar.ORDER_SECONDS)
+            self.assertEqual(agent_order.read_state(self.path)["order"], ["a"])
+
+    def test_tab_bar_permission_error_does_not_prevent_painting(self):
+        renderer = sidebar.Renderer()
+        data = dict(snapshot({}), agents=[], tabs=[])
+        with (
+            patch.object(agent_order, "call", return_value={"snapshot": data}),
+            patch.object(renderer, "paint") as paint,
+            patch.object(sidebar_tabbar, "compose", side_effect=PermissionError("cwd")),
+        ):
+            renderer.tick(0)
+            paint.assert_called_once()
+        self.assertIn("PermissionError", self.path.with_suffix(".error").read_text())
+
+    def test_watch_pass_recovers_once_without_waiting_for_herdr(self):
+        entered, release = threading.Event(), threading.Event()
+
+        def plugins(method):
+            entered.set()
+            release.wait(3)
+            return {"plugins": [{"plugin_id": agent_order.PLUGIN, "enabled": True}]}
+
+        script = self.root / "frame.py"
+        script.write_text(
+            "import time\nprint('1', end='', flush=True)\ntime.sleep(.1)\n"
+        )
+        with (
+            patch.object(sidebar, "__file__", str(script)),
+            patch.object(agent_order, "call", side_effect=plugins) as rpc,
+            patch.object(sidebar, "configure") as configure,
+            patch.object(subprocess, "Popen", wraps=subprocess.Popen) as launch,
+        ):
+            agent_order.watch_pass()
+            try:
+                self.assertTrue(entered.wait(2))
+                for _ in range(300):
+                    agent_order.watch_pass()
+                launch.assert_not_called()
+            finally:
+                release.set()
+                agent_order._recovery.join(4)
+            self.assertFalse(agent_order._recovery.is_alive())
+            rpc.assert_called_once_with("plugin.list")
+            configure.assert_called_once()
+            launch.assert_called_once()
+            self.assertTrue(self.lease.read_text())
+
+    def test_watch_pass_skips_live_disabled_and_unlinked_plugins(self):
+        with (
+            patch.object(agent_order, "call") as rpc,
+            patch.object(subprocess, "Popen") as launch,
+        ):
+            with self.lease.open("w") as held:
+                fcntl.flock(held, fcntl.LOCK_EX)
+                agent_order.watch_pass()
+                agent_order._recovery.join(2)
+                rpc.assert_not_called()
+            for plugins in [[], [{"plugin_id": agent_order.PLUGIN, "enabled": False}]]:
+                rpc.return_value = {"plugins": plugins}
+                agent_order.watch_pass()
+                agent_order._recovery.join(2)
+            rpc.side_effect = ConnectionRefusedError()
+            agent_order.watch_pass()
+            agent_order._recovery.join(2)
+            self.assertEqual(rpc.call_count, 3)
+            launch.assert_not_called()
+
     def test_start_replaces_renderer_after_module_change(self):
         script = self.root / "renderer.py"
         module = self.root / "version.py"
@@ -347,7 +481,7 @@ class RendererTest(IsolatedTestCase):
         errors = [
             KeyError("agent"),
             TypeError("invalid snapshot"),
-            ConnectionRefusedError(),
+            RuntimeError("plugin_disabled"),
         ]
         with (
             patch.object(sidebar.Renderer, "tick", side_effect=errors) as tick,

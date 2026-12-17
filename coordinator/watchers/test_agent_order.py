@@ -72,7 +72,7 @@ class AgentOrderTest(IsolatedTestCase):
         self.rpc.assert_called_with("workspace.move_block", workspace_ids=expected)
         self.rpc.reset_mock()
         self.data["panes"].clear()
-        panel.watch_pass()
+        panel.apply()
         self.rpc.assert_called_with("workspace.move_block", workspace_ids=expected)
 
     def test_first_pass_pins_coordinator_and_saves_current_architect_sequence(self):
@@ -81,7 +81,7 @@ class AgentOrderTest(IsolatedTestCase):
         self.data["panes"].append(
             dict(workspace_id="top", tokens=dict(role="coordinator"))
         )
-        panel.watch_pass()
+        panel.apply()
         self.rpc.assert_any_call("agent.view.set", **panel.VIEW)
         self.rpc.assert_called_with(
             "workspace.move_block", workspace_ids=["top", "b", "a", "worker"]
@@ -169,7 +169,7 @@ class AgentOrderTest(IsolatedTestCase):
     def test_rejected_first_move_releases_view(self):
         self.rpc.side_effect = [{"snapshot": self.data}, {}, RuntimeError("closed"), {}]
         with self.assertRaises(RuntimeError):
-            panel.watch_pass()
+            panel.apply()
         self.rpc.assert_called_with("agent.view.clear", source=panel.VIEW["source"])
         self.assertFalse(panel.order_path().exists())
 
@@ -190,5 +190,5 @@ class AgentOrderTest(IsolatedTestCase):
     def test_busy_sessions_skip_background_work(self):
         with panel.order_path().with_suffix(".lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            panel.watch_pass()
+            panel.apply()
         self.rpc.assert_not_called()

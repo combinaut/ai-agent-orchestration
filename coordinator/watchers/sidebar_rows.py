@@ -4,7 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
-from functools import lru_cache
+import time
 
 from sidebar_colors import DEFAULT_COLOR, SWATCHES
 from sidebar_states import mark
@@ -35,8 +35,21 @@ OPTIONS = {
 }
 
 
-@lru_cache(maxsize=1)
+ICON_RETRY_SECONDS = 60
+_icon_cache = None
+
+
 def default_icons():
+    global _icon_cache
+    if _icon_cache is None or time.monotonic() >= _icon_cache[1]:
+        try:
+            _icon_cache = (probe_icons(), float("inf"))
+        except subprocess.TimeoutExpired:
+            _icon_cache = ("Text", time.monotonic() + ICON_RETRY_SECONDS)
+    return _icon_cache[0]
+
+
+def probe_icons():
     terminal = os.environ.get("TERM_PROGRAM", "").lower()
     if os.environ.get("SSH_CONNECTION"):
         return "Text"
@@ -64,7 +77,7 @@ def default_icons():
         ]
     try:
         result = subprocess.run(command, capture_output=True, timeout=1)
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError:
         return "Text"
     count = len(GLYPHS) if ghostty else 1
     if result.returncode == 0 and result.stdout.count(b"Herdr Sidebar Icons") == count:
