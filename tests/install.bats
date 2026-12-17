@@ -956,6 +956,21 @@ EOF
   assert_radar_intact
 }
 
+@test "sidebar refuses a font symlink even with matching contents and keeps Radar" {
+  fresh_install
+  seed_managed_radar
+  font=HerdrAgentIconsMax-Regular.ttf
+  directory="$HOME/.local/share/fonts"
+  if [ "$(uname -s)" = Darwin ]; then directory="$HOME/Library/Fonts"; fi
+  mkdir -p "$directory"
+  ln -s "$CLONE/env/herdr/agents-plugin/font/$font" "$directory/$font"
+  HERDR_VERSION=0.9.5 install_fails --env herdr
+  contains "$output" "Refusing to install font over a symlink"
+  [ -L "$directory/$font" ]
+  assert_radar_intact
+  not_contains "$(cat "$HERDR_CALLS")" 'plugin action invoke combinaut.agents.start'
+}
+
 @test "failed sidebar link leaves the managed Radar plugin running" {
   fresh_install
   seed_managed_radar
