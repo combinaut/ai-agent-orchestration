@@ -108,7 +108,7 @@ class SidebarTest(IsolatedTestCase):
         self.assertEqual(sidebar_rows.icon({"agent": "gemini"}, "Font"), "\U0010200e")
 
     def test_default_icons_require_the_vendor_face_and_probe_once(self):
-        self.enterContext(patch.object(sidebar_rows, "_icon_cache", None))
+        self.icon_home(installed=False)
         cases = [
             (subprocess.CompletedProcess([], 0, b"Herdr Sidebar Icons"), "Font"),
             (subprocess.CompletedProcess([], 0, b"STIX Two Math"), "Text"),
@@ -149,6 +149,45 @@ class SidebarTest(IsolatedTestCase):
                 clock.return_value = now
                 self.assertEqual(sidebar_rows.default_icons(), expected)
             self.assertEqual(probe.call_count, 2)
+
+    def icon_home(self, installed):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(Path, "home", return_value=home))
+        self.enterContext(patch.object(sidebar_rows, "_icon_cache", None))
+        self.enterContext(patch.object(sidebar_rows, "_icon_checks", 0))
+        if installed:
+            font = sidebar_rows.icon_font.installed_path()
+            font.parent.mkdir(parents=True)
+            font.touch()
+
+    def icons_over_time(self, answers, ticks):
+        with (
+            patch.object(time, "monotonic") as clock,
+            patch.object(sidebar_rows, "probe_icons", side_effect=answers) as probe,
+        ):
+            seen = []
+            for tick in range(ticks):
+                clock.return_value = tick * sidebar_rows.ICON_SETTLE_SECONDS
+                seen.append(sidebar_rows.default_icons())
+        return seen, probe.call_count
+
+    def test_text_answer_is_rechecked_while_the_installed_font_registers(self):
+        self.icon_home(installed=True)
+        seen, probes = self.icons_over_time(["Text", "Font"], 3)
+        self.assertEqual(seen, ["Text", "Font", "Font"])
+        self.assertEqual(probes, 2)
+
+    def test_font_rechecks_stop_after_the_limit(self):
+        self.icon_home(installed=True)
+        limit = sidebar_rows.ICON_SETTLE_CHECKS
+        _, probes = self.icons_over_time(["Text"] * limit, limit + 3)
+        self.assertEqual(probes, limit)
+
+    def test_missing_font_keeps_names_without_rechecks(self):
+        self.icon_home(installed=False)
+        seen, probes = self.icons_over_time(["Text"], 3)
+        self.assertEqual(seen, ["Text"] * 3)
+        self.assertEqual(probes, 1)
 
     def test_mac_vendor_icons_without_fontconfig(self):
         self.enterContext(patch.object(sidebar_rows, "_icon_cache", None))

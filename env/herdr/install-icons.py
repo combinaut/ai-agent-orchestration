@@ -5,11 +5,14 @@ import shutil
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "coordinator/watchers"))
+
+import icon_font  # noqa: E402
+
 
 def install():
-    source = Path(__file__).parent / "agents-plugin/font/HerdrSidebarIcons-Regular.ttf"
-    directory = "Library/Fonts" if sys.platform == "darwin" else ".local/share/fonts"
-    target = Path.home() / directory / source.name
+    source = Path(__file__).parent / "agents-plugin/font" / icon_font.FILE_NAME
+    target = icon_font.installed_path()
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.is_symlink() or (target.exists() and not target.is_file()):
         raise ValueError(

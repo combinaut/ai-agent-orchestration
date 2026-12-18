@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 
+import icon_font
 from sidebar_colors import DEFAULT_COLOR, SWATCHES
 from sidebar_states import mark
 
@@ -36,17 +37,31 @@ OPTIONS = {
 
 
 ICON_RETRY_SECONDS = 60
+# A newly copied font takes a moment to register with the system.
+ICON_SETTLE_SECONDS = 5
+ICON_SETTLE_CHECKS = 12
 _icon_cache = None
+_icon_checks = 0
 
 
 def default_icons():
     global _icon_cache
     if _icon_cache is None or time.monotonic() >= _icon_cache[1]:
         try:
-            _icon_cache = (probe_icons(), float("inf"))
+            choice = probe_icons()
+            _icon_cache = (choice, next_icon_check(choice))
         except subprocess.TimeoutExpired:
             _icon_cache = ("Text", time.monotonic() + ICON_RETRY_SECONDS)
     return _icon_cache[0]
+
+
+def next_icon_check(choice):
+    global _icon_checks
+    _icon_checks += 1
+    settling = choice == "Text" and icon_font.installed_path().is_file()
+    if settling and _icon_checks < ICON_SETTLE_CHECKS:
+        return time.monotonic() + ICON_SETTLE_SECONDS
+    return float("inf")
 
 
 def probe_icons():
