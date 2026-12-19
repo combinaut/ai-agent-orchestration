@@ -19,6 +19,7 @@ from test_support import IsolatedTestCase
 
 import feed_actions
 import feed_attach
+import sidebar_rows
 
 WATCHERS = Path(__file__).resolve().parent
 sys.path.insert(0, str(WATCHERS.parents[1] / "lib"))
@@ -2293,6 +2294,10 @@ class StatuslineEditorTest(ViewCase):
             {"HOME": str(home), "NO_COLOR": "1"}, cwd=str(repo)
         )
         self.assertEqual(plain_vals["usage_preview"], main_vals["usage"])
+
+        with patch.object(sidebar_rows, "icon_choice", return_value="Font"):
+            marked = self.view.probe_statusline_values({"HOME": str(home)})
+        self.assertIn(f"{sidebar_rows.GLYPHS['claude']} 30%", marked["usage"])
 
         wt_vals = self.view.probe_statusline_values({"HOME": str(home)}, cwd=str(wt))
         self.assertEqual(wt_vals["repo"], "demo-repo")

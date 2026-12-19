@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import question_remind
+import sidebar_rows
 from reminder_picker import RESET
 from usage_records import (
     FRESH_S,
@@ -716,10 +717,12 @@ def style(text, shade, color):
     return PALETTE[shade] + text + RESET if color else text
 
 
-def summary_line(limits, now, *, color=False):
+def summary_line(limits, now, *, color=False, icons="Off"):
     parts = []
     for provider, tag in PROVIDER_TAGS:
-        letter = style(tag, provider, color)
+        letter = style(
+            sidebar_rows.vendor_mark(provider, icons) or tag, provider, color
+        )
         item = weekly_window(limits, provider)
         if not current_reading(item, now):
             parts.append(f"{letter} {style('?', 'secondary', color)}")

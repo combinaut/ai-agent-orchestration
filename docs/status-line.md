@@ -1,6 +1,6 @@
 # Claude Code status line
 
-The installer configures the included status line when Claude Code has no status-line command. It shows the model, remaining context percentage, context tokens in use, and the current directory or repository. In a Git checkout it shows the branch or linked worktree. It also shows the output style when you use a custom one, followed by the `orch-usage --line --color` AI usage summary when cached usage is available (coloured with the AI usage popup palette; respects `NO_COLOR`).
+The installer configures the included status line when Claude Code has no status-line command. It shows the model, remaining context percentage, context tokens in use, and the current directory or repository. In a Git checkout it shows the branch or linked worktree. It also shows the output style when you use a custom one, followed by the `orch-usage --line --color --icons` AI usage summary when cached usage is available (coloured with the AI usage popup palette; respects `NO_COLOR`). Each provider shows as its [vendor icon or letter](usage.md#weekly-usage-from-the-terminal).
 
 ![Claude Code status line showing Sonnet, context use, an example repository and branch, and the output style](assets/status-line.png)
 

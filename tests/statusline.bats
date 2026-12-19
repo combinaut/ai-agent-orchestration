@@ -493,6 +493,15 @@ JSON
   [ "$elapsed" -lt 4 ]
 }
 
+@test "usage block shows vendor icons when the icon font is installed" {
+  mkdir -p "$HOME/.local/bin"
+  printf '#!/bin/sh\necho "$*"\n' >"$HOME/.local/bin/orch-usage"
+  chmod +x "$HOME/.local/bin/orch-usage"
+  run_line /tmp
+  [ "$status" -eq 0 ]
+  [ "$(strip_all "$output")" = "Claude | tmp | --line --color --icons" ]
+}
+
 @test "usage timeout discards partial output and kills the leader and child" {
   mkdir -p "$HOME/.local/bin"
   mkfifo "$HOME/usage-pipe"
