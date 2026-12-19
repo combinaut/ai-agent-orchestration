@@ -30,7 +30,7 @@ JUST_NOW_S = 60
 VALUE_COLUMN = 13
 PERCENT_WIDTH = len("100.0% left")
 BAR_WIDTH = 20
-BAR = "━"
+BAR = "\U0001fb0b"  # middle third of the cell
 # Tells the empty part apart without colour.
 PLAIN_REST = "─"
 ARROWS = {

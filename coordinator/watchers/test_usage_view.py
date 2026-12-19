@@ -65,7 +65,7 @@ class UsageViewTest(IsolatedTestCase):
         colored = " ".join(view.limit_lines(window, 0, "codex", True))
         plain = " ".join(view.limit_lines(window, 0, "codex", False))
         self.assertIn(data.PALETTE["short"] + "▎", colored)
-        self.assertIn(data.PALETTE["codex"] + "━", colored)
+        self.assertIn(data.PALETTE["codex"] + view.BAR, colored)
         self.assertEqual(SGR.sub("", colored).count("▎"), plain.count("▎"))
         self.assertIn("runs out in", plain)
 
@@ -808,7 +808,9 @@ class UsageViewTest(IsolatedTestCase):
                     self.assertTrue(values)
                     for line, start in values:
                         self.assertEqual(start, 13, line)
-                        self.assertEqual(re.search(r"[━─▎]", line).start(), 26, line)
+                        self.assertEqual(
+                            re.search(r"[\U0001fb0b─▎]", line).start(), 26, line
+                        )
                     pace = [
                         line
                         for line in lines
@@ -1869,12 +1871,14 @@ class UsageViewTest(IsolatedTestCase):
         with patch.dict(os.environ, clear=True):
             self.assertEqual(sidebar_rows.icon_choice(probe), "Font")
 
-    def test_bar_is_a_slim_line_whose_parts_differ_without_color(self):
-        grey = data.PALETTE["secondary"] + "━"
+    def test_bar_is_a_middle_line_whose_parts_differ_without_color(self):
+        grey = data.PALETTE["secondary"] + view.BAR
         for left, filled in ((100, 20), (99, 20), (75, 15), (3, 1), (2, 0), (0, 0)):
             plain = view.quota_bar(left, None, "codex", False)
-            self.assertEqual(plain, "━" * filled + "─" * (20 - filled), left)
+            self.assertEqual(plain, "\U0001fb0b" * filled + "─" * (20 - filled), left)
             colored = view.quota_bar(left, None, "codex", True)
-            self.assertEqual(SGR.sub("", colored), "━" * 20, left)
+            self.assertEqual(SGR.sub("", colored), "\U0001fb0b" * 20, left)
             self.assertEqual(colored.count(grey), 20 - filled, left)
-            self.assertEqual(colored.count(data.PALETTE["codex"] + "━"), filled, left)
+            self.assertEqual(
+                colored.count(data.PALETTE["codex"] + view.BAR), filled, left
+            )
