@@ -21,7 +21,7 @@ import todo_popup  # noqa: E402
 import usage_data as data  # noqa: E402
 from popup_terminal import ESCAPES, fit, split_input  # noqa: E402
 from reminder_picker import RESET, SGR, cells  # noqa: E402
-from usage_data import duration, pace, style  # noqa: E402
+from usage_data import duration, pace, reserve, style  # noqa: E402
 
 TABS = ("Overview", *data.PROVIDERS.values())
 REFRESH_INTERVAL = 30
@@ -39,7 +39,9 @@ def clean(value):
     return "".join(char if char.isprintable() else "�" for char in str(value))
 
 
-def limit_lines(window, now, provider, color, overview=False, missing="unknown"):
+def limit_lines(
+    window, now, provider, color, overview=False, missing="unknown", note=None
+):
     label = f"  {clean(window.label)}"
     label_width = cells(label)
     lines = []
@@ -87,7 +89,11 @@ def limit_lines(window, now, provider, color, overview=False, missing="unknown")
         else "at this pace, already out",
         "unknown": "pace unknown",
     }[status]
+    if spare := reserve(window, now):
+        message = f"{spare}% in reserve · {message}"
     reading = style(message, "secondary" if status == "unknown" else status, color)
+    if note:
+        reading += style(" · " + note, "secondary", color)
     percentage = f"{left:.1f}% left"
     return [
         *lines,
@@ -129,7 +135,8 @@ def refresh_limits(current, previous):
             for window in gemini
             if window.quota_group is None or window.quota_group in visible_groups
         ]
-    return replace(current, limits=limits)
+    accounts = {**previous.accounts, **current.accounts}
+    return replace(current, limits=limits, accounts=accounts)
 
 
 def cost_rows(costs, width):
@@ -164,17 +171,37 @@ def cost_rows(costs, width):
         yield f"{indent}{label}{padding}{amount:>{amount_width}}"
 
 
-def provider_heading(provider, stamp, refreshing, now, color):
+def age_note(stamp, now):
+    if now - stamp < JUST_NOW_S:
+        return "updated just now"
+    return f"updated {duration(now - stamp)} ago"
+
+
+def provider_heading(provider, plan, stamp, refreshing, now, color):
     name = " " + style(data.PROVIDERS[provider], provider, color)
+    age = None
     if refreshing:
-        note = "refreshing…"
-    elif stamp is None:
-        return name
-    elif now - stamp < JUST_NOW_S:
-        note = "updated just now"
-    else:
-        note = f"updated {duration(now - stamp)} ago"
-    return name + "  " + style(note, "secondary", color)
+        age = "refreshing…"
+    elif stamp is not None:
+        age = age_note(stamp, now)
+    notes = " · ".join(note for note in (plan, age) if note)
+    return name + "  " + style(notes, "secondary", color) if notes else name
+
+
+def limit_rows(snapshot, provider, limits, now, color, overview, missing):
+    for limit in limits:
+        yield from limit_lines(limit, now, provider, color, overview, missing)
+        if provider != "claude" or limit.label != "Weekly":
+            continue
+        for scoped in snapshot.scoped:
+            yield from limit_lines(
+                scoped,
+                now,
+                provider,
+                color,
+                overview,
+                note=age_note(scoped.observed, now),
+            )
 
 
 def content(snapshot, tab, now, color, width, refreshing=frozenset(), first=False):
@@ -192,16 +219,23 @@ def content(snapshot, tab, now, color, width, refreshing=frozenset(), first=Fals
             default=None,
         )
         loading = first and stamp is None
+        account = snapshot.accounts.get(provider, data.Account())
         lines.append(
             provider_heading(
-                provider, stamp, loading or provider in refreshing, now, color
+                provider,
+                account.plan,
+                stamp,
+                loading or provider in refreshing,
+                now,
+                color,
             )
         )
+        if account.email and not overview:
+            lines.append(f"  {'Account':<{VALUE_COLUMN - 2}}{clean(account.email)}")
         missing = "refreshing…" if loading else "unknown"
-        for limit in limits:
-            lines.extend(
-                limit_lines(limit, now, provider, color, overview, missing=missing)
-            )
+        lines.extend(
+            limit_rows(snapshot, provider, limits, now, color, overview, missing)
+        )
         if overview:
             counts = Counter(
                 clean(worker.model or "unknown model") for worker in workers

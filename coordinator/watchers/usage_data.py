@@ -55,6 +55,31 @@ PALETTE = {
 REFRESH_INTERVAL = 60
 GEMINI_REFRESH_INTERVAL = 5 * 60
 FIRST_PAINT_WORKER_BUDGET = 0.2
+CLAUDE_CONFIG_MAX = 8 * 1024 * 1024
+SCOPED_LIMITS_MAX = 8
+EMAIL_MAX = 254
+CLAUDE_PLANS = {
+    "claude_pro": "Pro",
+    "claude_max": "Max",
+    "claude_team": "Team",
+    "claude_enterprise": "Enterprise",
+}
+CLAUDE_MAX_SIZES = {
+    "default_claude_max_5x": "5x",
+    "default_claude_max_20x": "20x",
+}
+CODEX_PLANS = {
+    "free": "Free",
+    "go": "Go",
+    "plus": "Plus",
+    "pro": "Pro",
+    "prolite": "Pro Lite",
+    "promax": "Pro Max",
+    "team": "Team",
+    "business": "Business",
+    "enterprise": "Enterprise",
+    "edu": "Edu",
+}
 AUTO_REFRESH_SETTING = "ORCH_HERDR_USAGE_AUTO_REFRESH"
 OVERVIEW = {
     "claude": ("Weekly",),
@@ -75,11 +100,20 @@ class Window:
     quota_group: str | None = None
 
 
+@dataclass(frozen=True)
+class Account:
+    plan: str | None = None
+    email: str | None = field(default=None, repr=False)
+
+
 @dataclass
 class Snapshot:
     limits: dict = field(default_factory=dict)
     costs: list | None = None
     workers: list | None = None
+    accounts: dict = field(default_factory=dict)
+    scoped: list = field(default_factory=list)
+    """Claude's per-model limits, for display only."""
 
 
 def pace(window, now):
@@ -105,6 +139,15 @@ def pace(window, now):
     if (depletion - window.reset) * rate <= 10:
         return "tight", depletion - now
     return "good", depletion - now
+
+
+def reserve(window, now):
+    """Whole percent of the window passed but not used at the reading, when above zero."""
+    if pace(window, now)[0] == "unknown":
+        return None
+    elapsed = window.observed - (window.reset - window.duration)
+    spare = round(100 * elapsed / window.duration - window.used)
+    return spare if spare > 0 else None
 
 
 def duration(seconds):
@@ -151,6 +194,62 @@ def claude_limits(home, now):
         elif prefix == "seven_day":
             limits.append(Window(label))
     return limits
+
+
+def known(table, key):
+    return table.get(key) if isinstance(key, str) else None
+
+
+def email_address(value):
+    usable = isinstance(value, str) and "@" in value and len(value) <= EMAIL_MAX
+    return value if usable and value.isprintable() else None
+
+
+def read_claude_config(home):
+    path = home / ".claude.json"
+    try:
+        if not path.is_file():
+            return {}
+        with path.open("rb") as stream:
+            raw = stream.read(CLAUDE_CONFIG_MAX + 1)
+        return mapping(json.loads(raw)) if len(raw) <= CLAUDE_CONFIG_MAX else {}
+    except (OSError, ValueError, RecursionError):
+        return {}
+
+
+def claude_plan(account):
+    plan = known(CLAUDE_PLANS, account.get("organizationType"))
+    size = known(CLAUDE_MAX_SIZES, account.get("organizationRateLimitTier"))
+    return f"{plan} {size}" if plan == "Max" and size else plan
+
+
+def scoped_window(entry, observed):
+    entry = mapping(entry)
+    name = mapping(mapping(entry.get("scope")).get("model")).get("display_name")
+    if entry.get("kind") != "weekly_scoped" or not isinstance(name, str) or not name:
+        return None
+    return window(name, entry.get("percent"), entry.get("resets_at"), WEEK, observed)
+
+
+def scoped_limits(config, account, now):
+    usage = mapping(config.get("cachedUsageUtilization"))
+    owner = account.get("accountUuid")
+    fetched = usage.get("fetchedAtMs")
+    if not owner or usage.get("accountUuid") != owner or not number(fetched):
+        return []
+    entries = array(mapping(usage.get("utilization")).get("limits"))
+    windows = (scoped_window(entry, fetched / 1000) for entry in entries)
+    return [item for item in windows if current_reading(item, now)][:SCOPED_LIMITS_MAX]
+
+
+def claude_profile(home, now):
+    """The signed-in Claude account and its per-model limits, as Claude Code saved them."""
+    config = read_claude_config(home)
+    account = mapping(config.get("oauthAccount"))
+    return (
+        Account(claude_plan(account), email_address(account.get("emailAddress"))),
+        scoped_limits(config, account, now),
+    )
 
 
 def read_chunks(proc, deadline, cancelled):
@@ -219,6 +318,7 @@ def codex_rpc(cancelled):
                 params={"clientInfo": {"name": "orch-usage", "version": "1"}},
             )
             pending = b""
+            account = None
             for chunk in read_chunks(proc, deadline, cancelled):
                 *lines, pending = (pending + chunk).split(b"\n")
                 for line in lines:
@@ -227,10 +327,17 @@ def codex_rpc(cancelled):
                         if "result" not in reply:
                             return None
                         send(method="initialized")
+                        send(
+                            id=3, method="account/read", params={"refreshToken": False}
+                        )
                         send(id=2, method="account/rateLimits/read")
+                    elif reply.get("id") == 3:
+                        account = mapping(reply.get("result")).get("account")
                     elif reply.get("id") == 2:
                         result = reply.get("result")
-                        return result if isinstance(result, dict) else None
+                        if not isinstance(result, dict):
+                            return None
+                        return {**result, "account": account}
     except (OSError, ValueError):
         pass
     return None
@@ -349,8 +456,16 @@ def rollout_limits(codex_home, now):
     ]
 
 
-def codex_limits(codex_home, cancelled, *, cached=()):
+def codex_account(result):
+    plan = mapping(result.get("rateLimits")).get("planType")
+    email = mapping(result.get("account")).get("email")
+    return Account(known(CODEX_PLANS, plan), email_address(email))
+
+
+def codex_limits(codex_home, cancelled, *, cached=(), account=None):
     result = codex_rpc(cancelled)
+    if result is not None and account is not None:
+        account["codex"] = codex_account(result)
     observed = time.time()
     if result is None:
         if cancelled():
@@ -648,7 +763,7 @@ def providers_due(force):
     return set(PROVIDERS) - {"gemini"}
 
 
-def collect_limits(home, codex_home, cancelled, now, *, force=False):
+def collect_limits(home, codex_home, cancelled, now, *, force=False, account=None):
     cache = cache_path(home)
     if cancelled():
         return cached_fallback(cache, now)
@@ -663,7 +778,10 @@ def collect_limits(home, codex_home, cancelled, now, *, force=False):
             cached_limits, gemini_probed_at = read_cache(cache)
             claude = claude_limits(home, now)
             codex = codex_limits(
-                codex_home, cancelled, cached=cached_limits.get("codex", ())
+                codex_home,
+                cancelled,
+                cached=cached_limits.get("codex", ()),
+                account=account,
             )
             gemini = None
             due = force or gemini_due(cached_limits, gemini_probed_at, now)
@@ -719,10 +837,13 @@ def saved_snapshot():
     """What the popup shows before its first collect ends; starts no provider probe."""
     home = Path.home()
     now = time.time()
+    claude, scoped = claude_profile(home, now)
     return Snapshot(
         cached_fallback(cache_path(home), now),
         weekly_costs(ledger_path(home), now),
         quick_workers(home, codex_dir(home)),
+        {"claude": claude},
+        scoped,
     )
 
 
@@ -730,8 +851,15 @@ def collect(cancelled, *, force=False):
     home = Path.home()
     codex_home = codex_dir(home)
     now = time.time()
+    accounts = {}
+    limits = collect_limits(
+        home, codex_home, cancelled, now, force=force, account=accounts
+    )
+    accounts["claude"], scoped = claude_profile(home, now)
     return Snapshot(
-        collect_limits(home, codex_home, cancelled, now, force=force),
+        limits,
         weekly_costs(ledger_path(home), now),
         worker_readings(home, codex_home, cancelled),
+        accounts,
+        scoped,
     )

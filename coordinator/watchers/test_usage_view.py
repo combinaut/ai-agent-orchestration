@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from concurrent.futures import Future
@@ -489,6 +490,260 @@ class UsageViewTest(IsolatedTestCase):
             app.feed(tab)
             app.tick()
             self.assertEqual(app.previous.splitlines()[-1], read)
+
+    def claude_config(self, now, **changes):
+        account = {
+            "accountUuid": "one",
+            "emailAddress": "user@example.com",
+            "organizationType": "claude_max",
+            "organizationRateLimitTier": "default_claude_max_20x",
+            **changes.pop("account", {}),
+        }
+        usage = {
+            "accountUuid": "one",
+            "fetchedAtMs": (now - 7200) * 1000,
+            "utilization": {
+                "limits": [
+                    {"kind": "weekly_all", "percent": 50, "scope": None},
+                    {
+                        "kind": "weekly_scoped",
+                        "percent": 5,
+                        "resets_at": now + 86400,
+                        "scope": {"model": {"display_name": "Fable"}},
+                    },
+                ]
+            },
+            **changes,
+        }
+        (self.home / ".claude.json").write_text(
+            json.dumps({"oauthAccount": account, "cachedUsageUtilization": usage})
+        )
+
+    def test_claude_plan_names_only_known_plans(self):
+        now = 1_900_000_000
+        for kind, tier, plan in (
+            ("claude_max", "default_claude_max_20x", "Max 20x"),
+            ("claude_max", "default_claude_max_5x", "Max 5x"),
+            ("claude_max", "default_new_thing", "Max"),
+            ("claude_pro", "default_claude_ai", "Pro"),
+            ("claude_team", None, "Team"),
+            ("claude_enterprise", None, "Enterprise"),
+            ("claude_secret_thing", "default_claude_max_20x", None),
+            (["odd"], {"odd": 1}, None),
+        ):
+            with self.subTest(kind=kind, tier=tier):
+                self.claude_config(
+                    now,
+                    account={
+                        "organizationType": kind,
+                        "organizationRateLimitTier": tier,
+                    },
+                )
+                account, _ = data.claude_profile(self.home, now)
+                self.assertEqual(account.plan, plan)
+
+    def test_email_must_look_like_an_address(self):
+        for email, shown in (
+            ("user@example.com", "user@example.com"),
+            ("no-address", None),
+            ("user@example.com\x1b[2J", None),
+            ("u@" + "x" * data.EMAIL_MAX, None),
+            (7, None),
+        ):
+            with self.subTest(email=email):
+                self.claude_config(1, account={"emailAddress": email})
+                self.assertEqual(data.claude_profile(self.home, 1)[0].email, shown)
+
+    def test_model_limits_come_only_from_a_current_reading_of_this_account(self):
+        now = 1_900_000_000
+
+        def scoped(**changes):
+            self.claude_config(now, **changes)
+            return data.claude_profile(self.home, now)[1]
+
+        def limit(**changes):
+            entry = {
+                "kind": "weekly_scoped",
+                "percent": 5,
+                "resets_at": now + 60,
+                "scope": {"model": {"display_name": "Fable"}},
+                **changes,
+            }
+            return {"utilization": {"limits": [entry]}}
+
+        self.assertEqual(
+            scoped(),
+            [data.Window("Fable", 5, now + 86400, data.WEEK, now - 7200)],
+        )
+        for name, changes in (
+            ("other account", {"accountUuid": "two"}),
+            ("no account id", {"accountUuid": None, "account": {"accountUuid": None}}),
+            ("too old", {"fetchedAtMs": (now - data.FRESH_S - 1) * 1000}),
+            ("odd time", {"fetchedAtMs": "yesterday"}),
+            ("reset passed", limit(resets_at=now - 1)),
+            ("odd percent", limit(percent="much")),
+            ("no name", limit(scope={"model": {}})),
+            ("other kind", limit(kind="weekly_all")),
+        ):
+            with self.subTest(name):
+                self.assertEqual(scoped(**changes), [])
+
+    def test_unreadable_claude_config_adds_nothing(self):
+        path = self.home / ".claude.json"
+        nothing = (data.Account(), [])
+        self.assertEqual(data.claude_profile(self.home, 0), nothing)
+        for text in ('{"oauthAccount": ', "[1]", "[" * 100_000 + "]" * 100_000):
+            path.write_text(text)
+            self.assertEqual(data.claude_profile(self.home, 0), nothing)
+        self.claude_config(1_900_000_000)
+        with patch.object(data.json, "loads", side_effect=RecursionError):
+            self.assertEqual(data.claude_profile(self.home, 0), nothing)
+        with patch.object(data, "CLAUDE_CONFIG_MAX", path.stat().st_size - 1):
+            self.assertEqual(data.claude_profile(self.home, 1_900_000_000), nothing)
+        path.unlink()
+        os.mkfifo(path)
+        read = []
+        reader = threading.Thread(
+            target=lambda: read.append(data.claude_profile(self.home, 0))
+        )
+        reader.start()
+        reader.join(2)
+        blocked = reader.is_alive()
+        if blocked:
+            os.close(os.open(path, os.O_WRONLY))
+            reader.join(2)
+        self.assertFalse(blocked)
+        self.assertEqual(read, [nothing])
+
+    def test_model_limits_and_email_stay_out_of_the_shared_cache(self):
+        now = time.time()
+        self.claude_config(now)
+        with (
+            patch.dict(os.environ, {"HOME": str(self.home)}),
+            patch.object(data, "codex_rpc", return_value=None),
+            patch.object(data, "gemini_limits", return_value=[]),
+            patch.object(data, "worker_readings", return_value=[]),
+        ):
+            collected = data.collect(lambda: False)
+            saved = data.saved_snapshot()
+        cache = data.cache_path(self.home).read_text()
+        for snapshot in (collected, saved):
+            self.assertEqual([window.label for window in snapshot.scoped], ["Fable"])
+            self.assertEqual(snapshot.accounts["claude"].email, "user@example.com")
+            self.assertNotIn("Fable", str(snapshot.limits))
+            self.assertNotIn("user@example.com", repr(snapshot))
+        self.assertNotIn("Fable", cache)
+        self.assertNotIn("user@example.com", cache)
+
+    def test_codex_plan_and_email_come_from_the_open_session(self):
+        shim = self.home / "codex"
+        requests = self.home / "requests"
+        shim.write_text(
+            f"#!{sys.executable}\n"
+            "import json, sys\n"
+            "for line in sys.stdin:\n"
+            f"    open({str(requests)!r}, 'a').write(line)\n"
+            "    ask = json.loads(line)\n"
+            "    if ask.get('id') == 1:\n"
+            "        print(json.dumps({'id': 1, 'result': {}}), flush=True)\n"
+            "    elif ask.get('method') == 'account/read':\n"
+            "        account = {'type': 'chatgpt', 'email': 'user@example.com'}\n"
+            "        reply = {'id': ask['id'], 'result': {'account': account}}\n"
+            "        print(json.dumps(reply), flush=True)\n"
+            "    elif ask.get('method') == 'account/rateLimits/read':\n"
+            "        limits = {'rateLimits': {'planType': 'plus'}}\n"
+            "        print(json.dumps({'id': ask['id'], 'result': limits}), flush=True)\n"
+        )
+        shim.chmod(0o700)
+        account = {}
+        path = str(self.home) + os.pathsep + os.environ["PATH"]
+        with patch.dict(os.environ, {"PATH": path}):
+            data.codex_limits(self.home, lambda: False, account=account)
+        self.assertEqual(account["codex"], data.Account("Plus", "user@example.com"))
+        self.assertIn('"refreshToken": false', requests.read_text())
+        for plan in ("self_serve_business_usage_based", "unknown", None, ["x"]):
+            with (
+                self.subTest(plan=plan),
+                patch.object(
+                    data,
+                    "codex_rpc",
+                    return_value={"rateLimits": {"planType": plan}},
+                ),
+            ):
+                data.codex_limits(self.home, lambda: False, account=account)
+                self.assertEqual(account["codex"], data.Account())
+        account.clear()
+        with patch.object(data, "codex_rpc", return_value=None):
+            data.codex_limits(self.home, lambda: False, account=account)
+        self.assertEqual(account, {})
+
+    def test_reserve_shows_only_above_zero(self):
+        half = 1800
+
+        def line(used):
+            window = data.Window("Weekly", used, 3600, 3600, half)
+            return view.limit_lines(window, half, "codex", False)[-1].strip()
+
+        self.assertEqual(line(20), "30% in reserve · lasts until reset")
+        self.assertEqual(line(46), "4% in reserve · tight · lasts until reset")
+        self.assertEqual(line(50), "tight · lasts until reset")
+        self.assertEqual(line(49.6), "tight · lasts until reset")
+        self.assertEqual(line(75), "runs out in 10m")
+        unpaced = data.Window("Gateway spend", 10, observed=half)
+        self.assertNotIn(
+            "reserve", " ".join(view.limit_lines(unpaced, half, "claude", False))
+        )
+
+    def test_plan_model_rows_and_email_on_overview_and_tabs(self):
+        now = 1_900_000_000
+        weekly = data.Window("Weekly", 20, now + data.WEEK, data.WEEK, now)
+        five_hour = data.Window("5-hour", 10, now + 3600, data.FIVE_HOURS, now)
+        snapshot = data.Snapshot(
+            {"claude": [five_hour, weekly, five_hour], "codex": [weekly]},
+            accounts={
+                "claude": data.Account("Max 20x", "user@example.com"),
+                "codex": data.Account("Plus", "other@example.com"),
+            },
+            scoped=[
+                data.Window("Fable", 5, now + 86400, data.WEEK, now - 7200),
+            ],
+        )
+        results = iter((snapshot, data.Snapshot()))
+
+        def refresh(_force):
+            result = Future()
+            result.set_result(next(results))
+            return result
+
+        app = self.make_app(refresh, height=40)
+        with patch.object(view.time, "time", return_value=now):
+            app.tick()
+            lines = app.previous.splitlines()
+            self.assertIn(" Claude  Max 20x · updated just now", lines)
+            self.assertIn(" Codex  Plus · updated just now", lines)
+            self.assertNotIn("@", app.previous)
+            rows = [line.split()[0] for line in lines if "% left" in line]
+            self.assertEqual(rows, ["Weekly", "Fable", "Weekly"])
+            self.assertIn("· updated 2h ago", app.previous)
+            app.feed("2")
+            app.tick()
+            self.assertIn("  Account    user@example.com", app.previous)
+            self.assertNotIn("other@example.com", app.previous)
+            self.assertRegex(app.previous, r"Fable +95\.0% left")
+            rows = [
+                line.split()[0]
+                for line in app.previous.splitlines()
+                if "% left" in line
+            ]
+            self.assertEqual(rows, ["5-hour", "Weekly", "Fable", "5-hour"])
+            app.feed("3")
+            app.tick()
+            self.assertIn("  Account    other@example.com", app.previous)
+            self.assertNotIn("Fable", app.previous)
+            app.feed("r")
+            app.tick()
+            self.assertIn(" Codex  Plus", app.previous)
+            self.assertIn("other@example.com", app.previous)
 
     def test_overview_separates_provider_sections(self):
         width = 55
@@ -1396,7 +1651,7 @@ class UsageViewTest(IsolatedTestCase):
         release = threading.Event()
         probe_calls = []
 
-        def slow_codex(_codex_home, _cancelled, *, cached):
+        def slow_codex(_codex_home, _cancelled, *, cached, account):
             probe_calls.append("codex")
             entered.set()
             release.wait(timeout=5)
