@@ -12,6 +12,8 @@ from sidebar_states import mark
 
 VENDORS = "claude codex opencode omp cline mastracode kimi kilo maki pi hermes cursor copilot deepseek gemini gpt qwen".split()
 TOKEN_LIMIT = 80
+# Invisible title prefix that the layout draws in bold.
+LEAD_MARK = "\u200b"
 GLYPHS = {name: chr(0x102000 + index) for index, name in enumerate(VENDORS)}
 GLYPHS["agy"] = "\U00102012"
 OPTIONS = {
@@ -161,7 +163,6 @@ def row_name(name, workspace, tab, options):
 
 
 FADED = ("fresh", "idle", "stale")
-BOLD_FOR_LEADS = ("done", *FADED)
 
 
 def stripe(colour, worker):
@@ -192,11 +193,12 @@ def tokens(agent, groups, tab, status, now, options, first=False, gap=False, pan
         session = None
     label = row_name(session, workspace, tab, options)
     title = " ".join(filter(None, [mark(status, now, options), label]))
+    if not worker:
+        title = LEAD_MARK + title
     if len(title) > TOKEN_LIMIT:
         title = title[: TOKEN_LIMIT - 1] + "…"
     faded = worker and status in FADED
     icon_key = f"side_{status}_icon" if faded else "side_icon"
-    title_key = "side_lead_" if not worker and status in BOLD_FOR_LEADS else "side_"
     return {
         "side_gap": "⠀" if gap and options["gap"] else None,
         "side_group": groups.labels[owner][:TOKEN_LIMIT]
@@ -204,5 +206,5 @@ def tokens(agent, groups, tab, status, now, options, first=False, gap=False, pan
         else None,
         "side_band": stripe(colour, worker) if options["bands"] else None,
         icon_key: icon(agent, options["icons"]) or None,
-        title_key + status: title,
+        "side_" + status: title,
     }

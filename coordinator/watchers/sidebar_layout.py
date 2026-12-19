@@ -7,7 +7,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from sidebar_rows import BOLD_FOR_LEADS, FADED, GLYPHS, SWATCHES, stripe
+from sidebar_rows import FADED, GLYPHS, LEAD_MARK, SWATCHES, stripe
 
 TAB_COMMAND = 'cat "$HOME/.claude/sidebar${HERDR_SESSION:+-$HERDR_SESSION}.txt"'
 COLOURS = {
@@ -21,9 +21,8 @@ COLOURS = {
 }
 
 
-def cell(name, colour, bold=False):
-    weight = ", bold = true" if bold else ""
-    return f'{{token = "$side_{name}", fg = "{colour}"{weight}}}'
+def cell(name, colour, extra=""):
+    return f'{{token = "$side_{name}", fg = "{colour}"{extra}}}'
 
 
 def layout(theme):
@@ -34,11 +33,8 @@ def layout(theme):
     )
     band = f'{{token = "$side_band", rules = [{band_rules}]}}'
 
-    titles = [
-        cell(name, colour, name not in BOLD_FOR_LEADS)
-        for name, colour in COLOURS.items()
-    ]
-    titles.extend(cell("lead_" + name, COLOURS[name], True) for name in BOLD_FOR_LEADS)
+    lead = f', rules = [{{starts_with = "{LEAD_MARK}", bold = true}}]'
+    titles = [cell(name, colour, lead) for name, colour in COLOURS.items()]
     faded = [cell(name + "_icon", COLOURS[name]) for name in FADED]
     brands = {
         "claude": "#d97757",
