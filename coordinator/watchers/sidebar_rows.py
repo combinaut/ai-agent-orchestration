@@ -12,7 +12,7 @@ from sidebar_states import mark
 
 VENDORS = "claude codex opencode omp cline mastracode kimi kilo maki pi hermes cursor copilot deepseek gemini gpt qwen".split()
 TOKEN_LIMIT = 80
-# Invisible title prefix that the layout draws in bold.
+# The invisible prefix selects bold styling for lead titles.
 LEAD_MARK = "\u200b"
 # Lower three quarters: a gap stays above each lead.
 LEAD_STRIPE = "▆"

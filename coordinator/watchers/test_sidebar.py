@@ -127,9 +127,17 @@ class SidebarTest(IsolatedTestCase):
                     )
                     self.assertEqual(drawn_bold, bold)
                     self.assertEqual(cell["fg"], sidebar_layout.COLOURS[status])
-                    old = {"side_" + status: "old", "side_lead_" + status: "old"}
-                    moved = {**old, **sidebar.patch({"tokens": old}, row)}
-                    self.assertEqual([k for k in old if moved[k] is not None], [title])
+
+    def test_new_title_token_replaces_the_old_lead_token(self):
+        groups = agent_order.Groups(snapshot(dict(a=None), a="architect"), {})
+        agent = dict(workspace_id="a", name="Demo")
+        row = sidebar_rows.tokens(agent, groups, None, "done", 0, self.options)
+        old = {"side_lead_done": "✓ Demo"}
+        moved = {**old, **sidebar.patch({"tokens": old}, row)}
+        self.assertIsNone(moved["side_lead_done"])
+        self.assertEqual(
+            [v for v in moved.values() if v and "Demo" in v], [LEAD + "✓ Demo"]
+        )
 
     def test_antigravity_and_gemini_have_distinct_marks(self):
         self.assertEqual(sidebar_rows.icon({"agent": "agy"}, "Font"), "\U00102012")
