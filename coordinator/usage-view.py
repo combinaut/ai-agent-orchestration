@@ -181,6 +181,7 @@ def content(snapshot, tab, now, color, width, refreshing=frozenset(), first=Fals
     overview = tab == 0
     providers = list(data.PROVIDERS) if overview else [list(data.PROVIDERS)[tab - 1]]
     lines = []
+    unread_workers = "refreshing…" if first else "unknown"
     for provider in providers:
         workers = [
             worker for worker in snapshot.workers or [] if worker.provider == provider
@@ -208,7 +209,11 @@ def content(snapshot, tab, now, color, width, refreshing=frozenset(), first=Fals
             by_model = ", ".join(
                 f"{count} {name}" for name, count in sorted(counts.items())
             )
-            count = "unknown" if snapshot.workers is None else f"{len(workers)} running"
+            count = (
+                unread_workers
+                if snapshot.workers is None
+                else f"{len(workers)} running"
+            )
             models = "  " + style(by_model, "secondary", color) if by_model else ""
             divider = (
                 style("─" * width, "divider", color)
@@ -233,7 +238,9 @@ def content(snapshot, tab, now, color, width, refreshing=frozenset(), first=Fals
             lines.append("   unknown" if costs is None else "   No closed sessions")
         lines.extend(["", " " + style("Running now", "heading", color)])
         if not workers:
-            lines.append("   unknown" if snapshot.workers is None else "   No workers")
+            lines.append(
+                "   " + (unread_workers if snapshot.workers is None else "No workers")
+            )
         for worker in workers:
             tokens = f"{worker.tokens:,}" if worker.tokens is not None else "unknown"
             lines.append(

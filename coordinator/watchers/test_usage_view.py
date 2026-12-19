@@ -474,6 +474,22 @@ class UsageViewTest(IsolatedTestCase):
             data.write_cache(cache, {}, now - 300)
             self.assertEqual(data.providers_due(False), every)
 
+    def test_missing_workers_read_refreshing_until_the_first_collect_ends(self):
+        result = Future()
+        app = self.make_app(lambda _force: result)
+        for tab, unread in (
+            ("1", "  Workers    refreshing…"),
+            ("2", "   refreshing…"),
+        ):
+            app.feed(tab)
+            app.tick()
+            self.assertEqual(app.previous.splitlines()[-1], unread)
+        result.set_result(data.Snapshot())
+        for tab, read in (("2", "   unknown"), ("1", "  Workers    unknown")):
+            app.feed(tab)
+            app.tick()
+            self.assertEqual(app.previous.splitlines()[-1], read)
+
     def test_overview_separates_provider_sections(self):
         width = 55
         rule = "─" * width
