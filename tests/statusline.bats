@@ -493,7 +493,7 @@ JSON
   [ "$elapsed" -lt 4 ]
 }
 
-@test "usage block shows vendor icons when the icon font is installed" {
+@test "usage block asks orch-usage for vendor icons" {
   mkdir -p "$HOME/.local/bin"
   printf '#!/bin/sh\necho "$*"\n' >"$HOME/.local/bin/orch-usage"
   chmod +x "$HOME/.local/bin/orch-usage"
