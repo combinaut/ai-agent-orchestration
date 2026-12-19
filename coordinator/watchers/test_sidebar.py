@@ -19,6 +19,9 @@ import sidebar_states
 import sidebar_tabbar
 from test_agent_order import snapshot
 
+LEAD = "\u200b"
+HERDR_ROW_TOKEN_LIMIT = 16
+
 
 class SidebarTest(IsolatedTestCase):
     def setUp(self):
@@ -101,7 +104,40 @@ class SidebarTest(IsolatedTestCase):
             row = sidebar_rows.tokens(
                 agent, groups, tab, "done", 0, self.options, pane=pane
             )
-            self.assertEqual(row["side_lead_done"], "✓ " + expected)
+            self.assertEqual(row["side_done"], LEAD + "✓ " + expected)
+
+    def test_only_leads_are_bold_in_every_state(self):
+        groups = agent_order.Groups(snapshot(dict(a=None, b="a"), a="architect"), {})
+        text = sidebar_layout.render("", "System")
+        row_cells = tomllib.loads(text)["ui"]["sidebar"]["agents"]["rows"][1]
+        self.assertLessEqual(len(row_cells), HERDR_ROW_TOKEN_LIMIT)
+        cells = {cell["token"].removeprefix("$"): cell for cell in row_cells}
+        for status in sidebar_layout.COLOURS:
+            for workspace, bold in (("a", True), ("b", False)):
+                with self.subTest(status=status, lead=bold):
+                    agent = dict(workspace_id=workspace, name="Demo")
+                    row = sidebar_rows.tokens(
+                        agent, groups, None, status, 0, self.options
+                    )
+                    (title,) = [k for k, v in row.items() if v and "Demo" in v]
+                    cell = cells[title]
+                    drawn_bold = cell.get("bold", False) or any(
+                        rule["bold"] and row[title].startswith(rule["starts_with"])
+                        for rule in cell.get("rules", [])
+                    )
+                    self.assertEqual(drawn_bold, bold)
+                    self.assertEqual(cell["fg"], sidebar_layout.COLOURS[status])
+
+    def test_new_title_token_replaces_the_old_lead_token(self):
+        groups = agent_order.Groups(snapshot(dict(a=None), a="architect"), {})
+        agent = dict(workspace_id="a", name="Demo")
+        row = sidebar_rows.tokens(agent, groups, None, "done", 0, self.options)
+        old = {"side_lead_done": "✓ Demo"}
+        moved = {**old, **sidebar.patch({"tokens": old}, row)}
+        self.assertIsNone(moved["side_lead_done"])
+        self.assertEqual(
+            [v for v in moved.values() if v and "Demo" in v], [LEAD + "✓ Demo"]
+        )
 
     def test_antigravity_and_gemini_have_distinct_marks(self):
         self.assertEqual(sidebar_rows.icon({"agent": "agy"}, "Font"), "\U00102012")
@@ -219,7 +255,7 @@ class SidebarTest(IsolatedTestCase):
         options = sidebar_rows.settings({"icons": "Text"})
         row = sidebar_rows.tokens(agent, groups, "1", "working", 0, options)
         self.assertEqual(row["side_icon"], "Codex")
-        self.assertEqual(row["side_working"], "⠋ Codex")
+        self.assertEqual(row["side_working"], LEAD + "⠋ Codex")
 
     def test_worker_shares_band_and_has_its_own_mark(self):
         data = snapshot(dict(a=None, b="a"), a="architect")
@@ -253,7 +289,15 @@ class SidebarTest(IsolatedTestCase):
 
         head = render(lead, "done")
         done = render(worker, "done")
-        self.assertEqual(head["side_band"].replace("█", "▎"), done["side_band"])
+        self.assertEqual(head["side_band"].replace("▆", "▎"), done["side_band"])
+        rules = tomllib.loads(sidebar_layout.render("", "System"))["ui"]["sidebar"][
+            "agents"
+        ]["rows"][1][0]["rules"]
+        colours = {rule["equals"]: rule["fg"] for rule in rules}
+        for name, colour in sidebar_rows.SWATCHES.items():
+            for thin in (False, True):
+                band = sidebar_rows.stripe(name, thin)
+                self.assertEqual(colours[band], colour)
         self.assertEqual(done["side_done"], "✓ perf(db): covering index")
         for status in ("fresh", "idle", "stale"):
             faded = render(worker, status)
