@@ -117,6 +117,12 @@ def limits_for(snapshot, provider, overview):
     return available + [data.Window(label) for label in wanted if label not in index]
 
 
+def merge_account(current, previous):
+    if current.known or previous is None:
+        return current
+    return replace(current, email=previous.email)
+
+
 def refresh_limits(current, previous):
     def identity(window):
         return (window.bucket_id, window.duration) if window.bucket_id else window.label
@@ -141,7 +147,10 @@ def refresh_limits(current, previous):
             for window in gemini
             if window.quota_group is None or window.quota_group in visible_groups
         ]
-    accounts = {**previous.accounts, **current.accounts}
+    accounts = previous.accounts | {
+        provider: merge_account(account, previous.accounts.get(provider))
+        for provider, account in current.accounts.items()
+    }
     return replace(current, limits=limits, accounts=accounts)
 
 

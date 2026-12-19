@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import time
 import uuid
@@ -679,6 +680,101 @@ class UsageViewTest(IsolatedTestCase):
             data.codex_limits(self.home, lambda: False, account=account)
         self.assertEqual(account, {})
 
+    def codex_server(self, body):
+        """A stand-in app-server; `body` handles one request `ask`."""
+        shim = self.home / "codex"
+        shim.write_text(
+            f"#!{sys.executable}\n"
+            "import json, sys, time\n"
+            "def say(*replies):\n"
+            "    print('\\n'.join(map(json.dumps, replies)), flush=True)\n"
+            "LIMITS = {'id': 2, 'result': {'rateLimits': {'planType': 'pro'}}}\n"
+            "FAILED = {'id': 2, 'error': {'code': 1}}\n"
+            "def account(value):\n"
+            "    return {'id': 3, 'result': {'account': value}}\n"
+            "USER = account({'email': 'user@example.com'})\n"
+            "for line in sys.stdin:\n"
+            "    ask = json.loads(line)\n"
+            "    method = ask.get('method')\n"
+            "    if ask.get('id') == 1:\n"
+            "        say({'id': 1, 'result': {}})\n" + textwrap.indent(body, "    ")
+        )
+        shim.chmod(0o700)
+        path = str(self.home) + os.pathsep + os.environ["PATH"]
+        return patch.dict(os.environ, {"PATH": path})
+
+    def test_codex_replies_count_in_any_order(self):
+        together = "if method == 'account/rateLimits/read':\n    say(USER, LIMITS)\n"
+        same_chunk = "if method == 'account/rateLimits/read':\n    say(LIMITS, USER)\n"
+        apart = (
+            "if method == 'account/rateLimits/read':\n"
+            "    say(LIMITS)\n"
+            "    time.sleep(0.1)\n"
+            "    say(USER)\n"
+        )
+        for body in (together, same_chunk, apart):
+            account = {}
+            with self.subTest(body=body), self.codex_server(body):
+                data.codex_limits(self.home, lambda: False, account=account)
+            self.assertEqual(account["codex"], data.Account("Pro", "user@example.com"))
+
+    def test_codex_quota_outlives_a_silent_or_failed_account_read(self):
+        silent = "if method == 'account/rateLimits/read':\n    say(LIMITS)\n"
+        failed = (
+            "if method == 'account/rateLimits/read':\n"
+            "    say({'id': 3, 'error': {'code': 1}}, LIMITS)\n"
+        )
+        gone = (
+            "if method == 'account/rateLimits/read':\n    say(LIMITS)\n    sys.exit()\n"
+        )
+        for body in (silent, failed, gone):
+            started = time.monotonic()
+            with (
+                self.subTest(body=body),
+                self.codex_server(body),
+                patch.object(data, "ACCOUNT_GRACE", 0.2),
+            ):
+                seen = {}
+                quota = data.codex_rpc(lambda: False, seen)
+            self.assertEqual(quota, {"rateLimits": {"planType": "pro"}})
+            self.assertEqual(seen, {})
+            self.assertLess(time.monotonic() - started, data.PROBE_TIMEOUT / 2)
+
+    def test_codex_collects_without_details_never_ask_for_the_account(self):
+        body = (
+            "if method == 'account/read':\n"
+            "    sys.exit()\n"
+            "if method == 'account/rateLimits/read':\n"
+            "    say(LIMITS)\n"
+        )
+        with self.codex_server(body):
+            quota = data.codex_rpc(lambda: False)
+        self.assertEqual(quota, {"rateLimits": {"planType": "pro"}})
+
+    def test_only_a_confirmed_sign_out_drops_the_codex_details(self):
+        signed_in = "if method == 'account/rateLimits/read':\n    say(USER, LIMITS)\n"
+        signed_out = (
+            "if method == 'account/rateLimits/read':\n    say(FAILED, account(None))\n"
+        )
+        unknown = "if method == 'account/rateLimits/read':\n    say(LIMITS)\n"
+        dead = "if method == 'account/rateLimits/read':\n    sys.exit()\n"
+        kept = data.Account("Pro", "user@example.com")
+
+        def read(body):
+            account = {}
+            with self.codex_server(body), patch.object(data, "ACCOUNT_GRACE", 0.2):
+                data.codex_limits(self.home, lambda: False, account=account)
+            return data.Snapshot(accounts=account)
+
+        for body, expected in (
+            (signed_out, data.Account()),
+            (unknown, kept),
+            (dead, kept),
+        ):
+            with self.subTest(body=body):
+                after = view.refresh_limits(read(body), read(signed_in))
+                self.assertEqual(after.accounts["codex"], expected)
+
     def test_reserve_shows_only_above_zero(self):
         half = 1800
 
@@ -1132,7 +1228,7 @@ class UsageViewTest(IsolatedTestCase):
                 list(
                     data.read_chunks(
                         SimpleNamespace(stdout=stream),
-                        time.monotonic() + 1,
+                        lambda: time.monotonic() + 1,
                         lambda: False,
                     )
                 )

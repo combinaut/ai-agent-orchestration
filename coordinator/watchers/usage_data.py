@@ -88,6 +88,8 @@ OVERVIEW = {
     "gemini": ("5-hour", "Weekly"),
 }
 AGY_USAGE = ("agy", "-p", "/usage", "--output-format", "json")
+INITIALIZE_REQUEST, QUOTA_REQUEST, ACCOUNT_REQUEST = 1, 2, 3
+ACCOUNT_GRACE = 1.0
 
 
 @dataclass(frozen=True)
@@ -105,6 +107,8 @@ class Window:
 class Account:
     plan: str | None = None
     email: str | None = field(default=None, repr=False)
+    known: bool = field(default=True, compare=False)
+    """False when the account read gave no answer."""
 
 
 @dataclass
@@ -253,11 +257,11 @@ def claude_profile(home, now):
     )
 
 
-def read_chunks(proc, deadline, cancelled):
+def read_chunks(proc, until, cancelled):
     size = 0
     fd = proc.stdout.fileno()
     while True:
-        remaining = deadline - time.monotonic()
+        remaining = until() - time.monotonic()
         if cancelled() or remaining <= 0:
             raise TimeoutError
         if not select.select([fd], [], [], min(0.2, remaining))[0]:
@@ -285,7 +289,7 @@ def json_command(args, cancelled, **kwargs):
             stderr=subprocess.DEVNULL,
             **kwargs,
         ) as proc:
-            raw = b"".join(read_chunks(proc, deadline, cancelled))
+            raw = b"".join(read_chunks(proc, lambda: deadline, cancelled))
             if proc.wait(timeout=max(0, deadline - time.monotonic())) == 0:
                 return json.loads(raw)
     except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -293,11 +297,31 @@ def json_command(args, cancelled, **kwargs):
     return None
 
 
-def codex_rpc(cancelled):
+def reply_lines(chunks):
+    pending = b""
+    for chunk in chunks:
+        *lines, pending = (pending + chunk).split(b"\n")
+        for line in lines:
+            yield mapping(json.loads(line))
+
+
+def request_usage(send, wanted):
+    send(method="initialized")
+    if ACCOUNT_REQUEST in wanted:
+        send(id=ACCOUNT_REQUEST, method="account/read", params={"refreshToken": False})
+    send(id=QUOTA_REQUEST, method="account/rateLimits/read")
+
+
+def codex_rpc(cancelled, account=None):
+    """The quota result, or None. A given `account` is filled from account/read."""
     from watcher_runtime import probe_process
 
     if cancelled():
         return None
+    wanted = {QUOTA_REQUEST}
+    if account is not None:
+        wanted.add(ACCOUNT_REQUEST)
+    replies = {}
     deadline = time.monotonic() + PROBE_TIMEOUT
     try:
         with probe_process(
@@ -314,34 +338,29 @@ def codex_rpc(cancelled):
                 proc.stdin.flush()
 
             send(
-                id=1,
+                id=INITIALIZE_REQUEST,
                 method="initialize",
                 params={"clientInfo": {"name": "orch-usage", "version": "1"}},
             )
-            pending = b""
-            account = None
-            for chunk in read_chunks(proc, deadline, cancelled):
-                *lines, pending = (pending + chunk).split(b"\n")
-                for line in lines:
-                    reply = mapping(json.loads(line))
-                    if reply.get("id") == 1:
-                        if "result" not in reply:
-                            return None
-                        send(method="initialized")
-                        send(
-                            id=3, method="account/read", params={"refreshToken": False}
-                        )
-                        send(id=2, method="account/rateLimits/read")
-                    elif reply.get("id") == 3:
-                        account = mapping(reply.get("result")).get("account")
-                    elif reply.get("id") == 2:
-                        result = reply.get("result")
-                        if not isinstance(result, dict):
-                            return None
-                        return {**result, "account": account}
+            chunks = read_chunks(proc, lambda: deadline, cancelled)
+            for reply in reply_lines(chunks):
+                key = reply.get("id")
+                if key == INITIALIZE_REQUEST:
+                    if "result" not in reply:
+                        break
+                    request_usage(send, wanted)
+                elif key in wanted:
+                    replies[key] = reply.get("result")
+                    if key == QUOTA_REQUEST:
+                        deadline = min(deadline, time.monotonic() + ACCOUNT_GRACE)
+                    if wanted <= replies.keys():
+                        break
     except (OSError, ValueError):
         pass
-    return None
+    if account is not None:
+        account.update(mapping(replies.get(ACCOUNT_REQUEST)))
+    quota = replies.get(QUOTA_REQUEST)
+    return quota if isinstance(quota, dict) else None
 
 
 def codex_windows(bucket, observed, limit_id, *, rollout=False):
@@ -457,16 +476,24 @@ def rollout_limits(codex_home, now):
     ]
 
 
-def codex_account(result):
+def codex_account(result, seen):
+    """The signed-in details to show, or None when this read tells nothing."""
+    if "account" in seen and seen["account"] is None:
+        return Account()
+    if result is None:
+        return None
     plan = mapping(result.get("rateLimits")).get("planType")
-    email = mapping(result.get("account")).get("email")
-    return Account(known(CODEX_PLANS, plan), email_address(email))
+    email = mapping(seen.get("account")).get("email")
+    return Account(
+        known(CODEX_PLANS, plan), email_address(email), known="account" in seen
+    )
 
 
 def codex_limits(codex_home, cancelled, *, cached=(), account=None):
-    result = codex_rpc(cancelled)
-    if result is not None and account is not None:
-        account["codex"] = codex_account(result)
+    seen = {}
+    result = codex_rpc(cancelled, None if account is None else seen)
+    if account is not None and (details := codex_account(result, seen)):
+        account["codex"] = details
     observed = time.time()
     if result is None:
         if cancelled():
