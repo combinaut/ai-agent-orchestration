@@ -775,6 +775,35 @@ class UsageViewTest(IsolatedTestCase):
                 after = view.refresh_limits(read(body), read(signed_in))
                 self.assertEqual(after.accounts["codex"], expected)
 
+    def test_an_answered_account_read_wins_when_the_quota_fails(self):
+        def reply(*parts):
+            return (
+                "if method == 'account/rateLimits/read':\n"
+                f"    say({', '.join(parts)})\n"
+            )
+
+        def read(body):
+            account = {}
+            with self.codex_server(body):
+                data.codex_limits(self.home, lambda: False, account=account)
+            return data.Snapshot(accounts=account)
+
+        planned = "account({'email': 'b@example.com', 'planType': 'plus'})"
+        bare = "account({'email': 'b@example.com'})"
+        keyed = "account({'type': 'apiKey'})"
+        signed_in = reply("USER", "LIMITS")
+        for body, expected in (
+            (reply(planned, "FAILED"), data.Account("Plus", "b@example.com")),
+            (reply("FAILED", planned), data.Account("Plus", "b@example.com")),
+            (reply(bare, "FAILED"), data.Account(None, "b@example.com")),
+            (reply("FAILED", bare), data.Account(None, "b@example.com")),
+            (reply("FAILED", keyed), data.Account()),
+            (reply("LIMITS", "account(None)"), data.Account()),
+        ):
+            with self.subTest(body=body):
+                after = view.refresh_limits(read(body), read(signed_in))
+                self.assertEqual(after.accounts["codex"], expected)
+
     def test_reserve_shows_only_above_zero(self):
         half = 1800
 

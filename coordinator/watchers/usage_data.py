@@ -478,15 +478,15 @@ def rollout_limits(codex_home, now):
 
 def codex_account(result, seen):
     """The signed-in details to show, or None when this read tells nothing."""
-    if "account" in seen and seen["account"] is None:
-        return Account()
-    if result is None:
+    answered = "account" in seen
+    if not answered and result is None:
         return None
-    plan = mapping(result.get("rateLimits")).get("planType")
-    email = mapping(seen.get("account")).get("email")
-    return Account(
-        known(CODEX_PLANS, plan), email_address(email), known="account" in seen
-    )
+    if answered and seen["account"] is None:
+        return Account()
+    identity = mapping(seen.get("account"))
+    source = identity if result is None else mapping(result.get("rateLimits"))
+    plan = known(CODEX_PLANS, source.get("planType"))
+    return Account(plan, email_address(identity.get("email")), known=answered)
 
 
 def codex_limits(codex_home, cancelled, *, cached=(), account=None):
