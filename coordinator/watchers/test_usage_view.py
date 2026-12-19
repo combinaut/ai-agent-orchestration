@@ -170,7 +170,7 @@ class UsageViewTest(IsolatedTestCase):
                 self.assertTrue(unknown.endswith("unknown"))
                 self.assertEqual(cells(unknown), end)
 
-    def test_automatic_refresh_waits_60_seconds_skips_in_flight_and_stops_on_close(
+    def test_automatic_refresh_waits_30_seconds_skips_in_flight_and_stops_on_close(
         self,
     ):
         now = 500
@@ -191,30 +191,30 @@ class UsageViewTest(IsolatedTestCase):
         )
         with patch.object(view.time, "monotonic", side_effect=lambda: now):
             app.tick()
-            now = 559.9
+            now = 529.9
             app.tick()
             self.assertEqual(starts, [(500, False)])
+            now = 530
+            app.tick()
+            self.assertEqual(starts, [(500, False), (530, False)])
             now = 560
             app.tick()
-            self.assertEqual(starts, [(500, False), (560, False)])
-            now = 620
-            app.tick()
-            self.assertEqual(starts, [(500, False), (560, False)])
-            now = 630
+            self.assertEqual(starts, [(500, False), (530, False)])
+            now = 570
             app.pending.set_result(data.Snapshot())
             app.tick()
-            now = 689.9
+            now = 599.9
             app.tick()
-            self.assertEqual(starts, [(500, False), (560, False)])
-            now = 690
+            self.assertEqual(starts, [(500, False), (530, False)])
+            now = 600
             app.tick()
-            self.assertEqual(starts, [(500, False), (560, False), (690, False)])
+            self.assertEqual(starts, [(500, False), (530, False), (600, False)])
             app.pending.set_result(data.Snapshot())
             app.tick()
             app.feed("q")
             now = 900
             app.tick()
-            self.assertEqual(starts, [(500, False), (560, False), (690, False)])
+            self.assertEqual(starts, [(500, False), (530, False), (600, False)])
 
     def test_r_forces_refresh_and_skips_when_in_flight(self):
         calls = []
@@ -284,6 +284,195 @@ class UsageViewTest(IsolatedTestCase):
                     app.feed("r")
                     app.tick()
                     self.assertEqual(calls, [(500, False), (1100, True)])
+
+    def make_app(self, refresh, *, height=30, environ=None, **kwargs):
+        return view.App(
+            io.StringIO(),
+            refresh,
+            lambda: os.terminal_size((80, height)),
+            {"NO_COLOR": "1", **(environ or {})},
+            **kwargs,
+        )
+
+    def saved_snapshot(self, limits, workers=lambda *_args: []):
+        data.write_cache(data.cache_path(self.home), limits, time.time())
+        with (
+            patch.dict(os.environ, {"HOME": str(self.home)}),
+            patch.object(data, "worker_readings", side_effect=workers),
+        ):
+            return data.saved_snapshot()
+
+    def test_first_paint_shows_saved_readings_with_their_age(self):
+        now = time.time()
+        fresh = data.Window("Weekly", 25, now + data.WEEK, data.WEEK, now - 185)
+        idle = data.Window(
+            "Other Weekly", 0, observed=now, quota_group="Other", duration=data.WEEK
+        )
+        saved = self.saved_snapshot({"claude": [fresh], "gemini": [idle]})
+        app = self.make_app(
+            lambda _force: Future(), saved=lambda: saved, due=lambda _force: set()
+        )
+        app.tick()
+        self.assertIn("Claude  updated 3m ago", app.previous)
+        self.assertIn("75.0% left", app.previous)
+        self.assertIn("Workers    0 running", app.previous)
+        self.assertNotIn("Refreshing", app.previous)
+        self.assertIn("Codex  refreshing…", app.previous)
+        self.assertRegex(app.previous, r"Weekly +refreshing…")
+        app.feed("4")
+        app.tick()
+        self.assertNotIn("Other Weekly", app.previous)
+
+    def test_first_paint_leaves_out_readings_that_are_not_current(self):
+        now = time.time()
+        saved = self.saved_snapshot(
+            {
+                "claude": [
+                    data.Window("Weekly", 25, now - 1, data.WEEK, now - 60),
+                ],
+                "codex": [
+                    data.Window(
+                        "Weekly",
+                        25,
+                        now + data.WEEK,
+                        data.WEEK,
+                        now - data.FRESH_S - 1,
+                    )
+                ],
+            }
+        )
+        app = self.make_app(lambda _force: Future(), saved=lambda: saved)
+        app.tick()
+        self.assertNotIn("% left", app.previous)
+        self.assertRegex(app.previous, r"Weekly +refreshing…")
+
+    def test_first_paint_does_not_wait_for_slow_or_failing_workers(self):
+        now = time.time()
+        fresh = data.Window("Weekly", 25, now + data.WEEK, data.WEEK, now)
+        released = []
+
+        def slow(_home, _codex_home, cancelled):
+            end = time.monotonic() + 3
+            while not cancelled() and time.monotonic() < end:
+                time.sleep(0.01)
+            released.append(cancelled())
+            return []
+
+        def failing(*_args):
+            raise RuntimeError("herdr broke")
+
+        for workers in (slow, failing):
+            with self.subTest(workers=workers.__name__):
+                start = time.monotonic()
+                saved = self.saved_snapshot({"claude": [fresh]}, workers)
+                self.assertLess(time.monotonic() - start, 1)
+                self.assertIsNone(saved.workers)
+                self.assertEqual(saved.limits["claude"], [fresh])
+        end = time.monotonic() + 1
+        while not released and time.monotonic() < end:
+            time.sleep(0.01)
+        self.assertEqual(released, [True])
+
+    def test_popup_opens_from_the_saved_readings(self):
+        saved = data.Snapshot(workers=[])
+        apps = []
+
+        def serve(make_app, *_args):
+            apps.append(make_app(io.StringIO()))
+            self.assertEqual(apps[0].snapshot.workers, [])
+            apps[0].tick()
+
+        with (
+            patch.object(data, "saved_snapshot", return_value=saved),
+            patch.object(data, "providers_due", return_value={"codex"}) as due,
+            patch.object(data, "collect", return_value=data.Snapshot()),
+            patch.object(view.todo_popup, "configure"),
+            patch.object(view.sys, "argv", ["usage-view.py"]),
+            patch.object(
+                view.os, "get_terminal_size", return_value=os.terminal_size((80, 30))
+            ),
+            patch.object(view.popup_terminal, "serve", side_effect=serve),
+        ):
+            view.main()
+        due.assert_called_once_with(False)
+
+    def test_provider_text_follows_each_refresh(self):
+        clock = [1_900_000_000]
+        results = []
+        due = [{"claude", "codex", "gemini"}]
+
+        def refresh(_force):
+            results.append(Future())
+            return results[-1]
+
+        app = self.make_app(
+            refresh,
+            environ={"ORCH_HERDR_USAGE_AUTO_REFRESH": "0"},
+            due=lambda _force: due[0],
+        )
+
+        def beside(name):
+            app.tick()
+            return next(
+                line
+                for line in app.previous.splitlines()
+                if line.startswith(f" {name}")
+            )
+
+        def reading(observed):
+            return data.Window("Weekly", 25, observed + data.WEEK, data.WEEK, observed)
+
+        with (
+            patch.object(view.time, "time", side_effect=lambda: clock[0]),
+            patch.object(view.time, "monotonic", side_effect=lambda: clock[0]),
+        ):
+            for tab, name in zip("1234", ("Claude", "Claude", "Codex", "Gemini")):
+                app.feed(tab)
+                self.assertEqual(beside(name), f" {name}  refreshing…")
+                self.assertNotRegex(app.previous, r"Weekly +unknown")
+                self.assertRegex(app.previous, r"Weekly +refreshing…")
+            results[-1].set_result(
+                data.Snapshot(
+                    {
+                        "claude": [reading(clock[0])],
+                        "gemini": [reading(clock[0])],
+                    }
+                )
+            )
+            app.feed("1")
+            self.assertEqual(beside("Claude"), " Claude  updated just now")
+            self.assertEqual(beside("Codex"), " Codex")
+            self.assertRegex(app.previous, r"Weekly +unknown")
+            clock[0] += 59
+            self.assertEqual(beside("Claude"), " Claude  updated just now")
+            clock[0] += 61
+            self.assertEqual(beside("Claude"), " Claude  updated 2m ago")
+            due[0] = {"claude", "codex"}
+            app.feed("r")
+            for tab, name, text in (
+                ("1", "Claude", "refreshing…"),
+                ("1", "Codex", "refreshing…"),
+                ("1", "Gemini", "updated 2m ago"),
+                ("2", "Claude", "refreshing…"),
+                ("4", "Gemini", "updated 2m ago"),
+            ):
+                app.feed(tab)
+                self.assertEqual(beside(name), f" {name}  {text}")
+
+    def test_gemini_is_due_after_five_minutes_or_on_r(self):
+        now = 1_900_000_000
+        cache = data.cache_path(self.home)
+        every = {"claude", "codex", "gemini"}
+        with (
+            patch.dict(os.environ, {"HOME": str(self.home)}),
+            patch.object(data.time, "time", return_value=now),
+        ):
+            self.assertEqual(data.providers_due(False), every)
+            data.write_cache(cache, {}, now - 299)
+            self.assertEqual(data.providers_due(False), {"claude", "codex"})
+            self.assertEqual(data.providers_due(True), every)
+            data.write_cache(cache, {}, now - 300)
+            self.assertEqual(data.providers_due(False), every)
 
     def test_overview_separates_provider_sections(self):
         width = 55

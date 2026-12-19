@@ -11,7 +11,9 @@ import select
 import sqlite3
 import subprocess
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -52,6 +54,7 @@ PALETTE = {
 }
 REFRESH_INTERVAL = 60
 GEMINI_REFRESH_INTERVAL = 5 * 60
+FIRST_PAINT_WORKER_BUDGET = 0.2
 AUTO_REFRESH_SETTING = "ORCH_HERDR_USAGE_AUTO_REFRESH"
 OVERVIEW = {
     "claude": ("Weekly",),
@@ -629,6 +632,22 @@ def auto_refresh_enabled(environ):
     return settings.get(AUTO_REFRESH_SETTING, "1") != "0"
 
 
+def gemini_due(cached_limits, probed_at, now):
+    return (
+        "gemini" not in cached_limits
+        or probed_at is None
+        or not 0 <= now - probed_at < GEMINI_REFRESH_INTERVAL
+    )
+
+
+def providers_due(force):
+    """The providers a collect started now reads."""
+    cached_limits, probed_at = read_cache(cache_path(Path.home()))
+    if force or gemini_due(cached_limits, probed_at, time.time()):
+        return set(PROVIDERS)
+    return set(PROVIDERS) - {"gemini"}
+
+
 def collect_limits(home, codex_home, cancelled, now, *, force=False):
     cache = cache_path(home)
     if cancelled():
@@ -646,14 +665,9 @@ def collect_limits(home, codex_home, cancelled, now, *, force=False):
             codex = codex_limits(
                 codex_home, cancelled, cached=cached_limits.get("codex", ())
             )
-            gemini_fresh = (
-                not force
-                and "gemini" in cached_limits
-                and gemini_probed_at is not None
-                and 0 <= now - gemini_probed_at < GEMINI_REFRESH_INTERVAL
-            )
             gemini = None
-            if not gemini_fresh and not cancelled():
+            due = force or gemini_due(cached_limits, gemini_probed_at, now)
+            if due and not cancelled():
                 gemini = gemini_limits(cancelled)
                 gemini_probed_at = now
             limits = {
@@ -671,16 +685,53 @@ def collect_limits(home, codex_home, cancelled, now, *, force=False):
         return cached_fallback(cache, now)
 
 
-def collect(cancelled, *, force=False):
+def codex_dir(home):
+    return Path(os.environ.get("CODEX_HOME") or home / ".codex")
+
+
+def ledger_path(home):
+    return home / ".claude/coordinator/usage-ledger.tsv"
+
+
+def worker_readings(home, codex_home, cancelled):
     from usage_workers import live_workers
 
+    return live_workers(
+        home, codex_home, lambda args: json_command(args, cancelled), cancelled
+    )
+
+
+def quick_workers(home, codex_home):
+    """The running workers, or None when the lookup fails or outlasts the budget."""
+    expired = threading.Event()
+    pool = ThreadPoolExecutor(max_workers=1)
+    lookup = pool.submit(worker_readings, home, codex_home, expired.is_set)
+    pool.shutdown(wait=False)
+    try:
+        return lookup.result(timeout=FIRST_PAINT_WORKER_BUDGET)
+    except Exception:  # the popup opens whatever the lookup raises
+        return None
+    finally:
+        expired.set()
+
+
+def saved_snapshot():
+    """What the popup shows before its first collect ends; starts no provider probe."""
     home = Path.home()
-    codex_home = Path(os.environ.get("CODEX_HOME") or home / ".codex")
+    now = time.time()
+    return Snapshot(
+        cached_fallback(cache_path(home), now),
+        weekly_costs(ledger_path(home), now),
+        quick_workers(home, codex_dir(home)),
+    )
+
+
+def collect(cancelled, *, force=False):
+    home = Path.home()
+    codex_home = codex_dir(home)
     now = time.time()
     return Snapshot(
         collect_limits(home, codex_home, cancelled, now, force=force),
-        weekly_costs(home / ".claude/coordinator/usage-ledger.tsv", now),
-        live_workers(
-            home, codex_home, lambda args: json_command(args, cancelled), cancelled
-        ),
+        weekly_costs(ledger_path(home), now),
+        worker_readings(home, codex_home, cancelled),
     )

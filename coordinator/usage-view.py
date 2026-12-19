@@ -24,7 +24,8 @@ from reminder_picker import RESET, SGR, cells  # noqa: E402
 from usage_data import duration, pace, style  # noqa: E402
 
 TABS = ("Overview", *data.PROVIDERS.values())
-REFRESH_INTERVAL = data.REFRESH_INTERVAL
+REFRESH_INTERVAL = 30
+JUST_NOW_S = 60
 VALUE_COLUMN = 13
 PERCENT_WIDTH = len("100.0% left")
 ARROWS = {
@@ -38,7 +39,7 @@ def clean(value):
     return "".join(char if char.isprintable() else "�" for char in str(value))
 
 
-def limit_lines(window, now, provider, color, overview=False):
+def limit_lines(window, now, provider, color, overview=False, missing="unknown"):
     label = f"  {clean(window.label)}"
     label_width = cells(label)
     lines = []
@@ -50,6 +51,8 @@ def limit_lines(window, now, provider, color, overview=False):
         prefix = label + " " * (VALUE_COLUMN - label_width)
     if window.reset is not None and window.reset <= now:
         return [*lines, f"{prefix}unknown"]
+    if missing != "unknown" and window.used is None and window.reset is None:
+        return [*lines, f"{prefix}{missing}"]
     reset_text = "reset unknown"
     if window.reset is not None:
         reset_text = (
@@ -161,7 +164,20 @@ def cost_rows(costs, width):
         yield f"{indent}{label}{padding}{amount:>{amount_width}}"
 
 
-def content(snapshot, tab, now, color, width):
+def provider_heading(provider, stamp, refreshing, now, color):
+    name = " " + style(data.PROVIDERS[provider], provider, color)
+    if refreshing:
+        note = "refreshing…"
+    elif stamp is None:
+        return name
+    elif now - stamp < JUST_NOW_S:
+        note = "updated just now"
+    else:
+        note = f"updated {duration(now - stamp)} ago"
+    return name + "  " + style(note, "secondary", color)
+
+
+def content(snapshot, tab, now, color, width, refreshing=frozenset(), first=False):
     overview = tab == 0
     providers = list(data.PROVIDERS) if overview else [list(data.PROVIDERS)[tab - 1]]
     lines = []
@@ -170,20 +186,21 @@ def content(snapshot, tab, now, color, width):
             worker for worker in snapshot.workers or [] if worker.provider == provider
         ]
         limits = limits_for(snapshot, provider, overview)
-        if overview:
-            stamp = max(
-                (limit.observed for limit in limits if limit.observed is not None),
-                default=None,
+        stamp = max(
+            (limit.observed for limit in limits if limit.observed is not None),
+            default=None,
+        )
+        loading = first and stamp is None
+        lines.append(
+            provider_heading(
+                provider, stamp, loading or provider in refreshing, now, color
             )
-            age = (
-                "  "
-                + style("updated " + duration(now - stamp) + " ago", "secondary", color)
-                if stamp is not None
-                else ""
-            )
-            lines.append(" " + style(data.PROVIDERS[provider], provider, color) + age)
+        )
+        missing = "refreshing…" if loading else "unknown"
         for limit in limits:
-            lines.extend(limit_lines(limit, now, provider, color, overview))
+            lines.extend(
+                limit_lines(limit, now, provider, color, overview, missing=missing)
+            )
         if overview:
             counts = Counter(
                 clean(worker.model or "unknown model") for worker in workers
@@ -226,7 +243,15 @@ def content(snapshot, tab, now, color, width):
 
 
 class App:
-    def __init__(self, out, refresh, size, environ):
+    def __init__(
+        self,
+        out,
+        refresh,
+        size,
+        environ,
+        saved=data.Snapshot,
+        due=lambda _force: set(data.PROVIDERS),
+    ):
         self.out, self.refresh, self.size = out, refresh, size
         self.environ = environ
         self.color = not environ.get("NO_COLOR")
@@ -234,8 +259,11 @@ class App:
         self.buf = ""
         self.closing = False
         self.tab = self.scroll = 0
-        self.snapshot = data.Snapshot()
+        self.due = due
+        self.snapshot = refresh_limits(saved(), data.Snapshot())
         self.pending = None
+        self.refreshing = set()
+        self.collected = False
         self.refresh_requested = True
         self.force_refresh = False
         self.next_refresh = 0
@@ -248,6 +276,7 @@ class App:
         due = self.auto_refresh and now >= self.next_refresh
         if self.pending is None and (self.refresh_requested or due):
             force = self.force_refresh
+            self.refreshing = self.due(force)
             self.pending = self.refresh(force)
             self.refresh_requested = False
             self.force_refresh = False
@@ -255,6 +284,8 @@ class App:
         if self.pending is not None and self.pending.done():
             self.snapshot = refresh_limits(self.pending.result(), self.snapshot)
             self.pending = None
+            self.refreshing = set()
+            self.collected = True
             if now >= self.next_refresh:
                 self.next_refresh = now + REFRESH_INTERVAL
         self.draw()
@@ -300,7 +331,15 @@ class App:
                 tabs.append(style(f" {tab} ", shade, self.color))
         divider = style("─" * width, "secondary", self.color)
         now = time.time()
-        body = content(self.snapshot, self.tab, now, self.color, width)
+        body = content(
+            self.snapshot,
+            self.tab,
+            now,
+            self.color,
+            width,
+            self.refreshing,
+            first=not self.collected,
+        )
         if self.tab == 0:
             avoidances = orch_settings.worker_avoidances(self.environ, now)
             details = [
@@ -309,8 +348,6 @@ class App:
             ]
             if details:
                 body[:0] = [" New workers avoid " + detail for detail in details]
-        if self.pending is not None:
-            body.insert(0, " Refreshing…")
         room = max(0, height - 3)
         self.scroll = min(self.scroll, max(0, len(body) - room))
         lines = [
@@ -350,7 +387,14 @@ def main():
 
         try:
             popup_terminal.serve(
-                lambda out: App(out, refresh, os.get_terminal_size, os.environ),
+                lambda out: App(
+                    out,
+                    refresh,
+                    os.get_terminal_size,
+                    os.environ,
+                    saved=data.saved_snapshot,
+                    due=data.providers_due,
+                ),
                 "--popup" in sys.argv[1:],
                 stop,
             )

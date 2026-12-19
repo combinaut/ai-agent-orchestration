@@ -6,11 +6,11 @@ In Herdr, press `prefix+shift+u` to open AI usage. The overview shows Claude, Co
 
 Use ← and → or keys **1**–**4** to switch between Overview, Claude, Codex, and Gemini. The provider tabs list running workers and the token count reported for each session. The Claude tab also groups recorded costs for sessions closed this week by workspace. Press **q** or **Esc** to close.
 
-The open popup checks for updates about every 60 seconds. With `watchers.service = true`, the `orch.coord-watcher-usage` service also collects in the background and waits 60 seconds after each pass. Automatic collections reuse the last Gemini reading for five minutes after an attempt. The popup, background watcher, and quota alerts share one collection lock per home directory (`~/.claude/coordinator/usage-cache.lock`). If the lock is busy, they use any current readings from `~/.claude/coordinator/usage-cache.json`. Press **r** while the popup is idle to request a fresh probe of all providers. The request uses cached readings if another collector holds the lock.
+The popup opens with the readings saved in `~/.claude/coordinator/usage-cache.json` and starts a refresh at once. While it is open it refreshes every 30 seconds. The text beside each provider name reads **refreshing…** while that provider is being read, and otherwise gives the age of its newest reading (**updated just now**, **updated 2m ago**). Claude and Codex are read on every refresh; Gemini is probed when its last attempt is five minutes old, or on **r**. With `watchers.service = true`, the `orch.coord-watcher-usage` service also collects in the background and waits 60 seconds after each pass. Automatic collections reuse the last Gemini reading for five minutes after an attempt. The popup, background watcher, and quota alerts share one collection lock per home directory (`~/.claude/coordinator/usage-cache.lock`). If the lock is busy, they use any current readings from `~/.claude/coordinator/usage-cache.json`. Press **r** while the popup is idle to request a fresh probe of all providers. The request uses cached readings if another collector holds the lock.
 
 Set `herdr.usage_auto_refresh = false` to stop the background watcher from collecting and refresh the popup only on open and **r**. With `herdr.quota_popup` enabled, quota alerts continue to collect independently.
 
-The popup shows **unknown** when a reading is missing or unavailable. To remove the binding, set `herdr.usage_popup = false` and rerun the installer.
+The popup shows **unknown** when a reading is missing or unavailable after a refresh. A saved reading past its reset or older than six hours is left out on open. To remove the binding, set `herdr.usage_popup = false` and rerun the installer.
 
 ## Quota alerts in Herdr
 
