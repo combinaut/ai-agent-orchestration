@@ -484,8 +484,10 @@ def codex_account(result, seen):
     if answered and seen["account"] is None:
         return Account()
     identity = mapping(seen.get("account"))
-    source = identity if result is None else mapping(result.get("rateLimits"))
-    plan = known(CODEX_PLANS, source.get("planType"))
+    quota_plan = mapping(mapping(result).get("rateLimits")).get("planType")
+    plan = known(CODEX_PLANS, quota_plan) or known(
+        CODEX_PLANS, identity.get("planType")
+    )
     return Account(plan, email_address(identity.get("email")), known=answered)
 
 

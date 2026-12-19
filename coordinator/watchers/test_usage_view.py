@@ -775,7 +775,7 @@ class UsageViewTest(IsolatedTestCase):
                 after = view.refresh_limits(read(body), read(signed_in))
                 self.assertEqual(after.accounts["codex"], expected)
 
-    def test_an_answered_account_read_wins_when_the_quota_fails(self):
+    def test_an_answered_account_read_decides_who_is_shown(self):
         def reply(*parts):
             return (
                 "if method == 'account/rateLimits/read':\n"
@@ -791,6 +791,8 @@ class UsageViewTest(IsolatedTestCase):
         planned = "account({'email': 'b@example.com', 'planType': 'plus'})"
         bare = "account({'email': 'b@example.com'})"
         keyed = "account({'type': 'apiKey'})"
+        absent = "{'id': 2, 'result': {'rateLimits': {}}}"
+        unknown = "{'id': 2, 'result': {'rateLimits': {'planType': 'nope'}}}"
         signed_in = reply("USER", "LIMITS")
         for body, expected in (
             (reply(planned, "FAILED"), data.Account("Plus", "b@example.com")),
@@ -799,6 +801,9 @@ class UsageViewTest(IsolatedTestCase):
             (reply("FAILED", bare), data.Account(None, "b@example.com")),
             (reply("FAILED", keyed), data.Account()),
             (reply("LIMITS", "account(None)"), data.Account()),
+            (reply(planned, absent), data.Account("Plus", "b@example.com")),
+            (reply(planned, unknown), data.Account("Plus", "b@example.com")),
+            (reply(planned, "LIMITS"), data.Account("Pro", "b@example.com")),
         ):
             with self.subTest(body=body):
                 after = view.refresh_limits(read(body), read(signed_in))
