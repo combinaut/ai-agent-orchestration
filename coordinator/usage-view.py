@@ -29,6 +29,10 @@ REFRESH_INTERVAL = 30
 JUST_NOW_S = 60
 VALUE_COLUMN = 13
 PERCENT_WIDTH = len("100.0% left")
+BAR_WIDTH = 20
+BAR = "━"
+# Tells the empty part apart without colour.
+PLAIN_REST = "─"
 ARROWS = {
     f"\x1b{lead}{key}": name
     for lead in ("[", "O")
@@ -38,6 +42,16 @@ ARROWS = {
 
 def clean(value):
     return "".join(char if char.isprintable() else "�" for char in str(value))
+
+
+def quota_bar(left, tick, provider, color):
+    filled = round(BAR_WIDTH * left / 100)
+    full = style(BAR, provider, color)
+    rest = style(BAR if color else PLAIN_REST, "secondary", color)
+    cell_list = [full] * filled + [rest] * (BAR_WIDTH - filled)
+    if tick is not None:
+        cell_list[tick] = style("▎", "short", color)
+    return "".join(cell_list)
 
 
 def limit_lines(
@@ -69,19 +83,10 @@ def limit_lines(
         return [*lines, f"{prefix}unknown  {reset}"]
     status, time_left = pace(window, now)
     left = 100 - window.used
-    width = 20
-    filled = round(width * left / 100)
     tick = None
     if status == "short":
-        tick = min(width - 1, int(width * time_left / (window.reset - now)))
-    bar = "".join(
-        style("▎", "short", color)
-        if i == tick
-        else style("█", provider, color)
-        if i < filled
-        else style("░", "secondary", color)
-        for i in range(width)
-    )
+        tick = min(BAR_WIDTH - 1, int(BAR_WIDTH * time_left / (window.reset - now)))
+    bar = quota_bar(left, tick, provider, color)
     message = {
         "good": "lasts until reset",
         "tight": "tight · lasts until reset",
