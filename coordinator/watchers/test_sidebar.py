@@ -281,7 +281,15 @@ class SidebarTest(IsolatedTestCase):
 
         head = render(lead, "done")
         done = render(worker, "done")
-        self.assertEqual(head["side_band"].replace("█", "▎"), done["side_band"])
+        self.assertEqual(head["side_band"].replace("▆", "▎"), done["side_band"])
+        rules = tomllib.loads(sidebar_layout.render("", "System"))["ui"]["sidebar"][
+            "agents"
+        ]["rows"][1][0]["rules"]
+        colours = {rule["equals"]: rule["fg"] for rule in rules}
+        for name, colour in sidebar_rows.SWATCHES.items():
+            for thin in (False, True):
+                band = sidebar_rows.stripe(name, thin)
+                self.assertEqual(colours[band], colour)
         self.assertEqual(done["side_done"], "✓ perf(db): covering index")
         for status in ("fresh", "idle", "stale"):
             faded = render(worker, status)

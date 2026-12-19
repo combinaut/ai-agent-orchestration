@@ -500,13 +500,13 @@ class SidebarTest(ViewCase):
         lines = app.sidebar.body()[0]
         for line in lines[1:5]:
             self.assertTrue(line.startswith("\033[38;2;"))
-            self.assertEqual(line.count("█"), 1)
+            self.assertEqual(line.count("▆"), 1)
         band, row = lines[2].split(">", 1)
         self.assertEqual(row, " 1. a  1 worker")
         self.keys(app, "\x1b[1;2B", "s")
         self.assertEqual(app.sidebar.body()[0][3], band + "> 2. a  1 worker")
         app.sidebar.groups.options["bands"] = False
-        self.assertNotIn("█", "".join(app.sidebar.body()[0]))
+        self.assertNotIn("▆", "".join(app.sidebar.body()[0]))
 
     def test_tab_navigation_preserves_edits_until_save_or_reset(self):
         app = self.app_view

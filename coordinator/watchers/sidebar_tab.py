@@ -14,7 +14,7 @@ DISPLAY_HINT = (
 )
 
 
-def colour(name, symbol="█"):
+def colour(name, symbol=rows.LEAD_STRIPE):
     rgb = bytes.fromhex(rows.SWATCHES[name][1:])
     return f"\033[38;2;{rgb[0]};{rgb[1]};{rgb[2]}m{symbol}{RESET}"
 
@@ -200,5 +200,5 @@ def preview(values, key):
     agent = dict(name="Worker::Search", agent="codex")
     label = rows.row_name(agent["name"], "Docs", "Index", values)
     icon = rows.icon(agent, values["icons"])
-    stripe = colour("Blue", "▎") if values["bands"] else ""
+    stripe = colour("Blue", rows.WORKER_STRIPE) if values["bands"] else ""
     return " · ".join(filter(None, [stripe, icon, mark + label]))

@@ -117,7 +117,7 @@ In Herdr 0.9.5 or later, press **prefix+shift+s** to open **Sidebar**. The Coord
 
 Each architect keeps its colour when moved or restarted. New architects get an unused colour, or the least-used colour when all are taken. Manual choices take precedence.
 
-A solid block marks each architect. A thin line in the same colour runs beside its workers. Idle workers have grey titles and icons.
+A tall block marks each architect, with a thin gap above it. A thin line in the same colour runs beside its workers. Idle workers have grey titles and icons.
 
 System appearance follows the terminal’s light or dark theme. The default icon style uses vendor names when the renderer cannot detect the icon font. Select Text to force names or Font to force logos.
 

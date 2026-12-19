@@ -14,6 +14,9 @@ VENDORS = "claude codex opencode omp cline mastracode kimi kilo maki pi hermes c
 TOKEN_LIMIT = 80
 # Invisible title prefix that the layout draws in bold.
 LEAD_MARK = "\u200b"
+# Lower three quarters: a gap stays above each lead.
+LEAD_STRIPE = "▆"
+WORKER_STRIPE = "▎"
 GLYPHS = {name: chr(0x102000 + index) for index, name in enumerate(VENDORS)}
 GLYPHS["agy"] = "\U00102012"
 OPTIONS = {
@@ -167,7 +170,9 @@ FADED = ("fresh", "idle", "stale")
 
 def stripe(colour, worker):
     # Invisible suffixes select a colour without widening the band.
-    return ("▎" if worker else "█") + "\u200b" * list(SWATCHES).index(colour)
+    return (WORKER_STRIPE if worker else LEAD_STRIPE) + "\u200b" * list(SWATCHES).index(
+        colour
+    )
 
 
 def tokens(agent, groups, tab, status, now, options, first=False, gap=False, pane=None):
