@@ -19,6 +19,8 @@ from unittest.mock import patch
 
 from test_support import IsolatedTestCase
 
+import agent_order
+import sidebar_rows
 from reminder_picker import SGR, cells
 
 spec = importlib.util.spec_from_file_location(
@@ -1794,3 +1796,75 @@ class UsageViewTest(IsolatedTestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "ENV=None")
+
+    def icon_app(self, icons, tab=0):
+        out = io.StringIO()
+        app = view.App(
+            out,
+            lambda _force: Future(),
+            lambda: (100, 60),
+            {"NO_COLOR": "1"},
+            icons=icons,
+        )
+        app.tab = tab
+        app.tick()
+        return app, out
+
+    def test_vendor_icons_stand_before_names_once_the_probe_answers(self):
+        class Unwaited(Future):
+            def result(self, timeout=None):
+                return super().result(0)
+
+            def exception(self, timeout=None):
+                return super().exception(0)
+
+        probe = Unwaited()
+        app, out = self.icon_app(probe)
+        self.assertIn(" Claude ", out.getvalue())
+        probe.set_result("Font")
+        out.seek(0)
+        out.truncate()
+        app.tick()
+        screen = out.getvalue()
+        for name, vendor in (
+            ("Claude", "claude"),
+            ("Codex", "gpt"),
+            ("Gemini", "gemini"),
+        ):
+            marked = f"{sidebar_rows.GLYPHS[vendor]} {name}"
+            self.assertEqual(screen.count(marked), 2, name)
+        self.assertIn("[Overview]", screen)
+        app.tab = 1
+        app.tick()
+        self.assertIn(f"[{sidebar_rows.GLYPHS['claude']} Claude]", out.getvalue())
+
+    def test_names_stay_plain_without_the_icon_font(self):
+        failed = Future()
+        failed.set_exception(OSError())
+        for choice in ("Text", "Off", None):
+            probe = None
+            if choice:
+                probe = Future()
+                probe.set_result(choice)
+            _, out = self.icon_app(probe, tab=2)
+            self.assertIn("[Codex]", out.getvalue())
+            self.assertNotIn("Codex Codex", out.getvalue())
+        _, out = self.icon_app(failed, tab=2)
+        self.assertIn("[Codex]", out.getvalue())
+
+    def test_saved_icon_choice_wins_over_the_probe(self):
+
+        def probe():
+            return "Font"
+
+        with patch.dict(os.environ, {"HERDR_SOCKET_PATH": "/x/herdr.sock"}):
+            path = agent_order.order_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            for saved, expected in (("Off", "Off"), ("odd", "Font")):
+                path.write_text(json.dumps({"options": {"icons": saved}}))
+                self.assertEqual(sidebar_rows.icon_choice(probe), expected)
+            for broken in ("[]", "{", '{"options": []}'):
+                path.write_text(broken)
+                self.assertEqual(sidebar_rows.icon_choice(probe), "Font")
+        with patch.dict(os.environ, clear=True):
+            self.assertEqual(sidebar_rows.icon_choice(probe), "Font")

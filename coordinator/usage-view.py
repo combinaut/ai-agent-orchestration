@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT.parent / "lib"))
 
 import orch_settings  # noqa: E402
 import popup_terminal  # noqa: E402
+import sidebar_rows  # noqa: E402
 import todo_popup  # noqa: E402
 import usage_data as data  # noqa: E402
 from popup_terminal import ESCAPES, fit, split_input  # noqa: E402
@@ -177,8 +178,14 @@ def age_note(stamp, now):
     return f"updated {duration(now - stamp)} ago"
 
 
-def provider_heading(provider, plan, stamp, refreshing, now, color):
-    name = " " + style(data.PROVIDERS[provider], provider, color)
+def provider_name(provider, icons):
+    mark = sidebar_rows.vendor_mark(provider, icons)
+    name = data.PROVIDERS[provider]
+    return f"{mark} {name}" if mark else name
+
+
+def provider_heading(provider, plan, stamp, refreshing, now, color, icons):
+    name = " " + style(provider_name(provider, icons), provider, color)
     age = None
     if refreshing:
         age = "refreshing…"
@@ -204,7 +211,16 @@ def limit_rows(snapshot, provider, limits, now, color, overview, missing):
             )
 
 
-def content(snapshot, tab, now, color, width, refreshing=frozenset(), first=False):
+def content(
+    snapshot,
+    tab,
+    now,
+    color,
+    width,
+    refreshing=frozenset(),
+    first=False,
+    icons="Off",
+):
     overview = tab == 0
     providers = list(data.PROVIDERS) if overview else [list(data.PROVIDERS)[tab - 1]]
     lines = []
@@ -228,6 +244,7 @@ def content(snapshot, tab, now, color, width, refreshing=frozenset(), first=Fals
                 loading or provider in refreshing,
                 now,
                 color,
+                icons,
             )
         )
         if account.email and not overview:
@@ -292,6 +309,7 @@ class App:
         environ,
         saved=data.Snapshot,
         due=lambda _force: set(data.PROVIDERS),
+        icons=None,
     ):
         self.out, self.refresh, self.size = out, refresh, size
         self.environ = environ
@@ -301,6 +319,7 @@ class App:
         self.closing = False
         self.tab = self.scroll = 0
         self.due = due
+        self.icons = icons
         self.snapshot = refresh_limits(saved(), data.Snapshot())
         self.pending = None
         self.refreshing = set()
@@ -354,6 +373,12 @@ class App:
         if self.buf == "\x1b":
             self.closing = True
 
+    def icon_choice(self):
+        probe = self.icons
+        if probe is None or not probe.done() or probe.exception():
+            return "Off"
+        return probe.result()
+
     def draw(self):
         width, height = self.size()
         hint = "←→/1–4 tab · ↑↓ scroll · r refresh · q close"
@@ -363,8 +388,11 @@ class App:
             + "   "
             + style(hint, "secondary", self.color)
         )
+        icons = self.icon_choice()
         tabs = []
         for idx, tab in enumerate(TABS):
+            if idx:
+                tab = provider_name(list(data.PROVIDERS)[idx - 1], icons)
             if idx == self.tab:
                 tabs.append(style(f"[{tab}]", "active", self.color))
             else:
@@ -380,6 +408,7 @@ class App:
             width,
             self.refreshing,
             first=not self.collected,
+            icons=icons,
         )
         if self.tab == 0:
             avoidances = orch_settings.worker_avoidances(self.environ, now)
@@ -421,7 +450,11 @@ def main():
     if "--open-popup" in sys.argv[1:]:
         return todo_popup.open_popup(keep_existing=True)
     stop_refresh = threading.Event()
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    with (
+        ThreadPoolExecutor(max_workers=1) as pool,
+        ThreadPoolExecutor(max_workers=1) as probes,
+    ):
+        icons = probes.submit(sidebar_rows.icon_choice)
 
         def refresh(force):
             return pool.submit(data.collect, stop_refresh.is_set, force=force)
@@ -435,6 +468,7 @@ def main():
                     os.environ,
                     saved=data.saved_snapshot,
                     due=data.providers_due,
+                    icons=icons,
                 ),
                 "--popup" in sys.argv[1:],
                 stop,

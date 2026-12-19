@@ -115,6 +115,25 @@ def settings(values):
     return options
 
 
+def saved_icons():
+    import agent_order
+
+    try:
+        state = agent_order.read_state(agent_order.order_path())
+        choice = state.get("options", {}).get("icons")
+    except (KeyError, OSError, ValueError, AttributeError):
+        return None
+    return choice if choice in OPTIONS["icons"][1] else None
+
+
+def icon_choice(detect=default_icons):
+    return saved_icons() or detect()
+
+
+def vendor_mark(vendor, choice):
+    return icon({"agent": vendor}, choice) if choice == "Font" else ""
+
+
 def swatch(groups, owner):
     return groups.colors.get(owner, DEFAULT_COLOR)
 
