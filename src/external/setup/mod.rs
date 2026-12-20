@@ -42,13 +42,13 @@ fn git(root: &Path, args: &[&str]) -> Result<String, Error> {
             .env("GIT_NO_LAZY_FETCH", "1"),
     )?;
     if !result.status.success() {
-        return Err(Error::Refused(format!(
+        return Err(Error::Probe(format!(
             "git {}: {}",
             args[0],
             String::from_utf8_lossy(&result.stderr).trim()
         )));
     }
-    String::from_utf8(result.stdout).map_err(|_| Error::Refused("non-UTF-8 git output".into()))
+    String::from_utf8(result.stdout).map_err(|_| Error::Probe("non-UTF-8 git output".into()))
 }
 
 fn checkout(repo: &Path) -> Result<Checkout, Error> {

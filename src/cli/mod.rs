@@ -26,7 +26,7 @@ pub fn run() -> ExitCode {
             command: Command::Setup(command),
         }) => match command.run() {
             Ok(()) => ExitCode::SUCCESS,
-            Err(error) => report_error(error.exit_code(), error),
+            Err(error) => report_error(ExitCode::FAILURE, error),
         },
         Err(error) => {
             if let Err(source) = error.print() {

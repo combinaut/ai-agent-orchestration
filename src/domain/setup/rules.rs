@@ -34,41 +34,53 @@ fn scoped(text: &str) -> bool {
     false
 }
 
-fn patch(old: &str, block: &str) -> Option<String> {
-    let start = block.lines().next()?;
-    let end = block.lines().next_back()?;
-    let mut begin = None;
-    let mut finish = None;
-    let mut offset = 0;
-    for line in old.split_inclusive('\n') {
-        let marker = line.trim_end_matches(['\r', '\n']);
-        if marker == start && begin.replace(offset).is_some() {
-            return None;
-        }
-        offset += line.len();
-        if marker == end && (begin.is_none() || finish.replace(offset).is_some()) {
-            return None;
-        }
-    }
-    match (begin, finish) {
-        (None, None) => {
-            if (start == START && (old.contains(START) || old.contains(END)))
-                || (start != START && old.contains("Agent orchestration: architect, never worker"))
-            {
-                return None;
+enum Block {
+    Absent,
+    Managed(std::ops::Range<usize>),
+    Invalid,
+}
+
+impl Block {
+    fn parse(text: &str, start: &str, end: &str) -> Self {
+        let mut markers = text.split_inclusive('\n').filter_map(|line| {
+            let marker = line.trim_end_matches(['\r', '\n']);
+            let offset = text.substr_range(line)?;
+            (marker == start || marker == end).then_some((marker, offset))
+        });
+        match (markers.next(), markers.next(), markers.next()) {
+            (None, None, None) => Self::Absent,
+            (Some((a, first)), Some((b, last)), None) if a == start && b == end => {
+                Self::Managed(first.start..last.end)
             }
-            let sep = if old.is_empty() || old.ends_with('\n') {
-                ""
-            } else {
-                "\n"
-            };
-            Some(format!("{old}{sep}{block}"))
+            _ => Self::Invalid,
         }
-        (Some(a), Some(b)) if old[a..b].replace('\r', "") != block => {
-            Some(format!("{}{block}{}", &old[..a], &old[b..]))
-        }
-        _ => None,
     }
+
+    fn patch(self, old: &str, block: &str, protected: bool) -> Option<String> {
+        match self {
+            Self::Absent if !protected => {
+                let sep = if old.is_empty() || old.ends_with('\n') {
+                    ""
+                } else {
+                    "\n"
+                };
+                Some(format!("{old}{sep}{block}"))
+            }
+            Self::Managed(range) if old[range.clone()].replace('\r', "") != block => Some(format!(
+                "{}{block}{}",
+                &old[..range.start],
+                &old[range.end..]
+            )),
+            _ => None,
+        }
+    }
+}
+
+fn claude_patch(old: &str, snippet: &str) -> Option<String> {
+    let start = snippet.lines().next()?;
+    let end = snippet.lines().next_back()?;
+    let protected = old.contains("Agent orchestration: architect, never worker");
+    Block::parse(old, start, end).patch(old, snippet, protected)
 }
 
 fn include(block: &mut String, path: &Path, text: &str) {
@@ -133,7 +145,7 @@ pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
     let mut text = f.content(&claude).map(String::from);
     if !f.links_only
         && !f.unsafe_rules.contains(&claude)
-        && let Some(new) = patch(text.as_deref().unwrap_or_default(), &f.snippet)
+        && let Some(new) = claude_patch(text.as_deref().unwrap_or_default(), &f.snippet)
     {
         if let Some(Entry::Link {
             target,
@@ -170,7 +182,12 @@ fn codex(f: &Facts, claude: &Path, text: Option<&str>, out: &mut Vec<Action>) {
         return;
     }
     let _ = writeln!(block, "{END}");
-    if patch(f.content(&dest).unwrap_or_default(), &block).is_some() {
+    let old = f.content(&dest).unwrap_or_default();
+    let protected = old.contains(START) || old.contains(END);
+    if Block::parse(old, START, END)
+        .patch(old, &block, protected)
+        .is_some()
+    {
         f.replace(dest, out);
     }
 }

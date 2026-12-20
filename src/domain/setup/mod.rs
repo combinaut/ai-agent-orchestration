@@ -2,7 +2,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fmt, io,
     path::{Path, PathBuf},
-    process::ExitCode,
 };
 
 pub(crate) mod config;
@@ -17,16 +16,10 @@ pub(crate) enum Error {
     Refused(String),
     #[error("{0}: {1}")]
     Read(PathBuf, #[source] io::Error),
+    #[error("{0}")]
+    Probe(String),
     #[error(transparent)]
     Io(#[from] io::Error),
-}
-
-impl Error {
-    pub(crate) fn exit_code(&self) -> ExitCode {
-        match self {
-            Self::Refused(_) | Self::Read(..) | Self::Io(_) => ExitCode::FAILURE,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
