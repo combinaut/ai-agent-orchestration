@@ -124,7 +124,7 @@ impl Entry {
     pub(crate) fn is_live(&self, processes: &impl Processes) -> bool {
         match self {
             Self::Readable { record, .. } => record.is_live(processes),
-            Self::Unreadable => true,
+            Self::Unreadable => false,
         }
     }
 }

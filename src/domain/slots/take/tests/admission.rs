@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::super::super::testing::{JOB, World};
-use super::super::super::{Clock, Happening, Interrupt};
+use super::super::super::{Happening, Interrupt};
 use super::{assert_free, take};
 
 #[test]
@@ -35,24 +35,6 @@ fn waiting_job_runs_when_a_place_gets_free() {
     assert_eq!(take(&world, 40), Ok(0));
     assert_eq!(world.events().len(), 1);
     assert_eq!(world.slot_names().len(), 0);
-}
-
-#[test]
-fn unreadable_slot_holds_its_place() {
-    use std::os::unix::fs::PermissionsExt;
-    let mut world = World::new();
-    world.settings.max = 1;
-    world.add_process(12);
-    world.sleep(Duration::from_secs(60));
-    world.add_slot("b-job", "12");
-    std::fs::set_permissions(world.path("b-job"), PermissionsExt::from_mode(0o000)).unwrap();
-    world.sleep(Duration::from_secs(7));
-    assert_eq!(
-        world.slots().list().unwrap(),
-        ["b-job pid=unreadable age=7s note=- live"]
-    );
-    assert_eq!(world.slots().count(), Ok(1));
-    assert_eq!(take(&world, 0).unwrap_err().exit_code(), 75);
 }
 
 #[test]

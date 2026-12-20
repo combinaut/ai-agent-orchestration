@@ -102,7 +102,9 @@ impl SlotFolder {
         if name.as_encoded_bytes().starts_with(b".") {
             return Ok(None);
         }
-        Ok(self.entry(&name))
+        Ok(self
+            .entry(&name)
+            .filter(|file| matches!(file.entry, Entry::Readable { .. })))
     }
 
     pub(crate) fn occupant(&self, name: &SlotName) -> Occupant {

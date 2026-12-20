@@ -1,4 +1,5 @@
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 
 use super::sandbox::{HOLD, NO_PROCESS, Sandbox, Tool};
 use super::signals::PAIR;
@@ -68,4 +69,45 @@ fn exported_cap_keeps_the_configured_folder_for_both_tools() {
         );
         assert_eq!(result.stdout, b"1\n", "{tool:?}: {result:?}");
     }
+}
+
+#[test]
+fn both_tools_ignore_unreadable_slots_when_scanning() {
+    let sandbox = Sandbox::new();
+    fs::create_dir_all(sandbox.slot_file("")).unwrap();
+    let unreadable = sandbox.slot_file("b-unreadable");
+    fs::write(&unreadable, std::process::id().to_string()).unwrap();
+    fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
+    assert_eq!(
+        fs::read(&unreadable).unwrap_err().kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+
+    for tool in [Tool::Old, Tool::New] {
+        assert_eq!(sandbox.run(tool, &["list"]).stdout, b"");
+        assert_eq!(sandbox.run(tool, &["count"]).stdout, b"0\n");
+        assert!(sandbox.run(tool, &["prune"]).status.success());
+        assert!(unreadable.is_file());
+
+        let taken = output(
+            sandbox
+                .command(tool)
+                .env("ORCH_HEAVY_SLOTS_MAX", "1")
+                .args(["take", "a-other", "--wait-max", "0", "--", "echo", "ran"]),
+        );
+        assert!(taken.status.success(), "{tool:?}: {taken:?}");
+        assert_eq!(taken.stdout, b"ran\n");
+        check_unreadable_name(&sandbox, tool);
+    }
+}
+
+fn check_unreadable_name(sandbox: &Sandbox, tool: Tool) {
+    let take = sandbox.run(
+        tool,
+        &["take", "b-unreadable", "--wait-max", "0", "--", "true"],
+    );
+    assert_eq!(take.status.code(), Some(65), "{tool:?}: {take:?}");
+    let stop = sandbox.run(tool, &["stop", "b-unreadable"]);
+    assert_eq!(stop.status.code(), Some(65), "{tool:?}: {stop:?}");
+    assert!(String::from_utf8_lossy(&stop.stderr).contains("pid missing is not running"));
 }
