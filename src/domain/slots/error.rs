@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
-use super::{Interrupt, ProcessId, Refusal, SlotName};
+use super::{Interrupt, ProcessId, SlotName};
 
 const USAGE: &str = "usage: heavy-slot {count|list|prune|stop <name>|take <architect>-<job> [--wait-max seconds] [--note text] -- <command> [args...]}
        take exits 73 when the slot directory is not writable";
@@ -55,7 +55,7 @@ pub(crate) enum SlotError {
     #[error("heavy-slot: no slot named {0}")]
     NoSuchSlot(SlotName),
     #[error("heavy-slot: stop {name}: refused: {reason}; nothing signalled")]
-    StopRefused { name: SlotName, reason: Refusal },
+    StopRefused { name: SlotName, reason: String },
     #[error("heavy-slot: stop {name}: no KILL: the slot no longer matches pid {pid}")]
     KillWithheld { name: SlotName, pid: ProcessId },
     #[error(

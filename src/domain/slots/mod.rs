@@ -1,6 +1,6 @@
 //! Places for heavy jobs, shared by every session on the machine.
 
-use crate::external::files::{FolderLock, SlotFolder};
+use crate::external::files::{FolderLock, LockAttempt, Occupant, SavedStart, SlotFolder};
 mod admission;
 mod error;
 mod event;
@@ -16,13 +16,9 @@ mod testing;
 pub(crate) use admission::{LOCK_MAX_AGE, lock_is_abandoned};
 pub(crate) use error::SlotError;
 pub(crate) use name::{Note, SlotName};
-pub(crate) use ports::{
-    Clock, Happening, Identity, Interrupt, JobRunner, LockAttempt, Occupant, Processes, SavedStart,
-    Signal,
-};
+pub(crate) use ports::{Clock, Happening, Identity, Interrupt, JobRunner, Processes, Signal};
 pub(crate) use record::{Entry, PidField, ProcessId, Record, SlotFile};
 pub(crate) use settings::{Settings, Values, whole_number};
-pub(crate) use stop::{Refusal, StopStep};
 pub(crate) use take::Request;
 
 use std::time::{Duration, SystemTime};

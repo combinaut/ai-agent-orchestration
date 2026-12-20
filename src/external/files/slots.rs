@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::domain::slots::{
-    Entry, LOCK_MAX_AGE, LockAttempt, Note, Occupant, PidField, ProcessId, Processes, Record,
-    SavedStart, SlotError, SlotFile, SlotName, lock_is_abandoned,
+    Entry, LOCK_MAX_AGE, Note, PidField, ProcessId, Processes, Record, SlotError, SlotFile,
+    SlotName, lock_is_abandoned,
 };
 
 const EVENTS_MAX_BYTES: u64 = 64 * 1024;
@@ -110,6 +110,103 @@ fn age(path: &Path, now: SystemTime) -> Option<Duration> {
     Some(now.duration_since(modified).unwrap_or_default())
 }
 
+pub(crate) enum LockAttempt {
+    Acquired(FolderLock),
+    Busy,
+    NotAFolder(PathBuf),
+}
+
+/// Who holds a slot name.
+#[derive(Debug)]
+pub(crate) enum Occupant {
+    Nobody,
+    Slot(Entry),
+    DanglingLink,
+    Unknown,
+}
+
+/// The start time `take` saved for a job.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SavedStart {
+    pub(crate) pid: PidField,
+    pub(crate) start: String,
+}
+
+impl std::str::FromStr for SavedStart {
+    type Err = ();
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let mut words = text.split_whitespace();
+        Ok(Self {
+            pid: words.next().ok_or(())?.into(),
+            start: words.next().ok_or(())?.to_owned(),
+        })
+    }
+}
+
+impl Occupant {
+    pub(crate) fn record(&self) -> Option<&Record> {
+        match self {
+            Self::Slot(Entry::Readable { record, .. }) => Some(record),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn pid(&self) -> Option<ProcessId> {
+        self.record()?.pid
+    }
+}
+
+fn read_regular(path: &Path, limit: u64, flags: OFlags) -> std::io::Result<(Vec<u8>, SystemTime)> {
+    let invalid = ErrorKind::InvalidData;
+    if !path.metadata()?.is_file() {
+        return Err(invalid.into());
+    }
+    let file = File::from(rustix::fs::open(
+        path,
+        flags | OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        rustix::fs::Mode::empty(),
+    )?);
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > limit {
+        return Err(invalid.into());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(invalid.into());
+    }
+    Ok((bytes, meta.modified()?))
+}
+
+fn read_sidecar(path: &Path) -> Option<String> {
+    let (bytes, _) = read_regular(path, 256, OFlags::NOFOLLOW).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
+fn publish_pid(
+    lock: &FolderLock,
+    pid: ProcessId,
+    draft: &Path,
+    slot: &Path,
+) -> std::io::Result<Option<File>> {
+    let mut file = File::create_new(draft)?;
+    writeln!(file, "{pid}")?;
+    if !lock.held() {
+        return Ok(None);
+    }
+    renameat_with(CWD, draft, CWD, slot, RenameFlags::NOREPLACE)?;
+    Ok(Some(file))
+}
+
+fn save(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let draft = path.with_file_name(format!(".pending.{}", std::process::id()));
+    fs::write(&draft, text)?;
+    fs::rename(draft, path)
+}
+
 impl SlotFolder {
     pub(crate) fn new(dir: PathBuf) -> Self {
         Self {
@@ -143,7 +240,7 @@ impl SlotFolder {
         path: PathBuf,
         now: SystemTime,
         exclusive: File,
-    ) -> Result<LockAttempt<FolderLock>, SlotError> {
+    ) -> Result<LockAttempt, SlotError> {
         let draft = self.dir.join(".lock.pending");
         remove_lock(&draft);
         let owner = LockOwner {
@@ -167,10 +264,7 @@ impl SlotFolder {
         }))
     }
 
-    fn rename_failure(
-        &self,
-        error: rustix::io::Errno,
-    ) -> Result<LockAttempt<FolderLock>, SlotError> {
+    fn rename_failure(&self, error: rustix::io::Errno) -> Result<LockAttempt, SlotError> {
         if unsupported(error) {
             return Err(SlotError::UnsupportedRename(self.dir.clone()));
         }
@@ -229,8 +323,8 @@ impl SlotFolder {
     }
 
     pub(crate) fn read_note(&self, name: &OsStr) -> Option<String> {
-        let (bytes, _) = read_regular(&self.note(name), 256, OFlags::NOFOLLOW).ok()?;
-        let text = std::str::from_utf8(&bytes).ok()?.trim_end();
+        let note = read_sidecar(&self.note(name))?;
+        let text = note.trim_end();
         (!text.is_empty()).then(|| text.to_owned())
     }
 
@@ -241,55 +335,7 @@ impl SlotFolder {
     fn start(&self, name: &OsStr) -> PathBuf {
         self.dir.join(".ids").join(name)
     }
-}
 
-fn read_regular(path: &Path, limit: u64, flags: OFlags) -> std::io::Result<(Vec<u8>, SystemTime)> {
-    let invalid = ErrorKind::InvalidData;
-    if !path.metadata()?.is_file() {
-        return Err(invalid.into());
-    }
-    let file = File::from(rustix::fs::open(
-        path,
-        flags | OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
-        rustix::fs::Mode::empty(),
-    )?);
-    let meta = file.metadata()?;
-    if !meta.is_file() || meta.len() > limit {
-        return Err(invalid.into());
-    }
-    let mut bytes = Vec::new();
-    file.take(limit + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > limit {
-        return Err(invalid.into());
-    }
-    Ok((bytes, meta.modified()?))
-}
-
-fn publish_pid(
-    lock: &FolderLock,
-    pid: ProcessId,
-    draft: &Path,
-    slot: &Path,
-) -> std::io::Result<Option<File>> {
-    let mut file = File::create_new(draft)?;
-    writeln!(file, "{pid}")?;
-    if !lock.held() {
-        return Ok(None);
-    }
-    renameat_with(CWD, draft, CWD, slot, RenameFlags::NOREPLACE)?;
-    Ok(Some(file))
-}
-
-fn save(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let draft = path.with_file_name(format!(".pending.{}", std::process::id()));
-    fs::write(&draft, text)?;
-    fs::rename(draft, path)
-}
-
-impl SlotFolder {
     pub(crate) fn exists(&self) -> bool {
         self.dir.try_exists().unwrap_or(true)
     }
@@ -298,7 +344,7 @@ impl SlotFolder {
         &self,
         now: SystemTime,
         processes: &impl Processes,
-    ) -> Result<LockAttempt<FolderLock>, SlotError> {
+    ) -> Result<LockAttempt, SlotError> {
         let Some(exclusive) = self.exclusive()? else {
             return Ok(LockAttempt::Busy);
         };
@@ -328,7 +374,7 @@ impl SlotFolder {
         now: SystemTime,
         processes: &impl Processes,
         exclusive: File,
-    ) -> Result<LockAttempt<FolderLock>, SlotError> {
+    ) -> Result<LockAttempt, SlotError> {
         let lock = self.dir.join(".lock");
         match lock.symlink_metadata() {
             Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -449,9 +495,7 @@ impl SlotFolder {
     }
 
     pub(crate) fn saved_start(&self, name: &SlotName) -> Option<SavedStart> {
-        let (bytes, _) = read_regular(&self.start(name.as_ref()), 256, OFlags::NOFOLLOW).ok()?;
-        let text = std::str::from_utf8(&bytes).ok()?;
-        text.parse().ok()
+        read_sidecar(&self.start(name.as_ref()))?.parse().ok()
     }
 
     /// Appends with one write, so lines of jobs that end together stay whole.
@@ -500,7 +544,7 @@ mod tests {
             fs::write(self.path(".lock/started"), "1\n").unwrap();
         }
 
-        fn lock_after(&self, age: Duration) -> Result<LockAttempt<FolderLock>, SlotError> {
+        fn lock_after(&self, age: Duration) -> Result<LockAttempt, SlotError> {
             self.files.try_lock(SystemTime::now() + age, &Machine)
         }
 

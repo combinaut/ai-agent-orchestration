@@ -2,10 +2,9 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use super::{Entry, PidField, ProcessId, SlotError};
+use super::{ProcessId, SlotError};
 
 pub(crate) trait Clock {
     fn now(&self) -> SystemTime;
@@ -75,50 +74,6 @@ pub(crate) trait JobRunner {
         match self.next(time) {
             Some(Happening::Interrupted(interrupt)) => Err(SlotError::Interrupted(interrupt)),
             Some(Happening::JobEnded(_)) | None => Ok(()),
-        }
-    }
-}
-
-pub(crate) enum LockAttempt<L> {
-    Acquired(L),
-    Busy,
-    NotAFolder(PathBuf),
-}
-
-/// Who holds a slot name.
-#[derive(Debug)]
-pub(crate) enum Occupant {
-    Nobody,
-    Slot(Entry),
-    DanglingLink,
-    Unknown,
-}
-
-/// The start time `take` saved for a job.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SavedStart {
-    pub(crate) pid: PidField,
-    pub(crate) start: String,
-}
-
-impl std::str::FromStr for SavedStart {
-    type Err = ();
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let mut words = text.split_whitespace();
-        Ok(Self {
-            pid: words.next().ok_or(())?.into(),
-            start: words.next().ok_or(())?.to_owned(),
-        })
-    }
-}
-
-impl Occupant {
-    pub(crate) fn pid(&self) -> Option<ProcessId> {
-        match self {
-            Self::Slot(Entry::Readable { record, .. }) => record.pid,
-            Self::Slot(Entry::Unreadable) | Self::Nobody | Self::DanglingLink | Self::Unknown => {
-                None
-            }
         }
     }
 }

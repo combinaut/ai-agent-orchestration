@@ -5,7 +5,7 @@ use std::time::Duration;
 use clap::error::ErrorKind;
 use clap::{Args, Parser};
 
-use crate::domain::slots::{Note, Request, SlotError, SlotName, Slots, StopStep, whole_number};
+use crate::domain::slots::{Note, Request, SlotError, SlotName, Slots, whole_number};
 use crate::external::files::{SlotFolder, slot_settings};
 use crate::external::machine::{Jobs, Machine};
 
@@ -106,7 +106,7 @@ fn print_list(lines: Vec<String>) {
 }
 
 fn stop(slots: &Slots<'_, Machine, Machine>, name: &SlotName) -> Result<(), SlotError> {
-    slots.stop(name, |step: StopStep| {
+    slots.stop(name, |step| {
         print(format_args!("heavy-slot: stop {name}: {step}\n"));
     })
 }

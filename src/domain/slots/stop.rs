@@ -1,68 +1,41 @@
 use std::time::Duration;
 
-use thiserror::Error;
-
 use super::{
-    Clock, Entry, Identity, Occupant, PidField, ProcessId, Processes, Record, SavedStart, Signal,
+    Clock, Identity, Occupant, PidField, ProcessId, Processes, Record, SavedStart, Signal,
     SlotError, SlotName, Slots,
 };
 
 /// Time for the job's take to remove the slot, on top of the kill grace.
 const RELEASE_WAIT: Duration = Duration::from_secs(5);
 
-/// Why the slot's pid is not known to be the job that take started.
-#[derive(Debug, Error, PartialEq, Eq)]
-pub(crate) enum Refusal {
-    #[error("pid {0} is not running")]
-    NotRunning(String),
-    #[error("no start time is recorded for pid {0}")]
-    NoSavedStart(ProcessId),
-    #[error("the start time record is for pid {saved}, the slot holds pid {pid}")]
-    SavedForOther { saved: String, pid: ProcessId },
-    #[error("cannot read the start time of pid {0}")]
-    NoStart(ProcessId),
-    #[error("pid {0} has another start time (pid reused)")]
-    PidReused(ProcessId),
-    #[error("cannot signal pid {0}")]
-    CannotSignal(ProcessId),
-}
-
-/// What stop did, for the person who called it.
-#[derive(Debug, Error, PartialEq, Eq)]
-pub(crate) enum StopStep {
-    #[error("sent TERM to pid {pid} ({command})")]
-    Terminated { pid: ProcessId, command: String },
-    #[error("pid {0} ended before TERM")]
-    EndedEarly(ProcessId),
-    #[error("sent KILL to pid {pid} after {}s", grace.as_secs())]
-    Killed { pid: ProcessId, grace: Duration },
-    #[error("pid {0} stopped; slot removed")]
-    Stopped(ProcessId),
-}
-
 /// Returns the live pid when slot, saved start and process agree.
 fn verify(
     record: Option<&Record>,
     saved: Option<SavedStart>,
     processes: &impl Processes,
-) -> Result<(ProcessId, Identity), Refusal> {
+) -> Result<(ProcessId, Identity), String> {
     let text = record.map_or("", |record| record.text.as_str());
     let pid = record
         .and_then(|record| record.pid)
         .filter(|pid| processes.is_live(*pid))
         .ok_or_else(|| {
-            Refusal::NotRunning(if text.is_empty() { "missing" } else { text }.to_owned())
+            let label = if text.is_empty() { "missing" } else { text };
+            format!("pid {label} is not running")
         })?;
-    let saved = saved.ok_or(Refusal::NoSavedStart(pid))?;
+    let saved = saved.ok_or_else(|| format!("no start time is recorded for pid {pid}"))?;
     if saved.pid != PidField::Valid(pid) {
-        let saved = saved.pid.to_string();
-        return Err(Refusal::SavedForOther { saved, pid });
+        return Err(format!(
+            "the start time record is for pid {}, the slot holds pid {pid}",
+            saved.pid
+        ));
     }
-    let identity = processes.identity(pid).ok_or(Refusal::NoStart(pid))?;
+    let identity = processes
+        .identity(pid)
+        .ok_or_else(|| format!("cannot read the start time of pid {pid}"))?;
     if identity.start == saved.start {
         Ok((pid, identity))
     } else {
-        Err(Refusal::PidReused(pid))
+        Err(format!("pid {pid} has another start time (pid reused)"))
     }
 }
 
@@ -71,7 +44,7 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
     pub(crate) fn stop(
         &self,
         name: &SlotName,
-        mut report: impl FnMut(StopStep),
+        mut report: impl FnMut(String),
     ) -> Result<(), SlotError> {
         if !matches!(self.files.occupant(name), Occupant::Slot(_)) {
             return Err(SlotError::NoSuchSlot(name.clone()));
@@ -85,22 +58,22 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
             let command = Some(identity.name)
                 .filter(|command| !command.is_empty())
                 .unwrap_or_else(|| "name unknown".into());
-            report(StopStep::Terminated { pid, command });
+            report(format!("sent TERM to pid {pid} ({command})"));
         } else if self.processes.is_live(pid) {
-            return Err(refused(Refusal::CannotSignal(pid)));
+            return Err(refused(format!("cannot signal pid {pid}")));
         } else {
-            report(StopStep::EndedEarly(pid));
+            report(format!("pid {pid} ended before TERM"));
         }
 
         let grace = self.settings.kill_grace;
         if !self.wait_until(grace, || !self.processes.is_live(pid))
             && self.escalate(name, pid, &identity.start)?
         {
-            report(StopStep::Killed { pid, grace });
+            report(format!("sent KILL to pid {pid} after {}s", grace.as_secs()));
         }
         let released = || self.files.occupant(name).pid() != Some(pid);
         if self.wait_until(grace + RELEASE_WAIT, released) {
-            report(StopStep::Stopped(pid));
+            report(format!("pid {pid} stopped; slot removed"));
             Ok(())
         } else {
             let name = name.clone();
@@ -122,16 +95,13 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
         })
     }
 
-    fn verify_slot(&self, name: &SlotName) -> Result<(ProcessId, Identity), Refusal> {
+    fn verify_slot(&self, name: &SlotName) -> Result<(ProcessId, Identity), String> {
         let occupant = self.files.occupant(name);
-        let record = match &occupant {
-            Occupant::Slot(Entry::Readable { record, .. }) => Some(record),
-            Occupant::Slot(Entry::Unreadable)
-            | Occupant::Nobody
-            | Occupant::DanglingLink
-            | Occupant::Unknown => None,
-        };
-        verify(record, self.files.saved_start(name), self.processes)
+        verify(
+            occupant.record(),
+            self.files.saved_start(name),
+            self.processes,
+        )
     }
 }
 
@@ -154,9 +124,7 @@ mod tests {
     fn stop(world: &World) -> (Result<(), SlotError>, Vec<String>) {
         let mut steps = Vec::new();
         let name = "a-job".parse().unwrap();
-        let result = world
-            .slots()
-            .stop(&name, |step| steps.push(step.to_string()));
+        let result = world.slots().stop(&name, |step| steps.push(step));
         (result, steps)
     }
 
