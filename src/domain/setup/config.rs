@@ -306,11 +306,11 @@ impl Settings {
 
     pub(super) fn plan(&self, facts: &Facts, out: &mut Vec<Action>) {
         if self.needs_write {
-            facts.replace(self.path.clone(), out);
+            out.push(Action::Write(self.path.clone()));
         }
         let Some(old) = &self.migration else { return };
         for path in self.snippet_paths(&facts.layout.claude()) {
-            facts.replace(path, out);
+            out.push(Action::Write(path));
         }
         out.push(Action::Move(old.clone(), Self::backup_path(old, facts)));
     }

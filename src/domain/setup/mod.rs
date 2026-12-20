@@ -229,7 +229,7 @@ impl Facts {
         }
     }
 
-    fn replace(&self, p: PathBuf, actions: &mut Vec<Action>) {
+    fn write_with_backup(&self, p: PathBuf, actions: &mut Vec<Action>) {
         if self.entries.contains_key(&p) {
             actions.push(Action::Backup(p.clone()));
         }
@@ -280,7 +280,7 @@ fn environment(facts: &Facts, actions: &mut Vec<Action>) {
         return;
     }
     if facts.integration.herdr == Herdr::Install {
-        facts.replace(facts.layout.home.join(".local/bin/herdr"), actions);
+        actions.push(Action::Write(facts.layout.home.join(".local/bin/herdr")));
     }
     for name in ["todo", "settings", "usage", "update", "quota", "agents"] {
         if name == "agents" && facts.integration.sidebar == Sidebar::Unavailable {
@@ -292,7 +292,7 @@ fn environment(facts: &Facts, actions: &mut Vec<Action>) {
         actions.push(Action::RetireRadar);
     }
     if let Some(path) = &facts.integration.font {
-        facts.replace(path.clone(), actions);
+        actions.push(Action::Write(path.clone()));
     }
 }
 

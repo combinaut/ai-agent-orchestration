@@ -202,6 +202,6 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
     }
     backup_skills(facts, out);
     if facts.manifest.as_ref() != Some(&managed) {
-        facts.replace(facts.layout.claude().join(".orch-links"), out);
+        out.push(Action::Write(facts.layout.claude().join(".orch-links")));
     }
 }

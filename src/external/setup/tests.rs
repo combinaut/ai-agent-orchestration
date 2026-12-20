@@ -83,3 +83,74 @@ fn lock_detects_live_and_dead_owners() {
     assert_eq!(machine::lock(&live).unwrap(), Some(pid));
     assert_eq!(machine::lock(&dead).unwrap(), None);
 }
+
+fn fake_herdr(root: &Path, server: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+
+    let bin = root.join("herdr");
+    fs::write(
+        &bin,
+        format!(
+            r#"#!/bin/sh
+case "$*" in
+    'workspace list') {server} ;;
+    'workspace list'*) echo 'Usage: herdr workspace list' >&2; exit 2 ;;
+    'plugin list --json') cat "${{0%/*}}/plugins.json" ;;
+    *) exit 2 ;;
+esac
+"#
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
+    bin
+}
+
+#[test]
+fn managed_radar_requires_a_local_directory_on_herdr_0_9_5() {
+    use crate::domain::setup::Sidebar;
+
+    let repo = Repo::new("radar");
+    let layout = Layout {
+        home: repo.0.clone(),
+        ..Layout::default()
+    };
+    let runtime = layout.claude().join("herdr-radar-runtime");
+    fs::create_dir_all(&runtime).unwrap();
+    let physical = runtime.canonicalize().unwrap();
+    let mut listing = serde_json::json!({"result": {"plugins": [{
+        "plugin_id": "hhdebb.herdr-radar",
+        "source": {"kind": "local"},
+        "plugin_root": physical
+    }]}});
+    fs::write(repo.0.join("plugins.json"), listing.to_string()).unwrap();
+    let bin = fake_herdr(&repo.0, "exit 0");
+    assert_eq!(
+        machine::sidebar(&layout, &bin).unwrap(),
+        Sidebar::ManagedRadar
+    );
+    let saved = layout.claude().join("saved");
+    fs::rename(&runtime, &saved).unwrap();
+    std::os::unix::fs::symlink(&saved, runtime).unwrap();
+    listing["result"]["plugins"][0]["plugin_root"] =
+        serde_json::json!(saved.canonicalize().unwrap());
+    fs::write(repo.0.join("plugins.json"), listing.to_string()).unwrap();
+    assert_eq!(machine::sidebar(&layout, &bin).unwrap(), Sidebar::Ready);
+}
+
+#[test]
+fn workspace_probe_distinguishes_offline_from_failure() {
+    use crate::domain::setup::Sidebar;
+
+    let repo = Repo::new("workspace-probe");
+    let layout = Layout {
+        home: repo.0.clone(),
+        ..Layout::default()
+    };
+    let bin = fake_herdr(&repo.0, "echo server_not_running; exit 1");
+    assert_eq!(machine::sidebar(&layout, &bin).unwrap(), Sidebar::Ready);
+    fake_herdr(&repo.0, "echo 'socket permission denied' >&2; exit 2");
+    let error = machine::sidebar(&layout, &bin).unwrap_err().to_string();
+    assert!(error.contains("cannot check Herdr server"));
+    assert!(error.contains("socket permission denied"));
+}

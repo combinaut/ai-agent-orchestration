@@ -1,4 +1,8 @@
-use std::{collections::BTreeSet, fmt::Write, path::Path};
+use std::{
+    collections::BTreeSet,
+    fmt::Write,
+    path::{Path, PathBuf},
+};
 
 use serde_json::json;
 
@@ -109,7 +113,7 @@ fn agy(facts: &Facts, out: &mut Vec<Action>) {
         );
         if !matches!(facts.entries.get(&dest),Some(Entry::File(s)) if s.trim_end_matches('\n')==wanted)
         {
-            facts.replace(dest.clone(), out);
+            facts.write_with_backup(dest.clone(), out);
         }
         keep.insert(dest);
     }
@@ -134,7 +138,7 @@ fn agy_hooks(facts: &Facts, out: &mut Vec<Action>) {
         include_str!("agy-hooks.json").replace("\"@COMMAND@\"", &json!(command).to_string());
     if !matches!(facts.entries.get(&path),Some(Entry::File(text)) if text.trim_end_matches('\n') == expected.trim_end_matches('\n'))
     {
-        facts.replace(path, out);
+        facts.write_with_backup(path, out);
     }
 }
 
@@ -150,19 +154,26 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
             &facts.instructions.snippet,
         )
     {
-        if let Some(Entry::Link {
-            target,
-            resolved: None,
-            ..
-        }) = facts.entries.get(&claude)
-        {
-            out.push(Action::Write(facts.layout.claude().join(target)));
-        } else {
-            facts.replace(claude.clone(), out);
-        }
+        write_instructions(facts, claude.clone(), out);
         text = Some(new);
     }
     codex(facts, &claude, text.as_deref(), out);
+}
+
+fn write_instructions(facts: &Facts, path: PathBuf, out: &mut Vec<Action>) {
+    match facts.entries.get(&path) {
+        Some(Entry::Link {
+            resolved: Some(target),
+            ..
+        }) => {
+            out.push(Action::Backup(target.clone()));
+            out.push(Action::Write(target.clone()));
+        }
+        Some(Entry::Link { target, .. }) => {
+            out.push(Action::Write(path.parent().unwrap_or(&path).join(target)));
+        }
+        _ => facts.write_with_backup(path, out),
+    }
 }
 
 fn codex(facts: &Facts, claude: &Path, text: Option<&str>, out: &mut Vec<Action>) {
@@ -191,6 +202,6 @@ fn codex(facts: &Facts, claude: &Path, text: Option<&str>, out: &mut Vec<Action>
         .patch(old, &block, protected)
         .is_some()
     {
-        facts.replace(dest, out);
+        write_instructions(facts, dest, out);
     }
 }

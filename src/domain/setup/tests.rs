@@ -364,6 +364,34 @@ fn service_restarts_only_on_revision_change() {
 }
 
 #[test]
+fn only_rendered_service_gets_a_backup() {
+    let mut f = fixture();
+    f.layout.system = System::Mac;
+    f.settings.services = true;
+    f.units.service_dir = f.layout.home.join("Library/LaunchAgents");
+    let path = PathBuf::from("coordinator/watchers/service/macos/context.plist");
+    let rendered = f.layout.claude().join(&path);
+    let installed = f.units.service_dir.join("context.plist");
+    let marker = f
+        .layout
+        .claude()
+        .join("coordinator/watchers/.registered-revision");
+    f.inventory
+        .sources
+        .push((Destination::Claude, path.with_extension("plist.template")));
+    f.units.templates.insert(rendered.clone(), "current".into());
+    for path in [&rendered, &installed, &marker] {
+        f.entries.insert(path.clone(), Entry::File("old".into()));
+    }
+    let actions = plan(&f);
+    assert_protected(&actions, &rendered);
+    for path in [installed, marker] {
+        assert!(actions.contains(&Action::Write(path.clone())));
+        assert!(!actions.contains(&Action::Backup(path)));
+    }
+}
+
+#[test]
 fn herdr_and_chrome_follow_machine_facts() {
     let mut f = fixture();
     f.integration.herdr = Herdr::Foreign;
@@ -684,7 +712,7 @@ fn known_global_sections_only() {
 }
 
 #[test]
-fn existing_write_destinations_are_protected() {
+fn installer_rewrites_without_backing_up_selected_targets() {
     let mut f = fixture();
     f.integration.herdr = Herdr::Install;
     f.integration.font = Some("/font".into());
@@ -707,7 +735,8 @@ fn existing_write_destinations_are_protected() {
     }
     let actions = plan(&f);
     for path in &paths {
-        assert_protected(&actions, path);
+        assert!(actions.contains(&Action::Write(path.clone())));
+        assert!(!actions.contains(&Action::Backup(path.clone())));
     }
 }
 
@@ -726,4 +755,33 @@ fn sidebar_and_radar_require_their_machine_facts() {
     f.integration.sidebar = Sidebar::ManagedRadar;
     assert!(!plan(&f).contains(&Action::Plugin(agents)));
     assert!(plan(&f).contains(&Action::RetireRadar));
+}
+
+#[test]
+fn linked_instructions_back_up_the_files_the_installer_edits() {
+    let mut f = fixture();
+    let targets = [
+        PathBuf::from("/dot/CLAUDE.md"),
+        PathBuf::from("/dot/AGENTS.md"),
+    ];
+    for (path, target) in [
+        f.layout.claude().join("CLAUDE.md"),
+        f.layout.codex.join("AGENTS.md"),
+    ]
+    .into_iter()
+    .zip(&targets)
+    {
+        f.entries.insert(
+            path,
+            Entry::Link {
+                target: target.clone(),
+                resolved: Some(target.clone()),
+                content: Some("personal text".into()),
+            },
+        );
+    }
+    let actions = plan(&f);
+    for target in &targets {
+        assert_protected(&actions, target);
+    }
 }

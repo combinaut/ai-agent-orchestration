@@ -149,3 +149,38 @@ PY
   install_fails
   contains "$output" "local changes"
 }
+
+@test "setup plan retires the same managed Radar as the installer" {
+  local runtime="$HOME/.claude/herdr-radar-runtime"
+  export HERDR_VERSION=0.9.5
+  mkdir -p "$runtime"
+  (cd "$runtime" && pwd -P) >"$HERDR_PLUGIN"
+
+  export HERDR_OFFLINE=1
+  preview --env herdr
+  [ "$status" -eq 0 ]
+  not_contains "$output" 'unlink-plugin-after-sidebar-start'
+  unset HERDR_OFFLINE
+
+  preview --env herdr
+  [ "$status" -eq 0 ]
+  contains "$output" $'unlink-plugin-after-sidebar-start\thhdebb.herdr-radar'
+  install_ok --env herdr
+  [ ! -e "$HERDR_PLUGIN" ]
+  grep -Fx 'herdr plugin unlink hhdebb.herdr-radar' "$HERDR_CALLS"
+}
+
+@test "setup plan reports the retired setting rewrite without a backup" {
+  fresh_install
+  local config="$HOME/.claude/orchestration.toml"
+  printf '# personal\n[statusline]\nblocks = []\n[audit]\ngit_watch_repos = []\n' >"$config"
+
+  preview
+  [ "$status" -eq 0 ]
+  contains "$output" $'write\t'"$config"
+  not_contains "$output" $'backup\t'"$config"
+  install_ok
+  grep -Fx '# personal' "$config"
+  ! grep -F 'git_watch_repos' "$config"
+  ! find "$HOME/.claude/backups" -name orchestration.toml -print 2>/dev/null | grep -q .
+}

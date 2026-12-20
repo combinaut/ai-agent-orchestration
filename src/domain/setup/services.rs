@@ -98,7 +98,7 @@ fn chrome(facts: &Facts, out: &mut Vec<Action>) {
     if !facts.content(&launcher).is_some_and(|s| {
         s.contains(&super::hooks::quote(&facts.settings.path)) && s.contains("pr_tabs_host.py")
     }) {
-        facts.replace(launcher.clone(), out);
+        facts.write_with_backup(launcher.clone(), out);
     }
     let expected = serde_json::json!({
         "name":"orch.pr_tabs", "description":"gh access for the PR tabs extension",
@@ -110,7 +110,7 @@ fn chrome(facts: &Facts, out: &mut Vec<Action>) {
         .and_then(|s| serde_json::from_str(s).ok())
         != Some(expected)
     {
-        facts.replace(manifest, out);
+        facts.write_with_backup(manifest, out);
     }
 }
 
@@ -138,7 +138,7 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
         register(facts, &installed, rendered, updated, out);
     }
     if updated && !facts.units.migration_pending {
-        facts.replace(marker, out);
+        out.push(Action::Write(marker));
     }
 }
 
@@ -158,7 +158,7 @@ fn register(
         _ => true,
     };
     if changed {
-        facts.replace(rendered.clone(), out);
+        facts.write_with_backup(rendered.clone(), out);
     }
     if facts.units.migration_pending {
         return;
@@ -166,7 +166,7 @@ fn register(
     let copy = facts.layout.system == System::Mac
         && (changed || facts.content(installed) != facts.content(&rendered));
     if copy {
-        facts.replace(installed.to_owned(), out);
+        out.push(Action::Write(installed.to_owned()));
     }
     if changed || copy || facts.units.services.get(installed) != Some(&true) {
         out.push(Action::Register(rendered));
