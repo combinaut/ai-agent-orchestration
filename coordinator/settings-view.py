@@ -285,18 +285,78 @@ ADVANCED_SECTIONS = {
     "doctor": "Doctor",
     "statusline": "Status line",
 }
-SECTION_HEADINGS = SOURCE_SECTIONS | ADVANCED_SECTIONS
+MOVED_SECTIONS = {"connection": "Herdr connection", "locations": "File locations"}
+SECTION_HEADINGS = SOURCE_SECTIONS | ADVANCED_SECTIONS | MOVED_SECTIONS
+PANEL_SECTIONS = {"todo": "To-do list", "usage": "AI usage", "popups": "Other popups"}
+# Sections of the Models tab; a tool's section has its provider's name.
+TOOL_SECTIONS = {
+    "tools": "Tools",
+    "claude": "Claude",
+    "codex": "Codex",
+    "gemini": "Gemini",
+    "pi": "Pi",
+    "cursor": "Cursor",
+}
+# Settings drawn under a section with a short name: key -> (section, name), in display order.
+SHORT_NAMES = {
+    "herdr.todo_popup": ("todo", "popup (prefix+t)"),
+    "herdr.todo_pane": ("todo", "pane beside Coordinator"),
+    "herdr.usage_popup": ("usage", "popup (prefix+shift+u)"),
+    "herdr.usage_auto_refresh": ("usage", "auto refresh"),
+    "herdr.quota_popup": ("usage", "quota warning"),
+    "herdr.update_popup": ("popups", "new version"),
+    "providers.enabled": ("tools", "enabled"),
+    "providers.claude": ("claude", "tiers"),
+    "models.coordinator": ("claude", "coordinator"),
+    "models.architect": ("claude", "architect"),
+    "models.coordinator_effort": ("claude", "coordinator effort"),
+    "models.architect_effort": ("claude", "architect effort"),
+    "models.worker_effort": ("claude", "worker effort"),
+    "models.reviewer_effort": ("claude", "reviewer effort"),
+    "models.codex_worker": ("codex", "worker"),
+    "models.codex_worker_reasoning_effort": ("codex", "worker effort"),
+    "models.codex_smart": ("codex", "smart"),
+    "models.codex_smart_reasoning_effort": ("codex", "smart effort"),
+    "models.codex_review_reasoning_effort": ("codex", "review effort"),
+    "models.gemini_worker": ("gemini", "worker"),
+    "models.gemini_smart": ("gemini", "smart"),
+    "models.pi_worker": ("pi", "worker"),
+    "models.pi_smart": ("pi", "smart"),
+    "models.pi_models": ("pi", "models"),
+    "models.cursor_worker": ("cursor", "worker"),
+    "models.cursor_smart": ("cursor", "smart"),
+    "herdr.bin": ("connection", "program"),
+    "herdr.socket": ("connection", "socket"),
+    "remote_control.architects": ("architects", "remote control"),
+    "user_todo.status_dir": ("locations", "to-do status folder"),
+    "user_todo.output": ("locations", "to-do output file"),
+    "user_todo.state": ("locations", "to-do state file"),
+    "user_questions.dir": ("locations", "questions folder"),
+}
+# The section of a table's setting that SHORT_NAMES does not list.
+TABLE_SECTIONS = {
+    "herdr": "connection",
+    "user_todo": "locations",
+    "user_questions": "locations",
+    "remote_control": "architects",
+    "providers": "tools",
+}
+ADVANCED_ORDER = list(ADVANCED_SECTIONS)
+ADVANCED_ORDER.insert(ADVANCED_ORDER.index("architects"), "connection")
+ADVANCED_ORDER.insert(ADVANCED_ORDER.index("architects") + 1, "locations")
 TABS = (
     ("Sidebar", ()),
-    ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),
+    ("Panels", tuple(PANEL_SECTIONS)),
     ("Source control", tuple(SOURCE_SECTIONS)),
-    ("Models", ("providers", "models", "pi")),
+    ("Models", tuple(TOOL_SECTIONS)),
     ("Doctor", ()),
     ("Update", ()),
-    ("Advanced", tuple(ADVANCED_SECTIONS)),
+    ("Advanced", tuple(ADVANCED_ORDER)),
 )
 TAB_INDEX = {name: index for index, (name, _) in enumerate(TABS)}
 SIDEBAR_TAB = TAB_INDEX["Sidebar"]
+MODELS_TAB = TAB_INDEX["Models"]
+PANELS_TAB = TAB_INDEX["Panels"]
 DOCTOR_TAB = TAB_INDEX["Doctor"]
 UPDATE_TAB = TAB_INDEX["Update"]
 ADVANCED_TAB = TAB_INDEX["Advanced"]
@@ -316,7 +376,12 @@ STATUSLINE_HINT = (
     "↑↓ select · space toggle · Shift+↑↓ move · s save · r reset · ←→ tab · q close"
 )
 ACTIVE_TAB = "\033[1;48;5;141;38;5;16m"
-TABLE_ORDER = [table for _, tables in TABS for table in tables]
+SECTION_ORDER = [section for _, sections in TABS for section in sections]
+SHORT_ORDER = list(SHORT_NAMES)
+# Cells the value takes before "default".
+VALUE_PAD = {"Models": 25}
+DEFAULT_PAD = 11
+NAME_PAD = {"Models": 18, "Panels": 27}
 FIELD_MAX = 4096
 LIST_MAX = 200
 FILTER_MAX = 64
@@ -440,24 +505,49 @@ def apply_line(keys, now):
     return f"{stamp} settings: SETTINGS APPLY {', '.join(keys)} (start)\n"
 
 
-def section_headings(previous, table, searching):
-    if table not in SECTION_HEADINGS:
+def section_of(setting):
+    """The section a setting is drawn in."""
+    if setting.key in SHORT_NAMES:
+        return SHORT_NAMES[setting.key][0]
+    if setting.table == "models":
+        prefix = setting.name.split("_")[0]
+        return prefix if prefix in TOOL_SECTIONS else "tools"
+    return TABLE_SECTIONS.get(setting.table, setting.table)
+
+
+def short_name(setting):
+    return SHORT_NAMES.get(setting.key, (None, setting.name))[1]
+
+
+def listing_order(setting):
+    """Sorts settings by section, then by SHORT_NAMES, unlisted ones last."""
+    listed = setting.key in SHORT_ORDER
+    return (
+        SECTION_ORDER.index(section_of(setting)),
+        SHORT_ORDER.index(setting.key) if listed else len(SHORT_ORDER),
+    )
+
+
+def section_headings(previous, section, searching):
+    if section not in SECTION_HEADINGS:
         return
     if previous and not searching:
-        between = TABLE_ORDER[
-            TABLE_ORDER.index(previous) + 1 : TABLE_ORDER.index(table)
+        between = SECTION_ORDER[
+            SECTION_ORDER.index(previous) + 1 : SECTION_ORDER.index(section)
         ]
-        for section in between:
-            yield f"\033[1m{SECTION_HEADINGS[section]}{RESET}"
+        for empty in between:
             names = ", ".join(
-                x.name for x in orch_settings.SETTINGS if x.table == section
+                x.name for x in orch_settings.SETTINGS if x.table == empty
             )
-            yield f"  {names} · edit in .orchestration.toml"
-    yield f"\033[1m{SECTION_HEADINGS[table]}{RESET}"
+            if names and empty in ("guard", "focus"):
+                yield f"\033[1m{SECTION_HEADINGS[empty]}{RESET}"
+                yield f"  {names} · edit in .orchestration.toml"
+    yield f"\033[1m{SECTION_HEADINGS[section]}{RESET}"
 
 
 def tab_of(setting):
-    return next(i for i, (_, tables) in enumerate(TABS) if setting.table in tables)
+    section = section_of(setting)
+    return next(i for i, (_, sections) in enumerate(TABS) if section in sections)
 
 
 def tail(text, room):
@@ -559,9 +649,7 @@ class App:
         self.code_changed = update_check.file_watch(orch_settings.__file__)
         self.outdated = False
         self.last_refresh, self.shown_size = None, None
-        self.settings = sorted(
-            orch_settings.listed("global"), key=lambda x: TABLE_ORDER.index(x.table)
-        )
+        self.settings = sorted(orch_settings.listed("global"), key=listing_order)
         self.show_tab(SIDEBAR_TAB)
 
     # --- the file ---
@@ -635,10 +723,7 @@ class App:
         if setting.table not in ("providers", "models"):
             return ""
         try:
-            values = {
-                **orch_settings.as_env({row: self.value(row) for row in self.settings}),
-                **self.environ,
-            }
+            values = self.provider_values()
             missing = [
                 name
                 for name in orch_settings.required_models(values)
@@ -927,7 +1012,7 @@ class App:
 
     def show_tab(self, index):
         self.tab = index % len(TABS)
-        self.rows = [x for x in self.settings if tab_of(x) == self.tab]
+        self.rows = self.tab_rows(self.tab)
         self.selected, self.top, self.status = 0, 0, ""
         if self.tab == SIDEBAR_TAB:
             self.sidebar.open(self)
@@ -940,12 +1025,52 @@ class App:
         chosen = self.current()
         if self.searching():
             wanted = self.filter.lower()
-            self.rows = [x for x in self.settings if wanted in x.key.lower()]
+            self.rows = [
+                x
+                for x in self.settings
+                if wanted in x.key.lower() or wanted in short_name(x).lower()
+            ]
         else:
             if chosen:
                 self.tab = tab_of(chosen)
-            self.rows = [x for x in self.settings if tab_of(x) == self.tab]
+            self.rows = self.tab_rows(self.tab)
         self.selected = self.rows.index(chosen) if chosen in self.rows else 0
+
+    def tab_rows(self, tab):
+        """A tab's settings in display order; on Models the tools that are off go last."""
+        rows = [x for x in self.settings if tab_of(x) == tab]
+        if tab == MODELS_TAB:
+            off = self.off_tools()
+            rows.sort(key=lambda x: section_of(x) in off)
+        return rows
+
+    def resort_rows(self):
+        """Puts the rows back in display order, keeping the selected setting."""
+        if self.tab != MODELS_TAB or self.searching():
+            return
+        chosen = self.current()
+        self.rows = self.tab_rows(self.tab)
+        if chosen in self.rows:
+            self.selected = self.rows.index(chosen)
+
+    def provider_values(self):
+        """The ORCH_* values the popup shows, the environment on top."""
+        return {
+            **orch_settings.as_env({row: self.value(row) for row in self.settings}),
+            **self.environ,
+        }
+
+    def off_tools(self):
+        """The tools that the resolved provider list leaves out."""
+        try:
+            enabled = orch_settings.enabled_providers(self.provider_values())
+        except orch_settings.ConfigError:
+            return set()
+        return {
+            provider.name
+            for provider in orch_settings.PROVIDERS
+            if provider.name not in enabled
+        }
 
     def close_filter(self):
         """Keep the current special-purpose tab when the filter selected no setting."""
@@ -1190,7 +1315,7 @@ class App:
         if line not in self.hits:
             return
         self.selected, self.status = self.hits[line], ""
-        if column >= VALUE_COLUMN:
+        if column >= self._value_columns[self.selected]:
             self.change("enter")
 
     def feed(self, data):
@@ -1256,6 +1381,46 @@ class App:
         return clean(text) + (
             "" if setting in self.values or setting in self.pending else "  default"
         )
+
+    def plain(self, setting):
+        """A sectioned row's value, with "default" in one column."""
+        kind = editor_kind(setting)
+        if setting.env in self.environ:
+            value = clean(self.environ[setting.env]) or "empty"
+            return f"{value}  env {setting.env} wins"
+        value = self.value(setting)
+        if kind in ("str", "text", "cycle"):
+            text = clean(choice_label(value))
+        else:
+            text = self.shown(setting).removesuffix("  default")
+        if setting in self.values or setting in self.pending:
+            return text
+        pad = VALUE_PAD.get(TABS[tab_of(setting)][0], DEFAULT_PAD)
+        gap = pad - cells(text)
+        return f"{text}{' ' * gap if gap > 0 else '  '}default"
+
+    def section_title(self, section):
+        """The heading of a Panels or Models section."""
+        if section in PANEL_SECTIONS:
+            return f"  \033[1m{PANEL_SECTIONS[section]}{RESET}"
+        title = TOOL_SECTIONS[section]
+        choice = sidebar_rows.icon_choice(sidebar_rows.installed_icons)
+        mark = sidebar_rows.vendor_mark(section, choice)
+        off = " · off" if section in self.off_tools() else ""
+        return f"  \033[1m{f'{mark} {title}' if mark else title}{RESET}{off}"
+
+    def row_label(self, setting, picked):
+        """The text before a row's value."""
+        mark = ">" if picked else " "
+        tab = TABS[tab_of(setting)][0]
+        if self.searching():
+            sectioned = setting.key in SHORT_NAMES or tab in NAME_PAD
+            name = setting.key if sectioned else setting.name
+        else:
+            name = short_name(setting)
+            if tab in NAME_PAD:
+                return f"  {mark} {name:<{NAME_PAD[tab]}} "
+        return f"{f'{mark} {name} ':<{VALUE_COLUMN - 1}}"
 
     def tab_bar(self, width):
         """The tab names, the active one filled, and the rule under them."""
@@ -1330,6 +1495,7 @@ class App:
             lines, self._button = settings_file_rows(self.path, width)
             lines.append("─" * width)
         group = section = None
+        self._value_columns = {}
         for index, setting in enumerate(self.rows):
             if (
                 setting.key == STATUSLINE_KEY
@@ -1340,19 +1506,30 @@ class App:
             if self.searching() and tab_of(setting) != group:
                 group = tab_of(setting)
                 lines.append(f"\033[1m{TABS[group][0]}{RESET}")
-            if setting.table != section:
-                lines.extend(section_headings(section, setting.table, self.searching()))
-                section = setting.table
+            if section_of(setting) != section:
+                previous, section = section, section_of(setting)
+                if tab_of(setting) not in (PANELS_TAB, MODELS_TAB):
+                    lines.extend(section_headings(previous, section, self.searching()))
+                elif not self.searching():
+                    if previous:
+                        lines.append("")
+                    lines.append(self.section_title(section))
             picked = index == self.selected
             if picked:
                 focus = len(lines)
             rows[len(lines)] = index
-            label = f"{'>' if picked else ' '} {setting.name} "
-            label = f"{label:<{VALUE_COLUMN - 1}}"
+            label = self.row_label(setting, picked)
+            self._value_columns[index] = len(label) + 1
+            sectioned = setting.key in SHORT_NAMES or tab_of(setting) in (
+                PANELS_TAB,
+                MODELS_TAB,
+            )
             if picked and self.field:
                 text = self.editing_row(label, width)
             else:
-                text = label + self.shown(setting)
+                text = label + (
+                    self.plain(setting) if sectioned else self.shown(setting)
+                )
             lines.append(f"\033[7m{text}{RESET}" if picked else text)
         if self.tab == ADVANCED_TAB and not self.searching():
             self.sync_statusline()
@@ -1415,6 +1592,8 @@ class App:
         help_rows = []
         setting = self.editor.setting if self.editor else self.current()
         if setting:
+            if setting.key in SHORT_NAMES:
+                help_rows += wrap(setting.key, width)
             help_rows += wrap(HELP[setting.key], width)
             effect = (
                 ENV_NOTE
@@ -1459,6 +1638,7 @@ class App:
         if self.error == update_check.INSTALLING and not self.updates.busy():
             self.load()
         self.shown_update = self.update_state()
+        self.resort_rows()
         size = self.size()
         width, height = size.columns or 80, size.lines or 24
         head = wrap(clean(self.error), width)[:4] if self.error else []
