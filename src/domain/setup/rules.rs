@@ -92,9 +92,9 @@ fn include(block: &mut String, path: &Path, text: &str) {
 }
 
 fn agy(f: &Facts, out: &mut Vec<Action>) {
-    let dir = f.plugin().join("rules");
+    let dir = f.layout.plugin().join("rules");
     let mut keep = BTreeSet::new();
-    for (path, text) in &f.rules {
+    for (path, text) in &f.instructions.rules {
         if scoped(text) {
             continue;
         }
@@ -125,7 +125,7 @@ fn agy(f: &Facts, out: &mut Vec<Action>) {
 }
 
 fn agy_hooks(f: &Facts, out: &mut Vec<Action>) {
-    let path = f.plugin().join("hooks.json");
+    let path = f.layout.plugin().join("hooks.json");
     let command = format!(
         "ORCH_CONFIG={} python3 -I -S ~/.claude/hooks/guard-bash-agy.py",
         quote(&f.settings.path)
@@ -141,11 +141,12 @@ fn agy_hooks(f: &Facts, out: &mut Vec<Action>) {
 pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
     agy(f, out);
     agy_hooks(f, out);
-    let claude = f.claude().join("CLAUDE.md");
+    let claude = f.layout.claude().join("CLAUDE.md");
     let mut text = f.content(&claude).map(String::from);
     if !f.links_only
-        && !f.unsafe_rules.contains(&claude)
-        && let Some(new) = claude_patch(text.as_deref().unwrap_or_default(), &f.snippet)
+        && !f.instructions.unsafe_rules.contains(&claude)
+        && let Some(new) =
+            claude_patch(text.as_deref().unwrap_or_default(), &f.instructions.snippet)
     {
         if let Some(Entry::Link {
             target,
@@ -153,7 +154,7 @@ pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
             ..
         }) = f.entries.get(&claude)
         {
-            out.push(Action::Write(f.claude().join(target)));
+            out.push(Action::Write(f.layout.claude().join(target)));
         } else {
             f.replace(claude.clone(), out);
         }
@@ -163,8 +164,8 @@ pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
 }
 
 fn codex(f: &Facts, claude: &Path, text: Option<&str>, out: &mut Vec<Action>) {
-    let dest = f.codex.join("AGENTS.md");
-    if f.unsafe_rules.contains(&dest) {
+    let dest = f.layout.codex.join("AGENTS.md");
+    if f.instructions.unsafe_rules.contains(&dest) {
         return;
     }
     let mut block = format!(
@@ -173,7 +174,7 @@ fn codex(f: &Facts, claude: &Path, text: Option<&str>, out: &mut Vec<Action>) {
     if let Some(s) = text {
         include(&mut block, claude, s);
     }
-    for (path, s) in &f.rules {
+    for (path, s) in &f.instructions.rules {
         if !scoped(s) {
             include(&mut block, path, s);
         }

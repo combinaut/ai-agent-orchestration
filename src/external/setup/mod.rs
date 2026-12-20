@@ -1,7 +1,9 @@
 use crate::domain::setup::{
-    Checkout, Destination, Entry, Error, Facts, Herdr, System, config::Settings, targets,
+    Checkout, Destination, Entry, Error, Facts, Herdr, Instructions, Integration, Inventory,
+    Layout, System, Units, config::Settings, targets,
 };
 use std::{
+    collections::{BTreeMap, BTreeSet},
     env, fs, io,
     path::{Path, PathBuf},
     process::Command,
@@ -148,6 +150,17 @@ fn settings(home: &Path, adapter: Option<String>, links_only: bool) -> Result<Se
     if let Some(v) = variable("ORCH_LEGACY_MAP_REPO") {
         s.families.legacy = !v.is_empty();
     }
+    for key in [
+        "ORCH_PATH",
+        "ORCH_HERDR_BIN",
+        "ORCH_HERDR_SOCKET",
+        "ORCH_LEGACY_MAP_REPO",
+        "ORCH_PR_AUTHOR",
+    ] {
+        if let Some(value) = variable(key) {
+            s.placeholders.insert(key.into(), value);
+        }
+    }
     Ok(s)
 }
 
@@ -174,25 +187,105 @@ fn clone_path(home: &Path, settings: &Settings) -> Result<PathBuf, Error> {
     ))
 }
 
-fn initial_facts(links_only: bool, adapter: Option<String>) -> Result<Facts, Error> {
-    let home =
-        PathBuf::from(variable("HOME").ok_or_else(|| Error::Refused("HOME is unset".into()))?);
-    let settings = settings(&home, adapter, links_only)?;
-    let repo = clone_path(&home, &settings)?;
+struct Source {
+    root: PathBuf,
+    revision: &'static str,
+}
+
+impl Source {
+    fn select(
+        source: Option<PathBuf>,
+        layout: &Layout,
+        checkout: &Checkout,
+    ) -> Result<Self, Error> {
+        let root = if *checkout == Checkout::Missing {
+            source.unwrap_or(env::current_dir()?)
+        } else {
+            layout.repo.clone()
+        };
+        let revision = if *checkout == Checkout::Behind {
+            "@{u}"
+        } else {
+            "HEAD"
+        };
+        Ok(Self {
+            root: root.canonicalize()?,
+            revision,
+        })
+    }
+
+    fn text(&self, path: &Path) -> Result<String, Error> {
+        if self.revision == "HEAD" {
+            return read(&self.root.join(path));
+        }
+        git(
+            &self.root,
+            &["show", &format!("{}:{}", self.revision, path.display())],
+        )
+    }
+}
+
+fn layout(home: PathBuf, settings: &Settings) -> Result<Layout, Error> {
+    let repo = clone_path(&home, settings)?;
     let system = match env::consts::OS {
         "macos" => System::Mac,
         "linux" => System::Linux,
         _ => return Err(Error::Refused("unsupported platform".into())),
     };
     let codex = variable("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from);
-    Ok(Facts {
+    Ok(Layout {
         home,
         repo,
         codex,
         system,
-        links_only,
-        settings,
-        ..Facts::default()
+    })
+}
+
+#[derive(Default)]
+struct Inputs {
+    inventory: Inventory,
+    integration: Integration,
+    instructions: Instructions,
+    units: Units,
+    entries: BTreeMap<PathBuf, Entry>,
+}
+
+fn gather(
+    layout: &Layout,
+    settings: &Settings,
+    source: &Source,
+    manifest: Option<&BTreeSet<PathBuf>>,
+    links_only: bool,
+) -> Result<Inputs, Error> {
+    machine::preflight()?;
+    let inventory = files::inventory(source)?;
+    let instructions = files::rules(layout, source, &inventory)?;
+    let integration = if links_only {
+        Integration::default()
+    } else {
+        machine::integration(layout, source, settings.herdr)?
+    };
+    let units = if links_only {
+        Units::default()
+    } else {
+        machine::services(layout, source, settings, &inventory)?
+    };
+    let mut entries = files::links(layout, &inventory, manifest)?;
+    entries.extend(files::rule_entries(layout)?);
+    if !links_only {
+        entries.extend(files::personal_entries(
+            layout,
+            settings,
+            &units,
+            &integration,
+        )?);
+    }
+    Ok(Inputs {
+        inventory,
+        integration,
+        instructions,
+        units,
+        entries,
     })
 }
 
@@ -201,30 +294,39 @@ pub(crate) fn inspect(
     links_only: bool,
     adapter: Option<String>,
 ) -> Result<Facts, Error> {
-    let mut f = initial_facts(links_only, adapter)?;
-    let manifest = f.claude().join(".orch-links");
-    if manifest.is_file() {
-        f.manifest = Some(read(&manifest)?.lines().map(PathBuf::from).collect());
-    }
-    if links_only && f.manifest.is_none() {
-        return Ok(f);
-    }
-    f.lock = machine::lock(&f.claude().join(".orch-install.lock"))?;
-    if f.lock.is_some() {
-        return Ok(f);
-    }
-    f.checkout = checkout(&f.repo)?;
-    let root = match f.checkout {
-        Checkout::Missing => source.unwrap_or(env::current_dir()?).canonicalize()?,
-        Checkout::Current | Checkout::Behind => f.repo.canonicalize()?,
-        _ => return Ok(f),
+    let home = variable("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
+    let settings = settings(&home, adapter, links_only)?;
+    let layout = layout(home, &settings)?;
+    let claude = layout.claude();
+    let manifest = files::manifest(&claude)?;
+    let lock = machine::lock(&claude.join(".orch-install.lock"))?;
+    let blocked = lock.is_some() || (links_only && manifest.is_none());
+    let checkout = (!blocked)
+        .then(|| checkout(&layout.repo))
+        .transpose()?
+        .unwrap_or_default();
+    let inputs = if blocked || checkout.refusal().is_some() {
+        Inputs::default()
+    } else {
+        let source = Source::select(source, &layout, &checkout)?;
+        gather(&layout, &settings, &source, manifest.as_ref(), links_only)?
     };
-    machine::preflight(&mut f, &root)?;
-    files::collect(&mut f, &root)?;
-    if !links_only {
-        machine::services(&mut f, &root)?;
-    }
-    Ok(f)
+    Ok(Facts {
+        shared_skills_alias: files::shared_skills_alias(&layout),
+        layout,
+        settings,
+        checkout,
+        links_only,
+        manifest,
+        lock,
+        entries: inputs.entries,
+        inventory: inputs.inventory,
+        instructions: inputs.instructions,
+        integration: inputs.integration,
+        units: inputs.units,
+    })
 }
 
 #[cfg(test)]

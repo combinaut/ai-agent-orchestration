@@ -53,19 +53,23 @@ fn unpublished_commit_blocks_update() {
 #[test]
 fn hardlinked_instructions_skip_codex() {
     let repo = Repo::new("alias");
-    let mut facts = Facts {
+    let layout = Layout {
         home: repo.0.clone(),
         codex: repo.0.join(".codex"),
-        ..Facts::default()
+        ..Layout::default()
     };
-    let codex = facts.codex.join("AGENTS.md");
-    let claude = facts.claude().join("CLAUDE.md");
-    fs::create_dir(&facts.codex).unwrap();
-    fs::create_dir(facts.claude()).unwrap();
+    let codex = layout.codex.join("AGENTS.md");
+    let claude = layout.claude().join("CLAUDE.md");
+    fs::create_dir(&layout.codex).unwrap();
+    fs::create_dir(layout.claude()).unwrap();
     fs::create_dir(repo.0.join("snippets")).unwrap();
     fs::write(repo.0.join("snippets/CLAUDE.md.snippet"), "start\nend\n").unwrap();
     fs::write(&claude, "personal").unwrap();
     fs::hard_link(claude, &codex).unwrap();
-    files::rules(&mut facts, &repo.0).unwrap();
-    assert!(facts.unsafe_rules.contains(&codex));
+    let source = Source {
+        root: repo.0.clone(),
+        revision: "HEAD",
+    };
+    let rules = files::rules(&layout, &source, &Inventory::default()).unwrap();
+    assert!(rules.unsafe_rules.contains(&codex));
 }

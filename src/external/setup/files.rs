@@ -1,12 +1,22 @@
-use super::Checkout;
-use std::{collections::BTreeSet, os::unix::fs::MetadataExt};
+use super::{
+    BTreeMap, BTreeSet, Destination, Entry, Error, Instructions, Integration, Inventory, Layout,
+    Path, PathBuf, Settings, Source, Units, fs, git, io, list, read, targets,
+};
+use std::os::unix::fs::MetadataExt;
 
-use super::{Destination, Entry, Error, Facts, Path, PathBuf, fs, git, io, list, read, targets};
+type Entries = BTreeMap<PathBuf, Entry>;
 
-pub(super) fn record(f: &mut Facts, path: &Path, text: bool) -> Result<(), Error> {
+pub(super) fn manifest(claude: &Path) -> Result<Option<BTreeSet<PathBuf>>, Error> {
+    let path = claude.join(".orch-links");
+    path.is_file()
+        .then(|| read(&path).map(|text| text.lines().map(PathBuf::from).collect()))
+        .transpose()
+}
+
+fn entry(path: &Path, text: bool) -> Result<Option<Entry>, Error> {
     let meta = match fs::symlink_metadata(path) {
         Ok(m) => m,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(Error::Read(path.into(), e)),
     };
     let content = if text && path.is_file() {
@@ -25,65 +35,18 @@ pub(super) fn record(f: &mut Facts, path: &Path, text: bool) -> Result<(), Error
     } else {
         Entry::File(content.unwrap_or_default())
     };
-    f.entries.insert(path.to_owned(), entry);
-    Ok(())
+    Ok(Some(entry))
 }
 
-pub(super) fn source(f: &Facts, root: &Path, path: &Path) -> Result<String, Error> {
-    if f.checkout == Checkout::Behind {
-        git(root, &["show", &format!("@{{u}}:{}", path.display())])
-    } else {
-        read(&root.join(path))
-    }
-}
-
-fn tracked(f: &Facts, root: &Path, specs: &[&str]) -> Result<BTreeSet<PathBuf>, Error> {
-    let mut args = vec!["ls-files", "-z", "--"];
-    args.extend_from_slice(specs);
-    let mut files = git(root, &args)?
-        .split_terminator('\0')
-        .map(PathBuf::from)
-        .filter(|path| {
-            root.join(path)
-                .symlink_metadata()
-                .is_ok_and(|m| m.is_file())
+fn entries(paths: BTreeSet<PathBuf>, text: bool) -> Result<Entries, Error> {
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            entry(&path, text)
+                .transpose()
+                .map(|result| result.map(|item| (path, item)))
         })
-        .collect::<BTreeSet<_>>();
-    if f.checkout == Checkout::Behind {
-        update_tracked(root, specs, &mut files)?;
-    }
-    Ok(files)
-}
-
-fn update_tracked(root: &Path, specs: &[&str], files: &mut BTreeSet<PathBuf>) -> Result<(), Error> {
-    let mut diff = vec![
-        "diff",
-        "--raw",
-        "-z",
-        "--no-renames",
-        "--no-ext-diff",
-        "HEAD",
-        "@{u}",
-        "--",
-    ];
-    diff.extend_from_slice(specs);
-    let changes = git(root, &diff)?;
-    let mut fields = changes.split_terminator('\0');
-    while let Some(info) = fields.next() {
-        let path = fields
-            .next()
-            .ok_or_else(|| Error::Refused("missing path in upstream diff".into()))?;
-        if info
-            .split_whitespace()
-            .nth(1)
-            .is_some_and(|mode| mode.starts_with("100"))
-        {
-            files.insert(path.into());
-        } else {
-            files.remove(Path::new(path));
-        }
-    }
-    Ok(())
+        .collect()
 }
 
 fn destination(kind: &str) -> Option<Destination> {
@@ -96,42 +59,81 @@ fn destination(kind: &str) -> Option<Destination> {
     }
 }
 
-fn skills(f: &Facts, root: &Path) -> Result<Vec<String>, Error> {
-    if f.checkout == Checkout::Behind {
-        return Ok(
-            git(root, &["ls-tree", "-z", "-d", "--name-only", "@{u}:skills"])?
-                .split_terminator('\0')
-                .map(String::from)
-                .collect(),
-        );
+fn listing(source: &Source, specs: &[&str]) -> Result<BTreeMap<PathBuf, bool>, Error> {
+    let empty = git(&source.root, &["hash-object", "-t", "tree", "--stdin"])?;
+    let mut args = vec![
+        "diff",
+        "--raw",
+        "-z",
+        "--no-renames",
+        "--no-ext-diff",
+        empty.trim(),
+        source.revision,
+        "--",
+        ":(glob)**",
+    ];
+    args.extend_from_slice(specs);
+    let output = git(&source.root, &args)?;
+    let mut fields = output.split_terminator('\0');
+    let mut files = BTreeMap::new();
+    while let Some(info) = fields.next() {
+        let path = fields
+            .next()
+            .ok_or_else(|| Error::Probe("git diff: missing path".into()))?;
+        let regular = info
+            .split_whitespace()
+            .nth(1)
+            .is_some_and(|mode| mode.starts_with("100"));
+        files.insert(path.into(), regular);
     }
-    Ok(list(&root.join("skills"))?
-        .into_iter()
-        .filter(|p| p.is_dir())
-        .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-        .collect())
+    Ok(files)
 }
 
-fn inventory(f: &mut Facts, root: &Path) -> Result<(), Error> {
-    let manifest = source(f, root, Path::new("install-paths"))?;
+fn skill(path: &Path) -> Option<String> {
+    let relative = path.strip_prefix("skills").ok()?;
+    let (name, _) = relative.to_str()?.split_once('/')?;
+    (!name.starts_with('.')).then(|| name.to_owned())
+}
+
+pub(super) fn inventory(source: &Source) -> Result<Inventory, Error> {
+    let manifest = source.text(Path::new("install-paths"))?;
     let entries = manifest.lines().filter_map(|line| line.split_once(' '));
     let specs: Vec<_> = entries
         .clone()
         .filter_map(|(kind, path)| (kind == "coordinator").then_some(path))
         .collect();
-    if specs.is_empty() {
-        return Err(Error::Refused("missing coordinator pathspec".into()));
+    if !specs.contains(&"coordinator/") {
+        return Err(Error::Probe(
+            "install-paths: missing coordinator/ pathspec".into(),
+        ));
     }
-    f.sources = entries
-        .filter_map(|(kind, path)| Some((destination(kind)?, path.into())))
+    let listing = listing(source, &specs)?;
+    let explicit =
+        entries.filter_map(|(kind, path)| Some((destination(kind)?, PathBuf::from(path))));
+    let selected = listing
+        .iter()
+        .filter(|(p, regular)| **regular && (p.starts_with("coordinator") || is_rule(p)))
+        .map(|(path, _)| (Destination::Claude, path.clone()));
+    let sources = explicit.chain(selected).collect();
+    let skills = listing
+        .keys()
+        .filter_map(|p| skill(p))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
         .collect();
-    f.sources.extend(
-        tracked(f, root, &specs)?
-            .into_iter()
-            .map(|path| (Destination::Claude, path)),
-    );
-    f.skills = skills(f, root)?;
-    Ok(())
+    let tracked = listing
+        .keys()
+        .flat_map(|p| p.ancestors().map(Path::to_owned))
+        .collect();
+    Ok(Inventory {
+        sources,
+        skills,
+        tracked,
+    })
+}
+
+fn is_rule(path: &Path) -> bool {
+    path.parent() == Some(Path::new("rules")) && path.extension().is_some_and(|ext| ext == "md")
 }
 
 fn markdown(dir: &Path) -> Result<Vec<PathBuf>, Error> {
@@ -139,6 +141,13 @@ fn markdown(dir: &Path) -> Result<Vec<PathBuf>, Error> {
         .into_iter()
         .filter(|p| p.extension().is_some_and(|x| x == "md"))
         .collect())
+}
+
+pub(super) fn shared_skills_alias(layout: &Layout) -> bool {
+    same(
+        &layout.home.join(".agents/skills"),
+        &layout.claude().join("skills"),
+    )
 }
 
 fn same(a: &Path, b: &Path) -> bool {
@@ -151,36 +160,44 @@ fn same(a: &Path, b: &Path) -> bool {
     }
 }
 
-pub(super) fn rules(f: &mut Facts, root: &Path) -> Result<(), Error> {
-    let dir = f.claude().join("rules");
-    let claude = f.claude().join("CLAUDE.md");
-    let codex = f.codex.join("AGENTS.md");
-    if same(&codex, &claude) {
-        f.unsafe_rules.insert(codex.clone());
+pub(super) fn rules(
+    layout: &Layout,
+    source: &Source,
+    inventory: &Inventory,
+) -> Result<Instructions, Error> {
+    let claude = layout.claude().join("CLAUDE.md");
+    let codex = layout.codex.join("AGENTS.md");
+    let personal = markdown(&layout.claude().join("rules"))?;
+    let mut unsafe_rules = BTreeSet::new();
+    if same(&codex, &claude)
+        || personal.iter().any(|p| same(&codex, p))
+        || (codex.is_symlink() && !codex.try_exists()?)
+    {
+        unsafe_rules.insert(codex);
     }
-    for p in markdown(&dir)? {
-        if same(&codex, &p) {
-            f.unsafe_rules.insert(codex.clone());
-        }
-        if p.is_file() {
-            f.rules.insert(p.clone(), read(&p)?);
+    if claude.is_symlink() && !claude.try_exists()? && !missing_target(&claude) {
+        unsafe_rules.insert(claude);
+    }
+    let mut rules = BTreeMap::new();
+    for path in personal {
+        if path.is_file() && !retired_rule(&path, layout, source, inventory) {
+            rules.insert(path.clone(), read(&path)?);
         }
     }
-    let tracked_rules = tracked(f, root, &[":(glob)rules/*.md"])?;
-    let contents = tracked_rules
-        .iter()
-        .map(|rel| {
-            let text = source(f, root, rel)?;
-            Ok((f.claude().join(rel), text))
-        })
-        .collect::<Result<Vec<_>, Error>>()?;
-    f.rules.extend(contents);
-    f.sources.extend(
-        tracked_rules
-            .into_iter()
-            .map(|rel| (Destination::Claude, rel)),
-    );
-    record_rule_files(f, root, [claude, codex])
+    for (_, path) in inventory.sources.iter().filter(|(_, p)| is_rule(p)) {
+        rules.insert(layout.claude().join(path), source.text(path)?);
+    }
+    let snippet = source.text(Path::new("snippets/CLAUDE.md.snippet"))?;
+    Ok(Instructions {
+        snippet,
+        unsafe_rules,
+        rules,
+    })
+}
+
+fn retired_rule(path: &Path, layout: &Layout, source: &Source, inventory: &Inventory) -> bool {
+    source.revision != "HEAD"
+        && fs::read_link(path).is_ok_and(|target| inventory.removed(&layout.repo, &target))
 }
 
 fn missing_target(path: &Path) -> bool {
@@ -193,113 +210,79 @@ fn missing_target(path: &Path) -> bool {
         && dest.parent().is_some_and(Path::is_dir)
 }
 
-fn record_rule_files(f: &mut Facts, root: &Path, paths: [PathBuf; 2]) -> Result<(), Error> {
-    for p in paths {
-        if p.is_symlink()
-            && p.canonicalize().is_err()
-            && (p == f.codex.join("AGENTS.md") || !missing_target(&p))
-        {
-            f.unsafe_rules.insert(p.clone());
-        }
-        record(f, &p, true)?;
-    }
-    f.snippet = source(f, root, Path::new("snippets/CLAUDE.md.snippet"))?;
-    for p in markdown(&f.plugin().join("rules"))? {
-        if p.file_name()
-            .is_some_and(|s| s.to_string_lossy().starts_with("claude-"))
-        {
-            record(f, &p, true)?;
-        }
-    }
-    record(f, &f.plugin().join("hooks.json"), true)
+pub(super) fn rule_entries(layout: &Layout) -> Result<Entries, Error> {
+    let paths = [
+        layout.claude().join("CLAUDE.md"),
+        layout.codex.join("AGENTS.md"),
+        layout.plugin().join("hooks.json"),
+    ];
+    let agy = markdown(&layout.plugin().join("rules"))?
+        .into_iter()
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("claude-"))
+        });
+    entries(paths.into_iter().chain(agy).collect(), true)
 }
 
-fn record_path(f: &mut Facts, path: &Path) -> Result<(), Error> {
-    let claude = f.claude();
-    for p in path.ancestors().take_while(|a| *a != claude) {
-        if !f.entries.contains_key(p) {
-            record(f, p, false)?;
-        }
-        if !p.starts_with(&claude) {
-            break;
-        }
-    }
-    Ok(())
-}
-
-fn record_links(f: &mut Facts) -> Result<(), Error> {
-    let claude = f.claude();
-    f.shared_skills_alias = same(&f.home.join(".agents/skills"), &claude.join("skills"));
-    let mut paths = targets(f).into_keys().collect::<Vec<_>>();
-    paths.extend(f.manifest.iter().flatten().cloned());
+pub(super) fn links(
+    layout: &Layout,
+    inventory: &Inventory,
+    manifest: Option<&BTreeSet<PathBuf>>,
+) -> Result<Entries, Error> {
+    let claude = layout.claude();
+    let mut paths = targets(layout, inventory)
+        .into_keys()
+        .collect::<BTreeSet<_>>();
+    paths.extend(manifest.into_iter().flatten().cloned());
     paths.extend(
-        f.skills
+        inventory
+            .skills
             .iter()
             .map(|s| claude.join(format!("commands/{s}.md"))),
     );
     paths.extend(list(&claude.join("skills"))?);
-    paths.extend(f.runtime_dirs());
-    for path in paths {
-        record_path(f, &path)?;
-    }
-    Ok(())
+    paths.extend(layout.runtime_dirs());
+    let parents = paths
+        .iter()
+        .flat_map(|p| {
+            p.ancestors()
+                .skip(1)
+                .take_while(|p| *p != claude && p.starts_with(&claude))
+                .map(Path::to_owned)
+        })
+        .collect::<Vec<_>>();
+    paths.extend(parents);
+    entries(paths, false)
 }
 
-fn mark_deleted(f: &mut Facts, root: &Path) -> Result<(), Error> {
-    let gone = git(
-        root,
-        &[
-            "diff",
-            "--name-only",
-            "--no-renames",
-            "--diff-filter=D",
-            "-z",
-            "HEAD",
-            "@{u}",
-        ],
-    )?;
-    let deleted = gone
-        .split_terminator('\0')
-        .map(|name| f.repo.join(name))
-        .collect::<BTreeSet<_>>();
-    for p in f.manifest.iter().flatten() {
-        if let Some(Entry::Link {
-            target, resolved, ..
-        }) = f.entries.get_mut(p)
-            && deleted.contains(target)
-        {
-            *resolved = None;
-            f.rules.remove(p);
-        }
+pub(super) fn personal_entries(
+    layout: &Layout,
+    settings: &Settings,
+    units: &Units,
+    integration: &Integration,
+) -> Result<Entries, Error> {
+    let claude = layout.claude();
+    let mut paths = BTreeSet::from([claude.join("settings.json")]);
+    paths.extend(units.services.keys().cloned());
+    paths.extend(units.templates.keys().cloned());
+    if settings.services {
+        paths.insert(claude.join("coordinator/watchers/.registered-revision"));
     }
-    Ok(())
-}
-
-fn record_settings(f: &mut Facts) -> Result<(), Error> {
-    let claude = f.claude();
-    record(f, &claude.join("settings.json"), true)?;
-    if f.settings.migration.is_none() {
-        return Ok(());
+    if let Some(profile) = &integration.chrome {
+        paths.insert(profile.join("NativeMessagingHosts/orch.pr_tabs.json"));
+        paths.insert(claude.join("chrome-pr-tabs/pr-tabs-host"));
     }
-    for p in list(&claude)? {
-        if p.file_name()
-            .is_some_and(|s| s.to_string_lossy().starts_with("orchestration.env.bak"))
-        {
-            record(f, &p, false)?;
-        }
+    let mut result = entries(paths, true)?;
+    let mut metadata =
+        BTreeSet::from([settings.path.clone(), layout.home.join(".local/bin/herdr")]);
+    metadata.extend(integration.font.iter().cloned());
+    if settings.migration.is_some() {
+        metadata.extend(list(&claude)?.into_iter().filter(|p| {
+            p.file_name()
+                .is_some_and(|s| s.to_string_lossy().starts_with("orchestration.env.bak"))
+        }));
     }
-    Ok(())
-}
-
-pub(super) fn collect(f: &mut Facts, root: &Path) -> Result<(), Error> {
-    inventory(f, root)?;
-    rules(f, root)?;
-    record_links(f)?;
-    if f.checkout == Checkout::Behind {
-        mark_deleted(f, root)?;
-    }
-    if !f.links_only {
-        record_settings(f)?;
-    }
-    Ok(())
+    result.extend(entries(metadata, false)?);
+    Ok(result)
 }

@@ -5,11 +5,17 @@ use serde_json::json;
 
 fn fixture() -> Facts {
     Facts {
-        home: "/home/me".into(),
-        repo: "/kit".into(),
-        codex: "/custom".into(),
+        layout: Layout {
+            home: "/home/me".into(),
+            repo: "/kit".into(),
+            codex: "/custom".into(),
+            ..Layout::default()
+        },
         settings: Settings::parse("/home/me/.claude/orchestration.toml".into(), "").unwrap(),
-        snippet: "start\nbody\nend\n".into(),
+        instructions: Instructions {
+            snippet: "start\nbody\nend\n".into(),
+            ..Instructions::default()
+        },
         ..Facts::default()
     }
 }
@@ -55,15 +61,15 @@ fn links_only_requires_manifest_and_skips_settings() {
             .any(|a| matches!(a, Action::Merge(..) | Action::Register(_)))
     );
     assert!(!actions.contains(&Action::Write(f.settings.path.clone())));
-    assert!(!actions.contains(&Action::Write(f.claude().join("CLAUDE.md"))));
-    assert!(actions.contains(&Action::Write(f.codex.join("AGENTS.md"))));
+    assert!(!actions.contains(&Action::Write(f.layout.claude().join("CLAUDE.md"))));
+    assert!(actions.contains(&Action::Write(f.layout.codex.join("AGENTS.md"))));
 }
 
 #[test]
 fn foreign_shared_skill_survives() {
     let mut f = fixture();
-    f.skills.push("demo".into());
-    let path = f.home.join(".agents/skills/demo");
+    f.inventory.skills.push("demo".into());
+    let path = f.layout.home.join(".agents/skills/demo");
     for entry in [Entry::Directory, link("/foreign")] {
         f.entries.insert(path.clone(), entry);
         assert!(!plan(&f).contains(&Action::Backup(path.clone())));
@@ -80,8 +86,8 @@ fn foreign_shared_skill_survives() {
 #[test]
 fn only_owned_stale_links_are_removed() {
     let mut f = fixture();
-    let old = f.claude().join("coordinator/test.py");
-    let other = f.claude().join("coordinator/mine");
+    let old = f.layout.claude().join("coordinator/test.py");
+    let other = f.layout.claude().join("coordinator/mine");
     f.manifest = Some(BTreeSet::from([old.clone(), other.clone()]));
     f.entries
         .insert(old.clone(), link("/kit/coordinator/test.py"));
@@ -94,9 +100,10 @@ fn only_owned_stale_links_are_removed() {
 #[test]
 fn coordinator_parent_is_replaced_once() {
     let mut f = fixture();
-    let dir = f.claude().join("coordinator");
+    let dir = f.layout.claude().join("coordinator");
     f.entries.insert(dir.clone(), link("/kit/coordinator"));
-    f.sources
+    f.inventory
+        .sources
         .push((Destination::Claude, "coordinator/item".into()));
     let actions = plan(&f);
     assert_eq!(
@@ -112,10 +119,10 @@ fn coordinator_parent_is_replaced_once() {
 #[test]
 fn migration_uses_free_backup_and_splits_repos() {
     let mut f = fixture();
-    let old = f.claude().join("orchestration.env");
+    let old = f.layout.claude().join("orchestration.env");
     f.settings
         .migrate(
-            &f.home,
+            &f.layout.home,
             &old,
             "ORCH_PR_AUTHOR=\"me\"\nORCH_BIG_REPO_REMOTES=acme/web",
         )
@@ -123,9 +130,13 @@ fn migration_uses_free_backup_and_splits_repos() {
     f.entries
         .insert(old.with_extension("env.bak"), Entry::File(String::new()));
     let actions = plan(&f);
-    assert!(actions.contains(&Action::Write(
-        f.claude().join("orchestration-repo-snippets/acme/web.toml")
-    )));
+    assert!(
+        actions.contains(&Action::Write(
+            f.layout
+                .claude()
+                .join("orchestration-repo-snippets/acme/web.toml")
+        ))
+    );
     assert!(actions.contains(&Action::Move(old.clone(), old.with_extension("env.bak.1"))));
     assert!(f.settings.families.author);
 }
@@ -138,16 +149,16 @@ fn personal_config_is_seeded_and_retired_keys_dropped() {
     assert!(
         parse("statusline.blocks=[]\npr_tabs.topics=[]")
             .unwrap()
-            .update
+            .needs_write
     );
-    assert!(!parse("statusline.blocks=[]").unwrap().update);
-    assert!(parse("").unwrap().update);
+    assert!(!parse("statusline.blocks=[]").unwrap().needs_write);
+    assert!(parse("").unwrap().needs_write);
 }
 
 fn merges(value: &serde_json::Value) -> Vec<Action> {
     let mut f = fixture();
     f.entries.insert(
-        f.claude().join("settings.json"),
+        f.layout.claude().join("settings.json"),
         Entry::File(value.to_string()),
     );
     let mut actions = vec![];
@@ -207,7 +218,7 @@ fn legacy_guard_refreshes_only_for_bash() {
 #[test]
 fn malformed_or_current_markers_are_preserved() {
     let mut f = fixture();
-    let p = f.claude().join("CLAUDE.md");
+    let p = f.layout.claude().join("CLAUDE.md");
     for text in [
         "start\n",
         "end\nstart\n",
@@ -227,23 +238,27 @@ fn malformed_or_current_markers_are_preserved() {
 #[test]
 fn scoped_rules_stay_private() {
     let mut f = fixture();
-    let rule = f.claude().join("rules/demo.md");
-    let dest = f.plugin().join("rules/claude-demo.md");
-    f.rules
+    let rule = f.layout.claude().join("rules/demo.md");
+    let dest = f.layout.plugin().join("rules/claude-demo.md");
+    f.instructions
+        .rules
         .insert(rule.clone(), "---\npaths: foo\n---\n".into());
     assert!(!plan(&f).contains(&Action::Write(dest.clone())));
-    f.rules
+    f.instructions
+        .rules
         .insert(rule, "---\nmeta:\n  paths: foo\n---\n".into());
     assert!(plan(&f).contains(&Action::Write(dest)));
-    f.unsafe_rules.insert(f.codex.join("AGENTS.md"));
-    assert!(!plan(&f).contains(&Action::Write(f.codex.join("AGENTS.md"))));
+    f.instructions
+        .unsafe_rules
+        .insert(f.layout.codex.join("AGENTS.md"));
+    assert!(!plan(&f).contains(&Action::Write(f.layout.codex.join("AGENTS.md"))));
 }
 
 fn service_fixture() -> Facts {
     let mut f = fixture();
     f.settings.services = true;
     f.settings.families.usage = false;
-    f.sources = [
+    f.inventory.sources = [
         "linux/context",
         "macos/context",
         "linux/coord-audit",
@@ -258,11 +273,11 @@ fn service_fixture() -> Facts {
         )
     })
     .collect();
-    f.sources.push((
+    f.inventory.sources.push((
         Destination::Claude,
         "coordinator/service/linux/map.timer.template".into(),
     ));
-    f.services.insert("old".into(), true);
+    f.units.services.insert("old".into(), true);
     f
 }
 
@@ -296,13 +311,13 @@ fn registrations_follow_platform_and_families() {
 #[test]
 fn pending_migration_or_disabled_services_skip_registration() {
     let mut f = service_fixture();
-    f.migration_pending = true;
+    f.units.migration_pending = true;
     assert!(
         !plan(&f)
             .iter()
             .any(|a| matches!(a, Action::Register(_) | Action::Stop(_)))
     );
-    f.migration_pending = false;
+    f.units.migration_pending = false;
     f.settings.services = false;
     assert!(!plan(&f).iter().any(|a| matches!(a, Action::Register(_))));
 }
@@ -311,22 +326,26 @@ fn pending_migration_or_disabled_services_skip_registration() {
 fn service_restarts_only_on_revision_change() {
     let mut f = fixture();
     let path = PathBuf::from("coordinator/watchers/service/linux/context.service");
-    let rendered = f.claude().join(&path);
-    f.sources
+    let rendered = f.layout.claude().join(&path);
+    f.inventory
+        .sources
         .push((Destination::Claude, path.with_extension("service.template")));
     f.settings.services = true;
-    f.settings.update = false;
-    f.services.insert("context.service".into(), true);
+    f.settings.needs_write = false;
+    f.units.services.insert("context.service".into(), true);
     f.entries
         .insert(rendered.clone(), Entry::File("unit".into()));
     f.entries.insert(
-        f.claude().join("coordinator/watchers/.registered-revision"),
+        f.layout
+            .claude()
+            .join("coordinator/watchers/.registered-revision"),
         Entry::File("abc 123\n".into()),
     );
     assert!(plan(&f).contains(&Action::Restart(rendered.clone())));
-    f.revision = "abc 123".into();
+    f.units.revision = "abc 123".into();
     assert!(!plan(&f).contains(&Action::Restart(rendered.clone())));
-    f.templates
+    f.units
+        .templates
         .insert(rendered.clone(), "unit @ORCH_CONFIG@".into());
     assert!(plan(&f).contains(&Action::Write(rendered.clone())));
     f.entries.insert(
@@ -334,22 +353,22 @@ fn service_restarts_only_on_revision_change() {
         Entry::File(format!("unit {}", f.settings.path.display())),
     );
     assert!(!plan(&f).contains(&Action::Write(rendered.clone())));
-    f.services.insert("context.service".into(), false);
+    f.units.services.insert("context.service".into(), false);
     assert!(plan(&f).contains(&Action::Register(rendered)));
 }
 
 #[test]
 fn herdr_and_chrome_follow_machine_facts() {
     let mut f = fixture();
-    f.herdr = Herdr::Foreign;
+    f.integration.herdr = Herdr::Foreign;
     assert!(refused(&f));
-    f.herdr = Herdr::Install;
-    f.chrome = Some("/chrome".into());
-    assert!(plan(&f).contains(&Action::Write(f.home.join(".local/bin/herdr"))));
+    f.integration.herdr = Herdr::Install;
+    f.integration.chrome = Some("/chrome".into());
+    assert!(plan(&f).contains(&Action::Write(f.layout.home.join(".local/bin/herdr"))));
     assert!(plan(&f).contains(&Action::Write(
         "/chrome/NativeMessagingHosts/orch.pr_tabs.json".into()
     )));
-    f.font = Some("/font".into());
+    f.integration.font = Some("/font".into());
     f.entries.insert("/font".into(), link("/foreign"));
     assert!(refused(&f));
 }
@@ -377,10 +396,10 @@ fn migration_validates_all_names_before_applying_settings() {
 #[test]
 fn migration_keeps_repo_order_and_last_setting() {
     let mut f = fixture();
-    let old = f.claude().join("orchestration.env");
+    let old = f.layout.claude().join("orchestration.env");
     f.settings
         .migrate(
-            &f.home,
+            &f.layout.home,
             &old,
             "# repos\nexport ORCH_BIG_REPO_REMOTES='a/b c/d'\nORCH_ENV=herdr\nORCH_ENV=none",
         )
@@ -388,7 +407,7 @@ fn migration_keeps_repo_order_and_last_setting() {
     assert!(!f.settings.herdr);
     let mut actions = vec![];
     f.settings.plan(&f, &mut actions);
-    let dir = f.claude().join("orchestration-repo-snippets");
+    let dir = f.layout.claude().join("orchestration-repo-snippets");
     assert_eq!(
         actions[1..3],
         [
@@ -402,7 +421,12 @@ fn migration_keeps_repo_order_and_last_setting() {
 fn upstream_skill_deletion_removes_all_three_links() {
     let mut f = fixture();
     f.checkout = Checkout::Behind;
-    let paths = [f.claude(), f.plugin(), f.home.join(".agents")].map(|p| p.join("skills/gone"));
+    let paths = [
+        f.layout.claude(),
+        f.layout.plugin(),
+        f.layout.home.join(".agents"),
+    ]
+    .map(|p| p.join("skills/gone"));
     f.manifest = Some(paths.clone().into());
     for path in &paths {
         f.entries.insert(path.clone(), link("/kit/skills/gone"));
@@ -424,8 +448,8 @@ fn assert_protected(actions: &[Action], path: &Path) {
 #[test]
 fn edited_chrome_files_are_backed_up_before_writing() {
     let mut f = fixture();
-    f.chrome = Some("/chrome".into());
-    let launcher = f.claude().join("chrome-pr-tabs/pr-tabs-host");
+    f.integration.chrome = Some("/chrome".into());
+    let launcher = f.layout.claude().join("chrome-pr-tabs/pr-tabs-host");
     let manifest = PathBuf::from("/chrome/NativeMessagingHosts/orch.pr_tabs.json");
     f.entries
         .insert(launcher.clone(), Entry::File("echo mine".into()));
@@ -439,7 +463,7 @@ fn edited_chrome_files_are_backed_up_before_writing() {
 #[test]
 fn linked_skills_keeps_personal_backups() {
     let mut f = fixture();
-    let skills = f.claude().join("skills");
+    let skills = f.layout.claude().join("skills");
     let backup = skills.join("old.bak.20250101010101");
     f.entries.insert(skills, link("/dot/skills"));
     f.entries.insert(backup.clone(), Entry::Directory);
@@ -449,7 +473,7 @@ fn linked_skills_keeps_personal_backups() {
 #[test]
 fn migration_expands_home_and_respects_quoted_comments() {
     let mut f = fixture();
-    let old = f.claude().join("orchestration.env");
+    let old = f.layout.claude().join("orchestration.env");
     for prefix in ["$HOME", "${HOME}"] {
         let text = format!(
             r#"ORCH_REPO_PATH="{prefix}/code/kit"
@@ -457,18 +481,18 @@ ORCH_ENV="none" # no herdr
 ORCH_PR_AUTHOR="me" # my login
 ORCH_WATCHERS_SERVICE="1" # on"#
         );
-        f.settings.migrate(&f.home, &old, &text).unwrap();
+        f.settings.migrate(&f.layout.home, &old, &text).unwrap();
         assert_eq!(f.settings.repo.as_deref(), Some("/home/me/code/kit"));
         assert!(!f.settings.herdr);
         assert!(f.settings.services && f.settings.families.author);
     }
     assert!(
         f.settings
-            .migrate(&f.home, &old, "ORCH_REPO_PATH=$(pwd)")
+            .migrate(&f.layout.home, &old, "ORCH_REPO_PATH=$(pwd)")
             .is_err()
     );
     f.settings
-        .migrate(&f.home, &old, "ORCH_REPO_PATH='/a # b' # comment")
+        .migrate(&f.layout.home, &old, "ORCH_REPO_PATH='/a # b' # comment")
         .unwrap();
     assert_eq!(f.settings.repo.as_deref(), Some("/a # b"));
 }
@@ -478,10 +502,11 @@ fn disabled_popup_unlinks_once() {
     let mut f = fixture();
     f.settings = Settings::parse(f.settings.path, "[herdr]\ntodo_popup=false").unwrap();
     let id = "combinaut.todo".to_owned();
-    let path = f.repo.join("env/herdr/todo-plugin");
+    let path = f.layout.repo.join("env/herdr/todo-plugin");
     assert!(!plan(&f).contains(&Action::Plugin(path.clone())));
     assert!(!plan(&f).contains(&Action::UnlinkPlugin(id.clone())));
-    f.plugins
+    f.integration
+        .plugins
         .insert(id.clone(), format!("local:{}", path.display()));
     assert!(plan(&f).contains(&Action::UnlinkPlugin(id)));
     assert!(!plan(&f).contains(&Action::Plugin(path)));
@@ -490,7 +515,7 @@ fn disabled_popup_unlinks_once() {
 #[test]
 fn dangling_foreign_link_survives() {
     let mut f = fixture();
-    let path = f.claude().join("obsolete");
+    let path = f.layout.claude().join("obsolete");
     f.manifest = Some([path.clone()].into());
     f.entries.insert(
         path.clone(),
@@ -506,7 +531,7 @@ fn dangling_foreign_link_survives() {
 #[test]
 fn existing_unlisted_source_survives() {
     let mut f = fixture();
-    let path = f.claude().join("obsolete");
+    let path = f.layout.claude().join("obsolete");
     f.manifest = Some([path.clone()].into());
     f.entries.insert(path.clone(), link("/kit/existing"));
     assert!(!plan(&f).contains(&Action::Remove(path)));
@@ -515,8 +540,10 @@ fn existing_unlisted_source_survives() {
 #[test]
 fn user_linked_parent_survives() {
     let mut f = fixture();
-    f.sources.push((Destination::Claude, "hooks/test".into()));
-    let parent = f.claude().join("hooks");
+    f.inventory
+        .sources
+        .push((Destination::Claude, "hooks/test".into()));
+    let parent = f.layout.claude().join("hooks");
     f.entries.insert(parent.clone(), link("/dot/hooks"));
     assert!(!plan(&f).contains(&Action::Backup(parent)));
 }
@@ -524,7 +551,7 @@ fn user_linked_parent_survives() {
 #[test]
 fn skill_backups_require_timestamps() {
     let mut f = fixture();
-    let skills = f.claude().join("skills");
+    let skills = f.layout.claude().join("skills");
     let personal = skills.join("mine.bak.keep");
     let backup = skills.join("mine.bak.20250101010101.1");
     f.entries.insert(personal.clone(), Entry::Directory);
@@ -537,7 +564,7 @@ fn skill_backups_require_timestamps() {
 #[test]
 fn invalid_json_is_untouched() {
     let mut f = fixture();
-    let path = f.claude().join("settings.json");
+    let path = f.layout.claude().join("settings.json");
     f.entries
         .insert(path.clone(), Entry::File("{broken".into()));
     let actions = plan(&f);
@@ -548,7 +575,10 @@ fn invalid_json_is_untouched() {
 #[test]
 fn personal_instructions_are_backed_up() {
     let mut f = fixture();
-    let paths = [f.claude().join("CLAUDE.md"), f.codex.join("AGENTS.md")];
+    let paths = [
+        f.layout.claude().join("CLAUDE.md"),
+        f.layout.codex.join("AGENTS.md"),
+    ];
     for path in &paths {
         f.entries.insert(path.clone(), Entry::File("mine".into()));
     }
@@ -561,7 +591,7 @@ fn personal_instructions_are_backed_up() {
 #[test]
 fn unwrapped_architect_instructions_survive() {
     let mut f = fixture();
-    let path = f.claude().join("CLAUDE.md");
+    let path = f.layout.claude().join("CLAUDE.md");
     f.entries.insert(
         path.clone(),
         Entry::File("## Agent orchestration: architect, never worker".into()),
@@ -572,17 +602,17 @@ fn unwrapped_architect_instructions_survive() {
 #[test]
 fn embedded_marker_blocks_codex_write() {
     let mut f = fixture();
-    f.rules.insert(
-        f.claude().join("rules/mine.md"),
+    f.instructions.rules.insert(
+        f.layout.claude().join("rules/mine.md"),
         "<!-- orchestration-rules:end -->\n".into(),
     );
-    assert!(!plan(&f).contains(&Action::Write(f.codex.join("AGENTS.md"))));
+    assert!(!plan(&f).contains(&Action::Write(f.layout.codex.join("AGENTS.md"))));
 }
 
 #[test]
 fn agy_cleanup_keeps_personal_rules() {
     let mut f = fixture();
-    let dir = f.plugin().join("rules");
+    let dir = f.layout.plugin().join("rules");
     let mine = dir.join("mine.md");
     let old = dir.join("claude-old.md");
     f.entries.insert(mine.clone(), Entry::File("mine".into()));
@@ -595,13 +625,18 @@ fn agy_cleanup_keeps_personal_rules() {
 #[test]
 fn shared_skills_alias_keeps_one_manifest_entry_per_link() {
     let mut f = fixture();
-    f.skills.push("demo".into());
+    f.inventory.skills.push("demo".into());
     f.shared_skills_alias = true;
-    let alias = f.home.join(".agents/skills/demo");
-    f.manifest = Some(targets(&f).into_keys().filter(|p| p != &alias).collect());
+    let alias = f.layout.home.join(".agents/skills/demo");
+    f.manifest = Some(
+        targets(&f.layout, &f.inventory)
+            .into_keys()
+            .filter(|p| p != &alias)
+            .collect(),
+    );
     let actions = plan(&f);
     assert!(!actions.contains(&Action::Link(alias, "/kit/skills/demo".into())));
-    assert!(!actions.contains(&Action::Write(f.claude().join(".orch-links"))));
+    assert!(!actions.contains(&Action::Write(f.layout.claude().join(".orch-links"))));
 }
 
 #[test]
@@ -609,7 +644,7 @@ fn dangling_claude_creates_target_and_codex_copy() {
     let mut f = fixture();
     let target = PathBuf::from("/dot/CLAUDE.md");
     f.entries.insert(
-        f.claude().join("CLAUDE.md"),
+        f.layout.claude().join("CLAUDE.md"),
         Entry::Link {
             target: target.clone(),
             resolved: None,
@@ -618,13 +653,13 @@ fn dangling_claude_creates_target_and_codex_copy() {
     );
     let actions = plan(&f);
     assert!(actions.contains(&Action::Write(target)));
-    assert!(actions.contains(&Action::Write(f.codex.join("AGENTS.md"))));
+    assert!(actions.contains(&Action::Write(f.layout.codex.join("AGENTS.md"))));
 }
 
 #[test]
 fn reformatted_agy_hook_is_replaced() {
     let mut f = fixture();
-    let path = f.plugin().join("hooks.json");
+    let path = f.layout.plugin().join("hooks.json");
     let text=include_str!("agy-hooks.json").replace("@COMMAND@", "ORCH_CONFIG=/home/me/.claude/orchestration.toml python3 -I -S ~/.claude/hooks/guard-bash-agy.py");
     f.entries.insert(path.clone(), Entry::File(text.clone()));
     assert!(!plan(&f).contains(&Action::Write(path.clone())));

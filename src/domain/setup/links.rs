@@ -3,31 +3,35 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::{Action, Destination, Entry, Facts};
+use super::{Action, Destination, Entry, Facts, Inventory, Layout};
 
-fn skill_links(f: &Facts, skill: &str) -> [(PathBuf, PathBuf); 3] {
+fn skill_links(layout: &Layout, skill: &str) -> [(PathBuf, PathBuf); 3] {
     let suffix = Path::new("skills").join(skill);
-    [f.claude(), f.home.join(".agents"), f.plugin()]
-        .map(|root| (root.join(&suffix), f.repo.join(&suffix)))
+    [
+        layout.claude(),
+        layout.home.join(".agents"),
+        layout.plugin(),
+    ]
+    .map(|root| (root.join(&suffix), layout.repo.join(&suffix)))
 }
 
-pub(crate) fn targets(f: &Facts) -> BTreeMap<PathBuf, PathBuf> {
-    let mut links: BTreeMap<_, _> = f
+pub(crate) fn targets(layout: &Layout, inventory: &Inventory) -> BTreeMap<PathBuf, PathBuf> {
+    let mut links: BTreeMap<_, _> = inventory
         .skills
         .iter()
-        .flat_map(|skill| skill_links(f, skill))
+        .flat_map(|skill| skill_links(layout, skill))
         .collect();
-    for (kind, path) in &f.sources {
+    for (kind, path) in &inventory.sources {
         let dest = match kind {
-            Destination::Claude => f.claude().join(path),
-            Destination::Bin => f.home.join(".local/bin").join(path),
-            Destination::Agy(name) => f.plugin().join(name),
+            Destination::Claude => layout.claude().join(path),
+            Destination::Bin => layout.home.join(".local/bin").join(path),
+            Destination::Agy(name) => layout.plugin().join(name),
         };
-        links.insert(dest, f.repo.join(path));
+        links.insert(dest, layout.repo.join(path));
     }
     links.insert(
-        f.plugin().join("rules/AGENTS.md"),
-        f.claude().join("CLAUDE.md"),
+        layout.plugin().join("rules/AGENTS.md"),
+        layout.claude().join("CLAUDE.md"),
     );
     links
 }
@@ -43,13 +47,13 @@ fn shared_owned(f: &Facts, path: &Path, entry: &Entry) -> bool {
     let Some(name) = path.file_name() else {
         return false;
     };
-    let claude = f.claude().join("skills").join(name);
-    real.starts_with(&f.repo)
+    let claude = f.layout.claude().join("skills").join(name);
+    real.starts_with(&f.layout.repo)
         || matches!(f.entries.get(&claude), Some(Entry::Link { resolved: Some(p), .. }) if p == real)
 }
 
 fn replace_parent(f: &Facts, path: &Path) -> bool {
-    let claude = f.claude();
+    let claude = f.layout.claude();
     if path == claude || !path.starts_with(&claude) {
         return false;
     }
@@ -57,7 +61,9 @@ fn replace_parent(f: &Facts, path: &Path) -> bool {
         return false;
     };
     path.starts_with(claude.join("coordinator"))
-        || resolved.as_ref().is_some_and(|p| p.starts_with(&f.repo))
+        || resolved
+            .as_ref()
+            .is_some_and(|p| p.starts_with(&f.layout.repo))
 }
 
 fn parent_replaced(path: &Path, replaced: &BTreeSet<PathBuf>) -> bool {
@@ -69,7 +75,7 @@ fn directories(
     links: &BTreeMap<PathBuf, PathBuf>,
     out: &mut Vec<Action>,
 ) -> BTreeSet<PathBuf> {
-    let runtime = f.runtime_dirs();
+    let runtime = f.layout.runtime_dirs();
     let replaced: BTreeSet<_> = links
         .keys()
         .flat_map(|p| p.ancestors().skip(1))
@@ -95,15 +101,11 @@ fn stale(f: &Facts, path: &Path) -> bool {
         return false;
     };
     let excluded = path
-        .strip_prefix(f.claude().join("coordinator"))
-        .is_ok_and(|s| f.repo.join("coordinator").join(s) == *target);
-    let retired_skill = f.checkout == super::Checkout::Behind
-        && target.parent() == Some(&f.repo.join("skills"))
-        && !f
-            .skills
-            .iter()
-            .any(|name| f.repo.join("skills").join(name) == *target);
-    target.starts_with(&f.repo) && (resolved.is_none() || excluded || retired_skill)
+        .strip_prefix(f.layout.claude().join("coordinator"))
+        .is_ok_and(|s| f.layout.repo.join("coordinator").join(s) == *target);
+    let deleted =
+        f.checkout == super::Checkout::Behind && f.inventory.removed(&f.layout.repo, target);
+    target.starts_with(&f.layout.repo) && (resolved.is_none() || excluded || deleted)
 }
 
 fn skill_backup(path: &Path) -> bool {
@@ -120,10 +122,11 @@ fn skill_backup(path: &Path) -> bool {
 }
 
 fn backup_skills(f: &Facts, out: &mut Vec<Action>) {
-    let commands = f.claude().join("commands");
-    let skills = f.claude().join("skills");
+    let commands = f.layout.claude().join("commands");
+    let skills = f.layout.claude().join("skills");
     out.extend(
-        f.skills
+        f.inventory
+            .skills
             .iter()
             .map(|skill| commands.join(format!("{skill}.md")))
             .filter(|p| f.entries.contains_key(p))
@@ -149,7 +152,7 @@ enum LinkState {
 }
 
 fn classify(f: &Facts, path: &Path, target: &Path, replaced: &BTreeSet<PathBuf>) -> LinkState {
-    if path.starts_with(f.home.join(".agents/skills")) && f.shared_skills_alias {
+    if path.starts_with(f.layout.home.join(".agents/skills")) && f.shared_skills_alias {
         return LinkState::Foreign;
     }
     let Some(entry) = f.entries.get(path) else {
@@ -158,7 +161,7 @@ fn classify(f: &Facts, path: &Path, target: &Path, replaced: &BTreeSet<PathBuf>)
     if path.ancestors().any(|p| replaced.contains(p)) {
         return LinkState::Missing;
     }
-    if path.starts_with(f.home.join(".agents/skills")) && !shared_owned(f, path, entry) {
+    if path.starts_with(f.layout.home.join(".agents/skills")) && !shared_owned(f, path, entry) {
         return LinkState::Foreign;
     }
     if matches!(entry,Entry::Link{target:t,..} if t==target) {
@@ -168,7 +171,7 @@ fn classify(f: &Facts, path: &Path, target: &Path, replaced: &BTreeSet<PathBuf>)
 }
 
 pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
-    let links = targets(f);
+    let links = targets(&f.layout, &f.inventory);
     let replaced = directories(f, &links, out);
     out.extend(
         f.manifest
@@ -194,6 +197,6 @@ pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
     }
     backup_skills(f, out);
     if f.manifest.as_ref() != Some(&managed) {
-        out.push(Action::Write(f.claude().join(".orch-links")));
+        out.push(Action::Write(f.layout.claude().join(".orch-links")));
     }
 }

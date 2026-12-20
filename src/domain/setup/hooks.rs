@@ -165,11 +165,11 @@ fn changes(settings: &Value, claude: &Path, config: &Path) -> Option<Vec<Change>
 }
 
 pub(super) fn merge(facts: &Facts, out: &mut Vec<Action>) {
-    let path = facts.claude().join("settings.json");
+    let path = facts.layout.claude().join("settings.json");
     let Ok(value) = serde_json::from_str(facts.content(&path).unwrap_or("{}")) else {
         return;
     };
-    let Some(edits) = changes(&value, &facts.claude(), &facts.settings.path) else {
+    let Some(edits) = changes(&value, &facts.layout.claude(), &facts.settings.path) else {
         return;
     };
     if edits.is_empty() {

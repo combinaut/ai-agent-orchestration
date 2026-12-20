@@ -6,12 +6,12 @@ use std::{
 };
 
 fn enabled(f: &Facts, path: &Path) -> bool {
-    let platform = match f.system {
+    let platform = match f.layout.system {
         System::Mac => "macos",
         System::Linux => "linux",
     };
     let legacy = path.starts_with(format!("coordinator/service/{platform}"));
-    if !(legacy && f.settings.families.legacy
+    if !(legacy && (f.settings.families.legacy || f.units.legacy_scan)
         || path.starts_with(format!("coordinator/watchers/service/{platform}")))
     {
         return false;
@@ -29,31 +29,32 @@ fn selected(f: &Facts) -> BTreeMap<PathBuf, PathBuf> {
     if !f.settings.services {
         return BTreeMap::new();
     }
-    f.sources
+    f.inventory
+        .sources
         .iter()
         .filter(|(dest, path)| {
             matches!(dest, Destination::Claude) && path.extension().is_some_and(|s| s == "template")
         })
         .filter(|(_, path)| enabled(f, path))
         .filter_map(|(_, path)| {
-            let rendered = f.claude().join(path).with_extension("");
-            Some((f.service_dir.join(rendered.file_name()?), rendered))
+            let rendered = f.layout.claude().join(path).with_extension("");
+            Some((f.units.service_dir.join(rendered.file_name()?), rendered))
         })
         .collect()
 }
 
 fn placeholder(f: &Facts, key: &str) -> String {
-    let home = f.home.to_string_lossy();
+    let home = f.layout.home.to_string_lossy();
     let value = match key {
         "CONFIG" => Some(f.settings.path.display().to_string()),
-        "CLAUDE_DIR" => Some(f.claude().display().to_string()),
-        _ => f.settings.values.get(&format!("ORCH_{key}")).cloned(),
+        "CLAUDE_DIR" => Some(f.layout.claude().display().to_string()),
+        _ => f.settings.placeholders.get(&format!("ORCH_{key}")).cloned(),
     };
     let Some(value) = value else {
         return "[^\n]+".into();
     };
     let value = value.replace("${HOME}", &home).replace("$HOME", &home);
-    let escaped = match f.system {
+    let escaped = match f.layout.system {
         System::Mac => value.replace('&', "&amp;").replace('<', "&lt;"),
         System::Linux => value
             .replace('\\', "\\\\")
@@ -81,8 +82,10 @@ fn matches_template(f: &Facts, template: &str, text: &str) -> bool {
 }
 
 fn chrome(f: &Facts, out: &mut Vec<Action>) {
-    let Some(profile) = &f.chrome else { return };
-    let launcher = f.claude().join("chrome-pr-tabs/pr-tabs-host");
+    let Some(profile) = &f.integration.chrome else {
+        return;
+    };
+    let launcher = f.layout.claude().join("chrome-pr-tabs/pr-tabs-host");
     let manifest = profile.join("NativeMessagingHosts/orch.pr_tabs.json");
     if !f.content(&launcher).is_some_and(|s| {
         s.contains(&super::hooks::quote(&f.settings.path)) && s.contains("pr_tabs_host.py")
@@ -105,12 +108,19 @@ fn chrome(f: &Facts, out: &mut Vec<Action>) {
 pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
     chrome(f, out);
     let units = selected(f);
-    let marker = f.claude().join("coordinator/watchers/.registered-revision");
-    let updated = f.content(&marker).is_none_or(|s| s.trim() != f.revision) || f.settings.update;
+    let marker = f
+        .layout
+        .claude()
+        .join("coordinator/watchers/.registered-revision");
+    let updated = f
+        .content(&marker)
+        .is_none_or(|s| s.trim() != f.units.revision)
+        || f.settings.needs_write;
     let stale = f
+        .units
         .services
         .keys()
-        .filter(|p| !f.migration_pending && !units.contains_key(*p));
+        .filter(|p| !f.units.migration_pending && !units.contains_key(*p));
     out.extend(stale.flat_map(|p| [Action::Stop(p.clone()), Action::Remove(p.clone())]));
     if units.is_empty() {
         return;
@@ -118,7 +128,7 @@ pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
     for (installed, rendered) in units {
         register(f, &installed, rendered, updated, out);
     }
-    if updated && !f.migration_pending {
+    if updated && !f.units.migration_pending {
         out.push(Action::Write(marker));
     }
 }
@@ -126,6 +136,7 @@ pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
 fn register(f: &Facts, installed: &Path, rendered: PathBuf, updated: bool, out: &mut Vec<Action>) {
     let changed = match f.entries.get(&rendered) {
         Some(Entry::File(text)) => f
+            .units
             .templates
             .get(&rendered)
             .is_some_and(|t| !matches_template(f, t, text)),
@@ -134,16 +145,17 @@ fn register(f: &Facts, installed: &Path, rendered: PathBuf, updated: bool, out: 
     if changed {
         f.replace(rendered.clone(), out);
     }
-    if f.migration_pending {
+    if f.units.migration_pending {
         return;
     }
-    let copy = f.system == System::Mac && (changed || f.content(installed) != f.content(&rendered));
+    let copy =
+        f.layout.system == System::Mac && (changed || f.content(installed) != f.content(&rendered));
     if copy {
         out.push(Action::Write(installed.to_owned()));
     }
-    if changed || copy || f.services.get(installed) != Some(&true) {
+    if changed || copy || f.units.services.get(installed) != Some(&true) {
         out.push(Action::Register(rendered));
-    } else if updated && rendered.starts_with(f.claude().join("coordinator/watchers")) {
+    } else if updated && rendered.starts_with(f.layout.claude().join("coordinator/watchers")) {
         out.push(Action::Restart(rendered));
     }
 }

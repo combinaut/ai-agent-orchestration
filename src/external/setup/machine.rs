@@ -1,6 +1,6 @@
 use super::{
-    Command, Error, Facts, Herdr, Path, PathBuf, System, child, env, files, fs, git, list, read,
-    variable,
+    BTreeMap, Command, Error, Herdr, Integration, Inventory, Layout, Path, PathBuf, Settings,
+    Source, System, Units, child, env, fs, git, list, read, variable,
 };
 use crate::domain::setup::Sidebar;
 
@@ -54,20 +54,22 @@ impl std::str::FromStr for Version {
     }
 }
 
-fn herdr(home: &Path, bin: &Path) -> Herdr {
-    let version = child::run(Command::new(bin).arg("--version"))
-        .ok()
+fn herdr(home: &Path, bin: &Path) -> Result<Herdr, Error> {
+    if !bin.try_exists()? {
+        return Ok(Herdr::Install);
+    }
+    let version = Some(child::run(Command::new(bin).arg("--version"))?)
         .filter(|o| o.status.success())
         .and_then(|o| String::from_utf8(o.stdout).ok())
         .and_then(|text| text.parse::<Version>().ok());
-    match version {
+    Ok(match version {
         Some(v) if v >= Version(0, 9, 5) => Herdr::Current,
         Some(v) if v >= Version(0, 9, 0) => Herdr::Older,
         _ if bin.canonicalize().ok() == home.join(".local/bin/herdr").canonicalize().ok() => {
             Herdr::Install
         }
         _ => Herdr::Foreign,
-    }
+    })
 }
 
 fn python_available() -> bool {
@@ -100,11 +102,11 @@ fn plugin_source(line: &str) -> Option<(String, String)> {
     Some((id.into(), suffix.strip_suffix(']')?.into()))
 }
 
-fn sidebar(f: &Facts, bin: &Path) -> Sidebar {
-    let Ok(path) = f.claude().join("herdr-radar-runtime").canonicalize() else {
+fn sidebar(layout: &Layout, plugins: &BTreeMap<String, String>, bin: &Path) -> Sidebar {
+    let Ok(path) = layout.claude().join("herdr-radar-runtime").canonicalize() else {
         return Sidebar::Ready;
     };
-    if f.plugins.get("hhdebb.herdr-radar") == Some(&format!("local:{}", path.display()))
+    if plugins.get("hhdebb.herdr-radar") == Some(&format!("local:{}", path.display()))
         && child::run(Command::new(bin).args(["workspace", "list", "--json"]))
             .is_ok_and(|o| o.status.success())
     {
@@ -113,54 +115,85 @@ fn sidebar(f: &Facts, bin: &Path) -> Sidebar {
     Sidebar::Ready
 }
 
-fn font(f: &mut Facts, root: &Path) -> Result<(), Error> {
-    let dir = match f.system {
+fn font(layout: &Layout, root: &Path) -> Result<Option<PathBuf>, Error> {
+    let dir = match layout.system {
         System::Mac => "Library/Fonts",
         System::Linux => ".local/share/fonts",
     };
     let name = "HerdrSidebarIcons-Regular.ttf";
-    let font = f.home.join(dir).join(name);
-    files::record(f, &font, false)?;
+    let font = layout.home.join(dir).join(name);
     if font.is_symlink()
         || !font.is_file()
         || fs::read(&font)? != fs::read(root.join("env/herdr/agents-plugin/font").join(name))?
     {
-        f.font = Some(font);
+        return Ok(Some(font));
     }
-    Ok(())
+    Ok(None)
 }
 
-fn inspect_herdr(f: &mut Facts, root: &Path) -> Result<(), Error> {
+fn plugins(bin: &Path, herdr: &Herdr) -> Result<BTreeMap<String, String>, Error> {
+    if !matches!(herdr, Herdr::Current | Herdr::Older) {
+        return Ok(BTreeMap::new());
+    }
+    let listing = child::run(Command::new(bin).args(["plugin", "list"]))?;
+    if !listing.status.success() {
+        return Err(Error::Probe(format!(
+            "herdr plugin list: {}",
+            String::from_utf8_lossy(&listing.stderr).trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&listing.stdout)
+        .lines()
+        .filter_map(plugin_source)
+        .collect())
+}
+
+pub(super) fn integration(
+    layout: &Layout,
+    source: &Source,
+    enabled: bool,
+) -> Result<Integration, Error> {
+    let chrome = match layout.system {
+        System::Mac => layout
+            .home
+            .join("Library/Application Support/Google/Chrome"),
+        System::Linux => layout.home.join(".config/google-chrome"),
+    };
+    let chrome = chrome.is_dir().then_some(chrome);
+    if !enabled {
+        return Ok(Integration {
+            chrome,
+            ..Integration::default()
+        });
+    }
     if executable("curl").is_none() || executable("python3").is_none() {
         return Err(Error::Refused("Herdr requires curl and python3".into()));
     }
-    let bin = executable("herdr").unwrap_or_else(|| f.home.join(".local/bin/herdr"));
-    f.herdr = herdr(&f.home, &bin);
-    if matches!(f.herdr, Herdr::Current | Herdr::Older) {
-        let listing = child::run(Command::new(&bin).args(["plugin", "list"]))?;
-        f.plugins = String::from_utf8_lossy(&listing.stdout)
-            .lines()
-            .filter_map(plugin_source)
-            .collect();
-    }
-    if matches!(f.herdr, Herdr::Current | Herdr::Install)
+    let bin = executable("herdr").unwrap_or_else(|| layout.home.join(".local/bin/herdr"));
+    let herdr = herdr(&layout.home, &bin)?;
+    let plugins = plugins(&bin, &herdr)?;
+    let (sidebar, font) = if matches!(herdr, Herdr::Current | Herdr::Install)
         && succeeds("python3", &["-B", "-c", "import tomllib"])
     {
-        f.sidebar = sidebar(f, &bin);
-        font(f, root)?;
-    }
-    Ok(())
+        (sidebar(layout, &plugins, &bin), font(layout, &source.root)?)
+    } else {
+        (Sidebar::Unavailable, None)
+    };
+    Ok(Integration {
+        herdr,
+        plugins,
+        sidebar,
+        font,
+        chrome,
+    })
 }
 
-pub(super) fn preflight(f: &mut Facts, root: &Path) -> Result<(), Error> {
+pub(super) fn preflight() -> Result<(), Error> {
     if executable("jq").is_none() {
         return Err(Error::Refused("jq not found".into()));
     }
     if !python_available() {
         return Err(Error::Refused("Python 3.11 or newer not found".into()));
-    }
-    if !f.links_only && f.settings.herdr {
-        inspect_herdr(f, root)?;
     }
     Ok(())
 }
@@ -185,8 +218,8 @@ fn systemd_running(name: &str) -> bool {
         && succeeds("systemctl", &["--user", "is-active", "--quiet", name])
 }
 
-fn open_work(f: &Facts) -> Result<bool, Error> {
-    let saved = f.claude().join("coordinator/open-work.json");
+fn open_work(layout: &Layout) -> Result<bool, Error> {
+    let saved = layout.claude().join("coordinator/open-work.json");
     if !saved.is_file() {
         return Ok(false);
     }
@@ -223,30 +256,13 @@ fn legacy_scan(repo: &Path) -> Result<bool, Error> {
     Ok(local.or(shared).unwrap_or_default())
 }
 
-fn platform_dirs(f: &mut Facts) -> Result<(), Error> {
-    let (units, chrome) = match f.system {
-        System::Mac => (
-            f.home.join("Library/LaunchAgents"),
-            f.home.join("Library/Application Support/Google/Chrome"),
-        ),
-        System::Linux => (
-            variable("XDG_CONFIG_HOME")
-                .map_or_else(|| f.home.join(".config"), PathBuf::from)
-                .join("systemd/user"),
-            f.home.join(".config/google-chrome"),
-        ),
-    };
-    if chrome.is_dir() {
-        files::record(
-            f,
-            &chrome.join("NativeMessagingHosts/orch.pr_tabs.json"),
-            true,
-        )?;
-        files::record(f, &f.claude().join("chrome-pr-tabs/pr-tabs-host"), true)?;
-        f.chrome = Some(chrome);
+fn service_dir(layout: &Layout) -> PathBuf {
+    match layout.system {
+        System::Mac => layout.home.join("Library/LaunchAgents"),
+        System::Linux => variable("XDG_CONFIG_HOME")
+            .map_or_else(|| layout.home.join(".config"), PathBuf::from)
+            .join("systemd/user"),
     }
-    f.service_dir = units;
-    Ok(())
 }
 
 fn managed_unit(system: &System, path: &Path) -> bool {
@@ -263,91 +279,73 @@ fn managed_unit(system: &System, path: &Path) -> bool {
     }
 }
 
-fn registrations(f: &mut Facts) -> Result<(), Error> {
+fn templates(
+    layout: &Layout,
+    source: &Source,
+    inventory: &Inventory,
+) -> Result<BTreeMap<PathBuf, String>, Error> {
+    inventory
+        .sources
+        .iter()
+        .filter(|(_, path)| path.extension().is_some_and(|ext| ext == "template"))
+        .map(|(_, path)| {
+            let dest = layout.claude().join(path).with_extension("");
+            Ok((dest, source.text(path)?))
+        })
+        .collect()
+}
+
+pub(super) fn services(
+    layout: &Layout,
+    source: &Source,
+    settings: &Settings,
+    inventory: &Inventory,
+) -> Result<Units, Error> {
+    let service_dir = service_dir(layout);
     let uid = String::from_utf8_lossy(&child::run(Command::new("id").arg("-u"))?.stdout)
         .trim()
         .to_owned();
-    f.migration_pending = f.system == System::Mac
+    let migration_pending = layout.system == System::Mac
         && [
             "com.combinaut.coord-context-v2",
             "com.combinaut.coord-inbox-v2-context",
         ]
         .iter()
         .any(|label| launchd_loaded(&uid, label));
-    for path in list(&f.service_dir)? {
-        if !managed_unit(&f.system, &path) {
-            continue;
-        }
-        files::record(f, &path, true)?;
-        f.services.insert(
-            path.clone(),
-            f.settings.services && active(&f.system, &path, &uid),
-        );
-    }
-    Ok(())
-}
-
-pub(super) fn services(f: &mut Facts, root: &Path) -> Result<(), Error> {
-    platform_dirs(f)?;
-    registrations(f)?;
-    if !f.settings.services {
-        return Ok(());
-    }
-    if !f.settings.families.legacy {
-        f.settings.families.legacy = open_work(f)?;
-    }
-    revision(f, root)?;
-    collect_templates(f, root)
-}
-
-fn revision(f: &mut Facts, root: &Path) -> Result<(), Error> {
-    let marker = f.claude().join("coordinator/watchers/.registered-revision");
-    files::record(f, &marker, true)?;
-    let revision = git(
-        root,
-        &[
-            "rev-parse",
-            if f.checkout == super::Checkout::Behind {
-                "@{u}"
-            } else {
-                "HEAD"
-            },
-        ],
-    )?;
-    if f.settings.path.is_file() {
-        let result = child::run(Command::new("cksum").arg(&f.settings.path))?;
-        let checksum = String::from_utf8_lossy(&result.stdout);
-        f.revision = format!(
-            "{} {}",
-            revision.trim(),
-            checksum.split_whitespace().next().unwrap_or_default()
-        );
-    }
-    Ok(())
-}
-
-fn collect_templates(f: &mut Facts, root: &Path) -> Result<(), Error> {
-    for key in [
-        "ORCH_PATH",
-        "ORCH_HERDR_BIN",
-        "ORCH_HERDR_SOCKET",
-        "ORCH_LEGACY_MAP_REPO",
-        "ORCH_PR_AUTHOR",
-    ] {
-        if let Some(value) = variable(key) {
-            f.settings.values.insert(key.into(), value);
-        }
-    }
-    let templates: Vec<_> = f
-        .sources
-        .iter()
-        .filter(|(_, path)| path.extension().is_some_and(|s| s == "template"))
-        .map(|(_, path)| path.clone())
+    let services = list(&service_dir)?
+        .into_iter()
+        .filter(|path| managed_unit(&layout.system, path))
+        .map(|path| {
+            let running = settings.services && active(&layout.system, &path, &uid);
+            (path, running)
+        })
         .collect();
-    for path in templates {
-        let dest = f.claude().join(&path).with_extension("");
-        files::record(f, &dest, true)?;
-        f.templates.insert(dest, files::source(f, root, &path)?);
+    let legacy_scan = settings.services && !settings.families.legacy && open_work(layout)?;
+    let templates = if settings.services {
+        templates(layout, source, inventory)?
+    } else {
+        BTreeMap::new()
+    };
+    Ok(Units {
+        service_dir,
+        migration_pending,
+        services,
+        legacy_scan,
+        templates,
+        revision: revision(source, settings)?,
+    })
+}
+
+fn revision(source: &Source, settings: &Settings) -> Result<String, Error> {
+    if !settings.services || !settings.path.is_file() {
+        return Ok(String::new());
     }
-    Ok(())
+    let revision = git(&source.root, &["rev-parse", source.revision])?;
+    let result = child::run(Command::new("cksum").arg(&settings.path))?;
+    let checksum = String::from_utf8_lossy(&result.stdout);
+    let value = checksum
+        .split_whitespace()
+        .next()
+        .ok_or_else(|| Error::Probe("cksum: missing checksum".into()))?;
+    Ok(format!("{} {value}", revision.trim()))
 }

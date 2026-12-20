@@ -13,8 +13,8 @@ pub(crate) struct Settings {
     pub(crate) disabled: std::collections::BTreeSet<&'static str>,
     pub(crate) services: bool,
     pub(crate) families: Families,
-    pub(crate) values: BTreeMap<String, String>,
-    pub(crate) update: bool,
+    pub(crate) placeholders: BTreeMap<String, String>,
+    pub(crate) needs_write: bool,
     pub(crate) migration: Option<PathBuf>,
     pub(crate) snippets: Vec<RepoName>,
 }
@@ -48,7 +48,7 @@ impl RepoName {
     }
 }
 
-enum Setting {
+enum Assignment {
     Repo(String),
     Herdr(bool),
     Services(bool),
@@ -96,7 +96,7 @@ fn assignment(raw: &str, home: &Path) -> Result<String, Error> {
     }
 }
 
-fn parse_line(path: &Path, line: &str, home: &Path) -> Result<Setting, Error> {
+fn parse_line(path: &Path, line: &str, home: &Path) -> Result<Assignment, Error> {
     let (key, raw) = line
         .trim_start_matches("export ")
         .split_once('=')
@@ -104,28 +104,28 @@ fn parse_line(path: &Path, line: &str, home: &Path) -> Result<Setting, Error> {
     let parsed = assignment(raw, home)?;
     let value = parsed.as_str();
     Ok(match key {
-        "ORCH_REPO_PATH" => Setting::Repo(value.into()),
-        "ORCH_ENV" => Setting::Herdr(herdr(value)?),
-        "ORCH_WATCHERS_SERVICE" => Setting::Services(value == "1"),
-        "ORCH_PR_AUTHOR" => Setting::Author(!value.is_empty()),
-        "ORCH_LEGACY_MAP_REPO" => Setting::Legacy(!value.is_empty()),
-        "ORCH_HERDR_USAGE_AUTO_REFRESH" => Setting::Usage(value != "0"),
-        "ORCH_BIG_REPO_REMOTES" => Setting::Remotes(
+        "ORCH_REPO_PATH" => Assignment::Repo(value.into()),
+        "ORCH_ENV" => Assignment::Herdr(herdr(value)?),
+        "ORCH_WATCHERS_SERVICE" => Assignment::Services(value == "1"),
+        "ORCH_PR_AUTHOR" => Assignment::Author(!value.is_empty()),
+        "ORCH_LEGACY_MAP_REPO" => Assignment::Legacy(!value.is_empty()),
+        "ORCH_HERDR_USAGE_AUTO_REFRESH" => Assignment::Usage(value != "0"),
+        "ORCH_BIG_REPO_REMOTES" => Assignment::Remotes(
             value
                 .split_whitespace()
                 .map(str::parse)
                 .collect::<Result<_, _>>()?,
         ),
-        _ => Setting::Other,
+        _ => Assignment::Other,
     })
 }
 
-struct Config<'a> {
+struct TomlSettings<'a> {
     path: &'a Path,
     table: toml::Table,
 }
 
-impl Config<'_> {
+impl TomlSettings<'_> {
     fn invalid(&self, msg: &str) -> Error {
         Error::Refused(format!("{}: {msg}", self.path.display()))
     }
@@ -207,7 +207,7 @@ impl Config<'_> {
             || retired.iter().any(|(s, k)| self.get(s, k).is_some())
     }
 
-    fn values(&self) -> BTreeMap<String, String> {
+    fn placeholders(&self) -> BTreeMap<String, String> {
         let keys = [
             ("herdr", "bin", "ORCH_HERDR_BIN"),
             ("herdr", "socket", "ORCH_HERDR_SOCKET"),
@@ -229,7 +229,7 @@ impl Settings {
         let table = text
             .parse::<toml::Table>()
             .map_err(|e| Error::Refused(format!("{}: {}", path.display(), e.message())))?;
-        let config = Config { path: &path, table };
+        let config = TomlSettings { path: &path, table };
         if config.get("guard", "big_repo").is_some() {
             return Err(config.invalid("guard.big_repo is a repo setting"));
         }
@@ -245,10 +245,10 @@ impl Settings {
                 author: !config.string("pr", "author")?.is_empty(),
                 legacy: !config.string("legacy", "map_repo")?.is_empty(),
             },
-            update: config.needs_update(),
+            needs_write: config.needs_update(),
             disabled: config.disabled_popups()?,
             herdr: herdr(config.string("install", "env")?)?,
-            values: config.values(),
+            placeholders: config.placeholders(),
             path,
             ..Self::default()
         })
@@ -259,16 +259,16 @@ impl Settings {
         Ok(())
     }
 
-    fn apply(&mut self, setting: Setting) {
+    fn apply(&mut self, setting: Assignment) {
         match setting {
-            Setting::Repo(path) => self.repo = Some(path),
-            Setting::Herdr(enabled) => self.herdr = enabled,
-            Setting::Services(enabled) => self.services = enabled,
-            Setting::Author(present) => self.families.author = present,
-            Setting::Legacy(enabled) => self.families.legacy = enabled,
-            Setting::Usage(enabled) => self.families.usage = enabled,
-            Setting::Remotes(names) => self.snippets.extend(names),
-            Setting::Other => (),
+            Assignment::Repo(path) => self.repo = Some(path),
+            Assignment::Herdr(enabled) => self.herdr = enabled,
+            Assignment::Services(enabled) => self.services = enabled,
+            Assignment::Author(present) => self.families.author = present,
+            Assignment::Legacy(enabled) => self.families.legacy = enabled,
+            Assignment::Usage(enabled) => self.families.usage = enabled,
+            Assignment::Remotes(names) => self.snippets.extend(names),
+            Assignment::Other => (),
         }
     }
 
@@ -280,7 +280,7 @@ impl Settings {
             .map(|line| parse_line(path, line, home))
             .collect::<Result<Vec<_>, _>>()?;
         self.migration = Some(path.to_owned());
-        self.update = true;
+        self.needs_write = true;
         for setting in settings {
             self.apply(setting);
         }
@@ -298,14 +298,14 @@ impl Settings {
     }
 
     pub(super) fn plan(&self, f: &Facts, out: &mut Vec<Action>) {
-        if self.update {
+        if self.needs_write {
             out.push(Action::Write(self.path.clone()));
         }
         let Some(old) = &self.migration else { return };
         out.extend(
             self.snippets
                 .iter()
-                .map(|repo| Action::Write(f.claude().join(repo.snippet()))),
+                .map(|repo| Action::Write(f.layout.claude().join(repo.snippet()))),
         );
         out.push(Action::Move(old.clone(), Self::backup_path(old, f)));
     }
