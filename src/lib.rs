@@ -1,7 +1,7 @@
 //! Command-line tools for agent orchestration.
 
 mod cli;
-
-pub mod paths;
+mod external;
 
 pub use cli::run;
+pub use external::paths;
