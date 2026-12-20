@@ -59,6 +59,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "crumbkit-signal"
+version = "0.6.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce3aff99b1d4ff966cd814c248fa339d0897f8403a2698875687faca6dd63ab8"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -136,6 +145,7 @@ name = "orch"
 version = "1.2.1"
 dependencies = [
  "clap",
+ "crumbkit-signal",
  "proc_pidinfo",
  "rustix",
  "signal-hook",

@@ -64,7 +64,7 @@ impl Sandbox {
     }
 
     fn command(&self, tool: Tool) -> Command {
-        let mut command = match tool {
+        let command = match tool {
             Tool::New => {
                 let mut orch = Command::new(env!("CARGO_BIN_EXE_orch"));
                 orch.arg("slot");
@@ -72,6 +72,10 @@ impl Sandbox {
             }
             Tool::Old => Command::new(concat!(env!("CARGO_MANIFEST_DIR"), "/heavy-slot")),
         };
+        self.configure(command)
+    }
+
+    fn configure(&self, mut command: Command) -> Command {
         command
             .env("HOME", self.0.path())
             .env("ORCH_HEAVY_SLOTS_DIR", self.0.path().join("slots"))
@@ -392,4 +396,27 @@ fn fifo_note_does_not_block_list_or_admission() {
     ]);
     assert_eq!(output(&mut command).status.code(), Some(75));
     assert_eq!(taker.finish(), 0);
+}
+
+fn inherited_ignore(launcher: &str, signal: &str) {
+    let sandbox = Sandbox::new();
+    let script = format!("kill -{signal} $$ && kill -{signal} $PPID && exit 42");
+    let take = sandbox.take(Tool::New, "ignored-job", &script);
+    let mut shell = Command::new("sh");
+    shell
+        .args(["-c", launcher, "sh"])
+        .arg(take.get_program())
+        .args(take.get_args());
+    let result = output(&mut sandbox.configure(shell));
+    assert_eq!(result.status.code(), Some(42), "{result:?}");
+}
+
+#[test]
+fn nohup_keeps_hangup_ignored_in_taker_and_job() {
+    inherited_ignore(r#"exec nohup "$@""#, "HUP");
+}
+
+#[test]
+fn background_keeps_interrupt_ignored_in_taker_and_job() {
+    inherited_ignore(r#""$@" & wait $!"#, "INT");
 }

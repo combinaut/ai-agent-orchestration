@@ -29,7 +29,10 @@ impl Jobs {
     pub(crate) fn new() -> io::Result<Self> {
         let (sender, happenings) = sync_channel(16);
 
-        let mut signals = Signals::new([SIGHUP, SIGINT, SIGTERM])?;
+        let watched = [SIGHUP, SIGINT, SIGTERM]
+            .into_iter()
+            .filter(|signal| !crumbkit_signal::is_ignored(*signal));
+        let mut signals = Signals::new(watched)?;
         let interrupts = sender.clone();
         thread::Builder::new().spawn(move || forward_signals(&mut signals, &interrupts))?;
         Ok(Self { sender, happenings })
