@@ -1,23 +1,30 @@
 use super::*;
+use tempfile::{TempDir, tempdir};
 
-struct Repo(PathBuf);
+struct Repo(TempDir);
 
 impl Repo {
-    fn new(name: &str) -> Self {
-        let root = env::temp_dir().join(format!("orch-{name}-{}", std::process::id()));
-        fs::create_dir(&root).unwrap();
-        let repo = Self(root);
-        git(&repo.0, &["init", "-b", "main"]).unwrap();
+    fn new() -> Self {
+        let repo = Self(tempdir().unwrap());
+        git(repo.path(), &["init", "-b", "main"]).unwrap();
         repo.commit("base");
-        git(&repo.0, &["remote", "add", "origin", "."]).unwrap();
-        git(&repo.0, &["update-ref", "refs/remotes/origin/main", "HEAD"]).unwrap();
-        git(&repo.0, &["branch", "-u", "origin/main"]).unwrap();
+        git(repo.path(), &["remote", "add", "origin", "."]).unwrap();
+        git(
+            repo.path(),
+            &["update-ref", "refs/remotes/origin/main", "HEAD"],
+        )
+        .unwrap();
+        git(repo.path(), &["branch", "-u", "origin/main"]).unwrap();
         repo
+    }
+
+    fn path(&self) -> &Path {
+        self.0.path()
     }
 
     fn commit(&self, message: &str) {
         git(
-            &self.0,
+            self.path(),
             &[
                 "-c",
                 "user.name=test",
@@ -34,38 +41,50 @@ impl Repo {
     }
 }
 
-impl Drop for Repo {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).unwrap();
-    }
+#[test]
+fn repo_fixtures_are_unique_and_removed() {
+    let first = Repo::new();
+    let second = Repo::new();
+    let first_path = first.path().to_owned();
+    let second_path = second.path().to_owned();
+    assert_ne!(first_path, second_path);
+    drop(first);
+    assert!(!first_path.exists());
+    assert!(second_path.is_dir());
+    drop(second);
+    assert!(!second_path.exists());
 }
 
 #[test]
 fn unpublished_commit_blocks_update() {
-    let repo = Repo::new("unpublished");
-    assert_eq!(checkout(&repo.0).unwrap(), Checkout::Current);
+    let repo = Repo::new();
+    assert_eq!(checkout(repo.path()).unwrap(), Checkout::Current);
     repo.commit("local");
-    assert_eq!(checkout(&repo.0).unwrap(), Checkout::Unpublished);
+    assert_eq!(checkout(repo.path()).unwrap(), Checkout::Unpublished);
 }
 
 #[test]
 fn hardlinked_instructions_skip_codex() {
-    let repo = Repo::new("alias");
+    let repo = tempdir().unwrap();
     let layout = Layout {
-        home: repo.0.clone(),
-        codex: repo.0.join(".codex"),
+        home: repo.path().to_owned(),
+        codex: repo.path().join(".codex"),
         ..Layout::default()
     };
     let codex = layout.codex.join("AGENTS.md");
     let claude = layout.claude().join("CLAUDE.md");
     fs::create_dir(&layout.codex).unwrap();
     fs::create_dir(layout.claude()).unwrap();
-    fs::create_dir(repo.0.join("snippets")).unwrap();
-    fs::write(repo.0.join("snippets/CLAUDE.md.snippet"), "start\nend\n").unwrap();
+    fs::create_dir(repo.path().join("snippets")).unwrap();
+    fs::write(
+        repo.path().join("snippets/CLAUDE.md.snippet"),
+        "start\nend\n",
+    )
+    .unwrap();
     fs::write(&claude, "personal").unwrap();
     fs::hard_link(claude, &codex).unwrap();
     let source = Source {
-        root: repo.0.clone(),
+        root: repo.path().to_owned(),
         revision: "HEAD",
     };
     let rules = files::rules(&layout, &source, &Inventory::default()).unwrap();
@@ -74,9 +93,9 @@ fn hardlinked_instructions_skip_codex() {
 
 #[test]
 fn lock_detects_live_and_dead_owners() {
-    let repo = Repo::new("lock");
-    let live = repo.0.join("live");
-    let dead = repo.0.join("dead");
+    let repo = tempdir().unwrap();
+    let live = repo.path().join("live");
+    let dead = repo.path().join("dead");
     let pid = std::process::id();
     std::os::unix::fs::symlink(pid.to_string(), &live).unwrap();
     std::os::unix::fs::symlink("99999999", &dead).unwrap();
@@ -110,9 +129,9 @@ esac
 fn managed_radar_requires_a_local_directory_on_herdr_0_9_5() {
     use crate::domain::setup::Sidebar;
 
-    let repo = Repo::new("radar");
+    let repo = tempdir().unwrap();
     let layout = Layout {
-        home: repo.0.clone(),
+        home: repo.path().to_owned(),
         ..Layout::default()
     };
     let runtime = layout.claude().join("herdr-radar-runtime");
@@ -123,8 +142,8 @@ fn managed_radar_requires_a_local_directory_on_herdr_0_9_5() {
         "source": {"kind": "local"},
         "plugin_root": physical
     }]}});
-    fs::write(repo.0.join("plugins.json"), listing.to_string()).unwrap();
-    let bin = fake_herdr(&repo.0, "exit 0");
+    fs::write(repo.path().join("plugins.json"), listing.to_string()).unwrap();
+    let bin = fake_herdr(repo.path(), "exit 0");
     assert_eq!(
         machine::sidebar(&layout, &bin).unwrap(),
         Sidebar::ManagedRadar
@@ -134,7 +153,7 @@ fn managed_radar_requires_a_local_directory_on_herdr_0_9_5() {
     std::os::unix::fs::symlink(&saved, runtime).unwrap();
     listing["result"]["plugins"][0]["plugin_root"] =
         serde_json::json!(saved.canonicalize().unwrap());
-    fs::write(repo.0.join("plugins.json"), listing.to_string()).unwrap();
+    fs::write(repo.path().join("plugins.json"), listing.to_string()).unwrap();
     assert_eq!(machine::sidebar(&layout, &bin).unwrap(), Sidebar::Ready);
 }
 
@@ -142,14 +161,14 @@ fn managed_radar_requires_a_local_directory_on_herdr_0_9_5() {
 fn workspace_probe_distinguishes_offline_from_failure() {
     use crate::domain::setup::Sidebar;
 
-    let repo = Repo::new("workspace-probe");
+    let repo = tempdir().unwrap();
     let layout = Layout {
-        home: repo.0.clone(),
+        home: repo.path().to_owned(),
         ..Layout::default()
     };
-    let bin = fake_herdr(&repo.0, "echo server_not_running; exit 1");
+    let bin = fake_herdr(repo.path(), "echo server_not_running; exit 1");
     assert_eq!(machine::sidebar(&layout, &bin).unwrap(), Sidebar::Ready);
-    fake_herdr(&repo.0, "echo 'socket permission denied' >&2; exit 2");
+    fake_herdr(repo.path(), "echo 'socket permission denied' >&2; exit 2");
     let error = machine::sidebar(&layout, &bin).unwrap_err().to_string();
     assert!(error.contains("cannot check Herdr server"));
     assert!(error.contains("socket permission denied"));
