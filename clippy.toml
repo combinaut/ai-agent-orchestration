@@ -1,2 +1,6 @@
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
+# Clippy counts the impl or inline module and the function body. ast-grep checks body depth.
+excessive-nesting-threshold = 4
+too-many-lines-threshold = 34
+cognitive-complexity-threshold = 10
