@@ -407,6 +407,8 @@ EDITOR_BUTTON = f"[ Open in editor · {EDITOR_KEY} ]"
 ROW_PAD = "  "
 VALUE_AT = 30
 NOTE_AT = 60
+# The cells a long name leaves its value in a narrow popup.
+VALUE_ROOM = 8
 
 
 def probe_statusline_values(environ, cwd=None):
@@ -549,8 +551,10 @@ def note_fits(note, width):
 
 def grid_row(mark, name, value, note, width):
     """A setting's row and the cell where its value starts."""
-    head = f"{ROW_PAD}{mark} {name}"
-    start = max(VALUE_AT, cells(head) + 2)
+    prefix = f"{ROW_PAD}{mark} "
+    natural = max(VALUE_AT, cells(prefix + name) + 2)
+    start = max(VALUE_AT, min(natural, width - min(cells(value), VALUE_ROOM)))
+    head = prefix + clipped(name, start - 2 - cells(prefix))
     head += " " * (start - cells(head))
     noted = bool(note) and note_fits(note, width)
     text = head + clipped(value, (NOTE_AT - 2 if noted else width) - start)

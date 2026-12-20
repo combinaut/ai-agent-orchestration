@@ -451,6 +451,8 @@ class DropKeysTest(SettingsTest):
         with patch.object(s, "env_file_values", return_value=values):
             report = s.migrate(old, self.base / "n.toml", self.base / "snippets")
         self.assertNotIn("SETTINGS_POPUP", "\n".join(report))
+        written = s.parse((self.base / "n.toml").read_text(), "n")
+        self.assertNotIn("settings_popup", written.get("herdr", {}))
 
     def test_drop_handles_dotted_keys(self):
         path = self.write("c.toml", "pr.repos = ['a/b']\npr.author = 'me'\n")

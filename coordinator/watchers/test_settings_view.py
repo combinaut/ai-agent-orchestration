@@ -966,6 +966,23 @@ class EditorTerminalTest(IsolatedTestCase):
             os.write(main, b"q")
             self.assertEqual(process.wait(timeout=15), 0)
 
+    def test_an_editor_that_exits_in_raw_mode_leaves_signals_and_output_on(self):
+        with tempfile.TemporaryDirectory() as home:
+            process, main, output, until = self.popup(
+                home,
+                "import sys, tty\n"
+                "tty.setraw(0)\n"
+                "print('EDITOR-RAN', flush=True)\n"
+                "sys.exit(1)\n",
+            )
+            ran = until(b"EDITOR-RAN")
+            until(b"Settings file:", ran)
+            _, output_flags, _, local_flags, *_ = termios.tcgetattr(main)
+            self.assertTrue(local_flags & termios.ISIG)
+            self.assertTrue(output_flags & termios.OPOST)
+            os.write(main, b"q")
+            self.assertEqual(process.wait(timeout=15), 0)
+
     def test_a_hangup_leaves_the_editor_to_finish_its_own_handler(self):
         with tempfile.TemporaryDirectory() as home:
             saved = Path(home) / "saved"
@@ -1336,6 +1353,23 @@ class GridTest(ViewCase):
         long = self.row(app, "models.codex_worker_reasoning_effort")
         self.assertRegex(long, r"^    models\.codex_worker_reasoning_effort  \S")
         self.assertIn("\n  Models\n", "\n" + "\n".join(self.body(app)[0]) + "\n")
+
+    def test_a_long_key_leaves_its_value_visible_and_clickable_when_narrow(self):
+        self.size = Size(41, 200)
+        app = self.app()
+        key = "models.codex_worker_reasoning_effort"
+        self.keys(app, "/", *"codex_worker_reasoning", ENTER)
+        line = next(x for x in self.frame().split("\r\n") if "models." in x)
+        self.assertRegex(line, r"^  > models\.\S+…  medium$")
+        app.feed(f"\x1b[<0;{line.index('medium') + 1};{self.line_of(line)}M")
+        self.assertIsNotNone(app.field)
+        self.assertEqual(app.rows[app.selected].key, key)
+
+    def test_a_short_name_keeps_its_value_column_in_a_narrow_popup(self):
+        self.assertEqual(self.view.grid_row(" ", "worker", "medium", "", 32)[1], 30)
+
+    def line_of(self, line):
+        return self.frame().split("\r\n").index(line) + 1
 
     def test_the_other_tabs_start_at_the_margin(self):
         self.env["HERDR_SOCKET_PATH"] = ""
