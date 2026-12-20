@@ -81,7 +81,7 @@ pub(crate) struct Entry {
     pub(crate) record: Record,
     pub(crate) is_link: bool,
     pub(crate) modified: SystemTime,
-    pub(crate) note: Option<String>,
+    pub(crate) unreadable: bool,
 }
 
 #[cfg(test)]

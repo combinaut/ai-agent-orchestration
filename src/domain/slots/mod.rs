@@ -69,8 +69,8 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
             now.duration_since(entry.modified)
                 .unwrap_or_default()
                 .as_secs(),
-            entry.note.as_deref().unwrap_or("-"),
-            if entry.record.is_live(self.processes) {
+            self.files.read_note(&entry.name).as_deref().unwrap_or("-"),
+            if entry.unreadable || entry.record.is_live(self.processes) {
                 "live"
             } else {
                 "stale"
@@ -82,7 +82,7 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
     fn sweep(&self) -> Result<usize, SlotError> {
         let mut used = 0;
         for entry in self.files.entries()? {
-            if entry.record.is_live(self.processes) {
+            if entry.unreadable || entry.record.is_live(self.processes) {
                 used += 1;
             } else if !entry.is_link && entry.record.has_valid_ids() {
                 self.files.remove(&entry.name)?;

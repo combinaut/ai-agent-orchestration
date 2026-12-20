@@ -295,6 +295,31 @@ mod tests {
     }
 
     #[test]
+    fn unreadable_slot_holds_its_place() {
+        use std::os::unix::fs::PermissionsExt;
+        let mut world = World::new();
+        world.settings.max = 1;
+        world.add_process(12);
+        world.add_slot("b-job", "12");
+        std::fs::set_permissions(world.path("b-job"), PermissionsExt::from_mode(0)).unwrap();
+        assert_eq!(world.slots().count(), Ok(1));
+        assert_eq!(take(&world, 0).unwrap_err().exit_code(), 75);
+    }
+
+    #[test]
+    fn list_skips_oversized_and_nonregular_notes() {
+        let world = World::new();
+        world.add_process(12);
+        world.add_slot("b-job", "12");
+        world.set_note("b-job", &"x".repeat(257));
+        assert!(world.slots().list().unwrap()[0].contains("note=- "));
+        world.remove_slot(".notes/b-job");
+        std::fs::create_dir(world.path(".notes/b-job")).unwrap();
+        assert!(world.slots().list().unwrap()[0].contains("note=- "));
+        assert_eq!(world.slots().count(), Ok(1));
+    }
+
+    #[test]
     fn dead_slots_do_not_take_a_place() {
         let mut world = World::new();
         world.settings.max = 1;

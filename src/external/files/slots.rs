@@ -1,7 +1,7 @@
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use std::ffi::OsStr;
 use std::fs::{self, File, TryLockError};
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -183,17 +183,32 @@ impl SlotFolder {
 
     fn entry(&self, name: &OsStr) -> Option<Entry> {
         let path = self.dir.join(name);
-        let metadata = fs::metadata(&path).ok().filter(fs::Metadata::is_file)?;
+        let (record, modified, unreadable) = match read_regular(&path, 64 * 1024) {
+            Ok((bytes, time)) => (Record::parse(&bytes)?, time, false),
+            Err(e) if e.kind() == ErrorKind::NotFound => return None,
+            Err(_) => (
+                Record {
+                    text: "unreadable".into(),
+                    pid: None,
+                    group: None,
+                },
+                UNIX_EPOCH,
+                true,
+            ),
+        };
         Some(Entry {
             name: name.to_owned(),
-            record: Record::parse(&fs::read(&path).ok()?)?,
+            record,
             is_link: path.is_symlink(),
-            modified: metadata.modified().ok()?,
-            note: fs::read_to_string(self.note(name))
-                .ok()
-                .map(|note| note.trim_end().to_owned())
-                .filter(|note| !note.is_empty()),
+            modified,
+            unreadable,
         })
+    }
+
+    pub(crate) fn read_note(&self, name: &OsStr) -> Option<String> {
+        let (bytes, _) = read_regular(&self.note(name), 256).ok()?;
+        let text = std::str::from_utf8(&bytes).ok()?.trim_end();
+        (!text.is_empty()).then(|| text.to_owned())
     }
 
     fn note(&self, name: &OsStr) -> PathBuf {
@@ -205,6 +220,28 @@ impl SlotFolder {
     }
 }
 
+fn read_regular(path: &Path, limit: u64) -> std::io::Result<(Vec<u8>, SystemTime)> {
+    let invalid = ErrorKind::InvalidData;
+    if !path.metadata()?.is_file() {
+        return Err(invalid.into());
+    }
+    let file = File::from(rustix::fs::open(
+        path,
+        rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::CLOEXEC,
+        rustix::fs::Mode::empty(),
+    )?);
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > limit {
+        return Err(invalid.into());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(invalid.into());
+    }
+    Ok((bytes, meta.modified()?))
+}
+
 fn save(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
@@ -214,7 +251,7 @@ fn save(path: &Path, text: &str) -> std::io::Result<()> {
 
 impl SlotFolder {
     pub(crate) fn exists(&self) -> bool {
-        self.dir.is_dir()
+        self.dir.try_exists().unwrap_or(true)
     }
 
     pub(crate) fn try_lock(
@@ -556,7 +593,10 @@ mod tests {
         );
         let entries = folder.files.entries().unwrap();
         assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].note.as_deref(), Some("unit tests"));
+        assert_eq!(
+            folder.files.read_note(&entries[0].name).as_deref(),
+            Some("unit tests")
+        );
         let saved = folder.files.saved_start(&name).unwrap();
         assert_eq!((saved.pid.as_str(), saved.start.as_str()), ("12", "7.5"));
 
