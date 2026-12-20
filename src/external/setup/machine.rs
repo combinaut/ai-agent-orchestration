@@ -1,4 +1,4 @@
-use super::{Command, Error, Path, PathBuf, child, env, fs, variable};
+use super::{Error, Path, PathBuf, child, env, fs, variable};
 use rustix::process::{Pid, test_kill_process};
 
 mod herdr;
@@ -11,7 +11,9 @@ pub(super) use sidebar::sidebar;
 pub(super) use watcher_services::services;
 
 fn succeeds(tool: &str, args: &[&str]) -> Result<bool, Error> {
-    Ok(child::run(Command::new(tool).args(args))?.status.success())
+    Ok(child::run(tool, |command| command.args(args))?
+        .exit_status
+        .success())
 }
 
 pub(super) fn lock(path: &Path) -> Result<Option<u32>, Error> {

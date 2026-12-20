@@ -1,50 +1,37 @@
-use rustix::{
-    event::{PollFd, PollFlags, poll},
-    process::{Pid, Signal, kill_process_group},
-};
+use rustix::process::{Pid, Signal, kill_process_group};
 use std::{
-    io::{self, Read},
-    os::{fd::AsFd, unix::process::CommandExt},
-    process::{Child, Command, ExitStatus, Output, Stdio},
-    sync::mpsc,
-    thread,
+    ffi::OsStr,
+    io::{self, Write},
     time::{Duration, Instant},
 };
+use subprocess::{Capture, Exec, ExecExt, Job, Redirection};
 
 const LIMIT: Duration = Duration::from_secs(10);
 const MAX_OUTPUT: usize = 16 * 1024 * 1024;
 
-pub(super) fn run(command: &mut Command) -> io::Result<Output> {
-    execute(command, LIMIT).map_err(|e| {
-        io::Error::new(
-            e.kind(),
-            format!("{}: {e}", command.get_program().to_string_lossy()),
-        )
-    })
+pub(super) fn run(
+    program: impl AsRef<OsStr>,
+    configure: impl FnOnce(Exec) -> Exec,
+) -> io::Result<Capture> {
+    let program = program.as_ref();
+    execute(configure(Exec::cmd(program)), LIMIT)
+        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", program.to_string_lossy())))
 }
 
-fn execute(command: &mut Command, limit: Duration) -> io::Result<Output> {
-    let mut child = command
-        .process_group(0)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+fn execute(command: Exec, limit: Duration) -> io::Result<Capture> {
+    let mut job = command
+        .setpgid()
+        .stdin(Redirection::Null)
+        .stdout(Redirection::Pipe)
+        .stderr(Redirection::Pipe)
+        .start()?;
     let deadline = Instant::now() + limit;
-    let (stdout, stderr) = capture(&mut child, deadline).inspect_err(|_| {
-        terminate(&child);
-        let _ = child.wait();
-    })?;
-    let status = wait_until(&mut child, deadline)?;
-    Ok(Output {
-        status,
-        stdout,
-        stderr,
+    capture(&mut job, deadline).inspect_err(|_| {
+        if let Some(group) = i32::try_from(job.pid()).ok().and_then(Pid::from_raw) {
+            let _ = kill_process_group(group, Signal::KILL);
+        }
+        let _ = job.wait();
     })
-}
-
-fn terminate(child: &Child) {
-    let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
 }
 
 fn timed_out() -> io::Error {
@@ -57,117 +44,53 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
         .ok_or_else(timed_out)
 }
 
-fn drain(source: &mut Option<impl Read>, bytes: &mut Vec<u8>) -> io::Result<()> {
-    let Some(stream) = source else { return Ok(()) };
-    let mut buffer = [0; 8192];
-    let count = stream.read(&mut buffer)?;
-    if count == 0 {
-        *source = None;
-    } else if bytes.len() + count > MAX_OUTPUT {
-        return Err(io::Error::other("probe output exceeds 16 MiB"));
-    } else {
-        bytes.extend_from_slice(&buffer[..count]);
-    }
-    Ok(())
-}
-
-fn events(
-    out: Option<&impl AsFd>,
-    err: Option<&impl AsFd>,
-    deadline: Instant,
-) -> io::Result<(PollFlags, PollFlags)> {
-    let mut pipes = [
-        out.map(|p| PollFd::new(p, PollFlags::IN)),
-        err.map(|p| PollFd::new(p, PollFlags::IN)),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>();
-    let timeout = remaining(deadline)?.try_into().map_err(io::Error::other)?;
-    poll(&mut pipes, Some(&timeout))?;
-    let mut events = pipes.iter().map(PollFd::revents);
-    let mut next = |present| {
-        if present {
-            events.next().unwrap_or_else(PollFlags::empty)
-        } else {
-            PollFlags::empty()
-        }
-    };
-    Ok((next(out.is_some()), next(err.is_some())))
-}
-
-fn capture(child: &mut Child, deadline: Instant) -> io::Result<(Vec<u8>, Vec<u8>)> {
-    let (mut out, mut err) = (child.stdout.take(), child.stderr.take());
-    let (mut stdout, mut stderr) = (vec![], vec![]);
-    while out.is_some() || err.is_some() {
-        let (out_events, err_events) = events(out.as_ref(), err.as_ref(), deadline)?;
-        if !out_events.is_empty() {
-            drain(&mut out, &mut stdout)?;
-        }
-        if !err_events.is_empty() {
-            drain(&mut err, &mut stderr)?;
-        }
-    }
-    Ok((stdout, stderr))
-}
-
-fn wait_error(error: mpsc::RecvTimeoutError) -> io::Error {
-    match error {
-        mpsc::RecvTimeoutError::Timeout => timed_out(),
-        mpsc::RecvTimeoutError::Disconnected => io::Error::other("probe waiter disconnected"),
-    }
-}
-
-fn wait_until(child: &mut Child, deadline: Instant) -> io::Result<ExitStatus> {
-    let group = Pid::from_child(child);
-    let (send, receive) = mpsc::sync_channel(1);
-    let wait = thread::scope(|scope| {
-        let waiting = &mut *child;
-        thread::Builder::new().spawn_scoped(scope, move || {
-            let _ = send.send(waiting.wait());
+fn capture(job: &mut Job, deadline: Instant) -> io::Result<Capture> {
+    let mut stdout = CappedOutput::new(deadline);
+    let mut stderr = CappedOutput::new(deadline);
+    job.communicate()?
+        .limit_time(remaining(deadline)?)
+        .read_to(&mut stdout, &mut stderr)
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::TimedOut => timed_out(),
+            _ => error,
         })?;
-        let result = remaining(deadline)
-            .and_then(|timeout| receive.recv_timeout(timeout).map_err(wait_error));
-        if result.is_err() {
-            let _ = kill_process_group(group, Signal::KILL);
+    let exit_status = job
+        .wait_timeout(remaining(deadline)?)?
+        .ok_or_else(timed_out)?;
+    Ok(Capture {
+        exit_status,
+        stdout: stdout.bytes,
+        stderr: stderr.bytes,
+    })
+}
+
+struct CappedOutput {
+    deadline: Instant,
+    bytes: Vec<u8>,
+}
+
+impl CappedOutput {
+    fn new(deadline: Instant) -> Self {
+        Self {
+            deadline,
+            bytes: Vec::new(),
         }
-        Ok::<_, io::Error>(result.and_then(|status| status))
-    });
-    wait.inspect_err(|_| {
-        terminate(child);
-        let _ = child.wait();
-    })?
+    }
+}
+
+impl Write for CappedOutput {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        remaining(self.deadline)?;
+        if self.bytes.len() + bytes.len() > MAX_OUTPUT {
+            return Err(io::Error::other("probe output exceeds 16 MiB"));
+        }
+        self.bytes.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stuck_probe_times_out() {
-        let error = execute(
-            Command::new("sh").args(["-c", "while :; do :; done"]),
-            Duration::from_millis(20),
-        )
-        .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-    }
-
-    #[test]
-    fn probe_without_pipes_still_times_out() {
-        let error = execute(
-            Command::new("sh").args(["-c", "exec >&- 2>&-; while :; do :; done"]),
-            Duration::from_millis(20),
-        )
-        .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-    }
-
-    #[test]
-    fn drains_both_pipes() {
-        let result =
-            run(Command::new("sh").args(["-c", "head -c 131072 /dev/zero >&2; echo ok"])).unwrap();
-        assert_eq!(result.stderr.len(), 131_072);
-        assert_eq!(result.stdout, b"ok\n");
-    }
-}
+mod tests;

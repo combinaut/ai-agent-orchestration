@@ -1,14 +1,14 @@
-use super::{Checkout, Command, Error, Layout, Path, PathBuf, child, env, read};
+use super::{Checkout, Error, Layout, Path, PathBuf, child, env, read};
 
 pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, Error> {
-    let result = child::run(
-        Command::new("git")
+    let result = child::run("git", |command| {
+        command
             .args(["--no-optional-locks", "-c", "core.fsmonitor=false", "-C"])
             .arg(root)
             .args(args)
-            .env("GIT_NO_LAZY_FETCH", "1"),
-    )?;
-    if !result.status.success() {
+            .env("GIT_NO_LAZY_FETCH", "1")
+    })?;
+    if !result.exit_status.success() {
         return Err(Error::Probe(format!(
             "git {}: {}",
             args[0],

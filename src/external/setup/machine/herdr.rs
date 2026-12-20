@@ -1,5 +1,5 @@
 use super::super::{
-    BTreeMap, Command, Error, Herdr, Integration, Layout, Path, PathBuf, Source, System, child, fs,
+    BTreeMap, Error, Herdr, Integration, Layout, Path, PathBuf, Source, System, child, fs,
 };
 use super::{executable, sidebar::sidebar, succeeds};
 use crate::domain::setup::Sidebar;
@@ -29,8 +29,8 @@ fn herdr(home: &Path, bin: &Path) -> Result<Herdr, Error> {
     if !bin.try_exists()? {
         return Ok(Herdr::Install);
     }
-    let version = Some(child::run(Command::new(bin).arg("--version"))?)
-        .filter(|o| o.status.success())
+    let version = Some(child::run(bin, |command| command.arg("--version"))?)
+        .filter(|o| o.exit_status.success())
         .and_then(|o| String::from_utf8(o.stdout).ok())
         .and_then(|text| text.parse::<Version>().ok());
     Ok(match version {
@@ -69,8 +69,8 @@ fn plugins(bin: &Path, herdr: &Herdr) -> Result<BTreeMap<String, String>, Error>
     if !matches!(herdr, Herdr::Current | Herdr::Older) {
         return Ok(BTreeMap::new());
     }
-    let listing = child::run(Command::new(bin).args(["plugin", "list"]))?;
-    if !listing.status.success() {
+    let listing = child::run(bin, |command| command.args(["plugin", "list"]))?;
+    if !listing.exit_status.success() {
         return Err(Error::Probe(format!(
             "herdr plugin list: {}",
             String::from_utf8_lossy(&listing.stderr).trim()

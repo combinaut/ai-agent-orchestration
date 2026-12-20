@@ -1,4 +1,4 @@
-use super::super::{Command, Error, Layout, Path, PathBuf, child, fs};
+use super::super::{Error, Layout, Path, PathBuf, child, fs};
 use crate::domain::setup::Sidebar;
 
 #[derive(PartialEq, Eq)]
@@ -8,8 +8,8 @@ enum HerdrServer {
 }
 
 fn herdr_server(bin: &Path) -> Result<HerdrServer, Error> {
-    let output = child::run(Command::new(bin).args(["workspace", "list"]))?;
-    if output.status.success() {
+    let output = child::run(bin, |command| command.args(["workspace", "list"]))?;
+    if output.exit_status.success() {
         return Ok(HerdrServer::Online);
     }
     let reply = format!(
@@ -22,17 +22,17 @@ fn herdr_server(bin: &Path) -> Result<HerdrServer, Error> {
     }
     Err(Error::Probe(format!(
         "cannot check Herdr server ({}): {}",
-        output.status,
+        output.exit_status,
         reply.trim()
     )))
 }
 
 fn radar_root(bin: &Path) -> Result<Option<PathBuf>, Error> {
-    let output = child::run(Command::new(bin).args(["plugin", "list", "--json"]))?;
-    if !output.status.success() {
+    let output = child::run(bin, |command| command.args(["plugin", "list", "--json"]))?;
+    if !output.exit_status.success() {
         return Err(Error::Probe(format!(
             "herdr plugin list --json ({}): {}",
-            output.status,
+            output.exit_status,
             String::from_utf8_lossy(&output.stderr).trim()
         )));
     }

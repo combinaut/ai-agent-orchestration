@@ -1,6 +1,6 @@
 use super::super::{
-    BTreeMap, Command, Error, Inventory, Layout, Path, PathBuf, Settings, Source, System, Units,
-    child, git, list, read, variable,
+    BTreeMap, Error, Inventory, Layout, Path, PathBuf, Settings, Source, System, Units, child, git,
+    list, read, variable,
 };
 use super::succeeds;
 
@@ -106,7 +106,7 @@ pub(in crate::external::setup) fn services(
     inventory: &Inventory,
 ) -> Result<Units, Error> {
     let service_dir = service_dir(layout);
-    let uid = String::from_utf8_lossy(&child::run(Command::new("id").arg("-u"))?.stdout)
+    let uid = String::from_utf8_lossy(&child::run("id", |command| command.arg("-u"))?.stdout)
         .trim()
         .to_owned();
     let migration_pending = layout.system == System::Mac
@@ -141,7 +141,7 @@ fn revision(source: &Source, settings: &Settings) -> Result<String, Error> {
         return Ok(String::new());
     }
     let revision = git(&source.root, &["rev-parse", source.revision])?;
-    let result = child::run(Command::new("cksum").arg(&settings.path))?;
+    let result = child::run("cksum", |command| command.arg(&settings.path))?;
     let checksum = String::from_utf8_lossy(&result.stdout);
     let value = checksum
         .split_whitespace()

@@ -6,7 +6,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs, io,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 mod checkout;
