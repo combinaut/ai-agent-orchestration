@@ -1,5 +1,6 @@
 use super::*;
 
+const OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
 const PROBE_DEADLINE: Duration = Duration::from_millis(200);
 const TEST_DEADLINE: Duration = Duration::from_secs(2);
 const WATCHDOG: &str = "(exec >/dev/null 2>&1; sleep 3; kill -KILL -\"$$\") &";
@@ -39,12 +40,12 @@ fn drains_both_pipes() {
         ])
     })
     .unwrap();
-    assert!(result.exit_status.success());
+    assert!(result.status.success());
     assert_eq!(result.stdout, vec![0; 1_048_576]);
     assert_eq!(result.stderr, vec![0; 1_048_576]);
 }
 
-fn output_probe(bytes: usize, stream: &str) -> io::Result<Capture> {
+fn output_probe(bytes: usize, stream: &str) -> io::Result<Output> {
     run("/bin/sh", |command| {
         command.args(["-c", &format!("head -c {bytes} /dev/zero {stream}")])
     })
@@ -55,19 +56,19 @@ fn accepts_exact_limit_on_each_pipe() {
     let result = run("/bin/sh", |command| {
         command.args([
             "-c",
-            &format!("head -c {MAX_OUTPUT} /dev/zero; head -c {MAX_OUTPUT} /dev/zero >&2"),
+            &format!("head -c {OUTPUT_LIMIT} /dev/zero; head -c {OUTPUT_LIMIT} /dev/zero >&2"),
         ])
     })
     .unwrap();
-    assert!(result.exit_status.success());
-    assert_eq!(result.stdout, vec![0; MAX_OUTPUT]);
-    assert_eq!(result.stderr, vec![0; MAX_OUTPUT]);
+    assert!(result.status.success());
+    assert_eq!(result.stdout, vec![0; OUTPUT_LIMIT]);
+    assert_eq!(result.stderr, vec![0; OUTPUT_LIMIT]);
 }
 
 #[test]
 fn rejects_one_byte_over_on_each_pipe() {
     for stream in ["", ">&2"] {
-        let error = output_probe(MAX_OUTPUT + 1, stream).unwrap_err();
+        let error = output_probe(OUTPUT_LIMIT + 1, stream).unwrap_err();
         assert!(error.to_string().contains("probe output exceeds 16 MiB"));
     }
 }

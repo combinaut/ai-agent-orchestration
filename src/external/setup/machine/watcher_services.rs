@@ -1,8 +1,8 @@
 use super::super::{
     BTreeMap, Error, Inventory, Layout, Path, PathBuf, Settings, Source, System, Units, child, git,
-    list, read, variable,
+    list, variable,
 };
-use super::succeeds;
+use super::{open_work::open_work, tools::succeeds};
 
 fn active(system: &System, path: &Path, uid: &str) -> Result<bool, Error> {
     let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
@@ -20,44 +20,6 @@ fn active(system: &System, path: &Path, uid: &str) -> Result<bool, Error> {
 
 fn launchd_loaded(uid: &str, label: &str) -> Result<bool, Error> {
     succeeds("launchctl", &["print", &format!("gui/{uid}/{label}")])
-}
-
-fn open_work(layout: &Layout) -> Result<bool, Error> {
-    let saved = layout.claude().join("coordinator/open-work.json");
-    if !saved.is_file() {
-        return Ok(false);
-    }
-    let data: serde_json::Value = serde_json::from_str(&read(&saved)?).unwrap_or_default();
-    for repo in data["clones"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(serde_json::Value::as_str)
-    {
-        if legacy_scan(Path::new(repo))? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn scan_setting(path: &Path) -> Result<Option<bool>, Error> {
-    if !path.is_file() {
-        return Ok(None);
-    }
-    let table = read(path)?
-        .parse::<toml::Table>()
-        .map_err(|e| Error::Refused(format!("{}: {}", path.display(), e.message())))?;
-    Ok(table
-        .get("legacy")
-        .and_then(|v| v.get("scan"))
-        .and_then(toml::Value::as_bool))
-}
-
-fn legacy_scan(repo: &Path) -> Result<bool, Error> {
-    let shared = scan_setting(&repo.join(".orchestration.toml"))?;
-    let local = scan_setting(&repo.join(".orchestration.local.toml"))?;
-    Ok(local.or(shared).unwrap_or_default())
 }
 
 fn service_dir(layout: &Layout) -> PathBuf {

@@ -1,7 +1,10 @@
 use super::super::{
     BTreeMap, Error, Herdr, Integration, Layout, Path, PathBuf, Source, System, child, fs,
 };
-use super::{executable, sidebar::sidebar, succeeds};
+use super::{
+    sidebar::sidebar,
+    tools::{executable, succeeds},
+};
 use crate::domain::setup::Sidebar;
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -30,7 +33,7 @@ fn herdr(home: &Path, bin: &Path) -> Result<Herdr, Error> {
         return Ok(Herdr::Install);
     }
     let version = Some(child::run(bin, |command| command.arg("--version"))?)
-        .filter(|o| o.exit_status.success())
+        .filter(|o| o.status.success())
         .and_then(|o| String::from_utf8(o.stdout).ok())
         .and_then(|text| text.parse::<Version>().ok());
     Ok(match version {
@@ -70,7 +73,7 @@ fn plugins(bin: &Path, herdr: &Herdr) -> Result<BTreeMap<String, String>, Error>
         return Ok(BTreeMap::new());
     }
     let listing = child::run(bin, |command| command.args(["plugin", "list"]))?;
-    if !listing.exit_status.success() {
+    if !listing.status.success() {
         return Err(Error::Probe(format!(
             "herdr plugin list: {}",
             String::from_utf8_lossy(&listing.stderr).trim()

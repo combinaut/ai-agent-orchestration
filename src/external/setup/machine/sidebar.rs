@@ -9,7 +9,7 @@ enum HerdrServer {
 
 fn herdr_server(bin: &Path) -> Result<HerdrServer, Error> {
     let output = child::run(bin, |command| command.args(["workspace", "list"]))?;
-    if output.exit_status.success() {
+    if output.status.success() {
         return Ok(HerdrServer::Online);
     }
     let reply = format!(
@@ -22,17 +22,17 @@ fn herdr_server(bin: &Path) -> Result<HerdrServer, Error> {
     }
     Err(Error::Probe(format!(
         "cannot check Herdr server ({}): {}",
-        output.exit_status,
+        output.status,
         reply.trim()
     )))
 }
 
 fn radar_root(bin: &Path) -> Result<Option<PathBuf>, Error> {
     let output = child::run(bin, |command| command.args(["plugin", "list", "--json"]))?;
-    if !output.exit_status.success() {
+    if !output.status.success() {
         return Err(Error::Probe(format!(
             "herdr plugin list --json ({}): {}",
-            output.exit_status,
+            output.status,
             String::from_utf8_lossy(&output.stderr).trim()
         )));
     }

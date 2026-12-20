@@ -2,9 +2,11 @@ use rustix::process::{Pid, Signal, kill_process_group};
 use std::{
     ffi::OsStr,
     io::{self, Write},
+    os::unix::process::ExitStatusExt as _,
+    process::{ExitStatus, Output},
     time::{Duration, Instant},
 };
-use subprocess::{Capture, Exec, ExecExt, Job, Redirection};
+use subprocess::{Exec, ExecExt, Job, Redirection, unix::ExitStatusExt as _};
 
 const LIMIT: Duration = Duration::from_secs(10);
 const MAX_OUTPUT: usize = 16 * 1024 * 1024;
@@ -12,13 +14,13 @@ const MAX_OUTPUT: usize = 16 * 1024 * 1024;
 pub(super) fn run(
     program: impl AsRef<OsStr>,
     configure: impl FnOnce(Exec) -> Exec,
-) -> io::Result<Capture> {
+) -> io::Result<Output> {
     let program = program.as_ref();
     execute(configure(Exec::cmd(program)), LIMIT)
         .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", program.to_string_lossy())))
 }
 
-fn execute(command: Exec, limit: Duration) -> io::Result<Capture> {
+fn execute(command: Exec, limit: Duration) -> io::Result<Output> {
     let mut job = command
         .setpgid()
         .stdin(Redirection::Null)
@@ -44,7 +46,7 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
         .ok_or_else(timed_out)
 }
 
-fn capture(job: &mut Job, deadline: Instant) -> io::Result<Capture> {
+fn capture(job: &mut Job, deadline: Instant) -> io::Result<Output> {
     let mut stdout = CappedOutput::new(deadline);
     let mut stderr = CappedOutput::new(deadline);
     job.communicate()?
@@ -54,11 +56,13 @@ fn capture(job: &mut Job, deadline: Instant) -> io::Result<Capture> {
             io::ErrorKind::TimedOut => timed_out(),
             _ => error,
         })?;
-    let exit_status = job
+    let status = job
         .wait_timeout(remaining(deadline)?)?
-        .ok_or_else(timed_out)?;
-    Ok(Capture {
-        exit_status,
+        .ok_or_else(timed_out)?
+        .into_raw()
+        .ok_or_else(|| io::Error::other("probe exit status unavailable"))?;
+    Ok(Output {
+        status: ExitStatus::from_raw(status),
         stdout: stdout.bytes,
         stderr: stderr.bytes,
     })

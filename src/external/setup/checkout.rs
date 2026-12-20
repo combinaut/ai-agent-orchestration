@@ -8,7 +8,7 @@ pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, Error> {
             .args(args)
             .env("GIT_NO_LAZY_FETCH", "1")
     })?;
-    if !result.exit_status.success() {
+    if !result.status.success() {
         return Err(Error::Probe(format!(
             "git {}: {}",
             args[0],
