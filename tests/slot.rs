@@ -420,3 +420,8 @@ fn nohup_keeps_hangup_ignored_in_taker_and_job() {
 fn background_keeps_interrupt_ignored_in_taker_and_job() {
     inherited_ignore(r#""$@" & wait $!"#, "INT");
 }
+
+#[test]
+fn ignored_signals_need_no_handler() {
+    inherited_ignore(r#"trap '' HUP INT TERM; exec "$@""#, "TERM");
+}

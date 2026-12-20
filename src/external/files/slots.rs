@@ -178,6 +178,17 @@ fn read_regular(path: &Path, limit: u64, flags: OFlags) -> std::io::Result<(Vec<
     Ok((bytes, meta.modified()?))
 }
 
+fn unreadable_modified(path: &Path, error: ErrorKind) -> Option<SystemTime> {
+    if matches!(error, ErrorKind::NotFound | ErrorKind::InvalidData) {
+        return None;
+    }
+    path.metadata()
+        .ok()
+        .filter(fs::Metadata::is_file)?
+        .modified()
+        .ok()
+}
+
 fn read_sidecar(path: &Path) -> Option<String> {
     let (bytes, _) = read_regular(path, 256, OFlags::NOFOLLOW).ok()?;
     String::from_utf8(bytes).ok()
@@ -303,17 +314,7 @@ impl SlotFolder {
                     time,
                 )
             }
-            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::InvalidData) => {
-                return None;
-            }
-            Err(_) => (
-                Entry::Unreadable,
-                path.metadata()
-                    .ok()
-                    .filter(fs::Metadata::is_file)?
-                    .modified()
-                    .ok()?,
-            ),
+            Err(error) => (Entry::Unreadable, unreadable_modified(&path, error.kind())?),
         };
         Some(SlotFile {
             name: name.to_owned(),
@@ -569,7 +570,12 @@ mod tests {
     #[test]
     fn kernel_lock_requires_a_regular_file() {
         let f = Folder::new();
-        fs::create_dir(f.path(".lock.rust")).unwrap();
+        let path = f.path(".lock.rust");
+        fs::write(f.path("target"), "").unwrap();
+        symlink(f.path("target"), &path).unwrap();
+        assert!(f.files.exclusive().is_err());
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(path).unwrap();
         assert!(f.files.exclusive().is_err());
     }
 
@@ -902,6 +908,24 @@ fi"#,
         let saved = files.saved_start(name).unwrap();
         assert_eq!(saved.pid, PidField::Valid(pid));
         assert_eq!(saved.start, "7.5");
+    }
+
+    #[test]
+    fn failed_reads_reserve_only_regular_files_that_still_exist() {
+        let f = Folder::new();
+        let path = f.path("a-job");
+        let modified = |error| unreadable_modified(&path, error);
+        assert_eq!(modified(ErrorKind::PermissionDenied), None);
+        fs::create_dir(&path).unwrap();
+        assert_eq!(modified(ErrorKind::PermissionDenied), None);
+        fs::remove_dir(&path).unwrap();
+        fs::write(&path, "12").unwrap();
+        assert_eq!(modified(ErrorKind::NotFound), None);
+        assert_eq!(modified(ErrorKind::InvalidData), None);
+        assert_eq!(
+            modified(ErrorKind::PermissionDenied),
+            Some(path.metadata().unwrap().modified().unwrap())
+        );
     }
 
     #[test]

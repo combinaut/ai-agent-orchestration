@@ -25,7 +25,7 @@ pub(crate) struct Jobs {
 }
 
 impl Jobs {
-    /// Catches HUP, INT and TERM from here on.
+    /// Catches HUP, INT and TERM unless ignored at entry.
     pub(crate) fn new() -> io::Result<Self> {
         let (sender, happenings) = sync_channel(16);
 
