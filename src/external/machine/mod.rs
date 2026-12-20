@@ -1,6 +1,5 @@
 mod jobs;
 
-use std::hash::{BuildHasher, RandomState};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
@@ -24,7 +23,7 @@ impl Clock for Machine {
     }
 
     fn jitter(&self, limit: u64) -> u64 {
-        RandomState::new().hash_one(limit) % limit.max(1)
+        fastrand::u64(0..limit.max(1))
     }
 }
 
@@ -129,6 +128,13 @@ mod tests {
 
     #[test]
     fn jitter_stays_below_its_limit() {
+        fastrand::seed(0);
         assert!((0..100).all(|_| Machine.jitter(6) < 6));
+        assert!((0..100).all(|_| Machine.jitter(1) == 0));
+    }
+
+    #[test]
+    fn jitter_with_zero_limit_is_zero() {
+        assert_eq!(Machine.jitter(0), 0);
     }
 }
