@@ -32,7 +32,7 @@ The popup opens on **Sidebar**. Use ← and → to switch tabs. Each global sett
 | Update | [Orchestrator updates](#-update-from-the-popup) |
 | Advanced | `workers`, `recycle`, `heavy_slots`, `review`, `guard`, `focus`, `watchers`, `architects`, `alerts`, `hog`, `host`, `install`, `doctor`, `statusline` |
 
-Source control and Advanced group settings under section headings. Guard and Focus point to the repository’s `.orchestration.toml`, where those settings belong. Advanced shows the settings file path at the top and the Status line editor at the bottom. Use `/` to jump to a full key such as `workers.idle_s` or `architects.idle_s`.
+Source control and Advanced group settings under section headings. Guard and Focus point to the repository’s `.orchestration.toml`, where those settings belong. Advanced shows the settings file row at the top and the Status line editor at the bottom. On that row, click `[ Open in editor · o ]` or press `o` to edit the file in `$VISUAL`, else `$EDITOR` (arguments allowed, no shell), else the system’s text editor (`open -t` on macOS, `xdg-open` on Linux). The popup lends its terminal to the editor and reads the file again when the editor returns; an editor that returns at once is read again by the popup’s regular refresh. In the popup, `$VISUAL` and `$EDITOR` are the ones Herdr runs with. Use `/` to jump to a full key such as `workers.idle_s` or `architects.idle_s`.
 
 Enter edits a value in its row or opens the list editor. Enter confirms a value, `s` confirms a list, and Esc cancels the field or list edit. Confirmed changes stay in the popup until Apply writes them to the file. An on/off setting or a fixed set of values shows `‹ value ›`, and ← and → change it.
 

@@ -4,8 +4,11 @@
 import json
 import os
 import re
+import shlex
+import subprocess
 import sys
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -340,6 +343,9 @@ ARROW = re.compile(r"\x1b[\[O]([ABCD])")
 SHIFT_ARROWS = {"A": "shift_up", "B": "shift_down", "a": "shift_up", "b": "shift_down"}
 SHIFT_ARROW = re.compile(r"\x1b\[(?:1;2([AB])|([ab]))")
 MOUSE = re.compile(r"\x1b\[<0;(\d+);(\d+)M")
+EDITOR_KEY = "o"
+EDITOR_BUTTON = f"[ Open in editor · {EDITOR_KEY} ]"
+ROW_PAD = "  "
 
 
 def probe_statusline_values(environ, cwd=None):
@@ -399,6 +405,29 @@ def editor_kind(setting):
     if setting.kind in ("int", "number"):
         return "number"
     return "cycle" if setting.choices else "text"
+
+
+def editor_command(environ):
+    """$VISUAL, else $EDITOR, split into arguments; else the system's text editor."""
+    for name in ("VISUAL", "EDITOR"):
+        command = shlex.split(environ.get(name, ""))
+        if command:
+            return command
+    return ["open", "-t"] if sys.platform == "darwin" else ["xdg-open"]
+
+
+def settings_file_rows(path, width):
+    """The padded path and button rows, and the button's (row, first cell)."""
+    room = width - len(ROW_PAD)
+    rows = wrap(f"Settings file: {clean(path)}", room, indent=0)
+    if cells(rows[-1]) + len(ROW_PAD) + len(EDITOR_BUTTON) <= room:
+        column = cells(rows[-1]) + len(ROW_PAD)
+        rows[-1] += ROW_PAD + EDITOR_BUTTON
+    else:
+        column = 0
+        rows.append(EDITOR_BUTTON)
+    button = (len(rows) - 1, column + len(ROW_PAD) + 1)
+    return [ROW_PAD + row for row in rows], button
 
 
 def clean(text):
@@ -515,6 +544,9 @@ class App:
         self.filter, self.filtering = "", False
         self.field, self.editor = None, None
         self.selected, self.top, self.hits = 0, 0, {}
+        self.button_hit = None
+        # A terminal owner replaces this to lend the terminal to a child process.
+        self.suspended = nullcontext
         self.statusline_probe = statusline_preview or (
             lambda: probe_statusline_values(self.environ)
         )
@@ -662,6 +694,31 @@ class App:
 
     def sidebar_open(self):
         return self.tab == SIDEBAR_TAB and not self.searching()
+
+    # --- editor ---
+
+    def file_row_open(self):
+        return self.tab == ADVANCED_TAB and not self.searching()
+
+    def open_in_editor(self):
+        if not Path(self.path).is_file():
+            self.status = "No settings file to open."
+            return
+        self.status = self.run_editor()
+        self.load()
+
+    def run_editor(self):
+        """Runs the editor on the file and returns the failure line, "" on success."""
+        try:
+            command = editor_command(self.environ)
+        except ValueError as error:
+            return f"Cannot read the editor command: {error}"
+        try:
+            with self.suspended():
+                code = subprocess.run([*command, self.path], check=False).returncode
+        except OSError as error:
+            return f"Cannot start {command[0]}: {error.strerror or error}"
+        return f"Editor exited with status {code}" if code else ""
 
     # --- update ---
 
@@ -1059,6 +1116,8 @@ class App:
             return
         elif self.in_statusline() and self.statusline_key(token):
             return
+        elif token == EDITOR_KEY and self.file_row_open():
+            self.open_in_editor()
         elif token in ("up", "down"):
             step = -1 if token == "up" else 1
             self.selected = min(
@@ -1118,6 +1177,10 @@ class App:
     def click(self, column, line):
         self.check_code()
         if self.confirm_close or self.field or self.editor:
+            return
+        if self.button_hit and line == self.button_hit[0]:
+            if 0 <= column - self.button_hit[1] < len(EDITOR_BUTTON):
+                self.open_in_editor()
             return
         if line in self.statusline_hits:
             self.selected = self.rows.index(self.statusline_setting())
@@ -1242,7 +1305,7 @@ class App:
 
     def body(self, width):
         """The scrolling lines, the line to keep visible and {line: row index}."""
-        self._block_rows = {}
+        self._block_rows, self._button = {}, None
         if self.editor:
             return self.editor_body(width)
         if self.outdated and (
@@ -1263,8 +1326,9 @@ class App:
             text = [row for x in shown for row in wrap(clean(x), width)]
             return text, 0, {}
         lines, rows, focus = [], {}, 0
-        if self.tab == ADVANCED_TAB and not self.searching():
-            lines = wrap(f"Settings file: {clean(self.path)}", width)
+        if self.file_row_open():
+            lines, self._button = settings_file_rows(self.path, width)
+            lines.append("─" * width)
         group = section = None
         for index, setting in enumerate(self.rows):
             if (
@@ -1326,6 +1390,12 @@ class App:
         if not self.rows:
             lines.append("no setting matches")
         return lines, focus, rows
+
+    def button_on_screen(self, head, shown):
+        """The button's (screen line, first column), None when scrolled out of view."""
+        if self._button and 0 <= self._button[0] - self.top < shown:
+            return head + self._button[0] - self.top + 1, self._button[1]
+        return None
 
     def footer(self, width, limit):
         """At most limit rows; help rows go first, then the hint."""
@@ -1435,6 +1505,7 @@ class App:
             for line, idx in self._block_rows.items()
             if 0 <= line - self.top < len(window)
         }
+        self.button_hit = self.button_on_screen(len(head), len(window))
         lines = [fit(line, width) for line in head + window + footer]
         status = (
             f"\033[{height};1H\033[2m{fit(clean(self.status), width)}{RESET}"

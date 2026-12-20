@@ -2,10 +2,14 @@ import fcntl
 import importlib.util
 import io
 import os
+import pty
 import re
+import select
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
 import threading
 import time
 import tomllib
@@ -346,7 +350,7 @@ class AdvancedTabTest(ViewCase):
         self.size = Size(30, 40)
         app = self.app()
         self.keys(app, LEFT)
-        self.assertIn(str(self.path), self.frame().replace("\r\n", ""))
+        self.assertIn(str(self.path), self.frame().replace("\r\n  ", ""))
 
     def test_section_headings_follow_the_path_in_advanced(self):
         app = self.app()
@@ -382,7 +386,7 @@ class AdvancedTabTest(ViewCase):
         self.assertEqual(app.value(s.BY_KEY["install.env"]), "x")
 
     def test_a_short_advanced_tab_scrolls_back_up_to_the_path(self):
-        self.size = Size(60, 12)
+        self.size = Size(60, 14)
         app = self.app()
         app.path = "/folder" * 14  # two screen rows, whatever the temporary path is
         self.keys(app, LEFT, DOWN, DOWN)
@@ -707,6 +711,248 @@ class UpdateKeyTest(ViewCase):
         app.last_refresh = None
         app.tick()
         self.assertEqual(self.fake.checked[-1:], ["/tmp/set"])
+
+
+class SettingsFileRowTest(ViewCase):
+    """The settings file row on the Advanced tab and its editor button."""
+
+    BUTTON = "[ Open in editor · o ]"
+
+    def setUp(self):
+        super().setUp()
+        self.log = self.path.with_name("editor.log")
+        self.fake = self.path.with_name("fake editor")
+        self.editor_script('printf "%s\\n" "$@" >"$LOG"')
+        self.env["EDITOR"] = f"'{self.fake}' --wait"
+
+    def editor_script(self, body):
+        self.fake.write_text(f"#!/bin/sh\nLOG='{self.log}'\n{body}\n")
+        self.fake.chmod(0o755)
+
+    def advanced(self):
+        app = self.app()
+        self.keys(app, LEFT)
+        return app
+
+    def screen(self):
+        return self.frame().split("\r\n")
+
+    def click_button(self, app, offset=0):
+        for line, text in enumerate(self.screen(), 1):
+            if self.BUTTON in text:
+                column = text.index(self.BUTTON) + 1 + offset
+                app.feed(f"\x1b[<0;{column};{line}M")
+                return
+        self.fail("no button on screen")
+
+    def ran_with(self):
+        return self.log.read_text().splitlines() if self.log.exists() else None
+
+    def test_the_row_is_padded_and_has_a_rule_below_it(self):
+        self.size = Size(200, 30)
+        self.advanced()
+        rows = self.screen()
+        at = next(i for i, row in enumerate(rows) if "Settings file:" in row)
+        self.assertEqual(rows[at], f"  Settings file: {self.path}  {self.BUTTON}")
+        self.assertEqual(rows[at + 1], "─" * 200)
+        self.assertEqual(rows[at + 2], "Workers")
+
+    def test_a_narrow_popup_pads_every_path_row_and_the_button(self):
+        self.size = Size(30, 40)
+        app = self.advanced()
+        rows = self.screen()
+        start = next(i for i, row in enumerate(rows) if "Settings file:" in row)
+        end = rows.index("─" * 30, start)
+        block = rows[start:end]
+        self.assertEqual(block[-1], f"  {self.BUTTON}")
+        for row in block:
+            self.assertRegex(row, r"^  \S")
+            self.assertLessEqual(len(row), 30)
+        self.assertIn(str(self.path), "".join(row[2:] for row in block))
+        self.click_button(app)
+        self.assertEqual(self.ran_with(), ["--wait", str(self.path)])
+
+    def test_the_key_and_a_click_run_the_editor_on_the_file(self):
+        self.size = Size(200, 30)
+        for name, press in (
+            ("key", lambda app: self.keys(app, "o")),
+            ("first cell", self.click_button),
+            ("last cell", lambda app: self.click_button(app, len(self.BUTTON) - 1)),
+        ):
+            with self.subTest(name):
+                self.log.unlink(missing_ok=True)
+                press(self.advanced())
+                self.assertEqual(self.ran_with(), ["--wait", str(self.path)])
+
+    def test_a_click_beside_the_button_opens_nothing(self):
+        self.size = Size(200, 30)
+        app = self.advanced()
+        for offset in (-1, len(self.BUTTON)):
+            self.click_button(app, offset)
+        self.assertIsNone(self.ran_with())
+
+    def test_visual_wins_and_a_blank_one_is_skipped(self):
+        for visual, expected in (
+            (f"'{self.fake}' --visual", ["--visual", str(self.path)]),
+            ("  ", ["--wait", str(self.path)]),
+        ):
+            with self.subTest(visual=visual):
+                self.env["VISUAL"] = visual
+                self.keys(self.advanced(), "o")
+                self.assertEqual(self.ran_with(), expected)
+
+    def test_without_an_editor_the_system_text_editor_opens_the_file(self):
+        del self.env["EDITOR"]
+        for platform, command in (
+            ("darwin", ["open", "-t"]),
+            ("linux", ["xdg-open"]),
+        ):
+            with (
+                self.subTest(platform=platform),
+                patch.object(self.view.sys, "platform", platform),
+                patch.object(self.view.subprocess, "run") as run,
+            ):
+                run.return_value.returncode = 0
+                self.keys(self.advanced(), "o")
+                run.assert_called_once_with([*command, str(self.path)], check=False)
+
+    def test_editor_arguments_never_reach_a_shell(self):
+        self.env["EDITOR"] = f"'{self.fake}' ;touch $HOME"
+        self.keys(self.advanced(), "o")
+        self.assertEqual(self.ran_with(), [";touch", "$HOME", str(self.path)])
+
+    def test_the_new_values_show_after_the_editor_returns(self):
+        key = s.BY_KEY["workers.idle_s"]
+        self.editor_script("printf '[workers]\\nidle_s = 4321\\n' >\"$2\"")
+        app = self.advanced()
+        self.keys(app, "o")
+        self.assertEqual(app.value(key), 4321)
+        self.assertIn("4321", self.frame())
+
+    def test_a_file_the_editor_broke_shows_the_load_error(self):
+        self.editor_script("printf 'not toml [' >\"$2\"")
+        app = self.advanced()
+        self.keys(app, "o")
+        self.assertIn("ERROR:", self.frame())
+        self.editor_script('printf "%s\\n" "$@" >"$LOG"')
+        self.keys(app, "o")
+        self.assertEqual(self.ran_with(), ["--wait", str(self.path)])
+
+    def test_a_failed_editor_shows_one_line(self):
+        for editor, words in (
+            ("/no/such/editor", "Cannot start /no/such/editor"),
+            ("'unclosed", "Cannot read the editor command"),
+            ("false", "Editor exited with status 1"),
+        ):
+            with self.subTest(editor=editor):
+                self.env["EDITOR"] = editor
+                app = self.advanced()
+                self.keys(app, "o")
+                self.assertIn(words, app.status)
+                self.assertIn(words, self.frame())
+
+    def test_a_missing_file_opens_nothing_and_writes_nothing(self):
+        app = self.advanced()
+        self.path.unlink()
+        self.keys(app, "o")
+        self.assertIn("No settings file", app.status)
+        self.assertIsNone(self.ran_with())
+        self.assertFalse(self.path.exists())
+
+    def test_the_key_stays_a_letter_while_typing(self):
+        app = self.at("install.env")
+        self.keys(app, ENTER, CLEAR, "o")
+        self.assertEqual(app.field.text, "o")
+        self.keys(app, ESC, "/", "o")
+        self.assertEqual(app.filter, "o")
+        self.keys(app, ENTER, "o")
+        self.assertIsNone(self.ran_with())
+
+    def test_the_key_does_nothing_on_other_tabs(self):
+        app = self.at("pr.author")
+        self.keys(app, "o")
+        self.assertIsNone(self.ran_with())
+
+    def test_a_button_scrolled_out_of_view_takes_no_click(self):
+        self.size = Size(60, 12)
+        app = self.advanced()
+        app.path = "/folder" * 14
+        opened = []
+        app.open_in_editor = lambda: opened.append(True)
+        for _ in range(8):
+            self.keys(app, DOWN)
+            if self.BUTTON in self.frame():
+                continue
+            # The rows above the scrolling body hold the tab bar.
+            for line in (1, 2):
+                for column in range(1, 61, 4):
+                    app.feed(f"\x1b[<0;{column};{line}M")
+        self.assertEqual(opened, [])
+
+
+class EditorTerminalTest(IsolatedTestCase):
+    """The popup in a real pty hands the terminal to the editor and takes it back."""
+
+    def test_the_editor_gets_a_normal_terminal_and_the_popup_comes_back(self):
+        with tempfile.TemporaryDirectory() as home:
+            seen = Path(home) / "seen"
+            config = Path(home) / "orchestration.toml"
+            config.write_text("")
+            fake = Path(home) / "editor"
+            fake.write_text(
+                f"#!{sys.executable}\n"
+                "import os, termios, time\n"
+                "mode = termios.tcgetattr(0)[3]\n"
+                f"open({str(seen)!r}, 'w').write("
+                "f'{bool(mode & termios.ICANON)} {bool(mode & termios.ECHO)} "
+                "{os.get_blocking(1)}')\n"
+                "print('EDITOR-RAN', flush=True)\n"
+                "time.sleep(1)\n"
+            )
+            fake.chmod(0o755)
+            main, child = pty.openpty()
+            fcntl.ioctl(child, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
+            process = subprocess.Popen(
+                [sys.executable, str(WATCHERS.parent / "settings-view.py")],
+                stdin=child,
+                stdout=child,
+                stderr=child,
+                env={
+                    "HOME": home,
+                    "ORCH_CONFIG": str(config),
+                    "EDITOR": str(fake),
+                    "PATH": os.environ["PATH"],
+                    "TERM": "xterm",
+                },
+                start_new_session=True,
+                preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0),
+            )
+            os.close(child)
+            self.addCleanup(os.close, main)
+            self.addCleanup(process.wait)
+            self.addCleanup(process.kill)
+            output = bytearray()
+
+            def until(text, after=0):
+                deadline = time.monotonic() + 15
+                while text not in output[after:]:
+                    self.assertLess(time.monotonic(), deadline, bytes(output[-500:]))
+                    if select.select([main], [], [], 0.1)[0]:
+                        output.extend(os.read(main, 65536))
+                return output.index(text, after)
+
+            until(b"Sidebar")
+            os.write(main, b"\x1b[D")
+            until(b"Open in editor")
+            os.write(main, b"o")
+            ran = until(b"EDITOR-RAN")
+            os.write(main, b"\x03")
+            back = until(b"Settings file:", ran)
+            self.assertIn(b"\x1b[?1000l", output[:ran])
+            self.assertIn(b"\x1b[?1000h", output[ran:back])
+            self.assertEqual(seen.read_text(), "True True True")
+            os.write(main, b"q")
+            self.assertEqual(process.wait(timeout=15), 0)
 
 
 class PopupExitTest(ViewCase):
