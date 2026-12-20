@@ -107,7 +107,8 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
             if now >= deadline {
                 return blocked;
             }
-            pause(POLL)?;
+            let retry = POLL + Duration::from_millis(self.clock.jitter(51));
+            pause(retry.min(deadline.duration_since(now).unwrap_or_default()))?;
         }
     }
 
