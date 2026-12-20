@@ -10,7 +10,7 @@ pub(super) use herdr::integration;
 pub(super) use sidebar::sidebar;
 pub(super) use watcher_services::services;
 
-fn succeeds(tool: &str, args: &[&str]) -> Result<bool, Error> {
+fn succeeds(tool: impl AsRef<std::ffi::OsStr>, args: &[&str]) -> Result<bool, Error> {
     Ok(child::run(tool, |command| command.args(args))?
         .exit_status
         .success())
@@ -43,13 +43,7 @@ pub(super) fn lock(path: &Path) -> Result<Option<u32>, Error> {
 }
 
 fn executable(name: &str) -> Option<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-    env::split_paths(&env::var_os("PATH")?)
-        .map(|p| p.join(name))
-        .find(|p| {
-            p.metadata()
-                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        })
+    which::which(name).ok()
 }
 
 fn python_available() -> Result<bool, Error> {
@@ -70,7 +64,9 @@ fn python_available() -> Result<bool, Error> {
         "import sys;sys.exit(sys.version_info < (3,11))",
     ];
     for candidate in candidates {
-        if executable(candidate).is_some() && succeeds(candidate, &args)? {
+        if let Some(path) = executable(candidate)
+            && succeeds(path, &args)?
+        {
             return Ok(true);
         }
     }

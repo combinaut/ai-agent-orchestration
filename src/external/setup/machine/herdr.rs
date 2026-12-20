@@ -104,14 +104,14 @@ pub(in crate::external::setup) fn integration(
             ..Integration::default()
         });
     }
-    if executable("curl").is_none() || executable("python3").is_none() {
+    let Some(python) = executable("python3").filter(|_| executable("curl").is_some()) else {
         return Err(Error::Refused("Herdr requires curl and python3".into()));
-    }
+    };
     let bin = executable("herdr").unwrap_or_else(|| layout.home.join(".local/bin/herdr"));
     let herdr = herdr(&layout.home, &bin)?;
     let plugins = plugins(&bin, &herdr)?;
     let (sidebar, font) = if matches!(herdr, Herdr::Current | Herdr::Install)
-        && succeeds("python3", &["-B", "-c", "import tomllib"])?
+        && succeeds(python, &["-B", "-c", "import tomllib"])?
     {
         (
             if herdr == Herdr::Current {
