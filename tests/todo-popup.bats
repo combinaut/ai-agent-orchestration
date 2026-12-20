@@ -13,7 +13,6 @@ setup() {
       # shellcheck disable=SC2034 # teardown_fixture reads FIXTURE_TMP.
       FIXTURE_TMP=$TMP
       use_home "$TMP/home"
-      export ORCH_HERDR_SETTINGS_POPUP=0
       export HERDR_CALLS="$TMP/herdr.calls" HERDR_TODO_PLUGIN="$TMP/herdr.todo-plugin"
       HCONF="$HOME/.config/herdr/config.toml"
       mkdir -p "$(dirname "$HCONF")" "$HOME/.claude" "$TMP/bin"
@@ -35,7 +34,7 @@ EOF
       ;;
   esac
   setup_fixture
-  export ORCH_HERDR_SETTINGS_POPUP=0 ORCH_HERDR_USAGE_POPUP=0
+  export ORCH_HERDR_USAGE_POPUP=0
   HCONF="$HOME/.config/herdr/config.toml"
   mkdir -p "$(dirname "$HCONF")"
   printf '[ui]\nsidebar_width = 40\n' >"$HCONF"
@@ -135,12 +134,14 @@ popup_sync_direct() {
 
 @test "popup switched off again removes the plugin and the block" {
   fresh_install
+  popup_install ORCH_HERDR_TODO_POPUP=0
+  cp "$HCONF" "$TMP/without"
   popup_install ORCH_HERDR_TODO_POPUP=1
   popup_install ORCH_HERDR_TODO_POPUP=0
   [ ! -f "$HERDR_TODO_PLUGIN" ]
   contains "$(cat "$HERDR_CALLS")" 'plugin unlink combinaut.todo'
   not_contains "$(cat "$HCONF")" "$START"
-  [ "$(cat "$HCONF")" = "$(printf '[ui]\nsidebar_width = 40')" ]
+  cmp "$HCONF" "$TMP/without"
 }
 
 @test "popup block is written through a symlinked config and survives other edits" {

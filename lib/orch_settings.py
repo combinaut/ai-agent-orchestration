@@ -576,13 +576,6 @@ SETTINGS = [
         "The Coordinator opens a to-do pane beside its own at start and after a recycle; `false` makes `todo-pane.sh` open none and close every pane labelled To-do. The to-do popup is separate",
     ),
     _g(
-        "herdr.settings_popup",
-        "ORCH_HERDR_SETTINGS_POPUP",
-        "bool",
-        True,
-        "install.sh links a Herdr plugin that opens a settings editor for this file in a popup on prefix+shift+s, with a marked `[[keys.command]]` block in Herdr's `config.toml`; `false` removes both. Needs the herdr env",
-    ),
-    _g(
         "herdr.usage_popup",
         "ORCH_HERDR_USAGE_POPUP",
         "bool",
@@ -889,6 +882,9 @@ DROPPED = {
     "focus.skip_architects": "ORCH_FOCUS_SKIP_ARCHITECTS",
 }
 
+# Accepted and ignored; the user's file keeps them.
+RETIRED = {"herdr.settings_popup": "ORCH_HERDR_SETTINGS_POPUP"}
+
 
 class ConfigError(ValueError):
     pass
@@ -1100,6 +1096,8 @@ def validate(data, label, scope):
         for name, value in entries.items():
             key = f"{table}.{name}"
             setting = BY_KEY.get(key)
+            if key in RETIRED:
+                continue
             if setting is None and key in DROPPED:
                 reason = (
                     "Radar integration retired"
@@ -1636,6 +1634,7 @@ REMOVED = {
     "ORCH_LEGACY_EXEMPT_PATHS",
     "ORCH_PR_TABS_TOPICS",
     *DROPPED.values(),
+    *RETIRED.values(),
 }
 ASSIGN = re.compile(r"^\s*(?:export\s+)?(ORCH_[A-Z0-9_]*)=")
 

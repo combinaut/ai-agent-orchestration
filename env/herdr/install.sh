@@ -143,7 +143,7 @@ popup_select() {
       ;;
     settings)
       POPUP_NAME="settings" POPUP_ID="combinaut.settings" POPUP_DIR=settings-plugin POPUP_KEY="prefix+shift+s"
-      POPUP_DESCRIPTION="orchestration settings" POPUP_SETTING=ORCH_HERDR_SETTINGS_POPUP
+      POPUP_DESCRIPTION="orchestration settings" POPUP_SETTING=""
       ;;
     usage)
       POPUP_NAME="AI usage" POPUP_ID="combinaut.usage" POPUP_DIR=usage-plugin POPUP_KEY="prefix+shift+u"

@@ -16,7 +16,7 @@ A repo key in the global file (except the two `review.*` keys above), a global k
 
 ## 🎛 Edit in a popup
 
-With the herdr env, `prefix+shift+s` opens a popup titled "Settings Orchestrator" that edits the global file. `herdr.settings_popup = false` plus a run of `install.sh` removes the key and the plugin; `python3 ~/.claude/coordinator/settings-view.py` runs the same editor in any terminal.
+With the herdr env, `prefix+shift+s` opens a popup titled "Settings Orchestrator" that edits the global file. The installer always sets it up in the herdr env. `python3 ~/.claude/coordinator/settings-view.py` runs the same editor in any terminal.
 
 The popup opens on **Sidebar**. Use ← and → to switch tabs. Each global setting shows its short name, description and when a change takes effect. A value marked `default` comes from the built-in defaults. The Sidebar tab also saves architect order, colours and display preferences. Edit repository settings in the repository’s TOML files.
 
@@ -194,7 +194,6 @@ Press **i** or run `orch-doctor --ai` to ask Claude for advice. It uses the firs
 | `herdr.socket` | `ORCH_HERDR_SOCKET` | empty | Absolute path of the Herdr socket |
 | `herdr.todo_popup` | `ORCH_HERDR_TODO_POPUP` | `true` | install.sh links a Herdr plugin that opens the to-do view in a popup titled "Your to-do" on prefix+t, with a marked `[[keys.command]]` block in Herdr's `config.toml`; `false` removes both. Needs the herdr env |
 | `herdr.todo_pane` | `ORCH_HERDR_TODO_PANE` | `true` | The Coordinator opens a to-do pane beside its own at start and after a recycle; `false` makes `todo-pane.sh` open none and close every pane labelled To-do. The to-do popup is separate |
-| `herdr.settings_popup` | `ORCH_HERDR_SETTINGS_POPUP` | `true` | install.sh links a Herdr plugin that opens a settings editor for this file in a popup on prefix+shift+s, with a marked `[[keys.command]]` block in Herdr's `config.toml`; `false` removes both. Needs the herdr env |
 | `herdr.usage_popup` | `ORCH_HERDR_USAGE_POPUP` | `true` | install.sh links the AI usage popup on prefix+shift+u in the herdr env; `false` removes the key and plugin |
 | `herdr.usage_auto_refresh` | `ORCH_HERDR_USAGE_AUTO_REFRESH` | `true` | Automatically refresh AI usage in the background watcher and while the popup is open. With `false`, the usage watcher skips collection and the popup refreshes only on open and r. `herdr.quota_popup` probes independently. Disable both settings to stop automatic provider probes |
 | `herdr.update_popup` | `ORCH_HERDR_UPDATE_POPUP` | `true` | install.sh links a Herdr plugin that opens a popup titled "Update Orchestrator" when a new orchestrator version is available; `false` unlinks the plugin and stops opening the popup. Needs the herdr env |

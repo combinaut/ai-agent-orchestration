@@ -138,7 +138,6 @@ APPLIES = {
         "watchers.path",
         "herdr.socket",
         "herdr.todo_popup",
-        "herdr.settings_popup",
         "herdr.usage_popup",
     ),
     **_applies(
@@ -228,7 +227,6 @@ HELP = {
     "herdr.socket": "Sets the connection used to talk to Herdr.",
     "herdr.todo_popup": "Enables the keyboard shortcut for opening your to-do list in a popup.",
     "herdr.todo_pane": "Shows your to-do list beside the Coordinator.",
-    "herdr.settings_popup": "Enables the keyboard shortcut for opening this settings popup.",
     "herdr.usage_popup": "Enables the keyboard shortcut for opening the AI usage popup.",
     "herdr.usage_auto_refresh": "Refreshes AI usage automatically in the background and while the popup is open. Quota alerts (herdr.quota_popup) probe independently.",
     "herdr.update_popup": "Shows a popup when a new orchestrator version is ready.",
