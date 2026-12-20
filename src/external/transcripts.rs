@@ -68,6 +68,7 @@ fn claude(id: &str, session: &str, standalone: bool) -> Option<Candidate> {
     fs::read_dir(projects)
         .ok()?
         .flatten()
+        .filter(|dir| !dir.file_name().as_encoded_bytes().starts_with(b"."))
         .find_map(|dir| file(&dir.path().join(&relative), Source::Claude))
 }
 
@@ -94,6 +95,9 @@ fn codex(id: &str, session: &str, standalone: bool) -> Vec<Candidate> {
             continue;
         };
         for entry in entries.flatten() {
+            if entry.file_name().as_encoded_bytes().starts_with(b".") {
+                continue;
+            }
             let Ok(kind) = entry.file_type() else {
                 continue;
             };
@@ -153,7 +157,9 @@ impl Transcripts for Local {
                 ".gemini/antigravity-cli/conversations",
             )
             .join(format!("{id}.db"));
-            if let Some(db) = file(&path, Source::Conversation) {
+            if !path.is_symlink()
+                && let Some(db) = file(&path, Source::Conversation)
+            {
                 if db.text.is_err() && !found.iter().any(|c| matches!(c.source, Source::Agy)) {
                     return vec![db];
                 }
@@ -168,10 +174,10 @@ impl Transcripts for Local {
 struct Step {
     #[prost(uint32, tag = "1")]
     kind: u32,
-    #[prost(message, optional, tag = "19")]
-    user: Option<User>,
-    #[prost(message, optional, tag = "114")]
-    system: Option<System>,
+    #[prost(message, repeated, tag = "19")]
+    user: Vec<User>,
+    #[prost(message, repeated, tag = "114")]
+    system: Vec<System>,
 }
 #[derive(Message)]
 struct User {
@@ -201,11 +207,14 @@ fn conversation(path: &Path) -> Result<String> {
             .as_blob()
             .map_err(|_| "agy conversation cannot read: step payload is not a blob")?;
         let step = Step::decode(bytes).map_err(|_| "invalid agy conversation step")?;
-        if let Some(user) = step.user {
+        if step.user.len() > 1 || (index == 0 && !step.system.is_empty() && !step.user.is_empty()) {
+            return Err("ambiguous agy conversation step".into());
+        }
+        if let Some(user) = step.user.into_iter().next() {
             first.get_or_insert(user.text);
         } else if index == 0
             && step.kind == 101
-            && let Some(system) = step.system
+            && let Some(system) = step.system.into_iter().next()
         {
             first.get_or_insert(system.text);
         }

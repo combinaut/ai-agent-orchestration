@@ -61,7 +61,11 @@ fn checkout_and_transcript_stores() {
         let error = String::from_utf8(out.stderr).unwrap();
         assert_eq!(out.status.code(), Some(status), "{error}");
         assert_eq!(error.lines().count(), usize::from(status != 0));
-        String::from_utf8(out.stdout).unwrap()
+        if status == 0 {
+            String::from_utf8(out.stdout).unwrap()
+        } else {
+            error
+        }
     };
     run(&[], 1);
     let args = ["--head", &head, "--session", "worker"];
@@ -79,10 +83,21 @@ fn checkout_and_transcript_stores() {
     run(&["--head", &base], 1);
     run(&["--head", &head, "--base", &swept], 1);
     run(&["--head", &"0".repeat(40)], 1);
+    stores(root, &swept, &args, run, write);
+}
+
+fn stores(
+    root: &Path,
+    swept: &str,
+    args: &[&str],
+    run: impl Fn(&[&str], i32) -> String,
+    write: impl Fn(&[&str]),
+) {
+    let head = args[1];
     let codex = format!("/root/finalize_sweep_validator_{}", &swept[..12]);
     let uuid = "11111111-1111-1111-1111-111111111111";
     write(&["c", &codex, "a", uuid]);
-    assert!(run(&["--head", &head, "--no-transcripts"], 0).contains("attestation only"));
+    assert!(run(&["--head", head, "--no-transcripts"], 0).contains("attestation only"));
     let brief = format!("finalize-sweep validator {swept}\nsession: worker");
     let put = |path: &str, value: serde_json::Value| {
         let file = root.join(path);
@@ -106,20 +121,52 @@ fn checkout_and_transcript_stores() {
     .unwrap();
     let n = u8::try_from(brief.len()).unwrap();
     let bytes = [&[0x9a, 1, n + 2, 0x12, n][..], brief.as_bytes()].concat();
-    db.execute("INSERT INTO steps VALUES(0,?1)", [bytes])
+    db.execute("INSERT INTO steps VALUES(0,?1)", [&bytes])
         .unwrap();
-    run(&args, 1);
+    run(args, 1);
     put(rollout, metadata("worker"));
-    run(&args, 0);
+    run(args, 0);
+    drop(db);
+    let moved = |a: &str, b: &str| fs::rename(root.join(a), root.join(b)).unwrap();
+    for (visible, hidden) in [
+        ("projects/p", "projects/.p"),
+        ("sessions/day", "sessions/.day"),
+    ] {
+        moved(visible, hidden);
+        assert!(run(args, 1).contains("no supported transcript"));
+        moved(hidden, visible);
+    }
+    let mut wrong_path = metadata("worker");
+    wrong_path["payload"]["source"]["subagent"]["thread_spawn"]["agent_path"] =
+        json!("/root/other");
+    put(rollout, wrong_path);
+    assert!(run(args, 1).contains("no supported transcript"));
+    put(rollout, metadata("worker"));
+    #[cfg(unix)]
+    {
+        let path = root.join(format!("{uuid}.db"));
+        let outside = root.join("outside.db");
+        fs::rename(&path, &outside).unwrap();
+        std::os::unix::fs::symlink(&outside, &path).unwrap();
+        assert!(run(args, 1).contains("no supported transcript"));
+        fs::rename(outside, path).unwrap();
+    }
+    let db = rusqlite::Connection::open(root.join(format!("{uuid}.db"))).unwrap();
+    for extra in [bytes.clone(), vec![8, 101, 146, 7, 3, 10, 1, 65]] {
+        let payload = [bytes.clone(), extra].concat();
+        db.execute("UPDATE steps SET step_payload=?1", [payload])
+            .unwrap();
+        assert!(run(args, 1).contains("ambiguous agy conversation step"));
+    }
     db.execute("UPDATE steps SET step_payload=NULL", [])
         .unwrap();
-    run(&args, 1);
+    run(args, 1);
     #[cfg(unix)]
     {
         write(&["a"]);
         let file = root.join(brain);
         fs::rename(&file, root.join("outside")).unwrap();
         std::os::unix::fs::symlink(root.join("outside"), file).unwrap();
-        run(&args, 1);
+        run(args, 1);
     }
 }
