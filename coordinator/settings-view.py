@@ -15,6 +15,7 @@ import doctor_tab  # noqa: E402
 import feed_attach  # noqa: E402
 import orch_settings  # noqa: E402
 import popup_terminal  # noqa: E402
+import sidebar_rows  # noqa: E402
 import sidebar_tab  # noqa: E402
 import todo_popup  # noqa: E402
 import update_check  # noqa: E402
@@ -364,8 +365,11 @@ def probe_statusline_values(environ, cwd=None):
         if cache.is_file():
             limits, _ = usage_data.read_cache(cache)
             now = time.time()
-            usage = usage_data.summary_line(limits, now)
-            usage_preview = usage_data.summary_line(limits, now, color=use_color)
+            icons = sidebar_rows.icon_choice(sidebar_rows.installed_icons)
+            usage = usage_data.summary_line(limits, now, icons=icons)
+            usage_preview = usage_data.summary_line(
+                limits, now, color=use_color, icons=icons
+            )
     except (OSError, ValueError):
         pass
     if not usage_preview:

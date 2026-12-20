@@ -11,13 +11,16 @@ import select
 import sqlite3
 import subprocess
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import question_remind
+import sidebar_rows
 from reminder_picker import RESET
 from usage_records import (
     FRESH_S,
@@ -52,6 +55,32 @@ PALETTE = {
 }
 REFRESH_INTERVAL = 60
 GEMINI_REFRESH_INTERVAL = 5 * 60
+FIRST_PAINT_WORKER_BUDGET = 0.2
+CLAUDE_CONFIG_MAX = 8 * 1024 * 1024
+SCOPED_LIMITS_MAX = 8
+EMAIL_MAX = 254
+CLAUDE_PLANS = {
+    "claude_pro": "Pro",
+    "claude_max": "Max",
+    "claude_team": "Team",
+    "claude_enterprise": "Enterprise",
+}
+CLAUDE_MAX_SIZES = {
+    "default_claude_max_5x": "5x",
+    "default_claude_max_20x": "20x",
+}
+CODEX_PLANS = {
+    "free": "Free",
+    "go": "Go",
+    "plus": "Plus",
+    "pro": "Pro",
+    "prolite": "Pro Lite",
+    "promax": "Pro Max",
+    "team": "Team",
+    "business": "Business",
+    "enterprise": "Enterprise",
+    "edu": "Edu",
+}
 AUTO_REFRESH_SETTING = "ORCH_HERDR_USAGE_AUTO_REFRESH"
 OVERVIEW = {
     "claude": ("Weekly",),
@@ -59,6 +88,8 @@ OVERVIEW = {
     "gemini": ("5-hour", "Weekly"),
 }
 AGY_USAGE = ("agy", "-p", "/usage", "--output-format", "json")
+INITIALIZE_REQUEST, QUOTA_REQUEST, ACCOUNT_REQUEST = 1, 2, 3
+ACCOUNT_GRACE = 1.0
 
 
 @dataclass(frozen=True)
@@ -72,11 +103,22 @@ class Window:
     quota_group: str | None = None
 
 
+@dataclass(frozen=True)
+class Account:
+    plan: str | None = None
+    email: str | None = field(default=None, repr=False)
+    known: bool = field(default=True, compare=False)
+    """False when the account read gave no answer."""
+
+
 @dataclass
 class Snapshot:
     limits: dict = field(default_factory=dict)
     costs: list | None = None
     workers: list | None = None
+    accounts: dict = field(default_factory=dict)
+    scoped: list = field(default_factory=list)
+    """Claude's per-model limits, for display only."""
 
 
 def pace(window, now):
@@ -102,6 +144,15 @@ def pace(window, now):
     if (depletion - window.reset) * rate <= 10:
         return "tight", depletion - now
     return "good", depletion - now
+
+
+def reserve(window, now):
+    """Whole percent of the window passed but not used at the reading, when above zero."""
+    if pace(window, now)[0] == "unknown":
+        return None
+    elapsed = window.observed - (window.reset - window.duration)
+    spare = round(100 * elapsed / window.duration - window.used)
+    return spare if spare > 0 else None
 
 
 def duration(seconds):
@@ -150,11 +201,67 @@ def claude_limits(home, now):
     return limits
 
 
-def read_chunks(proc, deadline, cancelled):
+def known(table, key):
+    return table.get(key) if isinstance(key, str) else None
+
+
+def email_address(value):
+    usable = isinstance(value, str) and "@" in value and len(value) <= EMAIL_MAX
+    return value if usable and value.isprintable() else None
+
+
+def read_claude_config(home):
+    path = home / ".claude.json"
+    try:
+        if not path.is_file():
+            return {}
+        with path.open("rb") as stream:
+            raw = stream.read(CLAUDE_CONFIG_MAX + 1)
+        return mapping(json.loads(raw)) if len(raw) <= CLAUDE_CONFIG_MAX else {}
+    except (OSError, ValueError, RecursionError):
+        return {}
+
+
+def claude_plan(account):
+    plan = known(CLAUDE_PLANS, account.get("organizationType"))
+    size = known(CLAUDE_MAX_SIZES, account.get("organizationRateLimitTier"))
+    return f"{plan} {size}" if plan == "Max" and size else plan
+
+
+def scoped_window(entry, observed):
+    entry = mapping(entry)
+    name = mapping(mapping(entry.get("scope")).get("model")).get("display_name")
+    if entry.get("kind") != "weekly_scoped" or not isinstance(name, str) or not name:
+        return None
+    return window(name, entry.get("percent"), entry.get("resets_at"), WEEK, observed)
+
+
+def scoped_limits(config, account, now):
+    usage = mapping(config.get("cachedUsageUtilization"))
+    owner = account.get("accountUuid")
+    fetched = usage.get("fetchedAtMs")
+    if not owner or usage.get("accountUuid") != owner or not number(fetched):
+        return []
+    entries = array(mapping(usage.get("utilization")).get("limits"))
+    windows = (scoped_window(entry, fetched / 1000) for entry in entries)
+    return [item for item in windows if current_reading(item, now)][:SCOPED_LIMITS_MAX]
+
+
+def claude_profile(home, now):
+    """The signed-in Claude account and its per-model limits, as Claude Code saved them."""
+    config = read_claude_config(home)
+    account = mapping(config.get("oauthAccount"))
+    return (
+        Account(claude_plan(account), email_address(account.get("emailAddress"))),
+        scoped_limits(config, account, now),
+    )
+
+
+def read_chunks(proc, until, cancelled):
     size = 0
     fd = proc.stdout.fileno()
     while True:
-        remaining = deadline - time.monotonic()
+        remaining = until() - time.monotonic()
         if cancelled() or remaining <= 0:
             raise TimeoutError
         if not select.select([fd], [], [], min(0.2, remaining))[0]:
@@ -182,7 +289,7 @@ def json_command(args, cancelled, **kwargs):
             stderr=subprocess.DEVNULL,
             **kwargs,
         ) as proc:
-            raw = b"".join(read_chunks(proc, deadline, cancelled))
+            raw = b"".join(read_chunks(proc, lambda: deadline, cancelled))
             if proc.wait(timeout=max(0, deadline - time.monotonic())) == 0:
                 return json.loads(raw)
     except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -190,11 +297,31 @@ def json_command(args, cancelled, **kwargs):
     return None
 
 
-def codex_rpc(cancelled):
+def reply_lines(chunks):
+    pending = b""
+    for chunk in chunks:
+        *lines, pending = (pending + chunk).split(b"\n")
+        for line in lines:
+            yield mapping(json.loads(line))
+
+
+def request_usage(send, wanted):
+    send(method="initialized")
+    if ACCOUNT_REQUEST in wanted:
+        send(id=ACCOUNT_REQUEST, method="account/read", params={"refreshToken": False})
+    send(id=QUOTA_REQUEST, method="account/rateLimits/read")
+
+
+def codex_rpc(cancelled, account=None):
+    """The quota result, or None. A given `account` is filled from account/read."""
     from watcher_runtime import probe_process
 
     if cancelled():
         return None
+    wanted = {QUOTA_REQUEST}
+    if account is not None:
+        wanted.add(ACCOUNT_REQUEST)
+    replies = {}
     deadline = time.monotonic() + PROBE_TIMEOUT
     try:
         with probe_process(
@@ -211,26 +338,29 @@ def codex_rpc(cancelled):
                 proc.stdin.flush()
 
             send(
-                id=1,
+                id=INITIALIZE_REQUEST,
                 method="initialize",
                 params={"clientInfo": {"name": "orch-usage", "version": "1"}},
             )
-            pending = b""
-            for chunk in read_chunks(proc, deadline, cancelled):
-                *lines, pending = (pending + chunk).split(b"\n")
-                for line in lines:
-                    reply = mapping(json.loads(line))
-                    if reply.get("id") == 1:
-                        if "result" not in reply:
-                            return None
-                        send(method="initialized")
-                        send(id=2, method="account/rateLimits/read")
-                    elif reply.get("id") == 2:
-                        result = reply.get("result")
-                        return result if isinstance(result, dict) else None
+            chunks = read_chunks(proc, lambda: deadline, cancelled)
+            for reply in reply_lines(chunks):
+                key = reply.get("id")
+                if key == INITIALIZE_REQUEST:
+                    if "result" not in reply:
+                        break
+                    request_usage(send, wanted)
+                elif key in wanted:
+                    replies[key] = reply.get("result")
+                    if key == QUOTA_REQUEST:
+                        deadline = min(deadline, time.monotonic() + ACCOUNT_GRACE)
+                    if wanted <= replies.keys():
+                        break
     except (OSError, ValueError):
         pass
-    return None
+    if account is not None:
+        account.update(mapping(replies.get(ACCOUNT_REQUEST)))
+    quota = replies.get(QUOTA_REQUEST)
+    return quota if isinstance(quota, dict) else None
 
 
 def codex_windows(bucket, observed, limit_id, *, rollout=False):
@@ -346,8 +476,26 @@ def rollout_limits(codex_home, now):
     ]
 
 
-def codex_limits(codex_home, cancelled, *, cached=()):
-    result = codex_rpc(cancelled)
+def codex_account(result, seen):
+    """The signed-in details to show, or None when this read tells nothing."""
+    answered = "account" in seen
+    if not answered and result is None:
+        return None
+    if answered and seen["account"] is None:
+        return Account()
+    identity = mapping(seen.get("account"))
+    quota_plan = mapping(mapping(result).get("rateLimits")).get("planType")
+    plan = known(CODEX_PLANS, quota_plan) or known(
+        CODEX_PLANS, identity.get("planType")
+    )
+    return Account(plan, email_address(identity.get("email")), known=answered)
+
+
+def codex_limits(codex_home, cancelled, *, cached=(), account=None):
+    seen = {}
+    result = codex_rpc(cancelled, None if account is None else seen)
+    if account is not None and (details := codex_account(result, seen)):
+        account["codex"] = details
     observed = time.time()
     if result is None:
         if cancelled():
@@ -598,10 +746,12 @@ def style(text, shade, color):
     return PALETTE[shade] + text + RESET if color else text
 
 
-def summary_line(limits, now, *, color=False):
+def summary_line(limits, now, *, color=False, icons="Off"):
     parts = []
     for provider, tag in PROVIDER_TAGS:
-        letter = style(tag, provider, color)
+        letter = style(
+            sidebar_rows.vendor_mark(provider, icons) or tag, provider, color
+        )
         item = weekly_window(limits, provider)
         if not current_reading(item, now):
             parts.append(f"{letter} {style('?', 'secondary', color)}")
@@ -629,7 +779,23 @@ def auto_refresh_enabled(environ):
     return settings.get(AUTO_REFRESH_SETTING, "1") != "0"
 
 
-def collect_limits(home, codex_home, cancelled, now, *, force=False):
+def gemini_due(cached_limits, probed_at, now):
+    return (
+        "gemini" not in cached_limits
+        or probed_at is None
+        or not 0 <= now - probed_at < GEMINI_REFRESH_INTERVAL
+    )
+
+
+def providers_due(force):
+    """The providers a collect started now reads."""
+    cached_limits, probed_at = read_cache(cache_path(Path.home()))
+    if force or gemini_due(cached_limits, probed_at, time.time()):
+        return set(PROVIDERS)
+    return set(PROVIDERS) - {"gemini"}
+
+
+def collect_limits(home, codex_home, cancelled, now, *, force=False, account=None):
     cache = cache_path(home)
     if cancelled():
         return cached_fallback(cache, now)
@@ -644,16 +810,14 @@ def collect_limits(home, codex_home, cancelled, now, *, force=False):
             cached_limits, gemini_probed_at = read_cache(cache)
             claude = claude_limits(home, now)
             codex = codex_limits(
-                codex_home, cancelled, cached=cached_limits.get("codex", ())
-            )
-            gemini_fresh = (
-                not force
-                and "gemini" in cached_limits
-                and gemini_probed_at is not None
-                and 0 <= now - gemini_probed_at < GEMINI_REFRESH_INTERVAL
+                codex_home,
+                cancelled,
+                cached=cached_limits.get("codex", ()),
+                account=account,
             )
             gemini = None
-            if not gemini_fresh and not cancelled():
+            due = force or gemini_due(cached_limits, gemini_probed_at, now)
+            if due and not cancelled():
                 gemini = gemini_limits(cancelled)
                 gemini_probed_at = now
             limits = {
@@ -671,16 +835,63 @@ def collect_limits(home, codex_home, cancelled, now, *, force=False):
         return cached_fallback(cache, now)
 
 
-def collect(cancelled, *, force=False):
+def codex_dir(home):
+    return Path(os.environ.get("CODEX_HOME") or home / ".codex")
+
+
+def ledger_path(home):
+    return home / ".claude/coordinator/usage-ledger.tsv"
+
+
+def worker_readings(home, codex_home, cancelled):
     from usage_workers import live_workers
 
+    return live_workers(
+        home, codex_home, lambda args: json_command(args, cancelled), cancelled
+    )
+
+
+def quick_workers(home, codex_home):
+    """The running workers, or None when the lookup fails or outlasts the budget."""
+    expired = threading.Event()
+    pool = ThreadPoolExecutor(max_workers=1)
+    lookup = pool.submit(worker_readings, home, codex_home, expired.is_set)
+    pool.shutdown(wait=False)
+    try:
+        return lookup.result(timeout=FIRST_PAINT_WORKER_BUDGET)
+    except Exception:  # the popup opens whatever the lookup raises
+        return None
+    finally:
+        expired.set()
+
+
+def saved_snapshot():
+    """What the popup shows before its first collect ends; starts no provider probe."""
     home = Path.home()
-    codex_home = Path(os.environ.get("CODEX_HOME") or home / ".codex")
     now = time.time()
+    claude, scoped = claude_profile(home, now)
     return Snapshot(
-        collect_limits(home, codex_home, cancelled, now, force=force),
-        weekly_costs(home / ".claude/coordinator/usage-ledger.tsv", now),
-        live_workers(
-            home, codex_home, lambda args: json_command(args, cancelled), cancelled
-        ),
+        cached_fallback(cache_path(home), now),
+        weekly_costs(ledger_path(home), now),
+        quick_workers(home, codex_dir(home)),
+        {"claude": claude},
+        scoped,
+    )
+
+
+def collect(cancelled, *, force=False):
+    home = Path.home()
+    codex_home = codex_dir(home)
+    now = time.time()
+    accounts = {}
+    limits = collect_limits(
+        home, codex_home, cancelled, now, force=force, account=accounts
+    )
+    accounts["claude"], scoped = claude_profile(home, now)
+    return Snapshot(
+        limits,
+        weekly_costs(ledger_path(home), now),
+        worker_readings(home, codex_home, cancelled),
+        accounts,
+        scoped,
     )

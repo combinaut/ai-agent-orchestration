@@ -8,10 +8,13 @@ from contextlib import redirect_stderr, redirect_stdout
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from test_support import IsolatedTestCase
 
+import icon_font
+import sidebar_rows
 import usage_data
 from reminder_picker import RESET, SGR
 
@@ -202,6 +205,43 @@ class LineTests(IsolatedTestCase):
         ):
             rc = orch_usage.main(["--line", *extra_args])
         return rc, out.getvalue()
+
+    def write_weekly(self):
+        window = usage_data.Window(
+            "Weekly", 42, NOW + usage_data.WEEK // 2, usage_data.WEEK, NOW
+        )
+        usage_data.write_cache(
+            usage_data.cache_path(self.home), {"claude": [window]}, None
+        )
+
+    def icon_line(self, saved=None, font=True, flags=("--icons",), env=None):
+        self.write_weekly()
+        path = self.home / "font.ttf"
+        path.unlink(missing_ok=True)
+        if font:
+            path.touch()
+        with (
+            patch.object(icon_font, "installed_path", return_value=path),
+            patch.object(sidebar_rows, "saved_icons", return_value=saved),
+        ):
+            return self.run_line(flags, {"SSH_CONNECTION": "", **(env or {})})[1]
+
+    def test_icons_replace_letters_when_asked_and_the_font_is_installed(self):
+        marks = [sidebar_rows.GLYPHS[name] for name in ("claude", "gpt", "gemini")]
+        expected = f"{marks[0]} 42% · {marks[1]} ? · {marks[2]} ?\n"
+        self.assertEqual(self.icon_line(), expected)
+
+    def test_letters_stay_when_the_icons_cannot_be_trusted(self):
+        letters = "C 42% · X ? · G ?\n"
+        self.assertEqual(self.icon_line(flags=()), letters)
+        self.assertEqual(self.icon_line(font=False), letters)
+        self.assertEqual(self.icon_line(env={"SSH_CONNECTION": "1"}), letters)
+        for choice in ("Text", "Off"):
+            self.assertEqual(self.icon_line(saved=choice), letters)
+
+    def test_letters_stay_on_output_that_cannot_hold_the_icons(self):
+        with patch.object(orch_usage.sys, "stdout", SimpleNamespace(encoding="ascii")):
+            self.assertEqual(orch_usage.line_icons(["--line", "--icons"]), "Off")
 
     def test_line_reads_cache_only_and_formats_summary(self):
         limits = {

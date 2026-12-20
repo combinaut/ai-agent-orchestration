@@ -6,11 +6,17 @@ In Herdr, press `prefix+shift+u` to open AI usage. The overview shows Claude, Co
 
 Use ← and → or keys **1**–**4** to switch between Overview, Claude, Codex, and Gemini. The provider tabs list running workers and the token count reported for each session. The Claude tab also groups recorded costs for sessions closed this week by workspace. Press **q** or **Esc** to close.
 
-The open popup checks for updates about every 60 seconds. With `watchers.service = true`, the `orch.coord-watcher-usage` service also collects in the background and waits 60 seconds after each pass. Automatic collections reuse the last Gemini reading for five minutes after an attempt. The popup, background watcher, and quota alerts share one collection lock per home directory (`~/.claude/coordinator/usage-cache.lock`). If the lock is busy, they use any current readings from `~/.claude/coordinator/usage-cache.json`. Press **r** while the popup is idle to request a fresh probe of all providers. The request uses cached readings if another collector holds the lock.
+The vendor icons stand before the provider names in the tabs and headings when the sidebar would use them: **Vendor icons** is **Font**, or it is unset and the icon font is found. The names appear plain until that is known.
+
+The popup opens with the readings saved in `~/.claude/coordinator/usage-cache.json` and starts a refresh at once. With automatic refresh on, it also refreshes every 30 seconds while open. Tools due for a refresh show **refreshing…** beside their name until the whole refresh finishes. Otherwise, when a reading has a time, the text gives the age of the newest one (**updated just now**, **updated 2m ago**). Claude and Codex are read on every refresh; Gemini is probed at most every five minutes, unless you force it with **r**. With `watchers.service = true`, the `orch.coord-watcher-usage` service also collects in the background and waits 60 seconds after each pass. Automatic collections reuse the last Gemini reading for five minutes after an attempt. The popup, background watcher, and quota alerts share one collection lock per home directory (`~/.claude/coordinator/usage-cache.lock`). If the lock is busy, they use any current readings from `~/.claude/coordinator/usage-cache.json`. Press **r** while the popup is idle to request a fresh probe of all providers. The request uses cached readings if another collector holds the lock.
+
+Beside each provider name the popup shows the plan when it knows it: Claude's from `~/.claude.json`, Codex's from the Codex app server. A pace line starts with **N% in reserve** when the share of the window already passed is larger than the share used. The Claude and Codex tabs show the signed-in account's email; the Overview does not.
+
+Claude's per-model weekly limits, such as **Fable**, appear under **Weekly** with their own age. They come from the usage copy Claude Code saves in `~/.claude.json`, which it updates only now and then. A row is left out when the copy belongs to another account, its reset has passed, or it is older than six hours. These rows are for display only: quota alerts, `orch-usage --line` and worker choice do not use them. The popup only reads that file, and the email is never written to the usage cache.
 
 Set `herdr.usage_auto_refresh = false` to stop the background watcher from collecting and refresh the popup only on open and **r**. With `herdr.quota_popup` enabled, quota alerts continue to collect independently.
 
-The popup shows **unknown** when a reading is missing or unavailable. To remove the binding, set `herdr.usage_popup = false` and rerun the installer.
+The popup shows **unknown** when a reading is missing or unavailable after a refresh. A saved reading past its reset or older than six hours is left out on open. To remove the binding, set `herdr.usage_popup = false` and rerun the installer.
 
 ## Quota alerts in Herdr
 
@@ -22,7 +28,9 @@ Run `orch-usage` to print the last reported Claude weekly quota and the recorded
 
 Run `orch-usage --line` for a one-line plain-text status summary such as `C 42% · X 89%↑ · G 12%` (weekly used percentage per provider; `↑` when the projected pace runs out before reset; `?` when missing, reset, or older than 6 hours). Pass `--color` (`orch-usage --line --color`) to colour the provider letters, percentages, and `↑` with the AI usage popup palette; `NO_COLOR` disables colour. It only reads `~/.claude/coordinator/usage-cache.json`, written by the AI usage collector, and never spawns provider probes. When the cache file does not exist, it prints nothing and exits 0.
 
-The Claude Code [status line](status-line.md) appends the `orch-usage --line --color` output as its `usage` block (last by default, configurable via `statusline.blocks`) when `~/.local/bin/orch-usage` is installed and produces output, bounded by a 1-second timeout.
+With `--line`, add `--icons` (`orch-usage --line --icons`) to put the vendor icons in place of the letters `C`, `X` and `G`. The icons show when the sidebar's **Vendor icons** choice is **Font**, or when it is unset, the icon font is installed for this user, and the session is not over SSH; otherwise the letters stay. On UTF output, a saved **Font** choice requests the vendor icons even if the font is missing.
+
+The Claude Code [status line](status-line.md) appends the `orch-usage --line --color --icons` output as its `usage` block (last by default, configurable via `statusline.blocks`) when `~/.local/bin/orch-usage` is installed and produces output, bounded by a 1-second timeout.
 
 To show it in Herdr's tab bar status area (`~/.config/herdr/config.toml`):
 

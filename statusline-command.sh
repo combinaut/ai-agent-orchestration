@@ -375,7 +375,7 @@ for block in ${blocks[@]+"${blocks[@]}"}; do
     usage)
       usage_bin="$HOME/.local/bin/orch-usage"
       if [ -x "$usage_bin" ]; then
-        usage_line=$(run_bounded "$usage_bin" --line --color)
+        usage_line=$(run_bounded "$usage_bin" --line --color --icons)
         usage_line=${usage_line%%$'\n'*}
         [ -n "$usage_line" ] && segments+=("$usage_line")
       fi

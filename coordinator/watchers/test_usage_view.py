@@ -7,6 +7,8 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import textwrap
+import threading
 import time
 import uuid
 from concurrent.futures import Future
@@ -18,6 +20,8 @@ from unittest.mock import patch
 
 from test_support import IsolatedTestCase
 
+import agent_order
+import sidebar_rows
 from reminder_picker import SGR, cells
 
 spec = importlib.util.spec_from_file_location(
@@ -62,8 +66,8 @@ class UsageViewTest(IsolatedTestCase):
         colored = " ".join(view.limit_lines(window, 0, "codex", True))
         plain = " ".join(view.limit_lines(window, 0, "codex", False))
         self.assertIn(data.PALETTE["short"] + "▎", colored)
-        self.assertIn(data.PALETTE["codex"] + "█", colored)
-        self.assertEqual(SGR.sub("", colored), plain)
+        self.assertIn(data.PALETTE["codex"] + view.BAR, colored)
+        self.assertEqual(SGR.sub("", colored).count("▎"), plain.count("▎"))
         self.assertIn("runs out in", plain)
 
     def test_palette_and_style_come_from_shared_usage_data(self):
@@ -170,7 +174,7 @@ class UsageViewTest(IsolatedTestCase):
                 self.assertTrue(unknown.endswith("unknown"))
                 self.assertEqual(cells(unknown), end)
 
-    def test_automatic_refresh_waits_60_seconds_skips_in_flight_and_stops_on_close(
+    def test_automatic_refresh_waits_30_seconds_skips_in_flight_and_stops_on_close(
         self,
     ):
         now = 500
@@ -191,30 +195,30 @@ class UsageViewTest(IsolatedTestCase):
         )
         with patch.object(view.time, "monotonic", side_effect=lambda: now):
             app.tick()
-            now = 559.9
+            now = 529.9
             app.tick()
             self.assertEqual(starts, [(500, False)])
+            now = 530
+            app.tick()
+            self.assertEqual(starts, [(500, False), (530, False)])
             now = 560
             app.tick()
-            self.assertEqual(starts, [(500, False), (560, False)])
-            now = 620
-            app.tick()
-            self.assertEqual(starts, [(500, False), (560, False)])
-            now = 630
+            self.assertEqual(starts, [(500, False), (530, False)])
+            now = 570
             app.pending.set_result(data.Snapshot())
             app.tick()
-            now = 689.9
+            now = 599.9
             app.tick()
-            self.assertEqual(starts, [(500, False), (560, False)])
-            now = 690
+            self.assertEqual(starts, [(500, False), (530, False)])
+            now = 600
             app.tick()
-            self.assertEqual(starts, [(500, False), (560, False), (690, False)])
+            self.assertEqual(starts, [(500, False), (530, False), (600, False)])
             app.pending.set_result(data.Snapshot())
             app.tick()
             app.feed("q")
             now = 900
             app.tick()
-            self.assertEqual(starts, [(500, False), (560, False), (690, False)])
+            self.assertEqual(starts, [(500, False), (530, False), (600, False)])
 
     def test_r_forces_refresh_and_skips_when_in_flight(self):
         calls = []
@@ -285,6 +289,594 @@ class UsageViewTest(IsolatedTestCase):
                     app.tick()
                     self.assertEqual(calls, [(500, False), (1100, True)])
 
+    def make_app(self, refresh, *, height=30, environ=None, **kwargs):
+        return view.App(
+            io.StringIO(),
+            refresh,
+            lambda: os.terminal_size((80, height)),
+            {"NO_COLOR": "1", **(environ or {})},
+            **kwargs,
+        )
+
+    def saved_snapshot(self, limits, workers=lambda *_args: []):
+        data.write_cache(data.cache_path(self.home), limits, time.time())
+        with (
+            patch.dict(os.environ, {"HOME": str(self.home)}),
+            patch.object(data, "worker_readings", side_effect=workers),
+        ):
+            return data.saved_snapshot()
+
+    def test_first_paint_shows_saved_readings_with_their_age(self):
+        now = time.time()
+        fresh = data.Window("Weekly", 25, now + data.WEEK, data.WEEK, now - 185)
+        idle = data.Window(
+            "Other Weekly", 0, observed=now, quota_group="Other", duration=data.WEEK
+        )
+        saved = self.saved_snapshot({"claude": [fresh], "gemini": [idle]})
+        app = self.make_app(
+            lambda _force: Future(), saved=lambda: saved, due=lambda _force: set()
+        )
+        app.tick()
+        self.assertIn("Claude  updated 3m ago", app.previous)
+        self.assertIn("75.0% left", app.previous)
+        self.assertIn("Workers    0 running", app.previous)
+        self.assertNotIn("Refreshing", app.previous)
+        self.assertIn("Codex  refreshing…", app.previous)
+        self.assertRegex(app.previous, r"Weekly +refreshing…")
+        app.feed("4")
+        app.tick()
+        self.assertNotIn("Other Weekly", app.previous)
+
+    def test_first_paint_leaves_out_readings_that_are_not_current(self):
+        now = time.time()
+        saved = self.saved_snapshot(
+            {
+                "claude": [
+                    data.Window("Weekly", 25, now - 1, data.WEEK, now - 60),
+                ],
+                "codex": [
+                    data.Window(
+                        "Weekly",
+                        25,
+                        now + data.WEEK,
+                        data.WEEK,
+                        now - data.FRESH_S - 1,
+                    )
+                ],
+            }
+        )
+        app = self.make_app(lambda _force: Future(), saved=lambda: saved)
+        app.tick()
+        self.assertNotIn("% left", app.previous)
+        self.assertRegex(app.previous, r"Weekly +refreshing…")
+
+    def test_first_paint_does_not_wait_for_slow_or_failing_workers(self):
+        now = time.time()
+        fresh = data.Window("Weekly", 25, now + data.WEEK, data.WEEK, now)
+        released = []
+
+        def slow(_home, _codex_home, cancelled):
+            end = time.monotonic() + 3
+            while not cancelled() and time.monotonic() < end:
+                time.sleep(0.01)
+            released.append(cancelled())
+            return []
+
+        def failing(*_args):
+            raise RuntimeError("herdr broke")
+
+        for workers in (slow, failing):
+            with self.subTest(workers=workers.__name__):
+                start = time.monotonic()
+                saved = self.saved_snapshot({"claude": [fresh]}, workers)
+                self.assertLess(time.monotonic() - start, 1)
+                self.assertIsNone(saved.workers)
+                self.assertEqual(saved.limits["claude"], [fresh])
+        end = time.monotonic() + 1
+        while not released and time.monotonic() < end:
+            time.sleep(0.01)
+        self.assertEqual(released, [True])
+
+    def test_popup_opens_from_the_saved_readings(self):
+        saved = data.Snapshot(workers=[])
+        apps = []
+
+        def serve(make_app, *_args):
+            apps.append(make_app(io.StringIO()))
+            self.assertEqual(apps[0].snapshot.workers, [])
+            apps[0].tick()
+
+        with (
+            patch.object(data, "saved_snapshot", return_value=saved),
+            patch.object(data, "providers_due", return_value={"codex"}) as due,
+            patch.object(data, "collect", return_value=data.Snapshot()),
+            patch.object(view.todo_popup, "configure"),
+            patch.object(view.sys, "argv", ["usage-view.py"]),
+            patch.object(
+                view.os, "get_terminal_size", return_value=os.terminal_size((80, 30))
+            ),
+            patch.object(view.popup_terminal, "serve", side_effect=serve),
+        ):
+            view.main()
+        due.assert_called_once_with(False)
+
+    def test_provider_text_follows_each_refresh(self):
+        clock = [1_900_000_000]
+        results = []
+        due = [{"claude", "codex", "gemini"}]
+
+        def refresh(_force):
+            results.append(Future())
+            return results[-1]
+
+        app = self.make_app(
+            refresh,
+            environ={"ORCH_HERDR_USAGE_AUTO_REFRESH": "0"},
+            due=lambda _force: due[0],
+        )
+
+        def beside(name):
+            app.tick()
+            return next(
+                line
+                for line in app.previous.splitlines()
+                if line.startswith(f" {name}")
+            )
+
+        def reading(observed):
+            return data.Window("Weekly", 25, observed + data.WEEK, data.WEEK, observed)
+
+        with (
+            patch.object(view.time, "time", side_effect=lambda: clock[0]),
+            patch.object(view.time, "monotonic", side_effect=lambda: clock[0]),
+        ):
+            for tab, name in zip("1234", ("Claude", "Claude", "Codex", "Gemini")):
+                app.feed(tab)
+                self.assertEqual(beside(name), f" {name}  refreshing…")
+                self.assertNotRegex(app.previous, r"Weekly +unknown")
+                self.assertRegex(app.previous, r"Weekly +refreshing…")
+            results[-1].set_result(
+                data.Snapshot(
+                    {
+                        "claude": [reading(clock[0])],
+                        "gemini": [reading(clock[0])],
+                    }
+                )
+            )
+            app.feed("1")
+            self.assertEqual(beside("Claude"), " Claude  updated just now")
+            self.assertEqual(beside("Codex"), " Codex")
+            self.assertRegex(app.previous, r"Weekly +unknown")
+            clock[0] += 59
+            self.assertEqual(beside("Claude"), " Claude  updated just now")
+            clock[0] += 61
+            self.assertEqual(beside("Claude"), " Claude  updated 2m ago")
+            due[0] = {"claude", "codex"}
+            app.feed("r")
+            for tab, name, text in (
+                ("1", "Claude", "refreshing…"),
+                ("1", "Codex", "refreshing…"),
+                ("1", "Gemini", "updated 2m ago"),
+                ("2", "Claude", "refreshing…"),
+                ("4", "Gemini", "updated 2m ago"),
+            ):
+                app.feed(tab)
+                self.assertEqual(beside(name), f" {name}  {text}")
+
+    def test_gemini_is_due_after_five_minutes_or_on_r(self):
+        now = 1_900_000_000
+        cache = data.cache_path(self.home)
+        every = {"claude", "codex", "gemini"}
+        with (
+            patch.dict(os.environ, {"HOME": str(self.home)}),
+            patch.object(data.time, "time", return_value=now),
+        ):
+            self.assertEqual(data.providers_due(False), every)
+            data.write_cache(cache, {}, now - 299)
+            self.assertEqual(data.providers_due(False), {"claude", "codex"})
+            self.assertEqual(data.providers_due(True), every)
+            data.write_cache(cache, {}, now - 300)
+            self.assertEqual(data.providers_due(False), every)
+
+    def test_missing_workers_read_refreshing_until_the_first_collect_ends(self):
+        result = Future()
+        app = self.make_app(lambda _force: result)
+        for tab, unread in (
+            ("1", "  Workers    refreshing…"),
+            ("2", "   refreshing…"),
+        ):
+            app.feed(tab)
+            app.tick()
+            self.assertEqual(app.previous.splitlines()[-1], unread)
+        result.set_result(data.Snapshot())
+        for tab, read in (("2", "   unknown"), ("1", "  Workers    unknown")):
+            app.feed(tab)
+            app.tick()
+            self.assertEqual(app.previous.splitlines()[-1], read)
+
+    def claude_config(self, now, **changes):
+        account = {
+            "accountUuid": "one",
+            "emailAddress": "user@example.com",
+            "organizationType": "claude_max",
+            "organizationRateLimitTier": "default_claude_max_20x",
+            **changes.pop("account", {}),
+        }
+        usage = {
+            "accountUuid": "one",
+            "fetchedAtMs": (now - 7200) * 1000,
+            "utilization": {
+                "limits": [
+                    {"kind": "weekly_all", "percent": 50, "scope": None},
+                    {
+                        "kind": "weekly_scoped",
+                        "percent": 5,
+                        "resets_at": now + 86400,
+                        "scope": {"model": {"display_name": "Fable"}},
+                    },
+                ]
+            },
+            **changes,
+        }
+        (self.home / ".claude.json").write_text(
+            json.dumps({"oauthAccount": account, "cachedUsageUtilization": usage})
+        )
+
+    def test_claude_plan_names_only_known_plans(self):
+        now = 1_900_000_000
+        for kind, tier, plan in (
+            ("claude_max", "default_claude_max_20x", "Max 20x"),
+            ("claude_max", "default_claude_max_5x", "Max 5x"),
+            ("claude_max", "default_new_thing", "Max"),
+            ("claude_pro", "default_claude_ai", "Pro"),
+            ("claude_team", None, "Team"),
+            ("claude_enterprise", None, "Enterprise"),
+            ("claude_secret_thing", "default_claude_max_20x", None),
+            (["odd"], {"odd": 1}, None),
+        ):
+            with self.subTest(kind=kind, tier=tier):
+                self.claude_config(
+                    now,
+                    account={
+                        "organizationType": kind,
+                        "organizationRateLimitTier": tier,
+                    },
+                )
+                account, _ = data.claude_profile(self.home, now)
+                self.assertEqual(account.plan, plan)
+
+    def test_email_must_look_like_an_address(self):
+        for email, shown in (
+            ("user@example.com", "user@example.com"),
+            ("no-address", None),
+            ("user@example.com\x1b[2J", None),
+            ("u@" + "x" * data.EMAIL_MAX, None),
+            (7, None),
+        ):
+            with self.subTest(email=email):
+                self.claude_config(1, account={"emailAddress": email})
+                self.assertEqual(data.claude_profile(self.home, 1)[0].email, shown)
+
+    def test_model_limits_come_only_from_a_current_reading_of_this_account(self):
+        now = 1_900_000_000
+
+        def scoped(**changes):
+            self.claude_config(now, **changes)
+            return data.claude_profile(self.home, now)[1]
+
+        def limit(**changes):
+            entry = {
+                "kind": "weekly_scoped",
+                "percent": 5,
+                "resets_at": now + 60,
+                "scope": {"model": {"display_name": "Fable"}},
+                **changes,
+            }
+            return {"utilization": {"limits": [entry]}}
+
+        self.assertEqual(
+            scoped(),
+            [data.Window("Fable", 5, now + 86400, data.WEEK, now - 7200)],
+        )
+        for name, changes in (
+            ("other account", {"accountUuid": "two"}),
+            ("no account id", {"accountUuid": None, "account": {"accountUuid": None}}),
+            ("too old", {"fetchedAtMs": (now - data.FRESH_S - 1) * 1000}),
+            ("odd time", {"fetchedAtMs": "yesterday"}),
+            ("reset passed", limit(resets_at=now - 1)),
+            ("odd percent", limit(percent="much")),
+            ("no name", limit(scope={"model": {}})),
+            ("other kind", limit(kind="weekly_all")),
+        ):
+            with self.subTest(name):
+                self.assertEqual(scoped(**changes), [])
+
+    def test_unreadable_claude_config_adds_nothing(self):
+        path = self.home / ".claude.json"
+        nothing = (data.Account(), [])
+        self.assertEqual(data.claude_profile(self.home, 0), nothing)
+        for text in ('{"oauthAccount": ', "[1]", "[" * 100_000 + "]" * 100_000):
+            path.write_text(text)
+            self.assertEqual(data.claude_profile(self.home, 0), nothing)
+        self.claude_config(1_900_000_000)
+        with patch.object(data.json, "loads", side_effect=RecursionError):
+            self.assertEqual(data.claude_profile(self.home, 0), nothing)
+        with patch.object(data, "CLAUDE_CONFIG_MAX", path.stat().st_size - 1):
+            self.assertEqual(data.claude_profile(self.home, 1_900_000_000), nothing)
+        path.unlink()
+        os.mkfifo(path)
+        read = []
+        reader = threading.Thread(
+            target=lambda: read.append(data.claude_profile(self.home, 0))
+        )
+        reader.start()
+        reader.join(2)
+        blocked = reader.is_alive()
+        if blocked:
+            os.close(os.open(path, os.O_WRONLY))
+            reader.join(2)
+        self.assertFalse(blocked)
+        self.assertEqual(read, [nothing])
+
+    def test_model_limits_and_email_stay_out_of_the_shared_cache(self):
+        now = time.time()
+        self.claude_config(now)
+        with (
+            patch.dict(os.environ, {"HOME": str(self.home)}),
+            patch.object(data, "codex_rpc", return_value=None),
+            patch.object(data, "gemini_limits", return_value=[]),
+            patch.object(data, "worker_readings", return_value=[]),
+        ):
+            collected = data.collect(lambda: False)
+            saved = data.saved_snapshot()
+        cache = data.cache_path(self.home).read_text()
+        for snapshot in (collected, saved):
+            self.assertEqual([window.label for window in snapshot.scoped], ["Fable"])
+            self.assertEqual(snapshot.accounts["claude"].email, "user@example.com")
+            self.assertNotIn("Fable", str(snapshot.limits))
+            self.assertNotIn("user@example.com", repr(snapshot))
+        self.assertNotIn("Fable", cache)
+        self.assertNotIn("user@example.com", cache)
+
+    def test_codex_plan_and_email_come_from_the_open_session(self):
+        shim = self.home / "codex"
+        requests = self.home / "requests"
+        shim.write_text(
+            f"#!{sys.executable}\n"
+            "import json, sys\n"
+            "for line in sys.stdin:\n"
+            f"    open({str(requests)!r}, 'a').write(line)\n"
+            "    ask = json.loads(line)\n"
+            "    if ask.get('id') == 1:\n"
+            "        print(json.dumps({'id': 1, 'result': {}}), flush=True)\n"
+            "    elif ask.get('method') == 'account/read':\n"
+            "        account = {'type': 'chatgpt', 'email': 'user@example.com'}\n"
+            "        reply = {'id': ask['id'], 'result': {'account': account}}\n"
+            "        print(json.dumps(reply), flush=True)\n"
+            "    elif ask.get('method') == 'account/rateLimits/read':\n"
+            "        limits = {'rateLimits': {'planType': 'plus'}}\n"
+            "        print(json.dumps({'id': ask['id'], 'result': limits}), flush=True)\n"
+        )
+        shim.chmod(0o700)
+        account = {}
+        path = str(self.home) + os.pathsep + os.environ["PATH"]
+        with patch.dict(os.environ, {"PATH": path}):
+            data.codex_limits(self.home, lambda: False, account=account)
+        self.assertEqual(account["codex"], data.Account("Plus", "user@example.com"))
+        self.assertIn('"refreshToken": false', requests.read_text())
+        for plan in ("self_serve_business_usage_based", "unknown", None, ["x"]):
+            with (
+                self.subTest(plan=plan),
+                patch.object(
+                    data,
+                    "codex_rpc",
+                    return_value={"rateLimits": {"planType": plan}},
+                ),
+            ):
+                data.codex_limits(self.home, lambda: False, account=account)
+                self.assertEqual(account["codex"], data.Account())
+        account.clear()
+        with patch.object(data, "codex_rpc", return_value=None):
+            data.codex_limits(self.home, lambda: False, account=account)
+        self.assertEqual(account, {})
+
+    def codex_server(self, body):
+        """A stand-in app-server; `body` handles one request `ask`."""
+        shim = self.home / "codex"
+        shim.write_text(
+            f"#!{sys.executable}\n"
+            "import json, sys, time\n"
+            "def say(*replies):\n"
+            "    print('\\n'.join(map(json.dumps, replies)), flush=True)\n"
+            "LIMITS = {'id': 2, 'result': {'rateLimits': {'planType': 'pro'}}}\n"
+            "FAILED = {'id': 2, 'error': {'code': 1}}\n"
+            "def account(value):\n"
+            "    return {'id': 3, 'result': {'account': value}}\n"
+            "USER = account({'email': 'user@example.com'})\n"
+            "for line in sys.stdin:\n"
+            "    ask = json.loads(line)\n"
+            "    method = ask.get('method')\n"
+            "    if ask.get('id') == 1:\n"
+            "        say({'id': 1, 'result': {}})\n" + textwrap.indent(body, "    ")
+        )
+        shim.chmod(0o700)
+        path = str(self.home) + os.pathsep + os.environ["PATH"]
+        return patch.dict(os.environ, {"PATH": path})
+
+    def test_codex_replies_count_in_any_order(self):
+        together = "if method == 'account/rateLimits/read':\n    say(USER, LIMITS)\n"
+        same_chunk = "if method == 'account/rateLimits/read':\n    say(LIMITS, USER)\n"
+        apart = (
+            "if method == 'account/rateLimits/read':\n"
+            "    say(LIMITS)\n"
+            "    time.sleep(0.1)\n"
+            "    say(USER)\n"
+        )
+        for body in (together, same_chunk, apart):
+            account = {}
+            with self.subTest(body=body), self.codex_server(body):
+                data.codex_limits(self.home, lambda: False, account=account)
+            self.assertEqual(account["codex"], data.Account("Pro", "user@example.com"))
+
+    def test_codex_quota_outlives_a_silent_or_failed_account_read(self):
+        silent = "if method == 'account/rateLimits/read':\n    say(LIMITS)\n"
+        failed = (
+            "if method == 'account/rateLimits/read':\n"
+            "    say({'id': 3, 'error': {'code': 1}}, LIMITS)\n"
+        )
+        gone = (
+            "if method == 'account/rateLimits/read':\n    say(LIMITS)\n    sys.exit()\n"
+        )
+        for body in (silent, failed, gone):
+            started = time.monotonic()
+            with (
+                self.subTest(body=body),
+                self.codex_server(body),
+                patch.object(data, "ACCOUNT_GRACE", 0.2),
+            ):
+                seen = {}
+                quota = data.codex_rpc(lambda: False, seen)
+            self.assertEqual(quota, {"rateLimits": {"planType": "pro"}})
+            self.assertEqual(seen, {})
+            self.assertLess(time.monotonic() - started, data.PROBE_TIMEOUT / 2)
+
+    def test_codex_collects_without_details_never_ask_for_the_account(self):
+        body = (
+            "if method == 'account/read':\n"
+            "    sys.exit()\n"
+            "if method == 'account/rateLimits/read':\n"
+            "    say(LIMITS)\n"
+        )
+        with self.codex_server(body):
+            quota = data.codex_rpc(lambda: False)
+        self.assertEqual(quota, {"rateLimits": {"planType": "pro"}})
+
+    def test_only_a_confirmed_sign_out_drops_the_codex_details(self):
+        signed_in = "if method == 'account/rateLimits/read':\n    say(USER, LIMITS)\n"
+        signed_out = (
+            "if method == 'account/rateLimits/read':\n    say(FAILED, account(None))\n"
+        )
+        unknown = "if method == 'account/rateLimits/read':\n    say(LIMITS)\n"
+        dead = "if method == 'account/rateLimits/read':\n    sys.exit()\n"
+        kept = data.Account("Pro", "user@example.com")
+
+        def read(body):
+            account = {}
+            with self.codex_server(body), patch.object(data, "ACCOUNT_GRACE", 0.2):
+                data.codex_limits(self.home, lambda: False, account=account)
+            return data.Snapshot(accounts=account)
+
+        for body, expected in (
+            (signed_out, data.Account()),
+            (unknown, kept),
+            (dead, kept),
+        ):
+            with self.subTest(body=body):
+                after = view.refresh_limits(read(body), read(signed_in))
+                self.assertEqual(after.accounts["codex"], expected)
+
+    def test_an_answered_account_read_decides_who_is_shown(self):
+        def reply(*parts):
+            return (
+                "if method == 'account/rateLimits/read':\n"
+                f"    say({', '.join(parts)})\n"
+            )
+
+        def read(body):
+            account = {}
+            with self.codex_server(body):
+                data.codex_limits(self.home, lambda: False, account=account)
+            return data.Snapshot(accounts=account)
+
+        planned = "account({'email': 'b@example.com', 'planType': 'plus'})"
+        bare = "account({'email': 'b@example.com'})"
+        keyed = "account({'type': 'apiKey'})"
+        absent = "{'id': 2, 'result': {'rateLimits': {}}}"
+        unknown = "{'id': 2, 'result': {'rateLimits': {'planType': 'nope'}}}"
+        signed_in = reply("USER", "LIMITS")
+        for body, expected in (
+            (reply(planned, "FAILED"), data.Account("Plus", "b@example.com")),
+            (reply("FAILED", planned), data.Account("Plus", "b@example.com")),
+            (reply(bare, "FAILED"), data.Account(None, "b@example.com")),
+            (reply("FAILED", bare), data.Account(None, "b@example.com")),
+            (reply("FAILED", keyed), data.Account()),
+            (reply("LIMITS", "account(None)"), data.Account()),
+            (reply(planned, absent), data.Account("Plus", "b@example.com")),
+            (reply(planned, unknown), data.Account("Plus", "b@example.com")),
+            (reply(planned, "LIMITS"), data.Account("Pro", "b@example.com")),
+        ):
+            with self.subTest(body=body):
+                after = view.refresh_limits(read(body), read(signed_in))
+                self.assertEqual(after.accounts["codex"], expected)
+
+    def test_reserve_shows_only_above_zero(self):
+        half = 1800
+
+        def line(used):
+            window = data.Window("Weekly", used, 3600, 3600, half)
+            return view.limit_lines(window, half, "codex", False)[-1].strip()
+
+        self.assertEqual(line(20), "30% in reserve · lasts until reset")
+        self.assertEqual(line(46), "4% in reserve · tight · lasts until reset")
+        self.assertEqual(line(50), "tight · lasts until reset")
+        self.assertEqual(line(49.6), "tight · lasts until reset")
+        self.assertEqual(line(75), "runs out in 10m")
+        unpaced = data.Window("Gateway spend", 10, observed=half)
+        self.assertNotIn(
+            "reserve", " ".join(view.limit_lines(unpaced, half, "claude", False))
+        )
+
+    def test_plan_model_rows_and_email_on_overview_and_tabs(self):
+        now = 1_900_000_000
+        weekly = data.Window("Weekly", 20, now + data.WEEK, data.WEEK, now)
+        five_hour = data.Window("5-hour", 10, now + 3600, data.FIVE_HOURS, now)
+        snapshot = data.Snapshot(
+            {"claude": [five_hour, weekly, five_hour], "codex": [weekly]},
+            accounts={
+                "claude": data.Account("Max 20x", "user@example.com"),
+                "codex": data.Account("Plus", "other@example.com"),
+            },
+            scoped=[
+                data.Window("Fable", 5, now + 86400, data.WEEK, now - 7200),
+            ],
+        )
+        results = iter((snapshot, data.Snapshot()))
+
+        def refresh(_force):
+            result = Future()
+            result.set_result(next(results))
+            return result
+
+        app = self.make_app(refresh, height=40)
+        with patch.object(view.time, "time", return_value=now):
+            app.tick()
+            lines = app.previous.splitlines()
+            self.assertIn(" Claude  Max 20x · updated just now", lines)
+            self.assertIn(" Codex  Plus · updated just now", lines)
+            self.assertNotIn("@", app.previous)
+            rows = [line.split()[0] for line in lines if "% left" in line]
+            self.assertEqual(rows, ["Weekly", "Fable", "Weekly"])
+            self.assertIn("· updated 2h ago", app.previous)
+            app.feed("2")
+            app.tick()
+            self.assertIn("  Account    user@example.com", app.previous)
+            self.assertNotIn("other@example.com", app.previous)
+            self.assertRegex(app.previous, r"Fable +95\.0% left")
+            rows = [
+                line.split()[0]
+                for line in app.previous.splitlines()
+                if "% left" in line
+            ]
+            self.assertEqual(rows, ["5-hour", "Weekly", "Fable", "5-hour"])
+            app.feed("3")
+            app.tick()
+            self.assertIn("  Account    other@example.com", app.previous)
+            self.assertNotIn("Fable", app.previous)
+            app.feed("r")
+            app.tick()
+            self.assertIn(" Codex  Plus", app.previous)
+            self.assertIn("other@example.com", app.previous)
+
     def test_overview_separates_provider_sections(self):
         width = 55
         rule = "─" * width
@@ -346,7 +938,9 @@ class UsageViewTest(IsolatedTestCase):
                     self.assertTrue(values)
                     for line, start in values:
                         self.assertEqual(start, 13, line)
-                        self.assertEqual(re.search(r"[█░▎]", line).start(), 26, line)
+                        self.assertEqual(
+                            re.search(r"[\U0001fb0b─▎]", line).start(), 26, line
+                        )
                     pace = [
                         line
                         for line in lines
@@ -668,7 +1262,7 @@ class UsageViewTest(IsolatedTestCase):
                 list(
                     data.read_chunks(
                         SimpleNamespace(stdout=stream),
-                        time.monotonic() + 1,
+                        lambda: time.monotonic() + 1,
                         lambda: False,
                     )
                 )
@@ -1191,7 +1785,7 @@ class UsageViewTest(IsolatedTestCase):
         release = threading.Event()
         probe_calls = []
 
-        def slow_codex(_codex_home, _cancelled, *, cached):
+        def slow_codex(_codex_home, _cancelled, *, cached, account):
             probe_calls.append("codex")
             entered.set()
             release.wait(timeout=5)
@@ -1334,3 +1928,87 @@ class UsageViewTest(IsolatedTestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "ENV=None")
+
+    def icon_app(self, icons, tab=0):
+        out = io.StringIO()
+        app = view.App(
+            out,
+            lambda _force: Future(),
+            lambda: (100, 60),
+            {"NO_COLOR": "1"},
+            icons=icons,
+        )
+        app.tab = tab
+        app.tick()
+        return app, out
+
+    def test_vendor_icons_stand_before_names_once_the_probe_answers(self):
+        class Unwaited(Future):
+            def result(self, timeout=None):
+                return super().result(0)
+
+            def exception(self, timeout=None):
+                return super().exception(0)
+
+        probe = Unwaited()
+        app, out = self.icon_app(probe)
+        self.assertIn(" Claude ", out.getvalue())
+        probe.set_result("Font")
+        out.seek(0)
+        out.truncate()
+        app.tick()
+        screen = out.getvalue()
+        for name, vendor in (
+            ("Claude", "claude"),
+            ("Codex", "gpt"),
+            ("Gemini", "gemini"),
+        ):
+            marked = f"{sidebar_rows.GLYPHS[vendor]} {name}"
+            self.assertEqual(screen.count(marked), 2, name)
+        self.assertIn("[Overview]", screen)
+        app.tab = 1
+        app.tick()
+        self.assertIn(f"[{sidebar_rows.GLYPHS['claude']} Claude]", out.getvalue())
+
+    def test_names_stay_plain_without_the_icon_font(self):
+        failed = Future()
+        failed.set_exception(OSError())
+        for choice in ("Text", "Off", None):
+            probe = None
+            if choice:
+                probe = Future()
+                probe.set_result(choice)
+            _, out = self.icon_app(probe, tab=2)
+            self.assertIn("[Codex]", out.getvalue())
+            self.assertNotIn("Codex Codex", out.getvalue())
+        _, out = self.icon_app(failed, tab=2)
+        self.assertIn("[Codex]", out.getvalue())
+
+    def test_saved_icon_choice_wins_over_the_probe(self):
+
+        def probe():
+            return "Font"
+
+        with patch.dict(os.environ, {"HERDR_SOCKET_PATH": "/x/herdr.sock"}):
+            path = agent_order.order_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            for saved, expected in (("Off", "Off"), ("odd", "Font")):
+                path.write_text(json.dumps({"options": {"icons": saved}}))
+                self.assertEqual(sidebar_rows.icon_choice(probe), expected)
+            for broken in ("[]", "{", '{"options": []}'):
+                path.write_text(broken)
+                self.assertEqual(sidebar_rows.icon_choice(probe), "Font")
+        with patch.dict(os.environ, clear=True):
+            self.assertEqual(sidebar_rows.icon_choice(probe), "Font")
+
+    def test_bar_is_a_middle_line_whose_parts_differ_without_color(self):
+        grey = data.PALETTE["secondary"] + view.BAR
+        for left, filled in ((100, 20), (99, 20), (75, 15), (3, 1), (2, 0), (0, 0)):
+            plain = view.quota_bar(left, None, "codex", False)
+            self.assertEqual(plain, "\U0001fb0b" * filled + "─" * (20 - filled), left)
+            colored = view.quota_bar(left, None, "codex", True)
+            self.assertEqual(SGR.sub("", colored), "\U0001fb0b" * 20, left)
+            self.assertEqual(colored.count(grey), 20 - filled, left)
+            self.assertEqual(
+                colored.count(data.PALETTE["codex"] + view.BAR), filled, left
+            )
