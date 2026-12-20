@@ -1417,14 +1417,14 @@ class App:
         changed = setting in self.values or setting in self.pending
         return clean(text), "" if changed else "default"
 
-    def section_title(self, section):
+    def section_title(self, section, off_tools):
         """The heading of a Panels or Models section."""
         if section in PANEL_SECTIONS:
             return heading(PANEL_SECTIONS[section])
         title = TOOL_SECTIONS[section]
         choice = sidebar_rows.icon_choice(sidebar_rows.installed_icons)
         mark = "" if section == "tools" else sidebar_rows.vendor_mark(section, choice)
-        off = " · off" if section in self.off_tools() else ""
+        off = " · off" if section in off_tools else ""
         return heading(f"{mark} {title}" if mark else title) + off
 
     def tab_bar(self, width):
@@ -1473,11 +1473,13 @@ class App:
             lines.append(f"{ROW_PAD * 2}(no entries)")
         return lines, focus, {}
 
-    def opening_headings(self, setting, previous, section):
+    def opening_headings(self, setting, previous, section, off_tools):
         """The heading blocks above section's first row."""
         tab = tab_of(setting)
         if tab in (PANELS_TAB, MODELS_TAB):
-            return [] if self.searching() else [[self.section_title(section)]]
+            return (
+                [] if self.searching() else [[self.section_title(section, off_tools)]]
+            )
         if tab == STATUSLINE_TAB:
             return []
         return section_headings(previous, section, self.searching())
@@ -1546,6 +1548,7 @@ class App:
         if self.file_row_open():
             lines, self._button = settings_file_rows(self.path, width)
             lines.append("─" * width)
+        off_tools = self.off_tools() if self.tab == MODELS_TAB else set()
         group = section = None
         # True until a section is drawn under the current top or tab heading.
         first = True
@@ -1560,7 +1563,9 @@ class App:
                 lines.append(heading(TABS[group][0]))
             if section_of(setting) != section:
                 previous, section = section, section_of(setting)
-                for block in self.opening_headings(setting, previous, section):
+                for block in self.opening_headings(
+                    setting, previous, section, off_tools
+                ):
                     if not first:
                         lines.append("")
                     lines.extend(block)

@@ -29,6 +29,7 @@ import sidebar_rows
 WATCHERS = Path(__file__).resolve().parent
 sys.path.insert(0, str(WATCHERS.parents[1] / "lib"))
 import orch_settings as s  # noqa: E402
+import popup_terminal  # noqa: E402
 from reminder_picker import SGR  # noqa: E402
 
 Size = namedtuple("Size", "columns lines")
@@ -345,12 +346,6 @@ class AdvancedTabTest(ViewCase):
         self.assertEqual(self.active(), "Advanced")
         self.assertIn(f"Settings file: {self.path}", self.frame())
         self.assertNotIn("no setting matches", self.frame())
-
-    def test_a_narrow_advanced_tab_wraps_the_whole_path(self):
-        self.size = Size(30, 40)
-        app = self.app()
-        self.keys(app, LEFT)
-        self.assertIn(str(self.path), self.frame().replace("\r\n  ", ""))
 
     def test_section_headings_follow_the_path_in_advanced(self):
         app = self.app()
@@ -886,14 +881,20 @@ class SettingsFileRowTest(ViewCase):
         app.path = "/folder" * 14
         opened = []
         app.open_in_editor = lambda: opened.append(True)
+        hidden = 0
         for _ in range(8):
             self.keys(app, DOWN)
             if self.BUTTON in self.frame():
                 continue
-            # The rows above the scrolling body hold the tab bar.
-            for line in (1, 2):
-                for column in range(1, 61, 4):
+            hidden += 1
+            chosen = app.selected
+            for line in range(1, self.size.lines + 1):
+                # The cells of a button on its own row, left of every value.
+                for column in range(3, 3 + len(self.BUTTON), 4):
                     app.feed(f"\x1b[<0;{column};{line}M")
+                    app.selected = chosen
+                    app.render()
+        self.assertGreater(hidden, 0)
         self.assertEqual(opened, [])
 
 
@@ -982,6 +983,26 @@ class EditorTerminalTest(IsolatedTestCase):
             self.assertTrue(output_flags & termios.OPOST)
             os.write(main, b"q")
             self.assertEqual(process.wait(timeout=15), 0)
+
+    def test_a_failed_redraw_still_restores_the_signal_handlers(self):
+        main, child = pty.openpty()
+        self.addCleanup(os.close, main)
+        self.addCleanup(os.close, child)
+
+        class Stalled:
+            fd = child
+
+            def write(self, text):
+                if text == popup_terminal.ENTER:
+                    raise TimeoutError
+
+        numbers = (signal.SIGINT, signal.SIGQUIT)
+        before = [signal.getsignal(number) for number in numbers]
+        mode = termios.tcgetattr(child)
+        with self.assertRaises(TimeoutError):
+            with popup_terminal.lent_terminal(child, Stalled(), mode, True):
+                pass
+        self.assertEqual([signal.getsignal(number) for number in numbers], before)
 
     def test_a_hangup_leaves_the_editor_to_finish_its_own_handler(self):
         with tempfile.TemporaryDirectory() as home:

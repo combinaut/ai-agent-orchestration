@@ -87,12 +87,14 @@ def lent_terminal(fd, out, mode, blocking):
         os.set_blocking(out.fd, blocking)
         yield
     finally:
-        os.set_blocking(out.fd, False)
-        termios.tcsetattr(fd, termios.TCSADRAIN, mode)
-        tty.setcbreak(fd)
-        out.write(ENTER)
-        for number, handler in previous.items():
-            signal.signal(number, handler)
+        try:
+            os.set_blocking(out.fd, False)
+            termios.tcsetattr(fd, termios.TCSADRAIN, mode)
+            tty.setcbreak(fd)
+            out.write(ENTER)
+        finally:
+            for number, handler in previous.items():
+                signal.signal(number, handler)
 
 
 def serve(make_app, popup, stop, scratch=None):

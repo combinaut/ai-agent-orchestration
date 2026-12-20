@@ -26,14 +26,22 @@ count() { grep -c "$1" "$HCONF" || true; }
   contains "$(cat "$HCONF")" 'command = "combinaut.settings.open"'
 }
 
-@test "settings_popup = false, in the file or the environment, leaves the popup installed" {
+@test "settings_popup = false in the file leaves the popup installed" {
   fresh_install
   sed 's/^\[herdr\]$/[herdr]\nsettings_popup = false/' "$HOME/.claude/orchestration.toml" >"$TMP/old" && cp "$TMP/old" "$HOME/.claude/orchestration.toml"
-  popups_install ORCH_HERDR_SETTINGS_POPUP=0
+  install_ok --env herdr
   [ -f "$HERDR_SETTINGS_PLUGIN" ]
   [ "$(count "$START")" -eq 1 ]
   not_contains "$output" 'settings_popup'
   grep -qx 'settings_popup = false' "$HOME/.claude/orchestration.toml"
+}
+
+@test "ORCH_HERDR_SETTINGS_POPUP=0 leaves the popup installed" {
+  fresh_install
+  popups_install ORCH_HERDR_SETTINGS_POPUP=0
+  [ -f "$HERDR_SETTINGS_PLUGIN" ]
+  [ "$(count "$START")" -eq 1 ]
+  not_contains "$output" 'settings_popup'
 }
 
 @test "AI usage has its own plugin and key, and can be disabled independently" {
