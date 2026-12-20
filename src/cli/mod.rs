@@ -1,3 +1,4 @@
+mod sweep;
 use std::fmt::Display;
 use std::process::ExitCode;
 
@@ -5,12 +6,45 @@ use clap::Parser;
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
-struct Cli {}
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(clap::Subcommand)]
+enum Command {
+    #[command(subcommand)]
+    Sweep(sweep::Sweep),
+}
+
+fn one_line(value: &str) -> String {
+    value
+        .chars()
+        .map(|c| {
+            if c.is_control() {
+                c.escape_default().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
-        Ok(_) => ExitCode::SUCCESS,
+        Ok(Cli {
+            command: Command::Sweep(sweep::Sweep::Check(check)),
+        }) => match check.execute() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => report_error(error.exit_code(), one_line(&error.to_string())),
+        },
+        Err(error)
+            if error.use_stderr() && std::env::args_os().nth(1).is_some_and(|s| s == "sweep") =>
+        {
+            let error = crate::domain::reviews::Error::Invalid(one_line(error.to_string().trim()));
+            report_error(error.exit_code(), error)
+        }
         Err(error) => {
             if let Err(source) = error.print() {
                 return report_error(ExitCode::FAILURE, source);

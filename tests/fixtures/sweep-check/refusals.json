@@ -1,0 +1,15 @@
+{
+  "/head": "abc", "/base": "ABC", "/clean": 1, "/version": true, "/mode": "serial",
+  "/kind": "partial", "/deviation": "", "/run_nonce": "bad", "/model": "", "/runtime": "unknown",
+  "/pr": "https://github.com/x/y/pull/1/extra", "/pr_text": 0,
+  "/slices": 0, "/sweep_agents": 2, "/validators": 0, "/findings": -1,
+  "/validator_ids": ["one"], "/validator_ids/0": "", "/sweep_agent_ids": ["one","two","one"],
+  "/sweep_agent_ids/1": null, "/tree/head": "other", "/tree/status": "", "/tree/untracked":{"x":"y"},
+  "/plan": [], "/plan/0/files": [], "/plan/0/files/0/path": 3, "/plan/0/lines": 7,
+  "/plan/0/files/0/lines": true, "/plan/0/name": "binary",
+  "/plan/0":{"lines":401,"files":[{"path":"a","lines":400},{"path":"b","lines":1}]},
+  "/verdicts": {"UNKNOWN":1}, "/verdicts/CONFIRMED_NEW": 2, "/items": [],
+  "/items/0/id": "", "/items/0/file": "", "/items/0/summary": null, "/items/0/category": 5,
+  "/items/0/line": -1, "/items/0/class": "major", "/items/0/verdict": "FALSE", "/items/0/reason": null,
+  "/dropped": {}, "/open_fix": 0
+}
