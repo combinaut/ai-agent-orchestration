@@ -94,7 +94,7 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
 
         let grace = self.settings.kill_grace;
         if !self.wait_until(grace, || !self.processes.is_live(pid)) {
-            let same = matches!(self.verify_slot(name), Ok((now, _)) if now == pid);
+            let same = matches!(self.verify_slot(name), Ok((now, current)) if now == pid && current.start==identity.start);
             if same && self.processes.signal(pid, Signal::Kill) {
                 report(StopStep::Killed { pid, grace });
             } else if !same && self.processes.is_live(pid) {
@@ -181,7 +181,11 @@ mod tests {
 
     #[test]
     fn kill_is_withheld_when_the_slot_changes() {
-        let changes: [fn(&World); 2] = [
+        let changes: [fn(&World); 3] = [
+            |world| {
+                world.set_start(JOB, Some("later"));
+                world.set_saved_start("a-job", "500", "later");
+            },
             |world| world.set_saved_start("a-job", "500", "changed"),
             |world| {
                 world.add_process(12);
