@@ -292,4 +292,7 @@ fn conversation_steps() {
         .unwrap();
         refuses(&mut c.check(), "ambiguous agy conversation step");
     }
+    db.execute("UPDATE steps SET step_payload=NULL", [])
+        .unwrap();
+    refuses(&mut c.check(), "step payload is not a blob");
 }
