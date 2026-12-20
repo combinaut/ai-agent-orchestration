@@ -71,3 +71,15 @@ fn hardlinked_instructions_skip_codex() {
     let rules = files::rules(&layout, &source, &Inventory::default()).unwrap();
     assert!(rules.unsafe_rules.contains(&codex));
 }
+
+#[test]
+fn lock_detects_live_and_dead_owners() {
+    let repo = Repo::new("lock");
+    let live = repo.0.join("live");
+    let dead = repo.0.join("dead");
+    let pid = std::process::id();
+    std::os::unix::fs::symlink(pid.to_string(), &live).unwrap();
+    std::os::unix::fs::symlink("99999999", &dead).unwrap();
+    assert_eq!(machine::lock(&live).unwrap(), Some(pid));
+    assert_eq!(machine::lock(&dead).unwrap(), None);
+}

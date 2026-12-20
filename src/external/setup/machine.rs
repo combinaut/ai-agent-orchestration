@@ -3,6 +3,7 @@ use super::{
     Source, System, Units, child, env, fs, git, list, read, variable,
 };
 use crate::domain::setup::Sidebar;
+use rustix::process::{Pid, test_kill_process};
 
 fn succeeds(tool: &str, args: &[&str]) -> Result<bool, Error> {
     Ok(child::run(Command::new(tool).args(args))?.status.success())
@@ -24,7 +25,14 @@ pub(super) fn lock(path: &Path) -> Result<Option<u32>, Error> {
     else {
         return Ok(None);
     };
-    Ok(succeeds("ps", &["-p", &pid.to_string()])?.then_some(pid))
+    let Some(owner) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
+        return Ok(None);
+    };
+    match test_kill_process(owner) {
+        Ok(()) => Ok(Some(pid)),
+        Err(rustix::io::Errno::SRCH) => Ok(None),
+        Err(error) => Err(Error::Read(path.into(), error.into())),
+    }
 }
 
 fn executable(name: &str) -> Option<PathBuf> {
