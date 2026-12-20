@@ -16,7 +16,7 @@ A repo key in the global file (except the two `review.*` keys above), a global k
 
 ## 🎛 Edit in a popup
 
-With the herdr env, `prefix+shift+s` opens a popup titled "Settings Orchestrator" that edits the global file. `herdr.settings_popup = false` plus a run of `install.sh` removes the key and the plugin; `python3 ~/.claude/coordinator/settings-view.py` runs the same editor in any terminal.
+With the herdr env, `prefix+shift+s` opens a popup titled "Settings Orchestrator" that edits the global file. The installer always sets it up in the herdr env. `python3 ~/.claude/coordinator/settings-view.py` runs the same editor in any terminal.
 
 The popup opens on **Sidebar**. Use ← and → to switch tabs. Each global setting shows its short name, description and when a change takes effect. A value marked `default` comes from the built-in defaults. The Sidebar tab also saves architect order, colours and display preferences. Edit repository settings in the repository’s TOML files.
 
@@ -25,14 +25,15 @@ The popup opens on **Sidebar**. Use ← and → to switch tabs. Each global sett
 | Tab | Sections |
 |---|---|
 | Sidebar | [Architect order and display](#sidebar) |
-| Herdr | `herdr`, `user_todo`, `user_questions`, `remote_control` |
+| Status line | Status line blocks and preview (`statusline`) |
+| Panels | To-do list, AI usage, Other popups |
+| Models | One section per tool: Tools, Claude, Codex, Gemini, Pi, Cursor |
 | Source control | Pull requests (`pr`), PR tabs (`pr_tabs`), Audits (`audit`), Legacy check (`legacy`) |
-| Models | `providers`, `models`, `pi` |
 | Doctor | [Doctor checks and advice](#doctor) |
 | Update | [Orchestrator updates](#-update-from-the-popup) |
-| Advanced | `workers`, `recycle`, `heavy_slots`, `review`, `guard`, `focus`, `watchers`, `architects`, `alerts`, `hog`, `host`, `install`, `doctor`, `statusline` |
+| Advanced | `workers`, `recycle`, `heavy_slots`, `review`, `guard`, `focus`, `watchers`, Herdr connection, `architects` (with Remote Control), File locations, `alerts`, `hog`, `host`, `install`, `doctor` |
 
-Source control and Advanced group settings under section headings. Guard and Focus point to the repository’s `.orchestration.toml`, where those settings belong. Advanced shows the settings file path at the top and the Status line editor at the bottom. Use `/` to jump to a full key such as `workers.idle_s` or `architects.idle_s`.
+Panels, Models and the Herdr connection, Architects and File locations rows on Advanced use short names; the full key shows at the bottom for the selected row, and in `/` results. On Models, a tool that `providers.enabled` resolves to off moves to the bottom and says `off`; its rows stay editable. Source control and Advanced group settings under section headings. Guard and Focus point to the repository’s `.orchestration.toml`, where those settings belong. Advanced shows the settings file row at the top. On that row, click `[ Open in editor · o ]` or press `o` to edit the file in `$VISUAL`, else `$EDITOR` (arguments allowed, no shell), else the system’s text editor (`open -t` on macOS, `xdg-open` on Linux). The popup lends its terminal to the editor and reads the file again when the editor returns; an editor that returns at once is read again by the popup’s regular refresh. In the popup, `$VISUAL` and `$EDITOR` are the ones Herdr runs with.
 
 Enter edits a value in its row or opens the list editor. Enter confirms a value, `s` confirms a list, and Esc cancels the field or list edit. Confirmed changes stay in the popup until Apply writes them to the file. An on/off setting or a fixed set of values shows `‹ value ›`, and ← and → change it.
 
@@ -43,9 +44,9 @@ Enter edits a value in its row or opens the list editor. Enter confirms a value,
 | a list of fixed values (providers) | Enter, Space to tick, `s` to confirm |
 | text and numbers | Enter, type, Enter. Ctrl-U clears the field |
 | other lists | Enter, then `a` add, Enter edit, `x` delete, `J`/`K` move, `s` confirm |
-| status line (`statusline.blocks`) | On the Advanced tab: ↑ and ↓ select, Space toggles on/off, Shift+↑ and Shift+↓ move, `s` saves, `r` resets to the default order |
+| status line (`statusline.blocks`) | On the Status line tab: ↑ and ↓ select, Space toggles on/off, Shift+↑ and Shift+↓ move, `s` saves, `r` resets to the default order |
 
-On a selected setting, `u` selects its default. `/` matches the full key (for example, `models.codex_worker`) across all tabs and groups matches by tab and section. Clearing the filter shows the tab of the selected match. Esc leaves a field, then a list, then the filter. Opening Settings again keeps an existing popup and its edits. Esc or `q` from the settings list closes the popup immediately when it is clean. With unsaved changes, `a` applies and closes, `s` discards and closes, and Esc returns to the editor. Clicking a row selects it, and clicking its value opens the editor for that setting.
+On a selected setting, `u` selects its default. `/` matches the full key (for example, `models.codex_worker`) or the short name across all tabs and groups matches by tab, and by section on Source control and Advanced. Clearing the filter shows the tab of the selected match. Esc leaves a field, then a list, then the filter. Opening Settings again keeps an existing popup and its edits. Esc or `q` from the settings list closes the popup immediately when it is clean. With unsaved changes, `a` applies and closes, `s` discards and closes, and Esc returns to the editor. Clicking a row selects it, and clicking its value opens the editor for that setting.
 
 - A value is checked before it is written: its type, its allowed values, and that the whole file still loads. The popup also checks number ranges (finite and not negative; `audit.page_prs` and `audit.page_nodes` 1-100; `alerts.escalate_ratio` above 1; `workers.wait_repeat_s` at least 60; `host.pressure_min_pct` and `recycle.pct` at most 100; `heavy_slots.max`, `audit.packs_max`, `audit.worktrees_max`, `legacy.scans_max`, `legacy.reads_max`, `workers.ask_timeout_s` and `doctor.timeout_s` at least 1) and refuses control characters.
 - Only the changed value is rewritten. Comments, other lines, line endings, the file mode and a symlink stay. Comments inside a multi-line list you change move above its key. A key written in a form that cannot be changed in place (such as an inline table) is refused; edit it by hand.
@@ -194,7 +195,6 @@ Press **i** or run `orch-doctor --ai` to ask Claude for advice. It uses the firs
 | `herdr.socket` | `ORCH_HERDR_SOCKET` | empty | Absolute path of the Herdr socket |
 | `herdr.todo_popup` | `ORCH_HERDR_TODO_POPUP` | `true` | install.sh links a Herdr plugin that opens the to-do view in a popup titled "Your to-do" on prefix+t, with a marked `[[keys.command]]` block in Herdr's `config.toml`; `false` removes both. Needs the herdr env |
 | `herdr.todo_pane` | `ORCH_HERDR_TODO_PANE` | `true` | The Coordinator opens a to-do pane beside its own at start and after a recycle; `false` makes `todo-pane.sh` open none and close every pane labelled To-do. The to-do popup is separate |
-| `herdr.settings_popup` | `ORCH_HERDR_SETTINGS_POPUP` | `true` | install.sh links a Herdr plugin that opens a settings editor for this file in a popup on prefix+shift+s, with a marked `[[keys.command]]` block in Herdr's `config.toml`; `false` removes both. Needs the herdr env |
 | `herdr.usage_popup` | `ORCH_HERDR_USAGE_POPUP` | `true` | install.sh links the AI usage popup on prefix+shift+u in the herdr env; `false` removes the key and plugin |
 | `herdr.usage_auto_refresh` | `ORCH_HERDR_USAGE_AUTO_REFRESH` | `true` | Automatically refresh AI usage in the background watcher and while the popup is open. With `false`, the usage watcher skips collection and the popup refreshes only on open and r. `herdr.quota_popup` probes independently. Disable both settings to stop automatic provider probes |
 | `herdr.update_popup` | `ORCH_HERDR_UPDATE_POPUP` | `true` | install.sh links a Herdr plugin that opens a popup titled "Update Orchestrator" when a new orchestrator version is available; `false` unlinks the plugin and stops opening the popup. Needs the herdr env |

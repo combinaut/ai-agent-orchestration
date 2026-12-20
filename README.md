@@ -110,7 +110,7 @@ Press `prefix+shift+s` in Herdr to open **Sidebar**. Select an architect with �
 
 <a href="docs/assets/settings-popup.png"><img src="docs/assets/readme/settings-popup.png" alt="Sidebar tab showing architect order, group colours and worker counts" width="800"></a>
 
-Use ← and → to move between **Sidebar**, **Herdr**, **Source control**, **Models**, **Doctor**, **Update** and **Advanced**. Pull requests and audits live under **Source control**. Worker, watcher and status line settings live under **Advanced**. [Browse all settings](docs/settings.md#-edit-in-a-popup).
+Use ← and → to move between **Sidebar**, **Status line**, **Panels**, **Models**, **Source control**, **Doctor**, **Update** and **Advanced**. Pull requests and audits live under **Source control**. The status line editor has its own **Status line** tab. Worker and watcher settings live under **Advanced**. [Browse all settings](docs/settings.md#-edit-in-a-popup).
 
 ### To-do popup
 

@@ -2,10 +2,15 @@ import fcntl
 import importlib.util
 import io
 import os
+import pty
 import re
+import select
+import signal
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
 import threading
 import time
 import tomllib
@@ -24,6 +29,7 @@ import sidebar_rows
 WATCHERS = Path(__file__).resolve().parent
 sys.path.insert(0, str(WATCHERS.parents[1] / "lib"))
 import orch_settings as s  # noqa: E402
+import popup_terminal  # noqa: E402
 from reminder_picker import SGR  # noqa: E402
 
 Size = namedtuple("Size", "columns lines")
@@ -173,9 +179,10 @@ class CoverageTest(ViewCase):
 
 TABS = [
     ("Sidebar", ()),
-    ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),
+    ("Status line", ("statusline",)),
+    ("Panels", ("todo", "usage", "popups")),
+    ("Models", ("tools", "claude", "codex", "gemini", "pi", "cursor")),
     ("Source control", ("pr", "pr_tabs", "audit", "legacy")),
-    ("Models", ("providers", "models", "pi")),
     ("Doctor", ()),
     ("Update", ()),
     (
@@ -188,13 +195,14 @@ TABS = [
             "guard",
             "focus",
             "watchers",
+            "connection",
             "architects",
+            "locations",
             "alerts",
             "hog",
             "host",
             "install",
             "doctor",
-            "statusline",
         ),
     ),
 ]
@@ -207,66 +215,61 @@ class TabTest(ViewCase):
     def test_the_tabs_are_in_order(self):
         self.assertEqual(list(self.view.TABS), TABS)
 
-    def test_every_section_of_the_schema_is_on_exactly_one_tab(self):
-        listed = [table for _, tables in self.view.TABS for table in tables]
-        self.assertEqual(sorted(listed), sorted({x.table for x in s.SETTINGS}))
-
-    def test_each_tab_lists_its_sections_in_order_and_nothing_is_lost(self):
+    def test_source_control_lists_its_tables_in_order(self):
         app = self.app()
-        seen = []
-        for _, tables in TABS:
-            with self.subTest(tables=tables):
-                keys = [row.key for row in app.rows]
-                expected = [
-                    x.key
-                    for table in tables
-                    for x in s.listed("global")
-                    if x.table == table
-                ]
-                self.assertEqual(keys, expected)
-                seen += keys
-                self.keys(app, RIGHT)
-        self.assertEqual(sorted(seen), sorted(x.key for x in s.listed("global")))
+        self.keys(app, RIGHT, RIGHT, RIGHT, RIGHT)
+        self.assertEqual(
+            [row.key for row in app.rows],
+            [
+                x.key
+                for table in ("pr", "pr_tabs", "audit", "legacy")
+                for x in s.listed("global")
+                if x.table == table
+            ],
+        )
 
-    def test_models_shows_short_names_without_section_headers(self):
-        self.at("models.architect")
-        self.assertRegex(self.frame(), r"> architect +\S")
-        self.assertIn("\n  enabled ", self.frame())
-        self.assertNotIn("[providers]", self.frame())
-
-    def test_sections_list_their_settings_in_order(self):
+    def test_rows_are_drawn_in_their_listed_order(self):
         app = self.app()
-        for tab, (title, tables) in enumerate(TABS):
-            if not tables:
+        for tab, (title, sections) in enumerate(TABS):
+            if not sections:
                 continue
             with self.subTest(tab=title):
                 app.show_tab(tab)
                 lines, _, rows = app.body(self.size.columns)
-                labels = [SGR.sub("", lines[index])[2:].split()[0] for index in rows]
-                regular = [
-                    setting.name
-                    for setting in app.rows
-                    if setting.key != self.view.STATUSLINE_KEY
-                ]
-                self.assertEqual(labels, regular)
+                self.assertEqual(list(rows), sorted(rows))
+                self.assertEqual(
+                    list(rows.values()),
+                    [
+                        index
+                        for index, setting in enumerate(app.rows)
+                        if setting.key != self.view.STATUSLINE_KEY
+                    ],
+                )
+                for line, index in rows.items():
+                    label = SGR.sub("", lines[line]).lstrip(" >")
+                    name = self.view.short_name(app.rows[index])
+                    self.assertTrue(label.startswith(f"{name} "), label)
 
     def test_source_control_headings_and_help(self):
         app = self.app()
-        self.keys(app, RIGHT, RIGHT)
+        self.keys(app, RIGHT, RIGHT, RIGHT, RIGHT)
         self.assertEqual(self.active(), "Source control")
         lines, _, rows = app.body(120)
         self.assertEqual(
             [SGR.sub("", line) for i, line in enumerate(lines) if i not in rows],
-            ["Pull requests", "PR tabs", "Audits", "Legacy check"],
+            [
+                "  Pull requests",
+                "",
+                "  PR tabs",
+                "",
+                "  Audits",
+                "",
+                "  Legacy check",
+            ],
         )
         for _ in app.rows:
             self.assertNotIn("github", self.frame().lower())
             self.keys(app, DOWN)
-
-    def test_the_longest_setting_name_keeps_a_gap_before_its_value(self):
-        longest = max(s.listed("global"), key=lambda setting: len(setting.name))
-        self.at(longest.key)
-        self.assertRegex(self.frame(), rf"> {longest.name}  +\S")
 
     def test_arrows_switch_tabs_both_ways_and_wrap(self):
         app = self.app()
@@ -277,7 +280,9 @@ class TabTest(ViewCase):
             else:
                 app.render()
             names.append(self.active())
-        self.assertEqual(names, ["Sidebar", "Herdr", "Sidebar", "Advanced", "Sidebar"])
+        self.assertEqual(
+            names, ["Sidebar", "Status line", "Sidebar", "Advanced", "Sidebar"]
+        )
 
     def test_a_new_tab_starts_on_its_first_row(self):
         app = self.app()
@@ -342,12 +347,6 @@ class AdvancedTabTest(ViewCase):
         self.assertIn(f"Settings file: {self.path}", self.frame())
         self.assertNotIn("no setting matches", self.frame())
 
-    def test_a_narrow_advanced_tab_wraps_the_whole_path(self):
-        self.size = Size(30, 40)
-        app = self.app()
-        self.keys(app, LEFT)
-        self.assertIn(str(self.path), self.frame().replace("\r\n", ""))
-
     def test_section_headings_follow_the_path_in_advanced(self):
         app = self.app()
         self.keys(app, LEFT)
@@ -371,10 +370,17 @@ class AdvancedTabTest(ViewCase):
                 " repo_path ",
                 " env ",
                 "Doctor",
-                "Status line",
             )
         ]
         self.assertEqual(order, sorted(order))
+
+    def test_the_advanced_tab_keeps_no_status_line(self):
+        self.size = Size(100, 200)
+        app = self.app()
+        self.keys(app, LEFT)
+        self.assertNotIn("statusline.blocks", [row.key for row in app.rows])
+        for text in ("Status line", "[x] Model", "Preview:"):
+            self.assertNotIn(text, self.frame().split("\r\n", 2)[2])
 
     def test_an_install_setting_is_still_edited_on_the_advanced_tab(self):
         app = self.at("install.env")
@@ -382,7 +388,7 @@ class AdvancedTabTest(ViewCase):
         self.assertEqual(app.value(s.BY_KEY["install.env"]), "x")
 
     def test_a_short_advanced_tab_scrolls_back_up_to_the_path(self):
-        self.size = Size(60, 12)
+        self.size = Size(60, 14)
         app = self.app()
         app.path = "/folder" * 14  # two screen rows, whatever the temporary path is
         self.keys(app, LEFT, DOWN, DOWN)
@@ -407,7 +413,7 @@ class AdvancedTabTest(ViewCase):
     def test_a_match_picked_from_the_update_tab_opens_its_own_tab(self):
         app = self.app()
         self.keys(app, LEFT, LEFT, "/", *"herdr.todo_pane", ENTER, ESC)
-        self.assertEqual(self.active(), "Herdr")
+        self.assertEqual(self.active(), "Panels")
         self.assertEqual(app.rows[app.selected].key, "herdr.todo_pane")
 
 
@@ -709,6 +715,702 @@ class UpdateKeyTest(ViewCase):
         self.assertEqual(self.fake.checked[-1:], ["/tmp/set"])
 
 
+class SettingsFileRowTest(ViewCase):
+    """The settings file row on the Advanced tab and its editor button."""
+
+    BUTTON = "[ Open in editor · o ]"
+
+    def setUp(self):
+        super().setUp()
+        self.log = self.path.with_name("editor.log")
+        self.fake = self.path.with_name("fake editor")
+        self.editor_script('printf "%s\\n" "$@" >"$LOG"')
+        self.env["EDITOR"] = f"'{self.fake}' --wait"
+
+    def editor_script(self, body):
+        self.fake.write_text(f"#!/bin/sh\nLOG='{self.log}'\n{body}\n")
+        self.fake.chmod(0o755)
+
+    def advanced(self):
+        app = self.app()
+        self.keys(app, LEFT)
+        return app
+
+    def screen(self):
+        return self.frame().split("\r\n")
+
+    def click_button(self, app, offset=0):
+        for line, text in enumerate(self.screen(), 1):
+            if self.BUTTON in text:
+                column = text.index(self.BUTTON) + 1 + offset
+                app.feed(f"\x1b[<0;{column};{line}M")
+                return
+        self.fail("no button on screen")
+
+    def ran_with(self):
+        return self.log.read_text().splitlines() if self.log.exists() else None
+
+    def test_the_row_is_padded_and_has_a_rule_below_it(self):
+        self.size = Size(200, 30)
+        self.advanced()
+        rows = self.screen()
+        at = next(i for i, row in enumerate(rows) if "Settings file:" in row)
+        self.assertEqual(rows[at], f"  Settings file: {self.path}  {self.BUTTON}")
+        self.assertEqual(rows[at + 1], "─" * 200)
+        self.assertEqual(rows[at + 2], "  Workers")
+
+    def test_a_narrow_popup_pads_every_path_row_and_the_button(self):
+        self.size = Size(30, 40)
+        app = self.advanced()
+        rows = self.screen()
+        start = next(i for i, row in enumerate(rows) if "Settings file:" in row)
+        end = rows.index("─" * 30, start)
+        block = rows[start:end]
+        self.assertEqual(block[-1], f"  {self.BUTTON}")
+        for row in block:
+            self.assertRegex(row, r"^  \S")
+            self.assertLessEqual(len(row), 30)
+        self.assertIn(str(self.path), "".join(row[2:] for row in block))
+        self.click_button(app)
+        self.assertEqual(self.ran_with(), ["--wait", str(self.path)])
+
+    def test_the_key_and_a_click_run_the_editor_on_the_file(self):
+        self.size = Size(200, 30)
+        for name, press in (
+            ("key", lambda app: self.keys(app, "o")),
+            ("first cell", self.click_button),
+            ("last cell", lambda app: self.click_button(app, len(self.BUTTON) - 1)),
+        ):
+            with self.subTest(name):
+                self.log.unlink(missing_ok=True)
+                press(self.advanced())
+                self.assertEqual(self.ran_with(), ["--wait", str(self.path)])
+
+    def test_a_click_beside_the_button_opens_nothing(self):
+        self.size = Size(200, 30)
+        app = self.advanced()
+        for offset in (-1, len(self.BUTTON)):
+            self.click_button(app, offset)
+        self.assertIsNone(self.ran_with())
+
+    def test_visual_wins_and_a_blank_one_is_skipped(self):
+        for visual, expected in (
+            (f"'{self.fake}' --visual", ["--visual", str(self.path)]),
+            ("  ", ["--wait", str(self.path)]),
+        ):
+            with self.subTest(visual=visual):
+                self.env["VISUAL"] = visual
+                self.keys(self.advanced(), "o")
+                self.assertEqual(self.ran_with(), expected)
+
+    def test_without_an_editor_the_system_text_editor_opens_the_file(self):
+        del self.env["EDITOR"]
+        for platform, command in (
+            ("darwin", ["open", "-t"]),
+            ("linux", ["xdg-open"]),
+        ):
+            with (
+                self.subTest(platform=platform),
+                patch.object(self.view.sys, "platform", platform),
+                patch.object(self.view.subprocess, "Popen") as popen,
+            ):
+                popen.return_value.wait.return_value = 0
+                self.keys(self.advanced(), "o")
+                popen.assert_called_once_with([*command, str(self.path)])
+
+    def test_editor_arguments_never_reach_a_shell(self):
+        self.env["EDITOR"] = f"'{self.fake}' ;touch $HOME"
+        self.keys(self.advanced(), "o")
+        self.assertEqual(self.ran_with(), [";touch", "$HOME", str(self.path)])
+
+    def test_the_new_values_show_after_the_editor_returns(self):
+        key = s.BY_KEY["workers.idle_s"]
+        self.editor_script("printf '[workers]\\nidle_s = 4321\\n' >\"$2\"")
+        app = self.advanced()
+        self.keys(app, "o")
+        self.assertEqual(app.value(key), 4321)
+        self.assertIn("4321", self.frame())
+
+    def test_a_file_the_editor_broke_shows_the_load_error(self):
+        self.editor_script("printf 'not toml [' >\"$2\"")
+        app = self.advanced()
+        self.keys(app, "o")
+        self.assertIn("ERROR:", self.frame())
+        self.editor_script('printf "%s\\n" "$@" >"$LOG"')
+        self.keys(app, "o")
+        self.assertEqual(self.ran_with(), ["--wait", str(self.path)])
+
+    def test_a_failed_editor_shows_one_line(self):
+        for editor, words in (
+            ("/no/such/editor", "Cannot start /no/such/editor"),
+            ("'unclosed", "Cannot read the editor command"),
+            ("false", "Editor exited with status 1"),
+        ):
+            with self.subTest(editor=editor):
+                self.env["EDITOR"] = editor
+                app = self.advanced()
+                self.keys(app, "o")
+                self.assertIn(words, app.status)
+                self.assertIn(words, self.frame())
+
+    def test_a_missing_file_opens_nothing_and_writes_nothing(self):
+        app = self.advanced()
+        self.path.unlink()
+        self.keys(app, "o")
+        self.assertIn("No settings file", app.status)
+        self.assertIsNone(self.ran_with())
+        self.assertFalse(self.path.exists())
+
+    def test_the_key_stays_a_letter_while_typing(self):
+        app = self.at("install.env")
+        self.keys(app, ENTER, CLEAR, "o")
+        self.assertEqual(app.field.text, "o")
+        self.keys(app, ESC, "/", "o")
+        self.assertEqual(app.filter, "o")
+        self.keys(app, ENTER, "o")
+        self.assertIsNone(self.ran_with())
+
+    def test_the_key_does_nothing_on_other_tabs(self):
+        app = self.at("pr.author")
+        self.keys(app, "o")
+        self.assertIsNone(self.ran_with())
+
+    def test_a_button_scrolled_out_of_view_takes_no_click(self):
+        self.size = Size(60, 12)
+        app = self.advanced()
+        app.path = "/folder" * 14
+        opened = []
+        app.open_in_editor = lambda: opened.append(True)
+        hidden = 0
+        for _ in range(8):
+            self.keys(app, DOWN)
+            if self.BUTTON in self.frame():
+                continue
+            hidden += 1
+            chosen = app.selected
+            for line in range(1, self.size.lines + 1):
+                # The cells of a button on its own row, left of every value.
+                for column in range(3, 3 + len(self.BUTTON), 4):
+                    app.feed(f"\x1b[<0;{column};{line}M")
+                    app.selected = chosen
+                    app.render()
+        self.assertGreater(hidden, 0)
+        self.assertEqual(opened, [])
+
+
+class EditorTerminalTest(IsolatedTestCase):
+    """The popup in a real pty hands the terminal to the editor and takes it back."""
+
+    def popup(self, home, editor):
+        """A popup on the file row whose editor is the given script body."""
+        config = Path(home) / "orchestration.toml"
+        config.write_text("")
+        fake = Path(home) / "editor"
+        fake.write_text(f"#!{sys.executable}\n{editor}")
+        fake.chmod(0o755)
+        main, child = pty.openpty()
+        fcntl.ioctl(child, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
+        process = subprocess.Popen(
+            [sys.executable, str(WATCHERS.parent / "settings-view.py")],
+            stdin=child,
+            stdout=child,
+            stderr=child,
+            env={
+                "HOME": home,
+                "ORCH_CONFIG": str(config),
+                "EDITOR": str(fake),
+                "PATH": os.environ["PATH"],
+                "TERM": "xterm",
+            },
+            start_new_session=True,
+            preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0),
+        )
+        os.close(child)
+        self.addCleanup(os.close, main)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        output = bytearray()
+
+        def until(text, after=0):
+            deadline = time.monotonic() + 15
+            while text not in output[after:]:
+                self.assertLess(time.monotonic(), deadline, bytes(output[-500:]))
+                if select.select([main], [], [], 0.1)[0]:
+                    output.extend(os.read(main, 65536))
+            return output.index(text, after)
+
+        until(b"Sidebar")
+        os.write(main, b"\x1b[D")
+        until(b"Open in editor")
+        os.write(main, b"o")
+        return process, main, output, until
+
+    def test_the_editor_gets_a_normal_terminal_and_the_popup_comes_back(self):
+        with tempfile.TemporaryDirectory() as home:
+            seen = Path(home) / "seen"
+            process, main, output, until = self.popup(
+                home,
+                "import os, termios, time\n"
+                "mode = termios.tcgetattr(0)[3]\n"
+                f"open({str(seen)!r}, 'w').write("
+                "f'{bool(mode & termios.ICANON)} {bool(mode & termios.ECHO)} "
+                "{os.get_blocking(1)}')\n"
+                "print('EDITOR-RAN', flush=True)\n"
+                "time.sleep(1)\n",
+            )
+            ran = until(b"EDITOR-RAN")
+            os.write(main, b"\x03")
+            back = until(b"Settings file:", ran)
+            self.assertIn(b"\x1b[?1000l", output[:ran])
+            self.assertIn(b"\x1b[?1000h", output[ran:back])
+            self.assertEqual(seen.read_text(), "True True True")
+            os.write(main, b"q")
+            self.assertEqual(process.wait(timeout=15), 0)
+
+    def test_an_editor_that_exits_in_raw_mode_leaves_signals_and_output_on(self):
+        with tempfile.TemporaryDirectory() as home:
+            process, main, output, until = self.popup(
+                home,
+                "import sys, tty\n"
+                "tty.setraw(0)\n"
+                "print('EDITOR-RAN', flush=True)\n"
+                "sys.exit(1)\n",
+            )
+            ran = until(b"EDITOR-RAN")
+            until(b"Settings file:", ran)
+            _, output_flags, _, local_flags, *_ = termios.tcgetattr(main)
+            self.assertTrue(local_flags & termios.ISIG)
+            self.assertTrue(output_flags & termios.OPOST)
+            os.write(main, b"q")
+            self.assertEqual(process.wait(timeout=15), 0)
+
+    def test_a_failed_redraw_still_restores_the_signal_handlers(self):
+        main, child = pty.openpty()
+        self.addCleanup(os.close, main)
+        self.addCleanup(os.close, child)
+
+        class Stalled:
+            fd = child
+
+            def write(self, text):
+                if text == popup_terminal.ENTER:
+                    raise TimeoutError
+
+        numbers = (signal.SIGINT, signal.SIGQUIT)
+        before = [signal.getsignal(number) for number in numbers]
+        mode = termios.tcgetattr(child)
+        with self.assertRaises(TimeoutError):
+            with popup_terminal.lent_terminal(child, Stalled(), mode, True):
+                pass
+        self.assertEqual([signal.getsignal(number) for number in numbers], before)
+
+    def test_a_hangup_leaves_the_editor_to_finish_its_own_handler(self):
+        with tempfile.TemporaryDirectory() as home:
+            saved = Path(home) / "saved"
+            process, _, _, until = self.popup(
+                home,
+                "import signal, sys, time\n"
+                "def hangup(*_):\n"
+                "    signal.signal(signal.SIGHUP, signal.SIG_IGN)\n"
+                "    time.sleep(1)\n"
+                f"    open({str(saved)!r}, 'w').write('saved')\n"
+                "    sys.exit()\n"
+                "signal.signal(signal.SIGHUP, hangup)\n"
+                "print('EDITOR-RAN', flush=True)\n"
+                "time.sleep(10)\n",
+            )
+            until(b"EDITOR-RAN")
+            os.killpg(process.pid, signal.SIGHUP)
+            self.assertEqual(process.wait(timeout=15), 143)
+            deadline = time.monotonic() + 15
+            while not saved.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(saved.exists(), "the editor was killed")
+
+
+class SectionTest(ViewCase):
+    """The Models and Panels tabs and the sectioned rows on Advanced."""
+
+    def setUp(self):
+        super().setUp()
+        self.size = Size(100, 200)
+        patcher = patch.object(self.view.sidebar_rows, "icon_choice")
+        self.icons = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.icons.return_value = "Text"
+
+    def tab(self, name):
+        app = self.app()
+        app.show_tab(self.view.TAB_INDEX[name])
+        app.render()
+        return app
+
+    def rows_shown(self):
+        return self.frame().split("\r\n")
+
+    def headings(self, app):
+        lines, _, rows = app.body(100)
+        return [
+            SGR.sub("", line) for n, line in enumerate(lines) if n not in rows and line
+        ]
+
+    def test_every_setting_has_one_tab_and_is_drawn_there(self):
+        app = self.app()
+        found = []
+        for index, (title, _) in enumerate(self.view.TABS):
+            app.show_tab(index)
+            drawn = {app.rows[row].key for row in app.body(100)[2].values()}
+            if title == "Status line":
+                drawn.add("statusline.blocks")
+            keys = [row.key for row in app.rows]
+            self.assertEqual(drawn, set(keys), title)
+            found += keys
+        self.assertEqual(sorted(found), sorted(x.key for x in s.listed("global")))
+
+    def test_the_models_tab_has_a_section_per_tool(self):
+        self.tab("Models")
+        frame = "\n".join(row.rstrip() for row in self.rows_shown())
+        self.assertIn(
+            f"\n  Tools\n{'  > enabled':<30}{'automatic >':<30}default\n\n  Claude\n",
+            frame,
+        )
+        self.assertIn(f"\n{'    coordinator effort':<30}{'empty':<30}default\n", frame)
+        self.assertEqual(
+            self.headings(self.tab("Models")),
+            [
+                "  Tools",
+                "  Claude",
+                "  Codex",
+                "  Gemini · off",
+                "  Pi · off",
+                "  Cursor · off",
+            ],
+        )
+
+    def test_icons_follow_the_saved_choice(self):
+        self.icons.return_value = "Font"
+        app = self.tab("Models")
+        mark = self.view.sidebar_rows.vendor_mark
+        for vendor, title in (("claude", "Claude"), ("codex", "Codex")):
+            self.assertIn(f"  {mark(vendor, 'Font')} {title}", self.headings(app))
+        self.icons.assert_called_with(self.view.sidebar_rows.installed_icons)
+        self.assertEqual(self.headings(app)[0], "  Tools")
+
+    def test_off_tools_sink_and_follow_the_enabled_list(self):
+        self.path.write_text('[models]\ngemini_worker = "g"\n')
+        app = self.tab("Models")
+        self.assertEqual(
+            self.headings(app)[2:],
+            ["  Codex", "  Gemini", "  Pi · off", "  Cursor · off"],
+        )
+        key = s.BY_KEY["providers.enabled"]
+        app.pending[key] = ([], ["claude", "pi"])
+        app.render()
+        self.assertEqual(
+            self.headings(app),
+            [
+                "  Tools",
+                "  Claude",
+                "  Pi",
+                "  Codex · off",
+                "  Gemini · off",
+                "  Cursor · off",
+            ],
+        )
+        self.assertEqual(app.current().key, "providers.enabled")
+        self.assertIn("pi_worker", "".join(x.key for x in app.rows))
+
+    def test_the_selection_stays_on_its_row_when_sections_move(self):
+        app = self.at("providers.enabled")
+        app.selected = [x.key for x in app.rows].index("models.codex_worker")
+        app.pending[s.BY_KEY["providers.enabled"]] = ([], ["claude", "pi"])
+        app.render()
+        self.assertEqual(app.current().key, "models.codex_worker")
+
+    def test_a_setting_without_a_short_name_still_shows(self):
+        for key, heading in (
+            ("models.codex_smart", "  Codex"),
+            ("herdr.bin", "  Herdr connection"),
+            ("providers.claude", "  Tools"),
+        ):
+            with self.subTest(key=key):
+                with patch.dict(self.view.SHORT_NAMES):
+                    del self.view.SHORT_NAMES[key]
+                    app = self.app()
+                    self.select(app, key)
+                    lines = [SGR.sub("", x) for x in app.body(100)[0]]
+                    name = s.BY_KEY[key].name
+                    at = next(i for i, x in enumerate(lines) if f"> {name} " in x)
+                    titles = [x for x in lines[:at] if x in self.headings(app)]
+                    self.assertEqual(titles[-1], heading)
+
+    def test_the_full_key_shows_below_for_a_selected_row(self):
+        app = self.at("models.codex_smart")
+        self.assertIn("\r\n  models.codex_smart\r\n", self.frame())
+        self.select(app, "pr.author")
+        self.assertNotIn("\r\n  pr.author\r\n", self.frame())
+
+    def test_search_finds_key_and_short_name_and_shows_the_key(self):
+        app = self.app()
+        self.keys(app, "/", *"coordinator effort")
+        self.assertEqual([x.key for x in app.rows], ["models.coordinator_effort"])
+        self.assertIn("> models.coordinator_effort ", self.frame())
+        self.keys(app, ESC, "/", *"herdr.todo")
+        self.assertIn("  herdr.todo_pane ", self.frame())
+        self.assertEqual(self.active(), "Panels")
+
+    def test_panels_shows_its_sections(self):
+        app = self.tab("Panels")
+        self.assertEqual(
+            self.headings(app), ["  To-do list", "  AI usage", "  Other popups"]
+        )
+        self.assertIn(
+            f"{'  > popup (prefix+t)':<30}{'[x] on':<30}default",
+            [x.rstrip() for x in self.rows_shown()],
+        )
+        self.assertEqual(
+            [x.key for x in app.rows],
+            [
+                "herdr.todo_popup",
+                "herdr.todo_pane",
+                "herdr.usage_popup",
+                "herdr.usage_auto_refresh",
+                "herdr.quota_popup",
+                "herdr.update_popup",
+            ],
+        )
+
+    def test_advanced_holds_the_connection_architect_and_location_rows(self):
+        app = self.tab("Advanced")
+        frame = "\n".join(SGR.sub("", x) for x in app.body(100)[0])
+        at = frame.index("Watchers")
+        for text in (
+            "Herdr connection",
+            "program ",
+            "socket ",
+            "Architects",
+            "remote control ",
+            "idle_s ",
+            "File locations",
+            "to-do status folder ",
+            "to-do output file ",
+            "to-do state file ",
+            "questions folder ",
+            "Alerts",
+        ):
+            at = frame.index(text, at)
+        self.assertRegex(frame, r"program +empty +default")
+
+    def test_a_click_on_a_value_opens_it_and_headings_take_none(self):
+        app = self.tab("Models")
+        rows = self.rows_shown()
+        line = next(n for n, x in enumerate(rows, 1) if x.startswith("    architect  "))
+        column = self.view.VALUE_AT + 1
+        app.feed(f"\x1b[<0;{column - 1};{line}M")
+        self.assertEqual(app.current().key, "models.architect")
+        self.assertIsNone(app.field)
+        for heading in ("  Codex", ""):
+            app.feed(f"\x1b[<0;{column};{rows.index(heading, 3) + 1}M")
+            self.assertEqual(app.current().key, "models.architect")
+        app.feed(f"\x1b[<0;{column};{line}M")
+        self.assertIsNotNone(app.field)
+
+    def test_the_first_row_of_a_section_brings_its_heading_into_view(self):
+        self.size = Size(80, 14)
+        app = self.at("models.gemini_smart")
+        first = [x.key for x in app.rows].index("models.codex_worker")
+        while app.selected > first:
+            self.keys(app, UP)
+        self.assertIn("  Codex", self.rows_shown())
+
+
+class GridTest(ViewCase):
+    """Every tab of the popup starts its text on one grid."""
+
+    GRID_TABS = ("Status line", "Panels", "Source control", "Models", "Advanced")
+
+    def setUp(self):
+        super().setUp()
+        self.size = Size(100, 200)
+        patcher = patch.object(self.view.sidebar_rows, "icon_choice")
+        patcher.start().return_value = "Text"
+        self.addCleanup(patcher.stop)
+
+    def tab(self, name):
+        app = self.app()
+        app.show_tab(self.view.TAB_INDEX[name])
+        app.render()
+        return app
+
+    def body(self, app, width=None):
+        lines, _, rows = app.body(width or self.size.columns)
+        return [SGR.sub("", x) for x in lines], rows
+
+    def row(self, app, key, width=None):
+        lines, rows = self.body(app, width)
+        keys = [x.key for x in app.rows]
+        return next(lines[n].rstrip() for n, i in rows.items() if keys[i] == key)
+
+    def test_every_setting_row_keeps_the_columns(self):
+        for name in self.GRID_TABS:
+            app = self.tab(name)
+            lines, rows = self.body(app)
+            for n, index in rows.items():
+                line, setting = lines[n], app.rows[index]
+                with self.subTest(key=setting.key):
+                    mark = ">" if index == app.selected else " "
+                    unset = setting not in app.values
+                    short = self.view.short_name(setting)
+                    self.assertEqual(line[:4], f"  {mark} ")
+                    self.assertTrue(line[4:].startswith(short), line)
+                    self.assertEqual(line[28:30], "  ", line)
+                    self.assertNotEqual(line[30], " ", line)
+                    self.assertNotIn('"', line)
+                    self.assertEqual(
+                        line.rstrip()[58:], "  default" if unset else "", line
+                    )
+
+    def test_headings_start_under_the_first_tab_with_a_line_between_sections(self):
+        for name in self.GRID_TABS:
+            with self.subTest(tab=name):
+                app = self.tab(name)
+                bar = self.frame().split("\r\n")[0]
+                self.assertEqual(bar.index("Sidebar"), 2)
+                lines, rows = self.body(app)
+                if name == "Advanced":
+                    lines = lines[lines.index("─" * 100) + 1 :]
+                headings = [n for n, x in enumerate(lines) if re.match(r"  [A-Z]", x)]
+                self.assertEqual(headings[0], 0)
+                for n in headings[1:]:
+                    self.assertEqual(lines[n - 1], "", lines[n])
+                    self.assertNotEqual(lines[n - 2], "", lines[n])
+                for x in lines:
+                    self.assertTrue(x == "" or x.startswith("  "), x)
+
+    def test_the_status_line_block_keeps_the_columns(self):
+        lines, _ = self.body(self.tab("Status line"))
+        self.assertEqual(lines[0], "  Status line")
+        self.assertEqual(lines[1][:8], "  > [x] ")
+        self.assertEqual(lines[1][30:].rstrip(), "Opus 5.5")
+        self.assertEqual(lines[-2], "")
+        self.assertTrue(lines[-1].startswith("    Preview: "), lines[-1])
+
+    def test_the_repo_file_notes_are_indented_under_their_headings(self):
+        lines, _ = self.body(self.tab("Advanced"))
+        self.assertIn("    ", [x[:4] for x in lines if "edit in .orch" in x])
+
+    def test_the_bar_of_the_selected_row_runs_the_full_width(self):
+        def bars():
+            drawn = self.out.getvalue().split("\033[2J")[-1].split("\r\n")
+            return [SGR.sub("", x) for x in drawn if x.startswith("\033[7m")]
+
+        for key in ("pr.author", "statusline.blocks"):
+            with self.subTest(key=key):
+                app = self.at(key)
+                self.assertEqual([len(x) for x in bars()], [100])
+        app = self.at("pr.author")
+        self.keys(app, ENTER)
+        self.assertEqual([len(x) for x in bars()], [100])
+
+    def test_a_long_value_ends_in_an_ellipsis(self):
+        self.path.write_text(f'[pr]\nauthor = "{"a" * 120}"\n')
+        app = self.tab("Source control")
+        self.assertEqual(
+            self.row(app, "pr.author"), "  > author".ljust(30) + "a" * 69 + "…"
+        )
+        app = self.tab("Models")
+        key = s.BY_KEY["models.coordinator"]
+        with (
+            patch.object(app, "values", {}),
+            patch.object(app, "value", lambda x: "m" * 60),
+        ):
+            line = self.row(app, key.key)
+        self.assertEqual(line[30:], "m" * 27 + "…  default")
+
+    def test_a_narrow_popup_drops_default_before_it_cuts_the_value(self):
+        app = self.tab("Models")
+        self.assertTrue(self.row(app, "models.coordinator", 67).endswith("  default"))
+        for width in (66, 50):
+            with self.subTest(width=width):
+                line = self.row(app, "models.coordinator", width)
+                self.assertNotIn(" de", line)
+                self.assertEqual(line.index("claude-"), 30)
+        line = self.row(app, "providers.claude", 50)
+        self.assertEqual(len(line), 50)
+        self.assertTrue(line.endswith("…"), line)
+
+    def test_an_env_note_stands_at_default_or_under_the_selected_row(self):
+        self.env["ORCH_PR_AUTHOR"] = "other"
+        app = self.at("pr.author")
+        note = "env ORCH_PR_AUTHOR wins"
+        self.assertEqual(self.row(app, "pr.author")[60:], note)
+        self.assertNotIn(f"\r\n  {note}\r\n", self.frame())
+        self.size = Size(70, 40)
+        app.render()
+        self.assertNotIn(note, self.row(app, "pr.author"))
+        self.assertIn(f"\r\n  {note}\r\n", self.frame())
+
+    def test_the_bottom_text_keeps_the_margin(self):
+        self.size = Size(40, 40)
+        app = self.at("providers.enabled")
+        self.keys(app, " ", "/", ENTER)
+        app.status = "a status line"
+        app.render()
+        drawn = self.frame()
+        bottom = drawn.split("─" * 40)[-1].split("\r\n")[1:]
+        bottom = "\r\n".join(bottom).replace("\033[40;1H", "\r\n").split("\r\n")
+        self.assertIn("  a status line", bottom)
+        self.assertGreater(len(bottom), 6)
+        for x in filter(None, bottom):
+            self.assertRegex(x, r"^\s{2}\S|^\x1b")
+
+    def test_search_results_keep_the_grid_with_the_full_key(self):
+        app = self.app()
+        self.keys(app, "/", *"codex_worker")
+        line = self.row(app, "models.codex_worker")
+        self.assertEqual(line[:4], "  > ")
+        self.assertEqual(line[58:], "  default")
+        self.assertNotEqual(line[30], " ")
+        long = self.row(app, "models.codex_worker_reasoning_effort")
+        self.assertRegex(long, r"^    models\.codex_worker_reasoning_effort  \S")
+        self.assertIn("\n  Models\n", "\n" + "\n".join(self.body(app)[0]) + "\n")
+
+    def test_a_long_key_leaves_its_value_visible_and_clickable_when_narrow(self):
+        self.size = Size(41, 200)
+        app = self.app()
+        key = "models.codex_worker_reasoning_effort"
+        self.keys(app, "/", *"codex_worker_reasoning", ENTER)
+        line = next(x for x in self.frame().split("\r\n") if "models." in x)
+        self.assertRegex(line, r"^  > models\.\S+…  medium$")
+        app.feed(f"\x1b[<0;{line.index('medium') + 1};{self.line_of(line)}M")
+        self.assertIsNotNone(app.field)
+        self.assertEqual(app.rows[app.selected].key, key)
+
+    def test_a_short_name_keeps_its_value_column_in_a_narrow_popup(self):
+        self.assertEqual(self.view.grid_row(" ", "worker", "medium", "", 32)[1], 30)
+
+    def line_of(self, line):
+        return self.frame().split("\r\n").index(line) + 1
+
+    def test_the_other_tabs_start_at_the_margin(self):
+        self.env["HERDR_SOCKET_PATH"] = ""
+        for name, text in (
+            ("Sidebar", "Architect order"),
+            ("Doctor", "Doctor checks"),
+            ("Update", "no update check"),
+        ):
+            with self.subTest(tab=name):
+                lines, _ = self.body(self.tab(name))
+                self.assertTrue(lines[0].startswith(f"  {text}"), lines[0])
+
+    def test_the_list_editor_keeps_the_margin(self):
+        app = self.at("providers.enabled")
+        self.keys(app, ENTER)
+        lines, _ = self.body(app)
+        self.assertEqual(lines[0], "  enabled")
+        self.assertEqual(lines[1][:8], "  > [ ] ")
+
+
 class PopupExitTest(ViewCase):
     def test_reopening_settings_keeps_an_identified_existing_popup(self):
         popup = self.view.todo_popup
@@ -958,7 +1660,7 @@ class UpdateTest(ViewCase):
 
     def steps(self, frame):
         states = ("waiting ", "running ", "done ", "failed ")
-        return [x for x in frame.split("\r\n") if x.startswith(states)]
+        return [x[2:] for x in frame.split("\r\n") if x[2:].startswith(states)]
 
     def test_the_step_list_follows_the_installer_while_it_runs(self):
         app, hold = self.held_update()
@@ -1350,7 +2052,7 @@ class OutdatedCodeTest(ViewCase):
         copy = self.schema()
         app = self.at("models.architect")
         self.change_code(copy)
-        column, line = self.view.VALUE_COLUMN, next(iter(app.hits))
+        column, line = self.view.VALUE_AT + 1, next(iter(app.hits))
         app.feed(f"\x1b[<0;{column};{line}M")
         self.assertIsNone(app.field)
         self.assertIsNone(app.editor)
@@ -1414,15 +2116,17 @@ class TitleTest(ViewCase):
 
 class InlineEditTest(ViewCase):
     def row(self, key):
-        name = s.BY_KEY[key].name
+        name = self.view.short_name(s.BY_KEY[key])
         return next(
-            line for line in self.frame().split("\r\n") if line.startswith(f"> {name} ")
+            line
+            for line in self.frame().split("\r\n")
+            if line.startswith(f"  > {name} ")
         )
 
     def test_a_text_value_is_edited_inside_its_row(self):
         app = self.at("pr.author")
         self.keys(app, ENTER, "x")
-        self.assertRegex(self.row("pr.author"), r" \[mex▏ *\]$")
+        self.assertRegex(self.row("pr.author"), r" \[mex▏ *\] *$")
         self.assertNotIn("edit:", self.frame())
         self.assertIn("Enter confirm · Esc cancel", self.frame())
 
@@ -1432,7 +2136,9 @@ class InlineEditTest(ViewCase):
                 self.size = Size(width, 30)
                 app = self.at("pr.author")
                 self.keys(app, ENTER, CLEAR, *("a" * 90), *"END")
-                line = next(x for x in self.frame().split("\r\n") if x.startswith("> "))
+                line = next(
+                    x for x in self.frame().split("\r\n") if x.startswith("  > ")
+                )
                 self.assertTrue(line.endswith("END▏]"), line)
                 self.assertLessEqual(len(line), width)
 
@@ -1440,8 +2146,8 @@ class InlineEditTest(ViewCase):
         self.size = Size(60, 30)
         app = self.at("pr.author")
         self.keys(app, ENTER, CLEAR, *("界" * 40))
-        line = next(x for x in self.frame().split("\r\n") if x.startswith("> "))
-        self.assertTrue(line.endswith("界▏]"), line)
+        line = next(x for x in self.frame().split("\r\n") if x.startswith("  > "))
+        self.assertTrue(line.rstrip().endswith("界▏]"), line)
 
     def test_a_boolean_is_chosen_with_arrows_and_staged_by_enter(self):
         app = self.at("herdr.todo_pane")
@@ -1492,11 +2198,11 @@ class InlineEditTest(ViewCase):
     def test_a_list_entry_is_edited_inside_its_row(self):
         app = self.at("pr_tabs.repos")
         self.keys(app, ENTER, "a", *"one")
-        self.assertIn("\n > [one▏]", self.frame())
+        self.assertIn("\n  > [one▏]", self.frame())
         self.assertNotIn("(no entries)", self.frame())
         self.keys(app, ENTER, "a", *"two", ENTER, UP, ENTER, "!")
-        self.assertIn("\n > [one!▏]", self.frame())
-        self.assertIn("\n   two", self.frame())
+        self.assertIn("\n  > [one!▏]", self.frame())
+        self.assertIn("\n    two", self.frame())
 
     def test_the_edited_row_stays_visible_on_a_very_short_terminal(self):
         for height in range(5, 12):
@@ -1520,11 +2226,11 @@ class FilterTest(ViewCase):
                 for _, tables in TABS
                 for table in tables
                 for row in s.listed("global")
-                if row.table == table and "max" in row.key
+                if self.view.section_of(row) == table and "max" in row.key
             ],
         )
         lines = [line.rstrip() for line in self.frame().split("\r\n")]
-        groups = [line for line in lines if line in dict(TABS)]
+        groups = [x[2:] for x in lines if x[:2] == "  " and x[2:] in dict(TABS)]
         self.assertEqual(groups, ["Source control", "Advanced"])
 
     def test_slash_alone_lists_every_tab(self):
@@ -1535,7 +2241,7 @@ class FilterTest(ViewCase):
     def test_the_active_tab_follows_the_selected_match(self):
         app = self.app()
         self.keys(app, "/", *"herdr.todo_pane", ENTER)
-        self.assertEqual(self.active(), "Herdr")
+        self.assertEqual(self.active(), "Panels")
 
     def test_escape_returns_to_the_tab_of_the_selected_match(self):
         app = self.app()
@@ -1545,7 +2251,7 @@ class FilterTest(ViewCase):
 
     def test_escape_with_no_match_returns_to_the_tab_it_started_on(self):
         app = self.app()
-        self.keys(app, RIGHT, RIGHT, "/", *"zzz", ENTER)
+        self.keys(app, RIGHT, RIGHT, RIGHT, RIGHT, "/", *"zzz", ENTER)
         self.assertIn("no setting matches", self.frame())
         self.keys(app, ESC)
         self.assertEqual(app.rows[0].table, "pr")
@@ -1640,7 +2346,7 @@ class EditTest(ViewCase):
     def test_a_checklist_stages_the_ticked_choices_in_schema_order(self):
         app = self.at("providers.claude")
         self.keys(app, ENTER)
-        self.assertEqual(app.editor_body(self.size.columns)[0][0], "claude")
+        self.assertEqual(app.editor_body(self.size.columns)[0][0], "  claude")
         self.keys(app, " ", DOWN, " ", " ", "s")
         self.assertEqual(
             app.value(s.BY_KEY["providers.claude"]), ["sonnet", "opus", "fable"]
@@ -1726,11 +2432,11 @@ class ApplyTest(ViewCase):
         app = self.app()
         self.assertNotIn("not applied", self.frame())
         self.change(app, "herdr.todo_pane", " ")
-        self.assertIn("\r\n1 change not applied\r\n", self.frame())
+        self.assertIn("\r\n  1 change not applied\r\n", self.frame())
         self.change(app, "pr.author", ENTER, "x", ENTER)
-        self.assertIn("\r\n2 changes not applied\r\n", self.frame())
+        self.assertIn("\r\n  2 changes not applied\r\n", self.frame())
         self.change(app, "herdr.todo_pane", " ")
-        self.assertIn("\r\n1 change not applied\r\n", self.frame())
+        self.assertIn("\r\n  1 change not applied\r\n", self.frame())
 
     def test_a_save_that_changes_no_value_is_not_pending(self):
         app = self.app()
@@ -1857,7 +2563,7 @@ class ApplyTest(ViewCase):
         self.keys(app, "q", ESC)
         self.assertFalse(app.closing)
         self.assertNotIn(self.prompt, self.frame())
-        self.assertIn('"mex"', self.frame())
+        self.assertRegex(self.frame(), r"  > author +mex ")
         self.assertEqual(self.path.read_text(), self.TEXT)
         self.keys(app, "a")
         self.assertEqual(self.saved("pr.author"), "mex")
@@ -1982,7 +2688,7 @@ class ScreenTest(ViewCase):
         self.size = Size(200, 30)
         self.at("host.load_max")
         description = "Sets the system load that triggers an alert."
-        self.assertIn(description, self.frame().split("\r\n"))
+        self.assertIn(f"  {description}", self.frame().split("\r\n"))
         self.assertNotIn("load_max", self.view.HELP["host.load_max"])
         self.assertIn("Takes effect after the watchers restart.", self.frame())
 
@@ -2009,7 +2715,7 @@ class ScreenTest(ViewCase):
         for _ in range(len(app.rows) + 5):
             self.keys(app, DOWN)
         self.assertEqual(app.selected, len(app.rows) - 1)
-        self.assertIn("> gemini_smart ", self.frame())
+        self.assertIn("> smart ", self.frame())
         self.assertLessEqual(len(self.frame().split("\r\n")), 14)
 
     def test_slash_filters_rows_and_escape_clears_the_filter_before_closing(self):
@@ -2028,21 +2734,21 @@ class ScreenTest(ViewCase):
         self.assertEqual(len(app.filter), self.view.FILTER_MAX)
 
     def click(self, app, key, column):
-        name = s.BY_KEY[key].name
+        name = self.view.short_name(s.BY_KEY[key])
         line = next(
             n
             for n, text in enumerate(self.frame().split("\r\n"), 1)
-            if text[2:].startswith(f"{name} ")
+            if text.lstrip(" >").startswith(f"{name} ")
         )
         app.feed(f"\x1b[<0;{column};{line}M")
 
     def test_a_click_selects_a_row_and_a_click_on_its_value_opens_it(self):
         self.size = Size(100, 200)
-        app = self.at("herdr.bin")
-        self.click(app, "herdr.todo_pane", self.view.VALUE_COLUMN - 1)
+        app = self.at("herdr.todo_popup")
+        self.click(app, "herdr.todo_pane", 30)
         self.assertEqual(app.rows[app.selected].key, "herdr.todo_pane")
         self.assertIsNone(app.field)
-        self.click(app, "herdr.todo_pane", self.view.VALUE_COLUMN)
+        self.click(app, "herdr.todo_pane", 31)
         self.assertIsNotNone(app.field)
         self.assertEqual(self.path.read_text(), self.TEXT)
 
@@ -2077,10 +2783,9 @@ class StatuslineEditorTest(ViewCase):
         self.select(app, "statusline.blocks")
         return app
 
-    def test_advanced_tab_shows_status_line_section_blocks_and_preview(self):
+    def test_status_line_tab_shows_blocks_and_preview(self):
         self.open_statusline()
         frame = self.frame()
-        self.assertIn("Status line", frame)
         for label in (
             "[x] Model",
             "[x] Context",
@@ -2098,17 +2803,52 @@ class StatuslineEditorTest(ViewCase):
             frame,
         )
 
-    def test_arrows_move_between_advanced_settings_and_status_line_blocks(self):
+    def test_the_status_line_tab_opens_on_its_first_block_with_its_own_help(self):
         app = self.app()
-        self.keys(app, LEFT)
-        for _ in range(len(app.rows) - 1):
-            self.keys(app, DOWN)
-        self.assertEqual(app.current().key, "statusline.blocks")
+        self.keys(app, LEFT, DOWN, "/", ESC)
+        self.keys(app, RIGHT, RIGHT)
+        self.assertEqual(self.active(), "Status line")
         self.assertEqual(app.statusline_index, 0)
-        self.keys(app, DOWN, DOWN)
-        self.assertEqual(app.statusline_index, 2)
-        self.keys(app, UP, UP, UP)
-        self.assertEqual(app.current().key, "doctor.timeout_s")
+        frame = self.frame()
+        self.assertIn("> [x] Model", frame)
+        self.assertIn(self.view.HELP["statusline.blocks"][:40], frame)
+        self.assertNotIn(self.view.HELP["doctor.timeout_s"][:20], frame)
+        self.assertIn("space toggle", frame)
+        self.keys(app, DOWN, DOWN, UP, UP, UP)
+        self.assertEqual(app.statusline_index, 0)
+        self.assertEqual(app.current().key, "statusline.blocks")
+        self.keys(app, DOWN, LEFT, RIGHT)
+        self.assertEqual(app.statusline_index, 0)
+
+    def test_a_short_status_line_tab_scrolls_to_the_preview_and_back(self):
+        self.size = Size(110, 14)
+        app = self.open_statusline()
+        self.keys(app, *[DOWN] * 6)
+        self.assertIn("Preview:", self.frame())
+        self.keys(app, *[UP] * 6)
+        self.assertIn("  Status line\r\n", SGR.sub("", self.frame()))
+
+    def test_the_block_row_keeps_vendor_icons_and_drops_control_characters(self):
+        self.preview_values["usage"] = "\ue900 24%\x07"
+        self.open_statusline()
+        row = next(x for x in self.frame().split("\r\n") if "] AI usage" in x)
+        self.assertIn("\ue900 24%\ufffd", row)
+
+    def test_eight_tabs_fit_the_popup_without_scrolling(self):
+        self.size = Size(86, 30)
+        app = self.app()
+        for _ in self.view.TABS:
+            bar = self.frame().split("\r\n")[0]
+            self.assertLessEqual(len(bar), 86)
+            self.assertEqual(bar.index("Sidebar"), 2)
+            self.assertIn("Advanced", bar)
+            self.keys(app, RIGHT)
+
+    def test_search_shows_one_status_line_heading(self):
+        app = self.app()
+        self.keys(app, "/", *"statusline.blocks")
+        lines = [SGR.sub("", x) for x in app.body(110)[0]]
+        self.assertEqual(lines.count("  Status line"), 1)
 
     def test_space_toggles_block_and_updates_preview(self):
         app = self.open_statusline()
@@ -2208,7 +2948,9 @@ class StatuslineEditorTest(ViewCase):
         )
         self.open_statusline()
         preview = next(
-            line for line in self.frame().split("\r\n") if line.startswith("Preview: ")
+            line
+            for line in self.frame().split("\r\n")
+            if line.startswith("    Preview: ")
         )
         self.assertIn("\uf402 feat-wt", preview)
         self.assertNotIn("\ue725 feat/wt", preview)
@@ -2222,10 +2964,10 @@ class StatuslineEditorTest(ViewCase):
         self.assertEqual(self.path.read_text(), self.TEXT)
         self.assertIn("nothing written", app.status)
 
-    def test_filter_enter_on_statusline_blocks_jumps_to_advanced_section(self):
+    def test_filter_enter_on_statusline_blocks_jumps_to_its_tab(self):
         app = self.app()
         self.keys(app, "/", *"statusline.blocks", ENTER, ENTER)
-        self.assertEqual(self.active(), "Advanced")
+        self.assertEqual(self.active(), "Status line")
         self.assertFalse(app.searching())
         self.assertIsNone(app.editor)
         self.assertEqual(app.current().key, "statusline.blocks")

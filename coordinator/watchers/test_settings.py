@@ -436,6 +436,24 @@ class DropKeysTest(SettingsTest):
         )
         self.assertEqual(s.drop_keys(path), [])
 
+    def test_a_retired_key_loads_quietly_and_stays_in_the_file(self):
+        text = "[herdr]\nsettings_popup = false\n"
+        path = self.write("c.toml", text)
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(s.validate(s.parse(text, "c"), "c", "global"), {})
+        self.assertEqual(err.getvalue(), "")
+        self.assertEqual(s.drop_keys(path), [])
+        self.assertEqual(path.read_text(), text)
+
+    def test_an_old_env_file_with_a_retired_name_converts_without_a_note(self):
+        old = self.write("o.env", "ORCH_HERDR_SETTINGS_POPUP=0\n")
+        values = {"ORCH_HERDR_SETTINGS_POPUP": "0"}
+        with patch.object(s, "env_file_values", return_value=values):
+            report = s.migrate(old, self.base / "n.toml", self.base / "snippets")
+        self.assertNotIn("SETTINGS_POPUP", "\n".join(report))
+        written = s.parse((self.base / "n.toml").read_text(), "n")
+        self.assertNotIn("settings_popup", written.get("herdr", {}))
+
     def test_drop_handles_dotted_keys(self):
         path = self.write("c.toml", "pr.repos = ['a/b']\npr.author = 'me'\n")
         self.assertEqual(s.drop_keys(path), ["pr.repos"])

@@ -4,8 +4,12 @@
 import json
 import os
 import re
+import shlex
+import subprocess
 import sys
 import time
+import unicodedata
+from contextlib import nullcontext
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -21,7 +25,7 @@ import todo_popup  # noqa: E402
 import update_check  # noqa: E402
 import usage_data  # noqa: E402
 from popup_terminal import ESCAPES, fit, split_input  # noqa: E402
-from reminder_picker import RESET, cells, wrap  # noqa: E402
+from reminder_picker import RESET, SGR, cells, wrap  # noqa: E402
 from sidebar_tabbar import _probe_git_info  # noqa: E402
 
 RUN = "at the next script run"
@@ -135,7 +139,6 @@ APPLIES = {
         "watchers.path",
         "herdr.socket",
         "herdr.todo_popup",
-        "herdr.settings_popup",
         "herdr.usage_popup",
     ),
     **_applies(
@@ -225,7 +228,6 @@ HELP = {
     "herdr.socket": "Sets the connection used to talk to Herdr.",
     "herdr.todo_popup": "Enables the keyboard shortcut for opening your to-do list in a popup.",
     "herdr.todo_pane": "Shows your to-do list beside the Coordinator.",
-    "herdr.settings_popup": "Enables the keyboard shortcut for opening this settings popup.",
     "herdr.usage_popup": "Enables the keyboard shortcut for opening the AI usage popup.",
     "herdr.usage_auto_refresh": "Refreshes AI usage automatically in the background and while the popup is open. Quota alerts (herdr.quota_popup) probe independently.",
     "herdr.update_popup": "Shows a popup when a new orchestrator version is ready.",
@@ -274,26 +276,86 @@ ADVANCED_SECTIONS = {
     "guard": "Guard",
     "focus": "Focus",
     "watchers": "Watchers",
+    "connection": "Herdr connection",
     "architects": "Architects",
+    "locations": "File locations",
     "alerts": "Alerts",
     "hog": "Resource hogs",
     "host": "Host",
     "install": "Install",
     "doctor": "Doctor",
-    "statusline": "Status line",
 }
-SECTION_HEADINGS = SOURCE_SECTIONS | ADVANCED_SECTIONS
+STATUSLINE_SECTIONS = {"statusline": "Status line"}
+SECTION_HEADINGS = SOURCE_SECTIONS | ADVANCED_SECTIONS | STATUSLINE_SECTIONS
+PANEL_SECTIONS = {"todo": "To-do list", "usage": "AI usage", "popups": "Other popups"}
+# Sections of the Models tab; a tool's section has its provider's name.
+TOOL_SECTIONS = {
+    "tools": "Tools",
+    "claude": "Claude",
+    "codex": "Codex",
+    "gemini": "Gemini",
+    "pi": "Pi",
+    "cursor": "Cursor",
+}
+# Settings drawn under a section with a short name: key -> (section, name), in display order.
+SHORT_NAMES = {
+    "herdr.todo_popup": ("todo", "popup (prefix+t)"),
+    "herdr.todo_pane": ("todo", "pane beside Coordinator"),
+    "herdr.usage_popup": ("usage", "popup (prefix+shift+u)"),
+    "herdr.usage_auto_refresh": ("usage", "auto refresh"),
+    "herdr.quota_popup": ("usage", "quota warning"),
+    "herdr.update_popup": ("popups", "new version"),
+    "providers.enabled": ("tools", "enabled"),
+    "providers.claude": ("claude", "tiers"),
+    "models.coordinator": ("claude", "coordinator"),
+    "models.architect": ("claude", "architect"),
+    "models.coordinator_effort": ("claude", "coordinator effort"),
+    "models.architect_effort": ("claude", "architect effort"),
+    "models.worker_effort": ("claude", "worker effort"),
+    "models.reviewer_effort": ("claude", "reviewer effort"),
+    "models.codex_worker": ("codex", "worker"),
+    "models.codex_worker_reasoning_effort": ("codex", "worker effort"),
+    "models.codex_smart": ("codex", "smart"),
+    "models.codex_smart_reasoning_effort": ("codex", "smart effort"),
+    "models.codex_review_reasoning_effort": ("codex", "review effort"),
+    "models.gemini_worker": ("gemini", "worker"),
+    "models.gemini_smart": ("gemini", "smart"),
+    "models.pi_worker": ("pi", "worker"),
+    "models.pi_smart": ("pi", "smart"),
+    "models.pi_models": ("pi", "models"),
+    "models.cursor_worker": ("cursor", "worker"),
+    "models.cursor_smart": ("cursor", "smart"),
+    "herdr.bin": ("connection", "program"),
+    "herdr.socket": ("connection", "socket"),
+    "remote_control.architects": ("architects", "remote control"),
+    "user_todo.status_dir": ("locations", "to-do status folder"),
+    "user_todo.output": ("locations", "to-do output file"),
+    "user_todo.state": ("locations", "to-do state file"),
+    "user_questions.dir": ("locations", "questions folder"),
+}
+# The section of a table's setting that SHORT_NAMES does not list.
+TABLE_SECTIONS = {
+    "herdr": "connection",
+    "user_todo": "locations",
+    "user_questions": "locations",
+    "remote_control": "architects",
+    "providers": "tools",
+}
 TABS = (
     ("Sidebar", ()),
-    ("Herdr", ("herdr", "user_todo", "user_questions", "remote_control")),
+    ("Status line", tuple(STATUSLINE_SECTIONS)),
+    ("Panels", tuple(PANEL_SECTIONS)),
+    ("Models", tuple(TOOL_SECTIONS)),
     ("Source control", tuple(SOURCE_SECTIONS)),
-    ("Models", ("providers", "models", "pi")),
     ("Doctor", ()),
     ("Update", ()),
     ("Advanced", tuple(ADVANCED_SECTIONS)),
 )
 TAB_INDEX = {name: index for index, (name, _) in enumerate(TABS)}
 SIDEBAR_TAB = TAB_INDEX["Sidebar"]
+MODELS_TAB = TAB_INDEX["Models"]
+STATUSLINE_TAB = TAB_INDEX["Status line"]
+PANELS_TAB = TAB_INDEX["Panels"]
 DOCTOR_TAB = TAB_INDEX["Doctor"]
 UPDATE_TAB = TAB_INDEX["Update"]
 ADVANCED_TAB = TAB_INDEX["Advanced"]
@@ -313,12 +375,11 @@ STATUSLINE_HINT = (
     "↑↓ select · space toggle · Shift+↑↓ move · s save · r reset · ←→ tab · q close"
 )
 ACTIVE_TAB = "\033[1;48;5;141;38;5;16m"
-TABLE_ORDER = [table for _, tables in TABS for table in tables]
+SECTION_ORDER = [section for _, sections in TABS for section in sections]
+SHORT_ORDER = list(SHORT_NAMES)
 FIELD_MAX = 4096
 LIST_MAX = 200
 FILTER_MAX = 64
-# "> ", the longest setting name and two spaces come before a value.
-VALUE_COLUMN = max(len(x.name) for x in orch_settings.listed("global")) + 5
 FIELD_ROOM = 20
 REFRESH_S = 3
 BROKEN_FILE = "Fix the settings file first."
@@ -340,6 +401,14 @@ ARROW = re.compile(r"\x1b[\[O]([ABCD])")
 SHIFT_ARROWS = {"A": "shift_up", "B": "shift_down", "a": "shift_up", "b": "shift_down"}
 SHIFT_ARROW = re.compile(r"\x1b\[(?:1;2([AB])|([ab]))")
 MOUSE = re.compile(r"\x1b\[<0;(\d+);(\d+)M")
+EDITOR_KEY = "o"
+EDITOR_BUTTON = f"[ Open in editor · {EDITOR_KEY} ]"
+# The left margin, and the cells where a row's value and its note start.
+ROW_PAD = "  "
+VALUE_AT = 30
+NOTE_AT = 60
+# The cells a long name leaves its value in a narrow popup.
+VALUE_ROOM = 8
 
 
 def probe_statusline_values(environ, cwd=None):
@@ -401,8 +470,34 @@ def editor_kind(setting):
     return "cycle" if setting.choices else "text"
 
 
+def editor_command(environ):
+    """$VISUAL, else $EDITOR, split into arguments; else the system's text editor."""
+    for name in ("VISUAL", "EDITOR"):
+        command = shlex.split(environ.get(name, ""))
+        if command:
+            return command
+    return ["open", "-t"] if sys.platform == "darwin" else ["xdg-open"]
+
+
+def settings_file_rows(path, width):
+    """The padded path and button rows, and the button's (row, first cell)."""
+    room = width - len(ROW_PAD)
+    rows = wrap(f"Settings file: {clean(path)}", room, indent=0)
+    if cells(rows[-1]) + len(ROW_PAD) + len(EDITOR_BUTTON) <= room:
+        column = cells(rows[-1]) + len(ROW_PAD)
+        rows[-1] += ROW_PAD + EDITOR_BUTTON
+    else:
+        column = 0
+        rows.append(EDITOR_BUTTON)
+    button = (len(rows) - 1, column + len(ROW_PAD) + 1)
+    return [ROW_PAD + row for row in rows], button
+
+
 def clean(text):
-    return "".join(c if c.isprintable() else "�" for c in str(text))
+    return "".join(
+        c if c.isprintable() or unicodedata.category(c) == "Co" else "�"
+        for c in str(text)
+    )
 
 
 def apply_line(keys, now):
@@ -411,24 +506,88 @@ def apply_line(keys, now):
     return f"{stamp} settings: SETTINGS APPLY {', '.join(keys)} (start)\n"
 
 
-def section_headings(previous, table, searching):
-    if table not in SECTION_HEADINGS:
-        return
+def section_of(setting):
+    """The section a setting is drawn in."""
+    if setting.key in SHORT_NAMES:
+        return SHORT_NAMES[setting.key][0]
+    if setting.table == "models":
+        prefix = setting.name.split("_")[0]
+        return prefix if prefix in TOOL_SECTIONS else "tools"
+    return TABLE_SECTIONS.get(setting.table, setting.table)
+
+
+def short_name(setting):
+    return SHORT_NAMES.get(setting.key, (None, setting.name))[1]
+
+
+def listing_order(setting):
+    """Sorts settings by section, then by SHORT_NAMES, unlisted ones last."""
+    listed = setting.key in SHORT_ORDER
+    return (
+        SECTION_ORDER.index(section_of(setting)),
+        SHORT_ORDER.index(setting.key) if listed else len(SHORT_ORDER),
+    )
+
+
+def heading(text):
+    return f"{ROW_PAD}\033[1m{text}{RESET}"
+
+
+def margin(text, width):
+    """text wrapped to width, every line behind the left margin."""
+    return [ROW_PAD + row for row in wrap(text, width - len(ROW_PAD), indent=0)]
+
+
+def clipped(text, room):
+    """text cut to room cells, "…" marking the cut."""
+    if cells(text) <= room:
+        return text
+    return fit(text, max(0, room - 1)).removesuffix(RESET) + "…"
+
+
+def note_fits(note, width):
+    return NOTE_AT + cells(note) <= width
+
+
+def grid_row(mark, name, value, note, width):
+    """A setting's row and the cell where its value starts."""
+    prefix = f"{ROW_PAD}{mark} "
+    natural = max(VALUE_AT, cells(prefix + name) + 2)
+    start = max(VALUE_AT, min(natural, width - min(cells(value), VALUE_ROOM)))
+    head = prefix + clipped(name, start - 2 - cells(prefix))
+    head += " " * (start - cells(head))
+    noted = bool(note) and note_fits(note, width)
+    text = head + clipped(value, (NOTE_AT - 2 if noted else width) - start)
+    if noted:
+        text += " " * (NOTE_AT - cells(text)) + note
+    return text, start
+
+
+def bar(text, width):
+    """The selected row's highlight, the full width."""
+    pad = " " * max(0, width - cells(SGR.sub("", text)))
+    return f"\033[7m{text}{pad}{RESET}"
+
+
+def section_headings(previous, section, searching):
+    """The heading blocks that open section, after those of sections without rows."""
     if previous and not searching:
-        between = TABLE_ORDER[
-            TABLE_ORDER.index(previous) + 1 : TABLE_ORDER.index(table)
+        between = SECTION_ORDER[
+            SECTION_ORDER.index(previous) + 1 : SECTION_ORDER.index(section)
         ]
-        for section in between:
-            yield f"\033[1m{SECTION_HEADINGS[section]}{RESET}"
+        for empty in between:
             names = ", ".join(
-                x.name for x in orch_settings.SETTINGS if x.table == section
+                x.name for x in orch_settings.SETTINGS if x.table == empty
             )
-            yield f"  {names} · edit in .orchestration.toml"
-    yield f"\033[1m{SECTION_HEADINGS[table]}{RESET}"
+            if names and empty in ("guard", "focus"):
+                note = f"{ROW_PAD * 2}{names} · edit in .orchestration.toml"
+                yield [heading(SECTION_HEADINGS[empty]), note]
+    yield [heading(SECTION_HEADINGS[section])]
 
 
 def tab_of(setting):
-    return next(i for i, (_, tables) in enumerate(TABS) if setting.table in tables)
+    section = section_of(setting)
+    return next(i for i, (_, sections) in enumerate(TABS) if section in sections)
 
 
 def tail(text, room):
@@ -515,6 +674,9 @@ class App:
         self.filter, self.filtering = "", False
         self.field, self.editor = None, None
         self.selected, self.top, self.hits = 0, 0, {}
+        self.button_hit = None
+        # A terminal owner replaces this to lend the terminal to a child process.
+        self.suspended = nullcontext
         self.statusline_probe = statusline_preview or (
             lambda: probe_statusline_values(self.environ)
         )
@@ -527,9 +689,7 @@ class App:
         self.code_changed = update_check.file_watch(orch_settings.__file__)
         self.outdated = False
         self.last_refresh, self.shown_size = None, None
-        self.settings = sorted(
-            orch_settings.listed("global"), key=lambda x: TABLE_ORDER.index(x.table)
-        )
+        self.settings = sorted(orch_settings.listed("global"), key=listing_order)
         self.show_tab(SIDEBAR_TAB)
 
     # --- the file ---
@@ -603,10 +763,7 @@ class App:
         if setting.table not in ("providers", "models"):
             return ""
         try:
-            values = {
-                **orch_settings.as_env({row: self.value(row) for row in self.settings}),
-                **self.environ,
-            }
+            values = self.provider_values()
             missing = [
                 name
                 for name in orch_settings.required_models(values)
@@ -663,6 +820,32 @@ class App:
     def sidebar_open(self):
         return self.tab == SIDEBAR_TAB and not self.searching()
 
+    # --- editor ---
+
+    def file_row_open(self):
+        return self.tab == ADVANCED_TAB and not self.searching()
+
+    def open_in_editor(self):
+        if not Path(self.path).is_file():
+            self.status = "No settings file to open."
+            return
+        self.status = self.run_editor()
+        self.load()
+
+    def run_editor(self):
+        """Runs the editor on the file and returns the failure line, "" on success."""
+        try:
+            command = editor_command(self.environ)
+        except ValueError as error:
+            return f"Cannot read the editor command: {error}"
+        try:
+            with self.suspended():
+                # wait() leaves the child running when a signal handler raises.
+                code = subprocess.Popen([*command, self.path]).wait()
+        except OSError as error:
+            return f"Cannot start {command[0]}: {error.strerror or error}"
+        return f"Editor exited with status {code}" if code else ""
+
     # --- update ---
 
     def doctor_open(self):
@@ -704,7 +887,7 @@ class App:
 
     def in_statusline(self):
         return (
-            self.tab == ADVANCED_TAB
+            self.tab == STATUSLINE_TAB
             and not self.searching()
             and self.current() is self.statusline_setting()
         )
@@ -782,9 +965,6 @@ class App:
         if token == "up":
             if self.statusline_index > 0:
                 self.statusline_index -= 1
-                self.status = ""
-            elif self.selected > 0:
-                self.selected -= 1
                 self.status = ""
             return True
         if token == "down":
@@ -870,11 +1050,11 @@ class App:
 
     def show_tab(self, index):
         self.tab = index % len(TABS)
-        self.rows = [x for x in self.settings if tab_of(x) == self.tab]
+        self.rows = self.tab_rows(self.tab)
         self.selected, self.top, self.status = 0, 0, ""
         if self.tab == SIDEBAR_TAB:
             self.sidebar.open(self)
-        if self.tab == ADVANCED_TAB:
+        if self.tab == STATUSLINE_TAB:
             self.statusline_index = 0
             self.statusline_preview_values = self.statusline_probe()
 
@@ -883,12 +1063,52 @@ class App:
         chosen = self.current()
         if self.searching():
             wanted = self.filter.lower()
-            self.rows = [x for x in self.settings if wanted in x.key.lower()]
+            self.rows = [
+                x
+                for x in self.settings
+                if wanted in x.key.lower() or wanted in short_name(x).lower()
+            ]
         else:
             if chosen:
                 self.tab = tab_of(chosen)
-            self.rows = [x for x in self.settings if tab_of(x) == self.tab]
+            self.rows = self.tab_rows(self.tab)
         self.selected = self.rows.index(chosen) if chosen in self.rows else 0
+
+    def tab_rows(self, tab):
+        """A tab's settings in display order; on Models the tools that are off go last."""
+        rows = [x for x in self.settings if tab_of(x) == tab]
+        if tab == MODELS_TAB:
+            off = self.off_tools()
+            rows.sort(key=lambda x: section_of(x) in off)
+        return rows
+
+    def resort_rows(self):
+        """Puts the rows back in display order, keeping the selected setting."""
+        if self.tab != MODELS_TAB or self.searching():
+            return
+        chosen = self.current()
+        self.rows = self.tab_rows(self.tab)
+        if chosen in self.rows:
+            self.selected = self.rows.index(chosen)
+
+    def provider_values(self):
+        """The ORCH_* values the popup shows, the environment on top."""
+        return {
+            **orch_settings.as_env({row: self.value(row) for row in self.settings}),
+            **self.environ,
+        }
+
+    def off_tools(self):
+        """The tools that the resolved provider list leaves out."""
+        try:
+            enabled = orch_settings.enabled_providers(self.provider_values())
+        except orch_settings.ConfigError:
+            return set()
+        return {
+            provider.name
+            for provider in orch_settings.PROVIDERS
+            if provider.name not in enabled
+        }
 
     def close_filter(self):
         """Keep the current special-purpose tab when the filter selected no setting."""
@@ -1059,13 +1279,13 @@ class App:
             return
         elif self.in_statusline() and self.statusline_key(token):
             return
+        elif token == EDITOR_KEY and self.file_row_open():
+            self.open_in_editor()
         elif token in ("up", "down"):
             step = -1 if token == "up" else 1
             self.selected = min(
                 max(0, self.selected + step), max(0, len(self.rows) - 1)
             )
-            if self.in_statusline():
-                self.statusline_index = 0
             self.status = ""
         elif token == "/":
             self.filtering = True
@@ -1119,6 +1339,10 @@ class App:
         self.check_code()
         if self.confirm_close or self.field or self.editor:
             return
+        if self.button_hit and line == self.button_hit[0]:
+            if 0 <= column - self.button_hit[1] < len(EDITOR_BUTTON):
+                self.open_in_editor()
+            return
         if line in self.statusline_hits:
             self.selected = self.rows.index(self.statusline_setting())
             self.statusline_index = self.statusline_hits[line]
@@ -1127,7 +1351,7 @@ class App:
         if line not in self.hits:
             return
         self.selected, self.status = self.hits[line], ""
-        if column >= VALUE_COLUMN:
+        if column >= self._value_columns[self.selected]:
             self.change("enter")
 
     def feed(self, data):
@@ -1172,15 +1396,15 @@ class App:
 
     # --- screen ---
 
-    def shown(self, setting):
+    def value_and_note(self, setting):
+        """A row's value, and "default" or the environment override beside it."""
         kind = editor_kind(setting)
         if setting.env in self.environ:
-            return f"{clean(self.environ[setting.env])}  env {setting.env} wins"
+            value = clean(self.environ[setting.env]) or "empty"
+            return value, f"env {setting.env} wins"
         value = self.value(setting)
         if kind == "toggle":
             text = "[x] on" if value else "[ ] off"
-        elif kind == "cycle":
-            text = choice_label(value)
         elif kind == "checklist":
             empty = "(empty)" if setting.key == STATUSLINE_KEY else "automatic"
             text = f"{', '.join(value) or empty} >"
@@ -1189,10 +1413,19 @@ class App:
         elif kind == "number":
             text = str(value)
         else:
-            text = f'"{value}"'
-        return clean(text) + (
-            "" if setting in self.values or setting in self.pending else "  default"
-        )
+            text = choice_label(value)
+        changed = setting in self.values or setting in self.pending
+        return clean(text), "" if changed else "default"
+
+    def section_title(self, section, off_tools):
+        """The heading of a Panels or Models section."""
+        if section in PANEL_SECTIONS:
+            return heading(PANEL_SECTIONS[section])
+        title = TOOL_SECTIONS[section]
+        choice = sidebar_rows.icon_choice(sidebar_rows.installed_icons)
+        mark = "" if section == "tools" else sidebar_rows.vendor_mark(section, choice)
+        off = " · off" if section in off_tools else ""
+        return heading(f"{mark} {title}" if mark else title) + off
 
     def tab_bar(self, width):
         """The tab names, the active one filled, and the rule under them."""
@@ -1200,23 +1433,23 @@ class App:
         active = tab_of(chosen) if self.searching() and chosen else self.tab
         first = 0
         while True:
-            names, used, end = "", 0, 0
+            names, used, end = " ", 1, 0
             for index, (name, _) in enumerate(TABS[first:], first):
                 label = f" {name} "
-                used += 1 + len(label)
+                used += len(label)
                 if index == active:
                     end = used
                     label = f"{ACTIVE_TAB}{label}{RESET}"
-                names += f" {label}"
+                names += label
             if end <= width or first == active:
                 return [names, "─" * width]
             first += 1
 
     def editing_row(self, label, width):
         """label and the open field; a narrow terminal cuts the label, not the field."""
-        if width - len(label) < FIELD_ROOM:
+        if width - cells(label) < FIELD_ROOM:
             label = label[: max(2, width - FIELD_ROOM) - 1] + " "
-        return label + self.field.shown(width - len(label))
+        return label + self.field.shown(width - cells(label))
 
     def editor_body(self, width):
         editor, field = self.editor, self.field
@@ -1224,7 +1457,7 @@ class App:
         if field and field.entry == len(items):
             items.append("")
         picked = field.entry if field else editor.index
-        lines, focus = [editor.setting.name], 0
+        lines, focus = [ROW_PAD + editor.setting.name], 0
         for index, item in enumerate(items):
             tick = ""
             if editor.checks:
@@ -1233,125 +1466,167 @@ class App:
             if index == picked:
                 focus = len(lines)
             if field and index == picked:
-                lines.append(f" {mark} {field.shown(width - 3)}")
+                lines.append(f"{ROW_PAD}{mark} {field.shown(width - 4)}")
             else:
-                lines.append(f" {mark} {tick}{clean(item)}")
+                lines.append(f"{ROW_PAD}{mark} {tick}{clean(item)}")
         if not items:
-            lines.append("   (no entries)")
+            lines.append(f"{ROW_PAD * 2}(no entries)")
         return lines, focus, {}
+
+    def opening_headings(self, setting, previous, section, off_tools):
+        """The heading blocks above section's first row."""
+        tab = tab_of(setting)
+        if tab in (PANELS_TAB, MODELS_TAB):
+            return (
+                [] if self.searching() else [[self.section_title(section, off_tools)]]
+            )
+        if tab == STATUSLINE_TAB:
+            return []
+        return section_headings(previous, section, self.searching())
+
+    def add_statusline_rows(self, lines, width, focus):
+        """Appends the block editor and preview to lines; returns the line in focus."""
+        self.sync_statusline()
+        values = self.statusline_preview_values
+        if values is None:
+            values = self.statusline_preview_values = self.statusline_probe()
+        sl_setting = self.statusline_setting()
+        title = heading(SECTION_HEADINGS[sl_setting.table])
+        if sl_setting.env in self.environ:
+            title += f"  \033[2menv {sl_setting.env} wins{RESET}"
+        lines.append(title)
+        active = self.in_statusline()
+        for idx, (block_id, enabled) in enumerate(self.statusline_items):
+            _, name, sample, _, _, note = STATUSLINE_BY_ID[block_id]
+            picked = active and idx == self.statusline_index
+            if picked:
+                focus = len(lines)
+            self._block_rows[len(lines)] = idx
+            raw = values.get(block_id, "")
+            if block_id == "style" and (not raw or raw == "default"):
+                shown = sample
+            else:
+                shown = raw or sample
+            suffix = f" ({note})" if note else ""
+            mark = ">" if picked else " "
+            tick = "[x]" if enabled else "[ ]"
+            text = f"{ROW_PAD}{mark} {tick} {name:<22}{clean(shown)}{suffix}"
+            if picked:
+                lines.append(bar(text, width))
+            elif not enabled:
+                lines.append(f"\033[2m{text}{RESET}")
+            else:
+                lines.append(text)
+        lines.extend(["", ROW_PAD * 2 + self.statusline_preview_line()])
+        return focus
 
     def body(self, width):
         """The scrolling lines, the line to keep visible and {line: row index}."""
-        self._block_rows = {}
+        self._block_rows, self._button = {}, None
         if self.editor:
             return self.editor_body(width)
         if self.outdated and (
             self.doctor_open() or (self.update_open() and not self.updates.ran)
         ):
             return [], 0, {}
+        inner = width - len(ROW_PAD)
         if self.sidebar_open():
-            return self.sidebar.body()
+            lines, focus, rows = self.sidebar.body()
+            return [ROW_PAD + x if x else x for x in lines], focus, rows
         if self.doctor_open():
             lines, focus = [], None
             for text in self.doctor.lines():
                 if self.doctor.mode == "models" and text.startswith("> "):
                     focus = len(lines)
-                lines.extend(wrap(clean(text), width))
+                lines.extend(ROW_PAD + x for x in wrap(clean(text), inner))
             return lines, focus, {}
         if self.update_open():
             shown = [BROKEN_FILE] if self.clone_unknown() else self.updates.lines
-            text = [row for x in shown for row in wrap(clean(x), width)]
+            text = [ROW_PAD + row for x in shown for row in wrap(clean(x), inner)]
             return text, 0, {}
         lines, rows, focus = [], {}, 0
-        if self.tab == ADVANCED_TAB and not self.searching():
-            lines = wrap(f"Settings file: {clean(self.path)}", width)
+        if self.file_row_open():
+            lines, self._button = settings_file_rows(self.path, width)
+            lines.append("─" * width)
+        off_tools = self.off_tools() if self.tab == MODELS_TAB else set()
         group = section = None
+        # True until a section is drawn under the current top or tab heading.
+        first = True
+        self._value_columns = {}
         for index, setting in enumerate(self.rows):
-            if (
-                setting.key == STATUSLINE_KEY
-                and self.tab == ADVANCED_TAB
-                and not self.searching()
-            ):
+            if self.tab == STATUSLINE_TAB and not self.searching():
                 continue
             if self.searching() and tab_of(setting) != group:
-                group = tab_of(setting)
-                lines.append(f"\033[1m{TABS[group][0]}{RESET}")
-            if setting.table != section:
-                lines.extend(section_headings(section, setting.table, self.searching()))
-                section = setting.table
+                if group is not None:
+                    lines.append("")
+                group, first = tab_of(setting), True
+                lines.append(heading(TABS[group][0]))
+            if section_of(setting) != section:
+                previous, section = section, section_of(setting)
+                for block in self.opening_headings(
+                    setting, previous, section, off_tools
+                ):
+                    if not first:
+                        lines.append("")
+                    lines.extend(block)
+                    first = False
             picked = index == self.selected
             if picked:
                 focus = len(lines)
             rows[len(lines)] = index
-            label = f"{'>' if picked else ' '} {setting.name} "
-            label = f"{label:<{VALUE_COLUMN - 1}}"
+            text, start = grid_row(
+                ">" if picked else " ",
+                setting.key if self.searching() else short_name(setting),
+                *self.value_and_note(setting),
+                width,
+            )
+            self._value_columns[index] = start + 1
             if picked and self.field:
-                text = self.editing_row(label, width)
-            else:
-                text = label + self.shown(setting)
-            lines.append(f"\033[7m{text}{RESET}" if picked else text)
-        if self.tab == ADVANCED_TAB and not self.searching():
-            self.sync_statusline()
-            values = self.statusline_preview_values
-            if values is None:
-                values = self.statusline_preview_values = self.statusline_probe()
-            sl_setting = self.statusline_setting()
-            heading = f"\033[1m{SECTION_HEADINGS[sl_setting.table]}{RESET}"
-            if sl_setting.env in self.environ:
-                heading += f"  \033[2menv {sl_setting.env} wins{RESET}"
-            lines.extend(["", heading])
-            active = self.in_statusline()
-            for idx, (block_id, enabled) in enumerate(self.statusline_items):
-                _, name, sample, _, _, note = STATUSLINE_BY_ID[block_id]
-                picked = active and idx == self.statusline_index
-                if picked:
-                    focus = len(lines)
-                self._block_rows[len(lines)] = idx
-                raw = values.get(block_id, "")
-                if block_id == "style" and (not raw or raw == "default"):
-                    shown = sample
-                else:
-                    shown = raw or sample
-                suffix = f" ({note})" if note else ""
-                mark = ">" if picked else " "
-                tick = "[x]" if enabled else "[ ]"
-                text = f"{mark} {tick} {name:<14} {clean(shown)}{suffix}"
-                if picked:
-                    lines.append(f"\033[7m{text}{RESET}")
-                elif not enabled:
-                    lines.append(f"\033[2m{text}{RESET}")
-                else:
-                    lines.append(text)
-            lines.extend(["", self.statusline_preview_line()])
+                text = self.editing_row(text[:start], width)
+            lines.append(bar(text, width) if picked else text)
+        if self.tab == STATUSLINE_TAB and not self.searching():
+            focus = self.add_statusline_rows(lines, width, focus)
         if not self.rows:
-            lines.append("no setting matches")
+            lines.append(f"{ROW_PAD}no setting matches")
         return lines, focus, rows
+
+    def button_on_screen(self, head, shown):
+        """The button's (screen line, first column), None when scrolled out of view."""
+        if self._button and 0 <= self._button[0] - self.top < shown:
+            return head + self._button[0] - self.top + 1, self._button[1]
+        return None
 
     def footer(self, width, limit):
         """At most limit rows; help rows go first, then the hint."""
         lines = ["─" * width]
         if self.confirm_close:
             hint = CLOSE_HINT if self.pending else RETRY_CLOSE_HINT
-            lines += wrap(hint, width)
+            lines += margin(hint, width)
             if self.pending and self.unsent:
-                lines += wrap(
+                lines += margin(
                     "Skip discards new edits and drops the notification. Saved settings stay.",
                     width,
                 )
             return lines[:limit]
         error = (self.field and self.field.error) or (self.editor and self.editor.error)
         if error:
-            lines += wrap(clean(error), width)[:3]
+            lines += margin(clean(error), width)[:3]
         help_rows = []
         setting = self.editor.setting if self.editor else self.current()
         if setting:
-            help_rows += wrap(HELP[setting.key], width)
+            if setting.key in SHORT_NAMES:
+                help_rows += margin(setting.key, width)
+            if setting.env in self.environ:
+                note = self.value_and_note(setting)[1]
+                if not note_fits(note, width):
+                    help_rows += margin(note, width)
+            help_rows += margin(HELP[setting.key], width)
             effect = (
                 ENV_NOTE
                 if setting.env in self.environ
                 else EFFECT[APPLIES[setting.key]]
             )
-            help_rows += wrap(effect, width)
+            help_rows += margin(effect, width)
         if self.field:
             hint = FIELD_HINT if self.field.entry is None else ENTRY_HINT
         elif self.editor:
@@ -1370,12 +1645,12 @@ class App:
             hint = MAIN_HINT
             if setting in self.pending:
                 hint = "r Revert · " + hint
-        hints = [f"\033[2m{row}{RESET}" for row in wrap(hint, width)[:2]]
+        hints = [f"\033[2m{row}{RESET}" for row in margin(hint, width)[:2]]
         unapplied = self.unsent.keys() | {setting.key for setting in self.pending}
         if unapplied:
             count = len(unapplied)
             noun = "change" if count == 1 else "changes"
-            hints = [f"{count} {noun} not applied", *hints]
+            hints = [f"{ROW_PAD}{count} {noun} not applied", *hints]
         spare = max(0, limit - len(lines) - len(hints))
         return (lines + help_rows[:spare] + hints)[:limit]
 
@@ -1389,13 +1664,14 @@ class App:
         if self.error == update_check.INSTALLING and not self.updates.busy():
             self.load()
         self.shown_update = self.update_state()
+        self.resort_rows()
         size = self.size()
         width, height = size.columns or 80, size.lines or 24
-        head = wrap(clean(self.error), width)[:4] if self.error else []
+        head = margin(clean(self.error), width)[:4] if self.error else []
         head += self.tab_bar(width)
         if self.searching():
             head.append(
-                f"/ filter: {clean(self.filter)}{'▏' if self.filtering else ''}"
+                f"{ROW_PAD}/ filter: {clean(self.filter)}{'▏' if self.filtering else ''}"
             )
         body, focus, rows = self.body(width)
         room = max(1, height - 1 - len(head))
@@ -1415,10 +1691,7 @@ class App:
                 self.top = focus - room + 1
             if (
                 self.in_statusline()
-                and (
-                    room >= len(self.statusline_items) + 3
-                    or self.statusline_index == len(self.statusline_items) - 1
-                )
+                and self.statusline_index == len(self.statusline_items) - 1
                 and room >= 4
                 and len(body) - 1 >= self.top + room
             ):
@@ -1435,9 +1708,10 @@ class App:
             for line, idx in self._block_rows.items()
             if 0 <= line - self.top < len(window)
         }
+        self.button_hit = self.button_on_screen(len(head), len(window))
         lines = [fit(line, width) for line in head + window + footer]
         status = (
-            f"\033[{height};1H\033[2m{fit(clean(self.status), width)}{RESET}"
+            f"\033[{height};1H\033[2m{fit(ROW_PAD + clean(self.status), width)}{RESET}"
             if self.status
             else ""
         )

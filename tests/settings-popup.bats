@@ -17,7 +17,7 @@ teardown() { teardown_fixture; }
 popups_install() { run env "$@" /bin/bash "$CLONE/install.sh" --env herdr; [ "$status" -eq 0 ]; }
 count() { grep -c "$1" "$HCONF" || true; }
 
-@test "settings popup on by default: links the plugin and binds prefix+shift+s" {
+@test "settings popup: links the plugin and binds prefix+shift+s" {
   fresh_install
   install_ok --env herdr
   [ "$(cat "$HERDR_SETTINGS_PLUGIN")" = "$(cd "$CLONE" && pwd -P)/env/herdr/settings-plugin" ]
@@ -26,16 +26,22 @@ count() { grep -c "$1" "$HCONF" || true; }
   contains "$(cat "$HCONF")" 'command = "combinaut.settings.open"'
 }
 
-@test "settings popup switched off removes only its plugin and block" {
+@test "settings_popup = false in the file leaves the popup installed" {
   fresh_install
-  popups_install ORCH_HERDR_SETTINGS_POPUP=1
+  sed 's/^\[herdr\]$/[herdr]\nsettings_popup = false/' "$HOME/.claude/orchestration.toml" >"$TMP/old" && cp "$TMP/old" "$HOME/.claude/orchestration.toml"
+  install_ok --env herdr
+  [ -f "$HERDR_SETTINGS_PLUGIN" ]
+  [ "$(count "$START")" -eq 1 ]
+  not_contains "$output" 'settings_popup'
+  grep -qx 'settings_popup = false' "$HOME/.claude/orchestration.toml"
+}
+
+@test "ORCH_HERDR_SETTINGS_POPUP=0 leaves the popup installed" {
+  fresh_install
   popups_install ORCH_HERDR_SETTINGS_POPUP=0
-  [ ! -f "$HERDR_SETTINGS_PLUGIN" ]
-  contains "$(cat "$HERDR_CALLS")" 'plugin unlink combinaut.settings'
-  not_contains "$(cat "$HCONF")" "$START"
-  not_contains "$(cat "$HCONF")" 'prefix+shift+s'
-  [ -f "$HERDR_TODO_PLUGIN" ]
-  [ "$(count "$TODO_START")" -eq 1 ]
+  [ -f "$HERDR_SETTINGS_PLUGIN" ]
+  [ "$(count "$START")" -eq 1 ]
+  not_contains "$output" 'settings_popup'
 }
 
 @test "AI usage has its own plugin and key, and can be disabled independently" {
@@ -50,14 +56,6 @@ count() { grep -c "$1" "$HCONF" || true; }
   contains "$(cat "$HCONF")" 'combinaut.settings.open'
 }
 
-@test "settings popup false in the config file is never installed" {
-  fresh_install
-  python3 -I "$CLONE/lib/orch_settings.py" set "$HOME/.claude/orchestration.toml" ORCH_HERDR_SETTINGS_POPUP 0
-  install_ok --env herdr
-  [ ! -f "$HERDR_SETTINGS_PLUGIN" ]
-  not_contains "$(cat "$HCONF")" "$START"
-}
-
 @test "the to-do popup switches off without touching the settings popup" {
   fresh_install
   popups_install ORCH_HERDR_TODO_POPUP=1
@@ -70,10 +68,10 @@ count() { grep -c "$1" "$HCONF" || true; }
 
 @test "a second install with the popups on changes nothing" {
   fresh_install
-  popups_install ORCH_HERDR_SETTINGS_POPUP=1
+  popups_install
   cp "$HCONF" "$TMP/after-first"
   : >"$HERDR_CALLS"
-  popups_install ORCH_HERDR_SETTINGS_POPUP=1
+  popups_install
   cmp "$HCONF" "$TMP/after-first"
   not_contains "$(cat "$HERDR_CALLS")" 'server reload-config'
   not_contains "$(cat "$HERDR_CALLS")" 'plugin link '"$(cd "$CLONE" && pwd -P)/env/herdr/settings-plugin"
@@ -81,9 +79,9 @@ count() { grep -c "$1" "$HCONF" || true; }
 
 @test "an edit inside the settings block is replaced" {
   fresh_install
-  popups_install ORCH_HERDR_SETTINGS_POPUP=1
+  popups_install
   sed 's/prefix+shift+s/prefix+y/' "$HCONF" >"$TMP/edited" && cp "$TMP/edited" "$HCONF"
-  popups_install ORCH_HERDR_SETTINGS_POPUP=1
+  popups_install
   not_contains "$(cat "$HCONF")" 'prefix+y'
   [ "$(count 'prefix+shift+s')" -eq 1 ]
 }
