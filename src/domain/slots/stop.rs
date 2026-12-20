@@ -94,7 +94,7 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
 
         let grace = self.settings.kill_grace;
         if !self.wait_until(grace, || !self.processes.is_live(pid)) {
-            let same = matches!(self.verify_slot(name), Ok((now, current)) if now == pid && current.start==identity.start);
+            let same = matches!(self.verify_slot(name), Ok((now, current)) if now == pid && current.start == identity.start);
             if same && self.processes.signal(pid, Signal::Kill) {
                 report(StopStep::Killed { pid, grace });
             } else if !same && self.processes.is_live(pid) {

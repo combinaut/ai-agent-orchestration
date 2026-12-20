@@ -1,4 +1,4 @@
-use rustix::fs::{CWD, RenameFlags, renameat_with};
+use rustix::fs::{CWD, OFlags, RenameFlags, renameat_with};
 use std::ffi::OsStr;
 use std::fs::{self, File, TryLockError};
 use std::io::{ErrorKind, Read, Write};
@@ -52,7 +52,7 @@ impl LockOwner {
     }
 }
 
-pub(crate) fn same_file(file: &File, path: &Path) -> bool {
+fn same_file(file: &File, path: &Path) -> bool {
     file.metadata()
         .and_then(|original| {
             fs::symlink_metadata(path)
@@ -183,7 +183,7 @@ impl SlotFolder {
 
     fn entry(&self, name: &OsStr) -> Option<Entry> {
         let path = self.dir.join(name);
-        let (record, modified, unreadable) = match read_regular(&path, 64 * 1024) {
+        let (record, modified, unreadable) = match read_regular(&path, 64 * 1024, OFlags::empty()) {
             Ok((bytes, time)) => (Record::parse(&bytes)?, time, false),
             Err(e) if e.kind() == ErrorKind::NotFound => return None,
             Err(_) => (
@@ -206,7 +206,7 @@ impl SlotFolder {
     }
 
     pub(crate) fn read_note(&self, name: &OsStr) -> Option<String> {
-        let (bytes, _) = read_regular(&self.note(name), 256).ok()?;
+        let (bytes, _) = read_regular(&self.note(name), 256, OFlags::NOFOLLOW).ok()?;
         let text = std::str::from_utf8(&bytes).ok()?.trim_end();
         (!text.is_empty()).then(|| text.to_owned())
     }
@@ -220,14 +220,14 @@ impl SlotFolder {
     }
 }
 
-fn read_regular(path: &Path, limit: u64) -> std::io::Result<(Vec<u8>, SystemTime)> {
+fn read_regular(path: &Path, limit: u64, flags: OFlags) -> std::io::Result<(Vec<u8>, SystemTime)> {
     let invalid = ErrorKind::InvalidData;
     if !path.metadata()?.is_file() {
         return Err(invalid.into());
     }
     let file = File::from(rustix::fs::open(
         path,
-        rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::CLOEXEC,
+        flags | OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
         rustix::fs::Mode::empty(),
     )?);
     let meta = file.metadata()?;
@@ -405,7 +405,8 @@ impl SlotFolder {
     }
 
     pub(crate) fn saved_start(&self, name: &SlotName) -> Option<SavedStart> {
-        let text = fs::read_to_string(self.start(name.as_ref())).ok()?;
+        let (bytes, _) = read_regular(&self.start(name.as_ref()), 256, OFlags::NOFOLLOW).ok()?;
+        let text = std::str::from_utf8(&bytes).ok()?;
         let mut words = text.split_whitespace().map(str::to_owned);
         Some(SavedStart {
             pid: words.next()?,
@@ -646,6 +647,19 @@ fi"#,
     }
 
     #[test]
+    fn drop_leaves_a_different_directory_with_identical_owner() {
+        let f = Folder::new();
+        let Ok(LockAttempt::Acquired(lock)) = f.lock_after(Duration::ZERO) else {
+            panic!()
+        };
+        fs::rename(f.path(".lock"), f.path(".displaced")).unwrap();
+        f.add_lock(&lock.owner.pid);
+        fs::write(f.path(".lock/started"), &lock.owner.started).unwrap();
+        drop(lock);
+        assert!(f.path(".lock/pid").exists());
+    }
+
+    #[test]
     fn drop_leaves_a_replacement_owner_alone() {
         let f = Folder::new();
         let Ok(LockAttempt::Acquired(lock)) = f.lock_after(Duration::ZERO) else {
@@ -686,6 +700,18 @@ fi"#,
     }
 
     #[test]
+    fn slot_publication_never_overwrites_a_competitor() {
+        let f = Folder::new();
+        let Ok(LockAttempt::Acquired(lock)) = f.lock_after(Duration::ZERO) else {
+            panic!()
+        };
+        fs::write(f.path("a-job"), "42").unwrap();
+        let name = "a-job".parse().unwrap();
+        assert!(f.files.publish(&lock, &name, ProcessId::own()).is_err());
+        assert_eq!(fs::read_to_string(f.path("a-job")).unwrap(), "42");
+    }
+
+    #[test]
     fn slot_is_saved_and_removed_with_its_details() {
         let folder = Folder::new();
         let name: SlotName = "a-job".parse().unwrap();
@@ -716,6 +742,24 @@ fi"#,
         assert!(matches!(folder.files.occupant(&name), Occupant::Nobody));
         assert!(!folder.path(".notes/a-job").exists());
         assert!(!folder.path(".ids/a-job").exists());
+    }
+
+    #[test]
+    fn nonregular_files_are_rejected_before_reading() {
+        let error = read_regular(Path::new("/dev/null"), 256, OFlags::empty()).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn linked_notes_and_identities_are_ignored() {
+        let f = Folder::new();
+        for dir in [".notes", ".ids"] {
+            fs::create_dir(f.path(dir)).unwrap();
+            symlink(f.path("a-job"), f.path(&format!("{dir}/a-job"))).unwrap();
+        }
+        fs::write(f.path("a-job"), "12 34").unwrap();
+        assert!(f.files.read_note(OsStr::new("a-job")).is_none());
+        assert!(f.files.saved_start(&"a-job".parse().unwrap()).is_none());
     }
 
     #[test]

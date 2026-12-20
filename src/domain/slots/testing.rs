@@ -286,8 +286,8 @@ impl Clock for World {
         }
     }
 
-    fn jitter(&self, _: u64) -> u64 {
-        0
+    fn jitter(&self, limit: u64) -> u64 {
+        limit / 2
     }
 }
 

@@ -189,6 +189,24 @@ mod tests {
     }
 
     #[test]
+    fn lock_retry_uses_jitter_and_stops_at_the_deadline() {
+        let world = World::new();
+        world.hold_lock();
+        let mut pauses = Vec::new();
+        let deadline = world.now() + Duration::from_millis(90);
+        let lock = world
+            .slots()
+            .lock(deadline, |time| {
+                pauses.push(time.as_millis());
+                world.sleep(time);
+                Ok(())
+            })
+            .unwrap();
+        assert!(lock.is_none());
+        assert_eq!(pauses, [75, 15]);
+    }
+
+    #[test]
     fn count_gives_up_on_a_held_lock() {
         let world = World::new();
         world.add_slot("a-dead", "999");
