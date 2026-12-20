@@ -114,8 +114,10 @@ impl std::str::FromStr for SavedStart {
 impl Occupant {
     pub(crate) fn pid(&self) -> Option<ProcessId> {
         match self {
-            Self::Slot(entry) => entry.record.pid,
-            Self::Nobody | Self::DanglingLink | Self::Unknown => None,
+            Self::Slot(Entry::Readable { record, .. }) => record.pid,
+            Self::Slot(Entry::Unreadable) | Self::Nobody | Self::DanglingLink | Self::Unknown => {
+                None
+            }
         }
     }
 }

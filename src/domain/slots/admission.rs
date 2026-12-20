@@ -2,7 +2,7 @@
 
 use std::time::{Duration, SystemTime};
 
-use super::{Occupant, PidField, Processes, SlotError, SlotName};
+use super::{Entry, Occupant, PidField, Processes, SlotError, SlotName};
 
 /// A lock without a readable holder is abandoned after this time.
 pub(crate) const LOCK_MAX_AGE: Duration = Duration::from_secs(30);
@@ -52,11 +52,16 @@ pub(crate) fn claim(
     match occupant {
         Occupant::Nobody => Ok(false),
         Occupant::DanglingLink => Ok(true),
-        Occupant::Slot(entry) if entry.record.is_live(processes) => Err(SlotError::AlreadyLive {
-            name: name.clone(),
-            pid: entry.record.text,
-        }),
-        Occupant::Slot(entry) if entry.is_link && entry.record.has_valid_ids() => Ok(true),
+        Occupant::Slot(Entry::Readable { record, .. }) if record.is_live(processes) => {
+            Err(SlotError::AlreadyLive {
+                name: name.clone(),
+                pid: record.text,
+            })
+        }
+        Occupant::Slot(Entry::Readable {
+            record,
+            is_link: true,
+        }) if record.has_valid_ids() => Ok(true),
         Occupant::Slot(_) | Occupant::Unknown => Err(SlotError::AlreadyExists(name.clone())),
     }
 }

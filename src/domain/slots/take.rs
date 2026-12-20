@@ -375,6 +375,11 @@ mod tests {
         world.add_process(12);
         world.add_slot("b-job", "12");
         std::fs::set_permissions(world.path("b-job"), PermissionsExt::from_mode(0o000)).unwrap();
+        world.sleep(Duration::from_secs(7));
+        assert_eq!(
+            world.slots().list().unwrap(),
+            ["b-job pid=unreadable age=7s note=- live"]
+        );
         assert_eq!(world.slots().count(), Ok(1));
         assert_eq!(take(&world, 0).unwrap_err().exit_code(), 75);
     }
@@ -390,6 +395,19 @@ mod tests {
         std::fs::create_dir(world.path(".notes/b-job")).unwrap();
         assert!(world.slots().list().unwrap()[0].contains("note=- "));
         assert_eq!(world.slots().count(), Ok(1));
+    }
+
+    #[test]
+    fn non_slots_leave_capacity_free() {
+        let mut world = World::new();
+        world.settings.max = 1;
+        std::fs::create_dir(world.path("a-dir")).unwrap();
+        std::os::unix::fs::symlink("/dev/null", world.path("a-device")).unwrap();
+        world.add_slot("large-job", &"9".repeat(65537));
+        assert_eq!(world.slots().list().unwrap(), Vec::<String>::new());
+        assert_eq!(world.slots().count(), Ok(0));
+        world.after(1, |world| world.end(JOB, 0));
+        assert_eq!(take(&world, 0), Ok(0));
     }
 
     #[test]

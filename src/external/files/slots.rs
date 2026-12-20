@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::domain::slots::{
     Entry, LOCK_MAX_AGE, LockAttempt, Note, Occupant, PidField, ProcessId, Processes, Record,
-    SavedStart, SlotError, SlotName, lock_is_abandoned,
+    SavedStart, SlotError, SlotFile, SlotName, lock_is_abandoned,
 };
 
 const EVENTS_MAX_BYTES: u64 = 64 * 1024;
@@ -186,27 +186,35 @@ impl SlotFolder {
         moved
     }
 
-    fn entry(&self, name: &OsStr) -> Option<Entry> {
+    fn entry(&self, name: &OsStr) -> Option<SlotFile> {
         let path = self.dir.join(name);
-        let (record, modified, unreadable) = match read_regular(&path, 64 * 1024, OFlags::empty()) {
-            Ok((bytes, time)) => (Record::try_from(bytes.as_slice()).ok()?, time, false),
-            Err(e) if e.kind() == ErrorKind::NotFound => return None,
+        let (entry, modified) = match read_regular(&path, 64 * 1024, OFlags::empty()) {
+            Ok((bytes, time)) => {
+                let record = Record::try_from(bytes.as_slice()).ok()?;
+                (
+                    Entry::Readable {
+                        record,
+                        is_link: path.is_symlink(),
+                    },
+                    time,
+                )
+            }
+            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::InvalidData) => {
+                return None;
+            }
             Err(_) => (
-                Record {
-                    text: "unreadable".into(),
-                    pid: None,
-                    group: None,
-                },
-                UNIX_EPOCH,
-                true,
+                Entry::Unreadable,
+                path.metadata()
+                    .ok()
+                    .filter(fs::Metadata::is_file)?
+                    .modified()
+                    .ok()?,
             ),
         };
-        Some(Entry {
+        Some(SlotFile {
             name: name.to_owned(),
-            record,
-            is_link: path.is_symlink(),
+            entry,
             modified,
-            unreadable,
         })
     }
 
@@ -345,7 +353,7 @@ impl SlotFolder {
         }
     }
 
-    pub(crate) fn entries(&self) -> Result<Vec<Entry>, SlotError> {
+    pub(crate) fn entries(&self) -> Result<Vec<SlotFile>, SlotError> {
         let files = match fs::read_dir(&self.dir) {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
             files => files.map_err(|error| self.cannot_read(&error))?,
@@ -360,7 +368,7 @@ impl SlotFolder {
     fn visible_entry(
         &self,
         file: std::io::Result<fs::DirEntry>,
-    ) -> Result<Option<Entry>, SlotError> {
+    ) -> Result<Option<SlotFile>, SlotError> {
         let name = file.map_err(|error| self.cannot_read(&error))?.file_name();
         if name.as_encoded_bytes().starts_with(b".") {
             return Ok(None);
@@ -371,7 +379,7 @@ impl SlotFolder {
     pub(crate) fn occupant(&self, name: &SlotName) -> Occupant {
         let path = self.dir.join(name.as_ref() as &OsStr);
         if let Some(entry) = self.entry(name.as_ref()) {
-            Occupant::Slot(entry)
+            Occupant::Slot(entry.entry)
         } else if path.exists() {
             Occupant::Unknown
         } else if path.is_symlink() {
@@ -801,7 +809,7 @@ fi"#,
         let occupant = |name: &str| folder.files.occupant(&name.parse().unwrap());
         assert!(matches!(
             occupant("a-link"),
-            Occupant::Slot(Entry { is_link: true, .. })
+            Occupant::Slot(Entry::Readable { is_link: true, .. })
         ));
         assert!(matches!(occupant("a-dangling"), Occupant::DanglingLink));
         folder.files.remove(OsStr::new("a-link")).unwrap();

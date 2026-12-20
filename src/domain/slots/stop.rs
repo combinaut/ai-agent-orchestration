@@ -3,7 +3,7 @@ use std::time::Duration;
 use thiserror::Error;
 
 use super::{
-    Clock, Identity, Occupant, PidField, ProcessId, Processes, Record, SavedStart, Signal,
+    Clock, Entry, Identity, Occupant, PidField, ProcessId, Processes, Record, SavedStart, Signal,
     SlotError, SlotName, Slots,
 };
 
@@ -125,8 +125,11 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
     fn verify_slot(&self, name: &SlotName) -> Result<(ProcessId, Identity), Refusal> {
         let occupant = self.files.occupant(name);
         let record = match &occupant {
-            Occupant::Slot(entry) => Some(&entry.record),
-            Occupant::Nobody | Occupant::DanglingLink | Occupant::Unknown => None,
+            Occupant::Slot(Entry::Readable { record, .. }) => Some(record),
+            Occupant::Slot(Entry::Unreadable)
+            | Occupant::Nobody
+            | Occupant::DanglingLink
+            | Occupant::Unknown => None,
         };
         verify(record, self.files.saved_start(name), self.processes)
     }

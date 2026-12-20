@@ -20,7 +20,7 @@ pub(crate) use ports::{
     Clock, Happening, Identity, Interrupt, JobRunner, LockAttempt, Occupant, Processes, SavedStart,
     Signal,
 };
-pub(crate) use record::{Entry, PidField, ProcessId, Record};
+pub(crate) use record::{Entry, PidField, ProcessId, Record, SlotFile};
 pub(crate) use settings::{Settings, Values, whole_number};
 pub(crate) use stop::{Refusal, StopStep};
 pub(crate) use take::Request;
@@ -56,21 +56,24 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
     /// One line per slot: name, pid, age, note and state.
     pub(crate) fn list(&self) -> Result<Vec<String>, SlotError> {
         let now = self.clock.now();
-        let line = |entry: &Entry| self.describe(entry, now);
+        let line = |entry: &SlotFile| self.describe(entry, now);
         Ok(self.files.entries()?.iter().map(line).collect())
     }
 
-    fn describe(&self, entry: &Entry, now: SystemTime) -> String {
-        let text = entry.record.text.as_str();
+    fn describe(&self, file: &SlotFile, now: SystemTime) -> String {
+        let text = match &file.entry {
+            Entry::Readable { record, .. } => record.text.as_str(),
+            Entry::Unreadable => "unreadable",
+        };
         format!(
             "{} pid={} age={}s note={} {}",
-            entry.name.display(),
+            file.name.display(),
             if text.is_empty() { "invalid" } else { text },
-            now.duration_since(entry.modified)
+            now.duration_since(file.modified)
                 .unwrap_or_default()
                 .as_secs(),
-            self.files.read_note(&entry.name).as_deref().unwrap_or("-"),
-            if entry.unreadable || entry.record.is_live(self.processes) {
+            self.files.read_note(&file.name).as_deref().unwrap_or("-"),
+            if file.entry.is_live(self.processes) {
                 "live"
             } else {
                 "stale"
@@ -81,11 +84,16 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
     /// Call it with the lock held.
     fn sweep(&self) -> Result<usize, SlotError> {
         let mut used = 0;
-        for entry in self.files.entries()? {
-            if entry.unreadable || entry.record.is_live(self.processes) {
+        for file in self.files.entries()? {
+            if file.entry.is_live(self.processes) {
                 used += 1;
-            } else if !entry.is_link && entry.record.has_valid_ids() {
-                self.files.remove(&entry.name)?;
+            } else if let Entry::Readable {
+                record,
+                is_link: false,
+            } = file.entry
+                && record.has_valid_ids()
+            {
+                self.files.remove(&file.name)?;
             }
         }
         Ok(used)

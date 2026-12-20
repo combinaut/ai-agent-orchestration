@@ -108,12 +108,25 @@ impl Record {
 
 /// A visible slot, including an unreadable reservation.
 #[derive(Clone, Debug)]
-pub(crate) struct Entry {
+pub(crate) struct SlotFile {
     pub(crate) name: OsString,
-    pub(crate) record: Record,
-    pub(crate) is_link: bool,
+    pub(crate) entry: Entry,
     pub(crate) modified: SystemTime,
-    pub(crate) unreadable: bool,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Entry {
+    Readable { record: Record, is_link: bool },
+    Unreadable,
+}
+
+impl Entry {
+    pub(crate) fn is_live(&self, processes: &impl Processes) -> bool {
+        match self {
+            Self::Readable { record, .. } => record.is_live(processes),
+            Self::Unreadable => true,
+        }
+    }
 }
 
 #[cfg(test)]
