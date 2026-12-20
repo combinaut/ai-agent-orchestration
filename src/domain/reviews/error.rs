@@ -61,22 +61,22 @@ pub(crate) enum Error {
     Agents,
     #[error("expected distinct validators separate from sweep agents")]
     Validators,
-    #[error("finding count differs from items and dropped")]
-    FindingCount,
+    #[error("record claims {0} findings but lists {1} items and {2} dropped")]
+    FindingCount(usize, usize, usize),
     #[error("empty finding id, file, category or summary")]
     EmptyFinding,
     #[error("invalid dispute reference")]
     Dispute,
-    #[error("finding in wrong verdict group")]
-    Group,
-    #[error("verdict count too low")]
-    TooFew,
-    #[error("duplicate finding id")]
-    DuplicateFinding,
-    #[error("verdict count too high")]
-    TooMany,
-    #[error("open_fix differs from undisputed fixes")]
-    OpenFix,
+    #[error("finding {0} in wrong verdict group")]
+    Group(String),
+    #[error("finding {0} raises {1} to {2}, record declares {3}")]
+    TooFew(String, String, usize, usize),
+    #[error("duplicate finding id {0}")]
+    DuplicateFinding(String),
+    #[error("record declares {1} {0} verdicts but lists {2}")]
+    TooMany(String, usize, usize),
+    #[error("open_fix is {0}, found {1} undisputed fixes")]
+    OpenFix(usize, usize),
     #[error("the record must be a JSON object")]
     Object,
     #[error("findings must be a non-negative integer")]
@@ -135,8 +135,10 @@ pub(crate) enum Error {
     Brief,
     #[error("wrong initial user message marker or head")]
     Marker,
-    #[error("invalid sweep binding")]
-    Binding,
+    #[error("malformed sweep binding: {0}")]
+    BindingJson(String),
+    #[error("sweep binding {0}")]
+    Binding(&'static str),
     #[error("wrong sweep job count")]
     JobCount,
     #[error("invalid sweep job index")]
@@ -147,16 +149,18 @@ pub(crate) enum Error {
     RepeatedDescription,
     #[error("transcript has no validator verdicts")]
     NoVerdicts,
-    #[error("unknown verdict id")]
-    UnknownId,
-    #[error("duplicate or unassigned verdict id")]
-    Unassigned,
-    #[error("another validator covered this finding")]
-    AlreadyJudged,
-    #[error("record differs from initial validator brief")]
+    #[error("unknown verdict id {0}")]
+    UnknownId(String),
+    #[error("duplicate or unassigned verdict id {0}")]
+    Unassigned(String),
+    #[error("another validator covered finding {0}")]
+    AlreadyJudged(String),
+    #[error("finding {0} differs from initial validator brief")]
+    FindingMismatch(String),
+    #[error("missing or malformed initial findings")]
     Description,
-    #[error("record verdict, class or reason differs from transcript")]
-    Decision,
+    #[error("record verdict, class or reason for finding {0} differs from transcript")]
+    Decision(String),
     #[error("verdicts do not cover initial findings")]
     Pending,
     #[error("missing or malformed final answer")]

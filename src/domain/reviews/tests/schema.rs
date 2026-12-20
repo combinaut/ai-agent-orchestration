@@ -17,11 +17,11 @@ fn refusal(path: &str, bad: &Value) -> Option<Error> {
         "/plan/0/files" | "/plan/0/lines" => Error::LineTotal,
         "/plan/0/name" => Error::Binary,
         "/plan/0" => Error::Oversized,
-        "/verdicts/CONFIRMED_NEW" => Error::TooMany,
-        "/items" => Error::FindingCount,
+        "/verdicts/CONFIRMED_NEW" => Error::TooMany("ConfirmedNew".into(), 2, 1),
+        "/items" => Error::FindingCount(1, 0, 0),
         "/items/0/id" | "/items/0/file" => Error::EmptyFinding,
-        "/items/0/verdict" => Error::Group,
-        "/open_fix" => Error::OpenFix,
+        "/items/0/verdict" => Error::Group("F".into()),
+        "/open_fix" => Error::OpenFix(0, 1),
         _ => return None,
     })
 }
@@ -117,7 +117,10 @@ fn manifest_counts() {
             json!({"sweep_agents":2,"sweep_agent_ids":["one","two"]}),
             Error::Agents,
         ),
-        (json!({"verdicts":{"CONFIRMED_REGRESSED":1}}), Error::TooFew),
+        (
+            json!({"verdicts":{"CONFIRMED_REGRESSED":1}}),
+            Error::TooFew("F".into(), "ConfirmedNew".into(), 1, 0),
+        ),
         (
             json!({"plan":[{"lines":1,"files":[{"path":"a","lines":1}]},{"lines":1,"files":[{"path":"b","lines":1}]}]}),
             Error::PlanCount,

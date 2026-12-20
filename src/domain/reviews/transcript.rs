@@ -112,19 +112,27 @@ impl Agent<'_> {
         let raw = lines
             .next()
             .and_then(|s| s.strip_prefix("Sweep binding: "))
-            .ok_or(Error::Binding)?;
-        let binding: Binding = serde_json::from_str(raw).map_err(|_| Error::Binding)?;
-        if binding.worker_session != self.session
-            || binding.head != head
-            || binding.nonce != script.nonce
-            || binding.base != self.record.base.as_str()
-            || binding.pr != script.pr.as_str()
-        {
-            return Err(Error::Binding);
+            .ok_or(Error::Binding("line is missing"))?;
+        let binding: Binding =
+            serde_json::from_str(raw).map_err(|e| Error::BindingJson(e.to_string()))?;
+        for (actual, expected, reason) in [
+            (
+                binding.worker_session.as_str(),
+                self.session,
+                "worker_session differs",
+            ),
+            (&binding.head, head, "head differs"),
+            (&binding.nonce, script.nonce.as_str(), "nonce differs"),
+            (&binding.base, self.record.base.as_str(), "base differs"),
+            (&binding.pr, script.pr.as_str(), "PR differs"),
+        ] {
+            if actual != expected {
+                return Err(Error::Binding(reason));
+            }
         }
         match self.role {
             Role::Validator if binding.sweep_agents.is_some() || binding.sweep_index.is_some() => {
-                Err(Error::Binding)
+                Err(Error::Binding("contains sweep job fields for a validator"))
             }
             Role::Validator => Ok(None),
             Role::Sweep => job_index(&binding, script, seen).map(Some),
@@ -155,16 +163,21 @@ fn verdicts(script: &Script, brief: &str, answer: Answer, seen: &Coverage) -> Re
     let mut ids = HashSet::new();
     for entry in given {
         let id = entry.id;
-        let (identity, decision) = script.entries.get(&id).ok_or(Error::UnknownId)?;
-        let described = pending.remove(&id).ok_or(Error::Unassigned)?;
+        let (identity, decision) = script
+            .entries
+            .get(&id)
+            .ok_or_else(|| Error::UnknownId(id.clone()))?;
+        let described = pending
+            .remove(&id)
+            .ok_or_else(|| Error::Unassigned(id.clone()))?;
         if seen.validated.contains(&id) {
-            return Err(Error::AlreadyJudged);
+            return Err(Error::AlreadyJudged(id));
         }
         if &described != identity {
-            return Err(Error::Description);
+            return Err(Error::FindingMismatch(id));
         }
         if &entry.decision != decision {
-            return Err(Error::Decision);
+            return Err(Error::Decision(id));
         }
         ids.insert(id);
     }

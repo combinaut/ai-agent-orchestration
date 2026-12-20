@@ -46,12 +46,40 @@ fn altered(target: &str, change: impl Fn(&mut String, &mut Value)) -> Result<Pro
 #[test]
 fn binding_matches_entire_run() {
     altered("v", |_, _| {}).unwrap();
-    for field in ["worker", "0123456789abcdef", BASE, "acme"] {
+    for (field, replacement, reason) in [
+        (r#""worker""#, r#""other""#, "worker_session differs"),
+        ("0123456789abcdef", "other", "nonce differs"),
+        (BASE, "other", "base differs"),
+        ("acme", "other", "PR differs"),
+        ("Sweep binding: ", "other", "line is missing"),
+    ] {
         assert_reason(
-            altered("v", |brief, _| *brief = brief.replace(field, "other")),
-            &Error::Binding,
+            altered("v", |brief, _| *brief = brief.replace(field, replacement)),
+            &Error::Binding(reason),
         );
     }
+    assert_reason(
+        altered("v", |brief, _| {
+            *brief = brief.replace(&format!(r#""head":"{HEAD}""#), r#""head":"other""#);
+        }),
+        &Error::Binding("head differs"),
+    );
+    assert_reason(
+        altered("v", |brief, _| {
+            *brief = brief.replace("Sweep binding: {", r#"Sweep binding: {"sweep_index":0,"#);
+        }),
+        &Error::Binding("contains sweep job fields for a validator"),
+    );
+    assert_reason(
+        altered("v", |brief, _| {
+            *brief = brief.replace("Sweep binding: {", "Sweep binding: !");
+        }),
+        &Error::BindingJson("expected value at line 1 column 1".into()),
+    );
+}
+
+#[test]
+fn prompt_marker_matches_head_and_role() {
     for field in [HEAD, "validator"] {
         assert_reason(
             altered("v", |brief, _| *brief = brief.replace(field, "other")),
@@ -122,17 +150,17 @@ fn decisions_match_initial_and_final_messages() {
         altered("v", |brief, _| {
             *brief = brief.replace(r#""line":1"#, r#""line":2"#);
         }),
-        &Error::Description,
+        &Error::FindingMismatch("F".into()),
     );
     for (field, bad) in [("reason", "no"), ("verdict", "FALSE"), ("class", "nit")] {
         assert_reason(
             altered("v", |_, answer| answer["verdicts"][0][field] = json!(bad)),
-            &Error::Decision,
+            &Error::Decision("F".into()),
         );
     }
     assert_reason(
         altered("v", |_, answer| answer["verdicts"][0]["id"] = json!("X")),
-        &Error::UnknownId,
+        &Error::UnknownId("X".into()),
     );
     assert_reason(
         altered("v", |_, answer| answer["verdicts"] = json!([])),
@@ -149,7 +177,7 @@ fn verdicts_cover_each_assignment_once() {
                 extra["verdict"] = json!(verdict);
                 answer["verdicts"].as_array_mut().unwrap().push(extra);
             }),
-            &Error::Unassigned,
+            &Error::Unassigned("F".into()),
         );
     }
     for (id, reason) in [("F", Error::RepeatedDescription), ("G", Error::Pending)] {
@@ -170,13 +198,19 @@ fn complete_validator_coverage() {
     let mut data = script();
     data["validator_ids"] = json!(["v", "w"]);
     data["validators"] = json!(2);
-    assert_reason(check(&data, agy_candidate), &Error::AlreadyJudged);
+    assert_reason(
+        check(&data, agy_candidate),
+        &Error::AlreadyJudged("F".into()),
+    );
     let mut data = script();
     data["items"] = json!([data["items"][0], data["items"][0]]);
     data["findings"] = json!(2);
     data["verdicts"]["CONFIRMED_NEW"] = json!(2);
     data["open_fix"] = json!(2);
-    assert_reason(Record::parse(&data.to_string()), &Error::DuplicateFinding);
+    assert_reason(
+        Record::parse(&data.to_string()),
+        &Error::DuplicateFinding("F".into()),
+    );
     data["items"][1]["id"] = json!("G");
     data["items"][1]["line"] = json!(8);
     assert_reason(check(&data, agy_candidate), &Error::Unjudged);

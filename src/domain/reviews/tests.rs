@@ -197,7 +197,7 @@ fn tree_and_group() {
     data["dropped"] = data["items"].take();
     data["items"] = json!([]);
     data["open_fix"] = json!(0);
-    assert_reason(Record::parse(&data.to_string()), &Error::Group);
+    assert_reason(Record::parse(&data.to_string()), &Error::Group("F".into()));
 }
 
 #[test]

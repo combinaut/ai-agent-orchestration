@@ -258,14 +258,15 @@ impl Manifest {
     fn findings(
         items: Vec<Finding>,
         dropped: Vec<Finding>,
-        mut totals: HashMap<Verdict, usize>,
+        totals: HashMap<Verdict, usize>,
         open_fix: usize,
         count: usize,
     ) -> Result<Entries> {
         if items.len() + dropped.len() != count {
-            return Err(Error::FindingCount);
+            return Err(Error::FindingCount(count, items.len(), dropped.len()));
         }
         let mut entries = HashMap::new();
+        let mut held = HashMap::new();
 
         let mut open = 0;
         let kept = items.into_iter().map(|f| (true, f));
@@ -275,25 +276,48 @@ impl Manifest {
             if kept && f.dispute.is_none() && f.class == Class::Fix {
                 open += 1;
             }
-            let remaining = totals.entry(f.verdict).or_default();
-            *remaining = remaining.checked_sub(1).ok_or(Error::TooFew)?;
+            let actual = held.entry(f.verdict).or_insert(0);
+            *actual += 1;
+            f.check_count(*actual, totals.get(&f.verdict).copied().unwrap_or(0))?;
             let decision = Decision {
                 verdict: f.verdict,
                 class: f.class,
                 reason: f.reason,
             };
-            if entries.insert(f.id, (f.identity, decision)).is_some() {
-                return Err(Error::DuplicateFinding);
-            }
+            insert_finding(&mut entries, f.id, f.identity, decision)?;
         }
-        if totals.values().any(|&n| n != 0) {
-            return Err(Error::TooMany);
-        }
+        check_totals(totals, &held)?;
         if open != open_fix {
-            return Err(Error::OpenFix);
+            return Err(Error::OpenFix(open_fix, open));
         }
         Ok(entries)
     }
+}
+
+fn insert_finding(
+    entries: &mut Entries,
+    id: String,
+    identity: Identity,
+    decision: Decision,
+) -> Result<()> {
+    use std::collections::hash_map::Entry;
+    match entries.entry(id) {
+        Entry::Vacant(slot) => {
+            slot.insert((identity, decision));
+            Ok(())
+        }
+        Entry::Occupied(slot) => Err(Error::DuplicateFinding(slot.key().clone())),
+    }
+}
+
+fn check_totals(totals: HashMap<Verdict, usize>, held: &HashMap<Verdict, usize>) -> Result<()> {
+    for (verdict, declared) in totals {
+        let actual = held.get(&verdict).copied().unwrap_or(0);
+        if actual < declared {
+            return Err(Error::TooMany(format!("{verdict:?}"), declared, actual));
+        }
+    }
+    Ok(())
 }
 
 fn check_agents(
@@ -314,6 +338,18 @@ fn check_agents(
 }
 
 impl Finding {
+    fn check_count(&self, actual: usize, declared: usize) -> Result<()> {
+        if actual > declared {
+            return Err(Error::TooFew(
+                self.id.clone(),
+                format!("{:?}", self.verdict),
+                actual,
+                declared,
+            ));
+        }
+        Ok(())
+    }
+
     fn validate(&self, kept: bool) -> Result<()> {
         if self.id.is_empty()
             || self.identity.file.is_empty()
@@ -324,7 +360,7 @@ impl Finding {
         }
         self.check_dispute()?;
         if kept != self.verdict.kept() {
-            return Err(Error::Group);
+            return Err(Error::Group(self.id.clone()));
         }
         Ok(())
     }
