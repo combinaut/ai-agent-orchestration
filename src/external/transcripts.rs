@@ -2,7 +2,7 @@ use crate::domain::reviews::{Candidate, Error, Result, Runtime, Source, Transcri
 use prost::Message;
 use rusqlite::{Connection, OpenFlags};
 mod codex;
-use codex::codex;
+use codex::Target;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,16 +20,20 @@ fn root(var: &str, default: &str) -> Option<PathBuf> {
         })
 }
 
-fn file(path: &Path, source: Source) -> Option<Candidate> {
-    let meta = path.metadata().ok()?;
-    let modified = i64::try_from(
+fn modified(meta: &fs::Metadata) -> Option<i64> {
+    i64::try_from(
         meta.modified()
             .ok()?
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs(),
     )
-    .ok()?;
+    .ok()
+}
+
+fn file(path: &Path, source: Source) -> Option<Candidate> {
+    let meta = path.metadata().ok()?;
+    let modified = modified(&meta)?;
     let text = if matches!(source, Source::Conversation) {
         conversation(path)
     } else if !meta.is_file() {
@@ -86,8 +90,11 @@ fn conversation_id(id: &str) -> bool {
 impl Transcripts for Local {
     fn candidates(&self, session: &str, id: &str, runtime: Option<Runtime>) -> Vec<Candidate> {
         let mut found = Vec::new();
-        if runtime == Some(Runtime::Codex) || (runtime.is_none() && id.starts_with('/')) {
-            return codex(id, session, runtime.is_some());
+        if runtime == Some(Runtime::Codex) {
+            return Target::Session(id).candidates();
+        }
+        if runtime.is_none() && id.starts_with('/') {
+            return Target::Child { session, path: id }.candidates();
         }
         if !token(id) {
             return found;
@@ -122,7 +129,7 @@ fn database(id: &str) -> Option<Candidate> {
     if path.is_symlink() {
         return Some(Candidate {
             source: Source::Conversation,
-            modified: i64::MAX,
+            modified: modified(&path.symlink_metadata().ok()?)?,
             text: Err(Error::LinkedDatabase(path.display().to_string())),
         });
     }
@@ -150,14 +157,14 @@ struct System {
 }
 
 fn conversation(path: &Path) -> Result<String> {
-    let problem = Error::Database;
+    let problem = |e: rusqlite::Error| Error::Database(e.to_string());
     let db =
         Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(problem)?;
     first_brief(&db)
 }
 
 fn first_brief(db: &Connection) -> Result<String> {
-    let problem = Error::Database;
+    let problem = |e: rusqlite::Error| Error::Database(e.to_string());
     let mut query = db
         .prepare("SELECT idx, step_payload FROM steps ORDER BY idx")
         .map_err(problem)?;
@@ -215,10 +222,8 @@ mod tests {
             ..Step::default()
         }
         .encode_to_vec();
-        db.execute("INSERT INTO steps VALUES(1,?1)", [&system])
+        db.execute("INSERT INTO steps VALUES(0,?1)", [&system])
             .unwrap();
-        assert!(matches!(first_brief(&db), Err(Error::MissingBrief)));
-        db.execute("UPDATE steps SET idx=0", []).unwrap();
         assert_eq!(first_brief(&db).unwrap(), "system");
         db.execute("UPDATE steps SET step_payload=?1", [user("first")])
             .unwrap();

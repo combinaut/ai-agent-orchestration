@@ -163,7 +163,7 @@ impl Record {
 
 impl Agent<'_> {
     fn evidence(&self, candidate: Candidate, committed: i64, seen: &Coverage) -> Result<Evidence> {
-        if candidate.modified < committed {
+        if candidate.modified < committed && candidate.text.is_ok() {
             return Err(Error::Stale);
         }
         self.read(candidate, seen)

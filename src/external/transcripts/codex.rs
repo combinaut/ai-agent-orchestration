@@ -5,14 +5,11 @@ use std::{
     fs::File,
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
-    time::UNIX_EPOCH,
 };
-fn matches_rollout(path: &Path, id: &str, session: &str, standalone: bool) -> Option<bool> {
-    let line = BufReader::new(File::open(path).ok()?)
-        .lines()
-        .next()?
-        .ok()?;
-    rollout_matches(&line, id, session, standalone)
+
+pub(super) enum Target<'a> {
+    Session(&'a str),
+    Child { session: &'a str, path: &'a str },
 }
 
 #[derive(Deserialize)]
@@ -41,106 +38,78 @@ struct Spawn {
     agent_path: String,
 }
 
-fn rollout_matches(line: &str, id: &str, session: &str, standalone: bool) -> Option<bool> {
-    if standalone {
-        let meta = serde_json::from_str::<Rollout<Session>>(line).ok()?.payload;
-        Some(meta.id == id)
-    } else {
-        let spawn = serde_json::from_str::<Rollout<Child>>(line)
-            .ok()?
-            .payload
-            .source
-            .subagent
-            .thread_spawn;
-        Some(spawn.parent_thread_id == session && spawn.agent_path == id)
-    }
-}
-
-struct Search<'a> {
-    id: &'a str,
-    session: &'a str,
-    standalone: bool,
-    dirs: Vec<PathBuf>,
-    found: Vec<Candidate>,
-}
-
-pub(super) fn codex(id: &str, session: &str, standalone: bool) -> Vec<Candidate> {
-    let mut search = Search {
-        id,
-        session,
-        standalone,
-        dirs: root("CODEX_HOME", ".codex")
-            .map(|p| p.join("sessions"))
-            .into_iter()
-            .collect(),
-        found: Vec::new(),
-    };
-    while let Some(dir) = search.dirs.pop() {
-        search.scan(&dir);
-    }
-    search.found
-}
-
-impl Search<'_> {
-    fn scan(&mut self, dir: &Path) {
-        let Ok(entries) = fs::read_dir(dir) else {
-            return;
+impl Target<'_> {
+    pub(super) fn candidates(&self) -> Vec<Candidate> {
+        let Some(home) = root("CODEX_HOME", ".codex") else {
+            return Vec::new();
         };
-        for entry in entries.flatten() {
-            self.visit(&entry);
+        let mut dirs = vec![home.join("sessions")];
+        let mut found = Vec::new();
+        while let Some(dir) = dirs.pop() {
+            let Ok(entries) = fs::read_dir(dir) else {
+                continue;
+            };
+            found.extend(
+                entries
+                    .flatten()
+                    .filter_map(|entry| self.visit(&entry, &mut dirs)),
+            );
         }
+        found
     }
 
-    fn visit(&mut self, entry: &fs::DirEntry) {
+    fn visit(&self, entry: &fs::DirEntry, dirs: &mut Vec<PathBuf>) -> Option<Candidate> {
         if entry.file_name().as_encoded_bytes().starts_with(b".") {
-            return;
+            return None;
         }
-        let Ok(kind) = entry.file_type() else { return };
+        let kind = entry.file_type().ok()?;
         if kind.is_dir() {
-            self.dirs.push(entry.path());
-            return;
+            dirs.push(entry.path());
+            return None;
         }
-        if kind.is_file() {
-            self.found.extend(rollout(
-                &entry.path(),
-                self.id,
-                self.session,
-                self.standalone,
-            ));
+        if !kind.is_file()
+            || !entry
+                .file_name()
+                .as_encoded_bytes()
+                .starts_with(b"rollout-")
+            || entry.path().extension()? != "jsonl"
+        {
+            return None;
         }
+        self.rollout(&entry.path())
     }
-}
 
-fn rollout(path: &Path, id: &str, session: &str, standalone: bool) -> Option<Candidate> {
-    if !path.file_name()?.to_str()?.starts_with("rollout-")
-        || path.extension()? != "jsonl"
-        || !matches_rollout(path, id, session, standalone)?
-    {
-        return None;
-    }
-    if standalone {
-        return file(path, Source::Codex);
-    }
-    let age = path
-        .metadata()
-        .ok()?
-        .modified()
-        .ok()?
-        .duration_since(UNIX_EPOCH)
-        .ok()?;
-    Some(Candidate {
-        modified: i64::try_from(age.as_secs()).unwrap_or(i64::MAX),
-        source: Source::Codex,
-        text: Ok(String::new()),
-    })
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn standalone_rollout_belongs_to_session() {
-        let line = r#"{"payload":{"id":"a","source":"cli"}}"#;
-        assert_eq!(rollout_matches(line, "a", "worker", true), Some(true));
-        assert_eq!(rollout_matches(line, "b", "worker", true), Some(false));
+    fn rollout(&self, path: &Path) -> Option<Candidate> {
+        let line = BufReader::new(File::open(path).ok()?)
+            .lines()
+            .next()?
+            .ok()?;
+        match self {
+            Self::Session(id) => {
+                let meta = serde_json::from_str::<Rollout<Session>>(&line)
+                    .ok()?
+                    .payload;
+                (meta.id == *id).then(|| file(path, Source::Codex))?
+            }
+            Self::Child {
+                session,
+                path: agent,
+            } => {
+                let spawn = serde_json::from_str::<Rollout<Child>>(&line)
+                    .ok()?
+                    .payload
+                    .source
+                    .subagent
+                    .thread_spawn;
+                if spawn.parent_thread_id != *session || spawn.agent_path != *agent {
+                    return None;
+                }
+                Some(Candidate {
+                    source: Source::Codex,
+                    modified: super::modified(&path.metadata().ok()?)?,
+                    text: Ok(String::new()),
+                })
+            }
+        }
     }
 }

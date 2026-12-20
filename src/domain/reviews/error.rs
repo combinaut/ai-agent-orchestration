@@ -1,9 +1,5 @@
-use std::process::ExitCode;
-
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
-    #[error("{0}")]
-    Usage(String),
     #[error("{0}: {1}")]
     Record(String, #[source] Box<Self>),
     #[error("{role} {id}: {reason}")]
@@ -16,9 +12,9 @@ pub(crate) enum Error {
     #[error("not valid JSON: {0}")]
     Json(#[from] serde_json::Error),
     #[error("cannot read: {0}")]
-    Io(#[from] std::io::Error),
+    Io(String),
     #[error("agy conversation cannot read: {0}")]
-    Database(#[source] rusqlite::Error),
+    Database(String),
     #[error("git cannot resolve {0}")]
     Unresolved(String),
     #[error("{0} '{1}' is not a full 40-character SHA")]
@@ -167,13 +163,4 @@ pub(crate) enum Error {
     Answer,
     #[error("invalid transcript row")]
     Row,
-}
-
-impl Error {
-    pub(crate) fn exit_code(&self) -> ExitCode {
-        match self {
-            Self::Record(_, reason) | Self::Agent { reason, .. } => reason.exit_code(),
-            _ => ExitCode::FAILURE,
-        }
-    }
 }

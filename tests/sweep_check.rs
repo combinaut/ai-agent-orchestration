@@ -136,7 +136,8 @@ fn refuses(cmd: &mut Command, reason: &str) {
 #[test]
 fn checkout_history() {
     let c = Checkout::new();
-    refuses(&mut c.checker(), "--head");
+    let usage = run(&mut c.checker(), 1);
+    assert!(usage.contains("--head") && !usage.contains(r"\n"));
     refuses(&mut c.check(), "no sweep record");
     c.record(&[]);
     assert!(run(&mut c.check(), 0).contains("later"));
