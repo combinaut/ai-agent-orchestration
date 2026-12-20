@@ -87,19 +87,18 @@ fn chrome(f: &Facts, out: &mut Vec<Action>) {
     if !f.content(&launcher).is_some_and(|s| {
         s.contains(&super::hooks::quote(&f.settings.path)) && s.contains("pr_tabs_host.py")
     }) {
-        out.push(Action::Write(launcher.clone()));
+        f.replace(launcher.clone(), out);
     }
-    if !f
-        .content(&manifest)
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
-        .is_some_and(|v| {
-            v["path"] == *launcher.to_string_lossy()
-                && v["type"] == "stdio"
-                && v["allowed_origins"]
-                    == serde_json::json!(["chrome-extension://dkchnpimpkalielhfanmgikajmfconfa/"])
-        })
+    let expected = serde_json::json!({
+        "name":"orch.pr_tabs", "description":"gh access for the PR tabs extension",
+        "path":launcher, "type":"stdio",
+        "allowed_origins":["chrome-extension://dkchnpimpkalielhfanmgikajmfconfa/"]
+    });
+    if f.content(&manifest)
+        .and_then(|s| serde_json::from_str(s).ok())
+        != Some(expected)
     {
-        out.push(Action::Write(manifest));
+        f.replace(manifest, out);
     }
 }
 

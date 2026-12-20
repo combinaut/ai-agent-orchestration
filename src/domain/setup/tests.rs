@@ -115,6 +115,7 @@ fn migration_uses_free_backup_and_splits_repos() {
     let old = f.claude().join("orchestration.env");
     f.settings
         .migrate(
+            &f.home,
             &old,
             "ORCH_PR_AUTHOR=\"me\"\nORCH_BIG_REPO_REMOTES=acme/web",
         )
@@ -366,8 +367,8 @@ fn migration_validates_all_names_before_applying_settings() {
         "owner/.",
         "owner/..",
     ] {
-        let text = format!("ORCH_PR_AUTHOR=me\nORCH_BIG_REPO_REMOTES=good/repo {name}");
-        assert!(settings.migrate(old, &text).is_err());
+        let text = format!("ORCH_PR_AUTHOR=me\nORCH_BIG_REPO_REMOTES='good/repo {name}'");
+        assert!(settings.migrate(Path::new("/home/me"), old, &text).is_err());
         assert!(!settings.families.author);
         assert!(settings.migration.is_none());
     }
@@ -379,6 +380,7 @@ fn migration_keeps_repo_order_and_last_setting() {
     let old = f.claude().join("orchestration.env");
     f.settings
         .migrate(
+            &f.home,
             &old,
             "# repos\nexport ORCH_BIG_REPO_REMOTES='a/b c/d'\nORCH_ENV=herdr\nORCH_ENV=none",
         )
@@ -394,4 +396,93 @@ fn migration_keeps_repo_order_and_last_setting() {
             Action::Write(dir.join("c/d.toml"))
         ]
     );
+}
+
+#[test]
+fn upstream_skill_deletion_removes_all_three_links() {
+    let mut f = fixture();
+    f.checkout = Checkout::Behind;
+    let paths = [f.claude(), f.plugin(), f.home.join(".agents")].map(|p| p.join("skills/gone"));
+    f.manifest = Some(paths.clone().into());
+    for path in &paths {
+        f.entries.insert(path.clone(), link("/kit/skills/gone"));
+    }
+    let actions = plan(&f);
+    for path in paths {
+        assert!(actions.contains(&Action::Remove(path)));
+    }
+}
+
+fn assert_protected(actions: &[Action], path: &Path) {
+    assert!(
+        actions
+            .windows(2)
+            .any(|pair| pair == [Action::Backup(path.into()), Action::Write(path.into())])
+    );
+}
+
+#[test]
+fn edited_chrome_files_are_backed_up_before_writing() {
+    let mut f = fixture();
+    f.chrome = Some("/chrome".into());
+    let launcher = f.claude().join("chrome-pr-tabs/pr-tabs-host");
+    let manifest = PathBuf::from("/chrome/NativeMessagingHosts/orch.pr_tabs.json");
+    f.entries
+        .insert(launcher.clone(), Entry::File("echo mine".into()));
+    f.entries
+        .insert(manifest.clone(), Entry::File(r#"{"path":"/mine"}"#.into()));
+    let actions = plan(&f);
+    assert_protected(&actions, &launcher);
+    assert_protected(&actions, &manifest);
+}
+
+#[test]
+fn linked_skills_keeps_personal_backups() {
+    let mut f = fixture();
+    let skills = f.claude().join("skills");
+    let backup = skills.join("old.bak.20250101010101");
+    f.entries.insert(skills, link("/dot/skills"));
+    f.entries.insert(backup.clone(), Entry::Directory);
+    assert!(!plan(&f).contains(&Action::Backup(backup)));
+}
+
+#[test]
+fn migration_expands_home_and_respects_quoted_comments() {
+    let mut f = fixture();
+    let old = f.claude().join("orchestration.env");
+    for prefix in ["$HOME", "${HOME}"] {
+        let text = format!(
+            r#"ORCH_REPO_PATH="{prefix}/code/kit"
+ORCH_ENV="none" # no herdr
+ORCH_PR_AUTHOR="me" # my login
+ORCH_WATCHERS_SERVICE="1" # on"#
+        );
+        f.settings.migrate(&f.home, &old, &text).unwrap();
+        assert_eq!(f.settings.repo.as_deref(), Some("/home/me/code/kit"));
+        assert!(!f.settings.herdr);
+        assert!(f.settings.services && f.settings.families.author);
+    }
+    assert!(
+        f.settings
+            .migrate(&f.home, &old, "ORCH_REPO_PATH=$(pwd)")
+            .is_err()
+    );
+    f.settings
+        .migrate(&f.home, &old, "ORCH_REPO_PATH='/a # b' # comment")
+        .unwrap();
+    assert_eq!(f.settings.repo.as_deref(), Some("/a # b"));
+}
+
+#[test]
+fn disabled_popup_unlinks_once() {
+    let mut f = fixture();
+    f.settings = Settings::parse(f.settings.path, "[herdr]\ntodo_popup=false").unwrap();
+    let id = "combinaut.todo".to_owned();
+    let path = f.repo.join("env/herdr/todo-plugin");
+    assert!(!plan(&f).contains(&Action::Plugin(path.clone())));
+    assert!(!plan(&f).contains(&Action::UnlinkPlugin(id.clone())));
+    f.plugins
+        .insert(id.clone(), format!("local:{}", path.display()));
+    assert!(plan(&f).contains(&Action::UnlinkPlugin(id)));
+    assert!(!plan(&f).contains(&Action::Plugin(path)));
 }

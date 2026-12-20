@@ -41,6 +41,7 @@ pub(crate) enum Action {
     Write(PathBuf),
     Merge(PathBuf, hooks::Change),
     Plugin(PathBuf),
+    UnlinkPlugin(String),
     RetireRadar,
     Register(PathBuf),
     Restart(PathBuf),
@@ -57,6 +58,7 @@ impl fmt::Display for Action {
             Self::Backup(p) => ("backup", p),
             Self::Remove(p) => ("remove", p),
             Self::Write(p) => ("write", p),
+            Self::UnlinkPlugin(id) => return write!(f, "unlink-plugin\t{id}"),
             Self::Plugin(p) => ("link-plugin", p),
             Self::RetireRadar => {
                 return f.write_str("unlink-plugin-after-sidebar-start\thhdebb.herdr-radar");
@@ -116,7 +118,7 @@ pub(crate) struct Facts {
     pub(crate) checkout: Checkout,
     pub(crate) system: System,
     pub(crate) herdr: Herdr,
-    pub(crate) plugins: BTreeSet<PathBuf>,
+    pub(crate) plugins: BTreeMap<String, String>,
     pub(crate) sidebar: Sidebar,
     pub(crate) migration_pending: bool,
     pub(crate) links_only: bool,
@@ -219,6 +221,21 @@ impl Facts {
     }
 }
 
+fn plugin(facts: &Facts, name: &str, actions: &mut Vec<Action>) {
+    let id = format!("combinaut.{name}");
+    let path = facts.repo.join(format!("env/herdr/{name}-plugin"));
+    let enabled = !facts.settings.disabled.contains(name);
+    if let Some(source) = facts.plugins.get(&id) {
+        if enabled && source == &format!("local:{}", path.display()) {
+            return;
+        }
+        actions.push(Action::UnlinkPlugin(id));
+    }
+    if enabled {
+        actions.push(Action::Plugin(path));
+    }
+}
+
 fn environment(facts: &Facts, actions: &mut Vec<Action>) {
     if !facts.settings.herdr {
         return;
@@ -226,15 +243,12 @@ fn environment(facts: &Facts, actions: &mut Vec<Action>) {
     if facts.herdr == Herdr::Install {
         actions.push(Action::Write(facts.home.join(".local/bin/herdr")));
     }
-    let plugins = ["todo", "settings", "usage", "update", "quota", "agents"];
-    actions.extend(
-        plugins
-            .into_iter()
-            .filter(|name| *name != "agents" || facts.sidebar != Sidebar::Unavailable)
-            .map(|name| facts.repo.join(format!("env/herdr/{name}-plugin")))
-            .filter(|path| !facts.plugins.contains(path))
-            .map(Action::Plugin),
-    );
+    for name in ["todo", "settings", "usage", "update", "quota", "agents"] {
+        if name == "agents" && facts.sidebar == Sidebar::Unavailable {
+            continue;
+        }
+        plugin(facts, name, actions);
+    }
     if facts.sidebar == Sidebar::ManagedRadar {
         actions.push(Action::RetireRadar);
     }

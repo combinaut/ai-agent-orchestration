@@ -10,6 +10,7 @@ pub(crate) struct Settings {
     pub(crate) path: PathBuf,
     pub(crate) repo: Option<String>,
     pub(crate) herdr: bool,
+    pub(crate) disabled: std::collections::BTreeSet<&'static str>,
     pub(crate) services: bool,
     pub(crate) families: Families,
     pub(crate) values: BTreeMap<String, String>,
@@ -66,12 +67,42 @@ fn herdr(value: &str) -> Result<bool, Error> {
     }
 }
 
-fn parse_line(path: &Path, line: &str) -> Result<Setting, Error> {
+fn assignment(raw: &str, home: &Path) -> Result<String, Error> {
+    let invalid = || Error::Refused("unsupported shell expression in orchestration.env".into());
+    let (word, tail) = match raw.chars().next() {
+        Some(quote @ ('\'' | '"')) => raw[1..].split_once(quote).ok_or_else(invalid)?,
+        _ => raw.split_at(raw.find(char::is_whitespace).unwrap_or(raw.len())),
+    };
+    let comment = tail.starts_with(char::is_whitespace) && tail.trim_start().starts_with('#');
+    if !tail.is_empty() && !comment {
+        return Err(invalid());
+    }
+    if raw.starts_with('\'') {
+        return Ok(word.into());
+    }
+    if word.contains(['\\', '\u{60}'])
+        || (!raw.starts_with('"') && word.contains([';', '|', '&', '<', '>', '"', '\'']))
+    {
+        return Err(invalid());
+    }
+    let suffix = word
+        .strip_prefix("$HOME/")
+        .or_else(|| word.strip_prefix("${HOME}/"));
+    match suffix {
+        Some(rest) if !rest.contains('$') => Ok(format!("{}/{rest}", home.display())),
+        _ if matches!(word, "$HOME" | "${HOME}") => Ok(home.display().to_string()),
+        _ if word.contains('$') => Err(invalid()),
+        _ => Ok(word.into()),
+    }
+}
+
+fn parse_line(path: &Path, line: &str, home: &Path) -> Result<Setting, Error> {
     let (key, raw) = line
         .trim_start_matches("export ")
         .split_once('=')
         .ok_or_else(|| Error::Refused(format!("cannot convert {}", path.display())))?;
-    let value = raw.trim_matches(['\'', '"']);
+    let parsed = assignment(raw, home)?;
+    let value = parsed.as_str();
     Ok(match key {
         "ORCH_REPO_PATH" => Setting::Repo(value.into()),
         "ORCH_ENV" => Setting::Herdr(herdr(value)?),
@@ -117,6 +148,16 @@ impl Config<'_> {
         };
         v.as_str()
             .ok_or_else(|| self.invalid(&format!("{section}.{key} must be text")))
+    }
+
+    fn disabled_popups(&self) -> Result<std::collections::BTreeSet<&'static str>, Error> {
+        let mut disabled = std::collections::BTreeSet::new();
+        for name in ["todo", "usage", "quota", "update"] {
+            if !self.flag("herdr", &format!("{name}_popup"), true)? {
+                disabled.insert(name);
+            }
+        }
+        Ok(disabled)
     }
 
     fn needs_update(&self) -> bool {
@@ -169,6 +210,7 @@ impl Settings {
                 legacy: !config.string("legacy", "map_repo")?.is_empty(),
             },
             update: config.needs_update(),
+            disabled: config.disabled_popups()?,
             herdr: herdr(config.string("install", "env")?)?,
             values: config.values(),
             path,
@@ -194,12 +236,12 @@ impl Settings {
         }
     }
 
-    pub(crate) fn migrate(&mut self, path: &Path, text: &str) -> Result<(), Error> {
+    pub(crate) fn migrate(&mut self, home: &Path, path: &Path, text: &str) -> Result<(), Error> {
         let settings = text
             .lines()
             .map(str::trim)
             .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .map(|line| parse_line(path, line))
+            .map(|line| parse_line(path, line, home))
             .collect::<Result<Vec<_>, _>>()?;
         self.migration = Some(path.to_owned());
         self.update = true;

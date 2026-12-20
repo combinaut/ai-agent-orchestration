@@ -97,7 +97,13 @@ fn stale(f: &Facts, path: &Path) -> bool {
     let excluded = path
         .strip_prefix(f.claude().join("coordinator"))
         .is_ok_and(|s| f.repo.join("coordinator").join(s) == *target);
-    target.starts_with(&f.repo) && (resolved.is_none() || excluded)
+    let retired_skill = f.checkout == super::Checkout::Behind
+        && target.parent() == Some(&f.repo.join("skills"))
+        && !f
+            .skills
+            .iter()
+            .any(|name| f.repo.join("skills").join(name) == *target);
+    target.starts_with(&f.repo) && (resolved.is_none() || excluded || retired_skill)
 }
 
 fn skill_backup(path: &Path) -> bool {
@@ -123,6 +129,9 @@ fn backup_skills(f: &Facts, out: &mut Vec<Action>) {
             .filter(|p| f.entries.contains_key(p))
             .map(Action::Backup),
     );
+    if matches!(f.entries.get(&skills), Some(Entry::Link { .. })) {
+        return;
+    }
     out.extend(
         f.entries
             .keys()

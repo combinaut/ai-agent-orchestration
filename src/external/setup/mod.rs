@@ -108,13 +108,14 @@ fn config_path(dir: &Path) -> Result<PathBuf, Error> {
     Ok(absolute)
 }
 
-fn load_settings(dir: &Path, links_only: bool) -> Result<Settings, Error> {
-    let path = config_path(dir)?;
+fn load_settings(home: &Path, links_only: bool) -> Result<Settings, Error> {
+    let dir = home.join(".claude");
+    let path = config_path(&dir)?;
     if !path.try_exists()? {
         let mut settings = Settings::parse(path, "")?;
         let old = dir.join("orchestration.env");
         if old.is_file() {
-            settings.migrate(&old, &read(&old)?)?;
+            settings.migrate(home, &old, &read(&old)?)?;
         }
         return Ok(settings);
     }
@@ -129,7 +130,7 @@ fn load_settings(dir: &Path, links_only: bool) -> Result<Settings, Error> {
 }
 
 fn settings(home: &Path, adapter: Option<String>, links_only: bool) -> Result<Settings, Error> {
-    let mut s = load_settings(&home.join(".claude"), links_only)?;
+    let mut s = load_settings(home, links_only)?;
     if !links_only && let Some(name) = adapter.or_else(|| variable("ORCH_ENV")) {
         s.environment(&name)?;
     }

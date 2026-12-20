@@ -101,16 +101,17 @@ fn python_available() -> bool {
         })
 }
 
-fn plugin_path(line: &str) -> Option<PathBuf> {
-    let (_, suffix) = line.rsplit_once("[local:")?;
-    suffix.strip_suffix(']').map(PathBuf::from)
+fn plugin_source(line: &str) -> Option<(String, String)> {
+    let id = line.strip_prefix("- ")?.split_whitespace().next()?;
+    let (_, suffix) = line.rsplit_once('[')?;
+    Some((id.into(), suffix.strip_suffix(']')?.into()))
 }
 
 fn sidebar(f: &Facts, bin: &Path) -> Sidebar {
     let Ok(path) = f.claude().join("herdr-radar-runtime").canonicalize() else {
         return Sidebar::Ready;
     };
-    if f.plugins.contains(&path)
+    if f.plugins.get("hhdebb.herdr-radar") == Some(&format!("local:{}", path.display()))
         && Command::new(bin)
             .args(["workspace", "list", "--json"])
             .output()
@@ -148,7 +149,7 @@ fn inspect_herdr(f: &mut Facts, root: &Path) -> Result<(), Error> {
         let listing = Command::new(&bin).args(["plugin", "list"]).output()?;
         f.plugins = String::from_utf8_lossy(&listing.stdout)
             .lines()
-            .filter_map(plugin_path)
+            .filter_map(plugin_source)
             .collect();
     }
     if matches!(f.herdr, Herdr::Current | Herdr::Install)
