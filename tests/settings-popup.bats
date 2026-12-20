@@ -17,7 +17,7 @@ teardown() { teardown_fixture; }
 popups_install() { run env "$@" /bin/bash "$CLONE/install.sh" --env herdr; [ "$status" -eq 0 ]; }
 count() { grep -c "$1" "$HCONF" || true; }
 
-@test "settings popup on by default: links the plugin and binds prefix+shift+s" {
+@test "settings popup: links the plugin and binds prefix+shift+s" {
   fresh_install
   install_ok --env herdr
   [ "$(cat "$HERDR_SETTINGS_PLUGIN")" = "$(cd "$CLONE" && pwd -P)/env/herdr/settings-plugin" ]

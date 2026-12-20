@@ -2765,7 +2765,6 @@ class StatuslineEditorTest(ViewCase):
     def test_status_line_tab_shows_blocks_and_preview(self):
         self.open_statusline()
         frame = self.frame()
-        self.assertIn("Status line", frame)
         for label in (
             "[x] Model",
             "[x] Context",

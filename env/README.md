@@ -44,7 +44,7 @@ An env without the file, or `install.env = "none"`, has no open work: the watche
 
 - Always does the same for `env/herdr/settings-plugin` as `combinaut.settings` (a popup pane titled `Settings Orchestrator` running `~/.claude/coordinator/settings-view.py --popup`) with its own `# >>> ai-agent-orchestration settings key` block that binds `prefix+shift+s`.
 
-- Unless `herdr.usage_popup` is `false`, links `env/herdr/usage-plugin` as `combinaut.usage` (a popup pane titled `AI usage` running `~/.claude/coordinator/usage-view.py --popup`). Its `# >>> ai-agent-orchestration AI usage key` block binds `prefix+shift+u`. Each keyed popup can be switched independently. An unpaired key marker stops the install before changing any popup plugin or key block.
+- Unless `herdr.usage_popup` is `false`, links `env/herdr/usage-plugin` as `combinaut.usage` (a popup pane titled `AI usage` running `~/.claude/coordinator/usage-view.py --popup`). Its `# >>> ai-agent-orchestration AI usage key` block binds `prefix+shift+u`. The to-do and AI usage popups can be switched independently. An unpaired key marker stops the install before changing any popup plugin or key block.
 
 - Unless `herdr.update_popup` is `false`, links `env/herdr/update-plugin` as `combinaut.update` (a popup pane titled `Update Orchestrator` running `~/.claude/coordinator/update-view.py --popup`, with no key binding); `false` unlinks it.
 - Unless `herdr.quota_popup` is `false`, links `env/herdr/quota-plugin` as `combinaut.quota` with no key binding. Setting it to `false` unlinks the plugin.
