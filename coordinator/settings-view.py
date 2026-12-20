@@ -8,6 +8,7 @@ import shlex
 import subprocess
 import sys
 import time
+import unicodedata
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -281,10 +282,12 @@ ADVANCED_SECTIONS = {
     "host": "Host",
     "install": "Install",
     "doctor": "Doctor",
-    "statusline": "Status line",
 }
+STATUSLINE_SECTIONS = {"statusline": "Status line"}
 MOVED_SECTIONS = {"connection": "Herdr connection", "locations": "File locations"}
-SECTION_HEADINGS = SOURCE_SECTIONS | ADVANCED_SECTIONS | MOVED_SECTIONS
+SECTION_HEADINGS = (
+    SOURCE_SECTIONS | ADVANCED_SECTIONS | MOVED_SECTIONS | STATUSLINE_SECTIONS
+)
 PANEL_SECTIONS = {"todo": "To-do list", "usage": "AI usage", "popups": "Other popups"}
 # Sections of the Models tab; a tool's section has its provider's name.
 TOOL_SECTIONS = {
@@ -344,6 +347,7 @@ ADVANCED_ORDER.insert(ADVANCED_ORDER.index("architects"), "connection")
 ADVANCED_ORDER.insert(ADVANCED_ORDER.index("architects") + 1, "locations")
 TABS = (
     ("Sidebar", ()),
+    ("Status line", tuple(STATUSLINE_SECTIONS)),
     ("Panels", tuple(PANEL_SECTIONS)),
     ("Models", tuple(TOOL_SECTIONS)),
     ("Source control", tuple(SOURCE_SECTIONS)),
@@ -354,6 +358,7 @@ TABS = (
 TAB_INDEX = {name: index for index, (name, _) in enumerate(TABS)}
 SIDEBAR_TAB = TAB_INDEX["Sidebar"]
 MODELS_TAB = TAB_INDEX["Models"]
+STATUSLINE_TAB = TAB_INDEX["Status line"]
 PANELS_TAB = TAB_INDEX["Panels"]
 DOCTOR_TAB = TAB_INDEX["Doctor"]
 UPDATE_TAB = TAB_INDEX["Update"]
@@ -491,7 +496,10 @@ def settings_file_rows(path, width):
 
 
 def clean(text):
-    return "".join(c if c.isprintable() else "�" for c in str(text))
+    return "".join(
+        c if c.isprintable() or unicodedata.category(c) == "Co" else "�"
+        for c in str(text)
+    )
 
 
 def apply_line(keys, now):
@@ -880,7 +888,7 @@ class App:
 
     def in_statusline(self):
         return (
-            self.tab == ADVANCED_TAB
+            self.tab == STATUSLINE_TAB
             and not self.searching()
             and self.current() is self.statusline_setting()
         )
@@ -958,9 +966,6 @@ class App:
         if token == "up":
             if self.statusline_index > 0:
                 self.statusline_index -= 1
-                self.status = ""
-            elif self.selected > 0:
-                self.selected -= 1
                 self.status = ""
             return True
         if token == "down":
@@ -1050,7 +1055,7 @@ class App:
         self.selected, self.top, self.status = 0, 0, ""
         if self.tab == SIDEBAR_TAB:
             self.sidebar.open(self)
-        if self.tab == ADVANCED_TAB:
+        if self.tab == STATUSLINE_TAB:
             self.statusline_index = 0
             self.statusline_preview_values = self.statusline_probe()
 
@@ -1282,8 +1287,6 @@ class App:
             self.selected = min(
                 max(0, self.selected + step), max(0, len(self.rows) - 1)
             )
-            if self.in_statusline():
-                self.statusline_index = 0
             self.status = ""
         elif token == "/":
             self.filtering = True
@@ -1431,14 +1434,14 @@ class App:
         active = tab_of(chosen) if self.searching() and chosen else self.tab
         first = 0
         while True:
-            names, used, end = "", 0, 0
+            names, used, end = " ", 1, 0
             for index, (name, _) in enumerate(TABS[first:], first):
                 label = f" {name} "
-                used += 1 + len(label)
+                used += len(label)
                 if index == active:
                     end = used
                     label = f"{ACTIVE_TAB}{label}{RESET}"
-                names += f" {label}"
+                names += label
             if end <= width or first == active:
                 return [names, "─" * width]
             first += 1
@@ -1504,11 +1507,7 @@ class App:
         first = True
         self._value_columns = {}
         for index, setting in enumerate(self.rows):
-            if (
-                setting.key == STATUSLINE_KEY
-                and self.tab == ADVANCED_TAB
-                and not self.searching()
-            ):
+            if self.tab == STATUSLINE_TAB and not self.searching():
                 continue
             if self.searching() and tab_of(setting) != group:
                 if group is not None:
@@ -1518,7 +1517,7 @@ class App:
             if section_of(setting) != section:
                 previous, section = section, section_of(setting)
                 blocks = []
-                if tab_of(setting) not in (PANELS_TAB, MODELS_TAB):
+                if tab_of(setting) not in (PANELS_TAB, MODELS_TAB, STATUSLINE_TAB):
                     blocks = section_headings(previous, section, self.searching())
                 elif not self.searching():
                     blocks = [[self.section_title(section)]]
@@ -1541,7 +1540,7 @@ class App:
             if picked and self.field:
                 text = self.editing_row(text[:start], width)
             lines.append(bar(text, width) if picked else text)
-        if self.tab == ADVANCED_TAB and not self.searching():
+        if self.tab == STATUSLINE_TAB and not self.searching():
             self.sync_statusline()
             values = self.statusline_preview_values
             if values is None:
@@ -1550,7 +1549,7 @@ class App:
             title = heading(SECTION_HEADINGS[sl_setting.table])
             if sl_setting.env in self.environ:
                 title += f"  \033[2menv {sl_setting.env} wins{RESET}"
-            lines.extend(["", title])
+            lines.append(title)
             active = self.in_statusline()
             for idx, (block_id, enabled) in enumerate(self.statusline_items):
                 _, name, sample, _, _, note = STATUSLINE_BY_ID[block_id]
@@ -1679,10 +1678,7 @@ class App:
                 self.top = focus - room + 1
             if (
                 self.in_statusline()
-                and (
-                    room >= len(self.statusline_items) + 3
-                    or self.statusline_index == len(self.statusline_items) - 1
-                )
+                and self.statusline_index == len(self.statusline_items) - 1
                 and room >= 4
                 and len(body) - 1 >= self.top + room
             ):

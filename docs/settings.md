@@ -25,14 +25,15 @@ The popup opens on **Sidebar**. Use ← and → to switch tabs. Each global sett
 | Tab | Sections |
 |---|---|
 | Sidebar | [Architect order and display](#sidebar) |
+| Status line | Status line blocks and preview (`statusline`) |
 | Panels | To-do list, AI usage, Other popups |
 | Models | One section per tool: Tools, Claude, Codex, Gemini, Pi, Cursor |
 | Source control | Pull requests (`pr`), PR tabs (`pr_tabs`), Audits (`audit`), Legacy check (`legacy`) |
 | Doctor | [Doctor checks and advice](#doctor) |
 | Update | [Orchestrator updates](#-update-from-the-popup) |
-| Advanced | `workers`, `recycle`, `heavy_slots`, `review`, `guard`, `focus`, `watchers`, Herdr connection, `architects` (with Remote Control), File locations, `alerts`, `hog`, `host`, `install`, `doctor`, `statusline` |
+| Advanced | `workers`, `recycle`, `heavy_slots`, `review`, `guard`, `focus`, `watchers`, Herdr connection, `architects` (with Remote Control), File locations, `alerts`, `hog`, `host`, `install`, `doctor` |
 
-Panels, Models and the Herdr connection, Architects and File locations rows on Advanced use short names; the full key shows at the bottom for the selected row, and in `/` results, which match the key or the short name. On Models, a tool that `providers.enabled` resolves to off moves to the bottom and says `off`; its rows stay editable. Source control and Advanced group settings under section headings. Guard and Focus point to the repository’s `.orchestration.toml`, where those settings belong. Advanced shows the settings file row at the top and the Status line editor at the bottom. On that row, click `[ Open in editor · o ]` or press `o` to edit the file in `$VISUAL`, else `$EDITOR` (arguments allowed, no shell), else the system’s text editor (`open -t` on macOS, `xdg-open` on Linux). The popup lends its terminal to the editor and reads the file again when the editor returns; an editor that returns at once is read again by the popup’s regular refresh. In the popup, `$VISUAL` and `$EDITOR` are the ones Herdr runs with. Use `/` to jump to a full key such as `workers.idle_s` or `architects.idle_s`.
+Panels, Models and the Herdr connection, Architects and File locations rows on Advanced use short names; the full key shows at the bottom for the selected row, and in `/` results, which match the key or the short name. On Models, a tool that `providers.enabled` resolves to off moves to the bottom and says `off`; its rows stay editable. Source control and Advanced group settings under section headings. Guard and Focus point to the repository’s `.orchestration.toml`, where those settings belong. Advanced shows the settings file row at the top. On that row, click `[ Open in editor · o ]` or press `o` to edit the file in `$VISUAL`, else `$EDITOR` (arguments allowed, no shell), else the system’s text editor (`open -t` on macOS, `xdg-open` on Linux). The popup lends its terminal to the editor and reads the file again when the editor returns; an editor that returns at once is read again by the popup’s regular refresh. In the popup, `$VISUAL` and `$EDITOR` are the ones Herdr runs with. Use `/` to jump to a full key such as `workers.idle_s` or `architects.idle_s`.
 
 Enter edits a value in its row or opens the list editor. Enter confirms a value, `s` confirms a list, and Esc cancels the field or list edit. Confirmed changes stay in the popup until Apply writes them to the file. An on/off setting or a fixed set of values shows `‹ value ›`, and ← and → change it.
 
@@ -43,7 +44,7 @@ Enter edits a value in its row or opens the list editor. Enter confirms a value,
 | a list of fixed values (providers) | Enter, Space to tick, `s` to confirm |
 | text and numbers | Enter, type, Enter. Ctrl-U clears the field |
 | other lists | Enter, then `a` add, Enter edit, `x` delete, `J`/`K` move, `s` confirm |
-| status line (`statusline.blocks`) | On the Advanced tab: ↑ and ↓ select, Space toggles on/off, Shift+↑ and Shift+↓ move, `s` saves, `r` resets to the default order |
+| status line (`statusline.blocks`) | On the Status line tab: ↑ and ↓ select, Space toggles on/off, Shift+↑ and Shift+↓ move, `s` saves, `r` resets to the default order |
 
 On a selected setting, `u` selects its default. `/` matches the full key (for example, `models.codex_worker`) across all tabs and groups matches by tab and section. Clearing the filter shows the tab of the selected match. Esc leaves a field, then a list, then the filter. Opening Settings again keeps an existing popup and its edits. Esc or `q` from the settings list closes the popup immediately when it is clean. With unsaved changes, `a` applies and closes, `s` discards and closes, and Esc returns to the editor. Clicking a row selects it, and clicking its value opens the editor for that setting.
 

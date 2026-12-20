@@ -177,6 +177,7 @@ class CoverageTest(ViewCase):
 
 TABS = [
     ("Sidebar", ()),
+    ("Status line", ("statusline",)),
     ("Panels", ("todo", "usage", "popups")),
     ("Models", ("tools", "claude", "codex", "gemini", "pi", "cursor")),
     ("Source control", ("pr", "pr_tabs", "audit", "legacy")),
@@ -200,7 +201,6 @@ TABS = [
             "host",
             "install",
             "doctor",
-            "statusline",
         ),
     ),
 ]
@@ -215,7 +215,7 @@ class TabTest(ViewCase):
 
     def test_source_control_lists_its_tables_in_order(self):
         app = self.app()
-        self.keys(app, RIGHT, RIGHT, RIGHT)
+        self.keys(app, RIGHT, RIGHT, RIGHT, RIGHT)
         self.assertEqual(
             [row.key for row in app.rows],
             [
@@ -250,7 +250,7 @@ class TabTest(ViewCase):
 
     def test_source_control_headings_and_help(self):
         app = self.app()
-        self.keys(app, RIGHT, RIGHT, RIGHT)
+        self.keys(app, RIGHT, RIGHT, RIGHT, RIGHT)
         self.assertEqual(self.active(), "Source control")
         lines, _, rows = app.body(120)
         self.assertEqual(
@@ -288,7 +288,9 @@ class TabTest(ViewCase):
             else:
                 app.render()
             names.append(self.active())
-        self.assertEqual(names, ["Sidebar", "Panels", "Sidebar", "Advanced", "Sidebar"])
+        self.assertEqual(
+            names, ["Sidebar", "Status line", "Sidebar", "Advanced", "Sidebar"]
+        )
 
     def test_a_new_tab_starts_on_its_first_row(self):
         app = self.app()
@@ -382,10 +384,17 @@ class AdvancedTabTest(ViewCase):
                 " repo_path ",
                 " env ",
                 "Doctor",
-                "Status line",
             )
         ]
         self.assertEqual(order, sorted(order))
+
+    def test_the_advanced_tab_keeps_no_status_line(self):
+        self.size = Size(100, 200)
+        app = self.app()
+        self.keys(app, LEFT)
+        self.assertNotIn("statusline.blocks", [row.key for row in app.rows])
+        for text in ("Status line", "[x] Model", "Preview:"):
+            self.assertNotIn(text, self.frame().split("\r\n", 2)[2])
 
     def test_an_install_setting_is_still_edited_on_the_advanced_tab(self):
         app = self.at("install.env")
@@ -994,7 +1003,7 @@ class SectionTest(ViewCase):
         for index, (title, _) in enumerate(self.view.TABS):
             app.show_tab(index)
             drawn = {app.rows[row].key for row in app.body(100)[2].values()}
-            if title == "Advanced":
+            if title == "Status line":
                 drawn.add("statusline.blocks")
             keys = [row.key for row in app.rows]
             self.assertEqual(drawn, set(keys), title)
@@ -1161,7 +1170,7 @@ class SectionTest(ViewCase):
 class GridTest(ViewCase):
     """Every tab of the popup starts its text on one grid."""
 
-    GRID_TABS = ("Panels", "Source control", "Models", "Advanced")
+    GRID_TABS = ("Status line", "Panels", "Source control", "Models", "Advanced")
 
     def setUp(self):
         super().setUp()
@@ -1213,7 +1222,6 @@ class GridTest(ViewCase):
                 lines, rows = self.body(app)
                 if name == "Advanced":
                     lines = lines[lines.index("─" * 100) + 1 :]
-                    lines = lines[: lines.index("  Status line")]
                 headings = [n for n, x in enumerate(lines) if re.match(r"  [A-Z]", x)]
                 self.assertEqual(headings[0], 0)
                 for n in headings[1:]:
@@ -1223,12 +1231,13 @@ class GridTest(ViewCase):
                     self.assertTrue(x == "" or x.startswith("  "), x)
 
     def test_the_status_line_block_keeps_the_columns(self):
-        lines, _ = self.body(self.tab("Advanced"))
-        at = lines.index("  Status line")
-        self.assertEqual(lines[at - 1], "")
-        self.assertEqual(lines[at + 1][:8], "    [x] ")
-        self.assertEqual(lines[at + 1][30:], "Opus 5.5")
+        lines, _ = self.body(self.tab("Status line"))
+        self.assertEqual(lines[0], "  Status line")
+        self.assertEqual(lines[1][:8], "  > [x] ")
+        self.assertEqual(lines[1][30:].rstrip(), "Opus 5.5")
+        self.assertEqual(lines[-2], "")
         self.assertTrue(lines[-1].startswith("    Preview: "), lines[-1])
+        lines, _ = self.body(self.tab("Advanced"))
         self.assertIn("    ", [x[:4] for x in lines if "edit in .orch" in x])
 
     def test_the_bar_of_the_selected_row_runs_the_full_width(self):
@@ -2175,7 +2184,7 @@ class FilterTest(ViewCase):
 
     def test_escape_with_no_match_returns_to_the_tab_it_started_on(self):
         app = self.app()
-        self.keys(app, RIGHT, RIGHT, RIGHT, "/", *"zzz", ENTER)
+        self.keys(app, RIGHT, RIGHT, RIGHT, RIGHT, "/", *"zzz", ENTER)
         self.assertIn("no setting matches", self.frame())
         self.keys(app, ESC)
         self.assertEqual(app.rows[0].table, "pr")
@@ -2707,7 +2716,7 @@ class StatuslineEditorTest(ViewCase):
         self.select(app, "statusline.blocks")
         return app
 
-    def test_advanced_tab_shows_status_line_section_blocks_and_preview(self):
+    def test_status_line_tab_shows_blocks_and_preview(self):
         self.open_statusline()
         frame = self.frame()
         self.assertIn("Status line", frame)
@@ -2728,17 +2737,52 @@ class StatuslineEditorTest(ViewCase):
             frame,
         )
 
-    def test_arrows_move_between_advanced_settings_and_status_line_blocks(self):
+    def test_the_status_line_tab_opens_on_its_first_block_with_its_own_help(self):
         app = self.app()
-        self.keys(app, LEFT)
-        for _ in range(len(app.rows) - 1):
-            self.keys(app, DOWN)
-        self.assertEqual(app.current().key, "statusline.blocks")
+        self.keys(app, LEFT, DOWN, "/", ESC)
+        self.keys(app, RIGHT, RIGHT)
+        self.assertEqual(self.active(), "Status line")
         self.assertEqual(app.statusline_index, 0)
-        self.keys(app, DOWN, DOWN)
-        self.assertEqual(app.statusline_index, 2)
-        self.keys(app, UP, UP, UP)
-        self.assertEqual(app.current().key, "doctor.timeout_s")
+        frame = self.frame()
+        self.assertIn("> [x] Model", frame)
+        self.assertIn(self.view.HELP["statusline.blocks"][:40], frame)
+        self.assertNotIn(self.view.HELP["doctor.timeout_s"][:20], frame)
+        self.assertIn("space toggle", frame)
+        self.keys(app, DOWN, DOWN, UP, UP, UP)
+        self.assertEqual(app.statusline_index, 0)
+        self.assertEqual(app.current().key, "statusline.blocks")
+        self.keys(app, DOWN, LEFT, RIGHT)
+        self.assertEqual(app.statusline_index, 0)
+
+    def test_a_short_status_line_tab_scrolls_to_the_preview_and_back(self):
+        self.size = Size(110, 14)
+        app = self.open_statusline()
+        self.keys(app, *[DOWN] * 6)
+        self.assertIn("Preview:", self.frame())
+        self.keys(app, *[UP] * 6)
+        self.assertIn("  Status line\r\n", SGR.sub("", self.frame()))
+
+    def test_the_block_row_keeps_vendor_icons_and_drops_control_characters(self):
+        self.preview_values["usage"] = "\ue900 24%\x07"
+        self.open_statusline()
+        row = next(x for x in self.frame().split("\r\n") if "] AI usage" in x)
+        self.assertIn("\ue900 24%\ufffd", row)
+
+    def test_eight_tabs_fit_the_popup_without_scrolling(self):
+        self.size = Size(86, 30)
+        app = self.app()
+        for _ in self.view.TABS:
+            bar = self.frame().split("\r\n")[0]
+            self.assertLessEqual(len(bar), 86)
+            self.assertEqual(bar.index("Sidebar"), 2)
+            self.assertIn("Advanced", bar)
+            self.keys(app, RIGHT)
+
+    def test_search_shows_one_status_line_heading(self):
+        app = self.app()
+        self.keys(app, "/", *"statusline.blocks")
+        lines = [SGR.sub("", x) for x in app.body(110)[0]]
+        self.assertEqual(lines.count("  Status line"), 1)
 
     def test_space_toggles_block_and_updates_preview(self):
         app = self.open_statusline()
@@ -2854,10 +2898,10 @@ class StatuslineEditorTest(ViewCase):
         self.assertEqual(self.path.read_text(), self.TEXT)
         self.assertIn("nothing written", app.status)
 
-    def test_filter_enter_on_statusline_blocks_jumps_to_advanced_section(self):
+    def test_filter_enter_on_statusline_blocks_jumps_to_its_tab(self):
         app = self.app()
         self.keys(app, "/", *"statusline.blocks", ENTER, ENTER)
-        self.assertEqual(self.active(), "Advanced")
+        self.assertEqual(self.active(), "Status line")
         self.assertFalse(app.searching())
         self.assertIsNone(app.editor)
         self.assertEqual(app.current().key, "statusline.blocks")
