@@ -69,6 +69,24 @@ fn checkout_and_transcript_stores() {
     assert!(run(&["--head", &base], 1).contains("not an ancestor of the PR head"));
     run(&["--head", &head, "--base", &swept], 1);
     run(&["--head", &"0".repeat(40)], 1);
+    write(&["c"]);
+    put_json(
+        root,
+        ".claude/projects/p/worker/subagents/agent-c.jsonl",
+        &json!({"type":"user","message":{"content":format!("finalize-sweep validator {swept}")}}),
+    );
+    let out = command(root, env!("CARGO_BIN_EXE_orch"))
+        .env_remove("HOME")
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .args(["sweep", "check", "--record", "record"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8(out.stderr)
+            .unwrap()
+            .contains("no supported transcript")
+    );
     check_script(root, &swept, &base, &args);
     stores(root, &swept, &args, write);
 }

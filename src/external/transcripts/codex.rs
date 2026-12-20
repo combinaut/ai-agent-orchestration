@@ -69,7 +69,10 @@ pub(super) fn codex(id: &str, session: &str, standalone: bool) -> Vec<Candidate>
         id,
         session,
         standalone,
-        dirs: vec![root("CODEX_HOME", ".codex").join("sessions")],
+        dirs: root("CODEX_HOME", ".codex")
+            .map(|p| p.join("sessions"))
+            .into_iter()
+            .collect(),
         found: Vec::new(),
     };
     while let Some(dir) = search.dirs.pop() {

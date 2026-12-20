@@ -10,11 +10,14 @@ use std::time::UNIX_EPOCH;
 
 pub(crate) struct Local;
 
-fn root(var: &str, default: &str) -> PathBuf {
-    env::var_os(var).filter(|s| !s.is_empty()).map_or_else(
-        || PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(default),
-        PathBuf::from,
-    )
+fn root(var: &str, default: &str) -> Option<PathBuf> {
+    env::var_os(var)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            let home = PathBuf::from(env::var_os("HOME")?);
+            home.is_absolute().then(|| home.join(default))
+        })
 }
 
 fn file(path: &Path, source: Source) -> Option<Candidate> {
@@ -42,7 +45,7 @@ fn file(path: &Path, source: Source) -> Option<Candidate> {
 }
 
 fn brain(id: &str) -> Option<Candidate> {
-    let mut path = root("AGY_HOME", ".gemini/antigravity-cli");
+    let mut path = root("AGY_HOME", ".gemini/antigravity-cli")?;
     for part in [
         "brain",
         id,
@@ -59,7 +62,7 @@ fn brain(id: &str) -> Option<Candidate> {
 }
 
 fn claude(id: &str, session: &str, standalone: bool) -> Option<Candidate> {
-    let projects = root("CLAUDE_CONFIG_DIR", ".claude").join("projects");
+    let projects = root("CLAUDE_CONFIG_DIR", ".claude")?.join("projects");
     let relative = if standalone {
         format!("{id}.jsonl")
     } else {
@@ -114,7 +117,7 @@ fn database(id: &str) -> Option<Candidate> {
     let path = root(
         "AGY_CONVERSATIONS_DIR",
         ".gemini/antigravity-cli/conversations",
-    )
+    )?
     .join(format!("{id}.db"));
     if path.is_symlink() {
         return None;
