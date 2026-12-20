@@ -1,0 +1,63 @@
+//! Paths for orchestration data and Claude-owned files.
+
+mod claude;
+mod orch;
+
+use std::env;
+use std::ffi::OsString;
+use std::fmt;
+use std::path::PathBuf;
+
+pub use self::claude::ClaudePaths;
+pub use self::orch::OrchPaths;
+
+/// The resolved orchestration and Claude layouts.
+#[derive(Debug)]
+pub struct Paths {
+    /// Paths under `ORCH_HOME` or `~/.orch`, with settings and slots overrides.
+    pub orch: OrchPaths,
+    /// Paths under `~/.claude`.
+    pub claude: ClaudePaths,
+}
+
+/// The environment has no nonempty `HOME`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MissingHome;
+
+impl fmt::Display for MissingHome {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("HOME must be set to resolve orchestration and Claude paths")
+    }
+}
+
+impl std::error::Error for MissingHome {}
+
+impl Paths {
+    /// Resolves both layouts from the environment without accessing the filesystem.
+    ///
+    /// Empty overrides use their defaults. Relative paths are preserved.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MissingHome`] when `HOME` is absent or empty.
+    pub fn from_env() -> Result<Self, MissingHome> {
+        Self::resolve(|name| env::var_os(name))
+    }
+
+    fn resolve(mut read: impl FnMut(&str) -> Option<OsString>) -> Result<Self, MissingHome> {
+        let mut path = |name| {
+            read(name)
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+        };
+        let home = path("HOME").ok_or(MissingHome)?;
+        let root = path("ORCH_HOME").unwrap_or_else(|| home.join(".orch"));
+        Ok(Self {
+            orch: OrchPaths::new(root, path("ORCH_CONFIG"), path("ORCH_HEAVY_SLOTS_DIR")),
+            claude: ClaudePaths::new(home.join(".claude")),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;
