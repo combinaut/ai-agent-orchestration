@@ -23,8 +23,6 @@ impl Repo {
                 "user.name=test",
                 "-c",
                 "user.email=test@example.invalid",
-                "-c",
-                "core.hooksPath=/dev/null",
                 "commit",
                 "--no-gpg-sign",
                 "--allow-empty",
