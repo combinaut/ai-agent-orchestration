@@ -1,16 +1,11 @@
 use super::{
-    Command, Error, Facts, Herdr, Path, PathBuf, Stdio, System, env, files, fs, git, list, read,
+    Command, Error, Facts, Herdr, Path, PathBuf, System, child, env, files, fs, git, list, read,
     variable,
 };
 use crate::domain::setup::Sidebar;
 
 fn succeeds(tool: &str, args: &[&str]) -> bool {
-    Command::new(tool)
-        .args(args)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+    child::run(Command::new(tool).args(args)).is_ok_and(|o| o.status.success())
 }
 
 pub(super) fn lock(path: &Path) -> Result<Option<u32>, Error> {
@@ -60,9 +55,7 @@ impl std::str::FromStr for Version {
 }
 
 fn herdr(home: &Path, bin: &Path) -> Herdr {
-    let version = Command::new(bin)
-        .arg("--version")
-        .output()
+    let version = child::run(Command::new(bin).arg("--version"))
         .ok()
         .filter(|o| o.status.success())
         .and_then(|o| String::from_utf8(o.stdout).ok())
@@ -112,9 +105,7 @@ fn sidebar(f: &Facts, bin: &Path) -> Sidebar {
         return Sidebar::Ready;
     };
     if f.plugins.get("hhdebb.herdr-radar") == Some(&format!("local:{}", path.display()))
-        && Command::new(bin)
-            .args(["workspace", "list", "--json"])
-            .output()
+        && child::run(Command::new(bin).args(["workspace", "list", "--json"]))
             .is_ok_and(|o| o.status.success())
     {
         return Sidebar::ManagedRadar;
@@ -146,7 +137,7 @@ fn inspect_herdr(f: &mut Facts, root: &Path) -> Result<(), Error> {
     let bin = executable("herdr").unwrap_or_else(|| f.home.join(".local/bin/herdr"));
     f.herdr = herdr(&f.home, &bin);
     if matches!(f.herdr, Herdr::Current | Herdr::Older) {
-        let listing = Command::new(&bin).args(["plugin", "list"]).output()?;
+        let listing = child::run(Command::new(&bin).args(["plugin", "list"]))?;
         f.plugins = String::from_utf8_lossy(&listing.stdout)
             .lines()
             .filter_map(plugin_source)
@@ -273,7 +264,7 @@ fn managed_unit(system: &System, path: &Path) -> bool {
 }
 
 fn registrations(f: &mut Facts) -> Result<(), Error> {
-    let uid = String::from_utf8_lossy(&Command::new("id").arg("-u").output()?.stdout)
+    let uid = String::from_utf8_lossy(&child::run(Command::new("id").arg("-u"))?.stdout)
         .trim()
         .to_owned();
     f.migration_pending = f.system == System::Mac
@@ -324,7 +315,7 @@ fn revision(f: &mut Facts, root: &Path) -> Result<(), Error> {
         ],
     )?;
     if f.settings.path.is_file() {
-        let result = Command::new("cksum").arg(&f.settings.path).output()?;
+        let result = child::run(Command::new("cksum").arg(&f.settings.path))?;
         let checksum = String::from_utf8_lossy(&result.stdout);
         f.revision = format!(
             "{} {}",

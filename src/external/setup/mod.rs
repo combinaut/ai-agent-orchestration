@@ -4,9 +4,10 @@ use crate::domain::setup::{
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
 };
 
+mod child;
 mod files;
 mod machine;
 
@@ -33,12 +34,13 @@ fn list(dir: &Path) -> Result<Vec<PathBuf>, Error> {
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<String, Error> {
-    let result = Command::new("git")
-        .args(["--no-optional-locks", "-c", "core.fsmonitor=false", "-C"])
-        .arg(root)
-        .args(args)
-        .env("GIT_NO_LAZY_FETCH", "1")
-        .output()?;
+    let result = child::run(
+        Command::new("git")
+            .args(["--no-optional-locks", "-c", "core.fsmonitor=false", "-C"])
+            .arg(root)
+            .args(args)
+            .env("GIT_NO_LAZY_FETCH", "1"),
+    )?;
     if !result.status.success() {
         return Err(Error::Refused(format!(
             "git {}: {}",
