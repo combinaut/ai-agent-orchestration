@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::domain::slots::{
     Entry, LOCK_MAX_AGE, LockAttempt, Note, Occupant, ProcessId, Processes, Record, SavedStart,
-    SlotError, SlotFiles, SlotName, lock_is_abandoned,
+    SlotError, SlotName, lock_is_abandoned,
 };
 
 const EVENTS_MAX_BYTES: u64 = 64 * 1024;
@@ -160,14 +160,12 @@ fn save(path: &Path, text: &str) -> std::io::Result<()> {
     fs::write(path, text)
 }
 
-impl SlotFiles for SlotFolder {
-    type Lock = FolderLock;
-
-    fn exists(&self) -> bool {
+impl SlotFolder {
+    pub(crate) fn exists(&self) -> bool {
         self.dir.is_dir()
     }
 
-    fn try_lock(
+    pub(crate) fn try_lock(
         &self,
         now: SystemTime,
         processes: &impl Processes,
@@ -204,7 +202,7 @@ impl SlotFiles for SlotFolder {
         }
     }
 
-    fn entries(&self) -> Result<Vec<Entry>, SlotError> {
+    pub(crate) fn entries(&self) -> Result<Vec<Entry>, SlotError> {
         let files = match fs::read_dir(&self.dir) {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
             files => files.map_err(|error| self.cannot_read(&error))?,
@@ -220,7 +218,7 @@ impl SlotFiles for SlotFolder {
         Ok(entries)
     }
 
-    fn occupant(&self, name: &SlotName) -> Occupant {
+    pub(crate) fn occupant(&self, name: &SlotName) -> Occupant {
         let path = self.dir.join(name.as_ref() as &OsStr);
         if let Some(entry) = self.entry(name.as_ref()) {
             Occupant::Slot(entry)
@@ -233,7 +231,7 @@ impl SlotFiles for SlotFolder {
         }
     }
 
-    fn remove(&self, name: &OsStr) -> Result<(), SlotError> {
+    pub(crate) fn remove(&self, name: &OsStr) -> Result<(), SlotError> {
         for path in [self.note(name), self.start(name), self.dir.join(name)] {
             match fs::remove_file(path) {
                 Err(error) if error.kind() != ErrorKind::NotFound => {
@@ -246,7 +244,7 @@ impl SlotFiles for SlotFolder {
     }
 
     /// Renames the file into place, so no reader sees part of a pid.
-    fn publish(&self, name: &SlotName, pid: ProcessId) -> Result<(), SlotError> {
+    pub(crate) fn publish(&self, name: &SlotName, pid: ProcessId) -> Result<(), SlotError> {
         let draft = self.dir.join(format!(".slot.{}", self.own_id));
         let slot = self.dir.join(name.as_ref() as &OsStr);
         fs::write(&draft, format!("{pid}\n"))
@@ -257,16 +255,16 @@ impl SlotFiles for SlotFolder {
             })
     }
 
-    fn save_note(&self, name: &SlotName, note: &Note) {
+    pub(crate) fn save_note(&self, name: &SlotName, note: &Note) {
         // A job runs without its note when the note cannot be saved.
         let _ = save(&self.note(name.as_ref()), &format!("{note}\n"));
     }
 
-    fn save_start(&self, name: &SlotName, pid: ProcessId, start: &str) -> bool {
+    pub(crate) fn save_start(&self, name: &SlotName, pid: ProcessId, start: &str) -> bool {
         save(&self.start(name.as_ref()), &format!("{pid} {start}\n")).is_ok()
     }
 
-    fn saved_start(&self, name: &SlotName) -> Option<SavedStart> {
+    pub(crate) fn saved_start(&self, name: &SlotName) -> Option<SavedStart> {
         let text = fs::read_to_string(self.start(name.as_ref())).ok()?;
         let mut words = text.split_whitespace().map(str::to_owned);
         Some(SavedStart {
@@ -276,7 +274,7 @@ impl SlotFiles for SlotFolder {
     }
 
     /// Appends with one write, so lines of jobs that end together stay whole.
-    fn append_event(&self, line: &str) {
+    pub(crate) fn append_event(&self, line: &str) {
         let path = self.dir.join(".events");
         if fs::metadata(&path).map_or(0, |file| file.len()) > EVENTS_MAX_BYTES {
             return;

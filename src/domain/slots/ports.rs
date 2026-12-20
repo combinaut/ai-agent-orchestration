@@ -1,11 +1,11 @@
 //! What the slot rules need from the machine.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use super::{Entry, Note, ProcessId, SlotError, SlotName};
+use super::{Entry, ProcessId};
 
 pub(crate) trait Clock {
     fn now(&self) -> SystemTime;
@@ -90,29 +90,6 @@ pub(crate) enum Occupant {
 pub(crate) struct SavedStart {
     pub(crate) pid: String,
     pub(crate) start: String,
-}
-
-pub(crate) trait SlotFiles {
-    /// Dropping it releases the lock.
-    type Lock;
-
-    fn exists(&self) -> bool;
-    fn try_lock(
-        &self,
-        now: SystemTime,
-        processes: &impl Processes,
-    ) -> Result<LockAttempt<Self::Lock>, SlotError>;
-    /// Every readable record, sorted by name.
-    fn entries(&self) -> Result<Vec<Entry>, SlotError>;
-    fn occupant(&self, name: &SlotName) -> Occupant;
-    /// Removes the slot with its note and start time.
-    fn remove(&self, name: &OsStr) -> Result<(), SlotError>;
-    fn publish(&self, name: &SlotName, pid: ProcessId) -> Result<(), SlotError>;
-    fn save_note(&self, name: &SlotName, note: &Note);
-    /// Returns whether the start time was saved.
-    fn save_start(&self, name: &SlotName, pid: ProcessId, start: &str) -> bool;
-    fn saved_start(&self, name: &SlotName) -> Option<SavedStart>;
-    fn append_event(&self, line: &str);
 }
 
 impl Occupant {

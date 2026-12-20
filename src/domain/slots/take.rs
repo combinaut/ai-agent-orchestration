@@ -1,3 +1,4 @@
+use super::FolderLock;
 use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::time::{Duration, SystemTime};
@@ -7,8 +8,7 @@ use thiserror::Error;
 use super::admission::{self, Admission};
 use super::event::Event;
 use super::{
-    Clock, Happening, JobRunner, Note, ProcessId, Processes, Signal, SlotError, SlotFiles,
-    SlotName, Slots,
+    Clock, Happening, JobRunner, Note, ProcessId, Processes, Signal, SlotError, SlotName, Slots,
 };
 
 /// Longest wait for a job event, so wall-clock jumps are noticed.
@@ -38,7 +38,7 @@ struct Job<'a> {
     started: SystemTime,
 }
 
-impl<F: SlotFiles, P: Processes, C: Clock> Slots<'_, F, P, C> {
+impl<P: Processes, C: Clock> Slots<'_, P, C> {
     /// Waits for a place, runs the job in it and returns the job's status.
     pub(crate) fn take(
         &self,
@@ -55,7 +55,7 @@ impl<F: SlotFiles, P: Processes, C: Clock> Slots<'_, F, P, C> {
     }
 
     /// Returns the lock with a place free and the name unused.
-    fn admit(&self, request: &Request, runner: &impl JobRunner) -> Result<F::Lock, SlotError> {
+    fn admit(&self, request: &Request, runner: &impl JobRunner) -> Result<FolderLock, SlotError> {
         let name = &request.name;
         let max = self.settings.max;
         let need_slot = || SlotError::NeedSlot {

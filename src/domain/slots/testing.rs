@@ -1,17 +1,18 @@
 //! A machine in memory: its clock moves only when someone waits.
 
+use crate::external::files::SlotFolder;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
+use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tempfile::TempDir;
 
 use super::Settings;
 use super::{
-    Clock, Entry, Happening, Identity, JobRunner, LockAttempt, Note, Occupant, ProcessId,
-    Processes, Record, Request, SavedStart, Signal, SlotError, SlotFiles, SlotName, Slots,
+    Clock, Happening, Identity, JobRunner, Note, ProcessId, Processes, Request, Signal, Slots,
 };
 
 type Action = Box<dyn FnOnce(&World)>;
@@ -24,26 +25,17 @@ struct Process {
     ends_on_signal: bool,
 }
 
-struct File {
-    content: String,
-    is_link: bool,
-    modified: SystemTime,
-}
-
 pub(crate) struct World {
     pub(crate) settings: Settings,
     now: Cell<Duration>,
     processes: RefCell<BTreeMap<ProcessId, Process>>,
-    slots: RefCell<BTreeMap<String, File>>,
-    notes: RefCell<BTreeMap<String, String>>,
-    starts: RefCell<BTreeMap<String, SavedStart>>,
-    events: RefCell<Vec<String>>,
-    lock: Rc<Cell<bool>>,
+    dir: TempDir,
+    files: SlotFolder,
     scheduled: RefCell<Vec<(Duration, Action)>>,
     on_signal: RefCell<Option<(Signal, Action)>>,
     happenings: RefCell<VecDeque<Happening>>,
     start_error: Cell<Option<io::ErrorKind>>,
-    publish_fails: Cell<bool>,
+
     unreadable_starts: Cell<bool>,
 }
 
@@ -67,32 +59,30 @@ pub(crate) fn request(wait: u64) -> Request {
 
 impl World {
     pub(crate) fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
         Self {
             settings: Settings {
-                dir: "/slots".into(),
+                dir: dir.path().to_owned(),
                 max: 4,
                 kill_grace: Duration::from_secs(10),
                 long_run: Some(Duration::from_mins(30)),
             },
             now: Cell::default(),
             processes: RefCell::default(),
-            slots: RefCell::default(),
-            notes: RefCell::default(),
-            starts: RefCell::default(),
-            events: RefCell::default(),
-            lock: Rc::default(),
+            files: SlotFolder::new(dir.path().to_owned()),
+            dir,
             scheduled: RefCell::default(),
             on_signal: RefCell::default(),
             happenings: RefCell::default(),
             start_error: Cell::default(),
-            publish_fails: Cell::default(),
+
             unreadable_starts: Cell::default(),
         }
     }
 
-    pub(crate) fn slots(&self) -> Slots<'_, Self, Self, Self> {
+    pub(crate) fn slots(&self) -> Slots<'_, Self, Self> {
         Slots {
-            files: self,
+            files: &self.files,
             processes: self,
             clock: self,
             settings: &self.settings,
@@ -170,76 +160,80 @@ impl World {
     }
 
     pub(crate) fn fail_publish(&self) {
-        self.publish_fails.set(true);
+        fs::create_dir(self.path(&format!(".slot.{}", std::process::id()))).unwrap();
     }
 
     pub(crate) fn hide_starts(&self) {
         self.unreadable_starts.set(true);
     }
 
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+
     pub(crate) fn add_slot(&self, name: &str, content: &str) {
-        self.add_file(name, content, false);
+        let path = self.path(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, content).unwrap();
+        fs::File::open(path)
+            .unwrap()
+            .set_modified(self.now())
+            .unwrap();
     }
 
     pub(crate) fn add_link(&self, name: &str, content: &str) {
-        self.add_file(name, content, true);
-    }
-
-    fn add_file(&self, name: &str, content: &str, is_link: bool) {
-        let file = File {
-            content: content.into(),
-            is_link,
-            modified: Clock::now(self),
-        };
-        self.slots.borrow_mut().insert(name.into(), file);
+        let target = format!(".{name}");
+        self.add_slot(&target, content);
+        std::os::unix::fs::symlink(target, self.path(name)).unwrap();
     }
 
     pub(crate) fn remove_slot(&self, name: &str) {
-        self.slots.borrow_mut().remove(name);
+        fs::remove_file(self.path(name)).unwrap();
     }
 
     pub(crate) fn slot_names(&self) -> Vec<String> {
-        self.slots.borrow().keys().cloned().collect()
+        self.files
+            .entries()
+            .unwrap()
+            .into_iter()
+            .map(|it| it.name.into_string().unwrap())
+            .collect()
     }
 
     pub(crate) fn slot(&self, name: &str) -> Option<String> {
-        Some(self.slots.borrow().get(name)?.content.clone())
+        Some(fs::read_to_string(self.path(name)).ok()?.trim_end().into())
     }
 
     pub(crate) fn set_note(&self, name: &str, note: &str) {
-        self.notes.borrow_mut().insert(name.into(), note.into());
+        self.add_slot(&format!(".notes/{name}"), note);
     }
-
     pub(crate) fn note(&self, name: &str) -> Option<String> {
-        self.notes.borrow().get(name).cloned()
+        self.slot(&format!(".notes/{name}"))
     }
-
     pub(crate) fn set_saved_start(&self, name: &str, pid: &str, start: &str) {
-        let saved = SavedStart {
-            pid: pid.into(),
-            start: start.into(),
-        };
-        self.starts.borrow_mut().insert(name.into(), saved);
+        self.add_slot(&format!(".ids/{name}"), &format!("{pid} {start}"));
     }
-
     pub(crate) fn start_of(&self, name: &str) -> Option<String> {
-        Some(self.starts.borrow().get(name)?.start.clone())
+        Some(self.files.saved_start(&name.parse().unwrap())?.start)
     }
 
     pub(crate) fn events(&self) -> Vec<String> {
-        self.events.borrow().clone()
+        self.slot(".events")
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
     }
 
     pub(crate) fn hold_lock(&self) {
-        self.lock.set(true);
+        self.add_slot(".lock/pid", &OWN.to_string());
+        self.add_process(OWN);
     }
-
     pub(crate) fn free_lock(&self) {
-        self.lock.set(false);
+        fs::remove_dir_all(self.path(".lock")).unwrap();
     }
-
     pub(crate) fn is_locked(&self) -> bool {
-        self.lock.get()
+        self.path(".lock").exists()
     }
 
     /// Moves to the next scheduled action within the limit, or to the limit.
@@ -362,90 +356,5 @@ impl JobRunner for World {
             }
             self.step(limit);
         }
-    }
-}
-
-pub(crate) struct HeldLock(Rc<Cell<bool>>);
-
-impl Drop for HeldLock {
-    fn drop(&mut self) {
-        self.0.set(false);
-    }
-}
-
-impl SlotFiles for World {
-    type Lock = HeldLock;
-
-    fn exists(&self) -> bool {
-        true
-    }
-
-    fn try_lock(
-        &self,
-        _: SystemTime,
-        _: &impl Processes,
-    ) -> Result<LockAttempt<HeldLock>, SlotError> {
-        Ok(if self.lock.replace(true) {
-            LockAttempt::Busy
-        } else {
-            LockAttempt::Acquired(HeldLock(Rc::clone(&self.lock)))
-        })
-    }
-
-    fn entries(&self) -> Result<Vec<Entry>, SlotError> {
-        let entry = |(name, file): (&String, &File)| {
-            Some(Entry {
-                name: name.into(),
-                record: Record::parse(file.content.as_bytes())?,
-                is_link: file.is_link,
-                modified: file.modified,
-                note: self.note(name),
-            })
-        };
-        Ok(self.slots.borrow().iter().filter_map(entry).collect())
-    }
-
-    fn occupant(&self, name: &SlotName) -> Occupant {
-        let entries = self.entries().unwrap();
-        let mine = |entry: &Entry| entry.name == name.as_ref() as &OsStr;
-        entries
-            .into_iter()
-            .find(mine)
-            .map_or(Occupant::Nobody, Occupant::Slot)
-    }
-
-    fn remove(&self, name: &OsStr) -> Result<(), SlotError> {
-        assert!(self.is_locked(), "a slot is removed under the lock");
-        let name = name.to_str().unwrap();
-        self.slots.borrow_mut().remove(name);
-        self.notes.borrow_mut().remove(name);
-        self.starts.borrow_mut().remove(name);
-        Ok(())
-    }
-
-    fn publish(&self, name: &SlotName, pid: ProcessId) -> Result<(), SlotError> {
-        assert!(self.is_locked(), "a slot is published under the lock");
-        if self.publish_fails.get() {
-            return Err(SlotError::CannotPublish(PathBuf::from("/slots/a-job")));
-        }
-        self.add_slot(&name.to_string(), &pid.to_string());
-        Ok(())
-    }
-
-    fn save_note(&self, name: &SlotName, note: &Note) {
-        self.set_note(&name.to_string(), &note.to_string());
-    }
-
-    fn save_start(&self, name: &SlotName, pid: ProcessId, start: &str) -> bool {
-        self.set_saved_start(&name.to_string(), &pid.to_string(), start);
-        true
-    }
-
-    fn saved_start(&self, name: &SlotName) -> Option<SavedStart> {
-        self.starts.borrow().get(&name.to_string()).cloned()
-    }
-
-    fn append_event(&self, line: &str) {
-        self.events.borrow_mut().push(line.trim_end().into());
     }
 }

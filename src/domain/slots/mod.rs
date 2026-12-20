@@ -1,5 +1,6 @@
 //! Places for heavy jobs, shared by every session on the machine.
 
+use crate::external::files::{FolderLock, SlotFolder};
 mod admission;
 mod error;
 mod event;
@@ -17,7 +18,7 @@ pub(crate) use error::SlotError;
 pub(crate) use name::{Note, SlotName};
 pub(crate) use ports::{
     Clock, Happening, Identity, Interrupt, JobRunner, LockAttempt, Occupant, Processes, SavedStart,
-    Signal, SlotFiles,
+    Signal,
 };
 pub(crate) use record::{Entry, ProcessId, Record};
 pub(crate) use settings::{Settings, Values, whole_number};
@@ -29,14 +30,14 @@ use std::time::{Duration, SystemTime};
 /// Time between two looks at a lock or a process.
 const POLL: Duration = Duration::from_millis(50);
 
-pub(crate) struct Slots<'a, F, P, C> {
-    pub(crate) files: &'a F,
+pub(crate) struct Slots<'a, P, C> {
+    pub(crate) files: &'a SlotFolder,
     pub(crate) processes: &'a P,
     pub(crate) clock: &'a C,
     pub(crate) settings: &'a Settings,
 }
 
-impl<F: SlotFiles, P: Processes, C: Clock> Slots<'_, F, P, C> {
+impl<P: Processes, C: Clock> Slots<'_, P, C> {
     /// Removes dead records and returns the number of slots in use.
     pub(crate) fn count(&self) -> Result<usize, SlotError> {
         if !self.files.exists() {
@@ -95,7 +96,7 @@ impl<F: SlotFiles, P: Processes, C: Clock> Slots<'_, F, P, C> {
         &self,
         deadline: SystemTime,
         mut pause: impl FnMut(Duration) -> Result<(), SlotError>,
-    ) -> Result<Option<F::Lock>, SlotError> {
+    ) -> Result<Option<FolderLock>, SlotError> {
         loop {
             let now = self.clock.now();
             let blocked = match self.files.try_lock(now, self.processes)? {

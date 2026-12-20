@@ -4,7 +4,7 @@ use thiserror::Error;
 
 use super::{
     Clock, Identity, Occupant, ProcessId, Processes, Record, SavedStart, Signal, SlotError,
-    SlotFiles, SlotName, Slots,
+    SlotName, Slots,
 };
 
 /// Time for the job's take to remove the slot, on top of the kill grace.
@@ -66,7 +66,7 @@ fn verify(
     }
 }
 
-impl<F: SlotFiles, P: Processes, C: Clock> Slots<'_, F, P, C> {
+impl<P: Processes, C: Clock> Slots<'_, P, C> {
     /// Ends the job of a slot; the job's take then removes the slot.
     pub(crate) fn stop(
         &self,
