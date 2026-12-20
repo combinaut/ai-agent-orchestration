@@ -1,9 +1,12 @@
 //! Checks `orch slot` with real jobs, next to the old heavy-slot.
 
+mod support;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdout, Command, Output, Stdio};
+use std::process::{Child, ChildStdout, Command, ExitStatus, Output, Stdio};
+use std::time::{Duration, Instant};
+use support::{collect, output, within};
 
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process, test_kill_process_group};
@@ -53,7 +56,7 @@ impl Sandbox {
     }
 
     fn run(&self, tool: Tool, args: &[&str]) -> Output {
-        self.command(tool).args(args).output().unwrap()
+        output(self.command(tool).args(args))
     }
 
     fn take(&self, tool: Tool, name: &str, script: &str) -> Command {
@@ -91,7 +94,10 @@ impl Sandbox {
             let mut messages = taker.process.stderr.take().unwrap();
             let status = taker.finish();
             let mut text = String::new();
-            messages.read_to_string(&mut text).unwrap();
+            let text = within(move || {
+                messages.read_to_string(&mut text).unwrap();
+                text
+            });
             let expected = if *got_a_place { 0 } else { 75 };
             assert_eq!(status, expected, "{tool:?}: {text}");
         }
@@ -101,14 +107,14 @@ impl Sandbox {
 
 struct Taker {
     process: Child,
-    output: BufReader<ChildStdout>,
+    output: Option<ChildStdout>,
     job: Option<Pid>,
 }
 
 impl Taker {
     fn new(command: &mut Command) -> Self {
         let mut process = command.spawn().unwrap();
-        let output = BufReader::new(process.stdout.take().unwrap());
+        let output = process.stdout.take();
         Self {
             process,
             output,
@@ -118,8 +124,12 @@ impl Taker {
 
     /// Waits for the first line of the job, or for the end of a taker without one.
     fn got_a_place(&mut self) -> bool {
-        let mut line = String::new();
-        self.output.read_line(&mut line).unwrap();
+        let out = self.output.take().unwrap();
+        let line = within(move || {
+            let mut line = String::new();
+            BufReader::new(out).read_line(&mut line).unwrap();
+            line
+        });
         self.job = line.trim_end().parse().ok().and_then(Pid::from_raw);
         self.job.is_some()
     }
@@ -131,7 +141,7 @@ impl Taker {
     /// Returns the status and checks that the whole process group is gone.
     fn finish(mut self) -> i32 {
         drop(self.process.stdin.take());
-        let status = self.process.wait().unwrap();
+        let status = wait(&mut self.process);
         if let Some(job) = self.job {
             assert_eq!(test_kill_process_group(job), Err(Errno::SRCH));
         }
@@ -143,7 +153,7 @@ impl Drop for Taker {
     fn drop(&mut self) {
         if matches!(self.process.try_wait(), Ok(None)) {
             self.signal(Signal::TERM);
-            let _ = self.process.wait();
+            let _ = wait(&mut self.process);
         }
     }
 }
@@ -158,7 +168,7 @@ fn job_gets_stdin_and_its_status_passes_through() {
     ] {
         let mut take = sandbox.take(Tool::New, "a-job", script).spawn().unwrap();
         take.stdin.take().unwrap().write_all(b"input").unwrap();
-        let output = take.wait_with_output().unwrap();
+        let output = collect(take);
         assert_eq!(output.stdout, b"input");
         assert_eq!(output.status.code(), Some(status));
         assert!(!sandbox.slot_file("a-job").exists());
@@ -200,9 +210,22 @@ fn process_left_behind_by_the_job_is_ended() {
 
 #[test]
 fn both_tools_stop_a_job() {
-    for tool in [Tool::New, Tool::Old] {
+    for (holder, tool) in [
+        (Tool::New, Tool::New),
+        (Tool::New, Tool::Old),
+        (Tool::Old, Tool::New),
+    ] {
         let sandbox = Sandbox::new();
-        let taker = sandbox.start(Tool::New, PAIR);
+        let taker = sandbox.start(holder, PAIR);
+        let start = Instant::now();
+        let pid = taker.job.unwrap().as_raw_nonzero().to_string();
+        while !fs::read_to_string(sandbox.slot_file(".ids/a-job")).is_ok_and(|text| {
+            let mut fields = text.split_whitespace();
+            fields.next() == Some(&pid) && fields.next().is_some()
+        }) {
+            assert!(start.elapsed() < Duration::from_secs(10));
+            std::thread::yield_now();
+        }
         let stop = sandbox.run(tool, &["stop", "a-job"]);
         assert!(stop.status.success(), "{tool:?}: {stop:?}");
         let steps = String::from_utf8(stop.stdout).unwrap();
@@ -240,4 +263,87 @@ fn one_of_many_old_and_new_takers_gets_the_free_place() {
 #[test]
 fn twice_the_cap_of_takers_fills_every_place_once() {
     assert_eq!(Sandbox::new().race(&[Tool::New; 8], "4"), 4);
+}
+
+#[test]
+fn old_scans_ignore_the_kernel_lock() {
+    let s = Sandbox::new();
+    fs::create_dir_all(s.slot_file("")).unwrap();
+    let path = s.slot_file(".lock.rust");
+    for pid in [std::process::id().to_string(), NO_PROCESS.to_owned()] {
+        fs::write(&path, &pid).unwrap();
+        assert_eq!(s.run(Tool::Old, &["count"]).stdout, b"0\n");
+        assert_eq!(s.run(Tool::Old, &["list"]).stdout, b"");
+        assert!(s.run(Tool::Old, &["prune"]).status.success());
+        assert_eq!(fs::read_to_string(&path).unwrap(), pid);
+    }
+}
+
+#[test]
+fn exported_cap_keeps_the_configured_folder_for_both_tools() {
+    let s = Sandbox::new();
+    fs::create_dir_all(s.slot_file("")).unwrap();
+    fs::write(s.slot_file("a-job"), std::process::id().to_string()).unwrap();
+    let config = s.0.path().join("settings.toml");
+    fs::write(
+        &config,
+        format!("[heavy_slots]\ndir = '{}'\n", s.slot_file("").display()),
+    )
+    .unwrap();
+    for tool in [Tool::Old, Tool::New] {
+        let result = output(
+            s.command(tool)
+                .env_remove("ORCH_HEAVY_SLOTS_DIR")
+                .env("ORCH_CONFIG", &config)
+                .arg("count"),
+        );
+        assert_eq!(result.stdout, b"1\n", "{tool:?}: {result:?}");
+    }
+}
+
+#[test]
+fn gate_exits_on_parent_death_without_running_the_command() {
+    use std::os::{fd::OwnedFd, unix::net::UnixStream};
+    let (parent, gate) = UnixStream::pair().unwrap();
+    let mut holder = Command::new("cat")
+        .stdin(OwnedFd::from(parent))
+        .spawn()
+        .unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_orch"))
+        .args(["__slot-exec", "sh", "-c", "exit 42"])
+        .stdin(OwnedFd::from(gate))
+        .spawn()
+        .unwrap();
+    holder.kill().unwrap();
+    wait(&mut holder);
+    assert_eq!(wait(&mut child).code(), Some(126));
+}
+
+#[test]
+fn job_sees_its_pid_published_and_inherits_stderr() {
+    let s = Sandbox::new();
+    let child = s
+        .take(
+            Tool::New,
+            "a-job",
+            r#"read pid < "$ORCH_HEAVY_SLOTS_DIR/a-job" && test "$pid" = "$$" && echo ready >&2"#,
+        )
+        .spawn()
+        .unwrap();
+    let result = collect(child);
+    assert!(result.status.success());
+    assert_eq!(result.stderr, b"ready\n");
+}
+fn wait(child: &mut Child) -> ExitStatus {
+    let start = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            return status;
+        }
+        if start.elapsed() > support::LIMIT {
+            let _ = child.kill();
+            panic!("pid {} timed out", child.id());
+        }
+        std::thread::yield_now();
+    }
 }

@@ -508,20 +508,110 @@ mod tests {
 
     #[test]
     fn stale_observer_excludes_a_second_reclaimer_through_publication() {
+        use std::sync::mpsc::sync_channel;
         let f = Folder::new();
         fs::create_dir(f.path(".lock")).unwrap();
         let now = SystemTime::now() + Duration::from_secs(40);
         let observer = f.files.exclusive().unwrap().unwrap();
         assert!(age(&f.path(".lock"), now).unwrap() > LOCK_MAX_AGE);
-        assert!(f.is_locked_after(Duration::from_secs(40)));
+        let (resume, barrier) = sync_channel(1);
+        let (result, attempt) = sync_channel(2);
+        let contender = SlotFolder::new(f.dir.path().to_owned());
+        let limit = Duration::from_secs(5);
+        thread::spawn(move || {
+            let busy = || matches!(contender.try_lock(now, &Machine), Ok(LockAttempt::Busy));
+            result.send(busy()).unwrap();
+            barrier.recv_timeout(limit).unwrap();
+            result.send(busy()).unwrap();
+        });
+        assert!(attempt.recv_timeout(limit).unwrap());
         let Ok(LockAttempt::Acquired(lock)) = f.files.acquire(now, &Machine, observer) else {
             panic!()
         };
         assert!(lock.held());
         fs::rename(f.path(".lock"), f.path(".lost")).unwrap();
-        assert!(f.is_locked_after(Duration::ZERO));
+        resume.send(()).unwrap();
+        assert!(attempt.recv_timeout(limit).unwrap());
+        let name = "a-job".parse().unwrap();
+        assert!(
+            f.files
+                .publish(&lock, &name, ProcessId::own())
+                .unwrap()
+                .is_none()
+        );
         drop(lock);
         assert!(!f.is_locked_after(Duration::ZERO));
+    }
+
+    #[test]
+    fn old_empty_owner_reclaim_cannot_displace_a_fresh_rust_lock() {
+        use std::process::Command;
+        use std::time::Instant;
+        let f = Folder::new();
+        f.add_lock(&std::process::id().to_string());
+        let home = f.path(".home");
+        fs::create_dir(&home).unwrap();
+        let shim = |name: &str, body: &str| {
+            let path = home.join(name);
+            fs::write(
+                &path,
+                format!("#!/bin/bash\n{body}\nexec /bin/{name} \"$@\"\n"),
+            )
+            .unwrap();
+            fs::set_permissions(path, PermissionsExt::from_mode(0o700)).unwrap();
+        };
+        shim(
+            "cat",
+            r#"if [[ $1 == */.lock/pid && ! -e $HOME/released ]]; then
+    /bin/mv "$ORCH_HEAVY_SLOTS_DIR/.lock" "$HOME/released"
+fi"#,
+        );
+        shim(
+            "mkdir",
+            r#"if [[ $1 == */.lock-reclaim ]]; then
+    touch "$HOME/stale"
+    until [[ -e $HOME/go ]]; do (( SECONDS < 10 )) || exit 1; done
+fi"#,
+        );
+        let mut old = Command::new(concat!(env!("CARGO_MANIFEST_DIR"), "/heavy-slot"))
+            .env("HOME", &home)
+            .env_remove("ORCH_CONFIG")
+            .env("ORCH_HEAVY_SLOTS_DIR", f.dir.path())
+            .env("ORCH_HEAVY_SLOTS_MAX", "1")
+            .env(
+                "PATH",
+                format!("{}:{}", home.display(), std::env::var("PATH").unwrap()),
+            )
+            .args(["take", "b-job", "--wait-max", "0", "--", "true"])
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        while !home.join("stale").exists() {
+            assert!(start.elapsed() < Duration::from_secs(10));
+            thread::yield_now();
+        }
+        let Ok(LockAttempt::Acquired(lock)) = f.lock_after(Duration::ZERO) else {
+            panic!()
+        };
+        fs::write(home.join("go"), "").unwrap();
+        let status = loop {
+            if let Some(status) = old.try_wait().unwrap() {
+                break status;
+            }
+            if start.elapsed() > Duration::from_secs(15) {
+                let _ = old.kill();
+                panic!("old take timed out");
+            }
+            thread::yield_now();
+        };
+        assert_eq!(status.code(), Some(75));
+        assert!(lock.held());
+        let name = "a-job".parse().unwrap();
+        f.files
+            .publish(&lock, &name, ProcessId::own())
+            .unwrap()
+            .unwrap();
+        assert_eq!(f.files.entries().unwrap().len(), 1);
     }
 
     #[test]
