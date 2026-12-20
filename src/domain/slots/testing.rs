@@ -359,13 +359,14 @@ impl JobRunner for World {
         Ok((id(JOB), ()))
     }
 
-    fn release(&self, (): (), run: bool) -> io::Result<()> {
-        if run {
-            assert_eq!(self.slot("a-job").as_deref(), Some("500"));
-            assert!(self.is_locked());
-        } else {
-            self.processes.borrow_mut().remove(&id(JOB));
-        }
+    fn cancel(&self, (): ()) -> io::Result<()> {
+        self.processes.borrow_mut().remove(&id(JOB));
+        Ok(())
+    }
+
+    fn permit(&self, (): ()) -> io::Result<()> {
+        assert_eq!(self.slot("a-job").as_deref(), Some("500"));
+        assert!(self.is_locked());
         Ok(())
     }
 

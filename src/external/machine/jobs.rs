@@ -60,7 +60,7 @@ fn exit_code(status: std::process::ExitStatus) -> u8 {
 }
 
 // The parent's only message releases exec and restores the original stdin.
-fn permit(socket: &UnixStream) -> io::Result<()> {
+fn send_stdin(socket: &UnixStream) -> io::Result<()> {
     let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
     let stdin = io::stdin();
     let descriptors = [stdin.as_fd()];
@@ -124,18 +124,19 @@ impl JobRunner for Jobs {
         Ok((pid, (child, parent)))
     }
 
-    fn release(&self, (mut child, socket): Self::Gate, run: bool) -> io::Result<()> {
-        if !run {
-            drop(socket);
-            child.wait()?;
-            return Ok(());
-        }
+    fn cancel(&self, (mut child, socket): Self::Gate) -> io::Result<()> {
+        drop(socket);
+        child.wait()?;
+        Ok(())
+    }
+
+    fn permit(&self, (mut child, socket): Self::Gate) -> io::Result<()> {
         let sender = self.sender.clone();
         thread::Builder::new().spawn(move || {
             let code = child.wait().map_or(1, exit_code);
             let _ = sender.send(Happening::JobEnded(code));
         })?;
-        permit(&socket)
+        send_stdin(&socket)
     }
 
     fn next(&self, limit: Duration) -> Option<Happening> {

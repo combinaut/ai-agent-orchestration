@@ -67,7 +67,8 @@ pub(crate) enum Happening {
 pub(crate) trait JobRunner {
     type Gate;
     fn start(&self, command: &[OsString]) -> io::Result<(ProcessId, Self::Gate)>;
-    fn release(&self, gate: Self::Gate, run: bool) -> io::Result<()>;
+    fn cancel(&self, gate: Self::Gate) -> io::Result<()>;
+    fn permit(&self, gate: Self::Gate) -> io::Result<()>;
     fn next(&self, limit: Duration) -> Option<Happening>;
 
     fn pause(&self, time: Duration) -> Result<(), SlotError> {

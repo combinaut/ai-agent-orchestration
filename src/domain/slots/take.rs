@@ -128,7 +128,7 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
         let watch = |error: std::io::Error| SlotError::CannotWatch(error.to_string());
         let result = self.files.publish(lock, name, pid);
         let Ok(Some(slot)) = result else {
-            runner.release(gate, false).map_err(watch)?;
+            runner.cancel(gate).map_err(watch)?;
             return result.map(|_| None);
         };
         self.files.save_note(name, &request.note);
@@ -136,10 +136,10 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
             .as_ref()
             .is_some_and(|start| self.files.save_start(name, pid, start));
         if !lock.held() || !self.files.owns(name, pid, &slot) {
-            runner.release(gate, false).map_err(watch)?;
+            runner.cancel(gate).map_err(watch)?;
             return Ok(None);
         }
-        runner.release(gate, true).map_err(watch)?;
+        runner.permit(gate).map_err(watch)?;
         Ok(Some(Job {
             request,
             pid,
@@ -274,9 +274,24 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
         if self.wait_until(self.settings.kill_grace, gone) {
             return true;
         }
-        self.wait_until(KILL_WAIT, || {
-            gone() || !self.signal_group(job, Signal::Kill) || gone()
-        }) && gone()
+        self.escalate_group(job)
+    }
+
+    fn escalate_group(&self, job: &Job<'_>) -> bool {
+        let deadline = self.clock.now() + KILL_WAIT;
+        while self.processes.is_group_live(job.pid) {
+            if !self.signal_group(job, Signal::Kill) {
+                return false;
+            }
+            if !self.processes.is_group_live(job.pid) {
+                return true;
+            }
+            if self.clock.now() >= deadline {
+                return false;
+            }
+            self.clock.sleep(super::POLL);
+        }
+        true
     }
 
     fn emit(&self, request: &Request, pid: ProcessId, event: Event) {
@@ -603,6 +618,7 @@ mod tests {
         });
         assert_eq!(take(&world, 0), Ok(0));
         assert_eq!(world.slots().count(), Ok(1));
+        assert_eq!(world.elapsed(), Duration::from_secs(12));
     }
 
     #[test]
