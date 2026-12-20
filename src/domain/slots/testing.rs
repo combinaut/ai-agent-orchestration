@@ -50,6 +50,7 @@ pub(crate) struct World {
 /// The pid of the job that `take` starts.
 pub(crate) const JOB: u32 = 500;
 const OWN: u32 = 400;
+const LONGEST_TEST: Duration = Duration::from_hours(24);
 
 pub(crate) fn id(pid: u32) -> ProcessId {
     ProcessId::new(pid).unwrap()
@@ -243,6 +244,7 @@ impl World {
 
     /// Moves to the next scheduled action within the limit, or to the limit.
     fn step(&self, limit: Duration) {
+        assert!(self.now.get() < LONGEST_TEST, "nothing ends this wait");
         let due = {
             let mut scheduled = self.scheduled.borrow_mut();
             scheduled.sort_by_key(|(time, _)| *time);
