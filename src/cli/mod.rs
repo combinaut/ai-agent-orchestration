@@ -1,5 +1,6 @@
 mod slot;
 
+use std::ffi::OsString;
 use std::fmt::Display;
 use std::process::ExitCode;
 
@@ -15,16 +16,19 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Shares the machine's places for heavy jobs
-    #[command(subcommand)]
-    Slot(slot::SlotCommand),
+    #[command(disable_help_flag = true)]
+    Slot {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<OsString>,
+    },
 }
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
         Ok(Cli { command }) => match command {
-            Command::Slot(command) => match slot::run(&command) {
-                Ok(()) => ExitCode::SUCCESS,
+            Command::Slot { args } => match slot::run(args) {
+                Ok(code) => ExitCode::from(code),
                 Err(error) => report_error(error.exit_code(), error),
             },
         },

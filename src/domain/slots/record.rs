@@ -2,12 +2,19 @@ use std::ffi::OsString;
 use std::fmt;
 use std::time::SystemTime;
 
+use super::Processes;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct ProcessId(i32);
 
 impl ProcessId {
     pub(crate) fn new(id: u32) -> Option<Self> {
         i32::try_from(id).ok().filter(|id| *id > 0).map(Self)
+    }
+
+    /// Ids are positive, so this is always the real one.
+    pub(crate) fn own() -> Self {
+        Self(i32::try_from(std::process::id()).unwrap_or(i32::MAX))
     }
 
     pub(crate) fn parse(text: &str) -> Option<Self> {
@@ -55,6 +62,10 @@ impl Record {
         })
     }
 
+    pub(crate) fn has_valid_ids(&self) -> bool {
+        self.pid.is_some() && self.group.is_some()
+    }
+
     pub(crate) fn is_live(&self, processes: &impl Processes) -> bool {
         self.pid.is_some_and(|pid| processes.is_live(pid))
             || self
@@ -68,16 +79,9 @@ impl Record {
 pub(crate) struct Entry {
     pub(crate) name: OsString,
     pub(crate) record: Record,
+    pub(crate) is_link: bool,
     pub(crate) modified: SystemTime,
     pub(crate) note: Option<String>,
-}
-
-/// The processes of this machine.
-pub(crate) trait Processes {
-    /// False only when no such process exists.
-    fn is_live(&self, pid: ProcessId) -> bool;
-    /// False only when the group has no process.
-    fn is_group_live(&self, group: ProcessId) -> bool;
 }
 
 #[cfg(test)]

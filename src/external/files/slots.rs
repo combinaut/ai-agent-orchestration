@@ -1,39 +1,128 @@
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{self, ErrorKind};
-use std::path::PathBuf;
+use std::io::{ErrorKind, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::domain::slots::{Entry, Record, SlotError};
+use crate::domain::slots::{
+    Entry, LOCK_MAX_AGE, LockAttempt, Note, Occupant, ProcessId, Processes, Record, SavedStart,
+    SlotError, SlotFiles, SlotName, lock_is_abandoned,
+};
 
-/// The folder that holds one file per slot.
+const EVENTS_MAX_BYTES: u64 = 64 * 1024;
+
+/// The folder that holds one file per slot, shared with the old heavy-slot.
 pub(crate) struct SlotFolder {
     dir: PathBuf,
+    own_id: u32,
+}
+
+/// The `.lock` folder, held by this process.
+pub(crate) struct FolderLock {
+    path: PathBuf,
+    owner: LockOwner,
+}
+
+#[derive(PartialEq, Eq)]
+struct LockOwner {
+    pid: String,
+    started: String,
+}
+
+enum NewFolder {
+    Created,
+    Exists,
+    NotAFolder,
+}
+
+impl LockOwner {
+    fn read(lock: &Path) -> Self {
+        let word = |name| {
+            let text = fs::read_to_string(lock.join(name)).unwrap_or_default();
+            text.trim_end().to_owned()
+        };
+        Self {
+            pid: word("pid"),
+            started: word("started"),
+        }
+    }
+}
+
+impl Drop for FolderLock {
+    fn drop(&mut self) {
+        if LockOwner::read(&self.path) == self.owner {
+            remove_lock(&self.path);
+        }
+    }
+}
+
+fn remove_lock(path: &Path) {
+    for name in ["pid", "started"] {
+        let _ = fs::remove_file(path.join(name));
+    }
+    let _ = fs::remove_dir(path);
+}
+
+fn age(path: &Path, now: SystemTime) -> Option<Duration> {
+    let modified = fs::metadata(path).and_then(|it| it.modified()).ok()?;
+    Some(now.duration_since(modified).unwrap_or_default())
 }
 
 impl SlotFolder {
     pub(crate) fn new(dir: PathBuf) -> Self {
-        Self { dir }
+        Self {
+            dir,
+            own_id: std::process::id(),
+        }
     }
 
-    /// Every readable record, sorted by name. A missing folder has none.
-    pub(crate) fn entries(&self) -> Result<Vec<Entry>, SlotError> {
-        let unreadable = |error: io::Error| SlotError::Unreadable {
+    fn cannot_write(&self) -> SlotError {
+        SlotError::CannotWrite(self.dir.clone())
+    }
+
+    fn cannot_read(&self, error: &std::io::Error) -> SlotError {
+        SlotError::CannotRead {
             path: self.dir.clone(),
             problem: error.to_string(),
-        };
-        let files = match fs::read_dir(&self.dir) {
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-            files => files.map_err(unreadable)?,
-        };
-        let mut entries = Vec::new();
-        for file in files {
-            let name = file.map_err(unreadable)?.file_name();
-            if !name.as_encoded_bytes().starts_with(b".") {
-                entries.extend(self.entry(&name));
-            }
         }
-        entries.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok(entries)
+    }
+
+    fn create(&self, path: &Path) -> Result<NewFolder, SlotError> {
+        match fs::create_dir(path) {
+            Ok(()) => Ok(NewFolder::Created),
+            Err(error) if error.kind() != ErrorKind::AlreadyExists => Err(self.cannot_write()),
+            Err(_) if path.is_dir() || path.symlink_metadata().is_err() => Ok(NewFolder::Exists),
+            Err(_) => Ok(NewFolder::NotAFolder),
+        }
+    }
+
+    fn own_lock(
+        &self,
+        path: PathBuf,
+        now: SystemTime,
+    ) -> Result<LockAttempt<FolderLock>, SlotError> {
+        let started = now.duration_since(UNIX_EPOCH).unwrap_or_default();
+        let owner = LockOwner {
+            pid: self.own_id.to_string(),
+            started: started.as_secs().to_string(),
+        };
+        let written = fs::write(path.join("pid"), format!("{}\n", owner.pid))
+            .and_then(|()| fs::write(path.join("started"), format!("{}\n", owner.started)));
+        if written.is_err() {
+            remove_lock(&path);
+            return Err(self.cannot_write());
+        }
+        Ok(LockAttempt::Acquired(FolderLock { path, owner }))
+    }
+
+    /// Moves the lock away first, so two processes never clear the same one.
+    fn clear(&self, lock: &Path) -> bool {
+        let displaced = self.dir.join(format!(".lock.stale.{}", self.own_id));
+        let moved = fs::rename(lock, &displaced).is_ok();
+        if moved {
+            remove_lock(&displaced);
+        }
+        moved
     }
 
     fn entry(&self, name: &OsStr) -> Option<Entry> {
@@ -42,10 +131,332 @@ impl SlotFolder {
         Some(Entry {
             name: name.to_owned(),
             record: Record::parse(&fs::read(&path).ok()?)?,
+            is_link: path.is_symlink(),
             modified: metadata.modified().ok()?,
-            note: fs::read_to_string(self.dir.join(".notes").join(name))
+            note: fs::read_to_string(self.note(name))
                 .ok()
-                .map(|note| note.trim_end().to_owned()),
+                .map(|note| note.trim_end().to_owned())
+                .filter(|note| !note.is_empty()),
         })
+    }
+
+    fn note(&self, name: &OsStr) -> PathBuf {
+        self.dir.join(".notes").join(name)
+    }
+
+    fn start(&self, name: &OsStr) -> PathBuf {
+        self.dir.join(".ids").join(name)
+    }
+}
+
+fn save(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    fs::write(path, text)
+}
+
+impl SlotFiles for SlotFolder {
+    type Lock = FolderLock;
+
+    fn exists(&self) -> bool {
+        self.dir.is_dir()
+    }
+
+    fn try_lock(
+        &self,
+        now: SystemTime,
+        processes: &impl Processes,
+    ) -> Result<LockAttempt<FolderLock>, SlotError> {
+        fs::create_dir_all(&self.dir).map_err(|_| self.cannot_write())?;
+        let lock = self.dir.join(".lock");
+        match self.create(&lock)? {
+            NewFolder::Created => return self.own_lock(lock, now),
+            NewFolder::NotAFolder => return Ok(LockAttempt::NotAFolder(lock)),
+            NewFolder::Exists => {}
+        }
+        let owner = LockOwner::read(&lock);
+        let abandoned =
+            age(&lock, now).is_some_and(|age| lock_is_abandoned(&owner.pid, age, processes));
+        if !abandoned {
+            return Ok(LockAttempt::Busy);
+        }
+
+        let reclaim = self.dir.join(".lock-reclaim");
+        if age(&reclaim, now).is_some_and(|age| age > LOCK_MAX_AGE) {
+            let _ = fs::remove_dir(&reclaim);
+        }
+        match self.create(&reclaim)? {
+            NewFolder::Created => {}
+            NewFolder::NotAFolder => return Ok(LockAttempt::NotAFolder(reclaim)),
+            NewFolder::Exists => return Ok(LockAttempt::Busy),
+        }
+        let cleared = LockOwner::read(&lock) == owner && self.clear(&lock);
+        let _ = fs::remove_dir(&reclaim);
+        if cleared && matches!(self.create(&lock)?, NewFolder::Created) {
+            self.own_lock(lock, now)
+        } else {
+            Ok(LockAttempt::Busy)
+        }
+    }
+
+    fn entries(&self) -> Result<Vec<Entry>, SlotError> {
+        let files = match fs::read_dir(&self.dir) {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            files => files.map_err(|error| self.cannot_read(&error))?,
+        };
+        let mut entries = Vec::new();
+        for file in files {
+            let name = file.map_err(|error| self.cannot_read(&error))?.file_name();
+            if !name.as_encoded_bytes().starts_with(b".") {
+                entries.extend(self.entry(&name));
+            }
+        }
+        entries.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(entries)
+    }
+
+    fn occupant(&self, name: &SlotName) -> Occupant {
+        let path = self.dir.join(name.as_ref() as &OsStr);
+        if let Some(entry) = self.entry(name.as_ref()) {
+            Occupant::Slot(entry)
+        } else if path.exists() {
+            Occupant::Unknown
+        } else if path.is_symlink() {
+            Occupant::DanglingLink
+        } else {
+            Occupant::Nobody
+        }
+    }
+
+    fn remove(&self, name: &OsStr) -> Result<(), SlotError> {
+        for path in [self.note(name), self.start(name), self.dir.join(name)] {
+            match fs::remove_file(path) {
+                Err(error) if error.kind() != ErrorKind::NotFound => {
+                    return Err(self.cannot_write());
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Renames the file into place, so no reader sees part of a pid.
+    fn publish(&self, name: &SlotName, pid: ProcessId) -> Result<(), SlotError> {
+        let draft = self.dir.join(format!(".slot.{}", self.own_id));
+        let slot = self.dir.join(name.as_ref() as &OsStr);
+        fs::write(&draft, format!("{pid}\n"))
+            .and_then(|()| fs::rename(&draft, &slot))
+            .map_err(|_| {
+                let _ = fs::remove_file(&draft);
+                SlotError::CannotPublish(slot)
+            })
+    }
+
+    fn save_note(&self, name: &SlotName, note: &Note) {
+        // A job runs without its note when the note cannot be saved.
+        let _ = save(&self.note(name.as_ref()), &format!("{note}\n"));
+    }
+
+    fn save_start(&self, name: &SlotName, pid: ProcessId, start: &str) -> bool {
+        save(&self.start(name.as_ref()), &format!("{pid} {start}\n")).is_ok()
+    }
+
+    fn saved_start(&self, name: &SlotName) -> Option<SavedStart> {
+        let text = fs::read_to_string(self.start(name.as_ref())).ok()?;
+        let mut words = text.split_whitespace().map(str::to_owned);
+        Some(SavedStart {
+            pid: words.next()?,
+            start: words.next()?,
+        })
+    }
+
+    /// Appends with one write, so lines of jobs that end together stay whole.
+    fn append_event(&self, line: &str) {
+        let path = self.dir.join(".events");
+        if fs::metadata(&path).map_or(0, |file| file.len()) > EVENTS_MAX_BYTES {
+            return;
+        }
+        let file = fs::OpenOptions::new().append(true).create(true).open(path);
+        // Events are news only: a job never fails because of them.
+        let _ = file.and_then(|mut file| file.write_all(line.as_bytes()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::thread;
+
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::external::machine::Machine;
+
+    const DEAD: &str = "999999999";
+
+    struct Folder {
+        files: SlotFolder,
+        dir: TempDir,
+    }
+
+    impl Folder {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let files = SlotFolder::new(dir.path().to_owned());
+            Self { files, dir }
+        }
+
+        fn path(&self, name: &str) -> PathBuf {
+            self.dir.path().join(name)
+        }
+
+        fn add_lock(&self, pid: &str) {
+            fs::create_dir(self.path(".lock")).unwrap();
+            fs::write(self.path(".lock/pid"), pid).unwrap();
+            fs::write(self.path(".lock/started"), "1\n").unwrap();
+        }
+
+        fn lock_after(&self, age: Duration) -> Result<LockAttempt<FolderLock>, SlotError> {
+            self.files.try_lock(SystemTime::now() + age, &Machine)
+        }
+
+        fn is_locked_after(&self, age: Duration) -> bool {
+            matches!(self.lock_after(age), Ok(LockAttempt::Busy))
+        }
+    }
+
+    #[test]
+    fn lock_is_exclusive_until_dropped() {
+        let folder = Folder::new();
+        let Ok(LockAttempt::Acquired(lock)) = folder.lock_after(Duration::ZERO) else {
+            panic!("the first attempt gets the lock");
+        };
+        let pid = fs::read_to_string(folder.path(".lock/pid")).unwrap();
+        assert_eq!(pid, format!("{}\n", std::process::id()));
+        assert!(folder.is_locked_after(Duration::from_hours(1)));
+        drop(lock);
+        assert!(!folder.path(".lock").exists());
+    }
+
+    #[test]
+    fn lock_of_a_dead_holder_is_taken_over() {
+        let folder = Folder::new();
+        folder.add_lock(DEAD);
+        assert!(!folder.is_locked_after(Duration::ZERO));
+        assert_eq!(fs::read_dir(folder.dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn lock_without_a_holder_is_taken_over_when_old() {
+        let folder = Folder::new();
+        fs::create_dir(folder.path(".lock")).unwrap();
+        assert!(folder.is_locked_after(Duration::from_secs(20)));
+        assert!(!folder.is_locked_after(Duration::from_secs(40)));
+    }
+
+    #[test]
+    fn only_one_process_clears_a_dead_lock() {
+        let folder = Folder::new();
+        folder.add_lock(DEAD);
+        fs::create_dir(folder.path(".lock-reclaim")).unwrap();
+        assert!(folder.is_locked_after(Duration::from_secs(20)));
+        assert!(!folder.is_locked_after(Duration::from_secs(40)));
+    }
+
+    #[test]
+    fn file_in_place_of_a_lock_is_reported() {
+        for name in [".lock", ".lock-reclaim"] {
+            let folder = Folder::new();
+            if name == ".lock-reclaim" {
+                folder.add_lock(DEAD);
+            }
+            fs::write(folder.path(name), "").unwrap();
+            let Ok(LockAttempt::NotAFolder(path)) = folder.lock_after(Duration::ZERO) else {
+                panic!("{name} is no folder");
+            };
+            assert_eq!(path, folder.path(name));
+        }
+    }
+
+    #[test]
+    fn read_only_folder_is_reported_at_once() {
+        let folder = Folder::new();
+        fs::set_permissions(folder.dir.path(), PermissionsExt::from_mode(0o500)).unwrap();
+        let error = folder.lock_after(Duration::ZERO).err().unwrap();
+        fs::set_permissions(folder.dir.path(), PermissionsExt::from_mode(0o700)).unwrap();
+        assert_eq!(error.exit_code(), 73);
+        assert!(
+            error
+                .to_string()
+                .ends_with("(sandbox?); run this command escalated")
+        );
+    }
+
+    #[test]
+    fn slot_is_saved_and_removed_with_its_details() {
+        let folder = Folder::new();
+        let name: SlotName = "a-job".parse().unwrap();
+        let pid = ProcessId::new(12).unwrap();
+        folder.files.save_note(&name, &Note::new("unit tests"));
+        assert!(folder.files.save_start(&name, pid, "7.5"));
+        folder.files.publish(&name, pid).unwrap();
+
+        assert_eq!(fs::read_to_string(folder.path("a-job")).unwrap(), "12\n");
+        assert!(
+            !folder
+                .path(&format!(".slot.{}", std::process::id()))
+                .exists()
+        );
+        let entries = folder.files.entries().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].note.as_deref(), Some("unit tests"));
+        let saved = folder.files.saved_start(&name).unwrap();
+        assert_eq!((saved.pid.as_str(), saved.start.as_str()), ("12", "7.5"));
+
+        folder.files.remove(name.as_ref()).unwrap();
+        assert!(matches!(folder.files.occupant(&name), Occupant::Nobody));
+        assert!(!folder.path(".notes/a-job").exists());
+        assert!(!folder.path(".ids/a-job").exists());
+    }
+
+    #[test]
+    fn removed_link_keeps_its_target() {
+        let folder = Folder::new();
+        let target = tempfile::NamedTempFile::new().unwrap();
+        symlink(target.path(), folder.path("a-link")).unwrap();
+        symlink("nowhere", folder.path("a-dangling")).unwrap();
+        let occupant = |name: &str| folder.files.occupant(&name.parse().unwrap());
+        assert!(matches!(
+            occupant("a-link"),
+            Occupant::Slot(Entry { is_link: true, .. })
+        ));
+        assert!(matches!(occupant("a-dangling"), Occupant::DanglingLink));
+        folder.files.remove(OsStr::new("a-link")).unwrap();
+        assert!(target.path().exists());
+    }
+
+    #[test]
+    fn events_of_many_jobs_stay_whole() {
+        let folder = Folder::new();
+        let line = format!("{}\n", "n".repeat(120));
+        thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| (0..25).for_each(|_| folder.files.append_event(&line)));
+            }
+        });
+        let events = fs::read_to_string(folder.path(".events")).unwrap();
+        assert_eq!(events, line.repeat(200));
+    }
+
+    #[test]
+    fn full_event_file_takes_no_more_lines() {
+        let folder = Folder::new();
+        for (size, grows) in [(64 * 1024, true), (64 * 1024 + 1, false)] {
+            fs::write(folder.path(".events"), vec![b'x'; size]).unwrap();
+            folder.files.append_event("line\n");
+            let after = fs::read(folder.path(".events")).unwrap().len();
+            assert_eq!(after > size, grows);
+        }
     }
 }

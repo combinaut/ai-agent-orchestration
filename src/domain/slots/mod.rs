@@ -1,79 +1,199 @@
+//! Places for heavy jobs, shared by every session on the machine.
+
+mod admission;
 mod error;
+mod event;
+mod name;
+mod ports;
 mod record;
 mod settings;
+mod stop;
+mod take;
+#[cfg(test)]
+mod testing;
 
+pub(crate) use admission::{LOCK_MAX_AGE, lock_is_abandoned};
 pub(crate) use error::SlotError;
-pub(crate) use record::{Entry, ProcessId, Processes, Record};
-pub(crate) use settings::{Settings, Values};
+pub(crate) use name::{Note, SlotName};
+pub(crate) use ports::{
+    Clock, Happening, Identity, Interrupt, JobRunner, LockAttempt, Occupant, Processes, SavedStart,
+    Signal, SlotFiles,
+};
+pub(crate) use record::{Entry, ProcessId, Record};
+pub(crate) use settings::{Settings, Values, whole_number};
+pub(crate) use stop::{Refusal, StopStep};
+pub(crate) use take::Request;
 
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
-/// One line per slot: name, pid, age, note and state.
-pub(crate) fn list(
-    entries: &[Entry],
-    processes: &impl Processes,
-    now: SystemTime,
-) -> impl Iterator<Item = String> {
-    entries.iter().map(move |entry| {
-        let Entry { record, note, .. } = entry;
-        let pid = Some(record.text.as_str()).filter(|text| !text.is_empty());
-        let age = now.duration_since(entry.modified).unwrap_or_default();
+/// Time between two looks at a lock or a process.
+const POLL: Duration = Duration::from_millis(50);
+
+pub(crate) struct Slots<'a, F, P, C> {
+    pub(crate) files: &'a F,
+    pub(crate) processes: &'a P,
+    pub(crate) clock: &'a C,
+    pub(crate) settings: &'a Settings,
+}
+
+impl<F: SlotFiles, P: Processes, C: Clock> Slots<'_, F, P, C> {
+    /// Removes dead records and returns the number of slots in use.
+    pub(crate) fn count(&self) -> Result<usize, SlotError> {
+        if !self.files.exists() {
+            return Ok(0);
+        }
+        let deadline = self.clock.now() + LOCK_MAX_AGE;
+        let _lock = self
+            .lock(deadline, |time| {
+                self.clock.sleep(time);
+                Ok(())
+            })?
+            .ok_or_else(|| SlotError::LockHeld(self.settings.dir.clone()))?;
+        self.sweep()
+    }
+
+    /// One line per slot: name, pid, age, note and state.
+    pub(crate) fn list(&self) -> Result<Vec<String>, SlotError> {
+        let now = self.clock.now();
+        let line = |entry: &Entry| self.describe(entry, now);
+        Ok(self.files.entries()?.iter().map(line).collect())
+    }
+
+    fn describe(&self, entry: &Entry, now: SystemTime) -> String {
+        let text = entry.record.text.as_str();
         format!(
             "{} pid={} age={}s note={} {}",
             entry.name.display(),
-            pid.unwrap_or("invalid"),
-            age.as_secs(),
-            note.as_deref()
-                .filter(|note| !note.is_empty())
-                .unwrap_or("-"),
-            if record.is_live(processes) {
+            if text.is_empty() { "invalid" } else { text },
+            now.duration_since(entry.modified)
+                .unwrap_or_default()
+                .as_secs(),
+            entry.note.as_deref().unwrap_or("-"),
+            if entry.record.is_live(self.processes) {
                 "live"
             } else {
                 "stale"
             }
         )
-    })
+    }
+
+    /// Call it with the lock held.
+    fn sweep(&self) -> Result<usize, SlotError> {
+        let mut used = 0;
+        for entry in self.files.entries()? {
+            if entry.record.is_live(self.processes) {
+                used += 1;
+            } else if !entry.is_link && entry.record.has_valid_ids() {
+                self.files.remove(&entry.name)?;
+            }
+        }
+        Ok(used)
+    }
+
+    /// Returns `None` when the lock is still held at the deadline.
+    fn lock(
+        &self,
+        deadline: SystemTime,
+        mut pause: impl FnMut(Duration) -> Result<(), SlotError>,
+    ) -> Result<Option<F::Lock>, SlotError> {
+        loop {
+            let now = self.clock.now();
+            let blocked = match self.files.try_lock(now, self.processes)? {
+                LockAttempt::Acquired(lock) => return Ok(Some(lock)),
+                LockAttempt::Busy => Ok(None),
+                LockAttempt::NotAFolder(path) => Err(SlotError::NotAFolder(path)),
+            };
+            if now >= deadline {
+                return blocked;
+            }
+            pause(POLL)?;
+        }
+    }
+
+    /// Returns whether the condition came true within the limit.
+    fn wait_until(&self, limit: Duration, condition: impl Fn() -> bool) -> bool {
+        let deadline = self.clock.now() + limit;
+        while !condition() {
+            if self.clock.now() >= deadline {
+                return false;
+            }
+            self.clock.sleep(POLL);
+        }
+        true
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
+    use super::testing::World;
     use super::*;
-
-    struct Live(&'static [u32]);
-
-    impl Processes for Live {
-        fn is_live(&self, pid: ProcessId) -> bool {
-            self.0.iter().any(|id| ProcessId::new(*id) == Some(pid))
-        }
-
-        fn is_group_live(&self, _: ProcessId) -> bool {
-            false
-        }
-    }
 
     #[test]
     fn list_shows_note_age_and_state() {
-        let entry = |name: &str, content: &str, note: Option<&str>| Entry {
-            name: name.into(),
-            record: Record::parse(content.as_bytes()).unwrap(),
-            modified: SystemTime::UNIX_EPOCH,
-            note: note.map(Into::into),
-        };
-        let entries = [
-            entry("a-live", "12", Some("unit tests")),
-            entry("a-stale", "13", None),
-            entry("a-empty", "", None),
-        ];
-        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(7);
+        let world = World::new();
+        world.add_process(12);
+        world.add_slot("a-live", "12");
+        world.set_note("a-live", "unit tests");
+        world.add_slot("a-stale", "13");
+        world.add_slot("a-empty", "");
+        world.sleep(Duration::from_secs(7));
         assert_eq!(
-            list(&entries, &Live(&[12]), now).collect::<Vec<_>>(),
+            world.slots().list().unwrap(),
             [
+                "a-empty pid=invalid age=7s note=- stale",
                 "a-live pid=12 age=7s note=unit tests live",
                 "a-stale pid=13 age=7s note=- stale",
-                "a-empty pid=invalid age=7s note=- stale",
             ]
         );
+        assert_eq!(world.slot_names().len(), 3);
+    }
+
+    #[test]
+    fn count_keeps_live_and_unclear_records_and_removes_dead_ones() {
+        let world = World::new();
+        world.add_process(12);
+        world.add_group_member(40, 41);
+        for (name, content) in [
+            ("a-pid", "12 999"),
+            ("a-group", "999 40"),
+            ("a-group-of-pid", "40"),
+            ("a-malformed-live", "12 unknown"),
+            ("a-malformed", "999 unknown"),
+            ("a-three-words", "999 998 x"),
+            ("a-dead", "999 998"),
+            ("a-dead-pid", "999"),
+        ] {
+            world.add_slot(name, content);
+        }
+        world.add_link("a-live-link", "12");
+        world.add_link("a-dead-link", "999");
+        world.set_note("a-dead", "old");
+        assert_eq!(world.slots().count(), Ok(5));
+        assert_eq!(
+            world.slot_names(),
+            [
+                "a-dead-link",
+                "a-group",
+                "a-group-of-pid",
+                "a-live-link",
+                "a-malformed",
+                "a-malformed-live",
+                "a-pid",
+                "a-three-words",
+            ]
+        );
+        assert_eq!(world.note("a-dead"), None);
+        assert!(!world.is_locked());
+    }
+
+    #[test]
+    fn count_gives_up_on_a_held_lock() {
+        let world = World::new();
+        world.add_slot("a-dead", "999");
+        world.hold_lock();
+        let error = world.slots().count().unwrap_err();
+        assert_eq!(error.exit_code(), 75);
+        assert_eq!(world.elapsed(), LOCK_MAX_AGE);
+        assert_eq!(world.slot_names(), ["a-dead"]);
     }
 }
