@@ -388,6 +388,7 @@ mod tests {
         let mut world = World::new();
         world.settings.max = 1;
         world.add_process(12);
+        world.sleep(Duration::from_secs(60));
         world.add_slot("b-job", "12");
         std::fs::set_permissions(world.path("b-job"), PermissionsExt::from_mode(0o000)).unwrap();
         world.sleep(Duration::from_secs(7));
