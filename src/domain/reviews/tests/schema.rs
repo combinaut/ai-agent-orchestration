@@ -108,3 +108,25 @@ fn plan_and_disputes() {
     data["items"][0]["dispute"] = json!("a/F");
     assert_reason(Record::parse(&data.to_string()), &Error::Dispute);
 }
+
+#[test]
+fn manifest_counts() {
+    for (patch, reason) in [
+        (json!({"clean":false}), Error::DirtyTree),
+        (
+            json!({"sweep_agents":2,"sweep_agent_ids":["one","two"]}),
+            Error::Agents,
+        ),
+        (json!({"verdicts":{"CONFIRMED_REGRESSED":1}}), Error::TooFew),
+        (
+            json!({"plan":[{"lines":1,"files":[{"path":"a","lines":1}]},{"lines":1,"files":[{"path":"b","lines":1}]}]}),
+            Error::PlanCount,
+        ),
+    ] {
+        let mut data = script();
+        data.as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        assert_reason(Record::parse(&data.to_string()), &reason);
+    }
+}

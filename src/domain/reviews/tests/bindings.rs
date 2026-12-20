@@ -138,6 +138,16 @@ fn decisions_match_initial_and_final_messages() {
         altered("v", |_, answer| answer["verdicts"] = json!([])),
         &Error::NoVerdicts,
     );
+    for verdict in ["CONFIRMED_NEW", "FALSE"] {
+        assert_reason(
+            altered("v", |_, answer| {
+                let mut extra = answer["verdicts"][0].clone();
+                extra["verdict"] = json!(verdict);
+                answer["verdicts"].as_array_mut().unwrap().push(extra);
+            }),
+            &Error::Unassigned,
+        );
+    }
     for (id, reason) in [("F", Error::RepeatedDescription), ("G", Error::Pending)] {
         assert_reason(
             altered("v", |brief, _| {

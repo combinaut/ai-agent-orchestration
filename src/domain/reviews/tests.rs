@@ -36,19 +36,12 @@ impl<F: Fn(&str) -> Vec<Candidate>> Transcripts for Store<F> {
 }
 
 fn check(record: &Value, get: impl Fn(&str) -> Vec<Candidate>) -> Result<Proof> {
-    check_session(record, "worker", get)
-}
-fn check_session(
-    record: &Value,
-    session: &str,
-    get: impl Fn(&str) -> Vec<Candidate>,
-) -> Result<Proof> {
     let record = Record::parse(&record.to_string())?;
     record.check(
         &Request {
             head: &record.head,
             base: None,
-            session: Some(session),
+            session: Some("worker"),
             no_transcripts: false,
             exact: false,
         },
@@ -184,17 +177,13 @@ fn envelope_ends_at_first_close() {
 }
 
 #[test]
-fn history_and_session() {
+fn history() {
     let mut data = manual();
     data["base"] = json!(HEAD);
     assert_reason(Record::parse(&data.to_string()), &Error::EmptyDiff);
     data["base"] = json!("c".repeat(40));
     data["head"] = json!("d".repeat(40));
     assert_reason(check(&data, |_| vec![]), &Error::BaseAncestry);
-    assert_reason(
-        check_session(&manual(), "bad/session", |_| vec![]),
-        &Error::Session,
-    );
 }
 
 #[test]

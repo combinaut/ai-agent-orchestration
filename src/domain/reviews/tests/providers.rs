@@ -1,10 +1,17 @@
 use super::bindings::{agy_candidate, agy_rows, exchange};
 use super::*;
-fn claude_refusals(brief: &str, answer: &Value) -> [(Source, String, Error); 3] {
+fn claude_refusals(brief: &str, answer: &Value) -> [(Source, String, Error); 4] {
     let prompt = json!({"role":"user","content":brief});
     let claude = json!({"type":"user","sessionId":"v","message":prompt});
     let tool = json!({"type":"assistant","sessionId":"v","message":{"role":"assistant","content":[{"type":"tool_use","name":"StructuredOutput","input":answer}]}});
+    let mut last = tool.clone();
+    last["message"]["content"][0]["input"]["verdicts"] = json!([]);
     [
+        (
+            Source::Claude,
+            format!("{claude}\n{tool}\n{last}"),
+            Error::NoVerdicts,
+        ),
         (
             Source::Claude,
             format!("{claude}\n{tool}").replace(r#""sessionId":"v""#, r#""sessionId":"wrong""#),
@@ -25,11 +32,21 @@ fn claude_refusals(brief: &str, answer: &Value) -> [(Source, String, Error); 3] 
         ),
     ]
 }
-fn codex_refusals(brief: &str, answer: &Value) -> [(Source, String, Error); 4] {
+fn codex_refusals(brief: &str, answer: &Value) -> [(Source, String, Error); 6] {
     let user =
         json!({"type":"response_item","payload":{"type":"message","role":"user","content":brief}});
     let reply = json!({"type":"response_item","payload":{"type":"message","role":"assistant","phase":"final_answer","content":answer.to_string()}});
+    let mut last = reply.clone();
+    last["payload"]["content"] = json!(r#"{"verdicts":[]}"#);
+    let mut non_user = user.clone();
+    non_user["payload"]["role"] = json!("developer");
     [
+        (
+            Source::Codex,
+            format!("{user}\n{reply}\n{last}"),
+            Error::NoVerdicts,
+        ),
+        (Source::Codex, format!("{non_user}\n{reply}"), Error::Marker),
         (
             Source::Codex,
             format!(
