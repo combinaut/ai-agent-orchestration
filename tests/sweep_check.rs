@@ -67,7 +67,7 @@ fn checkout_and_transcript_stores() {
             error
         }
     };
-    run(&[], 1);
+    assert!(run(&[], 1).contains("--head"));
     let args = ["--head", &head, "--session", "worker"];
     run(&args, 1);
     let write = |ids: &[&str]| {
@@ -79,10 +79,19 @@ fn checkout_and_transcript_stores() {
     };
     write(&[]);
     assert!(run(&args, 0).contains("later"));
-    run(&["--head", &head, "--exact"], 1);
-    run(&["--head", &base], 1);
+    assert!(run(&["--head", &head, "--exact"], 1).contains("swept commit differs from exact head"));
+    assert!(run(&["--head", &base], 1).contains("not an ancestor of the PR head"));
     run(&["--head", &head, "--base", &swept], 1);
     run(&["--head", &"0".repeat(40)], 1);
+    let mut script: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/sweep-check/record.json")).unwrap();
+    script["head"] = json!(swept);
+    script["tree"]["head"] = json!(swept);
+    script["base"] = json!(base);
+    fs::write(root.join("record"), script.to_string()).unwrap();
+    fs::create_dir_all(root.join("projects/p")).unwrap();
+    fs::write(root.join("projects/p/v.jsonl"), "{}").unwrap();
+    assert!(run(&args, 1).contains("validator v: no supported transcript"));
     stores(root, &swept, &args, run, write);
 }
 
