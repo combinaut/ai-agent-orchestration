@@ -1,7 +1,7 @@
 //! Checks `orch slot` with real jobs, next to the old heavy-slot.
 
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdout, Command, Output, Stdio};
 
@@ -87,9 +87,13 @@ impl Sandbox {
             .collect();
         // No job is released before every taker has its answer.
         let places: Vec<bool> = takers.iter_mut().map(Taker::got_a_place).collect();
-        for (taker, got_a_place) in takers.into_iter().zip(&places) {
+        for ((mut taker, got_a_place), tool) in takers.into_iter().zip(&places).zip(tools) {
+            let mut messages = taker.process.stderr.take().unwrap();
+            let status = taker.finish();
+            let mut text = String::new();
+            messages.read_to_string(&mut text).unwrap();
             let expected = if *got_a_place { 0 } else { 75 };
-            assert_eq!(taker.finish(), expected);
+            assert_eq!(status, expected, "{tool:?}: {text}");
         }
         places.into_iter().filter(|it| *it).count()
     }

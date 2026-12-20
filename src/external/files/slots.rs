@@ -108,11 +108,15 @@ impl SlotFolder {
         };
         let written = fs::write(path.join("pid"), format!("{}\n", owner.pid))
             .and_then(|()| fs::write(path.join("started"), format!("{}\n", owner.started)));
-        if written.is_err() {
-            remove_lock(&path);
-            return Err(self.cannot_write());
+        match written {
+            Ok(()) => Ok(LockAttempt::Acquired(FolderLock { path, owner })),
+            // The old heavy-slot can move a lock away before its pid is written.
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(LockAttempt::Busy),
+            Err(_) => {
+                remove_lock(&path);
+                Err(self.cannot_write())
+            }
         }
-        Ok(LockAttempt::Acquired(FolderLock { path, owner }))
     }
 
     /// Moves the lock away first, so two processes never clear the same one.
@@ -362,6 +366,15 @@ mod tests {
         fs::create_dir(folder.path(".lock-reclaim")).unwrap();
         assert!(folder.is_locked_after(Duration::from_secs(20)));
         assert!(!folder.is_locked_after(Duration::from_secs(40)));
+    }
+
+    #[test]
+    fn lock_moved_away_before_its_pid_is_written_is_busy() {
+        let folder = Folder::new();
+        let lost = folder
+            .files
+            .own_lock(folder.path(".lock"), SystemTime::now());
+        assert!(matches!(lost, Ok(LockAttempt::Busy)));
     }
 
     #[test]
