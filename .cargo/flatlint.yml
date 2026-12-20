@@ -1,0 +1,74 @@
+id: nested-loop
+language: Rust
+severity: error
+message: Extract the inner loop into a named function or collect with an iterator.
+utils:
+  iteration:
+    any:
+      - kind: for_expression
+      - kind: while_expression
+      - kind: loop_expression
+rule:
+  matches: iteration
+  inside:
+    stopBy: { kind: function_item }
+    any:
+      - matches: iteration
+      - kind: closure_expression
+        inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            has:
+              field: function
+              regex: |-
+                (?xs) \.\s* (
+                  map|flat_map|filter|filter_map|for_each|try_for_each|fold|try_fold|
+                  find|find_map|any|all|scan|inspect|take_while|skip_while|map_while|
+                  position|reduce|rfind|rposition|rfold|try_rfold|partition|
+                  is_sorted_by|is_sorted_by_key|max_by|min_by|max_by_key|min_by_key
+                ) (\s*::<.*>)? $
+---
+id: body-depth
+language: Rust
+severity: error
+message: Keep nesting to two levels. Return early or move a branch into a named function.
+utils:
+  level:
+    any:
+      - kind: block
+        not:
+          inside:
+            any:
+              - kind: function_item
+              - kind: match_arm
+      - kind: match_expression
+rule:
+  matches: level
+  inside:
+    matches: level
+    stopBy: { kind: function_item }
+    inside:
+      matches: level
+      stopBy: { kind: function_item }
+---
+id: flatlint-suppression
+language: Rust
+severity: error
+message: Remove the suppression and split the function into focused helpers.
+rule:
+  any:
+    - kind: attribute
+      has:
+        stopBy: end
+        kind: token_tree
+        follows:
+          kind: identifier
+          regex: '^(allow|expect)$'
+        has:
+          kind: identifier
+          regex: '^(excessive_nesting|too_many_lines|cognitive_complexity|pedantic|complexity|restriction|all|default|warnings)$'
+    - any:
+        - kind: line_comment
+        - kind: block_comment
+      regex: ast-grep-ignore
