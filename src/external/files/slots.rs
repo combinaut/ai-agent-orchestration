@@ -1,4 +1,5 @@
 use rustix::fs::{CWD, OFlags, RenameFlags, renameat_with};
+use rustix::io::Errno;
 use std::ffi::OsStr;
 use std::fs::{self, File, TryLockError};
 use std::io::{ErrorKind, Read, Write};
@@ -77,9 +78,20 @@ impl FolderLock {
 impl Drop for FolderLock {
     fn drop(&mut self) {
         if self.held() {
-            remove_lock(&self.path);
+            let _ = clear(&self.path, &self.directory, &self.owner);
         }
     }
+}
+
+fn clear(lock: &Path, directory: &File, owner: &LockOwner) -> Result<bool, Errno> {
+    let displaced = lock.with_file_name(format!(".lock.stale.{}", std::process::id()));
+    renameat_with(CWD, lock, CWD, &displaced, RenameFlags::NOREPLACE)?;
+    if !same_file(directory, &displaced) || LockOwner::read(&displaced) != *owner {
+        let _ = renameat_with(CWD, &displaced, CWD, lock, RenameFlags::NOREPLACE);
+        return Ok(false);
+    }
+    remove_lock(&displaced);
+    Ok(true)
 }
 
 fn remove_lock(path: &Path) {
@@ -87,6 +99,10 @@ fn remove_lock(path: &Path) {
         let _ = fs::remove_file(path.join(name));
     }
     let _ = fs::remove_dir(path);
+}
+
+fn unsupported(error: Errno) -> bool {
+    [Errno::NOTSUP, Errno::OPNOTSUPP, Errno::NOSYS, Errno::INVAL].contains(&error)
 }
 
 fn age(path: &Path, now: SystemTime) -> Option<Duration> {
@@ -155,7 +171,9 @@ impl SlotFolder {
         &self,
         error: rustix::io::Errno,
     ) -> Result<LockAttempt<FolderLock>, SlotError> {
-        use rustix::io::Errno;
+        if unsupported(error) {
+            return Err(SlotError::UnsupportedRename(self.dir.clone()));
+        }
         match error {
             Errno::EXIST | Errno::NOTEMPTY | Errno::NOENT => Ok(LockAttempt::Busy),
             _ => Err(self.cannot_write()),
@@ -163,27 +181,19 @@ impl SlotFolder {
     }
 
     fn reclaim(
-        &self,
         lock: &Path,
         directory: &File,
         owner: &LockOwner,
         now: SystemTime,
         processes: &impl Processes,
-    ) -> bool {
-        same_file(directory, lock)
-            && LockOwner::read(lock) == *owner
-            && age(lock, now).is_some_and(|age| lock_is_abandoned(&owner.pid, age, processes))
-            && self.clear(lock)
-    }
-
-    /// Moves the lock away first, so two processes never clear the same one.
-    fn clear(&self, lock: &Path) -> bool {
-        let displaced = self.dir.join(format!(".lock.stale.{}", self.own_id));
-        let moved = fs::rename(lock, &displaced).is_ok();
-        if moved {
-            remove_lock(&displaced);
+    ) -> Result<bool, Errno> {
+        if !same_file(directory, lock) || LockOwner::read(lock) != *owner {
+            return Ok(false);
         }
-        moved
+        if !age(lock, now).is_some_and(|age| lock_is_abandoned(&owner.pid, age, processes)) {
+            return Ok(false);
+        }
+        clear(lock, directory, owner)
     }
 
     fn entry(&self, name: &OsStr) -> Option<SlotFile> {
@@ -297,12 +307,15 @@ impl SlotFolder {
 
     fn exclusive(&self) -> Result<Option<File>, SlotError> {
         fs::create_dir_all(&self.dir).map_err(|_| self.cannot_write())?;
-        let exclusive = File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(self.dir.join(".lock.rust"))
+        let path = self.dir.join(".lock.rust");
+        let flags =
+            OFlags::RDONLY | OFlags::CREATE | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOFOLLOW;
+        let exclusive = rustix::fs::open(path, flags, rustix::fs::Mode::from_raw_mode(0o666))
+            .map(File::from)
             .map_err(|_| self.cannot_write())?;
+        if !exclusive.metadata().is_ok_and(|m| m.is_file()) {
+            return Err(self.cannot_write());
+        }
         match exclusive.try_lock() {
             Ok(()) => Ok(Some(exclusive)),
             Err(TryLockError::WouldBlock) => Ok(None),
@@ -344,12 +357,12 @@ impl SlotFolder {
             NewFolder::NotAFolder => return Ok(LockAttempt::NotAFolder(reclaim)),
             NewFolder::Exists => return Ok(LockAttempt::Busy),
         }
-        let cleared = self.reclaim(&lock, &directory, &owner, now, processes);
+        let cleared = Self::reclaim(&lock, &directory, &owner, now, processes);
         let _ = fs::remove_dir(&reclaim);
-        if cleared {
-            self.own_lock(lock, now, exclusive)
-        } else {
-            Ok(LockAttempt::Busy)
+        match cleared {
+            Ok(true) => self.own_lock(lock, now, exclusive),
+            Ok(false) => Ok(LockAttempt::Busy),
+            Err(error) => self.rename_failure(error),
         }
     }
 
@@ -412,7 +425,13 @@ impl SlotFolder {
         if !matches!(result, Ok(Some(_))) {
             let _ = fs::remove_file(draft);
         }
-        result.map_err(|_| SlotError::CannotPublish(slot))
+        result.map_err(|error| {
+            if Errno::from_io_error(&error).is_some_and(unsupported) {
+                SlotError::UnsupportedRename(self.dir.clone())
+            } else {
+                SlotError::CannotPublish(slot)
+            }
+        })
     }
 
     pub(crate) fn owns(&self, name: &SlotName, pid: ProcessId, file: &File) -> bool {
@@ -501,6 +520,62 @@ mod tests {
         assert!(folder.is_locked_after(Duration::from_hours(1)));
         drop(lock);
         assert!(!folder.path(".lock").exists());
+    }
+
+    #[test]
+    fn kernel_lock_requires_a_regular_file() {
+        let f = Folder::new();
+        fs::create_dir(f.path(".lock.rust")).unwrap();
+        assert!(f.files.exclusive().is_err());
+    }
+
+    #[test]
+    fn read_only_kernel_lock_still_excludes_contenders() {
+        let f = Folder::new();
+        let path = f.path(".lock.rust");
+        fs::write(&path, "").unwrap();
+        fs::set_permissions(path, PermissionsExt::from_mode(0o444)).unwrap();
+        let _lock = f.files.exclusive().unwrap().unwrap();
+        assert!(f.files.exclusive().unwrap().is_none());
+    }
+
+    #[test]
+    fn unsupported_rename_names_the_required_feature() {
+        let f = Folder::new();
+        for errno in [Errno::NOTSUP, Errno::OPNOTSUPP, Errno::NOSYS, Errno::INVAL] {
+            let Err(error) = f.files.rename_failure(errno) else {
+                panic!()
+            };
+            assert_eq!(error.exit_code(), 73);
+            assert!(error.to_string().contains("no-replace rename"));
+        }
+    }
+
+    #[test]
+    fn release_requires_an_unused_destination() {
+        let f = Folder::new();
+        let Ok(LockAttempt::Acquired(lock)) = f.lock_after(Duration::ZERO) else {
+            panic!()
+        };
+        fs::create_dir(f.path(&format!(".lock.stale.{}", std::process::id()))).unwrap();
+        drop(lock);
+        assert!(f.path(".lock/pid").exists());
+    }
+
+    #[test]
+    fn release_preserves_a_lock_swapped_during_rename() {
+        let f = Folder::new();
+        let path = f.path(".lock");
+        f.add_lock(DEAD);
+        let directory = File::open(&path).unwrap();
+        let owner = LockOwner::read(&path);
+        fs::rename(&path, f.path(".previous")).unwrap();
+        f.add_lock(DEAD);
+        assert!(!clear(&path, &directory, &owner).unwrap());
+        let replacement = File::open(&path).unwrap();
+        fs::write(path.join("started"), "2").unwrap();
+        assert!(!clear(&path, &replacement, &owner).unwrap());
+        assert_eq!(fs::read_to_string(path.join("started")).unwrap(), "2");
     }
 
     #[test]
@@ -671,7 +746,8 @@ fi"#,
         let owner = LockOwner::read(&lock);
         let now = SystemTime::now();
         let old = now + Duration::from_secs(40);
-        let reclaim = |time| f.files.reclaim(&lock, &original, &owner, time, &Machine);
+        fs::create_dir(f.path(&format!(".lock.stale.{}", std::process::id()))).unwrap();
+        let reclaim = |time| SlotFolder::reclaim(&lock, &original, &owner, time, &Machine).unwrap();
         assert!(!reclaim(now));
         fs::write(lock.join("started"), "2").unwrap();
         assert!(!reclaim(old));
@@ -689,6 +765,7 @@ fi"#,
         fs::rename(f.path(".lock"), f.path(".displaced")).unwrap();
         f.add_lock(&lock.owner.pid.to_string());
         fs::write(f.path(".lock/started"), &lock.owner.started).unwrap();
+        assert!(!lock.held());
         drop(lock);
         assert!(f.path(".lock/pid").exists());
     }
@@ -700,6 +777,7 @@ fi"#,
             panic!()
         };
         fs::write(f.path(".lock/started"), "changed").unwrap();
+        assert!(!lock.held());
         drop(lock);
         assert!(f.path(".lock/pid").exists());
     }

@@ -22,6 +22,8 @@ pub(crate) enum SlotError {
     Settings { path: PathBuf, problem: String },
     #[error("heavy-slot: cannot write {} (sandbox?); run this command escalated", .0.display())]
     CannotWrite(PathBuf),
+    #[error("heavy-slot: {} requires a filesystem that supports atomic no-replace rename", .0.display())]
+    UnsupportedRename(PathBuf),
     #[error("heavy-slot: cannot read {}: {problem}", path.display())]
     CannotRead { path: PathBuf, problem: String },
     #[error("heavy-slot: not a directory: {}", .0.display())]
@@ -76,7 +78,10 @@ impl SlotError {
             | Self::AlreadyExists(_)
             | Self::StopRefused { .. }
             | Self::KillWithheld { .. } => 65,
-            Self::CannotWrite(_) | Self::CannotRead { .. } | Self::NotAFolder(_) => 73,
+            Self::UnsupportedRename(_)
+            | Self::CannotWrite(_)
+            | Self::CannotRead { .. }
+            | Self::NotAFolder(_) => 73,
             Self::NeedSlot { .. } | Self::LockHeld(_) => 75,
             Self::Settings { .. } => 78,
             Self::CannotRun { code, .. } => *code,
