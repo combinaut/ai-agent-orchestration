@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Deserializer};
-use serde_json::Value;
+use serde_json::{Number, Value};
+use unicode_general_category::{GeneralCategory, get_general_category};
 
 use super::{Error, Result};
 
@@ -174,7 +175,7 @@ struct Manifest {
     sweep_agents: usize,
     validators: usize,
     verdicts: HashMap<Verdict, usize>,
-    version: u8,
+    version: Number,
     run_nonce: String,
     pr: String,
     runtime: Runtime,
@@ -182,7 +183,7 @@ struct Manifest {
     kind: String,
     tree: Tree,
     plan: Vec<Slice>,
-    pr_text: u8,
+    pr_text: Number,
     sweep_agent_ids: Vec<String>,
     items: Vec<Finding>,
     dropped: Vec<Finding>,
@@ -202,10 +203,19 @@ fn pr_url(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://github.com/") else {
         return false;
     };
-    let parts: Vec<_> = rest.split('/').collect();
-    matches!(parts.as_slice(),[owner,repo,"pull",number] if
-        [owner,repo].iter().all(|s| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || "._-".contains(c)))
-        && !number.is_empty() && number.bytes().all(|c|c.is_ascii_digit()))
+    let mut parts = rest.split('/');
+    let name =
+        |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || "._-".contains(c));
+    parts.next().is_some_and(name)
+        && parts.next().is_some_and(name)
+        && parts.next() == Some("pull")
+        && parts.next().is_some_and(|number| {
+            !number.is_empty()
+                && number
+                    .chars()
+                    .all(|c| get_general_category(c) == GeneralCategory::DecimalNumber)
+        })
+        && parts.next().is_none()
 }
 
 fn distinct(ids: &[String], count: usize) -> bool {
@@ -216,10 +226,10 @@ fn distinct(ids: &[String], count: usize) -> bool {
 
 impl Manifest {
     fn validate(self, head: &Sha, validators: &[String], count: usize) -> Result<Script> {
-        if self.version != 1
+        if self.version.as_f64() != Some(1.0)
             || self.kind != "full"
             || self.mode != "agents"
-            || self.pr_text != 1
+            || self.pr_text.as_f64() != Some(1.0)
             || !self.deviation.is_null()
         {
             return Err("expected full v1 agents sweep with pr_text 1 and null deviation".into());

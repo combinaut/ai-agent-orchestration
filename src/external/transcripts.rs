@@ -124,6 +124,14 @@ fn codex(id: &str, session: &str, standalone: bool) -> Vec<Candidate> {
     found
 }
 
+fn conversation_id(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => b == b'-',
+            _ => b.is_ascii_hexdigit(),
+        })
+}
+
 impl Transcripts for Local {
     fn candidates(&self, session: &str, id: &str, runtime: Option<Runtime>) -> Vec<Candidate> {
         let mut found = Vec::new();
@@ -139,7 +147,7 @@ impl Transcripts for Local {
         if runtime.is_none() || runtime == Some(Runtime::Agy) {
             found.extend(brain(id));
         }
-        if runtime.is_none() {
+        if runtime.is_none() && conversation_id(id) {
             let path = root(
                 "AGY_CONVERSATIONS_DIR",
                 ".gemini/antigravity-cli/conversations",
@@ -203,4 +211,21 @@ fn conversation(path: &Path) -> Result<String> {
         }
     }
     first.ok_or_else(|| "missing agy conversation brief".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::conversation_id;
+
+    #[test]
+    fn database_names_require_hyphenated_hex_ids() {
+        assert!(conversation_id("ABCDEFAB-1234-abcd-abcd-123456789012"));
+        for id in [
+            "simple",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz",
+        ] {
+            assert!(!conversation_id(id));
+        }
+    }
 }

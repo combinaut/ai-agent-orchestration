@@ -299,3 +299,14 @@ fn standalone_providers() {
         }).unwrap();
     }
 }
+
+#[test]
+fn numeric_version_and_pr_text_accept_one() {
+    let mut data = script();
+    data["version"] = json!(1.0);
+    data["pr_text"] = json!(1.0);
+    data["pr"] = json!("https://github.com/acme/app/pull/١");
+    assert!(Record::parse(&data.to_string()).is_ok());
+    data["pr_text"] = json!(true);
+    assert!(Record::parse(&data.to_string()).is_err());
+}
