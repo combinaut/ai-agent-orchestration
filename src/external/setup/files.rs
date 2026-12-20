@@ -50,84 +50,97 @@ fn tracked(f: &Facts, root: &Path, specs: &[&str]) -> Result<BTreeSet<PathBuf>, 
         })
         .collect::<BTreeSet<_>>();
     if f.checkout == Checkout::Behind {
-        let mut diff = vec![
-            "diff",
-            "--raw",
-            "-z",
-            "--no-renames",
-            "--no-ext-diff",
-            "HEAD",
-            "@{u}",
-            "--",
-        ];
-        diff.extend_from_slice(specs);
-        let changes = git(root, &diff)?;
-        let mut fields = changes.split_terminator('\0');
-        while let Some(info) = fields.next() {
-            let path = fields
-                .next()
-                .ok_or_else(|| Error::Refused("missing path in upstream diff".into()))?;
-            if info
-                .split_whitespace()
-                .nth(1)
-                .is_some_and(|mode| mode.starts_with("100"))
-            {
-                files.insert(path.into());
-            } else {
-                files.remove(Path::new(path));
-            }
-        }
+        update_tracked(root, specs, &mut files)?;
     }
     Ok(files)
 }
 
-fn inventory(f: &mut Facts, root: &Path) -> Result<(), Error> {
-    let manifest = source(f, root, Path::new("install-paths"))?;
-    let mut args = vec![];
-    for line in manifest.lines() {
-        let Some((kind, path)) = line.split_once(' ') else {
-            continue;
-        };
-        let dest = match kind {
-            "coordinator" => {
-                args.push(path);
-                continue;
-            }
-            "claude" => Destination::Claude,
-            "bin" => Destination::Bin,
-            _ if kind.starts_with("agy/") => Destination::Agy(kind[4..].into()),
-            _ => continue,
-        };
-        f.sources.push((dest, path.into()));
-    }
-    if args.is_empty() {
-        return Err(Error::Refused("missing coordinator pathspec".into()));
-    }
-    for path in tracked(f, root, &args)? {
-        f.sources.push((Destination::Claude, path));
-    }
-    if f.checkout == Checkout::Behind {
-        f.skills = git(root, &["ls-tree", "-z", "-d", "--name-only", "@{u}:skills"])?
-            .split_terminator('\0')
-            .map(String::from)
-            .collect();
-    } else {
-        for path in list(&root.join("skills"))? {
-            if path.is_dir()
-                && let Some(name) = path.file_name()
-            {
-                f.skills.push(name.to_string_lossy().into_owned());
-            }
+fn update_tracked(root: &Path, specs: &[&str], files: &mut BTreeSet<PathBuf>) -> Result<(), Error> {
+    let mut diff = vec![
+        "diff",
+        "--raw",
+        "-z",
+        "--no-renames",
+        "--no-ext-diff",
+        "HEAD",
+        "@{u}",
+        "--",
+    ];
+    diff.extend_from_slice(specs);
+    let changes = git(root, &diff)?;
+    let mut fields = changes.split_terminator('\0');
+    while let Some(info) = fields.next() {
+        let path = fields
+            .next()
+            .ok_or_else(|| Error::Refused("missing path in upstream diff".into()))?;
+        if info
+            .split_whitespace()
+            .nth(1)
+            .is_some_and(|mode| mode.starts_with("100"))
+        {
+            files.insert(path.into());
+        } else {
+            files.remove(Path::new(path));
         }
     }
     Ok(())
 }
+
+fn destination(kind: &str) -> Option<Destination> {
+    match kind {
+        "claude" => Some(Destination::Claude),
+        "bin" => Some(Destination::Bin),
+        _ => kind
+            .strip_prefix("agy/")
+            .map(|name| Destination::Agy(name.into())),
+    }
+}
+
+fn skills(f: &Facts, root: &Path) -> Result<Vec<String>, Error> {
+    if f.checkout == Checkout::Behind {
+        return Ok(
+            git(root, &["ls-tree", "-z", "-d", "--name-only", "@{u}:skills"])?
+                .split_terminator('\0')
+                .map(String::from)
+                .collect(),
+        );
+    }
+    Ok(list(&root.join("skills"))?
+        .into_iter()
+        .filter(|p| p.is_dir())
+        .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .collect())
+}
+
+fn inventory(f: &mut Facts, root: &Path) -> Result<(), Error> {
+    let manifest = source(f, root, Path::new("install-paths"))?;
+    let entries = manifest.lines().filter_map(|line| line.split_once(' '));
+    let specs: Vec<_> = entries
+        .clone()
+        .filter_map(|(kind, path)| (kind == "coordinator").then_some(path))
+        .collect();
+    if specs.is_empty() {
+        return Err(Error::Refused("missing coordinator pathspec".into()));
+    }
+    f.sources = entries
+        .filter_map(|(kind, path)| Some((destination(kind)?, path.into())))
+        .collect();
+    f.sources.extend(
+        tracked(f, root, &specs)?
+            .into_iter()
+            .map(|path| (Destination::Claude, path)),
+    );
+    f.skills = skills(f, root)?;
+    Ok(())
+}
+
 fn markdown(dir: &Path) -> Result<Vec<PathBuf>, Error> {
     Ok(list(dir)?
         .into_iter()
         .filter(|p| p.extension().is_some_and(|x| x == "md"))
         .collect())
 }
+
 fn same(a: &Path, b: &Path) -> bool {
     if a == b || fs::read_link(a).is_ok_and(|p| a.parent().unwrap_or(a).join(p) == b) {
         return true;
@@ -137,6 +150,7 @@ fn same(a: &Path, b: &Path) -> bool {
         _ => false,
     }
 }
+
 fn rules(f: &mut Facts, root: &Path) -> Result<(), Error> {
     let dir = f.claude().join("rules");
     let claude = f.claude().join("CLAUDE.md");
@@ -152,12 +166,25 @@ fn rules(f: &mut Facts, root: &Path) -> Result<(), Error> {
             f.rules.insert(p.clone(), read(&p)?);
         }
     }
-    for rel in tracked(f, root, &[":(glob)rules/*.md"])? {
-        let text = source(f, root, &rel)?;
-        f.rules.insert(f.claude().join(&rel), text);
-        f.sources.push((Destination::Claude, rel));
-    }
-    for p in [claude, codex] {
+    let tracked_rules = tracked(f, root, &[":(glob)rules/*.md"])?;
+    let contents = tracked_rules
+        .iter()
+        .map(|rel| {
+            let text = source(f, root, rel)?;
+            Ok((f.claude().join(rel), text))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    f.rules.extend(contents);
+    f.sources.extend(
+        tracked_rules
+            .into_iter()
+            .map(|rel| (Destination::Claude, rel)),
+    );
+    record_rule_files(f, root, [claude, codex])
+}
+
+fn record_rule_files(f: &mut Facts, root: &Path, paths: [PathBuf; 2]) -> Result<(), Error> {
+    for p in paths {
         if p.is_symlink() && p.canonicalize().is_err() {
             f.unsafe_rules.insert(p.clone());
         }
@@ -173,9 +200,21 @@ fn rules(f: &mut Facts, root: &Path) -> Result<(), Error> {
     }
     record(f, &f.plugin().join("hooks.json"), true)
 }
-pub(super) fn collect(f: &mut Facts, root: &Path) -> Result<(), Error> {
-    inventory(f, root)?;
-    rules(f, root)?;
+
+fn record_path(f: &mut Facts, path: &Path) -> Result<(), Error> {
+    let claude = f.claude();
+    for p in path.ancestors().take_while(|a| *a != claude) {
+        if !f.entries.contains_key(p) {
+            record(f, p, false)?;
+        }
+        if !p.starts_with(&claude) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn record_links(f: &mut Facts) -> Result<(), Error> {
     let claude = f.claude();
     let mut paths = targets(f).into_keys().collect::<Vec<_>>();
     paths.extend(f.manifest.iter().flatten().cloned());
@@ -185,63 +224,68 @@ pub(super) fn collect(f: &mut Facts, root: &Path) -> Result<(), Error> {
             .map(|s| claude.join(format!("commands/{s}.md"))),
     );
     paths.extend(list(&claude.join("skills"))?);
-    paths.extend(
-        [
-            "heavy-slots",
-            "context-usage",
-            "coordinator/watchers/bindings",
-            "coordinator/watchers/prod-context",
-        ]
-        .map(|s| claude.join(s)),
-    );
+    paths.extend(f.runtime_dirs());
     for path in paths {
-        for p in path.ancestors().take_while(|a| *a != claude) {
-            if !f.entries.contains_key(p) {
-                record(f, p, false)?;
-            }
-            if !p.starts_with(&claude) {
-                break;
-            }
+        record_path(f, &path)?;
+    }
+    Ok(())
+}
+
+fn mark_deleted(f: &mut Facts, root: &Path) -> Result<(), Error> {
+    let gone = git(
+        root,
+        &[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--diff-filter=D",
+            "-z",
+            "HEAD",
+            "@{u}",
+        ],
+    )?;
+    let deleted = gone
+        .split_terminator('\0')
+        .map(|name| f.repo.join(name))
+        .collect::<BTreeSet<_>>();
+    for p in f.manifest.iter().flatten() {
+        if let Some(Entry::Link {
+            target, resolved, ..
+        }) = f.entries.get_mut(p)
+            && deleted.contains(target)
+        {
+            *resolved = None;
+            f.rules.remove(p);
         }
     }
-    if f.checkout == Checkout::Behind {
-        let gone = git(
-            root,
-            &[
-                "diff",
-                "--name-only",
-                "--no-renames",
-                "--diff-filter=D",
-                "-z",
-                "HEAD",
-                "@{u}",
-            ],
-        )?;
-        let deleted = gone
-            .split_terminator('\0')
-            .map(|name| f.repo.join(name))
-            .collect::<BTreeSet<_>>();
-        for p in f.manifest.iter().flatten() {
-            if let Some(Entry::Link {
-                target, resolved, ..
-            }) = f.entries.get_mut(p)
-                && deleted.contains(target)
-            {
-                *resolved = None;
-                f.rules.remove(p);
-            }
+    Ok(())
+}
+
+fn record_settings(f: &mut Facts) -> Result<(), Error> {
+    let claude = f.claude();
+    record(f, &claude.join("settings.json"), true)?;
+    if f.settings.migration.is_none() {
+        return Ok(());
+    }
+    for p in list(&claude)? {
+        if p.file_name()
+            .is_some_and(|s| s.to_string_lossy().starts_with("orchestration.env.bak"))
+        {
+            record(f, &p, false)?;
         }
+    }
+    Ok(())
+}
+
+pub(super) fn collect(f: &mut Facts, root: &Path) -> Result<(), Error> {
+    inventory(f, root)?;
+    rules(f, root)?;
+    record_links(f)?;
+    if f.checkout == Checkout::Behind {
+        mark_deleted(f, root)?;
     }
     if !f.links_only {
-        record(f, &claude.join("settings.json"), true)?;
-        if f.settings.migration.is_some() {
-            for p in list(&claude)?.into_iter().filter(|p| {
-                p.file_name()
-                    .is_some_and(|s| s.to_string_lossy().starts_with("orchestration.env.bak"))
-            }) {
-                record(f, &p, false)?;
-            }
-        }
+        record_settings(f)?;
     }
     Ok(())
 }

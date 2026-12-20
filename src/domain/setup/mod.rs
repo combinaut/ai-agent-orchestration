@@ -20,6 +20,7 @@ pub(crate) enum Error {
     #[error(transparent)]
     Io(#[from] io::Error),
 }
+
 impl Error {
     pub(crate) fn exit_code(&self) -> ExitCode {
         match self {
@@ -46,6 +47,7 @@ pub(crate) enum Action {
     Stop(PathBuf),
     Refuse(String),
 }
+
 impl fmt::Display for Action {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (name, path) = match self {
@@ -81,12 +83,14 @@ pub(crate) enum Checkout {
     Unpublished,
     NoUpstream,
 }
+
 #[derive(Default, Debug, PartialEq, Eq)]
 pub(crate) enum System {
     Mac,
     #[default]
     Linux,
 }
+
 #[derive(Default, Debug, PartialEq, Eq)]
 pub(crate) enum Herdr {
     #[default]
@@ -95,6 +99,7 @@ pub(crate) enum Herdr {
     Foreign,
     Older,
 }
+
 #[derive(Default, Debug, PartialEq, Eq)]
 pub(crate) enum Sidebar {
     #[default]
@@ -102,6 +107,7 @@ pub(crate) enum Sidebar {
     Ready,
     ManagedRadar,
 }
+
 #[derive(Default)]
 pub(crate) struct Facts {
     pub(crate) home: PathBuf,
@@ -130,12 +136,14 @@ pub(crate) struct Facts {
     pub(crate) font: Option<PathBuf>,
     pub(crate) lock: Option<u32>,
 }
+
 #[derive(Debug)]
 pub(crate) enum Destination {
     Claude,
     Bin,
     Agy(PathBuf),
 }
+
 #[derive(Debug)]
 pub(crate) enum Entry {
     File(String),
@@ -146,14 +154,27 @@ pub(crate) enum Entry {
         content: Option<String>,
     },
 }
+
 impl Facts {
+    pub(crate) fn runtime_dirs(&self) -> [PathBuf; 4] {
+        [
+            "heavy-slots",
+            "context-usage",
+            "coordinator/watchers/bindings",
+            "coordinator/watchers/prod-context",
+        ]
+        .map(|p| self.claude().join(p))
+    }
+
     pub(crate) fn claude(&self) -> PathBuf {
         self.home.join(".claude")
     }
+
     pub(crate) fn plugin(&self) -> PathBuf {
         self.home
             .join(".gemini/config/plugins/ai-agent-orchestration")
     }
+
     fn content(&self, p: &Path) -> Option<&str> {
         match self.entries.get(p)? {
             Entry::File(s)
@@ -163,12 +184,14 @@ impl Facts {
             _ => None,
         }
     }
+
     fn replace(&self, p: PathBuf, actions: &mut Vec<Action>) {
         if self.entries.contains_key(&p) {
             actions.push(Action::Backup(p.clone()));
         }
         actions.push(Action::Write(p));
     }
+
     fn refusal(&self) -> Option<String> {
         if self.links_only && self.manifest.is_none() {
             return Some("--links-only needs an existing install".into());
@@ -196,6 +219,30 @@ impl Facts {
     }
 }
 
+fn environment(facts: &Facts, actions: &mut Vec<Action>) {
+    if !facts.settings.herdr {
+        return;
+    }
+    if facts.herdr == Herdr::Install {
+        actions.push(Action::Write(facts.home.join(".local/bin/herdr")));
+    }
+    let plugins = ["todo", "settings", "usage", "update", "quota", "agents"];
+    actions.extend(
+        plugins
+            .into_iter()
+            .filter(|name| *name != "agents" || facts.sidebar != Sidebar::Unavailable)
+            .map(|name| facts.repo.join(format!("env/herdr/{name}-plugin")))
+            .filter(|path| !facts.plugins.contains(path))
+            .map(Action::Plugin),
+    );
+    if facts.sidebar == Sidebar::ManagedRadar {
+        actions.push(Action::RetireRadar);
+    }
+    if let Some(path) = &facts.font {
+        actions.push(Action::Write(path.clone()));
+    }
+}
+
 pub(crate) fn plan(facts: &Facts) -> Vec<Action> {
     if let Some(reason) = facts.refusal() {
         return vec![Action::Refuse(reason)];
@@ -210,31 +257,13 @@ pub(crate) fn plan(facts: &Facts) -> Vec<Action> {
     if !facts.links_only {
         facts.settings.plan(facts, &mut actions);
         hooks::merge(facts, &mut actions);
-        if facts.settings.herdr {
-            if facts.herdr == Herdr::Install {
-                actions.push(Action::Write(facts.home.join(".local/bin/herdr")));
-            }
-            for name in ["todo", "settings", "usage", "update", "quota", "agents"] {
-                if name == "agents" && facts.sidebar == Sidebar::Unavailable {
-                    continue;
-                }
-                let path = facts.repo.join(format!("env/herdr/{name}-plugin"));
-                if !facts.plugins.contains(&path) {
-                    actions.push(Action::Plugin(path));
-                }
-            }
-            if facts.sidebar == Sidebar::ManagedRadar {
-                actions.push(Action::RetireRadar);
-            }
-            if let Some(path) = &facts.font {
-                actions.push(Action::Write(path.clone()));
-            }
-        }
+        environment(facts, &mut actions);
         services::sync(facts, &mut actions);
     }
     rules::sync(facts, &mut actions);
     actions
 }
+
 pub(crate) use links::targets;
 
 #[cfg(test)]

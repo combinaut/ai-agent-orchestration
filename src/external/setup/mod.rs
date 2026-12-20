@@ -13,9 +13,11 @@ mod machine;
 fn variable(key: &str) -> Option<String> {
     env::var(key).ok().filter(|s| !s.is_empty())
 }
+
 fn read(path: &Path) -> Result<String, Error> {
     fs::read_to_string(path).map_err(|e| Error::Read(path.into(), e))
 }
+
 fn list(dir: &Path) -> Result<Vec<PathBuf>, Error> {
     match fs::read_dir(dir) {
         Ok(items) => {
@@ -29,6 +31,7 @@ fn list(dir: &Path) -> Result<Vec<PathBuf>, Error> {
         Err(e) => Err(Error::Read(dir.into(), e)),
     }
 }
+
 fn git(root: &Path, args: &[&str]) -> Result<String, Error> {
     let result = Command::new("git")
         .args(["--no-optional-locks", "-c", "core.fsmonitor=false", "-C"])
@@ -45,6 +48,7 @@ fn git(root: &Path, args: &[&str]) -> Result<String, Error> {
     }
     String::from_utf8(result.stdout).map_err(|_| Error::Refused("non-UTF-8 git output".into()))
 }
+
 fn checkout(repo: &Path) -> Result<Checkout, Error> {
     if !repo.try_exists()? {
         return Ok(Checkout::Missing);
@@ -66,6 +70,10 @@ fn checkout(repo: &Path) -> Result<Checkout, Error> {
     {
         return Ok(Checkout::Unpublished);
     }
+    upstream(repo)
+}
+
+fn upstream(repo: &Path) -> Result<Checkout, Error> {
     if !git(
         repo,
         &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
@@ -75,48 +83,53 @@ fn checkout(repo: &Path) -> Result<Checkout, Error> {
         return Ok(Checkout::NoUpstream);
     }
     let head = git(repo, &["rev-parse", "HEAD"])?;
-    if head != git(repo, &["rev-parse", "@{u}"])? {
-        if git(repo, &["merge-base", "HEAD", "@{u}"])? != head {
-            return Err(Error::Refused(
-                "clone cannot fast-forward to its upstream".into(),
-            ));
-        }
-        return Ok(Checkout::Behind);
+    if head == git(repo, &["rev-parse", "@{u}"])? {
+        return Ok(Checkout::Current);
     }
-    Ok(Checkout::Current)
+    if git(repo, &["merge-base", "HEAD", "@{u}"])? != head {
+        return Err(Error::Refused(
+            "clone cannot fast-forward to its upstream".into(),
+        ));
+    }
+    Ok(Checkout::Behind)
 }
-fn settings(home: &Path, adapter: Option<String>, links_only: bool) -> Result<Settings, Error> {
-    let dir = home.join(".claude");
-    let path = if let Some(p) = variable("ORCH_CONFIG") {
-        let absolute = env::current_dir()?.join(p);
-        if !absolute.is_file() {
-            return Err(Error::Refused(format!(
-                "ORCH_CONFIG is not a regular file: {}",
-                absolute.display()
-            )));
-        }
-        absolute
-    } else {
-        dir.join("orchestration.toml")
+
+fn config_path(dir: &Path) -> Result<PathBuf, Error> {
+    let Some(path) = variable("ORCH_CONFIG") else {
+        return Ok(dir.join("orchestration.toml"));
     };
-    let mut s = if path.try_exists()? {
-        let result = Settings::parse(path.clone(), &read(&path)?);
-        if links_only {
-            result.unwrap_or_else(|_| Settings {
-                path,
-                ..Settings::default()
-            })
-        } else {
-            result?
-        }
-    } else {
-        let mut s = Settings::parse(path, "")?;
+    let absolute = env::current_dir()?.join(path);
+    if !absolute.is_file() {
+        return Err(Error::Refused(format!(
+            "ORCH_CONFIG is not a regular file: {}",
+            absolute.display()
+        )));
+    }
+    Ok(absolute)
+}
+
+fn load_settings(dir: &Path, links_only: bool) -> Result<Settings, Error> {
+    let path = config_path(dir)?;
+    if !path.try_exists()? {
+        let mut settings = Settings::parse(path, "")?;
         let old = dir.join("orchestration.env");
         if old.is_file() {
-            s.migrate(&old, &read(&old)?)?;
+            settings.migrate(&old, &read(&old)?)?;
         }
-        s
-    };
+        return Ok(settings);
+    }
+    let result = Settings::parse(path.clone(), &read(&path)?);
+    if links_only && result.is_err() {
+        return Ok(Settings {
+            path,
+            ..Settings::default()
+        });
+    }
+    result
+}
+
+fn settings(home: &Path, adapter: Option<String>, links_only: bool) -> Result<Settings, Error> {
+    let mut s = load_settings(&home.join(".claude"), links_only)?;
     if !links_only && let Some(name) = adapter.or_else(|| variable("ORCH_ENV")) {
         s.environment(&name)?;
     }
@@ -129,14 +142,7 @@ fn settings(home: &Path, adapter: Option<String>, links_only: bool) -> Result<Se
     Ok(s)
 }
 
-pub(crate) fn inspect(
-    source: Option<PathBuf>,
-    links_only: bool,
-    adapter: Option<String>,
-) -> Result<Facts, Error> {
-    let home =
-        PathBuf::from(variable("HOME").ok_or_else(|| Error::Refused("HOME is unset".into()))?);
-    let settings = settings(&home, adapter, links_only)?;
+fn clone_path(home: &Path, settings: &Settings) -> Result<PathBuf, Error> {
     let repo = variable("ORCH_REPO_PATH")
         .or_else(|| settings.repo.clone())
         .filter(|s| !s.is_empty())
@@ -152,18 +158,25 @@ pub(crate) fn inspect(
         .ancestors()
         .find(|p| p.exists())
         .ok_or_else(|| Error::Refused("no accessible parent for clone".into()))?;
-    let repo = parent.canonicalize()?.join(
+    Ok(parent.canonicalize()?.join(
         absolute
             .strip_prefix(parent)
             .map_err(|_| Error::Refused("invalid clone path".into()))?,
-    );
+    ))
+}
+
+fn initial_facts(links_only: bool, adapter: Option<String>) -> Result<Facts, Error> {
+    let home =
+        PathBuf::from(variable("HOME").ok_or_else(|| Error::Refused("HOME is unset".into()))?);
+    let settings = settings(&home, adapter, links_only)?;
+    let repo = clone_path(&home, &settings)?;
     let system = match env::consts::OS {
         "macos" => System::Mac,
         "linux" => System::Linux,
         _ => return Err(Error::Refused("unsupported platform".into())),
     };
     let codex = variable("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from);
-    let mut f = Facts {
+    Ok(Facts {
         home,
         repo,
         codex,
@@ -171,7 +184,15 @@ pub(crate) fn inspect(
         links_only,
         settings,
         ..Facts::default()
-    };
+    })
+}
+
+pub(crate) fn inspect(
+    source: Option<PathBuf>,
+    links_only: bool,
+    adapter: Option<String>,
+) -> Result<Facts, Error> {
+    let mut f = initial_facts(links_only, adapter)?;
     let manifest = f.claude().join(".orch-links");
     if manifest.is_file() {
         f.manifest = Some(read(&manifest)?.lines().map(PathBuf::from).collect());

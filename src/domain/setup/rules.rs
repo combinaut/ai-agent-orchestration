@@ -33,6 +33,7 @@ fn scoped(text: &str) -> bool {
     }
     false
 }
+
 fn patch(old: &str, block: &str) -> Option<String> {
     let start = block.lines().next()?;
     let end = block.lines().next_back()?;
@@ -69,6 +70,7 @@ fn patch(old: &str, block: &str) -> Option<String> {
         _ => None,
     }
 }
+
 fn include(block: &mut String, path: &Path, text: &str) {
     let _ = writeln!(block, "\n<!-- from {} -->\n", path.display());
     block.push_str(&text.replace('\r', ""));
@@ -76,6 +78,7 @@ fn include(block: &mut String, path: &Path, text: &str) {
         block.push('\n');
     }
 }
+
 fn agy(f: &Facts, out: &mut Vec<Action>) {
     let dir = f.plugin().join("rules");
     let mut keep = BTreeSet::new();
@@ -98,29 +101,38 @@ fn agy(f: &Facts, out: &mut Vec<Action>) {
         }
         keep.insert(dest);
     }
-    for (p, e) in &f.entries {
-        if p.parent() == Some(&dir)
-            && matches!(e, Entry::File(_))
-            && p.file_name()
+    let stale = f.entries.iter().filter(|(path, entry)| {
+        path.parent() == Some(&dir)
+            && matches!(entry, Entry::File(_))
+            && path
+                .file_name()
                 .is_some_and(|n| n.to_string_lossy().starts_with("claude-"))
-            && !keep.contains(p)
-        {
-            out.push(Action::Remove(p.clone()));
-        }
-    }
+            && !keep.contains(*path)
+    });
+    out.extend(stale.map(|(p, _)| Action::Remove(p.clone())));
+}
+
+fn agy_hooks(f: &Facts, out: &mut Vec<Action>) {
     let path = f.plugin().join("hooks.json");
     let command = format!(
         "ORCH_CONFIG={} python3 -I -S ~/.claude/hooks/guard-bash-agy.py",
         quote(&f.settings.path)
     );
-    let expected = json!({"ai-agent-orchestration-guard-bash":{"PreToolUse":[{"matcher":"run_command|manage_task","hooks":[{"type":"command","command":command,"timeout":10}]}]}});
-    if !matches!(f.entries.get(&path),Some(Entry::File(s)) if serde_json::from_str::<Value>(s).ok().as_ref()==Some(&expected))
-    {
+    let hook = json!({"type":"command","command":command,"timeout":10});
+    let group = json!({"matcher":"run_command|manage_task","hooks":[hook]});
+    let expected = json!({"ai-agent-orchestration-guard-bash":{"PreToolUse":[group]}});
+    let current = match f.entries.get(&path) {
+        Some(Entry::File(text)) => serde_json::from_str::<Value>(text).ok(),
+        _ => None,
+    };
+    if current != Some(expected) {
         f.replace(path, out);
     }
 }
+
 pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
     agy(f, out);
+    agy_hooks(f, out);
     let claude = f.claude().join("CLAUDE.md");
     let mut text = f.content(&claude).map(String::from);
     if !f.links_only
@@ -130,6 +142,10 @@ pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
         f.replace(claude.clone(), out);
         text = Some(new);
     }
+    codex(f, &claude, text.as_deref(), out);
+}
+
+fn codex(f: &Facts, claude: &Path, text: Option<&str>, out: &mut Vec<Action>) {
     let dest = f.codex.join("AGENTS.md");
     if f.unsafe_rules.contains(&dest) {
         return;
@@ -138,7 +154,7 @@ pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
         "{START}\nCopied from your Claude global rules. Edit those files, then run install.sh.\n"
     );
     if let Some(s) = text {
-        include(&mut block, &claude, &s);
+        include(&mut block, claude, s);
     }
     for (path, s) in &f.rules {
         if !scoped(s) {

@@ -13,6 +13,7 @@ fn fixture() -> Facts {
         ..Facts::default()
     }
 }
+
 fn link(target: &str) -> Entry {
     Entry::Link {
         target: target.into(),
@@ -20,6 +21,7 @@ fn link(target: &str) -> Entry {
         content: None,
     }
 }
+
 fn refused(f: &Facts) -> bool {
     matches!(plan(f).as_slice(), [Action::Refuse(_)])
 }
@@ -37,6 +39,7 @@ fn local_work_blocks_all_changes() {
         ..fixture()
     }));
 }
+
 #[test]
 fn links_only_requires_manifest_and_skips_settings() {
     let mut f = Facts {
@@ -55,6 +58,7 @@ fn links_only_requires_manifest_and_skips_settings() {
     assert!(!actions.contains(&Action::Write(f.claude().join("CLAUDE.md"))));
     assert!(actions.contains(&Action::Write(f.codex.join("AGENTS.md"))));
 }
+
 #[test]
 fn foreign_shared_skill_survives() {
     let mut f = fixture();
@@ -72,6 +76,7 @@ fn foreign_shared_skill_survives() {
             Action::Link(path.clone(), "/kit/skills/demo".into())
         ]));
 }
+
 #[test]
 fn only_owned_stale_links_are_removed() {
     let mut f = fixture();
@@ -85,6 +90,7 @@ fn only_owned_stale_links_are_removed() {
     assert!(actions.contains(&Action::Remove(old)));
     assert!(!actions.contains(&Action::Remove(other)));
 }
+
 #[test]
 fn coordinator_parent_is_replaced_once() {
     let mut f = fixture();
@@ -102,6 +108,7 @@ fn coordinator_parent_is_replaced_once() {
     );
     assert!(actions.contains(&Action::Directory(dir)));
 }
+
 #[test]
 fn migration_uses_free_backup_and_splits_repos() {
     let mut f = fixture();
@@ -121,6 +128,7 @@ fn migration_uses_free_backup_and_splits_repos() {
     assert!(actions.contains(&Action::Move(old.clone(), old.with_extension("env.bak.1"))));
     assert!(f.settings.families.author);
 }
+
 #[test]
 fn personal_config_is_seeded_and_retired_keys_dropped() {
     let parse = |text| Settings::parse("test.toml".into(), text);
@@ -134,6 +142,7 @@ fn personal_config_is_seeded_and_retired_keys_dropped() {
     assert!(!parse("statusline.blocks=[]").unwrap().update);
     assert!(parse("").unwrap().update);
 }
+
 fn merges(value: &serde_json::Value) -> Vec<Action> {
     let mut f = fixture();
     f.entries.insert(
@@ -144,6 +153,7 @@ fn merges(value: &serde_json::Value) -> Vec<Action> {
     hooks::merge(&f, &mut actions);
     actions
 }
+
 #[test]
 fn personal_status_and_allow_entries_survive() {
     let actions = merges(
@@ -160,6 +170,7 @@ fn personal_status_and_allow_entries_survive() {
         ]
     ));
 }
+
 #[test]
 fn unsupported_hook_shapes_are_untouched() {
     for v in [
@@ -175,20 +186,23 @@ fn unsupported_hook_shapes_are_untouched() {
             .any(|a| matches!(a, Action::Merge(_, Change::Allow(_))))
     );
 }
+
+fn refreshes_guard(matcher: &str) -> bool {
+    let hook = json!({"command":"python3 ~/.claude/hooks/guard-bash.py"});
+    let group = json!({"matcher":matcher,"hooks":[hook]});
+    let actions = merges(&json!({"hooks":{"PreToolUse":[group]}}));
+    actions
+        .iter()
+        .any(|a| matches!(a, Action::Merge(_, Change::RefreshGuard(_))))
+}
+
 #[test]
 fn legacy_guard_refreshes_only_for_bash() {
     for matcher in ["Bash", "^Bash$", "Read,Bash", "Read", "*"] {
-        let actions = merges(
-            &json!({"hooks":{"PreToolUse":[{"matcher":matcher,"hooks":[{"command":"python3 ~/.claude/hooks/guard-bash.py"}]}]}}),
-        );
-        assert_eq!(
-            actions
-                .iter()
-                .any(|a| matches!(a, Action::Merge(_, Change::RefreshGuard(_)))),
-            matcher != "Read"
-        );
+        assert_eq!(refreshes_guard(matcher), matcher != "Read", "{matcher}");
     }
 }
+
 #[test]
 fn malformed_or_current_markers_are_preserved() {
     let mut f = fixture();
@@ -208,6 +222,7 @@ fn malformed_or_current_markers_are_preserved() {
     );
     assert!(plan(&f).contains(&Action::Write(p)));
 }
+
 #[test]
 fn scoped_rules_stay_private() {
     let mut f = fixture();
@@ -222,28 +237,37 @@ fn scoped_rules_stay_private() {
     f.unsafe_rules.insert(f.codex.join("AGENTS.md"));
     assert!(!plan(&f).contains(&Action::Write(f.codex.join("AGENTS.md"))));
 }
-#[test]
-fn registrations_follow_platform_and_families() {
+
+fn service_fixture() -> Facts {
     let mut f = fixture();
     f.settings.services = true;
     f.settings.families.usage = false;
-    for suffix in [
+    f.sources = [
         "linux/context",
         "macos/context",
         "linux/coord-audit",
         "linux/coord-pulls",
         "linux/coord-usage",
-    ] {
-        f.sources.push((
+    ]
+    .into_iter()
+    .map(|suffix| {
+        (
             Destination::Claude,
             format!("coordinator/watchers/service/{suffix}.service.template").into(),
-        ));
-    }
+        )
+    })
+    .collect();
     f.sources.push((
         Destination::Claude,
         "coordinator/service/linux/map.timer.template".into(),
     ));
     f.services.insert("old".into(), true);
+    f
+}
+
+#[test]
+fn registrations_follow_platform_and_families() {
+    let mut f = service_fixture();
     let mut actions = vec![];
     services::sync(&f, &mut actions);
     assert!(matches!(
@@ -266,6 +290,11 @@ fn registrations_follow_platform_and_families() {
             .count(),
         5
     );
+}
+
+#[test]
+fn pending_migration_or_disabled_services_skip_registration() {
+    let mut f = service_fixture();
     f.migration_pending = true;
     assert!(
         !plan(&f)
@@ -276,6 +305,7 @@ fn registrations_follow_platform_and_families() {
     f.settings.services = false;
     assert!(!plan(&f).iter().any(|a| matches!(a, Action::Register(_))));
 }
+
 #[test]
 fn service_restarts_only_on_revision_change() {
     let mut f = fixture();
@@ -306,6 +336,7 @@ fn service_restarts_only_on_revision_change() {
     f.services.insert("context.service".into(), false);
     assert!(plan(&f).contains(&Action::Register(rendered)));
 }
+
 #[test]
 fn herdr_and_chrome_follow_machine_facts() {
     let mut f = fixture();
@@ -320,4 +351,47 @@ fn herdr_and_chrome_follow_machine_facts() {
     f.font = Some("/font".into());
     f.entries.insert("/font".into(), link("/foreign"));
     assert!(refused(&f));
+}
+
+#[test]
+fn migration_validates_all_names_before_applying_settings() {
+    let old = Path::new("orchestration.env");
+    let mut settings = Settings::default();
+    for name in [
+        "owner",
+        "/repo",
+        "owner/",
+        "owner/a/b",
+        "../repo",
+        "owner/.",
+        "owner/..",
+    ] {
+        let text = format!("ORCH_PR_AUTHOR=me\nORCH_BIG_REPO_REMOTES=good/repo {name}");
+        assert!(settings.migrate(old, &text).is_err());
+        assert!(!settings.families.author);
+        assert!(settings.migration.is_none());
+    }
+}
+
+#[test]
+fn migration_keeps_repo_order_and_last_setting() {
+    let mut f = fixture();
+    let old = f.claude().join("orchestration.env");
+    f.settings
+        .migrate(
+            &old,
+            "# repos\nexport ORCH_BIG_REPO_REMOTES='a/b c/d'\nORCH_ENV=herdr\nORCH_ENV=none",
+        )
+        .unwrap();
+    assert!(!f.settings.herdr);
+    let mut actions = vec![];
+    f.settings.plan(&f, &mut actions);
+    let dir = f.claude().join("orchestration-repo-snippets");
+    assert_eq!(
+        actions[1..3],
+        [
+            Action::Write(dir.join("a/b.toml")),
+            Action::Write(dir.join("c/d.toml"))
+        ]
+    );
 }

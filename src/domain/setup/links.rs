@@ -5,14 +5,18 @@ use std::{
 
 use super::{Action, Destination, Entry, Facts};
 
+fn skill_links(f: &Facts, skill: &str) -> [(PathBuf, PathBuf); 3] {
+    let suffix = Path::new("skills").join(skill);
+    [f.claude(), f.home.join(".agents"), f.plugin()]
+        .map(|root| (root.join(&suffix), f.repo.join(&suffix)))
+}
+
 pub(crate) fn targets(f: &Facts) -> BTreeMap<PathBuf, PathBuf> {
-    let mut links = BTreeMap::new();
-    for skill in &f.skills {
-        let suffix = Path::new("skills").join(skill);
-        for root in [f.claude(), f.home.join(".agents"), f.plugin()] {
-            links.insert(root.join(&suffix), f.repo.join(&suffix));
-        }
-    }
+    let mut links: BTreeMap<_, _> = f
+        .skills
+        .iter()
+        .flat_map(|skill| skill_links(f, skill))
+        .collect();
     for (kind, path) in &f.sources {
         let dest = match kind {
             Destination::Claude => f.claude().join(path),
@@ -39,113 +43,145 @@ fn shared_owned(f: &Facts, path: &Path, entry: &Entry) -> bool {
     let Some(name) = path.file_name() else {
         return false;
     };
+    let claude = f.claude().join("skills").join(name);
     real.starts_with(&f.repo)
-        || matches!(f.entries.get(&f.claude().join("skills").join(name)),Some(Entry::Link{resolved:Some(p),..}) if p==real)
+        || matches!(f.entries.get(&claude), Some(Entry::Link { resolved: Some(p), .. }) if p == real)
 }
+
+fn replace_parent(f: &Facts, path: &Path) -> bool {
+    let claude = f.claude();
+    if path == claude || !path.starts_with(&claude) {
+        return false;
+    }
+    let Some(Entry::Link { resolved, .. }) = f.entries.get(path) else {
+        return false;
+    };
+    path.starts_with(claude.join("coordinator"))
+        || resolved.as_ref().is_some_and(|p| p.starts_with(&f.repo))
+}
+
+fn parent_replaced(path: &Path, replaced: &BTreeSet<PathBuf>) -> bool {
+    path.ancestors().skip(1).any(|a| replaced.contains(a))
+}
+
 fn directories(
     f: &Facts,
     links: &BTreeMap<PathBuf, PathBuf>,
     out: &mut Vec<Action>,
 ) -> BTreeSet<PathBuf> {
-    let claude = f.claude();
-    let mut replaced = BTreeSet::new();
-    let runtime = [
-        "heavy-slots",
-        "context-usage",
-        "coordinator/watchers/bindings",
-        "coordinator/watchers/prod-context",
-    ]
-    .map(|p| claude.join(p));
-    for path in links
+    let runtime = f.runtime_dirs();
+    let replaced: BTreeSet<_> = links
         .keys()
         .flat_map(|p| p.ancestors().skip(1))
         .chain(runtime.iter().flat_map(|p| p.ancestors()))
-    {
-        if path == claude || !path.starts_with(&claude) {
-            continue;
-        }
-        if let Some(Entry::Link { resolved, .. }) = f.entries.get(path)
-            && (path.starts_with(claude.join("coordinator"))
-                || resolved.as_ref().is_some_and(|p| p.starts_with(&f.repo)))
-        {
-            replaced.insert(path.to_owned());
-        }
-    }
-    for p in &replaced {
-        if !p.ancestors().skip(1).any(|a| replaced.contains(a)) {
-            out.push(Action::Backup(p.clone()));
-            out.push(Action::Directory(p.clone()));
-        }
-    }
-    for p in runtime {
-        if !replaced.contains(&p)
-            && (!f.entries.contains_key(&p) || p.ancestors().any(|a| replaced.contains(a)))
-        {
-            out.push(Action::Directory(p));
-        }
-    }
+        .filter(|p| replace_parent(f, p))
+        .map(Path::to_owned)
+        .collect();
+    let roots = replaced.iter().filter(|p| !parent_replaced(p, &replaced));
+    out.extend(roots.flat_map(|p| [Action::Backup(p.clone()), Action::Directory(p.clone())]));
+    let missing = runtime
+        .into_iter()
+        .filter(|p| !replaced.contains(p))
+        .filter(|p| !f.entries.contains_key(p) || parent_replaced(p, &replaced));
+    out.extend(missing.map(Action::Directory));
     replaced
 }
+
+fn stale(f: &Facts, path: &Path) -> bool {
+    let Some(Entry::Link {
+        target, resolved, ..
+    }) = f.entries.get(path)
+    else {
+        return false;
+    };
+    let excluded = path
+        .strip_prefix(f.claude().join("coordinator"))
+        .is_ok_and(|s| f.repo.join("coordinator").join(s) == *target);
+    target.starts_with(&f.repo) && (resolved.is_none() || excluded)
+}
+
+fn skill_backup(path: &Path) -> bool {
+    let name = path.to_string_lossy();
+    let Some((_, suffix)) = name.rsplit_once(".bak.") else {
+        return false;
+    };
+    let mut parts = suffix.split('.');
+    parts
+        .next()
+        .is_some_and(|v| v.len() == 14 && v.bytes().all(|b| b.is_ascii_digit()))
+        && parts.next().is_none_or(|n| n.parse::<u32>().is_ok())
+        && parts.next().is_none()
+}
+
+fn backup_skills(f: &Facts, out: &mut Vec<Action>) {
+    let commands = f.claude().join("commands");
+    let skills = f.claude().join("skills");
+    out.extend(
+        f.skills
+            .iter()
+            .map(|skill| commands.join(format!("{skill}.md")))
+            .filter(|p| f.entries.contains_key(p))
+            .map(Action::Backup),
+    );
+    out.extend(
+        f.entries
+            .keys()
+            .filter(|p| p.parent() == Some(&skills) && skill_backup(p))
+            .cloned()
+            .map(Action::Backup),
+    );
+}
+
+enum LinkState {
+    Foreign,
+    Current,
+    Conflict,
+    Missing,
+}
+
+fn classify(f: &Facts, path: &Path, target: &Path, replaced: &BTreeSet<PathBuf>) -> LinkState {
+    let Some(entry) = f.entries.get(path) else {
+        return LinkState::Missing;
+    };
+    if path.ancestors().any(|p| replaced.contains(p)) {
+        return LinkState::Missing;
+    }
+    if path.starts_with(f.home.join(".agents/skills")) && !shared_owned(f, path, entry) {
+        return LinkState::Foreign;
+    }
+    if matches!(entry,Entry::Link{target:t,..} if t==target) {
+        return LinkState::Current;
+    }
+    LinkState::Conflict
+}
+
 pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
     let links = targets(f);
-    let mut managed = BTreeSet::new();
-    let claude = f.claude();
     let replaced = directories(f, &links, out);
-    for p in f.manifest.iter().flatten() {
-        if let Some(Entry::Link {
-            target, resolved, ..
-        }) = f.entries.get(p)
-            && !links.contains_key(p)
-            && target.starts_with(&f.repo)
-            && (resolved.is_none()
-                || p.strip_prefix(claude.join("coordinator"))
-                    .is_ok_and(|s| f.repo.join("coordinator").join(s) == *target))
-        {
-            out.push(Action::Remove(p.clone()));
-        }
-    }
+    out.extend(
+        f.manifest
+            .iter()
+            .flatten()
+            .filter(|p| !links.contains_key(*p) && stale(f, p))
+            .cloned()
+            .map(Action::Remove),
+    );
+    let mut managed = BTreeSet::new();
     for (path, target) in links {
-        if let Some(entry) = f
-            .entries
-            .get(&path)
-            .filter(|_| !path.ancestors().any(|p| replaced.contains(p)))
-        {
-            if path.starts_with(f.home.join(".agents/skills")) && !shared_owned(f, &path, entry) {
-                continue;
-            }
-            if matches!(entry,Entry::Link{target:t,..} if *t==target) {
+        match classify(f, &path, &target, &replaced) {
+            LinkState::Foreign => continue,
+            LinkState::Current => {
                 managed.insert(path);
                 continue;
             }
-            out.push(Action::Backup(path.clone()));
+            LinkState::Conflict => out.push(Action::Backup(path.clone())),
+            LinkState::Missing => (),
         }
         managed.insert(path.clone());
         out.push(Action::Link(path, target));
     }
-    for skill in &f.skills {
-        let old = claude.join("commands").join(format!("{skill}.md"));
-        if f.entries.contains_key(&old) {
-            out.push(Action::Backup(old));
-        }
-    }
-    for path in f
-        .entries
-        .keys()
-        .filter(|p| p.parent() == Some(&claude.join("skills")))
-    {
-        if let Some((_, suffix)) = path.to_string_lossy().rsplit_once(".bak.") {
-            let mut parts = suffix.split('.');
-            if parts
-                .next()
-                .is_some_and(|v| v.len() == 14 && v.bytes().all(|b| b.is_ascii_digit()))
-                && parts.next().is_none_or(|n| n.parse::<u32>().is_ok())
-                && parts.next().is_none()
-            {
-                out.push(Action::Backup(path.clone()));
-            }
-        }
-    }
+    backup_skills(f, out);
     if f.manifest.as_ref() != Some(&managed) {
-        out.push(Action::Write(claude.join(".orch-links")));
+        out.push(Action::Write(f.claude().join(".orch-links")));
     }
 }
