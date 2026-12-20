@@ -1,11 +1,14 @@
 use super::{Candidate, Source, file, root};
 use serde::Deserialize;
 use std::{
-    fs,
     fs::File,
     io::{BufRead, BufReader},
-    path::{Path, PathBuf},
+    path::Path,
 };
+
+mod rollouts;
+#[cfg(test)]
+mod tests;
 
 pub(super) enum Target<'a> {
     Session(&'a str),
@@ -43,40 +46,14 @@ impl Target<'_> {
         let Some(home) = root("CODEX_HOME", ".codex") else {
             return Vec::new();
         };
-        let mut dirs = vec![home.join("sessions")];
-        let mut found = Vec::new();
-        while let Some(dir) = dirs.pop() {
-            let Ok(entries) = fs::read_dir(dir) else {
-                continue;
-            };
-            found.extend(
-                entries
-                    .flatten()
-                    .filter_map(|entry| self.visit(&entry, &mut dirs)),
-            );
-        }
-        found
+        self.in_sessions(&home.join("sessions"))
     }
 
-    fn visit(&self, entry: &fs::DirEntry, dirs: &mut Vec<PathBuf>) -> Option<Candidate> {
-        if entry.file_name().as_encoded_bytes().starts_with(b".") {
-            return None;
-        }
-        let kind = entry.file_type().ok()?;
-        if kind.is_dir() {
-            dirs.push(entry.path());
-            return None;
-        }
-        if !kind.is_file()
-            || !entry
-                .file_name()
-                .as_encoded_bytes()
-                .starts_with(b"rollout-")
-            || entry.path().extension()? != "jsonl"
-        {
-            return None;
-        }
-        self.rollout(&entry.path())
+    fn in_sessions(&self, sessions: &Path) -> Vec<Candidate> {
+        rollouts::paths(sessions)
+            .into_iter()
+            .filter_map(|path| self.rollout(&path))
+            .collect()
     }
 
     fn rollout(&self, path: &Path) -> Option<Candidate> {
