@@ -26,7 +26,7 @@ count() { grep -c "$1" "$HCONF" || true; }
   contains "$(cat "$HCONF")" 'command = "combinaut.settings.open"'
 }
 
-@test "an old settings_popup = false, in the file or the environment, still gets the popup" {
+@test "settings_popup = false, in the file or the environment, leaves the popup installed" {
   fresh_install
   sed 's/^\[herdr\]$/[herdr]\nsettings_popup = false/' "$HOME/.claude/orchestration.toml" >"$TMP/old" && cp "$TMP/old" "$HOME/.claude/orchestration.toml"
   popups_install ORCH_HERDR_SETTINGS_POPUP=0

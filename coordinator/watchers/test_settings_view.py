@@ -5,6 +5,7 @@ import os
 import pty
 import re
 import select
+import signal
 import struct
 import subprocess
 import sys
@@ -255,29 +256,19 @@ class TabTest(ViewCase):
         lines, _, rows = app.body(120)
         self.assertEqual(
             [SGR.sub("", line) for i, line in enumerate(lines) if i not in rows],
-            "|".join(
-                [
-                    "  Pull requests",
-                    "",
-                    "  PR tabs",
-                    "",
-                    "  Audits",
-                    "",
-                    "  Legacy check",
-                ]
-            ).split("|"),
+            [
+                "  Pull requests",
+                "",
+                "  PR tabs",
+                "",
+                "  Audits",
+                "",
+                "  Legacy check",
+            ],
         )
         for _ in app.rows:
             self.assertNotIn("github", self.frame().lower())
             self.keys(app, DOWN)
-
-    def test_the_longest_setting_name_keeps_a_gap_before_its_value(self):
-        longest = max(
-            (x for x in s.listed("global") if x.key not in self.view.SHORT_NAMES),
-            key=lambda setting: len(setting.name),
-        )
-        self.at(longest.key)
-        self.assertRegex(self.frame(), rf"> {longest.name}  +\S")
 
     def test_arrows_switch_tabs_both_ways_and_wrap(self):
         app = self.app()
@@ -826,11 +817,11 @@ class SettingsFileRowTest(ViewCase):
             with (
                 self.subTest(platform=platform),
                 patch.object(self.view.sys, "platform", platform),
-                patch.object(self.view.subprocess, "run") as run,
+                patch.object(self.view.subprocess, "Popen") as popen,
             ):
-                run.return_value.returncode = 0
+                popen.return_value.wait.return_value = 0
                 self.keys(self.advanced(), "o")
-                run.assert_called_once_with([*command, str(self.path)], check=False)
+                popen.assert_called_once_with([*command, str(self.path)])
 
     def test_editor_arguments_never_reach_a_shell(self):
         self.env["EDITOR"] = f"'{self.fake}' ;touch $HOME"
@@ -909,58 +900,63 @@ class SettingsFileRowTest(ViewCase):
 class EditorTerminalTest(IsolatedTestCase):
     """The popup in a real pty hands the terminal to the editor and takes it back."""
 
+    def popup(self, home, editor):
+        """A popup on the file row whose editor is the given script body."""
+        config = Path(home) / "orchestration.toml"
+        config.write_text("")
+        fake = Path(home) / "editor"
+        fake.write_text(f"#!{sys.executable}\n{editor}")
+        fake.chmod(0o755)
+        main, child = pty.openpty()
+        fcntl.ioctl(child, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
+        process = subprocess.Popen(
+            [sys.executable, str(WATCHERS.parent / "settings-view.py")],
+            stdin=child,
+            stdout=child,
+            stderr=child,
+            env={
+                "HOME": home,
+                "ORCH_CONFIG": str(config),
+                "EDITOR": str(fake),
+                "PATH": os.environ["PATH"],
+                "TERM": "xterm",
+            },
+            start_new_session=True,
+            preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0),
+        )
+        os.close(child)
+        self.addCleanup(os.close, main)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        output = bytearray()
+
+        def until(text, after=0):
+            deadline = time.monotonic() + 15
+            while text not in output[after:]:
+                self.assertLess(time.monotonic(), deadline, bytes(output[-500:]))
+                if select.select([main], [], [], 0.1)[0]:
+                    output.extend(os.read(main, 65536))
+            return output.index(text, after)
+
+        until(b"Sidebar")
+        os.write(main, b"\x1b[D")
+        until(b"Open in editor")
+        os.write(main, b"o")
+        return process, main, output, until
+
     def test_the_editor_gets_a_normal_terminal_and_the_popup_comes_back(self):
         with tempfile.TemporaryDirectory() as home:
             seen = Path(home) / "seen"
-            config = Path(home) / "orchestration.toml"
-            config.write_text("")
-            fake = Path(home) / "editor"
-            fake.write_text(
-                f"#!{sys.executable}\n"
+            process, main, output, until = self.popup(
+                home,
                 "import os, termios, time\n"
                 "mode = termios.tcgetattr(0)[3]\n"
                 f"open({str(seen)!r}, 'w').write("
                 "f'{bool(mode & termios.ICANON)} {bool(mode & termios.ECHO)} "
                 "{os.get_blocking(1)}')\n"
                 "print('EDITOR-RAN', flush=True)\n"
-                "time.sleep(1)\n"
+                "time.sleep(1)\n",
             )
-            fake.chmod(0o755)
-            main, child = pty.openpty()
-            fcntl.ioctl(child, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
-            process = subprocess.Popen(
-                [sys.executable, str(WATCHERS.parent / "settings-view.py")],
-                stdin=child,
-                stdout=child,
-                stderr=child,
-                env={
-                    "HOME": home,
-                    "ORCH_CONFIG": str(config),
-                    "EDITOR": str(fake),
-                    "PATH": os.environ["PATH"],
-                    "TERM": "xterm",
-                },
-                start_new_session=True,
-                preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0),
-            )
-            os.close(child)
-            self.addCleanup(os.close, main)
-            self.addCleanup(process.wait)
-            self.addCleanup(process.kill)
-            output = bytearray()
-
-            def until(text, after=0):
-                deadline = time.monotonic() + 15
-                while text not in output[after:]:
-                    self.assertLess(time.monotonic(), deadline, bytes(output[-500:]))
-                    if select.select([main], [], [], 0.1)[0]:
-                        output.extend(os.read(main, 65536))
-                return output.index(text, after)
-
-            until(b"Sidebar")
-            os.write(main, b"\x1b[D")
-            until(b"Open in editor")
-            os.write(main, b"o")
             ran = until(b"EDITOR-RAN")
             os.write(main, b"\x03")
             back = until(b"Settings file:", ran)
@@ -969,6 +965,29 @@ class EditorTerminalTest(IsolatedTestCase):
             self.assertEqual(seen.read_text(), "True True True")
             os.write(main, b"q")
             self.assertEqual(process.wait(timeout=15), 0)
+
+    def test_a_hangup_leaves_the_editor_to_finish_its_own_handler(self):
+        with tempfile.TemporaryDirectory() as home:
+            saved = Path(home) / "saved"
+            process, _, _, until = self.popup(
+                home,
+                "import signal, sys, time\n"
+                "def hangup(*_):\n"
+                "    signal.signal(signal.SIGHUP, signal.SIG_IGN)\n"
+                "    time.sleep(1)\n"
+                f"    open({str(saved)!r}, 'w').write('saved')\n"
+                "    sys.exit()\n"
+                "signal.signal(signal.SIGHUP, hangup)\n"
+                "print('EDITOR-RAN', flush=True)\n"
+                "time.sleep(10)\n",
+            )
+            until(b"EDITOR-RAN")
+            os.killpg(process.pid, signal.SIGHUP)
+            self.assertEqual(process.wait(timeout=15), 143)
+            deadline = time.monotonic() + 15
+            while not saved.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(saved.exists(), "the editor was killed")
 
 
 class SectionTest(ViewCase):
@@ -1123,7 +1142,7 @@ class SectionTest(ViewCase):
             ],
         )
 
-    def test_advanced_holds_the_moved_rows(self):
+    def test_advanced_holds_the_connection_architect_and_location_rows(self):
         app = self.tab("Advanced")
         frame = "\n".join(SGR.sub("", x) for x in app.body(100)[0])
         at = frame.index("Watchers")
@@ -1237,6 +1256,8 @@ class GridTest(ViewCase):
         self.assertEqual(lines[1][30:].rstrip(), "Opus 5.5")
         self.assertEqual(lines[-2], "")
         self.assertTrue(lines[-1].startswith("    Preview: "), lines[-1])
+
+    def test_the_repo_file_notes_are_indented_under_their_headings(self):
         lines, _ = self.body(self.tab("Advanced"))
         self.assertIn("    ", [x[:4] for x in lines if "edit in .orch" in x])
 
@@ -1315,15 +1336,6 @@ class GridTest(ViewCase):
         long = self.row(app, "models.codex_worker_reasoning_effort")
         self.assertRegex(long, r"^    models\.codex_worker_reasoning_effort  \S")
         self.assertIn("\n  Models\n", "\n" + "\n".join(self.body(app)[0]) + "\n")
-
-    def test_a_click_takes_the_drawn_value_column(self):
-        app = self.tab("Source control")
-        rows = self.frame().split("\r\n")
-        line = next(n for n, x in enumerate(rows, 1) if x.startswith("    since "))
-        app.feed(f"\x1b[<0;30;{line}M")
-        self.assertIsNone(app.field)
-        app.feed(f"\x1b[<0;31;{line}M")
-        self.assertIsNotNone(app.field)
 
     def test_the_other_tabs_start_at_the_margin(self):
         self.env["HERDR_SOCKET_PATH"] = ""

@@ -276,7 +276,9 @@ ADVANCED_SECTIONS = {
     "guard": "Guard",
     "focus": "Focus",
     "watchers": "Watchers",
+    "connection": "Herdr connection",
     "architects": "Architects",
+    "locations": "File locations",
     "alerts": "Alerts",
     "hog": "Resource hogs",
     "host": "Host",
@@ -284,10 +286,7 @@ ADVANCED_SECTIONS = {
     "doctor": "Doctor",
 }
 STATUSLINE_SECTIONS = {"statusline": "Status line"}
-MOVED_SECTIONS = {"connection": "Herdr connection", "locations": "File locations"}
-SECTION_HEADINGS = (
-    SOURCE_SECTIONS | ADVANCED_SECTIONS | MOVED_SECTIONS | STATUSLINE_SECTIONS
-)
+SECTION_HEADINGS = SOURCE_SECTIONS | ADVANCED_SECTIONS | STATUSLINE_SECTIONS
 PANEL_SECTIONS = {"todo": "To-do list", "usage": "AI usage", "popups": "Other popups"}
 # Sections of the Models tab; a tool's section has its provider's name.
 TOOL_SECTIONS = {
@@ -342,9 +341,6 @@ TABLE_SECTIONS = {
     "remote_control": "architects",
     "providers": "tools",
 }
-ADVANCED_ORDER = list(ADVANCED_SECTIONS)
-ADVANCED_ORDER.insert(ADVANCED_ORDER.index("architects"), "connection")
-ADVANCED_ORDER.insert(ADVANCED_ORDER.index("architects") + 1, "locations")
 TABS = (
     ("Sidebar", ()),
     ("Status line", tuple(STATUSLINE_SECTIONS)),
@@ -353,7 +349,7 @@ TABS = (
     ("Source control", tuple(SOURCE_SECTIONS)),
     ("Doctor", ()),
     ("Update", ()),
-    ("Advanced", tuple(ADVANCED_ORDER)),
+    ("Advanced", tuple(ADVANCED_SECTIONS)),
 )
 TAB_INDEX = {name: index for index, (name, _) in enumerate(TABS)}
 SIDEBAR_TAB = TAB_INDEX["Sidebar"]
@@ -571,8 +567,6 @@ def bar(text, width):
 
 def section_headings(previous, section, searching):
     """The heading blocks that open section, after those of sections without rows."""
-    if section not in SECTION_HEADINGS:
-        return
     if previous and not searching:
         between = SECTION_ORDER[
             SECTION_ORDER.index(previous) + 1 : SECTION_ORDER.index(section)
@@ -842,7 +836,8 @@ class App:
             return f"Cannot read the editor command: {error}"
         try:
             with self.suspended():
-                code = subprocess.run([*command, self.path], check=False).returncode
+                # wait() leaves the child running when a signal handler raises.
+                code = subprocess.Popen([*command, self.path]).wait()
         except OSError as error:
             return f"Cannot start {command[0]}: {error.strerror or error}"
         return f"Editor exited with status {code}" if code else ""
@@ -1474,6 +1469,51 @@ class App:
             lines.append(f"{ROW_PAD * 2}(no entries)")
         return lines, focus, {}
 
+    def opening_headings(self, setting, previous, section):
+        """The heading blocks above section's first row."""
+        tab = tab_of(setting)
+        if tab in (PANELS_TAB, MODELS_TAB):
+            return [] if self.searching() else [[self.section_title(section)]]
+        if tab == STATUSLINE_TAB:
+            return []
+        return section_headings(previous, section, self.searching())
+
+    def add_statusline_rows(self, lines, width, focus):
+        """Appends the block editor and preview to lines; returns the line in focus."""
+        self.sync_statusline()
+        values = self.statusline_preview_values
+        if values is None:
+            values = self.statusline_preview_values = self.statusline_probe()
+        sl_setting = self.statusline_setting()
+        title = heading(SECTION_HEADINGS[sl_setting.table])
+        if sl_setting.env in self.environ:
+            title += f"  \033[2menv {sl_setting.env} wins{RESET}"
+        lines.append(title)
+        active = self.in_statusline()
+        for idx, (block_id, enabled) in enumerate(self.statusline_items):
+            _, name, sample, _, _, note = STATUSLINE_BY_ID[block_id]
+            picked = active and idx == self.statusline_index
+            if picked:
+                focus = len(lines)
+            self._block_rows[len(lines)] = idx
+            raw = values.get(block_id, "")
+            if block_id == "style" and (not raw or raw == "default"):
+                shown = sample
+            else:
+                shown = raw or sample
+            suffix = f" ({note})" if note else ""
+            mark = ">" if picked else " "
+            tick = "[x]" if enabled else "[ ]"
+            text = f"{ROW_PAD}{mark} {tick} {name:<22}{clean(shown)}{suffix}"
+            if picked:
+                lines.append(bar(text, width))
+            elif not enabled:
+                lines.append(f"\033[2m{text}{RESET}")
+            else:
+                lines.append(text)
+        lines.extend(["", ROW_PAD * 2 + self.statusline_preview_line()])
+        return focus
+
     def body(self, width):
         """The scrolling lines, the line to keep visible and {line: row index}."""
         self._block_rows, self._button = {}, None
@@ -1516,12 +1556,7 @@ class App:
                 lines.append(heading(TABS[group][0]))
             if section_of(setting) != section:
                 previous, section = section, section_of(setting)
-                blocks = []
-                if tab_of(setting) not in (PANELS_TAB, MODELS_TAB, STATUSLINE_TAB):
-                    blocks = section_headings(previous, section, self.searching())
-                elif not self.searching():
-                    blocks = [[self.section_title(section)]]
-                for block in blocks:
+                for block in self.opening_headings(setting, previous, section):
                     if not first:
                         lines.append("")
                     lines.extend(block)
@@ -1541,38 +1576,7 @@ class App:
                 text = self.editing_row(text[:start], width)
             lines.append(bar(text, width) if picked else text)
         if self.tab == STATUSLINE_TAB and not self.searching():
-            self.sync_statusline()
-            values = self.statusline_preview_values
-            if values is None:
-                values = self.statusline_preview_values = self.statusline_probe()
-            sl_setting = self.statusline_setting()
-            title = heading(SECTION_HEADINGS[sl_setting.table])
-            if sl_setting.env in self.environ:
-                title += f"  \033[2menv {sl_setting.env} wins{RESET}"
-            lines.append(title)
-            active = self.in_statusline()
-            for idx, (block_id, enabled) in enumerate(self.statusline_items):
-                _, name, sample, _, _, note = STATUSLINE_BY_ID[block_id]
-                picked = active and idx == self.statusline_index
-                if picked:
-                    focus = len(lines)
-                self._block_rows[len(lines)] = idx
-                raw = values.get(block_id, "")
-                if block_id == "style" and (not raw or raw == "default"):
-                    shown = sample
-                else:
-                    shown = raw or sample
-                suffix = f" ({note})" if note else ""
-                mark = ">" if picked else " "
-                tick = "[x]" if enabled else "[ ]"
-                text = f"{ROW_PAD}{mark} {tick} {name:<22}{clean(shown)}{suffix}"
-                if picked:
-                    lines.append(bar(text, width))
-                elif not enabled:
-                    lines.append(f"\033[2m{text}{RESET}")
-                else:
-                    lines.append(text)
-            lines.extend(["", ROW_PAD * 2 + self.statusline_preview_line()])
+            focus = self.add_statusline_rows(lines, width, focus)
         if not self.rows:
             lines.append(f"{ROW_PAD}no setting matches")
         return lines, focus, rows

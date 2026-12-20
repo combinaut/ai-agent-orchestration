@@ -97,8 +97,8 @@ def lent_terminal(fd, out, mode, blocking):
 def serve(make_app, popup, stop, scratch=None):
     """Runs make_app(out) on this terminal until it closes; scratch is a directory removed on the way out.
 
-    The app has tick(), feed(text), lone_escape(), `buf` and `closing`. Its
-    `suspended()` context lends the terminal to a child process.
+    The app has tick(), feed(text), lone_escape(), `buf` and `closing`; serve()
+    sets its `suspended` context, which lends the terminal to a child process.
     """
     fd = sys.stdin.fileno()
     out = BoundedOut(sys.__stdout__.fileno())
