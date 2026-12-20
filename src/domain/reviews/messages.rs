@@ -1,129 +1,21 @@
-use super::record::{Decision, Identity};
+mod wire;
+
+use super::findings::{Decision, Identity};
 use super::{Error, Result, Source, agy};
-use serde::{Deserialize, de::IgnoredAny};
+use serde::Deserialize;
+use wire::{Arguments, Block, Call, Content, Message, Payload, Row, row};
 
 #[derive(Deserialize)]
 pub(super) struct VerdictRow {
-    pub id: String,
+    pub(super) id: String,
     #[serde(flatten)]
-    pub decision: Decision,
+    pub(super) decision: Decision,
 }
 
 #[derive(Deserialize)]
 pub(super) struct Answer {
-    pub verdicts: Option<Vec<VerdictRow>>,
-    pub findings: Option<Vec<Identity>>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Arguments {
-    Parsed(Answer),
-    Other(IgnoredAny),
-}
-
-#[derive(Deserialize)]
-struct Block {
-    #[serde(rename = "type")]
-    kind: Option<String>,
-    #[serde(default)]
-    text: String,
-    name: Option<String>,
-    input: Option<Arguments>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Content {
-    Text(String),
-    Blocks(Vec<Block>),
-}
-
-impl Content {
-    fn text(&self) -> String {
-        match self {
-            Self::Text(text) => text.clone(),
-            Self::Blocks(blocks) => blocks.iter().map(|b| b.text.as_str()).collect(),
-        }
-    }
-}
-
-#[derive(Deserialize)]
-struct Metadata {
-    #[serde(default)]
-    content_item_kinds: Vec<String>,
-}
-#[derive(Deserialize)]
-struct Message {
-    role: Option<String>,
-    phase: Option<String>,
-    content: Option<Content>,
-    #[serde(rename = "internal_chat_message_metadata_passthrough")]
-    metadata: Option<Metadata>,
-}
-impl Message {
-    fn setup(&self) -> bool {
-        let Some(meta) = &self.metadata else {
-            return false;
-        };
-        !meta.content_item_kinds.is_empty()
-            && meta.content_item_kinds.iter().all(|kind| {
-                matches!(
-                    kind.as_str(),
-                    "agents_md.instructions" | "environments.environment_context"
-                )
-            })
-    }
-    fn text(&self) -> String {
-        self.content
-            .as_ref()
-            .map_or_else(String::new, Content::text)
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
-enum Payload {
-    Message(Message),
-    #[serde(other)]
-    Other,
-}
-
-#[derive(Deserialize)]
-struct Call {
-    name: Option<String>,
-    args: Option<Arguments>,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "type")]
-enum Row {
-    #[serde(rename = "user", alias = "assistant")]
-    Claude {
-        #[serde(rename = "sessionId")]
-        session: Option<String>,
-        message: Message,
-    },
-    #[serde(rename = "response_item")]
-    Codex { payload: Payload },
-    #[serde(rename = "USER_INPUT")]
-    Input { content: String },
-    #[serde(rename = "SYSTEM_MESSAGE")]
-    System {
-        source: Option<String>,
-        content: String,
-    },
-    #[serde(rename = "PLANNER_RESPONSE")]
-    Planner {
-        content: Option<Content>,
-        tool_calls: Option<Vec<Call>>,
-    },
-    #[serde(other)]
-    Other,
-}
-
-fn row(line: &str) -> Result<Row> {
-    serde_json::from_str(line).map_err(|_| Error::Row)
+    pub(super) verdicts: Option<Vec<VerdictRow>>,
+    pub(super) findings: Option<Vec<Identity>>,
 }
 
 #[derive(Deserialize)]
@@ -168,7 +60,7 @@ pub(super) fn brain_brief(
 
 #[derive(Default)]
 pub(super) struct Exchange {
-    pub brief: Option<String>,
+    pub(super) brief: Option<String>,
     structured: Option<Arguments>,
     last: String,
 }
@@ -251,26 +143,5 @@ impl Exchange {
             Some(Arguments::Other(_)) => Err(Error::Answer),
             None => serde_json::from_str(&self.last).map_err(|_| Error::Answer),
         }
-    }
-}
-
-impl Call {
-    fn finish(self) -> Option<Arguments> {
-        if self.name.as_deref() == Some("finish") {
-            self.args
-        } else {
-            None
-        }
-    }
-}
-
-impl Block {
-    fn structured(self) -> Option<Arguments> {
-        if self.kind.as_deref() == Some("tool_use")
-            && self.name.as_deref() == Some("StructuredOutput")
-        {
-            return Some(self.input.unwrap_or(Arguments::Other(IgnoredAny)));
-        }
-        None
     }
 }

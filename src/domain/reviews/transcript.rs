@@ -1,10 +1,13 @@
-use std::collections::{HashMap, HashSet};
+mod binding;
+mod verdicts;
 
-use super::messages::{self, Answer, Exchange};
-use serde::Deserialize;
+use std::collections::HashSet;
 
-use super::record::{Identity, Script};
-use super::{Candidate, Coverage, Error, Record, Result, Source};
+use super::findings::Identity;
+use super::manifest::Script;
+use super::messages::{self, Exchange};
+use super::{Candidate, Coverage, Error, Record, Result, Source, Transcripts, token};
+use verdicts::verdicts;
 
 #[derive(Clone, Copy)]
 pub(super) enum Role {
@@ -12,7 +15,7 @@ pub(super) enum Role {
     Sweep,
 }
 impl Role {
-    pub(super) fn name(self) -> &'static str {
+    fn name(self) -> &'static str {
         match self {
             Self::Validator => "validator",
             Self::Sweep => "sweep agent",
@@ -26,41 +29,14 @@ pub(super) enum Evidence {
     Sweep(usize, Vec<Identity>),
 }
 pub(super) struct Agent<'a> {
-    pub record: &'a Record,
-    pub session: &'a str,
-    pub id: &'a str,
-    pub role: Role,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Binding {
-    worker_session: String,
-    head: String,
-    nonce: String,
-    base: String,
-    pr: String,
-    #[serde(default, deserialize_with = "job_field")]
-    sweep_agents: Option<usize>,
-    #[serde(default, deserialize_with = "job_field")]
-    sweep_index: Option<usize>,
-}
-
-fn job_field<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> std::result::Result<Option<usize>, D::Error> {
-    usize::deserialize(d).map(Some)
-}
-
-#[derive(Deserialize)]
-struct Description {
-    id: String,
-    #[serde(flatten)]
-    identity: Identity,
+    pub(super) record: &'a Record,
+    pub(super) session: &'a str,
+    pub(super) id: &'a str,
+    pub(super) role: Role,
 }
 
 impl Agent<'_> {
-    pub(super) fn read(&self, candidate: Candidate, seen: &Coverage) -> Result<Evidence> {
+    fn read(&self, candidate: Candidate, seen: &Coverage) -> Result<Evidence> {
         let text = candidate.text?;
         let Some(script) = &self.record.script else {
             return self.manual(candidate.source, &text);
@@ -102,103 +78,46 @@ impl Agent<'_> {
         }
     }
 
-    fn binding(&self, script: &Script, brief: &str, seen: &Coverage) -> Result<Option<usize>> {
-        let mut lines = brief.lines().skip(1);
-        let head = self.record.head.as_str();
-        let marker = format!("finalize-sweep {} {head}", self.role.name());
-        if lines.next() != Some(marker.as_str()) {
-            return Err(Error::Marker);
+    fn evidence(&self, candidate: Candidate, committed: i64, seen: &Coverage) -> Result<Evidence> {
+        if candidate.modified < committed && candidate.text.is_ok() {
+            return Err(Error::Stale);
         }
-        let raw = lines
-            .next()
-            .and_then(|s| s.strip_prefix("Sweep binding: "))
-            .ok_or(Error::Binding("line is missing"))?;
-        let binding: Binding =
-            serde_json::from_str(raw).map_err(|e| Error::BindingJson(e.to_string()))?;
-        for (actual, expected, reason) in [
-            (
-                binding.worker_session.as_str(),
-                self.session,
-                "worker_session differs",
-            ),
-            (&binding.head, head, "head differs"),
-            (&binding.nonce, script.nonce.as_str(), "nonce differs"),
-            (&binding.base, self.record.base.as_str(), "base differs"),
-            (&binding.pr, script.pr.as_str(), "PR differs"),
-        ] {
-            if actual != expected {
-                return Err(Error::Binding(reason));
+        self.read(candidate, seen)
+    }
+
+    pub(super) fn verify(
+        &self,
+        committed: i64,
+        store: &impl Transcripts,
+        seen: &Coverage,
+    ) -> Result<Evidence> {
+        let id = self.id;
+        let session = self.session;
+        let role = self.role;
+        if !token(id)
+            && !id
+                .strip_prefix('/')
+                .is_some_and(|p| p.split('/').all(token))
+        {
+            return Err(Error::AgentId);
+        }
+        let mut choices =
+            store.candidates(session, id, self.record.script.as_ref().map(|s| s.runtime));
+        choices.sort_by_key(|c| std::cmp::Reverse(c.modified));
+        let mut failure = None;
+        for candidate in choices {
+            let result = self.evidence(candidate, committed, seen);
+            match result {
+                Ok(evidence) => return Ok(evidence),
+                Err(error) => {
+                    failure.get_or_insert(error);
+                }
             }
         }
-        match self.role {
-            Role::Validator if binding.sweep_agents.is_some() || binding.sweep_index.is_some() => {
-                Err(Error::Binding("contains sweep job fields for a validator"))
-            }
-            Role::Validator => Ok(None),
-            Role::Sweep => job_index(&binding, script, seen).map(Some),
-        }
+        Err(Error::Agent {
+            role: role.name(),
+            id: id.into(),
+            reason: Box::new(failure.unwrap_or(Error::NoTranscript)),
+        })
     }
-}
-
-fn job_index(binding: &Binding, script: &Script, seen: &Coverage) -> Result<usize> {
-    if binding.sweep_agents != Some(script.agents.len()) {
-        return Err(Error::JobCount);
-    }
-    let index = binding.sweep_index.ok_or(Error::JobIndex)?;
-    if index >= script.agents.len() {
-        return Err(Error::JobIndex);
-    }
-    if seen.jobs.contains(&index) {
-        return Err(Error::RepeatedJob);
-    }
-    Ok(index)
-}
-
-fn verdicts(script: &Script, brief: &str, answer: Answer, seen: &Coverage) -> Result<Evidence> {
-    let mut pending = descriptions(brief)?;
-    let given = answer
-        .verdicts
-        .filter(|v| !v.is_empty())
-        .ok_or(Error::NoVerdicts)?;
-    let mut ids = HashSet::new();
-    for entry in given {
-        let id = entry.id;
-        let (identity, decision) = script
-            .entries
-            .get(&id)
-            .ok_or_else(|| Error::UnknownId(id.clone()))?;
-        let described = pending
-            .remove(&id)
-            .ok_or_else(|| Error::Unassigned(id.clone()))?;
-        if seen.validated.contains(&id) {
-            return Err(Error::AlreadyJudged(id));
-        }
-        if &described != identity {
-            return Err(Error::FindingMismatch(id));
-        }
-        if &entry.decision != decision {
-            return Err(Error::Decision(id));
-        }
-        ids.insert(id);
-    }
-    if !pending.is_empty() {
-        return Err(Error::Pending);
-    }
-    Ok(Evidence::Verdicts(ids))
-}
-
-fn descriptions(brief: &str) -> Result<HashMap<String, Identity>> {
-    let payload = brief
-        .rsplit_once("\n--- Findings ---\n")
-        .ok_or(Error::Description)?
-        .1;
-    let descriptions: Vec<Description> =
-        serde_json::from_str(payload).map_err(|_| Error::Description)?;
-    let mut pending = HashMap::new();
-    for finding in descriptions {
-        if pending.insert(finding.id, finding.identity).is_some() {
-            return Err(Error::RepeatedDescription);
-        }
-    }
-    Ok(pending)
 }

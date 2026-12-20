@@ -1,11 +1,13 @@
 mod agy;
 mod error;
+mod findings;
+mod manifest;
 mod messages;
 mod plan;
 mod record;
 mod transcript;
 
-use record::Identity;
+use findings::Identity;
 pub(crate) use record::{Record, Runtime, Sha};
 use std::collections::HashSet;
 use transcript::{Agent, Evidence, Role};
@@ -158,51 +160,6 @@ impl Record {
             return Err(Error::SweepMismatch);
         }
         Ok(())
-    }
-}
-
-impl Agent<'_> {
-    fn evidence(&self, candidate: Candidate, committed: i64, seen: &Coverage) -> Result<Evidence> {
-        if candidate.modified < committed && candidate.text.is_ok() {
-            return Err(Error::Stale);
-        }
-        self.read(candidate, seen)
-    }
-
-    fn verify(
-        &self,
-        committed: i64,
-        store: &impl Transcripts,
-        seen: &Coverage,
-    ) -> Result<Evidence> {
-        let id = self.id;
-        let session = self.session;
-        let role = self.role;
-        if !token(id)
-            && !id
-                .strip_prefix('/')
-                .is_some_and(|p| p.split('/').all(token))
-        {
-            return Err(Error::AgentId);
-        }
-        let mut choices =
-            store.candidates(session, id, self.record.script.as_ref().map(|s| s.runtime));
-        choices.sort_by_key(|c| std::cmp::Reverse(c.modified));
-        let mut failure = None;
-        for candidate in choices {
-            let result = self.evidence(candidate, committed, seen);
-            match result {
-                Ok(evidence) => return Ok(evidence),
-                Err(error) => {
-                    failure.get_or_insert(error);
-                }
-            }
-        }
-        Err(Error::Agent {
-            role: role.name(),
-            id: id.into(),
-            reason: Box::new(failure.unwrap_or(Error::NoTranscript)),
-        })
     }
 }
 
