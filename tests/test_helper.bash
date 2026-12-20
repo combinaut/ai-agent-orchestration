@@ -16,7 +16,7 @@ seed_installer_repos() (
   mkdir -p "$HOME" "$SRC"
   configure_fixture_git
 
-  (cd "$ROOT" && tar --exclude=.git --exclude=node_modules --exclude=__pycache__ --exclude='*.pyc' -cf - .) | (cd "$SRC" && tar -xf -)
+  (cd "$ROOT" && tar --exclude=.git --exclude=./target --exclude=node_modules --exclude=__pycache__ --exclude='*.pyc' -cf - .) | (cd "$SRC" && tar -xf -)
   git -C "$SRC" init -q
   git -C "$SRC" add -A
   git -C "$SRC" -c user.email=test@example.invalid -c user.name=test commit -qm fixture

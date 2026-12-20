@@ -52,3 +52,28 @@ jobs:
       - uses: ./.github/actions/validate
         with:
           suites: ${{ needs.changes.outputs.ubuntu_suites || 'all pr-tabs hog balance workers audit units tripwire' }}
+
+  rust:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && (needs.changes.result != 'success' ||
+          contains(format(' {0} ', needs.changes.outputs.ubuntu_suites), ' all ') ||
+          contains(format(' {0} ', needs.changes.outputs.ubuntu_suites), ' rust ')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5.6.2
+        with:
+          version: 2026.12.0
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          cache-workspace-crates: true
+      - run: mise run format
+      - run: mise run lint
+      - run: mise run test
+      - run: mise run deny

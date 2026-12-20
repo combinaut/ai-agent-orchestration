@@ -11,6 +11,14 @@ ROOT = Path(__file__).resolve().parents[2]
 HEAVY = {"pr-tabs", "hog", "balance", "workers", "audit", "units", "tripwire"}
 FULL = sorted(HEAVY | {"all"})
 MACOS_SHORT = ["macos-short"]
+RUST_CONFIG = {
+    "Cargo.toml",
+    "Cargo.lock",
+    "clippy.toml",
+    "deny.toml",
+    "mise.toml",
+    "rustfmt.toml",
+}
 SWEEP = {"bats:sweep-record", "bats:sweep-run"}
 DOC_READERS = {
     "bats:install",
@@ -119,6 +127,12 @@ def platform_sensitive(path, unmapped):
 
 
 def ubuntu_checks(path):
+    if (
+        path in RUST_CONFIG
+        or path.endswith(".rs")
+        or path.startswith(("src/", ".cargo/"))
+    ):
+        return {"rust"}
     if path in SOURCES:
         return SOURCES[path]
     if path.startswith("chrome/pr-tabs/"):

@@ -173,6 +173,30 @@ class SelectionTests(unittest.TestCase):
                     {"ubuntu_suites": sorted(ci.DOC_READERS), "macos_suites": []},
                 )
 
+    def test_rust_only_skips_legacy_suites(self):
+        for path in [
+            "src/main.rs",
+            "src/cli/help.txt",
+            "tests/cli.rs",
+            "Cargo.toml",
+            "Cargo.lock",
+            ".cargo/config.toml",
+            "clippy.toml",
+            "deny.toml",
+            "mise.toml",
+            "rustfmt.toml",
+        ]:
+            with self.subTest(path=path):
+                self.assertEqual(
+                    ci.select([path]), {"ubuntu_suites": ["rust"], "macos_suites": []}
+                )
+
+    def test_rust_and_shell_changes_run_both(self):
+        self.assertEqual(
+            ci.select(["src/lib.rs", "tests/isolation.bats"]),
+            {"ubuntu_suites": ["bats:isolation", "rust"], "macos_suites": self.SHORT},
+        )
+
     def test_empty_diff(self):
         self.assertEqual(ci.select([]), {"ubuntu_suites": [], "macos_suites": []})
 

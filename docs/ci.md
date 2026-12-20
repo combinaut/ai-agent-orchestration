@@ -6,6 +6,7 @@ lists. For PRs, Ubuntu selects checks from changed paths.
 
 | Paths | Selected checks |
 | --- | --- |
+| Rust source, `src/**`, `.cargo/**`, Cargo manifest and lockfile, mise, Clippy, rustfmt and deny configuration | Rust on Ubuntu and macOS |
 | `lib/sweep_record.py`, `orch-sweep`, `orch-sweep-record` | sweep-record and sweep-run Bats |
 | `lib/sweep_run.py`, `docs/sweep-script.md` | sweep-run Bats |
 | `chrome/pr-tabs/**` | extension lint, types, tests and build |
@@ -56,3 +57,8 @@ required check in GitHub. Adding the `full-macos` label triggers the optional
 full macOS workflow. A PR carrying that label also runs the pilot on open,
 reopen and new commits. Required PR validation runs on open, reopen and new
 commits. There are no workflow-level path filters.
+
+The Rust matrix runs for the `rust` or `all` suite and on selector failure.
+Rust-only PRs keep the Ubuntu dependency map, ShellCheck and Ruff checks.
+Run `mise install` and then `mise run format`, `mise run lint`, `mise run test`
+and `mise run deny` locally. Use `mise exec -- cargo fmt` to apply formatting.

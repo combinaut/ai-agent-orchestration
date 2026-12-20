@@ -1,0 +1,28 @@
+//! Checks the orch binary's interface.
+
+use std::process::Command;
+
+#[test]
+fn version_matches_package() {
+    let output = Command::new(env!("CARGO_BIN_EXE_orch"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        output.stdout,
+        concat!("orch ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
+    );
+}
+
+#[test]
+fn help_lists_version_flag() {
+    let output = Command::new(env!("CARGO_BIN_EXE_orch"))
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("Usage: orch"));
+    assert!(help.contains("--version"));
+}
