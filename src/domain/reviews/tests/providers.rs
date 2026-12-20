@@ -36,6 +36,10 @@ fn codex_refusals(brief: &str, answer: &Value) -> [(Source, String, Error); 6] {
     let user =
         json!({"type":"response_item","payload":{"type":"message","role":"user","content":brief}});
     let reply = json!({"type":"response_item","payload":{"type":"message","role":"assistant","phase":"final_answer","content":answer.to_string()}});
+    let invalid = |payload: Value| {
+        let row = json!({"type":"response_item","payload":payload});
+        (Source::Codex, format!("{user}\n{reply}\n{row}"), Error::Row)
+    };
     let mut last = reply.clone();
     last["payload"]["content"] = json!(r#"{"verdicts":[]}"#);
     let mut non_user = user.clone();
@@ -60,22 +64,8 @@ fn codex_refusals(brief: &str, answer: &Value) -> [(Source, String, Error); 6] {
             format!("{user}\n{reply}").replace("final_answer", "commentary"),
             Error::Answer,
         ),
-        (
-            Source::Codex,
-            format!(
-                "{user}\n{reply}\n{}",
-                json!({"type":"response_item","payload":null})
-            ),
-            Error::Row,
-        ),
-        (
-            Source::Codex,
-            format!(
-                "{user}\n{reply}\n{}",
-                json!({"type":"response_item","payload":[]})
-            ),
-            Error::Row,
-        ),
+        invalid(Value::Null),
+        invalid(json!([])),
     ]
 }
 fn check_rows(source: Source, rows: &str) -> Result<Proof> {

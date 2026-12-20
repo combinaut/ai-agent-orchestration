@@ -138,6 +138,10 @@ fn decisions_match_initial_and_final_messages() {
         altered("v", |_, answer| answer["verdicts"] = json!([])),
         &Error::NoVerdicts,
     );
+}
+
+#[test]
+fn verdicts_cover_each_assignment_once() {
     for verdict in ["CONFIRMED_NEW", "FALSE"] {
         assert_reason(
             altered("v", |_, answer| {

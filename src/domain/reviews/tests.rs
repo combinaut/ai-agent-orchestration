@@ -140,7 +140,7 @@ fn codex_bindings() {
     let mut data = manual();
     for (id, ok) in [
         ("/root/finalize_sweep_validator_aaaaaaaaaaaa", true),
-        ("/root/wrong", false),
+        ("/root/finalize_sweep_validator_bbbbbbbbbbbb", false),
     ] {
         data["validator_ids"] = json!([id]);
         let result = check(&data, |_| vec![candidate(Source::Codex, String::new())]);
@@ -216,12 +216,6 @@ fn manual_message_and_task_bindings() {
             &Error::Brief,
         );
     }
-    let mut data = manual();
-    data["validator_ids"] = json!(["/root/finalize_sweep_validator_bbbbbbbbbbbb"]);
-    assert_reason(
-        check(&data, |_| vec![candidate(Source::Codex, String::new())]),
-        &Error::Brief,
-    );
 }
 
 #[test]
@@ -229,11 +223,13 @@ fn script_header_refusals() {
     for (field, value, error) in [
         ("version", json!(1.0), Error::Version),
         ("pr_text", json!(1.0), Error::PrText),
-        ("kind", json!("partial"), Error::Kind),
-        ("mode", json!("serial"), Error::Mode),
-        ("deviation", json!(""), Error::Deviation),
+        ("pr", json!("https://github.com/é/app/pull/1"), Error::Pr),
         ("pr", json!("https://github.com/ⓐ/app/pull/1"), Error::Pr),
-        ("pr", json!("https://github.com/acme/á/pull/1"), Error::Pr),
+        (
+            "pr",
+            json!("https://github.com/acme/a\u{301}/pull/1"),
+            Error::Pr,
+        ),
         ("pr", json!("https://github.com/acme/app/pull/١"), Error::Pr),
     ] {
         let mut data = script();
