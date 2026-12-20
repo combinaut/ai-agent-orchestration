@@ -1,0 +1,323 @@
+use super::*;
+use config::Settings;
+use hooks::Change;
+use serde_json::json;
+
+fn fixture() -> Facts {
+    Facts {
+        home: "/home/me".into(),
+        repo: "/kit".into(),
+        codex: "/custom".into(),
+        settings: Settings::parse("/home/me/.claude/orchestration.toml".into(), "").unwrap(),
+        snippet: "start\nbody\nend\n".into(),
+        ..Facts::default()
+    }
+}
+fn link(target: &str) -> Entry {
+    Entry::Link {
+        target: target.into(),
+        resolved: Some(target.into()),
+        content: None,
+    }
+}
+fn refused(f: &Facts) -> bool {
+    matches!(plan(f).as_slice(), [Action::Refuse(_)])
+}
+
+#[test]
+fn local_work_blocks_all_changes() {
+    for checkout in [Checkout::Dirty, Checkout::Unpublished, Checkout::NoUpstream] {
+        assert!(refused(&Facts {
+            checkout,
+            ..fixture()
+        }));
+    }
+    assert!(refused(&Facts {
+        lock: Some(23),
+        ..fixture()
+    }));
+}
+#[test]
+fn links_only_requires_manifest_and_skips_settings() {
+    let mut f = Facts {
+        links_only: true,
+        ..fixture()
+    };
+    assert!(refused(&f));
+    f.manifest = Some(BTreeSet::new());
+    let actions = plan(&f);
+    assert!(
+        !actions
+            .iter()
+            .any(|a| matches!(a, Action::Merge(..) | Action::Register(_)))
+    );
+    assert!(!actions.contains(&Action::Write(f.settings.path.clone())));
+    assert!(!actions.contains(&Action::Write(f.claude().join("CLAUDE.md"))));
+    assert!(actions.contains(&Action::Write(f.codex.join("AGENTS.md"))));
+}
+#[test]
+fn foreign_shared_skill_survives() {
+    let mut f = fixture();
+    f.skills.push("demo".into());
+    let path = f.home.join(".agents/skills/demo");
+    for entry in [Entry::Directory, link("/foreign")] {
+        f.entries.insert(path.clone(), entry);
+        assert!(!plan(&f).contains(&Action::Backup(path.clone())));
+    }
+    f.entries.insert(path.clone(), link("/kit/obsolete"));
+    let actions = plan(&f);
+    assert!(actions.windows(2).any(|pair| pair
+        == [
+            Action::Backup(path.clone()),
+            Action::Link(path.clone(), "/kit/skills/demo".into())
+        ]));
+}
+#[test]
+fn only_owned_stale_links_are_removed() {
+    let mut f = fixture();
+    let old = f.claude().join("coordinator/test.py");
+    let other = f.claude().join("coordinator/mine");
+    f.manifest = Some(BTreeSet::from([old.clone(), other.clone()]));
+    f.entries
+        .insert(old.clone(), link("/kit/coordinator/test.py"));
+    f.entries.insert(other.clone(), link("/other/test.py"));
+    let actions = plan(&f);
+    assert!(actions.contains(&Action::Remove(old)));
+    assert!(!actions.contains(&Action::Remove(other)));
+}
+#[test]
+fn coordinator_parent_is_replaced_once() {
+    let mut f = fixture();
+    let dir = f.claude().join("coordinator");
+    f.entries.insert(dir.clone(), link("/kit/coordinator"));
+    f.sources
+        .push((Destination::Claude, "coordinator/item".into()));
+    let actions = plan(&f);
+    assert_eq!(
+        actions
+            .iter()
+            .filter(|a| a == &&Action::Backup(dir.clone()))
+            .count(),
+        1
+    );
+    assert!(actions.contains(&Action::Directory(dir)));
+}
+#[test]
+fn migration_uses_free_backup_and_splits_repos() {
+    let mut f = fixture();
+    let old = f.claude().join("orchestration.env");
+    f.settings
+        .migrate(
+            &old,
+            "ORCH_PR_AUTHOR=\"me\"\nORCH_BIG_REPO_REMOTES=acme/web",
+        )
+        .unwrap();
+    f.entries
+        .insert(old.with_extension("env.bak"), Entry::File(String::new()));
+    let actions = plan(&f);
+    assert!(actions.contains(&Action::Write(
+        f.claude().join("orchestration-repo-snippets/acme/web.toml")
+    )));
+    assert!(actions.contains(&Action::Move(old.clone(), old.with_extension("env.bak.1"))));
+    assert!(f.settings.families.author);
+}
+#[test]
+fn personal_config_is_seeded_and_retired_keys_dropped() {
+    let parse = |text| Settings::parse("test.toml".into(), text);
+    assert!(parse("guard.big_repo=true").is_err());
+    assert!(parse("watchers.service='true'").is_err());
+    assert!(
+        parse("statusline.blocks=[]\npr_tabs.topics=[]")
+            .unwrap()
+            .update
+    );
+    assert!(!parse("statusline.blocks=[]").unwrap().update);
+    assert!(parse("").unwrap().update);
+}
+fn merges(value: &serde_json::Value) -> Vec<Action> {
+    let mut f = fixture();
+    f.entries.insert(
+        f.claude().join("settings.json"),
+        Entry::File(value.to_string()),
+    );
+    let mut actions = vec![];
+    hooks::merge(&f, &mut actions);
+    actions
+}
+#[test]
+fn personal_status_and_allow_entries_survive() {
+    let actions = merges(
+        &json!({"statusLine":{"command":"mine"},"permissions":{"allow":["mine","Bash(heavy-slot stop *)"]}}),
+    );
+    assert!(matches!(
+        actions.as_slice(),
+        [
+            Action::Backup(_),
+            Action::Merge(_, Change::Session),
+            Action::Merge(_, Change::Guard(_)),
+            Action::Merge(_, Change::Allow(_)),
+            Action::Merge(_, Change::Allow(_))
+        ]
+    ));
+}
+#[test]
+fn unsupported_hook_shapes_are_untouched() {
+    for v in [
+        json!({"hooks":[]}),
+        json!({"hooks":{"SessionStart":[2]}}),
+        json!({"hooks":{"PreToolUse":[{"matcher":4}]}}),
+    ] {
+        assert_eq!(merges(&v), Vec::<Action>::new());
+    }
+    assert!(
+        !merges(&json!({"permissions":{"allow":1}}))
+            .iter()
+            .any(|a| matches!(a, Action::Merge(_, Change::Allow(_))))
+    );
+}
+#[test]
+fn legacy_guard_refreshes_only_for_bash() {
+    for matcher in ["Bash", "^Bash$", "Read,Bash", "Read", "*"] {
+        let actions = merges(
+            &json!({"hooks":{"PreToolUse":[{"matcher":matcher,"hooks":[{"command":"python3 ~/.claude/hooks/guard-bash.py"}]}]}}),
+        );
+        assert_eq!(
+            actions
+                .iter()
+                .any(|a| matches!(a, Action::Merge(_, Change::RefreshGuard(_)))),
+            matcher != "Read"
+        );
+    }
+}
+#[test]
+fn malformed_or_current_markers_are_preserved() {
+    let mut f = fixture();
+    let p = f.claude().join("CLAUDE.md");
+    for text in [
+        "start\n",
+        "end\nstart\n",
+        "start\r\nbody\r\nend\r\n",
+        "start\nstart\nend\n",
+    ] {
+        f.entries.insert(p.clone(), Entry::File(text.into()));
+        assert!(!plan(&f).contains(&Action::Write(p.clone())));
+    }
+    f.entries.insert(
+        p.clone(),
+        Entry::File("before\nstart\nold\nend\nafter".into()),
+    );
+    assert!(plan(&f).contains(&Action::Write(p)));
+}
+#[test]
+fn scoped_rules_stay_private() {
+    let mut f = fixture();
+    let rule = f.claude().join("rules/demo.md");
+    let dest = f.plugin().join("rules/claude-demo.md");
+    f.rules
+        .insert(rule.clone(), "---\npaths: foo\n---\n".into());
+    assert!(!plan(&f).contains(&Action::Write(dest.clone())));
+    f.rules
+        .insert(rule, "---\nmeta:\n  paths: foo\n---\n".into());
+    assert!(plan(&f).contains(&Action::Write(dest)));
+    f.unsafe_rules.insert(f.codex.join("AGENTS.md"));
+    assert!(!plan(&f).contains(&Action::Write(f.codex.join("AGENTS.md"))));
+}
+#[test]
+fn registrations_follow_platform_and_families() {
+    let mut f = fixture();
+    f.settings.services = true;
+    f.settings.families.usage = false;
+    for suffix in [
+        "linux/context",
+        "macos/context",
+        "linux/coord-audit",
+        "linux/coord-pulls",
+        "linux/coord-usage",
+    ] {
+        f.sources.push((
+            Destination::Claude,
+            format!("coordinator/watchers/service/{suffix}.service.template").into(),
+        ));
+    }
+    f.sources.push((
+        Destination::Claude,
+        "coordinator/service/linux/map.timer.template".into(),
+    ));
+    f.services.insert("old".into(), true);
+    let mut actions = vec![];
+    services::sync(&f, &mut actions);
+    assert!(matches!(
+        actions.as_slice(),
+        [
+            Action::Stop(_),
+            Action::Remove(_),
+            Action::Write(_),
+            Action::Register(_),
+            Action::Write(_)
+        ]
+    ));
+    f.settings.families.author = true;
+    f.settings.families.usage = true;
+    f.settings.families.legacy = true;
+    assert_eq!(
+        plan(&f)
+            .iter()
+            .filter(|a| matches!(a, Action::Register(_)))
+            .count(),
+        5
+    );
+    f.migration_pending = true;
+    assert!(
+        !plan(&f)
+            .iter()
+            .any(|a| matches!(a, Action::Register(_) | Action::Stop(_)))
+    );
+    f.migration_pending = false;
+    f.settings.services = false;
+    assert!(!plan(&f).iter().any(|a| matches!(a, Action::Register(_))));
+}
+#[test]
+fn service_restarts_only_on_revision_change() {
+    let mut f = fixture();
+    let path = PathBuf::from("coordinator/watchers/service/linux/context.service");
+    let rendered = f.claude().join(&path);
+    f.sources
+        .push((Destination::Claude, path.with_extension("service.template")));
+    f.settings.services = true;
+    f.settings.update = false;
+    f.services.insert("context.service".into(), true);
+    f.entries
+        .insert(rendered.clone(), Entry::File("unit".into()));
+    f.entries.insert(
+        f.claude().join("coordinator/watchers/.registered-revision"),
+        Entry::File("abc 123\n".into()),
+    );
+    assert!(plan(&f).contains(&Action::Restart(rendered.clone())));
+    f.revision = "abc 123".into();
+    assert!(!plan(&f).contains(&Action::Restart(rendered.clone())));
+    f.templates
+        .insert(rendered.clone(), "unit @ORCH_CONFIG@".into());
+    assert!(plan(&f).contains(&Action::Write(rendered.clone())));
+    f.entries.insert(
+        rendered.clone(),
+        Entry::File(format!("unit {}", f.settings.path.display())),
+    );
+    assert!(!plan(&f).contains(&Action::Write(rendered.clone())));
+    f.services.insert("context.service".into(), false);
+    assert!(plan(&f).contains(&Action::Register(rendered)));
+}
+#[test]
+fn herdr_and_chrome_follow_machine_facts() {
+    let mut f = fixture();
+    f.herdr = Herdr::Foreign;
+    assert!(refused(&f));
+    f.herdr = Herdr::Install;
+    f.chrome = Some("/chrome".into());
+    assert!(plan(&f).contains(&Action::Write(f.home.join(".local/bin/herdr"))));
+    assert!(plan(&f).contains(&Action::Write(
+        "/chrome/NativeMessagingHosts/orch.pr_tabs.json".into()
+    )));
+    f.font = Some("/font".into());
+    f.entries.insert("/font".into(), link("/foreign"));
+    assert!(refused(&f));
+}

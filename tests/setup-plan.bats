@@ -1,0 +1,151 @@
+#!/usr/bin/env bats
+# shellcheck disable=SC2154
+load test_helper
+
+setup() {
+  [ -n "${SETUP_PLAN_BIN:-}" ] || skip "set SETUP_PLAN_BIN to the built orch binary"
+  setup_fixture
+}
+
+teardown() { teardown_fixture; }
+
+snapshot() {
+  python3 - <<'PY'
+from pathlib import Path
+for path in sorted(Path.home().rglob("*")):
+    st = path.lstat()
+    print(path, st.st_ino, st.st_size, st.st_mtime_ns, st.st_mode)
+PY
+}
+
+preview() {
+  snapshot >"$TMP/before"
+  run "$SETUP_PLAN_BIN" setup plan --source "$SRC" "$@"
+  snapshot >"$TMP/after"
+  diff -u "$TMP/before" "$TMP/after"
+}
+
+@test "setup plan matches the installer in a temporary home" {
+  preview --links-only
+  [ "$status" -eq 1 ]
+  install_fails_first=0
+  /bin/bash "$SRC/install.sh" --links-only || install_fails_first=$?
+  [ "$install_fails_first" -eq 1 ]
+  preview
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" >"$TMP/plan"
+  fresh_install
+  python3 - "$TMP/plan" "$CLONE" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+home = Path.home()
+clone = Path(sys.argv[2])
+links = {}
+files = set()
+settings = json.loads((home / ".claude/settings.json").read_text())
+for row in Path(sys.argv[1]).read_text().splitlines():
+    op, name, *args = row.split("\t")
+    path = Path(name)
+    if op == "link":
+        links[path] = Path(args[0])
+    elif op == "mkdir":
+        assert path.is_dir() and not path.is_symlink(), path
+    elif op == "clone":
+        assert path == clone.resolve()
+    elif op == "write":
+        files.add(path)
+    elif op == "merge":
+        files.add(path)
+        event, value = args[0].split(" ", 1)
+        if event == "permissions.allow":
+            assert value in settings["permissions"]["allow"]
+        elif event == "statusLine":
+            assert value == settings["statusLine"]["command"]
+        else:
+            commands = [h["command"] for g in settings["hooks"][event] for h in g["hooks"]]
+            assert value.removeprefix("Bash ") in commands
+    else:
+        raise AssertionError(row)
+actual = {p for p in home.rglob("*") if not p.is_dir() or p.is_symlink()
+          if clone not in p.parents}
+actual_links = {p: p.readlink() for p in actual if p.is_symlink()}
+assert links == actual_links, (links.items() ^ actual_links.items())
+assert files == actual - actual_links.keys(), files ^ (actual - actual_links.keys())
+assert set(map(Path, (home / ".claude/.orch-links").read_text().splitlines())) == set(links)
+PY
+  preview
+  [ "$status" -eq 0 ]
+  [ -z "$output" ] || { echo "$output"; false; }
+  install_ok
+  preview
+  [ "$status" -eq 0 ]
+  [ -z "$output" ] || { echo "$output"; false; }
+  local dir="$HOME/.claude"
+  mv "$dir/orchestration.toml" "$TMP/original"
+  printf '%s\n' 'ORCH_PR_AUTHOR="me"' 'ORCH_HEAVY_SLOTS_MAX="6"' 'ORCH_BIG_REPO_REMOTES="acme/webapp"' >"$dir/orchestration.env"
+  printf '%s\n' '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"mine"}]}]},"statusLine":{"command":"custom"},"permissions":{"allow":["personal"]},"theme":"dark"}' >"$dir/settings.json"
+  preview
+  [ "$status" -eq 0 ]
+  contains "$output" $'move\t'"$dir/orchestration.env"$'\t'"$dir/orchestration.env.bak"
+  contains "$output" $'write\t'"$dir/orchestration.toml"
+  contains "$output" $'write\t'"$dir/orchestration-repo-snippets/acme/webapp.toml"
+  contains "$output" $'backup\t'"$dir/settings.json"
+  contains "$output" $'merge\t'"$dir/settings.json"$'\tSessionStart '
+  not_contains "$output" "statusLine"
+  install_ok
+  [ -f "$dir/orchestration.env.bak" ]
+  [ "$(config_get ORCH_PR_AUTHOR)" = me ]
+  [ "$(config_get ORCH_HEAVY_SLOTS_MAX)" = 6 ]
+  grep -qx 'big_repo = true' "$dir/orchestration-repo-snippets/acme/webapp.toml"
+  jq -e '.theme=="dark" and .statusLine.command=="custom" and .permissions.allow[0]=="personal" and .hooks.SessionStart[0].hooks[0].command=="mine"' "$dir/settings.json"
+  preview
+  [ "$status" -eq 0 ]
+  [ -z "$output" ] || { echo "$output"; false; }
+  use_service_state
+  prepare_custom_service_config "$dir/orchestration.toml"
+  export HERDR_VERSION=0.9.5
+  preview --env herdr
+  contains "$output" "agents-plugin"
+  contains "$output" "HerdrSidebarIcons-Regular.ttf"
+  [ "$status" -eq 0 ]
+  contains "$output" $'register\t'"$dir/coordinator/watchers/service/"
+  printf '%s\n' "$output" >"$TMP/services"
+  install_ok --env herdr
+  [ -f "$HERDR_AGENTS_PLUGIN" ]
+  while IFS=$'\t' read -r action path; do
+    case "$action" in
+      write | register) [ -f "$path" ] ;;
+      link-plugin) grep -Fx "herdr plugin link $path" "$HERDR_CALLS" ;;
+    esac
+  done <"$TMP/services"
+  preview --env herdr
+  [ "$status" -eq 0 ]
+  [ -z "$output" ] || { echo "$output"; false; }
+  mkdir -p "$SRC/rules"
+  printf 'new rule\n' >"$SRC/rules/upstream.md"
+  git -C "$SRC" add rules/upstream.md
+  git -C "$SRC" rm -q coordinator/watchers/coord-cycle.sh
+  git -C "$SRC" -c user.email=test@example.invalid -c user.name=test commit -qm fixture
+  git -C "$ORIGIN" fetch -q "$SRC" main:main
+  git -C "$CLONE" fetch -q origin
+  preview --links-only
+  [ "$status" -eq 0 ]
+  contains "$output" $'update\t'
+  contains "$output" $'link\t'"$dir/rules/upstream.md"
+  contains "$output" $'remove\t'"$dir/coordinator/watchers/coord-cycle.sh"
+  not_contains "$output" $'register\t'
+  install_ok --links-only
+  [ -L "$dir/rules/upstream.md" ]
+  [ ! -L "$dir/coordinator/watchers/coord-cycle.sh" ]
+  preview --links-only
+  [ "$status" -eq 0 ]
+  [ -z "$output" ] || { echo "$output"; false; }
+  printf dirty >>"$CLONE/README.md"
+  preview
+  [ "$status" -eq 1 ]
+  contains "$output" "local changes"
+  install_fails
+  contains "$output" "local changes"
+}

@@ -1,0 +1,155 @@
+use std::{collections::BTreeSet, fmt::Write, path::Path};
+
+use serde_json::{Value, json};
+
+use super::{Action, Entry, Facts, hooks::quote};
+
+const START: &str = "<!-- orchestration-rules:start (managed by ai-agent-orchestration install.sh; edits inside are replaced) -->";
+const END: &str = "<!-- orchestration-rules:end -->";
+
+fn scoped(text: &str) -> bool {
+    let mut lines = text.lines();
+    if lines.next() != Some("---") {
+        return false;
+    }
+    let mut indent = None;
+    let mut paths = false;
+    for line in lines {
+        if line == "---" {
+            return paths;
+        }
+        let body = line.trim_start();
+        if body.starts_with('#') || body.is_empty() {
+            continue;
+        }
+        let spaces = line.len() - body.len();
+        if *indent.get_or_insert(spaces) == spaces
+            && body
+                .split_once(':')
+                .is_some_and(|(key, _)| key.trim_end() == "paths")
+        {
+            paths = true;
+        }
+    }
+    false
+}
+fn patch(old: &str, block: &str) -> Option<String> {
+    let start = block.lines().next()?;
+    let end = block.lines().next_back()?;
+    let mut begin = None;
+    let mut finish = None;
+    let mut offset = 0;
+    for line in old.split_inclusive('\n') {
+        let marker = line.trim_end_matches(['\r', '\n']);
+        if marker == start && begin.replace(offset).is_some() {
+            return None;
+        }
+        offset += line.len();
+        if marker == end && (begin.is_none() || finish.replace(offset).is_some()) {
+            return None;
+        }
+    }
+    match (begin, finish) {
+        (None, None) => {
+            if (start == START && (old.contains(START) || old.contains(END)))
+                || (start != START && old.contains("Agent orchestration: architect, never worker"))
+            {
+                return None;
+            }
+            let sep = if old.is_empty() || old.ends_with('\n') {
+                ""
+            } else {
+                "\n"
+            };
+            Some(format!("{old}{sep}{block}"))
+        }
+        (Some(a), Some(b)) if old[a..b].replace('\r', "") != block => {
+            Some(format!("{}{block}{}", &old[..a], &old[b..]))
+        }
+        _ => None,
+    }
+}
+fn include(block: &mut String, path: &Path, text: &str) {
+    let _ = writeln!(block, "\n<!-- from {} -->\n", path.display());
+    block.push_str(&text.replace('\r', ""));
+    if !text.ends_with('\n') {
+        block.push('\n');
+    }
+}
+fn agy(f: &Facts, out: &mut Vec<Action>) {
+    let dir = f.plugin().join("rules");
+    let mut keep = BTreeSet::new();
+    for (path, text) in &f.rules {
+        if scoped(text) {
+            continue;
+        }
+        let Some(name) = path.file_name() else {
+            continue;
+        };
+        let name = name.to_string_lossy();
+        let dest = dir.join(format!("claude-{name}"));
+        let wanted = format!(
+            "---\ntrigger: always_on\n---\n@[{name}]({})",
+            path.display()
+        );
+        if !matches!(f.entries.get(&dest),Some(Entry::File(s)) if s.trim_end_matches('\n')==wanted)
+        {
+            f.replace(dest.clone(), out);
+        }
+        keep.insert(dest);
+    }
+    for (p, e) in &f.entries {
+        if p.parent() == Some(&dir)
+            && matches!(e, Entry::File(_))
+            && p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("claude-"))
+            && !keep.contains(p)
+        {
+            out.push(Action::Remove(p.clone()));
+        }
+    }
+    let path = f.plugin().join("hooks.json");
+    let command = format!(
+        "ORCH_CONFIG={} python3 -I -S ~/.claude/hooks/guard-bash-agy.py",
+        quote(&f.settings.path)
+    );
+    let expected = json!({"ai-agent-orchestration-guard-bash":{"PreToolUse":[{"matcher":"run_command|manage_task","hooks":[{"type":"command","command":command,"timeout":10}]}]}});
+    if !matches!(f.entries.get(&path),Some(Entry::File(s)) if serde_json::from_str::<Value>(s).ok().as_ref()==Some(&expected))
+    {
+        f.replace(path, out);
+    }
+}
+pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
+    agy(f, out);
+    let claude = f.claude().join("CLAUDE.md");
+    let mut text = f.content(&claude).map(String::from);
+    if !f.links_only
+        && !f.unsafe_rules.contains(&claude)
+        && let Some(new) = patch(text.as_deref().unwrap_or_default(), &f.snippet)
+    {
+        f.replace(claude.clone(), out);
+        text = Some(new);
+    }
+    let dest = f.codex.join("AGENTS.md");
+    if f.unsafe_rules.contains(&dest) {
+        return;
+    }
+    let mut block = format!(
+        "{START}\nCopied from your Claude global rules. Edit those files, then run install.sh.\n"
+    );
+    if let Some(s) = text {
+        include(&mut block, &claude, &s);
+    }
+    for (path, s) in &f.rules {
+        if !scoped(s) {
+            include(&mut block, path, s);
+        }
+    }
+    if block.lines().skip(1).any(|s| matches!(s, START | END)) {
+        return;
+    }
+    let _ = writeln!(block, "{END}");
+    if patch(f.content(&dest).unwrap_or_default(), &block).is_some() {
+        f.replace(dest, out);
+    }
+}
