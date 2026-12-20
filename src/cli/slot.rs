@@ -38,15 +38,16 @@ struct Take {
     command: Vec<OsString>,
 }
 
-impl Take {
-    fn request(self) -> Result<Request, SlotError> {
+impl TryFrom<Take> for Request {
+    type Error = SlotError;
+    fn try_from(take: Take) -> Result<Self, SlotError> {
         Ok(Request {
-            name: slot_name(&self.name)?,
-            note: Note::new(&self.note.to_string_lossy()),
-            wait: whole_number(&self.wait_max)
+            name: slot_name(&take.name)?,
+            note: Note::new(&take.note.to_string_lossy()),
+            wait: whole_number(&take.wait_max)
                 .map(|seconds| Duration::from_secs(seconds.into()))
                 .ok_or(SlotError::InvalidWait)?,
-            command: self.command,
+            command: take.command,
         })
     }
 }
@@ -77,29 +78,37 @@ pub(super) fn run(args: Vec<OsString>) -> Result<u8, SlotError> {
         clock: &Machine,
         settings: &settings,
     };
+    dispatch(command, &slots)
+}
+
+fn dispatch(command: SlotCommand, slots: &Slots<'_, Machine, Machine>) -> Result<u8, SlotError> {
     match command {
-        SlotCommand::Take(take) => {
-            let request = take.request()?;
-            let jobs = Jobs::new().map_err(|error| SlotError::CannotWatch(error.to_string()))?;
-            return slots.take(&request, &jobs, |warning| eprintln!("{warning}"));
-        }
+        SlotCommand::Take(args) => return take(slots, &Request::try_from(args)?),
         SlotCommand::Count => print(format_args!("{}\n", slots.count()?)),
         SlotCommand::Prune => {
             slots.count()?;
         }
-        SlotCommand::List => {
-            for line in slots.list()? {
-                print(format_args!("{line}\n"));
-            }
-        }
-        SlotCommand::Stop { name } => {
-            let name = slot_name(&name)?;
-            slots.stop(&name, |step: StopStep| {
-                print(format_args!("heavy-slot: stop {name}: {step}\n"));
-            })?;
-        }
+        SlotCommand::List => print_list(slots.list()?),
+        SlotCommand::Stop { name } => stop(slots, &slot_name(&name)?)?,
     }
     Ok(0)
+}
+
+fn take(slots: &Slots<'_, Machine, Machine>, request: &Request) -> Result<u8, SlotError> {
+    let jobs = Jobs::new().map_err(|error| SlotError::CannotWatch(error.to_string()))?;
+    slots.take(request, &jobs, |warning| eprintln!("{warning}"))
+}
+
+fn print_list(lines: Vec<String>) {
+    for line in lines {
+        print(format_args!("{line}\n"));
+    }
+}
+
+fn stop(slots: &Slots<'_, Machine, Machine>, name: &SlotName) -> Result<(), SlotError> {
+    slots.stop(name, |step: StopStep| {
+        print(format_args!("heavy-slot: stop {name}: {step}\n"));
+    })
 }
 
 /// A reader that closed the pipe does not stop the command.

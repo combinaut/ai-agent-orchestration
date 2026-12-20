@@ -31,20 +31,24 @@ pub fn run() -> ExitCode {
             &args.collect::<Vec<_>>(),
         ));
     }
-    match Cli::try_parse() {
-        Ok(Cli { command }) => match command {
-            Command::Slot { args } => match slot::run(args) {
-                Ok(code) => ExitCode::from(code),
-                Err(error) => report_error(error.exit_code(), error),
-            },
-        },
-        Err(error) => {
-            if let Err(source) = error.print() {
-                return report_error(1, format_args!("orch: {source}"));
-            }
-            ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1))
-        }
+    let command = match Cli::try_parse() {
+        Ok(cli) => cli.command,
+        Err(error) => return parse_error(&error),
+    };
+    let result = match command {
+        Command::Slot { args } => slot::run(args),
+    };
+    match result {
+        Ok(code) => ExitCode::from(code),
+        Err(error) => report_error(error.exit_code(), error),
     }
+}
+
+fn parse_error(error: &clap::Error) -> ExitCode {
+    if let Err(source) = error.print() {
+        return report_error(1, format_args!("orch: {source}"));
+    }
+    ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1))
 }
 
 /// Prints the error's own text, which names the command, and returns its status.

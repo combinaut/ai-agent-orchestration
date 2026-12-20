@@ -36,6 +36,33 @@ impl Sandbox {
         self.0.path().join("slots").join(name)
     }
 
+    fn wait_for_identity(&self, pid: Pid) {
+        let start = Instant::now();
+        while !self.has_identity(pid) {
+            assert!(start.elapsed() < Duration::from_secs(10));
+            std::thread::yield_now();
+        }
+    }
+
+    fn has_identity(&self, pid: Pid) -> bool {
+        let Ok(text) = fs::read_to_string(self.slot_file(".ids/a-job")) else {
+            return false;
+        };
+        let mut fields = text.split_whitespace();
+        fields
+            .next()
+            .and_then(|word| word.parse().ok())
+            .and_then(Pid::from_raw)
+            == Some(pid)
+            && fields.next().is_some()
+    }
+
+    fn check_list(&self, reader: Tool) {
+        let list = String::from_utf8(self.run(reader, &["list"]).stdout).unwrap();
+        assert!(list.starts_with("a-job pid="), "{reader:?}: {list}");
+        assert!(list.ends_with(" note=- live\n"), "{reader:?}: {list}");
+    }
+
     fn command(&self, tool: Tool) -> Command {
         let mut command = match tool {
             Tool::New => {
@@ -90,16 +117,8 @@ impl Sandbox {
             .collect();
         // No job is released before every taker has its answer.
         let places: Vec<bool> = takers.iter_mut().map(Taker::got_a_place).collect();
-        for ((mut taker, got_a_place), tool) in takers.into_iter().zip(&places).zip(tools) {
-            let mut messages = taker.process.stderr.take().unwrap();
-            let status = taker.finish();
-            let mut text = String::new();
-            let text = within(move || {
-                messages.read_to_string(&mut text).unwrap();
-                text
-            });
-            let expected = if *got_a_place { 0 } else { 75 };
-            assert_eq!(status, expected, "{tool:?}: {text}");
+        for ((taker, got_a_place), tool) in takers.into_iter().zip(&places).zip(tools) {
+            taker.check_result(*got_a_place, *tool);
         }
         places.into_iter().filter(|it| *it).count()
     }
@@ -132,6 +151,18 @@ impl Taker {
         });
         self.job = line.trim_end().parse().ok().and_then(Pid::from_raw);
         self.job.is_some()
+    }
+
+    fn check_result(mut self, got_a_place: bool, tool: Tool) {
+        let mut messages = self.process.stderr.take().unwrap();
+        let status = self.finish();
+        let text = within(move || {
+            let mut text = String::new();
+            messages.read_to_string(&mut text).unwrap();
+            text
+        });
+        let expected = if got_a_place { 0 } else { 75 };
+        assert_eq!(status, expected, "{tool:?}: {text}");
     }
 
     fn signal(&self, signal: Signal) {
@@ -217,15 +248,7 @@ fn both_tools_stop_a_job() {
     ] {
         let sandbox = Sandbox::new();
         let taker = sandbox.start(holder, PAIR);
-        let start = Instant::now();
-        let pid = taker.job.unwrap().as_raw_nonzero().to_string();
-        while !fs::read_to_string(sandbox.slot_file(".ids/a-job")).is_ok_and(|text| {
-            let mut fields = text.split_whitespace();
-            fields.next() == Some(&pid) && fields.next().is_some()
-        }) {
-            assert!(start.elapsed() < Duration::from_secs(10));
-            std::thread::yield_now();
-        }
+        sandbox.wait_for_identity(taker.job.unwrap());
         let stop = sandbox.run(tool, &["stop", "a-job"]);
         assert!(stop.status.success(), "{tool:?}: {stop:?}");
         let steps = String::from_utf8(stop.stdout).unwrap();
@@ -240,12 +263,8 @@ fn both_tools_list_the_same_slot() {
     for holder in [Tool::New, Tool::Old] {
         let sandbox = Sandbox::new();
         let taker = sandbox.start(holder, HOLD);
-        for reader in [Tool::New, Tool::Old] {
-            let list = sandbox.run(reader, &["list"]).stdout;
-            let list = String::from_utf8(list).unwrap();
-            assert!(list.starts_with("a-job pid="), "{reader:?}: {list}");
-            assert!(list.ends_with(" note=- live\n"), "{reader:?}: {list}");
-        }
+        sandbox.check_list(Tool::New);
+        sandbox.check_list(Tool::Old);
         assert_eq!(taker.finish(), 0);
     }
 }

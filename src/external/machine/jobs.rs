@@ -31,19 +31,21 @@ impl Jobs {
 
         let mut signals = Signals::new([SIGHUP, SIGINT, SIGTERM])?;
         let interrupts = sender.clone();
-        thread::Builder::new().spawn(move || {
-            for signal in signals.forever() {
-                let interrupt = match signal {
-                    SIGHUP => Interrupt::Hangup,
-                    SIGINT => Interrupt::Keyboard,
-                    _ => Interrupt::Terminate,
-                };
-                if interrupts.send(Happening::Interrupted(interrupt)).is_err() {
-                    return;
-                }
-            }
-        })?;
+        thread::Builder::new().spawn(move || forward_signals(&mut signals, &interrupts))?;
         Ok(Self { sender, happenings })
+    }
+}
+
+fn forward_signals(signals: &mut Signals, interrupts: &SyncSender<Happening>) {
+    for signal in signals.forever() {
+        let interrupt = match signal {
+            SIGHUP => Interrupt::Hangup,
+            SIGINT => Interrupt::Keyboard,
+            _ => Interrupt::Terminate,
+        };
+        if interrupts.send(Happening::Interrupted(interrupt)).is_err() {
+            return;
+        }
     }
 }
 
