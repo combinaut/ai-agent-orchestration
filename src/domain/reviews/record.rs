@@ -2,7 +2,6 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Deserializer};
 use serde_json::{Number, Value};
-use unicode_general_category::{GeneralCategory, get_general_category};
 
 use super::{Error, Result};
 
@@ -14,9 +13,7 @@ impl Sha {
         if lower_hex(value, 40) {
             Ok(Self(value.into()))
         } else {
-            Err(Error::Invalid(format!(
-                "{field} '{value}' is not a full 40-character SHA"
-            )))
+            Err(Error::Sha(field.into(), value.into()))
         }
     }
     pub(crate) fn as_str(&self) -> &str {
@@ -117,7 +114,7 @@ struct Slice {
 
 fn check_plan(plan: &[Slice], count: usize) -> Result<()> {
     if plan.is_empty() || plan.len() != count {
-        return Err("plan must contain one entry per slice".into());
+        return Err(Error::PlanCount);
     }
     let mut paths = HashSet::new();
     for slice in plan {
@@ -125,20 +122,20 @@ fn check_plan(plan: &[Slice], count: usize) -> Result<()> {
         let mut lines = 0_u64;
         for file in &slice.files {
             if !paths.insert(&file.path) {
-                return Err(Error::Invalid(format!("duplicate path {}", file.path)));
+                return Err(Error::DuplicatePath(file.path.clone()));
             }
             if binary != file.lines.is_none() {
-                return Err("binary files belong only in the binary slice".into());
+                return Err(Error::Binary);
             }
             lines = lines
                 .checked_add(file.lines.unwrap_or_default())
-                .ok_or("slice line count overflow")?;
+                .ok_or(Error::Overflow)?;
         }
         if slice.files.is_empty() || lines != slice.lines {
-            return Err("slice needs files with matching line totals".into());
+            return Err(Error::LineTotal);
         }
         if lines > 400 && slice.files.len() > 1 {
-            return Err("only a single file may exceed 400 lines".into());
+            return Err(Error::Oversized);
         }
     }
     Ok(())
@@ -196,7 +193,7 @@ pub(super) struct Script {
     pub pr: String,
     pub runtime: Runtime,
     pub agents: Vec<String>,
-    pub entries: HashMap<String, (Identity, Decision)>,
+    pub entries: Entries,
 }
 
 fn pr_url(url: &str) -> bool {
@@ -209,12 +206,9 @@ fn pr_url(url: &str) -> bool {
     parts.next().is_some_and(name)
         && parts.next().is_some_and(name)
         && parts.next() == Some("pull")
-        && parts.next().is_some_and(|number| {
-            !number.is_empty()
-                && number
-                    .chars()
-                    .all(|c| get_general_category(c) == GeneralCategory::DecimalNumber)
-        })
+        && parts
+            .next()
+            .is_some_and(|number| !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit()))
         && parts.next().is_none()
 }
 
@@ -226,85 +220,16 @@ fn distinct(ids: &[String], count: usize) -> bool {
 
 impl Manifest {
     fn validate(self, head: &Sha, validators: &[String], count: usize) -> Result<Script> {
-        if self.version.as_f64() != Some(1.0)
-            || self.kind != "full"
-            || self.mode != "agents"
-            || self.pr_text.as_f64() != Some(1.0)
-            || !self.deviation.is_null()
-        {
-            return Err("expected full v1 agents sweep with pr_text 1 and null deviation".into());
-        }
-        if !self.clean || !self.tree.clean(head) {
-            return Err("expected clean tree at head".into());
-        }
-        if !lower_hex(&self.run_nonce, 32) {
-            return Err("invalid run_nonce".into());
-        }
-        if !pr_url(&self.pr) {
-            return Err("invalid GitHub PR URL".into());
-        }
-        if self.model.is_empty() {
-            return Err("missing agent model".into());
-        }
+        self.check_header(head)?;
         check_plan(&self.plan, self.slices)?;
-        if self.sweep_agents != 2 * self.slices + 1
-            || !distinct(&self.sweep_agent_ids, self.sweep_agents)
-        {
-            return Err("expected two distinct agents per slice plus one for PR text".into());
-        }
-        let agents: HashSet<_> = self.sweep_agent_ids.iter().collect();
-        if !distinct(validators, self.validators) || validators.iter().any(|id| agents.contains(id))
-        {
-            return Err("expected distinct validators separate from sweep agents".into());
-        }
-        if self.items.len() + self.dropped.len() != count {
-            return Err("finding count differs from items and dropped".into());
-        }
-        let mut entries = HashMap::new();
-        let mut totals = self.verdicts;
-        let mut open = 0;
-        for (kept, group) in [(true, self.items), (false, self.dropped)] {
-            for f in group {
-                if f.id.is_empty()
-                    || f.identity.file.is_empty()
-                    || f.identity.category.is_empty()
-                    || f.identity.summary.is_empty()
-                {
-                    return Err("empty finding id, file, category or summary".into());
-                }
-                if let Some(reference) = f.dispute {
-                    if !reference.split_once('/').is_some_and(|(comment, id)| {
-                        !comment.is_empty()
-                            && comment.bytes().all(|b| b.is_ascii_digit())
-                            && !id.is_empty()
-                            && !id.contains([':', '\n'])
-                    }) {
-                        return Err("invalid dispute reference".into());
-                    }
-                } else if kept && f.class == Class::Fix {
-                    open += 1;
-                }
-                if kept != f.verdict.kept() {
-                    return Err("finding in wrong verdict group".into());
-                }
-                let remaining = totals.entry(f.verdict).or_default();
-                *remaining = remaining.checked_sub(1).ok_or("verdict count too low")?;
-                let decision = Decision {
-                    verdict: f.verdict,
-                    class: f.class,
-                    reason: f.reason,
-                };
-                if entries.insert(f.id, (f.identity, decision)).is_some() {
-                    return Err("duplicate finding id".into());
-                }
-            }
-        }
-        if totals.values().any(|&n| n != 0) {
-            return Err("verdict count too high".into());
-        }
-        if open != self.open_fix {
-            return Err("open_fix differs from undisputed fixes".into());
-        }
+        self.check_agents(validators)?;
+        let entries = Self::findings(
+            self.items,
+            self.dropped,
+            self.verdicts,
+            self.open_fix,
+            count,
+        )?;
         Ok(Script {
             nonce: self.run_nonce,
             pr: self.pr,
@@ -313,7 +238,112 @@ impl Manifest {
             entries,
         })
     }
+
+    fn check_header(&self, head: &Sha) -> Result<()> {
+        if self.version.as_u64() != Some(1) {
+            return Err(Error::Version);
+        }
+        if self.kind != "full" {
+            return Err(Error::Kind);
+        }
+        if self.mode != "agents" {
+            return Err(Error::Mode);
+        }
+        if self.pr_text.as_u64() != Some(1) {
+            return Err(Error::PrText);
+        }
+        if !self.deviation.is_null() {
+            return Err(Error::Deviation);
+        }
+        if !self.clean || !self.tree.clean(head) {
+            return Err(Error::DirtyTree);
+        }
+        if !lower_hex(&self.run_nonce, 32) {
+            return Err(Error::Nonce);
+        }
+        if !pr_url(&self.pr) {
+            return Err(Error::Pr);
+        }
+        if self.model.is_empty() {
+            return Err(Error::Model);
+        }
+        Ok(())
+    }
+
+    fn check_agents(&self, validators: &[String]) -> Result<()> {
+        if self.sweep_agents != 2 * self.slices + 1
+            || !distinct(&self.sweep_agent_ids, self.sweep_agents)
+        {
+            return Err(Error::Agents);
+        }
+        let agents: HashSet<_> = self.sweep_agent_ids.iter().collect();
+        if !distinct(validators, self.validators) || validators.iter().any(|id| agents.contains(id))
+        {
+            return Err(Error::Validators);
+        }
+        Ok(())
+    }
+
+    fn findings(
+        items: Vec<Finding>,
+        dropped: Vec<Finding>,
+        mut totals: HashMap<Verdict, usize>,
+        open_fix: usize,
+        count: usize,
+    ) -> Result<Entries> {
+        if items.len() + dropped.len() != count {
+            return Err(Error::FindingCount);
+        }
+        let mut entries = HashMap::new();
+
+        let mut open = 0;
+        for (kept, group) in [(true, items), (false, dropped)] {
+            for f in group {
+                if f.id.is_empty()
+                    || f.identity.file.is_empty()
+                    || f.identity.category.is_empty()
+                    || f.identity.summary.is_empty()
+                {
+                    return Err(Error::EmptyFinding);
+                }
+                if let Some(reference) = f.dispute {
+                    if !reference.split_once('/').is_some_and(|(comment, id)| {
+                        !comment.is_empty()
+                            && comment.bytes().all(|b| b.is_ascii_digit())
+                            && !id.is_empty()
+                            && !id.contains([':', '\n'])
+                    }) {
+                        return Err(Error::Dispute);
+                    }
+                } else if kept && f.class == Class::Fix {
+                    open += 1;
+                }
+                if kept != f.verdict.kept() {
+                    return Err(Error::Group);
+                }
+                let remaining = totals.entry(f.verdict).or_default();
+                *remaining = remaining.checked_sub(1).ok_or(Error::TooFew)?;
+                let decision = Decision {
+                    verdict: f.verdict,
+                    class: f.class,
+                    reason: f.reason,
+                };
+                if entries.insert(f.id, (f.identity, decision)).is_some() {
+                    return Err(Error::DuplicateFinding);
+                }
+            }
+        }
+        if totals.values().any(|&n| n != 0) {
+            return Err(Error::TooMany);
+        }
+        if open != open_fix {
+            return Err(Error::OpenFix);
+        }
+        Ok(entries)
+    }
 }
+
+type Entries = HashMap<String, (Identity, Decision)>;
 
 pub(crate) struct Record {
     pub(crate) head: Sha,
@@ -325,30 +355,27 @@ pub(crate) struct Record {
 
 impl Record {
     pub(crate) fn parse(text: &str) -> Result<Self> {
-        let data: Value = serde_json::from_str(text)?;
-        let fields = data.as_object().ok_or("the record must be a JSON object")?;
+        let mut data: Value = serde_json::from_str(text)?;
+        let fields = data.as_object().ok_or(Error::Object)?;
         for name in ["head", "base", "findings", "validator_ids"] {
             if !fields.contains_key(name) {
-                return Err(Error::Invalid(format!("missing field {name}")));
+                return Err(Error::MissingField(name.into()));
             }
         }
         let head = Sha::parse("head", data["head"].as_str().unwrap_or_default())?;
         let base = Sha::parse("base", data["base"].as_str().unwrap_or_default())?;
-        let findings = serde_json::from_value(data["findings"].clone())
-            .map_err(|_| "findings must be a non-negative integer")?;
-        let validators: Vec<String> = serde_json::from_value(data["validator_ids"].clone())
-            .map_err(|_| "validator_ids must be a list of strings")?;
+        let findings = serde_json::from_value(data["findings"].take()).map_err(|_| Error::Count)?;
+        let validators: Vec<String> =
+            serde_json::from_value(data["validator_ids"].take()).map_err(|_| Error::Ids)?;
         if findings > 0 && validators.is_empty() {
-            return Err(Error::Invalid(format!(
-                "{findings} findings and no validator id"
-            )));
+            return Err(Error::NoValidator(findings));
         }
         if head == base {
-            return Err("head equals base; the sweep covered an empty diff".into());
+            return Err(Error::EmptyDiff);
         }
         let script = if data["tool"] == "orch-sweep" {
             let manifest: Manifest = serde_path_to_error::deserialize(data)
-                .map_err(|e| Error::Invalid(e.to_string()))?;
+                .map_err(|e| Error::Schema(e.path().to_string(), e.inner().to_string()))?;
             Some(manifest.validate(&head, &validators, findings)?)
         } else {
             None

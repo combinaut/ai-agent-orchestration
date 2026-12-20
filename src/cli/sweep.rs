@@ -28,7 +28,7 @@ pub(super) struct Check {
 impl Check {
     pub(super) fn execute(&self) -> Result<()> {
         let path = self.record.display().to_string();
-        let context = |e: Error| Error::Invalid(format!("{path}: {e}"));
+        let context = |e: Error| Error::Record(path.clone(), Box::new(e));
         let data = crate::external::files::record(&self.record).map_err(context)?;
         let record = Record::parse(&data).map_err(context)?;
         let head = Sha::parse("--head", &self.head)?;

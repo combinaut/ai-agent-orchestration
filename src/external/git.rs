@@ -37,7 +37,7 @@ fn run(args: &[&str]) -> Result<(bool, String)> {
             let _ = child.kill();
             let _ = child.wait();
             other?;
-            return Err("git timed out".into());
+            return Err(Error::GitTimeout);
         }
     };
     output.rewind()?;
@@ -58,10 +58,7 @@ impl History for Git {
         {
             Ok(())
         } else {
-            Err(Error::Invalid(format!(
-                "git cannot resolve {}",
-                sha.as_str()
-            )))
+            Err(Error::Unresolved(sha.as_str().into()))
         }
     }
     fn ancestor(&self, from: &Sha, to: &Sha) -> Result<bool> {
@@ -73,19 +70,13 @@ impl History for Git {
             "--oneline",
             &format!("{}..{}", from.as_str(), to.as_str()),
         ])?;
-        if ok {
-            Ok(text)
-        } else {
-            Err("git log failed".into())
-        }
+        if ok { Ok(text) } else { Err(Error::Log) }
     }
     fn timestamp(&self, sha: &Sha) -> Result<i64> {
         let (ok, text) = run(&["show", "-s", "--format=%ct", sha.as_str()])?;
         if !ok {
-            return Err("git cannot read commit time".into());
+            return Err(Error::CommitTime);
         }
-        text.trim()
-            .parse()
-            .map_err(|_| "invalid git commit time".into())
+        text.trim().parse().map_err(|_| Error::InvalidTime)
     }
 }

@@ -1,7 +1,7 @@
 use crate::domain::reviews::{Candidate, Error, Result, Runtime, Source, Transcripts, token};
 use prost::Message;
 use rusqlite::{Connection, OpenFlags};
-use serde_json::Value;
+use serde::Deserialize;
 use std::env;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
@@ -30,7 +30,7 @@ fn file(path: &Path, source: Source) -> Option<Candidate> {
     let text = if matches!(source, Source::Conversation) {
         conversation(path)
     } else if !meta.is_file() {
-        Err("transcript is not a regular file".into())
+        Err(Error::NotFile)
     } else {
         fs::read_to_string(path).map_err(Error::from)
     };
@@ -77,14 +77,48 @@ fn matches_rollout(path: &Path, id: &str, session: &str, standalone: bool) -> Op
         .lines()
         .next()?
         .ok()?;
-    let row: Value = serde_json::from_str(&line).ok()?;
-    let meta = &row["payload"];
-    let spawn = &meta["source"]["subagent"]["thread_spawn"];
-    Some(if standalone {
-        meta["id"] == id
+    rollout_matches(&line, id, session, standalone)
+}
+
+#[derive(Deserialize)]
+struct Rollout<T> {
+    payload: T,
+}
+#[derive(Deserialize)]
+struct Session {
+    id: String,
+}
+#[derive(Deserialize)]
+struct Child {
+    source: SpawnSource,
+}
+#[derive(Deserialize)]
+struct SpawnSource {
+    subagent: Subagent,
+}
+#[derive(Deserialize)]
+struct Subagent {
+    thread_spawn: Spawn,
+}
+#[derive(Deserialize)]
+struct Spawn {
+    parent_thread_id: String,
+    agent_path: String,
+}
+
+fn rollout_matches(line: &str, id: &str, session: &str, standalone: bool) -> Option<bool> {
+    if standalone {
+        let meta = serde_json::from_str::<Rollout<Session>>(line).ok()?.payload;
+        Some(meta.id == id)
     } else {
-        spawn["parent_thread_id"] == session && spawn["agent_path"] == id
-    })
+        let spawn = serde_json::from_str::<Rollout<Child>>(line)
+            .ok()?
+            .payload
+            .source
+            .subagent
+            .thread_spawn;
+        Some(spawn.parent_thread_id == session && spawn.agent_path == id)
+    }
 }
 
 fn codex(id: &str, session: &str, standalone: bool) -> Vec<Candidate> {
@@ -191,9 +225,14 @@ struct System {
 }
 
 fn conversation(path: &Path) -> Result<String> {
-    let problem = |e: rusqlite::Error| Error::Invalid(format!("agy conversation cannot read: {e}"));
+    let problem = Error::Database;
     let db =
         Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(problem)?;
+    first_brief(&db)
+}
+
+fn first_brief(db: &Connection) -> Result<String> {
+    let problem = Error::Database;
     let mut query = db
         .prepare("SELECT idx, step_payload FROM steps ORDER BY idx")
         .map_err(problem)?;
@@ -205,10 +244,10 @@ fn conversation(path: &Path) -> Result<String> {
             .get_ref(1)
             .map_err(problem)?
             .as_blob()
-            .map_err(|_| "agy conversation cannot read: step payload is not a blob")?;
-        let step = Step::decode(bytes).map_err(|_| "invalid agy conversation step")?;
+            .map_err(|_| Error::Blob)?;
+        let step = Step::decode(bytes).map_err(|_| Error::Step)?;
         if step.user.len() > 1 || (index == 0 && !step.system.is_empty() && !step.user.is_empty()) {
-            return Err("ambiguous agy conversation step".into());
+            return Err(Error::Ambiguous);
         }
         if let Some(user) = step.user.into_iter().next() {
             first.get_or_insert(user.text);
@@ -219,12 +258,54 @@ fn conversation(path: &Path) -> Result<String> {
             first.get_or_insert(system.text);
         }
     }
-    first.ok_or_else(|| "missing agy conversation brief".into())
+    first.ok_or(Error::MissingBrief)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::conversation_id;
+    use super::*;
+
+    #[test]
+    fn standalone_rollout_belongs_to_session() {
+        let line = r#"{"payload":{"id":"a","source":"cli"}}"#;
+        assert_eq!(rollout_matches(line, "a", "worker", true), Some(true));
+        assert_eq!(rollout_matches(line, "b", "worker", true), Some(false));
+    }
+
+    #[test]
+    fn first_user_or_initial_system_step() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute(
+            "CREATE TABLE steps(idx INTEGER PRIMARY KEY,step_payload BLOB)",
+            [],
+        )
+        .unwrap();
+        let user = |text: &str| {
+            Step {
+                user: vec![User { text: text.into() }],
+                ..Step::default()
+            }
+            .encode_to_vec()
+        };
+        let system = Step {
+            kind: 101,
+            system: vec![System {
+                text: "system".into(),
+            }],
+            ..Step::default()
+        }
+        .encode_to_vec();
+        db.execute("INSERT INTO steps VALUES(1,?1)", [&system])
+            .unwrap();
+        assert!(matches!(first_brief(&db), Err(Error::MissingBrief)));
+        db.execute("UPDATE steps SET idx=0", []).unwrap();
+        assert_eq!(first_brief(&db).unwrap(), "system");
+        db.execute("UPDATE steps SET step_payload=?1", [user("first")])
+            .unwrap();
+        db.execute("INSERT INTO steps VALUES(1,?1)", [user("later")])
+            .unwrap();
+        assert_eq!(first_brief(&db).unwrap(), "first");
+    }
 
     #[test]
     fn database_names_require_hyphenated_hex_ids() {

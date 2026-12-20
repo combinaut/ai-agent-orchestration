@@ -2,7 +2,7 @@ mod sweep;
 use std::fmt::Display;
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -40,9 +40,13 @@ pub fn run() -> ExitCode {
             Err(error) => report_error(error.exit_code(), one_line(&error.to_string())),
         },
         Err(error)
-            if error.use_stderr() && std::env::args_os().nth(1).is_some_and(|s| s == "sweep") =>
+            if error.use_stderr()
+                && Cli::command()
+                    .ignore_errors(true)
+                    .try_get_matches()
+                    .is_ok_and(|m| m.subcommand_name() == Some("sweep")) =>
         {
-            let error = crate::domain::reviews::Error::Invalid(one_line(error.to_string().trim()));
+            let error = crate::domain::reviews::Error::Usage(one_line(error.to_string().trim()));
             report_error(error.exit_code(), error)
         }
         Err(error) => {

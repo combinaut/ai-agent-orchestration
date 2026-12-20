@@ -301,12 +301,30 @@ fn standalone_providers() {
 }
 
 #[test]
-fn numeric_version_and_pr_text_accept_one() {
-    let mut data = script();
-    data["version"] = json!(1.0);
-    data["pr_text"] = json!(1.0);
-    data["pr"] = json!("https://github.com/acme/app/pull/١");
-    assert!(Record::parse(&data.to_string()).is_ok());
-    data["pr_text"] = json!(true);
-    assert!(Record::parse(&data.to_string()).is_err());
+fn script_header_refusals() {
+    for (field, value, error) in [
+        ("version", json!(1.0), Error::Version),
+        ("pr_text", json!(1.0), Error::PrText),
+        ("kind", json!("partial"), Error::Kind),
+        ("mode", json!("serial"), Error::Mode),
+        ("deviation", json!(""), Error::Deviation),
+        ("pr", json!("https://github.com/acme/app/pull/١"), Error::Pr),
+    ] {
+        let mut data = script();
+        data[field] = value;
+        assert_reason(Record::parse(&data.to_string()), &error);
+    }
+}
+
+fn assert_reason<T>(result: Result<T>, expected: &Error) {
+    let mut error = result.err().expect("expected a refusal");
+    while let Error::Agent { reason, .. } = error {
+        error = *reason;
+    }
+    assert_eq!(
+        std::mem::discriminant(&error),
+        std::mem::discriminant(expected),
+        "{error:?} vs {expected:?}"
+    );
+    assert_eq!(error.to_string(), expected.to_string());
 }

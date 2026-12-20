@@ -1,45 +1,15 @@
 mod agy;
+mod error;
+mod messages;
 mod record;
 mod transcript;
 
-use std::collections::HashSet;
-use std::process::ExitCode;
-
 use record::Identity;
 pub(crate) use record::{Record, Runtime, Sha};
-use transcript::{Evidence, Role};
+use std::collections::HashSet;
+use transcript::{Agent, Evidence, Role};
 
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    #[error("{0}")]
-    Invalid(String),
-    #[error("not valid JSON: {0}")]
-    Json(#[from] serde_json::Error),
-    #[error("cannot read: {0}")]
-    Io(#[from] std::io::Error),
-    #[error("{role} {id}: {reason}")]
-    Agent {
-        role: &'static str,
-        id: String,
-        reason: String,
-    },
-}
-
-impl Error {
-    pub(crate) fn exit_code(&self) -> ExitCode {
-        match self {
-            Self::Invalid(_) | Self::Json(_) | Self::Io(_) | Self::Agent { .. } => {
-                ExitCode::FAILURE
-            }
-        }
-    }
-}
-
-impl From<&str> for Error {
-    fn from(reason: &str) -> Self {
-        Self::Invalid(reason.into())
-    }
-}
+pub(crate) use error::Error;
 
 pub(crate) type Result<T> = std::result::Result<T, Error>;
 
@@ -103,14 +73,13 @@ impl Record {
         if let Some(base) = request.base
             && base != &self.base
         {
-            return Err(Error::Invalid(format!(
-                "base {}, expected {}",
-                self.base.as_str(),
-                base.as_str()
-            )));
+            return Err(Error::BaseMismatch(
+                self.base.as_str().into(),
+                base.as_str().into(),
+            ));
         }
         if request.exact && request.head != &self.head {
-            return Err("swept commit differs from exact head".into());
+            return Err(Error::Exact);
         }
         git.resolve(&self.base)?;
         git.resolve(&self.head)?;
@@ -118,21 +87,14 @@ impl Record {
             git.resolve(request.head)?;
         }
         if !git.ancestor(&self.base, &self.head)? {
-            return Err(Error::Invalid(format!(
-                "base {} is not an ancestor of the swept {}",
-                self.base.as_str(),
-                self.head.as_str()
-            )));
+            return Err(Error::BaseAncestry);
         }
         if !git.ancestor(&self.head, request.head)? {
-            return Err("swept commit is not an ancestor of the PR head".into());
+            return Err(Error::HeadAncestry);
         }
         let commits = git.log(&self.head, request.head)?;
         if !request.no_transcripts && (self.script.is_some() || !self.validators.is_empty()) {
-            let session = request
-                .session
-                .filter(|s| token(s))
-                .ok_or("--session <worker session id> is required")?;
+            let session = request.session.filter(|s| token(s)).ok_or(Error::Session)?;
             self.verify(session, git.timestamp(&self.head)?, store)?;
         }
         Ok(Proof {
@@ -143,57 +105,31 @@ impl Record {
 
     fn verify(&self, session: &str, committed: i64, store: &impl Transcripts) -> Result<()> {
         let mut coverage = Coverage::default();
-        let verify = |role: Role, id: &str, seen: &Coverage| {
-            let agent = transcript::Agent {
+        for id in &self.validators {
+            if let Evidence::Verdicts(ids) = (Agent {
                 record: self,
                 session,
                 id,
-                role,
-            };
-            if !token(id)
-                && !id
-                    .strip_prefix('/')
-                    .is_some_and(|p| p.split('/').all(token))
-            {
-                return Err("agent id is not a plain id".into());
-            }
-            let mut choices =
-                store.candidates(session, id, self.script.as_ref().map(|s| s.runtime));
-            choices.sort_by_key(|c| std::cmp::Reverse(c.modified));
-            let mut failure = None;
-            for candidate in choices {
-                let result = if candidate.modified < committed {
-                    Err("was written before commit".into())
-                } else {
-                    agent.read(candidate, seen)
-                };
-                match result {
-                    Ok(evidence) => return Ok(evidence),
-                    Err(error) => {
-                        failure.get_or_insert(error);
-                    }
-                }
-            }
-            Err(Error::Agent {
-                role: role.name(),
-                id: id.into(),
-                reason: failure.map_or_else(
-                    || format!("no supported transcript of session {session}"),
-                    |e| e.to_string(),
-                ),
+                role: Role::Validator,
             })
-        };
-        for id in &self.validators {
-            if let Evidence::Verdicts(ids) = verify(Role::Validator, id, &coverage)? {
+            .verify(committed, store, &coverage)?
+            {
                 coverage.validated.extend(ids);
             }
         }
         if let Some(script) = &self.script {
             if coverage.validated.len() != self.findings {
-                return Err("transcript verdict ids do not cover every record finding".into());
+                return Err(Error::Unjudged);
             }
             for id in &script.agents {
-                if let Evidence::Sweep(index, keys) = verify(Role::Sweep, id, &coverage)? {
+                if let Evidence::Sweep(index, keys) = (Agent {
+                    record: self,
+                    session,
+                    id,
+                    role: Role::Sweep,
+                })
+                .verify(committed, store, &coverage)?
+                {
                     coverage.jobs.insert(index);
                     coverage.found.extend(keys);
                 }
@@ -204,10 +140,52 @@ impl Record {
                     .values()
                     .any(|(key, _)| !coverage.found.contains(key))
             {
-                return Err("sweep transcript findings do not match record findings".into());
+                return Err(Error::SweepMismatch);
             }
         }
         Ok(())
+    }
+}
+
+impl Agent<'_> {
+    fn verify(
+        &self,
+        committed: i64,
+        store: &impl Transcripts,
+        seen: &Coverage,
+    ) -> Result<Evidence> {
+        let id = self.id;
+        let session = self.session;
+        let role = self.role;
+        if !token(id)
+            && !id
+                .strip_prefix('/')
+                .is_some_and(|p| p.split('/').all(token))
+        {
+            return Err(Error::AgentId);
+        }
+        let mut choices =
+            store.candidates(session, id, self.record.script.as_ref().map(|s| s.runtime));
+        choices.sort_by_key(|c| std::cmp::Reverse(c.modified));
+        let mut failure = None;
+        for candidate in choices {
+            let result = if candidate.modified < committed {
+                Err(Error::Stale)
+            } else {
+                self.read(candidate, seen)
+            };
+            match result {
+                Ok(evidence) => return Ok(evidence),
+                Err(error) => {
+                    failure.get_or_insert(error);
+                }
+            }
+        }
+        Err(Error::Agent {
+            role: role.name(),
+            id: id.into(),
+            reason: Box::new(failure.unwrap_or(Error::NoTranscript)),
+        })
     }
 }
 
