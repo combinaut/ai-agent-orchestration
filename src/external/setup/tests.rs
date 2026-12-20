@@ -1,0 +1,71 @@
+use super::*;
+
+struct Repo(PathBuf);
+
+impl Repo {
+    fn new(name: &str) -> Self {
+        let root = env::temp_dir().join(format!("orch-{name}-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let repo = Self(root);
+        git(&repo.0, &["init", "-b", "main"]).unwrap();
+        repo.commit("base");
+        git(&repo.0, &["remote", "add", "origin", "."]).unwrap();
+        git(&repo.0, &["update-ref", "refs/remotes/origin/main", "HEAD"]).unwrap();
+        git(&repo.0, &["branch", "-u", "origin/main"]).unwrap();
+        repo
+    }
+
+    fn commit(&self, message: &str) {
+        git(
+            &self.0,
+            &[
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "commit",
+                "--no-gpg-sign",
+                "--allow-empty",
+                "-m",
+                message,
+            ],
+        )
+        .unwrap();
+    }
+}
+
+impl Drop for Repo {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+#[test]
+fn unpublished_commit_blocks_update() {
+    let repo = Repo::new("unpublished");
+    assert_eq!(checkout(&repo.0).unwrap(), Checkout::Current);
+    repo.commit("local");
+    assert_eq!(checkout(&repo.0).unwrap(), Checkout::Unpublished);
+}
+
+#[test]
+fn hardlinked_instructions_skip_codex() {
+    let repo = Repo::new("alias");
+    let mut facts = Facts {
+        home: repo.0.clone(),
+        codex: repo.0.join(".codex"),
+        ..Facts::default()
+    };
+    let codex = facts.codex.join("AGENTS.md");
+    let claude = facts.claude().join("CLAUDE.md");
+    fs::create_dir(&facts.codex).unwrap();
+    fs::create_dir(facts.claude()).unwrap();
+    fs::create_dir(repo.0.join("snippets")).unwrap();
+    fs::write(repo.0.join("snippets/CLAUDE.md.snippet"), "start\nend\n").unwrap();
+    fs::write(&claude, "personal").unwrap();
+    fs::hard_link(claude, &codex).unwrap();
+    files::rules(&mut facts, &repo.0).unwrap();
+    assert!(facts.unsafe_rules.contains(&codex));
+}

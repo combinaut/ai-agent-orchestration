@@ -486,3 +486,108 @@ fn disabled_popup_unlinks_once() {
     assert!(plan(&f).contains(&Action::UnlinkPlugin(id)));
     assert!(!plan(&f).contains(&Action::Plugin(path)));
 }
+
+#[test]
+fn dangling_foreign_link_survives() {
+    let mut f = fixture();
+    let path = f.claude().join("obsolete");
+    f.manifest = Some([path.clone()].into());
+    f.entries.insert(
+        path.clone(),
+        Entry::Link {
+            target: "/foreign".into(),
+            resolved: None,
+            content: None,
+        },
+    );
+    assert!(!plan(&f).contains(&Action::Remove(path)));
+}
+
+#[test]
+fn existing_unlisted_source_survives() {
+    let mut f = fixture();
+    let path = f.claude().join("obsolete");
+    f.manifest = Some([path.clone()].into());
+    f.entries.insert(path.clone(), link("/kit/existing"));
+    assert!(!plan(&f).contains(&Action::Remove(path)));
+}
+
+#[test]
+fn user_linked_parent_survives() {
+    let mut f = fixture();
+    f.sources.push((Destination::Claude, "hooks/test".into()));
+    let parent = f.claude().join("hooks");
+    f.entries.insert(parent.clone(), link("/dot/hooks"));
+    assert!(!plan(&f).contains(&Action::Backup(parent)));
+}
+
+#[test]
+fn skill_backups_require_timestamps() {
+    let mut f = fixture();
+    let skills = f.claude().join("skills");
+    let personal = skills.join("mine.bak.keep");
+    let backup = skills.join("mine.bak.20250101010101.1");
+    f.entries.insert(personal.clone(), Entry::Directory);
+    f.entries.insert(backup.clone(), Entry::Directory);
+    let actions = plan(&f);
+    assert!(actions.contains(&Action::Backup(backup)));
+    assert!(!actions.contains(&Action::Backup(personal)));
+}
+
+#[test]
+fn invalid_json_is_untouched() {
+    let mut f = fixture();
+    let path = f.claude().join("settings.json");
+    f.entries
+        .insert(path.clone(), Entry::File("{broken".into()));
+    let actions = plan(&f);
+    assert!(!actions.contains(&Action::Backup(path)));
+    assert!(!actions.iter().any(|a| matches!(a, Action::Merge(..))));
+}
+
+#[test]
+fn personal_instructions_are_backed_up() {
+    let mut f = fixture();
+    let paths = [f.claude().join("CLAUDE.md"), f.codex.join("AGENTS.md")];
+    for path in &paths {
+        f.entries.insert(path.clone(), Entry::File("mine".into()));
+    }
+    let actions = plan(&f);
+    for path in &paths {
+        assert_protected(&actions, path);
+    }
+}
+
+#[test]
+fn unwrapped_architect_instructions_survive() {
+    let mut f = fixture();
+    let path = f.claude().join("CLAUDE.md");
+    f.entries.insert(
+        path.clone(),
+        Entry::File("## Agent orchestration: architect, never worker".into()),
+    );
+    assert!(!plan(&f).contains(&Action::Write(path)));
+}
+
+#[test]
+fn embedded_marker_blocks_codex_write() {
+    let mut f = fixture();
+    f.rules.insert(
+        f.claude().join("rules/mine.md"),
+        "<!-- orchestration-rules:end -->\n".into(),
+    );
+    assert!(!plan(&f).contains(&Action::Write(f.codex.join("AGENTS.md"))));
+}
+
+#[test]
+fn agy_cleanup_keeps_personal_rules() {
+    let mut f = fixture();
+    let dir = f.plugin().join("rules");
+    let mine = dir.join("mine.md");
+    let old = dir.join("claude-old.md");
+    f.entries.insert(mine.clone(), Entry::File("mine".into()));
+    f.entries.insert(old.clone(), Entry::File("old".into()));
+    let actions = plan(&f);
+    assert!(actions.contains(&Action::Remove(old)));
+    assert!(!actions.contains(&Action::Remove(mine)));
+}

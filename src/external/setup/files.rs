@@ -151,7 +151,7 @@ fn same(a: &Path, b: &Path) -> bool {
     }
 }
 
-fn rules(f: &mut Facts, root: &Path) -> Result<(), Error> {
+pub(super) fn rules(f: &mut Facts, root: &Path) -> Result<(), Error> {
     let dir = f.claude().join("rules");
     let claude = f.claude().join("CLAUDE.md");
     let codex = f.codex.join("AGENTS.md");

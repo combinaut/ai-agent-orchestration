@@ -218,3 +218,6 @@ pub(crate) fn inspect(
     }
     Ok(f)
 }
+
+#[cfg(test)]
+mod tests;
