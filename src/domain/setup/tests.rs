@@ -591,3 +591,53 @@ fn agy_cleanup_keeps_personal_rules() {
     assert!(actions.contains(&Action::Remove(old)));
     assert!(!actions.contains(&Action::Remove(mine)));
 }
+
+#[test]
+fn shared_skills_alias_keeps_one_manifest_entry_per_link() {
+    let mut f = fixture();
+    f.skills.push("demo".into());
+    f.shared_skills_alias = true;
+    let alias = f.home.join(".agents/skills/demo");
+    f.manifest = Some(targets(&f).into_keys().filter(|p| p != &alias).collect());
+    let actions = plan(&f);
+    assert!(!actions.contains(&Action::Link(alias, "/kit/skills/demo".into())));
+    assert!(!actions.contains(&Action::Write(f.claude().join(".orch-links"))));
+}
+
+#[test]
+fn dangling_claude_creates_target_and_codex_copy() {
+    let mut f = fixture();
+    let target = PathBuf::from("/dot/CLAUDE.md");
+    f.entries.insert(
+        f.claude().join("CLAUDE.md"),
+        Entry::Link {
+            target: target.clone(),
+            resolved: None,
+            content: None,
+        },
+    );
+    let actions = plan(&f);
+    assert!(actions.contains(&Action::Write(target)));
+    assert!(actions.contains(&Action::Write(f.codex.join("AGENTS.md"))));
+}
+
+#[test]
+fn reformatted_agy_hook_is_replaced() {
+    let mut f = fixture();
+    let path = f.plugin().join("hooks.json");
+    let text=include_str!("agy-hooks.json").replace("@COMMAND@", "ORCH_CONFIG=/home/me/.claude/orchestration.toml python3 -I -S ~/.claude/hooks/guard-bash-agy.py");
+    f.entries.insert(path.clone(), Entry::File(text.clone()));
+    assert!(!plan(&f).contains(&Action::Write(path.clone())));
+    let compact = serde_json::from_str::<serde_json::Value>(&text)
+        .unwrap()
+        .to_string();
+    f.entries.insert(path.clone(), Entry::File(compact));
+    assert_protected(&plan(&f), &path);
+}
+
+#[test]
+fn known_global_sections_only() {
+    let parse = |text| Settings::parse("config".into(), text);
+    assert!(parse(include_str!("../../../config/orchestration.toml.example")).is_ok());
+    assert!(parse("[mystery]\nx=1").is_err());
+}

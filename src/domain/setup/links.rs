@@ -149,6 +149,9 @@ enum LinkState {
 }
 
 fn classify(f: &Facts, path: &Path, target: &Path, replaced: &BTreeSet<PathBuf>) -> LinkState {
+    if path.starts_with(f.home.join(".agents/skills")) && f.shared_skills_alias {
+        return LinkState::Foreign;
+    }
     let Some(entry) = f.entries.get(path) else {
         return LinkState::Missing;
     };

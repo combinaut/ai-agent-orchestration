@@ -111,6 +111,12 @@ fn config_path(dir: &Path) -> Result<PathBuf, Error> {
 fn load_settings(home: &Path, links_only: bool) -> Result<Settings, Error> {
     let dir = home.join(".claude");
     let path = config_path(&dir)?;
+    if path.is_symlink() && !path.try_exists()? {
+        return Err(Error::Refused(format!(
+            "dangling settings link: {}",
+            path.display()
+        )));
+    }
     if !path.try_exists()? {
         let mut settings = Settings::parse(path, "")?;
         let old = dir.join("orchestration.env");

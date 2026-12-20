@@ -160,6 +160,41 @@ impl Config<'_> {
         Ok(disabled)
     }
 
+    fn validate_sections(&self) -> Result<(), Error> {
+        const SECTIONS: &[&str] = &[
+            "doctor",
+            "statusline",
+            "pr",
+            "audit",
+            "legacy",
+            "heavy_slots",
+            "providers",
+            "models",
+            "remote_control",
+            "recycle",
+            "install",
+            "watchers",
+            "herdr",
+            "user_todo",
+            "user_questions",
+            "host",
+            "alerts",
+            "hog",
+            "workers",
+            "architects",
+            "pr_tabs",
+            "review",
+            "focus",
+            "pi",
+        ];
+        for (name, value) in &self.table {
+            if !value.is_table() || !SECTIONS.contains(&name.as_str()) {
+                return Err(self.invalid(&format!("unknown section: {name}")));
+            }
+        }
+        Ok(())
+    }
+
     fn needs_update(&self) -> bool {
         let retired = [
             ("pr", "repos"),
@@ -198,6 +233,7 @@ impl Settings {
         if config.get("guard", "big_repo").is_some() {
             return Err(config.invalid("guard.big_repo is a repo setting"));
         }
+        config.validate_sections()?;
         Ok(Self {
             repo: config
                 .get("install", "repo_path")

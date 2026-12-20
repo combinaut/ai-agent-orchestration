@@ -183,9 +183,22 @@ pub(super) fn rules(f: &mut Facts, root: &Path) -> Result<(), Error> {
     record_rule_files(f, root, [claude, codex])
 }
 
+fn missing_target(path: &Path) -> bool {
+    let Ok(target) = fs::read_link(path) else {
+        return false;
+    };
+    let dest = path.parent().unwrap_or(path).join(target);
+    dest.symlink_metadata()
+        .is_err_and(|err| err.kind() == io::ErrorKind::NotFound)
+        && dest.parent().is_some_and(Path::is_dir)
+}
+
 fn record_rule_files(f: &mut Facts, root: &Path, paths: [PathBuf; 2]) -> Result<(), Error> {
     for p in paths {
-        if p.is_symlink() && p.canonicalize().is_err() {
+        if p.is_symlink()
+            && p.canonicalize().is_err()
+            && (p == f.codex.join("AGENTS.md") || !missing_target(&p))
+        {
             f.unsafe_rules.insert(p.clone());
         }
         record(f, &p, true)?;
@@ -216,6 +229,7 @@ fn record_path(f: &mut Facts, path: &Path) -> Result<(), Error> {
 
 fn record_links(f: &mut Facts) -> Result<(), Error> {
     let claude = f.claude();
+    f.shared_skills_alias = same(&f.home.join(".agents/skills"), &claude.join("skills"));
     let mut paths = targets(f).into_keys().collect::<Vec<_>>();
     paths.extend(f.manifest.iter().flatten().cloned());
     paths.extend(

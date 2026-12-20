@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, fmt::Write, path::Path};
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{Action, Entry, Facts, hooks::quote};
 
@@ -118,14 +118,10 @@ fn agy_hooks(f: &Facts, out: &mut Vec<Action>) {
         "ORCH_CONFIG={} python3 -I -S ~/.claude/hooks/guard-bash-agy.py",
         quote(&f.settings.path)
     );
-    let hook = json!({"type":"command","command":command,"timeout":10});
-    let group = json!({"matcher":"run_command|manage_task","hooks":[hook]});
-    let expected = json!({"ai-agent-orchestration-guard-bash":{"PreToolUse":[group]}});
-    let current = match f.entries.get(&path) {
-        Some(Entry::File(text)) => serde_json::from_str::<Value>(text).ok(),
-        _ => None,
-    };
-    if current != Some(expected) {
+    let expected =
+        include_str!("agy-hooks.json").replace("\"@COMMAND@\"", &json!(command).to_string());
+    if !matches!(f.entries.get(&path),Some(Entry::File(text)) if text.trim_end_matches('\n') == expected.trim_end_matches('\n'))
+    {
         f.replace(path, out);
     }
 }
@@ -139,7 +135,16 @@ pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
         && !f.unsafe_rules.contains(&claude)
         && let Some(new) = patch(text.as_deref().unwrap_or_default(), &f.snippet)
     {
-        f.replace(claude.clone(), out);
+        if let Some(Entry::Link {
+            target,
+            resolved: None,
+            ..
+        }) = f.entries.get(&claude)
+        {
+            out.push(Action::Write(f.claude().join(target)));
+        } else {
+            f.replace(claude.clone(), out);
+        }
         text = Some(new);
     }
     codex(f, &claude, text.as_deref(), out);

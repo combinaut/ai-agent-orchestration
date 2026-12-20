@@ -126,6 +126,7 @@ pub(crate) struct Facts {
     pub(crate) entries: BTreeMap<PathBuf, Entry>,
     pub(crate) sources: Vec<(Destination, PathBuf)>,
     pub(crate) skills: Vec<String>,
+    pub(crate) shared_skills_alias: bool,
     pub(crate) manifest: Option<BTreeSet<PathBuf>>,
     pub(crate) rules: BTreeMap<PathBuf, String>,
     pub(crate) snippet: String,
