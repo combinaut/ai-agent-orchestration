@@ -151,10 +151,11 @@ PY
 }
 
 @test "setup plan retires the same managed Radar as the installer" {
+  fresh_install
   local runtime="$HOME/.claude/herdr-radar-runtime"
   export HERDR_VERSION=0.9.5
   mkdir -p "$runtime"
-  (cd "$runtime" && pwd -P) >"$HERDR_PLUGIN"
+  printf '%s' "$(cd "$runtime" && pwd -P)" >"$HERDR_PLUGIN"
 
   export HERDR_OFFLINE=1
   preview --env herdr
@@ -166,7 +167,11 @@ PY
   [ "$status" -eq 0 ]
   contains "$output" $'unlink-plugin-after-sidebar-start\thhdebb.herdr-radar'
   install_ok --env herdr
-  [ ! -e "$HERDR_PLUGIN" ]
+  if [ -e "$HERDR_PLUGIN" ]; then
+    printf '%s\n' "$output"
+    cat "$HERDR_CALLS"
+    return 1
+  fi
   grep -Fx 'herdr plugin unlink hhdebb.herdr-radar' "$HERDR_CALLS"
 }
 
