@@ -143,6 +143,12 @@ impl SlotFolder {
         if !matches!(result, Ok(Some(_))) {
             let _ = fs::remove_file(draft);
         }
+        #[cfg(test)]
+        if matches!(result, Ok(Some(_)))
+            && let Some(after_publish) = self.after_publish
+        {
+            after_publish(&self.dir);
+        }
         result.map_err(|error| {
             if Errno::from_io_error(&error).is_some_and(unsupported) {
                 SlotError::UnsupportedRename(self.dir.clone())

@@ -6,6 +6,10 @@ use super::{JOB, World, id};
 use crate::domain::slots::{Happening, JobRunner, ProcessId};
 
 impl World {
+    pub(crate) fn first_job_wait(&self) -> Option<Duration> {
+        self.first_job_wait.get()
+    }
+
     pub(crate) fn report(&self, happening: Happening) {
         self.happenings.borrow_mut().push_back(happening);
     }
@@ -46,6 +50,9 @@ impl JobRunner for World {
     }
 
     fn next(&self, limit: Duration) -> Option<Happening> {
+        if self.first_job_wait.get().is_none() {
+            self.first_job_wait.set(Some(limit));
+        }
         let limit = self.now.get() + limit;
         loop {
             let happening = self.happenings.borrow_mut().pop_front();

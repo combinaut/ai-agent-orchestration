@@ -23,6 +23,8 @@ use crate::domain::slots::{ProcessId, SlotError};
 pub(crate) struct SlotFolder {
     dir: PathBuf,
     own_id: ProcessId,
+    #[cfg(test)]
+    pub(crate) after_publish: Option<fn(&Path)>,
 }
 
 fn same_file(file: &File, path: &Path) -> bool {
@@ -43,6 +45,8 @@ impl SlotFolder {
         Self {
             dir,
             own_id: ProcessId::own(),
+            #[cfg(test)]
+            after_publish: None,
         }
     }
 

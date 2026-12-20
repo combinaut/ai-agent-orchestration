@@ -1,10 +1,14 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::{OWN, World};
 use crate::domain::slots::Clock;
 
 impl World {
+    pub(crate) fn after_publish(&mut self, action: fn(&Path)) {
+        self.files.after_publish = Some(action);
+    }
+
     pub(crate) fn fail_publish(&self) {
         fs::create_dir(self.path(&format!(".slot.{}", std::process::id()))).unwrap();
     }

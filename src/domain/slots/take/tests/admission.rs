@@ -126,3 +126,21 @@ fn lost_lock_requires_fresh_admission() {
     assert_eq!(take(&world, 4), Ok(42));
     assert_free(&world);
 }
+
+#[test]
+fn lock_lost_after_publication_cancels_the_gated_job() {
+    use std::fs;
+
+    let mut world = World::new();
+    world.after_publish(|dir| {
+        assert_eq!(fs::read_to_string(dir.join("a-job")).unwrap(), "500\n");
+        fs::rename(dir.join(".lock"), dir.join(".displaced")).unwrap();
+        fs::create_dir(dir.join(".lock")).unwrap();
+    });
+    world.after(1, |world| world.end(JOB, 0));
+    assert_eq!(take(&world, 0).unwrap_err().exit_code(), 75);
+    assert!(!world.processes_in_group(JOB));
+    world.free_lock();
+    assert_eq!(world.slots().count(), Ok(0));
+    assert_free(&world);
+}

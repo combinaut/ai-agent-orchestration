@@ -86,3 +86,12 @@ fn long_run_writes_one_line() {
         assert_eq!(world.events(), vec![line; lines]);
     }
 }
+
+#[test]
+fn long_run_threshold_caps_the_first_wait_at_thirty_seconds() {
+    let mut world = World::new();
+    world.settings.long_run = Some(Duration::from_secs(90));
+    world.after(1, |world| world.end(JOB, 0));
+    assert_eq!(take(&world, 0), Ok(0));
+    assert_eq!(world.first_job_wait(), Some(Duration::from_secs(30)));
+}
