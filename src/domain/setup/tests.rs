@@ -145,6 +145,12 @@ fn migration_uses_free_backup_and_splits_repos() {
 fn personal_config_is_seeded_and_retired_keys_dropped() {
     let parse = |text| Settings::parse("test.toml".into(), text);
     assert!(parse("guard.big_repo=true").is_err());
+    assert!(parse("install.env='invalid'").is_err());
+    assert!(
+        parse("statusline.blocks=[]\ninstall.radar_path='old'")
+            .unwrap()
+            .needs_write
+    );
     assert!(parse("watchers.service='true'").is_err());
     assert!(
         parse("statusline.blocks=[]\npr_tabs.topics=[]")
@@ -675,4 +681,49 @@ fn known_global_sections_only() {
     let parse = |text| Settings::parse("config".into(), text);
     assert!(parse(include_str!("../../../config/orchestration.toml.example")).is_ok());
     assert!(parse("[mystery]\nx=1").is_err());
+}
+
+#[test]
+fn existing_write_destinations_are_protected() {
+    let mut f = fixture();
+    f.integration.herdr = Herdr::Install;
+    f.integration.font = Some("/font".into());
+    let old = f.layout.claude().join("orchestration.env");
+    f.settings
+        .migrate(&f.layout.home, &old, "ORCH_BIG_REPO_REMOTES=acme/web")
+        .unwrap();
+    let paths = [
+        f.layout.claude().join(".orch-links"),
+        f.settings.path.clone(),
+        f.layout
+            .claude()
+            .join("orchestration-repo-snippets/acme/web.toml"),
+        f.layout.home.join(".local/bin/herdr"),
+        "/font".into(),
+    ];
+    for path in &paths {
+        f.entries
+            .insert(path.clone(), Entry::File("personal".into()));
+    }
+    let actions = plan(&f);
+    for path in &paths {
+        assert_protected(&actions, path);
+    }
+}
+
+#[test]
+fn sidebar_and_radar_require_their_machine_facts() {
+    let mut f = fixture();
+    let agents = f.layout.repo.join("env/herdr/agents-plugin");
+    assert!(!plan(&f).contains(&Action::Plugin(agents.clone())));
+    f.integration.sidebar = Sidebar::Ready;
+    assert!(plan(&f).contains(&Action::Plugin(agents.clone())));
+    assert!(!plan(&f).contains(&Action::RetireRadar));
+    f.integration.plugins.insert(
+        "combinaut.agents".into(),
+        format!("local:{}", agents.display()),
+    );
+    f.integration.sidebar = Sidebar::ManagedRadar;
+    assert!(!plan(&f).contains(&Action::Plugin(agents)));
+    assert!(plan(&f).contains(&Action::RetireRadar));
 }

@@ -280,7 +280,7 @@ fn environment(facts: &Facts, actions: &mut Vec<Action>) {
         return;
     }
     if facts.integration.herdr == Herdr::Install {
-        actions.push(Action::Write(facts.layout.home.join(".local/bin/herdr")));
+        facts.replace(facts.layout.home.join(".local/bin/herdr"), actions);
     }
     for name in ["todo", "settings", "usage", "update", "quota", "agents"] {
         if name == "agents" && facts.integration.sidebar == Sidebar::Unavailable {
@@ -292,7 +292,7 @@ fn environment(facts: &Facts, actions: &mut Vec<Action>) {
         actions.push(Action::RetireRadar);
     }
     if let Some(path) = &facts.integration.font {
-        actions.push(Action::Write(path.clone()));
+        facts.replace(path.clone(), actions);
     }
 }
 

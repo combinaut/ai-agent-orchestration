@@ -36,7 +36,7 @@ pub(crate) fn targets(layout: &Layout, inventory: &Inventory) -> BTreeMap<PathBu
     links
 }
 
-fn shared_owned(f: &Facts, path: &Path, entry: &Entry) -> bool {
+fn shared_owned(facts: &Facts, path: &Path, entry: &Entry) -> bool {
     let real = match entry {
         Entry::Link {
             resolved: Some(p), ..
@@ -47,23 +47,23 @@ fn shared_owned(f: &Facts, path: &Path, entry: &Entry) -> bool {
     let Some(name) = path.file_name() else {
         return false;
     };
-    let claude = f.layout.claude().join("skills").join(name);
-    real.starts_with(&f.layout.repo)
-        || matches!(f.entries.get(&claude), Some(Entry::Link { resolved: Some(p), .. }) if p == real)
+    let claude = facts.layout.claude().join("skills").join(name);
+    real.starts_with(&facts.layout.repo)
+        || matches!(facts.entries.get(&claude), Some(Entry::Link { resolved: Some(p), .. }) if p == real)
 }
 
-fn replace_parent(f: &Facts, path: &Path) -> bool {
-    let claude = f.layout.claude();
+fn replace_parent(facts: &Facts, path: &Path) -> bool {
+    let claude = facts.layout.claude();
     if path == claude || !path.starts_with(&claude) {
         return false;
     }
-    let Some(Entry::Link { resolved, .. }) = f.entries.get(path) else {
+    let Some(Entry::Link { resolved, .. }) = facts.entries.get(path) else {
         return false;
     };
     path.starts_with(claude.join("coordinator"))
         || resolved
             .as_ref()
-            .is_some_and(|p| p.starts_with(&f.layout.repo))
+            .is_some_and(|p| p.starts_with(&facts.layout.repo))
 }
 
 fn parent_replaced(path: &Path, replaced: &BTreeSet<PathBuf>) -> bool {
@@ -71,16 +71,16 @@ fn parent_replaced(path: &Path, replaced: &BTreeSet<PathBuf>) -> bool {
 }
 
 fn directories(
-    f: &Facts,
+    facts: &Facts,
     links: &BTreeMap<PathBuf, PathBuf>,
     out: &mut Vec<Action>,
 ) -> BTreeSet<PathBuf> {
-    let runtime = f.layout.runtime_dirs();
+    let runtime = facts.layout.runtime_dirs();
     let replaced: BTreeSet<_> = links
         .keys()
         .flat_map(|p| p.ancestors().skip(1))
         .chain(runtime.iter().flat_map(|p| p.ancestors()))
-        .filter(|p| replace_parent(f, p))
+        .filter(|p| replace_parent(facts, p))
         .map(Path::to_owned)
         .collect();
     let roots = replaced.iter().filter(|p| !parent_replaced(p, &replaced));
@@ -88,24 +88,24 @@ fn directories(
     let missing = runtime
         .into_iter()
         .filter(|p| !replaced.contains(p))
-        .filter(|p| !f.entries.contains_key(p) || parent_replaced(p, &replaced));
+        .filter(|p| !facts.entries.contains_key(p) || parent_replaced(p, &replaced));
     out.extend(missing.map(Action::Directory));
     replaced
 }
 
-fn stale(f: &Facts, path: &Path) -> bool {
+fn stale(facts: &Facts, path: &Path) -> bool {
     let Some(Entry::Link {
         target, resolved, ..
-    }) = f.entries.get(path)
+    }) = facts.entries.get(path)
     else {
         return false;
     };
     let excluded = path
-        .strip_prefix(f.layout.claude().join("coordinator"))
-        .is_ok_and(|s| f.layout.repo.join("coordinator").join(s) == *target);
-    let deleted =
-        f.checkout == super::Checkout::Behind && f.inventory.removed(&f.layout.repo, target);
-    target.starts_with(&f.layout.repo) && (resolved.is_none() || excluded || deleted)
+        .strip_prefix(facts.layout.claude().join("coordinator"))
+        .is_ok_and(|s| facts.layout.repo.join("coordinator").join(s) == *target);
+    let deleted = facts.checkout == super::Checkout::Behind
+        && facts.inventory.removed(&facts.layout.repo, target);
+    target.starts_with(&facts.layout.repo) && (resolved.is_none() || excluded || deleted)
 }
 
 fn skill_backup(path: &Path) -> bool {
@@ -121,22 +121,24 @@ fn skill_backup(path: &Path) -> bool {
         && parts.next().is_none()
 }
 
-fn backup_skills(f: &Facts, out: &mut Vec<Action>) {
-    let commands = f.layout.claude().join("commands");
-    let skills = f.layout.claude().join("skills");
+fn backup_skills(facts: &Facts, out: &mut Vec<Action>) {
+    let commands = facts.layout.claude().join("commands");
+    let skills = facts.layout.claude().join("skills");
     out.extend(
-        f.inventory
+        facts
+            .inventory
             .skills
             .iter()
             .map(|skill| commands.join(format!("{skill}.md")))
-            .filter(|p| f.entries.contains_key(p))
+            .filter(|p| facts.entries.contains_key(p))
             .map(Action::Backup),
     );
-    if matches!(f.entries.get(&skills), Some(Entry::Link { .. })) {
+    if matches!(facts.entries.get(&skills), Some(Entry::Link { .. })) {
         return;
     }
     out.extend(
-        f.entries
+        facts
+            .entries
             .keys()
             .filter(|p| p.parent() == Some(&skills) && skill_backup(p))
             .cloned()
@@ -151,17 +153,19 @@ enum LinkState {
     Missing,
 }
 
-fn classify(f: &Facts, path: &Path, target: &Path, replaced: &BTreeSet<PathBuf>) -> LinkState {
-    if path.starts_with(f.layout.home.join(".agents/skills")) && f.shared_skills_alias {
+fn classify(facts: &Facts, path: &Path, target: &Path, replaced: &BTreeSet<PathBuf>) -> LinkState {
+    if path.starts_with(facts.layout.home.join(".agents/skills")) && facts.shared_skills_alias {
         return LinkState::Foreign;
     }
-    let Some(entry) = f.entries.get(path) else {
+    let Some(entry) = facts.entries.get(path) else {
         return LinkState::Missing;
     };
     if path.ancestors().any(|p| replaced.contains(p)) {
         return LinkState::Missing;
     }
-    if path.starts_with(f.layout.home.join(".agents/skills")) && !shared_owned(f, path, entry) {
+    if path.starts_with(facts.layout.home.join(".agents/skills"))
+        && !shared_owned(facts, path, entry)
+    {
         return LinkState::Foreign;
     }
     if matches!(entry,Entry::Link{target:t,..} if t==target) {
@@ -170,20 +174,21 @@ fn classify(f: &Facts, path: &Path, target: &Path, replaced: &BTreeSet<PathBuf>)
     LinkState::Conflict
 }
 
-pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
-    let links = targets(&f.layout, &f.inventory);
-    let replaced = directories(f, &links, out);
+pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
+    let links = targets(&facts.layout, &facts.inventory);
+    let replaced = directories(facts, &links, out);
     out.extend(
-        f.manifest
+        facts
+            .manifest
             .iter()
             .flatten()
-            .filter(|p| !links.contains_key(*p) && stale(f, p))
+            .filter(|p| !links.contains_key(*p) && stale(facts, p))
             .cloned()
             .map(Action::Remove),
     );
     let mut managed = BTreeSet::new();
     for (path, target) in links {
-        match classify(f, &path, &target, &replaced) {
+        match classify(facts, &path, &target, &replaced) {
             LinkState::Foreign => continue,
             LinkState::Current => {
                 managed.insert(path);
@@ -195,8 +200,8 @@ pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
         managed.insert(path.clone());
         out.push(Action::Link(path, target));
     }
-    backup_skills(f, out);
-    if f.manifest.as_ref() != Some(&managed) {
-        out.push(Action::Write(f.layout.claude().join(".orch-links")));
+    backup_skills(facts, out);
+    if facts.manifest.as_ref() != Some(&managed) {
+        facts.replace(facts.layout.claude().join(".orch-links"), out);
     }
 }

@@ -287,26 +287,31 @@ impl Settings {
         Ok(())
     }
 
-    fn backup_path(old: &Path, f: &Facts) -> PathBuf {
+    fn backup_path(old: &Path, facts: &Facts) -> PathBuf {
         let mut backup = old.with_extension("env.bak");
         let mut n = 0;
-        while f.entries.contains_key(&backup) {
+        while facts.entries.contains_key(&backup) {
             n += 1;
             backup = old.with_extension(format!("env.bak.{n}"));
         }
         backup
     }
 
-    pub(super) fn plan(&self, f: &Facts, out: &mut Vec<Action>) {
+    pub(crate) fn snippet_paths(&self, claude: &Path) -> Vec<PathBuf> {
+        self.snippets
+            .iter()
+            .map(|repo| claude.join(repo.snippet()))
+            .collect()
+    }
+
+    pub(super) fn plan(&self, facts: &Facts, out: &mut Vec<Action>) {
         if self.needs_write {
-            out.push(Action::Write(self.path.clone()));
+            facts.replace(self.path.clone(), out);
         }
         let Some(old) = &self.migration else { return };
-        out.extend(
-            self.snippets
-                .iter()
-                .map(|repo| Action::Write(f.layout.claude().join(repo.snippet()))),
-        );
-        out.push(Action::Move(old.clone(), Self::backup_path(old, f)));
+        for path in self.snippet_paths(&facts.layout.claude()) {
+            facts.replace(path, out);
+        }
+        out.push(Action::Move(old.clone(), Self::backup_path(old, facts)));
     }
 }

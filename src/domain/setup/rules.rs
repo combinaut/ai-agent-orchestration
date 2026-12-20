@@ -91,10 +91,10 @@ fn include(block: &mut String, path: &Path, text: &str) {
     }
 }
 
-fn agy(f: &Facts, out: &mut Vec<Action>) {
-    let dir = f.layout.plugin().join("rules");
+fn agy(facts: &Facts, out: &mut Vec<Action>) {
+    let dir = facts.layout.plugin().join("rules");
     let mut keep = BTreeSet::new();
-    for (path, text) in &f.instructions.rules {
+    for (path, text) in &facts.instructions.rules {
         if scoped(text) {
             continue;
         }
@@ -107,13 +107,13 @@ fn agy(f: &Facts, out: &mut Vec<Action>) {
             "---\ntrigger: always_on\n---\n@[{name}]({})",
             path.display()
         );
-        if !matches!(f.entries.get(&dest),Some(Entry::File(s)) if s.trim_end_matches('\n')==wanted)
+        if !matches!(facts.entries.get(&dest),Some(Entry::File(s)) if s.trim_end_matches('\n')==wanted)
         {
-            f.replace(dest.clone(), out);
+            facts.replace(dest.clone(), out);
         }
         keep.insert(dest);
     }
-    let stale = f.entries.iter().filter(|(path, entry)| {
+    let stale = facts.entries.iter().filter(|(path, entry)| {
         path.parent() == Some(&dir)
             && matches!(entry, Entry::File(_))
             && path
@@ -124,48 +124,50 @@ fn agy(f: &Facts, out: &mut Vec<Action>) {
     out.extend(stale.map(|(p, _)| Action::Remove(p.clone())));
 }
 
-fn agy_hooks(f: &Facts, out: &mut Vec<Action>) {
-    let path = f.layout.plugin().join("hooks.json");
+fn agy_hooks(facts: &Facts, out: &mut Vec<Action>) {
+    let path = facts.layout.plugin().join("hooks.json");
     let command = format!(
         "ORCH_CONFIG={} python3 -I -S ~/.claude/hooks/guard-bash-agy.py",
-        quote(&f.settings.path)
+        quote(&facts.settings.path)
     );
     let expected =
         include_str!("agy-hooks.json").replace("\"@COMMAND@\"", &json!(command).to_string());
-    if !matches!(f.entries.get(&path),Some(Entry::File(text)) if text.trim_end_matches('\n') == expected.trim_end_matches('\n'))
+    if !matches!(facts.entries.get(&path),Some(Entry::File(text)) if text.trim_end_matches('\n') == expected.trim_end_matches('\n'))
     {
-        f.replace(path, out);
+        facts.replace(path, out);
     }
 }
 
-pub(super) fn sync(f: &Facts, out: &mut Vec<Action>) {
-    agy(f, out);
-    agy_hooks(f, out);
-    let claude = f.layout.claude().join("CLAUDE.md");
-    let mut text = f.content(&claude).map(String::from);
-    if !f.links_only
-        && !f.instructions.unsafe_rules.contains(&claude)
-        && let Some(new) =
-            claude_patch(text.as_deref().unwrap_or_default(), &f.instructions.snippet)
+pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
+    agy(facts, out);
+    agy_hooks(facts, out);
+    let claude = facts.layout.claude().join("CLAUDE.md");
+    let mut text = facts.content(&claude).map(String::from);
+    if !facts.links_only
+        && !facts.instructions.unsafe_rules.contains(&claude)
+        && let Some(new) = claude_patch(
+            text.as_deref().unwrap_or_default(),
+            &facts.instructions.snippet,
+        )
     {
         if let Some(Entry::Link {
             target,
             resolved: None,
             ..
-        }) = f.entries.get(&claude)
+        }) = facts.entries.get(&claude)
         {
-            out.push(Action::Write(f.layout.claude().join(target)));
+            out.push(Action::Write(facts.layout.claude().join(target)));
         } else {
-            f.replace(claude.clone(), out);
+            facts.replace(claude.clone(), out);
         }
         text = Some(new);
     }
-    codex(f, &claude, text.as_deref(), out);
+    codex(facts, &claude, text.as_deref(), out);
 }
 
-fn codex(f: &Facts, claude: &Path, text: Option<&str>, out: &mut Vec<Action>) {
-    let dest = f.layout.codex.join("AGENTS.md");
-    if f.instructions.unsafe_rules.contains(&dest) {
+fn codex(facts: &Facts, claude: &Path, text: Option<&str>, out: &mut Vec<Action>) {
+    let dest = facts.layout.codex.join("AGENTS.md");
+    if facts.instructions.unsafe_rules.contains(&dest) {
         return;
     }
     let mut block = format!(
@@ -174,7 +176,7 @@ fn codex(f: &Facts, claude: &Path, text: Option<&str>, out: &mut Vec<Action>) {
     if let Some(s) = text {
         include(&mut block, claude, s);
     }
-    for (path, s) in &f.instructions.rules {
+    for (path, s) in &facts.instructions.rules {
         if !scoped(s) {
             include(&mut block, path, s);
         }
@@ -183,12 +185,12 @@ fn codex(f: &Facts, claude: &Path, text: Option<&str>, out: &mut Vec<Action>) {
         return;
     }
     let _ = writeln!(block, "{END}");
-    let old = f.content(&dest).unwrap_or_default();
+    let old = facts.content(&dest).unwrap_or_default();
     let protected = old.contains(START) || old.contains(END);
     if Block::parse(old, START, END)
         .patch(old, &block, protected)
         .is_some()
     {
-        f.replace(dest, out);
+        facts.replace(dest, out);
     }
 }

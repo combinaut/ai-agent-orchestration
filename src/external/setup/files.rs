@@ -242,6 +242,7 @@ pub(super) fn links(
             .map(|s| claude.join(format!("commands/{s}.md"))),
     );
     paths.extend(list(&claude.join("skills"))?);
+    paths.insert(claude.join(".orch-links"));
     paths.extend(layout.runtime_dirs());
     let parents = paths
         .iter()
@@ -276,6 +277,7 @@ pub(super) fn personal_entries(
     let mut result = entries(paths, true)?;
     let mut metadata =
         BTreeSet::from([settings.path.clone(), layout.home.join(".local/bin/herdr")]);
+    metadata.extend(settings.snippet_paths(&claude));
     metadata.extend(integration.font.iter().cloned());
     if settings.migration.is_some() {
         metadata.extend(list(&claude)?.into_iter().filter(|p| {
