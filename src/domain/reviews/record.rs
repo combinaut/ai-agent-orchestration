@@ -100,46 +100,7 @@ fn present_string<'de, D: Deserializer<'de>>(
     String::deserialize(d).map(Some)
 }
 
-#[derive(Deserialize)]
-struct File {
-    path: String,
-    lines: Option<u64>,
-}
-#[derive(Deserialize)]
-struct Slice {
-    name: Option<Value>,
-    lines: u64,
-    files: Vec<File>,
-}
-
-fn check_plan(plan: &[Slice], count: usize) -> Result<()> {
-    if plan.is_empty() || plan.len() != count {
-        return Err(Error::PlanCount);
-    }
-    let mut paths = HashSet::new();
-    for slice in plan {
-        let binary = slice.name.as_ref().and_then(Value::as_str) == Some("binary");
-        let mut lines = 0_u64;
-        for file in &slice.files {
-            if !paths.insert(&file.path) {
-                return Err(Error::DuplicatePath(file.path.clone()));
-            }
-            if binary != file.lines.is_none() {
-                return Err(Error::Binary);
-            }
-            lines = lines
-                .checked_add(file.lines.unwrap_or_default())
-                .ok_or(Error::Overflow)?;
-        }
-        if slice.files.is_empty() || lines != slice.lines {
-            return Err(Error::LineTotal);
-        }
-        if lines > 400 && slice.files.len() > 1 {
-            return Err(Error::Oversized);
-        }
-    }
-    Ok(())
-}
+use super::plan::{Slice, check_plan};
 
 #[derive(Deserialize)]
 struct Tree {
@@ -190,26 +151,44 @@ struct Manifest {
 
 pub(super) struct Script {
     pub nonce: String,
-    pub pr: String,
+    pub pr: PullRequest,
     pub runtime: Runtime,
     pub agents: Vec<String>,
     pub entries: Entries,
 }
 
-fn pr_url(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://github.com/") else {
-        return false;
-    };
-    let mut parts = rest.split('/');
-    let name =
-        |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || "._-".contains(c));
-    parts.next().is_some_and(name)
-        && parts.next().is_some_and(name)
-        && parts.next() == Some("pull")
-        && parts
-            .next()
-            .is_some_and(|number| !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit()))
-        && parts.next().is_none()
+#[derive(PartialEq, Eq)]
+pub(super) struct PullRequest(String);
+
+fn name(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || "._-".contains(c))
+}
+
+fn digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
+}
+
+impl TryFrom<String> for PullRequest {
+    type Error = Error;
+    fn try_from(url: String) -> Result<Self> {
+        let rest = url.strip_prefix("https://github.com/").ok_or(Error::Pr)?;
+        let mut parts = rest.split('/');
+        if !parts.next().is_some_and(name)
+            || !parts.next().is_some_and(name)
+            || parts.next() != Some("pull")
+            || !parts.next().is_some_and(digits)
+            || parts.next().is_some()
+        {
+            return Err(Error::Pr);
+        }
+        Ok(Self(url))
+    }
+}
+
+impl PullRequest {
+    pub(super) fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 fn distinct(ids: &[String], count: usize) -> bool {
@@ -221,8 +200,18 @@ fn distinct(ids: &[String], count: usize) -> bool {
 impl Manifest {
     fn validate(self, head: &Sha, validators: &[String], count: usize) -> Result<Script> {
         self.check_header(head)?;
+        let pr = PullRequest::try_from(self.pr)?;
+        if self.model.is_empty() {
+            return Err(Error::Model);
+        }
         check_plan(&self.plan, self.slices)?;
-        self.check_agents(validators)?;
+        check_agents(
+            self.sweep_agents,
+            self.slices,
+            &self.sweep_agent_ids,
+            validators,
+            self.validators,
+        )?;
         let entries = Self::findings(
             self.items,
             self.dropped,
@@ -232,7 +221,7 @@ impl Manifest {
         )?;
         Ok(Script {
             nonce: self.run_nonce,
-            pr: self.pr,
+            pr,
             runtime: self.runtime,
             agents: self.sweep_agent_ids,
             entries,
@@ -261,26 +250,6 @@ impl Manifest {
         if !lower_hex(&self.run_nonce, 32) {
             return Err(Error::Nonce);
         }
-        if !pr_url(&self.pr) {
-            return Err(Error::Pr);
-        }
-        if self.model.is_empty() {
-            return Err(Error::Model);
-        }
-        Ok(())
-    }
-
-    fn check_agents(&self, validators: &[String]) -> Result<()> {
-        if self.sweep_agents != 2 * self.slices + 1
-            || !distinct(&self.sweep_agent_ids, self.sweep_agents)
-        {
-            return Err(Error::Agents);
-        }
-        let agents: HashSet<_> = self.sweep_agent_ids.iter().collect();
-        if !distinct(validators, self.validators) || validators.iter().any(|id| agents.contains(id))
-        {
-            return Err(Error::Validators);
-        }
         Ok(())
     }
 
@@ -297,40 +266,22 @@ impl Manifest {
         let mut entries = HashMap::new();
 
         let mut open = 0;
-        for (kept, group) in [(true, items), (false, dropped)] {
-            for f in group {
-                if f.id.is_empty()
-                    || f.identity.file.is_empty()
-                    || f.identity.category.is_empty()
-                    || f.identity.summary.is_empty()
-                {
-                    return Err(Error::EmptyFinding);
-                }
-                if let Some(reference) = f.dispute {
-                    if !reference.split_once('/').is_some_and(|(comment, id)| {
-                        !comment.is_empty()
-                            && comment.bytes().all(|b| b.is_ascii_digit())
-                            && !id.is_empty()
-                            && !id.contains([':', '\n'])
-                    }) {
-                        return Err(Error::Dispute);
-                    }
-                } else if kept && f.class == Class::Fix {
-                    open += 1;
-                }
-                if kept != f.verdict.kept() {
-                    return Err(Error::Group);
-                }
-                let remaining = totals.entry(f.verdict).or_default();
-                *remaining = remaining.checked_sub(1).ok_or(Error::TooFew)?;
-                let decision = Decision {
-                    verdict: f.verdict,
-                    class: f.class,
-                    reason: f.reason,
-                };
-                if entries.insert(f.id, (f.identity, decision)).is_some() {
-                    return Err(Error::DuplicateFinding);
-                }
+        let kept = items.into_iter().map(|f| (true, f));
+        let removed = dropped.into_iter().map(|f| (false, f));
+        for (kept, f) in kept.chain(removed) {
+            f.validate(kept)?;
+            if kept && f.dispute.is_none() && f.class == Class::Fix {
+                open += 1;
+            }
+            let remaining = totals.entry(f.verdict).or_default();
+            *remaining = remaining.checked_sub(1).ok_or(Error::TooFew)?;
+            let decision = Decision {
+                verdict: f.verdict,
+                class: f.class,
+                reason: f.reason,
+            };
+            if entries.insert(f.id, (f.identity, decision)).is_some() {
+                return Err(Error::DuplicateFinding);
             }
         }
         if totals.values().any(|&n| n != 0) {
@@ -340,6 +291,50 @@ impl Manifest {
             return Err(Error::OpenFix);
         }
         Ok(entries)
+    }
+}
+
+fn check_agents(
+    count: usize,
+    slices: usize,
+    ids: &[String],
+    validators: &[String],
+    expected: usize,
+) -> Result<()> {
+    if count != 2 * slices + 1 || !distinct(ids, count) {
+        return Err(Error::Agents);
+    }
+    let agents: HashSet<_> = ids.iter().collect();
+    if !distinct(validators, expected) || validators.iter().any(|id| agents.contains(id)) {
+        return Err(Error::Validators);
+    }
+    Ok(())
+}
+
+impl Finding {
+    fn validate(&self, kept: bool) -> Result<()> {
+        if self.id.is_empty()
+            || self.identity.file.is_empty()
+            || self.identity.category.is_empty()
+            || self.identity.summary.is_empty()
+        {
+            return Err(Error::EmptyFinding);
+        }
+        self.check_dispute()?;
+        if kept != self.verdict.kept() {
+            return Err(Error::Group);
+        }
+        Ok(())
+    }
+    fn check_dispute(&self) -> Result<()> {
+        let Some(reference) = &self.dispute else {
+            return Ok(());
+        };
+        let (comment, id) = reference.split_once('/').ok_or(Error::Dispute)?;
+        if !digits(comment) || id.is_empty() || id.contains([':', '\n']) {
+            return Err(Error::Dispute);
+        }
+        Ok(())
     }
 }
 

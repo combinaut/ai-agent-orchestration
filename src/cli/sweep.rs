@@ -50,12 +50,17 @@ impl Check {
                 &Local,
             )
             .map_err(context)?;
+        self.print_proof(&path, &record, &proof);
+        Ok(())
+    }
+
+    fn print_proof(&self, path: &str, record: &Record, proof: &crate::domain::reviews::Proof) {
         let note = if proof.attestation {
             "; attestation only"
         } else {
             ""
         };
-        let path = super::one_line(&path);
+        let path = super::one_line(path);
         if proof.commits.is_empty() {
             println!("OK: {path} covers {}{note}", self.head);
         } else {
@@ -65,6 +70,5 @@ impl Check {
             );
             print!("{}", proof.commits);
         }
-        Ok(())
     }
 }

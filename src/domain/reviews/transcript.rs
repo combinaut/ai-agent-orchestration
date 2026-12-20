@@ -69,15 +69,14 @@ impl Agent<'_> {
         let brief = exchange.brief.take().unwrap_or_default();
         let index = self.binding(script, &brief, seen)?;
         let answer = exchange.answer()?;
-        if let Some(job) = index {
-            let keys = answer.findings.ok_or(Error::Answer)?;
-            if !keys.is_empty() && self.record.findings == 0 {
-                return Err(Error::UnexpectedFindings);
-            }
-            Ok(Evidence::Sweep(job, keys))
-        } else {
-            verdicts(script, &brief, answer, seen)
+        let Some(job) = index else {
+            return verdicts(script, &brief, answer, seen);
+        };
+        let keys = answer.findings.ok_or(Error::Answer)?;
+        if !keys.is_empty() && self.record.findings == 0 {
+            return Err(Error::UnexpectedFindings);
         }
+        Ok(Evidence::Sweep(job, keys))
     }
 
     fn manual(&self, source: Source, text: &str) -> Result<Evidence> {
@@ -119,7 +118,7 @@ impl Agent<'_> {
             || binding.head != head
             || binding.nonce != script.nonce
             || binding.base != self.record.base.as_str()
-            || binding.pr != script.pr
+            || binding.pr != script.pr.as_str()
         {
             return Err(Error::Binding);
         }
@@ -128,36 +127,27 @@ impl Agent<'_> {
                 Err(Error::Binding)
             }
             Role::Validator => Ok(None),
-            Role::Sweep => {
-                if binding.sweep_agents != Some(script.agents.len()) {
-                    return Err(Error::JobCount);
-                }
-                let index = binding.sweep_index.ok_or(Error::JobIndex)?;
-                if index >= script.agents.len() {
-                    return Err(Error::JobIndex);
-                }
-                if seen.jobs.contains(&index) {
-                    return Err(Error::RepeatedJob);
-                }
-                Ok(Some(index))
-            }
+            Role::Sweep => job_index(&binding, script, seen).map(Some),
         }
     }
 }
 
-fn verdicts(script: &Script, brief: &str, answer: Answer, seen: &Coverage) -> Result<Evidence> {
-    let payload = brief
-        .rsplit_once("\n--- Findings ---\n")
-        .ok_or(Error::Description)?
-        .1;
-    let descriptions: Vec<Description> =
-        serde_json::from_str(payload).map_err(|_| Error::Description)?;
-    let mut pending = HashMap::new();
-    for finding in descriptions {
-        if pending.insert(finding.id, finding.identity).is_some() {
-            return Err(Error::RepeatedDescription);
-        }
+fn job_index(binding: &Binding, script: &Script, seen: &Coverage) -> Result<usize> {
+    if binding.sweep_agents != Some(script.agents.len()) {
+        return Err(Error::JobCount);
     }
+    let index = binding.sweep_index.ok_or(Error::JobIndex)?;
+    if index >= script.agents.len() {
+        return Err(Error::JobIndex);
+    }
+    if seen.jobs.contains(&index) {
+        return Err(Error::RepeatedJob);
+    }
+    Ok(index)
+}
+
+fn verdicts(script: &Script, brief: &str, answer: Answer, seen: &Coverage) -> Result<Evidence> {
+    let mut pending = descriptions(brief)?;
     let given = answer
         .verdicts
         .filter(|v| !v.is_empty())
@@ -182,4 +172,20 @@ fn verdicts(script: &Script, brief: &str, answer: Answer, seen: &Coverage) -> Re
         return Err(Error::Pending);
     }
     Ok(Evidence::Verdicts(ids))
+}
+
+fn descriptions(brief: &str) -> Result<HashMap<String, Identity>> {
+    let payload = brief
+        .rsplit_once("\n--- Findings ---\n")
+        .ok_or(Error::Description)?
+        .1;
+    let descriptions: Vec<Description> =
+        serde_json::from_str(payload).map_err(|_| Error::Description)?;
+    let mut pending = HashMap::new();
+    for finding in descriptions {
+        if pending.insert(finding.id, finding.identity).is_some() {
+            return Err(Error::RepeatedDescription);
+        }
+    }
+    Ok(pending)
 }

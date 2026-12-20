@@ -63,15 +63,16 @@ struct Message {
 }
 impl Message {
     fn setup(&self) -> bool {
-        self.metadata.as_ref().is_some_and(|m| {
-            !m.content_item_kinds.is_empty()
-                && m.content_item_kinds.iter().all(|kind| {
-                    matches!(
-                        kind.as_str(),
-                        "agents_md.instructions" | "environments.environment_context"
-                    )
-                })
-        })
+        let Some(meta) = &self.metadata else {
+            return false;
+        };
+        !meta.content_item_kinds.is_empty()
+            && meta.content_item_kinds.iter().all(|kind| {
+                matches!(
+                    kind.as_str(),
+                    "agents_md.instructions" | "environments.environment_context"
+                )
+            })
     }
     fn text(&self) -> String {
         self.content
@@ -176,45 +177,54 @@ impl Exchange {
     pub(super) fn parse(source: Source, text: &str, id: &str) -> Result<Self> {
         let mut exchange = Self::default();
         for line in text.lines().filter(|s| !s.trim().is_empty()) {
-            match (source, row(line)?) {
-                (Source::Claude, Row::Claude { session, message }) => {
-                    if session.as_deref() != Some(id) {
-                        return Err(Error::WrongSession);
-                    }
-                    exchange.message(message, true);
-                }
-                (
-                    Source::Codex,
-                    Row::Codex {
-                        payload: Payload::Message(message),
-                    },
-                ) => exchange.message(message, false),
-                (Source::Agy, Row::Input { content }) => {
-                    exchange
-                        .brief
-                        .get_or_insert_with(|| agy::request(&content).into());
-                }
-                (Source::Agy, Row::System { content, .. }) => {
-                    exchange.brief.get_or_insert(content);
-                }
-                (
-                    Source::Agy,
-                    Row::Planner {
-                        content,
-                        tool_calls,
-                    },
-                ) => {
-                    exchange.last = content.as_ref().map_or_else(String::new, Content::text);
-                    for call in tool_calls.into_iter().flatten() {
-                        if call.name.as_deref() == Some("finish") && call.args.is_some() {
-                            exchange.structured = call.args;
-                        }
-                    }
-                }
-                _ => {}
-            }
+            exchange.accept(source, row(line)?, id)?;
         }
         Ok(exchange)
+    }
+
+    fn accept(&mut self, source: Source, item: Row, id: &str) -> Result<()> {
+        match (source, item) {
+            (Source::Claude, Row::Claude { session, message }) => {
+                self.claude(session.as_deref(), id, message)?;
+            }
+            (
+                Source::Codex,
+                Row::Codex {
+                    payload: Payload::Message(message),
+                },
+            ) => self.message(message, false),
+            (Source::Agy, Row::Input { content }) => {
+                self.brief
+                    .get_or_insert_with(|| agy::request(&content).into());
+            }
+            (Source::Agy, Row::System { content, .. }) => {
+                self.brief.get_or_insert(content);
+            }
+            (
+                Source::Agy,
+                Row::Planner {
+                    content,
+                    tool_calls,
+                },
+            ) => self.planner(content.as_ref(), tool_calls),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn claude(&mut self, session: Option<&str>, id: &str, message: Message) -> Result<()> {
+        if session != Some(id) {
+            return Err(Error::WrongSession);
+        }
+        self.message(message, true);
+        Ok(())
+    }
+
+    fn planner(&mut self, content: Option<&Content>, calls: Option<Vec<Call>>) {
+        self.last = content.map_or_else(String::new, Content::text);
+        if let Some(args) = calls.into_iter().flatten().rev().find_map(Call::finish) {
+            self.structured = Some(args);
+        }
     }
 
     fn message(&mut self, message: Message, claude: bool) {
@@ -227,14 +237,11 @@ impl Exchange {
         if matches!(message.phase.as_deref(), None | Some("final_answer")) {
             self.last = message.text();
         }
-        if claude && let Some(Content::Blocks(blocks)) = message.content {
-            for block in blocks {
-                if block.kind.as_deref() == Some("tool_use")
-                    && block.name.as_deref() == Some("StructuredOutput")
-                {
-                    self.structured = Some(block.input.unwrap_or(Arguments::Other(IgnoredAny)));
-                }
-            }
+        if claude
+            && let Some(Content::Blocks(blocks)) = message.content
+            && let Some(args) = blocks.into_iter().rev().find_map(Block::structured)
+        {
+            self.structured = Some(args);
         }
     }
 
@@ -244,5 +251,26 @@ impl Exchange {
             Some(Arguments::Other(_)) => Err(Error::Answer),
             None => serde_json::from_str(&self.last).map_err(|_| Error::Answer),
         }
+    }
+}
+
+impl Call {
+    fn finish(self) -> Option<Arguments> {
+        if self.name.as_deref() == Some("finish") {
+            self.args
+        } else {
+            None
+        }
+    }
+}
+
+impl Block {
+    fn structured(self) -> Option<Arguments> {
+        if self.kind.as_deref() == Some("tool_use")
+            && self.name.as_deref() == Some("StructuredOutput")
+        {
+            return Some(self.input.unwrap_or(Arguments::Other(IgnoredAny)));
+        }
+        None
     }
 }

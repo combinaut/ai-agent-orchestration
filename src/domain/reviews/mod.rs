@@ -1,6 +1,7 @@
 mod agy;
 mod error;
 mod messages;
+mod plan;
 mod record;
 mod transcript;
 
@@ -70,6 +71,19 @@ impl Record {
         git: &impl History,
         store: &impl Transcripts,
     ) -> Result<Proof> {
+        self.check_history(request, git)?;
+        let commits = git.log(&self.head, request.head)?;
+        if !request.no_transcripts && (self.script.is_some() || !self.validators.is_empty()) {
+            let session = request.session.filter(|s| token(s)).ok_or(Error::Session)?;
+            self.verify(session, git.timestamp(&self.head)?, store)?;
+        }
+        Ok(Proof {
+            commits,
+            attestation: request.no_transcripts && (self.script.is_some() || self.findings > 0),
+        })
+    }
+
+    fn check_history(&self, request: &Request<'_>, git: &impl History) -> Result<()> {
         if let Some(base) = request.base
             && base != &self.base
         {
@@ -92,62 +106,69 @@ impl Record {
         if !git.ancestor(&self.head, request.head)? {
             return Err(Error::HeadAncestry);
         }
-        let commits = git.log(&self.head, request.head)?;
-        if !request.no_transcripts && (self.script.is_some() || !self.validators.is_empty()) {
-            let session = request.session.filter(|s| token(s)).ok_or(Error::Session)?;
-            self.verify(session, git.timestamp(&self.head)?, store)?;
-        }
-        Ok(Proof {
-            commits,
-            attestation: request.no_transcripts && (self.script.is_some() || self.findings > 0),
-        })
+        Ok(())
     }
-
-    fn verify(&self, session: &str, committed: i64, store: &impl Transcripts) -> Result<()> {
-        let mut coverage = Coverage::default();
+    fn verify_validators(
+        &self,
+        session: &str,
+        committed: i64,
+        store: &impl Transcripts,
+        coverage: &mut Coverage,
+    ) -> Result<()> {
         for id in &self.validators {
-            if let Evidence::Verdicts(ids) = (Agent {
+            let agent = Agent {
                 record: self,
                 session,
                 id,
                 role: Role::Validator,
-            })
-            .verify(committed, store, &coverage)?
-            {
+            };
+            if let Evidence::Verdicts(ids) = agent.verify(committed, store, coverage)? {
                 coverage.validated.extend(ids);
             }
         }
-        if let Some(script) = &self.script {
-            if coverage.validated.len() != self.findings {
-                return Err(Error::Unjudged);
+        Ok(())
+    }
+    fn verify(&self, session: &str, committed: i64, store: &impl Transcripts) -> Result<()> {
+        let mut coverage = Coverage::default();
+        self.verify_validators(session, committed, store, &mut coverage)?;
+        let Some(script) = &self.script else {
+            return Ok(());
+        };
+        if coverage.validated.len() != self.findings {
+            return Err(Error::Unjudged);
+        }
+        for id in &script.agents {
+            let agent = Agent {
+                record: self,
+                session,
+                id,
+                role: Role::Sweep,
+            };
+            if let Evidence::Sweep(index, keys) = agent.verify(committed, store, &coverage)? {
+                coverage.jobs.insert(index);
+                coverage.found.extend(keys);
             }
-            for id in &script.agents {
-                if let Evidence::Sweep(index, keys) = (Agent {
-                    record: self,
-                    session,
-                    id,
-                    role: Role::Sweep,
-                })
-                .verify(committed, store, &coverage)?
-                {
-                    coverage.jobs.insert(index);
-                    coverage.found.extend(keys);
-                }
-            }
-            if coverage.found.len() != self.findings
-                || script
-                    .entries
-                    .values()
-                    .any(|(key, _)| !coverage.found.contains(key))
-            {
-                return Err(Error::SweepMismatch);
-            }
+        }
+        if coverage.found.len() != self.findings
+            || script
+                .entries
+                .values()
+                .any(|(key, _)| !coverage.found.contains(key))
+        {
+            return Err(Error::SweepMismatch);
         }
         Ok(())
     }
 }
 
 impl Agent<'_> {
+    fn evidence(&self, candidate: Candidate, committed: i64, seen: &Coverage) -> Result<Evidence> {
+        if candidate.modified < committed {
+            return Err(Error::Stale);
+        }
+        self.read(candidate, seen)
+    }
+
     fn verify(
         &self,
         committed: i64,
@@ -169,11 +190,7 @@ impl Agent<'_> {
         choices.sort_by_key(|c| std::cmp::Reverse(c.modified));
         let mut failure = None;
         for candidate in choices {
-            let result = if candidate.modified < committed {
-                Err(Error::Stale)
-            } else {
-                self.read(candidate, seen)
-            };
+            let result = self.evidence(candidate, committed, seen);
             match result {
                 Ok(evidence) => return Ok(evidence),
                 Err(error) => {

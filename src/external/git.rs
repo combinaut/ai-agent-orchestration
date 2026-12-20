@@ -9,23 +9,7 @@ pub(crate) struct Git;
 
 fn run(args: &[&str]) -> Result<(bool, String)> {
     let mut output = tempfile::tempfile()?;
-    let mut child = Command::new("git")
-        .env_remove("GIT_CONFIG_COUNT")
-        .env_remove("GIT_CONFIG_PARAMETERS")
-        .env("GIT_ATTR_NOSYSTEM", "1")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env(
-            "GIT_ATTR_SOURCE",
-            "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
-        )
-        .args([
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-c",
-            "core.attributesFile=/dev/null",
-        ])
+    let mut child = command()
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -79,4 +63,25 @@ impl History for Git {
         }
         text.trim().parse().map_err(|_| Error::InvalidTime)
     }
+}
+
+fn command() -> Command {
+    let mut cmd = Command::new("git");
+    cmd.env_remove("GIT_CONFIG_COUNT")
+        .env_remove("GIT_CONFIG_PARAMETERS")
+        .env("GIT_ATTR_NOSYSTEM", "1")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_ATTR_SOURCE",
+            "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        )
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "core.attributesFile=/dev/null",
+        ]);
+    cmd
 }

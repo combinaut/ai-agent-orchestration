@@ -1,10 +1,10 @@
 use crate::domain::reviews::{Candidate, Error, Result, Runtime, Source, Transcripts, token};
 use prost::Message;
 use rusqlite::{Connection, OpenFlags};
-use serde::Deserialize;
+mod codex;
+use codex::codex;
 use std::env;
-use std::fs::{self, File};
-use std::io::{BufRead, BufReader};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -72,96 +72,6 @@ fn claude(id: &str, session: &str, standalone: bool) -> Option<Candidate> {
         .find_map(|dir| file(&dir.path().join(&relative), Source::Claude))
 }
 
-fn matches_rollout(path: &Path, id: &str, session: &str, standalone: bool) -> Option<bool> {
-    let line = BufReader::new(File::open(path).ok()?)
-        .lines()
-        .next()?
-        .ok()?;
-    rollout_matches(&line, id, session, standalone)
-}
-
-#[derive(Deserialize)]
-struct Rollout<T> {
-    payload: T,
-}
-#[derive(Deserialize)]
-struct Session {
-    id: String,
-}
-#[derive(Deserialize)]
-struct Child {
-    source: SpawnSource,
-}
-#[derive(Deserialize)]
-struct SpawnSource {
-    subagent: Subagent,
-}
-#[derive(Deserialize)]
-struct Subagent {
-    thread_spawn: Spawn,
-}
-#[derive(Deserialize)]
-struct Spawn {
-    parent_thread_id: String,
-    agent_path: String,
-}
-
-fn rollout_matches(line: &str, id: &str, session: &str, standalone: bool) -> Option<bool> {
-    if standalone {
-        let meta = serde_json::from_str::<Rollout<Session>>(line).ok()?.payload;
-        Some(meta.id == id)
-    } else {
-        let spawn = serde_json::from_str::<Rollout<Child>>(line)
-            .ok()?
-            .payload
-            .source
-            .subagent
-            .thread_spawn;
-        Some(spawn.parent_thread_id == session && spawn.agent_path == id)
-    }
-}
-
-fn codex(id: &str, session: &str, standalone: bool) -> Vec<Candidate> {
-    let mut dirs = vec![root("CODEX_HOME", ".codex").join("sessions")];
-    let mut found = Vec::new();
-    while let Some(dir) = dirs.pop() {
-        let Ok(entries) = fs::read_dir(dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            if entry.file_name().as_encoded_bytes().starts_with(b".") {
-                continue;
-            }
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            let path = entry.path();
-            if kind.is_dir() {
-                dirs.push(path);
-            } else if kind.is_file()
-                && entry.file_name().to_str().is_some_and(|s| {
-                    s.starts_with("rollout-") && path.extension().is_some_and(|ext| ext == "jsonl")
-                })
-                && matches_rollout(&path, id, session, standalone) == Some(true)
-            {
-                if standalone {
-                    found.extend(file(&path, Source::Codex));
-                } else if let Ok(meta) = path.metadata()
-                    && let Ok(time) = meta.modified()
-                    && let Ok(age) = time.duration_since(UNIX_EPOCH)
-                {
-                    found.push(Candidate {
-                        modified: i64::try_from(age.as_secs()).unwrap_or(i64::MAX),
-                        source: Source::Codex,
-                        text: Ok(String::new()),
-                    });
-                }
-            }
-        }
-    }
-    found
-}
-
 fn conversation_id(id: &str) -> bool {
     id.len() == 36
         && id.bytes().enumerate().all(|(i, b)| match i {
@@ -185,23 +95,31 @@ impl Transcripts for Local {
         if runtime.is_none() || runtime == Some(Runtime::Agy) {
             found.extend(brain(id));
         }
-        if runtime.is_none() && conversation_id(id) {
-            let path = root(
-                "AGY_CONVERSATIONS_DIR",
-                ".gemini/antigravity-cli/conversations",
-            )
-            .join(format!("{id}.db"));
-            if !path.is_symlink()
-                && let Some(db) = file(&path, Source::Conversation)
-            {
-                if db.text.is_err() && !found.iter().any(|c| matches!(c.source, Source::Agy)) {
-                    return vec![db];
-                }
-                found.push(db);
+        if runtime.is_none()
+            && let Some(db) = database(id)
+        {
+            if db.text.is_err() && !found.iter().any(|c| matches!(c.source, Source::Agy)) {
+                return vec![db];
             }
+            found.push(db);
         }
         found
     }
+}
+
+fn database(id: &str) -> Option<Candidate> {
+    if !conversation_id(id) {
+        return None;
+    }
+    let path = root(
+        "AGY_CONVERSATIONS_DIR",
+        ".gemini/antigravity-cli/conversations",
+    )
+    .join(format!("{id}.db"));
+    if path.is_symlink() {
+        return None;
+    }
+    file(&path, Source::Conversation)
 }
 
 #[derive(Message)]
@@ -264,13 +182,6 @@ fn first_brief(db: &Connection) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn standalone_rollout_belongs_to_session() {
-        let line = r#"{"payload":{"id":"a","source":"cli"}}"#;
-        assert_eq!(rollout_matches(line, "a", "worker", true), Some(true));
-        assert_eq!(rollout_matches(line, "b", "worker", true), Some(false));
-    }
 
     #[test]
     fn first_user_or_initial_system_step() {
