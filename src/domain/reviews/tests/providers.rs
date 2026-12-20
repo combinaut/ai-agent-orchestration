@@ -1,0 +1,132 @@
+use super::bindings::{agy_candidate, agy_rows, exchange};
+use super::*;
+fn claude_refusals(brief: &str, answer: &Value) -> [(Source, String, Error); 3] {
+    let prompt = json!({"role":"user","content":brief});
+    let claude = json!({"type":"user","sessionId":"v","message":prompt});
+    let tool = json!({"type":"assistant","sessionId":"v","message":{"role":"assistant","content":[{"type":"tool_use","name":"StructuredOutput","input":answer}]}});
+    [
+        (
+            Source::Claude,
+            format!("{claude}\n{tool}").replace(r#""sessionId":"v""#, r#""sessionId":"wrong""#),
+            Error::WrongSession,
+        ),
+        (
+            Source::Claude,
+            format!("{claude}\n{tool}").replace("StructuredOutput", "other"),
+            Error::Answer,
+        ),
+        (
+            Source::Claude,
+            format!(
+                "{}\n{claude}\n{tool}",
+                claude.to_string().replace("validator", "other")
+            ),
+            Error::Marker,
+        ),
+    ]
+}
+fn codex_refusals(brief: &str, answer: &Value) -> [(Source, String, Error); 4] {
+    let user =
+        json!({"type":"response_item","payload":{"type":"message","role":"user","content":brief}});
+    let reply = json!({"type":"response_item","payload":{"type":"message","role":"assistant","phase":"final_answer","content":answer.to_string()}});
+    [
+        (
+            Source::Codex,
+            format!(
+                "{}\n{user}\n{reply}",
+                user.to_string().replace("validator", "other")
+            ),
+            Error::Marker,
+        ),
+        (
+            Source::Codex,
+            format!("{user}\n{reply}").replace("final_answer", "commentary"),
+            Error::Answer,
+        ),
+        (
+            Source::Codex,
+            format!(
+                "{user}\n{reply}\n{}",
+                json!({"type":"response_item","payload":null})
+            ),
+            Error::Row,
+        ),
+        (
+            Source::Codex,
+            format!(
+                "{user}\n{reply}\n{}",
+                json!({"type":"response_item","payload":[]})
+            ),
+            Error::Row,
+        ),
+    ]
+}
+fn check_rows(source: Source, rows: &str) -> Result<Proof> {
+    check(&script(), |id| {
+        if id == "v" {
+            vec![candidate(source, rows.into())]
+        } else {
+            agy_candidate(id)
+        }
+    })
+}
+#[test]
+fn prompt_and_answer_selection() {
+    let (brief, answer) = exchange("v");
+    let agy = agy_rows(&brief, &answer);
+    let early = json!({"type":"USER_INPUT","content":"other"});
+    let agy_cases = [
+        (Source::Agy, format!("{early}\n{agy}"), Error::Marker),
+        (Source::Agy, agy.replace("finish", "other"), Error::Answer),
+    ];
+    for (source, rows, reason) in claude_refusals(&brief, &answer)
+        .into_iter()
+        .chain(codex_refusals(&brief, &answer))
+        .chain(agy_cases)
+    {
+        assert_reason(check_rows(source, &rows), &reason);
+    }
+    let mixed = json!({"type":"user","message":{"content":[{"text":5},{"text":format!("finalize-sweep validator {HEAD}")}]}});
+    assert_reason(
+        check(&manual(), |_| {
+            vec![candidate(Source::Claude, mixed.to_string())]
+        }),
+        &Error::Row,
+    );
+}
+
+#[test]
+fn standalone_providers() {
+    for (name, source) in [("claude", Source::Claude), ("codex", Source::Codex)] {
+        let mut data = script();
+        data["runtime"] = json!(name);
+        check(&data, |id| standalone(source, id)).unwrap();
+    }
+}
+
+fn standalone(source: Source, id: &str) -> Vec<Candidate> {
+    let (brief, answer) = exchange(id);
+    let user = json!({"type":"message","role":"user","content":brief});
+    let rows = if matches!(source, Source::Claude) {
+        let block = json!({"type":"tool_use","name":"StructuredOutput","input":answer});
+        vec![
+            json!({"type":"user","sessionId":id,"message":user}),
+            json!({"type":"assistant","sessionId":id,"message":{"role":"assistant","content":[block]}}),
+        ]
+    } else {
+        let setup = json!({
+            "type":"message","role":"user",
+            "internal_chat_message_metadata_passthrough":{"content_item_kinds":["agents_md.instructions"]}
+        });
+        let reply = json!({"type":"message","role":"assistant","phase":"final_answer","content":answer.to_string()});
+        [setup, user, reply]
+            .map(|payload| json!({"type":"response_item","payload":payload}))
+            .to_vec()
+    };
+    let text = rows
+        .iter()
+        .map(Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
+    vec![candidate(source, text)]
+}
