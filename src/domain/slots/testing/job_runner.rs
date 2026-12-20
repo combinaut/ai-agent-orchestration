@@ -1,0 +1,58 @@
+use std::ffi::OsString;
+use std::io;
+use std::time::Duration;
+
+use super::{JOB, World, id};
+use crate::domain::slots::{Happening, JobRunner, ProcessId};
+
+impl World {
+    pub(crate) fn report(&self, happening: Happening) {
+        self.happenings.borrow_mut().push_back(happening);
+    }
+
+    pub(crate) fn fail_start(&self, kind: io::ErrorKind) {
+        self.start_error.set(Some(kind));
+    }
+
+    pub(crate) fn displace_on_start(&self) {
+        self.displace.set(true);
+    }
+}
+
+impl JobRunner for World {
+    type Gate = ();
+    fn start(&self, _: &[OsString]) -> io::Result<(ProcessId, ())> {
+        assert!(self.is_locked(), "a job starts under the lock");
+        if let Some(kind) = self.start_error.get() {
+            return Err(kind.into());
+        }
+        if self.displace.take() {
+            self.free_lock();
+            self.hold_lock();
+        }
+        self.add_process(JOB);
+        Ok((id(JOB), ()))
+    }
+
+    fn cancel(&self, (): ()) -> io::Result<()> {
+        self.processes.borrow_mut().remove(&id(JOB));
+        Ok(())
+    }
+
+    fn permit(&self, (): ()) -> io::Result<()> {
+        assert_eq!(self.slot("a-job").as_deref(), Some("500"));
+        assert!(self.is_locked());
+        Ok(())
+    }
+
+    fn next(&self, limit: Duration) -> Option<Happening> {
+        let limit = self.now.get() + limit;
+        loop {
+            let happening = self.happenings.borrow_mut().pop_front();
+            if happening.is_some() || self.now.get() >= limit {
+                return happening;
+            }
+            self.step(limit);
+        }
+    }
+}
