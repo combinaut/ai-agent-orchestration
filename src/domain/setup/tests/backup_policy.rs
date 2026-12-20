@@ -1,10 +1,4 @@
-fn assert_protected(actions: &[Action], path: &Path) {
-    assert!(
-        actions
-            .windows(2)
-            .any(|pair| pair == [Action::Backup(path.into()), Action::Write(path.into())])
-    );
-}
+use super::*;
 
 #[test]
 fn installer_rewrites_without_backing_up_selected_targets() {

@@ -1,10 +1,4 @@
-fn link(target: &str) -> Entry {
-    Entry::Link {
-        target: target.into(),
-        resolved: Some(target.into()),
-        content: None,
-    }
-}
+use super::*;
 
 #[test]
 fn foreign_shared_skill_survives() {

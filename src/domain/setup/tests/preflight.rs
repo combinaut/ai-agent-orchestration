@@ -1,6 +1,4 @@
-fn refused(f: &Facts) -> bool {
-    matches!(plan(f).as_slice(), [Action::Refuse(_)])
-}
+use super::*;
 
 #[test]
 fn local_work_blocks_all_changes() {

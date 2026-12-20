@@ -6,6 +6,7 @@ use std::{
 use super::{Action, Entry, Facts};
 
 mod agy;
+mod refusal;
 
 const START: &str = "<!-- orchestration-rules:start (managed by ai-agent-orchestration install.sh; edits inside are replaced) -->";
 const END: &str = "<!-- orchestration-rules:end -->";

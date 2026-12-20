@@ -1,3 +1,5 @@
+use super::*;
+
 #[test]
 fn malformed_or_current_markers_are_preserved() {
     let mut f = fixture();

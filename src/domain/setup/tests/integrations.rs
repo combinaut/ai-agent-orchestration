@@ -1,3 +1,5 @@
+use super::*;
+
 #[test]
 fn herdr_and_chrome_follow_machine_facts() {
     let mut f = fixture();

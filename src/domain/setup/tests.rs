@@ -24,11 +24,31 @@ fn fixture() -> Facts {
     }
 }
 
-include!("tests/preflight.rs");
-include!("tests/kit_links.rs");
-include!("tests/settings_migration.rs");
-include!("tests/settings_hooks.rs");
-include!("tests/instructions.rs");
-include!("tests/watcher_services.rs");
-include!("tests/integrations.rs");
-include!("tests/backup_policy.rs");
+fn refused(f: &Facts) -> bool {
+    matches!(plan(f).as_slice(), [Action::Refuse(_)])
+}
+
+fn link(target: &str) -> Entry {
+    Entry::Link {
+        target: target.into(),
+        resolved: Some(target.into()),
+        content: None,
+    }
+}
+
+fn assert_protected(actions: &[Action], path: &Path) {
+    assert!(
+        actions
+            .windows(2)
+            .any(|pair| pair == [Action::Backup(path.into()), Action::Write(path.into())])
+    );
+}
+
+mod backup_policy;
+mod instructions;
+mod integrations;
+mod kit_links;
+mod preflight;
+mod settings_hooks;
+mod settings_migration;
+mod watcher_services;

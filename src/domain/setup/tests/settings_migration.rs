@@ -1,3 +1,5 @@
+use super::*;
+
 #[test]
 fn migration_uses_free_backup_and_splits_repos() {
     let mut f = fixture();
@@ -117,6 +119,11 @@ ORCH_WATCHERS_SERVICE="1" # on"#
 #[test]
 fn known_global_sections_only() {
     let parse = |text| Settings::parse("config".into(), text);
-    assert!(parse(include_str!("../../../../config/orchestration.toml.example")).is_ok());
+    assert!(
+        parse(include_str!(
+            "../../../../config/orchestration.toml.example"
+        ))
+        .is_ok()
+    );
     assert!(parse("[mystery]\nx=1").is_err());
 }

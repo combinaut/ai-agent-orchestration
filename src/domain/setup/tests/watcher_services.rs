@@ -1,3 +1,5 @@
+use super::*;
+
 fn service_fixture() -> Facts {
     let mut f = fixture();
     f.settings.services = true;

@@ -1,3 +1,5 @@
+use super::*;
+
 fn merges(value: &serde_json::Value) -> Vec<Action> {
     let mut f = fixture();
     f.entries.insert(
