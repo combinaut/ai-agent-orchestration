@@ -1020,6 +1020,7 @@ class SectionTest(ViewCase):
         for vendor, title in (("claude", "Claude"), ("codex", "Codex")):
             self.assertIn(f"  {mark(vendor, 'Font')} {title}", self.headings(app))
         self.icons.assert_called_with(self.view.sidebar_rows.installed_icons)
+        self.assertEqual(self.headings(app)[0], "  Tools")
 
     def test_off_tools_sink_and_follow_the_enabled_list(self):
         self.path.write_text('[models]\ngemini_worker = "g"\n')

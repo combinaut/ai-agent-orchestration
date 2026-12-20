@@ -1403,7 +1403,7 @@ class App:
             return f"  \033[1m{PANEL_SECTIONS[section]}{RESET}"
         title = TOOL_SECTIONS[section]
         choice = sidebar_rows.icon_choice(sidebar_rows.installed_icons)
-        mark = sidebar_rows.vendor_mark(section, choice)
+        mark = "" if section == "tools" else sidebar_rows.vendor_mark(section, choice)
         off = " · off" if section in self.off_tools() else ""
         return f"  \033[1m{f'{mark} {title}' if mark else title}{RESET}{off}"
 
