@@ -1,5 +1,7 @@
 //! Command-line entry point for orch.
 
-fn main() {
-    orch::run();
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    orch::run()
 }

@@ -16,7 +16,7 @@ RUST_CONFIG = {
     "Cargo.lock",
     "clippy.toml",
     "deny.toml",
-    "mise.toml",
+    "mise.rust.toml",
     "rustfmt.toml",
 }
 SWEEP = {"bats:sweep-record", "bats:sweep-run"}

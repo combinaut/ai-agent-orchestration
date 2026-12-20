@@ -183,7 +183,7 @@ class SelectionTests(unittest.TestCase):
             ".cargo/config.toml",
             "clippy.toml",
             "deny.toml",
-            "mise.toml",
+            "mise.rust.toml",
             "rustfmt.toml",
         ]:
             with self.subTest(path=path):

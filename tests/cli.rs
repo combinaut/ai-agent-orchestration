@@ -26,3 +26,16 @@ fn help_lists_version_flag() {
     assert!(help.contains("Usage: orch"));
     assert!(help.contains("--version"));
 }
+
+#[test]
+fn usage_errors_exit_with_status_two() {
+    for args in [&[][..], &["--unknown"], &["unknown"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_orch"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert_eq!(output.stdout, b"");
+        assert_ne!(output.stderr, b"");
+    }
+}

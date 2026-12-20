@@ -7,11 +7,12 @@ license = "MIT"
 publish = false
 
 [dependencies]
-clap = { version = "4.6.10", default-features = false, features = ["std", "help", "usage", "error-context"] }
+clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "deny"
+unreachable_pub = "deny"
 warnings = "deny"
 
 [lints.clippy]

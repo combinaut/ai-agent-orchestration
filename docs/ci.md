@@ -60,5 +60,9 @@ commits. There are no workflow-level path filters.
 
 The Rust matrix runs for the `rust` or `all` suite and on selector failure.
 Rust-only PRs keep the Ubuntu dependency map, ShellCheck and Ruff checks.
-Run `mise install` and then `mise run format`, `mise run lint`, `mise run test`
-and `mise run deny` locally. Use `mise exec -- cargo fmt` to apply formatting.
+Add Rust-only test paths outside `src/` and `tests/*.rs` to `scripts/ci/select-tests.py`.
+
+The repo has no top-level `mise.toml` because an untrusted config blocks shims such as `python3` used by the installer and Bash guard.
+Run `mise trust mise.rust.toml` once per clone, then `mise -E rust install`.
+Run `mise -E rust run <task>` with `format`, `lint`, `test` or `deny`.
+Use `mise -E rust exec -- cargo fmt` to apply formatting.

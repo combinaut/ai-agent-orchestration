@@ -54,6 +54,8 @@ jobs:
           suites: ${{ needs.changes.outputs.ubuntu_suites || 'all pr-tabs hog balance workers audit units tripwire' }}
 
   rust:
+    env:
+      MISE_ENV: rust
     needs: changes
     if: >-
       ${{ !cancelled() && (needs.changes.result != 'success' ||
