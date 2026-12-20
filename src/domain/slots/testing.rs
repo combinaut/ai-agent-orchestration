@@ -40,7 +40,7 @@ pub(crate) struct World {
     events: RefCell<Vec<String>>,
     lock: Rc<Cell<bool>>,
     scheduled: RefCell<Vec<(Duration, Action)>>,
-    on_term: RefCell<Option<Action>>,
+    on_signal: RefCell<Option<(Signal, Action)>>,
     happenings: RefCell<VecDeque<Happening>>,
     start_error: Cell<Option<io::ErrorKind>>,
     publish_fails: Cell<bool>,
@@ -82,7 +82,7 @@ impl World {
             events: RefCell::default(),
             lock: Rc::default(),
             scheduled: RefCell::default(),
-            on_term: RefCell::default(),
+            on_signal: RefCell::default(),
             happenings: RefCell::default(),
             start_error: Cell::default(),
             publish_fails: Cell::default(),
@@ -109,9 +109,9 @@ impl World {
         self.scheduled.borrow_mut().push((time, Box::new(action)));
     }
 
-    /// Runs the action when a process gets TERM.
-    pub(crate) fn on_term(&self, action: impl FnOnce(&Self) + 'static) {
-        self.on_term.replace(Some(Box::new(action)));
+    /// Runs the action once, when a process gets the signal.
+    pub(crate) fn on_signal(&self, signal: Signal, action: impl FnOnce(&Self) + 'static) {
+        self.on_signal.replace(Some((signal, Box::new(action))));
     }
 
     pub(crate) fn add_process(&self, pid: u32) {
@@ -262,10 +262,11 @@ impl World {
 
     fn deliver(&self, pid: ProcessId, signal: Signal) {
         let pid = u32::try_from(pid.get()).unwrap();
+        let action = self.on_signal.borrow_mut().take_if(|it| it.0 == signal);
+        if let Some((_, action)) = action {
+            action(self);
+        }
         if signal == Signal::Terminate {
-            if let Some(action) = self.on_term.take() {
-                action(self);
-            }
             let processes = self.processes.borrow();
             if processes.get(&id(pid)).is_none_or(|it| it.ignores_term) {
                 return;

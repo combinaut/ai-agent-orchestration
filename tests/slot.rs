@@ -1,17 +1,18 @@
 //! Checks `orch slot` with real jobs, next to the old heavy-slot.
 
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdout, Command, Output, Stdio};
 
-use rustix::process::{Pid, Signal, kill_process};
+use rustix::io::Errno;
+use rustix::process::{Pid, Signal, kill_process, test_kill_process_group};
 use tempfile::TempDir;
 
-/// Prints a line, then holds its slot until its stdin is closed.
-const HOLD: &str = "echo ready; cat";
+/// Prints its process group, then holds its slot until its stdin is closed.
+const HOLD: &str = "echo $$; cat";
 /// Holds its slot with a second process in its group.
-const PAIR: &str = "(sleep 20; echo survived) & echo ready; wait";
+const PAIR: &str = "sleep 20 & echo $$; wait";
 const NO_PROCESS: &str = "999999999";
 
 #[derive(Clone, Copy, Debug)]
@@ -97,33 +98,40 @@ impl Sandbox {
 struct Taker {
     process: Child,
     output: BufReader<ChildStdout>,
+    job: Option<Pid>,
 }
 
 impl Taker {
     fn new(command: &mut Command) -> Self {
         let mut process = command.spawn().unwrap();
         let output = BufReader::new(process.stdout.take().unwrap());
-        Self { process, output }
+        Self {
+            process,
+            output,
+            job: None,
+        }
     }
 
     /// Waits for the first line of the job, or for the end of a taker without one.
     fn got_a_place(&mut self) -> bool {
         let mut line = String::new();
         self.output.read_line(&mut line).unwrap();
-        line == "ready\n"
+        self.job = line.trim_end().parse().ok().and_then(Pid::from_raw);
+        self.job.is_some()
     }
 
     fn signal(&self, signal: Signal) {
         kill_process(Pid::from_child(&self.process), signal).unwrap();
     }
 
-    /// Returns the status once every process that holds the output is gone.
+    /// Returns the status and checks that the whole process group is gone.
     fn finish(mut self) -> i32 {
         drop(self.process.stdin.take());
-        let mut rest = String::new();
-        self.output.read_to_string(&mut rest).unwrap();
-        assert_eq!(rest, "");
-        self.process.wait().unwrap().code().unwrap()
+        let status = self.process.wait().unwrap();
+        if let Some(job) = self.job {
+            assert_eq!(test_kill_process_group(job), Err(Errno::SRCH));
+        }
+        status.code().unwrap()
     }
 }
 
@@ -181,7 +189,8 @@ fn job_that_ignores_term_is_killed() {
 #[test]
 fn process_left_behind_by_the_job_is_ended() {
     let sandbox = Sandbox::new();
-    let taker = Taker::new(&mut sandbox.take(Tool::New, "a-job", "(sleep 20; echo survived) &"));
+    let mut taker = Taker::new(&mut sandbox.take(Tool::New, "a-job", "sleep 20 & echo $$"));
+    assert!(taker.got_a_place());
     assert_eq!(taker.finish(), 0);
 }
 

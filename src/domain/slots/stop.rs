@@ -192,7 +192,7 @@ mod tests {
         for change in changes {
             let world = world();
             world.ignore_term(JOB);
-            world.on_term(change);
+            world.on_signal(Signal::Terminate, change);
             let error = stop(&world).0.unwrap_err();
             assert_eq!(error.exit_code(), 65);
             assert_eq!(

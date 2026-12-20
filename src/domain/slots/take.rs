@@ -14,6 +14,7 @@ use super::{
 /// Longest wait for a job event, so wall-clock jumps are noticed.
 const LONGEST_NAP: Duration = Duration::from_secs(30);
 const CLEANUP_LOCK_WAIT: Duration = Duration::from_secs(1);
+const KILL_WAIT: Duration = Duration::from_secs(1);
 
 pub(crate) struct Request {
     pub(crate) name: SlotName,
@@ -197,8 +198,11 @@ impl<F: SlotFiles, P: Processes, C: Clock> Slots<'_, F, P, C> {
         self.processes.signal_group(group, Signal::Terminate);
         let gone = || !self.processes.is_group_live(group);
         if !self.wait_until(self.settings.kill_grace, gone) {
-            self.processes.signal_group(group, Signal::Kill);
-            self.wait_until(CLEANUP_LOCK_WAIT, gone);
+            // A process forked during one KILL gets the next one.
+            self.wait_until(KILL_WAIT, || {
+                self.processes.signal_group(group, Signal::Kill);
+                gone()
+            });
         }
     }
 
@@ -377,6 +381,18 @@ mod tests {
         assert_eq!(world.elapsed(), Duration::from_secs(11));
         assert_eq!(world.events().len(), 1);
         assert_free(&world);
+    }
+
+    #[test]
+    fn process_forked_during_the_kill_is_killed_too() {
+        let world = World::new();
+        world.on_signal(Signal::Kill, |world| world.add_group_member(JOB, JOB + 1));
+        world.after(1, |world| {
+            world.ignore_term(JOB);
+            world.report(Happening::Interrupted(Interrupt::Terminate));
+        });
+        assert_eq!(take(&world, 0), Ok(143));
+        assert!(!world.processes_in_group(JOB));
     }
 
     #[test]
