@@ -15,7 +15,7 @@ thiserror = "2"
 rusqlite = { version = "0.44", default-features = false }
 prost = "0.14"
 tempfile = "3"
-wait-timeout = "0.2"
+subprocess = "=1.2.3"
 
 [lints.rust]
 unsafe_code = "forbid"

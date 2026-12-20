@@ -1,33 +1,45 @@
 use std::io::{Read, Seek};
-use std::process::{Command, Stdio};
 use std::time::Duration;
-use wait_timeout::ChildExt;
+use subprocess::{Exec, ExitStatus, Job, Redirection};
 
 use crate::domain::reviews::{Error, History, Result, Sha};
 
 pub(crate) struct Git;
 
+#[cfg(test)]
+mod tests;
+
 fn run(args: &[&str]) -> Result<(bool, String)> {
+    capture(
+        command().args(args.iter().copied()),
+        Duration::from_secs(30),
+    )
+}
+
+fn capture(command: Exec, timeout: Duration) -> Result<(bool, String)> {
     let mut output = tempfile::tempfile()?;
-    let mut child = command()
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .stdout(Stdio::from(output.try_clone()?))
-        .spawn()?;
-    let status = match child.wait_timeout(Duration::from_secs(30)) {
-        Ok(Some(status)) => status,
-        other => {
-            let _ = child.kill();
-            let _ = child.wait();
-            other?;
-            return Err(Error::GitTimeout);
-        }
-    };
+    let job = command
+        .stdin(Redirection::Null)
+        .stderr(Redirection::Null)
+        .stdout(output.try_clone()?)
+        .start()?;
+    let status = wait(&job, timeout)?;
     output.rewind()?;
     let mut text = String::new();
     output.read_to_string(&mut text)?;
     Ok((status.success(), text))
+}
+
+fn wait(job: &Job, timeout: Duration) -> Result<ExitStatus> {
+    match job.wait_timeout(timeout) {
+        Ok(Some(status)) => Ok(status),
+        other => {
+            let _ = job.kill();
+            let _ = job.wait();
+            other?;
+            Err(Error::GitTimeout)
+        }
+    }
 }
 
 impl History for Git {
@@ -65,9 +77,9 @@ impl History for Git {
     }
 }
 
-fn command() -> Command {
-    let mut cmd = Command::new("git");
-    cmd.env_remove("GIT_CONFIG_COUNT")
+fn command() -> Exec {
+    Exec::cmd("git")
+        .env_remove("GIT_CONFIG_COUNT")
         .env_remove("GIT_CONFIG_PARAMETERS")
         .env("GIT_ATTR_NOSYSTEM", "1")
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -82,6 +94,5 @@ fn command() -> Command {
             "core.hooksPath=/dev/null",
             "-c",
             "core.attributesFile=/dev/null",
-        ]);
-    cmd
+        ])
 }
