@@ -17,16 +17,46 @@ impl ProcessId {
         Self(i32::try_from(std::process::id()).unwrap_or(i32::MAX))
     }
 
-    pub(crate) fn parse(text: &str) -> Option<Self> {
-        let digits = text.bytes().all(|byte| byte.is_ascii_digit());
-        (digits && !text.starts_with('0'))
-            .then(|| text.parse().ok())
-            .flatten()
-            .and_then(Self::new)
-    }
-
     pub(crate) fn get(self) -> i32 {
         self.0
+    }
+}
+
+impl std::str::FromStr for ProcessId {
+    type Err = ();
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        if text.starts_with('0') || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(());
+        }
+        text.parse().ok().and_then(Self::new).ok_or(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PidField {
+    Missing,
+    Invalid(String),
+    Valid(ProcessId),
+}
+
+impl From<&str> for PidField {
+    fn from(text: &str) -> Self {
+        match text.parse() {
+            Ok(pid) => Self::Valid(pid),
+            Err(()) if text.is_empty() => Self::Missing,
+            Err(()) => Self::Invalid(text.to_owned()),
+        }
+    }
+}
+
+impl fmt::Display for PidField {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Missing => Ok(()),
+            Self::Invalid(text) => f.write_str(text),
+            Self::Valid(pid) => pid.fmt(f),
+        }
     }
 }
 
@@ -45,23 +75,25 @@ pub(crate) struct Record {
     pub(crate) group: Option<ProcessId>,
 }
 
-impl Record {
-    /// Returns `None` for content with a NUL byte.
-    pub(crate) fn parse(content: &[u8]) -> Option<Self> {
+impl TryFrom<&[u8]> for Record {
+    type Error = ();
+    fn try_from(content: &[u8]) -> Result<Self, Self::Error> {
         if content.contains(&0) {
-            return None;
+            return Err(());
         }
         let content = String::from_utf8_lossy(content);
         let mut words = content.split_ascii_whitespace();
         let text = words.next().unwrap_or_default();
         let group = words.next().unwrap_or(text);
-        Some(Self {
+        Ok(Self {
             text: text.to_owned(),
-            pid: ProcessId::parse(text),
-            group: ProcessId::parse(group).filter(|_| words.next().is_none()),
+            pid: text.parse().ok(),
+            group: group.parse().ok().filter(|_| words.next().is_none()),
         })
     }
+}
 
+impl Record {
     pub(crate) fn has_valid_ids(&self) -> bool {
         self.pid.is_some() && self.group.is_some()
     }
@@ -74,7 +106,7 @@ impl Record {
     }
 }
 
-/// A readable file in the slot folder.
+/// A visible slot, including an unreadable reservation.
 #[derive(Clone, Debug)]
 pub(crate) struct Entry {
     pub(crate) name: OsString,
@@ -104,9 +136,9 @@ mod tests {
             ("2147483648", None, None),
             ("", None, None),
         ] {
-            let record = Record::parse(content.as_bytes()).unwrap();
+            let record = Record::try_from(content.as_bytes()).unwrap();
             assert_eq!((record.pid, record.group), (pid, group), "{content:?}");
         }
-        assert_eq!(Record::parse(b"12\0"), None);
+        assert!(Record::try_from(&b"12\0"[..]).is_err());
     }
 }

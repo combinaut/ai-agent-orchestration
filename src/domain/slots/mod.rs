@@ -20,7 +20,7 @@ pub(crate) use ports::{
     Clock, Happening, Identity, Interrupt, JobRunner, LockAttempt, Occupant, Processes, SavedStart,
     Signal,
 };
-pub(crate) use record::{Entry, ProcessId, Record};
+pub(crate) use record::{Entry, PidField, ProcessId, Record};
 pub(crate) use settings::{Settings, Values, whole_number};
 pub(crate) use stop::{Refusal, StopStep};
 pub(crate) use take::Request;

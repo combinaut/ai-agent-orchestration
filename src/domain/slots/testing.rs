@@ -264,11 +264,14 @@ impl World {
         if let Some((_, action)) = action {
             action(self);
         }
-        if signal == Signal::Terminate {
-            let processes = self.processes.borrow();
-            if processes.get(&id(pid)).is_none_or(|it| it.ignores_term) {
-                return;
-            }
+        if signal == Signal::Terminate
+            && self
+                .processes
+                .borrow()
+                .get(&id(pid))
+                .is_none_or(|it| it.ignores_term)
+        {
+            return;
         }
         self.end(pid, if signal == Signal::Kill { 137 } else { 143 });
     }

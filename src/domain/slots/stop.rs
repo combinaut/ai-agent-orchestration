@@ -3,8 +3,8 @@ use std::time::Duration;
 use thiserror::Error;
 
 use super::{
-    Clock, Identity, Occupant, ProcessId, Processes, Record, SavedStart, Signal, SlotError,
-    SlotName, Slots,
+    Clock, Identity, Occupant, PidField, ProcessId, Processes, Record, SavedStart, Signal,
+    SlotError, SlotName, Slots,
 };
 
 /// Time for the job's take to remove the slot, on top of the kill grace.
@@ -54,8 +54,8 @@ fn verify(
             Refusal::NotRunning(if text.is_empty() { "missing" } else { text }.to_owned())
         })?;
     let saved = saved.ok_or(Refusal::NoSavedStart(pid))?;
-    if saved.pid != text {
-        let saved = saved.pid;
+    if saved.pid != PidField::Valid(pid) {
+        let saved = saved.pid.to_string();
         return Err(Refusal::SavedForOther { saved, pid });
     }
     let identity = processes.identity(pid).ok_or(Refusal::NoStart(pid))?;
@@ -93,16 +93,11 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
         }
 
         let grace = self.settings.kill_grace;
-        if !self.wait_until(grace, || !self.processes.is_live(pid)) {
-            let same = matches!(self.verify_slot(name), Ok((now, current)) if now == pid && current.start == identity.start);
-            if same && self.processes.signal(pid, Signal::Kill) {
-                report(StopStep::Killed { pid, grace });
-            } else if !same && self.processes.is_live(pid) {
-                let name = name.clone();
-                return Err(SlotError::KillWithheld { name, pid });
-            }
+        if !self.wait_until(grace, || !self.processes.is_live(pid))
+            && self.escalate(name, pid, &identity.start)?
+        {
+            report(StopStep::Killed { pid, grace });
         }
-
         let released = || self.files.occupant(name).pid() != Some(pid);
         if self.wait_until(grace + RELEASE_WAIT, released) {
             report(StopStep::Stopped(pid));
@@ -111,6 +106,20 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
             let name = name.clone();
             Err(SlotError::StillHeld { name, pid })
         }
+    }
+
+    fn escalate(&self, name: &SlotName, pid: ProcessId, birth: &str) -> Result<bool, SlotError> {
+        let same = matches!(self.verify_slot(name), Ok((now, current)) if now == pid && current.start == birth);
+        if same {
+            return Ok(self.processes.signal(pid, Signal::Kill));
+        }
+        if !self.processes.is_live(pid) {
+            return Ok(false);
+        }
+        Err(SlotError::KillWithheld {
+            name: name.clone(),
+            pid,
+        })
     }
 
     fn verify_slot(&self, name: &SlotName) -> Result<(ProcessId, Identity), Refusal> {
@@ -207,10 +216,10 @@ mod tests {
         }
     }
 
-    #[test]
-    fn unproven_pid_gets_no_signal() {
-        type Case = (fn(&World), &'static str);
-        let cases: [Case; 6] = [
+    type RefusalCase = (fn(&World), &'static str);
+
+    fn refusal_cases() -> [RefusalCase; 6] {
+        [
             (
                 |world| world.add_slot("a-job", "999"),
                 "pid 999 is not running",
@@ -232,8 +241,12 @@ mod tests {
                 "pid 500 has another start time (pid reused)",
             ),
             (|world| world.refuse_signals(JOB), "cannot signal pid 500"),
-        ];
-        for (change, reason) in cases {
+        ]
+    }
+
+    #[test]
+    fn unproven_pid_gets_no_signal() {
+        for (change, reason) in refusal_cases() {
             let world = world();
             change(&world);
             let (result, steps) = stop(&world);

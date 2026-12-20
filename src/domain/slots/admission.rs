@@ -2,7 +2,7 @@
 
 use std::time::{Duration, SystemTime};
 
-use super::{Occupant, ProcessId, Processes, SlotError, SlotName};
+use super::{Occupant, PidField, Processes, SlotError, SlotName};
 
 /// A lock without a readable holder is abandoned after this time.
 pub(crate) const LOCK_MAX_AGE: Duration = Duration::from_secs(30);
@@ -31,11 +31,15 @@ pub(crate) fn decide(
     }
 }
 
-pub(crate) fn lock_is_abandoned(holder: &str, age: Duration, processes: &impl Processes) -> bool {
-    if holder.is_empty() {
-        age > LOCK_MAX_AGE
-    } else {
-        !ProcessId::parse(holder).is_some_and(|pid| processes.is_live(pid))
+pub(crate) fn lock_is_abandoned(
+    holder: &PidField,
+    age: Duration,
+    processes: &impl Processes,
+) -> bool {
+    match holder {
+        PidField::Missing => age > LOCK_MAX_AGE,
+        PidField::Invalid(_) => true,
+        PidField::Valid(pid) => !processes.is_live(*pid),
     }
 }
 
@@ -91,7 +95,7 @@ mod tests {
             ("", 31, true),
         ] {
             let age = Duration::from_secs(age);
-            assert_eq!(lock_is_abandoned(holder, age, &world), expected);
+            assert_eq!(lock_is_abandoned(&holder.into(), age, &world), expected);
         }
     }
 }

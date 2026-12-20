@@ -5,7 +5,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use super::{Entry, ProcessId};
+use super::{Entry, PidField, ProcessId, SlotError};
 
 pub(crate) trait Clock {
     fn now(&self) -> SystemTime;
@@ -69,6 +69,13 @@ pub(crate) trait JobRunner {
     fn start(&self, command: &[OsString]) -> io::Result<(ProcessId, Self::Gate)>;
     fn release(&self, gate: Self::Gate, run: bool) -> io::Result<()>;
     fn next(&self, limit: Duration) -> Option<Happening>;
+
+    fn pause(&self, time: Duration) -> Result<(), SlotError> {
+        match self.next(time) {
+            Some(Happening::Interrupted(interrupt)) => Err(SlotError::Interrupted(interrupt)),
+            Some(Happening::JobEnded(_)) | None => Ok(()),
+        }
+    }
 }
 
 pub(crate) enum LockAttempt<L> {
@@ -89,8 +96,19 @@ pub(crate) enum Occupant {
 /// The start time `take` saved for a job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SavedStart {
-    pub(crate) pid: String,
+    pub(crate) pid: PidField,
     pub(crate) start: String,
+}
+
+impl std::str::FromStr for SavedStart {
+    type Err = ();
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let mut words = text.split_whitespace();
+        Ok(Self {
+            pid: words.next().ok_or(())?.into(),
+            start: words.next().ok_or(())?.to_owned(),
+        })
+    }
 }
 
 impl Occupant {

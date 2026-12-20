@@ -8,7 +8,8 @@ use thiserror::Error;
 use super::admission::{self, Admission};
 use super::event::Event;
 use super::{
-    Clock, Happening, JobRunner, Note, ProcessId, Processes, Signal, SlotError, SlotName, Slots,
+    Clock, Happening, JobRunner, Note, PidField, ProcessId, Processes, Signal, SlotError, SlotName,
+    Slots,
 };
 
 /// Longest wait for a job event, so wall-clock jumps are noticed.
@@ -67,46 +68,48 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
         request: &'a Request,
         runner: &impl JobRunner,
     ) -> Result<Job<'a>, SlotError> {
-        let name = &request.name;
-        let max = self.settings.max;
-        let need_slot = || SlotError::NeedSlot {
-            name: name.clone(),
-            waited: request.wait.as_secs(),
-            max,
-        };
-        let pause = |time| match runner.next(time) {
-            Some(Happening::Interrupted(interrupt)) => Err(SlotError::Interrupted(interrupt)),
-            Some(Happening::JobEnded(_)) | None => Ok(()),
-        };
         let deadline = self.clock.now() + request.wait;
         let mut announced = false;
+        let max = self.settings.max;
         loop {
-            let lock = self.lock(deadline, pause)?.ok_or_else(need_slot)?;
-            let used = self.sweep()?;
-            if admission::claim(name, self.files.occupant(name), self.processes)? {
-                self.files.remove(name.as_ref())?;
-            }
+            let lock = self
+                .lock(deadline, |time| runner.pause(time))?
+                .ok_or_else(|| self.need_slot(request))?;
+            let used = self.check_capacity(&request.name)?;
             let retry = Duration::from_secs(5 + self.clock.jitter(6));
-            let admission = admission::decide(used, max, self.clock.now(), deadline, retry);
-            if admission == Admission::Run {
-                if let Some(job) = self.start(request, runner, &lock)? {
-                    return Ok(job);
-                }
-                if self.clock.now() >= deadline {
-                    return Err(need_slot());
-                }
-                continue;
+            let decision = admission::decide(used, max, self.clock.now(), deadline, retry);
+            if decision == Admission::Run
+                && let Some(job) = self.start(request, runner, &lock)?
+            {
+                return Ok(job);
             }
             drop(lock);
-            if !announced {
-                announced = true;
+            if decision != Admission::Run && !announced {
                 self.emit(request, self.processes.own_id(), Event::Wait { used, max });
+                announced = true;
             }
-            match admission {
-                Admission::RetryIn(time) => pause(time)?,
-                Admission::Run | Admission::GiveUp => return Err(need_slot()),
+            match decision {
+                Admission::Run if self.clock.now() < deadline => {}
+                Admission::RetryIn(time) => runner.pause(time)?,
+                _ => return Err(self.need_slot(request)),
             }
         }
+    }
+
+    fn need_slot(&self, request: &Request) -> SlotError {
+        SlotError::NeedSlot {
+            name: request.name.clone(),
+            waited: request.wait.as_secs(),
+            max: self.settings.max,
+        }
+    }
+
+    fn check_capacity(&self, name: &SlotName) -> Result<usize, SlotError> {
+        let used = self.sweep()?;
+        if admission::claim(name, self.files.occupant(name), self.processes)? {
+            self.files.remove(name.as_ref())?;
+        }
+        Ok(used)
     }
 
     /// Starts the job and publishes its slot. Call it with the lock held.
@@ -118,26 +121,9 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
     ) -> Result<Option<Job<'a>>, SlotError> {
         let name = &request.name;
         let started = self.clock.now();
-        let (pid, gate) = runner.start(&request.command).map_err(|error| {
-            let code = match error.kind() {
-                ErrorKind::NotFound => 127,
-                _ => 126,
-            };
-            let elapsed = Duration::ZERO;
-            self.emit(
-                request,
-                self.processes.own_id(),
-                Event::Fail { code, elapsed },
-            );
-            SlotError::CannotRun {
-                command: request
-                    .command
-                    .first()
-                    .map_or_default(|program| program.display().to_string()),
-                problem: error.to_string(),
-                code,
-            }
-        })?;
+        let (pid, gate) = runner
+            .start(&request.command)
+            .map_err(|error| self.start_error(request, &error))?;
         let birth = self.processes.identity(pid).map(|it| it.start);
         let watch = |error: std::io::Error| SlotError::CannotWatch(error.to_string());
         let result = self.files.publish(lock, name, pid);
@@ -164,37 +150,70 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
         }))
     }
 
-    /// Returns the status of the job, or of the signal that stopped it.
+    fn start_error(&self, request: &Request, error: &std::io::Error) -> SlotError {
+        let code = if error.kind() == ErrorKind::NotFound {
+            127
+        } else {
+            126
+        };
+        self.emit(
+            request,
+            self.processes.own_id(),
+            Event::Fail {
+                code,
+                elapsed: Duration::ZERO,
+            },
+        );
+        SlotError::CannotRun {
+            command: request
+                .command
+                .first()
+                .map_or_default(|program| program.display().to_string()),
+            problem: error.to_string(),
+            code,
+        }
+    }
+
     fn supervise(&self, job: &Job<'_>, runner: &impl JobRunner) -> u8 {
         let mut long_run = self.settings.long_run.map(|limit| job.started + limit);
         loop {
-            let now = self.clock.now();
-            let elapsed = now.duration_since(job.started).unwrap_or_default();
-            if long_run.take_if(|limit| *limit <= now).is_some() {
-                self.emit(job.request, job.pid, Event::RunLong { elapsed });
-            }
-            let nap = long_run
-                .and_then(|limit| limit.duration_since(now).ok())
-                .map_or(LONGEST_NAP, |left| left.min(LONGEST_NAP));
-            let happening = runner.next(nap);
-            let now = self.clock.now();
-            let elapsed = now.duration_since(job.started).unwrap_or_default();
-            match happening {
-                None => {}
-                Some(Happening::JobEnded(0)) => return 0,
-                Some(Happening::JobEnded(code)) => {
-                    self.emit(job.request, job.pid, Event::Fail { code, elapsed });
-                    return code;
-                }
-                Some(Happening::Interrupted(interrupt)) => {
-                    let code = interrupt.exit_code();
-                    if self.processes.is_live(job.pid) {
-                        self.emit(job.request, job.pid, Event::Killed { code, elapsed });
-                    }
-                    return code;
-                }
+            let nap = self.next_check(job, &mut long_run);
+            if let Some(outcome) = runner.next(nap) {
+                return self.job_status(job, outcome);
             }
         }
+    }
+
+    fn next_check(&self, job: &Job<'_>, long_run: &mut Option<SystemTime>) -> Duration {
+        let now = self.clock.now();
+        if long_run.take_if(|limit| *limit <= now).is_some() {
+            let elapsed = now.duration_since(job.started).unwrap_or_default();
+            self.emit(job.request, job.pid, Event::RunLong { elapsed });
+        }
+        long_run
+            .and_then(|limit| limit.duration_since(now).ok())
+            .map_or(LONGEST_NAP, |left| left.min(LONGEST_NAP))
+    }
+
+    fn job_status(&self, job: &Job<'_>, outcome: Happening) -> u8 {
+        let elapsed = self
+            .clock
+            .now()
+            .duration_since(job.started)
+            .unwrap_or_default();
+        let (code, event) = match outcome {
+            Happening::JobEnded(0) => return 0,
+            Happening::JobEnded(code) => (code, Event::Fail { code, elapsed }),
+            Happening::Interrupted(signal) if !self.processes.is_live(job.pid) => {
+                return signal.exit_code();
+            }
+            Happening::Interrupted(signal) => {
+                let code = signal.exit_code();
+                (code, Event::Killed { code, elapsed })
+            }
+        };
+        self.emit(job.request, job.pid, event);
+        code
     }
 
     /// Ends what is left of the job and frees its slot.
@@ -208,44 +227,56 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
             self.clock.sleep(time);
             Ok(())
         });
-        // A slot left behind is dead, so the next count removes it.
-        if let Ok(Some(lock)) = lock
-            && lock.held()
-            && self.files.owns(name, job.pid, &job.slot)
-            && (!job.saved
-                || self.files.saved_start(name).is_some_and(|saved| {
-                    Some(saved.start) == job.birth && saved.pid == job.pid.to_string()
-                }))
-        {
+        let Ok(Some(lock)) = lock else {
+            return;
+        };
+        if lock.held() && self.owns_slot(job) {
             let _ = self.files.remove(name.as_ref());
         }
     }
 
-    fn end_group(&self, job: &Job<'_>) -> bool {
-        let group = job.pid;
-        let gone = || !self.processes.is_group_live(group);
-        let signal = |signal| {
-            if self.processes.is_live(group)
-                && self
-                    .processes
-                    .identity(group)
-                    .is_none_or(|id| Some(id.start) != job.birth)
-            {
-                return false;
-            }
-            self.processes.signal_group(group, signal);
-            true
+    fn owns_slot(&self, job: &Job<'_>) -> bool {
+        let name = &job.request.name;
+        if !self.files.owns(name, job.pid, &job.slot) {
+            return false;
+        }
+        if !job.saved {
+            return true;
+        }
+        let Some(saved) = self.files.saved_start(name) else {
+            return false;
         };
+        Some(saved.start) == job.birth && saved.pid == PidField::Valid(job.pid)
+    }
+
+    fn signal_group(&self, job: &Job<'_>, signal: Signal) -> bool {
+        let group = job.pid;
+        if self.processes.is_live(group)
+            && self
+                .processes
+                .identity(group)
+                .is_none_or(|id| Some(id.start) != job.birth)
+        {
+            return false;
+        }
+        self.processes.signal_group(group, signal);
+        true
+    }
+
+    fn end_group(&self, job: &Job<'_>) -> bool {
+        let gone = || !self.processes.is_group_live(job.pid);
         if gone() {
             return true;
         }
-        if !signal(Signal::Terminate) {
+        if !self.signal_group(job, Signal::Terminate) {
             return false;
         }
         if self.wait_until(self.settings.kill_grace, gone) {
             return true;
         }
-        self.wait_until(KILL_WAIT, || gone() || !signal(Signal::Kill) || gone()) && gone()
+        self.wait_until(KILL_WAIT, || {
+            gone() || !self.signal_group(job, Signal::Kill) || gone()
+        }) && gone()
     }
 
     fn emit(&self, request: &Request, pid: ProcessId, event: Event) {
@@ -506,18 +537,18 @@ mod tests {
             w.add_process(JOB);
             w.set_start(JOB, Some("later"));
         }
-        for during_grace in [false, true] {
+        fn after_exit(w: &World) {
+            w.end(JOB, 0);
+            replace(w);
+        }
+        fn during_grace(w: &World) {
+            w.ignore_term(JOB);
+            w.report(Happening::Interrupted(Interrupt::Terminate));
+            w.after(1, replace);
+        }
+        for scenario in [after_exit as fn(&World), during_grace] {
             let world = World::new();
-            world.after(1, move |w| {
-                if during_grace {
-                    w.ignore_term(JOB);
-                    w.report(Happening::Interrupted(Interrupt::Terminate));
-                    w.after(1, replace);
-                } else {
-                    w.end(JOB, 0);
-                    replace(w);
-                }
-            });
+            world.after(1, scenario);
             let _ = take(&world, 0).unwrap();
             assert!(world.processes_in_group(JOB));
             assert_eq!(world.slot("a-job").as_deref(), Some("500"));
@@ -526,16 +557,18 @@ mod tests {
 
     #[test]
     fn cleanup_checks_slot_file_and_saved_start() {
-        for replace_file in [false, true] {
+        fn new_slot(w: &World) {
+            w.remove_slot("a-job");
+            w.add_slot("a-job", "500");
+        }
+        fn new_birth(w: &World) {
+            w.set_saved_start("a-job", "500", "new");
+        }
+        for replace in [new_slot as fn(&World), new_birth] {
             let world = World::new();
             world.after(1, move |w| {
                 w.end(JOB, 0);
-                if replace_file {
-                    w.remove_slot("a-job");
-                    w.add_slot("a-job", "500");
-                } else {
-                    w.set_saved_start("a-job", "500", "new");
-                }
+                replace(w);
             });
             assert_eq!(take(&world, 0), Ok(0));
             assert!(world.slot("a-job").is_some());

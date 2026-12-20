@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::domain::slots::{
-    Entry, LOCK_MAX_AGE, LockAttempt, Note, Occupant, ProcessId, Processes, Record, SavedStart,
-    SlotError, SlotName, lock_is_abandoned,
+    Entry, LOCK_MAX_AGE, LockAttempt, Note, Occupant, PidField, ProcessId, Processes, Record,
+    SavedStart, SlotError, SlotName, lock_is_abandoned,
 };
 
 const EVENTS_MAX_BYTES: u64 = 64 * 1024;
@@ -16,7 +16,7 @@ const EVENTS_MAX_BYTES: u64 = 64 * 1024;
 /// The folder that holds one file per slot, shared with the old heavy-slot.
 pub(crate) struct SlotFolder {
     dir: PathBuf,
-    own_id: u32,
+    own_id: ProcessId,
 }
 
 /// The `.lock` folder, held by this process.
@@ -29,7 +29,7 @@ pub(crate) struct FolderLock {
 
 #[derive(PartialEq, Eq)]
 struct LockOwner {
-    pid: String,
+    pid: PidField,
     started: String,
 }
 
@@ -40,13 +40,20 @@ enum NewFolder {
 }
 
 impl LockOwner {
+    fn stage(&self, draft: &Path) -> std::io::Result<File> {
+        fs::create_dir(draft)?;
+        fs::write(draft.join("pid"), format!("{}\n", self.pid))?;
+        fs::write(draft.join("started"), format!("{}\n", self.started))?;
+        File::open(draft)
+    }
+
     fn read(lock: &Path) -> Self {
         let word = |name| {
             let text = fs::read_to_string(lock.join(name)).unwrap_or_default();
             text.trim_end().to_owned()
         };
         Self {
-            pid: word("pid"),
+            pid: word("pid").as_str().into(),
             started: word("started"),
         }
     }
@@ -91,7 +98,7 @@ impl SlotFolder {
     pub(crate) fn new(dir: PathBuf) -> Self {
         Self {
             dir,
-            own_id: std::process::id(),
+            own_id: ProcessId::own(),
         }
     }
 
@@ -124,36 +131,34 @@ impl SlotFolder {
         let draft = self.dir.join(".lock.pending");
         remove_lock(&draft);
         let owner = LockOwner {
-            pid: self.own_id.to_string(),
+            pid: PidField::Valid(self.own_id),
             started: now
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_secs()
                 .to_string(),
         };
-        let prepare = || {
-            fs::create_dir(&draft)?;
-            fs::write(draft.join("pid"), format!("{}\n", owner.pid))?;
-            fs::write(draft.join("started"), format!("{}\n", owner.started))?;
-            File::open(&draft)
-        };
-        let directory = prepare().map_err(|_| self.cannot_write())?;
-        match renameat_with(CWD, &draft, CWD, &path, RenameFlags::NOREPLACE) {
-            Ok(()) => Ok(LockAttempt::Acquired(FolderLock {
-                path,
-                owner,
-                directory,
-                _exclusive: exclusive,
-            })),
-            Err(error) => {
-                remove_lock(&draft);
-                match error {
-                    rustix::io::Errno::EXIST
-                    | rustix::io::Errno::NOTEMPTY
-                    | rustix::io::Errno::NOENT => Ok(LockAttempt::Busy),
-                    _ => Err(self.cannot_write()),
-                }
-            }
+        let directory = owner.stage(&draft).map_err(|_| self.cannot_write())?;
+        if let Err(error) = renameat_with(CWD, &draft, CWD, &path, RenameFlags::NOREPLACE) {
+            remove_lock(&draft);
+            return self.rename_failure(error);
+        }
+        Ok(LockAttempt::Acquired(FolderLock {
+            path,
+            owner,
+            directory,
+            _exclusive: exclusive,
+        }))
+    }
+
+    fn rename_failure(
+        &self,
+        error: rustix::io::Errno,
+    ) -> Result<LockAttempt<FolderLock>, SlotError> {
+        use rustix::io::Errno;
+        match error {
+            Errno::EXIST | Errno::NOTEMPTY | Errno::NOENT => Ok(LockAttempt::Busy),
+            _ => Err(self.cannot_write()),
         }
     }
 
@@ -184,7 +189,7 @@ impl SlotFolder {
     fn entry(&self, name: &OsStr) -> Option<Entry> {
         let path = self.dir.join(name);
         let (record, modified, unreadable) = match read_regular(&path, 64 * 1024, OFlags::empty()) {
-            Ok((bytes, time)) => (Record::parse(&bytes)?, time, false),
+            Ok((bytes, time)) => (Record::try_from(bytes.as_slice()).ok()?, time, false),
             Err(e) if e.kind() == ErrorKind::NotFound => return None,
             Err(_) => (
                 Record {
@@ -240,6 +245,21 @@ fn read_regular(path: &Path, limit: u64, flags: OFlags) -> std::io::Result<(Vec<
         return Err(invalid.into());
     }
     Ok((bytes, meta.modified()?))
+}
+
+fn publish_pid(
+    lock: &FolderLock,
+    pid: ProcessId,
+    draft: &Path,
+    slot: &Path,
+) -> std::io::Result<Option<File>> {
+    let mut file = File::create_new(draft)?;
+    writeln!(file, "{pid}")?;
+    if !lock.held() {
+        return Ok(None);
+    }
+    renameat_with(CWD, draft, CWD, slot, RenameFlags::NOREPLACE)?;
+    Ok(Some(file))
 }
 
 fn save(path: &Path, text: &str) -> std::io::Result<()> {
@@ -330,15 +350,22 @@ impl SlotFolder {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
             files => files.map_err(|error| self.cannot_read(&error))?,
         };
-        let mut entries = Vec::new();
-        for file in files {
-            let name = file.map_err(|error| self.cannot_read(&error))?.file_name();
-            if !name.as_encoded_bytes().starts_with(b".") {
-                entries.extend(self.entry(&name));
-            }
-        }
+        let mut entries = files
+            .filter_map(|file| self.visible_entry(file).transpose())
+            .collect::<Result<Vec<_>, _>>()?;
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(entries)
+    }
+
+    fn visible_entry(
+        &self,
+        file: std::io::Result<fs::DirEntry>,
+    ) -> Result<Option<Entry>, SlotError> {
+        let name = file.map_err(|error| self.cannot_read(&error))?.file_name();
+        if name.as_encoded_bytes().starts_with(b".") {
+            return Ok(None);
+        }
+        Ok(self.entry(&name))
     }
 
     pub(crate) fn occupant(&self, name: &SlotName) -> Occupant {
@@ -356,11 +383,10 @@ impl SlotFolder {
 
     pub(crate) fn remove(&self, name: &OsStr) -> Result<(), SlotError> {
         for path in [self.note(name), self.start(name), self.dir.join(name)] {
-            match fs::remove_file(path) {
-                Err(error) if error.kind() != ErrorKind::NotFound => {
-                    return Err(self.cannot_write());
-                }
-                _ => {}
+            if let Err(error) = fs::remove_file(path)
+                && error.kind() != ErrorKind::NotFound
+            {
+                return Err(self.cannot_write());
             }
         }
         Ok(())
@@ -374,16 +400,7 @@ impl SlotFolder {
     ) -> Result<Option<File>, SlotError> {
         let draft = self.dir.join(format!(".slot.{}", self.own_id));
         let slot = self.dir.join(name.as_ref() as &OsStr);
-        let publish = || -> std::io::Result<Option<File>> {
-            let mut file = File::create_new(&draft)?;
-            writeln!(file, "{pid}")?;
-            if !lock.held() {
-                return Ok(None);
-            }
-            renameat_with(CWD, &draft, CWD, &slot, RenameFlags::NOREPLACE)?;
-            Ok(Some(file))
-        };
-        let result = publish();
+        let result = publish_pid(lock, pid, &draft, &slot);
         if !matches!(result, Ok(Some(_))) {
             let _ = fs::remove_file(draft);
         }
@@ -407,11 +424,7 @@ impl SlotFolder {
     pub(crate) fn saved_start(&self, name: &SlotName) -> Option<SavedStart> {
         let (bytes, _) = read_regular(&self.start(name.as_ref()), 256, OFlags::NOFOLLOW).ok()?;
         let text = std::str::from_utf8(&bytes).ok()?;
-        let mut words = text.split_whitespace().map(str::to_owned);
-        Some(SavedStart {
-            pid: words.next()?,
-            start: words.next()?,
-        })
+        text.parse().ok()
     }
 
     /// Appends with one write, so lines of jobs that end together stay whole.
@@ -544,14 +557,8 @@ mod tests {
         assert!(!f.is_locked_after(Duration::ZERO));
     }
 
-    #[test]
-    fn old_empty_owner_reclaim_cannot_displace_a_fresh_rust_lock() {
-        use std::process::Command;
-        use std::time::Instant;
-        let f = Folder::new();
-        f.add_lock(&std::process::id().to_string());
-        let home = f.path(".home");
-        fs::create_dir(&home).unwrap();
+    fn prepare_reclaim_barrier(home: &Path) {
+        fs::create_dir(home).unwrap();
         let shim = |name: &str, body: &str| {
             let path = home.join(name);
             fs::write(
@@ -574,10 +581,14 @@ fi"#,
     until [[ -e $HOME/go ]]; do (( SECONDS < 10 )) || exit 1; done
 fi"#,
         );
-        let mut old = Command::new(concat!(env!("CARGO_MANIFEST_DIR"), "/heavy-slot"))
-            .env("HOME", &home)
+    }
+
+    fn old_contender(home: &Path, slots: &Path) -> std::process::Child {
+        use std::process::Command;
+        Command::new(concat!(env!("CARGO_MANIFEST_DIR"), "/heavy-slot"))
+            .env("HOME", home)
             .env_remove("ORCH_CONFIG")
-            .env("ORCH_HEAVY_SLOTS_DIR", f.dir.path())
+            .env("ORCH_HEAVY_SLOTS_DIR", slots)
             .env("ORCH_HEAVY_SLOTS_MAX", "1")
             .env(
                 "PATH",
@@ -585,7 +596,31 @@ fi"#,
             )
             .args(["take", "b-job", "--wait-max", "0", "--", "true"])
             .spawn()
-            .unwrap();
+            .unwrap()
+    }
+
+    fn finish_old_take(mut old: std::process::Child) -> std::process::ExitStatus {
+        let start = std::time::Instant::now();
+        loop {
+            if let Some(status) = old.try_wait().unwrap() {
+                return status;
+            }
+            if start.elapsed() > Duration::from_secs(15) {
+                let _ = old.kill();
+                panic!("old take timed out");
+            }
+            thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn old_empty_owner_reclaim_cannot_displace_a_fresh_rust_lock() {
+        use std::time::Instant;
+        let f = Folder::new();
+        f.add_lock(&std::process::id().to_string());
+        let home = f.path(".home");
+        prepare_reclaim_barrier(&home);
+        let old = old_contender(&home, f.dir.path());
         let start = Instant::now();
         while !home.join("stale").exists() {
             assert!(start.elapsed() < Duration::from_secs(10));
@@ -595,16 +630,7 @@ fi"#,
             panic!()
         };
         fs::write(home.join("go"), "").unwrap();
-        let status = loop {
-            if let Some(status) = old.try_wait().unwrap() {
-                break status;
-            }
-            if start.elapsed() > Duration::from_secs(15) {
-                let _ = old.kill();
-                panic!("old take timed out");
-            }
-            thread::yield_now();
-        };
+        let status = finish_old_take(old);
         assert_eq!(status.code(), Some(75));
         assert!(lock.held());
         let name = "a-job".parse().unwrap();
@@ -653,7 +679,7 @@ fi"#,
             panic!()
         };
         fs::rename(f.path(".lock"), f.path(".displaced")).unwrap();
-        f.add_lock(&lock.owner.pid);
+        f.add_lock(&lock.owner.pid.to_string());
         fs::write(f.path(".lock/started"), &lock.owner.started).unwrap();
         drop(lock);
         assert!(f.path(".lock/pid").exists());
@@ -729,19 +755,23 @@ fi"#,
                 .path(&format!(".slot.{}", std::process::id()))
                 .exists()
         );
-        let entries = folder.files.entries().unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(
-            folder.files.read_note(&entries[0].name).as_deref(),
-            Some("unit tests")
-        );
-        let saved = folder.files.saved_start(&name).unwrap();
-        assert_eq!((saved.pid.as_str(), saved.start.as_str()), ("12", "7.5"));
-
+        check_details(&folder.files, &name, pid);
         folder.files.remove(name.as_ref()).unwrap();
         assert!(matches!(folder.files.occupant(&name), Occupant::Nobody));
         assert!(!folder.path(".notes/a-job").exists());
         assert!(!folder.path(".ids/a-job").exists());
+    }
+
+    fn check_details(files: &SlotFolder, name: &SlotName, pid: ProcessId) {
+        let entries = files.entries().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(
+            files.read_note(&entries[0].name).as_deref(),
+            Some("unit tests")
+        );
+        let saved = files.saved_start(name).unwrap();
+        assert_eq!(saved.pid, PidField::Valid(pid));
+        assert_eq!(saved.start, "7.5");
     }
 
     #[test]
@@ -778,13 +808,19 @@ fi"#,
         assert!(target.path().exists());
     }
 
+    fn append_lines(files: &SlotFolder, line: &str) {
+        for _ in 0..25 {
+            files.append_event(line);
+        }
+    }
+
     #[test]
     fn events_of_many_jobs_stay_whole() {
         let folder = Folder::new();
         let line = format!("{}\n", "n".repeat(120));
         thread::scope(|scope| {
             for _ in 0..8 {
-                scope.spawn(|| (0..25).for_each(|_| folder.files.append_event(&line)));
+                scope.spawn(|| append_lines(&folder.files, &line));
             }
         });
         let events = fs::read_to_string(folder.path(".events")).unwrap();
