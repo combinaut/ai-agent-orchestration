@@ -11,7 +11,7 @@ use tempfile::TempDir;
 /// Prints a line, then holds its slot until its stdin is closed.
 const HOLD: &str = "echo ready; cat";
 /// Holds its slot with a second process in its group.
-const PAIR: &str = "sleep 600 & echo ready; wait";
+const PAIR: &str = "(sleep 20; echo survived) & echo ready; wait";
 const NO_PROCESS: &str = "999999999";
 
 #[derive(Clone, Copy, Debug)]
@@ -120,7 +120,9 @@ impl Taker {
     /// Returns the status once every process that holds the output is gone.
     fn finish(mut self) -> i32 {
         drop(self.process.stdin.take());
-        self.output.read_to_end(&mut Vec::new()).unwrap();
+        let mut rest = String::new();
+        self.output.read_to_string(&mut rest).unwrap();
+        assert_eq!(rest, "");
         self.process.wait().unwrap().code().unwrap()
     }
 }
@@ -179,7 +181,7 @@ fn job_that_ignores_term_is_killed() {
 #[test]
 fn process_left_behind_by_the_job_is_ended() {
     let sandbox = Sandbox::new();
-    let taker = Taker::new(&mut sandbox.take(Tool::New, "a-job", "sleep 600 &"));
+    let taker = Taker::new(&mut sandbox.take(Tool::New, "a-job", "(sleep 20; echo survived) &"));
     assert_eq!(taker.finish(), 0);
 }
 
