@@ -78,13 +78,13 @@ fn checkout(repo: &Path) -> Result<Checkout, Error> {
 }
 
 fn upstream(repo: &Path) -> Result<Checkout, Error> {
-    if !git(
+    match git(
         repo,
         &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
-    )
-    .is_ok_and(|s| s.starts_with("origin/"))
-    {
-        return Ok(Checkout::NoUpstream);
+    ) {
+        Ok(name) if name.starts_with("origin/") => (),
+        Ok(_) | Err(Error::Probe(_)) => return Ok(Checkout::NoUpstream),
+        Err(error) => return Err(error),
     }
     let head = git(repo, &["rev-parse", "HEAD"])?;
     if head == git(repo, &["rev-parse", "@{u}"])? {
@@ -140,15 +140,15 @@ fn load_settings(home: &Path, links_only: bool) -> Result<Settings, Error> {
 }
 
 fn settings(home: &Path, adapter: Option<String>, links_only: bool) -> Result<Settings, Error> {
-    let mut s = load_settings(home, links_only)?;
+    let mut settings = load_settings(home, links_only)?;
     if !links_only && let Some(name) = adapter.or_else(|| variable("ORCH_ENV")) {
-        s.environment(&name)?;
+        settings.environment(&name)?;
     }
     if let Some(v) = variable("ORCH_WATCHERS_SERVICE") {
-        s.services = v == "1";
+        settings.services = v == "1";
     }
     if let Some(v) = variable("ORCH_LEGACY_MAP_REPO") {
-        s.families.legacy = !v.is_empty();
+        settings.families.legacy = !v.is_empty();
     }
     for key in [
         "ORCH_PATH",
@@ -158,10 +158,10 @@ fn settings(home: &Path, adapter: Option<String>, links_only: bool) -> Result<Se
         "ORCH_PR_AUTHOR",
     ] {
         if let Some(value) = variable(key) {
-            s.placeholders.insert(key.into(), value);
+            settings.placeholders.insert(key.into(), value);
         }
     }
-    Ok(s)
+    Ok(settings)
 }
 
 fn clone_path(home: &Path, settings: &Settings) -> Result<PathBuf, Error> {

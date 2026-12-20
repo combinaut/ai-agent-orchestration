@@ -13,6 +13,14 @@ pub(super) fn manifest(claude: &Path) -> Result<Option<BTreeSet<PathBuf>>, Error
         .transpose()
 }
 
+fn resolve(path: &Path) -> Result<Option<PathBuf>, Error> {
+    match path.canonicalize() {
+        Ok(target) => Ok(Some(target)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(Error::Read(path.into(), error)),
+    }
+}
+
 fn entry(path: &Path, text: bool) -> Result<Option<Entry>, Error> {
     let meta = match fs::symlink_metadata(path) {
         Ok(m) => m,
@@ -27,7 +35,7 @@ fn entry(path: &Path, text: bool) -> Result<Option<Entry>, Error> {
     let entry = if meta.is_symlink() {
         Entry::Link {
             target: fs::read_link(path)?,
-            resolved: path.canonicalize().ok(),
+            resolved: resolve(path)?,
             content,
         }
     } else if meta.is_dir() {

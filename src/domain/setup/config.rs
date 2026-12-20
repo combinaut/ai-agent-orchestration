@@ -80,7 +80,7 @@ fn assignment(raw: &str, home: &Path) -> Result<String, Error> {
     if raw.starts_with('\'') {
         return Ok(word.into());
     }
-    if word.contains(['\\', '\u{60}'])
+    if word.contains(['\\', '`'])
         || (!raw.starts_with('"') && word.contains([';', '|', '&', '<', '>', '"', '\'']))
     {
         return Err(invalid());

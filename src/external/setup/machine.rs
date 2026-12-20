@@ -4,8 +4,8 @@ use super::{
 };
 use crate::domain::setup::Sidebar;
 
-fn succeeds(tool: &str, args: &[&str]) -> bool {
-    child::run(Command::new(tool).args(args)).is_ok_and(|o| o.status.success())
+fn succeeds(tool: &str, args: &[&str]) -> Result<bool, Error> {
+    Ok(child::run(Command::new(tool).args(args))?.status.success())
 }
 
 pub(super) fn lock(path: &Path) -> Result<Option<u32>, Error> {
@@ -16,11 +16,15 @@ pub(super) fn lock(path: &Path) -> Result<Option<u32>, Error> {
         return Ok(None);
     }
     let target = fs::read_link(path)?;
-    Ok(target
+    let Some(pid) = target
         .to_string_lossy()
         .parse::<u32>()
         .ok()
-        .filter(|pid| *pid > 0 && succeeds("ps", &["-p", &pid.to_string()])))
+        .filter(|pid| *pid > 0)
+    else {
+        return Ok(None);
+    };
+    Ok(succeeds("ps", &["-p", &pid.to_string()])?.then_some(pid))
 }
 
 fn executable(name: &str) -> Option<PathBuf> {
@@ -72,28 +76,29 @@ fn herdr(home: &Path, bin: &Path) -> Result<Herdr, Error> {
     })
 }
 
-fn python_available() -> bool {
+fn python_available() -> Result<bool, Error> {
     let fallbacks = env::var("ORCH_PYTHON_FALLBACKS")
         .unwrap_or_else(|_| "/opt/homebrew/bin/python3 /usr/local/bin/python3".into());
     let python = variable("ORCH_PYTHON3");
-    python
+    let candidates = python
         .iter()
         .map(String::as_str)
         .chain(["python3"])
         .chain(fallbacks.split_whitespace())
-        .chain(["python3.14", "python3.13", "python3.12", "python3.11"])
-        .any(|p| {
-            succeeds(
-                p,
-                &[
-                    "-I",
-                    "-B",
-                    "-S",
-                    "-c",
-                    "import sys;sys.exit(sys.version_info < (3,11))",
-                ],
-            )
-        })
+        .chain(["python3.14", "python3.13", "python3.12", "python3.11"]);
+    let args = [
+        "-I",
+        "-B",
+        "-S",
+        "-c",
+        "import sys;sys.exit(sys.version_info < (3,11))",
+    ];
+    for candidate in candidates {
+        if executable(candidate).is_some() && succeeds(candidate, &args)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn plugin_source(line: &str) -> Option<(String, String)> {
@@ -102,17 +107,22 @@ fn plugin_source(line: &str) -> Option<(String, String)> {
     Some((id.into(), suffix.strip_suffix(']')?.into()))
 }
 
-fn sidebar(layout: &Layout, plugins: &BTreeMap<String, String>, bin: &Path) -> Sidebar {
+fn sidebar(
+    layout: &Layout,
+    plugins: &BTreeMap<String, String>,
+    bin: &Path,
+) -> Result<Sidebar, Error> {
     let Ok(path) = layout.claude().join("herdr-radar-runtime").canonicalize() else {
-        return Sidebar::Ready;
+        return Ok(Sidebar::Ready);
     };
     if plugins.get("hhdebb.herdr-radar") == Some(&format!("local:{}", path.display()))
-        && child::run(Command::new(bin).args(["workspace", "list", "--json"]))
-            .is_ok_and(|o| o.status.success())
+        && child::run(Command::new(bin).args(["workspace", "list", "--json"]))?
+            .status
+            .success()
     {
-        return Sidebar::ManagedRadar;
+        return Ok(Sidebar::ManagedRadar);
     }
-    Sidebar::Ready
+    Ok(Sidebar::Ready)
 }
 
 fn font(layout: &Layout, root: &Path) -> Result<Option<PathBuf>, Error> {
@@ -148,18 +158,22 @@ fn plugins(bin: &Path, herdr: &Herdr) -> Result<BTreeMap<String, String>, Error>
         .collect())
 }
 
-pub(super) fn integration(
-    layout: &Layout,
-    source: &Source,
-    enabled: bool,
-) -> Result<Integration, Error> {
+fn chrome_profile(layout: &Layout) -> Option<PathBuf> {
     let chrome = match layout.system {
         System::Mac => layout
             .home
             .join("Library/Application Support/Google/Chrome"),
         System::Linux => layout.home.join(".config/google-chrome"),
     };
-    let chrome = chrome.is_dir().then_some(chrome);
+    chrome.is_dir().then_some(chrome)
+}
+
+pub(super) fn integration(
+    layout: &Layout,
+    source: &Source,
+    enabled: bool,
+) -> Result<Integration, Error> {
+    let chrome = chrome_profile(layout);
     if !enabled {
         return Ok(Integration {
             chrome,
@@ -173,9 +187,12 @@ pub(super) fn integration(
     let herdr = herdr(&layout.home, &bin)?;
     let plugins = plugins(&bin, &herdr)?;
     let (sidebar, font) = if matches!(herdr, Herdr::Current | Herdr::Install)
-        && succeeds("python3", &["-B", "-c", "import tomllib"])
+        && succeeds("python3", &["-B", "-c", "import tomllib"])?
     {
-        (sidebar(layout, &plugins, &bin), font(layout, &source.root)?)
+        (
+            sidebar(layout, &plugins, &bin)?,
+            font(layout, &source.root)?,
+        )
     } else {
         (Sidebar::Unavailable, None)
     };
@@ -192,30 +209,28 @@ pub(super) fn preflight() -> Result<(), Error> {
     if executable("jq").is_none() {
         return Err(Error::Refused("jq not found".into()));
     }
-    if !python_available() {
+    if !python_available()? {
         return Err(Error::Refused("Python 3.11 or newer not found".into()));
     }
     Ok(())
 }
 
-fn active(system: &System, path: &Path, uid: &str) -> bool {
+fn active(system: &System, path: &Path, uid: &str) -> Result<bool, Error> {
     let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
-        return false;
+        return Ok(false);
     };
     match system {
         System::Mac => launchd_loaded(uid, name.trim_end_matches(".plist")),
-        System::Linux if name.ends_with("legacy-map.service") => path.is_symlink(),
-        System::Linux => systemd_running(name),
+        System::Linux if name.ends_with("legacy-map.service") => Ok(path.is_symlink()),
+        System::Linux => Ok(
+            succeeds("systemctl", &["--user", "is-enabled", "--quiet", name])?
+                && succeeds("systemctl", &["--user", "is-active", "--quiet", name])?,
+        ),
     }
 }
 
-fn launchd_loaded(uid: &str, label: &str) -> bool {
+fn launchd_loaded(uid: &str, label: &str) -> Result<bool, Error> {
     succeeds("launchctl", &["print", &format!("gui/{uid}/{label}")])
-}
-
-fn systemd_running(name: &str) -> bool {
-    succeeds("systemctl", &["--user", "is-enabled", "--quiet", name])
-        && succeeds("systemctl", &["--user", "is-active", "--quiet", name])
 }
 
 fn open_work(layout: &Layout) -> Result<bool, Error> {
@@ -306,20 +321,16 @@ pub(super) fn services(
         .trim()
         .to_owned();
     let migration_pending = layout.system == System::Mac
-        && [
-            "com.combinaut.coord-context-v2",
-            "com.combinaut.coord-inbox-v2-context",
-        ]
-        .iter()
-        .any(|label| launchd_loaded(&uid, label));
+        && (launchd_loaded(&uid, "com.combinaut.coord-context-v2")?
+            || launchd_loaded(&uid, "com.combinaut.coord-inbox-v2-context")?);
     let services = list(&service_dir)?
         .into_iter()
         .filter(|path| managed_unit(&layout.system, path))
         .map(|path| {
-            let running = settings.services && active(&layout.system, &path, &uid);
-            (path, running)
+            let running = settings.services && active(&layout.system, &path, &uid)?;
+            Ok((path, running))
         })
-        .collect();
+        .collect::<Result<_, Error>>()?;
     let legacy_scan = settings.services && !settings.families.legacy && open_work(layout)?;
     let templates = if settings.services {
         templates(layout, source, inventory)?
