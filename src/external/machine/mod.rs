@@ -9,7 +9,7 @@ use rustix::process::{self, Pid};
 
 use crate::domain::slots::{Clock, Identity, ProcessId, Processes, Signal};
 
-pub(crate) use jobs::Jobs;
+pub(crate) use jobs::{Jobs, exec_job};
 
 /// This machine's clock and processes.
 pub(crate) struct Machine;

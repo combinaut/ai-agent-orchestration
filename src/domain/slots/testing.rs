@@ -35,7 +35,7 @@ pub(crate) struct World {
     on_signal: RefCell<Option<(Signal, Action)>>,
     happenings: RefCell<VecDeque<Happening>>,
     start_error: Cell<Option<io::ErrorKind>>,
-
+    displace: Cell<bool>,
     unreadable_starts: Cell<bool>,
 }
 
@@ -75,7 +75,7 @@ impl World {
             on_signal: RefCell::default(),
             happenings: RefCell::default(),
             start_error: Cell::default(),
-
+            displace: Cell::default(),
             unreadable_starts: Cell::default(),
         }
     }
@@ -157,6 +157,10 @@ impl World {
 
     pub(crate) fn fail_start(&self, kind: io::ErrorKind) {
         self.start_error.set(Some(kind));
+    }
+
+    pub(crate) fn displace_on_start(&self) {
+        self.displace.set(true);
     }
 
     pub(crate) fn fail_publish(&self) {
@@ -332,19 +336,34 @@ impl Processes for World {
             in_group.map(|(pid, _)| *pid).collect()
         };
         for pid in members {
-            self.deliver(pid, signal);
+            self.signal(pid, signal);
         }
     }
 }
 
 impl JobRunner for World {
-    fn start(&self, _: &[OsString]) -> io::Result<ProcessId> {
+    type Gate = ();
+    fn start(&self, _: &[OsString]) -> io::Result<(ProcessId, ())> {
         assert!(self.is_locked(), "a job starts under the lock");
         if let Some(kind) = self.start_error.get() {
             return Err(kind.into());
         }
+        if self.displace.take() {
+            self.free_lock();
+            self.hold_lock();
+        }
         self.add_process(JOB);
-        Ok(id(JOB))
+        Ok((id(JOB), ()))
+    }
+
+    fn release(&self, (): (), run: bool) -> io::Result<()> {
+        if run {
+            assert_eq!(self.slot("a-job").as_deref(), Some("500"));
+            assert!(self.is_locked());
+        } else {
+            self.processes.borrow_mut().remove(&id(JOB));
+        }
+        Ok(())
     }
 
     fn next(&self, limit: Duration) -> Option<Happening> {

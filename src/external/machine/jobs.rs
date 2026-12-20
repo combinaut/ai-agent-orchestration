@@ -1,5 +1,12 @@
+use rustix::net::{
+    RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer,
+    SendAncillaryMessage, SendFlags, recvmsg, sendmsg,
+};
 use std::ffi::OsString;
-use std::io;
+use std::io::{self, IoSlice, IoSliceMut};
+use std::mem::MaybeUninit;
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Child, Command};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
@@ -13,7 +20,7 @@ use crate::domain::slots::{Happening, Interrupt, JobRunner, ProcessId};
 
 /// Runs one job and puts its end and the caught signals in one queue.
 pub(crate) struct Jobs {
-    children: SyncSender<Child>,
+    sender: SyncSender<Happening>,
     happenings: Receiver<Happening>,
 }
 
@@ -21,7 +28,6 @@ impl Jobs {
     /// Catches HUP, INT and TERM from here on.
     pub(crate) fn new() -> io::Result<Self> {
         let (sender, happenings) = sync_channel(16);
-        let (children, started) = sync_channel::<Child>(1);
 
         let mut signals = Signals::new([SIGHUP, SIGINT, SIGTERM])?;
         let interrupts = sender.clone();
@@ -37,18 +43,7 @@ impl Jobs {
                 }
             }
         })?;
-        thread::Builder::new().spawn(move || {
-            for mut child in started {
-                let code = child.wait().map_or(1, exit_code);
-                if sender.send(Happening::JobEnded(code)).is_err() {
-                    return;
-                }
-            }
-        })?;
-        Ok(Self {
-            children,
-            happenings,
-        })
+        Ok(Self { sender, happenings })
     }
 }
 
@@ -59,15 +54,83 @@ fn exit_code(status: std::process::ExitStatus) -> u8 {
     code.and_then(|code| u8::try_from(code).ok()).unwrap_or(1)
 }
 
+// The parent's only message releases exec and restores the original stdin.
+fn permit(socket: &UnixStream) -> io::Result<()> {
+    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+    let stdin = io::stdin();
+    let descriptors = [stdin.as_fd()];
+    let mut control = SendAncillaryBuffer::new(&mut space);
+    control.push(SendAncillaryMessage::ScmRights(&descriptors));
+    sendmsg(
+        socket,
+        &[IoSlice::new(b"+")],
+        &mut control,
+        SendFlags::empty(),
+    )?;
+    Ok(())
+}
+
+fn await_permit() -> io::Result<()> {
+    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+    let mut control = RecvAncillaryBuffer::new(&mut space);
+    recvmsg(
+        io::stdin(),
+        &mut [IoSliceMut::new(&mut [0])],
+        &mut control,
+        RecvFlags::empty(),
+    )?;
+    if let Some(RecvAncillaryMessage::ScmRights(mut fds)) = control.drain().next()
+        && let Some(stdin) = fds.next()
+    {
+        rustix::stdio::dup2_stdin(stdin)?;
+        return Ok(());
+    }
+    Err(io::ErrorKind::UnexpectedEof.into())
+}
+
+pub(crate) fn exec_job(command: &[OsString]) -> u8 {
+    let Some((program, args)) = command.split_first() else {
+        return 126;
+    };
+    if await_permit().is_err() {
+        return 126;
+    }
+    let error = Command::new(program).args(args).exec();
+    eprintln!("heavy-slot: cannot run {}: {error}", program.display());
+    if error.kind() == io::ErrorKind::NotFound {
+        127
+    } else {
+        126
+    }
+}
+
 impl JobRunner for Jobs {
-    fn start(&self, command: &[OsString]) -> io::Result<ProcessId> {
-        let (program, args) = command.split_first().ok_or(io::ErrorKind::InvalidInput)?;
-        let child = Command::new(program).args(args).process_group(0).spawn()?;
+    type Gate = (Child, UnixStream);
+
+    fn start(&self, command: &[OsString]) -> io::Result<(ProcessId, Self::Gate)> {
+        let (parent, child_end) = UnixStream::pair()?;
+        let child = Command::new(std::env::current_exe()?)
+            .arg("__slot-exec")
+            .args(command)
+            .stdin(OwnedFd::from(child_end))
+            .process_group(0)
+            .spawn()?;
         let pid = ProcessId::new(child.id()).ok_or(io::ErrorKind::InvalidData)?;
-        self.children
-            .send(child)
-            .map_err(|_| io::ErrorKind::BrokenPipe)?;
-        Ok(pid)
+        Ok((pid, (child, parent)))
+    }
+
+    fn release(&self, (mut child, socket): Self::Gate, run: bool) -> io::Result<()> {
+        if !run {
+            drop(socket);
+            child.wait()?;
+            return Ok(());
+        }
+        let sender = self.sender.clone();
+        thread::Builder::new().spawn(move || {
+            let code = child.wait().map_or(1, exit_code);
+            let _ = sender.send(Happening::JobEnded(code));
+        })?;
+        permit(&socket)
     }
 
     fn next(&self, limit: Duration) -> Option<Happening> {

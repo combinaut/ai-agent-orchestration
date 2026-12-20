@@ -65,8 +65,9 @@ pub(crate) enum Happening {
 
 /// Starts the one job of a `take` and reports what happens to it.
 pub(crate) trait JobRunner {
-    /// The job leads its own process group.
-    fn start(&self, command: &[OsString]) -> io::Result<ProcessId>;
+    type Gate;
+    fn start(&self, command: &[OsString]) -> io::Result<(ProcessId, Self::Gate)>;
+    fn release(&self, gate: Self::Gate, run: bool) -> io::Result<()>;
     fn next(&self, limit: Duration) -> Option<Happening>;
 }
 

@@ -25,6 +25,12 @@ enum Command {
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|arg| arg == "__slot-exec") {
+        return ExitCode::from(crate::external::machine::exec_job(
+            &args.collect::<Vec<_>>(),
+        ));
+    }
     match Cli::try_parse() {
         Ok(Cli { command }) => match command {
             Command::Slot { args } => match slot::run(args) {

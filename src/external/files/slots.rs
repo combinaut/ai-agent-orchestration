@@ -246,7 +246,9 @@ fn save(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
-    fs::write(path, text)
+    let draft = path.with_file_name(format!(".pending.{}", std::process::id()));
+    fs::write(&draft, text)?;
+    fs::rename(draft, path)
 }
 
 impl SlotFolder {
@@ -364,16 +366,33 @@ impl SlotFolder {
         Ok(())
     }
 
-    /// Renames the file into place, so no reader sees part of a pid.
-    pub(crate) fn publish(&self, name: &SlotName, pid: ProcessId) -> Result<(), SlotError> {
+    pub(crate) fn publish(
+        &self,
+        lock: &FolderLock,
+        name: &SlotName,
+        pid: ProcessId,
+    ) -> Result<Option<File>, SlotError> {
         let draft = self.dir.join(format!(".slot.{}", self.own_id));
         let slot = self.dir.join(name.as_ref() as &OsStr);
-        fs::write(&draft, format!("{pid}\n"))
-            .and_then(|()| fs::rename(&draft, &slot))
-            .map_err(|_| {
-                let _ = fs::remove_file(&draft);
-                SlotError::CannotPublish(slot)
-            })
+        let publish = || -> std::io::Result<Option<File>> {
+            let mut file = File::create_new(&draft)?;
+            writeln!(file, "{pid}")?;
+            if !lock.held() {
+                return Ok(None);
+            }
+            renameat_with(CWD, &draft, CWD, &slot, RenameFlags::NOREPLACE)?;
+            Ok(Some(file))
+        };
+        let result = publish();
+        if !matches!(result, Ok(Some(_))) {
+            let _ = fs::remove_file(draft);
+        }
+        result.map_err(|_| SlotError::CannotPublish(slot))
+    }
+
+    pub(crate) fn owns(&self, name: &SlotName, pid: ProcessId, file: &File) -> bool {
+        same_file(file, &self.dir.join(name.as_ref() as &OsStr))
+            && self.occupant(name).pid() == Some(pid)
     }
 
     pub(crate) fn save_note(&self, name: &SlotName, note: &Note) {
@@ -583,7 +602,10 @@ mod tests {
         let pid = ProcessId::new(12).unwrap();
         folder.files.save_note(&name, &Note::new("unit tests"));
         assert!(folder.files.save_start(&name, pid, "7.5"));
-        folder.files.publish(&name, pid).unwrap();
+        let Ok(LockAttempt::Acquired(lock)) = folder.lock_after(Duration::ZERO) else {
+            panic!()
+        };
+        folder.files.publish(&lock, &name, pid).unwrap().unwrap();
 
         assert_eq!(fs::read_to_string(folder.path("a-job")).unwrap(), "12\n");
         assert!(
