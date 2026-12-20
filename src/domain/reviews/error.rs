@@ -111,6 +111,10 @@ pub(crate) enum Error {
     NotFile,
     #[error("agy conversation cannot read: step payload is not a blob")]
     Blob,
+    #[error("agy conversation database is a symbolic link: {0}")]
+    LinkedDatabase(String),
+    #[error("agy system step 0 has kind {0}, expected 101")]
+    SystemKind(u32),
     #[error("invalid agy conversation step")]
     Step,
     #[error("ambiguous agy conversation step")]

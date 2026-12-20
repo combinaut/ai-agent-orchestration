@@ -197,12 +197,25 @@ fn check_database(root: &Path, args: &[&str], uuid: &str, bytes: &[u8]) {
     {
         let path = root.join(format!("{uuid}.db"));
         let outside = root.join("outside.db");
+        put_json(
+            root,
+            &format!("projects/p/worker/subagents/agent-{uuid}.jsonl"),
+            &json!({"type":"user","message":{"content":std::str::from_utf8(&bytes[5..]).unwrap()}}),
+        );
         fs::rename(&path, &outside).unwrap();
         std::os::unix::fs::symlink(&outside, &path).unwrap();
-        assert!(run_check(root, args, 1).contains("no supported transcript"));
+        assert!(run_check(root, args, 1).contains("database is a symbolic link"));
         fs::rename(outside, path).unwrap();
     }
     let db = rusqlite::Connection::open(root.join(format!("{uuid}.db"))).unwrap();
+    db.execute("UPDATE steps SET idx=1", []).unwrap();
+    db.execute(
+        "INSERT INTO steps VALUES(0,?1)",
+        [vec![8_u8, 100, 146, 7, 3, 10, 1, 65]],
+    )
+    .unwrap();
+    assert!(run_check(root, args, 1).contains("kind 100, expected 101"));
+    db.execute("DELETE FROM steps WHERE idx=1", []).unwrap();
     for extra in [bytes.to_vec(), vec![8, 101, 146, 7, 3, 10, 1, 65]] {
         let payload = [bytes.to_vec(), extra].concat();
         db.execute("UPDATE steps SET step_payload=?1", [payload])

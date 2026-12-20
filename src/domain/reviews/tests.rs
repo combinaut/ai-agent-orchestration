@@ -243,6 +243,8 @@ fn script_header_refusals() {
         ("kind", json!("partial"), Error::Kind),
         ("mode", json!("serial"), Error::Mode),
         ("deviation", json!(""), Error::Deviation),
+        ("pr", json!("https://github.com/ⓐ/app/pull/1"), Error::Pr),
+        ("pr", json!("https://github.com/acme/á/pull/1"), Error::Pr),
         ("pr", json!("https://github.com/acme/app/pull/١"), Error::Pr),
     ] {
         let mut data = script();

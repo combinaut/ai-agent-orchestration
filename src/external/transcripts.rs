@@ -120,7 +120,11 @@ fn database(id: &str) -> Option<Candidate> {
     )?
     .join(format!("{id}.db"));
     if path.is_symlink() {
-        return None;
+        return Some(Candidate {
+            source: Source::Conversation,
+            modified: i64::MAX,
+            text: Err(Error::LinkedDatabase(path.display().to_string())),
+        });
     }
     file(&path, Source::Conversation)
 }
@@ -170,10 +174,12 @@ fn first_brief(db: &Connection) -> Result<String> {
         if step.user.len() > 1 || (index == 0 && !step.system.is_empty() && !step.user.is_empty()) {
             return Err(Error::Ambiguous);
         }
+        if index == 0 && !step.system.is_empty() && step.kind != 101 {
+            return Err(Error::SystemKind(step.kind));
+        }
         if let Some(user) = step.user.into_iter().next() {
             first.get_or_insert(user.text);
         } else if index == 0
-            && step.kind == 101
             && let Some(system) = step.system.into_iter().next()
         {
             first.get_or_insert(system.text);

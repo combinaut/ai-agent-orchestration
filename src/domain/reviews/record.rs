@@ -161,7 +161,9 @@ pub(super) struct Script {
 pub(super) struct PullRequest(String);
 
 fn name(s: &str) -> bool {
-    !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || "._-".contains(c))
+    !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
 
 fn digits(s: &str) -> bool {
