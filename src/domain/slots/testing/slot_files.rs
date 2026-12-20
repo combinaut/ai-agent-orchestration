@@ -9,10 +9,6 @@ impl World {
         self.files.after_publish = Some(action);
     }
 
-    pub(crate) fn fail_publish(&self) {
-        fs::create_dir(self.path(&format!(".slot.{}", std::process::id()))).unwrap();
-    }
-
     pub(crate) fn path(&self, name: &str) -> PathBuf {
         self.dir.path().join(name)
     }

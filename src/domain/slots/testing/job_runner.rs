@@ -19,7 +19,14 @@ impl World {
     }
 
     pub(crate) fn displace_on_start(&self) {
-        self.displace.set(true);
+        self.on_start(|world| {
+            world.free_lock();
+            world.hold_lock();
+        });
+    }
+
+    pub(crate) fn on_start(&self, action: fn(&Self)) {
+        self.on_start.set(Some(action));
     }
 }
 
@@ -30,9 +37,8 @@ impl JobRunner for World {
         if let Some(kind) = self.start_error.get() {
             return Err(kind.into());
         }
-        if self.displace.take() {
-            self.free_lock();
-            self.hold_lock();
+        if let Some(action) = self.on_start.take() {
+            action(self);
         }
         self.add_process(JOB);
         Ok((id(JOB), ()))

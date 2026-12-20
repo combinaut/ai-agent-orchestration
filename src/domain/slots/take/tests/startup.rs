@@ -1,3 +1,4 @@
+use std::fs;
 use std::io::ErrorKind;
 
 use super::super::super::testing::{JOB, World};
@@ -25,9 +26,10 @@ fn program_that_cannot_start_frees_the_lock() {
 #[test]
 fn job_without_a_published_slot_is_ended() {
     let world = World::new();
-    world.fail_publish();
+    world.on_start(|world| fs::create_dir(world.path("a-job")).unwrap());
     assert_eq!(take(&world, 0).unwrap_err().exit_code(), 64);
     assert!(!world.processes_in_group(JOB));
+    assert!(world.path("a-job").is_dir());
     assert_free(&world);
 }
 

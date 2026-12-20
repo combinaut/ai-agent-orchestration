@@ -5,6 +5,7 @@ use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::time::SystemTime;
+use tempfile::NamedTempFile;
 
 use super::lock_owner::FolderLock;
 use super::regular_file::read_regular;
@@ -47,16 +48,16 @@ fn unreadable_modified(path: &Path, error: ErrorKind) -> Option<SystemTime> {
 fn publish_pid(
     lock: &FolderLock,
     pid: ProcessId,
-    draft: &Path,
+    folder: &Path,
     slot: &Path,
 ) -> std::io::Result<Option<File>> {
-    let mut file = File::create_new(draft)?;
-    writeln!(file, "{pid}")?;
+    let mut draft = NamedTempFile::new_in(folder)?;
+    writeln!(draft, "{pid}")?;
     if !lock.held() {
         return Ok(None);
     }
-    renameat_with(CWD, draft, CWD, slot, RenameFlags::NOREPLACE)?;
-    Ok(Some(file))
+    renameat_with(CWD, draft.path(), CWD, slot, RenameFlags::NOREPLACE)?;
+    Ok(Some(draft.into_file()))
 }
 
 impl SlotFolder {
@@ -137,12 +138,8 @@ impl SlotFolder {
         name: &SlotName,
         pid: ProcessId,
     ) -> Result<Option<File>, SlotError> {
-        let draft = self.dir.join(format!(".slot.{}", self.own_id));
         let slot = self.dir.join(name.as_ref() as &OsStr);
-        let result = publish_pid(lock, pid, &draft, &slot);
-        if !matches!(result, Ok(Some(_))) {
-            let _ = fs::remove_file(draft);
-        }
+        let result = publish_pid(lock, pid, &self.dir, &slot);
         #[cfg(test)]
         if matches!(result, Ok(Some(_)))
             && let Some(after_publish) = self.after_publish

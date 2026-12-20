@@ -35,7 +35,7 @@ pub(crate) struct World {
     happenings: RefCell<VecDeque<Happening>>,
     first_job_wait: Cell<Option<Duration>>,
     start_error: Cell<Option<io::ErrorKind>>,
-    displace: Cell<bool>,
+    on_start: Cell<Option<fn(&Self)>>,
     unreadable_starts: Cell<bool>,
 }
 
@@ -75,7 +75,7 @@ impl World {
             happenings: RefCell::default(),
             first_job_wait: Cell::default(),
             start_error: Cell::default(),
-            displace: Cell::default(),
+            on_start: Cell::default(),
             unreadable_starts: Cell::default(),
         }
     }

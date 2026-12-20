@@ -1,4 +1,4 @@
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::time::Duration;
 
 use super::super::{LockAttempt, fixture::Folder};
@@ -27,14 +27,11 @@ fn slot_is_saved_and_removed_with_its_details() {
     let Ok(LockAttempt::Acquired(lock)) = folder.lock_after(Duration::ZERO) else {
         panic!()
     };
-    folder.files.publish(&lock, &name, pid).unwrap().unwrap();
+    let file = folder.files.publish(&lock, &name, pid).unwrap().unwrap();
 
     assert_eq!(fs::read_to_string(folder.path("a-job")).unwrap(), "12\n");
-    assert!(
-        !folder
-            .path(&format!(".slot.{}", std::process::id()))
-            .exists()
-    );
+    assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    assert!(folder.files.owns(&name, pid, &file));
     check_details(&folder.files, &name, pid);
     folder.files.remove(name.as_ref()).unwrap();
     assert!(matches!(folder.files.occupant(&name), Occupant::Nobody));

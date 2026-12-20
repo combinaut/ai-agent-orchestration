@@ -1,7 +1,9 @@
 use rustix::fs::OFlags;
 use std::ffi::OsStr;
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use tempfile::NamedTempFile;
 
 use super::SlotFolder;
 use super::regular_file::read_regular;
@@ -30,13 +32,13 @@ fn read_sidecar(path: &Path) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-fn save(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let draft = path.with_file_name(format!(".pending.{}", std::process::id()));
-    fs::write(&draft, text)?;
-    fs::rename(draft, path)
+fn save(path: &Path, text: &str) -> io::Result<()> {
+    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    fs::create_dir_all(folder)?;
+    let mut draft = NamedTempFile::new_in(folder)?;
+    draft.write_all(text.as_bytes())?;
+    draft.persist(path).map_err(io::Error::from)?;
+    Ok(())
 }
 
 impl SlotFolder {
@@ -67,3 +69,6 @@ impl SlotFolder {
         read_sidecar(&self.start(name.as_ref()))?.parse().ok()
     }
 }
+
+#[cfg(test)]
+mod tests;
