@@ -1,11 +1,11 @@
 mod events;
+#[cfg(test)]
+mod fixture;
 mod lock;
 mod lock_owner;
 mod records;
 mod regular_file;
 mod sidecars;
-#[cfg(test)]
-mod tests;
 
 pub(crate) use lock::LockAttempt;
 pub(crate) use lock_owner::FolderLock;

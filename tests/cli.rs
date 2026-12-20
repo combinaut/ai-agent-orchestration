@@ -1,5 +1,6 @@
 //! Checks the orch binary's interface.
 
+#[path = "slot/support.rs"]
 mod support;
 use std::process::Command;
 

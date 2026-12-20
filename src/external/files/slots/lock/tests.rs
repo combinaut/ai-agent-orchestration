@@ -1,10 +1,9 @@
 use crate::domain::slots::ProcessId;
 use std::thread;
-mod legacy_reclaim;
 
 use std::os::unix::fs::{PermissionsExt, symlink};
 
-use super::super::tests::{DEAD, Folder};
+use super::super::fixture::{DEAD, Folder};
 use super::*;
 use crate::external::machine::Machine;
 
@@ -68,7 +67,10 @@ fn lock_without_a_holder_is_taken_over_when_old() {
     let folder = Folder::new();
     fs::create_dir(folder.path(".lock")).unwrap();
     assert!(folder.is_locked_after(Duration::from_secs(20)));
-    assert!(!folder.is_locked_after(Duration::from_secs(40)));
+    assert!(matches!(
+        folder.lock_after(Duration::from_secs(40)),
+        Ok(LockAttempt::Acquired(_))
+    ));
 }
 
 #[test]

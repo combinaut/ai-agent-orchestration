@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use super::super::{
     LockAttempt,
-    tests::{DEAD, Folder},
+    fixture::{DEAD, Folder},
 };
 use super::*;
 

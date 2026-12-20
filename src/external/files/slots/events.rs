@@ -22,7 +22,7 @@ impl SlotFolder {
 mod tests {
     use std::thread;
 
-    use super::super::tests::Folder;
+    use super::super::fixture::Folder;
     use super::*;
 
     fn append_lines(files: &SlotFolder, line: &str) {

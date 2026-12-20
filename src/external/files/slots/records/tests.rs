@@ -1,7 +1,7 @@
 use std::os::unix::fs::symlink;
 use std::time::Duration;
 
-use super::super::{LockAttempt, tests::Folder};
+use super::super::{LockAttempt, fixture::Folder};
 use super::*;
 use crate::domain::slots::{Note, PidField};
 

@@ -2,6 +2,7 @@
 name = "orch"
 version = "1.2.1"
 edition = "2024"
+rust-version = "1.98"
 description = "Agent orchestration tools"
 license = "MIT"
 publish = false
