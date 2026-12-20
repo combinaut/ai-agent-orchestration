@@ -178,8 +178,8 @@ class CoverageTest(ViewCase):
 TABS = [
     ("Sidebar", ()),
     ("Panels", ("todo", "usage", "popups")),
-    ("Source control", ("pr", "pr_tabs", "audit", "legacy")),
     ("Models", ("tools", "claude", "codex", "gemini", "pi", "cursor")),
+    ("Source control", ("pr", "pr_tabs", "audit", "legacy")),
     ("Doctor", ()),
     ("Update", ()),
     (
@@ -215,7 +215,7 @@ class TabTest(ViewCase):
 
     def test_source_control_lists_its_tables_in_order(self):
         app = self.app()
-        self.keys(app, RIGHT, RIGHT)
+        self.keys(app, RIGHT, RIGHT, RIGHT)
         self.assertEqual(
             [row.key for row in app.rows],
             [
@@ -250,12 +250,22 @@ class TabTest(ViewCase):
 
     def test_source_control_headings_and_help(self):
         app = self.app()
-        self.keys(app, RIGHT, RIGHT)
+        self.keys(app, RIGHT, RIGHT, RIGHT)
         self.assertEqual(self.active(), "Source control")
         lines, _, rows = app.body(120)
         self.assertEqual(
             [SGR.sub("", line) for i, line in enumerate(lines) if i not in rows],
-            ["Pull requests", "PR tabs", "Audits", "Legacy check"],
+            "|".join(
+                [
+                    "  Pull requests",
+                    "",
+                    "  PR tabs",
+                    "",
+                    "  Audits",
+                    "",
+                    "  Legacy check",
+                ]
+            ).split("|"),
         )
         for _ in app.rows:
             self.assertNotIn("github", self.frame().lower())
@@ -752,7 +762,7 @@ class SettingsFileRowTest(ViewCase):
         at = next(i for i, row in enumerate(rows) if "Settings file:" in row)
         self.assertEqual(rows[at], f"  Settings file: {self.path}  {self.BUTTON}")
         self.assertEqual(rows[at + 1], "─" * 200)
-        self.assertEqual(rows[at + 2], "Workers")
+        self.assertEqual(rows[at + 2], "  Workers")
 
     def test_a_narrow_popup_pads_every_path_row_and_the_button(self):
         self.size = Size(30, 40)
@@ -995,12 +1005,10 @@ class SectionTest(ViewCase):
         self.tab("Models")
         frame = "\n".join(row.rstrip() for row in self.rows_shown())
         self.assertIn(
-            "\n  Tools\n  > enabled            automatic >              default\n\n  Claude\n",
+            f"\n  Tools\n{'  > enabled':<30}{'automatic >':<30}default\n\n  Claude\n",
             frame,
         )
-        self.assertIn(
-            "\n    coordinator effort empty                    default\n", frame
-        )
+        self.assertIn(f"\n{'    coordinator effort':<30}{'empty':<30}default\n", frame)
         self.assertEqual(
             self.headings(self.tab("Models")),
             [
@@ -1056,7 +1064,7 @@ class SectionTest(ViewCase):
     def test_a_setting_without_a_short_name_still_shows(self):
         for key, heading in (
             ("models.codex_smart", "  Codex"),
-            ("herdr.bin", "Herdr connection"),
+            ("herdr.bin", "  Herdr connection"),
             ("providers.claude", "  Tools"),
         ):
             with self.subTest(key=key):
@@ -1072,9 +1080,9 @@ class SectionTest(ViewCase):
 
     def test_the_full_key_shows_below_for_a_selected_row(self):
         app = self.at("models.codex_smart")
-        self.assertIn("\r\nmodels.codex_smart\r\n", self.frame())
+        self.assertIn("\r\n  models.codex_smart\r\n", self.frame())
         self.select(app, "pr.author")
-        self.assertNotIn("\r\npr.author\r\n", self.frame())
+        self.assertNotIn("\r\n  pr.author\r\n", self.frame())
 
     def test_search_finds_key_and_short_name_and_shows_the_key(self):
         app = self.app()
@@ -1091,7 +1099,8 @@ class SectionTest(ViewCase):
             self.headings(app), ["  To-do list", "  AI usage", "  Other popups"]
         )
         self.assertIn(
-            "  > popup (prefix+t)            [x] on     default", self.rows_shown()
+            f"{'  > popup (prefix+t)':<30}{'[x] on':<30}default",
+            [x.rstrip() for x in self.rows_shown()],
         )
         self.assertEqual(
             [x.key for x in app.rows],
@@ -1130,7 +1139,7 @@ class SectionTest(ViewCase):
         app = self.tab("Models")
         rows = self.rows_shown()
         line = next(n for n, x in enumerate(rows, 1) if x.startswith("    architect  "))
-        column = len("  > coordinator effort ") + 1
+        column = self.view.VALUE_AT + 1
         app.feed(f"\x1b[<0;{column - 1};{line}M")
         self.assertEqual(app.current().key, "models.architect")
         self.assertIsNone(app.field)
@@ -1147,6 +1156,183 @@ class SectionTest(ViewCase):
         while app.selected > first:
             self.keys(app, UP)
         self.assertIn("  Codex", self.rows_shown())
+
+
+class GridTest(ViewCase):
+    """Every tab of the popup starts its text on one grid."""
+
+    GRID_TABS = ("Panels", "Source control", "Models", "Advanced")
+
+    def setUp(self):
+        super().setUp()
+        self.size = Size(100, 200)
+        patcher = patch.object(self.view.sidebar_rows, "icon_choice")
+        patcher.start().return_value = "Text"
+        self.addCleanup(patcher.stop)
+
+    def tab(self, name):
+        app = self.app()
+        app.show_tab(self.view.TAB_INDEX[name])
+        app.render()
+        return app
+
+    def body(self, app, width=None):
+        lines, _, rows = app.body(width or self.size.columns)
+        return [SGR.sub("", x) for x in lines], rows
+
+    def row(self, app, key, width=None):
+        lines, rows = self.body(app, width)
+        keys = [x.key for x in app.rows]
+        return next(lines[n].rstrip() for n, i in rows.items() if keys[i] == key)
+
+    def test_every_setting_row_keeps_the_columns(self):
+        for name in self.GRID_TABS:
+            app = self.tab(name)
+            lines, rows = self.body(app)
+            for n, index in rows.items():
+                line, setting = lines[n], app.rows[index]
+                with self.subTest(key=setting.key):
+                    mark = ">" if index == app.selected else " "
+                    unset = setting not in app.values
+                    short = self.view.short_name(setting)
+                    self.assertEqual(line[:4], f"  {mark} ")
+                    self.assertTrue(line[4:].startswith(short), line)
+                    self.assertEqual(line[28:30], "  ", line)
+                    self.assertNotEqual(line[30], " ", line)
+                    self.assertNotIn('"', line)
+                    self.assertEqual(
+                        line.rstrip()[58:], "  default" if unset else "", line
+                    )
+
+    def test_headings_start_under_the_first_tab_with_a_line_between_sections(self):
+        for name in self.GRID_TABS:
+            with self.subTest(tab=name):
+                app = self.tab(name)
+                bar = self.frame().split("\r\n")[0]
+                self.assertEqual(bar.index("Sidebar"), 2)
+                lines, rows = self.body(app)
+                if name == "Advanced":
+                    lines = lines[lines.index("─" * 100) + 1 :]
+                    lines = lines[: lines.index("  Status line")]
+                headings = [n for n, x in enumerate(lines) if re.match(r"  [A-Z]", x)]
+                self.assertEqual(headings[0], 0)
+                for n in headings[1:]:
+                    self.assertEqual(lines[n - 1], "", lines[n])
+                    self.assertNotEqual(lines[n - 2], "", lines[n])
+                for x in lines:
+                    self.assertTrue(x == "" or x.startswith("  "), x)
+
+    def test_the_status_line_block_keeps_the_columns(self):
+        lines, _ = self.body(self.tab("Advanced"))
+        at = lines.index("  Status line")
+        self.assertEqual(lines[at - 1], "")
+        self.assertEqual(lines[at + 1][:8], "    [x] ")
+        self.assertEqual(lines[at + 1][30:], "Opus 5.5")
+        self.assertTrue(lines[-1].startswith("    Preview: "), lines[-1])
+        self.assertIn("    ", [x[:4] for x in lines if "edit in .orch" in x])
+
+    def test_the_bar_of_the_selected_row_runs_the_full_width(self):
+        def bars():
+            drawn = self.out.getvalue().split("\033[2J")[-1].split("\r\n")
+            return [SGR.sub("", x) for x in drawn if x.startswith("\033[7m")]
+
+        for key in ("pr.author", "statusline.blocks"):
+            with self.subTest(key=key):
+                app = self.at(key)
+                self.assertEqual([len(x) for x in bars()], [100])
+        app = self.at("pr.author")
+        self.keys(app, ENTER)
+        self.assertEqual([len(x) for x in bars()], [100])
+
+    def test_a_long_value_ends_in_an_ellipsis(self):
+        self.path.write_text(f'[pr]\nauthor = "{"a" * 120}"\n')
+        app = self.tab("Source control")
+        self.assertEqual(
+            self.row(app, "pr.author"), "  > author".ljust(30) + "a" * 69 + "…"
+        )
+        app = self.tab("Models")
+        key = s.BY_KEY["models.coordinator"]
+        with (
+            patch.object(app, "values", {}),
+            patch.object(app, "value", lambda x: "m" * 60),
+        ):
+            line = self.row(app, key.key)
+        self.assertEqual(line[30:], "m" * 27 + "…  default")
+
+    def test_a_narrow_popup_drops_default_before_it_cuts_the_value(self):
+        app = self.tab("Models")
+        self.assertTrue(self.row(app, "models.coordinator", 67).endswith("  default"))
+        for width in (66, 50):
+            with self.subTest(width=width):
+                line = self.row(app, "models.coordinator", width)
+                self.assertNotIn(" de", line)
+                self.assertEqual(line.index("claude-"), 30)
+        line = self.row(app, "providers.claude", 50)
+        self.assertEqual(len(line), 50)
+        self.assertTrue(line.endswith("…"), line)
+
+    def test_an_env_note_stands_at_default_or_under_the_selected_row(self):
+        self.env["ORCH_PR_AUTHOR"] = "other"
+        app = self.at("pr.author")
+        note = "env ORCH_PR_AUTHOR wins"
+        self.assertEqual(self.row(app, "pr.author")[60:], note)
+        self.assertNotIn(f"\r\n  {note}\r\n", self.frame())
+        self.size = Size(70, 40)
+        app.render()
+        self.assertNotIn(note, self.row(app, "pr.author"))
+        self.assertIn(f"\r\n  {note}\r\n", self.frame())
+
+    def test_the_bottom_text_keeps_the_margin(self):
+        self.size = Size(40, 40)
+        app = self.at("providers.enabled")
+        self.keys(app, " ", "/", ENTER)
+        app.status = "a status line"
+        app.render()
+        drawn = self.frame()
+        bottom = drawn.split("─" * 40)[-1].split("\r\n")[1:]
+        bottom = "\r\n".join(bottom).replace("\033[40;1H", "\r\n").split("\r\n")
+        self.assertIn("  a status line", bottom)
+        self.assertGreater(len(bottom), 6)
+        for x in filter(None, bottom):
+            self.assertRegex(x, r"^\s{2}\S|^\x1b")
+
+    def test_search_results_keep_the_grid_with_the_full_key(self):
+        app = self.app()
+        self.keys(app, "/", *"codex_worker")
+        line = self.row(app, "models.codex_worker")
+        self.assertEqual(line[:4], "  > ")
+        self.assertEqual(line[58:], "  default")
+        self.assertNotEqual(line[30], " ")
+        long = self.row(app, "models.codex_worker_reasoning_effort")
+        self.assertRegex(long, r"^    models\.codex_worker_reasoning_effort  \S")
+        self.assertIn("\n  Models\n", "\n" + "\n".join(self.body(app)[0]) + "\n")
+
+    def test_a_click_takes_the_drawn_value_column(self):
+        app = self.tab("Source control")
+        rows = self.frame().split("\r\n")
+        line = next(n for n, x in enumerate(rows, 1) if x.startswith("    since "))
+        app.feed(f"\x1b[<0;30;{line}M")
+        self.assertIsNone(app.field)
+        app.feed(f"\x1b[<0;31;{line}M")
+        self.assertIsNotNone(app.field)
+
+    def test_the_other_tabs_start_at_the_margin(self):
+        self.env["HERDR_SOCKET_PATH"] = ""
+        for name, text in (
+            ("Sidebar", "Architect order"),
+            ("Doctor", "Doctor checks"),
+            ("Update", "no update check"),
+        ):
+            with self.subTest(tab=name):
+                lines, _ = self.body(self.tab(name))
+                self.assertTrue(lines[0].startswith(f"  {text}"), lines[0])
+
+    def test_the_list_editor_keeps_the_margin(self):
+        app = self.at("providers.enabled")
+        self.keys(app, ENTER)
+        lines, _ = self.body(app)
+        self.assertEqual(lines[0], "  enabled")
+        self.assertEqual(lines[1][:8], "  > [ ] ")
 
 
 class PopupExitTest(ViewCase):
@@ -1398,7 +1584,7 @@ class UpdateTest(ViewCase):
 
     def steps(self, frame):
         states = ("waiting ", "running ", "done ", "failed ")
-        return [x for x in frame.split("\r\n") if x.startswith(states)]
+        return [x[2:] for x in frame.split("\r\n") if x[2:].startswith(states)]
 
     def test_the_step_list_follows_the_installer_while_it_runs(self):
         app, hold = self.held_update()
@@ -1790,7 +1976,7 @@ class OutdatedCodeTest(ViewCase):
         copy = self.schema()
         app = self.at("models.architect")
         self.change_code(copy)
-        column, line = self.view.VALUE_COLUMN, next(iter(app.hits))
+        column, line = self.view.VALUE_AT + 1, next(iter(app.hits))
         app.feed(f"\x1b[<0;{column};{line}M")
         self.assertIsNone(app.field)
         self.assertIsNone(app.editor)
@@ -1858,13 +2044,13 @@ class InlineEditTest(ViewCase):
         return next(
             line
             for line in self.frame().split("\r\n")
-            if line.lstrip(" ").startswith(f"> {name} ")
+            if line.startswith(f"  > {name} ")
         )
 
     def test_a_text_value_is_edited_inside_its_row(self):
         app = self.at("pr.author")
         self.keys(app, ENTER, "x")
-        self.assertRegex(self.row("pr.author"), r" \[mex▏ *\]$")
+        self.assertRegex(self.row("pr.author"), r" \[mex▏ *\] *$")
         self.assertNotIn("edit:", self.frame())
         self.assertIn("Enter confirm · Esc cancel", self.frame())
 
@@ -1874,7 +2060,9 @@ class InlineEditTest(ViewCase):
                 self.size = Size(width, 30)
                 app = self.at("pr.author")
                 self.keys(app, ENTER, CLEAR, *("a" * 90), *"END")
-                line = next(x for x in self.frame().split("\r\n") if x.startswith("> "))
+                line = next(
+                    x for x in self.frame().split("\r\n") if x.startswith("  > ")
+                )
                 self.assertTrue(line.endswith("END▏]"), line)
                 self.assertLessEqual(len(line), width)
 
@@ -1882,8 +2070,8 @@ class InlineEditTest(ViewCase):
         self.size = Size(60, 30)
         app = self.at("pr.author")
         self.keys(app, ENTER, CLEAR, *("界" * 40))
-        line = next(x for x in self.frame().split("\r\n") if x.startswith("> "))
-        self.assertTrue(line.endswith("界▏]"), line)
+        line = next(x for x in self.frame().split("\r\n") if x.startswith("  > "))
+        self.assertTrue(line.rstrip().endswith("界▏]"), line)
 
     def test_a_boolean_is_chosen_with_arrows_and_staged_by_enter(self):
         app = self.at("herdr.todo_pane")
@@ -1934,11 +2122,11 @@ class InlineEditTest(ViewCase):
     def test_a_list_entry_is_edited_inside_its_row(self):
         app = self.at("pr_tabs.repos")
         self.keys(app, ENTER, "a", *"one")
-        self.assertIn("\n > [one▏]", self.frame())
+        self.assertIn("\n  > [one▏]", self.frame())
         self.assertNotIn("(no entries)", self.frame())
         self.keys(app, ENTER, "a", *"two", ENTER, UP, ENTER, "!")
-        self.assertIn("\n > [one!▏]", self.frame())
-        self.assertIn("\n   two", self.frame())
+        self.assertIn("\n  > [one!▏]", self.frame())
+        self.assertIn("\n    two", self.frame())
 
     def test_the_edited_row_stays_visible_on_a_very_short_terminal(self):
         for height in range(5, 12):
@@ -1966,7 +2154,7 @@ class FilterTest(ViewCase):
             ],
         )
         lines = [line.rstrip() for line in self.frame().split("\r\n")]
-        groups = [line for line in lines if line in dict(TABS)]
+        groups = [x[2:] for x in lines if x[:2] == "  " and x[2:] in dict(TABS)]
         self.assertEqual(groups, ["Source control", "Advanced"])
 
     def test_slash_alone_lists_every_tab(self):
@@ -1987,7 +2175,7 @@ class FilterTest(ViewCase):
 
     def test_escape_with_no_match_returns_to_the_tab_it_started_on(self):
         app = self.app()
-        self.keys(app, RIGHT, RIGHT, "/", *"zzz", ENTER)
+        self.keys(app, RIGHT, RIGHT, RIGHT, "/", *"zzz", ENTER)
         self.assertIn("no setting matches", self.frame())
         self.keys(app, ESC)
         self.assertEqual(app.rows[0].table, "pr")
@@ -2082,7 +2270,7 @@ class EditTest(ViewCase):
     def test_a_checklist_stages_the_ticked_choices_in_schema_order(self):
         app = self.at("providers.claude")
         self.keys(app, ENTER)
-        self.assertEqual(app.editor_body(self.size.columns)[0][0], "claude")
+        self.assertEqual(app.editor_body(self.size.columns)[0][0], "  claude")
         self.keys(app, " ", DOWN, " ", " ", "s")
         self.assertEqual(
             app.value(s.BY_KEY["providers.claude"]), ["sonnet", "opus", "fable"]
@@ -2168,11 +2356,11 @@ class ApplyTest(ViewCase):
         app = self.app()
         self.assertNotIn("not applied", self.frame())
         self.change(app, "herdr.todo_pane", " ")
-        self.assertIn("\r\n1 change not applied\r\n", self.frame())
+        self.assertIn("\r\n  1 change not applied\r\n", self.frame())
         self.change(app, "pr.author", ENTER, "x", ENTER)
-        self.assertIn("\r\n2 changes not applied\r\n", self.frame())
+        self.assertIn("\r\n  2 changes not applied\r\n", self.frame())
         self.change(app, "herdr.todo_pane", " ")
-        self.assertIn("\r\n1 change not applied\r\n", self.frame())
+        self.assertIn("\r\n  1 change not applied\r\n", self.frame())
 
     def test_a_save_that_changes_no_value_is_not_pending(self):
         app = self.app()
@@ -2299,7 +2487,7 @@ class ApplyTest(ViewCase):
         self.keys(app, "q", ESC)
         self.assertFalse(app.closing)
         self.assertNotIn(self.prompt, self.frame())
-        self.assertIn('"mex"', self.frame())
+        self.assertRegex(self.frame(), r"  > author +mex ")
         self.assertEqual(self.path.read_text(), self.TEXT)
         self.keys(app, "a")
         self.assertEqual(self.saved("pr.author"), "mex")
@@ -2424,7 +2612,7 @@ class ScreenTest(ViewCase):
         self.size = Size(200, 30)
         self.at("host.load_max")
         description = "Sets the system load that triggers an alert."
-        self.assertIn(description, self.frame().split("\r\n"))
+        self.assertIn(f"  {description}", self.frame().split("\r\n"))
         self.assertNotIn("load_max", self.view.HELP["host.load_max"])
         self.assertIn("Takes effect after the watchers restart.", self.frame())
 
@@ -2481,10 +2669,10 @@ class ScreenTest(ViewCase):
     def test_a_click_selects_a_row_and_a_click_on_its_value_opens_it(self):
         self.size = Size(100, 200)
         app = self.at("herdr.todo_popup")
-        self.click(app, "herdr.todo_pane", 32)
+        self.click(app, "herdr.todo_pane", 30)
         self.assertEqual(app.rows[app.selected].key, "herdr.todo_pane")
         self.assertIsNone(app.field)
-        self.click(app, "herdr.todo_pane", 33)
+        self.click(app, "herdr.todo_pane", 31)
         self.assertIsNotNone(app.field)
         self.assertEqual(self.path.read_text(), self.TEXT)
 
@@ -2650,7 +2838,9 @@ class StatuslineEditorTest(ViewCase):
         )
         self.open_statusline()
         preview = next(
-            line for line in self.frame().split("\r\n") if line.startswith("Preview: ")
+            line
+            for line in self.frame().split("\r\n")
+            if line.startswith("    Preview: ")
         )
         self.assertIn("\uf402 feat-wt", preview)
         self.assertNotIn("\ue725 feat/wt", preview)

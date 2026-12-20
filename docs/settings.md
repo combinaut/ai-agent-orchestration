@@ -26,8 +26,8 @@ The popup opens on **Sidebar**. Use ← and → to switch tabs. Each global sett
 |---|---|
 | Sidebar | [Architect order and display](#sidebar) |
 | Panels | To-do list, AI usage, Other popups |
-| Source control | Pull requests (`pr`), PR tabs (`pr_tabs`), Audits (`audit`), Legacy check (`legacy`) |
 | Models | One section per tool: Tools, Claude, Codex, Gemini, Pi, Cursor |
+| Source control | Pull requests (`pr`), PR tabs (`pr_tabs`), Audits (`audit`), Legacy check (`legacy`) |
 | Doctor | [Doctor checks and advice](#doctor) |
 | Update | [Orchestrator updates](#-update-from-the-popup) |
 | Advanced | `workers`, `recycle`, `heavy_slots`, `review`, `guard`, `focus`, `watchers`, Herdr connection, `architects` (with Remote Control), File locations, `alerts`, `hog`, `host`, `install`, `doctor`, `statusline` |
