@@ -1,3 +1,4 @@
+mod rollout;
 use super::{Connection, File, Path, PathBuf, Read, Value, files, json, read, roster::Agent};
 use crate::paths::Paths;
 use rusqlite::OpenFlags;
@@ -7,6 +8,7 @@ use std::{
 };
 
 pub(crate) struct Sensors {
+    starts: std::collections::BTreeMap<String, std::time::SystemTime>,
     claude: PathBuf,
     codex: PathBuf,
     db: Option<Connection>,
@@ -22,6 +24,11 @@ impl Sensors {
             .unwrap_or_default();
         let db = database(&codex);
         Self {
+            starts: super::batch(&paths.claude.root().join("sessions"), "json")
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|p| start(p))
+                .collect(),
             claude: paths.claude.root().join("context-usage"),
             codex,
             db,
@@ -35,9 +42,10 @@ impl Sensors {
         if row.provider == "codex" {
             return self.codex(&row.session).unwrap_or_default();
         }
-        let pane = read(&self.claude.join("panes").join(&row.pane), 256).unwrap_or_default();
+        let path = self.claude.join("panes").join(&row.pane);
+        let pane = read(&path, 256).unwrap_or_default();
         let target = pane.trim();
-        if !target.is_empty() && !target.contains('/') {
+        if self.fresh(&path, &row.session) && !target.is_empty() && !target.contains('/') {
             let data = self.claude(target);
             if !data.is_null() {
                 return data;
@@ -55,31 +63,74 @@ impl Sensors {
         let window = get(".window").and_then(|v| v.trim().parse::<u64>().ok());
         json!({"tokens":tokens,"remaining":remaining,"window":window,"model":get(".model").map(|v|v.trim().to_owned())})
     }
+    fn fresh(&self, path: &Path, id: &str) -> bool {
+        let latest = ["", ".tokens", ".usage", ".window", ".model"]
+            .iter()
+            .filter_map(|ext| {
+                self.claude
+                    .join(format!("{id}{ext}"))
+                    .metadata()
+                    .ok()?
+                    .modified()
+                    .ok()
+            })
+            .chain(self.starts.get(id).copied())
+            .max();
+        latest.is_some_and(|t| {
+            path.metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|mtime| mtime > t)
+        })
+    }
     fn codex(&self, id: &str) -> Option<Value> {
-        let (path, model): (String, Option<String>) = self
-            .db
-            .as_ref()?
-            .query_row(
+        let root = self.codex.join("sessions").canonicalize().ok()?;
+        let entry: Option<(String, Option<String>)> = self.db.as_ref().and_then(|db| {
+            db.query_row(
                 "SELECT rollout_path,model FROM threads WHERE id=?",
                 [id],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
+            .ok()
+        });
+        let (path, model) = entry.unwrap_or_default();
+        let path = Path::new(&path)
+            .canonicalize()
+            .ok()
+            .filter(|p| p.starts_with(&root))
+            .or_else(|| rollout::locate(&root, id))?
+            .canonicalize()
             .ok()?;
-        let path = Path::new(&path).canonicalize().ok()?;
-        if !path.starts_with(self.codex.join("sessions").canonicalize().ok()?) {
+        if !path.starts_with(root) {
             return None;
         }
-        let mut file = File::open(path).ok()?;
-        let offset = file.metadata().ok()?.len().saturating_sub(256 * 1024);
-        file.seek(SeekFrom::Start(offset)).ok()?;
-        let mut bytes = vec![];
-        file.take(256 * 1024).read_to_end(&mut bytes).ok()?;
-        let mut value = bytes.split(|c| *c == b'\n').rev().find_map(token_count)?;
-        value["model"] = model.into();
-        Some(value)
+        let mut v = rollout::usage(&path, id, model)?;
+        if v["window"].as_u64().unwrap_or_default() == 0 {
+            v["window"] = effective(&v, &self.cache).into();
+        }
+        Some(v)
     }
 }
-fn database(home: &Path) -> Option<Connection> {
+fn effective(v: &Value, cache: &Value) -> Option<u64> {
+    let model = v["model"].as_str()?;
+    let row = cache["models"]
+        .as_array()?
+        .iter()
+        .find(|r| r["slug"] == model)?;
+    let pct = match &row["effective_context_window_percent"] {
+        Value::Null => 100,
+        p => p.as_u64().filter(|v| (1..=100).contains(v))?,
+    };
+    Some(row["context_window"].as_u64()?.checked_mul(pct)? / 100)
+}
+fn start(p: &Path) -> Option<(String, std::time::SystemTime)> {
+    let d: Value = serde_json::from_str(&read(p, 65536).ok()?).ok()?;
+    Some((
+        d["sessionId"].as_str()?.to_owned(),
+        std::time::UNIX_EPOCH
+            .checked_add(std::time::Duration::from_millis(d["startedAt"].as_u64()?))?,
+    ))
+}
+pub(crate) fn database(home: &Path) -> Option<Connection> {
     let path = files(home)
         .ok()?
         .into_iter()

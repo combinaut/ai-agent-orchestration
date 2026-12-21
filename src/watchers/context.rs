@@ -38,28 +38,8 @@ struct Snapshot<'a> {
     policy: Policy,
     cache: Value,
 }
-fn step(old: &State, s: &Snapshot<'_>, _now: i64) -> (State, Vec<Alert>) {
-    let mut state = State {
-        seq: old.seq,
-        ..State::default()
-    };
-    let mut alerts = vec![];
-    for (row, v) in &s.rows {
-        let key = row.key();
-        let prior = old.active.get(key);
-        let next = if row.leader() {
-            leader(row, v, &s.cfg)
-        } else {
-            worker(row, v, s, prior)
-        };
-        let Some((kind, alert)) = next else { continue };
-        if prior != Some(&kind) {
-            alerts.push(alert);
-        }
-        state.active.insert(key.into(), kind);
-    }
-    (state, alerts)
-}
+mod transitions;
+use transitions::step;
 fn amount(v: &Value) -> Option<String> {
     if let Some(n) = v["tokens"].as_u64() {
         return Some(format!("{}k", n / 1000));
@@ -147,6 +127,6 @@ mod tests {
         let (old, alerts) = scan(&row, &old, 10);
         assert_eq!(alerts, Vec::new());
         row.owner = Some("w3".into());
-        assert_eq!(scan(&row, &old, 300_000).1[0].owner.as_deref(), Some("w3"));
+        assert_eq!(scan(&row, &old, 300_000).1[1].owner.as_deref(), Some("w3"));
     }
 }

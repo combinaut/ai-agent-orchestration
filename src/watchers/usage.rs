@@ -1,3 +1,4 @@
+mod rollouts;
 use super::{
     Paths, Result, values,
     watch::{self, quota},
@@ -25,6 +26,11 @@ pub(super) fn scan(paths: &Paths, now: i64) -> Result<()> {
     data["limits"]["claude"] = claude(&readings);
     if let Some(result) = quota::codex() {
         data["limits"]["codex"] = codex(&result, now);
+    } else {
+        let fallback = rollouts::limits(paths, now);
+        if !fallback.is_empty() {
+            data["limits"]["codex"] = Value::Array(fallback);
+        }
     }
     let age = now.saturating_sub(data["gemini_probed_at"].as_i64().unwrap_or_default());
     if !(0..300).contains(&age) {
