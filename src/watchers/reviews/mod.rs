@@ -11,6 +11,9 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, paths: &Paths, now: i64) -> Result<()> {
+    if matches!(mode, Mode::Audit | Mode::Pulls) && values()?["ORCH_PR_AUTHOR"].is_empty() {
+        return Ok(());
+    }
     if mode == Mode::Audit {
         return audit::scan(db, old, paths, now);
     }

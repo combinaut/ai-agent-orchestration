@@ -34,6 +34,8 @@ impl Store {
             Mode::Pulls,
         ] {
             if !configured && matches!(mode, Mode::Audit | Mode::Pulls) {
+                self.conn
+                    .execute("DELETE FROM health WHERE mode=?", [mode.name()])?;
                 continue;
             }
             let name = mode.name();

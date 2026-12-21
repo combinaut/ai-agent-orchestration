@@ -30,6 +30,11 @@ impl Store {
     fn binding_events(&mut self, stale: Vec<(String, String, String)>, now: i64) -> Result<()> {
         let tx = self.conn.transaction()?;
         let mut events = vec![];
+        let start: i64 = tx.query_row(
+            "SELECT coalesce(max(rowid),0) FROM stale_bindings",
+            [],
+            |r| r.get(0),
+        )?;
         for (id, session, hash) in stale {
             let previous: Option<String> = tx
                 .query_row(
@@ -46,6 +51,7 @@ impl Store {
                 params![id, hash],
             )?;
         }
+        tx.execute("DELETE FROM stale_bindings WHERE rowid<=?", [start])?;
         tx.execute("DELETE FROM stale_bindings WHERE rowid NOT IN(SELECT rowid FROM stale_bindings ORDER BY rowid DESC LIMIT 1024)",[])?;
         queue::enqueue(&tx, "bindings", &events, now)?;
         tx.commit()?;

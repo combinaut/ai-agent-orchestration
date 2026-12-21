@@ -7,18 +7,13 @@ use std::{
     collections::BTreeMap,
     io::{Seek, SeekFrom},
 };
-type Done = BTreeMap<String, (String, String)>;
+type Done = BTreeMap<String, (String, f64)>;
 const LIMIT: u64 = 256 * 1024;
 fn root(paths: &Paths) -> PathBuf {
     std::env::var_os("CODEX_HOME").map_or_else(|| paths.claude.home().join(".codex"), PathBuf::from)
 }
-fn receipt(paths: &Paths, session: &str) -> PathBuf {
-    paths
-        .claude
-        .root()
-        .join("coordinator/watchers/subagent-wakes")
-        .join(format!("{session}.json"))
-}
+mod receipts;
+use receipts::receipt;
 fn lifecycle(
     root: &Path,
     path: &str,
@@ -89,24 +84,37 @@ fn done(db: &Connection, root: &Path, id: &str) -> Option<Done> {
         rows.into_iter()
             .filter_map(|(child, path)| {
                 let mark = lifecycle(root, &path, &child, Some(id))?;
-                (mark.1 > end).then_some((child, (mark.0, mark.1.to_string())))
+                (mark.1 > end).then_some((
+                    child,
+                    (
+                        mark.0,
+                        std::time::Duration::from_secs(mark.1.as_second().unsigned_abs())
+                            .as_secs_f64()
+                            + f64::from(mark.1.subsec_nanosecond()) / 1e9,
+                    ),
+                ))
             })
             .collect(),
     )
 }
-fn pending(paths: &Paths, session: &str) -> Option<(Done, String)> {
+fn pending(paths: &Paths, row: &roster::Agent) -> Option<(Done, String)> {
+    let session = &row.session;
     uuid::Uuid::parse_str(session).ok()?;
     let root = root(paths);
     let mut db = sensors::database(&root)?;
     db.progress_handler(1_000_000, Some(|| true)).ok()?;
     let done = done(&db, &root, session)?;
-    let previous: Value = read(&receipt(paths, session), 65536)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
+    let path = receipt(paths, &row.pane);
+    let previous: Value = if path.try_exists().ok()? {
+        serde_json::from_str(&read(&path, 65536).ok()?).ok()?
+    } else {
+        Value::Null
+    };
     let ids = done
         .iter()
-        .filter(|(key, v)| previous["seen"][key.as_str()] != json!(v))
+        .filter(|(key, v)| {
+            previous["session"] != *session || previous["seen"][key.as_str()] != json!(v)
+        })
         .map(|(k, _)| k.as_str())
         .collect::<Vec<_>>()
         .join(", ");
@@ -116,6 +124,10 @@ fn eligible(row: &roster::Agent) -> bool {
     row.provider == "codex" && row.owner.is_some() && matches!(row.status.as_str(), "idle" | "done")
 }
 pub(crate) fn check(paths: &Paths, roster: &roster::Roster, alerts: &mut Vec<Alert>, now: i64) {
+    if let Err(e) = receipts::prune(paths, roster) {
+        eprintln!("workers: wake receipts: {e}");
+        return;
+    }
     let candidates = roster
         .rows
         .iter()
@@ -127,7 +139,7 @@ pub(crate) fn check(paths: &Paths, roster: &roster::Roster, alerts: &mut Vec<Ale
         .cycle()
         .skip(offset)
         .take(8.min(candidates.len()))
-        .find(|r| pending(paths, &r.session).is_some())
+        .find(|r| pending(paths, r).is_some())
     {
         alerts.push(Alert {
             reason: "wake".into(),
@@ -137,18 +149,21 @@ pub(crate) fn check(paths: &Paths, roster: &roster::Roster, alerts: &mut Vec<Ale
     }
 }
 pub(super) fn deliver(paths: &Paths, session: &str, alert: i64) -> Result<bool> {
-    let Some((done, ids)) = pending(paths, session) else {
-        return Ok(true);
-    };
     let roster = roster::collect(&crate::watchers::values()?)?;
-    if !roster
+    if !roster.owners_known {
+        return Ok(false);
+    }
+    let Some(row) = roster
         .rows
         .iter()
-        .any(|r| eligible(r) && r.session == session)
-    {
+        .find(|r| eligible(r) && r.session == session)
+    else {
         return Ok(true);
-    }
-    let path = receipt(paths, session);
+    };
+    let Some((done, ids)) = pending(paths, row) else {
+        return Ok(true);
+    };
+    let path = receipt(paths, &row.pane);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -160,7 +175,7 @@ pub(super) fn deliver(paths: &Paths, session: &str, alert: i64) -> Result<bool> 
     )?;
     atomic(
         &path,
-        &serde_json::to_vec(&json!({"session":session,"seen":done}))?,
+        &serde_json::to_vec(&json!({"pane":row.pane,"session":session,"seen":done}))?,
     )?;
     Ok(true)
 }
