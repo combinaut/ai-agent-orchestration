@@ -78,7 +78,7 @@ impl Stage {
     }
 }
 use brush_parser::{
-    ParserOptions, TokenizerError, tokenize_str, unquote_str,
+    ParserOptions, TokenizerError, TokenizerOptions, unquote_str,
     word::{self, DoubleQuotedTextKind as Quotes, WordPiece, WordPieceWithSource},
 };
 
@@ -159,6 +159,13 @@ pub(super) use recovery::failure;
 use recovery::recover;
 mod tokens;
 use tokens::stages;
+fn tokenize_str(raw: &str) -> Result<Vec<brush_parser::Token>, TokenizerError> {
+    let options = TokenizerOptions {
+        enable_extended_globbing: false,
+        ..TokenizerOptions::default()
+    };
+    brush_parser::tokenize_str_with_options(raw, &options)
+}
 pub(super) fn parse(raw: &str) -> Option<Vec<Stage>> {
     tokenize_str(raw).ok().map(stages)
 }

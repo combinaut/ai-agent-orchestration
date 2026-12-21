@@ -40,12 +40,22 @@ struct Program {
 }
 type Visits = HashSet<(PathBuf, u8, PathBuf)>;
 impl Scan<'_> {
-    pub(super) fn scripts(
+    pub(super) fn check_scripts(
+        &mut self,
+        stages: &[Stage],
+        cwd: &Path,
+        depth: u8,
+        strict: bool,
+    ) -> Denial {
+        self.scripts(stages, cwd, 0, &mut Visits::new(), Some((depth, strict)))
+    }
+    fn scripts(
         &mut self,
         stages: &[Stage],
         cwd: &Path,
         depth: u8,
         visited: &mut Visits,
+        context: Option<(u8, bool)>,
     ) -> Denial {
         if depth >= 3 {
             return None;
@@ -56,12 +66,14 @@ impl Scan<'_> {
         for s in stages {
             store.variables(s);
             let verdict = dirs.current.iter().find_map(|dir| {
-                store.write(self.facts, dir, s);
+                store.write(self.facts, dir, s, previous);
                 let program = store.run(self.facts, dir, s, previous);
+                let written = program.as_ref().and_then(|p| store.written(p));
                 store
                     .unreadable
                     .then(|| "Cannot read the shell script safely.".into())
-                    .or_else(|| self.inspect(&program?, dir, depth, visited))
+                    .or_else(|| self.inspect(program.as_ref()?, dir, depth, visited))
+                    .or_else(|| self.check_written(written?, dir, context?))
             });
             if verdict.is_some() {
                 return verdict;
@@ -71,6 +83,19 @@ impl Scan<'_> {
         }
         None
     }
+    fn check_written(
+        &mut self,
+        readings: &[String],
+        dir: &Path,
+        (depth, strict): (u8, bool),
+    ) -> Denial {
+        let mut seen = HashSet::new();
+        readings
+            .iter()
+            .filter(|code| seen.insert(*code))
+            .find_map(|code| self.check(code, dir, depth + 1, strict))
+    }
+
     fn inspect(&mut self, p: &Program, dir: &Path, depth: u8, visited: &mut Visits) -> Denial {
         if depth > 0
             && let Source::File { key, .. } = &p.source
@@ -125,7 +150,7 @@ impl Scan<'_> {
         if code != text {
             return Some("Here document exceeds the shell scan limit.".into());
         }
-        script_failure(&stages, 3).or_else(|| self.scripts(&stages, dir, depth + 1, visited))
+        script_failure(&stages, 3).or_else(|| self.scripts(&stages, dir, depth + 1, visited, None))
     }
 }
 

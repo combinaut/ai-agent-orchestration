@@ -175,3 +175,11 @@ fn indirect_shell_stdin() {
         both(cmd);
     }
 }
+
+#[test]
+fn indirect_commands() {
+    let cases: Vec<String> = serde_json::from_str(include_str!("guard/indirect.json")).unwrap();
+    for cmd in cases {
+        both(&cmd);
+    }
+}

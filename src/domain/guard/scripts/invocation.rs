@@ -62,9 +62,36 @@ impl<'a> Invocation<'a> {
     }
 }
 pub(super) fn shell(name: &str) -> bool {
-    matches!(name, "sh" | "bash" | "dash" | "ksh" | "zsh")
+    matches!(
+        name,
+        "sh" | "bash" | "dash" | "ksh" | "zsh" | "fish" | "ash"
+    )
 }
 impl Stage {
+    pub(in crate::domain::guard) fn receives_code(&self) -> bool {
+        match self.name() {
+            "source" | "." => self.end == super::shell::End::Open,
+            "parallel" => self.args.len() == 1,
+            name if shell(name) => {
+                let inv = Invocation::parse(self);
+                inv.command
+                    && (self.xargs
+                        || inv
+                            .operand
+                            .is_some_and(|cmd| shell(crate::domain::guard::base(cmd.trim()))))
+            }
+            _ => false,
+        }
+    }
+
+    pub(in crate::domain::guard) fn opaque_program(&self) -> bool {
+        let Some(code) = self.program() else {
+            return false;
+        };
+        code.starts_with(['$', '`'])
+            || (self.name() == "eval" || !self.subs.is_empty()) && code.contains(['$', '`'])
+    }
+
     pub(in crate::domain::guard) fn program(&self) -> Option<String> {
         if self.name() == "eval" {
             return Some(self.args[1..].join(" "));

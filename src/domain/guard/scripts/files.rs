@@ -1,5 +1,5 @@
 use super::{LIMIT, Stage, invocation::shell, printed};
-use crate::domain::guard::base;
+use crate::domain::guard::{base, patterns};
 pub(super) fn files(s: &Stage) -> &[String] {
     let mut args = &s.args[1..];
     while let Some((a, rest)) = args
@@ -15,6 +15,25 @@ pub(super) fn files(s: &Stage) -> &[String] {
 }
 pub(super) fn output(s: &Stage) -> Option<Vec<String>> {
     s.doc.clone().map(|v| vec![v]).or_else(|| printed(s))
+}
+pub(super) fn targets(s: &Stage) -> Vec<(&String, bool)> {
+    let mut targets: Vec<_> = s
+        .redirects
+        .iter()
+        .filter(|(op, _)| matches!(op.as_str(), ">" | ">>" | ">|" | "&>" | "&>>"))
+        .map(|(op, v)| (v, op.ends_with(">>")))
+        .collect();
+    if s.name() == "tee" {
+        let append = s.args.iter().any(|a| patterns::APPEND.is_match(a));
+        targets.extend(files(s).iter().map(|a| (a, append)));
+    }
+    targets
+}
+pub(super) fn written_text(stage: &Stage, previous: Option<&Stage>) -> Option<Vec<String>> {
+    output(stage).or_else(|| match stage.name() {
+        "tee" | "cat" => previous.and_then(output),
+        _ => None,
+    })
 }
 pub(super) fn executable(code: &str) -> bool {
     !code.starts_with("#!")

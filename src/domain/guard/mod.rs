@@ -93,7 +93,7 @@ impl Scan<'_> {
         if let Some(reason) = preliminary(&stages) {
             return Some(reason);
         }
-        let script = self.scripts(&stages, cwd, 0, &mut std::collections::HashSet::new());
+        let script = self.check_scripts(&stages, cwd, depth, strict);
         match script.as_deref() {
             None | Some(TOKEN_ERROR) => self
                 .stages(&stages, cwd, original, depth, strict)

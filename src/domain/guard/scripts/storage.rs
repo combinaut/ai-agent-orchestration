@@ -70,24 +70,24 @@ impl Storage {
             }
         }
     }
-    pub(super) fn write(&mut self, f: &dyn Facts, cwd: &Path, s: &Stage) {
+    pub(super) fn written(&self, program: &Program) -> Option<&[String]> {
+        let Source::File { key, .. } = &program.source else {
+            return None;
+        };
+        self.written.get(key).map(Vec::as_slice)
+    }
+
+    pub(super) fn write(&mut self, f: &dyn Facts, cwd: &Path, s: &Stage, previous: Option<&Stage>) {
         if !matches!(s.name(), "echo" | "printf" | "tee" | "cat") {
             return;
         }
-        let mut targets: Vec<_> = s
-            .redirects
-            .iter()
-            .filter(|(op, _)| matches!(op.as_str(), ">" | ">>" | ">|" | "&>" | "&>>"))
-            .map(|(op, v)| (v, op.ends_with(">>")))
-            .collect();
-        if s.name() == "tee" {
-            let append = s.args.iter().any(|a| patterns::APPEND.is_match(a));
-            targets.extend(files(s).iter().map(|a| (a, append)));
-        }
+        let targets = super::files::targets(s);
         if targets.is_empty() {
             return;
         }
-        let Some(text) = output(s) else { return };
+        let Some(text) = super::files::written_text(s, previous) else {
+            return;
+        };
         for (name, append) in targets {
             let key = self.key(f, cwd, name);
             let before = append

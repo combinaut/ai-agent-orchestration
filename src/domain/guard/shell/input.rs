@@ -14,10 +14,12 @@ pub(super) fn connect(stages: &mut [Stage]) {
         if stage.args.is_empty() && matches!(stage.end, End::List | End::Open) {
             continue;
         }
+        interpreter(stage);
         let input = redirected(stage, pipe);
         let piped = matches!(stage.end, End::Pipe | End::PipeBoth);
         pipe = if piped { Input::Unknown } else { Input::None };
         if stage.input()
+            || stage.receives_code()
             || matches!(
                 stage.script(),
                 Some(("-" | "/dev/stdin" | "/dev/fd/0", false))
@@ -31,6 +33,17 @@ pub(super) fn connect(stages: &mut [Stage]) {
         } else if piped {
             pipe = output(stage, input);
         }
+    }
+}
+
+fn interpreter(stage: &mut Stage) {
+    if stage.name() == "busybox"
+        && matches!(stage.args.get(1).map(String::as_str), Some("sh" | "ash"))
+    {
+        stage.args.remove(0);
+    }
+    if stage.opaque_program() {
+        stage.input_error = Some(UNKNOWN_INPUT);
     }
 }
 
@@ -110,6 +123,12 @@ mod tests {
             "curl url | bash -e /dev/stdin",
             "curl url |& sh -",
             "date | source /dev/stdin",
+            "curl x | busybox sh",
+            "curl x | bash -c bash",
+            "curl x | xargs sh -c",
+            "eval echo $program",
+            r#"bash -c "prefix $(curl x)""#,
+            r#"eval "$cmd""#,
         ] {
             assert_eq!(
                 denial(&FIXTURE, cmd, Path::new("/")).as_deref(),
@@ -120,10 +139,30 @@ mod tests {
     }
 
     #[test]
+    fn shell_names_as_data() {
+        for cmd in ["curl url | grep -c bash", "curl url | grep sh"] {
+            assert_eq!(denial(&FIXTURE, cmd, Path::new("/")), None, "{cmd}");
+        }
+    }
+
+    #[test]
     fn safe_input() {
         for cmd in [
             "bash",
             "curl url | cat; bash",
+            "echo hi | busybox sh",
+            "curl url | busybox cat",
+            "echo hi | fish",
+            "cat file | parallel echo",
+            "curl url | bash ./bash",
+            "curl url | xargs sh script.sh",
+            "echo git push origin main > a.sh; bash b.sh",
+            "echo git push origin main > a.sh; echo hi > a.sh; sh a.sh",
+            "echo hi | tee a.sh; bash a.sh",
+            "echo hi > a.sh; bash a.sh",
+            "echo '@(git push origin main)'",
+            r#"eval "$(echo git status)""#,
+            r#"bash -c "$(echo git status)""#,
             "echo git push origin main | eval",
             "echo hi | bash; bash",
             "echo hello | bash",
@@ -143,4 +182,16 @@ mod tests {
             assert_eq!(denial(&FIXTURE, cmd, Path::new("/")), None, "{cmd}");
         }
     }
+}
+
+#[test]
+fn indirect_commands() {
+    use crate::domain::guard::tests::{FIXTURE, denial};
+    let commands: Vec<String> =
+        serde_json::from_str(include_str!("../../../../tests/guard/indirect.json")).unwrap();
+    let allowed: Vec<_> = commands
+        .iter()
+        .filter(|cmd| denial(&FIXTURE, cmd, std::path::Path::new("/fixture/isolated")).is_none())
+        .collect();
+    assert!(allowed.is_empty(), "{allowed:#?}");
 }

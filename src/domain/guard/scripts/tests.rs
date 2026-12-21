@@ -129,11 +129,12 @@ fn repeated_nested_file_counts_once() {
         overflow: None,
     };
     let mut visits = super::Visits::new();
+    let dir = std::path::Path::new("/");
+    assert_eq!(scan.inspect(&program, dir, 0, &mut visits), None);
+    assert!(visits.is_empty());
+    scan.left = 4;
     for _ in 0..2 {
-        assert!(
-            scan.inspect(&program, std::path::Path::new("/"), 2, &mut visits)
-                .is_none()
-        );
+        assert_eq!(scan.inspect(&program, dir, 2, &mut visits), None);
     }
     assert_eq!(visits.len(), 1);
 }
@@ -165,7 +166,7 @@ fn script_size_boundary() {
     use crate::domain::guard::tests::{FIXTURE, denial};
     let dir = std::path::Path::new("/fixture/scripts");
     let full = "a".repeat(LIMIT);
-    let exact = format!("echo {full} | sh");
+    let exact = format!("echo {full} > a; bash a");
     assert_eq!(denial(&FIXTURE, &exact, dir), None);
     let cat = format!("echo {full} > a; echo b > b; cat a b | sh");
     assert_eq!(
@@ -182,4 +183,18 @@ fn cat_stops_at_the_first_oversized_file() {
         denial(&FIXTURE, "cat late.sh bin.sh | sh", dir).as_deref(),
         Some(super::SCRIPT_TOO_LARGE)
     );
+}
+
+#[test]
+fn written_scripts_count_towards_nesting() {
+    use crate::domain::guard::{NESTING, tests::FIXTURE};
+    let mut scan = super::Scan {
+        facts: &FIXTURE,
+        left: LIMIT,
+    };
+    let dir = std::path::Path::new("/");
+    let script = ["true".to_owned()];
+    assert_eq!(scan.check_written(&script, dir, (7, false)), None);
+    let reason = scan.check_written(&script, dir, (8, false));
+    assert_eq!(reason.as_deref(), Some(NESTING));
 }
