@@ -1,0 +1,105 @@
+use super::Stage;
+#[derive(Default)]
+pub(super) struct Invocation<'a> {
+    pub command: bool,
+    pub stdin: bool,
+    pub syntax: bool,
+    pub operand: Option<&'a str>,
+}
+impl<'a> Invocation<'a> {
+    fn parse(s: &'a Stage) -> Self {
+        let mut result = Self::default();
+        let mut words = s.args.iter().skip(1).map(String::as_str).peekable();
+        while let Some(flag) = words.next() {
+            if flag == "--" {
+                result.operand = words.next();
+                break;
+            }
+            if !flag.starts_with(['-', '+']) || flag.len() == 1 {
+                result.operand = Some(flag);
+                break;
+            }
+            let skip = result.flags(s.name(), flag, words.peek().copied());
+            if skip > 0 {
+                words.nth(skip - 1);
+            }
+        }
+        result
+    }
+    fn flags(&mut self, name: &str, flag: &str, next: Option<&str>) -> usize {
+        let special = matches!(name, "ksh" | "zsh");
+        if !special && matches!(flag, "--rcfile" | "--init-file" | "-rcfile" | "-init-file") {
+            return 1;
+        }
+        if flag.starts_with("--")
+            || !special
+                && matches!(
+                    flag,
+                    "-login"
+                        | "-noediting"
+                        | "-noprofile"
+                        | "-norc"
+                        | "-posix"
+                        | "-protected"
+                        | "-restricted"
+                        | "-verbose"
+                )
+        {
+            return 0;
+        }
+        let mut letters = &flag[1..];
+        let mut skip = letters.matches(['o', 'O']).count();
+        if special {
+            let (head, tail) = letters.split_once('o').unwrap_or((letters, ""));
+            let optional = name == "ksh" && next.is_some_and(|v| v.starts_with(['-', '+']));
+            skip = usize::from(letters.contains('o') && tail.is_empty() && !optional);
+            letters = head;
+        }
+        self.command |= letters.contains('c');
+        self.stdin |= letters.contains('s');
+        self.syntax |= flag.starts_with('-') && letters.contains('n');
+        skip
+    }
+}
+pub(super) fn shell(name: &str) -> bool {
+    matches!(name, "sh" | "bash" | "dash" | "ksh" | "zsh")
+}
+impl Stage {
+    pub(in crate::domain::guard) fn program(&self) -> Option<String> {
+        if self.name() == "eval" {
+            return Some(self.args[1..].join(" "));
+        }
+        if !shell(self.name()) {
+            return None;
+        }
+        let inv = Invocation::parse(self);
+        if inv.command || self.name() == "ksh" && !inv.stdin && inv.operand.is_some() {
+            return inv.operand.map(str::to_owned);
+        }
+        if inv.stdin || inv.operand.is_none() {
+            return self.doc.clone();
+        }
+        None
+    }
+    pub(super) fn input(&self) -> bool {
+        if !shell(self.name()) {
+            return false;
+        }
+        let inv = Invocation::parse(self);
+        !inv.command && (inv.stdin || inv.operand.is_none()) && self.doc.is_none()
+    }
+    pub(super) fn script(&self) -> Option<(&str, bool)> {
+        match self.name() {
+            "source" | "." => Some((self.args.iter().skip(1).find(|a| *a != "--")?, false)),
+            name if shell(name) => {
+                let inv = Invocation::parse(self);
+                (!inv.command && !inv.stdin && !inv.syntax).then_some((inv.operand?, false))
+            }
+            _ => self
+                .args
+                .first()
+                .filter(|a| a.contains('/'))
+                .map(|a| (a.as_str(), true)),
+        }
+    }
+}

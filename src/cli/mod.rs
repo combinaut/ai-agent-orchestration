@@ -5,12 +5,24 @@ use clap::Parser;
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
-struct Cli {}
+struct Cli {
+    #[command(subcommand)]
+    command: Action,
+}
+
+mod guard;
+#[derive(clap::Subcommand)]
+enum Action {
+    /// Check a Bash hook event from standard input.
+    Guard(guard::Options),
+}
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
-        Ok(_) => ExitCode::SUCCESS,
+        Ok(Cli {
+            command: Action::Guard(opts),
+        }) => guard::run(opts),
         Err(error) => {
             if let Err(source) = error.print() {
                 return report_error(ExitCode::FAILURE, source);

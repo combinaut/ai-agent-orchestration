@@ -1,0 +1,133 @@
+mod files;
+mod invocation;
+mod output;
+mod storage;
+
+use super::{
+    Denial, Scan, processes,
+    reasons::{BROAD_KILL, PRINTF_TOO_LARGE, SCRIPT_TOO_LARGE},
+    shell::{self, Directories, Stage},
+};
+pub(super) use output::printed;
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
+use storage::Storage;
+const LIMIT: usize = 65536;
+const BUDGET: &str = "script scan budget exhausted with shell code left unchecked; split the command into smaller scripts.";
+
+enum Source {
+    Inline,
+    Stdin,
+    File { key: PathBuf, operand: String },
+}
+impl std::fmt::Display for Source {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Inline => f.write_str("an inline shell program"),
+            Self::Stdin => f.write_str("the stdin of a shell"),
+            Self::File { operand, .. } => write!(f, "script {operand}"),
+        }
+    }
+}
+struct Program {
+    source: Source,
+    readings: Vec<String>,
+    overflow: Option<&'static str>,
+}
+type Visits = HashSet<(PathBuf, u8, PathBuf)>;
+impl Scan<'_> {
+    pub(super) fn scripts(
+        &mut self,
+        stages: &[Stage],
+        cwd: &Path,
+        depth: u8,
+        visited: &mut Visits,
+    ) -> Denial {
+        if depth >= 3 {
+            return None;
+        }
+        let mut dirs = Directories::new(cwd);
+        let mut store = Storage::default();
+        let mut previous = None;
+        for s in stages {
+            store.variables(s);
+            let verdict = dirs.current.iter().find_map(|dir| {
+                store.write(self.facts, dir, s);
+                let code = store.run(self.facts, dir, s, previous)?;
+                self.inspect(&code, dir, depth, visited)
+            });
+            if verdict.is_some() {
+                return verdict;
+            }
+            previous = (s.end == "|").then_some(s);
+            dirs.advance(self.facts, s);
+        }
+        None
+    }
+    fn inspect(&mut self, p: &Program, dir: &Path, depth: u8, visited: &mut Visits) -> Denial {
+        if depth > 0
+            && let Source::File { key, .. } = &p.source
+            && !visited.insert((key.clone(), depth, dir.into()))
+        {
+            return None;
+        }
+        let mut seen = HashSet::new();
+        for code in &p.readings {
+            if !seen.insert(code) {
+                continue;
+            }
+            if let Some(reason) = p.overflow
+                && code.len() > LIMIT
+            {
+                return Some(reason.into());
+            }
+            if self.left < code.len() || self.facts.expired() {
+                return Some(BUDGET.into());
+            }
+            self.left -= code.len();
+            let reason = self.code(code, dir, depth, &mut visited.clone());
+            if reason.as_deref().is_some_and(|r| r.starts_with(BROAD_KILL)) {
+                return Some(format!("{BROAD_KILL} Found inside {}.", p.source));
+            }
+            if reason.is_some() {
+                return reason;
+            }
+        }
+        None
+    }
+    fn code(&mut self, code: &str, dir: &Path, depth: u8, visited: &mut Visits) -> Denial {
+        let text = pattern!(r"\\\n[ \t]*").replace_all(code, "");
+        let code = bounded(&text);
+        let stages =
+            shell::parse(code).or_else(|| shell::parse(&code.replace(['"', '\'', '\\'], "")))?;
+        if processes::broad(&stages, 0)
+            || stages
+                .iter()
+                .any(|s| processes::direct(&s.words()).is_some())
+        {
+            return Some(BROAD_KILL.into());
+        }
+        self.scripts(&stages, dir, depth + 1, visited)
+    }
+}
+
+fn bounded(code: &str) -> &str {
+    let end = pattern!(r#"<<-?[ \t]*['"]?(\w+)"#)
+        .captures_iter(code)
+        .find(|m| m[1].chars().count() > 256)
+        .and_then(|m| m.get(0))
+        .map_or(code.len(), |m| m.start());
+    let code = &code[..end];
+    let cut = code
+        .as_bytes()
+        .windows(2)
+        .enumerate()
+        .filter(|(_, pair)| *pair == b"<<")
+        .nth(64);
+    cut.map_or(code, |(i, _)| &code[..i])
+}
+
+#[cfg(test)]
+mod tests;
