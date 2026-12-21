@@ -25,13 +25,13 @@ fn home() -> TempDir {
 fn install(root: &Path, legacy: bool) {
     install_env(root, legacy, "none");
 }
-fn install_env(root: &Path, legacy: bool, adapter: &str) {
+fn command(root: &Path, legacy: bool, adapter: &str) -> Command {
     let mut command = if legacy {
         Command::new("/bin/bash")
     } else {
         Command::new(env!("CARGO_BIN_EXE_orch"))
     };
-    let result = command
+    command
         .arg(if legacy { "install.sh" } else { "setup" })
         .env_clear()
         .env("HOME", root)
@@ -46,9 +46,11 @@ fn install_env(root: &Path, legacy: bool, adapter: &str) {
             ),
         )
         .env("ORCH_REPO_URL", env!("CARGO_MANIFEST_DIR"))
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .output()
-        .unwrap();
+        .env("GIT_CONFIG_GLOBAL", "/dev/null");
+    command
+}
+fn install_env(root: &Path, legacy: bool, adapter: &str) {
+    let result = command(root, legacy, adapter).output().unwrap();
     assert!(
         result.status.success(),
         "{}",
@@ -56,7 +58,17 @@ fn install_env(root: &Path, legacy: bool, adapter: &str) {
     );
     let output = String::from_utf8_lossy(&result.stdout);
     if adapter == "none" {
-        for hint in ["gh logged out", "gh auth login", "PATH setup", "fill in", "ORCH_PR_AUTHOR ORCH_CODEX_WORKER_MODEL", "repo settings", "verified", "denies a forbidden command", "Chrome PR tabs host"] {
+        for hint in [
+            "gh logged out",
+            "gh auth login",
+            "PATH setup",
+            "fill in",
+            "ORCH_PR_AUTHOR ORCH_CODEX_WORKER_MODEL",
+            "repo settings",
+            "verified",
+            "denies a forbidden command",
+            "Chrome PR tabs host",
+        ] {
             assert!(output.contains(hint), "{hint}");
         }
     }

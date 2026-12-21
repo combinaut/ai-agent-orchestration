@@ -70,3 +70,40 @@ fn check_services(root: &std::path::Path, mac: bool) {
     assert!(rendered.contains(if mac { "/a&amp;b" } else { "/a&b" }));
     assert!(dir.join(".registered-revision").is_file());
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn failed_start_unloads_and_continues_without_revision() {
+    let temp = home();
+    let root = temp.path();
+    let stub = MANAGER.replace("  print*", "  kickstart*context) exit 1;;\n  print*");
+    fs::write(root.join("bin/launchctl"), stub).unwrap();
+    fs::write(
+        root.join(".claude/orchestration.toml"),
+        "[watchers]\nservice=true\n[herdr]\nbin='/bin/herdr'\nsocket='/sock'\n[pr]\nauthor='me'\n",
+    )
+    .unwrap();
+    let result = super::command(root, false, "none").output().unwrap();
+    assert!(!result.status.success());
+    let out = String::from_utf8_lossy(&result.stdout);
+    assert!(
+        out.contains("@step failed Set up background services"),
+        "{out}"
+    );
+    assert!(out.contains("Failed:") && out.contains("@step done Update agent rules"));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Run orch setup again"));
+    let calls = fs::read_to_string(root.join("bin/services")).unwrap();
+    assert!(
+        calls
+            .split_once("bootout ")
+            .unwrap()
+            .1
+            .contains("bootstrap ")
+    );
+    assert!(
+        !root
+            .join(".claude/coordinator/watchers/.registered-revision")
+            .exists()
+    );
+    assert!(root.join(".codex/AGENTS.md").is_file());
+}

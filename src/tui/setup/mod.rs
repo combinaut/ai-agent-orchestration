@@ -157,7 +157,10 @@ fn install(
     stop: &AtomicBool,
 ) -> Result<(), Error> {
     term.draw(|f| app.draw(f))?;
-    session.apply(config, |index, _| {
+    session.apply(config, |index, _, event| {
+        if !matches!(event, crate::external::setup::ApplyEvent::Start) {
+            return Ok(());
+        }
         if stop.load(Ordering::Relaxed) {
             return Err(interrupted());
         }

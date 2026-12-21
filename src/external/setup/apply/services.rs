@@ -5,6 +5,7 @@ use crate::domain::{
     setup::{quote, substitute},
 };
 use serde_json::json;
+mod launch;
 
 fn tool_values(facts: &Facts, text: &str) -> Result<settings::Values, Error> {
     let home = &facts.layout.home.to_string_lossy();
@@ -147,8 +148,7 @@ pub(super) fn manage(facts: &Facts, path: &Path, mode: Mode) -> Result<(), Error
     }
     if mode == Mode::Register {
         let file = facts.units.service_dir.join(name);
-        ctl(&["bootstrap", &domain, &file.to_string_lossy()])?;
-        ctl(&["kickstart", &label])?;
+        launch::start(&domain, &label, &file)?;
     }
     Ok(())
 }

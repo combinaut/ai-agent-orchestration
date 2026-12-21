@@ -29,6 +29,8 @@ pub(crate) enum Error {
     Read(PathBuf, #[source] io::Error),
     #[error("{0}")]
     Probe(String),
+    #[error("Failed: watcher service errors. Run orch setup again.\n{0}")]
+    Services(String),
     #[error(transparent)]
     Io(#[from] io::Error),
 }

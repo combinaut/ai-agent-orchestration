@@ -10,6 +10,7 @@ use std::{
 
 mod apply;
 mod session;
+pub(crate) use session::Event as ApplyEvent;
 pub(crate) use session::Session;
 mod checkout;
 mod child;
@@ -145,7 +146,7 @@ fn inspect_locked(
     })
 }
 
+mod notices;
 #[cfg(test)]
 mod tests;
-mod notices;
 pub(crate) use notices::hints;

@@ -3,7 +3,9 @@ use super::{
     read, settings, variable,
 };
 use crate::domain::setup::{Action, config::prepare, plan};
+mod install;
 mod lock;
+pub(crate) use install::Event;
 use lock::Lock;
 
 pub(crate) struct Session {
@@ -100,7 +102,7 @@ impl Session {
     pub(crate) fn apply(
         &self,
         config: &str,
-        mut progress: impl FnMut(usize, &Action) -> Result<(), Error>,
+        mut progress: impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
     ) -> Result<(), Error> {
         let layout = &self.facts.layout;
         let _lock = Lock::acquire(layout.claude().join(".orch-install.lock"))?;
@@ -139,32 +141,6 @@ impl Session {
             ));
         }
         Ok((facts, source))
-    }
-    fn install(
-        &self,
-        facts: &Facts,
-        source: &Source,
-        config: &str,
-        progress: &mut impl FnMut(usize, &Action) -> Result<(), Error>,
-    ) -> Result<(), Error> {
-        let actions = plan(facts);
-        let mut writer = apply::Writer::new(facts, &actions, config)?;
-        for (index, action) in actions.iter().enumerate() {
-            progress(index, action)?;
-            match action {
-                Action::Clone(path) => {
-                    fs::create_dir_all(apply::parent(path)?)?;
-                    fs::rename(&source.root, path)?;
-                }
-                Action::Update(path) => {
-                    git(path, &["merge", "-q", "--ff-only", self.revision.trim()])?;
-                }
-                _ => writer
-                    .execute(action)
-                    .map_err(|e| Error::Probe(format!("{action}: {e}")))?,
-            }
-        }
-        Ok(())
     }
 }
 

@@ -1,53 +1,9 @@
 use super::{Action, Error, Session, Write, io};
 use crate::domain::setup::{Checkout, Entry, Facts, stages, targets};
 
-const STEPS: [&str; 5] = [
-    "Link shared files",
-    "Update settings",
-    "Set up the environment",
-    "Set up background services",
-    "Update agent rules",
-];
-
-struct Progress {
-    enabled: bool,
-    step: usize,
-    remaining: usize,
-    sizes: [usize; 5],
-}
-
-impl Progress {
-    fn begin(facts: &Facts, out: &mut impl Write) -> Result<Self, Error> {
-        let enabled =
-            !facts.links_only && std::env::var("ORCH_INSTALL_PROGRESS").as_deref() == Ok("1");
-        let sizes = stages(facts).map(|v| v.len());
-        if enabled {
-            for name in STEPS {
-                writeln!(out, "@step plan {name}")?;
-            }
-            writeln!(out, "@step running {}", STEPS[0])?;
-        }
-        Ok(Self {
-            enabled,
-            step: 0,
-            remaining: sizes[0],
-            sizes,
-        })
-    }
-    fn advance(&mut self, out: &mut impl Write) -> io::Result<()> {
-        if !self.enabled {
-            return Ok(());
-        }
-        while self.remaining == 0 && self.step + 1 < STEPS.len() {
-            writeln!(out, "@step done {}", STEPS[self.step])?;
-            self.step += 1;
-            self.remaining = self.sizes[self.step];
-            writeln!(out, "@step running {}", STEPS[self.step])?;
-        }
-        self.remaining = self.remaining.saturating_sub(1);
-        Ok(())
-    }
-}
+mod progress;
+use crate::external::setup::ApplyEvent;
+use progress::{Progress, STEPS};
 
 fn summary(facts: &Facts, out: &mut impl Write) -> io::Result<(usize, usize)> {
     let mut current = 0;
@@ -96,7 +52,11 @@ fn notes(facts: &Facts, out: &mut impl Write) -> io::Result<usize> {
         )?;
     }
     if facts.integration.chrome.is_none() {
-        writeln!(out, "{:<15} Chrome PR tabs host (no Chrome profile)", "skipped")?;
+        writeln!(
+            out,
+            "{:<15} Chrome PR tabs host (no Chrome profile)",
+            "skipped"
+        )?;
         skipped += 1;
     }
     Ok(skipped)
@@ -128,50 +88,68 @@ pub(super) fn run(session: &Session) -> Result<(), Error> {
     let mut out = io::stdout().lock();
     let facts = &session.facts;
     let mut progress = Progress::begin(facts, &mut out)?;
-    let actions = super::plan(facts);
-    let result = session.apply(&session.config, |i, _| {
-        if i > 0 {
-            completed(&mut out, &actions[i - 1])?;
+    let mut linked = 0;
+    let mut backups = 0;
+    let result = session.apply(&session.config, |_, action, event| {
+        match event {
+            ApplyEvent::Start => progress.advance(&mut out)?,
+            ApplyEvent::Done => {
+                linked += usize::from(matches!(action, Action::Link(..) | Action::Register(_)));
+                backups += usize::from(matches!(action, Action::Backup(_)));
+                completed(&mut out, action)?;
+            }
+            ApplyEvent::Failed(reason) => {
+                progress.failed = true;
+                writeln!(out, "failed          {reason}")?;
+            }
+            ApplyEvent::Skipped => (),
         }
-        progress.advance(&mut out)?;
         Ok(())
     });
-    if result.is_ok() {
-        if let Some(last) = actions.last() {
-            completed(&mut out, last)?;
-        }
+    let finished = matches!(result, Ok(()) | Err(Error::Services(_)));
+    if finished {
         progress.advance(&mut out)?;
     }
     if progress.enabled {
-        let state = if result.is_ok() { "done" } else { "failed" };
+        let state = if finished && !progress.failed {
+            "done"
+        } else {
+            "failed"
+        };
         writeln!(out, "@step {state} {}", STEPS[progress.step])?;
     }
-    result?;
+    if !finished {
+        return result;
+    }
     if !facts.links_only {
         for (label, hint) in crate::external::setup::hints(facts) {
             writeln!(out, "{label:<15} {hint}")?;
         }
         let missing = session.missing_keys()?;
         if !missing.is_empty() {
-            writeln!(out, "{:<15} {}: {missing}", "fill in", facts.settings.path.display())?;
+            writeln!(
+                out,
+                "{:<15} {}: {missing}",
+                "fill in",
+                facts.settings.path.display()
+            )?;
         }
-        writeln!(out, "{:<15} per repo in .orchestration.toml (committed) and .orchestration.local.toml (git-ignored); see {}/docs/settings.md", "repo settings", facts.layout.repo.display())?;
+        writeln!(
+            out,
+            "{:<15} per repo in .orchestration.toml (committed) and .orchestration.local.toml (git-ignored); see {}/docs/settings.md",
+            "repo settings",
+            facts.layout.repo.display()
+        )?;
         for link in session.guard_links()? {
-            writeln!(out, "{:<15} {link} (link only, untested whether it denies a forbidden command)", "verified")?;
+            writeln!(
+                out,
+                "{:<15} {link} (link only, untested whether it denies a forbidden command)",
+                "verified"
+            )?;
         }
     }
-    finish(facts, &actions, &mut out)
-}
-fn finish(facts: &Facts, actions: &[Action], out: &mut impl Write) -> Result<(), Error> {
-    let linked = actions
-        .iter()
-        .filter(|a| matches!(a, Action::Link(..) | Action::Register(_)))
-        .count();
-    let backups = actions
-        .iter()
-        .filter(|a| matches!(a, Action::Backup(_)))
-        .count();
-    let (ok, skipped) = summary(facts, out)?;
+    let state = if result.is_ok() { "Done" } else { "Failed" };
+    let (ok, skipped) = summary(facts, &mut out)?;
     let end = if facts.links_only {
         "; settings and services were not touched."
     } else {
@@ -179,7 +157,7 @@ fn finish(facts: &Facts, actions: &[Action], out: &mut impl Write) -> Result<(),
     };
     writeln!(
         out,
-        "Done: {linked} linked, {ok} already linked, {backups} backed up, {skipped} skipped{end}"
+        "{state}: {linked} linked, {ok} already linked, {backups} backed up, {skipped} skipped{end}"
     )?;
-    Ok(())
+    result
 }
