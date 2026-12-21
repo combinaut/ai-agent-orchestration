@@ -66,7 +66,7 @@ fn document(stage: &mut Stage, stdin: bool, tag: &str, body: &str) {
         && let Ok(parts) =
             brush_parser::word::parse_heredoc(body, &brush_parser::ParserOptions::default())
     {
-        super::substitutions(&parts, &mut stage.subs);
+        super::substitutions(body, &parts, &mut stage.subs);
     }
     if stdin {
         stage.doc = Some(body.into());

@@ -25,7 +25,7 @@ impl Stage {
         if token.contains(['$', '`'])
             && let Ok(parts) = word::parse(token, &ParserOptions::default())
         {
-            substitutions(&parts, &mut self.subs);
+            substitutions(token, &parts, &mut self.subs);
             if token.contains("$'") {
                 return parts.iter().map(|part| literal(token, part)).collect();
             }
@@ -53,15 +53,31 @@ use brush_parser::{
     word::{self, WordPiece, WordPieceWithSource},
 };
 
-fn substitutions(parts: &[WordPieceWithSource], out: &mut Vec<String>) {
+fn substitutions(source: &str, parts: &[WordPieceWithSource], out: &mut Vec<String>) {
     for part in parts {
         match &part.piece {
             WordPiece::CommandSubstitution(code)
             | WordPiece::BackquotedCommandSubstitution(code) => out.push(code.clone()),
             WordPiece::DoubleQuotedSequence(inner)
-            | WordPiece::GettextDoubleQuotedSequence(inner) => substitutions(inner, out),
+            | WordPiece::GettextDoubleQuotedSequence(inner) => substitutions(source, inner, out),
+            WordPiece::ParameterExpansion(_) => {
+                parameter(&source[part.start_index..part.end_index], out)
+            }
+            WordPiece::ArithmeticExpression(expr) => expression(&expr.value, out),
             _ => {}
         }
+    }
+}
+
+fn parameter(raw: &str, out: &mut Vec<String>) {
+    if let Some(body) = raw.strip_prefix("${").and_then(|s| s.strip_suffix('}')) {
+        expression(body, out);
+    }
+}
+
+fn expression(body: &str, out: &mut Vec<String>) {
+    if let Ok(parts) = word::parse(body, &ParserOptions::default()) {
+        substitutions(body, &parts, out);
     }
 }
 
@@ -115,7 +131,11 @@ fn recover(raw: &str, error: TokenizerError) -> Option<Vec<Stage>> {
         }
         _ => return None,
     };
-    let mut result = parse(&format!("{raw}{suffix}"))?;
+    let Some(mut result) = parse(&format!("{raw}{suffix}")) else {
+        let mut stages = parse(&format!("{raw}))"))?;
+        stages.pop();
+        return Some(stages);
+    };
     let tail = result.last_mut()?;
     if suffix == ")" {
         tail.open = tail.subs.pop();

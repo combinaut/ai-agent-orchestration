@@ -22,7 +22,20 @@
     "echo \"$(echo $(pkill vite))\"",
     "echo `kill -9 \\`pgrep -f node\\``",
     "printf %s `kill \\`pgrep --full ruby\\``",
-    "x=\"`kill -TERM \\`pgrep -f worker\\``\""
+    "x=\"`kill -TERM \\`pgrep -f worker\\``\"",
+    "echo $((  $(kill -9 -1) + 1 ))",
+    "echo \"$((  $(kill -9 -1) + 1 ))\"",
+    "echo ${x:-$(kill -9 -1)}",
+    "echo ${a[$(pkill -f vite)]}",
+    "echo $[ $(kill -9 -1) ]",
+    "echo ${x/a/$(kill -9 -1)}",
+    "echo \"${x:-$(pkill -f vite)}\"",
+    "cat <<EOF\n${x:+`pkill ruby`}\nEOF",
+    "echo ${x%$(pkill node)}",
+    "echo ${a[`pkill vite`]}",
+    "echo $((1+`pkill vite`))",
+    "cat <<EOF\n$[ 1 + `pkill vite` ]\nEOF",
+    "echo $[ 3 + $(kill -9 -1) ]"
   ],
   "push": [
     "cat <<'EOF' | bash\ngit push origin main\nEOF",
@@ -33,7 +46,12 @@
     "eval <<< 'git push origin main'",
     "zsh <<END\ngit push origin master\nEND",
     "sh <<< 'git push origin main'",
-    "echo \"$(git push origin main)\""
+    "echo \"$(git push origin main)\"",
+    "x=$(( $(git push origin main) ))",
+    "echo ${x:=$(git push origin main)}",
+    "echo ${x:-${y:-$(git push origin main)}}",
+    "echo $[ `git push origin main` ]",
+    "cat <<EOF\n$(( $(git push origin main) ))\nEOF"
   ],
   "allow": [
     "cat <<'END'\n$(pkill ruby)\nEND",
@@ -44,6 +62,12 @@
     "echo <<END | sh\npkill node\nEND",
     "sh 3<<END\npkill node\nEND",
     "sh -c true <<< 'git push origin main'",
-    "echo \"$'\\x67it' push origin main\""
+    "echo \"$'\\x67it' push origin main\"",
+    "kill -9 -1 $((1+",
+    "echo $((1+$(echo 3)))",
+    "echo ${x:-$(git status)}",
+    "echo '${x:-$(pkill vite)}'",
+    "echo $[ 3 + `echo 2` ]",
+    "cat <<'EOF'\n${x:-$(pkill ruby)}\nEOF"
   ]
 }
