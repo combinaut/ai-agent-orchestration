@@ -56,6 +56,12 @@ fn failed_expansions_deny() {
 #[test]
 fn recovered_substitutions_are_checked() {
     for cmd in [
+        "echo '$(date)",
+        "echo 'text `date`",
+        "echo é '${HOME}",
+        r#"echo "\$(date)"#,
+        "cat <<EOF\n\\$(date)",
+        "cat 3<<EOF\n\\`date`",
         r#"echo "$(date)"#,
         r#"echo "`date`"#,
         r#"echo "${x:-$(date)}"#,
@@ -64,6 +70,18 @@ fn recovered_substitutions_are_checked() {
         "echo $((1+",
     ] {
         assert!(failure(&super::command(cmd)).is_some(), "{cmd}");
+    }
+}
+
+#[test]
+fn completed_literals_do_not_block_repair() {
+    for input in [
+        "echo '$(date)'; cat <<-EOF\nhello",
+        "echo '$(date)'; echo 'ok",
+        "echo é 'hello",
+        "echo \"hello",
+    ] {
+        assert!(failure(&super::command(input)).is_none(), "{input}");
     }
 }
 

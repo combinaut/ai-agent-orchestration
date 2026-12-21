@@ -39,6 +39,15 @@ fn both(command: &str) {
 #[test]
 fn incomplete_quotes_with_substitutions() {
     for cmd in [
+        "echo '$(kill -9 -1)",
+        "echo '`kill -9 -1`",
+        "echo '${x:-$(kill -9 -1)}",
+        "echo '${HOME}",
+        r#"echo "\$(kill -9 -1)"#,
+        "cat <<EOF\n\\$(kill -9 -1)",
+        "cat <<'EOF'\n$(kill -9 -1)",
+        "echo `kill -9 -1",
+        "echo $(kill -9 -1",
         r#"echo "$(kill -9 -1)"#,
         r#"echo "`kill -9 -1`"#,
         r#"echo "${x:-$(kill -9 -1)}"#,
