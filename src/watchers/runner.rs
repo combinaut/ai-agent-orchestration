@@ -30,7 +30,7 @@ pub(crate) fn run(
         return cycle(dir, &stop);
     }
     let (period, budget) = mode.timing();
-    let delay = Duration::from_secs(interval.unwrap_or(period));
+    let (delay, feed) = cadence(mode, dir, once, interval.unwrap_or(period));
     while !stop.load(Ordering::Relaxed) {
         let result = scan(mode, dir, &stop, Duration::from_secs(budget), scope, false);
         if !matches!(
@@ -51,13 +51,16 @@ pub(crate) fn run(
             eprintln!("{}: {e}", mode.name());
         }
         let until = Instant::now() + delay;
-        while_waiting(until, &stop);
+        while_waiting(until, &stop, feed.as_ref());
     }
     Ok(())
 }
-fn while_waiting(end: Instant, stop: &AtomicBool) {
+fn while_waiting(end: Instant, stop: &AtomicBool, feed: Option<&super::feed::Feed>) {
     while Instant::now() < end && !stop.load(Ordering::Relaxed) {
-        std::thread::sleep(
+        if feed.is_some_and(super::feed::Feed::changed) {
+            break;
+        }
+        std::thread::park_timeout(
             end.saturating_duration_since(Instant::now())
                 .min(Duration::from_millis(200)),
         );
@@ -76,6 +79,13 @@ fn scan(
         .args(["watch", mode.name(), "--scan", "--state-dir"])
         .arg(dir)
         .env_remove("ORCH_WATCH_PREVIEW")
+        .env(
+            "ORCH_SCAN_END",
+            crate::external::github::now()
+                .after(budget.as_secs_f64() - 1.)
+                .mono
+                .to_string(),
+        )
         .env("ORCH_WATCH_PID", std::process::id().to_string())
         .setpgid();
     if let Some(query) = scope {
@@ -87,9 +97,7 @@ fn scan(
     let job = cmd.start()?;
     let result = wait(&job, end, stop);
     if !matches!(result, Ok(()) | Err(Error::Child(_))) {
-        let _ = job.send_signal_group(SIGKILL);
-        let _ = job.wait_timeout(Duration::from_secs(1));
-        job.detach();
+        stop_scan(&job);
     }
     result
 }
@@ -133,4 +141,32 @@ fn cycle(dir: &Path, stop: &AtomicBool) -> Result<()> {
         }
     }
     result
+}
+fn cadence(
+    mode: Mode,
+    dir: &Path,
+    once: bool,
+    period: u64,
+) -> (Duration, Option<super::feed::Feed>) {
+    let feed = if mode == Mode::Feed && !once {
+        super::feed::Feed::attach(dir)
+            .map_err(|e| eprintln!("feed events unavailable: {e}"))
+            .ok()
+    } else {
+        None
+    };
+
+    let delay = Duration::from_secs(if mode == Mode::Feed {
+        period.clamp(1, 10)
+    } else {
+        period
+    });
+    (delay, feed)
+}
+fn stop_scan(job: &subprocess::Job) {
+    let _ = job.send_signal_group(SIGTERM);
+    std::thread::sleep(Duration::from_millis(250));
+    let _ = job.send_signal_group(SIGKILL);
+    let _ = job.wait_timeout(Duration::from_secs(1));
+    job.detach();
 }

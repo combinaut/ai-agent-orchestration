@@ -8,6 +8,14 @@ const TICK: Duration = Duration::from_millis(100);
 
 impl Client {
     pub(super) fn capture(&self, r: &Request<'_>, holder: &Path) -> Result<Reply> {
+        let mut deadline = r.deadline;
+        if r.caller == "orch-watch"
+            && let Some(end) = env::var("ORCH_SCAN_END")
+                .ok()
+                .and_then(|s| s.parse::<f64>().ok())
+        {
+            deadline.mono = deadline.mono.min(end);
+        }
         let mut command = Exec::cmd(env::current_exe()?)
             .arg0("orch")
             .arg("__github_supervise")
@@ -15,20 +23,17 @@ impl Client {
             .env("GH_DEBUG", "api")
             .env("GITHUB_POLL_HOLDER", holder)
             .env("GITHUB_POLL_STATE", &self.path)
-            .env("GITHUB_POLL_DEADLINE", r.deadline.wall.to_string())
-            .env(
-                "GITHUB_POLL_MONOTONIC_DEADLINE",
-                r.deadline.mono.to_string(),
-            )
+            .env("GITHUB_POLL_DEADLINE", deadline.wall.to_string())
+            .env("GITHUB_POLL_MONOTONIC_DEADLINE", deadline.mono.to_string())
             .stdout(Redirection::Pipe)
             .stderr(Redirection::Pipe)
             .setpgid();
         if let Some(bytes) = r.input {
             command = command.stdin(bytes.to_vec());
         }
-        self.check(r.deadline)?;
+        self.check(deadline)?;
         let mut job = command.start()?;
-        let result = self.collect(&mut job, r.deadline);
+        let result = self.collect(&mut job, deadline);
         if result.is_err() {
             let _ = job.send_signal_group(SIGKILL);
             let _ = job.wait_timeout(Duration::from_secs(1));

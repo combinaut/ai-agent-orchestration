@@ -1,6 +1,7 @@
 mod answers;
 mod context;
 mod event;
+mod feed;
 mod focus;
 mod hog;
 mod inbox;
@@ -71,7 +72,7 @@ impl Mode {
             Self::Focus => (900, 120),
             Self::Usage => (60, 30),
             Self::Cycle => (60, 1800),
-            Self::Feed => (1, 5),
+            Self::Feed => (10, 5),
         }
     }
 }
