@@ -1,9 +1,13 @@
-use super::{Duration, Error, Exec, Instant, Path, Result, Session, fs, variable};
+use super::{Duration, Error, Exec, Instant, Path, Result, Rules, Session, fs, variable};
 use crate::domain::legacy::diff::Hits;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 mod admission;
 mod files;
+#[cfg(test)]
+mod tests;
+
+type Read<'a> = dyn Fn(&[&str]) -> Result<String> + 'a;
 
 fn encode(raw: &str) -> String {
     const SET: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC
@@ -43,21 +47,22 @@ impl Session {
             })
             .map(str::to_owned)
     }
-    fn committed(&self, repo: &str, base: &str) -> Result<String> {
-        let endpoint = format!(
-            "repos/{repo}/contents/.orchestration.toml?ref={}",
-            encode(base)
-        );
-        match self.gh(&[
-            "api",
-            "-H",
-            "Accept: application/vnd.github.raw+json",
-            &endpoint,
-        ]) {
-            Err(e) if e.to_string().contains("HTTP 404") => Ok(String::new()),
-            Ok(text) if text.trim().is_empty() => Ok(String::new()),
-            result => result,
-        }
+}
+
+fn committed(gh: &Read<'_>, repo: &str, base: &str) -> Result<String> {
+    let endpoint = format!(
+        "repos/{repo}/contents/.orchestration.toml?ref={}",
+        encode(base)
+    );
+    match gh(&[
+        "api",
+        "-H",
+        "Accept: application/vnd.github.raw+json",
+        &endpoint,
+    ]) {
+        Err(e) if e.to_string().contains("HTTP 404") => Ok(String::new()),
+        Ok(text) if text.trim().is_empty() => Ok(String::new()),
+        result => result,
     }
 }
 pub(crate) fn scan(repo: &str, number: &str, limit: &str) -> Result<()> {
@@ -70,33 +75,46 @@ pub(crate) fn scan(repo: &str, number: &str, limit: &str) -> Result<()> {
         })?
         .to_string();
     let session = Session(Instant::now() + Duration::from_secs(180));
-    let pr = view(&session, repo, &id)?;
+    let text = scan_text(repo, &id, limit, &|args| session.gh(args), |label, text| {
+        session.rules(label, text, session.clone_for(repo).as_deref())
+    })?;
+    print!("{text}");
+    Ok(())
+}
+
+fn scan_text(
+    repo: &str,
+    id: &str,
+    limit: &str,
+    gh: &Read<'_>,
+    rules: impl FnOnce(&str, &str) -> Result<Option<Rules>>,
+) -> Result<String> {
+    let pr = view(gh, repo, id)?;
     let base = pr["baseRefName"]
         .as_str()
         .ok_or_else(|| Error::Invalid("'baseRefName'".into()))?;
-    let text = session.committed(repo, base)?;
+    let text = committed(gh, repo, base)?;
     let label = format!("{repo}@{base}:.orchestration.toml");
-    let Some(rules) = session.rules(&label, &text, session.clone_for(repo).as_deref())? else {
+    let Some(rules) = rules(&label, &text)? else {
         eprintln!(
             "legacy-scan: {repo}@{base} has no [[legacy.rules]] in its repo settings; nothing to scan"
         );
-        return Ok(());
+        return Ok(String::new());
     };
     let mut hits = Hits::new(&rules);
-    match session.gh(&["pr", "diff", &id, "-R", repo]) {
+    match gh(&["pr", "diff", id, "-R", repo]) {
         Ok(diff) if diff.trim().is_empty() => {
             return Err(Error::Invalid("gh empty response".into()));
         }
         Ok(diff) => hits.diff(&diff)?,
-        Err(e) if too_large(&e) => files::fallback(&session, &mut hits, repo, &id, &pr, limit)?,
+        Err(e) if too_large(&e) => files::fallback(gh, &mut hits, repo, id, &pr, limit)?,
         Err(e) => return Err(e),
     }
-    print!("{}", hits.text);
-    Ok(())
+    Ok(hits.text)
 }
 
-fn view(session: &Session, repo: &str, id: &str) -> Result<Value> {
-    let raw = session.gh(&[
+fn view(gh: &Read<'_>, repo: &str, id: &str) -> Result<Value> {
+    let raw = gh(&[
         "pr",
         "view",
         id,

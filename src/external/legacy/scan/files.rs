@@ -1,9 +1,9 @@
-use super::{Error, Hits, Result, Session, Value, encode};
+use super::{Error, Hits, Read, Result, Value, encode};
 use crate::domain::legacy::diff::inserted;
 use base64::{Engine, engine::general_purpose::STANDARD};
 
 pub(super) fn fallback(
-    session: &Session,
+    gh: &Read<'_>,
     hits: &mut Hits,
     repo: &str,
     id: &str,
@@ -11,7 +11,7 @@ pub(super) fn fallback(
     limit: &str,
 ) -> Result<()> {
     let endpoint = format!("repos/{repo}/pulls/{id}/files?per_page=100");
-    let raw = session.gh(&["api", "--paginate", &endpoint])?;
+    let raw = gh(&["api", "--paginate", &endpoint])?;
     let limit = limit
         .parse::<usize>()
         .ok()
@@ -20,7 +20,7 @@ pub(super) fn fallback(
             Error::Invalid("ORCH_LEGACY_READS_MAX must be between 1 and a positive integer".into())
         })?;
     let mut reader = Reader {
-        session,
+        gh,
         repo,
         pr,
         limit,
@@ -39,7 +39,7 @@ pub(super) fn fallback(
     Ok(())
 }
 struct Reader<'a> {
-    session: &'a Session,
+    gh: &'a Read<'a>,
     repo: &'a str,
     pr: &'a Value,
     limit: usize,
@@ -106,9 +106,7 @@ impl Reader<'_> {
         }
         let name = encode(self.pr["baseRefName"].as_str().unwrap_or_default());
         let endpoint = format!("repos/{}/compare/{name}...{head}", self.repo);
-        let sha = self
-            .session
-            .gh(&["api", &endpoint, "--jq", ".merge_base_commit.sha"])?;
+        let sha = (self.gh)(&["api", &endpoint, "--jq", ".merge_base_commit.sha"])?;
         let base = sha.trim().to_owned();
         self.base = Some(base.clone());
         Ok(base)
@@ -125,7 +123,7 @@ impl Reader<'_> {
         })?;
         let encoded = path.split('/').map(encode).collect::<Vec<_>>().join("/");
         let endpoint = format!("repos/{repo}/contents/{encoded}?ref={rev}");
-        let entry: Value = serde_json::from_str(&self.session.gh(&["api", &endpoint])?)?;
+        let entry: Value = serde_json::from_str(&(self.gh)(&["api", &endpoint])?)?;
         Self::decode(path, &entry)
     }
     fn decode(path: &str, entry: &Value) -> Result<Option<String>> {

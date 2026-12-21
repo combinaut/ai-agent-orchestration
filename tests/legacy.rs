@@ -79,16 +79,13 @@ const GH: &str = r#"#!/bin/sh
 case "$*" in
  "pr view "*) echo '{"baseRefName":"a/b","headRefOid":"123"}';;
  *".orchestration.toml?ref=a%2Fb") printf '[[legacy.rules]]\nkind="OLD"\npaths=["**"]\n';;
- "pr diff "*) if [ -n "$LARGE" ];then echo too_large >&2;exit 1;fi
- printf 'diff --git a/a b/a\n+++ b/a\n@@ -1 +1 @@\n+hi\n';;
- "api --paginate "*) echo '[{"filename":"a","status":"added","additions":1}]';;
- "api repos/o/r/contents/a?ref=123") printf "%s\n" '{"encoding":"base64","size":3,"content":"aG\nkK"}';;
+ "pr diff "*) printf 'diff --git a/a b/a\n+++ b/a\n@@ -1 +1 @@\n+hi\n';;
  *) exit 2;;
 esac
 "#;
 
 #[test]
-fn scan_normal_and_patchless() {
+fn scan_prints_matches() {
     use std::os::unix::fs::PermissionsExt;
     let home = tempfile::tempdir().unwrap();
     let dir = home.path();
@@ -100,11 +97,9 @@ fn scan_normal_and_patchless() {
         .env("HOME", dir)
         .env("PATH", dir)
         .args(["legacy", "scan", "1", "o/r"]);
-    for large in ["", "yes"] {
-        let result = cmd.env("LARGE", large).output().unwrap();
-        assert!(result.status.success(), "{result:?}");
-        assert_eq!(result.stdout, b"OLD    a: hi\n");
-    }
+    let result = cmd.output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(result.stdout, b"OLD    a: hi\n");
 }
 
 #[test]
