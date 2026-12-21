@@ -31,7 +31,7 @@ fn output(cmd: &mut Command) -> String {
 fn rejects(out: &Output, reason: &str) {
     const INPUT_ERROR: i32 = 2;
     assert_eq!(out.status.code(), Some(INPUT_ERROR));
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.stdout, b"");
     let error = String::from_utf8_lossy(&out.stderr);
     assert!(
         error.starts_with("ERROR: ") && error.contains(reason),
