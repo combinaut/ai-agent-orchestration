@@ -10,8 +10,7 @@ orch setup
 For a direct install, use [`get.sh`](../get.sh).
 
 ```sh
-curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh -o /tmp/orch-get.sh
-bash /tmp/orch-get.sh
+/bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
 ```
 
 The script checks the release binary against its adjacent SHA-256 file before moving it to `~/.local/bin/orch`. Add `~/.local/bin` to your shell's `PATH` for later sessions. The script starts setup after the binary is in place.

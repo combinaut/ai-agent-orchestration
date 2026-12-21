@@ -14,8 +14,7 @@ orch setup
 Or download and run the release installer. It verifies the platform binary, installs it in `~/.local/bin`, and runs `orch setup`.
 
 ```sh
-curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh -o /tmp/orch-get.sh
-bash /tmp/orch-get.sh
+/bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
 ```
 
 See the [setup guide](docs/installer.md) for requirements and recovery. Run `orch --help` for the command list.

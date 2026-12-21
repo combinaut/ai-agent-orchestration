@@ -1,5 +1,5 @@
 #!/bin/bash
-# kit=$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh) && test -n "$kit" && /bin/bash -c "$kit" orch-get
+# /bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
 set -eu
 
 download() {
