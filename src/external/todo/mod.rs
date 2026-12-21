@@ -82,16 +82,13 @@ pub(crate) fn merge(status: &Path, state: &Path, output: &Path, queue: &Path) ->
     publish(output, markdown.as_bytes())
 }
 
-pub(crate) fn decode_state<T: serde::de::DeserializeOwned + Default>(
-    path: &Path,
-    bytes: &[u8],
-) -> T {
+pub(crate) fn decode_state(path: &Path, bytes: &[u8]) -> State {
     serde_json::from_slice(bytes).unwrap_or_else(|error| {
         eprintln!(
             "warning: invalid to-do state at {}: {error}. Starting empty.",
             path.display()
         );
-        T::default()
+        State::default()
     })
 }
 

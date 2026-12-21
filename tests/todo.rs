@@ -95,21 +95,14 @@ fn generations_survive_unreadable_sources() {
 }
 
 #[test]
-fn invalid_state_preserves_both_files() {
+fn unreadable_state_preserves_output() {
     let dir = tempdir().unwrap();
     let home = dir.path();
-    for invalid in [
-        r#"{"dismissed":["x"],"first_seen":{"x":"old"}}"#,
-        r#"{"items":{"x":{"id":"x","text":"a"}}}"#,
-        "[]",
-        "{",
-    ] {
-        fs::write(home.join("state"), invalid).unwrap();
-        fs::write(home.join("output"), "saved").unwrap();
-        assert_eq!(command(home).output().unwrap().status.code(), Some(1));
-        assert_eq!(fs::read_to_string(home.join("state")).unwrap(), invalid);
-        assert_eq!(fs::read_to_string(home.join("output")).unwrap(), "saved");
-    }
+    fs::create_dir(home.join("state")).unwrap();
+    fs::write(home.join("output"), "saved").unwrap();
+    assert!(!command(home).output().unwrap().status.success());
+    assert!(home.join("state").is_dir());
+    assert_eq!(fs::read_to_string(home.join("output")).unwrap(), "saved");
 }
 
 #[path = "todo/follow.rs"]
@@ -132,7 +125,7 @@ fn check_recovery(args: &[&str]) {
     )
     .unwrap();
     let state = coord.join("user-todo.state.json");
-    for bad in [b"{".as_slice(), b"[]", b"\xff"] {
+    for bad in CORRUPT {
         fs::write(&state, bad).unwrap();
         let out = Command::new(env!("CARGO_BIN_EXE_orch"))
             .env_clear()
@@ -152,3 +145,11 @@ fn check_recovery(args: &[&str]) {
         );
     }
 }
+
+const CORRUPT: &[&[u8]] = &[
+    br#"{"dismissed":["x"],"first_seen":{"x":"old"}}"#,
+    br#"{"items":{"x":{"id":"x","text":"a"}}}"#,
+    b"{",
+    b"[]",
+    b"\xff",
+];

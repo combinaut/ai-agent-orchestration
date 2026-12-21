@@ -87,9 +87,9 @@ fn render(
 pub(super) fn load(path: &Path) -> Result<Value> {
     if path.try_exists()? {
         let bytes = watch::read_bytes(path, 8 * 1024 * 1024)?;
-        Ok(Value::Object(crate::external::todo::decode_state(
+        Ok(serde_json::to_value(crate::external::todo::decode_state(
             path, &bytes,
-        )))
+        ))?)
     } else {
         Ok(json!({}))
     }
