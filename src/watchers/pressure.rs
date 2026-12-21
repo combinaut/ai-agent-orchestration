@@ -15,22 +15,15 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, now: i64) -> Result<
     let mut metrics = machine::host();
     let mut top = String::new();
     let mut ticks = std::collections::BTreeMap::new();
-    let mut extra = vec![];
+    let (mut extra, mut claim) = (vec![], None);
     if mode == Mode::Balance {
-        let path =
-            crate::paths::Paths::from_env().map_err(|e| super::Error::Invalid(e.to_string()))?;
-        let mut dir = path.claude.root().join("heavy-slots");
-        if !cfg["ORCH_HEAVY_SLOTS_DIR"].is_empty() {
-            dir = cfg["ORCH_HEAVY_SLOTS_DIR"].clone().into();
-        }
+        let dir = slots::directory(&cfg)?;
         metrics.insert("slots", balance::slots(&dir).ok().map(f64::from));
         (top, ticks) = balance::trees(&mut metrics, &old.since).unwrap_or_default();
-        extra = if db.preview {
-            vec![]
-        } else {
-            slots::take(&dir, now)
-                .unwrap_or_else(|_| vec![Alert::start("BALANCE READFAIL slot-events")])
-        };
+        if !db.preview {
+            (extra, claim) = slots::take(&dir, now)
+                .unwrap_or_else(|_| (vec![Alert::start("BALANCE READFAIL slot-events")], None));
+        }
     }
     let snap = Snapshot {
         mode,
@@ -43,7 +36,11 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, now: i64) -> Result<
     state.since.extend(ticks);
     alerts.extend(extra);
     let send = delivery::lines(old, &mut state, &snap, &alerts);
-    db.save_with_delivery(mode, state, &alerts, &send, now)
+    db.save_with_delivery(mode, state, &alerts, &send, now)?;
+    if let Some(path) = claim {
+        std::fs::remove_file(path)?;
+    }
+    Ok(())
 }
 struct Snapshot {
     mode: Mode,
