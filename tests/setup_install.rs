@@ -172,6 +172,8 @@ mod repairs;
 mod resume;
 #[path = "support/terminal.rs"]
 mod terminal;
+#[path = "support/undo.rs"]
+mod undo;
 #[path = "support/update.rs"]
 mod update;
 #[path = "support/wizard.rs"]

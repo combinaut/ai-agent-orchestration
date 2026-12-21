@@ -122,3 +122,28 @@ fn changed_config_with_identical_plan_blocks_apply() {
     assert!(!root.join(".claude/ai-agent-orchestration").exists());
     assert!(!root.join(".claude/.orch-install.lock").is_symlink());
 }
+
+#[test]
+fn wizard_confirms_undo_and_shows_live_sessions() {
+    use std::io::Write;
+    let temp = home();
+    let root = temp.path();
+    super::install(root, false);
+    let sessions = root.join(".claude/sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    fs::write(sessions.join(format!("{}.json", std::process::id())), "{}").unwrap();
+    let (mut master, slave) = terminal::terminal();
+    let child = launch(root, &slave);
+    let screen = terminal::picture(&mut master, b"\x1b[?2026l");
+    assert!(
+        screen.contains("Live Claude") && screen.contains("undo setup"),
+        "{screen}"
+    );
+    master.write_all(b"u").unwrap();
+    terminal::picture(&mut master, b"Rest");
+    assert!(root.join(".orch/setup/journal/complete").is_file());
+    master.write_all(b"\r\r").unwrap();
+    terminal::picture(&mut master, b"\x1b[?1049l");
+    assert!(child.0.wait().unwrap().success());
+    assert!(!root.join(".orch/setup/journal").exists());
+}
