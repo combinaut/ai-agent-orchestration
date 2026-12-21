@@ -1,0 +1,8 @@
+[global]
+disable = ["MD013", "MD076"]
+
+[per-file-ignores]
+"skills/*/SKILL.md" = ["MD041"]
+"worker-reports/machine-rules.md" = ["MD041"]
+# Parser inputs and captured command output have significant spacing and list markers.
+"tests/fixtures/**/*.md" = ["MD004", "MD022", "MD029", "MD031", "MD032", "MD034", "MD036", "MD040", "MD041", "MD064"]

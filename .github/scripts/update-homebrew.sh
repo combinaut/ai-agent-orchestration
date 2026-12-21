@@ -7,48 +7,35 @@ if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 
-release_url="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
+homepage="https://github.com/$GITHUB_REPOSITORY"
+release_url="$homepage/releases/download/$RELEASE_TAG"
+template="$(dirname "$0")/../homebrew/orch.rb.template"
+formula=$(<"$template")
+formula=${formula//@HOMEPAGE@/$homepage}
+formula=${formula//@VERSION@/$version}
 
-emit_download() {
-  local asset="orch-$1" checksum
+fill_download() {
+  local platform=$1 asset="orch-$2" checksum
   read -r checksum _ < "dist/$asset.sha256"
-  [[ $checksum =~ ^[0-9a-f]{64}$ ]]
-  printf '      url "%s/%s"\n      sha256 "%s"\n' "$release_url" "$asset" "$checksum"
+  if [[ ! $checksum =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Invalid SHA256 for $asset" >&2
+    exit 1
+  fi
+  formula=${formula//@${platform}_URL@/$release_url/$asset}
+  formula=${formula//@${platform}_SHA256@/$checksum}
 }
 
+fill_download MACOS_ARM64 aarch64-apple-darwin
+fill_download MACOS_X86_64 x86_64-apple-darwin
+fill_download LINUX_ARM64 aarch64-unknown-linux-gnu
+fill_download LINUX_X86_64 x86_64-unknown-linux-gnu
+
+if [[ $formula =~ @[[:alnum:]_-]+@ ]]; then
+  echo "Unfilled Homebrew placeholder: ${BASH_REMATCH[0]}" >&2
+  exit 1
+fi
 mkdir -p tap/Formula
-{
-  cat <<RUBY
-class Orch < Formula
-  desc "Agent orchestration tools"
-  homepage "https://github.com/$GITHUB_REPOSITORY"
-  version "$version"
-  license "MIT"
-
-  on_macos do
-    on_arm do
-RUBY
-  emit_download aarch64-apple-darwin
-  printf '    end\n    on_intel do\n'
-  emit_download x86_64-apple-darwin
-  printf '    end\n  end\n\n  on_linux do\n    on_arm do\n'
-  emit_download aarch64-unknown-linux-gnu
-  printf '    end\n    on_intel do\n'
-  emit_download x86_64-unknown-linux-gnu
-  cat <<'RUBY'
-    end
-  end
-
-  def install
-    bin.install Dir["orch-*"].fetch(0) => "orch"
-  end
-
-  test do
-    assert_equal "orch #{version}", shell_output("#{bin}/orch --version").strip
-  end
-end
-RUBY
-} > tap/Formula/orch.rb
+printf '%s\n' "$formula" > tap/Formula/orch.rb
 
 cd tap
 branch="release/orch-$version"
