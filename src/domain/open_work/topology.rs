@@ -8,7 +8,7 @@ use std::{collections::HashMap, path::Path};
 pub(crate) struct Location {
     pub checkout: Option<String>,
     pub repo_root: Option<String>,
-    gone: bool,
+    pub gone: bool,
 }
 #[derive(Serialize)]
 pub(crate) struct Workspace {
@@ -22,7 +22,7 @@ pub(crate) struct Workspace {
 #[derive(Serialize)]
 pub(crate) struct Work {
     pub workspaces: Vec<Workspace>,
-    panes: Vec<PaneInfo>,
+    pub panes: Vec<PaneInfo>,
 }
 #[derive(Deserialize)]
 struct Row {
@@ -58,14 +58,14 @@ struct RawPane {
     agent_status: Value,
 }
 #[derive(Serialize)]
-struct PaneInfo {
-    workspace: Option<String>,
-    pane: Option<String>,
-    title: String,
-    role: Option<String>,
-    agent: Value,
-    status: Value,
-    cwd: Option<String>,
+pub(crate) struct PaneInfo {
+    pub workspace: Option<String>,
+    pub pane: Option<String>,
+    pub title: String,
+    pub role: Option<String>,
+    pub agent: Value,
+    pub status: Value,
+    pub cwd: Option<String>,
 }
 impl From<RawPane> for PaneInfo {
     fn from(t: RawPane) -> Self {
