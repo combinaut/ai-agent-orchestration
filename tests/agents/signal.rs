@@ -1,5 +1,14 @@
 use super::{Path, Result, Stdio, cli, files, fs, record};
 use std::os::unix::fs::PermissionsExt;
+pub(super) fn foreground(pane: &str) -> Result<i32> {
+    if std::env::var("CALLER").as_deref().unwrap_or("p") != pane {
+        return Ok(0);
+    }
+    Ok(rustix::process::getppid()
+        .ok_or("no parent")?
+        .as_raw_nonzero()
+        .get())
+}
 pub(super) fn checks() -> Result {
     let dir = tempfile::tempdir()?;
     let home = dir.path();

@@ -22,7 +22,8 @@ pub(super) fn checks() -> Result {
     let reports = home.join("reports");
     cmd.arg(&reports);
     installation(&home, &mut cmd)?;
-    invalid(&home, &mut cmd)?;
+    flags(&home)?;
+    pane(&home, &mut cmd)?;
     directories(&home)?;
     links(&home)?;
     Ok(())
@@ -57,7 +58,7 @@ fn installation(home: &Path, cmd: &mut Command) -> Result {
     Ok(())
 }
 
-fn invalid(home: &Path, cmd: &mut Command) -> Result {
+fn flags(home: &Path) -> Result {
     for flag in [
         "--model",
         "--model=x",
@@ -82,6 +83,9 @@ fn invalid(home: &Path, cmd: &mut Command) -> Result {
             "expected --add-dir",
         )?;
     }
+    Ok(())
+}
+fn pane(home: &Path, cmd: &mut Command) -> Result {
     for path in [Path::new("."), &home.join("missing")] {
         refused(
             launch(home, "gemini", "worker")?
@@ -132,32 +136,32 @@ fn directories(home: &Path) -> Result {
             .arg(home.join(".local"))
             .output()?;
         let args: Value = serde_json::from_str(&ok(out)?)?;
-        assert_eq!(
-            args,
-            json!([
-                "agent",
-                "start",
-                "fix-login-bug",
-                "--kind",
-                "agy",
-                "--pane",
-                "p",
-                "--",
-                "--model",
-                tier,
-                "--mode",
-                "accept-edits",
-                "--add-dir",
-                home,
-                "--add-dir",
-                home.join(".local"),
-                "--add-dir",
-                home.join("nested/new reports")
-            ])
-        );
+        assert_eq!(args, expected(home, tier));
     }
     assert!(home.join("nested/new reports").is_dir());
     Ok(())
+}
+fn expected(home: &Path, tier: &str) -> Value {
+    json!([
+        "agent",
+        "start",
+        "fix-login-bug",
+        "--kind",
+        "agy",
+        "--pane",
+        "p",
+        "--",
+        "--model",
+        tier,
+        "--mode",
+        "accept-edits",
+        "--add-dir",
+        home,
+        "--add-dir",
+        home.join(".local"),
+        "--add-dir",
+        home.join("nested/new reports")
+    ])
 }
 
 fn links(home: &Path) -> Result {

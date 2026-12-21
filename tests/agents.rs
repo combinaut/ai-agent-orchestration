@@ -23,20 +23,14 @@ fn fake() -> Result {
             json!({"panes":[{"pane_id":"p","workspace_id":"w","agent":"codex"},{"pane_id":"q","workspace_id":"a"}]})
         }
         ["pane", "process-info", "--pane", pane] => {
-            let pid = if env::var("CALLER").as_deref().unwrap_or("p") == *pane {
-                rustix::process::getppid()
-                    .ok_or("no parent")?
-                    .as_raw_nonzero()
-                    .get()
-            } else {
-                0
-            };
+            let pid = signal::foreground(pane)?;
             json!({"process_info":{"shell_pid":99_999_999,"pane_id":pane,"foreground_processes":[{"pid":pid}]}})
         }
         ["pane", "get", _] => {
             json!({"pane":{"cwd":env::var("PANE_DIR").or_else(|_|env::var("HOME"))?}})
         }
         ["agent", "start", ..] => {
+            cases::trust_at_start(&words)?;
             if env::var_os("ARGV").is_some() {
                 println!("{}", json!(args));
             } else {

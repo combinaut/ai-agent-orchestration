@@ -45,13 +45,12 @@ pub(crate) fn close(client: &impl Herdr, pane: &str, settings: &Values, home: &P
 mod tests {
     use super::*;
     use crate::external::agents::Client;
-    use std::time::Instant;
+    use std::{os::unix::fs::PermissionsExt, time::Instant};
 
     #[test]
     fn expired_lookup() {
         let root = tempfile::tempdir().unwrap();
         let script = root.path().join("herdr");
-        use std::os::unix::fs::PermissionsExt;
         assert!(
             std::process::Command::new("mkfifo")
                 .arg(root.path().join("blocked"))

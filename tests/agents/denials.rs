@@ -126,6 +126,18 @@ fn alias() -> Result {
             .args(args)
             .output()
     };
+    events(home, call)?;
+    let timeout = call(&["ask", "--question", "which"])?;
+    assert_eq!(timeout.status.code(), Some(1));
+    let message = String::from_utf8(timeout.stderr)?;
+    assert_eq!(message.lines().count(), 1);
+    assert!(
+        message.starts_with("orch-signal: question ") && message.ends_with("timed out after 1s\n"),
+        "{message}"
+    );
+    Ok(())
+}
+fn events(home: &Path, call: impl Fn(&[&str]) -> std::io::Result<std::process::Output>) -> Result {
     ok(call(HEART)?)?;
     ok(call(DONE)?)?;
     let original = record(&files(home), "pane-")?;
@@ -143,13 +155,6 @@ fn alias() -> Result {
         record(&files(home), "pane-")?["done_events"][1]["outcome"],
         "failed"
     );
-    let timeout = call(&["ask", "--question", "which"])?;
-    assert_eq!(timeout.status.code(), Some(1));
-    let message = String::from_utf8(timeout.stderr)?;
-    assert_eq!(message.lines().count(), 1);
-    assert!(
-        message.starts_with("orch-signal: question ") && message.ends_with("timed out after 1s\n"),
-        "{message}"
-    );
+
     Ok(())
 }

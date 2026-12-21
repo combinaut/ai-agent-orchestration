@@ -45,9 +45,19 @@ fn check(value: &RawValue, depth: u8) -> Result<()> {
 }
 
 pub(super) fn trust(text: &str, cwd: &str) -> Result<Option<Vec<u8>>> {
-    let mut data = object(text, 128)?;
+    if !text.trim_start().starts_with('{') && serde_json::from_str::<&RawValue>(text).is_ok() {
+        return Err(Error::Invalid("is not a JSON object"));
+    }
+    let mut data = object(text, 128).map_err(|e| {
+        if e.to_string().contains("duplicate object key") {
+            Error::Invalid("is not valid JSON (duplicate object key)")
+        } else {
+            Error::Invalid("is not valid JSON")
+        }
+    })?;
     let mut paths: Vec<Box<RawValue>> = match data.get("trustedWorkspaces") {
-        Some(raw) => serde_json::from_str(raw.get())?,
+        Some(raw) => serde_json::from_str(raw.get())
+            .map_err(|_| Error::Invalid("has a trustedWorkspaces that is not a list"))?,
         None => vec![],
     };
     if paths

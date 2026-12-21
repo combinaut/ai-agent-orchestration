@@ -50,15 +50,27 @@ fn linked_settings() {
 fn invalid_settings() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("settings.json");
-    for input in [
-        "{",
-        "[]",
-        r#"{"a":1,"a":2}"#,
-        r#"{"permissions":{"deny":[],"deny":1}}"#,
-        r#"{"trustedWorkspaces":{}}"#,
+    for (input, reason) in [
+        ("{", "is not valid JSON"),
+        ("[]", "is not a JSON object"),
+        (
+            r#"{"a":1,"a":2}"#,
+            "is not valid JSON (duplicate object key)",
+        ),
+        (
+            r#"{"permissions":{"deny":[],"deny":1}}"#,
+            "is not valid JSON (duplicate object key)",
+        ),
+        (
+            r#"{"trustedWorkspaces":{}}"#,
+            "has a trustedWorkspaces that is not a list",
+        ),
     ] {
         fs::write(&path, input).unwrap();
-        assert!(update(&path, tmp.path()).is_err());
+        assert_eq!(
+            update(&path, tmp.path()).unwrap_err().to_string(),
+            format!("{} {reason}; fix it", path.display())
+        );
         assert_eq!(fs::read_to_string(&path).unwrap(), input);
     }
 }
@@ -96,14 +108,14 @@ fn concurrent_trust() {
     let path = root.join("settings.json");
     let dirs = [root.join("a"), root.join("b")];
     let barrier = std::sync::Barrier::new(2);
+    let trust = |dir: &Path| {
+        fs::create_dir(dir).unwrap();
+        barrier.wait();
+        update(&path, dir).unwrap();
+    };
     std::thread::scope(|scope| {
-        for dir in &dirs {
-            fs::create_dir(dir).unwrap();
-            scope.spawn(|| {
-                barrier.wait();
-                update(&path, dir).unwrap();
-            });
-        }
+        scope.spawn(|| trust(&dirs[0]));
+        trust(&dirs[1]);
     });
     let mut trusted: Vec<PathBuf> =
         serde_json::from_value(contents(&path)["trustedWorkspaces"].take()).unwrap();

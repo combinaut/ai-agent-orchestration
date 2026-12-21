@@ -24,6 +24,12 @@ pub(super) fn checks(home: &Path) -> Result {
             "provider/model-id",
         )?;
     }
+    forbidden(home)?;
+    listed(home)?;
+    herdr(home)?;
+    consent(home)
+}
+fn forbidden(home: &Path) -> Result {
     for arg in [
         "-e",
         "--extension",
@@ -49,9 +55,7 @@ pub(super) fn checks(home: &Path) -> Result {
             "forbidden",
         )?;
     }
-    listed(home)?;
-    herdr(home)?;
-    consent(home)
+    Ok(())
 }
 
 fn listed(home: &Path) -> Result {

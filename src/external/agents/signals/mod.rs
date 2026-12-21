@@ -65,13 +65,12 @@ mod tests;
 impl Store {
     fn lock(&self, wait: Option<(&Ask, bool)>) -> Result<Option<File>> {
         self.lock_with(wait, |file, request| {
-            if let Some((ask, creating)) = request {
-                super::lock::until(file, ask.deadline(), Duration::from_millis(50), || {
-                    creating && ask.cancelled()
-                })
-            } else {
-                file.lock()
-            }
+            let Some((ask, creating)) = request else {
+                return file.lock();
+            };
+            super::lock::until(file, ask.deadline(), Duration::from_millis(50), || {
+                creating && ask.cancelled()
+            })
         })
     }
     fn lock_with(

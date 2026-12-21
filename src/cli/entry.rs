@@ -5,11 +5,9 @@ pub fn run() -> ExitCode {
         return status;
     }
     let mut args = std::env::args_os();
-    if args.next().is_some_and(|s| {
-        std::path::Path::new(&s)
-            .file_name()
-            .is_some_and(|n| n == "orch-signal")
-    }) {
+    let program = args.next().unwrap_or_default();
+    let name = std::path::Path::new(&program).file_name();
+    if name.is_some_and(|n| n == "orch-signal") {
         use clap::Parser;
         let prefix = ["orch", "signal"].map(std::ffi::OsString::from);
         return match super::Cli::try_parse_from(prefix.into_iter().chain(args)) {
@@ -25,11 +23,7 @@ pub fn run() -> ExitCode {
     if let Some(status) = github::entry() {
         return status;
     }
-    if std::env::args_os().next().is_some_and(|p| {
-        std::path::Path::new(&p)
-            .file_name()
-            .is_some_and(|n| n == "ask-user-question")
-    }) {
+    if name.is_some_and(|n| n == "ask-user-question") {
         return ask(&std::env::args().skip(1).collect::<Vec<_>>());
     }
     if collector() {

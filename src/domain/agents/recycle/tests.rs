@@ -104,8 +104,8 @@ fn percent() {
 #[test]
 fn thresholds() {
     for value in [
-        json!({"tokens":120000,"window":200000}),
-        json!({"remaining":55,"window":1000000}),
+        json!({"tokens":120_000,"window":200_000}),
+        json!({"remaining":55,"window":1_000_000}),
     ] {
         check(&json!({"value":value}), Boundary);
     }

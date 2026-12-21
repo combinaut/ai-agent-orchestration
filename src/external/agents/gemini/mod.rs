@@ -51,28 +51,29 @@ fn add_dir(args: &mut Vec<String>, path: &Path) -> Result<()> {
 fn installed(home: &Path) -> Result<()> {
     let plugin = home.join(".gemini/config/plugins/ai-agent-orchestration");
     for name in ["plugin.json", "rules/AGENTS.md", "hooks.json"] {
-        if !plugin.join(name).is_file() {
-            let reason = if name == "hooks.json" {
-                "is missing, so agy would run commands without the Bash guard"
-            } else {
-                "is missing or dangling"
-            };
-            return Err(Error::Message(format!(
-                "{} {reason}. Run orch setup install",
-                plugin.join(name).display()
-            )));
+        if plugin.join(name).is_file() {
+            continue;
         }
+        let reason = if name == "hooks.json" {
+            "is missing, so agy would run commands without the Bash guard"
+        } else {
+            "is missing or dangling"
+        };
+        return Err(Error::Message(format!(
+            "{} {reason}. Run orch setup",
+            plugin.join(name).display()
+        )));
     }
     let wrapper = home.join(".local/bin/orch-signal-agy");
     if wrapper.metadata().is_ok_and(|m| m.mode() & 0o111 == 0) {
         return Err(Error::Message(format!(
-            "{} is not executable. Run orch setup install",
+            "{} is not executable. Run orch setup",
             wrapper.display()
         )));
     }
     if wrapper.canonicalize().ok().as_ref() != Some(&std::env::current_exe()?.canonicalize()?) {
         return Err(Error::Message(format!(
-            "{} is missing or does not link to this executable. Run orch setup install",
+            "{} is missing or does not link to this executable. Run orch setup",
             wrapper.display()
         )));
     }
@@ -133,8 +134,10 @@ fn target(shown: &Path) -> Result<PathBuf> {
 }
 
 fn update(shown: &Path, dir: &Path) -> Result<()> {
-    update_with(shown, dir, |file| file.sync_all())
-        .map_err(|e| Error::Message(format!("{}: {e}", shown.display())))
+    update_with(shown, dir, File::sync_all).map_err(|e| match e {
+        Error::Io(_) => Error::Message(format!("{}: {e}", shown.display())),
+        _ => e,
+    })
 }
 
 fn update_with(
@@ -150,7 +153,8 @@ fn update_with(
     let lock = File::options().create(true).append(true).open(lock_path)?;
     lock.lock()?;
     let original = snapshot(&path)?;
-    let Some(bytes) = json::trust(&original.text, &dir.canonicalize()?.display().to_string())?
+    let Some(bytes) = json::trust(&original.text, &dir.canonicalize()?.display().to_string())
+        .map_err(|e| Error::Message(format!("{} {e}; fix it", shown.display())))?
     else {
         return Ok(());
     };

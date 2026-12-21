@@ -22,6 +22,19 @@ pub(super) fn run() -> Result {
     pi::checks(home)
 }
 
+pub(super) fn trust_at_start(words: &[&str]) -> Result {
+    if words.get(4) != Some(&"agy") {
+        return Ok(());
+    }
+    let home = std::path::PathBuf::from(env::var_os("HOME").ok_or("home")?);
+    let path = home.join(".gemini/antigravity-cli/settings.json");
+    let settings: serde_json::Value = serde_json::from_slice(&fs::read(path)?)?;
+    assert_eq!(
+        settings["trustedWorkspaces"],
+        serde_json::json!([home.canonicalize()?])
+    );
+    Ok(())
+}
 fn launch(home: &Path, provider: &str, tier: &str) -> Result<Command> {
     let mut cmd = worker(home)?;
     cmd.args([
@@ -43,7 +56,7 @@ fn refused(cmd: &mut Command, code: i32, needle: &str) -> Result {
         message.contains(needle),
         "{cmd:?}: {message} expected {needle}"
     );
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.stdout, b"");
     Ok(())
 }
 fn invalid(home: &Path, provider: &str) -> Result {
@@ -74,6 +87,9 @@ fn invalid(home: &Path, provider: &str) -> Result {
             msg,
         )?;
     }
+    enabled(home, provider)
+}
+fn enabled(home: &Path, provider: &str) -> Result {
     let mut cmd = launch(home, provider, "worker")?;
     refused(
         cmd.env("ORCH_PROVIDERS", "claude"),
@@ -120,6 +136,9 @@ fn codex(home: &Path) -> Result {
         );
         assert_eq!(ok(cmd.output()?)?, format!("{expected}{effort}\n"));
     }
+    invalid_codex(home)
+}
+fn invalid_codex(home: &Path) -> Result {
     let mut cmd = launch(home, "codex", "smart")?;
     cmd.env("ORCH_CODEX_SMART_MODEL", "m");
     for bad in ["high xhigh", "-x", "High", ""] {

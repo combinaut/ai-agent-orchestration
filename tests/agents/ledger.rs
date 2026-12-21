@@ -55,9 +55,13 @@ fn failure(fault: &str, unwritable: bool) -> Result {
     assert_eq!(home.join("closed").exists(), closed);
     assert_eq!(root.join("watchers/prod-context/closed/p").exists(), closed);
     assert_eq!(ledger.exists(), fault == "APPEND");
+    warnings(fault, unwritable, out)
+}
+fn warnings(fault: &str, unwritable: bool, out: std::process::Output) -> Result {
     if fault == "EMPTY" {
-        assert!(out.stderr.is_empty() && out.stdout.is_empty());
-    } else if closed && !unwritable {
+        assert_eq!(out.stderr, b"");
+        assert_eq!(out.stdout, b"");
+    } else if fault != "FAIL" && !unwritable {
         assert!(String::from_utf8(out.stderr)?.contains("warning: usage ledger line not written"));
     }
     Ok(())
