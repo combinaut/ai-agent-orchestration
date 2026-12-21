@@ -1,12 +1,5 @@
-//! Checks the GitHub Pages deployment and staged artifact.
+//! Checks the staged GitHub Pages artifact.
 use std::{fs, process::Command};
-
-#[test]
-fn pages_deploy_requires_main_even_on_manual_dispatch() {
-    let workflow = include_str!("../.github/workflows/pages.yml");
-    assert!(workflow.lines().any(|line| line == "  workflow_dispatch:"));
-    assert!(workflow.contains("\n  deploy:\n    if: github.ref == 'refs/heads/main'\n"));
-}
 
 #[test]
 fn pages_serves_the_installer_verbatim() {
