@@ -112,6 +112,7 @@ pub(super) fn stop(facts: &Facts) -> Result<(), Error> {
         .iter()
         .filter_map(|(p, active)| active.then_some(p))
         .collect();
+    idle(&layout.claude().join("heavy-slots/.lock/pid"), 0)?;
     let record = layout.orch.join("setup/journal/services");
     if !record.try_exists()? {
         journal::save(&record, serde_json::json!(running).to_string().as_bytes())?;
@@ -120,7 +121,6 @@ pub(super) fn stop(facts: &Facts) -> Result<(), Error> {
     if facts.switching && !facts.settings.services && !running.is_empty() && !marker.try_exists()? {
         journal::save(&marker, b"1")?;
     }
-    idle(&layout.claude().join("heavy-slots/.lock/pid"), 0)?;
     for service in running {
         manage(facts, service, Mode::Pause)?;
     }

@@ -3,7 +3,7 @@ use crate::domain::setup::Herdr;
 
 impl Facts {
     pub(crate) fn locked(pid: u32) -> String {
-        format!("another install.sh is running (pid {pid}). Run this again when it ends.")
+        format!("another installer is running (pid {pid}). Run this again when it ends.")
     }
     pub(in crate::domain::setup) fn refusal(&self) -> Option<String> {
         if self.links_only && self.manifest.is_none() {

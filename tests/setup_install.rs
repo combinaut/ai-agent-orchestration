@@ -164,6 +164,8 @@ fn plain_install_is_repeatable_and_repairs_links() {
 
 #[path = "support/integrations.rs"]
 mod integrations;
+#[path = "support/plan.rs"]
+mod plan;
 #[path = "support/relocation.rs"]
 mod relocation;
 #[path = "support/doctor/repairs.rs"]

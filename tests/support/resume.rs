@@ -135,3 +135,21 @@ fn plan_does_not_stage_or_write() {
     assert!(!root.join(".orch").exists());
     assert!(!root.join(".claude/heavy-slots").is_symlink());
 }
+
+#[test]
+fn busy_slot_writer_leaves_services_unfenced() {
+    let temp = home();
+    let root = temp.path();
+    let lock = root.join(".claude/heavy-slots/.lock");
+    fs::create_dir_all(&lock).unwrap();
+    fs::write(lock.join("pid"), std::process::id().to_string()).unwrap();
+    let out = command(root, false, "none").output().unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("pause the writer"),
+        "{out:?}"
+    );
+    for marker in ["services", "restart"] {
+        assert!(!root.join(".orch/setup/journal").join(marker).exists());
+    }
+}

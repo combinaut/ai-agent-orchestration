@@ -31,6 +31,10 @@ impl Lock {
         if let Some(pid) = machine::lock(&path)? {
             return Err(Error::Refused(super::Facts::locked(pid)));
         }
+        Self::replace(path, owner, stale)
+    }
+
+    fn replace(path: PathBuf, owner: &str, stale: Option<PathBuf>) -> Result<Self, Error> {
         if let Some(pid) = stale
             && fs::read_link(&path)? == pid
         {
@@ -64,4 +68,13 @@ fn stale_owner_can_only_be_replaced_inside_reclaim() {
     assert!(path.is_symlink());
     drop(guard);
     assert!(!path.is_symlink());
+}
+
+#[test]
+fn changed_owner_keeps_the_lock() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("install.lock");
+    symlink("2", &path).unwrap();
+    assert!(Lock::replace(path.clone(), "3", Some("1".into())).is_err());
+    assert_eq!(fs::read_link(path).unwrap(), Path::new("2"));
 }
