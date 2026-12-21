@@ -13,9 +13,13 @@ pub(crate) fn start(
         Prepare::Ready => (),
         Prepare::Pi { deepseek } => {
             let dir = cwd(client, request.pane)?;
-            if deepseek && !super::git::consent(&dir)? {
+            if deepseek
+                && !super::git::consent(&dir).map_err(|e| {
+                    Error::Message(format!("DeepSeek is off: cannot verify opt-in: {e}"))
+                })?
+            {
                 return Err(Error::Message(format!(
-                    "DeepSeek is off for {}. Only the user can opt in with pi.deepseek in .orchestration.local.toml. Ask the user, do not edit the file.",
+                    "DeepSeek is off for {}. Only the user can opt a repo in with pi.deepseek in .orchestration.local.toml. Ask the user; do not edit the file.",
                     dir.display()
                 )));
             }
@@ -30,10 +34,14 @@ pub(crate) fn start(
 }
 
 fn cwd(client: &impl Herdr, pane: &str) -> Result<PathBuf> {
-    let row = client.query(&["pane", "get", pane])?;
+    let row = client.query(&["pane", "get", pane]).map_err(|e| {
+        Error::Message(format!(
+            "cannot read the directory of pane {pane} with herdr: {e}"
+        ))
+    })?;
     row["pane"]["cwd"]
         .as_str()
         .map(PathBuf::from)
         .filter(|d| d.is_absolute())
-        .ok_or(Error::Invalid("pane has no absolute directory"))
+        .ok_or_else(|| Error::Message(format!("pane {pane} has no absolute directory")))
 }

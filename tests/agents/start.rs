@@ -148,7 +148,7 @@ fn restricted(home: &Path, wrapper: &Path) -> Result {
     assert_eq!(data["kind"], "heartbeat");
     Ok(())
 }
-fn repo(home: &Path, args: &[&str]) -> std::io::Result<std::process::Output> {
+pub(super) fn repo(home: &Path, args: &[&str]) -> std::io::Result<std::process::Output> {
     Command::new("git")
         .env_clear()
         .env("HOME", home)

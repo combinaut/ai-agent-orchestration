@@ -33,7 +33,11 @@ fn fake() -> Result {
             json!({"pane":{"cwd":env::var("PANE_DIR").or_else(|_|env::var("HOME"))?}})
         }
         ["agent", "start", ..] => {
-            println!("{}", args.join(" "));
+            if env::var_os("ARGV").is_some() {
+                println!("{}", json!(args));
+            } else {
+                println!("{}", args.join(" "));
+            }
             return Ok(());
         }
         _ => close::fake(&words)?,
@@ -156,6 +160,8 @@ fn exchange(home: &Path, old: bool) -> Result {
     assert_eq!(receipt["resume_answer"], "yes");
     Ok(())
 }
+#[path = "agents/cases.rs"]
+mod cases;
 #[path = "agents/close.rs"]
 mod close;
 #[path = "agents/recycle.rs"]
@@ -172,6 +178,9 @@ fn main() -> Result {
     {
         return fake();
     }
+    let started = Instant::now();
+    cases::run()?;
+    eprintln!("agent cases {:?}", started.elapsed());
     let tmp = tempfile::tempdir()?;
     completion(tmp.path())?;
     signal::checks()?;
