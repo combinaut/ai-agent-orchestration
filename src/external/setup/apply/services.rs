@@ -10,9 +10,7 @@ fn tool_values(facts: &Facts, text: &str) -> Result<settings::Values, Error> {
     let home = &facts.layout.home.to_string_lossy();
     let layer = Layer::parse("settings".into(), text, home, &mut vec![])?;
     let mut values = settings::resolve(home, &settings::exports(variable), &layer);
-    let python = which::which(&values["ORCH_PYTHON3"])
-        .or_else(|_| which::which("python3"))
-        .map_err(|e| Error::Probe(e.to_string()))?;
+    let python = machine::interpreter(Some(&values["ORCH_PYTHON3"]))?;
     values.insert("ORCH_SERVICE_PYTHON", python.display().to_string());
     if facts.units.legacy_scan
         && let Some(p) = machine::first_repo(&facts.layout)?
@@ -145,6 +143,7 @@ pub(super) fn manage(facts: &Facts, path: &Path, mode: Mode) -> Result<(), Error
     }
     if ctl(&["print", &label]).is_ok() {
         ctl(&["bootout", &label])?;
+        wait_unloaded(&label)?;
     }
     if mode == Mode::Register {
         let file = facts.units.service_dir.join(name);
@@ -152,6 +151,17 @@ pub(super) fn manage(facts: &Facts, path: &Path, mode: Mode) -> Result<(), Error
         ctl(&["kickstart", &label])?;
     }
     Ok(())
+}
+
+fn wait_unloaded(label: &str) -> Result<(), Error> {
+    for _ in 0..40 {
+        let output = super::child::run("launchctl", |c| c.args(["print", label]))?;
+        if !output.status.success() {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    Err(Error::Probe(format!("still loaded: {label}")))
 }
 
 fn systemd(path: &Path, name: &str, mode: Mode) -> Result<(), Error> {

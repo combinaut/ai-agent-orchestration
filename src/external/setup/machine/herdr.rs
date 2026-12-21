@@ -2,31 +2,11 @@ use super::super::{
     BTreeMap, Error, Herdr, Integration, Layout, Path, PathBuf, Source, System, child, fs,
 };
 use super::{
+    preflight::compatible,
     sidebar::sidebar,
-    tools::{executable, succeeds},
+    tools::{Version, executable},
 };
 use crate::domain::setup::Sidebar;
-
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
-struct Version(u32, u32, u32);
-
-impl std::str::FromStr for Version {
-    type Err = ();
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let version = text
-            .split_whitespace()
-            .find(|s| s.contains('.'))
-            .ok_or(())?;
-        let mut parts = version.trim_start_matches('v').split('.');
-        let major = parts.next().ok_or(())?.parse().map_err(|_| ())?;
-        let minor = parts.next().ok_or(())?.parse().map_err(|_| ())?;
-        let patch = parts
-            .next()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or_default();
-        Ok(Self(major, minor, patch))
-    }
-}
 
 fn herdr(home: &Path, bin: &Path) -> Result<Herdr, Error> {
     if !bin.try_exists()? {
@@ -44,6 +24,20 @@ fn herdr(home: &Path, bin: &Path) -> Result<Herdr, Error> {
         }
         _ => Herdr::Foreign,
     })
+}
+
+pub(in crate::external::setup) fn verify_version(bin: &Path) -> Result<(), Error> {
+    let result = child::run(bin, |c| c.arg("--version"))?;
+    if result.status.success()
+        && String::from_utf8_lossy(&result.stdout)
+            .parse::<Version>()
+            .is_ok_and(|v| v >= Version(0, 9, 0))
+    {
+        return Ok(());
+    }
+    Err(Error::Refused(
+        "Herdr installation requires 0.9 or newer".into(),
+    ))
 }
 
 fn plugin_source(line: &str) -> Option<(String, String)> {
@@ -116,20 +110,19 @@ pub(in crate::external::setup) fn integration(
     let bin = runtime(layout);
     let herdr = herdr(&layout.home, &bin)?;
 
-    let (sidebar, font) = if matches!(herdr, Herdr::Current | Herdr::Install)
-        && succeeds(python, &["-B", "-c", "import tomllib"])?
-    {
-        (
-            if herdr == Herdr::Current {
-                sidebar(layout, &bin)?
-            } else {
-                Sidebar::Ready
-            },
-            font(layout, &source.root)?,
-        )
-    } else {
-        (Sidebar::Unavailable, None)
-    };
+    let (sidebar, font) =
+        if matches!(herdr, Herdr::Current | Herdr::Install) && compatible(&python)? {
+            (
+                if herdr == Herdr::Current {
+                    sidebar(layout, &bin)?
+                } else {
+                    Sidebar::Ready
+                },
+                font(layout, &source.root)?,
+            )
+        } else {
+            (Sidebar::Unavailable, None)
+        };
     Ok(Integration {
         plugins: plugins(&bin, &herdr)?,
         herdr,

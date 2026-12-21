@@ -7,9 +7,9 @@ mod sidebar;
 mod tools;
 mod watcher_services;
 
-pub(super) use herdr::integration;
+pub(super) use herdr::{integration, verify_version};
 pub(super) use install_lock::lock;
-pub(super) use preflight::preflight;
+pub(super) use preflight::{interpreter, preflight};
 #[cfg(test)]
 pub(super) use sidebar::sidebar;
 pub(super) use watcher_services::{revision, services};

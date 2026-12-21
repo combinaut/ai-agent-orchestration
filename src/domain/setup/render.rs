@@ -55,7 +55,7 @@ pub(crate) fn documents(
 ) -> Result<BTreeMap<PathBuf, String>, Error> {
     let mut files = rules::sync(facts, &mut vec![]);
     let mut manifest = String::new();
-    for path in links::sync(facts, &mut vec![]) {
+    for path in links::managed(facts) {
         let _ = writeln!(manifest, "{}", path.display());
     }
     files.insert(facts.layout.claude().join(".orch-links"), manifest);

@@ -37,6 +37,7 @@ pub(super) struct Writer<'a> {
     files: BTreeMap<PathBuf, String>,
     backup: PathBuf,
     merged: bool,
+    copies: BTreeMap<PathBuf, PathBuf>,
     modes: BTreeMap<PathBuf, u32>,
 }
 
@@ -55,6 +56,7 @@ impl<'a> Writer<'a> {
             files,
             backup,
             merged: false,
+            copies: BTreeMap::new(),
             modes: BTreeMap::new(),
         })
     }
@@ -66,7 +68,7 @@ impl<'a> Writer<'a> {
                 fs::create_dir_all(parent(p)?)?;
                 symlink(target, p)?;
             }
-            Action::Backup(p) => self.save(p)?,
+            Action::Backup(p) => self.backup(p, false)?,
             Action::Move(p, dest) => {
                 if dest.try_exists()? || dest.is_symlink() {
                     return Err(Error::Refused(format!("{} exists", dest.display())));
@@ -131,13 +133,23 @@ impl<'a> Writer<'a> {
         fs::create_dir_all(dir)?;
         let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
         tmp.write_all(bytes)?;
-        if path.try_exists()? || path.is_symlink() {
-            self.save(path)?;
+        if !self.copies.contains_key(path) && (path.try_exists()? || path.is_symlink()) {
+            self.backup(path, true)?;
         }
         let mode = self.modes.get(path).copied().unwrap_or(default_mode);
         tmp.as_file()
             .set_permissions(fs::Permissions::from_mode(mode & 0o777))?;
-        tmp.persist_noclobber(path).map_err(|e| e.error)?;
+        if let Some(saved) = self.copies.remove(path) {
+            if path.is_symlink() || fs::read(&saved)? != fs::read(path)? {
+                return Err(Error::Refused(format!(
+                    "{} changed during install",
+                    path.display()
+                )));
+            }
+            tmp.persist(path).map_err(|e| e.error)?;
+        } else {
+            tmp.persist_noclobber(path).map_err(|e| e.error)?;
+        }
         Ok(())
     }
 }

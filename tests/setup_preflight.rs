@@ -10,7 +10,7 @@ use std::{
 use tempfile::tempdir;
 
 fn probe_file(path: &Path, mode: u32) {
-    fs::write(path, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::write(path, "#!/bin/sh\necho Python 3.11.0\n").unwrap();
     fs::set_permissions(path, Permissions::from_mode(mode)).unwrap();
 }
 

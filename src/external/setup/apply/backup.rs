@@ -30,6 +30,27 @@ impl Writer<'_> {
         Err(Error::Refused("backup directory full".into()))
     }
 
+    pub(super) fn backup(&mut self, path: &Path, writing: bool) -> Result<(), Error> {
+        let settings = path == self.facts.layout.claude().join("settings.json");
+        let target = if settings && path.is_symlink() {
+            path.canonicalize()?
+        } else {
+            path.to_owned()
+        };
+        if !target.is_file()
+            || target.is_symlink()
+            || !writing && !self.files.contains_key(path) && !settings
+        {
+            return self.save(path);
+        }
+        let dest = self.free_path(path)?;
+        fs::copy(&target, &dest)?;
+        self.modes
+            .insert(target.clone(), target.metadata()?.permissions().mode());
+        self.copies.insert(target, dest);
+        Ok(())
+    }
+
     pub(super) fn save(&mut self, p: &Path) -> Result<(), Error> {
         let dest = self.free_path(p)?;
         let meta = fs::symlink_metadata(p)?;

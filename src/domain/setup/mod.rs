@@ -73,24 +73,29 @@ fn environment(facts: &Facts, actions: &mut Vec<Action>) {
 }
 
 pub(crate) fn plan(facts: &Facts) -> Vec<Action> {
+    stages(facts).into_iter().flatten().collect()
+}
+
+pub(crate) fn stages(facts: &Facts) -> [Vec<Action>; 5] {
+    let mut steps = std::array::from_fn(|_| Vec::new());
     if let Some(reason) = facts.refusal() {
-        return vec![Action::Refuse(reason)];
+        steps[0].push(Action::Refuse(reason));
+        return steps;
     }
-    let mut actions = Vec::new();
     match facts.checkout {
-        Checkout::Missing => actions.push(Action::Clone(facts.layout.repo.clone())),
-        Checkout::Behind => actions.push(Action::Update(facts.layout.repo.clone())),
+        Checkout::Missing => steps[0].push(Action::Clone(facts.layout.repo.clone())),
+        Checkout::Behind => steps[0].push(Action::Update(facts.layout.repo.clone())),
         _ => (),
     }
-    links::sync(facts, &mut actions);
+    links::sync(facts, &mut steps[0]);
     if !facts.links_only {
-        facts.settings.plan(facts, &mut actions);
-        hooks::merge(facts, &mut actions);
-        environment(facts, &mut actions);
-        services::sync(facts, &mut actions);
+        facts.settings.plan(facts, &mut steps[1]);
+        hooks::merge(facts, &mut steps[1]);
+        environment(facts, &mut steps[2]);
+        services::sync(facts, &mut steps[3]);
     }
-    rules::sync(facts, &mut actions);
-    actions
+    rules::sync(facts, &mut steps[4]);
+    steps
 }
 
 pub(crate) use links::targets;

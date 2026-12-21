@@ -3,29 +3,8 @@ use super::{
     read, settings, variable,
 };
 use crate::domain::setup::{Action, config::prepare, plan};
-use std::os::unix::fs::symlink;
-
-struct Lock(PathBuf);
-impl Lock {
-    fn acquire(path: PathBuf) -> Result<Self, Error> {
-        fs::create_dir_all(apply::parent(&path)?)?;
-        if machine::lock(&path)?.is_some() {
-            return Err(Error::Refused("another install is running".into()));
-        }
-        if path.is_symlink() {
-            fs::remove_file(&path)?;
-        }
-        symlink(std::process::id().to_string(), &path)?;
-        Ok(Self(path))
-    }
-}
-impl Drop for Lock {
-    fn drop(&mut self) {
-        if fs::read_link(&self.0).is_ok_and(|p| p == Path::new(&std::process::id().to_string())) {
-            let _ = fs::remove_file(&self.0);
-        }
-    }
-}
+mod lock;
+use lock::Lock;
 
 pub(crate) struct Session {
     pub facts: Facts,
@@ -84,7 +63,7 @@ impl Session {
     fn load(layout: &super::Layout, links: bool, adapter: Option<String>) -> Result<Self, Error> {
         let checkout = stage(&layout.repo)?;
         let root = checkout.as_ref().map(|d| d.path().to_owned());
-        let facts = inspect_locked(root.clone(), links, adapter, false)?;
+        let mut facts = inspect_locked(root.clone(), links, adapter, false)?;
         check_plan(&facts)?;
         let source = Source::select(root, layout, &facts.checkout)?;
         let revision = git(&source.root, &["rev-parse", source.revision])?;
@@ -104,6 +83,7 @@ impl Session {
             };
             prepare(&layout.home, &text, old.as_deref())?
         };
+        configure(&mut facts, &config, original.as_deref())?;
         Ok(Self {
             facts,
             config,
@@ -113,18 +93,10 @@ impl Session {
         })
     }
 
-    pub(crate) fn actions(&self, config: &str) -> Vec<Action> {
-        let mut actions = plan(&self.facts);
-        let path = &self.facts.settings.path;
-        if !self.facts.links_only
-            && self.original.as_deref() != Some(config)
-            && !actions.contains(&Action::Write(path.clone()))
-        {
-            actions.push(Action::Write(path.clone()));
-        }
-        actions
+    pub(crate) fn preview(&mut self, text: &str) -> Result<Vec<Action>, Error> {
+        configure(&mut self.facts, text, self.original.as_deref())?;
+        Ok(plan(&self.facts))
     }
-
     pub(crate) fn apply(
         &self,
         config: &str,
@@ -132,10 +104,10 @@ impl Session {
     ) -> Result<(), Error> {
         let layout = &self.facts.layout;
         let _lock = Lock::acquire(layout.claude().join(".orch-install.lock"))?;
-        let (facts, source) = self.recheck()?;
+        let (facts, source) = self.recheck(config)?;
         self.install(&facts, &source, config, &mut progress)
     }
-    fn recheck(&self) -> Result<(Facts, Source), Error> {
+    fn recheck(&self, config: &str) -> Result<(Facts, Source), Error> {
         let layout = &self.facts.layout;
         let root = self.checkout.as_ref().map(|d| d.path().to_owned());
         let adapter = if self.facts.settings.herdr {
@@ -143,7 +115,7 @@ impl Session {
         } else {
             "none"
         };
-        let facts = inspect_locked(
+        let mut facts = inspect_locked(
             root.clone(),
             self.facts.links_only,
             Some(adapter.into()),
@@ -156,6 +128,7 @@ impl Session {
             .is_file()
             .then(|| read(&facts.settings.path))
             .transpose()?;
+        configure(&mut facts, config, current.as_deref())?;
         if current != self.original
             || facts.layout.repo != layout.repo
             || plan(&facts) != plan(&self.facts)
@@ -174,7 +147,7 @@ impl Session {
         config: &str,
         progress: &mut impl FnMut(usize, &Action) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        let actions = self.actions(config);
+        let actions = plan(facts);
         let mut writer = apply::Writer::new(facts, &actions, config)?;
         for (index, action) in actions.iter().enumerate() {
             progress(index, action)?;
@@ -193,4 +166,26 @@ impl Session {
         }
         Ok(())
     }
+}
+
+fn configure(facts: &mut Facts, text: &str, original: Option<&str>) -> Result<(), Error> {
+    if facts.links_only {
+        return Ok(());
+    }
+    let parsed = super::Settings::parse(facts.settings.path.clone(), text)?;
+    facts.settings.needs_write = original != Some(text);
+    facts.settings.families = parsed.families;
+    facts.settings.placeholders = parsed.placeholders;
+    for key in [
+        "ORCH_HERDR_BIN",
+        "ORCH_HERDR_SOCKET",
+        "ORCH_PATH",
+        "ORCH_LEGACY_MAP_REPO",
+        "ORCH_PR_AUTHOR",
+    ] {
+        if let Some(value) = variable(key) {
+            facts.settings.placeholders.insert(key.into(), value);
+        }
+    }
+    Ok(())
 }

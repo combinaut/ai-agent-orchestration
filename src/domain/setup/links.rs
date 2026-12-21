@@ -20,25 +20,42 @@ fn skill_links(layout: &Layout, skill: &str) -> [(PathBuf, PathBuf); 3] {
     .map(|root| (root.join(&suffix), layout.repo.join(&suffix)))
 }
 
-pub(crate) fn targets(layout: &Layout, inventory: &Inventory) -> BTreeMap<PathBuf, PathBuf> {
-    let mut links: BTreeMap<_, _> = inventory
+fn ordered<'a>(
+    layout: &'a Layout,
+    inventory: &'a Inventory,
+) -> impl Iterator<Item = (PathBuf, PathBuf)> + 'a {
+    let shared = inventory
         .skills
         .iter()
-        .flat_map(|skill| skill_links(layout, skill))
-        .collect();
-    for (kind, path) in &inventory.sources {
+        .flat_map(|s| skill_links(layout, s).into_iter().take(2));
+    let files = inventory.sources.iter().map(|(kind, path)| {
         let dest = match kind {
             Destination::Claude => layout.claude().join(path),
             Destination::Bin => layout.home.join(".local/bin").join(path),
             Destination::Agy(name) => layout.plugin().join(name),
         };
-        links.insert(dest, layout.repo.join(path));
-    }
-    links.insert(
+        (dest, layout.repo.join(path))
+    });
+    let agy = inventory.skills.iter().map(|s| {
+        let [_, _, link] = skill_links(layout, s);
+        link
+    });
+    let rules = (
         layout.plugin().join("rules/AGENTS.md"),
         layout.claude().join("CLAUDE.md"),
     );
-    links
+    shared.chain(files).chain(agy).chain([rules])
+}
+
+pub(crate) fn targets(layout: &Layout, inventory: &Inventory) -> BTreeMap<PathBuf, PathBuf> {
+    ordered(layout, inventory).collect()
+}
+
+pub(crate) fn managed(facts: &Facts) -> Vec<PathBuf> {
+    let mut entries = sync(facts, &mut vec![]);
+    ordered(&facts.layout, &facts.inventory)
+        .filter_map(|(p, _)| entries.take(&p))
+        .collect()
 }
 
 fn shared_owned(facts: &Facts, path: &Path, entry: &Entry) -> bool {

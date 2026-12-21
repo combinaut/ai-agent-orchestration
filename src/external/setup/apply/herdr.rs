@@ -72,7 +72,7 @@ impl Writer<'_> {
         })?;
         check("Herdr installer", &result)?;
         let exe = dir.path().join("herdr");
-        run(&exe, &["--version"])?;
+        super::super::machine::verify_version(&exe)?;
         self.replace(p, &fs::read(exe)?, 0o755)
     }
 

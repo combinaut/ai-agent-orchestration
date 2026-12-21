@@ -15,7 +15,7 @@ fn home() -> TempDir {
     for (name, text) in [
         ("CLAUDE.md", "personal\n"),
         ("settings.json", r#"{"extra":1}"#),
-        ("orch-signal", "original"),
+        ("statusline-command.sh", "original"),
     ] {
         fs::write(root.join(".claude").join(name), text).unwrap();
     }
@@ -36,6 +36,7 @@ fn install_env(root: &Path, legacy: bool, adapter: &str) {
         .env_clear()
         .env("HOME", root)
         .env("CI", "true")
+        .env("ORCH_INSTALL_PROGRESS", "1")
         .env("ORCH_ENV", adapter)
         .env(
             "PATH",
@@ -53,7 +54,10 @@ fn install_env(root: &Path, legacy: bool, adapter: &str) {
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    assert!(String::from_utf8_lossy(&result.stdout).contains("Done:"));
+    let output = String::from_utf8_lossy(&result.stdout);
+    assert!(output.contains("Done:"));
+    assert_eq!(output.matches("@step done ").count(), 5);
+    assert!(!output.contains("@step failed"));
 }
 
 fn contents(path: &Path, home: &Path) -> String {
@@ -68,11 +72,6 @@ fn contents(path: &Path, home: &Path) -> String {
         return "dir".into();
     }
     let text = norm(&fs::read_to_string(path).unwrap());
-    if path.ends_with(".orch-links") {
-        let mut lines: Vec<_> = text.lines().collect();
-        lines.sort_unstable();
-        return lines.join("\n");
-    }
     if path.extension().is_some_and(|s| s == "json") {
         return serde_json::from_str::<serde_json::Value>(&text)
             .unwrap()
@@ -112,6 +111,30 @@ fn collect(
             contents(&path, root),
         );
     }
+}
+
+#[test]
+fn linked_settings_keep_their_target_and_backup() {
+    let temp = home();
+    let root = temp.path();
+    let path = root.join(".claude/settings.json");
+    let actual = root.join("custom.json");
+    fs::rename(&path, &actual).unwrap();
+    std::os::unix::fs::symlink(&actual, &path).unwrap();
+    install(root, false);
+    assert!(path.is_symlink());
+    let text = fs::read_to_string(&actual).unwrap();
+    assert!(text.contains("guard-bash.py"));
+    let stamp = fs::read_dir(root.join(".claude/backups"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(
+        fs::read_to_string(stamp.join("settings.json")).unwrap(),
+        r#"{"extra":1}"#
+    );
 }
 
 #[test]

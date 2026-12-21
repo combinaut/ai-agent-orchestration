@@ -74,10 +74,10 @@ impl App {
     }
 }
 
-pub(crate) fn run(session: &Session) -> Result<ExitCode, Error> {
+pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
     let first = session.facts.manifest.is_none();
     let form = Form::new(&session.config, detect(&session.facts), first)?;
-    let mut app = App::new(form, first, &session.actions(&session.config));
+    let mut app = App::new(form, first, &crate::domain::setup::plan(&session.facts));
     let stop = window::signals()?;
     let (_screen, mut term) = window::Screen::enter()?;
     match drive(&mut app, session, &mut term, &stop) {
@@ -96,7 +96,7 @@ fn interrupted() -> Error {
 
 fn drive(
     app: &mut App,
-    session: &Session,
+    session: &mut Session,
     term: &mut DefaultTerminal,
     stop: &AtomicBool,
 ) -> Result<(), Error> {
@@ -132,10 +132,14 @@ fn drive(
     Ok(())
 }
 
-fn preview(app: &mut App, session: &Session, config: &mut String, previous: Page) {
-    match app.form.render() {
-        Ok(text) => {
-            app.groups = plan::groups(&session.actions(&text));
+fn preview(app: &mut App, session: &mut Session, config: &mut String, previous: Page) {
+    match app
+        .form
+        .render()
+        .and_then(|text| Ok((session.preview(&text)?, text)))
+    {
+        Ok((actions, text)) => {
+            app.groups = plan::groups(&actions);
             *config = text;
         }
         Err(error) => {

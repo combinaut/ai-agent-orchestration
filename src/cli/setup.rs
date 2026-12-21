@@ -43,45 +43,16 @@ impl Setup {
         if let Some(preview) = self.command {
             return preview.run().map(|()| ExitCode::SUCCESS);
         }
-        let session = Session::open(self.links_only, self.env)?;
+        let mut session = Session::open(self.links_only, self.env)?;
         if io::stdin().is_terminal() && io::stdout().is_terminal() {
-            return crate::tui::setup::run(&session);
+            return crate::tui::setup::run(&mut session);
         }
-        plain(&session)?;
+        plain::run(&session)?;
         Ok(ExitCode::SUCCESS)
     }
 }
 
-fn plain(session: &Session) -> Result<(), Error> {
-    let mut out = io::stdout().lock();
-    let mut linked = 0;
-    let mut backups = 0;
-    session.apply(&session.config, |_, a| {
-        if matches!(a, Action::Link(..)) {
-            linked += 1;
-        }
-        if matches!(a, Action::Backup(_)) {
-            backups += 1;
-        }
-        let line = a.to_string();
-        let (kind, path) = line.split_once('\t').unwrap_or((&line, ""));
-        let verb = match kind {
-            "link" => "linked",
-            "backup" => "backed up",
-            "write" => "wrote",
-            "merge" => "added",
-            "clone" => "cloned",
-            "update" => "updated",
-            "register" => "registered",
-            "restart" => "restarted",
-            v => v,
-        };
-        writeln!(out, "{verb:<15} {}", path.replace('\t', " -> "))?;
-        Ok(())
-    })?;
-    writeln!(out, "Done: {linked} linked, {backups} backed up.")?;
-    Ok(())
-}
+mod plain;
 
 impl Preview {
     fn run(self) -> Result<(), Error> {
