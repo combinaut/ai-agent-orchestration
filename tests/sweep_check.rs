@@ -108,3 +108,5 @@ fn brain_store() {
     std::os::unix::fs::symlink(outside, path).unwrap();
     refuses(&mut c.check(), "no supported transcript");
 }
+#[path = "sweep_check/parity.rs"]
+mod parity;

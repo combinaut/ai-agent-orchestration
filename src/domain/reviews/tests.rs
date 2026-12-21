@@ -153,3 +153,4 @@ fn two_slices_need_five_distinct_agents() {
     data["sweep_agent_ids"][4] = json!("d");
     assert_reason(Record::parse(&data.to_string()), &Error::Agents);
 }
+mod parity;
