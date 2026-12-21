@@ -113,7 +113,7 @@ fn drive(
     while app.page != Page::Exit {
         if stop.load(Ordering::Relaxed)
             || parent != rustix::process::getppid()
-            || rustix::termios::tcgetattr(io::stdin()).is_err()
+            || !window::connected()
         {
             return Err(interrupted());
         }

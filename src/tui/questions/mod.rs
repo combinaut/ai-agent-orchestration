@@ -111,9 +111,7 @@ impl App {
         execute!(io::stdout(), terminal::EndSynchronizedUpdate)?;
         let mut last = std::time::Instant::now();
         while !self.stop.load(Ordering::Relaxed) {
-            if parent != rustix::process::getppid()
-                || rustix::termios::tcgetattr(io::stdin()).is_err()
-            {
+            if parent != rustix::process::getppid() || !window::connected() {
                 break;
             }
             let ready = event::poll(Duration::from_millis(100))?;

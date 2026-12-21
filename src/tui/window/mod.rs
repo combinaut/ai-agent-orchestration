@@ -20,6 +20,17 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(super) fn connected() -> bool {
+    use rustix::event::{PollFd, PollFlags, poll};
+    let stdin = io::stdin();
+    let mut fds = [PollFd::new(&stdin, PollFlags::IN)];
+    let closed = PollFlags::HUP | PollFlags::ERR | PollFlags::NVAL;
+    poll(&mut fds, Some(&rustix::time::Timespec::default())).map_or_else(
+        |e| e == rustix::io::Errno::INTR,
+        |_| !fds[0].revents().intersects(closed),
+    ) && rustix::termios::tcgetattr(stdin).is_ok()
+}
+
 pub(super) struct Screen;
 
 impl Screen {
@@ -86,8 +97,7 @@ fn drive(app: &mut App, terminal: &mut DefaultTerminal, stop: &AtomicBool) -> io
     execute!(io::stdout(), terminal::EndSynchronizedUpdate)?;
     app.ready();
     while !stop.load(Ordering::Relaxed) && !app.finished() && !app.open_editor {
-        if parent != rustix::process::getppid() || rustix::termios::tcgetattr(io::stdin()).is_err()
-        {
+        if parent != rustix::process::getppid() || !connected() {
             return Err(io::Error::other("terminal closed"));
         }
         let refresh = last.elapsed() >= Duration::from_secs(3);
