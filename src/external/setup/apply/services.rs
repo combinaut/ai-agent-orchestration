@@ -126,13 +126,17 @@ pub(super) fn revision(facts: &Facts) -> Result<String, Error> {
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
-pub(super) enum Mode {
+pub(in crate::external::setup) enum Mode {
     Register,
     Stop,
     Restart,
 }
 
-pub(super) fn manage(facts: &Facts, path: &Path, mode: Mode) -> Result<(), Error> {
+pub(in crate::external::setup) fn manage(
+    facts: &Facts,
+    path: &Path,
+    mode: Mode,
+) -> Result<(), Error> {
     let name = path
         .file_name()
         .and_then(|s| s.to_str())

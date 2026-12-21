@@ -89,9 +89,18 @@ pub(crate) fn stages(facts: &Facts) -> [Vec<Action>; 5] {
         Checkout::Behind => steps[0].push(Action::Update(facts.layout.repo.clone())),
         _ => (),
     }
+    steps[0].extend(
+        facts
+            .relocation
+            .iter()
+            .map(|(old, new)| Action::Relocate(old.clone(), new.clone())),
+    );
     links::sync(facts, &mut steps[0]);
     if !facts.links_only {
         facts.settings.plan(facts, &mut steps[1]);
+        if facts.switching {
+            steps[1].push(Action::Activate(facts.layout.orch.clone()));
+        }
         hooks::merge(facts, &mut steps[1]);
         environment(facts, &mut steps[2]);
         services::sync(facts, &mut steps[3]);

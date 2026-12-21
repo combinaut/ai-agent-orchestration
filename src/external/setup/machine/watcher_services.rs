@@ -83,7 +83,7 @@ pub(in crate::external::setup) fn services(
         .into_iter()
         .filter(|path| managed_unit(&layout.system, path))
         .map(|path| {
-            let running = settings.services && active(&layout.system, &path, &uid)?;
+            let running = active(&layout.system, &path, &uid)?;
             Ok((path, running))
         })
         .collect::<Result<_, Error>>()?;

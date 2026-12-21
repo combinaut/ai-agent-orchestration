@@ -8,7 +8,7 @@ use std::{
 mod backup;
 mod herdr;
 pub(super) mod keys;
-mod services;
+pub(super) mod services;
 
 pub(super) fn parent(p: &Path) -> Result<&Path, Error> {
     p.parent()
@@ -46,10 +46,10 @@ pub(super) struct Writer<'a> {
 impl<'a> Writer<'a> {
     pub(super) fn new(facts: &'a Facts, actions: &[Action], config: &str) -> Result<Self, Error> {
         let stamp = jiff::Timestamp::now().strftime("%Y%m%d%H%M%S");
-        let backup = facts.layout.claude().join(format!("backups/{stamp}"));
+        let backup = facts.layout.orch.join(format!("setup/backups/{stamp}"));
         let mut files = documents(facts, actions)?;
         files.insert(facts.settings.path.clone(), config.into());
-        for p in facts.settings.snippet_paths(&facts.layout.claude()) {
+        for p in facts.settings.snippet_paths(&facts.layout.orch) {
             files.insert(p, "[guard]\nbig_repo = true\n".into());
         }
         services::render(facts, actions, config, &mut files)?;
@@ -67,12 +67,14 @@ impl<'a> Writer<'a> {
 
     pub(super) fn execute(&mut self, a: &Action) -> Result<(), Error> {
         match a {
+            Action::Activate(_) => super::relocate::finish(self.facts)?,
             Action::Directory(p) => fs::create_dir_all(p)?,
             Action::Link(p, target) => {
                 fs::create_dir_all(parent(p)?)?;
                 symlink(target, p)?;
             }
             Action::Backup(p) => self.backup(p, false)?,
+            Action::Relocate(p, dest) => super::relocate::transfer(&self.facts.layout, p, dest)?,
             Action::Move(p, dest) => {
                 if dest.try_exists()? || dest.is_symlink() {
                     return Err(Error::Refused(format!("{} exists", dest.display())));

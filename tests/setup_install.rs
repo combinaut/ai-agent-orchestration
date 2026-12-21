@@ -112,7 +112,7 @@ fn collect(
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         let rel = path.strip_prefix(root).unwrap().to_string_lossy();
-        if matches!(rel.as_ref(), "bin" | ".claude/ai-agent-orchestration") {
+        if matches!(rel.as_ref(), "bin" | ".orch/releases") {
             continue;
         }
         if !path.is_symlink() && path.is_dir() {
@@ -137,7 +137,7 @@ fn linked_settings_keep_their_target_and_backup() {
     assert!(path.is_symlink());
     let text = fs::read_to_string(&actual).unwrap();
     assert!(text.contains("guard-bash.py"));
-    let stamp = fs::read_dir(root.join(".claude/backups"))
+    let stamp = fs::read_dir(root.join(".orch/setup/backups"))
         .unwrap()
         .next()
         .unwrap()
@@ -150,22 +150,12 @@ fn linked_settings_keep_their_target_and_backup() {
 }
 
 #[test]
-fn plain_install_matches_shell_and_repairs_links() {
-    let old = home();
+fn plain_install_is_repeatable_and_repairs_links() {
     let new = home();
-    assert_eq!(
-        install_env(old.path(), true, "none"),
-        install_env(new.path(), false, "none")
-    );
-    assert_eq!(
-        install_env(old.path(), true, "none"),
-        install_env(new.path(), false, "none")
-    );
-    let expected = tree(old.path());
+    install(new.path(), false);
     let actual = tree(new.path());
-    for key in expected.keys().chain(actual.keys()) {
-        assert_eq!(expected.get(key), actual.get(key), "{key}");
-    }
+    install(new.path(), false);
+    assert_eq!(actual, tree(new.path()));
     fs::remove_file(new.path().join(".local/bin/orch-signal")).unwrap();
     install(new.path(), false);
     assert_eq!(actual, tree(new.path()));

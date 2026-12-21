@@ -23,7 +23,7 @@ impl FromStr for RepoName {
 
 impl RepoName {
     fn snippet(&self) -> PathBuf {
-        PathBuf::from(format!("orchestration-repo-snippets/{}.toml", self.0))
+        PathBuf::from(format!("repo-snippets/{}.toml", self.0))
     }
 }
 
@@ -138,13 +138,13 @@ impl Settings {
     }
 
     pub(in crate::domain::setup) fn plan(&self, facts: &Facts, out: &mut Vec<Action>) {
+        for path in self.snippet_paths(&facts.layout.orch) {
+            out.push(Action::Write(path));
+        }
         if self.needs_write {
             out.push(Action::Write(self.path.clone()));
         }
         let Some(old) = &self.migration else { return };
-        for path in self.snippet_paths(&facts.layout.claude()) {
-            out.push(Action::Write(path));
-        }
         out.push(Action::Move(old.clone(), Self::backup_path(old, facts)));
     }
 }

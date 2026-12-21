@@ -2,7 +2,7 @@ use super::{Error, Layout, Path, PathBuf, Settings, System, env, read, variable}
 
 fn config_path(dir: &Path) -> Result<PathBuf, Error> {
     let Some(path) = variable("ORCH_CONFIG") else {
-        return Ok(dir.join("orchestration.toml"));
+        return Ok(dir.join("settings.toml"));
     };
     let absolute = env::current_dir()?.join(path);
     if !absolute.is_file() {
@@ -16,7 +16,9 @@ fn config_path(dir: &Path) -> Result<PathBuf, Error> {
 
 fn load_settings(home: &Path, links_only: bool) -> Result<Settings, Error> {
     let dir = home.join(".claude");
-    let path = config_path(&dir)?;
+    let root = orch(home)?;
+    let dest = config_path(&root)?;
+    let path = super::relocate::input(&dir.join("orchestration.toml"), &dest, &root)?;
     if path.is_symlink() && !path.try_exists()? {
         return Err(Error::Refused(format!(
             "dangling settings link: {}",
@@ -26,12 +28,12 @@ fn load_settings(home: &Path, links_only: bool) -> Result<Settings, Error> {
     if !path.try_exists()? {
         let mut settings = Settings::parse(path, "")?;
         let old = dir.join("orchestration.env");
-        if old.is_file() {
+        if !super::relocate::complete(&root)? && old.is_file() {
             settings.migrate(home, &old, &read(&old)?)?;
         }
         return Ok(settings);
     }
-    let result = Settings::parse(path.clone(), &read(&path)?);
+    let result = Settings::parse(dest, &read(&path)?);
     if links_only && result.is_err() {
         return Ok(Settings {
             path,
@@ -74,12 +76,18 @@ pub(super) fn settings(
     Ok(settings)
 }
 
+fn orch(home: &Path) -> Result<PathBuf, Error> {
+    Ok(env::current_dir()?
+        .join(variable("ORCH_HOME").map_or_else(|| home.join(".orch"), PathBuf::from)))
+}
+
 fn clone_path(home: &Path, settings: &Settings) -> Result<PathBuf, Error> {
+    let root = orch(home)?;
     let repo = variable("ORCH_REPO_PATH")
         .or_else(|| settings.repo.clone())
         .filter(|s| !s.is_empty())
         .map_or_else(
-            || home.join(".claude/ai-agent-orchestration"),
+            || root.join("releases").join(env!("CARGO_PKG_VERSION")),
             |p| {
                 p.strip_prefix("~/")
                     .map_or_else(|| PathBuf::from(&p), |s| home.join(s))
@@ -106,6 +114,7 @@ pub(super) fn layout(home: PathBuf, settings: &Settings) -> Result<Layout, Error
     };
     let codex = variable("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from);
     Ok(Layout {
+        orch: orch(&home)?,
         home,
         repo,
         codex,

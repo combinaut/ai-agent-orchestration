@@ -67,7 +67,7 @@ impl Session {
         if let Some(pid) = machine::lock(&layout.claude().join(".orch-install.lock"))? {
             return Err(Error::Refused(Facts::locked(pid)));
         }
-        if links && !layout.claude().join(".orch-links").is_file() {
+        if links && !layout.manifest().is_file() {
             return Err(Error::Refused(
                 "--links-only needs an existing install. Run orch setup first.".into(),
             ));
@@ -82,12 +82,7 @@ impl Session {
         check_plan(&facts)?;
         let source = Source::select(root, layout, &facts.checkout)?;
         let revision = git(&source.root, &["rev-parse", source.revision])?;
-        let original = facts
-            .settings
-            .path
-            .is_file()
-            .then(|| read(&facts.settings.path))
-            .transpose()?;
+        let original = super::relocate::original(&facts)?;
         let config = if links {
             String::new()
         } else {
@@ -119,7 +114,10 @@ impl Session {
     ) -> Result<(), Error> {
         let layout = &self.facts.layout;
         let _lock = Lock::acquire(layout.claude().join(".orch-install.lock"))?;
+        super::relocate::validate(layout)?;
+        let _new = Lock::acquire(layout.orch.join("setup/install.lock"))?;
         let (facts, source) = self.recheck(config)?;
+        super::relocate::pause(&facts)?;
         self.install(&facts, &source, config, &mut progress)
     }
     fn recheck(&self, config: &str) -> Result<(Facts, Source), Error> {
@@ -137,12 +135,7 @@ impl Session {
             true,
         )?;
         let source = Source::select(root, layout, &facts.checkout)?;
-        let current = facts
-            .settings
-            .path
-            .is_file()
-            .then(|| read(&facts.settings.path))
-            .transpose()?;
+        let current = super::relocate::original(&facts)?;
         configure(&mut facts, config, current.as_deref())?;
         if current != self.original
             || facts.layout.repo != layout.repo

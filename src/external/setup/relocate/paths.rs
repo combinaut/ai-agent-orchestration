@@ -1,0 +1,83 @@
+use super::{Error, Layout, Path, PathBuf, list};
+
+const ROOT: &[(&str, &str)] = &[
+    ("orchestration.toml", "settings.toml"),
+    ("orchestration-repo-snippets", "repo-snippets"),
+    ("heavy-slots", "state/slots"),
+    ("context-usage", "state/context-usage"),
+    ("worker-reports", "reports"),
+    ("hooks/guard-bash.log", "logs/guard/guard-bash.log"),
+    (".orch-links", "setup/links"),
+];
+const COORD: &[(&str, &str)] = &[
+    ("status", "status"),
+    ("notes.md", "notes/notes.md"),
+    ("notes.lock", "notes/notes.lock"),
+    ("watchers/bindings", "state/bindings"),
+    ("watchers/prod-context", "state/watchers"),
+    ("worker-signals", "state/signals"),
+    ("questions", "state/questions"),
+    ("user-todo.md", "state/todo/user-todo.md"),
+    ("user-todo.state.json", "state/todo/user-todo.state.json"),
+    ("todo-answers", "state/todo/todo-answers"),
+    ("todo-panel", "state/todo/todo-panel"),
+    ("usage-ledger.tsv", "state/usage/usage-ledger.tsv"),
+    ("update-popup", "state/updates"),
+    ("statusline-blocks", "state/usage/statusline-blocks"),
+    ("open-work.json", "state/open-work/open-work.json"),
+    ("gates", "state/gates"),
+    ("legacy-map.tsv", "state/legacy/legacy-map.tsv"),
+];
+
+fn sidebar(name: &str) -> bool {
+    let order = name.starts_with("agent-order-")
+        && name.rsplit_once('.').is_some_and(|(_, ext)| {
+            matches!(ext, "json" | "lock" | "renderer" | "start" | "error")
+        });
+    order || name.starts_with("sidebar") && Path::new(name).extension().is_some_and(|s| s == "txt")
+}
+
+fn group(dir: &str, name: &str) -> Option<&'static str> {
+    match dir {
+        "" if sidebar(name) => Some("state/sidebar"),
+        "coordinator" if name.starts_with("usage-cache.") => Some("state/usage"),
+        "coordinator" if name.starts_with("quota-popup.") => Some("state/quota"),
+        "chrome-pr-tabs" if name.starts_with("host.log") => Some("logs/pr-tabs"),
+        "chrome-pr-tabs"
+            if name.starts_with("owners")
+                && Path::new(name).extension().is_some_and(|s| s == "json") =>
+        {
+            Some("state/pr-tabs")
+        }
+        _ => None,
+    }
+}
+
+pub(super) type Pairs = Vec<(PathBuf, PathBuf)>;
+
+fn extras(layout: &Layout, dir: &str) -> Result<Pairs, Error> {
+    let paths = list(&layout.claude().join(dir))?;
+    Ok(paths
+        .into_iter()
+        .filter_map(|p| {
+            let name = p.file_name()?.to_str()?;
+            let dest = layout.orch.join(group(dir, name)?).join(name);
+            Some((p, dest))
+        })
+        .collect())
+}
+
+pub(super) fn candidates(layout: &Layout) -> Result<Pairs, Error> {
+    let join = |dir: &Path, table: &[(&str, &str)]| -> Pairs {
+        table
+            .iter()
+            .map(|(p, d)| (dir.join(p), layout.orch.join(d)))
+            .collect()
+    };
+    let mut pairs = join(&layout.claude(), ROOT);
+    pairs.extend(join(&layout.claude().join("coordinator"), COORD));
+    for dir in ["", "coordinator", "chrome-pr-tabs"] {
+        pairs.extend(extras(layout, dir)?);
+    }
+    Ok(pairs)
+}

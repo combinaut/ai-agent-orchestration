@@ -10,11 +10,9 @@ fn installer_rewrites_without_backing_up_selected_targets() {
         .migrate(&f.layout.home, &old, "ORCH_BIG_REPO_REMOTES=acme/web")
         .unwrap();
     let paths = [
-        f.layout.claude().join(".orch-links"),
+        f.layout.manifest(),
         f.settings.path.clone(),
-        f.layout
-            .claude()
-            .join("orchestration-repo-snippets/acme/web.toml"),
+        f.layout.orch.join("repo-snippets/acme/web.toml"),
         f.layout.home.join(".local/bin/herdr"),
         "/font".into(),
     ];

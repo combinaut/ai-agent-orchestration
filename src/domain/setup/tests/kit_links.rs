@@ -144,7 +144,7 @@ fn shared_skills_alias_keeps_one_manifest_entry_per_link() {
     );
     let actions = plan(&f);
     assert!(!actions.contains(&Action::Link(alias, "/kit/skills/demo".into())));
-    assert!(!actions.contains(&Action::Write(f.layout.claude().join(".orch-links"))));
+    assert!(!actions.contains(&Action::Write(f.layout.manifest())));
 }
 
 #[test]

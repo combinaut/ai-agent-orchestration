@@ -82,6 +82,7 @@ backup_name() {
 
 # One install at a time. The lock is a symlink whose target is the owner's pid; exec into the link stage keeps the pid.
 take_lock() {
+  [ ! -e "${ORCH_HOME:-$HOME/.orch}/setup/journal" ] || die "Use orch setup for this installation"
   local owner attempt=0
   mkdir -p "$CLAUDE_DIR"
   while ! ln -s "$$" "$LOCK" 2>/dev/null; do

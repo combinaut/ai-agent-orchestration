@@ -14,13 +14,9 @@ fn migration_uses_free_backup_and_splits_repos() {
     f.entries
         .insert(old.with_extension("env.bak"), Entry::File(String::new()));
     let actions = plan(&f);
-    assert!(
-        actions.contains(&Action::Write(
-            f.layout
-                .claude()
-                .join("orchestration-repo-snippets/acme/web.toml")
-        ))
-    );
+    assert!(actions.contains(&Action::Write(
+        f.layout.orch.join("repo-snippets/acme/web.toml")
+    )));
     assert!(actions.contains(&Action::Move(old.clone(), old.with_extension("env.bak.1"))));
     assert!(f.settings.families.author);
 }
@@ -79,9 +75,9 @@ fn migration_keeps_repo_order_and_last_setting() {
     assert!(!f.settings.herdr);
     let mut actions = vec![];
     f.settings.plan(&f, &mut actions);
-    let dir = f.layout.claude().join("orchestration-repo-snippets");
+    let dir = f.layout.orch.join("repo-snippets");
     assert_eq!(
-        actions[1..3],
+        actions[..2],
         [
             Action::Write(dir.join("a/b.toml")),
             Action::Write(dir.join("c/d.toml"))

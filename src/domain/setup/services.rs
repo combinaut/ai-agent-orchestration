@@ -168,7 +168,7 @@ fn register(
     if copy {
         out.push(Action::Write(installed.to_owned()));
     }
-    if changed || copy || facts.units.services.get(installed) != Some(&true) {
+    if facts.switching || changed || copy || facts.units.services.get(installed) != Some(&true) {
         out.push(Action::Register(rendered));
     } else if updated && rendered.starts_with(facts.layout.claude().join("coordinator/watchers")) {
         out.push(Action::Restart(rendered));

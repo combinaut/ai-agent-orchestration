@@ -21,7 +21,7 @@ fn fast_forward_installs_new_skill_and_protects_dirty_files() {
     let temp = home();
     let root = temp.path();
     install(root, false);
-    let repo = root.join(".claude/ai-agent-orchestration");
+    let repo = root.join(".orch/releases").join(env!("CARGO_PKG_VERSION"));
     advance(root, &repo);
     install(root, false);
     let skill = repo.join("skills/test-update/SKILL.md");

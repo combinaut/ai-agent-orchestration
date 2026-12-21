@@ -42,6 +42,8 @@ pub(crate) enum Sidebar {
 
 #[derive(Default)]
 pub(crate) struct Facts {
+    pub(crate) switching: bool,
+    pub(crate) relocation: Vec<(PathBuf, PathBuf)>,
     pub(crate) units: Units,
     pub(crate) integration: Integration,
     pub(crate) instructions: Instructions,
@@ -58,6 +60,7 @@ pub(crate) struct Facts {
 
 #[derive(Default)]
 pub(crate) struct Layout {
+    pub(crate) orch: PathBuf,
     pub(crate) home: PathBuf,
     pub(crate) repo: PathBuf,
     pub(crate) codex: PathBuf,
@@ -136,14 +139,11 @@ impl Inventory {
 }
 
 impl Layout {
+    pub(crate) fn manifest(&self) -> PathBuf {
+        self.orch.join("setup/links")
+    }
     pub(crate) fn runtime_dirs(&self) -> [PathBuf; 4] {
-        [
-            "heavy-slots",
-            "context-usage",
-            "coordinator/watchers/bindings",
-            "coordinator/watchers/prod-context",
-        ]
-        .map(|p| self.claude().join(p))
+        ["slots", "context-usage", "bindings", "watchers"].map(|p| self.orch.join("state").join(p))
     }
 
     pub(crate) fn claude(&self) -> PathBuf {

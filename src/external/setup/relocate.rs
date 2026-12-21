@@ -1,0 +1,167 @@
+use super::{Error, Facts, Layout, Path, PathBuf, apply::parent, fs, list, read, variable};
+use rustix::fs::{CWD, RenameFlags, renameat_with};
+use std::os::unix::fs::{MetadataExt, symlink};
+mod pause;
+pub(super) use pause::{owner, pause, plan};
+mod journal;
+mod legacy;
+mod paths;
+
+pub(super) fn manifest(layout: &Layout) -> Result<Option<super::BTreeSet<PathBuf>>, Error> {
+    super::files::manifest(&input(
+        &layout.claude().join(".orch-links"),
+        &layout.manifest(),
+        &layout.orch,
+    )?)
+}
+
+fn conflict(p: &Path) -> Error {
+    Error::Refused(format!(
+        "unexpected link or conflicting orchestration data at {}",
+        p.display()
+    ))
+}
+
+pub(super) fn complete(root: &Path) -> Result<bool, Error> {
+    root.join("setup/journal/complete")
+        .try_exists()
+        .map_err(Error::from)
+}
+
+fn staged(p: &Path) -> bool {
+    fs::read_link(p).is_ok_and(|target| target == p)
+}
+
+pub(super) fn input(old: &Path, dest: &Path, root: &Path) -> Result<PathBuf, Error> {
+    if complete(root)? || variable("ORCH_CONFIG").is_some() && old.ends_with("orchestration.toml") {
+        return Ok(dest.into());
+    }
+    if !old.is_symlink() && old.try_exists()? {
+        return Ok(old.into());
+    }
+    Ok(dest.into())
+}
+
+pub(super) fn original(facts: &Facts) -> Result<Option<String>, Error> {
+    let path = input(
+        &facts.layout.claude().join("orchestration.toml"),
+        &facts.settings.path,
+        &facts.layout.orch,
+    )?;
+    path.is_file().then(|| read(&path)).transpose()
+}
+
+pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
+    let root = &layout.orch;
+    for dir in [
+        root.clone(),
+        root.join("setup"),
+        root.join("setup/journal"),
+        root.join("setup/backups"),
+    ] {
+        if dir.is_symlink() {
+            return Err(conflict(&dir));
+        }
+    }
+    for dir in [
+        "coordinator",
+        "coordinator/watchers",
+        "chrome-pr-tabs",
+        "coordinator/v2",
+    ] {
+        let path = layout.claude().join(dir);
+        if path.is_symlink() {
+            return Err(conflict(&path));
+        }
+    }
+    Ok(())
+}
+
+fn check_parent(layout: &Layout, dest: &Path) -> Result<(), Error> {
+    for dir in parent(dest)?
+        .ancestors()
+        .take_while(|p| p.starts_with(&layout.orch))
+    {
+        if dir.is_symlink() || dir.try_exists()? && !dir.is_dir() {
+            return Err(conflict(dir));
+        }
+    }
+    Ok(())
+}
+
+fn pending(layout: &Layout, old: &Path, dest: &Path, done: bool) -> Result<bool, Error> {
+    check_parent(layout, dest)?;
+    if old.is_symlink() {
+        if fs::read_link(old)? != dest || dest.is_symlink() || !dest.try_exists()? {
+            return Err(conflict(old));
+        }
+        return Ok(false);
+    }
+    if !old.try_exists()? {
+        return Ok(false);
+    }
+    if done || parent(old)?.is_symlink() {
+        return Err(conflict(old));
+    }
+    if staged(dest) {
+        journal::verify(layout, old, dest)?;
+    } else if dest.is_symlink() || dest.try_exists()? {
+        return Err(conflict(dest));
+    }
+    let meta = old.metadata()?;
+    let ancestor = parent(dest)?
+        .ancestors()
+        .find(|p| p.exists())
+        .ok_or_else(|| conflict(dest))?;
+    if !meta.is_dir() && !meta.is_file() || meta.dev() != ancestor.metadata()?.dev() {
+        return Err(conflict(old));
+    }
+    Ok(true)
+}
+
+pub(super) fn inspect(layout: &Layout) -> Result<paths::Pairs, Error> {
+    validate(layout)?;
+    let done = complete(&layout.orch)?;
+    let mut moves = vec![];
+    for (old, dest) in paths::candidates(layout)? {
+        if pending(layout, &old, &dest, done)? {
+            moves.push((old, dest));
+        }
+    }
+    Ok(moves)
+}
+
+pub(super) fn transfer(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
+    if !pending(layout, old, dest, false)? {
+        return Err(conflict(old));
+    }
+    fs::create_dir_all(parent(dest)?)?;
+    journal::record(layout, old, dest)?;
+    if !staged(dest) {
+        symlink(dest, dest)?;
+    }
+    renameat_with(CWD, old, CWD, dest, RenameFlags::EXCHANGE)
+        .map_err(|e| Error::Read(old.into(), e.into()))?;
+    Ok(())
+}
+
+pub(super) fn finish(facts: &Facts) -> Result<(), Error> {
+    let layout = &facts.layout;
+    if facts.links_only || complete(&layout.orch)? {
+        return Ok(());
+    }
+    legacy::migrate(layout)?;
+    for (old, dest) in paths::candidates(layout)? {
+        if !dest.try_exists()? {
+            continue;
+        }
+        if old.is_symlink() && fs::read_link(&old)? == dest {
+            continue;
+        }
+        fs::create_dir_all(parent(&old)?)?;
+        symlink(dest, old)?;
+    }
+    journal::save(&layout.orch.join("setup/journal/complete"), b"1\n")
+}
+#[cfg(test)]
+mod tests;

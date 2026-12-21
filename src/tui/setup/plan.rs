@@ -24,7 +24,7 @@ fn file(p: &Path) -> &'static str {
     {
         return "Watchers";
     }
-    if p.ends_with("orchestration.toml") {
+    if p.ends_with("settings.toml") {
         return "Settings";
     }
     "Skills and files"
@@ -33,6 +33,7 @@ fn file(p: &Path) -> &'static str {
 fn group(a: &Action) -> &'static str {
     match a {
         Action::Clone(_) | Action::Update(_) => "Get the kit",
+        Action::Activate(_) | Action::Relocate(..) => "Move orchestration data",
         Action::Directory(_) => "Folders",
         Action::Merge(..) => "Hooks",
         Action::Register(_) | Action::Restart(_) | Action::Stop(_) => "Watchers",

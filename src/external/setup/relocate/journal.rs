@@ -1,0 +1,51 @@
+use super::{Error, Layout, Path, PathBuf, conflict, fs, parent};
+use std::{io::Write, os::unix::fs::MetadataExt};
+use tempfile::NamedTempFile;
+
+fn path(layout: &Layout, old: &Path) -> Result<PathBuf, Error> {
+    let rel = old
+        .strip_prefix(layout.claude())
+        .map_err(|_| conflict(old))?;
+    Ok(layout.orch.join("setup/journal").join(rel))
+}
+
+fn record_data(old: &Path, dest: &Path) -> Result<String, Error> {
+    let meta = old.symlink_metadata()?;
+    Ok(serde_json::json!({"from":old,"to":dest,"uid":meta.uid(),"gid":meta.gid(),"mode":meta.mode(),
+        "device":meta.dev(),"inode":meta.ino()}).to_string())
+}
+
+pub(super) fn verify(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
+    let entry = path(layout, old)?;
+    if entry.is_symlink() || fs::read_to_string(&entry)? != record_data(old, dest)? {
+        return Err(conflict(&entry));
+    }
+    Ok(())
+}
+
+pub(super) fn save(path: &Path, body: &[u8]) -> Result<(), Error> {
+    let dir = parent(path)?;
+    fs::create_dir_all(dir)?;
+    let mut file = NamedTempFile::new_in(dir)?;
+    file.write_all(body)?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(path).map_err(|e| e.error)?;
+    Ok(())
+}
+
+pub(super) fn record(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
+    let entry = path(layout, old)?;
+    if entry.try_exists()? {
+        return verify(layout, old, dest);
+    }
+    if old.is_file() {
+        let backup = layout.orch.join("setup/backups/migration").join(
+            old.strip_prefix(layout.claude())
+                .map_err(|_| conflict(old))?,
+        );
+        if !backup.try_exists()? {
+            save(&backup, &fs::read(old)?)?;
+        }
+    }
+    save(&entry, record_data(old, dest)?.as_bytes())
+}
