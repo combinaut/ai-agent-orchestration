@@ -1,10 +1,23 @@
 use super::Session;
 impl Session {
     pub(super) fn config_notices(&self, config: &str) -> Vec<String> {
-        let Some(original) = &self.original else {
-            return vec![];
-        };
         let mut notes = vec![];
+        if let Some(old) = &self.legacy {
+            for key in old.lines().filter_map(|l| {
+                l.trim()
+                    .trim_start_matches("export ")
+                    .split_once("=")
+                    .map(|p| p.0)
+            }) {
+                let new = crate::domain::setup::config::renamed(key);
+                if new != key {
+                    notes.push(format!("renamed {key} to {new}"));
+                }
+            }
+        }
+        let Some(original) = &self.original else {
+            return notes;
+        };
         let path = self.facts.settings.path.display();
         let old = self.facts.layout.claude().join("orchestration.env");
         if old.is_file() {

@@ -80,9 +80,6 @@ impl Session {
         progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
     ) -> Result<(), Error> {
         let actions = super::plan(facts);
-        if !facts.links_only && !facts.switching && facts.settings.services_enabled() {
-            super::super::relocate::migrate(&facts.layout)?;
-        }
         let mut writer = apply::Writer::new(facts, &actions, config)?;
         let mut failures = Failures::default();
         for (index, action) in actions.iter().enumerate() {

@@ -101,6 +101,8 @@ pub(crate) struct Units {
     pub(crate) services: BTreeMap<PathBuf, bool>,
     pub(crate) revision: String,
     pub(crate) migration_pending: bool,
+    pub(crate) legacy_jobs: Vec<String>,
+    pub(crate) copy_state: bool,
     pub(crate) legacy_repo: Option<PathBuf>,
 }
 

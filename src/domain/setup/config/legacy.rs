@@ -74,7 +74,7 @@ fn parse_line(path: &Path, line: &str, home: &Path) -> Result<Assignment, Error>
         .ok_or_else(|| Error::Refused(format!("cannot convert {}", path.display())))?;
     let parsed = assignment(raw, home)?;
     let value = parsed.as_str();
-    Ok(match key {
+    Ok(match super::renamed(key) {
         "ORCH_REPO_PATH" => Assignment::Repo(value.into()),
         "ORCH_ENV" => Assignment::Herdr(herdr(value)?),
         "ORCH_WATCHERS_SERVICE" => Assignment::Services(value == "1"),

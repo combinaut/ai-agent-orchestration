@@ -48,6 +48,12 @@ fn notes(facts: &Facts, out: &mut impl Write) -> io::Result<usize> {
         skipped += 1;
     }
     if facts.units.migration_pending {
+        for label in &facts.units.legacy_jobs {
+            writeln!(
+                out,
+                "Run launchctl bootout {label}, set ORCH_WATCHERS_SERVICE=1 and rerun orch setup"
+            )?;
+        }
         writeln!(
             out,
             "MIGRATE WATCHERS: legacy jobs are loaded. Finish migration before registering watcher services."

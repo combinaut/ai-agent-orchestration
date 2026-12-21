@@ -133,3 +133,6 @@ fn read_only_folder_preserves_stale_job() {
             .exists()
     );
 }
+
+#[path = "services/migration.rs"]
+mod migration;

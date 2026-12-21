@@ -87,7 +87,14 @@ pub(in crate::external::setup) fn services(
     inventory: &Inventory,
 ) -> Result<Units, Error> {
     let mut units = installed(layout)?;
-    units.migration_pending = layout.orch.join("setup/journal/restart").try_exists()?;
+    units.migration_pending =
+        !units.legacy_jobs.is_empty() || layout.orch.join("setup/journal/restart").try_exists()?;
+    let coord = layout.claude().join("coordinator");
+    units.copy_state = !units.migration_pending
+        && coord.join("v2").is_dir()
+        && !coord
+            .join("watchers/.migration-state-copied")
+            .try_exists()?;
     let templates = if settings.services_enabled() {
         templates(layout, source, inventory)?
     } else {
@@ -109,16 +116,19 @@ pub(in crate::external::setup) fn installed(layout: &Layout) -> Result<Units, Er
             services.insert(path, running);
         }
     }
+    let mut legacy_jobs = vec![];
     for label in [
         "com.combinaut.coord-context-v2",
         "com.combinaut.coord-inbox-v2-context",
     ] {
         if layout.system == System::Mac && launchd_loaded(&uid, label)? {
-            services.insert(service_dir.join(format!("{label}.plist")), true);
+            services.remove(&service_dir.join(format!("{label}.plist")));
+            legacy_jobs.push(format!("gui/{uid}/{label}"));
         }
     }
     Ok(Units {
         service_dir,
+        legacy_jobs,
         services,
         ..Units::default()
     })

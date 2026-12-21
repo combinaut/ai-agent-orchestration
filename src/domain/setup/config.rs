@@ -8,7 +8,7 @@ mod conversion;
 pub(crate) use conversion::{Conversion, convert};
 mod document;
 mod legacy;
-pub(crate) use document::prepare;
+pub(crate) use document::{prepare, renamed};
 pub(crate) use legacy::RepoName;
 
 #[derive(Default)]

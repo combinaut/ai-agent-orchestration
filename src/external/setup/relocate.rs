@@ -190,7 +190,6 @@ pub(super) fn finish(facts: &Facts) -> Result<(), Error> {
     if complete(&layout.orch)? {
         return aliases::install(layout);
     }
-    legacy::migrate(layout)?;
     aliases::install(layout)?;
     journal::save(&layout.orch.join("setup/journal/complete"), b"1\n")
 }

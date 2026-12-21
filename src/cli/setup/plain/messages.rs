@@ -4,6 +4,7 @@ pub(super) fn completed(out: &mut impl Write, a: &Action) -> io::Result<()> {
     let (_, path) = line.split_once('\t').unwrap_or(("", &line));
     let verb = match a {
         Action::Activate(_) => "activated",
+        Action::CopyState(_) => "copied state",
         Action::Clone(_) => "cloned",
         Action::Update(_) => "updated",
         Action::Directory(_) => "created",

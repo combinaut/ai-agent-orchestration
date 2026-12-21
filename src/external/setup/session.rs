@@ -148,6 +148,7 @@ impl Session {
         let current = super::relocate::original(&facts)?;
         configure(&mut facts, config, current.as_deref())?;
         if current != self.original
+            || facts.units.legacy_jobs != self.facts.units.legacy_jobs
             || facts.settings.conversions != self.facts.settings.conversions
             || facts.settings.migration.as_deref().map(read).transpose()? != self.legacy
             || facts.layout.repo != layout.repo
