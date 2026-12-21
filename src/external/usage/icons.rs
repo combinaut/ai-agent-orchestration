@@ -1,11 +1,8 @@
 use super::{ClaudePaths, env, read};
-use sha2::{Digest, Sha256};
 
 fn saved(paths: &ClaudePaths) -> Option<bool> {
     let socket = env::var_os("HERDR_SOCKET_PATH")?;
-    let hash = Sha256::digest(socket.as_encoded_bytes());
-    let id = u64::from_be_bytes(hash[..8].try_into().ok()?);
-    let file = paths.root().join(format!("agent-order-{id:016x}.json"));
+    let file = crate::external::sidebar::order_path(paths.root(), std::path::Path::new(&socket));
     match read(&file)?["options"]["icons"].as_str()? {
         "Font" => Some(true),
         "Off" | "Text" => Some(false),

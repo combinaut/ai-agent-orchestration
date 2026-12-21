@@ -12,6 +12,8 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Control the Herdr Agents panel.
+    Sidebar { action: sidebar::Action },
     /// Render Claude prompt metadata from stdin.
     Statusline,
     /// Collect provider readings.
@@ -43,12 +45,16 @@ enum Watch {
     },
 }
 mod settings;
+mod sidebar;
 mod statusline;
 mod usage;
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
+        Ok(Cli {
+            command: Command::Sidebar { action },
+        }) => sidebar::run(action),
         Ok(Cli {
             command: Command::Statusline,
         }) => statusline::run(),
