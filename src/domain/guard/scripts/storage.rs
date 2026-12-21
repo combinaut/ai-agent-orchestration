@@ -2,6 +2,7 @@ use super::{
     LIMIT, PRINTF_TOO_LARGE, Program, SCRIPT_TOO_LARGE, Source, Stage,
     files::{executable, files, join, output},
 };
+use crate::domain::guard::patterns;
 use crate::domain::guard::{Content, Facts, path};
 use std::{
     collections::HashMap,
@@ -34,7 +35,7 @@ impl Storage {
         }
     }
     fn key(&self, f: &dyn Facts, cwd: &Path, name: &str) -> PathBuf {
-        let expanded = pattern!(r"\$\{?(\w+)\}?").replace_all(name, |m: &regex::Captures| {
+        let expanded = patterns::EXPANSION.replace_all(name, |m: &regex::Captures| {
             if &m[1] == "PWD" && !self.env.contains_key("PWD") {
                 return cwd.to_string_lossy().into_owned();
             }
@@ -74,10 +75,7 @@ impl Storage {
             .map(|(op, v)| (v, op.ends_with(">>")))
             .collect();
         if s.name() == "tee" {
-            let append = s
-                .args
-                .iter()
-                .any(|a| pattern!(r"^(?:-[a-z]*a[a-z]*|--append)$").is_match(a));
+            let append = s.args.iter().any(|a| patterns::APPEND.is_match(a));
             targets.extend(files(s).iter().map(|a| (a, append)));
         }
         if targets.is_empty() {

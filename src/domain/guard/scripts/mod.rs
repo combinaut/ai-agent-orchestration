@@ -1,4 +1,5 @@
 use super::directories::Directories;
+use crate::domain::guard::patterns;
 mod files;
 mod invocation;
 mod output;
@@ -99,10 +100,10 @@ impl Scan<'_> {
         None
     }
     fn code(&mut self, code: &str, dir: &Path, depth: u8, visited: &mut Visits) -> Denial {
-        let text = pattern!(r"\\\n[ \t]*").replace_all(code, "");
+        let text = patterns::CONTINUATION.replace_all(code, "");
         let code = bounded(&text);
-        let stages =
-            shell::parse(code).or_else(|| shell::parse(&code.replace(['"', '\'', '\\'], "")))?;
+        let stages = shell::parse(code)
+            .unwrap_or_else(|| shell::command(&code.replace(['"', '\'', '\\'], "")));
         if processes::broad(&stages, 0)
             || stages
                 .iter()
@@ -115,7 +116,7 @@ impl Scan<'_> {
 }
 
 fn bounded(code: &str) -> &str {
-    let end = pattern!(r#"<<-?[ \t]*['"]?(\w+)"#)
+    let end = patterns::HEREDOC
         .captures_iter(code)
         .find(|m| m[1].chars().count() > 256)
         .and_then(|m| m.get(0))

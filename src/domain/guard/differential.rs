@@ -1,4 +1,4 @@
-use super::{evaluate, tests::FIXTURE};
+use super::tests::{FIXTURE, denial};
 use proptest::{prelude::*, strategy::ValueTree, test_runner::TestRunner};
 use std::{
     path::Path,
@@ -61,7 +61,7 @@ print(json.dumps([guard['evaluate'](cmd, '/fixture/isolated') for cmd in json.lo
     assert_eq!(expected.len(), corpus.len());
     for (cmd, want) in corpus.iter().zip(expected) {
         assert_eq!(
-            evaluate(&FIXTURE, cmd, Path::new("/fixture/isolated")),
+            denial(&FIXTURE, cmd, Path::new("/fixture/isolated")),
             want,
             "{cmd}"
         );

@@ -2,6 +2,7 @@ use super::{
     Denial, Scan,
     reasons::{AGY, CODEX, CURSOR, PANE_TOO_LARGE, PI},
 };
+use crate::domain::guard::patterns;
 use std::path::Path;
 impl Scan<'_> {
     pub(super) fn agent(
@@ -59,7 +60,7 @@ impl Scan<'_> {
             .strip_prefix("$(")
             .and_then(|v| v.split_once(')').map(|p| p.0))
             .or_else(|| value.trim().strip_prefix('`')?.strip_suffix('`'))?;
-        let stages = super::shell::parse(body)?;
+        let stages = super::shell::command(body);
         stages.iter().find_map(|s| {
             let readings = super::scripts::printed(s)?;
             if readings.iter().any(|s| s.len() > 65536) {
@@ -75,7 +76,7 @@ fn text(args: &[&str]) -> String {
     args.strip_prefix(&["--"]).unwrap_or(args).join(" ")
 }
 fn prompt(s: &str, agent: bool) -> Denial {
-    if pattern!(r"(?i)^\s*/(?:model|models|scoped-models|settings)\b").is_match(s) {
+    if patterns::PROMPT.is_match(s) {
         return Some(PI.into());
     }
     (agent && s.split_whitespace().next() == Some("agy")).then(|| AGY.into())
@@ -84,10 +85,7 @@ fn agy(args: &[&str]) -> bool {
     !matches!(
         args.first(),
         Some(&"--version" | &"--help" | &"-h" | &"help" | &"models")
-    ) || args.iter().any(|s| {
-        pattern!(r"^-+(?:dangerously-skip-permissions|remote-agent|remote-control)(?:=|$)")
-            .is_match(s)
-    })
+    ) || args.iter().any(|s| patterns::AGY_FLAGS.is_match(s))
 }
 fn info(args: &[&str]) -> bool {
     matches!(
@@ -184,12 +182,10 @@ fn key(arg: &str) -> bool {
         .split('=')
         .next()
         .unwrap_or_default();
-    key.split('.').any(|part| {
-        pattern!(r"(?i)^(?:sandbox|approval|default_permissions|permissions|profiles|hooks)")
-            .is_match(part.trim_matches([' ', '\t', '"', '\'']))
-    })
+    key.split('.')
+        .any(|part| patterns::CONFIG_KEY.is_match(part.trim_matches([' ', '\t', '"', '\''])))
 }
 
 fn restricted(a: &str) -> bool {
-    pattern!(r"^(?:-[sap]|--(?:dangerously-bypass-(?:hook-trust|approvals-and-sandbox)|yolo|full-auto|approve-for-me|ask-for-approval|add-dir|sandbox|profile|disable=hook))").is_match(a)
+    patterns::RESTRICTED.is_match(a)
 }

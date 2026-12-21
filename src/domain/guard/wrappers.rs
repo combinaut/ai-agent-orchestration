@@ -1,4 +1,5 @@
 use super::{base, shell::Stage};
+use crate::domain::guard::patterns;
 fn options(wrapper: &str) -> Option<&'static str> {
     match wrapper {
         "env" => Some(" -u --unset -C --chdir -S --split-string -P -a --argv0 --env0-from "),
@@ -30,7 +31,7 @@ pub(super) fn unwrap(stage: &mut Stage) {
     {}
     let mut prefix = vec![];
     loop {
-        if let Some(var) = words.next_if(|a| pattern!(r"^[A-Za-z_]\w*=").is_match(a)) {
+        if let Some(var) = words.next_if(|a| patterns::ASSIGNMENT.is_match(a)) {
             prefix.push(var);
             continue;
         }
@@ -87,35 +88,30 @@ pub(super) fn candidates<'a>(
     words: &'a [&'a str],
     wrapped: bool,
 ) -> impl Iterator<Item = &'a [&'a str]> {
-    let plain = words
+    let mut plain = words
         .first()
         .is_some_and(|a| matches!(base(a), "grep" | "echo" | "printf" | "ps" | "pgrep"));
-    let keyword = words
-        .iter()
-        .position(|s| matches!(*s, "then" | "do" | "else" | "elif" | "{" | "}" | "!"))
-        .unwrap_or(words.len());
     words.iter().enumerate().filter_map(move |(i, w)| {
         let name = base(w);
         let guarded = matches!(
             name,
             "herdr" | "pi" | "agy" | "git" | "gh" | "pkill" | "killall" | "rg" | "find" | "fd"
         );
-        let argument = plain && i < keyword && matches!(name, "pi" | "agy");
+        if matches!(*w, "then" | "do" | "else" | "elif" | "{" | "}" | "!") {
+            plain = false;
+        }
+        let argument = plain && matches!(name, "pi" | "agy");
         (i == 0 || wrapped && guarded && !argument).then_some(&words[i..])
     })
 }
 pub(super) fn quiet(raw: &str) -> bool {
-    let invalid = pattern!(
-        r"command\s+-[pVv]+\s+-[^pvV-]|/dev/null[^\s;&|]|>&[12][^\s;&|]|&>>?\s*/dev/null[ \t]+[^\s;&|]"
-    );
+    let invalid = &patterns::INVALID_LOOKUP;
     if invalid.is_match(raw) {
         return false;
     }
-    let rest = pattern!(r"&?>>?[ \t]*/dev/null|>&[12]").replace_all(raw, " ");
-    let lookup = pattern!(
-        r"^(?:(?:if|elif|then|else|!)(?:[ \t]+|$))*(?:fi|(?:command(?:[ \t]+-p+)*[ \t]+-p*[vV][pvV]*|echo|true|false|exit)(?:[ \t]+[A-Za-z0-9_.+/:,%@-]+)*)?$"
-    );
-    pattern!(r"\n|;|&&|\|\|")
+    let rest = patterns::QUIET_REDIRECT.replace_all(raw, " ");
+    let lookup = &patterns::LOOKUP;
+    patterns::SEPARATOR
         .split(&rest)
         .all(|part| lookup.is_match(part.trim()))
 }
@@ -149,4 +145,13 @@ fn flag_clusters() {
     assert_eq!(cluster("--split-string", " -S ", "env"), "--split-string");
     assert_eq!(cluster("-S", " -S ", "env"), "-S");
     assert_eq!(cluster("--", " -- ", "env"), "--");
+}
+
+#[test]
+fn agent_names_after_keywords() {
+    let args = ["echo", "pi", "then", "agy"];
+    assert_eq!(
+        candidates(&args, true).collect::<Vec<_>>(),
+        [&args[..], &args[3..]]
+    );
 }

@@ -3,6 +3,7 @@ use super::{
     reasons::BROAD_KILL,
     shell::{self, End, Stage},
 };
+use crate::domain::guard::patterns;
 use std::collections::HashSet;
 
 pub(super) fn direct(w: &[&str]) -> Denial {
@@ -17,10 +18,10 @@ fn broad_name(a: &str) -> bool {
     if a.starts_with('-') {
         return !a.starts_with("--") && a.contains('m');
     }
-    protected(a) || pattern!(r"(?i)vit\W").is_match(a)
+    protected(a) || patterns::VITE.is_match(a)
 }
 fn protected(a: &str) -> bool {
-    pattern!(r"(?i)vite|puma|rails|bin/dev|dev-instance|node|ruby|bundle|sidekiq|esbuild|foreman|overmind").is_match(&a.replace(['[',']'],""))
+    patterns::PROTECTED.is_match(&a.replace(['[', ']'], ""))
 }
 fn ps(args: &[String]) -> bool {
     let mut limited = false;
@@ -75,11 +76,10 @@ impl Flow {
             return;
         }
         for sub in &s.subs {
-            if let Some(nested) = shell::parse(sub) {
-                self.include(&nested, depth + 1, false);
-            }
+            self.include(&shell::command(sub), depth + 1, false);
         }
-        if let Some(code) = s.program().and_then(|c| shell::parse(&c)) {
+        if let Some(text) = s.program() {
+            let code = shell::command(&text);
             self.all |= broad(&code, depth + 1);
             let mut inner = Self::default();
             inner.include(&code, depth + 1, s.xargs);
@@ -133,9 +133,7 @@ impl Flow {
     }
 }
 fn variables(s: &str) -> impl Iterator<Item = String> + '_ {
-    pattern!(r"\$\{?(\w+)")
-        .captures_iter(s)
-        .map(|m| m[1].into())
+    patterns::VARIABLE.captures_iter(s).map(|m| m[1].into())
 }
 pub(super) fn broad(stages: &[Stage], depth: u8) -> bool {
     let mut tainted = HashSet::new();
@@ -162,10 +160,24 @@ fn boundary(s: &Stage, nesting: &mut usize, simple: &mut bool) -> bool {
         *nesting = nesting.saturating_sub(1);
     }
     if *nesting == 0 && s.end != End::Close {
-        let sub = s.end == End::Open && s.assign.last().is_some_and(|v| v.ends_with('$'));
-        *simple &=
-            sub || s.args.is_empty() && !matches!(s.end, End::Open | End::Pipe | End::PipeBoth);
+        *simple &= s.args.is_empty() && !matches!(s.end, End::Open | End::Pipe | End::PipeBoth);
     }
     *nesting += usize::from(s.end == End::Open);
     *nesting == 0 && !matches!(s.end, End::Close | End::Pipe | End::PipeBoth)
+}
+
+#[test]
+fn group_boundaries() {
+    let mut nesting = 0;
+    let mut simple = true;
+    let stages = shell::command("(ids=42; echo ok)");
+    assert!(!boundary(&stages[0], &mut nesting, &mut simple));
+    assert_eq!(nesting, 1);
+    assert!(!simple);
+    simple = true;
+    assert!(!boundary(&stages[1], &mut nesting, &mut simple));
+    assert!(!boundary(&stages[2], &mut nesting, &mut simple));
+    assert_eq!(nesting, 0);
+    assert!(simple);
+    assert!(boundary(&stages[3], &mut nesting, &mut simple));
 }

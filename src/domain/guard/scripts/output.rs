@@ -1,4 +1,5 @@
 use super::{LIMIT, Stage};
+use crate::domain::guard::patterns;
 use regex::Captures;
 
 pub(in crate::domain::guard) fn printed(s: &Stage) -> Option<Vec<String>> {
@@ -8,7 +9,7 @@ pub(in crate::domain::guard) fn printed(s: &Stage) -> Option<Vec<String>> {
         "echo" => {
             let first = args
                 .iter()
-                .position(|a| !pattern!(r"^-[neE]*$").is_match(a))
+                .position(|a| !patterns::ECHO_FLAGS.is_match(a))
                 .unwrap_or(args.len());
             let plain = args[first..].join(" ");
             let read = unescape(&plain, false);
@@ -49,11 +50,9 @@ fn printf(mut args: &[String], raw: String) -> Vec<String> {
     vec![raw, text.clone(), alt, lines, text, joined]
 }
 pub(super) fn unescape(text: &str, quotes: bool) -> String {
-    pattern!(
-        r"(?s)\\(0[0-7]{0,3}|[1-7][0-7]{0,2}|x[\da-fA-F]{1,2}|u[\da-fA-F]{1,4}|U[\da-fA-F]{1,8}|.)"
-    )
-    .replace_all(text, |m: &Captures| escape(&m[1], quotes))
-    .into_owned()
+    patterns::ESCAPE
+        .replace_all(text, |m: &Captures| escape(&m[1], quotes))
+        .into_owned()
 }
 fn escape(s: &str, quotes: bool) -> String {
     let val = match s {
@@ -88,7 +87,7 @@ struct Format {
 }
 pub(super) fn render(format: &str, args: &[String], quotes: bool) -> (String, bool) {
     let mut state = Format::default();
-    loop {
+    for _ in 0..=args.len() {
         let before = state.used;
         state.pass(format, args, quotes);
         if state.used >= args.len() || state.used <= before || state.out.len() > LIMIT {
@@ -100,9 +99,7 @@ pub(super) fn render(format: &str, args: &[String], quotes: bool) -> (String, bo
 impl Format {
     fn pass(&mut self, format: &str, args: &[String], quotes: bool) {
         let mut pos = 0;
-        for m in pattern!(r"%(\d+\$)?([-+ #0']*)([1-9]\d*|\*)?(\.\*|\.\d*)?[hlLjtz]*([a-zA-Z%])")
-            .captures_iter(format)
-        {
+        for m in patterns::FORMAT.captures_iter(format) {
             let Some(full) = m.get(0) else { continue };
             self.literal(&format[pos..full.start()], quotes);
             self.conversion(&m, args);

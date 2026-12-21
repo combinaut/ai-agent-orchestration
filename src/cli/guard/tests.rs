@@ -9,7 +9,7 @@ fn agy_events() {
         let actual = match agy(&row[0]) {
             Some(Request::Skip) => Value::Null,
             Some(Request::Check(command, dir)) => {
-                reply(guard::evaluate(&FIXTURE, &command, &dir).as_deref())
+                reply(guard::tests::denial(&FIXTURE, &command, &dir).as_deref())
             }
             None => reply(Some(EVENT)),
         };

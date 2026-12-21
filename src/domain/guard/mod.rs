@@ -1,11 +1,5 @@
-macro_rules! pattern {
-    ($source:literal) => {{
-        static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-            regex::Regex::new($source).unwrap_or_else(|e| panic!("{e}"))
-        });
-        &*RE
-    }};
-}
+mod error;
+mod patterns;
 
 mod agents;
 mod attribution;
@@ -19,6 +13,7 @@ mod search;
 mod shell;
 mod wrappers;
 
+use error::GuardError;
 use reasons::{BROAD_KILL, SEARCH_ROOT};
 use shell::Stage;
 use std::path::{Path, PathBuf};
@@ -48,12 +43,14 @@ fn path(f: &dyn Facts, cwd: &Path, name: &str) -> PathBuf {
     name.strip_prefix("~/")
         .map_or_else(|| cwd.join(name), |rest| f.home().join(rest))
 }
-pub(crate) fn evaluate(f: &dyn Facts, raw: &str, cwd: &Path) -> Denial {
+pub(crate) fn evaluate(f: &dyn Facts, raw: &str, cwd: &Path) -> Result<(), GuardError> {
     let mut scan = Scan {
         facts: f,
         left: 512 * 1024,
     };
-    scan.check(raw, cwd, 0, false)
+    let reason = scan.check(raw, cwd, 0, false);
+    patterns::validate()?;
+    reason.map_or(Ok(()), |reason| Err(GuardError::Denied(reason)))
 }
 struct Scan<'a> {
     facts: &'a dyn Facts,
@@ -65,7 +62,7 @@ impl Scan<'_> {
             return None;
         }
         let original = raw;
-        let raw = pattern!(r"\\\n[ \t]*").replace_all(raw, "");
+        let raw = patterns::CONTINUATION.replace_all(raw, "");
         let stages = shell::command(&raw);
         if processes::broad(&stages, 0) {
             return Some(BROAD_KILL.into());
@@ -103,13 +100,8 @@ impl Scan<'_> {
         strict: bool,
     ) -> Denial {
         let words = s.words();
-        if let Some(code) = &s.open {
-            return shell::parse(code)?
-                .iter()
-                .find_map(|sub| self.stage(sub, cwd, code, &[], depth, strict));
-        }
         if s.end == shell::End::Incomplete {
-            return attribution::fallback(raw);
+            return attribution::fallback(&patterns::CONTINUATION.replace_all(raw, ""));
         }
         if !strict && s.wrapper.as_deref() == Some("command") && wrappers::quiet(raw) {
             return None;
@@ -128,6 +120,12 @@ impl Scan<'_> {
         });
         direct
             .or_else(|| {
+                let code = s.open.as_deref()?;
+                shell::parse(code)?
+                    .iter()
+                    .find_map(|sub| self.stage(sub, cwd, code, &[], depth, strict))
+            })
+            .or_else(|| {
                 s.direct
                     .iter()
                     .find_map(|code| self.check(code, cwd, depth + 1, strict))
@@ -140,7 +138,7 @@ impl Scan<'_> {
         }
         let inline = s.program();
         inline.iter().chain(&s.subs).find_map(|code| {
-            let stages = shell::parse(code)?;
+            let stages = shell::command(code);
             stages
                 .iter()
                 .find_map(|inner| self.nested_stage(inner, cwd, depth + 1, strict))

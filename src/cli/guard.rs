@@ -148,12 +148,13 @@ pub(super) fn run(opts: Options) -> ExitCode {
 
     if opts.agy {
         println!("{}", adapter::decide(&system, &command, &dir));
-    } else if let Some(reason) = guard::evaluate(&system, &command, &dir) {
+    } else if let Err(error) = guard::evaluate(&system, &command, &dir) {
+        let reason = error.to_string();
         if reason.starts_with("script scan budget exhausted") {
             log(&system.home(), "guard-bash scan-budget", &reason);
         }
         eprintln!("{reason}");
-        return ExitCode::from(2);
+        return ExitCode::from(error.exit_code());
     }
     ExitCode::SUCCESS
 }

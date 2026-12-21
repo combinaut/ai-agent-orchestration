@@ -2,6 +2,7 @@ use super::{
     Denial, Facts, attribution, path,
     reasons::{BIG_REPO, BIG_REPO_BATCH, PUSH},
 };
+use crate::domain::guard::patterns;
 use std::path::{Path, PathBuf};
 
 pub(super) struct Repo<'a> {
@@ -43,8 +44,7 @@ pub(super) fn check(
     }
 }
 fn shallow(args: &[&str]) -> bool {
-    args.iter()
-        .any(|a| pattern!(r"^--(?:unshallow$|depth|deepen|shallow-)").is_match(a))
+    args.iter().any(|a| patterns::SHALLOW.is_match(a))
 }
 fn batch(args: &[&str], raw: &str, pipe: &[Vec<&str>]) -> bool {
     let flags: Vec<_> = args
@@ -54,9 +54,9 @@ fn batch(args: &[&str], raw: &str, pipe: &[Vec<&str>]) -> bool {
     let all = pipe.iter().any(|p| {
         p.contains(&"ls-files")
             || p.contains(&"rev-list") && p.iter().any(|s| s.starts_with("--objects"))
-            || p.contains(&"ls-tree") && p.iter().any(|s| pattern!(r"^-[A-Za-z]*r").is_match(s))
+            || p.contains(&"ls-tree") && p.iter().any(|s| patterns::RECURSIVE.is_match(s))
     });
-    let substitution=pattern!(r"<\s*<\s*\(\s*git\s+(?:rev-list\s+[^)]*--objects|ls-files|ls-tree\s+[^)]*(?:-[A-Za-z]*r|--recursive))").is_match(raw);
+    let substitution = patterns::TREE_INPUT.is_match(raw);
     flags.contains(&"--batch-all-objects")
         || (flags.contains(&"--batch") || flags.contains(&"--batch-check")) && (all || substitution)
 }
@@ -117,7 +117,7 @@ impl<'a> Repo<'a> {
             .f
             .git(&self.cwd, &self.identity, &["remote", "get-url", &remote]);
         let url = if url.is_empty() { &remote } else { &url };
-        if pattern!(r"\.wiki(?:\.git)?/*$").is_match(url) {
+        if patterns::WIKI.is_match(url) {
             return false;
         }
         bulk || specs.iter().any(|s| protected(s))

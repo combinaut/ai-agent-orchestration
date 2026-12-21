@@ -79,7 +79,7 @@ fn policy_table() {
         let dir = Path::new(row[2].as_str().unwrap());
         let reason = row[3].as_u64().unwrap();
         let want = &DATA[0][1][usize::try_from(reason).unwrap()];
-        let got = evaluate(&FIXTURE, cmd, dir).unwrap_or_default();
+        let got = denial(&FIXTURE, cmd, dir).unwrap_or_default();
         if *want != got {
             let id = DATA[0][1]
                 .as_array()
@@ -120,15 +120,15 @@ fn resolve(path: &mut PathBuf) {
 #[test]
 fn script_scan_deadline() {
     let expired = Snapshot { expired: true };
-    let reason = evaluate(&expired, "echo hi | sh", Path::new("/fixture/repo")).unwrap();
+    let reason = denial(&expired, "echo hi | sh", Path::new("/fixture/repo")).unwrap();
     assert!(reason.contains("budget exhausted"));
-    assert!(evaluate(&expired, "echo hi | cat", Path::new("/fixture/repo")).is_none());
+    assert!(denial(&expired, "echo hi | cat", Path::new("/fixture/repo")).is_none());
 }
 #[test]
 fn option_values_and_process_filters() {
     for &(cmd, want) in CASES {
         assert_eq!(
-            evaluate(&FIXTURE, cmd, Path::new("/fixture/isolated")).as_deref(),
+            denial(&FIXTURE, cmd, Path::new("/fixture/isolated")).as_deref(),
             want,
             "{cmd}"
         );
@@ -173,3 +173,7 @@ const CASES: &[(&str, Option<&str>)] = &[
     ("git commit -amF /fixture/message.txt", Some(reasons::ATTR)),
     ("git commit -m \"Generated using Codex", Some(reasons::ATTR)),
 ];
+
+pub(crate) fn denial(f: &dyn Facts, cmd: &str, dir: &Path) -> Denial {
+    evaluate(f, cmd, dir).err().map(|e| e.to_string())
+}

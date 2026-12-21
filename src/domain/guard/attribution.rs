@@ -2,19 +2,17 @@ use super::{
     Content, Denial, Facts, base, path,
     reasons::{ATTR, FILE_NONREGULAR, FILE_TOO_LARGE, GITHUB_WRITE_OPTION, PUSH},
 };
+use crate::domain::guard::patterns;
 use std::path::Path;
 
 fn bad(text: &str) -> bool {
-    pattern!(r"(?i)co-authored-by:[^\n]*(?:anthropic\.com|openai\.com|chatgpt\.com)|(?:co-authored-by:|generated-by:)\s*(?:Claude|Codex|ChatGPT|OpenAI|Copilot|Gemini)|Generated (?:with|using) \[?(?:Claude Code|Codex|ChatGPT|OpenAI|Copilot|Gemini)|🤖\s*Generated|claude\.ai/code/session_").is_match(text)
+    patterns::ATTRIBUTION.is_match(text)
 }
 pub(super) fn fallback(raw: &str) -> Denial {
-    if pattern!(r"\bgit\b[^;&|\n]*\bpush\b[^;&|\n]*\b(?:main|master)\b").is_match(raw) {
+    if patterns::PUSH_COMMAND.is_match(raw) {
         return Some(PUSH.into());
     }
-    (bad(raw)
-        && pattern!(r"\b(?:git\s+commit|gh\s+(?:\S+\s+)*(?:pr\s+(?:create|edit|merge)|api))\b")
-            .is_match(raw))
-    .then(|| ATTR.into())
+    (bad(raw) && patterns::MESSAGE_COMMAND.is_match(raw)).then(|| ATTR.into())
 }
 pub(super) fn github(f: &dyn Facts, cwd: &Path, w: &[&str], raw: &str) -> Denial {
     let (exe, args) = w.split_first()?;
@@ -47,14 +45,14 @@ fn python<'a>(args: &'a [&str]) -> Result<&'a [&'a str], bool> {
         if base(a) == "github_write.py" {
             return Ok(&args[args.len() - words.len()..]);
         }
-        if !a.starts_with('-') || pattern!(r"^-[bBdEhiIOqsSuvV]*[mc]").is_match(a) {
+        if !a.starts_with('-') || patterns::PYTHON_CODE.is_match(a) {
             return Err(false);
         }
-        if a == "--check-hash-based-pycs" || pattern!(r"^-[bBdEhiIOqsSuvV]*[WX]$").is_match(a) {
+        if a == "--check-hash-based-pycs" || patterns::PYTHON_VALUE.is_match(a) {
             words.next();
             continue;
         }
-        if a != "--" && !pattern!(r"^-[bBdEhiIOqsSuvV]*(?:[WX].*)?$").is_match(a) {
+        if a != "--" && !patterns::PYTHON_FLAGS.is_match(a) {
             return Err(words.any(|a| base(a) == "github_write.py"));
         }
     }
@@ -92,11 +90,9 @@ fn resource(args: &[&str]) -> bool {
         .last()
         .is_none_or(|s| matches!(s.to_ascii_uppercase().as_str(), "POST" | "PATCH" | "PUT"));
     write
-        && args.iter().any(|a| {
-            *a == "graphql"
-                || pattern!(r"^/?repos/[^/]+/[^/]+/(?:pulls(?:/\d+)?|issues/\d+)/?(?:\?[^#]*)?$")
-                    .is_match(a)
-        })
+        && args
+            .iter()
+            .any(|a| *a == "graphql" || patterns::RESOURCE.is_match(a))
 }
 fn fields<'a>(args: &[&'a str], graphql: bool) -> Vec<&'a str> {
     values(args, &["-f", "-F", "--raw-field", "--field"])
@@ -122,7 +118,8 @@ pub(super) fn message(f: &dyn Facts, cwd: &Path, args: &[&str], raw: &str) -> De
         );
     }
     let mut update = !graphql || raw.contains("updatePullRequest");
-    let mut found = super::shell::command(raw).iter().any(suspicious);
+    let text = patterns::CONTINUATION.replace_all(raw, "");
+    let mut found = super::shell::command(&text).iter().any(suspicious);
     for name in files {
         let text = match read(f, cwd, name) {
             Ok(v) => v,
@@ -170,7 +167,7 @@ fn suspicious(s: &super::shell::Stage) -> bool {
         .split('?')
         .next()
         .unwrap_or_default();
-    let comment = pattern!(r"/(?:comments|reviews)\b").is_match(api)
+    let comment = patterns::COMMENT.is_match(api)
         || api == "graphql" && !args.iter().any(|a| a.contains("updatePullRequest"));
     let gh = matches!(s.name(), "gh" | "github-write" | "github_write.py")
         || s.name().starts_with("python");
