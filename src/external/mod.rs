@@ -3,6 +3,7 @@ pub(crate) mod doctor;
 pub(crate) mod files;
 pub(crate) mod git;
 pub(crate) mod github;
+pub(crate) mod guard;
 pub(crate) mod legacy;
 pub(crate) mod machine;
 pub(crate) mod open_work;

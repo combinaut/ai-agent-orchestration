@@ -2,6 +2,7 @@ mod slot;
 use std::ffi::OsString;
 mod gate;
 mod github;
+mod guard;
 mod open_work;
 mod pane;
 mod pr_tabs;
@@ -30,6 +31,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    Guard(guard::Options),
     /// Shares the machine's places for heavy jobs
     #[command(disable_help_flag = true)]
     Slot {
@@ -143,6 +145,7 @@ fn dispatch() -> ExitCode {
 }
 fn execute(command: Command) -> ExitCode {
     match command {
+        Command::Guard(opts) => guard::run(opts),
         Command::Slot { args } => slot_status(args),
         Command::Sidebar { action } => sidebar::run(action),
         Command::Statusline => statusline::run(),

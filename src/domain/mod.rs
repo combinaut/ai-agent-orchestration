@@ -1,5 +1,6 @@
 pub(crate) mod agents;
 pub(crate) mod doctor;
+pub(crate) mod guard;
 pub(crate) mod legacy;
 pub(crate) mod open_work;
 pub(crate) mod pr_tabs;

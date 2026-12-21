@@ -13,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import nullcontext
+from functools import lru_cache
 from pathlib import Path
 from unittest.mock import patch
 
@@ -509,8 +511,26 @@ def check_installer(repo, root, push_cwd):
     )
 
 
-with tempfile.TemporaryDirectory(prefix="guard-bash-tests-") as directory:
+def reference_git(read):
+    @lru_cache(maxsize=256)
+    def query(cwd, args):
+        result = read(cwd, (), *args)
+        print("git", json.dumps([cwd, args, result]), file=sys.__stdout__)
+        return result
+
+    return lambda cwd, opts, *args: query(str(Path(cwd).resolve()), (*opts, *args))
+
+
+REFERENCE = sys.argv[1:2] == ["--reference"]
+folder = (
+    nullcontext(Path(sys.argv[2]))
+    if REFERENCE
+    else tempfile.TemporaryDirectory(prefix="guard-bash-tests-")
+)
+with folder as directory:
     root = Path(directory)
+    if REFERENCE:
+        root.mkdir()
     test_home = root / "home"
     (test_home / ".claude/hooks").mkdir(parents=True)
     os.environ["HOME"] = str(test_home)
@@ -3875,9 +3895,13 @@ pkill -f vite
         ("repeated xargs options", "pgrep -f vite | xargs " + "-pp " * 30 + "ki"),
     ]:
         case(name, command)
+    if REFERENCE:
+        guard.git_read = reference_git(guard.git_read)
     failed = []
     for name, command, deny, cwd in cases:
         result = hook_in_process(command, cwd)
+        if REFERENCE:
+            print("case", json.dumps([name, command, str(cwd), result.stderr.strip()]))
         expected = 2 if deny else 0
         if result.returncode != expected:
             failed.append(name)
@@ -3895,6 +3919,8 @@ pkill -f vite
     )
     if failed:
         sys.exit(1)
+    if REFERENCE:
+        sys.exit(0)
     assert (
         "removeprefix" not in HOOK.read_text()
         and "removesuffix" not in HOOK.read_text()
