@@ -1,7 +1,8 @@
 use super::{Action, Error, Session, Write, io};
-use crate::domain::setup::{Checkout, Entry, Facts, stages, targets};
+use crate::domain::setup::{Checkout, Entry, Facts, ordered, stages};
 
 mod progress;
+mod totals;
 use crate::external::setup::ApplyEvent;
 use progress::{Progress, STEPS};
 
@@ -11,12 +12,13 @@ fn summary(facts: &Facts, out: &mut impl Write) -> io::Result<(usize, usize)> {
     if facts.checkout == Checkout::Current {
         writeln!(out, "{:<15} {}", "up to date", facts.layout.repo.display())?;
     }
-    for (p, to) in targets(&facts.layout, &facts.inventory) {
+    for (p, to) in ordered(&facts.layout, &facts.inventory) {
         if matches!(facts.entries.get(&p),Some(Entry::Link{target,..}) if *target==to) {
             writeln!(out, "{:<15} {}", "already linked", p.display())?;
             current += 1;
         }
     }
+    current += totals::unchanged(facts, out)?;
     if facts.links_only {
         return Ok((current, 0));
     }
@@ -55,28 +57,8 @@ fn notes(facts: &Facts, out: &mut impl Write) -> io::Result<usize> {
     Ok(skipped)
 }
 
-fn completed(out: &mut impl Write, a: &Action) -> io::Result<()> {
-    let line = a.to_string();
-    let (_, path) = line.split_once('\t').unwrap_or(("", &line));
-    let verb = match a {
-        Action::Clone(_) => "cloned",
-        Action::Update(_) => "updated",
-        Action::Directory(_) => "created",
-        Action::Backup(_) => return Ok(()),
-        Action::Link(..) | Action::Plugin(_) => "linked",
-        Action::Write(_) => "wrote",
-        Action::Merge(..) => "added",
-        Action::Move(..) => "moved",
-        Action::Remove(_) => "removed stale",
-        Action::Register(_) => "registered",
-        Action::Stop(_) => "stopped",
-        Action::Restart(_) => "restarted",
-        Action::RetireRadar | Action::UnlinkPlugin(_) => "unlinked",
-        Action::Refuse(_) => "refused",
-    };
-    writeln!(out, "{verb:<15} {}", path.replace('\t', " -> "))
-}
-
+mod messages;
+use messages::{completed, notices};
 pub(super) fn run(session: &Session) -> Result<(), Error> {
     let mut out = io::stdout().lock();
     let facts = &session.facts;
@@ -87,18 +69,12 @@ pub(super) fn run(session: &Session) -> Result<(), Error> {
         match event {
             ApplyEvent::Start => progress.advance(&mut out)?,
             ApplyEvent::Done => {
-                linked += usize::from(matches!(action, Action::Link(..) | Action::Register(_)));
+                linked += usize::from(totals::linked(facts, action));
                 completed(&mut out, action)?;
             }
             ApplyEvent::Backup(path, dest) => {
                 backups += 1;
-                writeln!(
-                    out,
-                    "{:<15} {} -> {}",
-                    "backed up",
-                    path.display(),
-                    dest.display()
-                )?;
+                messages::backup(&mut out, path, dest)?;
             }
             ApplyEvent::Failed(reason) => {
                 progress.failed = true;
@@ -135,45 +111,6 @@ fn end_progress(
     Ok(finished)
 }
 
-fn notices(session: &Session, out: &mut impl Write) -> Result<(), Error> {
-    let facts = &session.facts;
-    if facts.integration.font.is_some() {
-        writeln!(
-            out,
-            "{:<15} Restart your terminal and Herdr to load Herdr Sidebar Icons.",
-            "note"
-        )?;
-    }
-    for (label, hint) in crate::external::setup::hints(facts) {
-        writeln!(out, "{label:<15} {hint}")?;
-    }
-    let missing = session.missing_keys()?;
-    if !missing.is_empty() {
-        writeln!(
-            out,
-            "{:<15} {}: {missing}",
-            "fill in",
-            facts.settings.path.display()
-        )?;
-    }
-    writeln!(
-        out,
-        "{:<15} per repo in .orchestration.toml (committed) and .orchestration.local.toml (git-ignored); see {}/docs/settings.md",
-        "repo settings",
-        facts.layout.repo.display()
-    )?;
-    guards(session, out)
-}
-fn guards(session: &Session, out: &mut impl Write) -> Result<(), Error> {
-    for link in session.guard_links()? {
-        writeln!(
-            out,
-            "{:<15} {link} (link only, untested whether it denies a forbidden command)",
-            "verified"
-        )?;
-    }
-    Ok(())
-}
 fn finish(
     session: &Session,
     out: &mut impl Write,

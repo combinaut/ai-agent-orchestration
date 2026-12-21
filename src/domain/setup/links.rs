@@ -20,7 +20,7 @@ fn skill_links(layout: &Layout, skill: &str) -> [(PathBuf, PathBuf); 3] {
     .map(|root| (root.join(&suffix), layout.repo.join(&suffix)))
 }
 
-fn ordered<'a>(
+pub(crate) fn ordered<'a>(
     layout: &'a Layout,
     inventory: &'a Inventory,
 ) -> impl Iterator<Item = (PathBuf, PathBuf)> + 'a {
@@ -130,7 +130,10 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) -> BTreeSet<PathBuf> {
             .map(Action::Remove),
     );
     let mut managed = BTreeSet::new();
-    for (path, target) in links {
+    for (path, target) in ordered(&facts.layout, &facts.inventory) {
+        if managed.contains(&path) {
+            continue;
+        }
         match classify(facts, &path, &target, &replaced) {
             LinkState::Foreign => continue,
             LinkState::Current => {

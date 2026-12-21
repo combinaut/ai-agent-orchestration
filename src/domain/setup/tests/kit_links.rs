@@ -146,3 +146,19 @@ fn shared_skills_alias_keeps_one_manifest_entry_per_link() {
     assert!(!actions.contains(&Action::Link(alias, "/kit/skills/demo".into())));
     assert!(!actions.contains(&Action::Write(f.layout.claude().join(".orch-links"))));
 }
+
+#[test]
+fn skill_links_stay_grouped_in_manifest_order() {
+    let mut f = fixture();
+    f.inventory.skills = vec!["one".into(), "two".into()];
+    let paths = plan(&f)
+        .into_iter()
+        .filter_map(|action| match action {
+            Action::Link(path, _) => Some(path),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(paths[0], f.layout.claude().join("skills/one"));
+    assert_eq!(paths[1], f.layout.home.join(".agents/skills/one"));
+    assert_eq!(paths[2], f.layout.claude().join("skills/two"));
+}

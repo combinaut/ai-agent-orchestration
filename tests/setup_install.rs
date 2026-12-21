@@ -49,7 +49,7 @@ fn command(root: &Path, legacy: bool, adapter: &str) -> Command {
         .env("GIT_CONFIG_GLOBAL", "/dev/null");
     command
 }
-fn install_env(root: &Path, legacy: bool, adapter: &str) {
+fn install_env(root: &Path, legacy: bool, adapter: &str) -> String {
     let result = command(root, legacy, adapter).output().unwrap();
     assert!(
         result.status.success(),
@@ -57,24 +57,7 @@ fn install_env(root: &Path, legacy: bool, adapter: &str) {
         String::from_utf8_lossy(&result.stderr)
     );
     let output = String::from_utf8_lossy(&result.stdout);
-    if adapter == "herdr" {
-        assert!(output.contains("Run herdr server reload-config"));
-    }
-    if adapter == "none" {
-        for hint in [
-            "gh logged out",
-            "gh auth login",
-            "PATH setup",
-            "fill in",
-            "ORCH_PR_AUTHOR ORCH_CODEX_WORKER_MODEL",
-            "repo settings",
-            "verified",
-            "denies a forbidden command",
-            "Chrome PR tabs host",
-        ] {
-            assert!(output.contains(hint), "{hint}");
-        }
-    }
+    integrations::assert_hints(&output, adapter);
     for line in output.lines().filter(|line| line.starts_with("backed up ")) {
         let (_, dest) = line.split_once(" -> ").unwrap();
         assert!(Path::new(dest).exists(), "{line}");
@@ -82,6 +65,11 @@ fn install_env(root: &Path, legacy: bool, adapter: &str) {
     assert!(output.contains("Done:"));
     assert_eq!(output.matches("@step done ").count(), 5);
     assert!(!output.contains("@step failed"));
+    output
+        .lines()
+        .find(|line| line.starts_with("Done:"))
+        .unwrap()
+        .to_owned()
 }
 
 fn contents(path: &Path, home: &Path) -> String {
@@ -165,8 +153,14 @@ fn linked_settings_keep_their_target_and_backup() {
 fn plain_install_matches_shell_and_repairs_links() {
     let old = home();
     let new = home();
-    install(old.path(), true);
-    install(new.path(), false);
+    assert_eq!(
+        install_env(old.path(), true, "none"),
+        install_env(new.path(), false, "none")
+    );
+    assert_eq!(
+        install_env(old.path(), true, "none"),
+        install_env(new.path(), false, "none")
+    );
     let expected = tree(old.path());
     let actual = tree(new.path());
     for key in expected.keys().chain(actual.keys()) {

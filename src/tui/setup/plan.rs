@@ -5,6 +5,7 @@ pub(super) struct Group {
     pub title: &'static str,
     pub rows: Vec<(usize, String)>,
     pub open: bool,
+    pub new: usize,
 }
 
 fn file(p: &Path) -> &'static str {
@@ -45,12 +46,22 @@ pub(super) fn groups(actions: &[Action]) -> Vec<Group> {
     let mut result: Vec<Group> = vec![];
     for (i, a) in actions.iter().enumerate() {
         let title = group(a);
+        let new = usize::from(matches!(
+            a,
+            Action::Clone(_)
+                | Action::Directory(_)
+                | Action::Link(..)
+                | Action::Register(_)
+                | Action::Plugin(_)
+        ));
         let row = (i, a.to_string().replace('\t', "  "));
         if let Some(g) = result.iter_mut().find(|g| g.title == title) {
             g.rows.push(row);
+            g.new += new;
         } else {
             result.push(Group {
                 title,
+                new,
                 rows: vec![row],
                 open: false,
             });

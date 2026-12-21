@@ -97,6 +97,13 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
+    fn reload(&mut self) {
+        if let Err(error) = herdr::call(self.facts, &["server", "reload-config"]) {
+            self.notice = Some(format!(
+                "Herdr did not reload its config. Run herdr server reload-config ({error})"
+            ));
+        }
+    }
     fn write(&mut self, p: &Path) -> Result<(), Error> {
         if p == self.facts.layout.home.join(".local/bin/herdr") {
             return self.install_runtime(p);
@@ -108,11 +115,7 @@ impl<'a> Writer<'a> {
             && p == path
         {
             self.replace(path, body.as_bytes(), 0o600)?;
-            if let Err(error) = herdr::call(self.facts, &["server", "reload-config"]) {
-                self.notice = Some(format!(
-                    "Herdr did not reload its config. Run herdr server reload-config ({error})"
-                ));
-            }
+            self.reload();
             return Ok(());
         }
         if p.ends_with(".registered-revision") {

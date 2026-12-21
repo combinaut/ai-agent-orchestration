@@ -121,3 +121,23 @@ fn live_install_names_owner_and_retry() {
         "{error}"
     );
 }
+
+pub(super) fn assert_hints(output: &str, adapter: &str) {
+    if adapter == "herdr" {
+        assert!(output.contains("Run herdr server reload-config"));
+        return;
+    }
+    for hint in [
+        "gh logged out",
+        "gh auth login",
+        "PATH setup",
+        "fill in",
+        "ORCH_PR_AUTHOR ORCH_CODEX_WORKER_MODEL",
+        "repo settings",
+        "verified",
+        "denies a forbidden command",
+        "Chrome PR tabs host",
+    ] {
+        assert!(output.contains(hint), "{hint}");
+    }
+}

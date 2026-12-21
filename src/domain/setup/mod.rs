@@ -100,7 +100,7 @@ pub(crate) fn stages(facts: &Facts) -> [Vec<Action>; 5] {
     steps
 }
 
-pub(crate) use links::targets;
+pub(crate) use links::{ordered, targets};
 
 #[cfg(test)]
 mod tests;

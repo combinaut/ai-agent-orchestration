@@ -7,8 +7,8 @@ expression: "picture(&mut app, 84)"
 5 settings are missing. The defaults are filled in.
 
 › PR author  [ sleistner ]
-  Coordinator model  [ claude-opus-5-5 ]
-  Architect model  [ claude-opus-5-5 ]
+  Coordinator model  [ claude-opus-5-5 ▾ ]
+  Architect model  [ claude-opus-5-5 ▾ ]
   Herdr executable  [ /bin/herdr ]
   Herdr socket  [ /tmp/herdr.sock ]
 

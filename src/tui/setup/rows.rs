@@ -66,7 +66,13 @@ impl App {
             .iter()
             .flat_map(|g| {
                 let arrow = if g.open { "▾" } else { "▸" };
-                let title = format!("{arrow} {}  ({})", g.title, g.rows.len());
+                let changed = g.rows.len() - g.new;
+                let count = match (g.new, changed) {
+                    (0, n) => format!("{n} changes"),
+                    (n, 0) => format!("{n} new"),
+                    (n, m) => format!("{n} new, {m} changes"),
+                };
+                let title = format!("{arrow} {}  ({count})", g.title);
                 std::iter::once(title).chain(
                     g.rows
                         .iter()
@@ -105,7 +111,18 @@ impl App {
         {
             return format!("{label}  [ {}▏ ]", editor.value());
         }
-        format!("{label}  [ {value} ]")
+        let marker = if matches!(self.page, Page::Models(_))
+            || self
+                .form
+                .fields
+                .get(n)
+                .is_some_and(|f| f.key.starts_with("models."))
+        {
+            " ▾"
+        } else {
+            ""
+        };
+        format!("{label}  [ {value}{marker} ]")
     }
 
     fn checks(&self) -> Vec<String> {

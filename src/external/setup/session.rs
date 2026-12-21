@@ -7,6 +7,7 @@ mod install;
 mod lock;
 pub(crate) use install::Event;
 use lock::Lock;
+use std::os::unix::fs::MetadataExt;
 
 pub(crate) struct Session {
     pub facts: Facts,
@@ -31,7 +32,6 @@ fn stage(repo: &Path) -> Result<Option<tempfile::TempDir>, Error> {
         .ancestors()
         .find(|p| p.is_dir())
         .ok_or_else(|| Error::Refused("missing parent".into()))?;
-    use std::os::unix::fs::MetadataExt;
     let temp = std::env::temp_dir();
     let device = root.metadata()?.dev();
     let stage = if temp.metadata().is_ok_and(|m| m.dev() == device) {
