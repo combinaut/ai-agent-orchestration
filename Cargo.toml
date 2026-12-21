@@ -59,3 +59,7 @@ harness = false
 [[test]]
 name = "open_work"
 harness = false
+
+[[test]]
+name = "reviews"
+harness = false

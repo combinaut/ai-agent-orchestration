@@ -66,10 +66,7 @@ fn dispatch() -> ExitCode {
     };
     match action {
         Command::Gate(action) => gate::run(&action),
-        Command::Sweep(sweep::Sweep::Check(check)) => check.execute().map_or_else(
-            |e| report_error(ExitCode::FAILURE, one_line(&e.to_string())),
-            |()| ExitCode::SUCCESS,
-        ),
+        Command::Sweep(action) => sweep::run(&action),
         Command::OpenWork(action) => open_work::run(action),
         Command::Github(action) => github::run(action),
         Command::Pane(action) => status("orch pane", pane::run(&action)),

@@ -1,4 +1,6 @@
 mod acceptance;
+pub(crate) mod approval;
+pub(crate) mod post;
 pub(crate) mod records;
 use super::{
     github::{jitter, now},

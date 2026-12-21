@@ -4,6 +4,18 @@ use std::path::PathBuf;
 
 #[derive(clap::Subcommand)]
 pub(super) enum Sweep {
+    #[command(subcommand)]
+    Record(RecordAction),
+    PostReview {
+        #[arg(long)]
+        pr: String,
+        #[arg(long)]
+        head: String,
+        #[arg(long,value_parser=["APPROVE","REQUEST_CHANGES","COMMENT"])]
+        event: String,
+        #[arg(long,value_parser=["-"])]
+        input: String,
+    },
     /// Verify a sweep record against the requested head.
     Check(Check),
 }
@@ -69,6 +81,79 @@ impl Check {
                 record.head.as_str()
             );
             print!("{}", proof.commits);
+        }
+    }
+}
+use crate::external::{
+    github::{Client, now},
+    reviews::{
+        Read,
+        approval::Decision,
+        post::{self, Outcome},
+    },
+};
+use std::process::ExitCode;
+#[derive(clap::Subcommand)]
+pub(super) enum RecordAction {
+    Check(Check),
+    Gate {
+        #[arg(long)]
+        pr: String,
+        #[arg(long)]
+        head: String,
+    },
+}
+fn gate(pr: &str, head: &str) -> Outcome<()> {
+    let fail = |e| (2, format!("cannot check the gate: {e}"));
+    let client = Client::new().map_err(fail)?;
+    let api = Read {
+        client: &client,
+        deadline: now().after(45.),
+    };
+    match api.approve(pr, head, None).map_err(fail)? {
+        Decision::Disabled => println!("SWEEP_DISABLED"),
+        Decision::Refused(s) => return Err((1, s)),
+        Decision::Verified(id) => println!("RECORD_COMMENT {id}"),
+        Decision::Reusable(id, s) => {
+            println!("RECORD_COMMENT {id}\nRECORD_REUSABLE");
+            return Err((1, s));
+        }
+    }
+    println!("OK: the sweep of {head} allows APPROVE");
+    Ok(())
+}
+fn post_review(pr: &str, head: &str, event: &str) -> Outcome<()> {
+    use std::io::Read as _;
+    let mut data = Vec::new();
+    let limit = 16 * 1024 * 1024;
+    std::io::stdin()
+        .take(limit + 1)
+        .read_to_end(&mut data)
+        .map_err(|e| (1, e.to_string()))?;
+    if data.len() as u64 > limit {
+        return Err((1, "oversized review".into()));
+    }
+    println!("{}", post::run(pr, head, event, &data)?);
+    Ok(())
+}
+pub(super) fn run(action: &Sweep) -> ExitCode {
+    let result = match action {
+        Sweep::Check(check) | Sweep::Record(RecordAction::Check(check)) => {
+            return check.execute().map_or_else(
+                |e| super::report_error(ExitCode::FAILURE, super::one_line(&e.to_string())),
+                |()| ExitCode::SUCCESS,
+            );
+        }
+        Sweep::Record(RecordAction::Gate { pr, head }) => gate(pr, head),
+        Sweep::PostReview {
+            pr, head, event, ..
+        } => post_review(pr, head, event),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err((code, msg)) => {
+            eprintln!("ERROR: {}", super::one_line(&msg));
+            ExitCode::from(code)
         }
     }
 }

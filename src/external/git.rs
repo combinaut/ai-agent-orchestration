@@ -9,7 +9,7 @@ pub(crate) struct Git;
 #[cfg(test)]
 mod tests;
 
-fn run(args: &[&str]) -> Result<(bool, String)> {
+pub(crate) fn run(args: &[&str]) -> Result<(bool, String)> {
     capture(
         command().args(args.iter().copied()),
         Duration::from_secs(30),
@@ -77,7 +77,7 @@ impl History for Git {
     }
 }
 
-fn command() -> Exec {
+pub(crate) fn command() -> Exec {
     Exec::cmd("git")
         .env_remove("GIT_CONFIG_COUNT")
         .env_remove("GIT_CONFIG_PARAMETERS")

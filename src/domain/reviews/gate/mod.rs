@@ -1,5 +1,6 @@
 mod disputes;
 pub(crate) mod evidence;
+pub(crate) mod post;
 use super::github::{Error, Result};
 use super::{record::PullRequest, token};
 use serde::{Deserialize, Serialize};
