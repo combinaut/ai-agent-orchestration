@@ -80,3 +80,93 @@ fn mixed_clocks_keep_the_longer_wait() {
         2.
     );
 }
+use std::cell::Cell;
+struct Fake {
+    calls: Cell<usize>,
+    limits: usize,
+}
+impl Gh for Fake {
+    fn invoke(&self, r: &Request<'_>) -> Result<Reply> {
+        let n = self.calls.get();
+        self.calls.set(n + 1);
+        assert!(n < 6);
+        if n == 0 {
+            return Err(Error::Admission("busy".into()));
+        }
+        let limited = n <= self.limits;
+        Ok(Reply {
+            code: 1,
+            stdout: r.input.unwrap_or_default().to_vec(),
+            stderr: "failure".into(),
+            limited,
+        })
+    }
+}
+impl write::Writer for Fake {
+    fn delay(&self) -> f64 {
+        30.
+    }
+    fn jitter(&self) -> f64 {
+        0.
+    }
+    fn ready(&self, _: Time) -> Result<()> {
+        Ok(())
+    }
+}
+fn send(args: &str, input: Option<&[u8]>, limits: usize, expected: usize) -> Result<Reply> {
+    let fake = Fake {
+        calls: Cell::new(0),
+        limits,
+    };
+    let args = args
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let result = write::run(
+        &fake,
+        &mut Request {
+            args: &args,
+            input,
+            caller: "test",
+            base: 1.,
+            jitter: 0.,
+            deadline: NOW,
+        },
+    );
+    assert_eq!(fake.calls.get(), expected + 1);
+    result
+}
+#[test]
+fn fourth_limit_ends_retry() {
+    assert!(matches!(
+        send("api foo", None, 5, 4),
+        Err(Error::Message(_))
+    ));
+    assert!(matches!(
+        send("workflow run x", None, 5, 4),
+        Err(Error::Message(_))
+    ));
+}
+#[test]
+fn uncertain_is_terminal() {
+    let reply = send("api foo", None, 0, 1).unwrap();
+    assert_eq!(reply.stderr, "failure");
+}
+#[test]
+fn unsafe_side_effects_stop() {
+    for command in [
+        "api --paginate=true",
+        "pr create",
+        "api --input -",
+        "workflow run y --json",
+        "api -Fbody=@-",
+        "api --raw-field=x=@-",
+    ] {
+        let reply = send(command, None, 1, 1).unwrap();
+        assert!(reply.stderr.contains("not replayed"));
+    }
+    assert_eq!(
+        send("api --input=-", Some(b"body"), 1, 2).unwrap().stdout,
+        b"body"
+    );
+}

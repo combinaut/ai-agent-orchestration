@@ -9,6 +9,7 @@ const TICK: Duration = Duration::from_millis(100);
 impl Client {
     pub(super) fn capture(&self, r: &Request<'_>, holder: &Path) -> Result<Reply> {
         let mut command = Exec::cmd(env::current_exe()?)
+            .arg0("orch")
             .arg("__github_supervise")
             .args(r.args)
             .env("GH_DEBUG", "api")
@@ -61,7 +62,7 @@ impl Client {
             .and_then(|n| u8::try_from(n).ok())
             .unwrap_or(1);
         if status.signal().is_some() {
-            return Err(Error::Message("gh deadline exceeded".into()));
+            return Err(self.interrupted(&stderr));
         }
         let stderr = String::from_utf8(stderr).map_err(|e| Error::Message(e.to_string()))?;
         Ok(Reply {
@@ -70,5 +71,13 @@ impl Client {
             stderr,
             limited: false,
         })
+    }
+}
+impl Client {
+    fn interrupted(&self, stderr: &[u8]) -> Error {
+        if stderr.ends_with(b"gh deadline exceeded\n") {
+            return Error::Deadline(self.path.clone());
+        }
+        Error::Message("GitHub supervisor interrupted".into())
     }
 }

@@ -1,0 +1,81 @@
+use super::{Error, Gh, Reply, Request, Result, Time, gate::Target};
+use std::fmt::Write;
+
+fn workflow(args: &[String]) -> bool {
+    matches!(args,[a,b,..] if a=="workflow" && b=="run")
+}
+fn field(text: &str) -> bool {
+    text == "@-" || text.ends_with("=@-")
+}
+fn input(arg: &str, next: &str) -> bool {
+    match arg {
+        "--input" | "--body-file" => next == "-",
+        "--input=-" | "--body-file=-" => true,
+        "-F" | "--field" | "-f" | "--raw-field" => field(next),
+        _ => ["-F", "-f", "--field=", "--raw-field="]
+            .iter()
+            .any(|p| arg.strip_prefix(p).is_some_and(field)),
+    }
+}
+pub(crate) fn reads_stdin(args: &[String]) -> bool {
+    workflow(args) && args.iter().any(|s| s == "--json")
+        || args
+            .iter()
+            .enumerate()
+            .any(|(i, arg)| input(arg, args.get(i + 1).map_or("", String::as_str)))
+}
+fn replayable(r: &Request<'_>) -> bool {
+    if r.input.is_none() && reads_stdin(r.args) {
+        return false;
+    }
+    if workflow(r.args) {
+        return true;
+    }
+    r.args.first().is_some_and(|s| s == "api")
+        && !r
+            .args
+            .iter()
+            .any(|a| a.split('=').next() == Some("--paginate"))
+}
+fn refused(reply: &mut Reply, delay: f64) {
+    if !reply.stderr.is_empty() {
+        reply.stderr.push('\n');
+    }
+    reply.stderr.push_str("GitHub secondary/rate limit confirmed; command not replayed because it may have side effects beyond one request.");
+    if delay > 0. {
+        let _ = write!(reply.stderr, " Shared cooldown: {delay:.1}s.");
+    }
+}
+pub(crate) trait Writer: Gh {
+    fn ready(&self, deadline: Time) -> Result<()>;
+    fn delay(&self) -> f64;
+    fn jitter(&self) -> f64;
+}
+pub(crate) fn run(client: &impl Writer, r: &mut Request<'_>) -> Result<Reply> {
+    let target = Target::parse(r.args)?;
+    let mut attempts = 0;
+    loop {
+        client.ready(r.deadline)?;
+        if let Some(pr) = &target {
+            return pr.verify(client, r.deadline);
+        }
+        r.jitter = client.jitter();
+        let mut reply = match client.invoke(r) {
+            Err(Error::Admission(_)) => continue,
+            other => other?,
+        };
+        attempts += 1;
+        if !reply.limited {
+            return Ok(reply);
+        }
+        if !replayable(r) {
+            refused(&mut reply, client.delay());
+            return Ok(reply);
+        }
+        if attempts >= 4 {
+            return Err(Error::Message(
+                "GitHub write retry attempts exhausted".into(),
+            ));
+        }
+    }
+}

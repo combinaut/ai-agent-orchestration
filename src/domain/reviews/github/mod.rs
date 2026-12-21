@@ -1,5 +1,7 @@
+mod gate;
 mod state;
 mod trace;
+pub(crate) mod write;
 pub(crate) use state::{State, cooldown};
 use std::{io, path::PathBuf};
 use trace::Trace;
@@ -7,6 +9,8 @@ use trace::Trace;
 pub(crate) type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
+    #[error("usage: github_write.py [-h] [--timeout TIMEOUT] ...\ngithub_write.py: error: {0}")]
+    Usage(String),
     #[error("{0}")]
     Io(#[from] io::Error),
     #[error("{0}")]
@@ -23,6 +27,7 @@ pub(crate) enum Error {
 impl Error {
     pub(crate) fn status(&self) -> u8 {
         match self {
+            Self::Usage(_) => 2,
             Self::Signal(n) => 128 + n,
             _ => 1,
         }

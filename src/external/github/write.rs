@@ -1,0 +1,82 @@
+use super::{Client, Error, Gh, Reply, Request, Result, Time, files, jitter, now};
+use crate::domain::reviews::github::write::{self, Writer};
+use std::{env, fs};
+
+struct Session<'a> {
+    client: &'a Client,
+    max: f64,
+}
+impl Gh for Session<'_> {
+    fn invoke(&self, r: &Request<'_>) -> Result<Reply> {
+        self.client.invoke(r)
+    }
+}
+impl Writer for Session<'_> {
+    fn delay(&self) -> f64 {
+        self.client.delay()
+    }
+    fn jitter(&self) -> f64 {
+        jitter(0., self.max)
+    }
+    fn ready(&self, deadline: Time) -> Result<()> {
+        let wait = self.delay();
+        if wait > 0. && wait >= deadline.left(now()) {
+            return Err(Error::Message(format!(
+                "GitHub write cooldown needs {wait:.1}s; caller timeout would expire"
+            )));
+        }
+        if wait > 0. {
+            self.client.pause(wait, deadline)?;
+        }
+        if deadline.left(now()) < 2. {
+            return Err(Error::Message(
+                "GitHub write timeout exhausted before an attempt".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+fn setting(key: &str, label: &str, default: f64) -> Result<f64> {
+    let Ok(s) = env::var(key) else {
+        return Ok(default);
+    };
+    let n = s
+        .trim()
+        .parse::<f64>()
+        .map_err(|_| Error::Message(format!("{label} must be a number")))?;
+    if !n.is_finite() || n < 0. {
+        return Err(Error::Message(format!("{label} must be non-negative")));
+    }
+    Ok(n)
+}
+impl Client {
+    pub(crate) fn write(
+        &self,
+        args: &[String],
+        timeout: f64,
+        input: Option<&[u8]>,
+    ) -> Result<Reply> {
+        if timeout <= 0. {
+            return Err(Error::Message(
+                "GitHub write timeout must be positive".into(),
+            ));
+        }
+        let base = setting("GITHUB_WRITE_BACKOFF_BASE", "backoff base", 60.)?;
+        let max = setting("GITHUB_WRITE_JITTER_MAX", "jitter", 5.)?;
+        let deadline = now().after(timeout);
+        let _lock = self.lock(deadline, true)?;
+        let holder = self.dir.join("github-write-holder.json");
+        files::record(&holder)?;
+        let mut request = Request {
+            args,
+            caller: "github_write.py",
+            input,
+            deadline,
+            base,
+            jitter: 0.,
+        };
+        let result = write::run(&Session { client: self, max }, &mut request);
+        fs::remove_file(holder)?;
+        result
+    }
+}

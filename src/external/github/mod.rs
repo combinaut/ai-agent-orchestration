@@ -1,6 +1,7 @@
 mod capture;
 mod files;
 mod supervise;
+mod write;
 use crate::domain::reviews::github::{Error, Gh, Reply, Request, Result, State, Time, cooldown};
 use rustix::time::{ClockId, clock_gettime};
 use serde_json::json;
@@ -88,6 +89,11 @@ impl Client {
             return self.recover();
         };
         let spacing = state.spacing(now());
+        if caller == "github_write.py" && spacing >= self.check(deadline)? {
+            return Err(Error::Message(
+                "GitHub write timeout exhausted before an attempt".into(),
+            ));
+        }
         if spacing >= self.check(deadline)? {
             return Err(self.busy(true));
         }
