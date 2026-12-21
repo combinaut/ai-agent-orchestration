@@ -22,7 +22,7 @@ fn resolution_is_silent_and_replacement_realerts() {
     row["title"] = "Edited".into();
     row["reviewThreads"]["nodes"][0]["isResolved"] = true.into();
     let (second, e) = step(&first, &snap, 1).unwrap();
-    assert!(e.is_empty());
+    assert_eq!(e, Vec::new());
     snap.rows.get_mut("pr").unwrap()["reviewThreads"]["nodes"][1]["id"] = "new".into();
     let (_, e) = step(&second, &snap, 2).unwrap();
     assert_eq!(e[0].text, "THREADS a/b#7 cleared");

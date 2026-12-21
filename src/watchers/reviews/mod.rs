@@ -14,8 +14,26 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, paths: &Paths, now: 
     if mode == Mode::Audit {
         return audit::scan(db, old, paths, now);
     }
+    let scope = std::env::var("ORCH_WATCHERS_PR_SCOPE").unwrap_or_default();
+    let base = State {
+        seq: old.seq,
+        ..State::default()
+    };
+    let old = if mode == Mode::Prs
+        && old
+            .active
+            .keys()
+            .any(|k| k.starts_with("scope:") && k != &format!("scope:{scope}"))
+    {
+        &base
+    } else {
+        old
+    };
     let snap = collect(mode, old, paths)?;
-    let (state, alerts) = step(old, &snap, now)?;
+    let (mut state, alerts) = step(old, &snap, now)?;
+    if mode == Mode::Prs {
+        state.active.insert(format!("scope:{scope}"), String::new());
+    }
     db.save(mode, state, &alerts, now)?;
     if mode == Mode::Prs {
         for a in alerts {
@@ -25,7 +43,7 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, paths: &Paths, now: 
     Ok(())
 }
 fn collect(mode: Mode, old: &State, paths: &Paths) -> Result<Snapshot> {
-    let end = github::now().after(if mode == Mode::Audit { 1780. } else { 580. });
+    let end = github::now().after(580.);
     let cfg = values()?;
     let status = match cfg["ORCH_USER_TODO_STATUS_DIR"].as_str() {
         "" => paths.claude.root().join("coordinator/status"),
@@ -76,9 +94,7 @@ fn departures(
     old: &State,
     mode: Mode,
 ) -> Result<BTreeMap<String, String>> {
-    if mode == Mode::Pulls {
-        poll.limit_departures();
-    }
+    let limit = (mode == Mode::Pulls).then(|| poll.limit_departures());
     let mut missing = old
         .active
         .keys()
@@ -91,6 +107,9 @@ fn departures(
     {
         let row = poll.departed(id)?;
         departed.push(row);
+    }
+    if let Some(end) = limit {
+        poll.resume(end);
     }
     let deferred = missing
         .map(|id| (format!("id:{id}"), String::new()))

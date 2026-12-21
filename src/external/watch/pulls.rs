@@ -155,9 +155,14 @@ impl Poll {
         }
         Err(invalid("search exceeded 20 pages"))
     }
-    pub(crate) fn limit_departures(&mut self) {
+    pub(crate) fn limit_departures(&mut self) -> Time {
+        let previous = self.end;
         let now = github::now();
         self.end = now.after(self.end.left(now).min(60.));
+        previous
+    }
+    pub(crate) fn resume(&mut self, end: Time) {
+        self.end = end;
     }
     pub(crate) fn departed(&mut self, id: &str) -> Result<Value> {
         let (_, fragment) = SEARCH
