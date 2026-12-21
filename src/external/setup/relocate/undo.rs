@@ -24,8 +24,7 @@ pub(in crate::external::setup) fn reverse(facts: &Facts) -> Result<(), Error> {
             return Err(conflict(&pending));
         }
         fence(&dir)?;
-        pause::stop(facts)?;
-        let result = restore(layout);
+        let result = pause::stop(facts).and_then(|()| restore(layout));
         let resumed = monitor::resume(layout);
         result?;
         resumed?;
@@ -64,6 +63,7 @@ fn restore(layout: &Layout) -> Result<(), Error> {
         }
     }
     managed::restore(layout)?;
+    super::checks::restored(layout)?;
     let kept = existing(layout)?;
     for (old, dest) in recorded.iter().rev() {
         revert(old, dest, kept.contains(dest))?;

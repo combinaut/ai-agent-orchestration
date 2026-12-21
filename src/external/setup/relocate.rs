@@ -11,6 +11,7 @@ pub(super) use pause::resume;
 pub(crate) use pause::session_note;
 pub(super) use pause::{owner, pause, plan};
 mod aliases;
+mod checks;
 mod journal;
 mod legacy;
 mod paths;
@@ -75,12 +76,20 @@ pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
         root.join("setup/journal/services"),
         root.join("setup/journal/monitor"),
         root.join("setup/journal/undo"),
+        root.join("setup/journal/checks"),
+        root.join("setup/journal/existing"),
+        root.join("setup/journal/restart"),
+        root.join("setup/undo-restart/services"),
         root.join("setup/undo-restart"),
     ] {
         if dir.is_symlink() {
             return Err(conflict(&dir));
         }
     }
+    validate_sources(layout)
+}
+
+fn validate_sources(layout: &Layout) -> Result<(), Error> {
     for dir in [
         "coordinator",
         "coordinator/watchers",

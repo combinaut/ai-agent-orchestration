@@ -167,3 +167,21 @@ fn linked_coordinator_and_staged_impostor_are_refused() {
     assert!(inspect(&layout).is_err());
     assert!(!layout.claude().join("heavy-slots").is_symlink());
 }
+
+#[test]
+fn refuses_linked_destination_ancestors_and_broken_slot_aliases() {
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = fixture(tmp.path());
+    let old = layout.claude().join("heavy-slots");
+    let dest = layout.orch.join("state/slots");
+    fs::create_dir_all(&layout.orch).unwrap();
+    fs::create_dir_all(layout.claude()).unwrap();
+    symlink(tmp.path(), layout.orch.join("state")).unwrap();
+    assert!(inspect(&layout).is_err());
+    fs::remove_file(layout.orch.join("state")).unwrap();
+    symlink(&dest, &old).unwrap();
+    assert!(inspect(&layout).is_err());
+    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    symlink(tmp.path(), &dest).unwrap();
+    assert!(inspect(&layout).is_err());
+}

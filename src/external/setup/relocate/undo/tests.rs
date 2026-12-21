@@ -67,3 +67,21 @@ fn stages(phase: u8, dir: &Path, link: &Path, old: &Path, dest: &Path, facts: &F
         pause::restart(facts, &dir.with_file_name("undo-restart").join("services")).unwrap();
     }
 }
+
+#[test]
+fn recorded_sidebar_file_returns_even_if_its_alias_was_removed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut facts = Facts::default();
+    facts.layout.home = tmp.path().to_owned();
+    facts.layout.orch = tmp.path().join(".orch");
+    let layout = &facts.layout;
+    let old = layout.claude().join("agent-order-main.json");
+    let dest = layout.orch.join("state/sidebar/agent-order-main.json");
+    fs::create_dir_all(layout.claude()).unwrap();
+    fs::write(&old, "pending").unwrap();
+    pause::stop(&facts).unwrap();
+    transfer(layout, &old, &dest).unwrap();
+    fs::remove_file(&old).unwrap();
+    reverse(&facts).unwrap();
+    assert_eq!(fs::read_to_string(old).unwrap(), "pending");
+}

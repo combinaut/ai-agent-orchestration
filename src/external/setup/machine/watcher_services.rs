@@ -11,10 +11,7 @@ fn active(system: &System, path: &Path, uid: &str) -> Result<bool, Error> {
     match system {
         System::Mac => launchd_loaded(uid, name.trim_end_matches(".plist")),
         System::Linux if name.ends_with("legacy-map.service") => Ok(path.is_symlink()),
-        System::Linux => Ok(
-            succeeds("systemctl", &["--user", "is-enabled", "--quiet", name])?
-                && succeeds("systemctl", &["--user", "is-active", "--quiet", name])?,
-        ),
+        System::Linux => succeeds("systemctl", &["--user", "is-active", "--quiet", name]),
     }
 }
 

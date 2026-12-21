@@ -99,6 +99,7 @@ pub(in crate::external::setup) fn pause(facts: &Facts) -> Result<(), Error> {
     }
     let layout = &facts.layout;
     stop(facts)?;
+    super::checks::remember(layout)?;
     super::undo::remember(layout)?;
     reports(layout)
 }
@@ -130,12 +131,30 @@ pub(super) fn restart(facts: &Facts, record: &Path) -> Result<(), Error> {
     let running: Vec<std::path::PathBuf> =
         serde_json::from_slice(&fs::read(record)?).map_err(|_| conflict(record))?;
     let mut errors = vec![];
-    for service in running {
+    if running.is_empty() {
+        return Ok(());
+    }
+    let active = machine::installed(&facts.layout)?;
+    for service in &running {
         if service.parent() != Some(&facts.units.service_dir) {
             return Err(conflict(record));
         }
-        if let Err(e) = manage(facts, &service, Mode::Register) {
+        if active.services.get(service) == Some(&true) {
+            continue;
+        }
+        let mode = if facts.layout.system == crate::domain::setup::System::Linux {
+            Mode::Restart
+        } else {
+            Mode::Register
+        };
+        if let Err(e) = manage(facts, service, mode) {
             errors.push(format!("{}: {e}", service.display()));
+        }
+    }
+    let started = machine::installed(&facts.layout)?;
+    for service in running {
+        if started.services.get(&service) != Some(&true) {
+            errors.push(format!("{} is not running", service.display()));
         }
     }
     if errors.is_empty() {

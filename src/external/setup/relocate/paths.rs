@@ -65,7 +65,17 @@ fn group(dir: &str, name: &str) -> Option<&'static str> {
 pub(super) type Pairs = Vec<(PathBuf, PathBuf)>;
 
 fn extras(layout: &Layout, dir: &str) -> Result<Pairs, Error> {
-    let paths = list(&layout.claude().join(dir))?;
+    let source = layout.claude().join(dir);
+    let mut paths = list(&source)?;
+    let records = layout.orch.join("setup/journal").join(dir);
+    if records.is_symlink() {
+        return Err(super::conflict(&records));
+    }
+    paths.extend(
+        list(&records)?
+            .iter()
+            .filter_map(|p| Some(source.join(p.file_name()?))),
+    );
     Ok(paths
         .into_iter()
         .filter_map(|p| {
