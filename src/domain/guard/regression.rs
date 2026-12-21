@@ -36,21 +36,9 @@ fn quoted_nested_kill() {
     );
 }
 #[test]
-fn pending_policy_cases() {
-    for cmd in [
-        "echo $(pgrep -f vite | xargs kill",
-        "cat <<'EOF' | sh\nkill -9 -1\nEOF",
-        "cat <<EOF\n$(kill $(pgrep -f vite))\nEOF",
-        r#"echo "$(pkill -f vite)""#,
-        r"y=`kill \`pgrep -f vite\``",
-        r"$'\x67it' push origin main",
-    ] {
-        assert_eq!(
-            denial(&FIXTURE, cmd, Path::new("/fixture/isolated")),
-            None,
-            "{cmd}"
-        );
-    }
+fn incomplete_substitution() {
+    let cmd = "echo $(pgrep -f vite | xargs kill";
+    assert_eq!(denial(&FIXTURE, cmd, Path::new("/fixture/isolated")), None);
 }
 
 #[test]

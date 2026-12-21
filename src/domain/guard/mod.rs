@@ -126,8 +126,9 @@ impl Scan<'_> {
                     .find_map(|sub| self.stage(sub, cwd, code, &[], depth, strict))
             })
             .or_else(|| {
-                s.direct
+                s.subs
                     .iter()
+                    .chain(&s.stdin_script)
                     .find_map(|code| self.check(code, cwd, depth + 1, strict))
             })
             .or_else(|| self.nested(s, cwd, depth, strict))

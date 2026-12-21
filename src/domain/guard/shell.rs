@@ -7,7 +7,7 @@ pub(super) struct Stage {
     pub end: End,
     pub redirects: Vec<(String, String)>,
     pub subs: Vec<String>,
-    pub direct: Vec<String>,
+    pub stdin_script: Option<String>,
     pub open: Option<String>,
     pub doc: Option<String>,
     pub block: bool,
@@ -22,15 +22,13 @@ impl Stage {
         self.args.first().map_or("", |v| base(v))
     }
     fn word(&mut self, token: &str) -> String {
-        if (token.contains("$(") || token.contains('`'))
+        if token.contains(['$', '`'])
             && let Ok(parts) = word::parse(token, &ParserOptions::default())
         {
             substitutions(&parts, &mut self.subs);
-            self.direct
-                .extend(parts.into_iter().filter_map(|part| match part.piece {
-                    WordPiece::CommandSubstitution(code) => Some(code),
-                    _ => None,
-                }));
+            if token.contains("$'") {
+                return parts.iter().map(|part| literal(token, part)).collect();
+            }
         }
         if let Some(body) = token.strip_prefix("${ ").and_then(|s| s.strip_suffix('}')) {
             self.subs.push(body.into());
@@ -58,11 +56,10 @@ use brush_parser::{
 fn substitutions(parts: &[WordPieceWithSource], out: &mut Vec<String>) {
     for part in parts {
         match &part.piece {
-            WordPiece::CommandSubstitution(code) => out.push(code.clone()),
-            WordPiece::BackquotedCommandSubstitution(code) if !code.contains('`') => {
-                out.push(code.clone());
-            }
-            WordPiece::DoubleQuotedSequence(inner) => substitutions(inner, out),
+            WordPiece::CommandSubstitution(code)
+            | WordPiece::BackquotedCommandSubstitution(code) => out.push(code.clone()),
+            WordPiece::DoubleQuotedSequence(inner)
+            | WordPiece::GettextDoubleQuotedSequence(inner) => substitutions(inner, out),
             _ => {}
         }
     }
@@ -121,8 +118,7 @@ fn recover(raw: &str, error: TokenizerError) -> Option<Vec<Stage>> {
     let mut result = parse(&format!("{raw}{suffix}"))?;
     let tail = result.last_mut()?;
     if suffix == ")" {
-        tail.subs.pop();
-        tail.open = tail.direct.pop();
+        tail.open = tail.subs.pop();
     } else if suffix != "`" {
         tail.subs.clear();
         tail.end = End::Incomplete;
@@ -144,4 +140,11 @@ fn fragments(raw: &str) -> Vec<Stage> {
             })
         })
         .collect()
+}
+
+fn literal(token: &str, part: &WordPieceWithSource) -> String {
+    match &part.piece {
+        WordPiece::AnsiCQuotedText(text) => super::scripts::unescape(text, true),
+        _ => unquote_str(&token[part.start_index..part.end_index]),
+    }
 }

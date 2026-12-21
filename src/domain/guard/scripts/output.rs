@@ -49,7 +49,7 @@ fn printf(mut args: &[String], raw: String) -> Vec<String> {
     let joined = if ok { raw.clone() } else { args.join(" ") };
     vec![raw, text.clone(), alt, lines, text, joined]
 }
-pub(super) fn unescape(text: &str, quotes: bool) -> String {
+pub(in crate::domain::guard) fn unescape(text: &str, quotes: bool) -> String {
     patterns::ESCAPE
         .replace_all(text, |m: &Captures| escape(&m[1], quotes))
         .into_owned()
