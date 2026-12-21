@@ -1,0 +1,99 @@
+use super::{Error, Paths, Result, Store, watch};
+use regex::RegexSet;
+use std::io::Write;
+
+fn patterns() -> Result<RegexSet> {
+    RegexSet::new(include_str!("feed-actions.regex").lines())
+        .map_err(|e| Error::Invalid(e.to_string()))
+}
+pub(super) fn follow(db: &Store, _now: i64) -> Result<()> {
+    let actions = patterns()?;
+    db.follow(|line| {
+        if actions.is_match(line) {
+            writeln!(std::io::stdout(), "{}", redact(line))?;
+        }
+        Ok(())
+    })
+}
+fn redact(line: &str) -> String {
+    let Some((head, _)) = line.split_once(" owner=") else {
+        return line.into();
+    };
+    if !head.contains("pulls: ") {
+        return line.into();
+    }
+    let reason = line.split_whitespace().next_back().unwrap_or_default();
+    format!("{head} {reason}; read the PR on GitHub")
+}
+fn fyi(a: &super::Alert) -> bool {
+    let text = &a.text;
+    (a.reason == "clear" && !text.contains("READFAIL") && !text.contains("read failed"))
+        || (text.starts_with("WORKER WAITING ") && !text.contains(" ESCALATE"))
+        || [
+            "BALANCE READFAIL",
+            "SLOT WAIT ",
+            "SLOT FAIL ",
+            "TODO AUTO-CLOSED ",
+        ]
+        .iter()
+        .any(|p| text.starts_with(p))
+}
+pub(super) fn deliver(db: &Store, paths: &Paths, now: i64) -> Result<()> {
+    let actions = patterns()?;
+    for item in db.ready(now)? {
+        dispatch(db, paths, now, &actions, &item)?;
+    }
+    Ok(())
+}
+fn dispatch(
+    db: &Store,
+    paths: &Paths,
+    now: i64,
+    actions: &RegexSet,
+    item: &watch::Pending,
+) -> Result<()> {
+    let a = &item.alert;
+    let line = a.line(&item.mode, item.at);
+    let action = actions.is_match(&line);
+    let direct = a.owner.is_some() || a.text.contains(" ESCALATE ");
+    if item.position.is_none() {
+        let pos = db.post(&line, fyi(a))?;
+        if !direct && !action {
+            return db.sent(item.id);
+        }
+        db.written(item.id, pos, if direct { now } else { now + 20 })?;
+        if !direct {
+            return Ok(());
+        }
+    }
+    if !direct && item.position.is_some_and(|pos| db.acknowledged(pos)) {
+        return db.sent(item.id);
+    }
+    if !db.retry(item.id, now)? {
+        return Ok(());
+    }
+    let target = a
+        .owner
+        .as_ref()
+        .map_or_else(|| "coordinator".to_owned(), |o| format!("architect-{o}"));
+    let message = message(item, &line);
+    if let Err(e) = watch::send(paths, &target, &message) {
+        eprintln!("delivery {} to {target}: {e}", item.id);
+        return Ok(());
+    }
+    db.sent(item.id)
+}
+fn message(item: &watch::Pending, line: &str) -> String {
+    let body = if item.alert.owner.is_some() {
+        line.split_once(' ').map_or(line, |(_, v)| v)
+    } else {
+        line
+    };
+    let question = body.starts_with("workers: WORKER QUESTION ");
+    let id = body.split_whitespace().find_map(|s| s.strip_prefix("id="));
+    let suffix = id.filter(|_| question).map_or_else(
+        || "No reply needed.".into(),
+        |id| format!("Answer with orch-signal answer {id} <text>."),
+    );
+    format!("{}. {suffix} [alert {}]", redact(body), item.id)
+}

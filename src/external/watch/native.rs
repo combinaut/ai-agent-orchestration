@@ -1,0 +1,96 @@
+use super::{Duration, Error, Path, Result, Value, Write, fs, json, read};
+use crate::paths::Paths;
+use rustix::process::{Pid, getuid, test_kill_process};
+use std::{
+    net::Shutdown,
+    os::unix::{
+        fs::{FileTypeExt, MetadataExt},
+        net::UnixStream,
+    },
+    process::{Command, Stdio},
+};
+
+fn invalid() -> Error {
+    Error::Invalid("invalid or stale peer binding".into())
+}
+pub(crate) fn send(paths: &Paths, target: &str, text: &str) -> Result<()> {
+    if !target
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        return Err(invalid());
+    }
+    let path = paths
+        .claude
+        .root()
+        .join("coordinator/watchers/bindings")
+        .join(format!("{target}.json"));
+    let info = path.symlink_metadata()?;
+    if !info.is_file() || info.uid() != getuid().as_raw() || info.mode() & 0o7777 != 0o600 {
+        return Err(invalid());
+    }
+    let data: Value = serde_json::from_str(&read(&path, 65536)?)?;
+    if data["runtime"] == "codex" {
+        return codex(&data, text);
+    }
+    claude(paths, &data, text)
+}
+fn codex(data: &Value, text: &str) -> Result<()> {
+    let session = data["session_id"].as_str().ok_or_else(invalid)?;
+    uuid::Uuid::parse_str(session).map_err(|_| invalid())?;
+    let status = Command::new("codex")
+        .args(["queue", "--thread", session, "--message", text])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status()?;
+    if !status.success() {
+        return Err(Error::Invalid(format!("codex queue: {status}")));
+    }
+    Ok(())
+}
+fn claude(paths: &Paths, b: &Value, text: &str) -> Result<()> {
+    let pid = b["pid"]
+        .as_i64()
+        .and_then(|v| i32::try_from(v).ok())
+        .filter(|n| *n > 0)
+        .ok_or_else(invalid)?;
+    test_kill_process(Pid::from_raw(pid).ok_or_else(invalid)?).map_err(|_| invalid())?;
+    let path = paths.claude.sessions().join(format!("{pid}.json"));
+    let session: Value = serde_json::from_str(&read(&path, 65536)?)?;
+    if b["session_id"].as_str().is_none_or(str::is_empty)
+        || b["session_id"] != session["sessionId"]
+        || b["proc_start"].is_null()
+        || b["proc_start"] != session["procStart"]
+        || b["socket"] != session["messagingSocketPath"]
+    {
+        return Err(invalid());
+    }
+    let token = b["token"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(invalid)?;
+    let socket = b["socket"].as_str().ok_or_else(invalid)?;
+    connect(Path::new(socket), pid, token, text)
+}
+fn connect(path: &Path, pid: i32, token: &str, text: &str) -> Result<()> {
+    let uid = getuid().as_raw();
+    if path != Path::new(&format!("/tmp/cc-socks/{pid}.sock"))
+        && path != Path::new(&format!("/tmp/cc-socks-{uid}/{pid}.sock"))
+    {
+        return Err(invalid());
+    }
+    let info = fs::symlink_metadata(path)?;
+    if !info.file_type().is_socket() || info.uid() != uid {
+        return Err(invalid());
+    }
+    let mut stream = UnixStream::connect(path)?;
+    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+    writeln!(stream, "{}", json!({"type":"auth","token":token}))?;
+    writeln!(
+        stream,
+        "{}",
+        json!({"type":"user","message":{"role":"user","content":text}})
+    )?;
+    stream.shutdown(Shutdown::Write)?;
+    Ok(())
+}

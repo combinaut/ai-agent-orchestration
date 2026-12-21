@@ -1,0 +1,77 @@
+use super::{Error, Mode, Result, watch};
+use signal_hook::{
+    consts::{SIGHUP, SIGINT, SIGKILL, SIGTERM},
+    flag,
+};
+use std::{
+    env,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+use subprocess::{Exec, ExecExt, unix::JobExt};
+
+pub(crate) fn run(mode: Mode, dir: &Path, once: bool, interval: Option<u64>) -> Result<()> {
+    let _lock = watch::lock(dir, mode.name())?;
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [SIGTERM, SIGHUP, SIGINT] {
+        flag::register(signal, stop.clone())?;
+    }
+    let (period, budget) = mode.timing();
+    let delay = Duration::from_secs(interval.unwrap_or(period));
+    while !stop.load(Ordering::Relaxed) {
+        let result = scan(mode, dir, &stop, Duration::from_secs(budget));
+        if once {
+            return result;
+        }
+        if let Err(e) = result {
+            eprintln!("{}: {e}", mode.name());
+        }
+        let until = Instant::now() + delay;
+        while_waiting(until, &stop);
+    }
+    Ok(())
+}
+fn while_waiting(end: Instant, stop: &AtomicBool) {
+    while Instant::now() < end && !stop.load(Ordering::Relaxed) {
+        std::thread::sleep(
+            end.saturating_duration_since(Instant::now())
+                .min(Duration::from_millis(200)),
+        );
+    }
+}
+fn scan(mode: Mode, dir: &Path, stop: &AtomicBool, budget: Duration) -> Result<()> {
+    let end = Instant::now() + budget;
+    let job = Exec::cmd(env::current_exe()?)
+        .args(["watch", mode.name(), "--scan", "--state-dir"])
+        .arg(dir)
+        .env("ORCH_WATCH_PID", std::process::id().to_string())
+        .setpgid()
+        .start()?;
+    let result = wait(&job, end, stop);
+    if result.is_err() {
+        let _ = job.send_signal_group(SIGKILL);
+        let _ = job.wait_timeout(Duration::from_secs(1));
+        job.detach();
+    }
+    result
+}
+fn wait(job: &subprocess::Job, end: Instant, stop: &AtomicBool) -> Result<()> {
+    while Instant::now() < end && !stop.load(Ordering::Relaxed) {
+        let Some(status) = job.wait_timeout(Duration::from_millis(100))? else {
+            continue;
+        };
+        return match status.code() {
+            Some(0) => Ok(()),
+            code => Err(Error::Child(
+                code.and_then(|v| u8::try_from(v).ok()).unwrap_or(1),
+            )),
+        };
+    }
+    Err(Error::Invalid(
+        "watcher deadline exceeded or stopped".into(),
+    ))
+}

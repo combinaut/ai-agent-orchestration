@@ -1,0 +1,82 @@
+//! Isolated watcher restart and native delivery checks.
+use rusqlite::Connection;
+use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+
+fn watch(root: &Path, mode: &str) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
+    cmd.env_clear()
+        .env("HOME", root)
+        .env("PATH", root)
+        .args(["watch", mode, "--once", "--state-dir"])
+        .arg(root);
+    cmd
+}
+fn run(root: &Path, mode: &str) {
+    let result = watch(root, mode).output().unwrap();
+    assert!(
+        result.status.success(),
+        "{:?} {}",
+        result.status,
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+fn setup(root: &Path) {
+    let questions = root.join(".claude/coordinator/questions");
+    fs::create_dir_all(&questions).unwrap();
+    fs::write(questions.join("test.md"), "Question").unwrap();
+    fs::write(questions.join("test.answer"), "Yes\nplease").unwrap();
+    run(root, "answers");
+    run(root, "answers");
+    run(root, "inbox");
+    assert_eq!(
+        fs::read_to_string(root.join("coordinator-feed.log"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
+    let binding = root.join(".claude/coordinator/watchers/bindings/coordinator.json");
+    fs::create_dir_all(binding.parent().unwrap()).unwrap();
+    fs::write(
+        &binding,
+        r#"{"runtime":"codex","session_id":"00000000-1111-2222-3333-444444444444"}"#,
+    )
+    .unwrap();
+    fs::set_permissions(binding, fs::Permissions::from_mode(0o600)).unwrap();
+}
+fn sender(root: &Path, body: &str) {
+    let path = root.join("codex");
+    fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+}
+fn due(root: &Path) {
+    let db = Connection::open(root.join("state.db")).unwrap();
+    assert_eq!(db.execute("UPDATE outbox SET due=0", []).unwrap(), 1);
+}
+#[test]
+fn kill_before_delivery() {
+    restart(false);
+}
+#[test]
+fn kill_after_delivery() {
+    restart(true);
+}
+fn restart(delivered: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    setup(root);
+    let send = r#"echo "$*" >> "$HOME/messages""#;
+    let body = if delivered { send } else { "" };
+    sender(root, &format!("{body}\nkill -TERM \"$PPID\""));
+    due(root);
+    assert!(!watch(root, "inbox").status().unwrap().success());
+    due(root);
+    sender(root, send);
+    run(root, "inbox");
+    run(root, "inbox");
+    let text = fs::read_to_string(root.join("messages")).unwrap();
+    assert!(text.contains("queue --thread"));
+    assert!(text.contains("ANSWER test: Yes please (start)"));
+    assert_eq!(text.lines().count(), 1 + usize::from(delivered));
+    assert_eq!(text.lines().next(), text.lines().last());
+}

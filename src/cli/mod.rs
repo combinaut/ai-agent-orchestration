@@ -1,6 +1,7 @@
 mod github;
 mod open_work;
 mod pane;
+mod watch;
 mod worker;
 use std::fmt::Display;
 use std::process::ExitCode;
@@ -16,6 +17,8 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Run a background watcher.
+    Watch(watch::Options),
     /// Inspect open workspaces and repositories.
     #[command(subcommand)]
     OpenWork(open_work::Action),
@@ -55,6 +58,9 @@ pub fn run() -> ExitCode {
 }
 fn dispatch() -> ExitCode {
     match Cli::try_parse() {
+        Ok(Cli {
+            command: Command::Watch(options),
+        }) => watch::run(&options),
         Ok(Cli {
             command: Command::OpenWork(action),
         }) => open_work::run(action),
