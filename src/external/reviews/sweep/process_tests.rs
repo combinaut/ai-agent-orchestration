@@ -50,7 +50,10 @@ fn assert_descendant_gone(mode: &str, path: &Path) {
         if status == Err(rustix::io::Errno::SRCH) {
             return;
         }
-        assert!(Instant::now() < end, "{mode}: pid {pid} remains: {status:?}");
+        assert!(
+            Instant::now() < end,
+            "{mode}: pid {pid} remains: {status:?}"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
 }
