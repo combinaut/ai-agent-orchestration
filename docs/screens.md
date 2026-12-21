@@ -12,6 +12,10 @@ Use the **Sidebar** tab to order architects and choose group colours. Each group
 
 ## Manage work
 
+Type your request in the Coordinator pane. In Herdr’s **Agents** section, each colour band groups an architect with its workers. A spinner means working, a question mark means waiting for input, and a check mark means done.
+
+![Herdr sidebar with four groups of agents beside the Coordinator’s checkout test prompt](assets/screens/herdr-sidebar.png)
+
 Answer questions from architects or set reminders. The updater lists available changes and lets you install them or defer the update.
 
 ![To-do list with questions and a queued answer](assets/screens/todo.png)
@@ -49,6 +53,7 @@ heavy-slot take agenttooling-screens -- env MISE_ENV=rust mise run screens
 ```
 
 The task builds orch and captures nine 2400 × 1440 PNGs in `docs/assets/screens/`.
+The Herdr sidebar image is a separate capture from an isolated Herdr session with demo agents and a simulated Coordinator composer.
 It runs orch in a temporary home with simulated tools and a local Git source.
 The settings images require a build with the Sidebar tab and the status line preview. Set `SCREEN_MANIFEST` to the path of that checkout’s `Cargo.toml` and `CARGO_TARGET_DIR` to a local build directory when using another checkout.
 Set `SCREEN_ONLY=sidebar-settings` or `SCREEN_ONLY=status-line-settings` to regenerate one image.
