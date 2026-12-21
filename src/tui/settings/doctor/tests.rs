@@ -28,7 +28,7 @@ fn model() -> Check {
 
 fn fixture() -> (App, tempfile::TempDir) {
     let home = tempfile::tempdir().unwrap();
-    let dir = home.path().join("coordinator/watchers/prod-context");
+    let dir = home.path().join("coordinator/watchers");
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("coordinator-feed.monitor"),

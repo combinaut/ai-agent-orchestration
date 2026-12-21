@@ -101,13 +101,15 @@ impl Session {
     }
 }
 fn publish(rows: &Rows) -> Result<()> {
-    let path = variable("ORCH_LEGACY_MAP_OUT").map_or_else(
-        || {
-            PathBuf::from(variable("HOME").unwrap_or_default())
-                .join(".claude/coordinator/legacy-map.tsv")
-        },
-        PathBuf::from,
-    );
+    let path = if let Some(path) = variable("ORCH_LEGACY_MAP_OUT") {
+        PathBuf::from(path)
+    } else {
+        crate::external::paths::Paths::from_env()
+            .map_err(|e| Error::Invalid(e.to_string()))?
+            .orch
+            .state("legacy")
+            .join("legacy-map.tsv")
+    };
     let dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())

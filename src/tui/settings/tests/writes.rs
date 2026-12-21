@@ -6,7 +6,7 @@ fn monitor(app: &App) -> std::path::PathBuf {
         .store
         .path()
         .with_file_name("coordinator")
-        .join("watchers/prod-context");
+        .join("watchers");
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("coordinator-feed.monitor"),

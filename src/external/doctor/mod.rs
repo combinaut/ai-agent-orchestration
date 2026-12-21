@@ -80,6 +80,7 @@ struct Context {
 impl Context {
     fn new(probes: Probes) -> Self {
         let home = PathBuf::from(variable("HOME").unwrap_or_default());
+        let root = variable("ORCH_HOME").map_or_else(|| home.join(".orch"), PathBuf::from);
         let values = settings::resolved().unwrap_or_default();
         let clone = values
             .get("ORCH_REPO_PATH")
@@ -87,7 +88,7 @@ impl Context {
             .cloned()
             .or_else(|| variable("ORCH_REPO_PATH"))
             .map_or_else(
-                || home.join(".claude/ai-agent-orchestration"),
+                || root.join("releases").join(env!("CARGO_PKG_VERSION")),
                 |s| {
                     s.strip_prefix("~/")
                         .map_or_else(|| PathBuf::from(&s), |p| home.join(p))
@@ -95,7 +96,7 @@ impl Context {
             );
         Self {
             probes,
-            state: home.join(".claude/coordinator/watchers"),
+            state: root.join("state"),
             codex: variable("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from),
             home,
             clone,
