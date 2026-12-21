@@ -20,33 +20,24 @@ exit "$status"
 '''
 
 [tasks.test]
-run = "cargo test --locked"
+run = '''
+set -eu
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+test_home=$(mktemp -d)
+trap 'rm -rf "$test_home"' EXIT
+export HOME="$test_home"
+unset ORCH_CONFIG ORCH_HOME CODEX_HOME CLAUDE_CONFIG_DIR HERDR_SOCKET_PATH HERDR_ENV
+cargo test --locked --no-fail-fast
+'''
 
 [tasks.deny]
 run = "cargo deny --locked check advisories licenses"
 
 [tasks.mutants]
-run = "cargo mutants"
-
-[tasks.integrate]
-run = "cargo metadata --filter-platform aarch64-apple-darwin --offline --format-version 1 >/dev/null && cargo fmt --all"
-
-[tasks.ibtest]
 run = '''
-export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-export HOME=$(mktemp -d)
-export PATH="/opt/homebrew/bin:$PATH"
-unset ORCH_CONFIG ORCH_HOME CODEX_HOME CLAUDE_CONFIG_DIR HERDR_SOCKET_PATH HERDR_ENV
-cargo fmt --all
-cargo test --locked --no-fail-fast
-'''
-
-[tasks.ibcheck]
-run = '''
-export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-export HOME=$(mktemp -d)
-export PATH="/opt/homebrew/bin:$PATH"
-unset ORCH_CONFIG ORCH_HOME CODEX_HOME CLAUDE_CONFIG_DIR HERDR_SOCKET_PATH HERDR_ENV
-cargo fmt --all
-cargo test --locked --test agents --test settings --test usage --test update --test watch_reader --lib --no-fail-fast
+set -eu
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+export TMPDIR="$scratch" MISE_TRUSTED_CONFIG_PATHS="$scratch"
+cargo mutants
 '''
