@@ -1,0 +1,60 @@
+use super::{Error, Herdr, Result, Values, env, gemini, git, pane};
+use crate::domain::agents::{close, start::valid_pane};
+use std::{
+    fs,
+    io::{self, Write},
+    path::Path,
+};
+use tempfile::NamedTempFile;
+
+pub(crate) fn worker(
+    client: &impl Herdr,
+    id: &str,
+    task: &str,
+    report: &str,
+    settings: &Values,
+    home: &Path,
+) -> Result<()> {
+    if !valid_pane(id) {
+        return Err(Error::Usage("invalid pane id"));
+    }
+    let own = env::var("HERDR_PANE_ID").unwrap_or_default();
+    let workspace = env::var("HERDR_WORKSPACE_ID").unwrap_or_default();
+    let mut facts =
+        close::facts(client, id, &own, &workspace).map_err(|e| Error::Refused(e.to_string()))?;
+    if facts.kind == "agy"
+        && let Some(session) = gemini::conversation::resolve(home, Path::new(&facts.tree))
+    {
+        facts.session = session;
+    }
+    let stamp = jiff::ZonedDateTime::now()
+        .strftime("%F %H:%M %Z")
+        .to_string();
+    let line = facts.line(&stamp, &git::branch(&facts.tree), task, report);
+    pane::close(client, id, settings, home)?;
+    let dir = pane::folder(
+        &settings["ORCH_USER_TODO_STATUS_DIR"],
+        home.join(".claude/coordinator/status"),
+    );
+    save(&dir, &facts.caller, &line).map_err(|e| {
+        Error::Recovery(format!(
+            "{id} closed, but the status file is unwritable ({e}); recovery line:\n{line}"
+        ))
+    })?;
+    println!("{line}");
+    Ok(())
+}
+
+fn save(dir: &Path, caller: &str, line: &str) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let path = dir.join(format!("{caller}.md"));
+    let old = match fs::read_to_string(&path) {
+        Ok(s) => s,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    let mut temp = NamedTempFile::new_in(dir)?;
+    temp.write_all(close::append(&old, line).as_bytes())?;
+    temp.persist(path)?;
+    Ok(())
+}

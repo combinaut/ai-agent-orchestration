@@ -1,3 +1,4 @@
+pub(crate) mod conversation;
 mod json;
 use super::{Error, Result};
 use std::{

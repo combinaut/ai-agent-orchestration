@@ -56,3 +56,12 @@ fn personal(dir: &Path) -> Result<Option<bool>> {
         _ => Err(Error::Invalid("pi.deepseek must be a boolean")),
     }
 }
+pub(super) fn branch(tree: &str) -> String {
+    git(
+        Path::new(tree),
+        &["symbolic-ref", "--quiet", "--short", "HEAD"],
+    )
+    .ok()
+    .filter(|s| !s.is_empty())
+    .unwrap_or_else(|| "unknown".into())
+}

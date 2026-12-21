@@ -27,14 +27,14 @@ fn fake() -> Result {
             } else {
                 0
             };
-            json!({"process_info":{"pane_id":pane,"foreground_processes":[{"pid":pid}]}})
+            json!({"process_info":{"shell_pid":99_999_999,"pane_id":pane,"foreground_processes":[{"pid":pid}]}})
         }
         ["pane", "get", _] => json!({"pane":{"cwd":env::var("HOME")?}}),
         ["agent", "start", ..] => {
             println!("{}", args.join(" "));
             return Ok(());
         }
-        _ => return Err("unexpected Herdr command".into()),
+        _ => close::fake(&words)?,
     };
     println!("{}", json!({"result":result}));
     Ok(())
@@ -154,6 +154,8 @@ fn exchange(home: &Path, old: bool) -> Result {
     assert_eq!(receipt["resume_answer"], "yes");
     Ok(())
 }
+#[path = "agents/close.rs"]
+mod close;
 #[path = "agents/signal.rs"]
 mod signal;
 #[path = "agents/start.rs"]
@@ -166,6 +168,7 @@ fn main() -> Result {
     completion(tmp.path())?;
     signal::checks()?;
     start::checks()?;
+    close::checks()?;
     for old in [false, true] {
         exchange(tempfile::tempdir()?.path(), old)?;
     }

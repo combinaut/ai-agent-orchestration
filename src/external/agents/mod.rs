@@ -1,6 +1,8 @@
 mod caller;
+pub(crate) mod close;
 mod gemini;
 mod git;
+pub(crate) mod pane;
 pub(crate) mod signals;
 pub(crate) mod start;
 use crate::domain::{
@@ -54,10 +56,8 @@ impl Herdr for Client {
 }
 
 fn read(command: Exec, deadline: Option<Instant>) -> Result<Vec<u8>> {
-    let limit = Duration::from_secs(5);
-    let timeout = deadline.map_or(limit, |end| {
-        end.saturating_duration_since(Instant::now()).min(limit)
-    });
+    let timeout = remaining(deadline);
+
     let mut job = command
         .stdout(Redirection::Pipe)
         .stderr(Redirection::Null)
@@ -82,7 +82,18 @@ fn read(command: Exec, deadline: Option<Instant>) -> Result<Vec<u8>> {
         return Err(io::Error::from(io::ErrorKind::TimedOut).into());
     };
     if !status.success() {
+        if serde_json::from_slice::<Value>(&output?.0)
+            .is_ok_and(|v| v["error"]["code"] == "agent_not_found")
+        {
+            return Ok(br#"{"result":{}}"#.to_vec());
+        }
         return Err(Error::Message(format!("command failed: {status}")));
     }
     Ok(output?.0)
+}
+fn remaining(deadline: Option<Instant>) -> Duration {
+    let limit = Duration::from_secs(5);
+    deadline.map_or(limit, |end| {
+        end.saturating_duration_since(Instant::now()).min(limit)
+    })
 }

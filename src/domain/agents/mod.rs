@@ -1,3 +1,4 @@
+pub(crate) mod close;
 pub mod providers;
 pub(crate) mod signals;
 pub(crate) mod start;
@@ -7,6 +8,10 @@ use std::io;
 pub(crate) type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
+    #[error("{0}")]
+    Recovery(String),
+    #[error("refused: {0}")]
+    Refused(String),
     #[error("{0}")]
     Usage(&'static str),
     #[error("{0}")]
@@ -25,6 +30,8 @@ pub(crate) enum Error {
 impl Error {
     pub(crate) fn status(&self) -> u8 {
         match self {
+            Self::Refused(_) => 3,
+            Self::Recovery(_) => 4,
             Self::Denied(_) => 73,
             Self::Usage(_) | Self::Settings(_) => 2,
             _ => 1,

@@ -1,3 +1,4 @@
+mod pane;
 mod worker;
 use std::fmt::Display;
 use std::process::ExitCode;
@@ -13,6 +14,9 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Manage panes.
+    #[command(subcommand)]
+    Pane(pane::Pane),
     /// Manage workers.
     #[command(subcommand)]
     Worker(worker::Worker),
@@ -37,6 +41,9 @@ pub fn run() -> ExitCode {
         return status;
     }
     match Cli::try_parse() {
+        Ok(Cli {
+            command: Command::Pane(action),
+        }) => status("orch pane", pane::run(&action)),
         Ok(Cli {
             command: Command::Signal(action),
         }) => status("orch-signal", signal::run(action)),
