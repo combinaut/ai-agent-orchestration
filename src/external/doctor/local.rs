@@ -1,0 +1,178 @@
+use super::{
+    Context, Exec, Finding, Path, Result, Value, doctor, enabled, files, fs, read, variable,
+};
+use crate::domain::setup::Repair;
+use std::os::unix::fs::MetadataExt;
+mod records;
+type Probe = (&'static str, &'static str, fn(&Context) -> Result<Finding>);
+pub(super) const CHECKS: &[Probe] = &[
+    ("Settings", "Run orch-settings.", |ctx| {
+        Ok(doctor::configuration(&ctx.values))
+    }),
+    (
+        "Watchers",
+        "Inspect the watcher services and their state directory.",
+        |ctx| {
+            let result = ctx.watchers();
+            Ok(if result.ok {
+                result
+            } else {
+                result.with_repair(Repair::Watchers)
+            })
+        },
+    ),
+    (
+        "Install",
+        "Check the install clone and its upstream.",
+        |ctx| Ok(ctx.install()),
+    ),
+    (
+        "Herdr",
+        "Check the Herdr server, binary and socket.",
+        Context::agents,
+    ),
+    (
+        "Gemini rules",
+        "Run install.sh to restore the Gemini plugin.",
+        |ctx| Ok(ctx.gemini()),
+    ),
+    (
+        "Codex rules",
+        "Run install.sh and read its Codex lines.",
+        Context::codex,
+    ),
+    (
+        "Worktrees",
+        "Inspect git worktree list in the install and workspace clones.",
+        Context::worktrees,
+    ),
+    (
+        "Heavy slots",
+        "Run heavy-slot list and inspect its error.",
+        Context::slots,
+    ),
+    (
+        "Bindings",
+        "Inspect the bindings directory and rebind stale sessions.",
+        Context::bindings,
+    ),
+];
+impl Context {
+    fn watchers(&self) -> Finding {
+        let author = self
+            .values
+            .get("ORCH_PR_AUTHOR")
+            .is_some_and(|s| !s.is_empty());
+        doctor::watchers(author, |name| {
+            let beat = self.state.join(format!("prod-context/{name}.heartbeat"));
+            if !beat.is_file() {
+                return None;
+            }
+            Some(
+                beat.metadata()
+                    .ok()?
+                    .modified()
+                    .ok()?
+                    .elapsed()
+                    .unwrap_or_default()
+                    .as_secs_f64(),
+            )
+        })
+    }
+    fn agents(&self) -> Result<Finding> {
+        let mut cmd = Exec::cmd(self.herdr()).args(["agent", "list"]);
+        if variable("HERDR_SOCKET_PATH").is_none()
+            && let Some(socket) = self
+                .values
+                .get("ORCH_HERDR_SOCKET")
+                .filter(|s| !s.is_empty())
+        {
+            cmd = cmd.env("HERDR_SOCKET_PATH", socket);
+        }
+        let data: Value = serde_json::from_str(
+            &self
+                .run(cmd)
+                .map_err(|_| std::io::Error::other("agent list failed"))?,
+        )
+        .unwrap_or_default();
+        let agents = data["result"]["agents"]
+            .as_array()
+            .filter(|a| a.iter().all(Value::is_object))
+            .ok_or_else(|| std::io::Error::other("invalid agents"))?;
+        Ok(Finding::good(format!(
+            "Reachable. {} agents registered.",
+            agents.len()
+        )))
+    }
+    fn gemini(&self) -> Finding {
+        if self.values.is_empty() {
+            return Finding::bad("Fix settings to determine whether Gemini is enabled.");
+        }
+        if !enabled(&self.values, "gemini") {
+            return Finding::good("Gemini is disabled.");
+        }
+        let dir = self
+            .home
+            .join(".gemini/config/plugins/ai-agent-orchestration");
+        if !self.home.join(".claude/hooks/guard-bash-agy.py").is_file()
+            || ["plugin.json", "hooks.json", "rules/AGENTS.md"]
+                .iter()
+                .any(|p| !dir.join(p).is_file())
+        {
+            return Finding::bad("Run install.sh to restore the Gemini plugin, guard and rules.")
+                .with_repair(Repair::Gemini);
+        }
+        Finding::good("Gemini rules and guard are installed.")
+    }
+    fn codex(&self) -> Result<Finding> {
+        if self.values.is_empty() {
+            return Ok(Finding::bad(
+                "Fix settings to determine whether Codex is enabled.",
+            ));
+        }
+        if !enabled(&self.values, "codex") {
+            return Ok(Finding::good("Codex is disabled."));
+        }
+        let path = self.codex.join("AGENTS.md");
+        if !path.is_file()
+            || !same(&path, &self.home.join(".claude/CLAUDE.md")) && !doctor::markers(&read(&path)?)
+        {
+            return Ok(
+                Finding::bad("Run install.sh and fix any Codex marker problem it reports.")
+                    .with_repair(Repair::Codex),
+            );
+        }
+        let other = self.codex.join("AGENTS.override.md");
+        if other.is_file() && !read(&other)?.trim().is_empty() {
+            return Ok(Finding::bad(
+                "Empty or remove AGENTS.override.md; it hides the Codex rules.",
+            ));
+        }
+        self.skills()
+    }
+    fn skills(&self) -> Result<Finding> {
+        let skills = self.home.join(".agents/skills");
+        let missing = files(&self.clone.join("skills"))?
+            .into_iter()
+            .filter(|p| p.is_dir())
+            .filter_map(|p| {
+                let name = p.file_name()?;
+                (!same(&p, &skills.join(name))).then(|| name.to_string_lossy().into_owned())
+            })
+            .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            return Ok(Finding::bad(format!(
+                "Run install.sh; not linked in ~/.agents/skills: {}.",
+                missing.join(", ")
+            ))
+            .with_repair(Repair::Codex));
+        }
+        Ok(Finding::good("Codex rules and skills are installed."))
+    }
+}
+fn same(path: &Path, target: &Path) -> bool {
+    let (Ok(a), Ok(b)) = (fs::metadata(path), fs::metadata(target)) else {
+        return false;
+    };
+    a.ino() == b.ino() && a.dev() == b.dev()
+}

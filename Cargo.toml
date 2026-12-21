@@ -7,7 +7,41 @@ license = "MIT"
 publish = false
 
 [dependencies]
-clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
+ansi-to-tui = { version = "=9.0.0", default-features = false }
+base64 = "=0.22.1"
+shlex = "=2.0.1"
+subprocess = "=1.2.3"
+which = "=8.0.7"
+regex = "=1.13.2"
+similar = "=2.7.0"
+percent-encoding = "=2.3.2"
+thiserror = "=2.0.21"
+bigdecimal = "=0.4.11"
+indexmap = { version = "=2.15.0", features = ["serde"] }
+clap = { version = "=4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
+jiff = { version = "=1.0.2", default-features = false, features = ["std","tz-system","tzdb-zoneinfo"] }
+notify = "=9.0.1"
+prost = { version = "=0.14.6", default-features = false, features = ["std"] }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["hooks"] }
+serde_json = { version = "=1.0.157", features = ["raw_value","float_roundtrip","arbitrary_precision"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+toml = { version = "=1.2.3", default-features = false, features = ["parse", "std", "serde", "preserve_order"] }
+
+ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm_0_29", "unstable-rendered-line-info"] }
+tui-input = { version = "=0.15.6", default-features = false }
+crossterm = { version = "=0.29.0", default-features = false, features = ["events", "use-dev-tty"] }
+rustix = { version = "=1.1.6", features = ["process", "termios","time","event","stdio","pty"] }
+signal-hook = "=0.4.6"
+toml_edit = { version = "=0.25.22", default-features = false, features = ["parse", "display"] }
+hex = "=0.4.3"
+sha2 = { version = "=0.11.1", default-features = false }
+uuid = { version = "=1.29.3", default-features = false }
+getrandom = "=0.4.4"
+tempfile = "=3.27.0"
+
+[dev-dependencies]
+rustix = { version = "=1.1.6", features = ["pty", "event"] }
+insta = { version = "=1.49.0", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -23,3 +57,15 @@ expect_used = "deny"
 excessive_nesting = "deny"
 too_many_lines = "deny"
 cognitive_complexity = "deny"
+
+[[test]]
+name = "agents"
+harness = false
+
+[[test]]
+name = "github"
+harness = false
+
+[[test]]
+name = "open_work"
+harness = false

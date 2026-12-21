@@ -1,0 +1,30 @@
+---
+source: src/tui/settings/tests/screens.rs
+expression: "picture(&mut app, 100, 26)"
+---
+ Status line  Panels  Models  Source control  Advanced  Doctor
+  Pull requests
+    author                    empty                         default
+    since                     empty                         default
+    bot_reviewer_login        empty                         default
+
+  PR tabs
+    org                       empty                         default
+    default_repo              empty                         default
+    repos                     0 entries >                   default
+    open_all                  empty                         default
+    terminal_app              empty                         default
+
+  Audits
+    packs_max                 50                            default
+    worktrees_max             40                            default
+    page_prs                  80                            default
+    page_nodes                100                           default
+
+  Legacy check
+    scans_max                 10                            default
+    reads_max                 20                            default
+    map_repo                  empty                         default
+Identifies the account used by the audit and acceptance gate.
+Takes effect on the next run and for services after reinstalling.
+←→ Tab   ↑↓ Select   Enter Edit   u Default   a Apply   / Filter   q Close

@@ -1,0 +1,114 @@
+use super::{Error, Layout, Path, PathBuf, Settings, System, env, read, variable};
+
+fn config_path(dir: &Path) -> Result<PathBuf, Error> {
+    let Some(path) = variable("ORCH_CONFIG") else {
+        return Ok(dir.join("orchestration.toml"));
+    };
+    let absolute = env::current_dir()?.join(path);
+    if !absolute.is_file() {
+        return Err(Error::Refused(format!(
+            "ORCH_CONFIG is not a regular file: {}",
+            absolute.display()
+        )));
+    }
+    Ok(absolute)
+}
+
+fn load_settings(home: &Path, links_only: bool) -> Result<Settings, Error> {
+    let dir = home.join(".claude");
+    let path = config_path(&dir)?;
+    if path.is_symlink() && !path.try_exists()? {
+        return Err(Error::Refused(format!(
+            "dangling settings link: {}",
+            path.display()
+        )));
+    }
+    if !path.try_exists()? {
+        let mut settings = Settings::parse(path, "")?;
+        let old = dir.join("orchestration.env");
+        if old.is_file() {
+            settings.migrate(home, &old, &read(&old)?)?;
+        }
+        return Ok(settings);
+    }
+    let result = Settings::parse(path.clone(), &read(&path)?);
+    if links_only && result.is_err() {
+        return Ok(Settings {
+            path,
+            ..Settings::default()
+        });
+    }
+    result
+}
+
+pub(super) fn settings(
+    home: &Path,
+    adapter: Option<String>,
+    links_only: bool,
+) -> Result<Settings, Error> {
+    let mut settings = load_settings(home, links_only)?;
+    if !links_only && let Some(name) = adapter.or_else(|| variable("ORCH_ENV")) {
+        settings.environment(&name)?;
+    }
+    if let Some(v) = variable("ORCH_WATCHERS_SERVICE") {
+        settings.services = v == "1";
+    }
+    if let Some(v) = variable("ORCH_LEGACY_MAP_REPO") {
+        settings.families.legacy = !v.is_empty();
+    }
+    settings.placeholders.insert(
+        "ORCH_EXECUTABLE".into(),
+        env::current_exe()?.display().to_string(),
+    );
+    for key in [
+        "ORCH_PATH",
+        "ORCH_HERDR_BIN",
+        "ORCH_HERDR_SOCKET",
+        "ORCH_LEGACY_MAP_REPO",
+        "ORCH_PR_AUTHOR",
+    ] {
+        if let Some(value) = variable(key) {
+            settings.placeholders.insert(key.into(), value);
+        }
+    }
+    Ok(settings)
+}
+
+fn clone_path(home: &Path, settings: &Settings) -> Result<PathBuf, Error> {
+    let repo = variable("ORCH_REPO_PATH")
+        .or_else(|| settings.repo.clone())
+        .filter(|s| !s.is_empty())
+        .map_or_else(
+            || home.join(".claude/ai-agent-orchestration"),
+            |p| {
+                p.strip_prefix("~/")
+                    .map_or_else(|| PathBuf::from(&p), |s| home.join(s))
+            },
+        );
+    let absolute = env::current_dir()?.join(repo);
+    let parent = absolute
+        .ancestors()
+        .find(|p| p.exists())
+        .ok_or_else(|| Error::Refused("no accessible parent for clone".into()))?;
+    Ok(parent.canonicalize()?.join(
+        absolute
+            .strip_prefix(parent)
+            .map_err(|_| Error::Refused("invalid clone path".into()))?,
+    ))
+}
+
+pub(super) fn layout(home: PathBuf, settings: &Settings) -> Result<Layout, Error> {
+    let repo = clone_path(&home, settings)?;
+    let system = match env::consts::OS {
+        "macos" => System::Mac,
+        "linux" => System::Linux,
+        _ => return Err(Error::Refused("unsupported platform".into())),
+    };
+    let codex = variable("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from);
+    Ok(Layout {
+        home,
+        repo,
+        codex,
+        system,
+    })
+}

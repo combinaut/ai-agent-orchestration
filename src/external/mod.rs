@@ -1,1 +1,11 @@
+pub(crate) mod agents;
+pub(crate) mod doctor;
+pub(crate) mod github;
+pub(crate) mod legacy;
+pub(crate) mod open_work;
 pub mod paths;
+pub(crate) mod popup;
+pub(crate) mod questions;
+pub(crate) mod settings;
+pub(crate) mod setup;
+pub(crate) mod watch;

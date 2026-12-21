@@ -1,0 +1,109 @@
+use std::{io, path::PathBuf};
+
+mod action;
+mod render;
+pub(crate) use render::documents;
+pub(crate) mod config;
+mod facts;
+mod hooks;
+mod links;
+mod rules;
+mod services;
+pub(crate) mod tools;
+pub(crate) use hooks::quote;
+pub(crate) use services::substitute;
+
+pub(crate) use action::Action;
+pub(crate) use facts::{
+    Checkout, Destination, Entry, Facts, Herdr, Instructions, Integration, Inventory, Layout,
+    Sidebar, System, Units,
+};
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Error {
+    #[error(transparent)]
+    Settings(#[from] crate::SettingsError),
+    #[error("REFUSED: {0}")]
+    Refused(String),
+    #[error("{0}: {1}")]
+    Read(PathBuf, #[source] io::Error),
+    #[error("{0}")]
+    Probe(String),
+    #[error("Failed: watcher service errors. Run orch setup again.\n{0}")]
+    Services(String),
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+fn plugin(facts: &Facts, name: &str, actions: &mut Vec<Action>) {
+    let id = format!("combinaut.{name}");
+    let path = facts.layout.repo.join(format!("env/herdr/{name}-plugin"));
+    let enabled = !facts.settings.disabled.contains(name);
+    if let Some(source) = facts.integration.plugins.get(&id) {
+        if enabled && source == &format!("local:{}", path.display()) {
+            return;
+        }
+        actions.push(Action::UnlinkPlugin(id));
+    }
+    if enabled {
+        actions.push(Action::Plugin(path));
+    }
+}
+
+fn environment(facts: &Facts, actions: &mut Vec<Action>) {
+    if !facts.settings.herdr {
+        return;
+    }
+    if facts.integration.herdr == Herdr::Install {
+        actions.push(Action::Write(facts.layout.home.join(".local/bin/herdr")));
+    }
+    for name in ["todo", "settings", "usage", "update", "quota", "agents"] {
+        if name == "agents" && facts.integration.sidebar == Sidebar::Unavailable {
+            continue;
+        }
+        plugin(facts, name, actions);
+    }
+    if let Some((path, _)) = &facts.integration.keys {
+        actions.push(Action::Write(path.clone()));
+    }
+    if facts.integration.sidebar == Sidebar::ManagedRadar {
+        actions.push(Action::RetireRadar);
+    }
+    if let Some(path) = &facts.integration.font {
+        actions.push(Action::Write(path.clone()));
+    }
+}
+
+pub(crate) fn plan(facts: &Facts) -> Vec<Action> {
+    stages(facts).into_iter().flatten().collect()
+}
+
+pub(crate) fn stages(facts: &Facts) -> [Vec<Action>; 5] {
+    let mut steps = std::array::from_fn(|_| Vec::new());
+    if let Some(reason) = facts.refusal() {
+        steps[0].push(Action::Refuse(reason));
+        return steps;
+    }
+    match facts.checkout {
+        Checkout::Missing => steps[0].push(Action::Clone(facts.layout.repo.clone())),
+        Checkout::Behind => steps[0].push(Action::Update(facts.layout.repo.clone())),
+        _ => (),
+    }
+    links::sync(facts, &mut steps[0]);
+    if !facts.links_only {
+        facts.settings.plan(facts, &mut steps[1]);
+        hooks::merge(facts, &mut steps[1]);
+        environment(facts, &mut steps[2]);
+        services::sync(facts, &mut steps[3]);
+    }
+    rules::sync(facts, &mut steps[4]);
+    steps
+}
+
+pub(crate) use links::{ordered, targets};
+
+#[cfg(test)]
+mod tests;
+pub(crate) use rules::{END, START};
+mod repair;
+pub(crate) use repair::Repair;

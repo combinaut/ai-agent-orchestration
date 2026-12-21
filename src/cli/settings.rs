@@ -1,0 +1,20 @@
+use crate::{SettingsError, external::settings};
+use std::process::ExitCode;
+
+pub(super) fn run(args: &[String]) -> ExitCode {
+    let mut warnings = Vec::new();
+    let result = settings::global(args, &mut warnings);
+    for warning in warnings {
+        eprintln!("WARNING: {}", settings::one_line(&warning));
+    }
+    match result {
+        Ok(lines) => {
+            print!("{lines}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("ERROR: {error}");
+            ExitCode::from(SettingsError::STATUS)
+        }
+    }
+}

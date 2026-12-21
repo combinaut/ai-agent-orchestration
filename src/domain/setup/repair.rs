@@ -1,0 +1,91 @@
+use super::{Action, Checkout, Error, Facts, stages};
+use std::path::Path;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Repair {
+    Gemini,
+    Codex,
+    Watchers,
+}
+impl Repair {
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::Codex => "codex",
+            Self::Gemini => "gemini",
+            Self::Watchers => "watchers",
+        }
+    }
+    pub(crate) const ALL: [Self; 3] = [Self::Gemini, Self::Codex, Self::Watchers];
+    pub(crate) fn description(self) -> &'static str {
+        match self {
+            Self::Gemini => "Restore the Gemini plugin, guard, hooks and rule links",
+            Self::Codex => "Restore Codex AGENTS.md and shared skill links",
+            Self::Watchers => "Refresh, register and restart configured watcher services",
+        }
+    }
+    pub(crate) fn plan(self, facts: &mut Facts) -> Result<Vec<Action>, Error> {
+        if let Some(reason) = facts.refusal() {
+            return Err(Error::Refused(reason));
+        }
+        if facts.checkout != Checkout::Current {
+            return Err(Error::Refused(
+                "Run setup to bring the installed clone up to date.".into(),
+            ));
+        }
+        if self == Self::Watchers {
+            if !facts.settings.services || facts.units.migration_pending {
+                return Err(Error::Refused(
+                    "Watcher services are disabled or need migration. Check setup.".into(),
+                ));
+            }
+            facts.settings.needs_write = true;
+        }
+        let [links, _, _, services, rules] = stages(facts);
+        let actions: Vec<_> = links
+            .into_iter()
+            .chain(services)
+            .chain(rules)
+            .filter(|a| self.includes(facts, a))
+            .collect();
+        if actions.is_empty() {
+            return Err(Error::Refused(
+                "No safe setup steps available. Check overrides, ownership and rule markers."
+                    .into(),
+            ));
+        }
+        Ok(actions)
+    }
+    fn includes(self, facts: &Facts, action: &Action) -> bool {
+        let (Action::Backup(path)
+        | Action::Link(path, _)
+        | Action::Write(path)
+        | Action::Register(path)
+        | Action::Restart(path)) = action
+        else {
+            return false;
+        };
+        let layout = &facts.layout;
+        match self {
+            Self::Codex => {
+                path == &layout.codex.join("AGENTS.md")
+                    || path.starts_with(layout.home.join(".agents/skills"))
+                    || facts.shared_skills_alias && path.starts_with(layout.claude().join("skills"))
+            }
+            Self::Gemini => {
+                path == &layout.claude().join("hooks/guard-bash-agy.py")
+                    || path.starts_with(layout.plugin())
+                        && !path.starts_with(layout.plugin().join("skills"))
+            }
+            Self::Watchers => {
+                watcher(path)
+                    && (path.starts_with(layout.claude().join("coordinator/watchers/service"))
+                        || path.starts_with(&facts.units.service_dir))
+            }
+        }
+    }
+}
+
+fn watcher(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with("orch.coord-watcher-"))
+}

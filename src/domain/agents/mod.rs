@@ -1,0 +1,48 @@
+pub(crate) mod close;
+pub mod providers;
+pub(crate) mod recycle;
+pub(crate) mod signals;
+pub(crate) mod start;
+use serde_json::Value;
+use std::io;
+
+pub(crate) type Result<T> = std::result::Result<T, Error>;
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Error {
+    #[error("{0}")]
+    Recovery(String),
+    #[error("refused: {0}")]
+    Refused(String),
+    #[error("{0}")]
+    Usage(&'static str),
+    #[error("{0}")]
+    Argument(String),
+    #[error("{0}")]
+    Invalid(&'static str),
+    #[error("{0}")]
+    Message(String),
+    #[error("{0}")]
+    Io(#[from] io::Error),
+    #[error("{0}")]
+    Json(#[from] serde_json::Error),
+    #[error("{0}")]
+    Settings(#[from] crate::SettingsError),
+    #[error("cannot write {0} (sandbox?); run this command escalated")]
+    Denied(std::path::PathBuf),
+}
+impl Error {
+    pub(crate) fn status(&self) -> u8 {
+        match self {
+            Self::Refused(_) => 3,
+            Self::Recovery(_) => 4,
+            Self::Denied(_) => 73,
+            Self::Usage(_) | Self::Argument(_) | Self::Settings(_) => 2,
+            _ => 1,
+        }
+    }
+}
+
+pub(crate) trait Herdr {
+    fn run(&self, args: &[String]) -> Result<()>;
+    fn query(&self, args: &[&str]) -> Result<Value>;
+}

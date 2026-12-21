@@ -1,0 +1,16 @@
+{
+  "ai-agent-orchestration-guard-bash": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|manage_task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "@COMMAND@",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

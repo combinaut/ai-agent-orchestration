@@ -1,0 +1,117 @@
+//! Contracts captured from orch-settings.
+use std::process::{Command, Output};
+
+fn command(old: bool) -> Command {
+    let mut command = if old {
+        Command::new("./orch-settings")
+    } else {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_orch"));
+        command.arg("settings");
+        command
+    };
+    command
+        .env_clear()
+        .env("HOME", "/tmp/orch-settings-fixture")
+        .env("PATH", std::env::var_os("PATH").unwrap());
+    command
+}
+
+fn run(old: bool, args: &[&str]) -> Output {
+    command(old).args(args).output().unwrap()
+}
+
+const CUSTOM: &str = "tests/fixtures/settings/custom.toml";
+const ERROR: &str = "tests/fixtures/settings/error.toml";
+
+#[test]
+fn saved_examples() {
+    let good = run(false, &[CUSTOM]);
+    assert_eq!(good.status.code(), Some(0));
+    assert_eq!(good.stdout, include_bytes!("fixtures/settings/custom.out"));
+    assert_eq!(good.stderr, include_bytes!("fixtures/settings/custom.err"));
+    let bad = run(false, &[ERROR]);
+    assert_eq!(bad.status.code(), Some(2));
+    assert_eq!(bad.stdout, include_bytes!("fixtures/settings/error.out"));
+    assert_eq!(bad.stderr, include_bytes!("fixtures/settings/error.err"));
+}
+
+#[test]
+fn same_files_as_shell_command() {
+    for args in [
+        &[CUSTOM][..],
+        &[ERROR],
+        &["--help"],
+        &["--"],
+        &["--", CUSTOM],
+        &[ERROR, CUSTOM],
+        &[],
+    ] {
+        assert_eq!(run(false, args), run(true, args), "{args:?}");
+    }
+}
+
+#[test]
+fn selected_files_and_quota_state() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let dir = home.join(".claude");
+    std::fs::create_dir_all(dir.join("coordinator")).unwrap();
+    std::fs::write(
+        dir.join("orchestration.toml"),
+        "pr.author='home'\npr.repos=[]",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("coordinator/quota-popup.json"),
+        r#"{"worker_avoidances":{"codex":4102444800.125}}"#,
+    )
+    .unwrap();
+    for (config, args) in [
+        ("", &[][..]),
+        ("missing", &[]),
+        (CUSTOM, &[]),
+        ("missing", &[CUSTOM]),
+    ] {
+        let invoke = |old| {
+            command(old)
+                .env("HOME", home)
+                .env("ORCH_CONFIG", config)
+                .env("ORCH_STATUSLINE_BLOCKS", "usage,unknown,usage")
+                .env("ORCH_HEAVY_SLOTS_MAX", "7")
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        assert_eq!(invoke(false), invoke(true), "{config} {args:?}");
+    }
+}
+
+#[test]
+fn invalid_utf8_and_syntax_errors() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("input");
+    for bytes in [
+        &b"pr.author='\xff'"[..],
+        b"[pr\n",
+        b"[",
+        b"\"unterminated",
+        b"[pr]\nauthor=\"\"\"",
+        b"pr = 1\n[pr]",
+        b"[pr]\n[pr]",
+        b"\0",
+        "\u{feff}pr.author=\"a\"".as_bytes(),
+        b"pr.author = x",
+        b"oops",
+        b"[pr]\nauthor='a'\nauthor='b'",
+    ] {
+        std::fs::write(&path, bytes).unwrap();
+        let args = [path.to_str().unwrap()];
+        assert_eq!(run(false, &args), run(true, &args));
+    }
+}
+
+#[test]
+fn empty_home_uses_root() {
+    let invoke = |old| command(old).env("HOME", "").output().unwrap();
+    assert_eq!(invoke(false), invoke(true));
+}

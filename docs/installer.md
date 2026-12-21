@@ -2,6 +2,14 @@
 
 How `install.sh` works, what it refuses to do, and how to fix its errors. The short version is in the [README](../README.md#-1-install).
 
+## Preview an install
+
+Run `orch setup plan` in a checkout, or use `orch setup plan --source /path/to/checkout` for a first install. The preview uses the configured clone once it exists. It reads the local origin tracking branch without fetching. Changes on the server since the last fetch are invisible. No install step runs.
+
+Each line names an action and a path, separated by tabs. Links also name the target. Settings changes list only the planned additions or replacements. Empty output with exit status 0 means the plan found no changes. A refusal or inspection error exits 1. Invalid arguments exit 2.
+
+Use `--links-only` to preview shared files and agent rules for an existing installation, or `--env herdr` to select Herdr for a full preview. The preview assumes noninteractive defaults. It cannot predict download failures, a guard failing its probe, or a service refusing to stop.
+
 ## 🛑 Local edits and "REFUSED"
 
 The clone is never updated over local work. With uncommitted edits or commits that are not on origin, the installer prints `REFUSED: … has local changes`, lists them, and stops. It never stashes or resets.

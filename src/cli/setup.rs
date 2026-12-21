@@ -1,0 +1,74 @@
+use std::{
+    io::{self, IsTerminal, Write},
+    path::PathBuf,
+};
+
+use crate::external::setup::Session;
+use clap::{Args, Subcommand};
+use std::process::ExitCode;
+
+#[derive(Args)]
+pub(super) struct Setup {
+    #[command(subcommand)]
+    command: Option<Preview>,
+    #[arg(long)]
+    links_only: bool,
+    #[arg(long,value_parser=["herdr"])]
+    env: Option<String>,
+}
+
+use crate::{
+    domain::setup::{Action, Error, plan},
+    external::setup::inspect,
+};
+
+#[derive(Subcommand)]
+enum Preview {
+    /// Show local installation changes without fetching or writing.
+    Plan {
+        /// Checkout supplying files for a first install (defaults to current directory).
+        #[arg(long)]
+        source: Option<PathBuf>,
+        /// Only synchronize links and shared agent rules.
+        #[arg(long)]
+        links_only: bool,
+        /// Override the configured environment.
+        #[arg(long, value_parser = ["herdr"])]
+        env: Option<String>,
+    },
+}
+
+impl Setup {
+    pub(super) fn run(self) -> Result<ExitCode, Error> {
+        if let Some(preview) = self.command {
+            return preview.run().map(|()| ExitCode::SUCCESS);
+        }
+        let mut session = Session::open(self.links_only, self.env)?;
+        if io::stdin().is_terminal() && io::stdout().is_terminal() {
+            return crate::tui::setup::run(&mut session);
+        }
+        plain::run(&session)?;
+        Ok(ExitCode::SUCCESS)
+    }
+}
+
+mod plain;
+
+impl Preview {
+    fn run(self) -> Result<(), Error> {
+        let Self::Plan {
+            source,
+            links_only,
+            env,
+        } = self;
+        let facts = inspect(source, links_only, env)?;
+        let mut out = io::stdout().lock();
+        for action in plan(&facts) {
+            if let Action::Refuse(reason) = action {
+                return Err(Error::Refused(reason));
+            }
+            writeln!(out, "{action}")?;
+        }
+        Ok(())
+    }
+}

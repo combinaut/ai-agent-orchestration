@@ -1,0 +1,22 @@
+---
+source: src/tui/setup/tests.rs
+expression: "picture(&mut app, 84)"
+---
+ orch setup  1 Check · 2 AI tools · 3 Settings · 4 Plan · 5 Install
+
+5 settings are missing. The defaults are filled in.
+
+› PR author  [ sleistner ]
+  Coordinator model  [ claude-opus-5-5 ▾ ]
+  Architect model  [ claude-opus-5-5 ▾ ]
+  Herdr executable  [ /bin/herdr ]
+  Herdr socket  [ /tmp/herdr.sock ]
+
+
+
+
+
+
+
+GitHub login used by the pull request watchers.
+↑↓ move · Enter edit · Tab next · Esc back · q quit

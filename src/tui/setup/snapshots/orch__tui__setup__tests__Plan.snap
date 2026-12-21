@@ -1,0 +1,22 @@
+---
+source: src/tui/setup/tests.rs
+expression: "picture(&mut app, 84)"
+---
+ orch setup  1 Check · 2 AI tools · 3 Settings · 4 Plan · 5 Install
+
+This is what will change
+
+› ▸ Get the kit  (1 new)
+  ▸ Folders  (1 new)
+  ▸ Skills and files  (1 new)
+  ▸ Herdr  (1 new)
+  ▸ Watchers  (1 new)
+
+
+
+
+
+
+
+Old files are kept as backups.
+↑↓ move · → open group · Enter install · Esc back · q quit

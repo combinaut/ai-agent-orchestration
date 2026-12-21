@@ -1,0 +1,30 @@
+---
+source: src/tui/settings/tests/screens.rs
+expression: "picture(&mut app, 100, 26)"
+---
+ Status line  Panels  Models  Source control  Advanced  Doctor
+  Status line
+    [x] Model
+    [x] Context
+    [x] Repo
+    [x] Worktree
+    [x] Branch (hidden in a worktree)
+    [x] Output style (hidden when default)
+    [x] AI usage
+
+
+
+
+
+
+
+
+
+
+
+
+
+Preview: Model | Context | Repo | Worktree | Branch | Output style | AI usage
+Chooses which blocks the status line shows and in what order.
+Takes effect on the next run.
+←→ Tab   ↑↓ Select   Space Toggle   ⇧↑↓ Move   s Save   r Reset   a Apply   / Filter   q Close

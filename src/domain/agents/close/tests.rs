@@ -1,0 +1,41 @@
+use super::*;
+use serde_json::json;
+
+#[test]
+fn ownership() {
+    let lead = json!({"name":"lead","workspace_id":"team","tokens":{"role":"architect"}});
+    let name = caller("a", &lead, "team").unwrap();
+    assert!(caller("a", &lead, "other").is_err());
+    assert_eq!(
+        check_target("a", "a", "team").unwrap_err().to_string(),
+        "an architect never closes its own pane"
+    );
+    let agent = json!({"workspace_id":"work","name":"job","terminal_title_stripped":"Architect::lead status"});
+    assert_eq!(worker_workspace("p", &agent).unwrap(), "work");
+    let row = json!({"tokens":{"owner":"team"}});
+    assert!(facts(name.clone(), "p", "team", &agent, &row).is_ok());
+    assert!(facts(name, "p", "other", &agent, &row).is_err());
+}
+
+#[test]
+fn protected_workers() {
+    for mut target in [
+        json!({"name":"Architect::x"}),
+        json!({"tokens":{"role":"coordinator"}}),
+        json!({"tokens":{"role":"architect"}}),
+    ] {
+        target["workspace_id"] = "work".into();
+        assert!(worker_workspace("p", &target).is_err());
+    }
+}
+
+#[test]
+fn history() {
+    let mut text = String::from("# Head\n## Closed workers\ncomment\n\n## Next\n- keep\n");
+    for i in 0..12 {
+        text = append(&text, &format!("- {i}"));
+    }
+    assert!(text.starts_with("# Head\n## Closed workers\ncomment\n- 2\n"));
+    assert!(text.ends_with("- 11\n\n## Next\n- keep\n"));
+    assert_eq!(append("x\n", "- a"), "x\n\n## Closed workers\n- a\n");
+}

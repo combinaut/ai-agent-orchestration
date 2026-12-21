@@ -1,0 +1,22 @@
+---
+source: src/tui/setup/tests.rs
+expression: "picture(&mut app, 84)"
+---
+ orch setup  1 Check · 2 AI tools · 3 Settings · 4 Plan · 5 Install
+
+Check this machine
+
+  ✓ macOS · arm64
+  ✓ git version 2
+  ✓ herdr 0.9.5
+  ✓ Claude Code  found
+  ✓ Codex  found
+  ○ Gemini (agy)  not found, skipped
+  ○ Cursor  not found, skipped
+  ○ pi  not found, skipped
+  ○ Sidebar icon font  will install
+
+
+
+
+Enter next · q quit

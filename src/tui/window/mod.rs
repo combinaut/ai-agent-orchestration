@@ -1,0 +1,118 @@
+use super::settings::App;
+use crossterm::{
+    cursor::Show,
+    event::{self, DisableMouseCapture, EnableMouseCapture},
+    execute,
+    terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
+};
+use ratatui::{DefaultTerminal, Terminal, backend::CrosstermBackend};
+use rustix::termios::{QueueSelector, tcflush};
+use signal_hook::{
+    consts::signal::{SIGHUP, SIGINT, SIGTERM},
+    flag,
+};
+use std::{
+    io::{self, IsTerminal},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+pub(super) fn connected() -> bool {
+    use rustix::event::{PollFd, PollFlags, poll};
+    let stdin = io::stdin();
+    let mut fds = [PollFd::new(&stdin, PollFlags::IN)];
+    let closed = PollFlags::HUP | PollFlags::ERR | PollFlags::NVAL;
+    poll(&mut fds, Some(&rustix::time::Timespec::default())).map_or_else(
+        |e| e == rustix::io::Errno::INTR,
+        |_| !fds[0].revents().intersects(closed),
+    ) && rustix::termios::tcgetattr(stdin).is_ok()
+}
+
+pub(super) struct Screen;
+
+impl Screen {
+    pub(super) fn enter() -> io::Result<(Self, DefaultTerminal)> {
+        terminal::enable_raw_mode()?;
+        let guard = Self;
+        execute!(io::stdout(), EnterAlternateScreen, EnableMouseCapture)?;
+        let terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
+        Ok((guard, terminal))
+    }
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        let _ = execute!(
+            io::stdout(),
+            terminal::EndSynchronizedUpdate,
+            DisableMouseCapture,
+            Show,
+            LeaveAlternateScreen
+        );
+        let _ = terminal::disable_raw_mode();
+    }
+}
+
+pub(super) fn run(app: &mut App) -> io::Result<u8> {
+    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        return Err(io::Error::other("settings popup requires a terminal"));
+    }
+    let stop = signals()?;
+    drive_popup(app, &stop)
+}
+
+pub(super) fn signals() -> io::Result<Arc<AtomicBool>> {
+    let stop = Arc::new(AtomicBool::new(false));
+    for sig in [SIGTERM, SIGHUP, SIGINT] {
+        flag::register(sig, Arc::clone(&stop))?;
+    }
+    Ok(stop)
+}
+fn drive_popup(app: &mut App, stop: &AtomicBool) -> io::Result<u8> {
+    while !stop.load(Ordering::Relaxed) {
+        let (guard, mut terminal) = Screen::enter()?;
+        if drive(app, &mut terminal, stop).is_err() {
+            return Ok(143);
+        }
+        drop(guard);
+        if app.finished() {
+            return Ok(0);
+        }
+        if app.open_editor && !stop.load(Ordering::Relaxed) {
+            app.editor();
+        }
+    }
+    Ok(143)
+}
+
+fn drive(app: &mut App, terminal: &mut DefaultTerminal, stop: &AtomicBool) -> io::Result<()> {
+    let parent = rustix::process::getppid();
+    let mut last = Instant::now();
+    execute!(io::stdout(), terminal::BeginSynchronizedUpdate)?;
+    terminal.draw(|f| app.draw(f))?;
+    tcflush(io::stdin(), QueueSelector::IFlush)?;
+    execute!(io::stdout(), terminal::EndSynchronizedUpdate)?;
+    app.ready();
+    while !stop.load(Ordering::Relaxed) && !app.finished() && !app.open_editor {
+        if parent != rustix::process::getppid() || !connected() {
+            return Err(io::Error::other("terminal closed"));
+        }
+        let refresh = last.elapsed() >= Duration::from_secs(3);
+        if refresh {
+            app.refresh();
+            last = Instant::now();
+        }
+        if event::poll(Duration::from_millis(100))? {
+            app.event(&event::read()?);
+        } else if !refresh && !app.poll_doctor() {
+            continue;
+        }
+        if !app.finished() {
+            terminal.draw(|f| app.draw(f))?;
+        }
+    }
+    Ok(())
+}

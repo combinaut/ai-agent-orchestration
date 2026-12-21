@@ -81,6 +81,7 @@ setup_fixture() {
 printf 'herdr %s\n' "$*" >>"$HERDR_CALLS"
 case "$1 ${2:-}" in
   'workspace list')
+    if [ "$#" -ne 2 ]; then echo 'Usage: herdr workspace list' >&2; exit 2; fi
     if [ -n "${HERDR_OFFLINE:-}" ]; then echo 'server_not_running' >&2; exit 1; fi
     printf 'socket=%s\n' "${HERDR_SOCKET_PATH:-}" >>"$HERDR_CALLS"
     printf '{"result":{"workspaces":%s}}\n' "${HERDR_WORKSPACES:-[]}"

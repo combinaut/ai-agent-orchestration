@@ -17,6 +17,18 @@ impl ClaudePaths {
         &self.root
     }
 
+    pub(crate) fn orchestration(&self) -> PathBuf {
+        self.root.join("orchestration.toml")
+    }
+
+    pub(crate) fn quota(&self) -> PathBuf {
+        self.root.join("coordinator/quota-popup.json")
+    }
+
+    pub(crate) fn home(&self) -> &Path {
+        self.root.parent().unwrap_or(Path::new("/"))
+    }
+
     /// The skills directory.
     #[must_use]
     pub fn skills(&self) -> PathBuf {

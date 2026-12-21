@@ -1,0 +1,76 @@
+use super::{
+    Action, Error, Facts,
+    hooks::{Change, SESSION, bash, outdated},
+    links, rules,
+};
+use serde_json::{Value, json};
+use std::{collections::BTreeMap, fmt::Write, path::PathBuf};
+
+fn array(value: &mut Value) -> Result<&mut Vec<Value>, Error> {
+    if value.is_null() {
+        *value = json!([]);
+    }
+    value
+        .as_array_mut()
+        .ok_or_else(|| Error::Refused("invalid hook list".into()))
+}
+
+fn refresh(group: &mut Value, guard: &str) {
+    if !bash(group["matcher"].as_str().unwrap_or("")) {
+        return;
+    }
+    for hook in group["hooks"].as_array_mut().into_iter().flatten() {
+        if hook["command"]
+            .as_str()
+            .is_some_and(|cmd| outdated(cmd, guard))
+        {
+            hook["command"] = json!(guard);
+        }
+    }
+}
+
+fn edit(doc: &mut Value, change: &Change) -> Result<(), Error> {
+    match change {
+        Change::Session => array(&mut doc["hooks"]["SessionStart"])?
+            .push(json!({"hooks":[{"type":"command","command":SESSION}]})),
+        Change::Guard(cmd) => array(&mut doc["hooks"]["PreToolUse"])?
+            .push(json!({"matcher":"Bash","hooks":[{"type":"command","command":cmd}]})),
+        Change::RefreshGuard(cmd) => {
+            for group in array(&mut doc["hooks"]["PreToolUse"])? {
+                refresh(group, cmd);
+            }
+        }
+        Change::Status => {
+            doc["statusLine"] =
+                json!({"type":"command","command":"bash ~/.claude/statusline-command.sh"});
+        }
+        Change::Allow(rule) => array(&mut doc["permissions"]["allow"])?.push(json!(rule)),
+    }
+    Ok(())
+}
+
+pub(crate) fn documents(
+    facts: &Facts,
+    actions: &[Action],
+) -> Result<BTreeMap<PathBuf, String>, Error> {
+    let mut files = rules::sync(facts, &mut vec![]);
+    let mut manifest = String::new();
+    for path in links::managed(facts) {
+        let _ = writeln!(manifest, "{}", path.display());
+    }
+    files.insert(facts.layout.claude().join(".orch-links"), manifest);
+    let path = facts.layout.claude().join("settings.json");
+    if !actions.iter().any(|a| matches!(a, Action::Merge(..))) {
+        return Ok(files);
+    }
+    let mut doc = serde_json::from_str(facts.content(&path).unwrap_or("{}"))
+        .map_err(|e| Error::Refused(e.to_string()))?;
+    for action in actions {
+        if let Action::Merge(_, edit_hook) = action {
+            edit(&mut doc, edit_hook)?;
+        }
+    }
+    let text = serde_json::to_string_pretty(&doc).map_err(|e| Error::Probe(e.to_string()))?;
+    files.insert(path, format!("{text}\n"));
+    Ok(files)
+}

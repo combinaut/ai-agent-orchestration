@@ -1,0 +1,88 @@
+use super::{Client, Error, Reply, Request, Result, Time};
+use signal_hook::consts::SIGKILL;
+use std::{env, io, path::Path, time::Duration};
+use subprocess::{Exec, ExecExt, Job, Redirection, unix::JobExt};
+
+const CAP: usize = 32 * 1024 * 1024;
+const TICK: Duration = Duration::from_millis(100);
+
+impl Client {
+    pub(super) fn capture(&self, r: &Request<'_>, holder: &Path) -> Result<Reply> {
+        let mut deadline = r.deadline;
+        if r.caller == "orch-watch"
+            && let Some(end) = env::var("ORCH_SCAN_END")
+                .ok()
+                .and_then(|s| s.parse::<f64>().ok())
+        {
+            deadline.mono = deadline.mono.min(end);
+        }
+        let mut command = Exec::cmd(env::current_exe()?)
+            .arg0("orch")
+            .arg("__github_supervise")
+            .args(r.args)
+            .env("GH_DEBUG", "api")
+            .env("GITHUB_POLL_HOLDER", holder)
+            .env("GITHUB_POLL_STATE", &self.path)
+            .env("GITHUB_POLL_DEADLINE", deadline.wall.to_string())
+            .env("GITHUB_POLL_MONOTONIC_DEADLINE", deadline.mono.to_string())
+            .stdout(Redirection::Pipe)
+            .stderr(Redirection::Pipe)
+            .setpgid();
+        if let Some(bytes) = r.input {
+            command = command.stdin(bytes.to_vec());
+        }
+        self.check(deadline)?;
+        let mut job = command.start()?;
+        let result = self.collect(&mut job, deadline);
+        if result.is_err() {
+            let _ = job.send_signal_group(SIGKILL);
+            let _ = job.wait_timeout(Duration::from_secs(1));
+            job.detach();
+        }
+        result
+    }
+    fn collect(&self, job: &mut Job, deadline: Time) -> Result<Reply> {
+        let mut reader = job.communicate()?.limit_size(CAP).limit_time(TICK);
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        loop {
+            self.check(deadline)?;
+            let result = reader.read_to(&mut stdout, &mut stderr);
+            if stdout.len() + stderr.len() >= CAP {
+                return Err(Error::Message("oversized GitHub response".into()));
+            }
+            match result {
+                Ok(()) => break,
+                Err(e) if e.kind() == io::ErrorKind::TimedOut => (),
+                Err(e) => return Err(e.into()),
+            }
+        }
+        let status = loop {
+            self.check(deadline)?;
+            if let Some(status) = job.wait_timeout(TICK)? {
+                break status;
+            }
+        };
+        let code = status
+            .code()
+            .and_then(|n| u8::try_from(n).ok())
+            .unwrap_or(1);
+        if status.signal().is_some() {
+            return Err(self.interrupted(&stderr));
+        }
+        let stderr = String::from_utf8(stderr).map_err(|e| Error::Message(e.to_string()))?;
+        Ok(Reply {
+            code,
+            stdout,
+            stderr,
+            limited: false,
+        })
+    }
+}
+impl Client {
+    fn interrupted(&self, stderr: &[u8]) -> Error {
+        if stderr.ends_with(b"gh deadline exceeded\n") {
+            return Error::Deadline(self.path.clone());
+        }
+        Error::Message("GitHub supervisor interrupted".into())
+    }
+}
