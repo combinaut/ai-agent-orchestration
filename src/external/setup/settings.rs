@@ -56,6 +56,10 @@ pub(super) fn settings(
     if let Some(v) = variable("ORCH_LEGACY_MAP_REPO") {
         settings.families.legacy = !v.is_empty();
     }
+    settings.placeholders.insert(
+        "ORCH_EXECUTABLE".into(),
+        env::current_exe()?.display().to_string(),
+    );
     for key in [
         "ORCH_PATH",
         "ORCH_HERDR_BIN",

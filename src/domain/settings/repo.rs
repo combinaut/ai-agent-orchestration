@@ -1,0 +1,63 @@
+use super::{
+    Error, Result, Values,
+    schema::{Kind, Scope},
+    settings, validate,
+};
+use toml::de::{DeTable, DeValue};
+
+pub(crate) fn repo(label: &str, text: &str, personal: bool) -> Result<Values> {
+    let table = DeTable::parse(text).map_err(|e| {
+        Error(format!(
+            "{label}: invalid TOML: {}",
+            super::diagnostic::diagnostic(text, &e)
+        ))
+    })?;
+    let mut values = Values::new();
+    for (section, raw) in table.into_inner() {
+        let DeValue::Table(fields) = raw.into_inner() else {
+            return Err(Error(format!("{label}: {section}: unknown key")));
+        };
+        fields.into_iter().try_for_each(|(name, v)| {
+            let key = format!("{section}.{name}");
+            let (env, value) = entry(&key, v.get_ref(), text, personal)
+                .map_err(|e| Error(format!("{label}: {key}: {e}")))?;
+            values.insert(env, value);
+            Ok::<_, Error>(())
+        })?;
+    }
+    Ok(values)
+}
+fn entry(
+    key: &str,
+    v: &DeValue<'_>,
+    text: &str,
+    personal: bool,
+) -> std::result::Result<(&'static str, String), String> {
+    let Some(setting) = settings().find(|s| s.key == key) else {
+        let replacement = match key {
+            "legacy.extra_pattern" => "[[legacy.rules]]",
+            "legacy.exempt_paths" => "legacy.exempt",
+            _ => return Err("unknown key".into()),
+        };
+        return Err(format!(
+            "was removed; run install.sh to convert it to {replacement}"
+        ));
+    };
+    if setting.scope == Scope::Global {
+        return Err("is a global setting".into());
+    }
+    if setting.scope == Scope::Personal && !personal {
+        return Err("not read from a committed file; set it in .orchestration.local.toml".into());
+    }
+    let value = if setting.kind == Kind::Rules {
+        if !matches!(v,DeValue::Array(a) if a.iter().all(|item|matches!(item.get_ref(),DeValue::Table(_))))
+        {
+            return Err("must be an array of tables".into());
+        }
+        toml::from_str::<serde_json::Value>(text).map_err(|e| e.to_string())?["legacy"]["rules"]
+            .to_string()
+    } else {
+        validate::value(setting, v, "")?
+    };
+    Ok((setting.env, value))
+}

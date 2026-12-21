@@ -3,6 +3,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
+mod legacy;
 mod setup;
 
 #[derive(Parser)]
@@ -14,6 +15,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Map legacy files or scan a pull request.
+    Legacy {
+        #[command(subcommand)]
+        action: legacy::Action,
+    },
     /// Install, update, repair or preview the kit.
     Setup(setup::Setup),
     /// Open an interactive terminal popup.
@@ -40,6 +46,9 @@ mod settings;
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
+        Ok(Cli {
+            command: Command::Legacy { action },
+        }) => action.run(),
         Ok(Cli {
             command: Command::Popup {
                 page: Popup::Settings,

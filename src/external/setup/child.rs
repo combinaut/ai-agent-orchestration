@@ -11,7 +11,7 @@ use subprocess::{Exec, ExecExt, Job, Redirection, unix::ExitStatusExt as _};
 const LIMIT: Duration = Duration::from_secs(10);
 const MAX_OUTPUT: usize = 16 * 1024 * 1024;
 
-pub(super) fn run(
+pub(crate) fn run(
     program: impl AsRef<OsStr>,
     configure: impl FnOnce(Exec) -> Exec,
 ) -> io::Result<Output> {
@@ -21,9 +21,11 @@ pub(super) fn run(
 }
 
 fn execute(command: Exec, limit: Duration) -> io::Result<Output> {
+    capture_command(command.stdin(Redirection::Null), limit)
+}
+pub(crate) fn capture_command(command: Exec, limit: Duration) -> io::Result<Output> {
     let mut job = command
         .setpgid()
-        .stdin(Redirection::Null)
         .stdout(Redirection::Pipe)
         .stderr(Redirection::Pipe)
         .start()?;

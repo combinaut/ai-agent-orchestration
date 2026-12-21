@@ -13,7 +13,7 @@ mod session;
 pub(crate) use session::Event as ApplyEvent;
 pub(crate) use session::Session;
 mod checkout;
-mod child;
+pub(crate) mod child;
 mod detect;
 mod files;
 pub(crate) use detect::detect;

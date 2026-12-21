@@ -132,3 +132,6 @@ pub(crate) trait Store {
     fn reload(&self, draft: &mut edit::Draft) -> Result<()>;
     fn save(&self, draft: &mut edit::Draft, status_only: bool) -> Result<&'static str>;
 }
+
+mod repo;
+pub(crate) use repo::repo;

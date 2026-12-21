@@ -11,6 +11,10 @@ fn tool_values(facts: &Facts, text: &str) -> Result<settings::Values, Error> {
     let home = &facts.layout.home.to_string_lossy();
     let layer = Layer::parse("settings".into(), text, home, &mut vec![])?;
     let mut values = settings::resolve(home, &settings::exports(variable), &layer);
+    values.insert(
+        "ORCH_EXECUTABLE",
+        std::env::current_exe()?.display().to_string(),
+    );
     let python = machine::interpreter(Some(&values["ORCH_PYTHON3"]))?;
     values.insert("ORCH_SERVICE_PYTHON", python.display().to_string());
     if facts.units.legacy_scan

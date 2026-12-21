@@ -1,0 +1,7 @@
+[Unit]
+Description=Coordinator legacy map
+
+[Service]
+Type=oneshot
+ExecStart="@ORCH_EXECUTABLE@" legacy map "@ORCH_LEGACY_MAP_REPO@"
+Environment="PATH=@ORCH_PATH@"
