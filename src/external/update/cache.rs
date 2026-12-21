@@ -99,7 +99,7 @@ impl Snapshot {
         seconds: u64,
     ) -> io::Result<Option<Offer>> {
         let latest = self.latest.clone().map_err(io::Error::other);
-        let offer = install.offer_from(latest, seconds);
+        let offer = install.offer_from(latest, seconds, false);
         if self.offers.len() < MAX_OFFERS {
             let cached = offer
                 .as_ref()

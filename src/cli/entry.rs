@@ -73,7 +73,7 @@ fn alias(name: Option<&str>) -> Option<ExitCode> {
             ));
         }
         "orch-signal" => &["orch", "signal"],
-        "orch-usage" => &["orch", "usage"],
+        "orch-usage" => return Some(usage::run(&std::env::args().skip(1).collect::<Vec<_>>())),
         "orch-pane-title" => &["orch", "pane", "title"],
         "orch-gate" => &["orch", "gate"],
         "orch-doctor" => &["orch", "doctor"],

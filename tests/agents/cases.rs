@@ -1,5 +1,7 @@
 use super::{Command, Path, Result, env, fs, ok, start::worker};
 use std::os::unix::fs::symlink;
+#[path = "cursor.rs"]
+mod cursor;
 #[path = "denials.rs"]
 mod denials;
 #[path = "gemini.rs"]
@@ -12,7 +14,7 @@ pub(super) fn run() -> Result {
     let tmp = tempfile::tempdir()?;
     let home = tmp.path();
     codex(home)?;
-    cursor(home)?;
+    cursor::check(home)?;
     for provider in ["codex", "cursor", "pi", "gemini"] {
         invalid(home, provider)?;
     }
@@ -49,7 +51,14 @@ fn launch(home: &Path, provider: &str, tier: &str) -> Result<Command> {
     Ok(cmd)
 }
 fn refused(cmd: &mut Command, code: i32, needle: &str) -> Result {
+    let dir = tempfile::tempdir()?;
+    let mark = dir.path().join("called");
+    cmd.env("HERDR_MARK", &mark);
     let out = cmd.output()?;
+    cmd.env_remove("HERDR_MARK");
+    if cmd.get_args().any(|arg| arg == "pi") {
+        assert!(!mark.exists(), "{cmd:?}");
+    }
     let message = String::from_utf8(out.stderr)?;
     assert_eq!(out.status.code(), Some(code), "{cmd:?}: {message}");
     assert!(
@@ -160,38 +169,6 @@ fn invalid_codex(home: &Path) -> Result {
             worker(home)?.args(["worker", "start", "fix", pane, "worker"]),
             2,
             "",
-        )?;
-    }
-    Ok(())
-}
-
-fn cursor(home: &Path) -> Result {
-    for tier in ["worker", "smart"] {
-        let mut cmd = launch(home, "cursor", tier)?;
-        cmd.env("ORCH_CURSOR_SMART_MODEL", "smart")
-            .env("ORCH_PROVIDERS", "");
-        let prefix = "agent start fix-login-bug --kind cursor --pane p -- --model";
-        assert_eq!(ok(cmd.output()?)?, format!("{prefix} smart --trust\n"));
-        cmd.env("ORCH_CURSOR_WORKER_MODEL", "worker");
-        assert_eq!(ok(cmd.output()?)?, format!("{prefix} {tier} --trust\n"));
-        assert_eq!(
-            ok(cmd.arg("--no-trust").output()?)?,
-            format!("{prefix} {tier}\n")
-        );
-    }
-    for args in [
-        &["--sandbox", "disabled"][..],
-        &["--model=x"],
-        &["--trust"],
-        &["--no-trust", "--model"],
-        &["--no-trust", "--trust"],
-    ] {
-        refused(
-            launch(home, "cursor", "worker")?
-                .env("ORCH_CURSOR_WORKER_MODEL", "m")
-                .args(args),
-            2,
-            "except --no-trust",
         )?;
     }
     Ok(())

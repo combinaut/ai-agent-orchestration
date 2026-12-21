@@ -129,7 +129,10 @@ fn invalid_open_work_does_not_change_plan_or_apply() {
         assert!(!text.contains("open-work.json"));
         assert_eq!(fs::read_to_string(&file).unwrap(), data);
     }
-    assert!(root.join(".claude/coordinator/service/linux/orch.coord-legacy-map.service.template").is_symlink());
+    assert!(
+        root.join(".claude/coordinator/service/linux/orch.coord-legacy-map.service.template")
+            .is_symlink()
+    );
     let dir = root.join(".claude/coordinator/service");
     let unit = dir.join(if cfg!(target_os = "macos") {
         "macos/orch.coord-legacy-map.plist"

@@ -130,14 +130,8 @@ pub(crate) fn run(dir: &Path, path: &Path, limit: u64, once: bool, modes: &[Stri
         return Err(malformed());
     }
     loop {
-        let now = jiff::Timestamp::now().as_second();
-        let mut out = vec![];
         let before = cursor.clone();
-        for name in MODES {
-            if modes.is_empty() || modes.iter().any(|s| s == name) {
-                step(dir, name, &mut cursor[name], now, limit, &mut out)?;
-            }
-        }
+        let out = poll(dir, modes, limit, &mut cursor)?;
         if !out.is_empty() {
             let mut stdout = io::stdout().lock();
             serde_json::to_writer(&mut stdout, &json!({"alerts":out}))?;
@@ -152,4 +146,15 @@ pub(crate) fn run(dir: &Path, path: &Path, limit: u64, once: bool, modes: &[Stri
         }
         std::thread::sleep(Duration::from_secs(5));
     }
+}
+
+fn poll(dir: &Path, modes: &[String], limit: u64, cursor: &mut Value) -> Result<Vec<Value>> {
+    let now = jiff::Timestamp::now().as_second();
+    let mut out = vec![];
+    for name in MODES {
+        if modes.is_empty() || modes.iter().any(|s| s == name) {
+            step(dir, name, &mut cursor[name], now, limit, &mut out)?;
+        }
+    }
+    Ok(out)
 }

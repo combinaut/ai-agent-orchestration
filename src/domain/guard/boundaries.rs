@@ -177,3 +177,21 @@ fn inline_limit_checks_pending_expansions() {
     assert_eq!(check("sh -c 'eval echo'", 3).as_deref(), Some(NESTING));
     assert!(check("sh -c 'echo hi'", 3).is_none());
 }
+
+#[test]
+fn native_github_wrapper_observes_message_policy() {
+    assert!(
+        check(
+            "orch github write pr create --body 'Generated with Codex'",
+            0
+        )
+        .is_some()
+    );
+    assert!(
+        check(
+            "orch github write pr comment --body 'Generated with Codex'",
+            0
+        )
+        .is_none()
+    );
+}

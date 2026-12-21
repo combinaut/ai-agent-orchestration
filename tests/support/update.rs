@@ -109,7 +109,11 @@ fn add_skill(fixture: &Path) {
     git(fixture, &["add", "skills/test-update"]);
     git(
         fixture,
-        &["rm", "-q", "coordinator/watchers/service/linux/orch.coord-watcher-host.service.template"],
+        &[
+            "rm",
+            "-q",
+            "coordinator/watchers/service/linux/orch.coord-watcher-host.service.template",
+        ],
     );
     git(
         fixture,

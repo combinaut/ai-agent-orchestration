@@ -44,7 +44,7 @@ fn retire(doc: &mut DocumentMut) {
         ("audit", "git_watch_repos"),
         ("pr_tabs", "topics"),
         ("install", "radar_path"),
-            ("watchers", "python3"),
+        ("watchers", "python3"),
     ] {
         if matches!(section, "pr" | "focus" | "audit")
             && doc

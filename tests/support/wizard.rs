@@ -51,7 +51,7 @@ fn wizard(root: &Path, first: bool) {
         );
         assert!(!last.contains("Restart Herdr"));
     }
-    assert_eq!(child.0.wait().unwrap().code(), Some(0));
+    assert_eq!(exit(&child).code(), Some(0));
     restored(&slave, &before);
 }
 
@@ -74,7 +74,7 @@ fn termination_restores_wizard_and_leaves_install_unapplied() {
     kill_process(pid, Signal::TERM).unwrap();
     picture(&mut master, b"\x1b[?1049l");
     assert_eq!(
-        child.0.wait().unwrap().code(),
+        exit(&child).code(),
         Some(128 + u32::try_from(Signal::TERM.as_raw()).unwrap())
     );
     restored(&slave, &before);
@@ -110,7 +110,7 @@ fn changed_config_with_identical_plan_blocks_apply() {
     assert!(refusal.contains("installation changed"), "{refusal}");
     master.write_all(b"q").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
-    child.0.wait().unwrap();
+    exit(&child);
     assert_eq!(fs::read_to_string(config).unwrap(), "# changed\n");
     assert!(!root.join(".claude/ai-agent-orchestration").exists());
     assert!(!root.join(".claude/.orch-install.lock").is_symlink());
@@ -137,7 +137,7 @@ fn wizard_confirms_undo_and_shows_live_sessions() {
     assert!(root.join(".orch/setup/journal/complete").is_file());
     master.write_all(b"\r\r").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
-    assert!(child.0.wait().unwrap().success());
+    assert!(exit(&child).success());
     assert!(!root.join(".orch/setup/journal").exists());
 }
 
@@ -156,7 +156,7 @@ fn interactive_service_answers_override_empty_exports() {
         .write_all(b"\r\t\r\x15/answer/herdr\r\x1b[B\r\x15/answer/socket\r\t\r\r")
         .unwrap();
     let screen = terminal::picture(&mut master, b"\x1b[?1049l");
-    assert!(child.0.wait().unwrap().success(), "{screen}");
+    assert!(exit(&child).success(), "{screen}");
     let unit = if cfg!(target_os = "macos") {
         "macos/orch.coord-watcher-context.plist"
     } else {
@@ -169,4 +169,12 @@ fn interactive_service_answers_override_empty_exports() {
         "{rendered}"
     );
     assert!(root.join("bin/services").is_file());
+}
+
+fn exit(child: &terminal::Popup) -> subprocess::ExitStatus {
+    child
+        .0
+        .wait_timeout(std::time::Duration::from_secs(20))
+        .unwrap()
+        .expect("wizard exit")
 }

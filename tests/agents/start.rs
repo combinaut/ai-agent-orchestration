@@ -96,7 +96,7 @@ fn gemini(home: &Path) -> Result {
     assert!(home.join(".claude/heavy-slots").is_dir());
     let data = fs::read_to_string(home.join(".gemini/antigravity-cli/settings.json"))?;
     assert!(data.contains(&home.canonicalize()?.display().to_string()));
-    restricted(home, &wrapper)?;
+    super::restricted::restricted(home, &wrapper)?;
     let out = Command::new(wrapper).args(["answer", "secret"]).output()?;
     assert_eq!(out.status.code(), Some(2));
     assert!(!String::from_utf8(out.stderr)?.contains("secret"));
@@ -126,36 +126,6 @@ fn linked(home: &Path, args: &[&str]) -> Result {
         "[pi]\ndeepseek=false\n",
     )?;
     assert_eq!(cmd.output()?.status.code(), Some(1));
-    Ok(())
-}
-fn restricted(home: &Path, wrapper: &Path) -> Result {
-    let binary = home.join("fake-herdr");
-    std::os::unix::fs::symlink(env::current_exe()?, &binary)?;
-    fs::write(
-        home.join(".claude/orchestration.toml"),
-        format!("[herdr]\nbin = '{}'\n", binary.display()),
-    )?;
-    let wrong = home.join("orch-signal-agy");
-    std::os::unix::fs::symlink(wrapper, &wrong)?;
-    let bad = Command::new(wrong).env_clear().arg("heartbeat").output()?;
-    assert_eq!(bad.status.code(), Some(2));
-    for tool in ["orch-signal", "ps", "env", "readlink", "dirname", "bash"] {
-        std::os::unix::fs::symlink("/usr/bin/false", home.join(tool))?;
-    }
-    let out = Command::new(wrapper)
-        .env_clear()
-        .env("PATH", home)
-        .env("BASH_ENV", "/missing")
-        .env("BASH_FUNC_readlink%%", "() { exit 1; }")
-        .env("HERDR_PANE_ID", "other")
-        .env("ORCH_CONFIG", "/missing")
-        .env("HERDR_BIN_PATH", "/missing")
-        .args(["heartbeat", "--new-job"])
-        .output()?;
-    ok(out)?;
-    let data = super::record(&super::files(home), "pane-")?;
-    assert!(data["recovered_from"].is_null());
-    assert_eq!(data["kind"], "heartbeat");
     Ok(())
 }
 pub(super) fn repo(home: &Path, args: &[&str]) -> std::io::Result<std::process::Output> {

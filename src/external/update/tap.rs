@@ -16,7 +16,12 @@ struct Refresh {
     error: Option<String>,
 }
 
-pub(super) fn refresh(root: Option<&Path>, name: &str, seconds: u64) -> io::Result<()> {
+pub(super) fn refresh(
+    root: Option<&Path>,
+    name: &str,
+    seconds: u64,
+    applying: bool,
+) -> io::Result<()> {
     let repo = repository(root, name, seconds)?;
     let dir = state::home_folder()?;
     fs::create_dir_all(&dir)?;
@@ -24,6 +29,9 @@ pub(super) fn refresh(root: Option<&Path>, name: &str, seconds: u64) -> io::Resu
     let path = dir.join("update-taps.json");
     let at = now();
     let mut entries = recent_refreshes(&path, at);
+    if applying && entries.get(&repo).is_some_and(|r| r.error.is_some()) {
+        entries.remove(&repo);
+    }
     if let Some(entry) = entries.get(&repo) {
         return entry
             .error

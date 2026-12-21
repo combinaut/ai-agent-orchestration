@@ -7,18 +7,17 @@ use std::{
 };
 
 fn run(home: &Path, old: bool, args: &[&str], no_color: &str) -> Output {
-    let mut cmd = if old {
-        Command::new("./orch-usage")
+    use std::os::unix::process::CommandExt;
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
+    if old {
+        cmd.arg0("orch-usage");
     } else {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
         cmd.arg("usage");
-        cmd
-    };
+    }
     cmd.env_clear()
         .env("HOME", home)
         .env("TZ", "UTC")
         .env("NO_COLOR", no_color)
-        .env("PYTHONDONTWRITEBYTECODE", "1")
         .env("HERDR_SOCKET_PATH", "/tmp/socket")
         .env(
             "PATH",

@@ -19,18 +19,25 @@ impl Offer {
 }
 
 impl Installation {
-    pub(super) fn offer(&self, seconds: u64) -> io::Result<Offer> {
-        self.offer_from(release::latest(seconds), seconds)
+    pub(super) fn offer(&self, seconds: u64, applying: bool) -> io::Result<Offer> {
+        self.offer_from(release::latest(seconds), seconds, applying)
     }
 
     pub(super) fn offer_from(
         &self,
         latest: io::Result<Release>,
         seconds: u64,
+        applying: bool,
     ) -> io::Result<Offer> {
         let latest = latest.and_then(|release| Ok(release.newer()?.then_some(release)));
         match self.kind {
-            Method::Brew => brew::offer(self.root.as_deref(), latest.ok().flatten(), seconds),
+            Method::Brew if matches!(latest, Ok(None)) => Ok(Offer::default()),
+            Method::Brew => brew::offer(
+                self.root.as_deref(),
+                latest.ok().flatten(),
+                seconds,
+                applying,
+            ),
             Method::Direct => Ok(Offer {
                 release: latest?,
                 notice: None,

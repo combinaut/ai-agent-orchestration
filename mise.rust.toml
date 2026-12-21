@@ -48,5 +48,5 @@ export HOME=$(mktemp -d)
 export PATH="/opt/homebrew/bin:$PATH"
 unset ORCH_CONFIG ORCH_HOME CODEX_HOME CLAUDE_CONFIG_DIR HERDR_SOCKET_PATH HERDR_ENV
 cargo fmt --all
-cargo test --locked --test setup_install --test setup_preflight --test slot --lib --no-fail-fast
+cargo test --locked --test agents --test settings --test usage --test update --test watch_reader --lib --no-fail-fast
 '''

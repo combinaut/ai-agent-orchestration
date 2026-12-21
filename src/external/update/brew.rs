@@ -16,12 +16,13 @@ pub(super) fn offer(
     root: Option<&Path>,
     latest: Option<Release>,
     seconds: u64,
+    applying: bool,
 ) -> io::Result<Offer> {
     let info = info_at(root, seconds)?;
     let Some(name) = info["tap"].as_str().filter(|name| *name != "homebrew/core") else {
         return formula_offer(&info, latest);
     };
-    tap::refresh(root, name, seconds)?;
+    tap::refresh(root, name, seconds, applying)?;
     formula_offer(&info_at(root, seconds)?, latest)
 }
 

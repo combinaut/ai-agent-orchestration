@@ -112,3 +112,26 @@ fn stale_tap_is_refreshed_once_before_offer_and_upgrade() {
     assert!(String::from_utf8_lossy(&apply.stdout).contains("Updated to v99.0.0"));
     assert_eq!(kit.calls().matches("git ").count(), 1);
 }
+
+#[test]
+fn apply_refreshes_after_failed_check() {
+    let kit = brew_kit(env!("CARGO_PKG_VERSION"));
+    publish(&kit, "99.0.0");
+    fs::rename(kit.file("remote"), kit.file("offline")).unwrap();
+    kit.run("check", false);
+    fs::rename(kit.file("offline"), kit.file("remote")).unwrap();
+    kit.run("apply", true);
+    assert_eq!(kit.calls().matches(" pull --ff-only").count(), 2);
+    assert!(kit.calls().contains("upgrade orch"));
+}
+
+#[test]
+fn current_release_skips_tap_network_access() {
+    let kit = brew_kit(env!("CARGO_PKG_VERSION"));
+    script(
+        &kit.file("curl"),
+        &super::CURL.replace("99.0.0", env!("CARGO_PKG_VERSION")),
+    );
+    kit.run("check", true);
+    assert!(!kit.calls().contains("git "));
+}

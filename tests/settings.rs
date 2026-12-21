@@ -2,13 +2,13 @@
 use std::process::{Command, Output};
 
 fn command(old: bool) -> Command {
-    let mut command = if old {
-        Command::new("./orch-settings")
+    use std::os::unix::process::CommandExt;
+    let mut command = Command::new(env!("CARGO_BIN_EXE_orch"));
+    if old {
+        command.arg0("orch-settings");
     } else {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_orch"));
         command.arg("settings");
-        command
-    };
+    }
     command
         .env_clear()
         .env("HOME", "/tmp/orch-settings-fixture")
@@ -36,7 +36,7 @@ fn saved_examples() {
 }
 
 #[test]
-fn same_files_as_shell_command() {
+fn same_files_as_settings_alias() {
     for args in [
         &[CUSTOM][..],
         &[ERROR],

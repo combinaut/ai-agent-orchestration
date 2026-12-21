@@ -18,6 +18,7 @@ pub(super) fn github(f: &dyn Facts, cwd: &Path, w: &[&str], raw: &str) -> Denial
     let (exe, args) = w.split_first()?;
     let mut args = match base(exe) {
         "gh" | "github-write" | "github_write.py" => args,
+        "orch" if args.starts_with(&["github", "write"]) => &args[2..],
         name if name.starts_with("python") => match python(args) {
             Ok(rest) => rest,
             Err(true) => return Some(GITHUB_WRITE_OPTION.into()),
@@ -170,6 +171,7 @@ fn suspicious(s: &super::shell::Stage) -> bool {
     let comment = patterns::COMMENT.is_match(api)
         || api == "graphql" && !args.iter().any(|a| a.contains("updatePullRequest"));
     let gh = matches!(s.name(), "gh" | "github-write" | "github_write.py")
+        || (s.name() == "orch" && matches!(args.as_slice(), [_, "github", "write", ..]))
         || s.name().starts_with("python");
     if gh
         && (comment

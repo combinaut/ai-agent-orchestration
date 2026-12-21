@@ -101,7 +101,7 @@ fn installation() -> io::Result<Installation> {
 
 pub(crate) fn check() -> io::Result<Offer> {
     let _lock = locks::check(&locks::folder()?).map_err(locks::busy)?;
-    installation()?.offer(CHECK_SECONDS)
+    installation()?.offer(CHECK_SECONDS, false)
 }
 
 fn swap(exe: &Path, release: &Release, original: &str) -> io::Result<()> {
@@ -146,7 +146,7 @@ pub(crate) fn apply(
     let _apply = locks::apply(&locks)?;
     let _check = locks::wait_for_check(&locks)?;
     let original = identity()?;
-    let offer = install.offer(CHECK_SECONDS)?;
+    let offer = install.offer(CHECK_SECONDS, true)?;
     if let Some(notice) = offer.notice {
         progress(&notice);
     }

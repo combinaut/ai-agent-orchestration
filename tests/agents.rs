@@ -9,10 +9,10 @@ use std::{
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn fake() -> Result {
-    if env::var_os("CALLER").is_none() {
-        assert!(env::var_os("BASH_ENV").is_none());
-        assert!(env::var_os("BASH_FUNC_readlink%%").is_none());
+    if let Some(mark) = env::var_os("HERDR_MARK") {
+        fs::write(mark, "called")?;
     }
+    restricted::check_environment()?;
     let args: Vec<_> = env::args().skip(1).collect();
     let words: Vec<_> = args.iter().map(String::as_str).collect();
     let result = match words.as_slice() {
@@ -45,13 +45,13 @@ fn fake() -> Result {
 }
 
 fn cli(home: &Path, old: bool, caller: &str) -> Result<Command> {
-    let mut c = if old {
-        Command::new("./orch-signal")
+    use std::os::unix::process::CommandExt;
+    let mut c = Command::new(env!("CARGO_BIN_EXE_orch"));
+    if old {
+        c.arg0("orch-signal");
     } else {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
-        cmd.arg("signal");
-        cmd
-    };
+        c.arg("signal");
+    }
     c.env_clear()
         .env("PATH", env::var_os("PATH").ok_or("no PATH")?)
         .env("HOME", home)
@@ -164,6 +164,8 @@ mod cases;
 mod close;
 #[path = "agents/recycle.rs"]
 mod recycle;
+#[path = "agents/restricted.rs"]
+mod restricted;
 #[path = "agents/signal.rs"]
 mod signal;
 #[path = "agents/start.rs"]
