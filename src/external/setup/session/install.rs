@@ -27,7 +27,11 @@ impl Failures {
         }
     }
     fn record(&mut self, action: &Action, error: &Error) -> Result<Event<'_>, Error> {
-        let text = format!("{action}: {error}");
+        let label = action
+            .to_string()
+            .replacen('\t', " ", 1)
+            .replace('\t', " -> ");
+        let text = format!("{label}: {error}");
         match action {
             Action::Stop(p) => self.stopped.push(p.clone()),
             Action::Register(_) | Action::Restart(_) => (),
@@ -99,4 +103,12 @@ impl Session {
         }
         Ok(())
     }
+}
+
+#[test]
+fn failed_link_reports_source_and_destination() {
+    let mut failures = Failures::default();
+    let action = Action::Link("/dest".into(), "/src".into());
+    let result = failures.record(&action, &Error::Probe("denied".into()));
+    assert!(matches!(result,Err(Error::Probe(s)) if s=="link /dest -> /src: denied"));
 }
