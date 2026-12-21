@@ -47,15 +47,18 @@ impl Kit {
         self.dir.path().join(name)
     }
     fn run(&self, action: &str, success: bool) -> Output {
-        let out = Command::new(&self.exe)
+        let out = self.command(action).output().unwrap();
+        assert_eq!(out.status.success(), success, "{out:?}");
+        out
+    }
+    fn command(&self, action: &str) -> Command {
+        let mut command = Command::new(&self.exe);
+        command
             .env_clear()
             .env("HOME", self.dir.path())
             .env("PATH", self.dir.path())
-            .args(["update", action])
-            .output()
-            .unwrap();
-        assert_eq!(out.status.success(), success, "{out:?}");
-        out
+            .args(["update", action]);
+        command
     }
     fn calls(&self) -> String {
         fs::read_to_string(self.file("calls")).unwrap()
@@ -100,29 +103,57 @@ fn checksum_failure_never_swaps() {
     assert!(!kit.exe.with_extension("previous").exists());
 }
 
-#[test]
-fn brew_follows_new_link() {
+fn brew_kit(version: &str) -> Kit {
     let kit = Kit::new(BREW);
     fs::create_dir(kit.file("brew/bin")).unwrap();
     script(
-        &kit.file("brew-tool"),
-        r#"echo "$*" >> "$HOME/calls"
-    /bin/ln -s "$HOME/download" "$HOME/brew/bin/orch""#,
+        &kit.file("brew/bin/brew"),
+        &format!(
+            r#"echo "$*" >> "$HOME/calls"
+case "$1" in
+  info) printf '%s' '{{"formulae":[{{"versions":{{"stable":"{version}"}}}}]}}';;
+  upgrade) /bin/ln -s "$HOME/download" "$HOME/brew/bin/orch";;
+  *) exit 1;;
+esac"#
+        ),
     );
-    fs::rename(kit.file("brew-tool"), kit.file("brew/bin/brew")).unwrap();
-    let out = Command::new(&kit.exe)
-        .env_clear()
-        .env("HOME", kit.dir.path())
-        .env(
-            "PATH",
-            std::env::join_paths([kit.file("brew/bin"), kit.file("")]).unwrap(),
-        )
-        .args(["update", "apply"])
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{out:?}");
+    script(&kit.file("download"), &NEW.replace("99.0.0", version));
+    kit
+}
+
+#[test]
+fn brew_follows_new_link_off_path() {
+    let kit = brew_kit("99.0.0");
+    kit.run("apply", true);
     assert!(kit.calls().ends_with("upgrade orch\nrefreshed\n"));
     assert!(!kit.calls().contains("sha256"));
+}
+
+#[test]
+fn brew_offer_and_apply_follow_the_tap() {
+    let kit = brew_kit("98.0.0");
+    let check = kit.run("check", true);
+    let text = String::from_utf8_lossy(&check.stdout);
+    assert!(text.contains("→ v98.0.0"), "{text}");
+    assert!(text.contains("Homebrew has v98.0.0, release v99.0.0 is not in the tap yet"));
+    assert!(!text.contains("change one"));
+    let apply = kit.run("apply", true);
+    assert!(String::from_utf8_lossy(&apply.stdout).contains("Updated to v98.0.0"));
+}
+
+#[test]
+fn brew_current_tap_reports_release_lag_without_upgrading() {
+    let version = env!("CARGO_PKG_VERSION");
+    let kit = brew_kit(version);
+    let apply = kit.run("apply", true);
+    let text = String::from_utf8_lossy(&apply.stdout);
+    assert!(
+        text.contains(&format!(
+            "Homebrew has v{version}, release v99.0.0 is not in the tap yet"
+        )),
+        "{text}"
+    );
+    assert!(!kit.calls().contains("upgrade orch"));
 }
 
 #[test]
@@ -145,11 +176,13 @@ fn busy_lock_and_hook_failures() {
     drop(lock);
     script(&kit.file("curl"), "exit 1");
     assert_eq!(kit.run("hook", true).stdout, Vec::<u8>::new());
-    fs::create_dir(kit.file(".claude")).unwrap();
+    fs::create_dir_all(kit.file(".claude")).unwrap();
     fs::write(kit.file(".claude/orchestration.toml"), "[").unwrap();
     kit.run("hook", false);
 }
 
+#[path = "support/update_cache.rs"]
+mod cache;
 #[path = "support/update_popup.rs"]
 mod popup;
 #[path = "support/terminal.rs"]

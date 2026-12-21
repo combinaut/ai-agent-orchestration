@@ -101,6 +101,8 @@ fn disabled_and_backed_off_checks() {
     );
     assert!(watch(&kit, false));
     assert!(!kit.file("calls").exists());
+    let hook = kit.run("hook", true);
+    assert!(String::from_utf8_lossy(&hook.stdout).contains("v99.0.0"));
     assert!(!watch(&kit, true));
     assert!(watch(&kit, true));
     assert_eq!(kit.calls().matches("releases/latest").count(), 1);

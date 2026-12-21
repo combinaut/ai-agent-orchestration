@@ -19,10 +19,7 @@ pub(super) enum Action {
 pub(super) fn run(action: Option<Action>) -> io::Result<ExitCode> {
     settings::resolved().map_err(io::Error::other)?;
     match action.unwrap_or(Action::Check) {
-        Action::Check => println!(
-            "{}",
-            update::check(10)?.map_or_else(|| update::CURRENT.into(), |r| r.summary(8))
-        ),
+        Action::Check => println!("{}", update::check()?.summary(8)),
         Action::Apply => match update::apply(None, |s| println!("{s}"))? {
             Some((release, _)) => println!("Updated to {}.", release.tag_name),
             None => println!("{}", update::CURRENT),
@@ -30,17 +27,30 @@ pub(super) fn run(action: Option<Action>) -> io::Result<ExitCode> {
         Action::RunPopup => update::job::run()?,
         Action::OpenPopup => return Ok(super::open("update")),
         Action::Hook => {
-            if let Ok(Some(release)) = update::check(3) {
-                let msg = format!(
-                    "Orchestrator {} available. Run orch update apply.",
-                    release.tag_name
-                );
-                println!(
-                    "{}",
-                    json!({"systemMessage":msg,"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":msg}})
-                );
-            }
+            hook();
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+fn hook() {
+    let Ok(update::Offer {
+        release: Some(release),
+        notice,
+    }) = update::state::hook()
+    else {
+        return;
+    };
+    let mut msg = format!(
+        "Orchestrator {} available. Run orch update apply.",
+        release.tag_name
+    );
+    if let Some(notice) = notice {
+        msg.push('\n');
+        msg.push_str(&notice);
+    }
+    println!(
+        "{}",
+        json!({"systemMessage":msg,"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":msg}})
+    );
 }

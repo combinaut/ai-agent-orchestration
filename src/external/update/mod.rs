@@ -1,6 +1,10 @@
 pub(crate) mod advisor;
+mod brew;
+mod cache;
 pub(crate) mod job;
+mod locks;
 mod notify;
+mod offer;
 mod progress;
 mod release;
 pub(crate) mod state;
@@ -10,8 +14,7 @@ use crate::{
     paths::Paths,
 };
 use std::{
-    env,
-    fs::{self, File},
+    env, fs,
     io::{self, Write},
     os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
@@ -21,6 +24,8 @@ use subprocess::{Exec, Redirection};
 
 pub(crate) const CURRENT: &str = "Orchestrator is up to date.";
 const UNKNOWN: &str = "Unknown orch installation. Use Homebrew or get.sh. Nothing changed.";
+const CHECK_SECONDS: u64 = 10;
+pub(crate) use offer::Offer;
 
 fn run(cmd: Exec, seconds: u64, label: &str) -> io::Result<Vec<u8>> {
     let out = capture_command(cmd.stdin(Redirection::Null), Duration::from_secs(seconds))
@@ -61,7 +66,13 @@ pub(crate) fn identity() -> io::Result<String> {
     ))
 }
 
-fn installation() -> io::Result<(Method, PathBuf)> {
+struct Installation {
+    kind: Method,
+    exe: PathBuf,
+    root: Option<PathBuf>,
+}
+
+fn installation() -> io::Result<Installation> {
     let paths = Paths::from_env().map_err(io::Error::other)?;
     let exe = env::current_exe()?.canonicalize()?;
     let home = paths.claude.home().canonicalize()?;
@@ -83,28 +94,12 @@ fn installation() -> io::Result<(Method, PathBuf)> {
                 .find(|p| exe.starts_with(p) && p.join("bin/brew").is_file())
         });
     let kind = method(&exe, &home, root.as_deref()).ok_or_else(|| io::Error::other(UNKNOWN))?;
-    Ok((kind, exe))
+    Ok(Installation { kind, exe, root })
 }
 
-fn lock() -> io::Result<File> {
-    let paths = Paths::from_env().map_err(io::Error::other)?;
-    let dir = paths.orch.root().join("state");
-    fs::create_dir_all(&dir)?;
-    let file = File::options()
-        .create(true)
-        .append(true)
-        .open(dir.join("update.lock"))?;
-    file.try_lock().map_err(|e| match e {
-        fs::TryLockError::WouldBlock => io::Error::other("An update is already running."),
-        fs::TryLockError::Error(err) => err,
-    })?;
-    Ok(file)
-}
-
-pub(crate) fn check(seconds: u64) -> io::Result<Option<Release>> {
-    installation()?;
-    let _lock = lock()?;
-    release::latest(seconds)
+pub(crate) fn check() -> io::Result<Offer> {
+    let _lock = locks::check(&locks::folder()?).map_err(locks::busy)?;
+    installation()?.offer(CHECK_SECONDS)
 }
 
 fn swap(exe: &Path, release: &Release, original: &str) -> io::Result<()> {
@@ -144,10 +139,16 @@ pub(crate) fn apply(
     expected: Option<(&str, &str)>,
     progress: impl Fn(&str),
 ) -> io::Result<Option<(Release, PathBuf)>> {
-    let (kind, exe) = installation()?;
-    let _lock = lock()?;
+    let install = installation()?;
+    let locks = locks::folder()?;
+    let _apply = locks::apply(&locks)?;
+    let _check = locks::wait_for_check(&locks)?;
     let original = identity()?;
-    let Some(release) = release::latest(10)? else {
+    let offer = install.offer(CHECK_SECONDS)?;
+    if let Some(notice) = offer.notice {
+        progress(&notice);
+    }
+    let Some(release) = offer.release else {
         return Ok(None);
     };
     if identity()? != original
@@ -157,30 +158,18 @@ pub(crate) fn apply(
             "Installation or release changed. Reopen and check again.",
         ));
     }
-    let binary = match kind {
+    let binary = match install.kind {
         Method::Direct => {
             progress("Getting and verifying the release...");
-            swap(&exe, &release, &original)?;
-            exe
+            swap(&install.exe, &release, &original)?;
+            install.exe
         }
         Method::Brew => {
             progress("Running brew upgrade orch...");
-            upgrade(exe, &release)?
+            brew::upgrade(&install, &release)?
         }
     };
     progress("Refreshing skills and hooks...");
     progress::refresh(&binary, progress)?;
     Ok(Some((release, binary)))
-}
-
-fn upgrade(exe: PathBuf, release: &Release) -> io::Result<PathBuf> {
-    let root = prefix(&exe);
-    run(
-        Exec::cmd("brew").args(["upgrade", "orch"]),
-        300,
-        "brew upgrade orch",
-    )?;
-    let binary = root.map_or(exe, |p| p.join("bin/orch"));
-    verify(&binary, release)?;
-    Ok(binary)
 }

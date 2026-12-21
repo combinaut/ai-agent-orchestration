@@ -2,11 +2,10 @@ mod input;
 mod screen;
 mod work;
 use crate::{
-    domain::update::Release,
     external::{
         doctor::Probes,
         update::{
-            self,
+            self, Offer,
             advisor::{self, Advice},
             job::{Job, Request},
             state,
@@ -28,7 +27,7 @@ pub(super) struct App {
     id: String,
     tag: Option<String>,
     text: String,
-    check: Option<JoinHandle<io::Result<Option<Release>>>>,
+    check: Option<JoinHandle<io::Result<Offer>>>,
     advice: Option<JoinHandle<Advice>>,
     probes: Probes,
     commands: Vec<Vec<String>>,
@@ -78,31 +77,26 @@ impl App {
                 self.check = Some(if popup {
                     thread::spawn(move || state::offer(&id))
                 } else {
-                    thread::spawn(|| update::check(10))
+                    thread::spawn(update::check)
                 });
             }
         }
     }
 
-    fn checked(&mut self, result: io::Result<Option<Release>>) {
-        let release = match result {
+    fn checked(&mut self, result: io::Result<Offer>) {
+        let offer = match result {
             Err(e) => {
                 self.text = e.to_string();
                 return;
             }
-            Ok(None) => {
-                self.text = update::CURRENT.into();
-                return;
-            }
-            Ok(Some(r)) => r,
+            Ok(offer) => offer,
         };
         let popup = self.mode == Mode::Popup;
-        self.text = release.summary(if popup { 5 } else { 8 });
-        self.tag = Some(release.tag_name);
-        if popup {
+        self.text = offer.summary(if popup { 5 } else { 8 });
+        self.tag = offer.release.map(|r| r.tag_name);
+        if popup && let Some(tag) = self.tag.clone() {
             let probes = self.probes.clone();
             let id = self.id.clone();
-            let tag = self.tag.clone().unwrap_or_default();
             self.advice = Some(thread::spawn(move || {
                 advisor::for_release(probes, &id, &tag)
             }));

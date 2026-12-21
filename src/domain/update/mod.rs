@@ -41,6 +41,13 @@ pub(crate) struct Release {
 }
 
 impl Release {
+    pub(crate) fn from_version(version: &str) -> Self {
+        Self {
+            tag_name: format!("v{version}"),
+            body: None,
+        }
+    }
+
     pub(crate) fn version(&self) -> &str {
         self.tag_name.strip_prefix('v').unwrap_or(&self.tag_name)
     }

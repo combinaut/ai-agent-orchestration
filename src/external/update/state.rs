@@ -1,4 +1,4 @@
-use super::{Paths, Release, check, identity, settings};
+use super::{Offer, Paths, cache, identity, settings};
 use crate::external::popup::{self, now};
 use serde_json::{Value, json};
 use std::{
@@ -7,14 +7,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(super) fn folder() -> io::Result<PathBuf> {
+pub(super) fn home_folder() -> io::Result<PathBuf> {
     let paths = Paths::from_env().map_err(io::Error::other)?;
-    Ok(env::var_os("ORCH_UPDATE_POPUP_DIR")
+    Ok(paths.claude.root().join("coordinator/update-popup"))
+}
+
+pub(super) fn folder() -> io::Result<PathBuf> {
+    env::var_os("ORCH_UPDATE_POPUP_DIR")
         .filter(|s| !s.is_empty())
-        .map_or_else(
-            || paths.claude.root().join("coordinator/update-popup"),
-            PathBuf::from,
-        ))
+        .map_or_else(home_folder, |path| Ok(PathBuf::from(path)))
 }
 
 pub(super) fn read(path: &Path) -> Value {
@@ -25,7 +26,7 @@ pub(super) fn read(path: &Path) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
-fn write(path: &Path, value: &Value) -> io::Result<()> {
+pub(super) fn write(path: &Path, value: &Value) -> io::Result<()> {
     let mut temp = tempfile::NamedTempFile::new_in(path.with_file_name("."))?;
     serde_json::to_writer(&mut temp, value)?;
     temp.flush()?;
@@ -78,16 +79,13 @@ pub(super) fn recent(value: &Value, seconds: f64) -> bool {
         .is_some_and(|at| (0.0..seconds).contains(&(now() - at)))
 }
 
-pub(crate) fn offer(id: &str) -> io::Result<Option<Release>> {
-    let state = read(&folder()?.join("update.json"));
-    let cached = state["identity"] == id && recent(&state["checked_at"], 900.);
-    let release = if cached && !state["release"].is_null() {
-        let r: Release = serde_json::from_value(state["release"].clone())?;
-        r.newer()?.then_some(r)
-    } else {
-        check(10)?
-    };
-    if let Some(r) = &release
+pub(crate) fn hook() -> io::Result<Offer> {
+    Ok(cache::offer(&identity()?, 3)?.unwrap_or_default())
+}
+
+pub(crate) fn offer(id: &str) -> io::Result<Offer> {
+    let offer = cache::offer(id, super::CHECK_SECONDS)?.unwrap_or_default();
+    if let Some(r) = &offer.release
         && identity()? == id
     {
         change(|data, _| {
@@ -95,7 +93,7 @@ pub(crate) fn offer(id: &str) -> io::Result<Option<Release>> {
             Ok(())
         })?;
     }
-    Ok(release)
+    Ok(offer)
 }
 
 pub(crate) fn watch() -> io::Result<()> {
@@ -112,16 +110,19 @@ pub(crate) fn watch() -> io::Result<()> {
     fs::create_dir_all(&dir)?;
     let _watch = popup::lock(&dir.join("watch.lock"))?;
     let id = identity()?;
-    let mut data = read(&dir.join("update.json"));
-    if data["identity"] != id || !recent(&data["checked_at"], 900.) {
-        data = refresh(&id)?;
-    }
-    launch(&dir, &data, &id)
-}
-fn launch(dir: &Path, data: &Value, id: &str) -> io::Result<()> {
-    let Some(tag) = data["available_sha"].as_str() else {
+    let Some(offer) = cache::offer(&id, super::CHECK_SECONDS)? else {
         return Ok(());
     };
+    let Some(release) = offer.release else {
+        if dir.join("update.remind").try_exists()? {
+            change(|_, path| clear(path))?;
+        }
+        return Ok(());
+    };
+    let data = read(&dir.join("update.json"));
+    launch(&dir, &data, &id, &release.tag_name)
+}
+fn launch(dir: &Path, data: &Value, id: &str, tag: &str) -> io::Result<()> {
     let due = fs::read_to_string(dir.join("update.remind"))
         .ok()
         .and_then(|t| t.trim().parse::<f64>().ok())
@@ -153,33 +154,10 @@ fn launch(dir: &Path, data: &Value, id: &str) -> io::Result<()> {
     result
 }
 
-fn refresh(id: &str) -> io::Result<Value> {
-    let result = check(10);
-    let data = change(|state, path| {
-        state["checked_at"] = json!(now());
-        state["identity"] = json!(id);
-        let Ok(release) = &result else {
-            state["release"] = Value::Null;
-            state["available_sha"] = Value::Null;
-            return Ok(());
-        };
-        state["release"] = json!(release);
-        state["available_sha"] = json!(release.as_ref().map(|r| &r.tag_name));
-        if release.is_none() {
-            clear(path)?;
-        }
-        Ok(())
-    })?;
-    result?;
-    Ok(data)
-}
-
 pub(super) fn applied(tag: &str) -> io::Result<()> {
     change(|state, path| {
         if state["shown_sha"] == tag {
             clear(path)?;
-            state["available_sha"] = Value::Null;
-            state["release"] = Value::Null;
         }
         Ok(())
     })?;
