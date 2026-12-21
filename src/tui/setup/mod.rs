@@ -49,6 +49,7 @@ struct App {
     current: usize,
     ready: bool,
     error: String,
+    finish: Vec<String>,
     hits: Vec<(ratatui::layout::Rect, usize)>,
 }
 
@@ -63,6 +64,7 @@ impl App {
             current: 0,
             ready: false,
             error: String::new(),
+            finish: vec![],
             hits: vec![],
         }
     }
@@ -170,6 +172,12 @@ fn install(
     })?;
     app.current = app.groups.iter().map(|g| g.rows.len()).sum();
     term.draw(|f| app.draw(f))?;
+    let facts = &session.facts;
+    app.finish = rows::finish(
+        facts.settings.herdr && !facts.links_only,
+        facts.integration.font.is_some(),
+        crate::external::setup::hints(facts),
+    );
     app.visit(Page::Done);
     Ok(())
 }

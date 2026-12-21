@@ -38,7 +38,15 @@ fn wizard(root: &Path, first: bool) {
         master.write_all(b"q\r").unwrap();
     }
     let last = picture(&mut master, b"\x1b[?1049l");
-    assert!(!first || last.contains("Installed"), "{last}");
+    if first {
+        assert!(
+            last.contains("Installed")
+                && last.contains("gh auth login")
+                && last.contains("PATH setup"),
+            "{last}"
+        );
+        assert!(!last.contains("Restart Herdr"));
+    }
     assert_eq!(
         child
             .0

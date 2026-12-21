@@ -23,7 +23,9 @@ fn wizard() -> App {
         Action::Plugin("/kit/agents-plugin".into()),
         Action::Register("/watcher".into()),
     ];
-    App::new(form, true, &actions)
+    let mut app = App::new(form, true, &actions);
+    app.finish = rows::finish(true, true, vec![]);
+    app
 }
 
 fn picture(app: &mut App, w: u16) -> String {

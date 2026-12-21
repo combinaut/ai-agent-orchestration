@@ -1,5 +1,33 @@
 use super::{App, Page, TOOLS};
 
+pub(super) fn finish(herdr: bool, font: bool, hints: Vec<(&str, &str)>) -> Vec<String> {
+    let mut steps = vec![];
+    if font {
+        steps.push("Restart your terminal, so the sidebar logos load.".to_owned());
+    }
+    if herdr {
+        steps.push("Restart Herdr.".to_owned());
+    }
+    steps.extend(
+        hints
+            .into_iter()
+            .map(|(label, hint)| format!("{label}: {hint}")),
+    );
+    let mut lines = vec![];
+    if !steps.is_empty() {
+        lines.push("To finish".into());
+        lines.extend(
+            steps
+                .iter()
+                .enumerate()
+                .map(|(i, s)| format!("{}. {s}", i + 1)),
+        );
+        lines.push(String::new());
+    }
+    lines.push("Change settings later: orch popup settings".into());
+    lines
+}
+
 fn tool_row(app: &App, i: usize) -> String {
     let tool = &TOOLS[i];
     let mark = if app.form.enabled[i] { "x" } else { " " };
@@ -66,13 +94,7 @@ impl App {
                 .iter()
                 .map(|g| g.progress(self.current))
                 .collect(),
-            Page::Done => vec![
-                "To finish".into(),
-                "1. Restart your terminal, so the sidebar logos load.".into(),
-                "2. Restart Herdr.".into(),
-                String::new(),
-                "Change settings later: orch popup settings".into(),
-            ],
+            Page::Done => self.finish.clone(),
             Page::Exit => vec![],
         }
     }
