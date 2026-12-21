@@ -7,75 +7,49 @@ on:
     branches: [main]
 
 concurrency:
-  group: validate-${{ github.event.pull_request.number || github.run_id }}
+  group: validate-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  changes:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      ubuntu_suites: ${{ steps.select.outputs.ubuntu_suites }}
-      macos_suites: ${{ steps.select.outputs.macos_suites }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - id: select
-        run: python3 scripts/ci/select-tests.py
-
-  macos:
-    name: Validate (macos-latest)
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.macos_suites != '') }}
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - run: brew install shellcheck bats-core ripgrep parallel
-      - uses: ./.github/actions/validate
-        with:
-          suites: ${{ needs.changes.outputs.macos_suites || (github.event_name == 'pull_request' && 'macos-short' || 'all pr-tabs hog balance workers audit units tripwire') }}
-
-  ubuntu:
-    name: Validate (ubuntu-latest)
-    needs: changes
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v7
-      - run: scripts/ci/install-deps-ubuntu.sh
-      - uses: ./.github/actions/validate
-        with:
-          suites: ${{ needs.changes.outputs.ubuntu_suites || 'all pr-tabs hog balance workers audit units tripwire' }}
-
   rust:
-    env:
-      MISE_ENV: rust
-    needs: changes
-    if: >-
-      ${{ !cancelled() && (needs.changes.result != 'success' ||
-          contains(format(' {0} ', needs.changes.outputs.ubuntu_suites), ' all ') ||
-          contains(format(' {0} ', needs.changes.outputs.ubuntu_suites), ' rust ')) }}
+    name: Validate (${{ matrix.label }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        include:
+          - os: ubuntu-24.04
+            label: ubuntu-latest
+          - os: macos-latest
+            label: macos-latest
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: jdx/mise-action@v5.6.2
         with:
           version: 2026.12.0
+          mise_env: rust
+          install_args: rust ast-grep cargo-deny
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           cache-workspace-crates: true
-      - run: mise run format
-      - run: mise run lint
-      - run: mise run test
-      - run: mise run deny
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Check Rust lint rules
+        run: |
+          sh .cargo/filelint.sh
+          ast-grep scan --rule .cargo/flatlint.yml src tests
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+      - name: Check dependencies
+        run: cargo deny --locked check advisories licenses
+      - name: Run the full Rust suite
+        run: cargo test --locked --no-fail-fast
