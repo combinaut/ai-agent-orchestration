@@ -13,23 +13,51 @@ use subprocess::{Exec, Redirection};
 fn invalid() -> Error {
     Error::Invalid("invalid or stale peer binding".into())
 }
-pub(crate) fn send(paths: &Paths, target: &str, text: &str) -> Result<()> {
-    if !target
+fn fallback(text: &str) -> bool {
+    [
+        "RECYCLE-WORKER ",
+        "RECYCLE-WORKER-SOFT ",
+        "RECYCLE-WORKER-HARD ",
+        "WORKER IDLE ",
+        "WORKER DONE ",
+        "WORKER QUESTION ",
+        "WORKER ANSWER ",
+        "TODO ANSWER ",
+    ]
+    .iter()
+    .any(|prefix| text.starts_with(prefix))
+}
+
+pub(crate) fn send(paths: &Paths, alert: &super::Alert, text: &str) -> Result<()> {
+    let dir = paths.claude.root().join("coordinator/watchers/bindings");
+    let coordinator = dir.join("coordinator.json");
+    let Some(owner) = &alert.owner else {
+        return bound(paths, &coordinator, text);
+    };
+    if !owner
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
     {
         return Err(invalid());
     }
-    let path = paths
-        .claude
-        .root()
-        .join("coordinator/watchers/bindings")
-        .join(format!("{target}.json"));
+    let path = dir.join(format!("architect-{owner}.json"));
+    match path.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            if fallback(&alert.text) {
+                return bound(paths, &coordinator, text);
+            }
+            Ok(())
+        }
+        _ => bound(paths, &path, text),
+    }
+}
+
+fn bound(paths: &Paths, path: &Path, text: &str) -> Result<()> {
     let info = path.symlink_metadata()?;
     if !info.is_file() || info.uid() != getuid().as_raw() || info.mode() & 0o7777 != 0o600 {
         return Err(invalid());
     }
-    let data: Value = serde_json::from_str(&read(&path, 65536)?)?;
+    let data: Value = serde_json::from_str(&read(path, 65536)?)?;
     if data["runtime"] == "codex" {
         return codex(&data, text);
     }

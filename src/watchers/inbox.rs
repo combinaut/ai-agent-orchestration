@@ -103,14 +103,9 @@ fn dispatch(
     send(db, item, paths, &line)
 }
 fn send(db: &Store, item: &watch::Pending, paths: &Paths, line: &str) -> Result<()> {
-    let target = item
-        .alert
-        .owner
-        .as_ref()
-        .map_or_else(|| "coordinator".to_owned(), |o| format!("architect-{o}"));
     let message = message(item, line);
-    if let Err(e) = watch::send(paths, &target, &message) {
-        eprintln!("delivery {} to {target}: {e}", item.id);
+    if let Err(e) = watch::send(paths, &item.alert, &message) {
+        eprintln!("delivery {}: {e}", item.id);
         return Ok(());
     }
     db.sent(item.id)
