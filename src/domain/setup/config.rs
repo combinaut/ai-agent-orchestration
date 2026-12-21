@@ -7,7 +7,7 @@ use std::{
 mod document;
 mod legacy;
 pub(crate) use document::prepare;
-pub(crate) use legacy::RepoName;
+mod conversion;
 
 #[derive(Default)]
 pub(crate) struct Settings {
@@ -20,7 +20,10 @@ pub(crate) struct Settings {
     pub(crate) placeholders: BTreeMap<String, String>,
     pub(crate) needs_write: bool,
     pub(crate) migration: Option<PathBuf>,
-    pub(crate) snippets: Vec<RepoName>,
+    pub(crate) snippets: BTreeMap<PathBuf, String>,
+    pub(crate) originals: BTreeMap<PathBuf, Option<String>>,
+    pub(crate) legacy_values: BTreeMap<String, String>,
+    pub(crate) notices: Vec<String>,
 }
 
 #[derive(Default)]

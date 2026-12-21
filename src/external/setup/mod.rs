@@ -20,6 +20,7 @@ mod detect;
 mod files;
 pub(crate) use detect::detect;
 mod machine;
+mod migration;
 mod settings;
 
 use checkout::{Source, checkout, git};

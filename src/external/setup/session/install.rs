@@ -80,6 +80,11 @@ impl Session {
             report_changes(&mut writer, index, action, progress)?;
             progress(index, action, event)?;
         }
+        if let Some(first) = actions.first() {
+            for note in &facts.settings.notices {
+                progress(0, first, Event::Notice(note))?;
+            }
+        }
         if failures.errors.is_empty() {
             return Ok(());
         }

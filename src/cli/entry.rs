@@ -20,6 +20,9 @@ pub fn run() -> ExitCode {
             &args.collect::<Vec<_>>(),
         ));
     }
+    if name.is_some_and(|n| n == "heavy-slot") {
+        return super::slot_status(std::env::args_os().skip(1).collect());
+    }
     if let Some(status) = github::entry() {
         return status;
     }

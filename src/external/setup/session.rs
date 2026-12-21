@@ -93,7 +93,7 @@ impl Session {
                 Some(s) => s.clone(),
                 None => source.text(Path::new("config/orchestration.toml.example"))?,
             };
-            prepare(&layout.home, &text, legacy.as_deref())?
+            prepare(&facts.settings, &text, legacy.as_deref())?
         };
         configure(&mut facts, &config, original.as_deref())?;
         Ok(Self {
@@ -145,6 +145,8 @@ impl Session {
         if current != self.original
             || facts.settings.migration.as_deref().map(read).transpose()? != self.legacy
             || facts.layout.repo != layout.repo
+            || facts.settings.snippets != self.facts.settings.snippets
+            || facts.settings.legacy_values != self.facts.settings.legacy_values
             || plan(&facts) != plan(&self.facts)
             || git(&source.root, &["rev-parse", source.revision])? != self.revision
         {

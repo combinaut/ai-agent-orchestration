@@ -15,7 +15,12 @@ fn fixture() -> tempfile::TempDir {
         &bin,
         r#"#!/bin/sh
 echo "$*" >> "$HOME/calls"
+[ "$2" != close ] || [ -f "$HOME/why.md" ] || exit 1
+[ "$2" != list ] || [ -z "$ORCH_TEST_QUESTION_PROBE" ] || "$ORCH_TEST_QUESTION_PROBE" --exact lifecycle::probe >/dev/null || exit 1
 [ "$2" != "$FAIL" ] || exit 1
+if [ -n "$CHECK_MARKER" ]; then
+case "$2" in split) [ ! -e "$HOME/why.opening" ] || exit 1;; rename) read -r id < "$HOME/why.opening"; [ "$id" = q ] || exit 1;; esac
+fi
 case "$2" in
 list) echo "{\"result\":{\"panes\":$ROWS}}";;
 split) echo '{"result":{"pane":{"pane_id":"q"}}}';;
@@ -188,3 +193,7 @@ fn question_subcommand_opens_pane() {
     assert!(result.status.success());
     assert_eq!(read(dir, "why.asker-pane"), "caller\n");
 }
+#[path = "questions/lifecycle.rs"]
+mod lifecycle;
+#[path = "questions/todo.rs"]
+mod todo;

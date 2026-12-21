@@ -75,3 +75,38 @@ fn watcher_removes_invalid_reminder_entries_once() {
     assert_eq!(read(d, "why.md"), "why");
     assert!(!d.join("calls").exists());
 }
+#[test]
+fn reminder_anchors() {
+    for saved in [None, Some("gone"), Some("original")] {
+        let root = fixture();
+        let d = root.path();
+        if let Some(id) = saved {
+            fs::write(d.join("why.asker-pane"), id).unwrap();
+        }
+        fs::write(d.join("why.remind"), "1").unwrap();
+        fs::write(d.join("why.answer"), "yes").unwrap();
+        let mut watch = command(d, false);
+        watch.args(["watch","answers","--scan","--state-dir","state"]).env("ROWS",r#"[{"pane_id":"caller"},{"pane_id":"original"},{"pane_id":"todo","label":"To-do"}]"#);
+        assert!(
+            watch
+                .env("ORCH_WATCH_PREVIEW", "1")
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        assert_eq!(read(d, "why.answer"), "yes");
+        assert!(
+            watch
+                .env_remove("ORCH_WATCH_PREVIEW")
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        let target = saved.filter(|s| *s == "original").unwrap_or("todo");
+        assert!(read(d, "calls").contains(&format!("pane split {target} ")));
+        assert_eq!(d.join("why.asker-pane").exists(), saved == Some("original"));
+        assert!(!d.join("why.answer").exists());
+    }
+}

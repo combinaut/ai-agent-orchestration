@@ -88,7 +88,10 @@ fn remote(path: &Path, repo: &mut Repository) -> Option<()> {
     };
     let (remote, branch) = upstream(&tracking);
     repo.remote = git(path, &["remote", "get-url", "--", remote])?;
-    repo.upstream = branch.strip_prefix("refs/heads/").unwrap_or(branch).into();
+    repo.upstream = branch
+        .strip_prefix("refs/heads/")
+        .unwrap_or_default()
+        .into();
     Some(())
 }
 

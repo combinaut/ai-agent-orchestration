@@ -11,6 +11,8 @@ pub(crate) type Result<T> = std::result::Result<T, Error>;
 pub(crate) enum Error {
     #[error("{0}")]
     Recovery(String),
+    #[error("{0}")]
+    Unavailable(&'static str),
     #[error("refused: {0}")]
     Refused(String),
     #[error("{0}")]
@@ -35,6 +37,7 @@ impl Error {
         match self {
             Self::Refused(_) => 3,
             Self::Recovery(_) => 4,
+            Self::Unavailable(_) => 69,
             Self::Denied(_) => 73,
             Self::Usage(_) | Self::Argument(_) | Self::Settings(_) => 2,
             _ => 1,

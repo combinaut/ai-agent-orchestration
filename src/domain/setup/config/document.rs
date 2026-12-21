@@ -1,28 +1,43 @@
-use super::{Error, legacy::assignment};
+use super::{Error, Settings};
 use crate::domain::settings::{edit::Draft, settings};
-use std::path::Path;
 use toml_edit::DocumentMut;
 
-fn migrate(draft: &mut Draft, home: &Path, text: &str) -> Result<(), Error> {
-    for line in text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-    {
-        let Some((key, raw)) = line.trim_start_matches("export ").split_once('=') else {
-            return Err(Error::Refused("invalid legacy assignment".into()));
-        };
-        if let Some(s) = settings().find(|s| s.global() && s.env == key) {
-            draft.stage(s, &assignment(raw, home)?)?;
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn prepare(home: &Path, text: &str, old: Option<&str>) -> Result<String, Error> {
+pub(crate) fn prepare(config: &Settings, text: &str, old: Option<&str>) -> Result<String, Error> {
     let mut doc = text
         .parse::<DocumentMut>()
         .map_err(|e| Error::Refused(e.to_string()))?;
+    retire(&mut doc);
+    let mut draft = Draft::default();
+    let text = doc.to_string();
+    draft.load(&text)?;
+    if doc
+        .get("statusline")
+        .and_then(|t| t.get("blocks"))
+        .is_none()
+    {
+        draft.edits.insert(
+            "ORCH_STATUSLINE_BLOCKS",
+            crate::domain::settings::BLOCKS.join(","),
+        );
+    }
+    for setting in settings().filter(|s| s.global()) {
+        if let Some(value) = config.legacy_values.get(setting.env) {
+            draft.stage(setting, value)?;
+        }
+    }
+    let mut result = String::new();
+    for line in old
+        .into_iter()
+        .flat_map(str::lines)
+        .filter(|s| s.trim_start().starts_with('#'))
+    {
+        result.push_str(line);
+        result.push('\n');
+    }
+    result.push_str(&draft.render(&text, &draft.changed(false))?);
+    Ok(result)
+}
+fn retire(doc: &mut DocumentMut) {
     for (section, key) in [
         ("pr", "repos"),
         ("focus", "skip_architects"),
@@ -37,21 +52,4 @@ pub(crate) fn prepare(home: &Path, text: &str, old: Option<&str>) -> Result<Stri
             t.remove(key);
         }
     }
-    let mut draft = Draft::default();
-    let text = doc.to_string();
-    draft.load(&text)?;
-    if doc
-        .get("statusline")
-        .and_then(|t| t.get("blocks"))
-        .is_none()
-    {
-        draft.edits.insert(
-            "ORCH_STATUSLINE_BLOCKS",
-            crate::domain::settings::BLOCKS.join(","),
-        );
-    }
-    if let Some(old) = old {
-        migrate(&mut draft, home, old)?;
-    }
-    Ok(draft.render(&text, &draft.changed(false))?)
 }

@@ -3,7 +3,12 @@ use std::process::ExitCode;
 
 pub(super) fn run(args: &[String]) -> ExitCode {
     let mut warnings = Vec::new();
-    let result = settings::global(args, &mut warnings);
+    let result = match args {
+        [verb, dir] if verb == "repo" => {
+            settings::repository(std::path::Path::new(dir), &mut warnings)
+        }
+        _ => settings::global(args, &mut warnings),
+    };
     for warning in warnings {
         eprintln!("WARNING: {}", settings::one_line(&warning));
     }

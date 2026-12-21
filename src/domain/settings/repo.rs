@@ -54,10 +54,40 @@ fn entry(
         {
             return Err("must be an array of tables".into());
         }
-        toml::from_str::<serde_json::Value>(text).map_err(|e| e.to_string())?["legacy"]["rules"]
-            .to_string()
+        let table = text.parse::<toml::Table>().map_err(|e| e.to_string())?;
+        serde_json::to_string(&table["legacy"]["rules"]).map_err(|e| e.to_string())?
     } else {
         validate::value(setting, v, "")?
     };
     Ok((setting.env, value))
+}
+
+pub(crate) fn resolved_repo(
+    layers: Vec<(String, Values)>,
+    env: &Values,
+    warnings: &mut Vec<String>,
+) -> Values {
+    let mut values: Values = settings()
+        .filter(|s| s.scope != Scope::Global)
+        .map(|s| (s.env, s.default.into()))
+        .collect();
+    let mut source = super::Layer {
+        label: String::new(),
+        values: Values::new(),
+        warnings: vec![],
+    };
+    for (label, layer) in layers {
+        if layer.contains_key("ORCH_REVIEW_FINALIZE_COMMANDS") {
+            source.label = label;
+            source.values = layer.clone();
+        }
+        values.extend(layer);
+    }
+    for (name, value) in &mut values {
+        if let Some(exported) = env.get(name) {
+            value.clone_from(exported);
+        }
+    }
+    super::warn_finalize(&values, env, &source, warnings);
+    values
 }

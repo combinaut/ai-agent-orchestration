@@ -35,6 +35,8 @@ pub(crate) struct World {
     happenings: RefCell<VecDeque<Happening>>,
     first_job_wait: Cell<Option<Duration>>,
     start_error: Cell<Option<io::ErrorKind>>,
+    on_probe: Cell<Option<fn(&Self)>>,
+    on_permit: Cell<Option<fn(&Self)>>,
     on_start: Cell<Option<fn(&Self)>>,
     unreadable_starts: Cell<bool>,
 }
@@ -75,6 +77,8 @@ impl World {
             happenings: RefCell::default(),
             first_job_wait: Cell::default(),
             start_error: Cell::default(),
+            on_probe: Cell::default(),
+            on_permit: Cell::default(),
             on_start: Cell::default(),
             unreadable_starts: Cell::default(),
         }
@@ -91,5 +95,13 @@ impl World {
 
     pub(crate) fn hide_starts(&self) {
         self.unreadable_starts.set(true);
+    }
+}
+impl World {
+    pub(crate) fn on_probe(&self, action: fn(&Self)) {
+        self.on_probe.set(Some(action));
+    }
+    pub(crate) fn on_permit(&self, action: fn(&Self)) {
+        self.on_permit.set(Some(action));
     }
 }

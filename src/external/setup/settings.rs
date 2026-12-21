@@ -29,7 +29,8 @@ fn load_settings(home: &Path, links_only: bool) -> Result<Settings, Error> {
         let mut settings = Settings::parse(path, "")?;
         let old = dir.join("orchestration.env");
         if !super::relocate::complete(&root)? && old.is_file() {
-            settings.migrate(home, &old, &read(&old)?)?;
+            settings.convert(home, &old, &read(&old)?, migration_variable)?;
+            super::migration::locate(&mut settings)?;
         }
         return Ok(settings);
     }
@@ -49,6 +50,7 @@ pub(super) fn settings(
     links_only: bool,
 ) -> Result<Settings, Error> {
     let mut settings = load_settings(home, links_only)?;
+    popup_overrides(&mut settings, variable)?;
     if !links_only && let Some(name) = adapter.or_else(|| variable("ORCH_ENV")) {
         settings.environment(&name)?;
     }
@@ -120,4 +122,54 @@ pub(super) fn layout(home: PathBuf, settings: &Settings) -> Result<Layout, Error
         codex,
         system,
     })
+}
+
+fn popup_overrides(
+    settings: &mut Settings,
+    read: impl Fn(&str) -> Option<String>,
+) -> Result<(), Error> {
+    for name in ["todo", "usage", "update", "quota"] {
+        let env = format!("ORCH_HERDR_{}_POPUP", name.to_ascii_uppercase());
+        match read(&env).as_deref() {
+            Some("0") => {
+                settings.disabled.insert(name);
+            }
+            Some("1") => {
+                settings.disabled.remove(name);
+            }
+            None => (),
+            _ => return Err(Error::Refused(format!("{env} must be 0 or 1"))),
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn popup_exports() {
+    let mut settings = Settings::parse("file".into(), "herdr.todo_popup=false").unwrap();
+    popup_overrides(&mut settings, |key| {
+        Some(
+            if key == "ORCH_HERDR_TODO_POPUP" {
+                "1"
+            } else {
+                "0"
+            }
+            .into(),
+        )
+    })
+    .unwrap();
+    assert_eq!(
+        settings.disabled,
+        std::collections::BTreeSet::from(["update", "usage", "quota"])
+    );
+    popup_overrides(&mut settings, |_| Some("0".into())).unwrap();
+    assert!(settings.disabled.contains("todo"));
+    assert!(!settings.disabled.contains("settings"));
+}
+fn migration_variable(key: &str) -> Option<String> {
+    if key.starts_with("ORCH_") {
+        None
+    } else {
+        env::var(key).ok()
+    }
 }

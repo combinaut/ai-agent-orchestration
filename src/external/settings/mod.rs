@@ -1,3 +1,7 @@
+#[cfg(test)]
+pub(crate) use checkout::layers;
+mod checkout;
+pub(crate) use checkout::repository;
 mod feed;
 pub(crate) mod popup;
 use super::paths::Paths;
@@ -53,7 +57,15 @@ impl Files {
 
 fn default_file(paths: &Paths) -> Result<PathBuf> {
     if env::var_os("ORCH_CONFIG").is_none_or(|v| v.is_empty()) {
-        return Ok(paths.config());
+        let path = paths.config();
+        let old = paths.claude.root().join("orchestration.env");
+        if !path.exists() && old.is_file() {
+            return Err(Error(format!(
+                "{} is not read any more. Run orch setup to convert it.",
+                old.display()
+            )));
+        }
+        return Ok(path);
     }
     let path = &paths.config();
     if !path.is_file() {

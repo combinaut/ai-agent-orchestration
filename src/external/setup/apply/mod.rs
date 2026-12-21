@@ -50,8 +50,8 @@ impl<'a> Writer<'a> {
         let backup = facts.layout.orch.join(format!("setup/backups/{stamp}"));
         let mut files = documents(facts, actions)?;
         files.insert(facts.settings.path.clone(), config.into());
-        for p in facts.settings.snippet_paths(&facts.layout.orch) {
-            files.insert(p, "[guard]\nbig_repo = true\n".into());
+        for (p, body) in &facts.settings.snippets {
+            files.insert(facts.layout.orch.join(p), body.clone());
         }
         services::render(facts, actions, config, &mut files)?;
         Ok(Self {
@@ -94,7 +94,7 @@ impl<'a> Writer<'a> {
             Action::Register(p) => services::manage(self.facts, p, services::Mode::Register)?,
             Action::Stop(p) => services::manage(self.facts, p, services::Mode::Stop)?,
             Action::Restart(p) => services::manage(self.facts, p, services::Mode::Restart)?,
-            Action::Plugin(p) => herdr::plugin(self.facts, p)?,
+            Action::Plugin(p) => self.link_popup(p, herdr::plugin, Self::reload)?,
             Action::UnlinkPlugin(id) => herdr::call(self.facts, &["plugin", "unlink", id])?,
             Action::RetireRadar => herdr::retire(self.facts)?,
             Action::Refuse(reason) => return Err(Error::Refused(reason.clone())),
@@ -117,15 +117,16 @@ impl<'a> Writer<'a> {
         if self.facts.integration.font.as_deref() == Some(p) {
             return self.font(p);
         }
-        if let Some((path, body)) = &self.facts.integration.keys
+        if let Some((path, _)) = &self.facts.integration.keys
             && p == path
         {
-            self.replace(path, body.as_bytes(), 0o600)?;
-            self.reload();
-            return Ok(());
+            return self.publish_keys(path, None, Self::reload);
         }
         if p.ends_with(".registered-revision") {
             self.files.insert(p.into(), services::revision(self.facts)?);
+        }
+        if let Some(original) = self.facts.settings.originals.get(p) {
+            return self.personal(p, original.as_deref());
         }
         let dest =
             if p.is_symlink() && (p == self.facts.settings.path || p.ends_with("settings.json")) {
@@ -154,37 +155,5 @@ impl<'a> Writer<'a> {
             && self.facts.integration.font.as_deref() != Some(path)
             && path != layout.home.join(".local/bin/herdr")
     }
-
-    fn replace(&mut self, path: &Path, bytes: &[u8], default_mode: u32) -> Result<(), Error> {
-        let dir = parent(path)?;
-        fs::create_dir_all(dir)?;
-        let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-        tmp.write_all(bytes)?;
-        if !self.copies.contains_key(path) && (path.try_exists()? || path.is_symlink()) {
-            self.backup(path, true)?;
-        }
-        let mode = self.modes.get(path).copied().unwrap_or(default_mode);
-        tmp.as_file()
-            .set_permissions(fs::Permissions::from_mode(mode & 0o777))?;
-        if self.managed(path) {
-            self.log.append(
-                path,
-                self.copies.get(path).map(PathBuf::as_path),
-                None,
-                Some(bytes),
-            )?;
-        }
-        if let Some(saved) = self.copies.remove(path) {
-            if path.is_symlink() || fs::read(&saved)? != fs::read(path)? {
-                return Err(Error::Refused(format!(
-                    "{} changed during install",
-                    path.display()
-                )));
-            }
-            tmp.persist(path).map_err(|e| e.error)?;
-        } else {
-            tmp.persist_noclobber(path).map_err(|e| e.error)?;
-        }
-        Ok(())
-    }
 }
+mod replace;

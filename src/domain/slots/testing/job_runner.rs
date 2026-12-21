@@ -50,6 +50,9 @@ impl JobRunner for World {
     }
 
     fn permit(&self, (): ()) -> io::Result<()> {
+        if let Some(action) = self.on_permit.take() {
+            action(self);
+        }
         assert_eq!(self.slot("a-job").as_deref(), Some("500"));
         assert!(self.is_locked());
         Ok(())

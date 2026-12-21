@@ -9,6 +9,7 @@ pub(crate) mod recycle;
 pub(crate) mod signals;
 pub(crate) mod start;
 pub(crate) mod title;
+pub(crate) mod todo;
 use crate::domain::{
     agents::{Error, Herdr, Result},
     settings::Values,

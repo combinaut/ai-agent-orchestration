@@ -22,23 +22,16 @@ impl FromStr for RepoName {
 }
 
 impl RepoName {
-    fn snippet(&self) -> PathBuf {
+    pub(super) fn snippet(&self) -> PathBuf {
         PathBuf::from(format!("repo-snippets/{}.toml", self.0))
     }
 }
 
-enum Assignment {
-    Repo(String),
-    Herdr(bool),
-    Services(bool),
-    Author(bool),
-    Legacy(bool),
-    Usage(bool),
-    Remotes(Vec<RepoName>),
-    Other,
-}
-
-pub(super) fn assignment(raw: &str, home: &Path) -> Result<String, Error> {
+fn assignment(
+    raw: &str,
+    home: &Path,
+    read: &impl Fn(&str) -> Option<String>,
+) -> Result<String, Error> {
     let invalid = || Error::Refused("unsupported shell expression in orchestration.env".into());
     let (word, tail) = match raw.chars().next() {
         Some(quote @ ('\'' | '"')) => raw[1..].split_once(quote).ok_or_else(invalid)?,
@@ -56,67 +49,114 @@ pub(super) fn assignment(raw: &str, home: &Path) -> Result<String, Error> {
     {
         return Err(invalid());
     }
-    let suffix = word
-        .strip_prefix("$HOME/")
-        .or_else(|| word.strip_prefix("${HOME}/"));
-    match suffix {
-        Some(rest) if !rest.contains('$') => Ok(format!("{}/{rest}", home.display())),
-        _ if matches!(word, "$HOME" | "${HOME}") => Ok(home.display().to_string()),
-        _ if word.contains('$') => Err(invalid()),
-        _ => Ok(word.into()),
+    if !word.contains('$') {
+        return Ok(word.into());
     }
+    expand(word, home, read)
+}
+fn expand(
+    word: &str,
+    home: &Path,
+    read: &impl Fn(&str) -> Option<String>,
+) -> Result<String, Error> {
+    let invalid = || Error::Refused("unsupported variable in orchestration.env".into());
+    let name = word.strip_prefix('$').ok_or_else(invalid)?;
+    let (var, suffix) = name.split_at(name.find('/').unwrap_or(name.len()));
+    let var = var
+        .strip_prefix('{')
+        .and_then(|v| v.strip_suffix('}'))
+        .unwrap_or(var);
+    if suffix.contains('$')
+        || var.is_empty()
+        || !var.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return Err(invalid());
+    }
+    let value = if var == "HOME" {
+        home.display().to_string()
+    } else {
+        read(var).ok_or_else(invalid)?
+    };
+    Ok(value + suffix)
 }
 
-fn parse_line(path: &Path, line: &str, home: &Path) -> Result<Assignment, Error> {
-    let (key, raw) = line
-        .trim_start_matches("export ")
-        .split_once('=')
-        .ok_or_else(|| Error::Refused(format!("cannot convert {}", path.display())))?;
-    let parsed = assignment(raw, home)?;
-    let value = parsed.as_str();
-    Ok(match key {
-        "ORCH_REPO_PATH" => Assignment::Repo(value.into()),
-        "ORCH_ENV" => Assignment::Herdr(herdr(value)?),
-        "ORCH_WATCHERS_SERVICE" => Assignment::Services(value == "1"),
-        "ORCH_PR_AUTHOR" => Assignment::Author(!value.is_empty()),
-        "ORCH_LEGACY_MAP_REPO" => Assignment::Legacy(!value.is_empty()),
-        "ORCH_HERDR_USAGE_AUTO_REFRESH" => Assignment::Usage(value != "0"),
-        "ORCH_BIG_REPO_REMOTES" => Assignment::Remotes(
-            value
-                .split_whitespace()
-                .map(str::parse)
-                .collect::<Result<_, _>>()?,
-        ),
-        _ => Assignment::Other,
-    })
+type Variables = std::collections::BTreeMap<String, String>;
+fn parse(
+    home: &Path,
+    path: &Path,
+    text: &str,
+    read: impl Fn(&str) -> Option<String>,
+) -> Result<Variables, Error> {
+    let mut vars = Variables::new();
+    let mut lines = text
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.starts_with('#'))
+        .peekable();
+    while let Some(line) = lines.next() {
+        if line == "false" && lines.peek().is_none() {
+            break;
+        }
+        if matches!(line.split_whitespace().next(), Some("exit" | "return")) {
+            return Err(Error::Refused(format!(
+                "{}: stops before its end",
+                path.display()
+            )));
+        }
+        let invalid = || Error::Refused(format!("{}: bash syntax error", path.display()));
+        let (key, raw) = line
+            .strip_prefix("export ")
+            .unwrap_or(line)
+            .split_once('=')
+            .ok_or_else(invalid)?;
+        if key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return Err(invalid());
+        }
+        let value = assignment(raw, home, &|name| {
+            vars.get(name).cloned().or_else(|| read(name))
+        })?;
+        vars.insert(key.into(), value);
+    }
+    Ok(vars)
 }
 
 impl Settings {
-    fn apply(&mut self, setting: Assignment) {
-        match setting {
-            Assignment::Repo(path) => self.repo = Some(path),
-            Assignment::Herdr(enabled) => self.herdr = enabled,
-            Assignment::Services(enabled) => self.services = enabled,
-            Assignment::Author(present) => self.families.author = present,
-            Assignment::Legacy(enabled) => self.families.legacy = enabled,
-            Assignment::Usage(enabled) => self.families.usage = enabled,
-            Assignment::Remotes(names) => self.snippets.extend(names),
-            Assignment::Other => (),
-        }
+    #[cfg(test)]
+    pub(crate) fn migrate(&mut self, home: &Path, path: &Path, text: &str) -> Result<(), Error> {
+        self.convert(home, path, text, |_| None)
     }
 
-    pub(crate) fn migrate(&mut self, home: &Path, path: &Path, text: &str) -> Result<(), Error> {
-        let settings = text
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .map(|line| parse_line(path, line, home))
-            .collect::<Result<Vec<_>, _>>()?;
-        self.migration = Some(path.to_owned());
-        self.needs_write = true;
-        for setting in settings {
-            self.apply(setting);
+    pub(crate) fn convert(
+        &mut self,
+        home: &Path,
+        path: &Path,
+        text: &str,
+        read: impl Fn(&str) -> Option<String>,
+    ) -> Result<(), Error> {
+        let mut vars = parse(home, path, text, read)?;
+        let mut notices = super::conversion::rename(&mut vars);
+        let snippets = super::conversion::layers(&vars, &mut notices)?;
+        if let Some(value) = vars.get("ORCH_ENV") {
+            self.herdr = herdr(value)?;
         }
+        if let Some(value) = vars.get("ORCH_REPO_PATH") {
+            self.repo = Some(value.clone());
+        }
+        if let Some(value) = vars.get("ORCH_WATCHERS_SERVICE") {
+            self.services = value == "1";
+        }
+        self.families.author = vars.get("ORCH_PR_AUTHOR").is_some_and(|v| !v.is_empty());
+        self.families.legacy = vars
+            .get("ORCH_LEGACY_MAP_REPO")
+            .is_some_and(|v| !v.is_empty());
+        self.families.usage = vars
+            .get("ORCH_HERDR_USAGE_AUTO_REFRESH")
+            .is_none_or(|v| v != "0");
+        self.migration = Some(path.into());
+        self.needs_write = true;
+        self.snippets = snippets;
+        self.legacy_values = vars;
+        self.notices = notices;
         Ok(())
     }
 
@@ -131,10 +171,7 @@ impl Settings {
     }
 
     pub(crate) fn snippet_paths(&self, root: &Path) -> Vec<PathBuf> {
-        self.snippets
-            .iter()
-            .map(|repo| root.join(repo.snippet()))
-            .collect()
+        self.snippets.keys().map(|path| root.join(path)).collect()
     }
 
     pub(in crate::domain::setup) fn plan(&self, facts: &Facts, out: &mut Vec<Action>) {
