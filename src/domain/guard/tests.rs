@@ -133,6 +133,10 @@ fn option_values_and_process_filters() {
 }
 
 const CASES: &[(&str, Option<&str>)] = &[
+    (
+        "true && git push test\u{feff}wiki`git HEAD:master; true",
+        None,
+    ),
     ("git push --repo origin master", Some(reasons::PUSH)),
     ("git push -o main origin feature", None),
     ("git push --exec main origin feature", None),

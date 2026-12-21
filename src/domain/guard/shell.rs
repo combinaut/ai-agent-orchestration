@@ -21,7 +21,7 @@ impl Stage {
         self.args.first().map_or("", |v| base(v))
     }
     fn word(&mut self, token: &str) -> Option<()> {
-        let value = if token.starts_with('`') {
+        let value = if token.contains('`') && !token.starts_with(['\'', '"']) {
             token.into()
         } else {
             split_word(token)?
@@ -48,7 +48,7 @@ fn split_word(token: &str) -> Option<String> {
 pub(super) fn parse(raw: &str) -> Option<Vec<Stage>> {
     let input = heredocs(raw);
     let tokens = pattern!(
-        r#"(?s)#[^\n]*|(?:\d+|\{\w+\})?(?:<<<|<<-?|<>|<&|&>>?|>>|>\||>&|[<>])|&&|\|\||\|&|[;&|()\n]|(?:'[^']*'|"(?:\\.|[^"\\])*"|`[^`]*`|\\.|[^ \t\r\n;&|()<>'"\\`]+)+|\S"#
+        r#"(?s)#[^\n]*|(?:\d+|\{\w+\})?(?:<<<|<<-?|<>|<&|&>>?|>>|>\||>&|[<>])|&&|\|\||\|&|[;&|()\n]|(?:'[^']*'|"(?:\\.|[^"\\])*"|`[^`]*(?:`|$)|\\.|[^ \t\r\n;&|()<>'"\\`]+)+|\S"#
     );
     let mut stage = Stage::default();
     let mut out = vec![];
