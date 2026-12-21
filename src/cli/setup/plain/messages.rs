@@ -52,12 +52,13 @@ pub(super) fn notices(session: &Session, out: &mut impl Write) -> Result<(), Err
 }
 fn guards(session: &Session, out: &mut impl Write) -> Result<(), Error> {
     for link in session.guard_links()? {
-        writeln!(
-            out,
-            "{:<15} {link} (link only, untested whether it denies a forbidden command)",
-            "verified"
-        )?;
+        writeln!(out, "{:<15} {link}", "verified link")?;
     }
+    writeln!(
+        out,
+        "{:<15} Guard denial was not tested. Check both hooks before starting workers.",
+        "warning"
+    )?;
     Ok(())
 }
 

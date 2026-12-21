@@ -122,10 +122,16 @@ fn live_install_names_owner_and_retry() {
     );
 }
 
-pub(super) fn assert_hints(output: &str, adapter: &str) {
+pub(super) fn assert_hints(output: &str, adapter: &str, legacy: bool) {
     if adapter == "herdr" {
         assert!(output.contains("Run herdr server reload-config"));
         return;
+    }
+    if legacy {
+        assert_eq!(output.matches("denies a forbidden command").count(), 2);
+    } else {
+        assert_eq!(output.matches("verified link").count(), 2);
+        assert!(output.contains("Guard denial was not tested"));
     }
     for hint in [
         "gh logged out",
@@ -134,8 +140,6 @@ pub(super) fn assert_hints(output: &str, adapter: &str) {
         "fill in",
         "ORCH_PR_AUTHOR ORCH_CODEX_WORKER_MODEL",
         "repo settings",
-        "verified",
-        "denies a forbidden command",
         "Chrome PR tabs host",
     ] {
         assert!(output.contains(hint), "{hint}");

@@ -57,7 +57,7 @@ fn install_env(root: &Path, legacy: bool, adapter: &str) -> String {
         String::from_utf8_lossy(&result.stderr)
     );
     let output = String::from_utf8_lossy(&result.stdout);
-    integrations::assert_hints(&output, adapter);
+    integrations::assert_hints(&output, adapter, legacy);
     for line in output.lines().filter(|line| line.starts_with("backed up ")) {
         let (_, dest) = line.split_once(" -> ").unwrap();
         assert!(Path::new(dest).exists(), "{line}");
