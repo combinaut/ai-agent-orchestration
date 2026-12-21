@@ -1,9 +1,11 @@
 mod answers;
+mod context;
 mod event;
 mod hog;
 mod inbox;
 mod pressure;
 mod runner;
+mod workers;
 use crate::{
     external::watch::{self, Store},
     paths::Paths,
@@ -15,6 +17,8 @@ use std::{io, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Mode {
+    Context,
+    Workers,
     Hog,
     Balance,
     Host,
@@ -29,6 +33,8 @@ impl Mode {
             Self::Host => "host",
             Self::Balance => "balance",
             Self::Hog => "hog",
+            Self::Workers => "workers",
+            Self::Context => "context",
             Self::Answers => "answers",
             Self::Inbox => "inbox",
             Self::Feed => "feed",
@@ -38,7 +44,8 @@ impl Mode {
         match self {
             Self::Balance => (60, 300),
             Self::Hog => (5, 120),
-            Self::Host | Self::Answers => (60, 120),
+            Self::Host | Self::Workers | Self::Answers => (60, 120),
+            Self::Context => (300, 120),
             Self::Inbox => (5, 60),
             Self::Feed => (1, 5),
         }
@@ -83,6 +90,8 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
     match mode {
         Mode::Host | Mode::Balance => pressure::scan(mode, &mut db, &old, now),
         Mode::Hog => hog::scan(&mut db, &old, now),
+        Mode::Workers => workers::scan(&mut db, &old, paths, now),
+        Mode::Context => context::scan(&mut db, &old, paths, now),
         Mode::Answers => answers::scan(&mut db, &old, paths, now),
         Mode::Inbox => inbox::deliver(&db, paths, now),
         Mode::Feed => inbox::follow(&db, now),

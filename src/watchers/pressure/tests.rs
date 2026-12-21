@@ -1,4 +1,3 @@
-
 use super::*;
 #[test]
 fn missing_metric_keeps_active_flag() {

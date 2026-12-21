@@ -1,0 +1,82 @@
+use super::{Agent, Alert, Snapshot, State};
+
+pub(super) fn observe(
+    r: &Agent,
+    s: &Snapshot,
+    old: &State,
+    next: &mut State,
+    events: &mut Vec<Alert>,
+    now: i64,
+) {
+    let leader = r.role == "architect";
+    let id = r.key();
+    let key = format!(
+        "wait:{id}:{}:{}",
+        r.owner.as_deref().unwrap_or_default(),
+        r.seq
+    );
+    if !leader && !s.roster.owners_known {
+        retain(&format!("wait:{id}:"), old, next);
+        return;
+    }
+    if !matches!(r.status.as_str(), "done" | "idle") {
+        return;
+    }
+    if !leader && (r.leader() || r.owner.is_none() || s.signals.suppressed.contains(&r.pane)) {
+        return;
+    }
+    let start = old.since.get(&key).copied().unwrap_or(now);
+    next.since.insert(key.clone(), start);
+    let elapsed = now - start;
+    let Some(line) = line(r, s, elapsed, leader) else {
+        return;
+    };
+    let prior = old.active.get(&key);
+    if prior.is_none_or(|p| stage(p) != stage(&line)) {
+        events.push(Alert::start(&line));
+    }
+    next.active.insert(key, line);
+}
+fn retain(prefix: &str, old: &State, next: &mut State) {
+    for (key, start) in old.since.iter().filter(|(k, _)| k.starts_with(prefix)) {
+        next.since.insert(key.clone(), *start);
+        if let Some(line) = old.active.get(key) {
+            next.active.insert(key.clone(), line.clone());
+        }
+    }
+}
+fn stage(s: &str) -> u8 {
+    if s.contains(" ESCALATE ") {
+        2
+    } else {
+        u8::from(s.contains(" REPEAT "))
+    }
+}
+fn line(r: &Agent, s: &Snapshot, elapsed: i64, leader: bool) -> Option<String> {
+    let name = &r.name;
+    let pane = &r.pane;
+    let minutes = elapsed / 60;
+    if leader {
+        return (elapsed >= s.cfg["ORCH_ARCHITECT_IDLE_S"].parse().ok()?)
+            .then(|| format!("ARCHITECT IDLE {pane} {name} {minutes}m"));
+    }
+    let wait = s.cfg["ORCH_WAIT_S"].parse::<f64>().ok()?;
+    let gap = s.cfg["ORCH_WAIT_REPEAT_S"].parse::<f64>().ok()?.max(60.);
+    let seconds = f64::from(i32::try_from(elapsed).ok()?);
+    if seconds < wait {
+        return None;
+    }
+    let suffix = if seconds >= wait + gap * 2. {
+        " ESCALATE"
+    } else if seconds >= wait + gap {
+        " REPEAT"
+    } else {
+        ""
+    };
+    let owner = r.owner.as_ref()?;
+    let name = name.chars().take(24).collect::<String>();
+    Some(format!(
+        "WORKER WAITING {name} pane={pane} owner={owner} {minutes}m session={}{suffix} (may be waiting on its own job)",
+        r.key()
+    ))
+}
