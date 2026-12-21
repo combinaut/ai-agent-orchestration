@@ -32,3 +32,19 @@ pub(crate) fn edit(path: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+mod session;
+pub(crate) use session::{Session, open};
+
+pub(crate) fn now() -> f64 {
+    jiff::Timestamp::now().as_duration().as_secs_f64()
+}
+
+pub(crate) fn lock(path: &Path) -> std::io::Result<std::fs::File> {
+    let file = std::fs::File::options()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    file.try_lock().map_err(std::io::Error::from)?;
+    Ok(file)
+}

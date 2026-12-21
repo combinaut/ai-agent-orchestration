@@ -106,3 +106,6 @@ fn drive(app: &mut App, terminal: &mut DefaultTerminal, stop: &AtomicBool) -> io
     }
     Ok(())
 }
+
+mod panel;
+pub(super) use panel::{Panel, key, show};

@@ -1,0 +1,102 @@
+use super::{Screen, signals};
+use crate::external::popup::Session;
+use crossterm::{
+    event::{
+        self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode as Key, KeyEventKind,
+        KeyModifiers,
+    },
+    execute,
+    terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate},
+};
+use ratatui::{DefaultTerminal, Frame};
+use rustix::termios::{QueueSelector, tcflush};
+use std::{
+    io::{self, IsTerminal},
+    process::ExitCode,
+    sync::atomic::Ordering,
+    time::{Duration, Instant},
+};
+
+const TERMINATED: u8 = 128 + 15;
+pub(in crate::tui) trait Panel {
+    fn draw(&mut self, frame: &mut Frame);
+    fn ready(&mut self) -> io::Result<bool> {
+        Ok(true)
+    }
+    fn tick(&mut self) -> bool;
+    fn event(&mut self, event: &Event) -> bool;
+}
+
+pub(in crate::tui) fn key(event: &Event) -> Option<Key> {
+    let Event::Key(k) = event else { return None };
+    if k.kind == KeyEventKind::Release {
+        return None;
+    }
+    if k.modifiers.contains(KeyModifiers::CONTROL) {
+        return (k.code == Key::Char('c')).then_some(Key::Char('\x03'));
+    }
+    (!k.modifiers.contains(KeyModifiers::ALT)).then_some(k.code)
+}
+
+struct Paste;
+impl Drop for Paste {
+    fn drop(&mut self) {
+        let _ = execute!(io::stdout(), DisableBracketedPaste);
+    }
+}
+
+pub(in crate::tui) fn show(name: &str, app: &mut impl Panel) -> io::Result<ExitCode> {
+    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        return Err(io::Error::other("popup requires a terminal"));
+    }
+    let stop = signals()?;
+    let (_guard, mut terminal) = Screen::enter()?;
+    let _paste = Paste;
+    execute!(io::stdout(), EnableBracketedPaste, BeginSynchronizedUpdate)?;
+    terminal.draw(|f| app.draw(f))?;
+    tcflush(io::stdin(), QueueSelector::IFlush)?;
+    execute!(io::stdout(), EndSynchronizedUpdate)?;
+    let session = Session::register(name)?;
+    if !app.ready()? {
+        return Ok(ExitCode::SUCCESS);
+    }
+    let closed = drive(app, &mut terminal, || {
+        stop.load(Ordering::Relaxed) || session.as_ref().is_some_and(Session::replaced)
+    });
+    Ok(if closed.is_ok() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(TERMINATED)
+    })
+}
+
+fn drive(
+    app: &mut impl Panel,
+    terminal: &mut DefaultTerminal,
+    stop: impl Fn() -> bool,
+) -> io::Result<()> {
+    let parent = rustix::process::getppid();
+    let mut last = Instant::now();
+    loop {
+        if stop()
+            || parent != rustix::process::getppid()
+            || rustix::termios::tcgetattr(io::stdin()).is_err()
+        {
+            return Err(io::Error::other("terminal closed"));
+        }
+        if event::poll(Duration::from_millis(100))? {
+            if app.event(&event::read()?) {
+                return Ok(());
+            }
+        } else if last.elapsed() < Duration::from_millis(200) {
+            continue;
+        }
+        if last.elapsed() >= Duration::from_millis(200) {
+            if app.tick() {
+                return Ok(());
+            }
+            last = Instant::now();
+        }
+        terminal.draw(|f| app.draw(f))?;
+    }
+}
