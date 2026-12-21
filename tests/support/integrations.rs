@@ -94,6 +94,7 @@ fn failed_start_unloads_and_continues_without_revision() {
         "{out}"
     );
     assert!(out.contains("Failed:") && out.contains("@step done Update agent rules"));
+    assert!(out.contains("not registered") && out.contains("context"));
     assert!(String::from_utf8_lossy(&result.stderr).contains("Run orch setup again"));
     let calls = fs::read_to_string(root.join("bin/services")).unwrap();
     assert!(

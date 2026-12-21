@@ -1,9 +1,10 @@
 //! Runs both installers with temporary homes and isolated service managers.
 use std::{collections::BTreeMap, fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
-use tempfile::TempDir;
+#[path = "support/fixture.rs"]
+mod fixture;
 
-fn home() -> TempDir {
-    let temp = tempfile::tempdir().unwrap();
+fn home() -> fixture::Home {
+    let temp = fixture::Home::new();
     let root = temp.path();
     fs::create_dir(root.join("bin")).unwrap();
     for name in ["launchctl", "systemctl", "herdr", "gh"] {
