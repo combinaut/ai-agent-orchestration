@@ -12,7 +12,11 @@ jiff = { version = "=1.0.2", default-features = false, features = ["std"] }
 serde_json = "=1.0.157"
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "std", "serde", "preserve_order"] }
 
-[dev-dependencies]
+thiserror = "=2.0.21"
+rustix = { version = "=1.1.6", features = ["process"] }
+signal-hook = "=0.4.6"
+getrandom = "=0.4.4"
+subprocess = "=1.2.3"
 tempfile = "=3.27.0"
 
 [lints.rust]
@@ -29,3 +33,7 @@ expect_used = "deny"
 excessive_nesting = "deny"
 too_many_lines = "deny"
 cognitive_complexity = "deny"
+
+[[test]]
+name = "agents"
+harness = false

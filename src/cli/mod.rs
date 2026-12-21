@@ -12,6 +12,9 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Publish or answer worker signals.
+    #[command(subcommand)]
+    Signal(signal::Signal),
     /// Print the resolved global settings.
     #[command(disable_help_flag = true)]
     Settings {
@@ -20,11 +23,25 @@ enum Command {
     },
 }
 
+mod agy;
 mod settings;
+mod signal;
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
+    if let Some(status) = agy::entry() {
+        return status;
+    }
     match Cli::try_parse() {
+        Ok(Cli {
+            command: Command::Signal(action),
+        }) => match signal::run(action) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("orch-signal: {e}");
+                ExitCode::from(e.status())
+            }
+        },
         Ok(Cli {
             command: Command::Settings { files },
         }) => {

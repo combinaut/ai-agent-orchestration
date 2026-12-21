@@ -128,3 +128,12 @@ pub(crate) fn one_line(message: &str) -> String {
     }
     line
 }
+
+pub(crate) fn values() -> Result<Values> {
+    let files = Files::select(&[])?;
+    let env = exports();
+    settings::check_exports(&env)?;
+    let mut warnings = vec![];
+    let file = files.global(&mut warnings)?;
+    settings::normalized(&files.home, &env, &file, &mut warnings)
+}

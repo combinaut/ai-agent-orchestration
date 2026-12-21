@@ -88,6 +88,17 @@ fn warn_finalize(values: &Values, env: &Values, file: &Layer, warnings: &mut Vec
     ));
 }
 
+pub(crate) fn normalized(
+    home: &str,
+    env: &Values,
+    file: &Layer,
+    warnings: &mut Vec<String>,
+) -> Result<Values> {
+    let mut values = resolve(home, env, file);
+    models::normalize(&mut values, warnings)?;
+    Ok(values)
+}
+
 pub(crate) fn print(
     home: &str,
     env: &Values,
@@ -96,8 +107,7 @@ pub(crate) fn print(
     now: f64,
     warnings: &mut Vec<String>,
 ) -> Result<String> {
-    let mut values = resolve(home, env, file);
-    models::normalize(&mut values, warnings)?;
+    let values = normalized(home, env, file, warnings)?;
     if !env.contains_key("ORCH_REVIEW_FINALIZE_COMMANDS") {
         warnings.extend(file.warnings.iter().cloned());
     }

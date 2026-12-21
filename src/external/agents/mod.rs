@@ -1,0 +1,78 @@
+mod caller;
+pub(crate) mod signals;
+use crate::domain::{
+    agents::{Error, Herdr, Result},
+    settings::Values,
+};
+pub(crate) use caller::identity;
+use serde_json::Value;
+use std::{
+    env, io,
+    time::{Duration, Instant},
+};
+use subprocess::{Exec, Redirection};
+
+pub(crate) struct Client {
+    pub(crate) bin: String,
+    pub(crate) deadline: Option<Instant>,
+}
+
+impl Client {
+    pub(crate) fn new(values: &Values, deadline: Option<Instant>) -> Self {
+        let bin = env::var("HERDR_BIN_PATH")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| values["ORCH_HERDR_BIN"].clone());
+        Self {
+            bin: if bin.is_empty() { "herdr".into() } else { bin },
+            deadline,
+        }
+    }
+}
+impl Herdr for Client {
+    fn query(&self, args: &[&str]) -> Result<Value> {
+        let data = read(
+            Exec::cmd(&self.bin).args(args.iter().copied()),
+            self.deadline,
+        )?;
+        let mut value: Value = serde_json::from_slice(&data)?;
+        value
+            .get_mut("result")
+            .map(Value::take)
+            .ok_or(Error::Invalid("missing Herdr result"))
+    }
+}
+
+fn read(command: Exec, deadline: Option<Instant>) -> Result<Vec<u8>> {
+    let limit = Duration::from_secs(5);
+    let timeout = deadline.map_or(limit, |end| {
+        end.saturating_duration_since(Instant::now()).min(limit)
+    });
+    let mut job = command
+        .stdout(Redirection::Pipe)
+        .stderr(Redirection::Null)
+        .start()?;
+    let end = Instant::now() + timeout;
+    let output = job
+        .communicate()?
+        .limit_size(8 * 1024 * 1024)
+        .limit_time(timeout)
+        .read();
+    if output.is_err()
+        || output
+            .as_ref()
+            .is_ok_and(|(s, _)| s.len() >= 8 * 1024 * 1024)
+    {
+        let _ = job.kill();
+        output?;
+        return Err(Error::Invalid("oversized command response"));
+    }
+    let Some(status) = job.wait_timeout(end.saturating_duration_since(Instant::now()))? else {
+        let _ = job.kill();
+        return Err(io::Error::from(io::ErrorKind::TimedOut).into());
+    };
+    if !status.success() {
+        return Err(Error::Message(format!("command failed: {status}")));
+    }
+    Ok(output?.0)
+}
