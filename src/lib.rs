@@ -6,6 +6,7 @@ mod external;
 
 pub use cli::run;
 pub use domain::settings::Error as SettingsError;
+pub use domain::todo;
 pub use external::paths;
 mod tui;
 

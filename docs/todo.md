@@ -1,5 +1,9 @@
 # The to-do pane
 
+The Rust command `orch todo` merges the list once. Run `orch todo --follow` to watch the published list, page through it with `n` and `p`, jump by number or click, and answer with `a`. Use `--pane` to report the count to a Herdr pane. The viewer reads the existing output and state files. A separate producer keeps them current.
+
+The Rust `ask-user-question` command exits with status 64 until the agents component supports pane closing and the TUI provides the question screen. The installed commands below remain available during the migration.
+
 Architects keep a `## Waits on the user` list in `~/.claude/coordinator/status/<architect>.md`. The user-todo watcher merges those lists into `~/.claude/coordinator/user-todo.md`. To show it in a pane:
 
 ```bash

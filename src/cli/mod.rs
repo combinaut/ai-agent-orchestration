@@ -1,3 +1,4 @@
+mod todo;
 use std::fmt::Display;
 use std::process::ExitCode;
 
@@ -16,6 +17,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(flatten)]
+    Todo(todo::Command),
     #[command(hide = true)]
     DoctorBatch,
     /// Inspect the installation and suggest fixes.
@@ -60,6 +63,9 @@ pub fn run() -> ExitCode {
         }
     };
     match command {
+        Command::Todo(command) => command
+            .run()
+            .map_or_else(|error| todo::report(&error), |()| ExitCode::SUCCESS),
         Command::DoctorBatch => crate::external::doctor::batch::run(),
         Command::Doctor(args) => args.run(),
         Command::Legacy { action } => action.run(),

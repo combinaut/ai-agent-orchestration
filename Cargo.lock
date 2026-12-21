@@ -380,6 +380,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link",
 ]
 
 [[package]]
@@ -526,12 +527,14 @@ dependencies = [
  "base64",
  "clap",
  "crossterm",
+ "getrandom",
  "insta",
  "jiff",
  "percent-encoding",
  "ratatui",
  "regex",
  "rustix",
+ "serde",
  "serde_json",
  "shlex",
  "signal-hook 0.4.6",
@@ -542,6 +545,7 @@ dependencies = [
  "toml",
  "toml_edit",
  "tui-input",
+ "unicode-width",
  "which",
 ]
 
