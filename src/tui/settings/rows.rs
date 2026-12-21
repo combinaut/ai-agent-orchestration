@@ -11,13 +11,13 @@ pub(super) struct Item {
 }
 
 impl Item {
-    fn heading(text: &str) -> Self {
+    pub(super) fn heading(text: &str) -> Self {
         Self {
             line: Line::from(format!("  {text}")).bold(),
             index: None,
         }
     }
-    fn entry(index: usize, text: String) -> Self {
+    pub(super) fn entry(index: usize, text: String) -> Self {
         Self {
             line: Line::from(if text.chars().any(char::is_control) {
                 clean(&text)
@@ -34,13 +34,16 @@ impl App {
         if let Focus::Edit(_, Editor::List(e)) = &self.focus {
             return (entries(e), e.index);
         }
+        if self.sidebar_open() {
+            return self.sidebar.items();
+        }
         if self.status_open() {
             let mut rows = vec![Item::heading("Status line")];
             rows.extend(
                 self.blocks
                     .iter()
                     .enumerate()
-                    .map(|(i, &(b, on))| Item::entry(i, super::status::block_line(b, on))),
+                    .map(|(i, &(b, on))| Item::entry(i, self.block_line(b, on, i))),
             );
             return (rows, self.index);
         }
@@ -50,6 +53,9 @@ impl App {
         for (i, row) in visible.into_iter().enumerate() {
             self.heading(&mut items, &mut section, row);
             items.push(Item::entry(i, self.value_line(row, width)));
+            if self.query.is_none() {
+                items.extend(read_only(row));
+            }
         }
         if items.is_empty() {
             items.push(Item::heading("no setting matches"));
@@ -172,4 +178,11 @@ fn entries(e: &Entries) -> Vec<Item> {
         rows[e.index] = Item::entry(e.index, format!("    {field}▏"));
     }
     rows
+}
+
+fn read_only(row: Row) -> impl Iterator<Item = Item> {
+    super::catalog::READ_ONLY
+        .iter()
+        .filter(move |entry| entry.after == row.setting.key)
+        .map(|entry| Item::heading(&format!("  {:<26}{}", entry.name, entry.value)))
 }

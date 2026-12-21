@@ -136,6 +136,7 @@ impl App {
             Key::Char('o') if self.tab == Tab::Advanced && self.query.is_none() => {
                 self.open_editor = true;
             }
+            _ if self.sidebar_open() => self.sidebar_key(key),
             _ => return self.selected(key),
         }
         Ok(())
@@ -186,11 +187,8 @@ impl App {
 
     fn toggle(&mut self, row: Row) -> Result<()> {
         let values = choices(row.setting.kind);
-        if let Some(index) = values
-            .iter()
-            .position(|&v| v == self.draft.value(row.setting))
-        {
-            self.stage(row, values[(index + 1) % values.len()])?;
+        if let Some(next) = super::editor::next_choice(values, &self.draft.value(row.setting)) {
+            self.stage(row, values[next])?;
         }
         Ok(())
     }

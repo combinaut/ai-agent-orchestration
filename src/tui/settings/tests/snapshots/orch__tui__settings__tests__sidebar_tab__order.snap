@@ -1,0 +1,18 @@
+---
+source: src/tui/settings/tests/sidebar_tab.rs
+expression: "picture(&mut app, 100, 14)"
+---
+ Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+  Architect order (Coordinator always first)
+  ▆   Coordinator
+  ▆ > 1. Architect::Demo  1 worker
+  ▆   2. Architect::Custom::Tools  2 workers
+  ▆   3. PR::Reviewer
+
+  Workers always sit under their architect.
+  A new architect joins at the bottom.
+
+
+
+
+↑↓ select · Shift+↑↓ move · c colour · e display · s save · r reset · ←→ tab · q close

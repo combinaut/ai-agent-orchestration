@@ -52,6 +52,7 @@ pub(crate) trait Herdr {
 }
 mod colors;
 mod order;
+pub(crate) mod sidebar;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -77,7 +78,7 @@ pub(crate) struct Tree {
     pub is_linked_worktree: bool,
     pub repo_key: String,
 }
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub(crate) struct Groups {
     pub order: Vec<String>,

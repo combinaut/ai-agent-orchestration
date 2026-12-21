@@ -20,7 +20,7 @@ pub(crate) use ledger::ledger;
 pub use quota::{Quota, Response};
 pub(crate) use samples::Samples;
 pub use snapshot::UsageSnapshot;
-pub(crate) use summary::line;
+pub(crate) use summary::{line, sample_line};
 pub use window::{Pace, Window};
 
 /// Usage sources in overview order.

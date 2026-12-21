@@ -6,6 +6,9 @@ impl Session {
             Some(g) => g,
             None => self.load()?.1,
         };
+        self.write_config(&groups)
+    }
+    pub(super) fn write_config(&self, groups: &super::Groups) -> io::Result<()> {
         let root =
             env::var_os("XDG_CONFIG_HOME").map_or_else(|| self.home.join(".config"), PathBuf::from);
         let file = root.join("herdr/config.toml");
@@ -15,7 +18,7 @@ impl Session {
             file
         };
         let old = publish::optional(&path)?;
-        let new = sidebar::render(&old, &Options::new(&groups, "Text"))?;
+        let new = sidebar::render(&old, &Options::new(groups, "Text"))?;
         if old == new {
             return Ok(());
         }

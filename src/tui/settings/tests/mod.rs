@@ -178,4 +178,6 @@ fn backspace_keeps_key_order() {
     assert_eq!(app.draft.edits["ORCH_PR_AUTHOR"], "b");
 }
 
+mod sidebar_tab;
+mod status_preview;
 mod writes;

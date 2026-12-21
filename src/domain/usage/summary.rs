@@ -32,15 +32,28 @@ fn reading(items: &Value, now: f64, color: bool) -> String {
     style(&format!("{used:.0}%"), shade, color) + &arrow
 }
 
+fn tag(p: Provider, color: bool, icons: bool) -> String {
+    let (letter, icon, rgb) = match p {
+        Provider::Claude => ("C", "\u{102000}", "184;87;58"),
+        Provider::Codex => ("X", "\u{10200f}", "0;125;139"),
+        Provider::Gemini => ("G", "\u{10200e}", GREEN),
+    };
+    style(if icons { icon } else { letter }, rgb, color)
+}
+
+pub(crate) fn sample_line(color: bool) -> String {
+    Provider::ALL
+        .into_iter()
+        .zip(["24%", "12%", "8%"])
+        .map(|(p, pct)| format!("{} {}", tag(p, color, false), style(pct, GREEN, color)))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 pub(crate) fn line(cache: &Value, now: f64, color: bool, icons: bool) -> String {
     Provider::ALL
         .map(|p| {
-            let (letter, icon, rgb) = match p {
-                Provider::Claude => ("C", "\u{102000}", "184;87;58"),
-                Provider::Codex => ("X", "\u{10200f}", "0;125;139"),
-                Provider::Gemini => ("G", "\u{10200e}", GREEN),
-            };
-            let tag = style(if icons { icon } else { letter }, rgb, color);
+            let tag = tag(p, color, icons);
             let value = reading(&cache["limits"][p.name()], now, color);
             format!("{tag} {value}")
         })

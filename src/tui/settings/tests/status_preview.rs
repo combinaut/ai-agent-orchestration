@@ -1,0 +1,89 @@
+use super::*;
+use crate::external::statusline::Preview;
+use std::fs;
+
+fn fixture() -> TempDir {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    fs::create_dir_all(dir.join("shop/.git/worktrees/demo")).unwrap();
+    fs::write(dir.join("shop/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    fs::create_dir(dir.join("demo")).unwrap();
+    fs::write(
+        dir.join("demo/.git"),
+        "gitdir: ../shop/.git/worktrees/demo\n",
+    )
+    .unwrap();
+    fs::write(dir.join("shop/.git/worktrees/demo/commondir"), "../..\n").unwrap();
+    fs::write(
+        dir.join("shop/.git/worktrees/demo/HEAD"),
+        "ref: refs/heads/feat/demo\n",
+    )
+    .unwrap();
+    fs::create_dir_all(dir.join(".claude/coordinator")).unwrap();
+    fs::write(
+        dir.join(".claude/settings.json"),
+        r#"{"outputStyle":"terse"}"#,
+    )
+    .unwrap();
+    fs::write(dir.join(".claude/coordinator/usage-cache.json"),
+        r#"{"limits":{"claude":[{"label":"Weekly","used":30,"reset":1302400,"duration":604800,"observed":1000000,"bucket_id":null,"quota_group":null}]}}"#).unwrap();
+    root
+}
+
+#[test]
+fn live_values_and_block_colours() {
+    let (mut app, _home) = setup(Tab::StatusLine);
+    let root = fixture();
+    let dir = root.path();
+    app.status_values = Preview::from_files(
+        &dir.join("shop"),
+        &dir.join(".claude"),
+        1_000_000.,
+        true,
+        || false,
+    );
+    let preview = app.preview();
+    assert_eq!(
+        preview.to_string(),
+        "Preview: Opus 5.5 | 81% 191k | shop |  main | terse | C 30% · X ? · G ?"
+    );
+    let colours = preview.lines[0]
+        .spans
+        .iter()
+        .filter(|s| !s.content.trim().is_empty())
+        .map(|s| format!("{} {:?}", s.content, s.style.fg))
+        .collect::<Vec<_>>()
+        .join("\n");
+    insta::assert_snapshot!("block_colours", colours);
+    insta::assert_snapshot!("live_status", picture(&mut app, 100, 18));
+}
+
+#[test]
+fn worktree_hides_branch_and_default_style_and_respects_order() {
+    let (mut app, _home) = setup(Tab::StatusLine);
+    let root = fixture();
+    let dir = root.path();
+    fs::write(
+        dir.join(".claude/settings.json"),
+        r#"{"outputStyle":"default"}"#,
+    )
+    .unwrap();
+    app.status_values = Preview::from_files(
+        &dir.join("demo"),
+        &dir.join(".claude"),
+        1_000_000.,
+        false,
+        || false,
+    );
+    assert_eq!(app.status_values.repo.branch, "feat/demo");
+    assert_eq!(app.status_values.usage, "C 30% · X ? · G ?");
+    type_text(&mut app, "J");
+    assert_eq!(
+        app.preview().to_string(),
+        "Preview: 81% 191k | Opus 5.5 | shop |  demo | C 30% · X ? · G ?"
+    );
+    type_text(&mut app, " ");
+    assert!(!app.preview().to_string().contains("Opus"));
+    app.blocks = status::order("style,branch");
+    assert_eq!(app.preview().to_string(), "Preview: (empty)");
+}
