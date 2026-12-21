@@ -55,7 +55,13 @@ impl App {
             "style" if matches!(values.style.as_str(), "" | "default") => "concise",
             "style" => &values.style,
             _ => {
-                usage = values.usage.into_text().unwrap_or_default().to_string();
+                usage = values
+                    .usage
+                    .as_deref()
+                    .unwrap_or_default()
+                    .into_text()
+                    .unwrap_or_default()
+                    .to_string();
                 &usage
             }
         };
@@ -77,7 +83,7 @@ impl App {
             "context_window":{"remaining_percentage":81,"current_usage":{"input_tokens":191_000}},
             "output_style":{"name":values.style}
         }));
-        let line = prompt.render(&blocks, &values.repo, Some(&values.usage));
+        let line = prompt.render(&blocks, &values.repo, values.usage.as_deref());
         let shown = if line.is_empty() {
             "\x1b[2m(empty)\x1b[0m"
         } else {

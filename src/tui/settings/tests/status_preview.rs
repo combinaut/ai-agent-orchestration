@@ -2,6 +2,14 @@ use super::*;
 use crate::external::statusline::Preview;
 use std::fs;
 
+fn preview_values(dir: &std::path::Path, repo: &str, color: bool, icons: bool) -> Preview {
+    let root = dir.join(".claude");
+    let cache = fs::read(root.join("coordinator/usage-cache.json")).unwrap();
+    let cache = serde_json::from_slice(&cache).unwrap();
+    let usage = crate::domain::usage::line(&cache, 1_000_000., color, icons);
+    Preview::from_files(&dir.join(repo), &root, Some(usage))
+}
+
 fn fixture() -> TempDir {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path();
@@ -34,18 +42,11 @@ fn fixture() -> TempDir {
 fn live_values_and_block_colours() {
     let (mut app, _home) = setup(Tab::StatusLine);
     let root = fixture();
-    let dir = root.path();
-    app.status_values = Preview::from_files(
-        &dir.join("shop"),
-        &dir.join(".claude"),
-        1_000_000.,
-        true,
-        || false,
-    );
+    app.status_values = preview_values(root.path(), "shop", true, true);
     let preview = app.preview();
     assert_eq!(
         preview.to_string(),
-        "Preview: Opus 5.5 | 81% 191k | shop |  main | terse | C 30% · X ? · G ?"
+        "Preview: Opus 5.5 | 81% 191k | shop |  main | terse | \u{102000} 30% · \u{10200f} ? · \u{10200e} ?"
     );
     let colours = preview.lines[0]
         .spans
@@ -68,15 +69,12 @@ fn worktree_hides_branch_and_default_style_and_respects_order() {
         r#"{"outputStyle":"default"}"#,
     )
     .unwrap();
-    app.status_values = Preview::from_files(
-        &dir.join("demo"),
-        &dir.join(".claude"),
-        1_000_000.,
-        false,
-        || false,
-    );
+    app.status_values = preview_values(dir, "demo", false, false);
     assert_eq!(app.status_values.repo.branch, "feat/demo");
-    assert_eq!(app.status_values.usage, "C 30% · X ? · G ?");
+    assert_eq!(
+        app.status_values.usage.as_deref(),
+        Some("C 30% · X ? · G ?")
+    );
     type_text(&mut app, "J");
     assert_eq!(
         app.preview().to_string(),

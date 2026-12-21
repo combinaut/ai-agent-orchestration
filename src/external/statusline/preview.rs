@@ -1,7 +1,7 @@
 use super::{Paths, env, publish, repository};
 use crate::{
-    domain::{statusline::Repository, usage},
-    external::usage::icons,
+    domain::{statusline::Repository, usage::sample_line},
+    external::usage,
 };
 use serde_json::Value;
 use std::path::Path;
@@ -9,7 +9,7 @@ use std::path::Path;
 pub(crate) struct Preview {
     pub repo: Repository,
     pub style: String,
-    pub usage: String,
+    pub usage: Option<String>,
 }
 
 impl Default for Preview {
@@ -20,7 +20,7 @@ impl Default for Preview {
                 ..Repository::default()
             },
             style: String::new(),
-            usage: usage::sample_line(true),
+            usage: Some(sample_line(true, true)),
         }
     }
 }
@@ -32,30 +32,20 @@ fn read(path: &Path) -> Option<Value> {
 impl Preview {
     pub(crate) fn probe() -> Self {
         let cwd = env::current_dir().unwrap_or_default();
-        let color = env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
         let Ok(paths) = Paths::from_env() else {
-            return Self::default();
+            return Self {
+                usage: None,
+                ..Self::default()
+            };
         };
         Self::from_files(
             &cwd,
             paths.claude.root(),
-            crate::external::popup::now(),
-            color,
-            || icons(&paths.claude),
+            usage::line(&paths.claude, true, true),
         )
     }
 
-    pub(crate) fn from_files(
-        cwd: &Path,
-        root: &Path,
-        now: f64,
-        color: bool,
-        icons: impl FnOnce() -> bool,
-    ) -> Self {
-        let usage = read(&root.join("coordinator/usage-cache.json")).map_or_else(
-            || usage::sample_line(color),
-            |cache| usage::line(&cache, now, color, icons()),
-        );
+    pub(crate) fn from_files(cwd: &Path, root: &Path, usage: Option<String>) -> Self {
         let mut repo = repository(&cwd.to_string_lossy(), None);
         if repo.name.is_empty() {
             repo.name = "my-repo".into();

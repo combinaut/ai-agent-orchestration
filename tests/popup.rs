@@ -18,12 +18,17 @@ enum Action {
 }
 
 fn launch(home: &Path, slave: &File) -> Popup {
+    launch_with(home, slave, &[])
+}
+
+fn launch_with(home: &Path, slave: &File, vars: &[(&str, &str)]) -> Popup {
     Popup(
         Exec::cmd(env!("CARGO_BIN_EXE_orch"))
             .args(["popup", "settings"])
             .env_clear()
             .env("HOME", home)
             .env("TERM", "xterm-256color")
+            .env_extend(vars.iter().copied())
             .stdin(slave.try_clone().unwrap())
             .stdout(slave.try_clone().unwrap())
             .start()
@@ -136,4 +141,54 @@ fn settings_status_line_probes_style_on_each_visit() {
         child.0.wait_timeout(LIMIT).unwrap().unwrap().code(),
         Some(0)
     );
+}
+
+fn usage_block(home: &Path) -> String {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_orch"))
+        .arg("statusline")
+        .env_clear()
+        .env("HOME", home)
+        .env("NO_COLOR", "1")
+        .env("ORCH_STATUSLINE_BLOCKS", "usage")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).unwrap().trim_end().into()
+}
+
+#[test]
+fn settings_preview_matches_statusline_usage_with_and_without_font() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".claude/coordinator");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("usage-cache.json"), "{}").unwrap();
+    let fonts = home.path().join(if cfg!(target_os = "macos") {
+        "Library/Fonts"
+    } else {
+        ".local/share/fonts"
+    });
+    std::fs::create_dir_all(&fonts).unwrap();
+    let (mut master, slave) = terminal();
+    let _child = launch_with(home.path(), &slave, &[("NO_COLOR", "1")]);
+    picture(&mut master, b"\x1b[?2026l");
+    let escapes = regex::Regex::new(r"\x1b\[[0-?]*[ -/]*[@-~]").unwrap();
+    for tag in ['C', '\u{102000}'] {
+        let usage = usage_block(home.path());
+        assert!(usage.starts_with(tag), "{usage:?}");
+        master.write_all(b"\x1b[C").unwrap();
+        let screen = picture(&mut master, b"Chooses");
+        let text = escapes.replace_all(&screen, "");
+        let preview = text.split("Preview:").nth(1).unwrap();
+        assert!(
+            preview
+                .split_whitespace()
+                .collect::<String>()
+                .contains(&usage.split_whitespace().collect::<String>()),
+            "{text}"
+        );
+        master.write_all(b"\x1b[D").unwrap();
+        picture(&mut master, b"Coordinator");
+        std::fs::write(fonts.join("HerdrSidebarIcons-Regular.ttf"), "").unwrap();
+    }
 }

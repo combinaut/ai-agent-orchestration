@@ -162,15 +162,17 @@ async function main() {
   if (only && !shots.some(([name]) => name === only)) throw new Error('Unknown screen: ' + only)
   for (const [name, title, args, ...options] of shots) {
     if (only && name !== only) continue
-    if (name === 'ai-usage') {
+    const usageIcons = ['ai-usage', 'status-line', 'status-line-settings'].includes(name)
+    if (usageIcons) {
       const fonts = process.platform === 'darwin' ? 'Library/Fonts' : '.local/share/fonts'
       save(path.join(fonts, path.basename(iconFont)), fs.readFileSync(iconFont))
     }
     const capture = () => args ? panel(args, ...options) : status()
     const term = name === 'sidebar-settings' ? await withSidebar(socket, capture) : await capture()
-    if (name === 'ai-usage' || name === 'status-line') {
+    if (usageIcons) {
       const lines = Array.from({ length: term.rows }, (_, i) => term.buffer.active.getLine(i).translateToString())
-      if (!vendors.every(icon => lines.some(line => line.includes(icon)))) {
+      const visible = name === 'status-line-settings' ? lines.filter(line => line.includes('Preview:')) : lines
+      if (!vendors.every(icon => visible.some(line => line.includes(icon)))) {
         throw new Error(name + ' is missing vendor icons')
       }
     }

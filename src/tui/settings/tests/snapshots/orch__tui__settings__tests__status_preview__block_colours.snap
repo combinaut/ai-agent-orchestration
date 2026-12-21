@@ -14,11 +14,11 @@ shop Some(Yellow)
 | None
 terse Some(Magenta)
 | None
-C Some(Rgb(184, 87, 58))
+􂀀 Some(Rgb(184, 87, 58))
 30% Some(Rgb(56, 128, 74))
  ·  None
-X Some(Rgb(0, 125, 139))
+􂀏 Some(Rgb(0, 125, 139))
 ? Some(Rgb(117, 117, 117))
  ·  None
-G Some(Rgb(56, 128, 74))
+􂀎 Some(Rgb(56, 128, 74))
 ? Some(Rgb(117, 117, 117))

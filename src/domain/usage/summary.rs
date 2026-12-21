@@ -41,11 +41,11 @@ fn tag(p: Provider, color: bool, icons: bool) -> String {
     style(if icons { icon } else { letter }, rgb, color)
 }
 
-pub(crate) fn sample_line(color: bool) -> String {
+pub(crate) fn sample_line(color: bool, icons: bool) -> String {
     Provider::ALL
         .into_iter()
         .zip(["24%", "12%", "8%"])
-        .map(|(p, pct)| format!("{} {}", tag(p, color, false), style(pct, GREEN, color)))
+        .map(|(p, pct)| format!("{} {}", tag(p, color, icons), style(pct, GREEN, color)))
         .collect::<Vec<_>>()
         .join(" · ")
 }

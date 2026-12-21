@@ -10,13 +10,13 @@ expression: "picture(&mut app, 100, 18)"
     [x] Worktree              feat-demo
     [x] Branch                main (hidden in a worktree)
     [x] Output style          terse (hidden when default)
-    [x] AI usage              C 30% · X ? · G ?
+    [x] AI usage              􂀀 30% · 􂀏 ? · 􂀎 ?
 
 
 
 
 
-Preview: Opus 5.5 | 81% 191k | shop |  main | terse | C 30% · X ? · G ?
+Preview: Opus 5.5 | 81% 191k | shop |  main | terse | 􂀀 30% · 􂀏 ? · 􂀎 ?
 Chooses which blocks the status line shows and in what order.
 Takes effect on the next run.
 ←→ Tab   ↑↓ Select   Space Toggle   ⇧↑↓ Move   s Save   r Reset   a Apply   / Filter   q Close
