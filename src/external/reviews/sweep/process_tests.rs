@@ -32,9 +32,7 @@ fn background_children_stop_with_agent() {
         let result = collect(&pool, &mut child, Instant::now() + timeout);
         stop_group(&child);
         child.wait().unwrap();
-        let pid =
-            Pid::from_raw(fs::read_to_string(&path).unwrap().trim().parse().unwrap()).unwrap();
-        assert!(test_kill_process(pid).is_err(), "{mode}");
+        assert_descendant_gone(mode, &path);
         if mode == "wait" {
             assert!(result.unwrap_err().contains("timed out"));
         } else {
@@ -42,6 +40,21 @@ fn background_children_stop_with_agent() {
         }
     }
 }
+
+fn assert_descendant_gone(mode: &str, path: &Path) {
+    let raw = fs::read_to_string(path).unwrap();
+    let pid = Pid::from_raw(raw.trim().parse().unwrap()).unwrap();
+    let end = Instant::now() + Duration::from_secs(2);
+    loop {
+        let status = test_kill_process(pid);
+        if status == Err(rustix::io::Errno::SRCH) {
+            return;
+        }
+        assert!(Instant::now() < end, "{mode}: pid {pid} remains: {status:?}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[test]
 fn late_output_across_poll_intervals() {
     let signal = AtomicUsize::new(0);
