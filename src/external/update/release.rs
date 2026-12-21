@@ -31,14 +31,13 @@ fn download(url: &str, seconds: u64, max: usize) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-pub(super) fn latest(seconds: u64) -> io::Result<Option<Release>> {
+pub(super) fn latest(seconds: u64) -> io::Result<Release> {
     let bytes = download(
         &format!("https://api.github.com/repos/{REPO}/releases/latest"),
         seconds,
         256 * 1024,
     )?;
-    let release: Release = serde_json::from_slice(&bytes)?;
-    Ok(release.newer()?.then_some(release))
+    Ok(serde_json::from_slice(&bytes)?)
 }
 
 pub(super) fn verified(release: &Release) -> io::Result<Vec<u8>> {

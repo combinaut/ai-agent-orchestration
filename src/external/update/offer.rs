@@ -1,7 +1,7 @@
 use super::{CURRENT, Installation, Method, Release, brew, release};
 use std::io;
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default)]
 pub(crate) struct Offer {
     pub(crate) release: Option<Release>,
     pub(crate) notice: Option<String>,
@@ -20,7 +20,15 @@ impl Offer {
 
 impl Installation {
     pub(super) fn offer(&self, seconds: u64) -> io::Result<Offer> {
-        let latest = release::latest(seconds);
+        self.offer_from(release::latest(seconds), seconds)
+    }
+
+    pub(super) fn offer_from(
+        &self,
+        latest: io::Result<Release>,
+        seconds: u64,
+    ) -> io::Result<Offer> {
+        let latest = latest.and_then(|release| Ok(release.newer()?.then_some(release)));
         match self.kind {
             Method::Brew => brew::offer(self.root.as_deref(), latest.ok().flatten(), seconds),
             Method::Direct => Ok(Offer {

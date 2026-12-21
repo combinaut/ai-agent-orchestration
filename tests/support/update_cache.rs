@@ -76,3 +76,20 @@ fi
     assert!(applied.status.success(), "{applied:?}");
     assert!(kit.calls().ends_with("refreshed\n"));
 }
+
+#[test]
+fn brew_and_direct_keep_distinct_offers_in_one_home() {
+    let mut kit = super::brew::brew_kit("98.0.0");
+    let brew_exe = kit.exe.clone();
+    let direct_exe = kit.file(DIRECT);
+    fs::create_dir_all(direct_exe.parent().unwrap()).unwrap();
+    fs::copy(&brew_exe, &direct_exe).unwrap();
+
+    kit.exe.clone_from(&direct_exe);
+    assert!(String::from_utf8_lossy(&kit.run("hook", true).stdout).contains("v99.0.0"));
+    kit.exe = brew_exe;
+    assert!(String::from_utf8_lossy(&kit.run("hook", true).stdout).contains("v98.0.0"));
+    kit.exe = direct_exe;
+    assert!(String::from_utf8_lossy(&kit.run("hook", true).stdout).contains("v99.0.0"));
+    assert_eq!(kit.calls().matches("releases/latest").count(), 1);
+}

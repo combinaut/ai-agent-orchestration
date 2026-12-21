@@ -22,10 +22,8 @@ pub(super) fn refresh(root: Option<&Path>, name: &str, seconds: u64) -> io::Resu
     fs::create_dir_all(&dir)?;
     let _lock = locks::wait(&dir, "update-tap.lock", locks::TAP_WAIT).map_err(locks::busy)?;
     let path = dir.join("update-taps.json");
-    let mut entries: BTreeMap<PathBuf, Refresh> =
-        serde_json::from_value(state::read(&path)).unwrap_or_default();
     let at = now();
-    entries.retain(|_, entry| (0.0..CHECK_INTERVAL).contains(&(at - entry.at)));
+    let mut entries = recent_refreshes(&path, at);
     if let Some(entry) = entries.get(&repo) {
         return entry
             .error
@@ -53,6 +51,13 @@ pub(super) fn refresh(root: Option<&Path>, name: &str, seconds: u64) -> io::Resu
     );
     state::write(&path, &entries)?;
     result
+}
+
+fn recent_refreshes(path: &Path, at: f64) -> BTreeMap<PathBuf, Refresh> {
+    let mut entries: BTreeMap<PathBuf, Refresh> =
+        serde_json::from_value(state::read(path)).unwrap_or_default();
+    entries.retain(|_, entry| (0.0..CHECK_INTERVAL).contains(&(at - entry.at)));
+    entries
 }
 
 fn repository(root: Option<&Path>, name: &str, seconds: u64) -> io::Result<PathBuf> {
