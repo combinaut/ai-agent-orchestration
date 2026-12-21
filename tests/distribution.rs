@@ -41,11 +41,7 @@ impl Home {
         fs::write(
             root.join("release"),
             r#"#!/bin/sh
-echo "$*" > "$HOME/called"
-if test -t 0; then echo tty
-elif ( : 3<&0 ) 2>/dev/null; then cat
-else echo closed
-fi > "$HOME/input"
+touch "$HOME/called"
 "#,
         )
         .unwrap();
@@ -83,23 +79,23 @@ fi > "$HOME/input"
         assert!(!root.join("bad").exists(), "{out:?}");
         out
     }
-    fn success(&self, command: &str, tty: bool, stdin: &str, args: &str) {
+    fn success(&self, command: &str, tty: bool) -> String {
         let out = self.run(command, "ok", tty);
         assert!(out.status.success(), "{out:?}");
         let root = self.0.path();
+        let binary = root.join(".local/bin/orch");
         assert_eq!(
-            fs::read(root.join(".local/bin/orch")).unwrap(),
+            fs::read(&binary).unwrap(),
             fs::read(root.join("release")).unwrap()
         );
-        assert_eq!(
-            fs::read_to_string(root.join("called")).unwrap().trim(),
-            args
+        assert_ne!(
+            fs::metadata(binary).unwrap().permissions().mode() & 0o100,
+            0
         );
-        assert_eq!(
-            fs::read_to_string(root.join("input")).unwrap().trim(),
-            stdin,
-            "{out:?}"
-        );
+        assert!(!root.join("called").exists());
+        let message = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(message.lines().last(), Some("Run orch setup"));
+        message
     }
 }
 fn terminal(command: &str) -> Command {
@@ -121,14 +117,15 @@ fn documented_download() {
     ] {
         assert!(doc.lines().any(|row| row == line));
     }
-    Home::new().success(line, true, "tty", "setup");
-    Home::new().success(&format!("{line} <&-"), false, "closed", "setup");
-    Home::new().success(
-        &format!("echo redirected | {line}"),
-        false,
-        "redirected",
-        "setup",
-    );
+    let message = Home::new().success(line, true);
+    assert!(message.contains(r#"export PATH="$HOME/.local/bin:$PATH""#));
+    Home::new().success(&format!("{line} <&-"), false);
+    Home::new().success(&format!("echo redirected | {line}"), false);
+}
+#[test]
+fn path_hint_is_omitted_when_orch_is_on_path() {
+    let message = Home::new().success(r#"PATH="$HOME/.local/bin:$PATH" bash get.sh"#, false);
+    assert!(!message.contains("export PATH"));
 }
 #[test]
 fn incomplete_downloads_do_not_install() {
@@ -165,22 +162,14 @@ fn truncated_invocation() {
     }
 }
 #[test]
-fn stdin_and_arguments() {
-    let args = "setup --env herdr";
+fn scripts_and_pipes_only_install_the_binary() {
     for cmd in [
         "echo redirected | bash get.sh --env herdr",
         r#"echo redirected | bash -c "$(cat get.sh)" _ --env herdr"#,
+        "bash <(cat get.sh)",
+        "cat get.sh | bash -s",
     ] {
-        Home::new().success(cmd, true, "redirected", args);
+        Home::new().success(cmd, false);
     }
-    Home::new().success("bash <(cat get.sh) --env herdr", false, "", args);
-    Home::new().success("cat get.sh | bash -s -- --env herdr", false, "", args);
-    for shell in ["/bin/bash", "bash"] {
-        Home::new().success(
-            &format!("cat get.sh | {shell} -s -- --env herdr"),
-            true,
-            "tty",
-            args,
-        );
-    }
+    Home::new().success("cat get.sh | /bin/bash -s", true);
 }

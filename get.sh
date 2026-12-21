@@ -36,12 +36,12 @@ main() {
   chmod 755 "$stage/orch"
   test ! -d "$bin/orch"
   mv -f "$stage/orch" "$bin/orch"
-  export PATH="$bin:$PATH"
-  if [[ $- == *s* ]] && { : < /dev/tty; } 2> /dev/null; then
-    "$bin/orch" setup "$@" < /dev/tty
-  else
-    "$bin/orch" setup "$@"
+  printf 'Installed %s\n' "$bin/orch"
+  if [[ $(command -v orch) != "$bin/orch" ]]; then
+    echo 'Add ~/.local/bin to the front of your PATH.'
+    echo "export PATH=\"\$HOME/.local/bin:\$PATH\""
   fi
+  echo 'Run orch setup'
 }
 
-{ main "$@"; }
+{ main; }
