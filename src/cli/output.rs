@@ -1,0 +1,89 @@
+use super::{Cli, CommandFactory, Display, ExitCode};
+pub(super) fn status(name: &str, result: crate::domain::agents::Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{name}: {e}");
+            ExitCode::from(e.status())
+        }
+    }
+}
+pub(super) fn trailing(args: &[String], run: fn(&[String]) -> ExitCode) -> ExitCode {
+    // Clap consumes a leading separator even for trailing arguments.
+    if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
+        return run(&std::env::args().skip(2).collect::<Vec<_>>());
+    }
+    run(args)
+}
+
+pub(super) fn report_error(code: ExitCode, error: impl Display) -> ExitCode {
+    eprintln!("orch: {error}");
+    code
+}
+
+pub(super) fn popup() -> ExitCode {
+    match crate::external::settings::popup::FileStore::open() {
+        Ok((store, draft)) => crate::tui::settings::run(Box::new(store), draft),
+        Err(error) => report_error(ExitCode::from(crate::SettingsError::STATUS), error),
+    }
+}
+pub(super) fn ask(args: &[String]) -> ExitCode {
+    match crate::external::questions::ask(args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("{err}");
+            ExitCode::from(err.status())
+        }
+    }
+}
+pub(super) fn panel(result: std::io::Result<ExitCode>) -> ExitCode {
+    result.unwrap_or_else(|e| report_error(ExitCode::FAILURE, e))
+}
+pub(super) fn open(name: &str) -> ExitCode {
+    panel(crate::external::popup::open(name).map(|()| ExitCode::SUCCESS))
+}
+pub(super) fn interactive() -> bool {
+    use std::io::{self, IsTerminal};
+    io::stdin().is_terminal() && io::stdout().is_terminal()
+}
+pub(super) fn one_line(value: &str) -> String {
+    value
+        .chars()
+        .map(|c| {
+            if c.is_control() {
+                c.escape_default().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
+pub(super) fn parse_error(error: &clap::Error) -> ExitCode {
+    if error.use_stderr()
+        && Cli::command()
+            .ignore_errors(true)
+            .try_get_matches()
+            .is_ok_and(|m| m.subcommand_name() == Some("sweep"))
+    {
+        let usage = error
+            .to_string()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        return report_error(ExitCode::FAILURE, one_line(&usage));
+    }
+    if let Err(source) = error.print() {
+        return report_error(ExitCode::FAILURE, source);
+    }
+    ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn error_keeps_command_status() {
+        let status = report_error(ExitCode::from(73), "cannot create file");
+        assert_eq!(status, ExitCode::from(73));
+    }
+}

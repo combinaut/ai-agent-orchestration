@@ -46,7 +46,9 @@ enum Preview {
 impl Setup {
     pub(super) fn run(self) -> Result<ExitCode, Error> {
         if let Some(preview) = self.command {
-            if let Preview::Register(action) = preview { return Ok(registration::run(action)); }
+            if let Preview::Register(action) = preview {
+                return Ok(registration::run(action));
+            }
             return preview.run().map(|()| ExitCode::SUCCESS);
         }
         let mut session = Session::open(self.links_only, self.env)?;

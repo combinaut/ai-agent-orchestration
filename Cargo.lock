@@ -232,6 +232,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crumbkit-signal"
+version = "0.6.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce3aff99b1d4ff966cd814c248fa339d0897f8403a2698875687faca6dd63ab8"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "crypto-common"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -816,7 +825,9 @@ dependencies = [
  "bigdecimal",
  "clap",
  "crossterm",
+ "crumbkit-signal",
  "csv",
+ "fastrand",
  "flate2",
  "getrandom",
  "hex",
@@ -825,6 +836,7 @@ dependencies = [
  "jiff",
  "notify",
  "percent-encoding",
+ "proc_pidinfo",
  "prost",
  "ratatui",
  "regex",
@@ -946,6 +958,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "proc_pidinfo"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29492a7b48a00ab80202528e235d2f80a04ccff3747540b4ec6881f2f2bc42d1"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

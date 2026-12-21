@@ -1,6 +1,6 @@
 use crate::{
     domain::statusline::Prompt,
-    external::{paths::ClaudePaths, publish, settings},
+    external::{paths::Paths, publish, settings},
 };
 use std::{env, fs, path::Path};
 mod git;
@@ -67,17 +67,14 @@ fn stamp(path: &Path) -> Option<String> {
         meta.len()
     ))
 }
-fn configured(paths: &ClaudePaths) -> Option<String> {
-    let default = paths.orchestration();
-    let path = env::var_os("ORCH_CONFIG")
-        .filter(|p| !p.is_empty())
-        .map_or_else(|| default.clone(), Into::into);
+fn configured(paths: &Paths) -> Option<String> {
+    let path = paths.orch.settings();
     if !path.is_file() || path.metadata().ok()?.len() > 1_048_576 {
         return None;
     }
-    let cache = paths.root().join("coordinator/statusline-blocks");
-    let before = stamp(&path)?;
-    if path == default
+    let cache = paths.orch.state("usage").join("statusline-blocks");
+    let before = stamp(path)?;
+    if env::var_os("ORCH_CONFIG").is_none_or(|v| v.is_empty())
         && let Ok(data) = publish::optional(&cache)
     {
         let mut lines = data.lines();
@@ -85,10 +82,12 @@ fn configured(paths: &ClaudePaths) -> Option<String> {
             return Some(lines.collect::<Vec<_>>().join(","));
         }
     }
-    let blocks = settings::usage_values()
+    let blocks = settings::resolved()
         .ok()?
         .remove("ORCH_STATUSLINE_BLOCKS")?;
-    if path == default && stamp(&path).as_ref() == Some(&before) {
+    if env::var_os("ORCH_CONFIG").is_none_or(|v| v.is_empty())
+        && stamp(path).as_ref() == Some(&before)
+    {
         let rows = blocks.replace(',', "\n");
         let _ = publish::write(
             &cache,
@@ -100,7 +99,7 @@ fn configured(paths: &ClaudePaths) -> Option<String> {
     }
     Some(blocks)
 }
-pub(crate) fn blocks(paths: &ClaudePaths) -> String {
+pub(crate) fn blocks(paths: &Paths) -> String {
     env::var("ORCH_STATUSLINE_BLOCKS")
         .ok()
         .or_else(|| configured(paths))

@@ -1,13 +1,12 @@
 //! Checks the orch binary's interface.
 
+#[path = "slot/support.rs"]
+mod support;
 use std::process::Command;
 
 #[test]
 fn version_matches_package() {
-    let output = Command::new(env!("CARGO_BIN_EXE_orch"))
-        .arg("--version")
-        .output()
-        .unwrap();
+    let output = support::output(Command::new(env!("CARGO_BIN_EXE_orch")).arg("--version"));
     assert!(output.status.success());
     assert_eq!(
         output.stdout,
@@ -17,10 +16,7 @@ fn version_matches_package() {
 
 #[test]
 fn help_lists_version_flag() {
-    let output = Command::new(env!("CARGO_BIN_EXE_orch"))
-        .arg("--help")
-        .output()
-        .unwrap();
+    let output = support::output(Command::new(env!("CARGO_BIN_EXE_orch")).arg("--help"));
     assert!(output.status.success());
     let help = String::from_utf8(output.stdout).unwrap();
     assert!(help.contains("Usage: orch"));
@@ -30,10 +26,7 @@ fn help_lists_version_flag() {
 #[test]
 fn usage_errors_exit_with_status_two() {
     for args in [&[][..], &["--unknown"], &["unknown"]] {
-        let output = Command::new(env!("CARGO_BIN_EXE_orch"))
-            .args(args)
-            .output()
-            .unwrap();
+        let output = support::output(Command::new(env!("CARGO_BIN_EXE_orch")).args(args));
         assert_eq!(output.status.code(), Some(2));
         assert_eq!(output.stdout, b"");
         assert_ne!(output.stderr, b"");

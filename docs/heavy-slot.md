@@ -14,6 +14,7 @@ heavy-slot stop example-tests               # stops that slot's job
 
 A slot is a file in `~/.claude/heavy-slots/` that holds the job's pid. `take` removes it when the job ends.
 
+- Rust `orch slot` needs a filesystem that supports atomic no-replace rename for directories and files. On unsupported volumes such as exFAT, locking fails with exit 73. Use a shared slot directory on APFS or HFS+ on macOS.
 - If the cap stays full, `take` prints `NEED SLOT`.
 - `take` exits 73 when the slot directory is not writable (for example in a sandbox). Run it again with write access to that directory.
 - Never create slot files by hand. Stop a job with `heavy-slot stop`, never with `pkill`.

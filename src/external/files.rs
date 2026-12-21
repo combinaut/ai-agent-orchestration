@@ -13,3 +13,7 @@ impl From<std::io::Error> for Error {
         Self::Io(error.to_string())
     }
 }
+pub(crate) mod slot_settings;
+mod slots;
+
+pub(crate) use slots::{FolderLock, LockAttempt, Occupant, SavedStart, SlotFolder};
