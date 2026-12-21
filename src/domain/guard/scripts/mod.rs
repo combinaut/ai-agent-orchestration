@@ -79,6 +79,7 @@ impl Scan<'_> {
             return None;
         }
         let mut seen = HashSet::new();
+        let mut failure = None;
         for code in &p.readings {
             if !seen.insert(code) {
                 continue;
@@ -96,21 +97,23 @@ impl Scan<'_> {
             if reason.as_deref().is_some_and(|r| r.starts_with(BROAD_KILL)) {
                 return Some(format!("{BROAD_KILL} Found inside {}.", p.source));
             }
-            if reason.is_some() {
-                return reason;
+            match reason.as_deref() {
+                Some(super::TOKEN_ERROR) => failure = reason,
+                Some(_) => return reason,
+                None => {}
             }
         }
-        None
+        failure
     }
     fn code(&mut self, code: &str, dir: &Path, depth: u8, visited: &mut Visits) -> Denial {
         let text = patterns::CONTINUATION.replace_all(code, "");
+        let original = code;
         let code = bounded(&text);
-        let mut stages = shell::command(code);
-        if stages.iter().any(|s| s.end == shell::End::Incomplete) {
+        let mut stages = continued(|| bounded(original), code);
+        if stages.iter().any(|s| s.end == shell::End::Incomplete)
+            || shell::failure(&stages).is_some()
+        {
             stages.extend(shell::command(&code.replace(['"', '\'', '\\'], "")));
-        }
-        if let Some(reason) = script_failure(&stages, 3) {
-            return Some(reason);
         }
         if processes::broad(&stages, 0)
             || stages
@@ -122,8 +125,18 @@ impl Scan<'_> {
         if code != text {
             return Some("Here document exceeds the shell scan limit.".into());
         }
-        self.scripts(&stages, dir, depth + 1, visited)
+        script_failure(&stages, 3).or_else(|| self.scripts(&stages, dir, depth + 1, visited))
     }
+}
+
+pub(super) fn continued<'a>(original: impl FnOnce() -> &'a str, joined: &str) -> Vec<Stage> {
+    shell::parse(joined).unwrap_or_else(|| {
+        let raw = shell::command(original());
+        match shell::failure(&raw) {
+            Some(_) => raw,
+            None => shell::command(joined),
+        }
+    })
 }
 
 fn script_failure(stages: &[Stage], remaining: u8) -> Denial {

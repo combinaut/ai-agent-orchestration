@@ -37,6 +37,7 @@ pub(crate) trait Facts {
 }
 pub(crate) const DENIED: u8 = 2;
 type Denial = Option<String>;
+const TOKEN_ERROR: &str = "Cannot tokenize the shell command safely. Simplify it and retry.";
 const NESTING: &str = "Shell command nesting exceeds the scan limit.";
 fn base(word: &str) -> &str {
     word.rsplit('/').next().unwrap_or_default()
@@ -87,14 +88,17 @@ impl Scan<'_> {
         }
         let original = raw;
         let raw = patterns::CONTINUATION.replace_all(raw, "");
-        let stages = shell::command(&raw);
+        let stages = scripts::continued(|| original, &raw);
         if let Some(reason) = preliminary(&stages) {
             return Some(reason);
         }
-        if let Some(reason) = self.scripts(&stages, cwd, 0, &mut std::collections::HashSet::new()) {
-            return Some(reason);
+        let script = self.scripts(&stages, cwd, 0, &mut std::collections::HashSet::new());
+        match script.as_deref() {
+            None | Some(TOKEN_ERROR) => self
+                .stages(&stages, cwd, original, depth, strict)
+                .or(script),
+            _ => script,
         }
-        self.stages(&stages, cwd, original, depth, strict)
     }
     fn stages(
         &mut self,

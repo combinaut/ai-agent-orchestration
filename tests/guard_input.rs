@@ -37,15 +37,48 @@ fn both(command: &str) {
 }
 
 #[test]
-fn incomplete_quotes_with_substitutions() {
+fn repairs_reject_shell_syntax() {
+    for prefix in ["echo '", "echo \"", "cat <<EOF\n", "cat <<'EOF'\n"] {
+        reject_syntax(prefix);
+    }
+}
+
+fn reject_syntax(prefix: &str) {
+    for tail in [
+        "$",
+        "$HOME",
+        "`date`",
+        "${HOME}",
+        "$(date)",
+        "\\$(date)",
+        "<(date)",
+        ">(date)",
+        "=(date)",
+        "$<(date)",
+        "<",
+        ">",
+        "=",
+        "2>>file",
+        ";",
+        "|",
+        "&",
+        "\\",
+        "\n",
+        "\t",
+        "\\\nmore",
+    ] {
+        both(&format!("{prefix}text {tail}"));
+    }
+}
+
+#[test]
+fn incomplete_substitutions() {
     for cmd in [
+        "cat <<-EOF\n\ttext",
+        "cat <<EOF\n\\\nhello",
         "echo '$(kill -9 -1)",
         "echo '`kill -9 -1`",
         "echo '${x:-$(kill -9 -1)}",
-        "echo '${HOME}",
-        r#"echo "\$(kill -9 -1)"#,
-        "cat <<EOF\n\\$(kill -9 -1)",
-        "cat <<'EOF'\n$(kill -9 -1)",
         "echo `kill -9 -1",
         "echo $(kill -9 -1",
         r#"echo "$(kill -9 -1)"#,

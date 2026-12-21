@@ -156,8 +156,15 @@ fn events(home: &Home, repo: &Path) {
     );
     home.check(repo, "git commit -m \"unterminated");
     home.compare("{}", Mode::Strict);
-    home.check(repo, "echo 'hello");
-    for cmd in ["git status", "git push origin main", "echo 'hello"] {
+    for cmd in [
+        "git status",
+        "git push origin main",
+        "echo 'hello",
+        "echo \"Fix: dev_2, v1.0-rc",
+        "cat <<EOF\nHello world",
+        "cat <<'EOF'\nCafé",
+    ] {
+        home.check(repo, cmd);
         let call = json!({"name":"run_command","args":{"CommandLine":cmd}});
         home.compare(&json!({"toolCall":call,"cwd":repo}).to_string(), Mode::Agy);
     }

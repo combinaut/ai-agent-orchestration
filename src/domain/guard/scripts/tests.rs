@@ -96,6 +96,25 @@ fn exact_budget() {
 }
 
 #[test]
+fn continued_commands_check_the_prefix_and_tail() {
+    use crate::domain::guard::tests::{FIXTURE, denial};
+    let dir = std::path::Path::new("/");
+    for cmd in ["p\\\n kill -f vite; echo 'hello", "echo 'a\\\nb"] {
+        assert!(denial(&FIXTURE, cmd, dir).is_some(), "{cmd}");
+    }
+    assert!(denial(&FIXTURE, "ec\\\nho 'hello", dir).is_none());
+}
+
+#[test]
+fn top_level_script_rewrites_are_checked() {
+    use crate::domain::guard::tests::{FIXTURE, denial};
+    let dir = std::path::Path::new("/fixture/scripts");
+    let cmd = r#"echo true > a.sh; bash a.sh; echo "echo 'x;" > a.sh; bash a.sh"#;
+    let reason = denial(&FIXTURE, cmd, dir);
+    assert_eq!(reason.as_deref(), Some(super::super::TOKEN_ERROR));
+}
+
+#[test]
 fn repeated_nested_file_counts_once() {
     let mut scan = super::Scan {
         facts: &crate::domain::guard::tests::FIXTURE,

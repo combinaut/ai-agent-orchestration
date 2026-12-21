@@ -1,5 +1,5 @@
 use super::{End, Stage, TokenizerError, parse};
-use crate::domain::guard::Denial;
+use crate::domain::guard::{Denial, TOKEN_ERROR};
 
 pub(super) fn recover(raw: &str, error: TokenizerError) -> Vec<Stage> {
     repair(raw, error).unwrap_or_else(|| rejected(raw))
@@ -18,11 +18,11 @@ fn repair(raw: &str, error: TokenizerError) -> Option<Vec<Stage>> {
 }
 
 fn repair_quote(raw: &str, offset: usize) -> Option<Vec<Stage>> {
-    let tail = raw.get(offset..)?;
-    if has_expansion(tail) {
+    let mut tail = raw.get(offset..)?.chars();
+    let quote = tail.next()?;
+    if !plain_text(tail.as_str()) {
         return None;
     }
-    let quote = tail.chars().next()?;
     let mut result = parse(&format!("{raw}{quote}"))?;
     let last = result.last_mut()?;
     if !last.subs.is_empty() {
@@ -33,19 +33,25 @@ fn repair_quote(raw: &str, offset: usize) -> Option<Vec<Stage>> {
 }
 
 fn repair_document(raw: &str, tags: &str) -> Option<Vec<Stage>> {
-    let input = format!("{raw}\n{}\n", tags.trim_matches('`'));
+    let input = format!("{raw}\n{}\n", super::unquote_str(tags.trim_matches('`')));
     let tokens = super::tokenize_str(&input).ok()?;
     let document = tokens.windows(3).rfind(|group| {
         matches!(&group[0], brush_parser::Token::Operator(op, _) if matches!(op.as_str(), "<<" | "<<-"))
     })?;
-    if has_expansion(document[2].to_str()) {
+    let brush_parser::Token::Word(_, span) = &document[1] else {
+        return None;
+    };
+    let header = raw.get(span.end.byte_offset..)?;
+    let body = header.split_once('\n').map_or("", |(_, body)| body);
+    if !plain_text(body) {
         return None;
     }
     Some(super::stages(tokens))
 }
 
-fn has_expansion(text: &str) -> bool {
-    text.contains("$(") || text.contains('`') || text.contains("${")
+fn plain_text(text: &str) -> bool {
+    text.chars()
+        .all(|c| c.is_alphanumeric() || " .,:_-".contains(c))
 }
 
 fn rejected(raw: &str) -> Vec<Stage> {
@@ -55,7 +61,7 @@ fn rejected(raw: &str) -> Vec<Stage> {
         .flatten()
         .collect::<Vec<_>>();
     prefix.push(Stage {
-        parse_error: Some("Cannot tokenize the shell command safely. Simplify it and retry."),
+        parse_error: Some(TOKEN_ERROR),
         ..Stage::default()
     });
     prefix
