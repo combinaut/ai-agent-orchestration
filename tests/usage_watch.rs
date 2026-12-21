@@ -45,8 +45,7 @@ fn collect(home: &Path, old: bool) -> Value {
     assert!(cache["gemini_probed_at"].is_number());
     cache["gemini_probed_at"] = Value::Null;
     for p in ["claude", "gemini", "codex"] {
-        let w = &mut cache["limits"][p][0];
-        if !w.is_null() {
+        if let Some(w) = cache["limits"][p].get_mut(0) {
             w["observed"] = Value::Null;
             normalize_numbers(w);
         }
@@ -129,4 +128,52 @@ fn normalize_numbers(w: &mut Value) {
             w[key] = v.into();
         }
     }
+}
+
+#[test]
+fn indexed_rollout_from_older_thread() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    tool(home, "codex", "exit 1");
+    tool(home, "agy", "exit 1");
+    let root = home.join(".codex");
+    let sessions = root.join("sessions/2020/01/01");
+    fs::create_dir_all(&sessions).unwrap();
+    let file = sessions.join("rollout-test.jsonl");
+    let now = std::time::SystemTime::UNIX_EPOCH
+        .elapsed()
+        .unwrap()
+        .as_secs();
+    let row = serde_json::json!({"timestamp":now,"payload":{"type":"token_count","rate_limits":{"primary":{"window_minutes":10080,"used_percent":44,"resets_at":now+3600}}}});
+    fs::write(&file, row.to_string()).unwrap();
+    let db = rusqlite::Connection::open(root.join("state_5.sqlite")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE threads(rollout_path TEXT, archived INTEGER, updated_at INTEGER)",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO threads VALUES (?,0,?)",
+        rusqlite::params![file.to_str().unwrap(), i64::try_from(now).unwrap()],
+    )
+    .unwrap();
+    let rust = collect(home, false);
+    assert_eq!(rust["limits"]["codex"][0]["used"], 44.);
+    fs::remove_file(home.join(CACHE)).unwrap();
+    assert_eq!(collect(home, true), rust);
+}
+
+#[test]
+fn interrupted_probe_does_not_publish() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    tool(
+        home,
+        "codex",
+        "read -r hello\nkill -TERM \"$PPID\"\nread -r request",
+    );
+    tool(home, "agy", GEMINI);
+    let status = command(home, false).status().unwrap();
+    assert_eq!(status.code(), Some(143));
+    assert!(!home.join(CACHE).exists());
+    assert!(!home.join("hits").exists());
 }

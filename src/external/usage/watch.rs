@@ -1,13 +1,11 @@
-use super::{now, probe, read, rollouts, samples};
-use crate::{domain::usage::Cache, external::settings, paths::Paths};
+use super::collect;
+use crate::{external::settings, paths::Paths};
 use signal_hook::{
     consts::{SIGINT, SIGTERM},
     flag,
 };
 use std::{
-    env, fs,
-    io::{self, Write},
-    path::{Path, PathBuf},
+    io,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -25,45 +23,6 @@ fn enabled() -> bool {
     }
 }
 
-fn save(dir: &Path, path: &Path, cache: &Cache) -> io::Result<()> {
-    let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    writeln!(file, "{}", cache.encode())?;
-    file.as_file().sync_all()?;
-    file.persist(path)?;
-    Ok(())
-}
-
-fn refresh(root: &Path, codex: &Path, stop: &dyn Fn() -> bool) -> io::Result<()> {
-    let start = now();
-    let dir = root.join("coordinator");
-    fs::create_dir_all(&dir)?;
-    let path = dir.join("usage-cache.json");
-    let lock = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path.with_extension("lock"))?;
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(fs::TryLockError::WouldBlock) => return Ok(()),
-        Err(fs::TryLockError::Error(e)) => return Err(e),
-    }
-    let mut cache = Cache::parse(&read(&path).unwrap_or_default());
-    cache.claude = samples(root, start).limits();
-    let reply = probe::codex(stop);
-    let observed = now();
-    cache.codex(reply.as_ref(), observed, || {
-        rollouts::recent(codex, observed, stop)
-    });
-    if cache.due(start) && !stop() {
-        let report = probe::gemini(stop).unwrap_or_default();
-        cache.gemini(&report, start, now());
-    }
-    if stop() {
-        return Ok(());
-    }
-    save(&dir, &path, &cache)
-}
-
 fn pass(signal: &AtomicUsize) -> io::Result<()> {
     let started = Instant::now();
     let stop =
@@ -72,10 +31,7 @@ fn pass(signal: &AtomicUsize) -> io::Result<()> {
         return Ok(());
     }
     let paths = Paths::for_settings().map_err(io::Error::other)?;
-    let codex = env::var_os("CODEX_HOME")
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| paths.claude.home().join(".codex"), PathBuf::from);
-    refresh(paths.claude.root(), &codex, &stop)
+    collect::refresh(&paths.claude, &stop, false, None)
 }
 
 pub(crate) fn watch(repeat: bool, interval: Duration) -> io::Result<u8> {

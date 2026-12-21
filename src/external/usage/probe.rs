@@ -2,7 +2,8 @@ use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
     process::{Pid, Signal, kill_process_group},
 };
-use serde_json::{Value, json};
+use serde_json::Value;
+mod rpc;
 use std::{
     io::{Read, Write},
     os::unix::fs::symlink,
@@ -95,27 +96,6 @@ impl<'a> Probe<'a> {
         }
     }
 
-    fn rpc(mut self) -> Option<Value> {
-        self.send(json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"orch-usage","version":"1"}}}))?;
-        let mut start = 0;
-        let mut requested = false;
-        while let Some(reply) = self.reply(&mut start) {
-            match reply["id"].as_u64() {
-                Some(1) if !requested => {
-                    reply.get("result")?;
-                    self.send(json!({"method":"initialized"}))?;
-                    self.send(json!({"id":2,"method":"account/rateLimits/read"}))?;
-                    requested = true;
-                }
-                Some(2) if requested => {
-                    return reply.get("result").filter(|v| v.is_object()).cloned();
-                }
-                _ => {}
-            }
-        }
-        None
-    }
-
     fn report(mut self) -> Option<Value> {
         while self.chunk()? {}
         while let Some(tick) = self.tick() {
@@ -131,11 +111,14 @@ impl<'a> Probe<'a> {
     }
 }
 
-pub(super) fn codex(stop: &dyn Fn() -> bool) -> Option<Value> {
+pub(super) fn codex(
+    stop: &dyn Fn() -> bool,
+    account: Option<&mut crate::Account>,
+) -> Option<Value> {
     let mut cmd = Command::new("codex");
     cmd.args(["app-server", "--listen", "stdio://"])
         .stdin(Stdio::piped());
-    Probe::start(&mut cmd, stop)?.rpc()
+    Probe::start(&mut cmd, stop)?.rpc(account)
 }
 
 pub(super) fn gemini(stop: &dyn Fn() -> bool) -> Option<Value> {

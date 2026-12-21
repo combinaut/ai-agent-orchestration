@@ -14,21 +14,34 @@ pub(crate) fn epoch(v: &Value) -> Option<f64> {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Window {
-    pub(crate) label: String,
-    pub(crate) used: Option<f64>,
-    pub(crate) reset: Option<f64>,
-    pub(crate) duration: Option<f64>,
-    pub(crate) observed: Option<f64>,
-    pub(crate) bucket: Option<String>,
-    pub(crate) group: Option<String>,
+/// One provider quota or spend window.
+pub struct Window {
+    /// Provider display name for this limit.
+    pub label: String,
+    /// Percentage consumed.
+    pub used: Option<f64>,
+    /// Reset time in Unix seconds.
+    pub reset: Option<f64>,
+    /// Window duration in seconds.
+    pub duration: Option<f64>,
+    /// Reading time in Unix seconds.
+    pub observed: Option<f64>,
+    /// Codex bucket identifier.
+    pub bucket: Option<String>,
+    /// AGY quota group.
+    pub group: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
-pub(super) enum Pace {
+/// Linear depletion relative to the reset time.
+pub enum Pace {
+    /// No usable projection.
     Unknown,
+    /// Depletion before reset.
     Short,
+    /// At most ten percent projected spare.
     Tight,
+    /// More than ten percent projected spare.
     Good,
 }
 
@@ -55,7 +68,21 @@ impl Window {
                 .is_some_and(|t| (0.0..=FRESH).contains(&(now - t)))
     }
 
-    pub(super) fn pace(&self, now: f64) -> (Pace, Option<f64>) {
+    /// Whole percentage of the window passed in excess of usage.
+    #[must_use]
+    pub fn reserve(&self, now: f64) -> Option<f64> {
+        if self.pace(now).0 == Pace::Unknown {
+            return None;
+        }
+        let duration = self.duration?;
+        let spare = (100. * (self.observed? - (self.reset? - duration)) / duration - self.used?)
+            .round_ties_even();
+        (spare > 0.).then_some(spare)
+    }
+
+    /// Pace and projected seconds to exhaustion.
+    #[must_use]
+    pub fn pace(&self, now: f64) -> (Pace, Option<f64>) {
         let (Some(used), Some(reset), Some(span), Some(at)) = (
             self.used,
             self.reset.filter(|r| *r > now),
