@@ -11,10 +11,10 @@ title = "AI usage"
 placement = "popup"
 width = "80%"
 height = "80%"
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/usage-view.py\" --popup"]
+command = ["orch", "usage", "--popup"]
 
 [[actions]]
 id = "open"
 title = "AI usage"
 description = "Open the AI usage popup."
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/usage-view.py\" --open-popup"]
+command = ["orch", "usage", "--open-popup"]

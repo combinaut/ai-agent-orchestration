@@ -9,3 +9,5 @@ pub(crate) mod questions;
 pub(crate) mod settings;
 pub(crate) mod setup;
 pub(crate) mod watch;
+pub(crate) mod todo;
+pub(crate) mod usage;

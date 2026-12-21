@@ -3,6 +3,7 @@ mod open_work;
 mod pane;
 mod watch;
 mod worker;
+mod todo;
 use std::fmt::Display;
 use std::process::ExitCode;
 
@@ -27,6 +28,21 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Respond to the current Herdr quota alert.
+    Quota {
+        /// Display the alert on this terminal.
+        #[arg(long)]
+        popup: bool,
+    },
+    /// Open AI usage or print weekly usage and closed session costs.
+    #[command(disable_help_flag = true)]
+    Usage {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+
+    #[command(flatten)]
+    Todo(todo::Command),
     #[command(hide = true)]
     DoctorBatch,
     #[command(hide = true)]
@@ -85,6 +101,7 @@ enum Popup {
 mod agy;
 mod settings;
 mod signal;
+mod usage;
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
@@ -100,6 +117,9 @@ pub fn run() -> ExitCode {
             .is_some_and(|n| n == "ask-user-question")
     }) {
         return ask(&std::env::args().skip(1).collect::<Vec<_>>());
+    }
+    if std::env::args_os().skip(1).take(2).eq(["watch", "usage"]) {
+        return usage::watch(&std::env::args().skip(3).collect::<Vec<_>>());
     }
     dispatch()
 }
@@ -124,6 +144,8 @@ fn execute(command: Command) -> ExitCode {
         Command::Popup {
             page: Popup::Questions { path },
         } => crate::tui::questions::run(&path),
+        Command::Quota { .. } => panel(crate::tui::quota::run()),
+        Command::Todo(command) => command.run().unwrap_or_else(|error| todo::report(&error)),
         Command::DoctorBatch => crate::external::doctor::batch::run(),
         Command::Doctor(args) => args.run(),
         Command::Legacy { action } => action.run(),
@@ -136,6 +158,7 @@ fn execute(command: Command) -> ExitCode {
         Command::Pane(action) => status("orch pane", pane::run(&action)),
         Command::Signal(action) => status("orch-signal", signal::run(action)),
         Command::Worker(action) => status(&action.label(), worker::run(&action)),
+        Command::Usage { args } => trailing(&args, usage::run),
         Command::Settings { files } => {
             if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
                 return settings::run(&std::env::args().skip(2).collect::<Vec<_>>());
@@ -157,6 +180,14 @@ fn status(name: &str, result: crate::domain::agents::Result<()>) -> ExitCode {
         }
     }
 }
+fn trailing(args: &[String], run: fn(&[String]) -> ExitCode) -> ExitCode {
+    // Clap consumes a leading separator even for trailing arguments.
+    if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
+        return run(&std::env::args().skip(2).collect::<Vec<_>>());
+    }
+    run(args)
+}
+
 fn report_error(code: ExitCode, error: impl Display) -> ExitCode {
     eprintln!("orch: {error}");
     code
@@ -176,6 +207,16 @@ fn ask(args: &[String]) -> ExitCode {
             ExitCode::from(err.status())
         }
     }
+}
+fn panel(result: std::io::Result<ExitCode>) -> ExitCode {
+    result.unwrap_or_else(|e| report_error(ExitCode::FAILURE, e))
+}
+fn open(name: &str) -> ExitCode {
+    panel(crate::external::popup::open(name).map(|()| ExitCode::SUCCESS))
+}
+fn interactive() -> bool {
+    use std::io::{self, IsTerminal};
+    io::stdin().is_terminal() && io::stdout().is_terminal()
 }
 #[cfg(test)]
 mod tests {
