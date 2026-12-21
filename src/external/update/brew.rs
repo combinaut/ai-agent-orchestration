@@ -1,4 +1,4 @@
-use super::{Installation, Offer, Release, run, verify};
+use super::{Installation, Offer, Release, run, tap, verify};
 use semver::Version;
 use serde_json::Value;
 use std::{
@@ -7,7 +7,7 @@ use std::{
 };
 use subprocess::Exec;
 
-fn command(root: Option<&Path>) -> Exec {
+pub(super) fn command(root: Option<&Path>) -> Exec {
     let brew = root.map_or_else(|| PathBuf::from("brew"), |p| p.join("bin/brew"));
     Exec::cmd(brew).env("HOMEBREW_NO_AUTO_UPDATE", "1")
 }
@@ -17,13 +17,26 @@ pub(super) fn offer(
     latest: Option<Release>,
     seconds: u64,
 ) -> io::Result<Offer> {
+    let info = info_at(root, seconds)?;
+    let Some(name) = info["tap"].as_str().filter(|name| *name != "homebrew/core") else {
+        return formula_offer(&info, latest);
+    };
+    tap::refresh(root, name, seconds)?;
+    formula_offer(&info_at(root, seconds)?, latest)
+}
+
+fn info_at(root: Option<&Path>, seconds: u64) -> io::Result<Value> {
     let bytes = run(
         command(root).args(["info", "--json=v2", "orch"]),
         seconds,
         "brew info orch",
     )?;
-    let info: Value = serde_json::from_slice(&bytes)?;
-    let stable = info["formulae"][0]["versions"]["stable"]
+    let mut info: Value = serde_json::from_slice(&bytes)?;
+    Ok(info["formulae"][0].take())
+}
+
+fn formula_offer(info: &Value, latest: Option<Release>) -> io::Result<Offer> {
+    let stable = info["versions"]["stable"]
         .as_str()
         .ok_or_else(|| io::Error::other("Homebrew did not report a stable orch version"))?;
     let formula = Release::from_version(stable);

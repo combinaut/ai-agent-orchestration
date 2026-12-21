@@ -8,6 +8,7 @@ mod offer;
 mod progress;
 mod release;
 pub(crate) mod state;
+mod tap;
 use crate::{
     domain::update::{Method, Release, method},
     external::{settings, setup::child::capture_command},
@@ -25,6 +26,7 @@ use subprocess::{Exec, Redirection};
 pub(crate) const CURRENT: &str = "Orchestrator is up to date.";
 const UNKNOWN: &str = "Unknown orch installation. Use Homebrew or get.sh. Nothing changed.";
 const CHECK_SECONDS: u64 = 10;
+const CHECK_INTERVAL: f64 = 900.;
 pub(crate) use offer::Offer;
 
 fn run(cmd: Exec, seconds: u64, label: &str) -> io::Result<Vec<u8>> {

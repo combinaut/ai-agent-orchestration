@@ -26,7 +26,7 @@ pub(super) fn read(path: &Path) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
-pub(super) fn write(path: &Path, value: &Value) -> io::Result<()> {
+pub(super) fn write(path: &Path, value: &impl serde::Serialize) -> io::Result<()> {
     let mut temp = tempfile::NamedTempFile::new_in(path.with_file_name("."))?;
     serde_json::to_writer(&mut temp, value)?;
     temp.flush()?;

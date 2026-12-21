@@ -7,7 +7,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-const CHECK_WAIT: Duration = Duration::from_secs(super::CHECK_SECONDS * 2 + 1);
+pub(super) const TAP_WAIT: Duration = Duration::from_secs(super::CHECK_SECONDS + 1);
+pub(super) const CHECK_WAIT: Duration =
+    Duration::from_secs(super::CHECK_SECONDS * 5 + 1).saturating_add(TAP_WAIT);
 
 pub(super) fn folder() -> io::Result<PathBuf> {
     let paths = Paths::from_env().map_err(io::Error::other)?;
@@ -36,13 +38,17 @@ pub(super) fn check(dir: &Path) -> io::Result<File> {
 }
 
 pub(super) fn wait_for_check(dir: &Path) -> io::Result<File> {
+    wait(dir, "update-check.lock", CHECK_WAIT).map_err(busy)
+}
+
+pub(super) fn wait(dir: &Path, name: &str, timeout: Duration) -> io::Result<File> {
     let start = Instant::now();
     loop {
-        match try_lock(dir, "update-check.lock") {
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock && start.elapsed() < CHECK_WAIT => {
+        match try_lock(dir, name) {
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock && start.elapsed() < timeout => {
                 thread::sleep(Duration::from_millis(20));
             }
-            result => return result.map_err(busy),
+            result => return result,
         }
     }
 }

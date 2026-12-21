@@ -103,59 +103,6 @@ fn checksum_failure_never_swaps() {
     assert!(!kit.exe.with_extension("previous").exists());
 }
 
-fn brew_kit(version: &str) -> Kit {
-    let kit = Kit::new(BREW);
-    fs::create_dir(kit.file("brew/bin")).unwrap();
-    script(
-        &kit.file("brew/bin/brew"),
-        &format!(
-            r#"echo "$*" >> "$HOME/calls"
-case "$1" in
-  info) printf '%s' '{{"formulae":[{{"versions":{{"stable":"{version}"}}}}]}}';;
-  upgrade) /bin/ln -s "$HOME/download" "$HOME/brew/bin/orch";;
-  *) exit 1;;
-esac"#
-        ),
-    );
-    script(&kit.file("download"), &NEW.replace("99.0.0", version));
-    kit
-}
-
-#[test]
-fn brew_follows_new_link_off_path() {
-    let kit = brew_kit("99.0.0");
-    kit.run("apply", true);
-    assert!(kit.calls().ends_with("upgrade orch\nrefreshed\n"));
-    assert!(!kit.calls().contains("sha256"));
-}
-
-#[test]
-fn brew_offer_and_apply_follow_the_tap() {
-    let kit = brew_kit("98.0.0");
-    let check = kit.run("check", true);
-    let text = String::from_utf8_lossy(&check.stdout);
-    assert!(text.contains("→ v98.0.0"), "{text}");
-    assert!(text.contains("Homebrew has v98.0.0, release v99.0.0 is not in the tap yet"));
-    assert!(!text.contains("change one"));
-    let apply = kit.run("apply", true);
-    assert!(String::from_utf8_lossy(&apply.stdout).contains("Updated to v98.0.0"));
-}
-
-#[test]
-fn brew_current_tap_reports_release_lag_without_upgrading() {
-    let version = env!("CARGO_PKG_VERSION");
-    let kit = brew_kit(version);
-    let apply = kit.run("apply", true);
-    let text = String::from_utf8_lossy(&apply.stdout);
-    assert!(
-        text.contains(&format!(
-            "Homebrew has v{version}, release v99.0.0 is not in the tap yet"
-        )),
-        "{text}"
-    );
-    assert!(!kit.calls().contains("upgrade orch"));
-}
-
 #[test]
 fn unknown_does_nothing() {
     let kit = Kit::new("dev/orch");
@@ -181,6 +128,8 @@ fn busy_lock_and_hook_failures() {
     kit.run("hook", false);
 }
 
+#[path = "support/update_brew.rs"]
+mod brew;
 #[path = "support/update_cache.rs"]
 mod cache;
 #[path = "support/update_job.rs"]
