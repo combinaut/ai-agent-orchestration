@@ -50,22 +50,28 @@ fn same_files_as_shell_command() {
     }
 }
 
+fn seed(home: &std::path::Path) {
+    let dir = home.join(".claude");
+    std::fs::create_dir_all(dir.join("coordinator")).unwrap();
+    std::fs::create_dir_all(home.join(".orch/state/quota")).unwrap();
+    for (old, new, text) in [
+        ("orchestration.toml", "settings.toml", "pr.author='home'"),
+        (
+            "coordinator/quota-popup.json",
+            "state/quota/quota-popup.json",
+            r#"{"worker_avoidances":{"codex":4102444800.125}}"#,
+        ),
+    ] {
+        let dest = home.join(".orch").join(new);
+        std::fs::write(&dest, text).unwrap();
+        std::os::unix::fs::symlink(dest, dir.join(old)).unwrap();
+    }
+}
 #[test]
 fn selected_files_and_quota_state() {
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path();
-    let dir = home.join(".claude");
-    std::fs::create_dir_all(dir.join("coordinator")).unwrap();
-    std::fs::write(
-        dir.join("orchestration.toml"),
-        "pr.author='home'\npr.repos=[]",
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("coordinator/quota-popup.json"),
-        r#"{"worker_avoidances":{"codex":4102444800.125}}"#,
-    )
-    .unwrap();
+    seed(home);
     for (config, args) in [
         ("", &[][..]),
         ("missing", &[]),

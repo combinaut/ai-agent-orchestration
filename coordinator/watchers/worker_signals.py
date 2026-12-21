@@ -13,6 +13,8 @@ import time
 import uuid
 from pathlib import Path
 
+from setup_fence import check_writable
+
 import discovery
 from question_lock import DENIED, answers_lock, questions_directory
 from question_remind import atomic_write
@@ -155,6 +157,7 @@ def record_signal(ident, kind, new_job=False, **fields):
 
 def remove_question(record, close_panel=True):
     """Remove a worker question record and its answer files."""
+    check_writable()
     identifier = record["id"]
     panel = questions_directory() / (identifier + ".md")
     if not close_panel and (panel.exists() or record.get("resume_answer")):
@@ -297,6 +300,7 @@ def publish_answer(record, text):
 
 def collect(rows, owners, now, snapshot_at=None, resume=None):
     """Read and prune only after a successful pane AND owner snapshot; never infer closed from a failed read."""
+    check_writable()
     if not directory().exists():
         return {}, []
     live = (
@@ -505,6 +509,7 @@ def event_line(record):
 
 
 def main():
+    check_writable()
     parser = argparse.ArgumentParser(prog="orch-signal")
     subs = parser.add_subparsers(dest="action", required=True)
     done = subs.add_parser("done")

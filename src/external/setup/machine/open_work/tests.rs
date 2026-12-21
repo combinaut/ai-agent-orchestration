@@ -6,6 +6,7 @@ fn missing_open_work_defaults_to_no_legacy_scan() {
     let home = tempdir().unwrap();
     let layout = Layout {
         home: home.path().into(),
+        orch: home.path().join(".orch"),
         ..Layout::default()
     };
     assert!(!open_work(&layout).unwrap());
@@ -16,6 +17,7 @@ fn malformed_open_work_defaults_to_no_legacy_scan() {
     let home = tempdir().unwrap();
     let layout = Layout {
         home: home.path().into(),
+        orch: home.path().join(".orch"),
         ..Layout::default()
     };
     let saved = layout.claude().join("coordinator/open-work.json");
@@ -34,6 +36,7 @@ fn valid_open_work_reads_clone_settings() {
     let home = tempdir().unwrap();
     let layout = Layout {
         home: home.path().into(),
+        orch: home.path().join(".orch"),
         ..Layout::default()
     };
     let saved = layout.claude().join("coordinator/open-work.json");

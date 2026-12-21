@@ -53,7 +53,7 @@ fn map_matches_committed_examples() {
         .env("HOME", dir)
         .env("PATH", "/usr/bin:/bin")
         .args(["legacy", "map", "clone"]);
-    let file = dir.join(".claude/coordinator/legacy-map.tsv");
+    let file = dir.join(".orch/state/legacy/legacy-map.tsv");
     let result = cmd.output().unwrap();
     assert!(result.status.success(), "{result:?}");
     let width = if cfg!(target_os = "linux") { 7 } else { 4 };

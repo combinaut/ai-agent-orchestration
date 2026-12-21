@@ -9,9 +9,11 @@ use std::{
 };
 
 mod apply;
+mod relocate;
+pub(crate) use relocate::session_note;
 mod session;
 pub(crate) use session::Event as ApplyEvent;
-pub(crate) use session::Session;
+pub(crate) use session::{Session, undo};
 mod checkout;
 pub(crate) mod child;
 mod detect;
@@ -104,6 +106,13 @@ pub(crate) fn inspect(
     inspect_locked(source, links_only, adapter, false)
 }
 
+fn inspect_checkout(layout: &Layout, blocked: bool) -> Result<Checkout, Error> {
+    if blocked {
+        return Ok(Checkout::default());
+    }
+    checkout(&layout.repo)
+}
+
 fn inspect_locked(
     source: Option<PathBuf>,
     links_only: bool,
@@ -115,22 +124,20 @@ fn inspect_locked(
         .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
     let settings = settings(&home, adapter, links_only)?;
     let layout = layout(home, &settings)?;
-    let claude = layout.claude();
-    let manifest = files::manifest(&claude)?;
-    let lock = machine::lock(&claude.join(".orch-install.lock"))?
-        .filter(|pid| !owned || *pid != std::process::id());
+    let manifest = relocate::manifest(&layout)?;
+    let lock = relocate::owner(&layout, owned)?;
     let blocked = lock.is_some() || (links_only && manifest.is_none());
-    let checkout = (!blocked)
-        .then(|| checkout(&layout.repo))
-        .transpose()?
-        .unwrap_or_default();
+    let checkout = inspect_checkout(&layout, blocked)?;
     let inputs = if blocked || checkout.refusal().is_some() {
         Inputs::default()
     } else {
         let source = Source::select(source, &layout, &checkout)?;
         gather(&layout, &settings, &source, manifest.as_ref(), links_only)?
     };
+    let (switching, relocation) = relocate::plan(&layout, blocked || links_only)?;
     Ok(Facts {
+        switching,
+        relocation,
         shared_skills_alias: files::shared_skills_alias(&layout),
         layout,
         settings,

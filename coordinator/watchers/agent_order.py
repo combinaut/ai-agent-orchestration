@@ -25,6 +25,9 @@ VIEW = {
 
 def order_path():
     session = hashlib.sha256(os.environ["HERDR_SOCKET_PATH"].encode()).hexdigest()[:16]
+    root = Path(os.environ.get("ORCH_HOME") or Path.home() / ".orch")
+    if (root / "setup/journal/complete").is_file():
+        return root / "state/sidebar" / f"agent-order-{session}.json"
     return Path.home() / ".claude" / f"agent-order-{session}.json"
 
 

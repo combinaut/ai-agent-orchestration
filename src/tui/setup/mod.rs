@@ -48,6 +48,8 @@ struct App {
     editor: Option<Input>,
     groups: Vec<Group>,
     current: usize,
+    undo: Option<bool>,
+    note: &'static str,
     ready: bool,
     error: String,
     finish: Vec<String>,
@@ -63,6 +65,8 @@ impl App {
             editor: None,
             groups: plan::groups(actions),
             current: 0,
+            undo: None,
+            note: "",
             ready: false,
             error: String::new(),
             finish: vec![],
@@ -81,6 +85,7 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
     let first = session.facts.manifest.is_none();
     let form = Form::new(&session.config, detect(&session.facts), first)?;
     let mut app = App::new(form, first, &crate::domain::setup::plan(&session.facts));
+    app.configure(session);
     let stop = window::signals()?;
     let (_screen, mut term) = window::Screen::enter()?;
     match drive(&mut app, session, &mut term, &stop) {

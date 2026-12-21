@@ -13,10 +13,9 @@ pub(super) use inventory::inventory;
 
 type Entries = BTreeMap<PathBuf, Entry>;
 
-pub(super) fn manifest(claude: &Path) -> Result<Option<BTreeSet<PathBuf>>, Error> {
-    let path = claude.join(".orch-links");
+pub(super) fn manifest(path: &Path) -> Result<Option<BTreeSet<PathBuf>>, Error> {
     path.is_file()
-        .then(|| read(&path).map(|text| text.lines().map(PathBuf::from).collect()))
+        .then(|| read(path).map(|text| text.lines().map(PathBuf::from).collect()))
         .transpose()
 }
 
@@ -34,6 +33,9 @@ fn entry(path: &Path, text: bool) -> Result<Option<Entry>, Error> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(Error::Read(path.into(), e)),
     };
+    if meta.is_symlink() && fs::read_link(path)? == path {
+        return Ok(None);
+    }
     let content = if text && path.is_file() {
         Some(read(path)?)
     } else {
@@ -98,7 +100,7 @@ pub(super) fn links(
             .map(|s| claude.join(format!("commands/{s}.md"))),
     );
     paths.extend(list(&claude.join("skills"))?);
-    paths.insert(claude.join(".orch-links"));
+    paths.insert(layout.manifest());
     paths.extend(layout.runtime_dirs());
     let parents = paths
         .iter()
@@ -128,12 +130,12 @@ pub(super) fn personal_entries(
     }
     if let Some(profile) = &integration.chrome {
         paths.insert(profile.join("NativeMessagingHosts/orch.pr_tabs.json"));
-        paths.insert(claude.join("chrome-pr-tabs/pr-tabs-host"));
+        paths.insert(layout.orch.join("state/pr-tabs/pr-tabs-host"));
     }
     let mut result = entries(paths, true)?;
     let mut metadata =
         BTreeSet::from([settings.path.clone(), layout.home.join(".local/bin/herdr")]);
-    metadata.extend(settings.snippet_paths(&claude));
+    metadata.extend(settings.snippet_paths(&layout.orch));
     metadata.extend(integration.font.iter().cloned());
     if settings.migration.is_some() {
         metadata.extend(list(&claude)?.into_iter().filter(|p| {

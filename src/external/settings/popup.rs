@@ -20,15 +20,11 @@ impl FileStore {
     pub(crate) fn open() -> Result<(Self, Draft)> {
         let paths = Paths::for_settings().map_err(|e| Error(e.to_string()))?;
         let default = env::var_os("ORCH_CONFIG").is_none_or(|v| v.is_empty());
-        let path = if default {
-            paths.claude.orchestration()
-        } else {
-            paths.orch.settings().into()
-        };
+        let path = paths.orch.settings().into();
         let store = Self {
             path,
             default,
-            coordinator: paths.claude.root().join("coordinator"),
+            coordinator: paths.orch.root().join("state"),
         };
         let mut draft = Draft::default();
         draft.env = exports();
@@ -72,7 +68,7 @@ impl super::settings::Store for FileStore {
         if changes.is_empty() && draft.pending.is_empty() {
             return Ok("nothing to apply");
         }
-        let dir = self.coordinator.join("watchers/prod-context");
+        let dir = self.coordinator.join("watchers");
         if !status_only {
             feed::monitor(&dir)?;
         }
@@ -116,8 +112,9 @@ impl FileStore {
 
     fn cache(&self, path: &Path, blocks: &str) -> io::Result<()> {
         let stat = path.metadata()?;
-        fs::create_dir_all(&self.coordinator)?;
-        let mut tmp = NamedTempFile::new_in(&self.coordinator)?;
+        let usage = self.coordinator.join("usage");
+        fs::create_dir_all(&usage)?;
+        let mut tmp = NamedTempFile::new_in(&usage)?;
         writeln!(
             tmp,
             "# {}.{:09} {}",
@@ -129,7 +126,7 @@ impl FileStore {
             writeln!(tmp, "{name}")?;
         }
         tmp.as_file().sync_all()?;
-        tmp.persist(self.coordinator.join("statusline-blocks"))?;
+        tmp.persist(usage.join("statusline-blocks"))?;
         Ok(())
     }
 }

@@ -32,7 +32,7 @@ fn stale(path: &Path) -> bool {
 impl Context {
     pub(super) fn slots(&self) -> Result<Finding> {
         let dir = variable("ORCH_HEAVY_SLOTS_DIR")
-            .map_or_else(|| self.home.join(".claude/heavy-slots"), PathBuf::from);
+            .map_or_else(|| self.state.join("slots"), PathBuf::from);
         let count = files(&dir)?.iter().filter(|p| stale(p)).count();
         if count > 0 {
             return Ok(Finding::bad(format!(
@@ -88,7 +88,7 @@ impl Context {
 use super::Exec;
 impl Context {
     pub(super) fn worktrees(&self) -> Result<Finding> {
-        let saved = self.state.with_file_name("open-work.json");
+        let saved = self.state.join("open-work/open-work.json");
         let data: Value = read(&saved)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())

@@ -1210,6 +1210,9 @@ def statusline_config_stamp(path):
 
 def statusline_cache_path(environ=None):
     home = Path((environ or os.environ).get("HOME") or Path.home())
+    root = Path((environ or os.environ).get("ORCH_HOME") or home / ".orch")
+    if (root / "setup/journal/complete").is_file():
+        return root / "state/usage/statusline-blocks"
     return home / ".claude/coordinator/statusline-blocks"
 
 

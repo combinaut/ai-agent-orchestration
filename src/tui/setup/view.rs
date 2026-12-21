@@ -35,9 +35,16 @@ impl App {
         top
     }
 
+    fn keys(&self) -> String {
+        let mut keys = self.footer().to_owned();
+        if self.page == Page::Plan && self.undo == Some(false) {
+            keys.push_str(" · u undo setup");
+        }
+        keys
+    }
     pub(super) fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
-        let footer = widgets::paragraph(self.footer().into()).style(theme::FOOTER);
+        let footer = widgets::paragraph(self.keys().into()).style(theme::FOOTER);
         let top = widgets::paragraph(self.top());
         let hint = widgets::paragraph(theme::clean(self.hint()).into()).fg(Color::Indexed(147));
         let title = widgets::paragraph(self.heading().into()).bold();

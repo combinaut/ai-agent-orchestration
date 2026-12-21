@@ -11,10 +11,7 @@ fn active(system: &System, path: &Path, uid: &str) -> Result<bool, Error> {
     match system {
         System::Mac => launchd_loaded(uid, name.trim_end_matches(".plist")),
         System::Linux if name.ends_with("legacy-map.service") => Ok(path.is_symlink()),
-        System::Linux => Ok(
-            succeeds("systemctl", &["--user", "is-enabled", "--quiet", name])?
-                && succeeds("systemctl", &["--user", "is-active", "--quiet", name])?,
-        ),
+        System::Linux => succeeds("systemctl", &["--user", "is-active", "--quiet", name]),
     }
 }
 
@@ -45,6 +42,23 @@ fn managed_unit(system: &System, path: &Path) -> bool {
     }
 }
 
+fn paths(text: &str) -> Result<String, Error> {
+    let state = "@ORCH_CLAUDE_DIR@/coordinator/watchers/prod-context";
+    let log = regex::Regex::new(&format!(r"{state}/([\w-]+\.std(?:err|out))"))
+        .map_err(|e| Error::Probe(e.to_string()))?;
+    let environment = regex::Regex::new(r"<key>EnvironmentVariables</key>\s*<dict>")
+        .map_err(|e| Error::Probe(e.to_string()))?;
+    let template = log.replace_all(text, "@ORCH_HOME@/logs/watchers/$1");
+    let body = environment.replace(
+        &template,
+        "$0<key>ORCH_HOME</key><string>@ORCH_HOME@</string>",
+    );
+    Ok(body.replace(state, "@ORCH_HOME@/state/watchers").replace(
+        "[Service]\n",
+        "[Service]\nEnvironment=\"ORCH_HOME=@ORCH_HOME@\"\n",
+    ))
+}
+
 fn templates(
     layout: &Layout,
     source: &Source,
@@ -61,7 +75,7 @@ fn templates(
                 Some("orch.coord-legacy-map.plist") => include_str!("legacy-map.plist").into(),
                 _ => source.text(path)?,
             };
-            Ok((dest, template))
+            Ok((dest, paths(&template)?))
         })
         .collect()
 }
@@ -72,34 +86,41 @@ pub(in crate::external::setup) fn services(
     settings: &Settings,
     inventory: &Inventory,
 ) -> Result<Units, Error> {
-    let service_dir = service_dir(layout);
-    let uid = String::from_utf8_lossy(&child::run("id", |command| command.arg("-u"))?.stdout)
-        .trim()
-        .to_owned();
-    let migration_pending = layout.system == System::Mac
-        && (launchd_loaded(&uid, "com.combinaut.coord-context-v2")?
-            || launchd_loaded(&uid, "com.combinaut.coord-inbox-v2-context")?);
-    let services = list(&service_dir)?
-        .into_iter()
-        .filter(|path| managed_unit(&layout.system, path))
-        .map(|path| {
-            let running = settings.services && active(&layout.system, &path, &uid)?;
-            Ok((path, running))
-        })
-        .collect::<Result<_, Error>>()?;
+    let mut units = installed(layout)?;
     let legacy_scan = settings.services && !settings.families.legacy && open_work(layout)?;
     let templates = if settings.services {
         templates(layout, source, inventory)?
     } else {
         BTreeMap::new()
     };
+    units.templates = templates;
+    units.legacy_scan = legacy_scan;
+    units.revision = revision(source, settings)?;
+    Ok(units)
+}
+
+pub(in crate::external::setup) fn installed(layout: &Layout) -> Result<Units, Error> {
+    let service_dir = service_dir(layout);
+    let uid = rustix::process::getuid().as_raw().to_string();
+    let mut services = BTreeMap::new();
+    for path in list(&service_dir)? {
+        if managed_unit(&layout.system, &path) {
+            let running = active(&layout.system, &path, &uid)?;
+            services.insert(path, running);
+        }
+    }
+    for label in [
+        "com.combinaut.coord-context-v2",
+        "com.combinaut.coord-inbox-v2-context",
+    ] {
+        if layout.system == System::Mac && launchd_loaded(&uid, label)? {
+            services.insert(service_dir.join(format!("{label}.plist")), true);
+        }
+    }
     Ok(Units {
         service_dir,
-        migration_pending,
         services,
-        legacy_scan,
-        templates,
-        revision: revision(source, settings)?,
+        ..Units::default()
     })
 }
 

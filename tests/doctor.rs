@@ -51,10 +51,10 @@ fn enabled_checks_and_pending_updates() {
  esac"#,
     );
     fake(home, "curl", r#"echo '{"version":"1.10.0"}'"#);
-    let slots = home.join(".claude/heavy-slots");
+    let slots = home.join(".orch/state/slots");
     fs::create_dir_all(&slots).unwrap();
     fs::write(slots.join("stale"), "invalid").unwrap();
-    let bindings = home.join(".claude/coordinator/watchers/bindings");
+    let bindings = home.join(".orch/state/bindings");
     fs::create_dir_all(&bindings).unwrap();
     fs::write(bindings.join("architect-a.json"), "{}").unwrap();
     let out = doctor(home)
@@ -172,9 +172,9 @@ fn inherited_tier_stays_unset() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path();
     fs::create_dir(root.join(".codex")).unwrap();
-    fs::create_dir(root.join(".claude")).unwrap();
+    fs::create_dir(root.join(".orch")).unwrap();
     fs::write(
-        root.join(".claude/orchestration.toml"),
+        root.join(".orch/settings.toml"),
         "[models]\ncodex_worker='gpt-1-small'",
     )
     .unwrap();

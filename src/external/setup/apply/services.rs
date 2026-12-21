@@ -29,7 +29,7 @@ fn chrome(facts: &Facts, values: &settings::Values, files: &mut BTreeMap<PathBuf
     let Some(profile) = &facts.integration.chrome else {
         return;
     };
-    let launcher = facts.layout.claude().join("chrome-pr-tabs/pr-tabs-host");
+    let launcher = facts.layout.orch.join("state/pr-tabs/pr-tabs-host");
     let manifest = json!({"name":"orch.pr_tabs","description":"gh access for the PR tabs extension",
         "path":launcher,"type":"stdio","allowed_origins":["chrome-extension://dkchnpimpkalielhfanmgikajmfconfa/"]});
     files.insert(
@@ -45,7 +45,9 @@ fn chrome(facts: &Facts, values: &settings::Values, files: &mut BTreeMap<PathBuf
             .repo
             .join("chrome/pr-tabs/host/pr_tabs_host.py"),
     );
-    files.insert(launcher,format!("#!/bin/bash\nexport PATH={path}\nexport ORCH_CONFIG={config}\nexport ORCH_PYTHON3={python}\nexec {python} {host}\n"));
+    let logs = quote(&facts.layout.orch.join("logs/pr-tabs/host.log"));
+    let owners = quote(&facts.layout.orch.join("state/pr-tabs/owners.json"));
+    files.insert(launcher,format!("#!/bin/bash\nexport PATH={path}\nexport ORCH_CONFIG={config}\nexport ORCH_PYTHON3={python}\nexport PR_TABS_LOG={logs}\nexport ORCH_PR_TABS_OWNERS={owners}\nexec {python} {host}\n"));
 }
 
 fn template(facts: &Facts, text: &str) -> Result<String, Error> {
@@ -78,6 +80,7 @@ pub(super) fn render(
     let values = tool_values(facts, config)?;
     chrome(facts, &values, files);
     let mut context = Facts::default();
+    context.layout.orch.clone_from(&facts.layout.orch);
     context.layout.home.clone_from(&facts.layout.home);
     context.layout.system = match facts.layout.system {
         System::Linux => System::Linux,
@@ -126,13 +129,18 @@ pub(super) fn revision(facts: &Facts) -> Result<String, Error> {
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
-pub(super) enum Mode {
+pub(in crate::external::setup) enum Mode {
     Register,
+    Pause,
     Stop,
     Restart,
 }
 
-pub(super) fn manage(facts: &Facts, path: &Path, mode: Mode) -> Result<(), Error> {
+pub(in crate::external::setup) fn manage(
+    facts: &Facts,
+    path: &Path,
+    mode: Mode,
+) -> Result<(), Error> {
     let name = path
         .file_name()
         .and_then(|s| s.to_str())
@@ -170,6 +178,9 @@ fn wait_unloaded(label: &str) -> Result<(), Error> {
 
 fn systemd(path: &Path, name: &str, mode: Mode) -> Result<(), Error> {
     let ctl = |args: &[&str]| run(Path::new("systemctl"), args);
+    if mode == Mode::Pause {
+        return ctl(&["--user", "stop", name]).map(drop);
+    }
     if mode == Mode::Stop {
         return ctl(&["--user", "disable", "--now", name]).map(drop);
     }

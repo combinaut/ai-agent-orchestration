@@ -25,8 +25,8 @@ fn too_large(error: &Error) -> bool {
 }
 impl Session {
     fn clone_for(&self, repo: &str) -> Option<String> {
-        let home = variable("HOME")?;
-        let data = fs::read(Path::new(&home).join(".claude/coordinator/open-work.json")).ok()?;
+        let root = crate::external::paths::Paths::from_env().ok()?.orch;
+        let data = fs::read(root.state("open-work").join("open-work.json")).ok()?;
         let saved: Value = serde_json::from_slice(&data).ok()?;
         let remote=regex::Regex::new(r"(?i)^(?:[a-z][a-z0-9+.-]*://(?:[^@/\s]+@)?github\.com(?::[0-9]+)?/|(?:[^@/\s]+@)?github\.com:/?)([^/\s]+/[^/\s]+?)(?:\.git)?/?$").ok()?;
         saved["clones"]

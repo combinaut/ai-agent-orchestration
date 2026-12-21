@@ -148,9 +148,11 @@ impl App {
                 "{} settings are missing. The defaults are filled in.",
                 self.form.fields.len()
             ),
+            Page::Plan if self.undo == Some(true) => "Restore old paths with current data?".into(),
             Page::Plan if self.groups.is_empty() => "Everything is up to date".into(),
             Page::Plan => "This is what will change".into(),
             Page::Install => "Installing".into(),
+            Page::Done if self.undo == Some(true) => "✓ Setup undone".into(),
             Page::Done => "✓ Installed".into(),
             Page::Exit => String::new(),
         }
@@ -162,6 +164,7 @@ impl App {
         }
         match self.page {
             Page::Settings => self.form.fields[self.index].help,
+            Page::Plan if !self.note.is_empty() => self.note,
             Page::Plan => "Old files are kept as backups.",
             Page::Models(i) if TOOLS[i].local => "Enter a local model as provider/model-id.",
             _ => "",
@@ -180,6 +183,7 @@ impl App {
             Page::Tools => "↑↓ move · Space on/off · Enter models · Tab next · Esc back · q quit",
             Page::Models(_) => "↑↓ move · Enter edit · Tab done · Esc back · q quit",
             Page::Settings => "↑↓ move · Enter edit · Tab next · Esc back · q quit",
+            Page::Plan if self.undo == Some(true) => "Enter confirm undo · Esc cancel · q quit",
             Page::Plan if !self.error.is_empty() => "Enter reload from disk · q quit",
             Page::Plan => match self.selected() {
                 Some((i, _)) if self.groups[i].open => {

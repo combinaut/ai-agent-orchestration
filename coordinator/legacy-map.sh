@@ -7,7 +7,9 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)"
 . "$root/watchers/coord-lib.sh"
 repo=${1:-${ORCH_LEGACY_MAP_REPO:-}}
-out=${ORCH_LEGACY_MAP_OUT:-$HOME/.claude/coordinator/legacy-map.tsv}
+default_map=$HOME/.claude/coordinator/legacy-map.tsv
+if [ -f "$orch_journal/complete" ]; then default_map="${ORCH_HOME:-$HOME/.orch}/state/legacy/legacy-map.tsv"; fi
+out=${ORCH_LEGACY_MAP_OUT:-$default_map}
 
 [ -n "$repo" ] || { echo "usage: legacy-map.sh <repo> (or set ORCH_LEGACY_MAP_REPO)" >&2; exit 1; }
 git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || { echo "legacy-map.sh: $repo is not a git repository" >&2; exit 1; }

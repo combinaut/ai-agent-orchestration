@@ -58,7 +58,7 @@ pub(crate) fn documents(
     for path in links::managed(facts) {
         let _ = writeln!(manifest, "{}", path.display());
     }
-    files.insert(facts.layout.claude().join(".orch-links"), manifest);
+    files.insert(facts.layout.manifest(), manifest);
     let path = facts.layout.claude().join("settings.json");
     if !actions.iter().any(|a| matches!(a, Action::Merge(..))) {
         return Ok(files);

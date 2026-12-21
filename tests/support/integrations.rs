@@ -68,6 +68,8 @@ fn check_services(root: &std::path::Path, mac: bool) {
     };
     let rendered = fs::read_to_string(dir.join(unit)).unwrap();
     assert!(!rendered.contains("@ORCH_"));
+    assert!(rendered.contains(".orch/state/watchers"));
+    assert!(!mac || rendered.contains(".orch/logs/watchers/producer.stderr"));
     assert!(rendered.contains(if mac { "/a&amp;b" } else { "/a&b" }));
     assert!(dir.join(".registered-revision").is_file());
 }

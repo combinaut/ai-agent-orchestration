@@ -148,7 +148,7 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) -> BTreeSet<PathBuf> {
     }
     backup_skills(facts, out);
     if facts.manifest.as_ref() != Some(&managed) {
-        out.push(Action::Write(facts.layout.claude().join(".orch-links")));
+        out.push(Action::Write(facts.layout.manifest()));
     }
     managed
 }

@@ -14,6 +14,8 @@ import time
 import uuid
 from pathlib import Path
 
+from setup_fence import check_writable
+
 VIEW = Path(__file__).resolve().parent.parent / "user-todo-view.py"
 PLUGIN = "combinaut.todo"
 TOKEN_ENV = "ORCH_TODO_POPUP_TOKEN"
@@ -141,6 +143,7 @@ def replace(path):
 
 
 def register():
+    check_writable()
     if not os.environ.get("HERDR_SOCKET_PATH"):
         return None
     path = pidfile()
@@ -183,6 +186,7 @@ def registered_after(record, opened_at):
 
 
 def open_popup(keep_existing=False):
+    check_writable()
     path = pidfile()
     with path.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

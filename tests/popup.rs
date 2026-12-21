@@ -79,7 +79,7 @@ fn terminal_restoration_and_pane_loss() {
     ] {
         exercise(action, home.path());
     }
-    let config = std::fs::read_to_string(home.path().join(".claude/orchestration.toml")).unwrap();
+    let config = std::fs::read_to_string(home.path().join(".orch/settings.toml")).unwrap();
     assert!(config.contains("blocks = [\"context\", \"repo\""));
 }
 

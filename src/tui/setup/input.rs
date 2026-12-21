@@ -134,6 +134,18 @@ impl App {
     }
 
     fn plan(&mut self, key: Key) {
+        if self.undo == Some(true) {
+            match key {
+                Key::Enter => self.visit(Page::Install),
+                Key::Esc => self.undo = Some(false),
+                _ => (),
+            }
+            return;
+        }
+        if key == Key::Char('u') && self.undo.is_some() {
+            self.undo = Some(true);
+            return;
+        }
         if !self.error.is_empty() {
             if key == Key::Enter {
                 self.page = Page::Install;

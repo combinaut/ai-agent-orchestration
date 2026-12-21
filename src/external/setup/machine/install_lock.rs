@@ -9,6 +9,17 @@ pub(in crate::external::setup) fn lock(path: &Path) -> Result<Option<u32>, Error
         return Ok(None);
     }
     let target = fs::read_link(path)?;
+    if !target
+        .as_os_str()
+        .as_encoded_bytes()
+        .iter()
+        .all(u8::is_ascii_digit)
+    {
+        return Err(Error::Refused(format!(
+            "unknown install lock at {}",
+            path.display()
+        )));
+    }
     let Some(pid) = target
         .to_string_lossy()
         .parse::<u32>()

@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "watchers"))
 import todo_answers  # noqa: E402
+from setup_fence import check_writable  # noqa: E402
 from peer_binding import PARKED_WORKSPACE  # noqa: E402
 from status_file import unfenced_lines  # noqa: E402
 
@@ -90,7 +91,11 @@ def status_items(directory, read=None, parked=None):
 
 
 def atomic_write(path, data):
+    check_writable()
     path = Path(path)
+    root = Path(os.environ.get("ORCH_HOME") or Path.home() / ".orch")
+    if path.is_symlink() and path.readlink() == root / "state/todo" / path.name:
+        path = path.readlink()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
     try:
@@ -173,6 +178,7 @@ def merge(directory, output, state_path, now=None, links=None):
     links = links or {}
     directory = Path(directory)
     state_path = Path(state_path)
+    check_writable()
     state_path.parent.mkdir(parents=True, exist_ok=True)
     with state_path.with_suffix(state_path.suffix + ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -496,6 +502,7 @@ def dismiss_locked(item, state_path, output, state):
 
 def dismiss_item(item, state_path, output=None, url=None):
     state_path = Path(state_path)
+    check_writable()
     state_path.parent.mkdir(parents=True, exist_ok=True)
     with state_path.with_suffix(state_path.suffix + ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -533,6 +540,7 @@ def answer_generation(owner, text, state_path=None):
 def answer_item(item, answer, state_path, output, generation=CURRENT_GENERATION):
     owner = item["source"].removesuffix(".md")
     state_path = Path(state_path)
+    check_writable()
     state_path.parent.mkdir(parents=True, exist_ok=True)
     # Queue -> state matches pruning's lock order; the producer cannot replace a generation in between.
     with todo_answers.queue_lock():
@@ -845,6 +853,7 @@ def follow(
 
 
 def main():
+    check_writable()
     if not load_orch_config():
         print("Cannot load orchestration configuration", file=sys.stderr)
         return 1

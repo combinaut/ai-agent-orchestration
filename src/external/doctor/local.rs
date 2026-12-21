@@ -64,7 +64,7 @@ impl Context {
             .get("ORCH_PR_AUTHOR")
             .is_some_and(|s| !s.is_empty());
         doctor::watchers(author, |name| {
-            let beat = self.state.join(format!("prod-context/{name}.heartbeat"));
+            let beat = self.state.join(format!("watchers/{name}.heartbeat"));
             if !beat.is_file() {
                 return None;
             }

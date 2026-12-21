@@ -19,9 +19,9 @@
 	<key>RunAtLoad</key>
 	<true/>
 	<key>StandardErrorPath</key>
-	<string>@ORCH_CLAUDE_DIR@/coordinator/legacy-map.stderr</string>
+	<string>@ORCH_HOME@/logs/watchers/legacy-map.stderr</string>
 	<key>StandardOutPath</key>
-	<string>@ORCH_CLAUDE_DIR@/coordinator/legacy-map.stdout</string>
+	<string>@ORCH_HOME@/logs/watchers/legacy-map.stdout</string>
 	<key>StartCalendarInterval</key>
 	<dict>
 		<key>Hour</key>

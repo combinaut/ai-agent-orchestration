@@ -11,6 +11,7 @@ fn fixture() -> Facts {
     Facts {
         layout: Layout {
             home: "/home/me".into(),
+            orch: "/home/me/.orch".into(),
             repo: "/kit".into(),
             codex: "/custom".into(),
             ..Layout::default()

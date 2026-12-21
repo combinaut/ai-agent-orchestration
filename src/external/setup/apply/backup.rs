@@ -58,16 +58,9 @@ impl Writer<'_> {
         if meta.is_file() {
             self.modes.insert(p.into(), meta.permissions().mode());
         }
+        self.log.append(p, Some(&dest), None, None)?;
         fs::rename(p, &dest)?;
         self.saved.push((p.into(), dest));
         Ok(())
-    }
-
-    pub(super) fn retire(&mut self, p: &Path) -> Result<(), Error> {
-        if p.is_symlink() && fs::read_link(p)?.starts_with(&self.facts.layout.repo) {
-            fs::remove_file(p)?;
-            return Ok(());
-        }
-        self.save(p)
     }
 }

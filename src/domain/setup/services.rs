@@ -50,6 +50,7 @@ fn selected(facts: &Facts) -> BTreeMap<PathBuf, PathBuf> {
 pub(crate) fn substitute(facts: &Facts, key: &str) -> Option<String> {
     let home = facts.layout.home.to_string_lossy();
     let value = match key {
+        "HOME" => Some(facts.layout.orch.display().to_string()),
         "CONFIG" => Some(facts.settings.path.display().to_string()),
         "CLAUDE_DIR" => Some(facts.layout.claude().display().to_string()),
         _ => facts
@@ -93,7 +94,7 @@ fn chrome(facts: &Facts, out: &mut Vec<Action>) {
     let Some(profile) = &facts.integration.chrome else {
         return;
     };
-    let launcher = facts.layout.claude().join("chrome-pr-tabs/pr-tabs-host");
+    let launcher = facts.layout.orch.join("state/pr-tabs/pr-tabs-host");
     let manifest = profile.join("NativeMessagingHosts/orch.pr_tabs.json");
     if !facts.content(&launcher).is_some_and(|s| {
         s.contains(&super::hooks::quote(&facts.settings.path)) && s.contains("pr_tabs_host.py")
@@ -116,6 +117,9 @@ fn chrome(facts: &Facts, out: &mut Vec<Action>) {
 
 pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
     chrome(facts, out);
+    if !facts.settings.services {
+        return;
+    }
     let units = selected(facts);
     let marker = facts
         .layout
@@ -168,7 +172,7 @@ fn register(
     if copy {
         out.push(Action::Write(installed.to_owned()));
     }
-    if changed || copy || facts.units.services.get(installed) != Some(&true) {
+    if facts.switching || changed || copy || facts.units.services.get(installed) != Some(&true) {
         out.push(Action::Register(rendered));
     } else if updated && rendered.starts_with(facts.layout.claude().join("coordinator/watchers")) {
         out.push(Action::Restart(rendered));

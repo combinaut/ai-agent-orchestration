@@ -9,6 +9,8 @@ pub(crate) enum Action {
     Directory(PathBuf),
     Link(PathBuf, PathBuf),
     Backup(PathBuf),
+    Activate(PathBuf),
+    Relocate(PathBuf, PathBuf),
     Move(PathBuf, PathBuf),
     Remove(PathBuf),
     Write(PathBuf),
@@ -27,6 +29,7 @@ impl fmt::Display for Action {
         let (name, path) = match self {
             Self::Clone(p) => ("clone", p),
             Self::Update(p) => ("update", p),
+            Self::Activate(p) => ("activate", p),
             Self::Directory(p) => ("mkdir", p),
             Self::Backup(p) => ("backup", p),
             Self::Remove(p) => ("remove", p),
@@ -40,6 +43,9 @@ impl fmt::Display for Action {
             Self::Restart(p) => ("restart", p),
             Self::Stop(p) => ("stop", p),
             Self::Link(p, to) => return write!(f, "link\t{}\t{}", p.display(), to.display()),
+            Self::Relocate(p, to) => {
+                return write!(f, "relocate\t{}\t{}", p.display(), to.display());
+            }
             Self::Move(p, to) => return write!(f, "move\t{}\t{}", p.display(), to.display()),
             Self::Merge(p, change) => return write!(f, "merge\t{}\t{change}", p.display()),
             Self::Refuse(reason) => return write!(f, "refuse\t{reason}"),
