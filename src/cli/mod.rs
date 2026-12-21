@@ -5,12 +5,33 @@ use clap::Parser;
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
-struct Cli {}
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(clap::Subcommand)]
+enum Command {
+    /// Print the resolved global settings.
+    #[command(disable_help_flag = true)]
+    Settings {
+        #[arg(last = true)]
+        files: Vec<String>,
+    },
+}
+
+mod settings;
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
-    match Cli::try_parse() {
-        Ok(_) => ExitCode::SUCCESS,
+    let mut args: Vec<_> = std::env::args_os().collect();
+    if args.get(1).is_some_and(|arg| arg == "settings") {
+        args.insert(2, "--".into());
+    }
+    match Cli::try_parse_from(args) {
+        Ok(Cli {
+            command: Command::Settings { files },
+        }) => settings::run(&files),
         Err(error) => {
             if let Err(source) = error.print() {
                 return report_error(ExitCode::FAILURE, source);

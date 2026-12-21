@@ -44,6 +44,13 @@ impl Paths {
         Self::resolve(|name| env::var_os(name))
     }
 
+    pub(crate) fn for_settings() -> Result<Self, MissingHome> {
+        Self::resolve(|name| match name {
+            "HOME" => env::home_dir().map(PathBuf::into_os_string),
+            _ => env::var_os(name),
+        })
+    }
+
     fn resolve(mut read: impl FnMut(&str) -> Option<OsString>) -> Result<Self, MissingHome> {
         let mut path = |name| {
             read(name)
