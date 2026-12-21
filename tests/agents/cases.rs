@@ -4,6 +4,8 @@ use std::os::unix::fs::symlink;
 mod denials;
 #[path = "gemini.rs"]
 mod gemini;
+#[path = "ledger.rs"]
+mod ledger;
 #[path = "pi.rs"]
 mod pi;
 pub(super) fn run() -> Result {
@@ -14,6 +16,7 @@ pub(super) fn run() -> Result {
     for provider in ["codex", "cursor", "pi", "gemini"] {
         invalid(home, provider)?;
     }
+    ledger::checks()?;
     denials::checks()?;
     gemini::checks()?;
     pi::checks(home)

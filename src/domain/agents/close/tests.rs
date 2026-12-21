@@ -18,6 +18,30 @@ fn ownership() {
 }
 
 #[test]
+fn invalid_caller() {
+    let mut lead = json!({"name":"../escape","tokens":{"role":"architect"},"workspace_id":"team"});
+    assert!(
+        caller("a", &lead, "team")
+            .unwrap_err()
+            .to_string()
+            .contains("not a file name")
+    );
+    lead["name"] = "lead".into();
+    lead["tokens"]["role"] = "worker".into();
+    assert!(caller("a", &lead, "team").is_err());
+    assert!(check_target("p", "a", "").is_err());
+    assert!(
+        facts(
+            "lead".into(),
+            "p",
+            "team",
+            &json!({}),
+            &json!({"tokens":{}})
+        )
+        .is_err()
+    );
+}
+#[test]
 fn protected_workers() {
     for mut target in [
         json!({"name":"Architect::x"}),

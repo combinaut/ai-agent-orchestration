@@ -103,6 +103,12 @@ fn percent() {
 }
 #[test]
 fn thresholds() {
+    for value in [
+        json!({"tokens":120000,"window":200000}),
+        json!({"remaining":55,"window":1000000}),
+    ] {
+        check(&json!({"value":value}), Boundary);
+    }
     let equal = Policy {
         hard: 300_000.into(),
         ..policy()
