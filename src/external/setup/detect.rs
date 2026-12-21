@@ -29,7 +29,7 @@ fn checks(facts: &Facts, version: &str) -> Vec<String> {
 }
 pub(crate) fn detect(facts: &Facts) -> Detection {
     let home = &facts.layout.home;
-    let herdr = which::which("herdr").unwrap_or_else(|_| home.join(".local/bin/herdr"));
+    let herdr = herdr_path(which::which("herdr").ok(), home);
     let socket = variable("XDG_CONFIG_HOME")
         .map_or_else(|| home.join(".config"), PathBuf::from)
         .join("herdr/herdr.sock");
@@ -41,10 +41,34 @@ pub(crate) fn detect(facts: &Facts) -> Detection {
         output(Path::new("gh"), &["api", "user", "-q", ".login"])
     };
     Detection {
+        codex_model: codex_model(&facts.layout.codex).unwrap_or_default(),
         found: std::array::from_fn(|i| TOOLS[i].detected(|name| which::which(name).is_ok())),
         checks,
         author,
         bin: herdr.display().to_string(),
         socket: socket.display().to_string(),
     }
+}
+
+fn herdr_path(bin: Option<PathBuf>, home: &Path) -> PathBuf {
+    let bin = bin.unwrap_or_else(|| home.join(".local/bin/herdr"));
+    if bin.is_absolute() {
+        return bin;
+    }
+    env::current_dir().map_or_else(|_| bin.clone(), |cwd| cwd.join(&bin))
+}
+
+fn codex_model(dir: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join("config.toml")).ok()?;
+    let doc = text.parse::<toml::Table>().ok()?;
+    Some(doc.get("model")?.as_str()?.to_owned())
+}
+
+#[test]
+fn discovered_paths_and_model() {
+    let home = tempfile::tempdir().unwrap();
+    let bin = herdr_path(Some("rel-bin/herdr".into()), home.path());
+    assert!(bin.is_absolute() && bin.ends_with("rel-bin/herdr"));
+    std::fs::write(home.path().join("config.toml"), "model='fixture'").unwrap();
+    assert_eq!(codex_model(home.path()).as_deref(), Some("fixture"));
 }
