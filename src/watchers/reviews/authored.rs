@@ -62,7 +62,7 @@ fn seen(old: &Value, pr: &Value, bot: &str) -> Value {
     );
     json!(known.into_iter().rev().take(1000).collect::<BTreeSet<_>>())
 }
-fn alerts(key: &str, prior: &Value, current: &Value, events: &mut Vec<Alert>) {
+pub(super) fn alerts(key: &str, prior: &Value, current: &Value, events: &mut Vec<Alert>) {
     let owner = current["owner"].as_str();
     let moved = owner.is_some() && prior["owner"] != current["owner"];
     for (kind, line) in current["lines"].as_object().into_iter().flatten() {
@@ -106,22 +106,17 @@ pub(super) fn observe(
     );
     let prior = &next.before["prs"][&key];
     let owner = recipient(s, pr, prior, &key);
-    if pr["state"] != "OPEN" {
-        alerts(&key, prior, &Value::Null, events);
-        let mut a = Alert::start(&format!(
-            "{} {key} owner={} {}",
-            field(pr, "state"),
-            owner.unwrap_or("?"),
-            field(pr, "title")
-        ));
-        a.owner = owner.map(str::to_owned);
-        events.push(a);
-        if let Some(map) = next.before["prs"].as_object_mut() {
-            map.remove(&key);
-        }
-        return;
+    let mut current = snapshot(pr, prior, owner, &key, &s.bot, facts);
+    if pr.get("gates").is_some_and(Value::is_null)
+        && prior["head"] == pr["headRefOid"]
+        && prior["base"] == pr["baseRefName"]
+        && prior["lines"]["APPROVED-STACKED"].is_string()
+        && current["lines"]["APPROVED-STACKED"].is_string()
+    {
+        current["lines"]["APPROVED-STACKED"] = prior["lines"]["APPROVED-STACKED"].clone();
+        current["identities"]["APPROVED-STACKED"] = prior["identities"]["APPROVED-STACKED"].clone();
+        current["gate_checks"] = prior["gate_checks"].clone();
     }
-    let current = snapshot(pr, prior, owner, &key, &s.bot, facts);
     if baseline {
         alerts(&key, prior, &current, events);
     }

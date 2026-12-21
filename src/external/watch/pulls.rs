@@ -1,3 +1,4 @@
+mod departure;
 mod gates;
 mod page;
 use super::{Error, Path, Result, Value, json};

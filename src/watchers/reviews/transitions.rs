@@ -38,3 +38,28 @@ fn fresh_review_id_realerts_on_same_head() {
     let (_, e) = step(&first, &snap, 1).unwrap();
     assert_eq!(e[0].text, "Title (url): CHANGES_REQUESTED");
 }
+
+#[test]
+fn failed_and_merged_departures() {
+    let mut snap = fixture(Mode::Pulls);
+    let (mut prior, _) = step(&State::default(), &snap, 0).unwrap();
+    snap.rows.clear();
+    snap.local.insert("departure:a/b#7".into(), "FAILED".into());
+    snap.local.insert("failed:pr:a/b#7".into(), "busy".into());
+    for n in 1..=3 {
+        let (next, events) = step(&prior, &snap, n).unwrap();
+        assert_eq!(events.len(), usize::from(n == 3));
+        assert_eq!(next.before["prs"]["a/b#7"]["departure_reads"], n);
+        prior = next;
+    }
+    snap.local.clear();
+    snap.local.insert("departure:a/b#7".into(), "MERGED".into());
+    let (next, events) = step(&prior, &snap, 4).unwrap();
+    assert!(next.before["prs"]["a/b#7"].is_null());
+    assert!(
+        events
+            .iter()
+            .any(|e| e.text == "MERGED a/b#7 owner=? Title")
+    );
+    assert!(events.iter().any(|e| e.text == "PULLS READFAIL cleared"));
+}

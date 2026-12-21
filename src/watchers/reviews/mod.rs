@@ -1,6 +1,8 @@
 mod audit;
 mod authored;
 mod conditions;
+mod departures;
+mod failures;
 mod reviewer;
 use super::{
     Alert, Error, Mode, Paths, Result, State, Store, values,
@@ -58,21 +60,20 @@ fn collect(mode: Mode, old: &State, paths: &Paths) -> Result<Snapshot> {
         pulls::scope(&cfg, &status)?
     };
     let mut poll = Poll::new(&cfg, end)?;
-    let mut rows = BTreeMap::new();
-    for query in &scope.queries {
-        for_page(&mut rows, poll.search(query)?)?;
-    }
-    let local = departures(&mut poll, &mut rows, old, mode)?;
-    if mode != Mode::Prs {
-        poll.gates(&mut rows, &scope.clones);
-    }
-    let snap = Snapshot {
+    let mut snap = Snapshot {
         mode,
         scope,
-        rows,
+        rows: BTreeMap::new(),
         bot: cfg["ORCH_BOT_REVIEWER_LOGIN"].clone(),
-        local,
+        local: BTreeMap::new(),
     };
+    failures::search(&mut poll, &mut snap)?;
+    if !snap.local.keys().any(|k| k.starts_with("failed:github")) {
+        departures::collect(&mut poll, &mut snap, old)?;
+    }
+    if mode == Mode::Pulls {
+        poll.gates(&mut snap.rows, &snap.scope.clones);
+    }
     Ok(snap)
 }
 struct Snapshot {
@@ -91,46 +92,19 @@ fn for_page(rows: &mut BTreeMap<String, Value>, found: Vec<Value>) -> Result<()>
     }
     Ok(())
 }
-fn departures(
-    poll: &mut Poll,
-    rows: &mut BTreeMap<String, Value>,
-    old: &State,
-    mode: Mode,
-) -> Result<BTreeMap<String, String>> {
-    let limit = (mode == Mode::Pulls).then(|| poll.limit_departures());
-    let mut missing = old
-        .active
-        .keys()
-        .filter_map(|k| k.strip_prefix("id:"))
-        .filter(|id| !rows.contains_key(*id));
-    let mut departed = vec![];
-    for id in missing
-        .by_ref()
-        .take(if mode == Mode::Prs { 1000 } else { 10 })
-    {
-        let row = poll.departed(id)?;
-        departed.push(row);
-    }
-    if let Some(end) = limit {
-        poll.resume(end);
-    }
-    let deferred = missing
-        .map(|id| (format!("id:{id}"), String::new()))
-        .collect();
-    for_page(rows, departed)?;
-    Ok(deferred)
-}
 fn step(old: &State, s: &Snapshot, _now: i64) -> Result<(State, Vec<Alert>)> {
     let mut state = State {
         seq: old.seq,
-        active: s.local.clone(),
         before: old.before.clone(),
         ..State::default()
     };
     let mut alerts = Vec::new();
+    let mut failed = s.local.clone();
     for (id, row) in &s.rows {
-        let facts = conditions::facts(row, s.mode, &s.bot)?;
-        if row["state"] == "OPEN" {
+        let Some(facts) = failures::facts(s, row, &mut failed)? else {
+            continue;
+        };
+        if s.mode == Mode::Prs && row["state"] == "OPEN" {
             state.active.insert(format!("id:{id}"), String::new());
         }
         match s.mode {
@@ -147,7 +121,9 @@ fn step(old: &State, s: &Snapshot, _now: i64) -> Result<(State, Vec<Alert>)> {
         }
     }
     if s.mode == Mode::Pulls {
+        departures::apply(s, &mut state, &mut alerts);
         authored::finish(&mut state, old, &mut alerts);
+        failures::report(&failed, &mut state, old, &mut alerts);
     }
     state.since.insert("baseline".into(), 1);
     Ok((state, alerts))
