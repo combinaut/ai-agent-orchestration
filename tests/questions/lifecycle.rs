@@ -2,7 +2,7 @@ use super::{OPEN, command, fixture, fs, read};
 use std::env;
 #[test]
 fn probe() {
-    if env::var_os("PROBE").is_some() {
+    if env::var_os("ORCH_TEST_QUESTION_PROBE").is_some() {
         let lock = fs::File::open(".answers.lock").unwrap();
         assert!(matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)));
         fs::write("checked", "ok").unwrap();
@@ -18,7 +18,7 @@ fn serialized_lookup() {
             cmd.env("ROWS", OPEN);
         }
         assert!(
-            cmd.env("PROBE", env::current_exe().unwrap())
+            cmd.env("ORCH_TEST_QUESTION_PROBE", env::current_exe().unwrap())
                 .args(args)
                 .status()
                 .unwrap()
@@ -151,6 +151,7 @@ fn interrupted_open() {
         }
         assert!(
             command(d, true)
+                .env("CHECK_MARKER", "1")
                 .args(["why", "why.md"])
                 .status()
                 .unwrap()

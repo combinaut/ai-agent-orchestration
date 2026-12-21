@@ -23,16 +23,21 @@ fn order_and_overrides() {
     let other = d.join("custom");
     fs::write(&other, "[statusline]\nblocks=['context']").unwrap();
     let custom = line(&[("ORCH_CONFIG", other.to_str().unwrap())]);
-    assert!(custom.contains("41%") && !custom.contains("Claude"));
+    assert_eq!(custom, "\x1b[0;37m41%\x1b[0m\n");
     assert_eq!(fs::read_to_string(&cache).unwrap(), warm);
     assert_eq!(line(&[("ORCH_STATUSLINE_BLOCKS", "context")]), custom);
-    fs::write(&config, "[statusline]\nblocks=[]").unwrap();
+
+    check_fallback(d, &config, &default);
+}
+fn check_fallback(d: &Path, config: &Path, default: &str) {
+    let line = || render(d, &prompt(), &[]);
+    fs::write(config, "[statusline]\nblocks=[]").unwrap();
     let sensor = d.join(".claude/context-usage/s");
     fs::remove_file(&sensor).unwrap();
-    assert_eq!(line(&[]), "\n");
+    assert_eq!(line(), "\n");
     assert_eq!(fs::read_to_string(sensor).unwrap(), "41\n");
-    fs::write(&config, "[invalid").unwrap();
-    assert_eq!(line(&[]), default);
+    fs::write(config, "[invalid").unwrap();
+    assert_eq!(line(), default);
 }
 #[test]
 fn cache_races() {

@@ -105,6 +105,20 @@ fn disable_and_override() {
     assert!(off(&both).status().unwrap().success());
     assert!(d.join("closed/here").exists() && d.join("closed/old").exists());
     let out = off(&both).env("FAIL", "close").output().unwrap();
+    check_close_errors(d, &out);
+    assert!(!read(d, "calls").contains("pane split"));
+    assert!(
+        pane(d, "")
+            .env("ORCH_CONFIG", config)
+            .env("ORCH_HERDR_TODO_PANE", "1")
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(read(d, "calls").contains("pane split"));
+}
+
+fn check_close_errors(d: &Path, out: &std::process::Output) {
     assert_eq!(out.status.code(), Some(1));
     for id in ["here", "old"] {
         assert!(
@@ -118,14 +132,4 @@ fn disable_and_override() {
             2
         );
     }
-    assert!(!read(d, "calls").contains("pane split"));
-    assert!(
-        pane(d, "")
-            .env("ORCH_CONFIG", config)
-            .env("ORCH_HERDR_TODO_PANE", "1")
-            .status()
-            .unwrap()
-            .success()
-    );
-    assert!(read(d, "calls").contains("pane split"));
 }

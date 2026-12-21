@@ -9,11 +9,7 @@ fn warnings() {
     }
 }
 fn check_warnings(d: &Path, global: bool) {
-    let path = d.join(if global {
-        "odd\nname.toml"
-    } else {
-        ".orchestration.toml"
-    });
+    let path = d.join(settings_name(global));
     let key = "ORCH_REVIEW_FINALIZE_COMMANDS";
     let old = "/finalize-code-comments";
     let new = "/finalize-sweep";
@@ -77,4 +73,12 @@ fn warning_command(
     }
     cmd.envs(export.map(|v| (key, v)));
     cmd
+}
+
+fn settings_name(global: bool) -> &'static str {
+    if global {
+        "odd\nname.toml"
+    } else {
+        ".orchestration.toml"
+    }
 }

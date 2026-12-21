@@ -104,11 +104,7 @@ fn reminder_anchors() {
                 .status
                 .success()
         );
-        let target = if saved == Some("original") {
-            "original"
-        } else {
-            "todo"
-        };
+        let target = saved.filter(|s| *s == "original").unwrap_or("todo");
         assert!(read(d, "calls").contains(&format!("pane split {target} ")));
         assert_eq!(d.join("why.asker-pane").exists(), saved == Some("original"));
         assert!(!d.join("why.answer").exists());

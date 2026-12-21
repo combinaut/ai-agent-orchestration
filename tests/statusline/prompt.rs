@@ -45,11 +45,11 @@ fn atomic_sensors() {
     let pane = sensors.join("panes/w:p");
     let window = sensors.join("s.window");
     let vars = [("HERDR_PANE_ID", "w:p")];
-    let mut data = json!({"session_id":"s","model":{"id":"opus"},"context_window":{"context_window_size":200000}});
+    let mut data = json!({"session_id":"s","model":{"id":"opus"},"context_window":{"context_window_size":200_000}});
     render(d, &data, &vars);
     let mut old = fs::File::open(&window).unwrap();
     let mut previous = fs::File::open(&pane).unwrap();
-    data["context_window"]["context_window_size"] = json!(500000);
+    data["context_window"]["context_window_size"] = json!(500_000);
     render(d, &data, &vars);
     let mut text = String::new();
     old.read_to_string(&mut text).unwrap();
@@ -84,7 +84,7 @@ fn summary() {
     let dir = d.join(".claude/coordinator");
     fs::create_dir_all(&dir).unwrap();
     let now = SystemTime::UNIX_EPOCH.elapsed().unwrap().as_secs_f64();
-    let weekly = |used: i32| json!([{"label":"Weekly","used":used,"reset":now+302400.0,"duration":604800,"observed":now}]);
+    let weekly = |used: i32| json!([{"label":"Weekly","used":used,"reset":now+302_400.0,"duration":604_800,"observed":now}]);
     let data = json!({"gemini_probed_at":now,"limits":{"claude":weekly(96),"codex":weekly(58),"gemini":weekly(24)}});
     fs::write(dir.join("usage-cache.json"), data.to_string()).unwrap();
     let colored = render(d, &prompt(), &vars);
