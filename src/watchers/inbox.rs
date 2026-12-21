@@ -27,17 +27,18 @@ fn redact(line: &str) -> String {
 }
 fn fyi(mode: &str, a: &super::Alert) -> bool {
     let text = &a.text;
-    (mode == "audit"
-        && [
-            "RED ",
-            "THREADS ",
-            "COPILOT ",
-            "COMMENTED ",
-            "CHANGES ",
-            "APPROVED",
-        ]
-        .iter()
-        .any(|p| text.starts_with(p)))
+    a.reason == "digest"
+        || (mode == "audit"
+            && [
+                "RED ",
+                "THREADS ",
+                "COPILOT ",
+                "COMMENTED ",
+                "CHANGES ",
+                "APPROVED",
+            ]
+            .iter()
+            .any(|p| text.starts_with(p)))
         || (a.reason == "clear" && !text.contains("READFAIL") && !text.contains("read failed"))
         || (text.starts_with("WORKER WAITING ") && !text.contains(" ESCALATE"))
         || [

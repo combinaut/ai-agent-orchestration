@@ -1,4 +1,9 @@
 mod batch;
+mod bindings;
+mod cursor;
+mod export;
+mod policy;
+mod routes;
 pub(crate) mod subagents;
 pub(crate) use batch::batch;
 mod feed;
@@ -95,10 +100,13 @@ impl Store {
                 |r| r.get(0),
             )
             .optional()?;
-        Ok(row
-            .map(|s| serde_json::from_str(&s))
-            .transpose()?
-            .unwrap_or_default())
+        if let Some(s) = row {
+            return Ok(serde_json::from_str(&s)?);
+        }
+        if matches!(mode, Mode::Feed | Mode::Inbox | Mode::Focus | Mode::Usage) {
+            return Ok(State::default());
+        }
+        self.seed(mode.name())
     }
     pub(crate) fn save(
         &mut self,
@@ -110,8 +118,9 @@ impl Store {
         let name = mode.name();
         let tx = self.conn.transaction()?;
         history(&tx, name, &mut state, alerts, now)?;
+        cursor::advance(&tx, name, state.seq, now)?;
         if mode != Mode::Prs && !self.preview && !alerts.is_empty() {
-            queue::enqueue(&tx, name, alerts, now)?;
+            policy::apply(&tx, name, alerts, now)?;
         }
         let data = serde_json::to_string(&state)?;
         if data.len() > 8 * 1024 * 1024 {
@@ -130,30 +139,7 @@ impl Store {
         if self.preview {
             preview(name, alerts, now);
         }
-        self.publish(name, &state)
-    }
-    fn publish(&self, name: &str, state: &State) -> Result<()> {
-        let mut query = self
-            .conn
-            .prepare("SELECT seq,at,line FROM history WHERE mode=? ORDER BY seq")?;
-        let events = query
-            .query_map([name], |r| {
-                let (seq, at, line): (i64, i64, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
-                Ok(json!({"seq":seq,"at":at,"line":line}))
-            })?
-            .collect::<rusqlite::Result<Vec<Value>>>()?;
-        let lines: String = events
-            .iter()
-            .filter_map(|e| e["line"].as_str())
-            .flat_map(|s| [s, "\n"])
-            .collect();
-        let data = json!({"events":events,"snapshot":state});
-        atomic(
-            &self.dir.join(format!("{name}.json")),
-            &serde_json::to_vec(&data)?,
-        )?;
-        atomic(&self.dir.join(format!("{name}.alerts")), lines.as_bytes())?;
-        atomic(&self.dir.join(format!("{name}.heartbeat")), b"")
+        self.publish(name, &state, 0)
     }
 }
 pub(crate) mod machine;
@@ -187,7 +173,10 @@ fn history(
     if lines.is_empty() {
         return Ok(());
     }
-    state.seq += 1;
+    state.seq = state
+        .seq
+        .checked_add(1)
+        .ok_or_else(|| Error::Invalid("sequence exhausted".into()))?;
     let line = json!({"mode":name,"events":lines}).to_string();
     tx.execute(
         "INSERT OR REPLACE INTO history VALUES(?,?,?,?)",

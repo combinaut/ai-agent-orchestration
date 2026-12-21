@@ -1,7 +1,8 @@
-use super::{Alert, Mode, OptionalExtension, Result, Store, atomic, params, queue};
+use super::{Alert, Mode, OptionalExtension, Result, Store, params, queue};
 impl Store {
     pub(crate) fn outcome(&mut self, mode: Mode, ok: bool, now: i64) -> Result<()> {
         let name = mode.name();
+        let mut state = self.load(mode, now)?;
         let tx = self.conn.transaction()?;
         let failures = tx
             .query_row(
@@ -12,23 +13,25 @@ impl Store {
             .optional()?
             .unwrap_or_default();
         let next = if ok { 0 } else { (failures + 1).min(3) };
-        let event = match (failures, next) {
-            (2, 3) => Some(Alert::start(&format!(
-                "{name} read failed 3 times (ScanError)"
-            ))),
-            (3, 0) => Some(Alert::clear(&format!("{name} READ RECOVERED"))),
-            _ => None,
-        };
+        let event = notice(name, failures, next);
         tx.execute(
             "INSERT OR REPLACE INTO health VALUES(?,?,?,0)",
             params![name, next, now],
         )?;
         if let Some(a) = event {
-            queue::enqueue(&tx, name, &[a], now)?;
+            let alerts = [a];
+            super::history(&tx, name, &mut state, &alerts, now)?;
+            super::cursor::advance(&tx, name, state.seq, now)?;
+            let data = serde_json::to_string(&state)?;
+            tx.execute(
+                "INSERT OR REPLACE INTO scans VALUES(?,?,?)",
+                params![name, now, data],
+            )?;
+            queue::enqueue(&tx, name, &alerts, now)?;
         }
         tx.commit()?;
-        if !ok {
-            atomic(&self.dir.join(format!("{name}.heartbeat")), b"")?;
+        if !ok || failures >= 3 {
+            self.publish(name, &state, next)?;
         }
         Ok(())
     }
@@ -55,6 +58,15 @@ impl Store {
         }
         tx.commit()?;
         Ok(())
+    }
+}
+fn notice(name: &str, failures: i64, next: i64) -> Option<Alert> {
+    match (failures, next) {
+        (2, 3) => Some(Alert::start(&format!(
+            "{name} read failed 3 times (ScanError)"
+        ))),
+        (3, 0) => Some(Alert::clear(&format!("{name} READ RECOVERED"))),
+        _ => None,
     }
 }
 #[cfg(test)]

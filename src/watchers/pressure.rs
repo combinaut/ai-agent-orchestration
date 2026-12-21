@@ -175,7 +175,7 @@ fn health(old: &State, next: &mut State, mode: Mode, prefix: &str, missing: &[&s
     let prior = old
         .since
         .iter()
-        .filter(|(k, v)| k.as_str() != "pending" && **v >= grace)
+        .filter(|(k, v)| !k.starts_with("cpu:") && k.as_str() != "pending" && **v >= grace)
         .map(|(k, _)| k.as_str())
         .collect::<Vec<_>>();
     if reported.len() == prior.len() && reported.iter().all(|s| prior.contains(s)) {

@@ -9,7 +9,7 @@ pub(crate) struct State {
     pub(crate) since: BTreeMap<String, i64>,
     pub(crate) seq: i64,
 }
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub(crate) struct Alert {
     pub(crate) text: String,
     pub(crate) owner: Option<String>,

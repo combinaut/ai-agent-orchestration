@@ -26,63 +26,28 @@ impl Store {
     pub(crate) fn ready(&self, now: i64) -> Result<Vec<Pending>> {
         self.conn
             .execute("DELETE FROM outbox WHERE at<=?", [now - 3600])?;
-        let mut q = self.conn.prepare(
-            "SELECT id,mode,at,alert,inode,end FROM outbox WHERE due<=? ORDER BY due,id LIMIT 200",
-        )?;
+        let mut q = self.conn.prepare(include_str!("ready.sql"))?;
         let mut rows = q.query([now])?;
         let mut entries = Vec::new();
         while let Some(r) = rows.next()? {
             let inode: Option<i64> = r.get(4)?;
             let end: Option<i64> = r.get(5)?;
+            let id: i64 = r.get(0)?;
+            let mut alert: Alert = serde_json::from_str(&r.get::<_, String>(3)?)?;
+            if id < 0 {
+                alert.owner = None;
+            }
             entries.push(Pending {
-                id: r.get(0)?,
+                id,
                 mode: r.get(1)?,
                 at: r.get(2)?,
-                alert: serde_json::from_str(&r.get::<_, String>(3)?)?,
+                alert,
                 position: inode
                     .zip(end)
                     .map(|(i, e)| (i.cast_unsigned(), e.cast_unsigned())),
             });
         }
         Ok(entries)
-    }
-    pub(crate) fn written(
-        &self,
-        item: &Pending,
-        pos: (u64, u64),
-        due: i64,
-        action: bool,
-    ) -> Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
-        let updated = tx.execute(
-            "UPDATE outbox SET inode=?, end=?, due=? WHERE id=?",
-            params![pos.0.cast_signed(), pos.1.cast_signed(), due, item.id],
-        )?;
-        if updated == 1 && action && item.alert.owner.is_some() {
-            let mut alert = serde_json::to_value(&item.alert)?;
-            alert["owner"] = serde_json::Value::Null;
-            let added=tx.execute(
-                "INSERT INTO outbox(mode,at,alert,due,inode,end) SELECT mode,at,?,?,inode,end FROM outbox WHERE id=? AND (SELECT count(*) FROM outbox)<200",
-                params![alert.to_string(),due+20,item.id])?;
-            if added == 0 {
-                eprintln!(
-                    "watch: full outbox, skipped coordinator fallback {}",
-                    item.id
-                );
-            }
-        }
-        tx.commit()?;
-        Ok(())
-    }
-    pub(crate) fn retry(&self, id: i64, now: i64) -> Result<bool> {
-        Ok(self.conn.execute(
-            "UPDATE outbox SET due=? WHERE id=? AND due<=?",
-            params![now + 60, id, now],
-        )? == 1)
-    }
-    pub(crate) fn sent(&self, id: i64) -> Result<()> {
-        self.conn.execute("DELETE FROM outbox WHERE id=?", [id])?;
-        Ok(())
     }
 }
 fn cancel_waiting(tx: &Transaction<'_>, text: &str) -> Result<()> {

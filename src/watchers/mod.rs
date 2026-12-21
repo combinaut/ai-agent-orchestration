@@ -120,6 +120,9 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
         Mode::Context => context::scan(&mut db, &old, paths, now),
         Mode::Answers => answers::scan(&mut db, &old, paths, now),
         Mode::Inbox => {
+            db.sync_cursor(now, !values()?["ORCH_PR_AUTHOR"].is_empty())?;
+            db.bindings(paths, now)?;
+            db.release(&values()?, now)?;
             db.stale(now)?;
             inbox::deliver(&db, paths, now)
         }

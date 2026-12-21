@@ -140,6 +140,9 @@ fn cycle(dir: &Path, stop: &AtomicBool) -> Result<()> {
             result = Err(e);
         }
     }
+    let mut store = watch::Store::open(&preview)?;
+    store.preview = true;
+    store.sync_cursor(jiff::Timestamp::now().as_second(), true)?;
     result
 }
 fn cadence(
