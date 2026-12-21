@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub(crate) struct State {
+    #[serde(default)]
+    pub(crate) before: serde_json::Value,
     pub(crate) active: BTreeMap<String, String>,
     pub(crate) since: BTreeMap<String, i64>,
     pub(crate) seq: i64,

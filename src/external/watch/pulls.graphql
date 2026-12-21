@@ -6,13 +6,14 @@ query($q:String!, $after:String, $size:Int!, $limit:Int!) {
   }
 }
 fragment Fields on PullRequest {
- author { login } id url number title state headRefOid baseRefName isDraft reviewDecision mergeable
+ headRepository { nameWithOwner } headRefName author { login } id url number title state headRefOid baseRefName isDraft reviewDecision mergeable
  repository { nameWithOwner defaultBranchRef { name } }
  reviewRequests { totalCount }
  reviewThreads(first:$limit) { pageInfo { hasNextPage endCursor } nodes { id isResolved } }
  latestReviews(first:100) { pageInfo { hasNextPage } nodes { id state author { login } commit { oid } } }
  latestOpinionatedReviews(first:100) { pageInfo { hasNextPage } nodes { id state commit { oid } } }
- reviews(last:20) { nodes { id body state comments { totalCount } author { login __typename } commit { oid } } }
+ visible: reviews(last:100) { nodes { id author { login } } }
+ reviews(last:6) { nodes { id body state comments { totalCount } author { login __typename } commit { oid } } }
  commits(last:1) { nodes { commit { statusCheckRollup {
    state contexts(first:$limit) { pageInfo { hasNextPage } nodes {
     ... on CheckRun { name startedAt conclusion }

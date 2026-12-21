@@ -34,6 +34,7 @@ pub(super) fn facts(pr: &Value, mode: Mode, bot: &str) -> Result<Facts> {
     if mode == Mode::Prs {
         return reviewer(pr, head, rollup, reviews, &threads);
     }
+    let reviews = nodes(&pr["latestOpinionatedReviews"])?;
     if state != "OPEN" {
         return Ok(if state == "MERGED" {
             vec![("MERGED".into(), title.into())]
@@ -129,13 +130,17 @@ fn decision(pr: &Value, reviews: &[Value], emit: &mut impl FnMut(&str, &str)) {
     } else if pr["baseRefName"] == pr["repository"]["defaultBranchRef"]["name"] {
         emit("APPROVED", "");
     } else {
-        emit("APPROVED-STACKED", &field(pr, "baseRefName"));
+        emit("APPROVED-STACKED", &stacked(pr));
     }
 }
 fn feedback(pr: &Value, bot: &str, emit: &mut impl FnMut(&str, &str)) {
     let Some(reviews) = pr["reviews"]["nodes"].as_array() else {
         return;
     };
+    if let Some(review) = commented(pr, bot).last() {
+        let name = review["author"]["login"].as_str().unwrap_or("unknown");
+        emit("COMMENTED", &format!("by {name}"));
+    }
     let Some(review) = reviews.iter().rev().find(|r| r["author"]["login"] == bot) else {
         return;
     };
@@ -146,9 +151,34 @@ fn feedback(pr: &Value, bot: &str, emit: &mut impl FnMut(&str, &str)) {
             detail.trim().lines().next().unwrap_or("see overview"),
         );
     }
-    if review["state"] == "COMMENTED" {
-        emit("COMMENTED", &format!("by {bot}"));
-    }
+}
+pub(super) fn commented<'a>(pr: &'a Value, bot: &'a str) -> impl Iterator<Item = &'a Value> {
+    pr["reviews"]["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(move |r| {
+            let author = &r["author"];
+            r["state"] == "COMMENTED"
+                && r["body"].as_str().is_some_and(|b| !b.trim().is_empty())
+                && r["comments"]["totalCount"].as_u64().unwrap_or_default() == 0
+                && author["__typename"] != "Bot"
+                && (!author["login"].is_string()
+                    || (author["login"] != pr["author"]["login"] && author["login"] != bot))
+        })
+}
+fn stacked(pr: &Value) -> String {
+    let base = format!("base {}", field(pr, "baseRefName"));
+    let Some(gates) = pr["gates"].as_array().filter(|a| !a.is_empty()) else {
+        return base;
+    };
+    let contexts = &pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"];
+    let ran = contexts
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|c| gates.contains(&c["name"]) || gates.contains(&c["context"]));
+    format!("{base}, full CI {}", if ran { "ran" } else { "not run" })
 }
 mod reviewer;
 use reviewer::reviewer;

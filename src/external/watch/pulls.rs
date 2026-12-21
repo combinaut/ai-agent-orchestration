@@ -1,3 +1,4 @@
+mod gates;
 mod page;
 use super::{Error, Path, Result, Value, json};
 use crate::{
@@ -40,7 +41,12 @@ pub(crate) fn scope(cfg: &Values, status: &Path) -> Result<Scope> {
         return Err(invalid(found.failed.join(", ")));
     }
     let architects = owners::architects(&client).map_err(invalid)?;
-    let owners = statuses(status, &architects).map_err(invalid)?.names;
+    let mut owners = statuses(status, &architects).map_err(invalid)?.names;
+    for (key, label) in owners::branches(&work, &git).map_err(invalid)? {
+        if let Some(id) = architects.names.get(&label) {
+            owners.insert(key, id.clone());
+        }
+    }
     Ok(Scope {
         queries: queries(&found.found.repos, author, &cfg["ORCH_PR_SINCE"]),
         owners,

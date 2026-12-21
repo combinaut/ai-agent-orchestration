@@ -1,126 +1,191 @@
-use super::{Alert, BTreeMap, Paths, Result, Scope, State};
-use crate::{
-    domain::settings::Values,
-    external::watch::{files, machine::output, read, roster},
+mod local;
+use super::{
+    Alert, BTreeMap, Error, Mode, Paths, Poll, Result, Scope, State, Store, conditions, for_page,
+    github, pulls, values,
 };
-use rustix::process::{Pid, test_kill_process};
-use std::path::Path;
-
+use crate::{
+    domain::{agents::Herdr, settings::Values},
+    external::{
+        agents,
+        watch::{files, roster::field},
+    },
+};
+use serde_json::json;
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 type Lines = BTreeMap<String, String>;
-pub(super) fn collect(scope: &Scope, cfg: &Values, paths: &Paths) -> Result<Lines> {
-    let mut lines = Lines::new();
-    for r in roster::collect(cfg)?
-        .rows
-        .iter()
-        .filter(|r| r.status == "blocked")
-    {
-        lines.insert(
-            format!("blocked:{}", r.workspace),
-            format!("BLOCKED worker {} {}", r.workspace, r.name),
-        );
-    }
-    let dir = match cfg["ORCH_HEAVY_SLOTS_DIR"].as_str() {
+type Sources = BTreeMap<String, Result<Lines>>;
+pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Result<()> {
+    let cfg = values()?;
+    let mut sources = Sources::new();
+    sources.insert("herdr".into(), workspaces(&cfg));
+    let slots = match cfg["ORCH_HEAVY_SLOTS_DIR"].as_str() {
         "" => paths.claude.root().join("heavy-slots"),
-        v => v.into(),
+        s => s.into(),
     };
-    for path in files(&dir)? {
-        slot(&path, &mut lines)?;
+    sources.insert("slots".into(), read_slots(&slots));
+    let status = match cfg["ORCH_USER_TODO_STATUS_DIR"].as_str() {
+        "" => paths.claude.root().join("coordinator/status"),
+        s => s.into(),
+    };
+    let scope = pulls::scope(&cfg, &status);
+    if let Ok(work) = &scope {
+        for root in &work.clones {
+            let mut lines = Lines::new();
+            let result = local::repository(Path::new(root), &cfg, &mut lines);
+            sources.insert(format!("git:{root}"), result.map(|()| lines));
+        }
     }
-    for repo in &scope.clones {
-        repository(Path::new(repo), cfg, &mut lines)?;
+    sources.insert("github".into(), scope.and_then(|work| prs(&cfg, &work)));
+    let (state, events) = step(old, sources);
+    db.save(Mode::Audit, state, &events, now)
+}
+fn workspaces(cfg: &Values) -> Result<Lines> {
+    let client = agents::Client::new(cfg, Some(Instant::now() + Duration::from_secs(12)));
+    let data = client
+        .query(&["workspace", "list"])
+        .map_err(|e| Error::Invalid(e.to_string()))?;
+    let rows = data["workspaces"]
+        .as_array()
+        .ok_or_else(|| Error::Invalid("workspaces not a list".into()))?;
+    Ok(rows
+        .iter()
+        .filter(|r| r["agent_status"] == "blocked")
+        .map(|r| {
+            let id = field(r, "workspace_id");
+            let label = field(r, "label").chars().take(60).collect::<String>();
+            (id.clone(), format!("BLOCKED worker {id} {label}"))
+        })
+        .collect())
+}
+fn read_slots(dir: &Path) -> Result<Lines> {
+    let mut lines = Lines::new();
+    for path in files(dir)? {
+        local::slot(&path, &mut lines)?;
     }
     Ok(lines)
 }
-fn slot(path: &Path, lines: &mut Lines) -> Result<()> {
-    let Some(name) = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .filter(|s| !s.starts_with('.'))
-    else {
-        return Ok(());
+fn prs(cfg: &Values, scope: &Scope) -> Result<Lines> {
+    let mut poll = Poll::new(cfg, github::now().after(1650.))?;
+    let mut rows = BTreeMap::new();
+    for q in &scope.queries {
+        for_page(&mut rows, poll.search(q)?)?;
+    }
+    poll.gates(&mut rows, &scope.clones);
+    let mut lines = Lines::new();
+    for pr in rows.values() {
+        let key = format!(
+            "{}#{}",
+            field(&pr["repository"], "nameWithOwner"),
+            pr["number"]
+        );
+        let facts = conditions::facts(pr, Mode::Audit, &cfg["ORCH_BOT_REVIEWER_LOGIN"])?;
+        lines.extend(
+            facts
+                .into_iter()
+                .map(|(kind, detail)| (format!("{key}:{kind}"), format!("{kind} {key} {detail}"))),
+        );
+    }
+    Ok(lines)
+}
+fn step(old: &State, mut sources: Sources) -> (State, Vec<Alert>) {
+    let mut next = State {
+        seq: old.seq,
+        before: json!({"sources":{},"unreadable":{}}),
+        ..State::default()
     };
-    if path.is_dir() {
-        lines.insert(format!("slotdir:{name}"), format!("SLOTDIR {name}"));
-        return Ok(());
-    }
-    let data = read(path, 65536)?;
-    let pid = data
-        .split_whitespace()
-        .next()
-        .and_then(|v| v.parse::<i32>().ok())
-        .filter(|n| *n > 0)
-        .and_then(Pid::from_raw);
-    if let Some(pid) = pid
-        && test_kill_process(pid) == Err(rustix::io::Errno::SRCH)
+    let mut events = vec![];
+    let missing = sources.get("github").is_some_and(Result::is_err);
+    for name in old.before["sources"]
+        .as_object()
+        .into_iter()
+        .flat_map(serde_json::Map::keys)
     {
-        lines.insert(
-            format!("slot:{name}"),
-            format!("STALESLOT {name} pid={}", pid.as_raw_nonzero()),
-        );
+        if !name.starts_with("git:") || sources.contains_key(name) {
+            continue;
+        }
+        if missing {
+            preserve(name, old, &mut next);
+        } else {
+            sources.insert(name.clone(), Ok(Lines::new()));
+        }
     }
-    Ok(())
+    for (name, read) in sources {
+        match read {
+            Ok(lines) => success(&name, lines, old, &mut next, &mut events),
+            Err(e) => failure(&name, &e, old, &mut next, &mut events),
+        }
+    }
+    (next, events)
 }
-fn repository(root: &Path, cfg: &Values, lines: &mut Lines) -> Result<()> {
-    let name = root.file_name().unwrap_or_default().to_string_lossy();
-    let packs = files(&root.join(".git/objects/pack"))?
-        .iter()
-        .filter(|p| p.extension().is_some_and(|v| v == "pack"))
-        .count();
-    let count = tree_count(root)?;
-    let limit = cfg["ORCH_PACKS_MAX"].parse::<usize>().unwrap_or(50).max(1);
-    if packs > limit {
-        lines.insert(
-            format!("packs:{name}"),
-            format!(
-                "PACKS {name} has over {} packs; automatic cleanup is not keeping up",
-                (packs - 1) / limit * limit
-            ),
-        );
+fn failure(name: &str, e: &Error, old: &State, next: &mut State, events: &mut Vec<Alert>) {
+    let line = format!(
+        "READFAIL {name}: {}",
+        e.to_string().chars().take(200).collect::<String>()
+    );
+    if old.before["unreadable"][name].is_null() {
+        events.push(Alert::start(&line));
     }
-    let limit = cfg["ORCH_WORKTREES_MAX"].parse::<usize>().unwrap_or(40);
-    if count > limit {
-        lines.insert(
-            format!("trees:{name}"),
-            format!(
-                "WORKTREES {name} has over {} worktrees; merged ones are not being removed",
-                limit.max((count - 1) / 20 * 20)
-            ),
-        );
-    }
-    Ok(())
+    next.before["unreadable"][name] = line.into();
+    preserve(name, old, next);
 }
-pub(super) fn changes(old: &State, next: &State, out: &mut Vec<Alert>) {
-    if !old.since.contains_key("baseline") {
-        out.push(Alert::start(&format!(
-            "AUDIT BASELINE github [{} active lines; see audit.json before.sources]",
-            next.active.values().filter(|s| !s.is_empty()).count()
-        )));
+fn preserve(name: &str, old: &State, next: &mut State) {
+    if old.before["sources"][name].is_null() {
         return;
     }
-    for (key, line) in &next.active {
-        if !line.is_empty() && old.active.get(key) != Some(line) {
-            out.push(Alert::start(line));
-        }
+    next.before["sources"][name] = old.before["sources"][name].clone();
+    next.active.extend(
+        old.active
+            .iter()
+            .filter(|(k, _)| k.split_once('\0').is_some_and(|(s, _)| s == name))
+            .map(|(k, v)| (k.clone(), v.clone())),
+    );
+}
+fn success(name: &str, lines: Lines, old: &State, next: &mut State, events: &mut Vec<Alert>) {
+    if !old.before["unreadable"][name].is_null() {
+        events.push(Alert::clear(&format!("{name} READFAIL cleared")));
     }
-    for (key, line) in &old.active {
-        if !line.is_empty() && !next.active.contains_key(key) {
-            out.push(Alert::clear(&format!("CLEARED {line}")));
+    let baseline = old.before["sources"][name].is_null();
+    if baseline {
+        events.push(Alert::start(&format!(
+            "AUDIT BASELINE {name} [{} active lines; see audit.json before.sources]",
+            lines.len()
+        )));
+    }
+    let mut texts = lines.values().collect::<Vec<_>>();
+    texts.sort();
+    next.before["sources"][name] = json!(texts);
+    let prefix = format!("{name}\0");
+    for (k, v) in lines {
+        let key = format!("{prefix}{k}");
+        if !baseline && old.active.get(&key) != Some(&v) {
+            events.push(Alert::start(&v));
+        }
+        next.active.insert(key, v);
+    }
+    for (k, v) in &old.active {
+        if k.starts_with(&prefix) && !next.active.contains_key(k) {
+            events.push(Alert::clear(&format!("CLEARED {v}")));
         }
     }
 }
-
-fn tree_count(root: &Path) -> Result<usize> {
-    let trees = output(
-        "git",
-        &[
-            "-C",
-            &root.to_string_lossy(),
-            "worktree",
-            "list",
-            "--porcelain",
-        ],
-    )?;
-    let count = trees.lines().filter(|s| s.starts_with("worktree ")).count();
-
-    Ok(count)
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn source_recovery() {
+        let rows = |result| BTreeMap::from([("herdr".into(), result)]);
+        let (old, _) = step(
+            &State::default(),
+            rows(Ok(Lines::from([("w".into(), "BLOCKED worker w x".into())]))),
+        );
+        let (failed, e) = step(&old, rows(Err(Error::Invalid("offline".into()))));
+        assert_eq!(e.len(), 1);
+        assert_eq!(failed.active, old.active);
+        let (_, e) = step(&failed, rows(Ok(Lines::new())));
+        assert_eq!(e.len(), 2);
+        assert_eq!(e[1].text, "CLEARED BLOCKED worker w x");
+    }
 }

@@ -1,5 +1,7 @@
 mod audit;
+mod authored;
 mod conditions;
+mod reviewer;
 use super::{
     Alert, Error, Mode, Paths, Result, State, Store, values,
     watch::pulls::{self, Poll, Scope},
@@ -9,6 +11,9 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, paths: &Paths, now: i64) -> Result<()> {
+    if mode == Mode::Audit {
+        return audit::scan(db, old, paths, now);
+    }
     let snap = collect(mode, old, paths)?;
     let (state, alerts) = step(old, &snap, now)?;
     db.save(mode, state, &alerts, now)?;
@@ -36,11 +41,10 @@ fn collect(mode: Mode, old: &State, paths: &Paths) -> Result<Snapshot> {
     for query in &scope.queries {
         for_page(&mut rows, poll.search(query)?)?;
     }
-    let local = if mode == Mode::Audit {
-        audit::collect(&scope, &cfg, paths)?
-    } else {
-        departures(&mut poll, &mut rows, old)?
-    };
+    let local = departures(&mut poll, &mut rows, old, mode)?;
+    if mode != Mode::Prs {
+        poll.gates(&mut rows, &scope.clones);
+    }
     let snap = Snapshot {
         mode,
         scope,
@@ -70,19 +74,23 @@ fn departures(
     poll: &mut Poll,
     rows: &mut BTreeMap<String, Value>,
     old: &State,
+    mode: Mode,
 ) -> Result<BTreeMap<String, String>> {
-    poll.limit_departures();
+    if mode == Mode::Pulls {
+        poll.limit_departures();
+    }
     let mut missing = old
         .active
         .keys()
         .filter_map(|k| k.strip_prefix("id:"))
         .filter(|id| !rows.contains_key(*id));
     let mut departed = vec![];
-    for id in missing.by_ref().take(10) {
+    for id in missing
+        .by_ref()
+        .take(if mode == Mode::Prs { 1000 } else { 10 })
+    {
         let row = poll.departed(id)?;
-        if row["state"] != "OPEN" {
-            departed.push(row);
-        }
+        departed.push(row);
     }
     let deferred = missing
         .map(|id| (format!("id:{id}"), String::new()))
@@ -94,6 +102,7 @@ fn step(old: &State, s: &Snapshot, _now: i64) -> Result<(State, Vec<Alert>)> {
     let mut state = State {
         seq: old.seq,
         active: s.local.clone(),
+        before: old.before.clone(),
         ..State::default()
     };
     let mut alerts = Vec::new();
@@ -102,52 +111,24 @@ fn step(old: &State, s: &Snapshot, _now: i64) -> Result<(State, Vec<Alert>)> {
         if row["state"] == "OPEN" {
             state.active.insert(format!("id:{id}"), String::new());
         }
-        for_pr(old, s, &mut state, &mut alerts, row, facts);
+        match s.mode {
+            Mode::Prs => reviewer::observe(&mut state, &mut alerts, row, facts),
+            Mode::Pulls => authored::observe(
+                s,
+                &mut state,
+                &mut alerts,
+                row,
+                facts,
+                old.since.contains_key("baseline"),
+            ),
+            _ => return Err(Error::Invalid("unexpected review mode".into())),
+        }
     }
-    if s.mode == Mode::Audit {
-        audit::changes(old, &state, &mut alerts);
+    if s.mode == Mode::Pulls {
+        authored::finish(&mut state, old, &mut alerts);
     }
     state.since.insert("baseline".into(), 1);
     Ok((state, alerts))
-}
-fn for_pr(
-    old: &State,
-    s: &Snapshot,
-    next: &mut State,
-    events: &mut Vec<Alert>,
-    row: &Value,
-    facts: Vec<(String, String)>,
-) {
-    let repo = row["repository"]["nameWithOwner"]
-        .as_str()
-        .unwrap_or_default();
-    let key = format!("{repo}#{}", row["number"]);
-    let owner = s.scope.owners.get(&key.to_lowercase());
-    for (kind, detail) in facts {
-        let identity = format!("{key}:{kind}");
-        let line = if s.mode == Mode::Prs {
-            detail
-        } else {
-            format!("{kind} {key} {detail}")
-        };
-        if s.mode == Mode::Audit {
-            next.active.insert(identity, line);
-            continue;
-        }
-        let mut alert = Alert::start(&line);
-        if s.mode == Mode::Pulls {
-            alert.owner = owner.cloned();
-            let target = owner.map_or("?", String::as_str);
-            alert.text = alert
-                .text
-                .replacen(&key, &format!("{key} owner={target}"), 1);
-        }
-        let changed = old.active.get(&identity) != Some(&alert.text);
-        next.active.insert(identity, alert.text.clone());
-        if changed && (s.mode == Mode::Prs || old.since.contains_key("baseline")) {
-            events.push(alert);
-        }
-    }
 }
 #[cfg(test)]
 mod tests {
@@ -177,3 +158,5 @@ mod tests {
         assert!(step(&old, &snap, 2).is_err());
     }
 }
+#[cfg(test)]
+mod transitions;
