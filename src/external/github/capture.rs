@@ -25,6 +25,8 @@ impl Client {
             .setpgid();
         if let Some(bytes) = r.input {
             command = command.stdin(bytes.to_vec());
+        } else if r.caller == "pr_tabs_host" {
+            command = command.stdin(Redirection::Null);
         }
         self.execute(command, r.deadline)
     }

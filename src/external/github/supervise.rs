@@ -42,7 +42,16 @@ pub(crate) fn supervise() -> Result<u8> {
     if end.left(now()) <= 0.1 {
         return Ok(124);
     }
-    let job = Exec::cmd("gh").args(env::args_os().skip(2)).start()?;
+    let job = Exec::cmd("gh")
+        .args(env::args_os().skip(2))
+        .start()
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                Error::Message("gh not found on PATH".into())
+            } else {
+                error.into()
+            }
+        })?;
     job.detach();
     let result = publish(job.pid()).and_then(|()| wait(&job, end));
     if let Err(error) = &result {

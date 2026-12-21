@@ -2,7 +2,7 @@ mod discovery;
 mod topology;
 pub(crate) use discovery::{Discovery, Found, discover};
 use std::io;
-pub(crate) use topology::{Work, load};
+pub(crate) use topology::{PaneInfo, Work, Workspace, load, load_with_roots};
 pub(crate) type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {

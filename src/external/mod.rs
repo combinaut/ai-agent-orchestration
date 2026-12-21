@@ -4,6 +4,8 @@ pub(crate) mod git;
 pub(crate) mod github;
 pub(crate) mod open_work;
 pub mod paths;
+pub(crate) mod pr_tabs;
 pub(crate) mod reviews;
 pub(crate) mod settings;
+pub(crate) mod setup;
 pub(crate) mod transcripts;

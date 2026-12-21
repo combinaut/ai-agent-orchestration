@@ -2,6 +2,7 @@ mod gate;
 mod github;
 mod open_work;
 mod pane;
+mod pr_tabs;
 mod reviews;
 mod sweep;
 mod worker;
@@ -30,12 +31,18 @@ enum Command {
     /// Coordinate GitHub CLI requests.
     #[command(subcommand)]
     Github(github::Github),
+    /// Serve Chrome PR tabs.
+    #[command(subcommand)]
+    PrTabs(pr_tabs::Action),
     /// Manage panes.
     #[command(subcommand)]
     Pane(pane::Pane),
     /// Manage workers.
     #[command(subcommand)]
     Worker(worker::Worker),
+    /// Apply installation actions.
+    #[command(subcommand)]
+    Setup(setup::Action),
     /// Publish or answer worker signals.
     #[command(subcommand)]
     Signal(signal::Signal),
@@ -49,6 +56,7 @@ enum Command {
 
 mod agy;
 mod settings;
+mod setup;
 mod signal;
 
 /// Parses arguments and returns the command's exit status.
@@ -72,7 +80,9 @@ fn dispatch() -> ExitCode {
         Command::Sweep(action) => sweep::run(&action),
         Command::OpenWork(action) => open_work::run(action),
         Command::Github(action) => github::run(action),
+        Command::PrTabs(action) => pr_tabs::run(&action),
         Command::Pane(action) => status("orch pane", pane::run(&action)),
+        Command::Setup(action) => setup::run(action),
         Command::Signal(action) => status("orch-signal", signal::run(action)),
         Command::Worker(action) => status(&action.label(), worker::run(&action)),
         Command::Settings { files } => {
