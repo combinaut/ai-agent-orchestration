@@ -3,14 +3,17 @@ use super::{
     terminal::{Popup, picture, restored, terminal},
 };
 use rustix::termios::tcgetattr;
-use std::{fs, io::Write, process::Command, time::Duration};
+use std::{
+    fs,
+    io::Write,
+    process::{Command, Stdio},
+    time::Duration,
+};
 use subprocess::Exec;
 const STATE: &str = ".claude/coordinator/update-popup/update.json";
 
-fn interact(kit: &Kit, page: &str, keys: &[u8], wait: Option<&[u8]>) {
-    let (mut master, slave) = terminal();
-    let before = tcgetattr(&slave).unwrap();
-    let child = Popup(
+fn start(kit: &Kit, page: &str, slave: &fs::File) -> Popup {
+    Popup(
         Exec::cmd(&kit.exe)
             .args(["popup", page])
             .env_clear()
@@ -21,7 +24,13 @@ fn interact(kit: &Kit, page: &str, keys: &[u8], wait: Option<&[u8]>) {
             .stdout(slave.try_clone().unwrap())
             .start()
             .unwrap(),
-    );
+    )
+}
+
+fn interact(kit: &Kit, page: &str, keys: &[u8], wait: Option<&[u8]>) {
+    let (mut master, slave) = terminal();
+    let before = tcgetattr(&slave).unwrap();
+    let child = start(kit, page, &slave);
     picture(&mut master, b"\x1b[?2026l");
     if page == "settings" {
         master.write_all(b"\x1b[D\x1b[D").unwrap();
@@ -107,4 +116,37 @@ fn disabled_and_backed_off_checks() {
     assert!(watch(&kit, true));
     assert_eq!(kit.calls().matches("releases/latest").count(), 1);
     assert_eq!(kit.calls().matches("opened").count(), 1);
+}
+
+#[test]
+fn popup_waits_for_an_in_flight_hook_check() {
+    let kit = Kit::new(DIRECT);
+    script(
+        &kit.file("curl"),
+        &format!(
+            r#": > "$HOME/checking"
+/bin/sleep 2
+{}"#,
+            super::CURL
+        ),
+    );
+    let hook = kit.command("hook").stdout(Stdio::piped()).spawn().unwrap();
+    for _ in 0..100 {
+        if kit.file("checking").exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(kit.file("checking").exists());
+
+    let (mut master, slave) = terminal();
+    let child = start(&kit, "update", &slave);
+    let first = picture(&mut master, b"Checking for updates");
+    assert!(!first.contains("is up to date"));
+    assert!(hook.wait_with_output().unwrap().status.success());
+    let result = picture(&mut master, b"Update now");
+    assert!(!result.contains("is up to date"));
+    master.write_all(b"q").unwrap();
+    assert!(child.0.wait().unwrap().success());
+    assert_eq!(kit.calls().matches("releases/latest").count(), 1);
 }

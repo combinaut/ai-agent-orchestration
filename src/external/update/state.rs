@@ -1,4 +1,8 @@
-use super::{Offer, Paths, cache, identity, settings};
+use super::{
+    Offer, Paths,
+    cache::{self, Fetch},
+    identity, settings,
+};
 use crate::external::popup::{self, now};
 use serde_json::{Value, json};
 use std::{
@@ -80,11 +84,12 @@ pub(super) fn recent(value: &Value, seconds: f64) -> bool {
 }
 
 pub(crate) fn hook() -> io::Result<Offer> {
-    Ok(cache::offer(&identity()?, 3)?.unwrap_or_default())
+    Ok(cache::offer(&identity()?, 3, Fetch::SkipBusy)?.unwrap_or_default())
 }
 
 pub(crate) fn offer(id: &str) -> io::Result<Offer> {
-    let offer = cache::offer(id, super::CHECK_SECONDS)?.unwrap_or_default();
+    let offer = cache::offer(id, super::CHECK_SECONDS, Fetch::Wait)?
+        .ok_or_else(|| io::Error::other("The update check did not complete."))?;
     if let Some(r) = &offer.release
         && identity()? == id
     {
@@ -110,7 +115,7 @@ pub(crate) fn watch() -> io::Result<()> {
     fs::create_dir_all(&dir)?;
     let _watch = popup::lock(&dir.join("watch.lock"))?;
     let id = identity()?;
-    let Some(offer) = cache::offer(&id, super::CHECK_SECONDS)? else {
+    let Some(offer) = cache::offer(&id, super::CHECK_SECONDS, Fetch::SkipBusy)? else {
         return Ok(());
     };
     let Some(release) = offer.release else {
