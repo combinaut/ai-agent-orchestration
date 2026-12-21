@@ -2,19 +2,29 @@ use super::Error;
 use serde_json::Value;
 use std::path::PathBuf;
 
-pub(crate) enum Action {
+/// Question operation.
+pub enum Action {
+    /// Display a file.
     Open(PathBuf),
+    /// Hide the screen.
     Hide,
+    /// Close the question.
     Close,
 }
 
-pub(crate) struct Request {
-    pub(crate) slug: String,
-    pub(crate) action: Action,
+/// Validated question arguments.
+pub struct Request {
+    /// Question identifier.
+    pub slug: String,
+    /// Requested operation.
+    pub action: Action,
 }
 
 impl Request {
-    pub(crate) fn parse(args: &[String], file: bool) -> Result<Self, Error> {
+    /// Parses an operation and its argument.
+    /// # Errors
+    /// Rejects invalid arity and unsafe identifiers.
+    pub fn parse(args: &[String], file: bool) -> Result<Self, Error> {
         let [first, second] = args else {
             return Err(Error::Usage);
         };
@@ -32,7 +42,9 @@ impl Request {
         })
     }
 
-    pub(crate) fn owns(&self, name: &str) -> bool {
+    /// Matches files owned by this question.
+    #[must_use]
+    pub fn owns(&self, name: &str) -> bool {
         let Some(suffix) = name
             .strip_prefix(&self.slug)
             .and_then(|s| s.strip_prefix('.'))
@@ -56,14 +68,14 @@ fn valid(slug: &str) -> bool {
     })
 }
 
-pub(crate) struct Pane<'a> {
+struct Pane<'a> {
     id: &'a str,
     title: &'a str,
     tokens: &'a Value,
 }
 
 impl<'a> Pane<'a> {
-    pub(crate) fn parse(row: &'a Value) -> Option<Self> {
+    fn parse(row: &'a Value) -> Option<Self> {
         let id = row["pane_id"].as_str().filter(|s| !s.is_empty())?;
         let title = ["label", "terminal_title_stripped", "title"]
             .into_iter()
@@ -78,10 +90,13 @@ impl<'a> Pane<'a> {
     }
 }
 
-pub(crate) struct Panes<'a>(Vec<Pane<'a>>);
+/// Ordered pane inventory.
+pub struct Panes<'a>(Vec<Pane<'a>>);
 
 impl<'a> Panes<'a> {
-    pub(crate) fn parse(list: &'a Value) -> Self {
+    /// Reads a Herdr pane list.
+    #[must_use]
+    pub fn parse(list: &'a Value) -> Self {
         Self(
             list["result"]["panes"]
                 .as_array()
@@ -91,13 +106,20 @@ impl<'a> Panes<'a> {
                 .collect(),
         )
     }
-    pub(crate) fn live(&self, id: &str) -> Option<&'a str> {
+    /// Finds a live pane identifier.
+    #[must_use]
+    pub fn live(&self, id: &str) -> Option<&'a str> {
         self.0.iter().find(|p| p.id == id).map(|p| p.id)
     }
-    pub(crate) fn named(&self, title: &str) -> Option<&'a str> {
+    /// Finds the last exact title match.
+    #[must_use]
+    pub fn named(&self, title: &str) -> Option<&'a str> {
         self.0.iter().rfind(|p| p.title == title).map(|p| p.id)
     }
-    pub(crate) fn fallback(&self) -> Result<&'a str, Error> {
+    /// Selects a question anchor.
+    /// # Errors
+    /// Fails when no suitable pane exists.
+    pub fn fallback(&self) -> Result<&'a str, Error> {
         self.0
             .iter()
             .rfind(|p| p.title.starts_with("Q: "))

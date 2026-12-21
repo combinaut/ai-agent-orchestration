@@ -3,13 +3,12 @@
 mod answers;
 mod links;
 mod merge;
-pub(crate) mod question;
+mod question;
+pub use question::{Action, Panes, Request};
 mod reminders;
 mod status;
 mod target;
 mod view;
-
-use std::path::PathBuf;
 
 pub use answers::{Answer, Decision, Submission, choices, digit_answer, question_text};
 pub use links::{Checked, LinkAction, Lookups, Resolution};
@@ -19,40 +18,35 @@ pub(crate) use status::{Scan, Source};
 pub use view::{Hidden, Visibility, Wait, waits};
 
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
+/// To-do operation failure.
+pub enum Error {
     #[error("usage: ask-user-question <slug> <file> | close <slug> | hide <slug>")]
+    /// Invalid arguments.
     Usage,
     #[error("invalid question slug: {0}")]
+    /// Invalid question identifier.
     Slug(String),
-    #[error("question is not a regular file: {0}")]
-    Missing(PathBuf),
-    #[error("question file must be {0}")]
-    Canonical(PathBuf),
-    #[error("question pane already open: {0}")]
-    Duplicate(String),
+    /// The pane inventory has no anchor.
     #[error("to-do pane not found")]
     Anchor,
-    #[error("cannot close pane {0}")]
-    Close(String),
-    #[error("")]
-    Child,
+    /// The question screen and pane lifecycle are unavailable.
+    #[error("ask-user-question: question screen and pane closing are not available yet")]
+    Unavailable,
+    /// Invalid orchestration settings.
     #[error("Cannot load orchestration configuration")]
     Config,
-    #[error("{0}")]
-    QuestionConfig(String),
+    /// File or terminal error.
     #[error("{0}")]
     Io(#[from] std::io::Error),
     #[error("{0}")]
+    /// Invalid state.
     Json(#[from] serde_json::Error),
 }
 
 impl Error {
     pub(crate) fn code(&self) -> u8 {
         match self {
-            Self::QuestionConfig(_) => 2,
-            Self::Usage | Self::Slug(_) => 64,
-            Self::Missing(_) | Self::Canonical(_) => 66,
-            Self::Duplicate(_) => 73,
+            Self::Unavailable | Self::Usage | Self::Slug(_) => 64,
             Self::Anchor => 69,
             Self::Io(e)
                 if matches!(

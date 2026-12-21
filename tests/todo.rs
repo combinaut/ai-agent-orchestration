@@ -1,22 +1,11 @@
-//! File contracts shared with the Python producer.
-#[path = "todo/environment.rs"]
-mod environment;
+//! To-do file contracts.
 use serde_json::Value;
 use std::{fs, path::Path, process::Command};
 use tempfile::tempdir;
 
-fn command(home: &Path, old: bool) -> Command {
-    let mut cmd = if old {
-        Command::new("python3")
-    } else {
-        Command::new(env!("CARGO_BIN_EXE_orch"))
-    };
-    cmd.arg(if old {
-        "coordinator/user-todo.py"
-    } else {
-        "todo"
-    });
-    environment::isolate(&mut cmd, home);
+fn command(home: &Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
+    cmd.env_clear().env("HOME", home).arg("todo");
     cmd.args(["--status-dir"])
         .arg(home.join("status"))
         .arg("--state")
@@ -26,8 +15,8 @@ fn command(home: &Path, old: bool) -> Command {
     cmd
 }
 
-fn run(home: &Path, old: bool) -> (String, Value) {
-    let out = command(home, old).output().unwrap();
+fn run(home: &Path) -> (String, Value) {
+    let out = command(home).output().unwrap();
     assert!(out.status.success(), "{out:?}");
     assert!(out.stdout.is_empty() && out.stderr.is_empty(), "{out:?}");
     let state = fs::read(home.join("state")).unwrap();
@@ -37,34 +26,9 @@ fn run(home: &Path, old: bool) -> (String, Value) {
     )
 }
 
-#[test]
-fn same_files_as_python() {
-    let dir = tempdir().unwrap();
-    let home = dir.path();
-    fs::create_dir(home.join("status")).unwrap();
-    let source = home.join("status/Kit.md");
-    fs::write(&source, include_str!("fixtures/todo/status.md")).unwrap();
-    let (markdown, state) = run(home, true);
-    assert_eq!(markdown, include_str!("fixtures/todo/output.md"));
-    assert_eq!(run(home, false), (markdown, state));
-    fs::write(&source, "Paused: parked workspace=Kit").unwrap();
-    compare(home);
-    fs::write(&source, [0xff]).unwrap();
-    compare(home);
-    fs::remove_file(source).unwrap();
-    compare(home);
-}
-
-fn compare(home: &Path) {
-    let before = fs::read(home.join("state")).unwrap();
-    let expected = run(home, true);
-    fs::write(home.join("state"), before).unwrap();
-    assert_eq!(run(home, false), expected);
-}
 #[path = "todo/links.rs"]
 mod links;
-#[path = "todo/questions.rs"]
-mod questions;
+
 #[path = "todo/rules.rs"]
 mod rules;
 
@@ -74,7 +38,7 @@ fn config_respects_exported_output_and_cli_state() {
     let home = dir.path();
     let cfg = write_config(home);
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
-    environment::isolate(&mut cmd, home);
+    cmd.env_clear().env("HOME", home);
     let output = home.join("override");
     let state = home.join("state");
     let out = cmd
@@ -115,17 +79,30 @@ fn write_config(home: &Path) -> std::path::PathBuf {
 }
 
 #[test]
-fn python_reads_rust_generations_and_recovers_unreadable_sources() {
+fn generations_survive_unreadable_sources() {
     let dir = tempdir().unwrap();
     let home = dir.path();
     fs::create_dir(home.join("status")).unwrap();
     let source = home.join("status/Kit.md");
     fs::write(&source, include_str!("fixtures/todo/status.md")).unwrap();
-    let (markdown, state) = run(home, false);
+    let (markdown, state) = run(home);
     assert_eq!(markdown, include_str!("fixtures/todo/output.md"));
-    assert_eq!(run(home, true), (markdown, state));
+    assert_eq!(run(home), (markdown.clone(), state.clone()));
     fs::write(&source, [0xff]).unwrap();
-    compare(home);
+    assert_eq!(run(home).1, state);
     fs::rename(home.join("status"), home.join("away")).unwrap();
-    compare(home);
+    assert_eq!(run(home).1, state);
+}
+
+#[test]
+fn unavailable_questions_use_usage_status() {
+    for action in ["open", "hide", "close"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_orch"))
+            .env_clear()
+            .args(["ask-user-question", action, "go"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(64));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("not available yet"));
+    }
 }

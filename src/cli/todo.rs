@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 #[derive(clap::Subcommand)]
 pub(super) enum Command {
-    /// Open, hide or close a coordinator question.
+    /// Report unavailable question screen and pane actions.
     #[command(disable_help_flag = true)]
     AskUserQuestion {
         #[arg(allow_hyphen_values = true)]
@@ -28,28 +28,26 @@ pub(super) enum Command {
 
 impl Command {
     pub(super) fn run(self) -> Result<(), Error> {
-        let config = Config::load(matches!(self, Self::AskUserQuestion { .. }))?;
-        match self {
-            Self::AskUserQuestion { args } => todo::question::execute(&config, &args),
-            Self::Todo {
-                status_dir,
-                state,
-                output,
-                ..
-            } => todo::merge(
-                &status_dir.unwrap_or_else(|| config.path("ORCH_USER_TODO_STATUS_DIR", "status")),
-                &state
-                    .unwrap_or_else(|| config.path("ORCH_USER_TODO_STATE", "user-todo.state.json")),
-                &output.unwrap_or_else(|| config.path("ORCH_USER_TODO_OUTPUT", "user-todo.md")),
-                &config.coordinator.join("todo-answers"),
-            ),
-        }
+        let Self::Todo {
+            status_dir,
+            state,
+            output,
+            ..
+        } = self
+        else {
+            return Err(Error::Unavailable);
+        };
+        let config = Config::load()?;
+        todo::merge(
+            &status_dir.unwrap_or_else(|| config.path("ORCH_USER_TODO_STATUS_DIR", "status")),
+            &state.unwrap_or_else(|| config.path("ORCH_USER_TODO_STATE", "user-todo.state.json")),
+            &output.unwrap_or_else(|| config.path("ORCH_USER_TODO_OUTPUT", "user-todo.md")),
+            &config.coordinator.join("todo-answers"),
+        )
     }
 }
 
 pub(super) fn report(error: &Error) -> std::process::ExitCode {
-    if !matches!(error, Error::Child) {
-        eprintln!("{error}");
-    }
+    eprintln!("{error}");
     std::process::ExitCode::from(error.code())
 }

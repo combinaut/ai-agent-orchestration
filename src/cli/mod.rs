@@ -13,7 +13,8 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
-    #[command(flatten)] Todo(todo::Command),
+    #[command(flatten)]
+    Todo(todo::Command),
     /// Print the resolved global settings.
     #[command(disable_help_flag = true)]
     Settings {
@@ -27,7 +28,11 @@ mod settings;
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
-        Ok(Cli { command: Command::Todo(command) }) => command.run().map_or_else(|error| todo::report(&error), |()| ExitCode::SUCCESS),
+        Ok(Cli {
+            command: Command::Todo(command),
+        }) => command
+            .run()
+            .map_or_else(|error| todo::report(&error), |()| ExitCode::SUCCESS),
         Ok(Cli {
             command: Command::Settings { files },
         }) => {

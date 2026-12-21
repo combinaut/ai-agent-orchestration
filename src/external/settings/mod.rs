@@ -99,6 +99,14 @@ fn exports() -> Values {
     settings::exports(|name| env::var(name).ok())
 }
 
+pub(crate) fn values() -> Result<Values> {
+    let files = Files::select(&[])?;
+    let env = exports();
+    settings::check_exports(&env)?;
+    let file = files.global(&mut Vec::new())?;
+    Ok(settings::resolve(&files.home, &env, &file))
+}
+
 pub(crate) fn global(args: &[String], warnings: &mut Vec<String>) -> Result<String> {
     let files = Files::select(args)?;
     let env = exports();

@@ -1,7 +1,0 @@
-#!/bin/sh
-printf '%s\n' "$*" >> "$HOME/calls"
-[ "$2" != "$FAIL" ] || exit 1
-case "$2" in
- list) cat "$HOME/panes";;
- split) echo '{"result":{"pane":{"pane_id":"created"}}}';;
-esac
