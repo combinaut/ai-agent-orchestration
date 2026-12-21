@@ -2,7 +2,9 @@ use super::schema::{Kind, Setting};
 use super::validate::quoted;
 use std::collections::HashSet;
 
-pub(super) const PROVIDERS: &[&str] = &["claude", "codex", "pi", "cursor", "gemini"];
+pub(super) fn providers() -> Vec<&'static str> {
+    crate::providers::TOOLS.iter().map(|t| t.name).collect()
+}
 pub(super) const TIERS: &[&str] = &["haiku", "sonnet", "opus", "fable"];
 pub(super) const BLOCKS: &[&str] = &[
     "model", "context", "repo", "worktree", "branch", "style", "usage",
@@ -10,7 +12,7 @@ pub(super) const BLOCKS: &[&str] = &[
 
 pub(super) fn check(kind: Kind, items: &[&str]) -> Result<(), String> {
     let choices = match kind {
-        Kind::Providers => PROVIDERS,
+        Kind::Providers => &providers()[..],
         Kind::Tiers => TIERS,
         Kind::Blocks => BLOCKS,
         _ => return Ok(()),
