@@ -65,8 +65,13 @@ fn termination_restores_wizard_and_leaves_install_unapplied() {
     let root = temp.path();
     let (mut master, slave) = terminal();
     let before = rustix::termios::tcgetattr(&slave).unwrap();
+    let before_files = fs::read_dir(root.join(".claude")).unwrap().count();
     let child = launch(root, &slave);
     picture(&mut master, b"\x1b[?2026l");
+    assert_eq!(
+        fs::read_dir(root.join(".claude")).unwrap().count(),
+        before_files
+    );
     let pid = Pid::from_raw(child.0.pid().try_into().unwrap()).unwrap();
     kill_process(pid, Signal::TERM).unwrap();
     picture(&mut master, b"\x1b[?1049l");
