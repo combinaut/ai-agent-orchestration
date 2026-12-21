@@ -25,10 +25,13 @@ pub(crate) enum Error {
     Deadline(PathBuf),
     #[error("GitHub command interrupted")]
     Signal(u8),
+    #[error("{source}")]
+    Completed { source: Box<Error>, stdout: Vec<u8> },
 }
 impl Error {
     pub(crate) fn status(&self) -> u8 {
         match self {
+            Self::Completed { source, .. } => source.status(),
             Self::Usage(_) => 2,
             Self::Signal(n) => 128 + n,
             _ => 1,

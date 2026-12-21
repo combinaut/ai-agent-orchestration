@@ -8,6 +8,7 @@ pub(super) fn run() {
     write_waits_for_short_cooldown();
     short_timeout_blocks_write();
     backoff_settings_require_finite_nonnegative_values();
+    failed_accounting_keeps_output();
     missing_holder_preserves_success();
 }
 
@@ -155,4 +156,29 @@ fn missing_holder_preserves_success() {
         .unwrap();
     assert!(result.status.success(), "{result:?}");
     assert_eq!(result.stdout, b"created\n");
+}
+
+pub(super) fn bad_holder() -> ExitCode {
+    let dir = std::path::PathBuf::from(env::var_os("GITHUB_POLL_STATE_DIR").unwrap());
+    let holder = dir.join("holder.json");
+    let start = std::time::Instant::now();
+    while !fs::read_to_string(&holder).unwrap().contains("gh_pid") {
+        assert!(start.elapsed().as_secs() < 3);
+        std::thread::yield_now();
+    }
+    fs::write(holder, "[").unwrap();
+    println!("created");
+    ExitCode::SUCCESS
+}
+
+fn failed_accounting_keeps_output() {
+    let root = tempfile::tempdir().unwrap();
+    let result = sandbox(root.path())
+        .env("FAKE_GH", "bad-holder")
+        .args(["write", "--timeout", "5", "api", "--method", "POST", "test"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert_eq!(result.stdout, b"created\n");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("EOF"));
 }

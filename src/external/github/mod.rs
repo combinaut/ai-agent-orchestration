@@ -129,15 +129,31 @@ impl Gh for Client {
         let mut state = self.admit(request.deadline, request.caller)?;
         rustix::io::fcntl_setfd(&lock, rustix::io::FdFlags::empty()).map_err(io::Error::from)?;
         let mut reply = self.capture(request, &holder)?;
-        let record = files::read(&holder)?;
+        if let Err(source) = self.finish(request, &holder, &mut state, &mut reply) {
+            return Err(Error::Completed {
+                source: Box::new(source),
+                stdout: reply.stdout,
+            });
+        }
+        reply.check_repo(request.args)
+    }
+}
+impl Client {
+    fn finish(
+        &self,
+        request: &Request<'_>,
+        holder: &std::path::Path,
+        state: &mut State,
+        reply: &mut Reply,
+    ) -> Result<()> {
+        let record = files::read(holder)?;
         let start = match (record["since"].as_f64(), record["monotonic"].as_f64()) {
             (Some(wall), Some(mono)) => Time { wall, mono },
             _ => now(),
         };
-        state.finish(start, now(), &mut reply, request.base, request.jitter);
+        state.finish(start, now(), reply, request.base, request.jitter);
         files::save(&self.path, &state.data)?;
-        self.check(request.deadline)?;
-        reply.check_repo(request.args)
+        self.check(request.deadline).map(|_| ())
     }
 }
 pub(crate) fn jitter(min: f64, max: f64) -> f64 {

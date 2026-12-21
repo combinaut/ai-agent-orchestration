@@ -41,6 +41,7 @@ fn fake() -> ExitCode {
         }
         "hang" => park(),
         "denied" => return write::deny(),
+        "bad-holder" => return write::bad_holder(),
         "remove-holder" => return write::remove_holder(),
         "record-start" => return write::record_start(),
         _ => (),

@@ -49,6 +49,12 @@ fn output(reply: &Reply) -> Result<u8> {
 fn finish(result: Result<u8>) -> ExitCode {
     match result {
         Ok(code) => ExitCode::from(code),
+        Err(Error::Completed { source, stdout }) => {
+            if let Err(error) = io::stdout().write_all(&stdout) {
+                eprintln!("{error}");
+            }
+            finish(Err(*source))
+        }
         Err(e) => {
             if !matches!(e, Error::Signal(_)) {
                 eprintln!("{e}");
