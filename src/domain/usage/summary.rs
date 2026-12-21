@@ -1,0 +1,48 @@
+use super::{Provider, Window, window::Pace};
+use serde_json::Value;
+
+fn style(text: &str, rgb: &str, color: bool) -> String {
+    if color {
+        format!("\x1b[38;2;{rgb}m{text}\x1b[0m")
+    } else {
+        text.into()
+    }
+}
+const GRAY: &str = "117;117;117";
+const RED: &str = "202;67;63";
+const GREEN: &str = "56;128;74";
+
+fn reading(items: &Value, now: f64, color: bool) -> String {
+    let weekly = items
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Window::parse)
+        .find(|w| w.label == "Weekly" && w.bucket.is_none() && w.group.is_none());
+    let Some(w) = weekly.filter(|w| w.current(now)) else {
+        return style("?", GRAY, color);
+    };
+    let (shade, arrow) = match w.pace(now).0 {
+        Pace::Unknown => (GRAY, String::new()),
+        Pace::Short => (RED, style("↑", RED, color)),
+        Pace::Good => (GREEN, String::new()),
+        Pace::Tight => ("151;110;16", String::new()),
+    };
+    let used = w.used.unwrap_or_default().round_ties_even().abs();
+    style(&format!("{used:.0}%"), shade, color) + &arrow
+}
+
+pub(crate) fn line(cache: &Value, now: f64, color: bool, icons: bool) -> String {
+    Provider::ALL
+        .map(|p| {
+            let (letter, icon, rgb) = match p {
+                Provider::Claude => ("C", "\u{102000}", "184;87;58"),
+                Provider::Codex => ("X", "\u{10200f}", "0;125;139"),
+                Provider::Gemini => ("G", "\u{10200e}", GREEN),
+            };
+            let tag = style(if icons { icon } else { letter }, rgb, color);
+            let value = reading(&cache["limits"][p.name()], now, color);
+            format!("{tag} {value}")
+        })
+        .join(" · ")
+}

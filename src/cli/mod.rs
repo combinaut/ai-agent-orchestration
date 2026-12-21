@@ -12,6 +12,12 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Show weekly usage and closed session costs.
+    #[command(disable_help_flag = true)]
+    Usage {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Print the resolved global settings.
     #[command(disable_help_flag = true)]
     Settings {
@@ -21,10 +27,14 @@ enum Command {
 }
 
 mod settings;
+mod usage;
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
+        Ok(Cli {
+            command: Command::Usage { .. },
+        }) => usage::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Ok(Cli {
             command: Command::Settings { files },
         }) => {
