@@ -85,10 +85,10 @@ pub(crate) fn merge(status: &Path, state: &Path, output: &Path, queue: &Path) ->
 pub(crate) fn decode_state(path: &Path, bytes: &[u8]) -> State {
     serde_json::from_slice(bytes).unwrap_or_else(|error| {
         eprintln!(
-            "warning: invalid to-do state at {}: {error}. Starting empty.",
+            "warning: invalid to-do state at {}: {error}. Ignoring invalid data.",
             path.display()
         );
-        State::default()
+        State::recover(bytes)
     })
 }
 

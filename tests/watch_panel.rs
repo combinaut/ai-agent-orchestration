@@ -153,3 +153,21 @@ fn coordinator(root: &Path) {
     .unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
 }
+
+#[test]
+fn corrupt_state_discards_unverifiable_delivery() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = setup(root);
+    fs::write(root.join(".claude/coordinator/user-todo.state.json"), "{").unwrap();
+    run(root, "inbox");
+    assert!(!root.join("messages").exists());
+    assert!(!fs::read_to_string(path).unwrap().contains("delivered_at"));
+    let db = rusqlite::Connection::open(root.join("state.db")).unwrap();
+    let pending: i64 = db
+        .query_row("SELECT count(*) FROM outbox WHERE mode='todo'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(pending, 0);
+}

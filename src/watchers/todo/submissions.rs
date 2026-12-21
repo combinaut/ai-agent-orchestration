@@ -139,7 +139,7 @@ pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Resu
         ".answers",
     )?;
     let state = directory("ORCH_USER_TODO_STATE", "user-todo.state.json");
-    let data: Value = serde_json::from_str(&watch::read(&state, 8 * 1024 * 1024)?)?;
+    let data = super::panel::read_state(&state)?;
     for path in records(&root)? {
         let mut row = Submission::read(&path)?;
         if !a.text.contains(&format!(" id={} ", row.id)) {

@@ -153,3 +153,28 @@ const CORRUPT: &[&[u8]] = &[
     b"[]",
     b"\xff",
 ];
+
+#[test]
+fn malformed_timestamps_keep_dismissed_waits() {
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    fs::create_dir(home.join("status")).unwrap();
+    fs::write(
+        home.join("status/Kit.md"),
+        "## Waits on the user\n- Deploy?",
+    )
+    .unwrap();
+    let id = "Kit.md\0Deploy?";
+    let state = serde_json::json!({"dismissed":[id], "first_seen":"bad"});
+    fs::write(home.join("state"), state.to_string()).unwrap();
+    let out = command(home).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("warning: invalid to-do state"));
+    let saved: Value = serde_json::from_slice(&fs::read(home.join("state")).unwrap()).unwrap();
+    assert_eq!(saved["dismissed"], state["dismissed"]);
+    assert!(saved["first_seen"][id].is_number());
+    assert_eq!(
+        fs::read_to_string(home.join("output")).unwrap(),
+        "Nothing waits on you.\n"
+    );
+}

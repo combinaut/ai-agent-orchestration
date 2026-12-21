@@ -86,13 +86,16 @@ fn render(
 }
 pub(super) fn load(path: &Path) -> Result<Value> {
     if path.try_exists()? {
-        let bytes = watch::read_bytes(path, 8 * 1024 * 1024)?;
-        Ok(serde_json::to_value(crate::external::todo::decode_state(
-            path, &bytes,
-        ))?)
+        read_state(path)
     } else {
         Ok(json!({}))
     }
+}
+pub(super) fn read_state(path: &Path) -> Result<Value> {
+    let bytes = watch::read_bytes(path, 8 * 1024 * 1024)?;
+    Ok(serde_json::to_value(crate::external::todo::decode_state(
+        path, &bytes,
+    ))?)
 }
 fn hidden(data: &Value, state: &State) -> BTreeSet<String> {
     let mut dismissed = data["dismissed"]

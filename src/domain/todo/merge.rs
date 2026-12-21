@@ -25,6 +25,21 @@ pub(crate) struct Pending {
 }
 
 impl State {
+    pub(crate) fn recover(bytes: &[u8]) -> Self {
+        let Ok(mut fields) = serde_json::from_slice::<BTreeMap<String, Value>>(bytes) else {
+            return Self::default();
+        };
+        Self {
+            first_seen: field(fields.remove("first_seen")),
+            items: field(fields.remove("items")),
+            parked_sources: field(fields.remove("parked_sources")),
+            dismissed: field(fields.remove("dismissed")),
+            links: field(fields.remove("links")),
+            closed_links: field(fields.remove("closed_links")),
+            extra: fields,
+        }
+    }
+
     fn current(&mut self, scan: Scan) -> Vec<Item> {
         let mut current = Vec::new();
         let mut retain = BTreeSet::new();
@@ -130,6 +145,12 @@ impl State {
         }
         out
     }
+}
+
+fn field<T: serde::de::DeserializeOwned + Default>(value: Option<Value>) -> T {
+    value
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
 }
 
 fn age(seconds: f64) -> String {
