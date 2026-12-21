@@ -59,24 +59,24 @@ fn idle(path: &Path, index: usize) -> Result<(), Error> {
     Ok(())
 }
 
-fn sessions(layout: &Layout) -> Result<(), Error> {
-    for file in super::list(&layout.claude().join("sessions"))? {
-        if file.extension().is_none_or(|e| e != "json") {
-            continue;
-        }
-        let pid = file
-            .file_stem()
-            .and_then(|s| s.to_str()?.parse().ok())
-            .filter(|&p| p > 0)
-            .and_then(Pid::from_raw);
-        if pid.is_some_and(|p| test_kill_process(p) != Err(rustix::io::Errno::SRCH)) {
-            return Err(Error::Refused(format!(
-                "close the active Claude session at {} before migration",
-                file.display()
-            )));
-        }
+pub(crate) fn session_note(layout: &Layout) -> &'static str {
+    let live = super::list(&layout.claude().join("sessions"))
+        .unwrap_or_default()
+        .iter()
+        .any(|file| {
+            file.extension().is_some_and(|e| e == "json")
+                && file
+                    .file_stem()
+                    .and_then(|s| s.to_str()?.parse().ok())
+                    .filter(|&p| p > 0)
+                    .and_then(Pid::from_raw)
+                    .is_some_and(|p| test_kill_process(p) != Err(rustix::io::Errno::SRCH))
+        });
+    if live {
+        "Live Claude sessions can stay open. Setup pauses orchestration writes."
+    } else {
+        ""
     }
-    Ok(())
 }
 
 fn reports(layout: &Layout) -> Result<(), Error> {
@@ -98,26 +98,11 @@ pub(in crate::external::setup) fn pause(facts: &Facts) -> Result<(), Error> {
         return Ok(());
     }
     let layout = &facts.layout;
-    if facts.units.migration_pending {
-        return Err(Error::Refused(
-            "stop legacy watcher jobs before migration".into(),
-        ));
-    }
-    if !facts.relocation.is_empty() || layout.orch.join("setup/journal/services").try_exists()? {
-        sessions(layout)?;
-    }
-    idle(&layout.claude().join("heavy-slots/.lock/pid"), 0)?;
-    idle(
-        &layout
-            .claude()
-            .join("coordinator/watchers/prod-context/coordinator-feed.monitor"),
-        4,
-    )?;
     stop(facts)?;
     reports(layout)
 }
 
-fn stop(facts: &Facts) -> Result<(), Error> {
+pub(super) fn stop(facts: &Facts) -> Result<(), Error> {
     let layout = &facts.layout;
     let running: Vec<_> = facts
         .units
@@ -129,8 +114,43 @@ fn stop(facts: &Facts) -> Result<(), Error> {
     if !record.try_exists()? {
         journal::save(&record, serde_json::json!(running).to_string().as_bytes())?;
     }
-    for service in running {
-        manage(facts, service, Mode::Stop)?;
+    let marker = layout.orch.join("setup/journal/restart");
+    if !facts.settings.services && !running.is_empty() && !marker.try_exists()? {
+        journal::save(&marker, b"1")?;
     }
-    Ok(())
+    idle(&layout.claude().join("heavy-slots/.lock/pid"), 0)?;
+    for service in running {
+        manage(facts, service, Mode::Pause)?;
+    }
+    super::monitor::stop(layout)
+}
+
+pub(super) fn restart(facts: &Facts, record: &Path) -> Result<(), Error> {
+    let running: Vec<std::path::PathBuf> =
+        serde_json::from_slice(&fs::read(record)?).map_err(|_| conflict(record))?;
+    let mut errors = vec![];
+    for service in running {
+        if service.parent() != Some(&facts.units.service_dir) {
+            return Err(conflict(record));
+        }
+        if let Err(e) = manage(facts, &service, Mode::Register) {
+            errors.push(format!("{}: {e}", service.display()));
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Services(errors.join("\n")))
+    }
+}
+
+pub(in crate::external::setup) fn resume(facts: &Facts) -> Result<(), Error> {
+    let layout = &facts.layout;
+    let monitor = super::monitor::resume(layout);
+    let marker = layout.orch.join("setup/journal/restart");
+    if complete(&layout.orch)? && marker.try_exists()? {
+        restart(facts, &layout.orch.join("setup/journal/services"))?;
+        fs::remove_file(marker)?;
+    }
+    monitor
 }

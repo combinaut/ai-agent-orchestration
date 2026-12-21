@@ -140,7 +140,7 @@ fn env_only_converts_once() {
 }
 
 #[test]
-fn live_monitor_defers_the_move() {
+fn live_session_and_unrelated_heartbeat_pid_allow_setup() {
     let temp = home();
     let root = temp.path();
     let name = "coordinator/watchers/prod-context/coordinator-feed.monitor";
@@ -150,8 +150,12 @@ fn live_monitor_defers_the_move() {
         format!("1 0 0 0 {}", std::process::id()),
     )
     .unwrap();
-    let result = command(root, false, "none").output().unwrap();
-    assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("pause the writer"));
-    assert!(!root.join(".orch/state").exists());
+    seed(root, &format!("sessions/{}.json", std::process::id()));
+    let plan = command(root, false, "none").arg("plan").output().unwrap();
+    assert!(String::from_utf8_lossy(&plan.stdout).contains("Live Claude sessions"));
+    install(root, false);
+    assert!(
+        root.join(".orch/state/watchers/coordinator-feed.monitor")
+            .is_file()
+    );
 }

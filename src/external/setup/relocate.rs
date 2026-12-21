@@ -1,7 +1,10 @@
 use super::{Error, Facts, Layout, Path, PathBuf, apply::parent, fs, list, read, variable};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use std::os::unix::fs::{MetadataExt, symlink};
+mod monitor;
 mod pause;
+pub(super) use pause::resume;
+pub(crate) use pause::session_note;
 pub(super) use pause::{owner, pause, plan};
 mod aliases;
 mod journal;
@@ -66,6 +69,7 @@ pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
         root.join("releases"),
         root.join("setup/journal/complete"),
         root.join("setup/journal/services"),
+        root.join("setup/journal/monitor"),
     ] {
         if dir.is_symlink() {
             return Err(conflict(&dir));

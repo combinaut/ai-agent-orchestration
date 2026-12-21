@@ -162,6 +162,7 @@ impl App {
         }
         match self.page {
             Page::Settings => self.form.fields[self.index].help,
+            Page::Plan if !self.note.is_empty() => self.note,
             Page::Plan => "Old files are kept as backups.",
             Page::Models(i) if TOOLS[i].local => "Enter a local model as provider/model-id.",
             _ => "",

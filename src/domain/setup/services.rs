@@ -117,6 +117,9 @@ fn chrome(facts: &Facts, out: &mut Vec<Action>) {
 
 pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
     chrome(facts, out);
+    if !facts.settings.services {
+        return;
+    }
     let units = selected(facts);
     let marker = facts
         .layout

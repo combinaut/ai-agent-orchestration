@@ -10,6 +10,7 @@ use std::{
 
 mod apply;
 mod relocate;
+pub(crate) use relocate::session_note;
 mod session;
 pub(crate) use session::Event as ApplyEvent;
 pub(crate) use session::Session;

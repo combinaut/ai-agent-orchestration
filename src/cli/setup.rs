@@ -63,6 +63,10 @@ impl Preview {
         } = self;
         let facts = inspect(source, links_only, env)?;
         let mut out = io::stdout().lock();
+        let note = crate::external::setup::session_note(&facts.layout);
+        if !note.is_empty() {
+            writeln!(out, "note\t{note}")?;
+        }
         for action in plan(&facts) {
             if let Action::Refuse(reason) = action {
                 return Err(Error::Refused(reason));

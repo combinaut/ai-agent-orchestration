@@ -89,34 +89,43 @@ pub(in crate::external::setup) fn services(
     settings: &Settings,
     inventory: &Inventory,
 ) -> Result<Units, Error> {
-    let service_dir = service_dir(layout);
-    let uid = String::from_utf8_lossy(&child::run("id", |command| command.arg("-u"))?.stdout)
-        .trim()
-        .to_owned();
-    let migration_pending = layout.system == System::Mac
-        && (launchd_loaded(&uid, "com.combinaut.coord-context-v2")?
-            || launchd_loaded(&uid, "com.combinaut.coord-inbox-v2-context")?);
-    let services = list(&service_dir)?
-        .into_iter()
-        .filter(|path| managed_unit(&layout.system, path))
-        .map(|path| {
-            let running = active(&layout.system, &path, &uid)?;
-            Ok((path, running))
-        })
-        .collect::<Result<_, Error>>()?;
+    let mut units = installed(layout)?;
     let legacy_scan = settings.services && !settings.families.legacy && open_work(layout)?;
     let templates = if settings.services {
         templates(layout, source, inventory)?
     } else {
         BTreeMap::new()
     };
+    units.templates = templates;
+    units.legacy_scan = legacy_scan;
+    units.revision = revision(source, settings)?;
+    Ok(units)
+}
+
+pub(in crate::external::setup) fn installed(layout: &Layout) -> Result<Units, Error> {
+    let service_dir = service_dir(layout);
+    let uid = rustix::process::getuid().as_raw().to_string();
+    let mut services = BTreeMap::new();
+    for path in list(&service_dir)? {
+        if managed_unit(&layout.system, &path) {
+            let running = active(&layout.system, &path, &uid)?;
+            services.insert(path, running);
+        }
+    }
+    if layout.system == System::Mac {
+        for label in [
+            "com.combinaut.coord-context-v2",
+            "com.combinaut.coord-inbox-v2-context",
+        ] {
+            if launchd_loaded(&uid, label)? {
+                services.insert(service_dir.join(format!("{label}.plist")), true);
+            }
+        }
+    }
     Ok(Units {
         service_dir,
-        migration_pending,
         services,
-        legacy_scan,
-        templates,
-        revision: revision(source, settings)?,
+        ..Units::default()
     })
 }
 

@@ -131,6 +131,7 @@ pub(super) fn revision(facts: &Facts) -> Result<String, Error> {
 #[derive(PartialEq, Eq, Clone, Copy)]
 pub(in crate::external::setup) enum Mode {
     Register,
+    Pause,
     Stop,
     Restart,
 }
@@ -177,6 +178,9 @@ fn wait_unloaded(label: &str) -> Result<(), Error> {
 
 fn systemd(path: &Path, name: &str, mode: Mode) -> Result<(), Error> {
     let ctl = |args: &[&str]| run(Path::new("systemctl"), args);
+    if mode == Mode::Pause {
+        return ctl(&["--user", "stop", name]).map(drop);
+    }
     if mode == Mode::Stop {
         return ctl(&["--user", "disable", "--now", name]).map(drop);
     }

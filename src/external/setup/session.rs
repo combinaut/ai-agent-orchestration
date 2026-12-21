@@ -121,7 +121,9 @@ impl Session {
         let _new = Lock::acquire(layout.orch.join("setup/install.lock"))?;
         let (facts, source) = self.recheck(config)?;
         super::relocate::pause(&facts)?;
-        self.install(&facts, &source, config, &mut progress)
+        let installed = self.install(&facts, &source, config, &mut progress);
+        let resumed = super::relocate::resume(&facts);
+        installed.and(resumed)
     }
     fn recheck(&self, config: &str) -> Result<(Facts, Source), Error> {
         let layout = &self.facts.layout;
