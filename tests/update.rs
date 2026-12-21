@@ -29,6 +29,14 @@ struct Kit {
     dir: TempDir,
     exe: PathBuf,
 }
+fn copy_executable(source: &Path, target: &Path) {
+    // The writer runs in a child so concurrent forks cannot inherit a writable executable.
+    let status = Command::new("/bin/cp")
+        .args([source, target])
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
 fn script(path: &Path, body: &str) {
     fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
@@ -38,7 +46,7 @@ impl Kit {
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join(path);
         fs::create_dir_all(exe.parent().unwrap()).unwrap();
-        fs::copy(env!("CARGO_BIN_EXE_orch"), &exe).unwrap();
+        copy_executable(Path::new(env!("CARGO_BIN_EXE_orch")), &exe);
         script(&dir.path().join("curl"), CURL);
         script(&dir.path().join("download"), NEW);
         Self { dir, exe }

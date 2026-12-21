@@ -110,7 +110,9 @@ fn interpreter_fallback_and_https_without_gh() {
     )
     .unwrap();
     let mut cmd = setup(root);
-    cmd.env("ORCH_ENV", "none").env_remove("ORCH_REPO_URL");
+    cmd.env("PATH", root.join("bin"))
+        .env("ORCH_ENV", "none")
+        .env_remove("ORCH_REPO_URL");
     let text = run(&mut cmd, true);
     assert!(
         text.contains("no gh") && root.join("custom").is_dir(),

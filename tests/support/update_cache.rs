@@ -83,7 +83,7 @@ fn brew_and_direct_keep_distinct_offers_in_one_home() {
     let brew_exe = kit.exe.clone();
     let direct_exe = kit.file(DIRECT);
     fs::create_dir_all(direct_exe.parent().unwrap()).unwrap();
-    fs::copy(&brew_exe, &direct_exe).unwrap();
+    super::copy_executable(&brew_exe, &direct_exe);
 
     kit.exe.clone_from(&direct_exe);
     assert!(String::from_utf8_lossy(&kit.run("hook", true).stdout).contains("v99.0.0"));
