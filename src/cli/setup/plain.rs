@@ -104,17 +104,16 @@ pub(super) fn run(session: &Session) -> Result<(), Error> {
                 progress.failed = true;
                 writeln!(out, "failed          {reason}")?;
             }
+            ApplyEvent::Notice(note) => writeln!(out, "{:<15} {note}", "note")?,
             ApplyEvent::Skipped => (),
         }
         Ok(())
     });
-    if !end_progress(&mut progress, &result, &mut out)? {
-        return result;
+    if end_progress(&mut progress, &result, &mut out)? {
+        finish(session, &mut out, linked, backups, result)
+    } else {
+        result
     }
-    if !facts.links_only {
-        notices(session, &mut out)?;
-    }
-    finish(facts, &mut out, linked, backups, result)
 }
 fn end_progress(
     progress: &mut Progress,
@@ -176,12 +175,16 @@ fn guards(session: &Session, out: &mut impl Write) -> Result<(), Error> {
     Ok(())
 }
 fn finish(
-    facts: &Facts,
+    session: &Session,
     out: &mut impl Write,
     linked: usize,
     backups: usize,
     result: Result<(), Error>,
 ) -> Result<(), Error> {
+    let facts = &session.facts;
+    if !facts.links_only {
+        notices(session, out)?;
+    }
     let state = if result.is_ok() { "Done" } else { "Failed" };
     let (ok, skipped) = summary(facts, out)?;
     let end = if facts.links_only {

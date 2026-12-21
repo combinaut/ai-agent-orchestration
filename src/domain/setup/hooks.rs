@@ -31,7 +31,7 @@ impl fmt::Display for Change {
 
 pub(crate) fn quote(path: &Path) -> String {
     shlex::try_quote(&path.to_string_lossy())
-        .map_or_else(|_| "''".into(), |quoted| quoted.into_owned())
+        .map_or_else(|_| "''".into(), std::borrow::Cow::into_owned)
 }
 
 #[test]

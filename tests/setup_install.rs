@@ -57,6 +57,9 @@ fn install_env(root: &Path, legacy: bool, adapter: &str) {
         String::from_utf8_lossy(&result.stderr)
     );
     let output = String::from_utf8_lossy(&result.stdout);
+    if adapter == "herdr" {
+        assert!(output.contains("Run herdr server reload-config"));
+    }
     if adapter == "none" {
         for hint in [
             "gh logged out",

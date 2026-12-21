@@ -38,6 +38,7 @@ pub(super) struct Writer<'a> {
     backup: PathBuf,
     pub(super) saved: Vec<(PathBuf, PathBuf)>,
     merged: bool,
+    pub(super) notice: Option<String>,
     copies: BTreeMap<PathBuf, PathBuf>,
     modes: BTreeMap<PathBuf, u32>,
 }
@@ -58,6 +59,7 @@ impl<'a> Writer<'a> {
             backup,
             saved: vec![],
             merged: false,
+            notice: None,
             copies: BTreeMap::new(),
             modes: BTreeMap::new(),
         })
@@ -106,7 +108,11 @@ impl<'a> Writer<'a> {
             && p == path
         {
             self.replace(path, body.as_bytes(), 0o600)?;
-            let _ = herdr::call(self.facts, &["server", "reload-config"]);
+            if let Err(error) = herdr::call(self.facts, &["server", "reload-config"]) {
+                self.notice = Some(format!(
+                    "Herdr did not reload its config. Run herdr server reload-config ({error})"
+                ));
+            }
             return Ok(());
         }
         if p.ends_with(".registered-revision") {

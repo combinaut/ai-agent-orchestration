@@ -160,7 +160,11 @@ fn install(
     stop: &AtomicBool,
 ) -> Result<(), Error> {
     term.draw(|f| app.draw(f))?;
+    let mut notes = vec![];
     session.apply(config, |index, _, event| {
+        if let crate::external::setup::ApplyEvent::Notice(s) = event {
+            notes.push(s.to_owned());
+        }
         if !matches!(event, crate::external::setup::ApplyEvent::Start) {
             return Ok(());
         }
@@ -179,6 +183,7 @@ fn install(
         facts.integration.font.is_some(),
         crate::external::setup::hints(facts),
     );
+    app.finish.extend(notes);
     app.visit(Page::Done);
     Ok(())
 }

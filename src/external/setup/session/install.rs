@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 pub(crate) enum Event<'a> {
     Start,
+    Notice(&'a str),
     Backup(&'a std::path::Path, &'a std::path::Path),
     Done,
     Failed(&'a str),
@@ -37,12 +38,15 @@ impl Failures {
     }
 }
 
-fn for_backup(
+fn report_changes(
     writer: &mut apply::Writer<'_>,
     index: usize,
     action: &Action,
     progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
 ) -> Result<(), Error> {
+    if let Some(note) = writer.notice.take() {
+        progress(index, action, Event::Notice(&note))?;
+    }
     for (path, dest) in writer.saved.drain(..) {
         progress(index, action, Event::Backup(&path, &dest))?;
     }
@@ -69,7 +73,7 @@ impl Session {
             } else {
                 Event::Done
             };
-            for_backup(&mut writer, index, action, progress)?;
+            report_changes(&mut writer, index, action, progress)?;
             progress(index, action, event)?;
         }
         if failures.errors.is_empty() {

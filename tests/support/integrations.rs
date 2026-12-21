@@ -4,6 +4,7 @@ const HERDR: &str = r#"#!/bin/sh
 echo "$*" >> "$HOME/bin/plugins"
 case "$*" in
   --version) echo 'herdr 0.9.5';;
+  'server reload-config') exit 1;;
   'workspace list') echo server_not_running >&2; exit 1;;
 esac
 exit 0
