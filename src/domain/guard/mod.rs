@@ -49,7 +49,7 @@ pub(crate) fn evaluate(f: &dyn Facts, raw: &str, cwd: &Path) -> Result<(), Guard
         left: 512 * 1024,
     };
     let reason = scan.check(raw, cwd, 0, false);
-    patterns::validate()?;
+    patterns::validate(patterns::ALL)?;
     reason.map_or(Ok(()), |reason| Err(GuardError::Denied(reason)))
 }
 struct Scan<'a> {

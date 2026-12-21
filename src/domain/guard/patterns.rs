@@ -27,15 +27,12 @@ impl Pattern {
 }
 macro_rules! patterns {
     ($($name:ident = $source:literal;)+) => {
-        $(pub(super) static $name:Pattern=Pattern(LazyLock::new(||Regex::new($source)));)+
-        const ALL:&[&Pattern]=&[$(&$name),+];
+        $(pub(super) static $name: Pattern = Pattern(LazyLock::new(|| Regex::new($source)));)+
+        pub(super) const ALL: &[&Pattern] = &[$(&$name),+];
     }
 }
 
-pub(super) fn validate() -> Result<(), super::GuardError> {
-    check(ALL)
-}
-fn check(patterns: &[&'static Pattern]) -> Result<(), super::GuardError> {
+pub(super) fn validate(patterns: &[&'static Pattern]) -> Result<(), super::GuardError> {
     for pattern in patterns {
         if let Some(Err(error)) = LazyLock::get(&pattern.0) {
             return Err(super::GuardError::Pattern(error));
@@ -49,7 +46,7 @@ fn all_patterns_compile() {
     for pattern in ALL {
         assert!(pattern.0.is_ok());
     }
-    assert!(validate().is_ok());
+    assert!(validate(ALL).is_ok());
 }
 
 patterns! {
@@ -90,7 +87,7 @@ patterns! {
 fn invalid_rule_denies() {
     static INVALID: Pattern = Pattern(LazyLock::new(|| Err(regex::Error::CompiledTooBig(0))));
     assert!(!INVALID.is_match("x"));
-    let error = check(&[&INVALID]).unwrap_err();
+    let error = validate(&[&INVALID]).unwrap_err();
     assert_eq!(error.exit_code(), 2);
     assert!(error.to_string().contains("Cannot compile guard pattern"));
 }
