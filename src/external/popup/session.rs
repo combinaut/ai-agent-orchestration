@@ -94,13 +94,16 @@ pub(crate) fn open(name: &str) -> io::Result<()> {
         }
         fs::remove_file(&path)?;
         let start = Instant::now();
-        while live(&path)? {
-            if start.elapsed() >= LIMIT {
-                return Err(io::Error::other("earlier popup did not exit"));
-            }
+        while live(&path)? && start.elapsed() < LIMIT {
             thread::sleep(TICK);
         }
+        if live(&path)? {
+            return Err(io::Error::other("earlier popup did not exit"));
+        }
     }
+    start(name, &path)
+}
+fn start(name: &str, path: &std::path::Path) -> io::Result<()> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).map_err(|e| io::Error::other(e.to_string()))?;
     let token = format!("{:032x}", u128::from_ne_bytes(bytes));
@@ -108,8 +111,8 @@ pub(crate) fn open(name: &str) -> io::Result<()> {
     launch(name, &token)?;
     let start = Instant::now();
     while start.elapsed() < LIMIT {
-        let data = read(&path);
-        if live(&path)?
+        let data = read(path);
+        if live(path)?
             && (data["token"] == token
                 || (data["token"].is_null()
                     && data["registered_at"].as_f64().is_some_and(|v| v >= started)))

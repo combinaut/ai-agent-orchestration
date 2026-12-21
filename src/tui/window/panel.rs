@@ -54,12 +54,12 @@ pub(in crate::tui) fn show(name: &str, app: &mut impl Panel) -> io::Result<ExitC
     let _paste = Paste;
     execute!(io::stdout(), EnableBracketedPaste, BeginSynchronizedUpdate)?;
     terminal.draw(|f| app.draw(f))?;
-    tcflush(io::stdin(), QueueSelector::IFlush)?;
-    execute!(io::stdout(), EndSynchronizedUpdate)?;
     let session = Session::register(name)?;
     if !app.ready()? {
         return Ok(ExitCode::SUCCESS);
     }
+    tcflush(io::stdin(), QueueSelector::IFlush)?;
+    execute!(io::stdout(), EndSynchronizedUpdate)?;
     let closed = drive(app, &mut terminal, || {
         stop.load(Ordering::Relaxed) || session.as_ref().is_some_and(Session::replaced)
     });
@@ -76,25 +76,28 @@ fn drive(
     stop: impl Fn() -> bool,
 ) -> io::Result<()> {
     let parent = rustix::process::getppid();
+    let mut pane = crate::external::popup::Pane::default();
     let mut last = Instant::now();
     loop {
         if stop()
+            || pane.gone()
             || parent != rustix::process::getppid()
             || rustix::termios::tcgetattr(io::stdin()).is_err()
         {
             return Err(io::Error::other("terminal closed"));
         }
-        if event::poll(Duration::from_millis(100))? {
-            if app.event(&event::read()?) {
-                return Ok(());
-            }
-        } else if last.elapsed() < Duration::from_millis(200) {
+        let input = event::poll(Duration::from_millis(100))?;
+        if input && app.event(&event::read()?) {
+            return Ok(());
+        }
+        let tick = last.elapsed() >= Duration::from_millis(200);
+        if !input && !tick {
             continue;
         }
-        if last.elapsed() >= Duration::from_millis(200) {
-            if app.tick() {
-                return Ok(());
-            }
+        if tick && app.tick() {
+            return Ok(());
+        }
+        if tick {
             last = Instant::now();
         }
         terminal.draw(|f| app.draw(f))?;

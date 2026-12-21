@@ -48,3 +48,5 @@ pub(crate) fn lock(path: &Path) -> std::io::Result<std::fs::File> {
     file.try_lock().map_err(std::io::Error::from)?;
     Ok(file)
 }
+mod pane;
+pub(crate) use pane::Pane;
