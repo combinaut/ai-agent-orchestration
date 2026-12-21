@@ -31,7 +31,7 @@ fn ready(child: &mut Child) -> io::Result<bool> {
         return Ok(false);
     }
     let mut byte = [0];
-    Ok(pipe.read(&mut byte)? == 1 && byte == *b"1" && child.try_wait()?.is_none())
+    Ok(pipe.read(&mut byte)? == 1 && byte == *b"1")
 }
 fn launch(id: &str) -> io::Result<Child> {
     let mut child = Command::new(env::current_exe()?)
@@ -107,4 +107,16 @@ fn distinct_generation_ids() {
     assert_eq!(id.len(), 32);
     assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
     assert_ne!(id, generation().unwrap());
+}
+
+#[test]
+fn first_frame_is_acknowledged_after_renderer_exit() {
+    let mut child = Command::new("/bin/sh")
+        .args(["-c", "printf 1"])
+        .env_clear()
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    assert!(child.wait().unwrap().success());
+    assert!(ready(&mut child).unwrap());
 }

@@ -14,7 +14,16 @@ pub(crate) struct Preview {
 
 impl Default for Preview {
     fn default() -> Self {
-        let icons = Paths::from_env().is_ok_and(|paths| usage::icons(&paths.claude));
+        Self::sample(false)
+    }
+}
+
+fn read(path: &Path) -> Option<Value> {
+    serde_json::from_str(&publish::read(path).ok()?).ok()
+}
+
+impl Preview {
+    pub(crate) fn sample(icons: bool) -> Self {
         Self {
             repo: Repository {
                 name: "my-repo".into(),
@@ -24,13 +33,7 @@ impl Default for Preview {
             usage: Some(sample_line(true, icons)),
         }
     }
-}
 
-fn read(path: &Path) -> Option<Value> {
-    serde_json::from_str(&publish::read(path).ok()?).ok()
-}
-
-impl Preview {
     pub(crate) fn probe() -> Self {
         let cwd = env::current_dir().unwrap_or_default();
         let Ok(paths) = Paths::from_env() else {

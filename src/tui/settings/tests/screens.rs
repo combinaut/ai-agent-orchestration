@@ -16,6 +16,7 @@ fn every_global_setting_has_one_row_and_help() {
 #[test]
 fn tab_screens() {
     let (mut app, _home) = setup(Tab::StatusLine);
+    app.status_values = crate::external::statusline::Preview::sample(true);
     app.store = crate::test_store(std::path::Path::new("~/.claude/orchestration.toml"), true);
     for (tab, title) in TABS {
         app.visit(tab);
