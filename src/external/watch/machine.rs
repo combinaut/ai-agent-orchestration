@@ -3,6 +3,9 @@ use std::collections::BTreeMap;
 use subprocess::{Exec, Redirection};
 
 pub(crate) fn output(cmd: &str, args: &[&str]) -> Result<String> {
+    timed(cmd, args, Duration::from_secs(10))
+}
+pub(crate) fn timed(cmd: &str, args: &[&str], timeout: Duration) -> Result<String> {
     const MAX: usize = 8 * 1024 * 1024;
     let mut job = Exec::cmd(cmd)
         .args(args.iter().copied())
@@ -10,7 +13,7 @@ pub(crate) fn output(cmd: &str, args: &[&str]) -> Result<String> {
         .start()?;
     let result = job
         .communicate()?
-        .limit_time(Duration::from_secs(10))
+        .limit_time(timeout)
         .limit_size(MAX)
         .read();
     if result.is_err() || result.as_ref().is_ok_and(|(s, _)| s.len() >= MAX) {
@@ -130,16 +133,22 @@ fn elapsed(text: &str) -> Option<u64> {
         .checked_mul(86400)?
         .checked_add(seconds)
 }
-pub(crate) fn process(line: &str) -> Option<Process<'_>> {
+pub(crate) fn process<'a>(
+    line: &'a str,
+    commands: &BTreeMap<&str, &'a str>,
+) -> Option<Process<'a>> {
     let mut parts = line.split_whitespace();
     let pid = parts.next()?;
     let parent = parts.next()?;
     let rss = parts.next()?.parse().ok()?;
     let age = elapsed(parts.next()?)?;
     let start = parts.by_ref().take(5).collect::<Vec<_>>().join(" ");
-    let comm = parts.next()?;
+    let mut comm = line.trim();
+    for _ in 0..9 {
+        comm = comm.split_once(char::is_whitespace)?.1.trim_start();
+    }
     let name = Path::new(comm).file_name()?.to_str()?;
-    let command = line.split_once(comm)?.1.trim();
+    let command = commands.get(pid).copied().unwrap_or(comm).trim();
     Some(Process {
         pid,
         parent,

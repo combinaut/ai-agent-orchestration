@@ -1,3 +1,4 @@
+mod cpu;
 use super::{
     Error, Path, Result, files,
     machine::{Metrics, output},
@@ -7,7 +8,10 @@ use rustix::process::{Pid, getuid, test_kill_process};
 use std::collections::BTreeMap;
 
 pub(crate) fn slots(dir: &Path) -> Result<u32> {
-    let mut count = 0;
+    u32::try_from(live(dir)?.len()).map_err(|e| Error::Invalid(e.to_string()))
+}
+pub(crate) fn live(dir: &Path) -> Result<Vec<String>> {
+    let mut count = vec![];
     for path in files(dir)? {
         if path
             .file_name()
@@ -25,7 +29,12 @@ pub(crate) fn slots(dir: &Path) -> Result<u32> {
             .and_then(Pid::from_raw)
             .ok_or_else(|| Error::Invalid("invalid slot pid".into()))?;
         if test_kill_process(pid) != Err(rustix::io::Errno::SRCH) {
-            count += 1;
+            count.push(
+                path.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+            );
         }
     }
     Ok(count)
@@ -66,7 +75,12 @@ fn directories() -> Result<BTreeMap<String, String>> {
     }
     Ok(dirs)
 }
-fn stats(line: &str, dirs: &BTreeMap<String, String>) -> Option<(String, f64, f64)> {
+fn stats(
+    line: &str,
+    dirs: &BTreeMap<String, String>,
+    sample: &mut cpu::Sample,
+    old: &BTreeMap<String, i64>,
+) -> Option<(String, f64, f64)> {
     let mut cols = line.split_whitespace();
     let pid = cols.next()?;
     let cpu = cols.next()?.parse().ok()?;
@@ -77,9 +91,19 @@ fn stats(line: &str, dirs: &BTreeMap<String, String>) -> Option<(String, f64, f6
         std::fs::read_link(format!("/proc/{pid}/cwd")).ok()?
     };
     let root = worktree(&cwd)?;
+    let cpu = if cfg!(target_os = "macos") {
+        cpu
+    } else {
+        sample.measure(pid, old)?
+    };
     Some((root.to_string_lossy().into_owned(), cpu, rss / 1024.))
 }
-pub(crate) fn trees(metrics: &mut Metrics) -> Result<String> {
+pub(crate) fn trees(
+    metrics: &mut Metrics,
+    old: &BTreeMap<String, i64>,
+) -> Result<(String, BTreeMap<String, i64>)> {
+    let mut sample =
+        cpu::Sample::new().ok_or_else(|| Error::Invalid("CPU clock unavailable".into()))?;
     let dirs = directories()?;
     let data = output(
         "ps",
@@ -91,19 +115,36 @@ pub(crate) fn trees(metrics: &mut Metrics) -> Result<String> {
         ],
     )?;
     let mut totals = BTreeMap::new();
-    for (name, cpu, mb) in data.lines().filter_map(|line| stats(line, &dirs)) {
+    for (name, cpu, mb) in data
+        .lines()
+        .filter_map(|line| stats(line, &dirs, &mut sample, old))
+    {
         let entry = totals.entry(name).or_insert((0., 0.));
         entry.0 += cpu;
         entry.1 += mb;
     }
     let count = totals.values().filter(|(cpu, _)| *cpu >= 80.).count();
     metrics.insert("heavy", u32::try_from(count).ok().map(f64::from));
+    Ok((top(totals), sample.ticks))
+}
+fn top(totals: BTreeMap<String, (f64, f64)>) -> String {
     let mut rows = totals.into_iter().collect::<Vec<_>>();
     rows.sort_by(|(_, a), (_, b)| b.0.total_cmp(&a.0));
-    Ok(rows
-        .iter()
+    let mut names = BTreeMap::new();
+    for (path, _) in &rows {
+        *names.entry(Path::new(path).file_name()).or_insert(0) += 1;
+    }
+    rows.iter()
         .take(4)
-        .map(|(name, (cpu, mb))| format!("{name}({cpu:.0}%,{mb:.0}MB)"))
+        .map(|(name, (cpu, mb))| {
+            let base = Path::new(name).file_name();
+            let label = if names[&base] == 1 {
+                base.and_then(|s| s.to_str()).unwrap_or(name)
+            } else {
+                name
+            };
+            format!("{label}({cpu:.0}%,{mb:.0}MB)")
+        })
         .collect::<Vec<_>>()
-        .join(" "))
+        .join(" ")
 }

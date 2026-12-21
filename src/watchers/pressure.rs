@@ -13,6 +13,7 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, now: i64) -> Result<
     let cfg = values()?;
     let mut metrics = machine::host();
     let mut top = String::new();
+    let mut ticks = std::collections::BTreeMap::new();
     let mut extra = vec![];
     if mode == Mode::Balance {
         let path =
@@ -22,7 +23,7 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, now: i64) -> Result<
             dir = cfg["ORCH_HEAVY_SLOTS_DIR"].clone().into();
         }
         metrics.insert("slots", balance::slots(&dir).ok().map(f64::from));
-        top = balance::trees(&mut metrics).unwrap_or_default();
+        (top, ticks) = balance::trees(&mut metrics, &old.since).unwrap_or_default();
         extra = if db.preview {
             vec![]
         } else {
@@ -37,7 +38,8 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, now: i64) -> Result<
         ratio: cfg["ORCH_ALERT_ESCALATE_RATIO"].parse().unwrap_or(1.5),
         top,
     };
-    let (state, mut alerts) = step(old, &snap, now);
+    let (mut state, mut alerts) = step(old, &snap, now);
+    state.since.extend(ticks);
     alerts.extend(extra);
     db.save(mode, state, &alerts, now)
 }

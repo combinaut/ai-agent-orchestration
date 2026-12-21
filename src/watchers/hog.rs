@@ -13,18 +13,26 @@ pub(super) fn scan(db: &mut Store, old: &State, now: i64) -> Result<()> {
     let settings = values()?;
     let data = output(
         "ps",
-        &["-Aww", "-o", "pid=,ppid=,rss=,etime=,lstart=,comm=,args="],
+        &["-Aww", "-o", "pid=,ppid=,rss=,etime=,lstart=,comm="],
     )?;
+    let commands = output("ps", &["-Aww", "-o", "pid=,args="])?;
+    let args = commands
+        .lines()
+        .filter_map(|l| l.trim().split_once(char::is_whitespace))
+        .collect::<BTreeMap<_, _>>();
     let rows = data
         .lines()
-        .filter_map(process)
+        .filter_map(|l| process(l, &args))
         .map(|r| (r.pid, r))
         .collect::<Rows>();
     if rows.is_empty() {
         return Err(super::Error::Invalid("no process rows".into()));
     }
-    let (state, alerts) = step(old, &rows, &settings, now);
-    db.save(Mode::Hog, state.clone(), &alerts, now)?;
+    let (mut state, mut alerts) = step(old, &rows, &settings, now);
+    log_status(db, old, &mut state, &mut alerts, now);
+    db.save(Mode::Hog, state, &alerts, now)
+}
+fn log(db: &Store, state: &State, now: i64) -> Result<()> {
     for line in state.active.values() {
         append(
             &db.dir.join("hog.log"),
@@ -109,13 +117,32 @@ fn short(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
+fn log_status(db: &Store, old: &State, state: &mut State, alerts: &mut Vec<Alert>, now: i64) {
+    let was = old.since.contains_key("log_failed");
+    let failed = if state.active.is_empty() {
+        was
+    } else {
+        log(db, state, now).is_err()
+    };
+    if failed {
+        state.since.insert("log_failed".into(), now);
+    }
+    if failed != was {
+        alerts.push(if failed {
+            Alert::start("hog LOG WRITE FAILED")
+        } else {
+            Alert::clear("hog LOG WRITE RECOVERED")
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn threshold_and_clear() {
-        let data = "12 1 2097152 03:00 Sun Dec 20 00:00:00 2026 git git fetch";
-        let rows = Rows::from([("12", process(data).unwrap())]);
+        let data = "12 1 2097152 03:00 Sun Dec 20 00:00:00 2026 git";
+        let rows = Rows::from([("12", process(data, &BTreeMap::new()).unwrap())]);
         let cfg = Values::from([("ORCH_HOG_GIT_GB", "2".into())]);
         let (state, events) = step(&State::default(), &rows, &cfg, 1);
         assert!(events[0].text.starts_with("GITBIG pid=12 rss=2.0GB"));
