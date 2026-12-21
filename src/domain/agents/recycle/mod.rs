@@ -4,8 +4,9 @@ mod usage;
 
 use super::{Error, Result};
 use crate::domain::settings::Values;
-use bigdecimal::BigDecimal;
+use bigdecimal::{BigDecimal, num_bigint::BigInt};
 use serde_json::Value;
+use std::sync::LazyLock;
 use usage::Usage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,8 +39,8 @@ impl Decision {
 }
 
 pub(crate) struct Policy {
-    soft: u32,
-    hard: u32,
+    soft: BigInt,
+    hard: BigInt,
     timeout: f64,
     percentage: BigDecimal,
 }
@@ -70,11 +71,13 @@ fn decimal(raw: &str) -> Option<BigDecimal> {
 
 enum Answer {
     Now,
-    Finish(u32),
+    Finish(BigInt),
     Missing,
     Invalid,
 }
 fn answer(text: &str) -> Answer {
+    static FINISH: LazyLock<std::result::Result<regex::Regex, regex::Error>> =
+        LazyLock::new(|| regex::Regex::new(r"(?i)^FINISH\s+([0-9]+)(k)?\s+\S.*$"));
     if text.is_empty() {
         return Answer::Missing;
     }
@@ -86,19 +89,16 @@ fn answer(text: &str) -> Answer {
     {
         return Answer::Now;
     }
-    let Ok(pattern) = regex::Regex::new(r"(?i)^FINISH\s+([0-9]+)(k)?\s+\S.*$") else {
+    let Ok(pattern) = &*FINISH else {
         return Answer::Invalid;
     };
     let Some(found) = pattern.captures(trimmed) else {
         return Answer::Invalid;
     };
     let scale = if found.get(2).is_some() { 1000 } else { 1 };
-    Answer::Finish(
-        found[1]
-            .parse::<u32>()
-            .unwrap_or(u32::MAX)
-            .saturating_mul(scale),
-    )
+    found[1]
+        .parse::<BigInt>()
+        .map_or(Answer::Invalid, |n| Answer::Finish(n * scale))
 }
 
 pub(crate) fn decide(policy: &Policy, input: &Value, cache: &Value) -> Decision {
@@ -112,7 +112,7 @@ pub(crate) fn decide(policy: &Policy, input: &Value, cache: &Value) -> Decision 
     let reply = answer(input["answer"].as_str().unwrap_or_default());
     match reply {
         Answer::Now => Decision::Handoff,
-        Answer::Finish(needed) if usage.fits(policy, needed) => Decision::WaitDone,
+        Answer::Finish(ref needed) if usage.fits(policy, needed) => Decision::WaitDone,
         Answer::Finish(_) => Decision::CleanPoint,
         Answer::Missing | Answer::Invalid => {
             waiting(input, policy.timeout, matches!(reply, Answer::Missing))

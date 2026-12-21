@@ -2,8 +2,8 @@ use super::{Decision::*, usage::Stage, *};
 use serde_json::json;
 fn policy() -> Policy {
     Policy {
-        soft: 300_000,
-        hard: 450_000,
+        soft: 300_000.into(),
+        hard: 450_000.into(),
         timeout: 600.,
         percentage: 55.into(),
     }
@@ -104,7 +104,7 @@ fn percent() {
 #[test]
 fn thresholds() {
     let equal = Policy {
-        hard: 300_000,
+        hard: 300_000.into(),
         ..policy()
     };
     assert_eq!(
@@ -116,7 +116,7 @@ fn thresholds() {
         Boundary
     );
     let low = Policy {
-        hard: 100_000,
+        hard: 100_000.into(),
         ..policy()
     };
     assert_eq!(
@@ -177,4 +177,16 @@ fn decimal_boundaries() {
             decision,
         );
     }
+}
+
+#[test]
+fn wide_projection() {
+    let policy = Policy {
+        hard: 9_000_000_000_u64.into(),
+        ..policy()
+    };
+    let mut input = json!({"value":{"window":"20000000000","tokens":4_000_000_000_u64},"answer":"FINISH 5000000k tests"});
+    assert_eq!(decide(&policy, &input, &Value::Null), CleanPoint);
+    input["answer"] = "FINISH 4999999k tests".into();
+    assert_eq!(decide(&policy, &input, &Value::Null), WaitDone);
 }

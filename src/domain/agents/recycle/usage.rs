@@ -1,4 +1,4 @@
-use super::{BigDecimal, Policy, Value, decimal};
+use super::{BigDecimal, BigInt, Policy, Value, decimal};
 
 #[derive(PartialEq, Debug)]
 pub(super) enum Stage {
@@ -7,17 +7,21 @@ pub(super) enum Stage {
 }
 
 pub(super) struct Usage {
-    tokens: Option<u64>,
+    tokens: Option<BigInt>,
     remaining: Option<BigDecimal>,
-    window: Option<u32>,
-    hard: u32,
+    window: Option<BigInt>,
+    hard: BigInt,
 }
 
-fn positive(v: &Value) -> Option<u32> {
-    u32::try_from(v.as_u64()?).ok().filter(|n| *n > 0)
+fn positive(v: &Value) -> Option<BigInt> {
+    let Value::Number(n) = v else { return None };
+    n.as_str()
+        .parse::<BigInt>()
+        .ok()
+        .filter(|n| n.sign() == bigdecimal::num_bigint::Sign::Plus)
 }
 
-fn window(v: &Value, cache: &Value) -> Option<u32> {
+fn window(v: &Value, cache: &Value) -> Option<BigInt> {
     let active = &v["window"];
     if let Some(size) = positive(active) {
         return Some(size);
@@ -25,7 +29,8 @@ fn window(v: &Value, cache: &Value) -> Option<u32> {
     if let Some(s) = active
         .as_str()
         .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
-        && let Ok(size @ 1..) = s.parse::<u32>()
+        && let Ok(size) = s.parse::<BigInt>()
+        && size.sign() == bigdecimal::num_bigint::Sign::Plus
     {
         return Some(size);
     }
@@ -43,11 +48,15 @@ fn window(v: &Value, cache: &Value) -> Option<u32> {
 impl Usage {
     pub(super) fn new(policy: &Policy, value: &Value, cache: &Value) -> Self {
         let window = window(value, cache);
-        let hard = window.map_or(policy.soft.max(policy.hard), |size| {
-            policy.hard.min(size / 5 * 3 + size % 5 * 3 / 5)
-        });
-        let raw = &value["tokens"];
-        let tokens = raw.as_u64().or_else(|| raw.as_str()?.parse().ok());
+        let hard = match &window {
+            Some(size) => policy.hard.clone().min(size * 3 / 5),
+            None => std::cmp::max(&policy.soft, &policy.hard).clone(),
+        };
+        let tokens = match &value["tokens"] {
+            Value::Number(n) => n.as_str().parse().ok(),
+            Value::String(s) => s.parse().ok(),
+            _ => None,
+        };
         let raw = &value["remaining"];
         let remaining = match raw {
             Value::Number(n) => decimal(n.as_str()),
@@ -62,19 +71,19 @@ impl Usage {
         }
     }
 
-    fn reached(&self, threshold: u32) -> bool {
-        if let Some(tokens) = self.tokens {
-            return tokens >= u64::from(threshold);
+    fn reached(&self, threshold: &BigInt) -> bool {
+        if let Some(tokens) = &self.tokens {
+            return tokens >= threshold;
         }
-        let (Some(window), Some(remaining)) = (self.window, &self.remaining) else {
+        let (Some(window), Some(remaining)) = (&self.window, &self.remaining) else {
             return false;
         };
-        let size = BigDecimal::from(window);
-        remaining * &size <= (size - BigDecimal::from(threshold)) * 100
+        let size = BigDecimal::from(window.clone());
+        remaining * &size <= (size - BigDecimal::from(threshold.clone())) * 100
     }
 
     pub(super) fn stage(&self, policy: &Policy) -> Option<Stage> {
-        if self.reached(self.hard) {
+        if self.reached(&self.hard) {
             return Some(Stage::Hard);
         }
         let fallback = self.tokens.is_none()
@@ -83,11 +92,11 @@ impl Usage {
                 .remaining
                 .as_ref()
                 .is_some_and(|pct| BigDecimal::from(100) - pct >= policy.percentage);
-        (self.reached(policy.soft) || fallback).then_some(Stage::Soft)
+        (self.reached(&policy.soft) || fallback).then_some(Stage::Soft)
     }
 
-    pub(super) fn fits(&self, policy: &Policy, needed: u32) -> bool {
-        let limit = self.hard.saturating_sub(needed);
-        policy.soft < limit && !self.reached(limit)
+    pub(super) fn fits(&self, policy: &Policy, needed: &BigInt) -> bool {
+        let limit = &self.hard - needed;
+        policy.soft < limit && !self.reached(&limit)
     }
 }
