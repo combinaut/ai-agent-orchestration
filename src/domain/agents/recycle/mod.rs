@@ -4,6 +4,7 @@ mod usage;
 
 use super::{Error, Result};
 use crate::domain::settings::Values;
+use bigdecimal::BigDecimal;
 use serde_json::Value;
 use usage::Usage;
 
@@ -40,7 +41,7 @@ pub(crate) struct Policy {
     soft: u32,
     hard: u32,
     timeout: f64,
-    percentage: f64,
+    percentage: BigDecimal,
 }
 impl TryFrom<&Values> for Policy {
     type Error = Error;
@@ -55,11 +56,16 @@ impl TryFrom<&Values> for Policy {
             timeout: v["ORCH_WORKER_ASK_TIMEOUT_S"]
                 .parse()
                 .map_err(|_| Error::Invalid("invalid timeout"))?,
-            percentage: v["ORCH_RECYCLE_PCT"]
-                .parse()
-                .map_err(|_| Error::Invalid("invalid percentage"))?,
+            percentage: decimal(&v["ORCH_RECYCLE_PCT"])
+                .ok_or(Error::Invalid("invalid percentage"))?,
         })
     }
+}
+
+fn decimal(raw: &str) -> Option<BigDecimal> {
+    raw.parse::<BigDecimal>()
+        .ok()
+        .filter(|v| v.fractional_digit_count().unsigned_abs() <= 1_048_576)
 }
 
 enum Answer {

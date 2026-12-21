@@ -1,4 +1,4 @@
-use super::{Policy, Value};
+use super::{BigDecimal, Policy, Value, decimal};
 
 #[derive(PartialEq, Debug)]
 pub(super) enum Stage {
@@ -8,7 +8,7 @@ pub(super) enum Stage {
 
 pub(super) struct Usage {
     tokens: Option<u64>,
-    remaining: Option<f64>,
+    remaining: Option<BigDecimal>,
     window: Option<u32>,
     hard: u32,
 }
@@ -49,10 +49,11 @@ impl Usage {
         let raw = &value["tokens"];
         let tokens = raw.as_u64().or_else(|| raw.as_str()?.parse().ok());
         let raw = &value["remaining"];
-        let remaining = raw
-            .as_f64()
-            .or_else(|| raw.as_str()?.parse().ok())
-            .filter(|v: &f64| v.is_finite());
+        let remaining = match raw {
+            Value::Number(n) => decimal(n.as_str()),
+            Value::String(s) => decimal(s),
+            _ => None,
+        };
         Self {
             tokens,
             remaining,
@@ -65,11 +66,11 @@ impl Usage {
         if let Some(tokens) = self.tokens {
             return tokens >= u64::from(threshold);
         }
-        let (Some(window), Some(remaining)) = (self.window, self.remaining) else {
+        let (Some(window), Some(remaining)) = (self.window, &self.remaining) else {
             return false;
         };
-        let size = f64::from(window);
-        remaining <= (size - f64::from(threshold)) * 100.0 / size
+        let size = BigDecimal::from(window);
+        remaining * &size <= (size - BigDecimal::from(threshold)) * 100
     }
 
     pub(super) fn stage(&self, policy: &Policy) -> Option<Stage> {
@@ -80,7 +81,8 @@ impl Usage {
             && self.window.is_none()
             && self
                 .remaining
-                .is_some_and(|pct| 100.0 - pct >= policy.percentage);
+                .as_ref()
+                .is_some_and(|pct| BigDecimal::from(100) - pct >= policy.percentage);
         (self.reached(policy.soft) || fallback).then_some(Stage::Soft)
     }
 

@@ -1,14 +1,16 @@
 use super::{Decision::*, usage::Stage, *};
 use serde_json::json;
-const POLICY: Policy = Policy {
-    soft: 300_000,
-    hard: 450_000,
-    timeout: 600.,
-    percentage: 55.,
-};
+fn policy() -> Policy {
+    Policy {
+        soft: 300_000,
+        hard: 450_000,
+        timeout: 600.,
+        percentage: 55.into(),
+    }
+}
 
 fn check(input: &Value, expected: Decision) {
-    assert_eq!(decide(&POLICY, input, &Value::Null), expected, "{input}");
+    assert_eq!(decide(&policy(), input, &Value::Null), expected, "{input}");
 }
 #[test]
 fn priority() {
@@ -94,7 +96,7 @@ fn percent() {
         json!({"remaining":45}),
     ] {
         assert_eq!(
-            Usage::new(&POLICY, &v, &Value::Null).stage(&POLICY),
+            Usage::new(&policy(), &v, &Value::Null).stage(&policy()),
             Some(Stage::Soft)
         );
     }
@@ -103,7 +105,7 @@ fn percent() {
 fn thresholds() {
     let equal = Policy {
         hard: 300_000,
-        ..POLICY
+        ..policy()
     };
     assert_eq!(
         decide(
@@ -115,7 +117,7 @@ fn thresholds() {
     );
     let low = Policy {
         hard: 100_000,
-        ..POLICY
+        ..policy()
     };
     assert_eq!(
         decide(&low, &json!({"value":{"tokens":180_000}}), &Value::Null),
@@ -128,7 +130,7 @@ fn cached_window() {
     let mut input = json!({"value":{"tokens":180_000,"model":"gpt-6.1-sol"}});
     let row = json!({"slug":"gpt-6.1-sol","context_window":200_000});
     let cache = json!({"models":[row]});
-    assert_eq!(decide(&POLICY, &input, &cache), Boundary);
+    assert_eq!(decide(&policy(), &input, &cache), Boundary);
     for rows in [
         json!(null),
         json!({}),
@@ -136,10 +138,10 @@ fn cached_window() {
         json!([row, null]),
         json!([{"slug":42,"context_window":200_000}]),
     ] {
-        assert_eq!(decide(&POLICY, &input, &json!({"models":rows})), Ask);
+        assert_eq!(decide(&policy(), &input, &json!({"models":rows})), Ask);
     }
     input["value"]["window"] = "1000000".into();
-    assert_eq!(decide(&POLICY, &input, &cache), Ask);
+    assert_eq!(decide(&policy(), &input, &cache), Ask);
 }
 
 #[test]
@@ -155,6 +157,24 @@ fn malformed() {
     ] {
         let v = json!({"tokens":180_000,"model":"gpt-x","window":size});
         let cache = json!({"models":[{"slug":"gpt-x","context_window":size}]});
-        assert_eq!(decide(&POLICY, &json!({"value":v}), &cache), Ask);
+        assert_eq!(decide(&policy(), &json!({"value":v}), &cache), Ask);
+    }
+}
+
+#[test]
+fn decimal_boundaries() {
+    let input: Value =
+        serde_json::from_str(r#"{"value":{"remaining":55.000000000000001,"window":1000000}}"#)
+            .unwrap();
+    check(&input, Ask);
+    for (remaining, decision) in [
+        ("66.700000000000001", WaitDone),
+        ("66.7", CleanPoint),
+        ("66.699999999999999", CleanPoint),
+    ] {
+        check(
+            &json!({"value":{"remaining":remaining,"window":1_000_000},"answer":"FINISH 117k tests"}),
+            decision,
+        );
     }
 }
