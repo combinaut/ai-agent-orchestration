@@ -1,9 +1,6 @@
 use super::tests::{FIXTURE, denial};
 use proptest::{prelude::*, strategy::ValueTree, test_runner::TestRunner};
-use std::{
-    path::Path,
-    process::{Command, Stdio},
-};
+use std::path::Path;
 
 fn commands() -> impl Strategy<Value = String> {
     let prefix = prop::sample::select(vec![
@@ -33,31 +30,13 @@ fn commands() -> impl Strategy<Value = String> {
 }
 
 #[test]
-fn random_commands_match_python() {
+fn generated_commands_match_reference() {
     let mut runner = TestRunner::deterministic();
     let strategy = commands();
     let corpus: Vec<_> = (0..256)
         .map(|_| strategy.new_tree(&mut runner).unwrap().current())
         .collect();
-    let mut child = Command::new("python3")
-        .args([
-            "-I",
-            "-S",
-            "-c",
-            r"
-import json,runpy,sys
-guard=runpy.run_path('hooks/guard-bash.py')
-print(json.dumps([guard['evaluate'](cmd, '/fixture/isolated') for cmd in json.load(sys.stdin)]))
-",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    serde_json::to_writer(child.stdin.take().unwrap(), &corpus).unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert!(out.status.success());
-    let expected: Vec<Option<String>> = serde_json::from_slice(&out.stdout).unwrap();
+    let expected: Vec<Option<String>> = serde_json::from_str(include_str!("../../../tests/guard/random.json")).unwrap();
     assert_eq!(expected.len(), corpus.len());
     for (cmd, want) in corpus.iter().zip(expected) {
         assert_eq!(

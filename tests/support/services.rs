@@ -8,7 +8,6 @@ pub(super) fn managers(root: &Path) {
     }
 }
 
-#[cfg(target_os = "macos")]
 const MANAGER: &str = r#"#!/bin/sh
 echo "$*" >> "$HOME/bin/services"
 state="$HOME/bin/${2##*/}"
@@ -147,3 +146,6 @@ fn legacy_jobs(root: &Path, dir: &Path) -> Vec<String> {
     }
     names
 }
+
+#[path = "services/stuck.rs"]
+mod stuck;

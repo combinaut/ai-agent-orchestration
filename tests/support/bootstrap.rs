@@ -60,7 +60,14 @@ fn clone_reused_by_config_and_install_dir() {
     .unwrap();
     let link = root.join(".local/bin/orch-settings");
     fs::remove_file(&link).unwrap();
+    let original = fs::read(&config).unwrap();
     let text = succeeds(start(&root).env_remove("ORCH_ENV"));
+    assert_eq!(fs::read(&config).unwrap(), original);
+    assert!(!text.contains("]: "));
+    assert!(
+        text.contains("fill in") && text.contains("ORCH_HERDR_BIN ORCH_HERDR_SOCKET"),
+        "{text}"
+    );
     assert!(text.contains("up to date") && text.contains("env step"));
     assert_eq!(repo.metadata().unwrap().ino(), before);
     assert_eq!(fs::read_link(link).unwrap(), repo.join("orch-settings"));

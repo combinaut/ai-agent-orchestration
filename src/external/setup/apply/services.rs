@@ -14,8 +14,6 @@ fn tool_values(facts: &Facts, text: &str) -> Result<settings::Values, Error> {
         "ORCH_EXECUTABLE",
         std::env::current_exe()?.display().to_string(),
     );
-    let python = machine::interpreter(Some(&values["ORCH_PYTHON3"]))?;
-    values.insert("ORCH_SERVICE_PYTHON", python.display().to_string());
     if let Some(p) = &facts.units.legacy_repo {
         values.insert("ORCH_LEGACY_MAP_REPO", p.display().to_string());
     }

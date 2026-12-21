@@ -11,7 +11,7 @@ mod watcher_services;
 
 pub(super) use herdr::{integration, verify_version};
 pub(super) use install_lock::lock;
-pub(super) use preflight::{interpreter, preflight};
+pub(super) use preflight::preflight;
 #[cfg(test)]
 pub(super) use sidebar::sidebar;
 #[cfg(test)]

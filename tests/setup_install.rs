@@ -140,7 +140,7 @@ fn linked_settings_keep_their_target_and_backup() {
     install(root, false);
     assert!(path.is_symlink());
     let text = fs::read_to_string(&actual).unwrap();
-    assert!(text.contains("guard-bash.py"));
+    assert!(text.contains("orch guard"));
     let stamp = fs::read_dir(root.join(".orch/setup/backups"))
         .unwrap()
         .next()

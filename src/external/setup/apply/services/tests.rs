@@ -36,19 +36,18 @@ fn watcher(f: &Facts, name: &str) -> String {
 
 fn check_cadence(f: &Facts) {
     let inbox = watcher(f, "inbox-context");
-    assert!(inbox.contains("notify-inbox.sh"));
+    assert!(inbox.contains("inbox-context"));
     for (mode, seconds) in [
         ("host", 60),
         ("hog", 5),
         ("balance", 60),
         ("workers", 60),
         ("audit", 1800),
+        ("update", 900),
     ] {
         let rendered = watcher(f, mode);
-        let command = mode.strip_suffix('s').unwrap_or(mode);
-        assert!(rendered.contains(&format!("coord-{command}-watch.sh")));
+        assert!(rendered.contains("/bin/orch") && rendered.contains(mode));
         assert!(rendered.contains("/.orch/state/watchers"));
-        assert!(inbox.contains(mode));
         let needle = match f.layout.system {
             System::Mac => format!("<string>{seconds}</string>"),
             System::Linux => format!("\"--interval\" \"{seconds}\""),
@@ -64,7 +63,7 @@ fn shared_inbox_intervals_and_config() {
     f.layout.orch = "/a b/.orch".into();
     for (key, value) in [
         ("PATH", "/bin"),
-        ("SERVICE_PYTHON", "/bin/interpreter"),
+        ("EXECUTABLE", "/bin/orch"),
         ("HERDR_BIN", "/bin/herdr"),
         ("HERDR_SOCKET", "/tmp/socket"),
     ] {
@@ -79,7 +78,7 @@ fn shared_inbox_intervals_and_config() {
         f.settings.path = "/a b/custom & <audit>.toml".into();
         check_cadence(&f);
         let usage = watcher(&f, "usage");
-        assert!(usage.contains("coord-usage-watch.sh") && usage.contains("--loop"));
+        assert!(usage.contains("/bin/orch") && usage.contains("usage"));
         assert!(!usage.contains("--interval"));
         for_remaining(&f);
     }

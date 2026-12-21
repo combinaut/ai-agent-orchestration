@@ -138,3 +138,19 @@ mod job;
 mod popup;
 #[path = "support/terminal.rs"]
 mod terminal;
+
+#[test]
+fn hook_rejects_invalid_config_before_fetch() {
+    let kit=Kit::new(DIRECT);
+    let file=kit.file("bad.toml");
+    let check=|path:&Path|{
+        let out=kit.command("hook").env("ORCH_CONFIG",path).output().unwrap();
+        assert!(!out.status.success() && out.stdout.is_empty(),"{out:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains(path.to_str().unwrap()),"{out:?}");
+        assert!(!kit.file("calls").exists());
+    };
+    check(&file);
+    check(kit.dir.path());
+    fs::write(&file,"guard.big_repo=true").unwrap();
+    check(&file);
+}

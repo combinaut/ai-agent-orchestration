@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::{Action, Facts};
 
 pub(super) const SESSION: &str = "orch update hook";
-const GUARD: &str = "python3 ~/.claude/hooks/guard-bash.py";
+const GUARD: &str = "orch guard";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Change {
@@ -103,14 +103,15 @@ fn event_commands(hooks: &Value, event: Event) -> Option<Vec<&str>> {
 }
 
 pub(super) fn outdated(cmd: &str, guard: &str) -> bool {
-    cmd == GUARD
+    const OLD: &str = "python3 ~/.claude/hooks/guard-bash.py";
+    cmd == OLD
+        || cmd == GUARD
         || (cmd != guard
             && cmd.starts_with("ORCH_CONFIG=")
-            && cmd
-                .split_whitespace()
-                .rev()
-                .take(2)
-                .eq(["~/.claude/hooks/guard-bash.py", "python3"]))
+            && [OLD, GUARD].iter().any(|end| {
+                cmd.strip_suffix(end)
+                    .is_some_and(|prefix| prefix.ends_with(' '))
+            }))
 }
 
 fn hook_changes(hooks: &Value, config: &Path) -> Option<Vec<Change>> {

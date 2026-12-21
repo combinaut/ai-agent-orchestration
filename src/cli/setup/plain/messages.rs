@@ -51,17 +51,9 @@ pub(super) fn notices(session: &Session, out: &mut impl Write) -> Result<(), Err
         "repo settings",
         facts.layout.repo.display()
     )?;
-    guards(session, out)
-}
-fn guards(session: &Session, out: &mut impl Write) -> Result<(), Error> {
-    for link in session.guard_links()? {
-        writeln!(out, "{:<15} {link}", "verified link")?;
+    for name in ["orch guard", "orch guard --agy"] {
+        writeln!(out, "{name} denies a forbidden command")?;
     }
-    writeln!(
-        out,
-        "{:<15} Guard denial was not tested. Check both hooks before starting workers.",
-        "warning"
-    )?;
     Ok(())
 }
 

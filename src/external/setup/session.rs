@@ -8,7 +8,6 @@ mod lock;
 pub(crate) use install::Event;
 use lock::Lock;
 use std::os::unix::fs::MetadataExt;
-
 pub(crate) struct Session {
     pub facts: Facts,
     pub config: String,
@@ -17,7 +16,6 @@ pub(crate) struct Session {
     checkout: Option<tempfile::TempDir>,
     revision: String,
 }
-
 fn stage(repo: &Path) -> Result<Option<tempfile::TempDir>, Error> {
     let url = super::checkout::url();
     if repo.join(".git").exists() {
@@ -51,14 +49,12 @@ fn stage(repo: &Path) -> Result<Option<tempfile::TempDir>, Error> {
     apply::check("git clone", &result)?;
     Ok(Some(dir))
 }
-
 fn check_plan(facts: &Facts) -> Result<(), Error> {
     if let [Action::Refuse(reason)] = plan(facts).as_slice() {
         return Err(Error::Refused(reason.clone()));
     }
     Ok(())
 }
-
 impl Session {
     pub(crate) fn open(links: bool, adapter: Option<String>) -> Result<Self, Error> {
         let home = variable("HOME")
@@ -110,7 +106,6 @@ impl Session {
             revision,
         })
     }
-
     pub(crate) fn preview(&mut self, text: &str) -> Result<Vec<Action>, Error> {
         configure(&mut self.facts, text, self.original.as_deref())?;
         Ok(plan(&self.facts))
@@ -128,7 +123,11 @@ impl Session {
         let installed = super::relocate::pause(&facts)
             .and_then(|()| self.install(&facts, &source, config, &mut progress));
         let resumed = super::relocate::resume(&facts);
-        installed.and(resumed)
+        installed.and(resumed)?;
+        if facts.links_only {
+            return Ok(());
+        }
+        self.verify_guards()
     }
     fn recheck(&self, config: &str) -> Result<(Facts, Source), Error> {
         let layout = &self.facts.layout;
@@ -164,7 +163,6 @@ impl Session {
         Ok((facts, source))
     }
 }
-
 fn configure(facts: &mut Facts, text: &str, original: Option<&str>) -> Result<(), Error> {
     if facts.links_only {
         return Ok(());
@@ -194,6 +192,5 @@ fn configure(facts: &mut Facts, text: &str, original: Option<&str>) -> Result<()
 }
 mod repair;
 pub(crate) use repair::repair;
-
 mod undo;
 pub(crate) use undo::undo;

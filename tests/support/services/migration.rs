@@ -114,7 +114,7 @@ fn check_config(root: &Path, path: &Path) {
         }
         count += 1;
     }
-    assert_eq!(count, 11);
+    assert_eq!(count, 12);
 }
 
 #[cfg(target_os = "macos")]

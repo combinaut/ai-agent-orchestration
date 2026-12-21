@@ -55,7 +55,7 @@ fn personal_settings_and_one_backup() {
     assert_eq!(result["hooks"]["Stop"], input["hooks"]["Stop"]);
     assert_eq!(
         result["hooks"]["SessionStart"][0]["hooks"][0]["command"],
-        "bash ~/.claude/hooks/orch-update-check.sh"
+        "orch update hook"
     );
     let allow = result["permissions"]["allow"].as_array().unwrap();
     assert_eq!(allow.len(), 5);

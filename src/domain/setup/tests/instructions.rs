@@ -110,7 +110,10 @@ fn dangling_claude_creates_target_and_codex_copy() {
 fn reformatted_agy_hook_is_replaced() {
     let mut f = fixture();
     let path = f.layout.plugin().join("hooks.json");
-    let text=include_str!("../agy-hooks.json").replace("@COMMAND@", "ORCH_CONFIG=/home/me/.claude/orchestration.toml python3 -I -S ~/.claude/hooks/guard-bash-agy.py");
+    let text = include_str!("../agy-hooks.json").replace(
+        "@COMMAND@",
+        "ORCH_CONFIG=/home/me/.claude/orchestration.toml orch guard --agy",
+    );
     f.entries.insert(path.clone(), Entry::File(text.clone()));
     assert!(!plan(&f).contains(&Action::Write(path.clone())));
     let compact = serde_json::from_str::<serde_json::Value>(&text)

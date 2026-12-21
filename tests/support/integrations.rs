@@ -125,17 +125,12 @@ fn live_install_names_owner_and_retry() {
     );
 }
 
-pub(super) fn assert_hints(output: &str, adapter: &str, legacy: bool) {
+pub(super) fn assert_hints(output: &str, adapter: &str, _legacy: bool) {
     if adapter == "herdr" {
         assert!(output.contains("Run herdr server reload-config"));
         return;
     }
-    if legacy {
-        assert_eq!(output.matches("denies a forbidden command").count(), 2);
-    } else {
-        assert_eq!(output.matches("verified link").count(), 2);
-        assert!(output.contains("Guard denial was not tested"));
-    }
+    assert_eq!(output.matches("denies a forbidden command").count(), 2);
     for hint in [
         "gh logged out",
         "gh auth login",

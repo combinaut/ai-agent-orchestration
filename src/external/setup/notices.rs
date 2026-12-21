@@ -1,4 +1,4 @@
-use super::{Error, Facts, Session, child, env, fs, variable};
+use super::{Error, Facts, Session, child, env, variable};
 use crate::domain::settings::{self, edit::Draft};
 
 pub(crate) fn hints(facts: &Facts) -> Vec<(&'static str, &'static str)> {
@@ -50,20 +50,38 @@ impl Session {
             .join(" "))
     }
 
-    pub(crate) fn guard_links(&self) -> Result<Vec<String>, Error> {
-        let layout = &self.facts.layout;
-        ["hooks/guard-bash.py", "hooks/guard-bash-agy.py"]
-            .map(|name| {
-                let link = layout.claude().join(name);
-                if !link.is_file() || fs::read_link(&link)? != layout.repo.join(name) {
-                    return Err(Error::Refused(format!(
-                        "invalid guard link {}",
-                        link.display()
-                    )));
-                }
-                Ok(link.display().to_string())
-            })
-            .into_iter()
-            .collect()
+    pub(super) fn verify_guards(&self) -> Result<(), Error> {
+        use crate::domain::guard::DENIED;
+        use serde_json::{Value, json};
+        let command = "git push origin main";
+        let cwd = &self.facts.layout.home;
+        let event = json!({"cwd":cwd,"tool_input":{"command":command},
+            "toolCall":{"name":"run_command","args":{"CommandLine":command}}});
+        for agy in [false, true] {
+            let mut probe = subprocess::Exec::cmd(env::current_exe()?)
+                .arg("guard")
+                .env("ORCH_CONFIG", &self.facts.settings.path)
+                .stdin(event.to_string());
+            if agy {
+                probe = probe.arg("--agy");
+            }
+            let out = child::capture_command(probe, std::time::Duration::from_secs(10))?;
+            let denied = if agy {
+                let reply: Value =
+                    serde_json::from_slice(&out.stdout).map_err(std::io::Error::other)?;
+                out.status.success()
+                    && reply["decision"] == "deny"
+                    && reply["reason"].as_str().is_some_and(|s| s.contains("main"))
+            } else {
+                out.status.code() == Some(i32::from(DENIED))
+                    && String::from_utf8_lossy(&out.stderr).contains("main")
+            };
+            if !denied {
+                return Err(Error::Probe(format!(
+                    "guard denial probe failed (agy={agy})"
+                )));
+            }
+        }
+        Ok(())
     }
 }

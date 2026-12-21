@@ -9,8 +9,6 @@ use std::{
 };
 use subprocess::{Capture, Exec, Redirection};
 
-#[path = "guard/record.rs"]
-mod record;
 #[path = "guard/repositories.rs"]
 mod repositories;
 #[path = "guard/scripts.rs"]
@@ -19,7 +17,7 @@ mod scripts;
 struct Home {
     root: PathBuf,
     big_repo: Option<&'static str>,
-    python: PathBuf,
+    expected: std::cell::RefCell<std::str::Lines<'static>>,
 }
 impl Drop for Home {
     fn drop(&mut self) {
@@ -35,16 +33,10 @@ impl Home {
         assert!(dir.status.success());
         let root = fs::canonicalize(String::from_utf8(dir.stdout).unwrap().trim()).unwrap();
         fs::create_dir_all(root.join(".claude/hooks")).unwrap();
-        let python = Command::new("python3")
-            .args(["-I", "-S", "-c", "import sys; print(sys.executable)"])
-            .output()
-            .unwrap();
-        assert!(python.status.success());
-        let python = PathBuf::from(String::from_utf8(python.stdout).unwrap().trim());
         Self {
             root,
             big_repo: None,
-            python,
+            expected:std::cell::RefCell::new(include_str!("guard/live.jsonl").lines()),
         }
     }
     fn invoke(&self, command: Exec, data: &str) -> Capture {
@@ -77,48 +69,36 @@ impl Home {
         }
     }
     fn compare(&self, data: &str, mode: Mode) {
-        let (hook, flags): (_, &[&str]) = match mode {
-            Mode::Agy => ("hooks/guard-bash-agy.py", &["--agy"]),
-            Mode::Strict => ("hooks/guard-bash.py", &["--strict-errors"]),
-            _ => ("hooks/guard-bash.py", &[]),
+        let flags: &[&str] = match mode {
+            Mode::Agy => &["--agy"],
+            Mode::Strict => &["--strict-errors"],
+            _ => &[],
         };
-        let mut reference = Exec::cmd(&self.python).arg(hook);
-        if mode == Mode::Strict {
-            reference = reference.args(flags.iter().copied());
-        }
         let rust = Exec::cmd(env!("CARGO_BIN_EXE_orch"))
             .arg("guard")
             .args(flags.iter().copied());
-        let expected = self.invoke(reference, data);
+        let row=self.expected.borrow_mut().next().unwrap();
+        let (status,stdout,stderr):(u32,String,String)=serde_json::from_str(row).unwrap();
         let actual = self.invoke(rust, data);
-        compare_output(mode, data, expected, actual);
+        if matches!(mode,Mode::MalformedEvent | Mode::UnreadableScript) {
+            assert_eq!(status,0);
+            approved_denial(&actual);
+            return;
+        }
+        assert_eq!(actual.exit_status.code(),Some(status),"{data:.120}");
+        let normalize=|s:String| s.replace(self.root.to_str().unwrap(),"/fixture");
+        assert_eq!(normalize(actual.stderr_str()),stderr);
+        let output=normalize(actual.stdout_str());
+        if mode==Mode::Agy {
+            let parse=|s:&str| serde_json::from_str::<Value>(s).unwrap();
+            assert_eq!(parse(&output),parse(&stdout));
+        } else {assert_eq!(output,stdout);}
     }
     fn check(&self, cwd: &Path, command: &str) {
         self.compare(
             &json!({"cwd":cwd,"tool_input":{"command":command}}).to_string(),
             Mode::Bash,
         );
-    }
-}
-fn compare_output(mode: Mode, data: &str, expected: Capture, actual: Capture) {
-    if matches!(mode, Mode::MalformedEvent | Mode::UnreadableScript) {
-        approved_denial(&expected, &actual);
-        return;
-    }
-    assert_eq!(
-        actual.exit_status.code(),
-        expected.exit_status.code(),
-        "{:.250} {} expected stderr {}",
-        data,
-        actual.stderr_str(),
-        expected.stderr_str()
-    );
-    assert_eq!(actual.stderr_str(), expected.stderr_str(), "{data:.120}");
-    if mode == Mode::Agy {
-        let response = |out: Capture| serde_json::from_slice::<Value>(&out.stdout).unwrap();
-        assert_eq!(response(actual), response(expected));
-    } else {
-        assert_eq!(actual.stdout, expected.stdout);
     }
 }
 
@@ -138,6 +118,7 @@ fn live_guard_contracts() {
     repositories::repositories(&mut home, &repo);
     events(&home, &repo);
     scripts::compare(&home);
+    assert!(home.expected.borrow_mut().next().is_none());
 }
 
 fn events(home: &Home, repo: &Path) {
@@ -187,8 +168,8 @@ fn commands(home: &Home, repo: &Path) {
     }
 }
 
-fn approved_denial(expected: &Capture, actual: &Capture) {
-    assert!(expected.success());
+fn approved_denial(actual: &Capture) {
+
     assert_eq!(actual.exit_status.code(), Some(2));
     assert_ne!(actual.stderr_str(), "");
     assert_eq!(actual.stdout_str(), "");

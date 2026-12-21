@@ -40,7 +40,7 @@ pub(super) fn agy(facts: &Facts, out: &mut Vec<Action>, files: &mut super::Files
 pub(super) fn agy_hooks(facts: &Facts, out: &mut Vec<Action>, files: &mut super::Files) {
     let path = facts.layout.plugin().join("hooks.json");
     let command = format!(
-        "ORCH_CONFIG={} python3 -I -S ~/.claude/hooks/guard-bash-agy.py",
+        "ORCH_CONFIG={} orch guard --agy",
         quote(&facts.settings.path)
     );
     let expected =
