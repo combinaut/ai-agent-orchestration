@@ -99,12 +99,7 @@ impl App {
             bottom(frame, area, Paragraph::new(details).wrap(wrap), 2);
         }
         if self.status_open() {
-            bottom(
-                frame,
-                area,
-                Paragraph::new(self.preview()).wrap(wrap).cyan(),
-                2,
-            );
+            bottom(frame, area, Paragraph::new(self.preview()).wrap(wrap), 2);
         }
     }
 

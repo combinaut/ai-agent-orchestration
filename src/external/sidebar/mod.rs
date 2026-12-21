@@ -56,7 +56,7 @@ impl Session {
         }
         Self::open().map(Some)
     }
-    pub(crate) fn icons(&self, groups: &Groups) -> &'static str {
+    pub(crate) fn default_icons(&self, groups: &Groups) -> &'static str {
         match groups.options.get("icons").and_then(Value::as_str) {
             Some("Font" | "Text" | "Off") => "Text",
             _ => font::Font::default().detect(0., &self.home),

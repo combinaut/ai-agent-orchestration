@@ -118,3 +118,19 @@ fn display_reads_each_saved_choice_and_hides_disabled_bands() {
         ]
     );
 }
+
+#[test]
+fn order_labels_merge_pane_fields_and_keep_the_workspace_fallback() {
+    let data: Snapshot = serde_json::from_value(json!({
+        "workspaces":[{"workspace_id":"a","label":"Project"},{"workspace_id":"b","label":"Tools"}],
+        "panes":[
+            {"workspace_id":"a","pane_id":"1","tokens":{"role":"architect"},"terminal_title":"Architect::Project"},
+            {"workspace_id":"b","pane_id":"2","tokens":{"role":"architect"},"name":"First"},
+            {"workspace_id":"b","pane_id":"3","tokens":{"role":"architect"}}
+        ],
+        "agents":[{"pane_id":"1","name":"demo"},{"pane_id":"2","name":"Second"}]
+    })).unwrap();
+    let names = crate::tui::sidebar::labels::order_labels(&data);
+    assert_eq!(names["a"], "Architect::Project");
+    assert_eq!(names["b"], "Tools");
+}

@@ -66,6 +66,18 @@ const SOURCECONTROL: &[(&str, &str, &str)] = &[
     ("Legacy check", "legacy.reads_max", "reads_max"),
     ("Legacy check", "legacy.map_repo", "map_repo"),
 ];
+pub(super) struct ReadOnly {
+    pub after: &'static str,
+    pub name: &'static str,
+    pub value: &'static str,
+}
+
+pub(super) const READ_ONLY: &[ReadOnly] = &[ReadOnly {
+    after: "watchers.service",
+    name: "python3",
+    value: "Retired · watchers run in orch",
+}];
+
 const ADVANCED: &[(&str, &str, &str)] = &[
     ("Workers", "workers.ask_timeout_s", "ask_timeout_s"),
     ("Workers", "workers.wait_s", "wait_s"),

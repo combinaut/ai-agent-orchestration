@@ -16,6 +16,9 @@ impl App {
         if tab == Tab::Sidebar {
             self.notice = self.sidebar.open();
         }
+        if tab == Tab::StatusLine && self.doctor.live {
+            self.status_values = crate::external::statusline::Preview::probe();
+        }
         if tab == Tab::Update && self.doctor.live {
             self.update.open();
         }

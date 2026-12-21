@@ -76,7 +76,8 @@ pub(crate) fn order_labels(data: &super::Snapshot) -> HashMap<String, String> {
         .map(|a| (text(a, "pane_id"), a))
         .collect();
     let tabs = super::labels(&data.tabs, "tab_id");
-    let mut names = workspace_names(data);
+    let workspaces = workspace_names(data);
+    let mut names = HashMap::new();
     let tagged: HashSet<_> = data
         .panes
         .iter()
@@ -89,39 +90,47 @@ pub(crate) fn order_labels(data: &super::Snapshot) -> HashMap<String, String> {
         if role != "architect" && (!role.is_empty() || tagged.contains(id)) {
             continue;
         }
-        if let Some(name) = names.get_mut(id) {
-            let agent = agents.get(text(pane, "pane_id")).copied().unwrap_or(pane);
-            order_name(name, pane, agent, &tabs, role);
+        let agent = agents.get(text(pane, "pane_id")).copied();
+        if let Some(workspace) = workspaces.get(id)
+            && let Some(title) = order_name(workspace, pane, agent, &tabs, role)
+        {
+            names.insert(id.to_owned(), title);
         }
     }
-    names
+    let mut result = workspaces;
+    result.extend(names);
+    result
 }
 
 fn order_name(
-    name: &mut String,
+    workspace: &str,
     pane: &Value,
-    agent: &Value,
+    agent: Option<&Value>,
     tabs: &HashMap<&str, &str>,
     role: &str,
-) {
-    let tab = tabs
-        .get(text(agent, "tab_id"))
-        .or_else(|| tabs.get(text(pane, "tab_id")))
-        .copied()
-        .unwrap_or_default();
+) -> Option<String> {
+    let mut merged = pane.as_object()?.clone();
+    if let Some(fields) = agent.and_then(Value::as_object) {
+        merged.extend(fields.clone());
+    }
+    let agent = Value::Object(merged);
     let label = Label {
-        agent,
-        tab,
+        agent: &agent,
+        tab: tabs
+            .get(text(&agent, "tab_id"))
+            .copied()
+            .unwrap_or_default(),
         pane: text(pane, "label"),
-        workspace: name,
+        workspace,
         worker: false,
     };
     let title = label.session();
-    if !title.is_empty()
-        && (role == "architect" || title.starts_with("Architect::") || title.starts_with("PR::"))
+    if title.is_empty()
+        || !(role == "architect" || title.starts_with("Architect::") || title.starts_with("PR::"))
     {
-        *name = title.into();
+        return None;
     }
+    Some(title.into())
 }
 
 pub(crate) fn sample(o: &Options) -> String {

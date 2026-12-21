@@ -110,3 +110,30 @@ fn doctor_tab_receives_background_checks() {
         Some(0)
     );
 }
+
+#[test]
+fn settings_status_line_probes_style_on_each_visit() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".claude");
+    std::fs::create_dir(&root).unwrap();
+    let (mut master, slave) = terminal();
+    let child = launch(home.path(), &slave);
+    picture(&mut master, b"\x1b[?2026l");
+    for style in ["brief", "detailed"] {
+        std::fs::write(
+            root.join("settings.json"),
+            format!(r#"{{"outputStyle":"{style}"}}"#),
+        )
+        .unwrap();
+        master.write_all(b"\x1b[C").unwrap();
+        picture(&mut master, style.as_bytes());
+        master.write_all(b"\x1b[D").unwrap();
+        picture(&mut master, b"Coordinator");
+    }
+    master.write_all(b"q").unwrap();
+    picture(&mut master, b"\x1b[?1049l");
+    assert_eq!(
+        child.0.wait_timeout(LIMIT).unwrap().unwrap().code(),
+        Some(0)
+    );
+}

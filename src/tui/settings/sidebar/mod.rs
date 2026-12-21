@@ -74,7 +74,7 @@ impl Panel {
             self.index = 0;
             fresh
         };
-        let icons = session.icons(&groups);
+        let icons = session.default_icons(&groups);
         self.set(&data, groups, icons);
         Ok(if save {
             "Order saved".into()

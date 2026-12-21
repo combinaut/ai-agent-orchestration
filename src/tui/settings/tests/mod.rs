@@ -179,4 +179,5 @@ fn backspace_keeps_key_order() {
 }
 
 mod sidebar_tab;
+mod status_preview;
 mod writes;

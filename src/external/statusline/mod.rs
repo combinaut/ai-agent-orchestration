@@ -4,7 +4,9 @@ use crate::{
 };
 use std::{env, fs, path::Path};
 mod git;
+mod preview;
 pub(crate) use git::repository;
+pub(crate) use preview::Preview;
 
 fn safe(s: &str) -> bool {
     !matches!(s, "" | "." | "..")

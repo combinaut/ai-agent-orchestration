@@ -1,6 +1,9 @@
 use super::{App, Result, Row};
+use crate::domain::statusline::Prompt;
 use crate::{domain::settings::BLOCKS, tui::widgets::step};
+use ansi_to_tui::IntoText;
 use crossterm::event::KeyCode as Key;
+use ratatui::text::Text;
 
 pub(super) type Blocks = Vec<(&'static str, bool)>;
 
@@ -30,28 +33,57 @@ fn label(name: &str) -> &'static str {
     }
 }
 
-pub(super) fn block_line(name: &str, on: bool) -> String {
-    let note = match name {
-        "branch" => " (hidden in a worktree)",
-        "style" => " (hidden when default)",
-        _ => "",
-    };
-    let mark = if on { 'x' } else { ' ' };
-    format!("    [{mark}] {}{note}", label(name))
-}
+const MODEL: &str = "Opus 5.5";
 
 impl App {
-    pub(super) fn preview(&self) -> String {
-        let values = self
+    pub(super) fn block_line(&self, name: &str, on: bool, index: usize) -> String {
+        let values = &self.status_values;
+        let note = match name {
+            "branch" => " (hidden in a worktree)",
+            "style" => " (hidden when default)",
+            _ => "",
+        };
+        let usage;
+        let shown = match name {
+            "model" => MODEL,
+            "context" => "81% 191k",
+            "repo" => &values.repo.name,
+            "worktree" if values.repo.tree.is_empty() => "feat-demo",
+            "worktree" => &values.repo.tree,
+            "branch" if values.repo.branch.is_empty() => "main",
+            "branch" => &values.repo.branch,
+            "style" if matches!(values.style.as_str(), "" | "default") => "concise",
+            "style" => &values.style,
+            _ => {
+                usage = values.usage.into_text().unwrap_or_default().to_string();
+                &usage
+            }
+        };
+        let mark = if on { 'x' } else { ' ' };
+        let cursor = if self.index == index { '>' } else { ' ' };
+        format!("  {cursor} [{mark}] {:<22}{shown}{note}", label(name))
+    }
+
+    pub(super) fn preview(&self) -> Text<'static> {
+        let values = &self.status_values;
+        let blocks = self
             .blocks
             .iter()
-            .filter(|(_, on)| *on)
-            .map(|(name, _)| label(name))
-            .collect::<Vec<_>>();
-        if values.is_empty() {
-            return "Preview: (empty)".into();
-        }
-        format!("Preview: {}", values.join(" | "))
+            .filter_map(|&(name, on)| on.then_some(name))
+            .collect::<Vec<_>>()
+            .join(",");
+        let prompt = Prompt(serde_json::json!({
+            "model":{"display_name":MODEL},
+            "context_window":{"remaining_percentage":81,"current_usage":{"input_tokens":191_000}},
+            "output_style":{"name":values.style}
+        }));
+        let line = prompt.render(&blocks, &values.repo, Some(&values.usage));
+        let shown = if line.is_empty() {
+            "\x1b[2m(empty)\x1b[0m"
+        } else {
+            &line
+        };
+        format!("Preview: {shown}").into_text().unwrap_or_default()
     }
 
     pub(super) fn status(&mut self, key: Key, row: Row) -> Result<()> {
