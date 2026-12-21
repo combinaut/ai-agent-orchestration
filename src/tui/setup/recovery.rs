@@ -7,6 +7,12 @@ pub(super) fn apply(
     term: &mut DefaultTerminal,
     stop: &AtomicBool,
 ) -> Result<(), Error> {
+    if app.undo == Some(true) {
+        let result = crate::external::setup::undo()?;
+        app.finish = vec![result.into()];
+        app.visit(Page::Done);
+        return Ok(());
+    }
     let result = if app.error.is_empty() {
         install(app, session, config, term, stop)
     } else {
@@ -37,8 +43,21 @@ fn reload(app: &mut App, session: &mut Session, config: &mut String) -> Result<(
     let first = fresh.facts.manifest.is_none();
     let form = Form::new(&fresh.config, detect(&fresh.facts), first)?;
     *app = App::new(form, first, &crate::domain::setup::plan(&fresh.facts));
+    app.configure(&fresh);
     app.ready = true;
     config.clone_from(&fresh.config);
     *session = fresh;
     Ok(())
+}
+
+impl App {
+    pub(super) fn configure(&mut self, session: &Session) {
+        let layout = &session.facts.layout;
+        self.note = crate::external::setup::session_note(layout);
+        self.undo = layout
+            .orch
+            .join("setup/journal/complete")
+            .is_file()
+            .then_some(false);
+    }
 }
