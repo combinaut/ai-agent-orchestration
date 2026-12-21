@@ -30,3 +30,13 @@ pub(super) fn lines(text: &str, now: f64) -> String {
         dates.join(",")
     )
 }
+
+#[test]
+fn quota_excludes_the_timestamp_ceiling() {
+    let state = r#"{"worker_avoidances":{"codex":253402300799},
+                    "worker_preference":{"avoid":"codex","until":60}}"#;
+    assert_eq!(
+        lines(state, 0.0),
+        lines(r#"{"worker_avoidances":{"codex":60}}"#, 0.0)
+    );
+}

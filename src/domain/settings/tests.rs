@@ -173,3 +173,23 @@ fn numbers_keep_decimal_precision() {
         assert_eq!(parsed.values["ORCH_HOG_GB"], expected);
     }
 }
+
+#[test]
+fn empty_worker_effort_is_valid() {
+    check_exports(&Values::from([("ORCH_WORKER_EFFORT", String::new())])).unwrap();
+}
+
+#[test]
+fn tabs_survive_printing() {
+    let env = Values::from([("ORCH_PR_AUTHOR", "a\tb".into())]);
+    let lines = print(
+        "",
+        &env,
+        file("", Source::Global).unwrap(),
+        "",
+        0.0,
+        &mut vec![],
+    )
+    .unwrap();
+    assert!(lines.contains("ORCH_PR_AUTHOR=a\tb\n"));
+}
