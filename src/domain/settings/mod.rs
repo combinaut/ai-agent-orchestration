@@ -138,7 +138,7 @@ pub(crate) trait Store {
 }
 
 mod repo;
-pub(crate) use repo::repo;
+pub(crate) use repo::{repo, resolved_repo};
 
 pub(crate) fn resolved(
     home: &str,

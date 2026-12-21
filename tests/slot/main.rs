@@ -27,7 +27,7 @@ fn linked_command_and_config() {
     assert!(out.status.success());
     assert_eq!(out.stdout, b"0\n");
     fs::create_dir(d.join("sealed")).unwrap();
-    fs::set_permissions(d.join("sealed"), fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(d.join("sealed"), fs::Permissions::from_mode(0o000)).unwrap();
     for file in ["missing/file", "bare", ".", "sealed/missing/file"] {
         let out = support::output(
             cmd.env("ORCH_CONFIG", file)

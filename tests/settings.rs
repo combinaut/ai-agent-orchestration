@@ -121,3 +121,5 @@ fn empty_home_uses_root() {
     let invoke = |old| command(old).env("HOME", "").output().unwrap();
     assert_eq!(invoke(false), invoke(true));
 }
+#[path = "settings/layers.rs"]
+mod layers;
