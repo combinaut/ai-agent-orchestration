@@ -20,7 +20,7 @@ pub(super) fn run(args: &[String]) -> ExitCode {
             .all(|a| matches!(a.as_str(), "--line" | "--color" | "--icons"));
     if !args.is_empty() && !valid {
         eprintln!("{HELP} (unknown: {})", args.join(" "));
-        return ExitCode::from(2);
+        return ExitCode::from(super::USAGE_ERROR);
     }
     let paths = match Paths::for_settings() {
         Ok(p) => p,
@@ -58,7 +58,7 @@ struct Options {
 
 fn invalid(reason: &str) -> ExitCode {
     eprintln!("usage: {WATCH_COMMAND} {WATCH_ARGS}\n{WATCH_COMMAND}: error: {reason}");
-    ExitCode::from(2)
+    ExitCode::from(super::USAGE_ERROR)
 }
 
 fn diagnostic(e: &clap::Error, args: &[String]) -> ExitCode {
@@ -93,6 +93,6 @@ pub(super) fn watch(args: &[String]) -> ExitCode {
     let seconds = options.interval.unsigned_abs();
     match usage::watch(options.repeat, std::time::Duration::from_secs(seconds)) {
         Ok(code) => ExitCode::from(code),
-        Err(e) => super::report_error(ExitCode::from(73), e),
+        Err(e) => super::report_error(ExitCode::from(super::CANNOT_CREATE), e),
     }
 }

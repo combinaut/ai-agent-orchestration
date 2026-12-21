@@ -7,10 +7,10 @@ The Rust `ask-user-question` command exits with status 64 until the agents compo
 Architects keep a `## Waits on the user` list in `~/.claude/coordinator/status/<architect>.md`. The user-todo watcher merges those lists into `~/.claude/coordinator/user-todo.md`. To show it in a pane:
 
 ```bash
-python3 ~/.claude/coordinator/user-todo.py --follow
+orch todo --follow
 ```
 
-`user-todo.py` without `--follow` writes the file once. In the pane, press a number then Enter (or click) to jump to the item. `n` and `p` change page. A jump removes the item from the list. An empty list reads `Nothing waits on you.`
+`orch user-todo` without `--follow` writes the file once. In the pane, press a number then Enter (or click) to jump to the item. `n` and `p` change page. A jump removes the item from the list. An empty list reads `Nothing waits on you.`
 
 For buttons, run `orch todo --popup` (`--demo` shows sample items). Clicking an item's architect heading or pressing Enter on its selected item focuses that architect's pane. Each item has Dismiss, Reminder and Answer buttons (click, or `d` `r` `a` on the selected item; see "Answer an item" below for Answer; `↑↓` or a number selects). Dismiss hides the item for good: it returns only when the architect writes a new or changed item. One `todo: TODO DISMISSED <architect>: <text> (start)` line goes to the feed for the record; it is not an action line, and the action itself stays wanted. Reminder asks when (`1`-`5` for 15m, 1h, 2h, 4h, tomorrow 9:00; `t` types `30m` or `3h`) and hides the item until then; reminders are listed under `s` and come back marked `reminder:`; on a reminder item the button reads Cancel reminder. The top line reads `<n> open · <m> on reminder`. The `[s]` toggle and the `s show reminders` footer hint appear only while at least one reminder exists; the list closes when the last one goes. State is in `~/.claude/coordinator/user-todo-state.json` (not the generator's `user-todo.state.json`); it stores `dismissed`, and an old `ignored` key is still read.
 
@@ -22,7 +22,7 @@ To open it as a Herdr popup on `prefix+t`, pass `--popup` so `Esc` or `q` closes
 [[keys.command]]
 key = "prefix+t"
 type = "popup"
-command = "python3 ~/.claude/coordinator/user-todo-view.py --popup"
+command = "orch todo --popup"
 description = "to-do list"
 width = "80%"
 height = "80%"

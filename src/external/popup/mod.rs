@@ -40,7 +40,7 @@ pub(crate) fn now() -> f64 {
     jiff::Timestamp::now().as_duration().as_secs_f64()
 }
 
-pub(crate) fn lock(path: &Path) -> std::io::Result<std::fs::File> {
+fn try_lock(path: &Path) -> std::io::Result<std::fs::File> {
     let file = std::fs::File::options()
         .create(true)
         .append(true)
@@ -50,3 +50,31 @@ pub(crate) fn lock(path: &Path) -> std::io::Result<std::fs::File> {
 }
 mod pane;
 pub(crate) use pane::Pane;
+
+pub(crate) fn lock(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    loop {
+        match try_lock(path) {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    && start.elapsed() < Duration::from_secs(2) =>
+            {
+                std::thread::sleep(Duration::from_millis(20))
+            }
+            result => return result,
+        }
+    }
+}
+
+#[test]
+fn lock_waits_for_a_writer() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let held = lock(file.path()).unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        drop(held);
+    });
+    let _next = lock(file.path()).unwrap();
+    release.join().unwrap();
+}

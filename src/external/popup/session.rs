@@ -75,7 +75,7 @@ fn read(path: &std::path::Path) -> Value {
 }
 
 fn live(path: &std::path::Path) -> io::Result<bool> {
-    match lock(&path.with_extension("live")) {
+    match super::try_lock(&path.with_extension("live")) {
         Ok(_) => Ok(false),
         Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(true),
         Err(e) => Err(e),

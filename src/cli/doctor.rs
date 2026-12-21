@@ -1,3 +1,4 @@
+const START_FAILED: u8 = 2;
 use crate::{
     domain::doctor::{Check, command},
     external::doctor::{Probes, ask, inspect},
@@ -34,11 +35,14 @@ impl Args {
         if result.is_err() {
             let message = "The doctor failed to start (RuntimeError). Check the checkout and Python installation.";
             if self.json {
-                println!("{}", json!({"error":message,"checks":{},"exit_code":2}));
+                println!(
+                    "{}",
+                    json!({"error":message,"checks":{},"exit_code":START_FAILED})
+                );
             } else {
                 eprintln!("{message}");
             }
-            return ExitCode::from(2);
+            return ExitCode::from(START_FAILED);
         }
         let code = u8::from(checks.iter().any(|c| !c.result.ok));
         if self.json {

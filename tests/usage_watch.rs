@@ -18,28 +18,18 @@ fn tool(home: &Path, name: &str, body: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
 }
 
-fn command(home: &Path, old: bool) -> Command {
-    let mut cmd = if old {
-        let mut old = Command::new("python3");
-        old.arg("coordinator/watchers/usage_watch.py");
-        old
-    } else {
-        let mut new = Command::new(env!("CARGO_BIN_EXE_orch"));
-        new.args(["watch", "usage"]);
-        new
-    };
+fn command(home: &Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
+    cmd.args(["watch", "usage"]);
     let paths = std::env::var_os("PATH").unwrap();
     let dirs = std::env::split_paths(&paths).filter(|p| !p.ends_with("mise/shims"));
     let path = std::env::join_paths(std::iter::once(home.to_path_buf()).chain(dirs)).unwrap();
-    cmd.env_clear()
-        .env("HOME", home)
-        .env("PATH", path)
-        .env("PYTHONDONTWRITEBYTECODE", "1");
+    cmd.env_clear().env("HOME", home).env("PATH", path);
     cmd
 }
 
-fn collect(home: &Path, old: bool) -> Value {
-    let output = command(home, old).output().unwrap();
+fn collect(home: &Path) -> Value {
+    let output = command(home).output().unwrap();
     assert!(output.status.success(), "{output:?}");
     let mut cache: Value = serde_json::from_slice(&fs::read(home.join(CACHE)).unwrap()).unwrap();
     assert!(cache["gemini_probed_at"].is_number());
@@ -59,14 +49,18 @@ fn matching_collections_and_shared_throttle() {
     let home = dir.path();
     tool(home, "codex", CODEX);
     tool(home, "agy", GEMINI);
-    let old = collect(home, true);
-    assert_eq!(collect(home, false), old);
+    let mut old: Value = serde_json::from_str(include_str!("fixtures/usage/watch.json")).unwrap();
+    for p in ["claude", "gemini", "codex"] {
+        normalize_numbers(&mut old["limits"][p][0]);
+    }
+    assert_eq!(collect(home), old);
+    assert_eq!(collect(home), old);
     assert_eq!(fs::read_to_string(home.join("hits")).unwrap(), "hit\n");
     fs::remove_file(home.join(CACHE)).unwrap();
-    let new = collect(home, false);
+    let new = collect(home);
     assert_eq!(new["limits"]["gemini"][0]["used"], 50.);
     assert_eq!(new["limits"]["codex"][0]["used"], 13.);
-    assert_eq!(collect(home, true), new);
+    assert_eq!(collect(home), new);
     assert_eq!(fs::read_to_string(home.join("hits")).unwrap(), "hit\nhit\n");
 }
 
@@ -80,9 +74,7 @@ fn busy_collectors_skip_probes() {
     lock.lock().unwrap();
     tool(home, "codex", "echo hit >> \"$HOME/hits\"");
     tool(home, "agy", GEMINI);
-    for old in [true, false] {
-        assert!(command(home, old).status().unwrap().success());
-    }
+    assert!(command(home).status().unwrap().success());
     assert!(!home.join("hits").exists());
     assert!(!path.exists());
 }
@@ -94,7 +86,7 @@ fn disabled_collection_creates_nothing() {
     let cfg = home.join("settings.toml");
     fs::write(&cfg, "herdr.usage_auto_refresh=false\n").unwrap();
     assert!(
-        command(home, false)
+        command(home)
             .env("ORCH_CONFIG", cfg)
             .env("PATH", home)
             .status()
@@ -110,7 +102,7 @@ fn oversized_probe_keeps_saved_reading() {
     let home = dir.path();
     tool(home, "codex", CODEX);
     tool(home, "agy", GEMINI);
-    let expected = collect(home, false);
+    let expected = collect(home);
     let mut cache: Value = serde_json::from_slice(&fs::read(home.join(CACHE)).unwrap()).unwrap();
     cache["gemini_probed_at"] = 1.into();
     fs::write(home.join(CACHE), cache.to_string()).unwrap();
@@ -119,7 +111,7 @@ fn oversized_probe_keeps_saved_reading() {
         "agy",
         "/bin/dd if=/dev/zero bs=65536 count=32 | /usr/bin/tr '\\000' ' '; echo '{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[]}}}'",
     );
-    assert_eq!(collect(home, false), expected);
+    assert_eq!(collect(home), expected);
 }
 
 fn normalize_numbers(w: &mut Value) {
@@ -156,10 +148,12 @@ fn indexed_rollout_from_older_thread() {
         rusqlite::params![file.to_str().unwrap(), i64::try_from(now).unwrap()],
     )
     .unwrap();
-    let rust = collect(home, false);
+    let rust = collect(home);
     assert_eq!(rust["limits"]["codex"][0]["used"], 44.);
-    fs::remove_file(home.join(CACHE)).unwrap();
-    assert_eq!(collect(home, true), rust);
+    assert_eq!(
+        rust["limits"]["codex"][0]["reset"],
+        f64::from(u32::try_from(now + 3600).unwrap())
+    );
 }
 
 #[test]
@@ -172,7 +166,7 @@ fn interrupted_probe_does_not_publish() {
         "read -r hello\nkill -TERM \"$PPID\"\nread -r request",
     );
     tool(home, "agy", GEMINI);
-    let status = command(home, false).status().unwrap();
+    let status = command(home).status().unwrap();
     assert_eq!(status.code(), Some(143));
     assert!(!home.join(CACHE).exists());
     assert!(!home.join("hits").exists());

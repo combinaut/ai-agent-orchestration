@@ -1,3 +1,5 @@
+const USAGE_ERROR: u8 = 2;
+const CANNOT_CREATE: u8 = 73;
 mod todo;
 use std::fmt::Display;
 use std::process::ExitCode;

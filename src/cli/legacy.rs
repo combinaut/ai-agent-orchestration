@@ -40,13 +40,13 @@ fn scan(args: &[String]) -> ExitCode {
         Ok(v) => v,
         Err(e) => {
             eprintln!("ERROR: {e}");
-            return ExitCode::from(2);
+            return ExitCode::from(super::USAGE_ERROR);
         }
     };
     let repo = args.get(1).unwrap_or(&values["ORCH_WATCHERS_PRIMARY_REPO"]);
     if !(1..=2).contains(&args.len()) || repo.is_empty() {
         eprintln!("usage: audit.py <pr-number> [repo] (or set watchers.primary_repo)");
-        return ExitCode::from(2);
+        return ExitCode::from(super::USAGE_ERROR);
     }
     match crate::external::legacy::scan(repo, &args[0], &values["ORCH_LEGACY_READS_MAX"]) {
         Ok(()) => ExitCode::SUCCESS,
