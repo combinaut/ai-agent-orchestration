@@ -114,7 +114,10 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
         Mode::Workers => workers::scan(&mut db, &old, paths, now),
         Mode::Context => context::scan(&mut db, &old, paths, now),
         Mode::Answers => answers::scan(&mut db, &old, paths, now),
-        Mode::Inbox => inbox::deliver(&db, paths, now),
+        Mode::Inbox => {
+            db.stale(now)?;
+            inbox::deliver(&db, paths, now)
+        }
         Mode::Prs | Mode::Audit | Mode::Pulls => reviews::scan(mode, &mut db, &old, paths, now),
         Mode::Todo => todo::scan(&mut db, &old, paths, now),
         Mode::Focus => focus::scan(paths),

@@ -30,6 +30,17 @@ pub(crate) fn run(
     let delay = Duration::from_secs(interval.unwrap_or(period));
     while !stop.load(Ordering::Relaxed) {
         let result = scan(mode, dir, &stop, Duration::from_secs(budget), scope);
+        if !matches!(
+            mode,
+            Mode::Inbox | Mode::Feed | Mode::Focus | Mode::Prs | Mode::Usage
+        ) && !stop.load(Ordering::Relaxed)
+        {
+            watch::Store::open(dir)?.outcome(
+                mode,
+                result.is_ok(),
+                jiff::Timestamp::now().as_second(),
+            )?;
+        }
         if once {
             return result;
         }

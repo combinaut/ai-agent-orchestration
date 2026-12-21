@@ -159,6 +159,7 @@ impl Store {
 pub(crate) mod machine;
 pub(crate) use feed::append;
 pub(crate) mod balance;
+mod health;
 pub(crate) mod pulls;
 pub(crate) mod quota;
 pub(crate) mod roster;

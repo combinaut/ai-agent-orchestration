@@ -14,13 +14,13 @@ pub(crate) struct Alert {
     pub(crate) reason: String,
 }
 impl Alert {
-    pub(super) fn clear(text: &str) -> Self {
+    pub(crate) fn clear(text: &str) -> Self {
         Self {
             reason: "clear".into(),
             ..Self::start(text)
         }
     }
-    pub(super) fn start(text: &str) -> Self {
+    pub(crate) fn start(text: &str) -> Self {
         Self {
             text: text
                 .split_whitespace()
@@ -35,7 +35,8 @@ impl Alert {
     }
     pub(crate) fn line(&self, mode: &str, at: i64) -> String {
         let stamp = jiff::Timestamp::from_second(at).unwrap_or_default();
-        format!("{stamp} {mode}: {} ({})", self.text, self.reason)
+        let text = feed_text(mode, &self.text);
+        format!("{stamp} {mode}: {text} ({})", self.reason)
     }
 }
 pub(super) fn changes(
@@ -55,4 +56,42 @@ pub(super) fn changes(
         },
         alerts,
     )
+}
+
+fn feed_text(mode: &str, text: &str) -> String {
+    if mode == "hog"
+        && let Some(hit) = hog_summary(text)
+    {
+        return hit;
+    }
+    if mode == "balance"
+        && let Some((value, _)) = text
+            .strip_prefix("BALANCE LOAD5(")
+            .and_then(|s| s.split_once(')'))
+    {
+        return format!("BALANCE LOAD5 {value}");
+    }
+    text.into()
+}
+fn hog_summary(text: &str) -> Option<String> {
+    let (kind, line) = text.split_once(" pid=")?;
+    let (pid, detail) = line.split_once(' ')?;
+    let comm = detail.split_once("comm=[")?.1.split_once(']')?.0;
+    let prefix = if kind == "GITLONG" { "age=" } else { "rss=" };
+    let shown = detail
+        .split_ascii_whitespace()
+        .find_map(|s| s.strip_prefix(prefix))?;
+    Some(format!("{kind} {pid}/{comm} {shown}"))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn hog_feed_excludes_command() {
+        let a = Alert::start("GITBIG pid=42 rss=2.3GB age=30s comm=[git] cmd=[git fetch]");
+        assert_eq!(
+            a.line("hog", 0),
+            "1970-01-01T00:00:00Z hog: GITBIG 42/git 2.3GB (start)"
+        );
+    }
 }

@@ -4,6 +4,9 @@ use rusqlite::Transaction;
 pub(super) fn enqueue(tx: &Transaction<'_>, name: &str, alerts: &[Alert], now: i64) -> Result<()> {
     let mut insert = tx.prepare("INSERT INTO outbox(mode,at,alert,due) VALUES(?,?,?,?)")?;
     for a in alerts {
+        if a.reason == "clear" && a.text.starts_with("WORKER WAITING ") {
+            cancel_waiting(tx, &a.text)?;
+        }
         insert.execute(params![name, now, serde_json::to_string(a)?, now])?;
     }
     let dropped=tx.execute("DELETE FROM outbox WHERE at<=? OR id NOT IN (SELECT id FROM outbox ORDER BY id DESC LIMIT 200)",[now-3600])?;
@@ -60,6 +63,13 @@ impl Store {
         self.conn.execute("DELETE FROM outbox WHERE id=?", [id])?;
         Ok(())
     }
+}
+fn cancel_waiting(tx: &Transaction<'_>, text: &str) -> Result<()> {
+    let Some(id) = text.split_whitespace().find(|v| v.starts_with("session=")) else {
+        return Ok(());
+    };
+    tx.execute("DELETE FROM outbox WHERE mode='workers' AND instr(alert, 'WORKER WAITING ')>0 AND instr(alert,?)>0 AND instr(alert,' ESCALATE ')>0",[format!(" {id} ")])?;
+    Ok(())
 }
 #[cfg(test)]
 mod tests {

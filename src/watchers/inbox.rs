@@ -25,9 +25,20 @@ fn redact(line: &str) -> String {
     let reason = line.split_whitespace().next_back().unwrap_or_default();
     format!("{head} {reason}; read the PR on GitHub")
 }
-fn fyi(a: &super::Alert) -> bool {
+fn fyi(mode: &str, a: &super::Alert) -> bool {
     let text = &a.text;
-    (a.reason == "clear" && !text.contains("READFAIL") && !text.contains("read failed"))
+    (mode == "audit"
+        && [
+            "RED ",
+            "THREADS ",
+            "COPILOT ",
+            "COMMENTED ",
+            "CHANGES ",
+            "APPROVED",
+        ]
+        .iter()
+        .any(|p| text.starts_with(p)))
+        || (a.reason == "clear" && !text.contains("READFAIL") && !text.contains("read failed"))
         || (text.starts_with("WORKER WAITING ") && !text.contains(" ESCALATE"))
         || [
             "BALANCE READFAIL",
@@ -55,9 +66,12 @@ fn dispatch(
     let a = &item.alert;
     let line = a.line(&item.mode, item.at);
     let action = actions.is_match(&line);
-    let direct = a.owner.is_some() || a.text.contains(" ESCALATE ");
+    let direct = a.owner.is_some()
+        || (a.reason == "start"
+            && a.text.starts_with("WORKER WAITING ")
+            && a.text.contains(" ESCALATE "));
     if item.position.is_none() {
-        let pos = db.post(&line, fyi(a))?;
+        let pos = db.post(&line, fyi(&item.mode, a))?;
         if !direct && !action {
             return db.sent(item.id);
         }

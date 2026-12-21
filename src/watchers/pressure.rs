@@ -1,3 +1,4 @@
+mod slots;
 use super::{
     Alert, Mode, Result, State, Store, values,
     watch::{
@@ -12,6 +13,7 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, now: i64) -> Result<
     let cfg = values()?;
     let mut metrics = machine::host();
     let mut top = String::new();
+    let mut extra = vec![];
     if mode == Mode::Balance {
         let path =
             crate::paths::Paths::from_env().map_err(|e| super::Error::Invalid(e.to_string()))?;
@@ -21,6 +23,8 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, now: i64) -> Result<
         }
         metrics.insert("slots", balance::slots(&dir).ok().map(f64::from));
         top = balance::trees(&mut metrics).unwrap_or_default();
+        extra = slots::take(&dir, now)
+            .unwrap_or_else(|_| vec![Alert::start("BALANCE READFAIL slot-events")]);
     }
     let snap = Snapshot {
         mode,
@@ -29,7 +33,8 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, now: i64) -> Result<
         ratio: cfg["ORCH_ALERT_ESCALATE_RATIO"].parse().unwrap_or(1.5),
         top,
     };
-    let (state, alerts) = step(old, &snap, now);
+    let (state, mut alerts) = step(old, &snap, now);
+    alerts.extend(extra);
     db.save(mode, state, &alerts, now)
 }
 struct Snapshot {
