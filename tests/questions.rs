@@ -188,3 +188,5 @@ fn question_subcommand_opens_pane() {
     assert!(result.status.success());
     assert_eq!(read(dir, "why.asker-pane"), "caller\n");
 }
+#[path = "questions/todo.rs"]
+mod todo;
