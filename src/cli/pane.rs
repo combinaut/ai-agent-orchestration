@@ -1,7 +1,7 @@
 use crate::{
     domain::agents::{Error, Result},
     external::{
-        agents::{Client, pane},
+        agents::{Client, pane, title},
         settings,
     },
     paths::Paths,
@@ -20,6 +20,6 @@ pub(super) fn run(action: &Pane) -> Result<()> {
     let paths = Paths::from_env().map_err(|e| Error::Message(e.to_string()))?;
     match action {
         Pane::Close { pane } => pane::close(&client, pane, &values, paths.claude.home()),
-        Pane::Title { pane, title } => pane::title(&client, pane, title),
+        Pane::Title { pane, title } => title::set(&client, pane, title),
     }
 }

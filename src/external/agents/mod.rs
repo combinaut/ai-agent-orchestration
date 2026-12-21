@@ -2,10 +2,12 @@ mod caller;
 pub(crate) mod close;
 mod gemini;
 mod git;
+mod ledger;
 pub(crate) mod pane;
 pub(crate) mod recycle;
 pub(crate) mod signals;
 pub(crate) mod start;
+pub(crate) mod title;
 use crate::domain::{
     agents::{Error, Herdr, Result},
     settings::Values,
