@@ -1,0 +1,91 @@
+use super::*;
+use std::collections::BTreeMap;
+
+fn saved() -> State {
+    serde_json::from_str(include_str!("../../../tests/fixtures/todo/state.json")).unwrap()
+}
+
+fn scan(text: Option<&str>) -> Scan {
+    let text = text?;
+    Some(BTreeMap::from([(
+        "Kit.md".to_owned(),
+        Source::parse("Kit.md", text),
+    )]))
+}
+
+#[test]
+fn saved_generation_and_ages() {
+    let mut state = saved();
+    let text = include_str!("../../../tests/fixtures/todo/status.md");
+    let expected = include_str!("../../../tests/fixtures/todo/output.md");
+    for (time, age) in [
+        (99.0, "now"),
+        (159.9, "now"),
+        (160.0, "1m"),
+        (3700.0, "1h"),
+        (86500.0, "1d"),
+    ] {
+        assert_eq!(
+            state.merge(scan(Some(text)), std::iter::empty(), time),
+            expected.replace("[now]", &format!("[{age}]"))
+        );
+    }
+}
+
+#[test]
+fn only_matching_queue_entries_hide_a_wait() {
+    for (generation, discarded, visible) in [
+        (Some(100), false, false),
+        (None, false, false),
+        (Some(99), false, true),
+        (Some(100), true, true),
+    ] {
+        let record = serde_json::json!({"item_id":"Kit.md\0Read -> https://github.com/Example/Kit/pull/7","generation":generation,"discarded":discarded});
+        let item = serde_json::from_value(record).unwrap();
+        assert_eq!(
+            saved()
+                .merge(None, std::iter::once(item), 120.0)
+                .contains("Read"),
+            visible
+        );
+    }
+}
+
+#[test]
+fn parking_survives_outage_and_deletion_resets_age() {
+    let mut state = saved();
+    let text = include_str!("../../../tests/fixtures/todo/status.md");
+    let empty = "Nothing waits on you.\n";
+    for sources in [scan(Some("Paused: parked workspace=x")), scan(None)] {
+        assert_eq!(state.merge(sources, std::iter::empty(), 300.0), empty);
+    }
+    assert!(
+        state
+            .merge(scan(Some(text)), std::iter::empty(), 300.0)
+            .contains("[3m]")
+    );
+    assert_eq!(
+        state.merge(scan(Some("")), std::iter::empty(), 301.0),
+        empty
+    );
+    assert!(
+        state
+            .merge(scan(Some(text)), std::iter::empty(), 302.0)
+            .contains("[now]")
+    );
+}
+
+#[test]
+fn only_unambiguous_targets_are_cached() {
+    assert_eq!(
+        target::link("read -> WWW.Github.COM/O/R/issues/1").as_deref(),
+        Some("https://github.com/o/r/issues/1")
+    );
+    for body in [
+        "[1: Yes] -> github.com/o/r/pull/1",
+        "github.com/o/r/issues/1",
+        "read -> github.com/o/r/issues/1/",
+    ] {
+        assert_eq!(target::link(body), None);
+    }
+}
