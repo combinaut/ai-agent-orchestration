@@ -1,0 +1,1 @@
+ERROR: tests/fixtures/settings/error.toml: heavy_slots.max: must be an integer, got str
