@@ -50,8 +50,8 @@ impl<'a> Writer<'a> {
         let backup = facts.layout.orch.join(format!("setup/backups/{stamp}"));
         let mut files = documents(facts, actions)?;
         files.insert(facts.settings.path.clone(), config.into());
-        for p in facts.settings.snippet_paths(&facts.layout.orch) {
-            files.insert(p, "[guard]\nbig_repo = true\n".into());
+        for (p, body) in &facts.settings.snippets {
+            files.insert(facts.layout.orch.join(p), body.clone());
         }
         services::render(facts, actions, config, &mut files)?;
         Ok(Self {
@@ -124,6 +124,9 @@ impl<'a> Writer<'a> {
         }
         if p.ends_with(".registered-revision") {
             self.files.insert(p.into(), services::revision(self.facts)?);
+        }
+        if let Some(original) = self.facts.settings.originals.get(p) {
+            return self.personal(p, original.as_deref());
         }
         let dest =
             if p.is_symlink() && (p == self.facts.settings.path || p.ends_with("settings.json")) {

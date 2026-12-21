@@ -17,8 +17,8 @@ impl Writer<'_> {
         expected: Option<&str>,
     ) -> Result<bool, Error> {
         let tmp = Self::stage(path, bytes, |dir| tempfile::NamedTempFile::new_in(dir))?;
-        if expected.is_some() && path.is_symlink() {
-            return Err(Error::Refused("config changed to symlink".into()));
+        if expected.is_some() && (path.is_symlink() || (path.try_exists()? && !path.is_file())) {
+            return Err(Error::Refused("config is no longer a regular file".into()));
         }
         if !self.copies.contains_key(path) && (path.try_exists()? || path.is_symlink()) {
             self.backup(path, true)?;
@@ -82,5 +82,30 @@ impl Writer<'_> {
             }
             None => Ok(before.is_empty() && !path.try_exists()?),
         }
+    }
+}
+
+impl Writer<'_> {
+    pub(super) fn personal(&mut self, path: &Path, original: Option<&str>) -> Result<(), Error> {
+        let body = self
+            .files
+            .remove(path)
+            .ok_or_else(|| Error::Probe(format!("no content for {}", path.display())))?;
+        let changed = || Error::Refused(format!("{} changed during migration", path.display()));
+        if let Some(old) = original {
+            if self.checked(path, body.as_bytes(), 0o644, Some(old))? {
+                return Ok(());
+            }
+            return Err(changed());
+        }
+        let tmp = Self::stage(path, body.as_bytes(), |dir| {
+            tempfile::NamedTempFile::new_in(dir)
+        })?;
+        if path.try_exists()? || path.is_symlink() {
+            return Err(changed());
+        }
+        self.log.append(path, None, None, Some(body.as_bytes()))?;
+        tmp.persist_noclobber(path).map_err(|e| e.error)?;
+        Ok(())
     }
 }

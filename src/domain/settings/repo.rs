@@ -54,8 +54,8 @@ fn entry(
         {
             return Err("must be an array of tables".into());
         }
-        toml::from_str::<serde_json::Value>(text).map_err(|e| e.to_string())?["legacy"]["rules"]
-            .to_string()
+        let table = text.parse::<toml::Table>().map_err(|e| e.to_string())?;
+        serde_json::to_string(&table["legacy"]["rules"]).map_err(|e| e.to_string())?
     } else {
         validate::value(setting, v, "")?
     };

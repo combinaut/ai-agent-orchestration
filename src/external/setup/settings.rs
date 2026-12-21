@@ -29,7 +29,8 @@ fn load_settings(home: &Path, links_only: bool) -> Result<Settings, Error> {
         let mut settings = Settings::parse(path, "")?;
         let old = dir.join("orchestration.env");
         if !super::relocate::complete(&root)? && old.is_file() {
-            settings.migrate(home, &old, &read(&old)?)?;
+            settings.convert(home, &old, &read(&old)?, migration_variable)?;
+            super::migration::locate(&mut settings)?;
         }
         return Ok(settings);
     }
@@ -164,4 +165,11 @@ fn popup_exports() {
     popup_overrides(&mut settings, |_| Some("0".into())).unwrap();
     assert!(settings.disabled.contains("todo"));
     assert!(!settings.disabled.contains("settings"));
+}
+fn migration_variable(key: &str) -> Option<String> {
+    if key.starts_with("ORCH_") {
+        None
+    } else {
+        env::var(key).ok()
+    }
 }

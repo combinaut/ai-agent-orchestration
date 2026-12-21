@@ -1,3 +1,5 @@
+#[cfg(test)]
+pub(crate) use checkout::layers;
 mod checkout;
 pub(crate) use checkout::repository;
 mod feed;
