@@ -5,12 +5,12 @@ use super::sandbox::{HOLD, NO_PROCESS, Sandbox, Tool};
 use super::support::output;
 
 #[test]
-fn one_of_many_old_and_new_takers_gets_the_free_place() {
+fn one_of_many_alias_and_direct_takers_gets_the_free_place() {
     let sandbox = Sandbox::new();
     let lock = sandbox.slot_file(".lock");
     fs::create_dir_all(&lock).unwrap();
     fs::write(lock.join("pid"), NO_PROCESS).unwrap();
-    let tools = [Tool::Old, Tool::New].repeat(4);
+    let tools = [Tool::Alias, Tool::New].repeat(4);
     assert_eq!(sandbox.race(&tools, "1"), 1);
 }
 

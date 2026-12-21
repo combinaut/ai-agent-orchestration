@@ -8,6 +8,9 @@ type Paths = BTreeSet<(PathBuf, Option<PathBuf>)>;
 
 pub(super) fn matches(root: &Path, plan: &str) {
     let mut expected = Paths::new();
+    let personal = root.canonicalize().unwrap().join(".claude/statusline-command.sh");
+    assert_eq!(fs::read_to_string(&personal).unwrap(), "original");
+    expected.insert((personal, None));
     for line in plan.lines() {
         let mut fields = line.split('\t');
         let action = fields.next().unwrap();

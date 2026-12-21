@@ -16,7 +16,7 @@ pub(super) const NO_PROCESS: &str = "999999999";
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Tool {
     New,
-    Old,
+    Alias,
 }
 
 /// A home and slot folder of its own.
@@ -68,7 +68,7 @@ impl Sandbox {
                 orch.arg("slot");
                 orch
             }
-            Tool::Old => Command::new(self.0.path().join("heavy-slot")),
+            Tool::Alias => Command::new(self.0.path().join("heavy-slot")),
         };
         self.configure(command)
     }

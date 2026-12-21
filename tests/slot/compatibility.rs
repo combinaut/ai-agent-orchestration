@@ -9,8 +9,8 @@ use super::support::output;
 fn both_tools_stop_a_job() {
     for (holder, tool) in [
         (Tool::New, Tool::New),
-        (Tool::New, Tool::Old),
-        (Tool::Old, Tool::New),
+        (Tool::New, Tool::Alias),
+        (Tool::Alias, Tool::New),
     ] {
         let sandbox = Sandbox::new();
         let taker = sandbox.start(holder, PAIR);
@@ -26,25 +26,25 @@ fn both_tools_stop_a_job() {
 
 #[test]
 fn both_tools_list_the_same_slot() {
-    for holder in [Tool::New, Tool::Old] {
+    for holder in [Tool::New, Tool::Alias] {
         let sandbox = Sandbox::new();
         let taker = sandbox.start(holder, HOLD);
         sandbox.check_list(Tool::New);
-        sandbox.check_list(Tool::Old);
+        sandbox.check_list(Tool::Alias);
         assert_eq!(taker.finish(), 0);
     }
 }
 
 #[test]
-fn old_scans_ignore_the_kernel_lock() {
+fn alias_scans_ignore_the_kernel_lock() {
     let s = Sandbox::new();
     fs::create_dir_all(s.slot_file("")).unwrap();
     let path = s.slot_file(".lock.rust");
     for pid in [std::process::id().to_string(), NO_PROCESS.to_owned()] {
         fs::write(&path, &pid).unwrap();
-        assert_eq!(s.run(Tool::Old, &["count"]).stdout, b"0\n");
-        assert_eq!(s.run(Tool::Old, &["list"]).stdout, b"");
-        assert!(s.run(Tool::Old, &["prune"]).status.success());
+        assert_eq!(s.run(Tool::Alias, &["count"]).stdout, b"0\n");
+        assert_eq!(s.run(Tool::Alias, &["list"]).stdout, b"");
+        assert!(s.run(Tool::Alias, &["prune"]).status.success());
         assert_eq!(fs::read_to_string(&path).unwrap(), pid);
     }
 }
@@ -60,7 +60,7 @@ fn exported_cap_keeps_the_configured_folder_for_both_tools() {
         format!("[heavy_slots]\ndir = '{}'\n", s.slot_file("").display()),
     )
     .unwrap();
-    for tool in [Tool::Old, Tool::New] {
+    for tool in [Tool::Alias, Tool::New] {
         let result = output(
             s.command(tool)
                 .env_remove("ORCH_HEAVY_SLOTS_DIR")
@@ -83,7 +83,7 @@ fn both_tools_ignore_unreadable_slots_when_scanning() {
         std::io::ErrorKind::PermissionDenied
     );
 
-    for tool in [Tool::Old, Tool::New] {
+    for tool in [Tool::Alias, Tool::New] {
         assert_eq!(sandbox.run(tool, &["list"]).stdout, b"");
         assert_eq!(sandbox.run(tool, &["count"]).stdout, b"0\n");
         assert!(sandbox.run(tool, &["prune"]).status.success());

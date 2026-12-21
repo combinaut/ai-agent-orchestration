@@ -1,9 +1,8 @@
-//! Checks `orch slot` with real jobs, next to the old heavy-slot.
+//! Checks `orch slot` with real jobs, and its heavy-slot alias.
 
 mod admission;
 mod compatibility;
 mod jobs;
-mod legacy_reclaim;
 mod sandbox;
 mod signals;
 mod support;
