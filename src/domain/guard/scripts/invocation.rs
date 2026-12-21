@@ -88,7 +88,7 @@ impl Stage {
         let inv = Invocation::parse(self);
         !inv.command && (inv.stdin || inv.operand.is_none())
     }
-    pub(super) fn script(&self) -> Option<(&str, bool)> {
+    pub(in crate::domain::guard) fn script(&self) -> Option<(&str, bool)> {
         match self.name() {
             "source" | "." => Some((self.args.iter().skip(1).find(|a| *a != "--")?, false)),
             name if shell(name) => {

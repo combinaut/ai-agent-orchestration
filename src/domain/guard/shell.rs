@@ -7,7 +7,9 @@ pub(super) struct Stage {
     pub end: End,
     pub redirects: Vec<(String, String)>,
     pub subs: Vec<String>,
-    pub stdin_script: Option<String>,
+    pub stdin_script: Vec<String>,
+    pub input_error: Option<&'static str>,
+    xargs_prefix: Option<usize>,
     pub printed_input: Option<String>,
     pub doc: Option<String>,
     pub block: bool,
@@ -18,6 +20,19 @@ pub(super) struct Stage {
     pub replacement: Option<String>,
 }
 impl Stage {
+    pub(super) fn candidates<'a>(
+        &self,
+        words: &'a [&'a str],
+    ) -> impl Iterator<Item = &'a [&'a str]> {
+        let explicit = self
+            .xargs_prefix
+            .and_then(|len| words.get(..len))
+            .unwrap_or(words);
+        (explicit != words)
+            .then_some(words)
+            .into_iter()
+            .chain(wrappers::candidates(explicit, self.wrapper.is_some()))
+    }
     pub(super) fn words(&self) -> Vec<&str> {
         self.args.iter().map(String::as_str).collect()
     }
@@ -58,6 +73,7 @@ impl Stage {
             "for" | "while" | "until" | "if" | "case" | "select"
         );
         wrappers::unwrap(&mut self);
+        self.xargs_prefix = self.xargs.then_some(self.args.len());
         self
     }
 }
@@ -137,6 +153,7 @@ impl From<&str> for End {
 #[cfg(test)]
 mod failures;
 mod indirect;
+mod input;
 mod recovery;
 pub(super) use recovery::failure;
 use recovery::recover;
@@ -157,4 +174,15 @@ fn literal(token: &str, part: &WordPieceWithSource) -> String {
         WordPiece::AnsiCQuotedText(text) => super::scripts::unescape(text, true),
         _ => unquote_str(&token[part.start_index..part.end_index]),
     }
+}
+
+#[test]
+fn xargs_checks_explicit_and_expanded_commands() {
+    let stages = command("echo feature | xargs git push origin");
+    let stage = &stages[1];
+    let words = stage.words();
+    assert_eq!(
+        stage.candidates(&words).collect::<Vec<_>>(),
+        [&words[..], &words[..3]]
+    );
 }

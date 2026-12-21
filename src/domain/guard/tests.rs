@@ -121,7 +121,6 @@ fn resolve(path: &mut PathBuf) {
         *path = target.into();
     }
 }
-
 #[test]
 fn script_scan_deadline() {
     let expired = Snapshot { expired: true };
@@ -178,13 +177,17 @@ const CASES: &[(&str, Option<&str>)] = &[
     ("git commit -amF /fixture/message.txt", Some(reasons::ATTR)),
     ("git commit -m \"Generated using Codex", Some(reasons::ATTR)),
 ];
-
 pub(crate) fn denial(f: &dyn Facts, cmd: &str, dir: &Path) -> Denial {
     evaluate(f, cmd, dir).err().map(|e| e.to_string())
 }
 
 fn unreadable_script(name: &Value) -> Option<&'static str> {
     match name.as_str()? {
+        "piped file without a kill"
+        | "cat of a missing dash file"
+        | "wrapper alone piped to a shell"
+        | "cat of standard input"
+        | "written clean script read by cat" => Some(UNKNOWN_INPUT),
         "kill after many heredocs" => Some("Here document exceeds the shell scan limit."),
         "binary file holding the words" | "FIFO as the script" => {
             Some("Cannot read the shell script safely.")

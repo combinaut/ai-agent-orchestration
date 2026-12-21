@@ -51,7 +51,7 @@ fn repair_document(raw: &str, tags: &str) -> Option<Vec<Stage>> {
 
 fn plain_text(text: &str) -> bool {
     text.chars()
-        .all(|c| c.is_alphanumeric() || " .,:_-".contains(c))
+        .all(|c| c.is_alphanumeric() || " .,:_-/=%+@".contains(c))
 }
 
 fn rejected(raw: &str) -> Vec<Stage> {

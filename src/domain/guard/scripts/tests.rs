@@ -165,7 +165,7 @@ fn script_size_boundary() {
     use crate::domain::guard::tests::{FIXTURE, denial};
     let dir = std::path::Path::new("/fixture/scripts");
     let full = "a".repeat(LIMIT);
-    let exact = format!("echo {full} > a; cat a | sh");
+    let exact = format!("echo {full} | sh");
     assert_eq!(denial(&FIXTURE, &exact, dir), None);
     let cat = format!("echo {full} > a; echo b > b; cat a b | sh");
     assert_eq!(

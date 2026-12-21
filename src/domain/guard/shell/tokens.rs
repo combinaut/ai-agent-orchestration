@@ -18,7 +18,7 @@ pub(super) fn stages(tokens: Vec<Token>) -> Vec<Stage> {
     }
     out.push(s.finish(End::List));
     indirect::resolve(&mut out);
-    connect_inputs(&mut out);
+    super::input::connect(&mut out);
     out
 }
 fn argument(s: &mut Stage, raw: &str) {
@@ -48,8 +48,13 @@ fn redirect(
     tokens: &mut std::iter::Peekable<std::vec::IntoIter<Token>>,
 ) {
     let Some(target) = tokens.next_if(|t| matches!(t, Token::Word(..))) else {
-        if !matches!(tokens.peek(), Some(Token::Operator(next, _)) if matches!(next.as_str(), "(" | "<" | ">"))
-        {
+        if stdin && op.starts_with('<') {
+            s.redirects.push((op.into(), String::new()));
+        }
+        tokens.next_if(
+            |t| matches!(t, Token::Operator(next, _) if matches!(next.as_str(), "<" | ">")),
+        );
+        if !matches!(tokens.peek(), Some(Token::Operator(next, _)) if next == "(") {
             s.unreadable();
         }
         return;
@@ -99,32 +104,5 @@ fn document(stage: &mut Stage, stdin: bool, tag: &str, body: &str) {
             stage,
         ),
         Err(_) => stage.parse_error = Some("Cannot parse shell expansions in the here document."),
-    }
-}
-
-fn connect_inputs(stages: &mut [Stage]) {
-    let mut pipe = None;
-    for stage in stages {
-        let input = stage
-            .doc
-            .as_ref()
-            .or_else(|| {
-                stage
-                    .redirects
-                    .iter()
-                    .find(|(op, _)| op == "<<<")
-                    .map(|(_, v)| stage.printed_input.as_ref().unwrap_or(v))
-            })
-            .cloned()
-            .or(pipe);
-        if stage.input() || stage.name() == "eval" {
-            stage.stdin_script = input;
-            pipe = None;
-            continue;
-        }
-        pipe = match (stage.name(), stage.end) {
-            ("cat" | "tee", End::Pipe | End::PipeBoth) => input,
-            _ => None,
-        };
     }
 }

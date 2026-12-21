@@ -38,6 +38,7 @@ pub(crate) trait Facts {
 pub(crate) const DENIED: u8 = 2;
 type Denial = Option<String>;
 const TOKEN_ERROR: &str = "Cannot tokenize the shell command safely. Simplify it and retry.";
+const UNKNOWN_INPUT: &str = "Cannot determine the commands supplied to shell stdin.";
 const NESTING: &str = "Shell command nesting exceeds the scan limit.";
 fn base(word: &str) -> &str {
     word.rsplit('/').next().unwrap_or_default()
@@ -126,7 +127,9 @@ impl Scan<'_> {
                 pipe.clear();
             }
         }
-        None
+        stages
+            .iter()
+            .find_map(|stage| stage.input_error.map(str::to_owned))
     }
     fn stage(
         &mut self,
@@ -145,7 +148,7 @@ impl Scan<'_> {
         {
             return None;
         }
-        let direct = wrappers::candidates(&words, s.wrapper.is_some() && !s.xargs).find_map(|w| {
+        let direct = s.candidates(&words).find_map(|w| {
             let (exe, args) = w.split_first()?;
             match base(exe) {
                 "git" => git::check(self.facts, cwd, args, raw, pipe),

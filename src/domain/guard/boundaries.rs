@@ -151,7 +151,7 @@ fn excessive_nesting_is_denied() {
         check(&format!("echo '{commands}' | sh"), 0).as_deref(),
         Some(NESTING)
     );
-    assert!(check("echo 'echo $(echo $(echo $(date)))' | sh", 0).is_none());
+    assert!(check("sh -c 'echo $(echo $(echo $(date)))'", 0).is_none());
     assert_eq!(
         check("echo 'echo $(echo $(echo $(echo $(date))))' | sh", 0).as_deref(),
         Some(NESTING)

@@ -156,11 +156,28 @@ fn events(home: &Home, repo: &Path) {
     );
     home.check(repo, "git commit -m \"unterminated");
     home.compare("{}", Mode::Strict);
+    home.compare("{", Mode::Agy);
+    commands(home, repo);
+}
+
+fn commands(home: &Home, repo: &Path) {
     for cmd in [
+        "echo feature | xargs git push origin",
+        "echo hello | bash",
+        "echo git push origin main | bash script.sh",
+        "echo git push origin main | sh -c true",
         "git status",
         "git push origin main",
         "echo 'hello",
         "echo \"Fix: dev_2, v1.0-rc",
+        "echo \"path/to/file",
+        "git commit -m \"fix src/guard",
+        "echo 'a=b",
+        "echo \"100%",
+        "echo \"a+b",
+        "echo 'user@host",
+        "printf '%s",
+        "cat <<EOF > notes.md\nsee src/main.rs",
         "cat <<EOF\nHello world",
         "cat <<'EOF'\nCafé",
     ] {
@@ -168,7 +185,6 @@ fn events(home: &Home, repo: &Path) {
         let call = json!({"name":"run_command","args":{"CommandLine":cmd}});
         home.compare(&json!({"toolCall":call,"cwd":repo}).to_string(), Mode::Agy);
     }
-    home.compare("{", Mode::Agy);
 }
 
 fn approved_denial(expected: &Capture, actual: &Capture) {

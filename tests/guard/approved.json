@@ -50,6 +50,12 @@
     "trap 'kill -9 -1' HUP"
   ],
   "push": [
+    "echo -- | xargs echo git push origin main",
+    "xargs -t echo git push origin main",
+    "xargs -n1 echo git push origin main",
+    "echo git push origin main | bash",
+    "printf '%s ' git push origin main | sh",
+    "echo git push origin main | tee log | source /dev/stdin",
     "cat <<'EOF' | bash\ngit push origin main\nEOF",
     "$'\\x67it' push origin main",
     "$'\\147it' push origin main",
@@ -124,7 +130,6 @@
     "bash <<< \"$(echo git status)\"",
     "echo main; xargs git push origin feature",
     "echo main | git push origin feature",
-    "echo -- | xargs echo git push origin main",
     "alias a='git push'; echo a origin main",
     "eval 'echo -- git push origin main'",
     "echo ${x:-'$(pkill ruby)'}",
