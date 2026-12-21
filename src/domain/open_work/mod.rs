@@ -37,3 +37,6 @@ pub(crate) trait Git {
 pub(crate) mod owners;
 #[cfg(test)]
 mod tests;
+pub(crate) fn matches_remote(git: &impl Git, path: &str, name: &str, repo: &str) -> bool {
+    matches!(discovery::remote(git,path,name),Ok(discovery::Remote::Github(value)) if value.key()==repo.to_lowercase())
+}

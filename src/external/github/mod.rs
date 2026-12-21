@@ -68,7 +68,7 @@ impl Client {
         }
         Ok(left)
     }
-    fn pause(&self, seconds: f64, deadline: Time) -> Result<()> {
+    pub(crate) fn pause(&self, seconds: f64, deadline: Time) -> Result<()> {
         let end = now().mono + seconds;
         loop {
             let left = self.check(deadline)?.min(end - now().mono);

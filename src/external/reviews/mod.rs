@@ -45,6 +45,9 @@ impl Read<'_> {
         self.query(&args.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>())
     }
     fn query(&self, args: &[String]) -> Result<Value> {
+        Ok(serde_json::from_slice(&self.bytes(args)?)?)
+    }
+    fn bytes(&self, args: &[String]) -> Result<Vec<u8>> {
         let deadline = self.deadline;
         if deadline.left(now()) <= 0. {
             return Err(error("GitHub read deadline exceeded"));
@@ -67,7 +70,7 @@ impl Read<'_> {
                     .unwrap_or("gh pr view failed"),
             ));
         }
-        Ok(serde_json::from_slice(&result.stdout)?)
+        Ok(result.stdout)
     }
     pub(crate) fn viewer(&self) -> Result<String> {
         let user = login(&self.json(&["api", "user"])?);
@@ -128,4 +131,5 @@ pub(crate) fn snapshot(data: &Value, selector: Option<&str>) -> Result<(Verified
     ))
 }
 pub(crate) use acceptance::failure;
+pub(crate) mod list;
 pub(crate) mod sweep;

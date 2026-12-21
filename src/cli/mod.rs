@@ -2,6 +2,7 @@ mod gate;
 mod github;
 mod open_work;
 mod pane;
+mod reviews;
 mod sweep;
 mod worker;
 use std::fmt::Display;
@@ -18,6 +19,7 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    Reviews(reviews::Reviews),
     #[command(subcommand)]
     Gate(gate::Gate),
     #[command(subcommand)]
@@ -65,6 +67,7 @@ fn dispatch() -> ExitCode {
         Err(error) => return parse_error(&error),
     };
     match action {
+        Command::Reviews(args) => reviews::run(&args),
         Command::Gate(action) => gate::run(&action),
         Command::Sweep(action) => sweep::run(&action),
         Command::OpenWork(action) => open_work::run(action),

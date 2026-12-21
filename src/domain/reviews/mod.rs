@@ -165,6 +165,7 @@ impl Record {
     }
 }
 
+pub(crate) mod list;
 pub(crate) mod sweep;
 #[cfg(test)]
 mod tests;
