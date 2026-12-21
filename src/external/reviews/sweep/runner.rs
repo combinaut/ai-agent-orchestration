@@ -20,8 +20,14 @@ pub(super) struct Pool<'a> {
 impl Pool<'_> {
     pub(super) fn run(&self, jobs: &[Job]) -> Outcome<Vec<Answer>> {
         let mut out = Vec::new();
+        let mut budget = 16_usize * 1024 * 1024;
         for batch in jobs.chunks(self.concurrency) {
             let mut answers = self.batch(batch)?;
+            budget = answers.iter().try_fold(budget, |left, answer| {
+                let bytes = serde_json::to_vec(&answer.values).map_err(|e| (4, e.to_string()))?;
+                left.checked_sub(bytes.len())
+                    .ok_or_else(|| (4, "agent answers exceed 16 MiB".to_owned()))
+            })?;
             out.append(&mut answers);
         }
         Ok(out)

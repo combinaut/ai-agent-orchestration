@@ -48,14 +48,15 @@ impl Read<'_> {
         Ok(serde_json::from_slice(&self.bytes(args)?)?)
     }
     fn bytes(&self, args: &[String]) -> Result<Vec<u8>> {
-        let deadline = self.deadline;
-        if deadline.left(now()) <= 0. {
+        let start = now();
+        let remaining = self.deadline.left(start);
+        if remaining <= 0. {
             return Err(error("GitHub read deadline exceeded"));
         }
         let result = self.client.invoke(&Request {
             args,
             caller: "orch_gate.py",
-            deadline,
+            deadline: start.after(remaining.min(45.)),
             input: None,
             base: 60.,
             jitter: jitter(1., 5.),

@@ -8,6 +8,7 @@ pub(super) fn finish(
     checkout: &Checkout,
     pane: &Pane,
     before: &Snapshot,
+    disabled: bool,
     completed: bool,
 ) -> Result<()> {
     let Ok(data) = reviews(task, api) else {
@@ -31,7 +32,7 @@ pub(super) fn finish(
         field(last, "submitted_at"),
         field(last, "html_url")
     );
-    if last["state"] == "APPROVED" {
+    if !disabled && last["state"] == "APPROVED" {
         let gate = evidence::gate(task, checkout)?;
         if gate.code != 0 {
             return rejected(task, checkout, pane, completed, &gate);

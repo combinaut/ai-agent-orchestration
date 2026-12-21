@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     domain::reviews::{
-        dispatch::Task,
+        dispatch::{Sweep, Task},
         list::ledger::{self as history, Change},
     },
     external::github::{Client, now},
@@ -68,24 +68,35 @@ pub(crate) fn run(args: &[String]) -> Result<u8> {
     if !claim(&task)? {
         return Ok(3);
     }
-    let (before, checkout) = prepare(&task, &api).inspect_err(|_| {
-        let _ = release(&task);
+    dispatch(&task, &api, &extra, &model)
+}
+fn dispatch(task: &Task<'_>, api: &Read<'_>, extra: &str, model: &str) -> Result<u8> {
+    let (before, checkout) = prepare(task, api).inspect_err(|_| {
+        let _ = release(task);
     })?;
-    let (pane, prompt) = open(&task, &checkout, &extra)?;
-    let session = match pane.start(&task, &checkout, &model) {
+    let (pane, prompt, disabled) = open(task, &checkout, extra)?;
+    let session = match pane.start(task, &checkout, model) {
         Ok(id) => id,
-        Err(e) => return failed(&task, &pane, &checkout, &e.to_string()),
+        Err(e) => return failed(task, &pane, &checkout, &e.to_string()),
     };
-    mark(&task, Some(&pane), "pending", None)?;
+    mark(task, Some(&pane), "pending", None)?;
     let delivered = pane.send(task.agent, &session, &prompt);
     if let Err(e) = &delivered {
         eprintln!("{e}");
     }
     let api = Read {
-        client: &client,
+        client: api.client,
         deadline: now().after(45.),
     };
-    finish(&task, &api, &checkout, &pane, &before, delivered.is_ok())?;
+    finish(
+        task,
+        &api,
+        &checkout,
+        &pane,
+        &before,
+        disabled,
+        delivered.is_ok(),
+    )?;
     println!("DONE {} {}", task.agent, pane.id);
     Ok(0)
 }
@@ -129,11 +140,12 @@ fn prepare(task: &Task<'_>, api: &Read<'_>) -> Result<(Snapshot, Checkout)> {
     })?;
     Ok((before, checkout::create(task, api)?))
 }
-fn open(task: &Task<'_>, checkout: &Checkout, extra: &str) -> Result<(Pane, String)> {
+fn open(task: &Task<'_>, checkout: &Checkout, extra: &str) -> Result<(Pane, String, bool)> {
     let sweep = evidence::preflight(task, checkout);
+    let disabled = matches!(sweep, Ok(Sweep::Disabled));
     let result = sweep
         .and_then(|s| task.prompt(checkout.remote, &s, extra, &checkout.rules))
-        .and_then(|prompt| Ok((Pane::open(task, checkout)?, prompt)));
+        .and_then(|prompt| Ok((Pane::open(task, checkout)?, prompt, disabled)));
     if result.is_err() {
         checkout.remove(task)?;
         let saved = ledger::load()?;

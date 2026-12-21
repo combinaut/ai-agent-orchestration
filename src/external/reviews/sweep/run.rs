@@ -81,14 +81,7 @@ impl Options {
         getrandom::fill(&mut bytes).map_err(fail)?;
         let nonce = hex::encode(bytes);
         let binding = json!({"worker_session":session,"nonce":nonce,"pr":self.pr,"head":self.head,"base":base});
-        let brief = Brief {
-            binding,
-            folder: folder
-                .path()
-                .to_str()
-                .ok_or_else(|| fail("invalid temporary path"))?,
-            big: super::diffs::big()?,
-        };
+        let brief = brief(binding, folder.path())?;
         let before = tree()?;
         let pool = self.pool(client, &runtime, &model, folder.path(), count)?;
         let jobs = brief.sweep(&slices, &data);
@@ -98,7 +91,13 @@ impl Options {
         let found = report::distinct(&swept);
         let checked = pool.run(&brief.validators(&found, &context).map_err(fail)?)?;
         compare(&before, "validators")?;
-        let mut record = json!({"head":self.head,"base":base,"clean":true,"mode":"agents","slices":count,"tool":"orch-sweep","run_nonce":nonce,"version":1,"pr":self.pr,"runtime":runtime,"model":model,"kind":"full","tree":before,"plan":slices,"pr_text":1,"deviation":null});
+        pool.check().map_err(fail)?;
+        let mut record = json!({
+            "head":self.head, "base":base, "clean":true, "mode":"agents",
+            "slices":count, "tool":"orch-sweep", "run_nonce":nonce, "version":1,
+            "pr":self.pr, "runtime":runtime, "model":model, "kind":"full",
+            "tree":before, "plan":slices, "pr_text":1, "deviation":null
+        });
         report::finish(&mut record, &swept, &checked, found, &claims).map_err(fail)?;
         Ok(record)
     }
@@ -178,4 +177,14 @@ impl Options {
             discussion::claims(&self.pr, &data, &comments, &reviews),
         ))
     }
+}
+
+fn brief(binding: Value, path: &std::path::Path) -> Outcome<Brief<'_>> {
+    Ok(Brief {
+        binding,
+        folder: path
+            .to_str()
+            .ok_or_else(|| fail("invalid temporary path"))?,
+        big: super::diffs::big()?,
+    })
 }
