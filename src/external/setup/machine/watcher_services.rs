@@ -98,7 +98,10 @@ pub(in crate::external::setup) fn services(
     })
 }
 
-fn revision(source: &Source, settings: &Settings) -> Result<String, Error> {
+pub(in crate::external::setup) fn revision(
+    source: &Source,
+    settings: &Settings,
+) -> Result<String, Error> {
     if !settings.services || !settings.path.is_file() {
         return Ok(String::new());
     }

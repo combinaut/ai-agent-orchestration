@@ -100,7 +100,7 @@ fn classify(facts: &Facts, path: &Path, target: &Path, replaced: &BTreeSet<PathB
     LinkState::Conflict
 }
 
-pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
+pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) -> BTreeSet<PathBuf> {
     let links = targets(&facts.layout, &facts.inventory);
     let replaced = directories(facts, &links, out);
     out.extend(
@@ -130,4 +130,5 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
     if facts.manifest.as_ref() != Some(&managed) {
         out.push(Action::Write(facts.layout.claude().join(".orch-links")));
     }
+    managed
 }

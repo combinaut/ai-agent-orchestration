@@ -38,7 +38,7 @@ enum Assignment {
     Other,
 }
 
-fn assignment(raw: &str, home: &Path) -> Result<String, Error> {
+pub(super) fn assignment(raw: &str, home: &Path) -> Result<String, Error> {
     let invalid = || Error::Refused("unsupported shell expression in orchestration.env".into());
     let (word, tail) = match raw.chars().next() {
         Some(quote @ ('\'' | '"')) => raw[1..].split_once(quote).ok_or_else(invalid)?,

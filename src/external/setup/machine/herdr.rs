@@ -85,6 +85,9 @@ fn plugins(bin: &Path, herdr: &Herdr) -> Result<BTreeMap<String, String>, Error>
         .collect())
 }
 
+fn runtime(layout: &Layout) -> PathBuf {
+    executable("herdr").unwrap_or_else(|| layout.home.join(".local/bin/herdr"))
+}
 fn chrome_profile(layout: &Layout) -> Option<PathBuf> {
     let chrome = match layout.system {
         System::Mac => layout
@@ -110,9 +113,9 @@ pub(in crate::external::setup) fn integration(
     let Some(python) = executable("python3").filter(|_| executable("curl").is_some()) else {
         return Err(Error::Refused("Herdr requires curl and python3".into()));
     };
-    let bin = executable("herdr").unwrap_or_else(|| layout.home.join(".local/bin/herdr"));
+    let bin = runtime(layout);
     let herdr = herdr(&layout.home, &bin)?;
-    let plugins = plugins(&bin, &herdr)?;
+
     let (sidebar, font) = if matches!(herdr, Herdr::Current | Herdr::Install)
         && succeeds(python, &["-B", "-c", "import tomllib"])?
     {
@@ -128,10 +131,11 @@ pub(in crate::external::setup) fn integration(
         (Sidebar::Unavailable, None)
     };
     Ok(Integration {
+        plugins: plugins(&bin, &herdr)?,
         herdr,
-        plugins,
         sidebar,
         font,
         chrome,
+        ..Integration::default()
     })
 }

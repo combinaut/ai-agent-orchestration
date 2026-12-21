@@ -8,6 +8,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod apply;
+mod session;
+pub(crate) use session::Session;
 mod checkout;
 mod child;
 mod files;
@@ -58,11 +61,14 @@ fn gather(
     machine::preflight()?;
     let inventory = files::inventory(source)?;
     let instructions = files::rules(layout, source, &inventory)?;
-    let integration = if links_only {
+    let mut integration = if links_only {
         Integration::default()
     } else {
         machine::integration(layout, source, settings.herdr)?
     };
+    if settings.herdr && !links_only {
+        integration.keys = apply::keys::changes(layout, settings)?;
+    }
     let units = if links_only {
         Units::default()
     } else {
@@ -92,6 +98,15 @@ pub(crate) fn inspect(
     links_only: bool,
     adapter: Option<String>,
 ) -> Result<Facts, Error> {
+    inspect_locked(source, links_only, adapter, false)
+}
+
+fn inspect_locked(
+    source: Option<PathBuf>,
+    links_only: bool,
+    adapter: Option<String>,
+    owned: bool,
+) -> Result<Facts, Error> {
     let home = variable("HOME")
         .map(PathBuf::from)
         .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
@@ -99,7 +114,8 @@ pub(crate) fn inspect(
     let layout = layout(home, &settings)?;
     let claude = layout.claude();
     let manifest = files::manifest(&claude)?;
-    let lock = machine::lock(&claude.join(".orch-install.lock"))?;
+    let lock = machine::lock(&claude.join(".orch-install.lock"))?
+        .filter(|pid| !owned || *pid != std::process::id());
     let blocked = lock.is_some() || (links_only && manifest.is_none());
     let checkout = (!blocked)
         .then(|| checkout(&layout.repo))

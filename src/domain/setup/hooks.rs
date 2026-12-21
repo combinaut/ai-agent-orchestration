@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::{Action, Facts};
 
-const SESSION: &str = "bash ~/.claude/hooks/orch-update-check.sh";
+pub(super) const SESSION: &str = "bash ~/.claude/hooks/orch-update-check.sh";
 const GUARD: &str = "python3 ~/.claude/hooks/guard-bash.py";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -29,7 +29,7 @@ impl fmt::Display for Change {
     }
 }
 
-pub(super) fn quote(path: &Path) -> String {
+pub(crate) fn quote(path: &Path) -> String {
     let mut out = String::new();
     for c in path.to_string_lossy().chars() {
         if !c.is_alphanumeric() && !"/._-+:,@%=".contains(c) {
@@ -48,7 +48,7 @@ fn list(value: &Value) -> Option<&[Value]> {
     }
 }
 
-fn bash(matcher: &str) -> bool {
+pub(super) fn bash(matcher: &str) -> bool {
     matches!(matcher, "" | "*")
         || matcher.split(['|', ',', ' ']).any(|s| s == "Bash")
         || Regex::new(matcher).is_ok_and(|re| re.is_match("Bash"))
@@ -97,7 +97,7 @@ fn event_commands(hooks: &Value, event: Event) -> Option<Vec<&str>> {
     Some(groups.into_iter().flatten().collect())
 }
 
-fn outdated(cmd: &str, guard: &str) -> bool {
+pub(super) fn outdated(cmd: &str, guard: &str) -> bool {
     cmd == GUARD
         || (cmd != guard
             && cmd.starts_with("ORCH_CONFIG=")

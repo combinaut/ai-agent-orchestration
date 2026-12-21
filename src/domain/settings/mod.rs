@@ -54,7 +54,7 @@ pub(crate) fn check_exports(env: &Values) -> Result<()> {
     Ok(())
 }
 
-fn resolve(home: &str, env: &Values, file: &Layer) -> Values {
+pub(crate) fn resolve(home: &str, env: &Values, file: &Layer) -> Values {
     settings()
         .filter(|s| s.global())
         .map(|s| {

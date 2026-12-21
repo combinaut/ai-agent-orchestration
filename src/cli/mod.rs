@@ -14,8 +14,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Preview installation changes.
-    #[command(subcommand)]
+    /// Install, update, repair or preview the kit.
     Setup(setup::Setup),
     /// Open an interactive terminal popup.
     Popup {
@@ -61,7 +60,7 @@ pub fn run() -> ExitCode {
         Ok(Cli {
             command: Command::Setup(command),
         }) => match command.run() {
-            Ok(()) => ExitCode::SUCCESS,
+            Ok(code) => code,
             Err(error) => report_error(ExitCode::FAILURE, error),
         },
         Err(error) => {

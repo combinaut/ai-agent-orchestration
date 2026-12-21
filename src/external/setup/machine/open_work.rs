@@ -2,13 +2,17 @@ use super::super::{BTreeMap, Error, Layout, Path, PathBuf, fs, read};
 use serde_json::Value;
 
 pub(super) fn open_work(layout: &Layout) -> Result<bool, Error> {
+    Ok(first_repo(layout)?.is_some())
+}
+
+pub(in crate::external::setup) fn first_repo(layout: &Layout) -> Result<Option<PathBuf>, Error> {
     let saved = layout.claude().join("coordinator/open-work.json");
     for repo in saved_clones(&saved).unwrap_or_default() {
         if legacy_scan(&repo)? {
-            return Ok(true);
+            return Ok(Some(repo));
         }
     }
-    Ok(false)
+    Ok(None)
 }
 
 fn saved_clones(path: &Path) -> Option<Vec<PathBuf>> {

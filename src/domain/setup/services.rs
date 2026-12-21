@@ -47,7 +47,7 @@ fn selected(facts: &Facts) -> BTreeMap<PathBuf, PathBuf> {
         .collect()
 }
 
-fn placeholder(facts: &Facts, key: &str) -> String {
+pub(crate) fn substitute(facts: &Facts, key: &str) -> Option<String> {
     let home = facts.layout.home.to_string_lossy();
     let value = match key {
         "CONFIG" => Some(facts.settings.path.display().to_string()),
@@ -58,9 +58,7 @@ fn placeholder(facts: &Facts, key: &str) -> String {
             .get(&format!("ORCH_{key}"))
             .cloned(),
     };
-    let Some(value) = value else {
-        return "[^\n]+".into();
-    };
+    let value = value?;
     let value = value.replace("${HOME}", &home).replace("$HOME", &home);
     let escaped = match facts.layout.system {
         System::Mac => value.replace('&', "&amp;").replace('<', "&lt;"),
@@ -70,7 +68,7 @@ fn placeholder(facts: &Facts, key: &str) -> String {
             .replace('$', "$$")
             .replace('%', "%%"),
     };
-    regex::escape(&escaped)
+    Some(escaped)
 }
 
 fn matches_template(facts: &Facts, template: &str, text: &str) -> bool {
@@ -81,7 +79,9 @@ fn matches_template(facts: &Facts, template: &str, text: &str) -> bool {
         let Some((key, after)) = tail.split_once('@') else {
             return false;
         };
-        pattern.push_str(&placeholder(facts, key));
+        pattern.push_str(
+            &substitute(facts, key).map_or_else(|| "[^\n]+".into(), |s| regex::escape(&s)),
+        );
         rest = after;
     }
     pattern.push_str(&regex::escape(rest));

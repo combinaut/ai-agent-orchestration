@@ -4,7 +4,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod document;
 mod legacy;
+pub(crate) use document::prepare;
 pub(crate) use legacy::RepoName;
 
 #[derive(Default)]

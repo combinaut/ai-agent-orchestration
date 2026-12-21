@@ -1,12 +1,16 @@
 use std::{io, path::PathBuf};
 
 mod action;
+mod render;
+pub(crate) use render::documents;
 pub(crate) mod config;
 mod facts;
 mod hooks;
 mod links;
 mod rules;
 mod services;
+pub(crate) use hooks::quote;
+pub(crate) use services::substitute;
 
 pub(crate) use action::Action;
 pub(crate) use facts::{
@@ -16,6 +20,8 @@ pub(crate) use facts::{
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
+    #[error(transparent)]
+    Settings(#[from] crate::SettingsError),
     #[error("REFUSED: {0}")]
     Refused(String),
     #[error("{0}: {1}")]
@@ -53,6 +59,9 @@ fn environment(facts: &Facts, actions: &mut Vec<Action>) {
             continue;
         }
         plugin(facts, name, actions);
+    }
+    if let Some((path, _)) = &facts.integration.keys {
+        actions.push(Action::Write(path.clone()));
     }
     if facts.integration.sidebar == Sidebar::ManagedRadar {
         actions.push(Action::RetireRadar);

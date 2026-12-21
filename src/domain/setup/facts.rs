@@ -80,6 +80,7 @@ pub(crate) struct Instructions {
 
 #[derive(Default)]
 pub(crate) struct Integration {
+    pub(crate) keys: Option<(PathBuf, String)>,
     pub(crate) herdr: Herdr,
     pub(crate) plugins: BTreeMap<String, String>,
     pub(crate) sidebar: Sidebar,

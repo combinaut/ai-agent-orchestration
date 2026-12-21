@@ -1,6 +1,7 @@
 mod herdr;
 mod install_lock;
 mod open_work;
+pub(super) use open_work::first_repo;
 mod preflight;
 mod sidebar;
 mod tools;
@@ -11,4 +12,4 @@ pub(super) use install_lock::lock;
 pub(super) use preflight::preflight;
 #[cfg(test)]
 pub(super) use sidebar::sidebar;
-pub(super) use watcher_services::services;
+pub(super) use watcher_services::{revision, services};

@@ -6,6 +6,7 @@ use std::{
 use super::{Action, Entry, Facts};
 
 mod agy;
+type Files = std::collections::BTreeMap<PathBuf, String>;
 mod refusal;
 
 const START: &str = "<!-- orchestration-rules:start (managed by ai-agent-orchestration install.sh; edits inside are replaced) -->";
@@ -95,9 +96,10 @@ fn include(block: &mut String, path: &Path, text: &str) {
     }
 }
 
-pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
-    agy::agy(facts, out);
-    agy::agy_hooks(facts, out);
+pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) -> Files {
+    let mut files = Files::new();
+    agy::agy(facts, out, &mut files);
+    agy::agy_hooks(facts, out, &mut files);
     let claude = facts.layout.claude().join("CLAUDE.md");
     let mut text = facts.content(&claude).map(String::from);
     if !facts.links_only
@@ -107,13 +109,20 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
             &facts.instructions.snippet,
         )
     {
-        write_instructions(facts, claude.clone(), out);
+        write_instructions(facts, claude.clone(), out, &mut files, &new);
         text = Some(new);
     }
-    codex(facts, &claude, text.as_deref(), out);
+    codex(facts, &claude, text.as_deref(), out, &mut files);
+    files
 }
 
-fn write_instructions(facts: &Facts, path: PathBuf, out: &mut Vec<Action>) {
+fn write_instructions(
+    facts: &Facts,
+    path: PathBuf,
+    out: &mut Vec<Action>,
+    files: &mut Files,
+    body: &str,
+) {
     match facts.entries.get(&path) {
         Some(Entry::Link {
             resolved: Some(target),
@@ -127,9 +136,18 @@ fn write_instructions(facts: &Facts, path: PathBuf, out: &mut Vec<Action>) {
         }
         _ => facts.write_with_backup(path, out),
     }
+    if let Some(Action::Write(p)) = out.last() {
+        files.insert(p.clone(), body.into());
+    }
 }
 
-fn codex(facts: &Facts, claude: &Path, text: Option<&str>, out: &mut Vec<Action>) {
+fn codex(
+    facts: &Facts,
+    claude: &Path,
+    text: Option<&str>,
+    out: &mut Vec<Action>,
+    files: &mut Files,
+) {
     let dest = facts.layout.codex.join("AGENTS.md");
     if facts.instructions.unsafe_rules.contains(&dest) {
         return;
@@ -151,10 +169,7 @@ fn codex(facts: &Facts, claude: &Path, text: Option<&str>, out: &mut Vec<Action>
     let _ = writeln!(block, "{END}");
     let old = facts.content(&dest).unwrap_or_default();
     let protected = old.contains(START) || old.contains(END);
-    if Block::parse(old, START, END)
-        .patch(old, &block, protected)
-        .is_some()
-    {
-        write_instructions(facts, dest, out);
+    if let Some(body) = Block::parse(old, START, END).patch(old, &block, protected) {
+        write_instructions(facts, dest, out, files, &body);
     }
 }
