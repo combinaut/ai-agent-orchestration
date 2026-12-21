@@ -7,7 +7,7 @@ asset="orch-$target"
 binary="target/$target/release/orch"
 
 size=$(wc -c < "$binary")
-if (( size == 0 || size > 16777216 )); then
+if ((size == 0 || size > 16777216)); then
   echo 'The release binary must fit the 16 MiB download limit.' >&2
   exit 1
 fi
@@ -18,7 +18,7 @@ fi
 mkdir -p dist
 cp "$binary" "dist/$asset"
 cd dist
-if command -v sha256sum >/dev/null; then
+if command -v sha256sum > /dev/null; then
   sha256sum "$asset" > "$asset.sha256"
 else
   shasum -a 256 "$asset" > "$asset.sha256"

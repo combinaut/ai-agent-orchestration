@@ -39,7 +39,7 @@ jobs:
         with:
           version: 2026.12.0
           mise_env: rust
-          install_args: rust ast-grep cargo-deny
+          install_args: rust ast-grep cargo-deny shellcheck shfmt github:rvben/rumdl lychee
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           shared-key: validate-${{ matrix.os }}
@@ -47,6 +47,9 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Check formatting
         run: cargo fmt --all --check
+      - name: Check shell, Markdown and Homebrew formula
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: .github/scripts/lint.sh ${{ runner.os == 'macOS' && '--require-brew' || '' }}
       - name: Check Rust lint rules
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: |
