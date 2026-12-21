@@ -6,11 +6,15 @@ struct Index<'a> {
     pinned: HashSet<&'a str>,
     roots: HashMap<&'a str, &'a str>,
     ids: HashSet<&'a str>,
+    saved_pins: HashSet<&'a str>,
     previous: HashSet<&'a str>,
 }
 impl<'a> Index<'a> {
     fn new(data: &'a Snapshot, saved: &'a Groups) -> Self {
         let mut result = Self::default();
+        result
+            .saved_pins
+            .extend(saved.pinned.iter().map(String::as_str));
         result
             .previous
             .extend(saved.order.iter().map(String::as_str));
@@ -40,7 +44,7 @@ impl<'a> Index<'a> {
         let id = w.workspace_id.as_str();
         let owner = text(&w.tokens, "owner");
         let restore = owner.is_empty() && !self.leads.contains(id);
-        if self.pinned.contains(id) || restore && saved.pinned.iter().any(|k| k == id) {
+        if self.pinned.contains(id) || restore && self.saved_pins.contains(id) {
             out.pinned.push(id.into());
             self.leads.remove(id);
             return;

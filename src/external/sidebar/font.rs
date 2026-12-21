@@ -29,6 +29,12 @@ ObjC.unwrap(ObjC.castRefToObject($.CTFontCopyFamilyName(font)))"#,
         c
     }
 }
+fn ghostty_command() -> Command {
+    let mut command = Command::new("ghostty");
+    let sample = VENDORS.into_iter().filter_map(glyph).collect::<String>();
+    command.args(["+show-face", &format!("--string={sample}")]);
+    command
+}
 fn probe() -> Option<bool> {
     if env::var_os("SSH_CONNECTION").is_some_and(|s| !s.is_empty()) {
         return Some(false);
@@ -36,20 +42,14 @@ fn probe() -> Option<bool> {
     let ghostty = env::var("TERM_PROGRAM").is_ok_and(|s| s.eq_ignore_ascii_case("ghostty"))
         || env::var_os("GHOSTTY_RESOURCES_DIR").is_some();
     let end = Instant::now() + Duration::from_secs(1);
-    let mut command = if ghostty {
-        let mut c = Command::new("ghostty");
-        c.args([
-            "+show-face",
-            &format!(
-                "--string={}",
-                VENDORS.into_iter().filter_map(glyph).collect::<String>()
-            ),
-        ]);
-        c
-    } else {
-        local()
-    };
-    let result = usage::output(&mut command, end);
+    let mut command = if ghostty { ghostty_command() } else { local() };
+    let result = usage::output(&mut command, end).or_else(|| {
+        let app = Path::new("/Applications/Ghostty.app/Contents/MacOS/ghostty");
+        if !ghostty || !app.is_file() {
+            return None;
+        }
+        usage::output(Command::new(app).args(command.get_args()), end)
+    });
     if result.is_none() && Instant::now() >= end {
         return None;
     }

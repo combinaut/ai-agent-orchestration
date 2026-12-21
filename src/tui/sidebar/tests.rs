@@ -1,4 +1,6 @@
 use super::*;
+const COLUMNS: &str =
+    "band icon fresh_icon idle_icon stale_icon working done blocked fresh idle stale unknown";
 fn fixture() -> Snapshot {
     serde_json::from_str(include_str!("../../../tests/fixtures/sidebar.json")).unwrap()
 }
@@ -12,10 +14,11 @@ fn tree_and_families() {
         .iter()
         .map(|u| {
             let tokens = &u.params["tokens"];
-let row="band icon fresh_icon idle_icon stale_icon working done blocked fresh idle stale unknown".split_whitespace()
-            .filter_map(|k| tokens[format!("side_{k}")].as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
+            let row = COLUMNS
+                .split_whitespace()
+                .filter_map(|k| tokens[format!("side_{k}")].as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
             format!("{} {row}", u.method)
         })
         .collect::<Vec<_>>()
@@ -44,7 +47,14 @@ fn custom_layout() {
 #[test]
 fn large_frame_resumes() {
     let mut data = fixture();
-    data.agents=(0..300).map(|i|json!({"terminal_id":i.to_string(),"pane_id":i.to_string(),"workspace_id":"a","agent_status":"working"})).collect();
+    data.agents = (0..300)
+        .map(|i| {
+            json!({
+             "terminal_id":i.to_string(), "pane_id":i.to_string(),
+             "workspace_id":"a","agent_status":"working"
+            })
+        })
+        .collect();
     let mut r = Renderer::default();
     let g = Groups::resolve(&data, Groups::default());
     let o = Options::new(&g, "Text");
@@ -65,4 +75,27 @@ fn clean_stale_tokens() {
         row.patch().unwrap().params["tokens"],
         json!({"side_done":null,"side_blocked":"?"})
     );
+}
+
+#[test]
+fn display_settings() {
+    let mut data = fixture();
+    data.tabs.push(json!({"tab_id":"tab1","label":"Review"}));
+    data.agents[1]["title"] = "Worker::Search".into();
+    let saved = serde_json::from_value(json!({"options":{
+    "label":"Both","icons":"Off","marks":false,"bands":false,
+    "headers":true,"trim":false,"theme":"Light","palette":"Slate"
+    }}))
+    .unwrap();
+    let g = Groups::resolve(&data, saved);
+    let o = Options::new(&g, "Font");
+    let rows = Renderer::default().paint(&data, &g, &o, 1.);
+    assert_eq!(rows[0].params["tokens"]["side_group"], "Shop");
+    assert_eq!(
+        rows[1].params["tokens"],
+        json!({"side_blocked":"├─ Review · Worker::Search"})
+    );
+    let config = render("", &o).unwrap();
+    assert!(config.contains("gruvbox-light"));
+    assert!(config.contains("#000000"));
 }

@@ -116,3 +116,40 @@ fn cached_tracking_links_follow_git_changes() {
     assert!(next.contains("second"));
     assert!(!next.contains("/tree/"));
 }
+
+#[test]
+fn failed_publications_leave_no_temporary_files() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".claude/context-usage");
+    fs::create_dir_all(dir.join("panes/w:p")).unwrap();
+    fs::create_dir(dir.join("abc.usage")).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_orch"))
+        .arg("statusline")
+        .env_clear()
+        .env("HOME", home.path())
+        .env("HERDR_PANE_ID", "w:p")
+        .env("ORCH_STATUSLINE_BLOCKS", "")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(br#"{"session_id":"abc","cost":{"total_cost_usd":1}}"#)
+        .unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success());
+    assert_eq!(result.stdout, b"\n");
+    let messages = String::from_utf8(result.stderr).unwrap();
+    for key in ["abc.usage", "panes/w:p"] {
+        assert!(messages.contains(&format!(
+            "statusline: cannot write {}",
+            dir.join(key).display()
+        )));
+    }
+    assert_eq!(fs::read_dir(dir.join("panes")).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 2);
+}
