@@ -119,3 +119,10 @@ fn file_hash(path: &str) -> Outcome<String> {
     }
     Ok(hex::encode(hasher.finalize()))
 }
+mod process;
+mod publication;
+mod run;
+mod runner;
+pub(crate) use run::{Options, execute};
+mod diffs;
+mod options;

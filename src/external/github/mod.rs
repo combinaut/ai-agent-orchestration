@@ -34,7 +34,7 @@ fn seconds(id: ClockId) -> f64 {
 pub(crate) struct Client {
     dir: PathBuf,
     path: PathBuf,
-    cancel: Arc<AtomicUsize>,
+    pub(crate) cancel: Arc<AtomicUsize>,
 }
 impl Client {
     pub(crate) fn new() -> Result<Self> {

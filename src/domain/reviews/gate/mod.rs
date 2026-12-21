@@ -1,4 +1,4 @@
-mod disputes;
+pub(crate) mod disputes;
 pub(crate) mod evidence;
 pub(crate) mod post;
 use super::github::{Error, Result};

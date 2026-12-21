@@ -35,7 +35,7 @@ impl Markdown {
         true
     }
 }
-pub(super) fn parse(body: &str) -> HashSet<(u64, String)> {
+pub(crate) fn parse(body: &str) -> HashSet<(u64, String)> {
     let Ok([comment, list, dispute, tag, url_pattern]) = patterns() else {
         return HashSet::new();
     };

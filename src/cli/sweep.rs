@@ -1,9 +1,11 @@
+mod run;
 use crate::domain::reviews::{Error, Record, Request, Result, Sha};
 use crate::external::{git::Git, transcripts::Local};
 use std::path::PathBuf;
 
 #[derive(clap::Subcommand)]
 pub(super) enum Sweep {
+    Run(run::Run),
     Plan {
         #[arg(long)]
         base: String,
@@ -145,6 +147,7 @@ fn post_review(pr: &str, head: &str, event: &str) -> Outcome<()> {
 }
 pub(super) fn run(action: &Sweep) -> ExitCode {
     let result = match action {
+        Sweep::Run(args) => crate::external::reviews::sweep::execute(&args.options()),
         Sweep::Plan { base, head } => crate::external::reviews::sweep::show(Some((base, head))),
         Sweep::Tree => crate::external::reviews::sweep::show(None),
         Sweep::Check(check) | Sweep::Record(RecordAction::Check(check)) => {
@@ -161,6 +164,9 @@ pub(super) fn run(action: &Sweep) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err((code, msg)) => {
+            if code >= 128 {
+                return ExitCode::from(code);
+            }
             eprintln!("ERROR: {}", super::one_line(&msg));
             ExitCode::from(code)
         }
