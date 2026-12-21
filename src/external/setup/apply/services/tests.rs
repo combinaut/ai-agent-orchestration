@@ -56,8 +56,7 @@ fn check_cadence(f: &Facts) {
     }
 }
 
-#[test]
-fn shared_inbox_intervals_and_config() {
+fn service_facts() -> Facts {
     let mut f = Facts::default();
     f.layout.home = "/a b".into();
     f.layout.orch = "/a b/.orch".into();
@@ -71,6 +70,12 @@ fn shared_inbox_intervals_and_config() {
             .placeholders
             .insert(format!("ORCH_{key}"), value.into());
     }
+    f
+}
+
+#[test]
+fn shared_inbox_intervals_and_config() {
+    let mut f = service_facts();
     for system in [System::Mac, System::Linux] {
         f.layout.system = system;
         f.settings.path = "/a b/.orch/settings.toml".into();
@@ -87,5 +92,50 @@ fn shared_inbox_intervals_and_config() {
 fn for_remaining(f: &Facts) {
     for mode in ["answers", "pulls", "context", "todo"] {
         watcher(f, mode);
+    }
+}
+
+#[test]
+fn rendered_linux_units_pass_systemd_verify() {
+    let mut f = service_facts();
+    f.layout.system = System::Linux;
+    f.settings.path = "/a b/custom config.toml".into();
+    f.units.legacy_repo = Some("/a b/project".into());
+    f.settings
+        .placeholders
+        .insert("ORCH_EXECUTABLE".into(), "/bin/true".into());
+    let dir = tempfile::tempdir().unwrap();
+    let mut verify = std::process::Command::new("systemd-analyze");
+    verify.arg("verify");
+    let sources = [
+        "coordinator/watchers/service/linux",
+        "coordinator/service/linux",
+    ];
+    let entries = sources
+        .iter()
+        .flat_map(|source| std::fs::read_dir(source).unwrap());
+    for entry in entries {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|ext| ext != "template") {
+            continue;
+        }
+        let raw = read(&path).unwrap();
+        let rendered = template(&f, &machine::paths(&raw).unwrap()).unwrap();
+        let unit = dir.path().join(path.file_stem().unwrap());
+        std::fs::write(&unit, rendered).unwrap();
+        verify.arg(unit);
+    }
+    verify_units(verify);
+}
+
+fn verify_units(mut verify: std::process::Command) {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    match verify.status() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            eprintln!("systemd-analyze unavailable");
+        }
+        result => assert!(result.unwrap().success()),
     }
 }
