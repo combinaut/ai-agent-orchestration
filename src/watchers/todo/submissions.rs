@@ -1,3 +1,4 @@
+mod failures;
 use super::{Alert, BTreeMap, Path, PathBuf, Result, State, Status, watch};
 use crate::{
     domain::settings::Values,
@@ -74,10 +75,9 @@ pub(super) fn collect(
     now: i64,
 ) -> Result<Vec<Alert>> {
     let files = records(root)?;
-    if files.is_empty() {
-        return Ok(vec![]);
-    }
-    let names = owners(&values()?).unwrap_or_default();
+    let cfg = values()?;
+    let gap = cfg["ORCH_WAIT_REPEAT_S"].parse().unwrap_or(1800);
+    let names = live_names(&files, &cfg);
     let mut alerts = vec![];
     for path in files {
         let row = Submission::read(&path)?;
@@ -94,45 +94,32 @@ pub(super) fn collect(
             continue;
         }
         next.since.insert(format!("pending:{id}"), now);
-        if !matches!(
-            rows.get(&format!("{}.md", row.architect)),
-            Some(Status::Active(_))
-        ) {
+        if !active(rows, &row) {
             continue;
         }
-        let owner = names.get(&row.architect);
-        route(&row, owner, old, next, &mut alerts, now);
+        if let Some(owner) = names.get(&row.architect) {
+            route(&row, owner, old, next, &mut alerts, now);
+        } else {
+            failures::record(&row.architect, old, next, &mut alerts, now, gap);
+        }
     }
+    failures::recovered(old, next, &mut alerts);
     Ok(alerts)
+}
+fn active(rows: &BTreeMap<String, Status>, row: &Submission) -> bool {
+    matches!(
+        rows.get(&format!("{}.md", row.architect)),
+        Some(Status::Active(_))
+    )
 }
 fn route(
     row: &Submission,
-    owner: Option<&String>,
+    owner: &str,
     old: &State,
     next: &mut State,
     alerts: &mut Vec<Alert>,
     now: i64,
 ) {
-    let failure = format!("failure:{}", row.architect);
-    let Some(owner) = owner else {
-        let at = old.since.get(&failure).copied();
-        let due = at.is_none_or(|at| now - at >= 1800);
-        if due && !next.since.contains_key(&failure) {
-            alerts.push(Alert::start(&format!(
-                "TODO READFAIL answer:{}: no live architect named {}",
-                row.architect, row.architect
-            )));
-        }
-        next.since
-            .insert(failure, if due { now } else { at.unwrap_or(now) });
-        return;
-    };
-    if old.since.contains_key(&failure) {
-        alerts.push(Alert::clear(&format!(
-            "TODO READ RECOVERED answer:{}: no live architect named {}",
-            row.architect, row.architect
-        )));
-    }
     let key = format!("answer:{}:{owner}", row.id);
     let at = old.since.get(&key).copied();
     if at.is_none_or(|at| now - at >= 3660) {
@@ -193,4 +180,12 @@ pub(super) fn prune(root: &Path, state: &State, now: i64) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn live_names(files: &[PathBuf], cfg: &Values) -> BTreeMap<String, String> {
+    if files.is_empty() {
+        BTreeMap::new()
+    } else {
+        owners(cfg).unwrap_or_default()
+    }
 }

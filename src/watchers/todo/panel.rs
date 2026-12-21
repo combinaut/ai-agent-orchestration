@@ -23,11 +23,12 @@ pub(super) fn save(
     )?;
     let mut data = load(path)?;
     let dismissed = hidden(&data, state);
-    let parked = rows
+    let mut parked = rows
         .iter()
         .filter(|(_, s)| matches!(s, Status::Parked))
         .map(|(k, _)| k.clone())
         .collect::<BTreeSet<_>>();
+    retain_parked(&data, rows, &mut parked);
     let mut lines = render(&mut data, state, now, &parked, &dismissed);
     sync_links(&mut data, state);
     data["dismissed"] = json!(dismissed);
@@ -148,4 +149,20 @@ fn sync_links(data: &mut Value, state: &State) {
     }
     data["links"] = links;
     data["closed_links"] = closed;
+}
+
+fn retain_parked(data: &Value, rows: &BTreeMap<String, Status>, parked: &mut BTreeSet<String>) {
+    let down = rows
+        .keys()
+        .any(|k| Path::new(k).extension().is_none_or(|e| e != "md"));
+    for source in data["parked_sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        if down || matches!(rows.get(source), Some(Status::Unreadable)) {
+            parked.insert(source.into());
+        }
+    }
 }

@@ -69,6 +69,18 @@ fn todo(s: &State) -> Value {
             data["now"][id] = json!({"source":source,"id":id,"text":text});
         }
     }
+    let retry = s
+        .since
+        .iter()
+        .filter_map(|(k, t)| Some((k.strip_prefix("answer:")?.split_once(':')?.0, t)))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    if !retry.is_empty() {
+        data["todo_answer_ids"] = json!(retry.keys().collect::<Vec<_>>());
+        data["todo_answer_retry_at"] = json!(retry);
+    }
+    if !s.before["todo_answer_fail"].is_null() {
+        data["todo_answer_fail"] = s.before["todo_answer_fail"].clone();
+    }
     sources.extend(s.since.keys().filter_map(|k| k.strip_prefix("read:")));
     data["read"] = json!(sources);
     data["unreadable"] = json!(
