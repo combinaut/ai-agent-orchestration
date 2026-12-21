@@ -30,14 +30,19 @@ impl fmt::Display for Change {
 }
 
 pub(crate) fn quote(path: &Path) -> String {
-    let mut out = String::new();
-    for c in path.to_string_lossy().chars() {
-        if !c.is_alphanumeric() && !"/._-+:,@%=".contains(c) {
-            out.push('\\');
-        }
-        out.push(c);
+    shlex::try_quote(&path.to_string_lossy())
+        .map_or_else(|_| "''".into(), |quoted| quoted.into_owned())
+}
+
+#[test]
+fn quotes_paths_as_one_literal_shell_word() {
+    for name in ["line\nbreak", "one ' and \" two", "a $HOME; & `cmd`"] {
+        let command = format!("ORCH_CONFIG={}", quote(Path::new(name)));
+        assert_eq!(
+            shlex::split(&command).unwrap(),
+            [format!("ORCH_CONFIG={name}")]
+        );
     }
-    out
 }
 
 fn list(value: &Value) -> Option<&[Value]> {

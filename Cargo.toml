@@ -7,6 +7,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+shlex = "=2.0.1"
 subprocess = "=1.2.3"
 which = "=8.0.7"
 regex = { version = "=1.13.2", default-features = false, features = ["std"] }
