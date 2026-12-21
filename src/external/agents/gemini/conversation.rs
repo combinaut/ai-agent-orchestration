@@ -24,11 +24,7 @@ pub(crate) fn resolve(home: &Path, tree: &Path) -> Option<String> {
 }
 
 fn identifier(id: &str) -> bool {
-    id.len() == 36
-        && id.bytes().enumerate().all(|(i, b)| match i {
-            8 | 13 | 18 | 23 => b == b'-',
-            _ => b.is_ascii_hexdigit(),
-        })
+    id.len() == 36 && uuid::Uuid::try_parse(id).is_ok()
 }
 
 fn matches(path: &Path, paths: &[&Path]) -> Option<bool> {
@@ -75,24 +71,9 @@ fn matching_field(value: &[u8], paths: &[&Path], depth: u8) -> bool {
         .any(|p| same_path(raw, p.as_os_str().as_encoded_bytes()))
 }
 
-fn same_path(mut uri: &[u8], path: &[u8]) -> bool {
-    for &byte in path {
-        if uri.starts_with(b"%")
-            && let Some(hex) = uri.get(1..3)
-            && std::str::from_utf8(hex)
-                .ok()
-                .and_then(|s| u8::from_str_radix(s, 16).ok())
-                == Some(byte)
-        {
-            uri = &uri[3..];
-            continue;
-        }
-        let Some(rest) = uri.strip_prefix(&[byte]) else {
-            return false;
-        };
-        uri = rest;
-    }
-    uri.is_empty() || uri == b"/"
+fn same_path(uri: &[u8], path: &[u8]) -> bool {
+    let decoded = std::borrow::Cow::from(percent_encoding::percent_decode(uri));
+    decoded.as_ref() == path || decoded.strip_suffix(b"/") == Some(path)
 }
 
 #[cfg(test)]
@@ -121,6 +102,9 @@ mod tests {
     #[test]
     fn worktree() {
         assert!(same_path(b"/a%20b", b"/a b"));
+        assert!(!same_path(b"/a%20b", b"/a%20b"));
+        assert!(same_path(b"/a%2F", b"/a"));
+        assert!(!identifier("11111111111111111111111111111111"));
         assert_eq!(
             contains(b"\x0a\x09file:///a", &[Path::new("/a")], 32),
             Some(true)

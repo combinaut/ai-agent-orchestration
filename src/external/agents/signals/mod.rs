@@ -1,10 +1,9 @@
 mod ask;
 mod questions;
-use super::{Error, Exec, Result, Value, env, io, read};
+use super::{Error, Result, Value, env, io};
 use crate::domain::agents::signals::{self, Update};
 pub(crate) use ask::Ask;
 use std::{
-    fmt::Write as _,
     fs::{self, File},
     io::Write,
     path::{Path, PathBuf},
@@ -27,9 +26,10 @@ fn now() -> f64 {
 fn nonce() -> Result<String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|e| Error::Message(e.to_string()))?;
-    bytes[6] = bytes[6] & 15 | 64;
-    bytes[8] = bytes[8] & 63 | 128;
-    Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
+    Ok(uuid::Builder::from_random_bytes(bytes)
+        .into_uuid()
+        .simple()
+        .to_string())
 }
 
 fn writing(root: &Path, err: io::Error) -> Error {
@@ -55,22 +55,9 @@ fn json(path: &Path) -> Result<Value> {
         .unwrap_or_default())
 }
 
-fn digest(pane: &str) -> Result<String> {
-    let data = read(
-        Exec::cmd("/usr/bin/openssl")
-            .args(["dgst", "-sha256", "-binary"])
-            .stdin(pane.to_owned()),
-        None,
-    )?;
-    if data.len() != 32 {
-        return Err(Error::Invalid("invalid pane digest"));
-    }
-
-    let mut hex = String::with_capacity(64);
-    for byte in data {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    Ok(hex)
+fn digest(pane: &str) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(pane.as_bytes()))
 }
 
 impl Store {
@@ -104,7 +91,7 @@ impl Store {
 
     pub(crate) fn record(&self, id: Value, fields: &Value, new_job: bool) -> Result<()> {
         let pane = signals::worker(&id)?;
-        let path = self.dir.join(format!("pane-{}.json", digest(pane)?));
+        let path = self.dir.join(format!("pane-{}.json", digest(pane)));
         let _lock = self.lock(None)?;
         match signals::record(id, &json(&path)?, fields, new_job, now(), &nonce()?) {
             Update::Keep => (),
