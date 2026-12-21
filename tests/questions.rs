@@ -1,0 +1,140 @@
+//! Isolated question lifecycle.
+use std::{
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+    path::Path,
+    process::Command,
+};
+const ORCH: &str = env!("CARGO_BIN_EXE_orch");
+const ROWS: &str = r#"[{"pane_id":"caller"},{"pane_id":"todo","label":"To-do"}]"#;
+const OPEN: &str = r#"[{"pane_id":"q","label":"Q: why"}]"#;
+fn fixture() -> tempfile::TempDir {
+    let root = tempfile::tempdir().unwrap();
+    let bin = root.path().join("herdr");
+    fs::write(
+        &bin,
+        r#"#!/bin/sh
+echo "$*" >> "$HOME/calls"
+[ "$2" != "$FAIL" ] || exit 1
+case "$2" in
+list) echo "{\"result\":{\"panes\":$ROWS}}";;
+split) echo '{"result":{"pane":{"pane_id":"q"}}}';;
+get) echo '{"result":{}}';;
+esac
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(bin, fs::Permissions::from_mode(0o700)).unwrap();
+    symlink(ORCH, root.path().join("ask-user-question")).unwrap();
+    fs::write(root.path().join("why.md"), "why").unwrap();
+    root
+}
+fn command(dir: &Path, alias: bool) -> Command {
+    let mut cmd = if alias {
+        Command::new(dir.join("ask-user-question"))
+    } else {
+        Command::new(ORCH)
+    };
+    cmd.current_dir(dir)
+        .env_clear()
+        .env("HOME", dir)
+        .env("PATH", dir)
+        .env("ORCH_USER_QUESTIONS_DIR", dir)
+        .env("HERDR_PANE_ID", "caller")
+        .env("ROWS", ROWS);
+    cmd
+}
+fn read(dir: &Path, name: &str) -> String {
+    fs::read_to_string(dir.join(name)).unwrap()
+}
+#[test]
+fn open_hide_close() {
+    let root = fixture();
+    let d = root.path();
+    assert!(
+        command(d, true)
+            .args(["why", "why.md"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(read(d, "why.asker-pane"), "caller\n");
+    let calls = read(d, "calls");
+    assert!(calls.contains("pane split caller --direction down --no-focus"));
+    assert!(calls.contains("popup questions"));
+    assert!(calls.contains("pane rename q Q: why"));
+    let run = |verb: &str| {
+        command(d, false)
+            .env("ROWS", OPEN)
+            .args(["ask", verb, "why"])
+            .status()
+            .unwrap()
+    };
+    assert_eq!(run("why").code(), Some(66));
+    fs::write(d.join("why.12.answer.seen"), "yes").unwrap();
+    assert!(run("hide").success());
+    assert!(d.join("why.md").exists());
+    assert!(run("close").success());
+    assert!(!d.join("why.md").exists());
+    assert!(!d.join("why.12.answer.seen").exists());
+    assert!(!d.join("why.asker-pane").exists());
+}
+#[test]
+fn invalid_and_failed() {
+    let root = fixture();
+    let d = root.path();
+    let run = |args: &[&str], rows: &str, fail: &str| {
+        command(d, false)
+            .arg("ask")
+            .args(args)
+            .env("ROWS", rows)
+            .env("FAIL", fail)
+            .output()
+            .unwrap()
+            .status
+            .code()
+            .unwrap()
+    };
+    assert_eq!(run(&["why"], ROWS, ""), 64);
+    assert_eq!(run(&["close", "../why"], ROWS, ""), 64);
+    assert_eq!(run(&["why", "why.md"], OPEN, ""), 73);
+    assert_eq!(run(&["why", "why.md"], "[]", ""), 69);
+    assert_eq!(run(&["why", "why.md"], ROWS, "rename"), 1);
+    assert!(read(d, "calls").contains("pane close q"));
+    assert!(!d.join("why.opening").exists());
+    assert_eq!(run(&["close", "why"], OPEN, "close"), 1);
+    assert!(d.join("why.md").exists());
+    assert!(
+        !d.join(".claude/coordinator/watchers/prod-context/closed/q")
+            .exists()
+    );
+}
+#[test]
+fn reminders_use_saved_asker_and_retry() {
+    let root = fixture();
+    let d = root.path();
+    let watch = |fail: &str| {
+        command(d, false)
+            .args(["watch", "answers", "--once", "--state-dir", "state"])
+            .env("FAIL", fail)
+            .status()
+            .unwrap()
+            .success()
+    };
+    fs::write(d.join("why.remind"), "1.0\n").unwrap();
+    fs::write(d.join("why.asker-pane"), "todo\n").unwrap();
+    fs::write(d.join("why.answer"), "legacy\n").unwrap();
+    assert!(watch("split"));
+    assert!(d.join("why.remind").exists());
+    assert!(
+        fs::read_dir(d).unwrap().any(|e| e
+            .unwrap()
+            .path()
+            .extension()
+            .is_some_and(|s| s == "seen"))
+    );
+    assert!(watch(""));
+    assert!(!d.join("why.remind").exists());
+    assert!(watch(""));
+    assert_eq!(read(d, "calls").matches("pane split todo").count(), 2);
+}

@@ -1,4 +1,5 @@
 use super::{Alert, Error, Mode, Paths, Result, State, Store, event, watch};
+use crate::external::questions;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -6,11 +7,8 @@ use std::{
 };
 pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Result<()> {
     let values = crate::external::settings::values().map_err(|e| Error::Invalid(e.to_string()))?;
-    let dir = match values["ORCH_USER_QUESTIONS_DIR"].as_str() {
-        "" => paths.claude.root().join("coordinator/questions"),
-        path => PathBuf::from(path),
-    };
-    let _guard = if db.preview || !dir.is_dir() {
+    let dir = questions::directory(&values, paths);
+    let guard = if db.preview || !dir.is_dir() {
         None
     } else {
         Some(watch::lock(&dir, ".answers")?)
@@ -32,6 +30,18 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
         } else {
             fs::rename(&path, path.with_extension("seen"))?;
         }
+    }
+    if guard.is_some() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs_f64();
+        questions::reopen(
+            watch::files(&dir.canonicalize()?)?,
+            now,
+            &values,
+            paths.claude.home(),
+        );
     }
     Ok(())
 }

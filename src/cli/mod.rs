@@ -21,6 +21,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Open, hide or close a user question.
+    #[command(disable_help_flag = true)]
+    Ask {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     #[command(hide = true)]
     DoctorBatch,
     /// Inspect the installation and suggest fixes.
@@ -80,6 +86,13 @@ pub fn run() -> ExitCode {
     if let Some(status) = github::entry() {
         return status;
     }
+    if std::env::args_os().next().is_some_and(|p| {
+        std::path::Path::new(&p)
+            .file_name()
+            .is_some_and(|n| n == "ask-user-question")
+    }) {
+        return ask(&std::env::args().skip(1).collect::<Vec<_>>());
+    }
     dispatch()
 }
 fn dispatch() -> ExitCode {
@@ -92,7 +105,11 @@ fn dispatch() -> ExitCode {
             return ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1));
         }
     };
+    execute(command)
+}
+fn execute(command: Command) -> ExitCode {
     match command {
+        Command::Ask { args } => ask(&args),
         Command::DoctorBatch => crate::external::doctor::batch::run(),
         Command::Doctor(args) => args.run(),
         Command::Legacy { action } => action.run(),
@@ -137,6 +154,15 @@ fn popup() -> ExitCode {
         Err(error) => report_error(ExitCode::from(crate::SettingsError::STATUS), error),
     }
 }
+fn ask(args: &[String]) -> ExitCode {
+    match crate::external::questions::ask(args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("{err}");
+            ExitCode::from(err.status())
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,3 +173,4 @@ mod tests {
         assert_eq!(status, ExitCode::from(73));
     }
 }
+
