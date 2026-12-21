@@ -43,16 +43,28 @@ pub(super) fn substitution(stage: &Stage, program: &str) -> Option<String> {
     .finish(End::List))
 }
 
-fn process_arguments(receiver: &mut Stage, mut stages: &[Stage]) {
-    while let [head, body, tail @ ..] = stages {
-        if head.end != End::Open || body.end != End::Close || !head.args.is_empty() {
+fn process_arguments(receiver: &mut Stage, stages: &[Stage]) {
+    let mut rest = stages.iter();
+    while let Some(head) = rest.next() {
+        if head.end != End::Open {
             break;
         }
+        process_output(receiver, &mut rest);
+    }
+}
+
+fn process_output(receiver: &mut Stage, stages: &mut std::slice::Iter<'_, Stage>) {
+    for body in stages {
         if let Some(mut lines) = crate::domain::guard::scripts::printed(body) {
             lines.sort();
             lines.dedup();
             receiver.stdin_script.extend(lines);
         }
-        stages = tail;
+        if body.end == End::Close {
+            break;
+        }
     }
 }
+
+#[cfg(test)]
+mod tests;
