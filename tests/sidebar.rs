@@ -118,3 +118,8 @@ fn rejected_first_move_clears_view() {
     assert_eq!(child.wait().unwrap().code(), Some(1));
     assert!(!order(root).exists());
 }
+
+#[path = "sidebar/settings.rs"]
+mod settings;
+#[path = "support/terminal.rs"]
+mod terminal;

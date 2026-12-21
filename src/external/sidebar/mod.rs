@@ -50,7 +50,19 @@ impl Session {
             home: paths.claude.home().into(),
         })
     }
-    fn load(&self) -> io::Result<(Snapshot, Groups)> {
+    pub(crate) fn for_popup() -> io::Result<Option<Self>> {
+        if env::var_os("HERDR_SOCKET_PATH").is_none_or(|v| v.is_empty()) {
+            return Ok(None);
+        }
+        Self::open().map(Some)
+    }
+    pub(crate) fn icons(&self, groups: &Groups) -> &'static str {
+        match groups.options.get("icons").and_then(Value::as_str) {
+            Some("Font" | "Text" | "Off") => "Text",
+            _ => font::Font::default().detect(0., &self.home),
+        }
+    }
+    pub(crate) fn load(&self) -> io::Result<(Snapshot, Groups)> {
         let mut result = self.call("session.snapshot", &json!({}))?;
         let snapshot = serde_json::from_value(result["snapshot"].take())?;
         let saved = match publish::read(&self.path) {
@@ -100,14 +112,31 @@ impl Session {
         if !auto && !groups.shift(&id, step) {
             return Ok(None);
         }
+        self.commit(&data, &groups)?;
+        Ok(Some(groups))
+    }
+    pub(crate) fn edit(
+        &self,
+        edits: &crate::domain::agents::sidebar::Edits,
+    ) -> io::Result<(Snapshot, Groups)> {
+        let _lock = self
+            .lock("lock", Duration::from_secs(8))?
+            .ok_or_else(|| io::Error::other("Agent order lock timed out"))?;
+        let (data, mut groups) = self.load()?;
+        edits.merge(&mut groups);
+        self.commit(&data, &groups)?;
+        self.write_config(&groups)?;
+        Ok((data, groups))
+    }
+    fn commit(&self, data: &Snapshot, groups: &Groups) -> io::Result<()> {
         self.call("agent.view.set", &view())?;
-        if let Err(e) = self.save(&data, &groups) {
+        if let Err(e) = self.save(data, groups) {
             if !self.path.exists() {
                 let _ = self.call("agent.view.clear", &json!({"source":SOURCE}));
             }
             return Err(e);
         }
-        Ok(Some(groups))
+        Ok(())
     }
     fn save(&self, data: &Snapshot, groups: &Groups) -> io::Result<()> {
         let desired = groups.spaces(data);

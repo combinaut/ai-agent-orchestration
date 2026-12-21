@@ -1,5 +1,6 @@
 use crate::domain::agents::{Options, text};
 use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 pub(super) struct Label<'a> {
     pub agent: &'a Value,
     pub tab: &'a str,
@@ -66,4 +67,84 @@ impl Label<'_> {
             _ => name.to_owned(),
         }
     }
+}
+
+pub(crate) fn order_labels(data: &super::Snapshot) -> HashMap<String, String> {
+    let agents: HashMap<_, _> = data
+        .agents
+        .iter()
+        .map(|a| (text(a, "pane_id"), a))
+        .collect();
+    let tabs = super::labels(&data.tabs, "tab_id");
+    let mut names = workspace_names(data);
+    let tagged: HashSet<_> = data
+        .panes
+        .iter()
+        .filter(|p| text(&p["tokens"], "role") == "architect")
+        .map(|p| text(p, "workspace_id"))
+        .collect();
+    for pane in &data.panes {
+        let id = text(pane, "workspace_id");
+        let role = text(&pane["tokens"], "role");
+        if role != "architect" && (!role.is_empty() || tagged.contains(id)) {
+            continue;
+        }
+        if let Some(name) = names.get_mut(id) {
+            let agent = agents.get(text(pane, "pane_id")).copied().unwrap_or(pane);
+            order_name(name, pane, agent, &tabs, role);
+        }
+    }
+    names
+}
+
+fn order_name(
+    name: &mut String,
+    pane: &Value,
+    agent: &Value,
+    tabs: &HashMap<&str, &str>,
+    role: &str,
+) {
+    let tab = tabs
+        .get(text(agent, "tab_id"))
+        .or_else(|| tabs.get(text(pane, "tab_id")))
+        .copied()
+        .unwrap_or_default();
+    let label = Label {
+        agent,
+        tab,
+        pane: text(pane, "label"),
+        workspace: name,
+        worker: false,
+    };
+    let title = label.session();
+    if !title.is_empty()
+        && (role == "architect" || title.starts_with("Architect::") || title.starts_with("PR::"))
+    {
+        *name = title.into();
+    }
+}
+
+pub(crate) fn sample(o: &Options) -> String {
+    Label {
+        agent: &serde_json::json!({"title":"Worker::Search"}),
+        tab: "Index",
+        pane: "",
+        workspace: "Docs",
+        worker: true,
+    }
+    .render(o)
+}
+
+fn workspace_names(data: &super::Snapshot) -> HashMap<String, String> {
+    data.workspaces
+        .iter()
+        .map(|w| {
+            let name = w
+                .label
+                .as_ref()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&w.workspace_id);
+            (w.workspace_id.clone(), name.clone())
+        })
+        .collect()
 }

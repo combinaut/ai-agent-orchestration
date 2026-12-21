@@ -13,6 +13,9 @@ impl App {
         self.query = None;
         self.notice.clear();
         self.refresh();
+        if tab == Tab::Sidebar {
+            self.notice = self.sidebar.open();
+        }
         if tab == Tab::Update && self.doctor.live {
             self.update.open();
         }

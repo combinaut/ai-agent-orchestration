@@ -37,9 +37,9 @@ fn exercise(action: Action, home: &Path) {
     master.write_all(b"q").unwrap();
     let child = launch(home, &slave);
     let first = picture(&mut master, b"\x1b[?2026l");
-    assert!(first.contains("Status line"));
+    assert!(first.contains("Architect order"));
     match action {
-        Action::Save => master.write_all(b" sq").unwrap(),
+        Action::Save => master.write_all(b"\x1b[C sq").unwrap(),
         Action::Send(sig) => kill_process(
             Pid::from_raw(child.0.pid().try_into().unwrap()).unwrap(),
             sig,
@@ -100,7 +100,7 @@ fn doctor_tab_receives_background_checks() {
             .unwrap(),
     );
     picture(&mut master, b"\x1b[?2026l");
-    master.write_all(b"\x1b[D").unwrap();
+    master.write_all(b"\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C").unwrap();
     let checks = picture(&mut master, b"Watchers");
     assert!(checks.contains("Settings"));
     master.write_all(b"q").unwrap();

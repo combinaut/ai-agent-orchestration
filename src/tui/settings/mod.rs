@@ -9,6 +9,7 @@ mod mouse;
 mod pages;
 mod rows;
 mod screen;
+mod sidebar;
 mod status;
 use super::window;
 use crate::domain::settings::{Error, Kind, Result, Setting, Store, edit::Draft};
@@ -18,23 +19,25 @@ use std::process::ExitCode;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
+    Sidebar,
     StatusLine,
     Panels,
     Models,
     SourceControl,
-    Advanced,
-    Update,
     Doctor,
+    Update,
+    Advanced,
 }
 
-const TABS: [(Tab, &str); 7] = [
+const TABS: [(Tab, &str); 8] = [
+    (Tab::Sidebar, "Sidebar"),
     (Tab::StatusLine, "Status line"),
     (Tab::Panels, "Panels"),
     (Tab::Models, "Models"),
     (Tab::SourceControl, "Source control"),
-    (Tab::Advanced, "Advanced"),
-    (Tab::Update, "Update"),
     (Tab::Doctor, "Doctor"),
+    (Tab::Update, "Update"),
+    (Tab::Advanced, "Advanced"),
 ];
 
 #[derive(Clone, Copy)]
@@ -73,6 +76,7 @@ pub(super) struct App {
     error: String,
     hits: Vec<(Rect, Hit)>,
     update: super::update::App,
+    sidebar: sidebar::Panel,
     doctor: doctor::Panel,
     ready: bool,
     pub(super) open_editor: bool,
@@ -81,6 +85,13 @@ pub(super) struct App {
 pub(crate) fn run(store: Box<dyn Store>, draft: Draft) -> ExitCode {
     let mut app = App::new(store, draft);
     app.doctor.live = true;
+    match crate::external::sidebar::Session::for_popup() {
+        Ok(session) => {
+            app.sidebar.session = session;
+            app.notice = app.sidebar.open();
+        }
+        Err(e) => app.notice = format!("Sidebar: {e}"),
+    }
     match window::run(&mut app) {
         Ok(code) => ExitCode::from(code),
         Err(e) => {
@@ -93,7 +104,8 @@ pub(crate) fn run(store: Box<dyn Store>, draft: Draft) -> ExitCode {
 impl App {
     fn new(store: Box<dyn Store>, draft: Draft) -> Self {
         let mut app = Self {
-            tab: Tab::StatusLine,
+            tab: Tab::Sidebar,
+            sidebar: sidebar::Panel::default(),
             focus: Focus::Browse,
             query: None,
             index: 0,
@@ -109,7 +121,7 @@ impl App {
             ready: false,
             open_editor: false,
         };
-        app.visit(Tab::StatusLine);
+        app.visit(Tab::Sidebar);
         app
     }
 

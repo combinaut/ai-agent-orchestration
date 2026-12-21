@@ -11,13 +11,13 @@ pub(super) struct Item {
 }
 
 impl Item {
-    fn heading(text: &str) -> Self {
+    pub(super) fn heading(text: &str) -> Self {
         Self {
             line: Line::from(format!("  {text}")).bold(),
             index: None,
         }
     }
-    fn entry(index: usize, text: String) -> Self {
+    pub(super) fn entry(index: usize, text: String) -> Self {
         Self {
             line: Line::from(if text.chars().any(char::is_control) {
                 clean(&text)
@@ -33,6 +33,9 @@ impl App {
     pub(super) fn items(&self, width: u16) -> (Vec<Item>, usize) {
         if let Focus::Edit(_, Editor::List(e)) = &self.focus {
             return (entries(e), e.index);
+        }
+        if self.sidebar_open() {
+            return self.sidebar.items();
         }
         if self.status_open() {
             let mut rows = vec![Item::heading("Status line")];
@@ -50,6 +53,11 @@ impl App {
         for (i, row) in visible.into_iter().enumerate() {
             self.heading(&mut items, &mut section, row);
             items.push(Item::entry(i, self.value_line(row, width)));
+            if self.query.is_none() && row.setting.key == "watchers.service" {
+                items.push(Item::heading(
+                    "  python3                   Retired · watchers run in orch",
+                ));
+            }
         }
         if items.is_empty() {
             items.push(Item::heading("no setting matches"));

@@ -43,7 +43,7 @@ pub(super) fn title(name: &str) -> String {
         })
         .collect()
 }
-pub(super) fn icon(name: &str, choice: &str) -> String {
+pub(crate) fn icon(name: &str, choice: &str) -> String {
     let vendor = name.split('-').next().unwrap_or_default().to_lowercase();
     let family = if vendor == "codex" { "gpt" } else { &vendor };
     match choice {

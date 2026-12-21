@@ -20,6 +20,11 @@ pub(super) struct Entries {
     sep: char,
 }
 
+pub(super) fn next_choice<T: PartialEq>(choices: &[T], value: &T) -> Option<usize> {
+    let index = choices.iter().position(|item| item == value)?;
+    Some((index + 1) % choices.len())
+}
+
 pub(super) fn choices(kind: Kind) -> &'static [&'static str] {
     match kind {
         Kind::Boolean => &["1", "0"],

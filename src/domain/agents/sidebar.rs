@@ -1,0 +1,54 @@
+use super::{Groups, SWATCHES};
+use std::collections::{BTreeMap, HashMap};
+
+pub(crate) struct Edits {
+    initial: Groups,
+    pub groups: Groups,
+    colors: BTreeMap<String, String>,
+}
+
+impl Edits {
+    pub(crate) fn new(groups: Groups) -> Self {
+        Self {
+            initial: groups.clone(),
+            groups,
+            colors: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn dirty(&self) -> bool {
+        self.initial.options != self.groups.options
+            || self.initial.order != self.groups.order
+            || !self.colors.is_empty()
+    }
+
+    pub(crate) fn cycle_color(&mut self, id: &str) {
+        let next = (self.groups.band(id) + 1) % SWATCHES.len();
+        self.colors.insert(id.into(), SWATCHES[next].0.into());
+        self.groups.recolor(&self.initial, &self.colors);
+    }
+
+    pub(crate) fn merge(&self, live: &mut Groups) {
+        for (key, value) in &self.groups.options {
+            if self.initial.options.get(key) != Some(value) {
+                live.options.insert(key.clone(), value.clone());
+            }
+        }
+        if self.groups.order != self.initial.order {
+            let positions: HashMap<_, _> = self
+                .groups
+                .order
+                .iter()
+                .enumerate()
+                .map(|(i, k)| (k, i))
+                .collect();
+            live.order
+                .sort_by_key(|id| positions.get(id).copied().unwrap_or(usize::MAX));
+        }
+        if !self.colors.is_empty() {
+            let mut edits = self.colors.clone();
+            edits.retain(|id, _| live.colors.contains_key(id));
+            live.recolor(&live.clone(), &edits);
+        }
+    }
+}

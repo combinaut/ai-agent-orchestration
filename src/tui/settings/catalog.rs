@@ -1,3 +1,4 @@
+pub(super) mod sidebar;
 use super::{Row, Tab};
 use crate::domain::settings::settings;
 

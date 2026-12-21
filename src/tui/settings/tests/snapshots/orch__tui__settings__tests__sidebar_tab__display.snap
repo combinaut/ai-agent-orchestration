@@ -1,0 +1,28 @@
+---
+source: src/tui/settings/tests/sidebar_tab.rs
+expression: "picture(&mut app, 100, 24)"
+---
+ Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+  Sidebar display
+  > Row label                           Name
+    ▎ · Codex · ✓ Search
+    Vendor icons                        Text
+    Group colours                       On
+    Group headings                      Off
+    Group spacing                       On
+    Short names                         On
+    State marks                         On
+    Animate work                        On
+    Done tick                           until seen
+    Keep question until work resumes    On
+    Idle grace (seconds)                2.5
+    Fresh for (minutes)                 15
+    Fade after (minutes)                480
+    Panel background                    Plum
+    Appearance                          System
+    Tab bar path                        Compact
+    Tab bar branch                      On
+    Tab bar to-do and pane tokens       On
+
+
+↑↓ select · Space change · e order · s save · r reset · ←→ tab · q close

@@ -16,6 +16,25 @@ impl Groups {
     pub(crate) fn band(&self, key: &str) -> usize {
         self.colors.get(key).and_then(|s| index(s)).unwrap_or(7)
     }
+    pub(super) fn recolor(
+        &mut self,
+        initial: &Self,
+        edits: &std::collections::BTreeMap<String, String>,
+    ) {
+        let mut saved = Self {
+            colors: initial.colors.clone(),
+            chosen_colors: initial.chosen_colors.clone(),
+            ..Self::default()
+        };
+        let chosen = saved.chosen_colors.get_or_insert_default();
+        saved
+            .colors
+            .retain(|key, color| chosen.contains(key) || !edits.values().any(|v| v == color));
+        saved.colors.extend(edits.clone());
+        chosen.extend(edits.keys().cloned());
+        self.colors.clear();
+        self.assign(&saved);
+    }
     pub(super) fn assign(&mut self, saved: &Self) {
         let mut usage = [0usize; 8];
         usage[7] = usize::from(!self.pinned.is_empty());

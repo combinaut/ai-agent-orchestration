@@ -1,5 +1,5 @@
 pub(crate) mod icons;
-mod labels;
+pub(crate) mod labels;
 mod layout;
 mod rows;
 use crate::domain::agents::{Activity, Groups, Options, Snapshot, text};

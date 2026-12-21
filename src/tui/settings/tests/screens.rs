@@ -25,21 +25,22 @@ fn tab_screens() {
 
 #[test]
 fn native_tabs_wrap_in_both_directions() {
-    let (mut app, _home) = setup(Tab::StatusLine);
+    let (mut app, _home) = setup(Tab::Sidebar);
     app.event(&key(Key::Left));
-    assert!(app.tab == Tab::Doctor);
+    assert!(app.tab == Tab::Advanced);
     app.event(&key(Key::Right));
-    assert!(app.tab == Tab::StatusLine);
+    assert!(app.tab == Tab::Sidebar);
     assert_eq!(
         TABS.map(|(_, name)| name),
         [
+            "Sidebar",
             "Status line",
             "Panels",
             "Models",
             "Source control",
-            "Advanced",
+            "Doctor",
             "Update",
-            "Doctor"
+            "Advanced"
         ]
     );
 }
