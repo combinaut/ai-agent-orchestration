@@ -31,6 +31,14 @@ fn old_cursor_only_imports_unseen_lines() {
         json!({"events":[event(1),event(2)],"before":{},"fails":0}).to_string(),
     )
     .unwrap();
+    run(root, "answers");
+    assert_eq!(
+        data(&root.join("answers.json"))["events"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
     run(root, "inbox");
     run(root, "inbox");
     let lines = fs::read_to_string(root.join("coordinator-feed.log")).unwrap();

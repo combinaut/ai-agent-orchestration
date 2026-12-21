@@ -106,21 +106,31 @@ impl Store {
         if matches!(mode, Mode::Feed | Mode::Inbox | Mode::Focus | Mode::Usage) {
             return Ok(State::default());
         }
-        self.seed(mode.name())
+        self.seed(mode.name(), now)
     }
     pub(crate) fn save(
         &mut self,
         mode: Mode,
+        state: State,
+        alerts: &[Alert],
+        now: i64,
+    ) -> Result<()> {
+        self.save_with_delivery(mode, state, alerts, alerts, now)
+    }
+    pub(crate) fn save_with_delivery(
+        &mut self,
+        mode: Mode,
         mut state: State,
         alerts: &[Alert],
+        delivery: &[Alert],
         now: i64,
     ) -> Result<()> {
         let name = mode.name();
         let tx = self.conn.transaction()?;
         history(&tx, name, &mut state, alerts, now)?;
         cursor::advance(&tx, name, state.seq, now)?;
-        if mode != Mode::Prs && !self.preview && !alerts.is_empty() {
-            policy::apply(&tx, name, alerts, now)?;
+        if mode != Mode::Prs && !self.preview && !delivery.is_empty() {
+            policy::apply(&tx, name, delivery, now)?;
         }
         let data = serde_json::to_string(&state)?;
         if data.len() > 8 * 1024 * 1024 {

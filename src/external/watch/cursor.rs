@@ -1,6 +1,8 @@
+mod import;
 use super::{
     Alert, Mode, OptionalExtension, Result, State, Store, Value, atomic, json, params, queue, read,
 };
+use import::import;
 use rusqlite::Transaction;
 const CURSOR: &str = "coordinator-deliver.cursor";
 pub(super) fn advance(tx: &Transaction<'_>, name: &str, seq: i64, now: i64) -> Result<()> {
@@ -101,21 +103,37 @@ impl Store {
         tx.commit()?;
         Ok(())
     }
-    pub(super) fn seed(&self, name: &str) -> Result<State> {
+    fn bootstrap(&self, name: &str, now: i64) -> Result<()> {
+        let path = self.dir.join(CURSOR);
+        let prior: Value = if path.try_exists()? {
+            serde_json::from_str(&read(&path, 8 * 1024 * 1024)?)?
+        } else {
+            Value::Null
+        };
+        self.replay(name, &prior[name], now)
+    }
+    pub(super) fn seed(&self, name: &str, now: i64) -> Result<State> {
         let path = self.dir.join(format!("{name}.json"));
         if self.preview || !path.try_exists()? {
             return Ok(State::default());
         }
         let mut data: Value = serde_json::from_str(&read(&path, 8 * 1024 * 1024)?)?;
-        let seq = data["events"]
-            .as_array()
-            .and_then(|events| events.last())
-            .and_then(|e| e["seq"].as_i64())
-            .unwrap_or_default();
+        if name != "prs" {
+            self.bootstrap(name, now)?;
+        }
+        let seq = last_seq(&data);
         let mut state = State {
             seq,
             ..State::default()
         };
+        if path
+            .metadata()?
+            .modified()?
+            .elapsed()
+            .is_ok_and(|age| age.as_secs() >= 86400)
+        {
+            return Ok(state);
+        }
         match name {
             "prs" | "audit" | "pulls" => state.before = data["before"].take(),
             "context" | "hog" => {
@@ -129,47 +147,11 @@ impl Store {
         Ok(state)
     }
 }
-fn import(tx: &Transaction<'_>, name: &str, raw: &Value, seen: i64, now: i64) -> Result<i64> {
-    let mut seq = seen;
-    for event in raw["events"].as_array().into_iter().flatten() {
-        let Some(n) = event["seq"].as_i64().filter(|n| *n > seq) else {
-            continue;
-        };
-        let row: Value = serde_json::from_str(event["line"].as_str().unwrap_or("{}"))?;
-        let at = event["at"]
-            .as_f64()
-            .and_then(|n| std::time::Duration::try_from_secs_f64(n).ok())
-            .and_then(|v| i64::try_from(v.as_secs()).ok())
-            .unwrap_or(now)
-            .min(now);
-        seq = n;
-        if at <= now - 3600 {
-            continue;
-        }
-        let alerts = row["events"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(|s| parse(name, s))
-            .collect::<Vec<_>>();
-        queue::enqueue(tx, name, &alerts, at)?;
-    }
-    Ok(seq)
-}
-fn parse(name: &str, s: &str) -> Alert {
-    if s.ends_with(" cleared") || s.starts_with("CLEARED ") || s.contains(" RECOVERED") {
-        return Alert::clear(s);
-    }
-    let mut a = Alert::start(s);
-    if matches!(name, "workers" | "context" | "pulls" | "todo") && !s.starts_with("WORKER WAITING ")
-    {
-        a.owner = s
-            .split_whitespace()
-            .take(5)
-            .find_map(|word| word.strip_prefix("owner="))
-            .filter(|id| *id != "?")
-            .map(str::to_owned);
-    }
-    a
+
+fn last_seq(data: &Value) -> i64 {
+    data["events"]
+        .as_array()
+        .and_then(|events| events.last())
+        .and_then(|e| e["seq"].as_i64())
+        .unwrap_or_default()
 }

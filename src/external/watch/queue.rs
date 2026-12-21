@@ -7,7 +7,17 @@ pub(super) fn enqueue(tx: &Transaction<'_>, name: &str, alerts: &[Alert], now: i
         if a.reason == "clear" && a.text.starts_with("WORKER WAITING ") {
             cancel_waiting(tx, &a.text)?;
         }
-        insert.execute(params![name, now, serde_json::to_string(a)?, now])?;
+        let body = serde_json::to_string(a)?;
+        if a.reason == "wake"
+            && tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM outbox WHERE alert=? AND at>?)",
+                params![body, now - 3600],
+                |r| r.get::<_, bool>(0),
+            )?
+        {
+            continue;
+        }
+        insert.execute(params![name, now, body, now])?;
     }
     let dropped=tx.execute("DELETE FROM outbox WHERE at<=? OR id NOT IN (SELECT id FROM outbox ORDER BY id DESC LIMIT 200)",[now-3600])?;
     if dropped > 0 {
