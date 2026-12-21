@@ -23,6 +23,7 @@ use std::{io, path::Path};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Mode {
     Cycle,
+    Check,
     Usage,
     Focus,
     Todo,
@@ -56,6 +57,7 @@ impl Mode {
             Self::Focus => "focus",
             Self::Usage => "usage",
             Self::Cycle => "cycle",
+            Self::Check => "check",
             Self::Feed => "feed",
         }
     }
@@ -71,7 +73,7 @@ impl Mode {
             Self::Prs => (60, 600),
             Self::Focus => (900, 120),
             Self::Usage => (60, 30),
-            Self::Cycle => (60, 1800),
+            Self::Cycle | Self::Check => (60, 1800),
             Self::Feed => (10, 5),
         }
     }
@@ -130,7 +132,7 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
         Mode::Todo => todo::scan(&mut db, &old, paths, now),
         Mode::Focus => focus::scan(paths),
         Mode::Usage => usage::scan(paths, now),
-        Mode::Cycle => Err(Error::Invalid("cycle requires supervisor".into())),
+        Mode::Cycle | Mode::Check => Err(Error::Invalid("batch requires supervisor".into())),
         Mode::Feed => inbox::follow(&db, now),
     }
 }

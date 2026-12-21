@@ -26,8 +26,8 @@ pub(crate) fn run(
     for signal in [SIGTERM, SIGHUP, SIGINT] {
         flag::register(signal, stop.clone())?;
     }
-    if mode == Mode::Cycle {
-        return cycle(dir, &stop);
+    if matches!(mode, Mode::Cycle | Mode::Check) {
+        return batch::run(mode, dir, &stop);
     }
     let (period, budget) = mode.timing();
     let (delay, feed) = cadence(mode, dir, once, interval.unwrap_or(period));
@@ -117,34 +117,6 @@ fn wait(job: &subprocess::Job, end: Instant, stop: &AtomicBool) -> Result<()> {
         "watcher deadline exceeded or stopped".into(),
     ))
 }
-fn cycle(dir: &Path, stop: &AtomicBool) -> Result<()> {
-    let preview = dir.join("preview");
-    std::fs::create_dir_all(&preview)?;
-    let mut result = Ok(());
-    for mode in [
-        Mode::Context,
-        Mode::Workers,
-        Mode::Hog,
-        Mode::Balance,
-        Mode::Host,
-        Mode::Audit,
-        Mode::Todo,
-        Mode::Answers,
-    ] {
-        if stop.load(Ordering::Relaxed) {
-            break;
-        }
-        let budget = Duration::from_secs(mode.timing().1);
-        if let Err(e) = scan(mode, &preview, stop, budget, None, true) {
-            eprintln!("{} preview failed: {e}", mode.name());
-            result = Err(e);
-        }
-    }
-    let mut store = watch::Store::open(&preview)?;
-    store.preview = true;
-    store.sync_cursor(jiff::Timestamp::now().as_second(), true)?;
-    result
-}
 fn cadence(
     mode: Mode,
     dir: &Path,
@@ -173,3 +145,4 @@ fn stop_scan(job: &subprocess::Job) {
     let _ = job.wait_timeout(Duration::from_secs(1));
     job.detach();
 }
+mod batch;
