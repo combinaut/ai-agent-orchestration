@@ -154,7 +154,7 @@ fn snapshot(
     facts: Vec<(String, String)>,
 ) -> Value {
     let mut approvals = ids(&prior["seen_approvals"]);
-    let mut current = json!({"title":pr["title"],"head":pr["headRefOid"],"base":pr["baseRefName"],"owner":owner,"lines":{},"identities":{},"seen_reviews":seen(prior,pr,bot),"gate_checks":pr["gates"],"check_failures":[]});
+    let mut current = json!({"id":pr["id"],"title":pr["title"],"head":pr["headRefOid"],"base":pr["baseRefName"],"owner":owner,"lines":{},"identities":{},"seen_reviews":seen(prior,pr,bot),"gate_checks":pr["gates"],"check_failures":[]});
     for (kind, detail) in facts {
         let value = identity(pr, &kind, &detail, bot);
         if kind == "APPROVED-OLDHEAD" {

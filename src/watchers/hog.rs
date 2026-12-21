@@ -54,9 +54,13 @@ fn step(old: &State, rows: &Rows<'_>, settings: &Values, _now: i64) -> (State, V
         let Some(kind) = hit(row, settings) else {
             continue;
         };
-        let key = format!("{}:{}:{kind}:{}", row.pid, row.start, row.name);
+        let key = format!("{}:{}:{kind}", row.pid, row.start);
         let line = detail(kind, row, rows);
-        if !old.active.contains_key(&key) {
+        let prior = old.active.get(&key);
+        if let Some(previous) = prior.filter(|v| clear(v) != clear(&line)) {
+            alerts.push(clear(previous));
+        }
+        if prior.is_none_or(|v| clear(v) != clear(&line)) {
             alerts.push(Alert::start(&line));
         }
         next.active.insert(key, line);
@@ -65,14 +69,20 @@ fn step(old: &State, rows: &Rows<'_>, settings: &Values, _now: i64) -> (State, V
         if next.active.contains_key(key) {
             continue;
         }
-        let prefix = line.split_once(" rss=").map_or(line.as_str(), |(a, _)| a);
-        let comm = line
-            .split_once(" comm=")
-            .and_then(|(_, s)| s.split_once(" cmd="))
-            .map_or("", |(s, _)| s);
-        alerts.push(Alert::clear(&format!("{prefix} comm={comm} cleared")));
+        let ended = clear(line);
+        if !next.active.values().any(|v| clear(v) == ended) {
+            alerts.push(ended);
+        }
     }
     (next, alerts)
+}
+fn clear(line: &str) -> Alert {
+    let prefix = line.split_once(" rss=").map_or(line, |(a, _)| a);
+    let comm = line
+        .split_once(" comm=")
+        .and_then(|(_, s)| s.split_once(" cmd="))
+        .map_or("", |(s, _)| s);
+    Alert::clear(&format!("{prefix} comm={comm} cleared"))
 }
 fn hit(p: &Process<'_>, cfg: &Values) -> Option<&'static str> {
     let git = p.name == "git";
@@ -114,7 +124,12 @@ fn detail(kind: &str, p: &Process<'_>, rows: &Rows<'_>) -> String {
     text
 }
 fn short(s: &str, n: usize) -> String {
-    s.chars().take(n).collect()
+    s.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(n)
+        .collect()
 }
 
 fn log_status(db: &Store, old: &State, state: &mut State, alerts: &mut Vec<Alert>, now: i64) {
@@ -145,6 +160,11 @@ mod tests {
         let rows = Rows::from([("12", process(data, &BTreeMap::new()).unwrap())]);
         let cfg = Values::from([("ORCH_HOG_GIT_GB", "2".into())]);
         let (state, events) = step(&State::default(), &rows, &cfg, 1);
+        assert!(
+            state
+                .active
+                .contains_key("12:Sun Dec 20 00:00:00 2026:GITBIG")
+        );
         assert!(events[0].text.starts_with("GITBIG pid=12 rss=2.0GB"));
         assert_eq!(step(&state, &rows, &cfg, 2).1, Vec::new());
         assert_eq!(

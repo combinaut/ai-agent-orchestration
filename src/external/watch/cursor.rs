@@ -1,5 +1,6 @@
 mod import;
 mod pending;
+mod seed;
 use super::{
     Alert, Mode, OptionalExtension, Result, State, Store, Value, atomic, json, params, queue, read,
 };
@@ -141,16 +142,7 @@ impl Store {
         {
             return Ok(state);
         }
-        match name {
-            "prs" | "audit" | "pulls" => state.before = data["before"].take(),
-            "context" | "hog" => {
-                state.active = serde_json::from_value(data["before"].take()).unwrap_or_default();
-            }
-            _ => {}
-        }
-        if name == "pulls" && !state.before.is_null() {
-            state.since.insert("baseline".into(), 1);
-        }
+        seed::restore(name, &mut data, &mut state);
         Ok(state)
     }
 }
