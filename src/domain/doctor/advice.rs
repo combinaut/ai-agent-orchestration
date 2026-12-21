@@ -79,3 +79,27 @@ pub(crate) fn payload(values: &Values, checks: &[Check]) -> Option<Vec<u8>> {
         .collect();
     serde_json::to_vec(&json!({"checks":rows,"settings":safe})).ok()
 }
+
+#[test]
+fn private_diagnostics_are_never_sent() {
+    let values = Values::from([("ORCH_PR_AUTHOR", "hidden-author".into())]);
+    let checks = [
+        "Inspect git worktree prune --dry-run in \"/private/clone with spaces\" (1 prunable).",
+        "Fetch failed with ghp_private or hidden-author",
+        "This copy is on branch secret-branch, not main, so it cannot be updated here.",
+    ]
+    .map(|text| Check {
+        name: "Install".into(),
+        hint: String::new(),
+        result: super::Finding::bad(text),
+    });
+    let text = String::from_utf8(payload(&values, &checks).unwrap()).unwrap();
+    for private in [
+        "secret-branch",
+        "ghp_private",
+        "hidden-author",
+        "clone with spaces",
+    ] {
+        assert!(!text.contains(private));
+    }
+}

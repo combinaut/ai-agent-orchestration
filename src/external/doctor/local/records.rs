@@ -21,7 +21,10 @@ fn stale(path: &Path) -> bool {
     }
     let mut fields = text.split_whitespace();
     let process = fields.next().and_then(pid);
-    let group = fields.next().map_or(process, pid);
+    let mut group = fields.next().map_or(process, pid);
+    if fields.next().is_some() {
+        group = None;
+    }
     let gone = Err(rustix::io::Errno::SRCH);
     !process.is_some_and(|p| test_kill_process(p) != gone)
         && !group.is_some_and(|p| test_kill_process_group(p) != gone)
