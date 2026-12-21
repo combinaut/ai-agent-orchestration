@@ -99,8 +99,8 @@ pub(crate) fn print(
     now: f64,
     warnings: &mut Vec<String>,
 ) -> Result<String> {
-    let mut values = resolve(home, env, file);
-    models::normalize(&mut values, warnings)?;
+    let mut values = resolved(home, env, file, warnings)?;
+    models::inherit(&mut values);
     if !env.contains_key("ORCH_REVIEW_FINALIZE_COMMANDS") {
         warnings.extend(file.warnings.iter().cloned());
     }
@@ -108,12 +108,6 @@ pub(crate) fn print(
     let mut output = String::new();
     for s in settings().filter(|s| s.global()) {
         let value = &values[s.env];
-        if value.chars().any(|c| c.is_ascii_control() && c != '\t') {
-            return Err(Error(format!(
-                "{}: the value contains a control character; one setting must stay on one line",
-                s.env
-            )));
-        }
         output.push_str(s.env);
         output.push('=');
         output.push_str(value);
@@ -135,3 +129,23 @@ pub(crate) trait Store {
 
 mod repo;
 pub(crate) use repo::repo;
+
+pub(crate) fn resolved(
+    home: &str,
+    env: &Values,
+    file: &Layer,
+    warnings: &mut Vec<String>,
+) -> Result<Values> {
+    let mut values = resolve(home, env, file);
+    models::normalize(&mut values, warnings)?;
+    for s in settings().filter(|s| s.global()) {
+        let value = &values[s.env];
+        if value.chars().any(|c| c.is_ascii_control() && c != '\t') {
+            return Err(Error(format!(
+                "{}: the value contains a control character; one setting must stay on one line",
+                s.env
+            )));
+        }
+    }
+    Ok(values)
+}

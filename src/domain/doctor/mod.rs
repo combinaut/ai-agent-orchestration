@@ -64,14 +64,13 @@ pub(crate) fn filled(v: &str) -> bool {
     !(v.is_empty() || v.starts_with('<') && v.ends_with('>'))
 }
 pub(crate) fn model_keys(family: &str) -> impl Iterator<Item = &'static settings::Setting> {
+    let tool = crate::domain::agents::providers::TOOLS
+        .iter()
+        .find(|tool| tool.id == family);
     settings::settings().filter(move |s| {
-        let Some(name) = s.key.strip_prefix("models.") else {
-            return false;
-        };
-        if family == "claude" {
-            return matches!(name, "coordinator" | "architect");
-        }
-        name.starts_with(family)
+        tool.is_some_and(|t| {
+            t.models.contains(&s.key) || t.id == "pi" && s.key == "models.pi_models"
+        })
     })
 }
 pub(crate) fn configuration(values: &Values) -> Finding {
@@ -80,7 +79,9 @@ pub(crate) fn configuration(values: &Values) -> Finding {
     };
     let missing = providers
         .split(',')
-        .filter(|p| *p != "pi")
+        .filter(|p| {
+            *p != "pi" && (*p == "claude" || !model_keys(p).any(|s| filled(&values[s.env])))
+        })
         .flat_map(model_keys)
         .filter(|s| !filled(&values[s.env]))
         .map(|s| s.key)

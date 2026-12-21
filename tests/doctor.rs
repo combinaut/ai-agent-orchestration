@@ -168,3 +168,32 @@ fn batch_continues_after_failure() {
         "{log}"
     );
 }
+
+#[test]
+fn inherited_tier_stays_unset() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    fs::create_dir(root.join(".codex")).unwrap();
+    fs::create_dir(root.join(".claude")).unwrap();
+    fs::write(
+        root.join(".claude/orchestration.toml"),
+        "[models]\ncodex_worker='gpt-1-small'",
+    )
+    .unwrap();
+    fs::write(root.join(".codex/models_cache.json"),r#"{"models":[{"slug":"gpt-1-small","visibility":"list","upgrade":{"model":"gpt-2-small"}},{"slug":"gpt-2-small","visibility":"list"},{"slug":"gpt-9-small","visibility":"hide"}]}"#).unwrap();
+    let result = doctor(root).output().unwrap();
+    let data: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(data["checks"]["Settings"]["ok"], true);
+    let changes = data["checks"]["codex models"]["changes"]
+        .as_array()
+        .unwrap();
+    assert!(
+        !data["checks"]["codex models"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("effort")
+    );
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0]["key"], "models.codex_worker");
+    assert_eq!(changes[0]["model"], "gpt-2-small");
+}

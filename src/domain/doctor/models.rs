@@ -8,14 +8,11 @@ pub(crate) struct Catalog {
     pub(crate) ids: Vec<String>,
     pub(crate) upgrades: BTreeMap<String, String>,
 }
-fn generation(model: &str) -> (String, Vec<u64>) {
+fn generation(re: &Regex, model: &str) -> (String, Vec<u64>) {
     let model = model
         .rsplit_once('-')
         .filter(|(_, date)| date.len() == 8 && date.bytes().all(|b| b.is_ascii_digit()))
         .map_or(model, |(base, _)| base);
-    let Ok(re) = Regex::new(r"(?:^|[^a-z0-9])([0-9]+(?:[.-][0-9]+)*)(?:$|[^a-z0-9])") else {
-        return (model.into(), vec![]);
-    };
     let Some(m) = re.captures(model).and_then(|c| c.get(1)) else {
         return (model.into(), vec![]);
     };
@@ -29,15 +26,18 @@ fn generation(model: &str) -> (String, Vec<u64>) {
             .collect(),
     )
 }
+fn generations() -> Option<Regex> {
+    Regex::new(r"(?:^|[^a-z0-9])([0-9]+(?:[.-][0-9]+)*)(?:$|[^a-z0-9])").ok()
+}
 impl Catalog {
-    fn successor(&self, current: &str) -> Option<(&str, &'static str)> {
+    fn successor(&self, re: &Regex, current: &str) -> Option<(&str, &'static str)> {
         if let Some(pick) = self.upgrades.get(current).filter(|p| self.ids.contains(*p)) {
             return Some((pick, "the CLI names this successor"));
         }
-        let (shape, version) = generation(current);
+        let (shape, version) = generation(re, current);
         self.ids
             .iter()
-            .map(|id| (id, generation(id)))
+            .map(|id| (id, generation(re, id)))
             .filter(|(_, (key, v))| *key == shape && *v > version)
             .max_by(|a, b| a.1.1.cmp(&b.1.1))
             .map(|(id, _)| (id.as_str(), "newer listed generation in the same tier"))
@@ -80,10 +80,17 @@ fn preserves_tier() {
         ..Catalog::default()
     };
     assert_eq!(
-        catalog.successor("claude-opus-5-1-20261010").unwrap().0,
+        catalog
+            .successor(&generations().unwrap(), "claude-opus-5-1-20261010")
+            .unwrap()
+            .0,
         "claude-opus-5-2"
     );
-    assert!(catalog.successor("claude-opus-5-2").is_none());
+    assert!(
+        catalog
+            .successor(&generations().unwrap(), "claude-opus-5-2")
+            .is_none()
+    );
 }
 
 fn for_current(
@@ -94,8 +101,9 @@ fn for_current(
     issues: &mut Vec<String>,
     result: &mut Finding,
 ) {
+    let Some(re) = generations() else { return };
     for current in raw.split(',').filter(|v| filled(v)) {
-        let Some((model, reason)) = catalog.successor(current) else {
+        let Some((model, reason)) = catalog.successor(&re, current) else {
             missing(catalog, current, key, issues);
             continue;
         };

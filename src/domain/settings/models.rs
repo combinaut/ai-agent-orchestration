@@ -97,6 +97,9 @@ pub(super) fn normalize(values: &mut Values, warnings: &mut Vec<String>) -> Resu
         "ORCH_STATUSLINE_BLOCKS",
         blocks(&values["ORCH_STATUSLINE_BLOCKS"], warnings),
     );
+    Ok(())
+}
+pub(super) fn inherit(values: &mut Values) {
     for [a, b] in [CODEX, CURSOR, GEMINI] {
         match (filled(&values[a]), filled(&values[b])) {
             (true, false) => {
@@ -108,7 +111,6 @@ pub(super) fn normalize(values: &mut Values, warnings: &mut Vec<String>) -> Resu
             _ => (),
         }
     }
-    Ok(())
 }
 
 impl super::edit::Draft {
