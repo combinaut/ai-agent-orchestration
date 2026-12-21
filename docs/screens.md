@@ -30,6 +30,8 @@ Check how much quota remains. If a provider is likely to run out, the warning of
 
 Open the **Status line** tab in settings. Press Space to toggle a block or Shift+↑/↓ to move it. The preview shows the selected blocks in order.
 
+![Status line editor with block choices, ordering controls and a coloured preview](assets/screens/status-line-settings.png)
+
 The context indicator changes colour as the window fills. These examples show 81%, 29% and 9% remaining.
 
 ![Three stacked status lines with Claude, Codex and Gemini usage](assets/screens/status-line.png)
