@@ -6,7 +6,6 @@ pub(super) struct Info<'a> {
     pub now: f64,
     pub first: bool,
     pub gap: bool,
-    pub last: bool,
     pub tab: &'a str,
     pub pane: &'a str,
 }
@@ -20,7 +19,7 @@ pub(super) fn icons(row: &Value) -> Value {
             .collect(),
     )
 }
-fn mark(status: &str, now: f64, o: &Options) -> String {
+pub(super) fn mark(status: &str, now: f64, o: &Options) -> String {
     if !o.on("marks") {
         return String::new();
     }
@@ -35,7 +34,7 @@ fn mark(status: &str, now: f64, o: &Options) -> String {
         "unknown" => "◌",
         "working" => ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
             [usize::try_from(step).unwrap_or_default()],
-        _ => "○",
+        _ => "",
     }
     .into()
 }
@@ -49,11 +48,7 @@ impl Info<'_> {
             worker,
         }
         .render(o);
-        let prefix = match (worker, self.last) {
-            (false, _) => "\u{200b}",
-            (true, true) => "└─ ",
-            (true, false) => "├─ ",
-        };
+        let prefix = if worker { "" } else { "\u{200b}" };
         let mark = mark(self.status, self.now, o);
         let full = format!(
             "{prefix}{}",

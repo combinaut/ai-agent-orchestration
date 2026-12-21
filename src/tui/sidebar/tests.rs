@@ -93,9 +93,18 @@ fn display_settings() {
     assert_eq!(rows[0].params["tokens"]["side_group"], "Shop");
     assert_eq!(
         rows[1].params["tokens"],
-        json!({"side_blocked":"├─ Review · Worker::Search"})
+        json!({"side_blocked":"Review · Worker::Search"})
     );
     let config = render("", &o).unwrap();
     assert!(config.contains("gruvbox-light"));
     assert!(config.contains("#000000"));
+}
+
+#[test]
+fn idle_tiers_have_no_mark() {
+    let g = Groups::default();
+    let o = Options::new(&g, "Font");
+    for state in ["fresh", "idle", "stale"] {
+        assert_eq!(rows::mark(state, 0., &o), "");
+    }
 }

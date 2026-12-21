@@ -163,7 +163,6 @@ impl<'a> Index<'a> {
             now,
             first: self.seen.insert(owner),
             gap: next.is_some_and(|v| *v != owner),
-            last: next != Some(&owner),
             tab: self
                 .tabs
                 .get(text(a, "tab_id"))

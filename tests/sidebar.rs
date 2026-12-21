@@ -75,11 +75,8 @@ fn recovery_publishes_legacy_layout_and_grouped_rows() {
     fs::create_dir(root.join(".claude")).unwrap();
     fs::write(&path, r#"{"options":{"icons":"Font"}}"#).unwrap();
     let mut child = launch(root, "recover");
-    let mut legacy: Value =
-        serde_json::from_str(include_str!("fixtures/sidebar-legacy.json")).unwrap();
+    let legacy: Value = serde_json::from_str(include_str!("fixtures/sidebar-legacy.json")).unwrap();
     setup(&listener, &legacy);
-    legacy["metadata"][1]["tokens"]["side_blocked"] = "├─ ? Search".into();
-    legacy["metadata"][2]["tokens"]["side_fresh"] = "└─ ○ Docs".into();
     for row in legacy["metadata"].as_array().unwrap() {
         let method = if row.get("pane_id").is_some() {
             "pane.report_metadata"
