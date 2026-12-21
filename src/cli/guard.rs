@@ -18,10 +18,15 @@ pub(super) struct Options {
     /// Read an agy tool event and emit a permission decision.
     #[arg(long)]
     agy: bool,
+    /// Deny confirmation requests for the Codex Bash hook.
+    #[arg(long, conflicts_with = "agy")]
+    codex: bool,
     /// Return status 1 on invalid Bash input.
     #[arg(long)]
     strict_errors: bool,
 }
+const DOWNLOAD: &str = "downloads and runs a script";
+const ASK_FIRST: &str = "downloads and runs a script; ask the user first";
 const EVENT: &str = "The agy hook could not read the command or its working directory.";
 const ERROR: &str = "The agy hook could not obtain a valid decision from the shared Bash guard.";
 enum Request {
@@ -156,13 +161,28 @@ pub(super) fn run(opts: Options) -> ExitCode {
 
     if opts.agy {
         println!("{}", adapter::decide(&system, &command, &dir));
-    } else if let Err(error) = guard::evaluate(&system, &command, &dir) {
-        let reason = error.to_string();
-        if reason.starts_with("script scan budget exhausted") {
-            log(&system.home(), "guard-bash scan-budget", &reason);
-        }
-        eprintln!("{reason}");
-        return ExitCode::from(error.exit_code());
+        return ExitCode::SUCCESS;
     }
-    ExitCode::SUCCESS
+    let (status, reason) = match guard::decide(&system, &command, &dir) {
+        guard::Decision::Allow => return ExitCode::SUCCESS,
+        guard::Decision::Ask(_) if opts.codex => (guard::DENIED, ASK_FIRST.to_owned()),
+        guard::Decision::Ask(url) => {
+            println!("{}", approval(&url));
+            return ExitCode::SUCCESS;
+        }
+        guard::Decision::Deny(error) => (error.exit_code(), error.to_string()),
+    };
+    if reason.starts_with("script scan budget exhausted") {
+        log(&system.home(), "guard-bash scan-budget", &reason);
+    }
+    eprintln!("{reason}");
+    ExitCode::from(status)
+}
+
+fn approval(url: &str) -> Value {
+    json!({"hookSpecificOutput":{
+        "hookEventName":"PreToolUse",
+        "permissionDecision":"ask",
+        "permissionDecisionReason":format!("{DOWNLOAD}: {url}")
+    }})
 }

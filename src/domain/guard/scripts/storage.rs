@@ -122,6 +122,9 @@ impl Storage {
                 overflow: None,
             });
         }
+        if s.download.is_some() {
+            return None;
+        }
         if s.input() {
             let readings = self.stdin(f, cwd, s, previous)?;
             return Some(Program {

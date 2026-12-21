@@ -110,3 +110,38 @@ fn malformed_task_actions_are_not_skipped() {
         assert!(agy(&json!({"toolCall":call})).is_none());
     }
 }
+
+#[test]
+fn download_approval_maps_to_agy_denial() {
+    let request = approval("x");
+    assert_eq!(request["hookSpecificOutput"]["permissionDecision"], "ask");
+    assert_eq!(
+        adapter::translate(Some(0), request.to_string().as_bytes(), b""),
+        Some(reply(Some(ASK_FIRST)))
+    );
+}
+
+#[test]
+fn blank_tool_names_are_invalid() {
+    for name in ["", "  "] {
+        assert!(agy(&json!({"toolCall":{"name":name}})).is_none());
+    }
+}
+
+#[test]
+fn directory_names_with_colons_and_quotes() {
+    for path in ["9a:b", "a_b:c", "'a", "a'"] {
+        assert_eq!(directory(&json!(path)), Some(PathBuf::from(path)));
+    }
+    assert_eq!(directory(&json!("a+b:c")), None);
+}
+
+#[test]
+fn agy_rejects_modified_download_requests() {
+    let mut event = approval("x");
+    event["hookSpecificOutput"]["updatedInput"] = json!({});
+    assert_eq!(
+        adapter::translate(Some(0), event.to_string().as_bytes(), b""),
+        None
+    );
+}

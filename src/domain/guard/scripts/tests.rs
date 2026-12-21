@@ -74,10 +74,7 @@ fn formatting_boundaries() {
 }
 #[test]
 fn exact_budget() {
-    let mut scan = super::Scan {
-        facts: &crate::domain::guard::tests::FIXTURE,
-        left: 4,
-    };
+    let mut scan = super::Scan::new(&crate::domain::guard::tests::FIXTURE, 4);
     let program = super::Program {
         source: super::Source::Inline,
         readings: vec!["true".into()],
@@ -116,10 +113,7 @@ fn top_level_script_rewrites_are_checked() {
 
 #[test]
 fn repeated_nested_file_counts_once() {
-    let mut scan = super::Scan {
-        facts: &crate::domain::guard::tests::FIXTURE,
-        left: 4,
-    };
+    let mut scan = super::Scan::new(&crate::domain::guard::tests::FIXTURE, 4);
     let program = super::Program {
         source: super::Source::File {
             key: "/file".into(),
@@ -188,10 +182,7 @@ fn cat_stops_at_the_first_oversized_file() {
 #[test]
 fn written_scripts_count_towards_nesting() {
     use crate::domain::guard::{NESTING, tests::FIXTURE};
-    let mut scan = super::Scan {
-        facts: &FIXTURE,
-        left: LIMIT,
-    };
+    let mut scan = super::Scan::new(&FIXTURE, LIMIT);
     let dir = std::path::Path::new("/");
     let script = ["true".to_owned()];
     assert_eq!(scan.check_written(&script, dir, (7, false)), None);

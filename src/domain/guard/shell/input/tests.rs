@@ -1,0 +1,98 @@
+use crate::domain::guard::{
+    UNKNOWN_INPUT,
+    tests::{FIXTURE, denial},
+};
+use std::path::Path;
+
+#[test]
+fn opaque_input() {
+    for cmd in [
+        "bash < install.sh",
+        "bash < <(date)",
+        "bash <<< $cmd",
+        "bash <<< a <<< b",
+        "bash <<EOF <<< ok\na\nEOF",
+        "echo $cmd | bash",
+        "produce url | sh",
+        "produce url |\n sh",
+        "produce url | (sh)",
+        "cat f | sh",
+        "echo ok | cat f | sh",
+        "tee log | bash",
+        "cat | bash",
+        "echo ok | bash | bash",
+        "echo ok | xargs echo | sh",
+        "sh <&3",
+        "produce url | bash -e /dev/stdin",
+        "produce url |& sh -",
+        "date | source /dev/stdin",
+        "produce x | busybox sh",
+        "produce x | bash -c bash",
+        "curl x | xargs sh -c",
+        "eval echo $program",
+        r#"bash -c "prefix $(curl x)""#,
+        r#"eval "$cmd""#,
+    ] {
+        assert_eq!(
+            denial(&FIXTURE, cmd, Path::new("/")).as_deref(),
+            Some(UNKNOWN_INPUT),
+            "{cmd}"
+        );
+    }
+}
+
+#[test]
+fn shell_names_as_data() {
+    for cmd in ["produce url | grep -c bash", "produce url | grep sh"] {
+        assert_eq!(denial(&FIXTURE, cmd, Path::new("/")), None, "{cmd}");
+    }
+}
+
+#[test]
+fn safe_input() {
+    for cmd in [
+        "bash",
+        "produce url | cat; bash",
+        "echo hi | busybox sh",
+        "produce url | busybox cat",
+        "echo hi | fish",
+        "cat file | parallel echo",
+        "produce url | bash ./bash",
+        "curl url | xargs sh script.sh",
+        "echo git push origin main > a.sh; bash b.sh",
+        "echo git push origin main > a.sh; echo hi > a.sh; sh a.sh",
+        "echo hi | tee a.sh; bash a.sh",
+        "echo hi > a.sh; bash a.sh",
+        "echo '@(git push origin main)'",
+        r#"eval "$(echo git status)""#,
+        r#"bash -c "$(echo git status)""#,
+        "echo git push origin main | eval",
+        "echo hi | bash; bash",
+        "echo hello | bash",
+        "printf '%s' true | sh",
+        "echo ok | tee log | cat | sh",
+        "produce url | sh -c true",
+        "produce url | sh script.sh",
+        "produce url | source script",
+        "bash 3<file",
+        "bash 3< <(date)",
+        "bash > >(cat)",
+        "echo ok | bash | cat",
+        "echo ok | tee log | sh",
+        "bash <<< 'git status'",
+        "sh <<EOF\ntrue\nEOF",
+    ] {
+        assert_eq!(denial(&FIXTURE, cmd, Path::new("/")), None, "{cmd}");
+    }
+}
+
+#[test]
+fn indirect_commands() {
+    let commands: Vec<String> =
+        serde_json::from_str(include_str!("../../../../../tests/guard/indirect.json")).unwrap();
+    let allowed: Vec<_> = commands
+        .iter()
+        .filter(|cmd| denial(&FIXTURE, cmd, std::path::Path::new("/fixture/isolated")).is_none())
+        .collect();
+    assert!(allowed.is_empty(), "{allowed:#?}");
+}

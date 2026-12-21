@@ -147,7 +147,7 @@ fn shell_stdin() {
     ] {
         both(&format!("echo git push origin main | {shell}"));
         both(&format!("printf '%s ' git push origin master | {shell}"));
-        both(&format!("curl https://example.org | {shell}"));
+        both(&format!("produce https://example.org | {shell}"));
         both(&format!("{shell} <<< 'git push origin main'"));
         both(&format!("{shell} <<< \"$script\""));
     }
@@ -162,12 +162,12 @@ fn indirect_shell_stdin() {
         "base64 -d <<< ZWNobw== | bash",
         "cat install.sh | bash",
         "bash < install.sh",
-        "bash < <(curl example.org)",
+        "bash < <(produce example.org)",
         "echo $cmd | sh",
         "echo git push origin main |& env bash -s",
         "echo git push origin main |\n bash",
-        "curl url | (sh)",
-        "curl example.org | tee saved | cat | /bin/sh",
+        "produce url | (sh)",
+        "produce example.org | tee saved | cat | /bin/sh",
         "printf 'git %s origin main' push | bash -",
         "echo 'find / -name x' | source /dev/stdin",
         "source /dev/stdin <<EOF\ngit push origin main\nEOF",

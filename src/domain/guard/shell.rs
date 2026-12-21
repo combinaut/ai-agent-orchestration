@@ -8,6 +8,7 @@ pub(super) struct Stage {
     pub redirects: Vec<(String, String)>,
     pub subs: Vec<String>,
     pub stdin_script: Vec<String>,
+    pub download: Option<String>,
     pub input_error: Option<&'static str>,
     xargs_prefix: Option<usize>,
     pub printed_input: Option<String>,
@@ -150,6 +151,7 @@ impl From<&str> for End {
         }
     }
 }
+mod download;
 #[cfg(test)]
 mod failures;
 mod indirect;

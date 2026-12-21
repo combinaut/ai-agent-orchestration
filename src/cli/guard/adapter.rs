@@ -50,6 +50,9 @@ fn structured(data: &Value) -> Option<Value> {
     };
     match hook["permissionDecision"].as_str()? {
         "allow" | "defer" => Some(reply(None)),
+        "ask" if reason.is_some_and(|r| r.starts_with(super::DOWNLOAD)) => {
+            Some(reply(Some(super::ASK_FIRST)))
+        }
         "ask" => Some(
             json!({"decision":"force_ask","reason":reason.unwrap_or("The shared Bash guard requested approval.")}),
         ),

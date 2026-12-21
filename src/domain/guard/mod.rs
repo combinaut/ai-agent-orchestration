@@ -1,3 +1,7 @@
+mod decision;
+#[cfg(test)]
+pub(crate) use decision::evaluate;
+pub(crate) use decision::{Decision, decide};
 mod error;
 mod patterns;
 
@@ -50,20 +54,10 @@ fn path(f: &dyn Facts, cwd: &Path, name: &str) -> PathBuf {
     name.strip_prefix("~/")
         .map_or_else(|| cwd.join(name), |rest| f.home().join(rest))
 }
-pub(crate) fn evaluate(f: &dyn Facts, raw: &str, cwd: &Path) -> Result<(), GuardError> {
-    let mut scan = Scan {
-        facts: f,
-        left: 512 * 1024,
-    };
-    let reason = scan.check(raw, cwd, 0, false);
-    patterns::validate(patterns::ALL)?;
-    reason
-        .or_else(|| f.input_error().map(str::to_owned))
-        .map_or(Ok(()), |reason| Err(GuardError::Denied(reason)))
-}
 struct Scan<'a> {
     facts: &'a dyn Facts,
     left: usize,
+    download: Option<String>,
 }
 
 fn preliminary(stages: &[Stage]) -> Denial {
@@ -112,6 +106,9 @@ impl Scan<'_> {
         let mut dirs = directories::Directories::new(cwd);
         let mut pipe = Vec::new();
         for stage in stages {
+            if let Some(url) = &stage.download {
+                self.download.get_or_insert_with(|| url.clone());
+            }
             let words = stage.words();
             let verdict = dirs
                 .current

@@ -1,11 +1,7 @@
 use super::{tests::FIXTURE, *};
 
 fn check(cmd: &str, depth: u8) -> Denial {
-    Scan {
-        facts: &FIXTURE,
-        left: 512 * 1024,
-    }
-    .check(cmd, Path::new("/fixture/isolated"), depth, false)
+    Scan::new(&FIXTURE, 512 * 1024).check(cmd, Path::new("/fixture/isolated"), depth, false)
 }
 
 #[test]
@@ -131,10 +127,7 @@ fn unknown_interpreter_flag() {
 
 #[test]
 fn strict_lookup() {
-    let mut scan = Scan {
-        facts: &FIXTURE,
-        left: 512 * 1024,
-    };
+    let mut scan = Scan::new(&FIXTURE, 512 * 1024);
     assert!(
         scan.check("command -v pi", Path::new("/"), 0, true)
             .is_some()
