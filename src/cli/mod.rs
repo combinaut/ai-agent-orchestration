@@ -44,6 +44,7 @@ enum Command {
     Statusline,
     /// Open, hide or close a user question.
     #[command(disable_help_flag = true)]
+    #[command(alias = "ask-user-question")]
     Ask {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,

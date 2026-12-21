@@ -34,9 +34,6 @@ pub enum Error {
     /// The pane inventory has no anchor.
     #[error("to-do pane not found")]
     Anchor,
-    /// The question screen and pane lifecycle are unavailable.
-    #[error("ask-user-question: question screen and pane closing are not available yet")]
-    Unavailable,
     /// Invalid orchestration settings.
     #[error("Cannot load orchestration configuration")]
     Config,
@@ -51,7 +48,7 @@ pub enum Error {
 impl Error {
     pub(crate) fn code(&self) -> u8 {
         match self {
-            Self::Unavailable | Self::Usage | Self::Slug(_) => 64,
+            Self::Usage | Self::Slug(_) => 64,
             Self::Anchor => 69,
             Self::Io(e)
                 if matches!(

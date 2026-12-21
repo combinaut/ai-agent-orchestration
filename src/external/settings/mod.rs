@@ -32,7 +32,7 @@ impl Files {
         Ok(Self {
             home: paths.claude.home().display().to_string(),
             config,
-            quota: paths.orch.state("quota").join("quota-popup.json"),
+            quota: paths.quota(),
         })
     }
 
@@ -53,9 +53,9 @@ impl Files {
 
 fn default_file(paths: &Paths) -> Result<PathBuf> {
     if env::var_os("ORCH_CONFIG").is_none_or(|v| v.is_empty()) {
-        return Ok(paths.orch.settings().into());
+        return Ok(paths.config());
     }
-    let path = paths.orch.settings();
+    let path = &paths.config();
     if !path.is_file() {
         return Err(Error(format!(
             "ORCH_CONFIG is not a regular file: {}",

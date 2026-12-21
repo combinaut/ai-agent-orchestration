@@ -95,19 +95,6 @@ fn generations_survive_unreadable_sources() {
 }
 
 #[test]
-fn unavailable_questions_use_usage_status() {
-    for action in ["open", "hide", "close"] {
-        let out = Command::new(env!("CARGO_BIN_EXE_orch"))
-            .env_clear()
-            .args(["ask-user-question", action, "go"])
-            .output()
-            .unwrap();
-        assert_eq!(out.status.code(), Some(64));
-        assert!(String::from_utf8_lossy(&out.stderr).contains("not available yet"));
-    }
-}
-
-#[test]
 fn invalid_state_preserves_both_files() {
     let dir = tempdir().unwrap();
     let home = dir.path();

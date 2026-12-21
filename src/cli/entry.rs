@@ -20,8 +20,21 @@ pub fn run() -> ExitCode {
     }) {
         return ask(&std::env::args().skip(1).collect::<Vec<_>>());
     }
-    if std::env::args_os().skip(1).take(2).eq(["watch", "usage"]) {
+    if collector() {
         return usage::watch(&std::env::args().skip(3).collect::<Vec<_>>());
     }
     dispatch()
+}
+
+fn collector() -> bool {
+    let mut args = std::env::args_os().skip(1);
+    args.by_ref().take(2).eq(["watch", "usage"])
+        && !args.any(|arg| {
+            arg.to_str().is_some_and(|s| {
+                matches!(
+                    s.split('=').next(),
+                    Some("--once" | "--state-dir" | "--scope" | "--scan")
+                )
+            })
+        })
 }

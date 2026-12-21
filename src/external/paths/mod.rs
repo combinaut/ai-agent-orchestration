@@ -54,6 +54,36 @@ impl Paths {
         })
     }
 
+    fn migrated(&self, current: PathBuf, name: &str) -> PathBuf {
+        let legacy = self.claude.root().join(name);
+        let explicit = env::var_os("ORCH_HOME").is_some_and(|v| !v.is_empty());
+        if explicit
+            || current.exists()
+            || self.orch.setup().join("journal/complete").exists()
+            || legacy.is_symlink()
+            || !legacy.is_file()
+        {
+            current
+        } else {
+            legacy
+        }
+    }
+
+    pub(crate) fn quota(&self) -> PathBuf {
+        self.migrated(
+            self.orch.state("quota").join("quota-popup.json"),
+            "coordinator/quota-popup.json",
+        )
+    }
+
+    pub(crate) fn config(&self) -> PathBuf {
+        let current = self.orch.settings().to_owned();
+        if env::var_os("ORCH_CONFIG").is_some_and(|v| !v.is_empty()) {
+            return current;
+        }
+        self.migrated(current, "orchestration.toml")
+    }
+
     fn resolve(mut read: impl FnMut(&str) -> Option<OsString>) -> Result<Self, MissingHome> {
         let mut path = |name| {
             read(name)

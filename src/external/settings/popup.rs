@@ -20,7 +20,7 @@ impl FileStore {
     pub(crate) fn open() -> Result<(Self, Draft)> {
         let paths = Paths::for_settings().map_err(|e| Error(e.to_string()))?;
         let default = env::var_os("ORCH_CONFIG").is_none_or(|v| v.is_empty());
-        let path = paths.orch.settings().into();
+        let path = paths.config();
         let store = Self {
             path,
             default,

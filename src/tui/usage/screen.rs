@@ -135,7 +135,7 @@ impl App {
         let mut body = vec![];
         let time = now();
         if self.tab == 0 {
-            for (p, until) in avoided(&self.paths.orch.state("quota").join("quota-popup.json")) {
+            for (p, until) in avoided(&self.paths.quota()) {
                 body.push(
                     format!(
                         " New workers avoid {} until {}",

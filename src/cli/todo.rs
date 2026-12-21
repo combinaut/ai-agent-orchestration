@@ -6,12 +6,6 @@ use std::{path::PathBuf, process::ExitCode};
 
 #[derive(clap::Subcommand)]
 pub(super) enum Command {
-    /// Report unavailable question screen and pane actions.
-    #[command(disable_help_flag = true)]
-    AskUserQuestion {
-        #[arg(allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
     /// Open the interactive to-do list or merge architect waits.
     #[command(alias = "user-todo")]
     Todo {
@@ -49,10 +43,7 @@ impl Command {
             output,
             pane,
             follow,
-        } = self
-        else {
-            return Err(Error::Unavailable);
-        };
+        } = self;
         if open_popup {
             return Ok(super::open("todo"));
         }

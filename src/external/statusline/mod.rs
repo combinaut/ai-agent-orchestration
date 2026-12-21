@@ -68,7 +68,7 @@ fn stamp(path: &Path) -> Option<String> {
     ))
 }
 fn configured(paths: &Paths) -> Option<String> {
-    let path = paths.orch.settings();
+    let path = &paths.config();
     if !path.is_file() || path.metadata().ok()?.len() > 1_048_576 {
         return None;
     }

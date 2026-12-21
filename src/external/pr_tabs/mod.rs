@@ -63,11 +63,7 @@ impl Backend for Host {
         settings::values().map_err(|_| {
             let path = env::var_os("ORCH_CONFIG")
                 .map(PathBuf::from)
-                .or_else(|| {
-                    Paths::for_settings()
-                        .ok()
-                        .map(|p| p.orch.settings().to_owned())
-                })
+                .or_else(|| Paths::for_settings().ok().map(|p| p.config()))
                 .unwrap_or_default();
             format!(
                 "Cannot load PR-tabs settings from {}: CalledProcessError",

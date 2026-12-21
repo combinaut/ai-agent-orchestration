@@ -26,11 +26,7 @@ struct App {
 }
 
 pub(crate) fn run() -> io::Result<ExitCode> {
-    let path = Paths::from_env()
-        .map_err(io::Error::other)?
-        .orch
-        .state("quota")
-        .join("quota-popup.json");
+    let path = Paths::from_env().map_err(io::Error::other)?.quota();
     let Some(alert) = Alert::current(path) else {
         return Ok(ExitCode::SUCCESS);
     };
