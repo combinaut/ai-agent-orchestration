@@ -64,3 +64,33 @@ fn sidebar_and_radar_require_their_machine_facts() {
     assert!(!plan(&f).contains(&Action::Plugin(agents)));
     assert!(plan(&f).contains(&Action::RetireRadar));
 }
+
+#[test]
+fn independent_popups() {
+    let mut f = fixture();
+    f.settings = Settings::parse("test".into(), "herdr.settings_popup=false").unwrap();
+    let path = |name: &str| PathBuf::from(format!("/kit/env/herdr/{name}-plugin"));
+    let initial = plan(&f);
+    for name in ["todo", "settings", "usage", "update"] {
+        assert!(initial.contains(&Action::Plugin(path(name))));
+        f.integration.plugins.insert(
+            format!("combinaut.{name}"),
+            format!("local:{}", path(name).display()),
+        );
+    }
+    for name in ["todo", "usage", "update"] {
+        f.settings = Settings::parse("test".into(), &format!("herdr.{name}_popup=false")).unwrap();
+        let actions = plan(&f);
+        assert!(actions.contains(&Action::UnlinkPlugin(format!("combinaut.{name}"))));
+        assert_eq!(
+            actions
+                .iter()
+                .filter(|a| matches!(a, Action::UnlinkPlugin(_)))
+                .count(),
+            1
+        );
+        assert!(!actions.contains(&Action::Plugin(path("settings"))));
+    }
+    f.settings = Settings::parse("test".into(), "herdr.todo_popup=true").unwrap();
+    assert!(!plan(&f).contains(&Action::Plugin(path("todo"))));
+}

@@ -72,9 +72,12 @@ pub(in crate::external::setup) fn changes(
     layout: &Layout,
     settings: &Settings,
 ) -> Result<Option<(PathBuf, String)>, Error> {
-    let mut path = variable("XDG_CONFIG_HOME")
+    let path = variable("XDG_CONFIG_HOME")
         .map_or_else(|| layout.home.join(".config"), PathBuf::from)
         .join("herdr/config.toml");
+    planned(path, settings)
+}
+fn planned(mut path: PathBuf, settings: &Settings) -> Result<Option<(PathBuf, String)>, Error> {
     if path.is_symlink() {
         path = path.canonicalize()?;
     }
@@ -83,9 +86,77 @@ pub(in crate::external::setup) fn changes(
     } else {
         String::new()
     };
-    let mut text = original.clone();
-    for spec in KEYS {
-        patch(&mut text, spec, !settings.disabled.contains(spec.0))?;
-    }
+    let text = updated(&original, settings, None)?;
     Ok((text != original).then_some((path, text)))
 }
+
+use super::{Facts, Path, Writer};
+fn updated(original: &str, settings: &Settings, stop: Option<&Path>) -> Result<String, Error> {
+    let mut text = original.to_owned();
+    for spec in KEYS {
+        if stop.is_some_and(|p| p.ends_with(format!("{}-plugin", spec.0))) {
+            break;
+        }
+        patch(&mut text, spec, !settings.disabled.contains(spec.0))?;
+    }
+    Ok(text)
+}
+
+impl<'a> Writer<'a> {
+    pub(super) fn link_popup(
+        &mut self,
+        path: &Path,
+        link: impl FnOnce(&Facts, &Path) -> Result<(), Error>,
+        reload: impl FnOnce(&mut Self),
+    ) -> Result<(), Error> {
+        let result = link(self.facts, path);
+        if result.is_err()
+            && let Some((config, _)) = &self.facts.integration.keys
+        {
+            self.publish_keys(config, Some(path), reload)?;
+        }
+        result
+    }
+
+    pub(super) fn publish_keys(
+        &mut self,
+        path: &Path,
+        stop: Option<&Path>,
+        reload: impl FnOnce(&mut Self),
+    ) -> Result<(), Error> {
+        if self.retry_keys(path, stop, || Ok(()))? {
+            reload(self);
+        }
+        Ok(())
+    }
+
+    fn retry_keys(
+        &mut self,
+        path: &Path,
+        stop: Option<&Path>,
+        mut before_write: impl FnMut() -> Result<(), Error>,
+    ) -> Result<bool, Error> {
+        for _ in 0..3 {
+            let original = if path.try_exists()? {
+                read(path)?
+            } else {
+                String::new()
+            };
+            let body = updated(&original, &self.facts.settings, stop)?;
+            if body == original {
+                return Ok(false);
+            }
+            before_write()?;
+            if self.checked(path, body.as_bytes(), 0o600, Some(&original))? {
+                return Ok(true);
+            }
+            self.notice = Some(format!(
+                "{} changed while it was being edited",
+                path.display()
+            ));
+        }
+        Err(Error::Refused(format!("{} keeps changing", path.display())))
+    }
+}
+#[cfg(test)]
+mod tests;
