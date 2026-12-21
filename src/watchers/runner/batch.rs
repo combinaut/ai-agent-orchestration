@@ -26,7 +26,7 @@ pub(super) fn run(mode: Mode, dir: &Path, stop: &AtomicBool) -> Result<()> {
             stop,
             Duration::from_secs(item.timing().1),
             None,
-            preview,
+            preview || item == Mode::Answers,
         )
     });
     if preview {

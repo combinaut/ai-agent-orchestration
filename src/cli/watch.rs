@@ -31,6 +31,11 @@ pub(super) fn run(opts: &Options) -> ExitCode {
             .root()
             .join("coordinator/watchers/prod-context")
     });
+    if !opts.scan
+        && let Err(err) = crate::external::watch::log::cap(paths.claude.root(), opts.mode)
+    {
+        return super::report_error(ExitCode::from(err.status()), err);
+    }
     let result = if opts.scan {
         watchers::pass(opts.mode, &dir, &paths)
     } else {

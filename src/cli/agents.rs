@@ -20,6 +20,19 @@ pub(super) fn run() -> ExitCode {
 
 #[derive(clap::Subcommand)]
 pub(super) enum Session {
+    /// Read watcher alerts with a private persistent cursor.
+    ReadAlerts {
+        #[arg(long)]
+        state_dir: std::path::PathBuf,
+        #[arg(long)]
+        cursor: std::path::PathBuf,
+        #[arg(long, default_value_t = 900)]
+        stale_after: u64,
+        #[arg(long)]
+        once: bool,
+        #[arg(long,num_args=1..,value_parser=crate::external::watch::reader::MODES)]
+        modes: Vec<String>,
+    },
     /// Validate the handoff against a live session and its initiative page.
     InitiativeCheck {
         #[arg(long)]
@@ -39,6 +52,22 @@ pub(super) enum Session {
 impl Session {
     pub(super) fn run(self) -> ExitCode {
         match self {
+            Self::ReadAlerts {
+                state_dir,
+                cursor,
+                stale_after,
+                once,
+                modes,
+            } => match crate::external::watch::reader::run(
+                &state_dir,
+                &cursor,
+                stale_after,
+                once,
+                &modes,
+            ) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => super::report_error(ExitCode::from(e.status()), e),
+            },
             Self::InitiativeCheck { handoff, architect } => check(&handoff, &architect),
             Self::BindSelf { output } => match crate::external::watch::bind::bind(&output) {
                 Ok(()) => ExitCode::SUCCESS,

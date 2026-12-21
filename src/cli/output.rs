@@ -28,6 +28,9 @@ pub(super) fn popup() -> ExitCode {
     }
 }
 pub(super) fn ask(args: &[String]) -> ExitCode {
+    if let Some(status) = moving() {
+        return status;
+    }
     match crate::external::questions::ask(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
@@ -105,4 +108,32 @@ mod tests {
         let status = report_error(ExitCode::from(73), "cannot create file");
         assert_eq!(status, ExitCode::from(73));
     }
+}
+
+pub(super) fn fence(command: &super::Command) -> Option<ExitCode> {
+    use super::Command;
+    if matches!(
+        command,
+        Command::Signal(_)
+            | Command::Todo(_)
+            | Command::OpenWork(_)
+            | Command::Popup {
+                page: super::Popup::Questions { .. }
+            }
+            | Command::QuestionFinish { .. }
+    ) {
+        return moving();
+    }
+    None
+}
+
+fn moving() -> Option<ExitCode> {
+    let paths = crate::paths::Paths::from_env().ok()?;
+    let journal = paths.orch.setup().join("journal");
+    (journal.join("services").is_file() && !journal.join("complete").is_file()).then(|| {
+        report_error(
+            ExitCode::from(super::CANNOT_CREATE),
+            "Orchestration data is moving. Finish setup or undo.",
+        )
+    })
 }

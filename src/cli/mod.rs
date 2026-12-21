@@ -153,6 +153,9 @@ fn dispatch() -> ExitCode {
     execute(command)
 }
 fn execute(command: Command) -> ExitCode {
+    if let Some(status) = output::fence(&command) {
+        return status;
+    }
     match command {
         Command::Update { action } => panel(update::run(action)),
         Command::Guard(opts) => guard::run(opts),

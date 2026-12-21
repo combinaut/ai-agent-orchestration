@@ -44,7 +44,7 @@ pub(super) fn entry() -> Option<ExitCode> {
         || !words.is_some_and(|w| valid(&w))
     {
         eprintln!("orch-signal-agy: invalid invocation");
-        return Some(ExitCode::from(2));
+        return Some(ExitCode::from(super::USAGE_ERROR));
     }
     let home = path.ancestors().nth(3)?;
     let Some(mut cmd) = restricted_command(home, &args) else {
