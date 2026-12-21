@@ -11,11 +11,11 @@ use std::{
     time::{Duration, Instant},
 };
 type Heads = BTreeSet<(String, String)>;
-pub(super) struct Pulls {
+pub(super) struct Pulls<G = Local, C = github::Client> {
     repos: BTreeMap<String, Option<Heads>>,
-    client: Option<github::Client>,
+    client: Option<C>,
     end: Time,
-    git: Local,
+    git: G,
 }
 impl Pulls {
     pub(super) fn new() -> Self {
@@ -26,6 +26,9 @@ impl Pulls {
             git: Local(Instant::now() + Duration::from_secs(80)),
         }
     }
+}
+
+impl<G: Git, C: Gh> Pulls<G, C> {
     pub(super) fn open(&mut self, work: &Work, owner: &str) -> bool {
         work.workspaces
             .iter()
@@ -38,12 +41,14 @@ impl Pulls {
                 tree.checkout
                     .as_deref()
                     .zip(tree.repo_root.as_deref())
-                    .is_some_and(|(path, root)| self.branch(path, root).unwrap_or(true))
+                    .is_some_and(|(path, root)| self.branch(path, root))
             })
     }
-    fn branch(&mut self, path: &str, root: &str) -> Option<bool> {
-        let repos = owners::github_remotes(&self.git, root).ok()?;
-        let Some(origin) = repos.first() else {
+    fn branch(&mut self, path: &str, root: &str) -> bool {
+        self.matching(path, root).unwrap_or(true)
+    }
+    fn matching(&mut self, path: &str, root: &str) -> Option<bool> {
+        let Some(origin) = owners::github_remote(&self.git, root, "origin").ok()? else {
             return Some(false);
         };
         let branch = self.git.query(path, &["branch", "--show-current"]).ok()?;
@@ -51,16 +56,20 @@ impl Pulls {
             return Some(false);
         }
         let key = (origin.split_once('/')?.0.to_lowercase(), branch);
-        for repo in repos {
-            if !self.repos.contains_key(&repo) && self.repos.len() < 20 {
-                let data = self.fetch(&repo);
-                self.repos.insert(repo.clone(), data);
-            }
-            if self.repos.get(&repo)?.as_ref()?.contains(&key) {
-                return Some(true);
-            }
+        if self.lookup(&origin)?.contains(&key) {
+            return Some(true);
         }
-        Some(false)
+        let Some(upstream) = owners::github_remote(&self.git, root, "upstream").ok()? else {
+            return Some(false);
+        };
+        Some(self.lookup(&upstream)?.contains(&key))
+    }
+    fn lookup(&mut self, repo: &str) -> Option<&Heads> {
+        if !self.repos.contains_key(repo) && self.repos.len() < 20 {
+            let data = self.fetch(repo);
+            self.repos.insert(repo.into(), data);
+        }
+        self.repos.get(repo)?.as_ref()
     }
     fn fetch(&self, repo: &str) -> Option<Heads> {
         let args = [
@@ -96,6 +105,9 @@ impl Pulls {
         heads(&rows)
     }
 }
+#[cfg(test)]
+#[path = "pull_tests.rs"]
+mod tests;
 fn heads(rows: &[Value]) -> Option<Heads> {
     if rows.len() >= 200 {
         return None;

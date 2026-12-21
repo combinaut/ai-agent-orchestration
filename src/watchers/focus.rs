@@ -171,8 +171,9 @@ fn architects<'a>(
     Ok((idle, missing))
 }
 fn read_status(dir: &Path) -> Result<BTreeMap<String, Status>> {
-    let statuses = if dir.try_exists()? {
-        todo::collect(dir)?
+    let unavailable = || Error::Invalid(format!("status {}", dir.display()));
+    let statuses = if dir.try_exists().map_err(|_| unavailable())? {
+        todo::collect(dir).map_err(|_| unavailable())?
     } else {
         BTreeMap::new()
     };
