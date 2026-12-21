@@ -164,7 +164,7 @@ impl Storage {
                 return self.read(f, &self.key(f, cwd, value));
             }
         }
-        let p = previous?;
+        let p = previous.filter(|p| p.doc.is_none())?;
         if let Some(text) = output(p) {
             return Some(text);
         }

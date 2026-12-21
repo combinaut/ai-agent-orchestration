@@ -1,3 +1,4 @@
+use super::directories::Directories;
 mod files;
 mod invocation;
 mod output;
@@ -6,7 +7,7 @@ mod storage;
 use super::{
     Denial, Scan, processes,
     reasons::{BROAD_KILL, PRINTF_TOO_LARGE, SCRIPT_TOO_LARGE},
-    shell::{self, Directories, Stage},
+    shell::{self, Stage},
 };
 pub(super) use output::printed;
 use std::{
@@ -61,7 +62,7 @@ impl Scan<'_> {
             if verdict.is_some() {
                 return verdict;
             }
-            previous = (s.end == "|").then_some(s);
+            previous = (s.end == shell::End::Pipe).then_some(s);
             dirs.advance(self.facts, s);
         }
         None

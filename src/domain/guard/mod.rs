@@ -10,6 +10,7 @@ macro_rules! pattern {
 mod agents;
 mod attribution;
 mod checkout;
+mod directories;
 mod git;
 mod processes;
 mod reasons;
@@ -65,16 +66,14 @@ impl Scan<'_> {
         }
         let original = raw;
         let raw = pattern!(r"\\\n[ \t]*").replace_all(raw, "");
-        let Some(stages) = shell::parse(&raw) else {
-            return attribution::fallback(&raw);
-        };
+        let stages = shell::command(&raw);
         if processes::broad(&stages, 0) {
             return Some(BROAD_KILL.into());
         }
         if let Some(reason) = self.scripts(&stages, cwd, 0, &mut std::collections::HashSet::new()) {
             return Some(reason);
         }
-        let mut dirs = shell::Directories::new(cwd);
+        let mut dirs = directories::Directories::new(cwd);
         let mut pipe = Vec::new();
         for stage in &stages {
             let words = stage.words();
@@ -86,7 +85,7 @@ impl Scan<'_> {
                 return verdict;
             }
             dirs.advance(self.facts, stage);
-            if stage.end == "|" {
+            if stage.end == shell::End::Pipe {
                 pipe.push(words);
             } else {
                 pipe.clear();
@@ -104,6 +103,14 @@ impl Scan<'_> {
         strict: bool,
     ) -> Denial {
         let words = s.words();
+        if let Some(code) = &s.open {
+            return shell::parse(code)?
+                .iter()
+                .find_map(|sub| self.stage(sub, cwd, code, &[], depth, strict));
+        }
+        if s.end == shell::End::Incomplete {
+            return attribution::fallback(raw);
+        }
         if !strict && s.wrapper.as_deref() == Some("command") && wrappers::quiet(raw) {
             return None;
         }
@@ -119,7 +126,13 @@ impl Scan<'_> {
                 _ => attribution::github(self.facts, cwd, w, raw),
             }
         });
-        direct.or_else(|| self.nested(s, cwd, depth, strict))
+        direct
+            .or_else(|| {
+                s.direct
+                    .iter()
+                    .find_map(|code| self.check(code, cwd, depth + 1, strict))
+            })
+            .or_else(|| self.nested(s, cwd, depth, strict))
     }
     fn nested(&mut self, s: &Stage, cwd: &Path, depth: u8, strict: bool) -> Denial {
         if depth >= 3 {
@@ -149,3 +162,6 @@ impl Scan<'_> {
 mod differential;
 #[cfg(test)]
 pub(crate) mod tests;
+
+#[cfg(test)]
+mod regression;

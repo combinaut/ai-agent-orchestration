@@ -122,7 +122,7 @@ pub(super) fn message(f: &dyn Facts, cwd: &Path, args: &[&str], raw: &str) -> De
         );
     }
     let mut update = !graphql || raw.contains("updatePullRequest");
-    let mut found = super::shell::parse(raw)?.iter().any(suspicious);
+    let mut found = super::shell::command(raw).iter().any(suspicious);
     for name in files {
         let text = match read(f, cwd, name) {
             Ok(v) => v,

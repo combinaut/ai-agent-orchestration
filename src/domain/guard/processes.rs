@@ -1,7 +1,7 @@
 use super::{
     Denial, base,
     reasons::BROAD_KILL,
-    shell::{self, Stage},
+    shell::{self, End, Stage},
 };
 use std::collections::HashSet;
 
@@ -150,7 +150,7 @@ pub(super) fn broad(stages: &[Stage], depth: u8) -> bool {
         if flow.finish(&mut tainted, simple) {
             return true;
         }
-        simple = !matches!(s.end.as_str(), "&&" | "||");
+        simple = !matches!(s.end, End::And | End::Or);
         flow = Flow::default();
     }
     flow.finish(&mut tainted, simple)
@@ -158,13 +158,14 @@ pub(super) fn broad(stages: &[Stage], depth: u8) -> bool {
 
 fn boundary(s: &Stage, nesting: &mut usize, simple: &mut bool) -> bool {
     *nesting += usize::from(s.block);
-    if matches!(s.name(), "done" | "fi" | "esac") || s.end == ")" {
+    if matches!(s.name(), "done" | "fi" | "esac") || s.end == End::Close {
         *nesting = nesting.saturating_sub(1);
     }
-    if *nesting == 0 && s.end != ")" {
-        let sub = s.end == "(" && s.assign.last().is_some_and(|v| v.ends_with('$'));
-        *simple &= sub || s.args.is_empty() && !matches!(s.end.as_str(), "(" | "|" | "|&");
+    if *nesting == 0 && s.end != End::Close {
+        let sub = s.end == End::Open && s.assign.last().is_some_and(|v| v.ends_with('$'));
+        *simple &=
+            sub || s.args.is_empty() && !matches!(s.end, End::Open | End::Pipe | End::PipeBoth);
     }
-    *nesting += usize::from(s.end == "(");
-    *nesting == 0 && !matches!(s.end.as_str(), ")" | "|" | "|&")
+    *nesting += usize::from(s.end == End::Open);
+    *nesting == 0 && !matches!(s.end, End::Close | End::Pipe | End::PipeBoth)
 }
