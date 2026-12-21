@@ -147,3 +147,5 @@ fn inspect_locked(
 
 #[cfg(test)]
 mod tests;
+mod notices;
+pub(crate) use notices::hints;

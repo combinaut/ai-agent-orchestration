@@ -128,7 +128,7 @@ impl super::edit::Draft {
         }
     }
 
-    pub(crate) fn missing_models(&self) -> String {
+    pub(crate) fn missing_model_keys(&self) -> Vec<&'static str> {
         let values = self.shown();
         let mut missing: Vec<_> = ["ORCH_COORDINATOR_MODEL", "ORCH_ARCHITECT_MODEL"]
             .into_iter()
@@ -142,6 +142,11 @@ impl super::edit::Draft {
                 missing.extend(pair);
             }
         }
+        missing
+    }
+
+    pub(crate) fn missing_models(&self) -> String {
+        let missing = self.missing_model_keys();
         if missing.is_empty() {
             String::new()
         } else {

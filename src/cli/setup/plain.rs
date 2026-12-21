@@ -95,6 +95,10 @@ fn notes(facts: &Facts, out: &mut impl Write) -> io::Result<usize> {
             "note"
         )?;
     }
+    if facts.integration.chrome.is_none() {
+        writeln!(out, "{:<15} Chrome PR tabs host (no Chrome profile)", "skipped")?;
+        skipped += 1;
+    }
     Ok(skipped)
 }
 
@@ -143,6 +147,19 @@ pub(super) fn run(session: &Session) -> Result<(), Error> {
         writeln!(out, "@step {state} {}", STEPS[progress.step])?;
     }
     result?;
+    if !facts.links_only {
+        for (label, hint) in crate::external::setup::hints(facts) {
+            writeln!(out, "{label:<15} {hint}")?;
+        }
+        let missing = session.missing_keys()?;
+        if !missing.is_empty() {
+            writeln!(out, "{:<15} {}: {missing}", "fill in", facts.settings.path.display())?;
+        }
+        writeln!(out, "{:<15} per repo in .orchestration.toml (committed) and .orchestration.local.toml (git-ignored); see {}/docs/settings.md", "repo settings", facts.layout.repo.display())?;
+        for link in session.guard_links()? {
+            writeln!(out, "{:<15} {link} (link only, untested whether it denies a forbidden command)", "verified")?;
+        }
+    }
     finish(facts, &actions, &mut out)
 }
 fn finish(facts: &Facts, actions: &[Action], out: &mut impl Write) -> Result<(), Error> {

@@ -55,6 +55,11 @@ fn install_env(root: &Path, legacy: bool, adapter: &str) {
         String::from_utf8_lossy(&result.stderr)
     );
     let output = String::from_utf8_lossy(&result.stdout);
+    if adapter == "none" {
+        for hint in ["gh logged out", "gh auth login", "PATH setup", "fill in", "ORCH_PR_AUTHOR ORCH_CODEX_WORKER_MODEL", "repo settings", "verified", "denies a forbidden command", "Chrome PR tabs host"] {
+            assert!(output.contains(hint), "{hint}");
+        }
+    }
     assert!(output.contains("Done:"));
     assert_eq!(output.matches("@step done ").count(), 5);
     assert!(!output.contains("@step failed"));
