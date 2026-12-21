@@ -1,11 +1,12 @@
 mod github;
 mod open_work;
 mod pane;
+mod sweep;
 mod worker;
 use std::fmt::Display;
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -16,6 +17,8 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    #[command(subcommand)]
+    Sweep(sweep::Sweep),
     /// Inspect open workspaces and repositories.
     #[command(subcommand)]
     OpenWork(open_work::Action),
@@ -56,6 +59,12 @@ pub fn run() -> ExitCode {
 fn dispatch() -> ExitCode {
     match Cli::try_parse() {
         Ok(Cli {
+            command: Command::Sweep(sweep::Sweep::Check(check)),
+        }) => check.execute().map_or_else(
+            |e| report_error(ExitCode::FAILURE, one_line(&e.to_string())),
+            |()| ExitCode::SUCCESS,
+        ),
+        Ok(Cli {
             command: Command::OpenWork(action),
         }) => open_work::run(action),
         Ok(Cli {
@@ -79,12 +88,7 @@ fn dispatch() -> ExitCode {
             }
             settings::run(&files)
         }
-        Err(error) => {
-            if let Err(source) = error.print() {
-                return report_error(ExitCode::FAILURE, source);
-            }
-            ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1))
-        }
+        Err(error) => parse_error(&error),
     }
 }
 
@@ -102,6 +106,37 @@ fn report_error(code: ExitCode, error: impl Display) -> ExitCode {
     code
 }
 
+fn one_line(value: &str) -> String {
+    value
+        .chars()
+        .map(|c| {
+            if c.is_control() {
+                c.escape_default().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
+fn parse_error(error: &clap::Error) -> ExitCode {
+    if error.use_stderr()
+        && Cli::command()
+            .ignore_errors(true)
+            .try_get_matches()
+            .is_ok_and(|m| m.subcommand_name() == Some("sweep"))
+    {
+        let usage = error
+            .to_string()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        return report_error(ExitCode::FAILURE, one_line(&usage));
+    }
+    if let Err(source) = error.print() {
+        return report_error(ExitCode::FAILURE, source);
+    }
+    ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
