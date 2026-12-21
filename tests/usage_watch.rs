@@ -177,3 +177,24 @@ fn interrupted_probe_does_not_publish() {
     assert!(!home.join(CACHE).exists());
     assert!(!home.join("hits").exists());
 }
+
+#[test]
+fn watcher_arguments() {
+    let home = tempfile::tempdir().unwrap();
+    for args in [
+        &["--help"][..],
+        &["--bad"],
+        &["--interval"],
+        &["--interval=bad"],
+        &["--interval", "4"],
+    ] {
+        let run = |old| {
+            command(home.path(), old)
+                .args(args)
+                .env("ORCH_HERDR_USAGE_AUTO_REFRESH", "0")
+                .output()
+                .unwrap()
+        };
+        assert_eq!(run(false), run(true), "{args:?}");
+    }
+}

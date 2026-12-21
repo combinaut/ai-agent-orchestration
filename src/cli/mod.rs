@@ -34,11 +34,10 @@ enum Command {
 #[derive(clap::Subcommand)]
 enum Watch {
     /// Refresh the shared usage cache.
+    #[command(disable_help_flag = true)]
     Usage {
-        #[arg(long = "loop")]
-        repeat: bool,
-        #[arg(long, default_value_t = 60, allow_negative_numbers = true)]
-        interval: i64,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
     },
 }
 mod settings;
@@ -48,23 +47,16 @@ mod usage;
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
         Ok(Cli {
-            command:
-                Command::Watch {
-                    command: Watch::Usage { repeat, interval },
-                },
-        }) => usage::watch(repeat, interval),
+            command: Command::Watch {
+                command: Watch::Usage { args },
+            },
+        }) => usage::watch(&args),
         Ok(Cli {
-            command: Command::Usage { .. },
-        }) => usage::run(&std::env::args().skip(2).collect::<Vec<_>>()),
+            command: Command::Usage { args },
+        }) => trailing(&args, usage::run),
         Ok(Cli {
             command: Command::Settings { files },
-        }) => {
-            // Clap consumes a leading separator even for trailing arguments.
-            if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
-                return settings::run(&std::env::args().skip(2).collect::<Vec<_>>());
-            }
-            settings::run(&files)
-        }
+        }) => trailing(&files, settings::run),
         Err(error) => {
             if let Err(source) = error.print() {
                 return report_error(ExitCode::FAILURE, source);
@@ -72,6 +64,14 @@ pub fn run() -> ExitCode {
             ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1))
         }
     }
+}
+
+fn trailing(args: &[String], run: fn(&[String]) -> ExitCode) -> ExitCode {
+    // Clap consumes a leading separator even for trailing arguments.
+    if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
+        return run(&std::env::args().skip(2).collect::<Vec<_>>());
+    }
+    run(args)
 }
 
 fn report_error(code: ExitCode, error: impl Display) -> ExitCode {

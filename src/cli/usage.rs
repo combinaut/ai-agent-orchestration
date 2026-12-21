@@ -27,15 +27,66 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     }
     ExitCode::SUCCESS
 }
-pub(super) fn watch(repeat: bool, interval: i64) -> ExitCode {
-    if interval < 5 {
-        eprintln!(
-            "usage: usage_watch.py [-h] [--loop] [--interval INTERVAL]\nusage_watch.py: error: interval must be >= 5"
-        );
-        return ExitCode::from(2);
+
+const WATCH_USAGE: &str = "usage: usage_watch.py [-h] [--loop] [--interval INTERVAL]";
+const WATCH_HELP: &str = "usage: usage_watch.py [-h] [--loop] [--interval INTERVAL]
+
+Refresh ~/.claude/coordinator/usage-cache.json on a fixed interval.
+
+options:
+  -h, --help           show this help message and exit
+  --loop
+  --interval INTERVAL";
+
+#[derive(clap::Parser)]
+#[command(
+    no_binary_name = true,
+    infer_long_args = true,
+    args_override_self = true
+)]
+struct Options {
+    #[arg(long = "loop")]
+    repeat: bool,
+    #[arg(long, default_value_t = 60, allow_negative_numbers = true)]
+    interval: i64,
+}
+
+fn invalid(reason: &str) -> ExitCode {
+    eprintln!("{WATCH_USAGE}\nusage_watch.py: error: {reason}");
+    ExitCode::from(2)
+}
+
+fn diagnostic(e: &clap::Error, args: &[String]) -> ExitCode {
+    use clap::error::{ContextKind, ErrorKind};
+    if e.kind() == ErrorKind::DisplayHelp {
+        println!("{WATCH_HELP}");
+        return ExitCode::SUCCESS;
     }
-    let seconds = u64::try_from(interval).unwrap_or(60);
-    match usage::watch(repeat, std::time::Duration::from_secs(seconds)) {
+    if let Some(v) = e.get(ContextKind::InvalidValue) {
+        if v.to_string().is_empty() && args.last().is_some_and(|s| s == "--interval") {
+            return invalid("argument --interval: expected one argument");
+        }
+        return invalid(&format!("argument --interval: invalid int value: '{v}'"));
+    }
+    if e.get(ContextKind::InvalidArg)
+        .is_some_and(|a| a.to_string().starts_with("--interval "))
+    {
+        return invalid("argument --interval: expected one argument");
+    }
+    invalid(&format!("unrecognized arguments: {}", args.join(" ")))
+}
+
+pub(super) fn watch(args: &[String]) -> ExitCode {
+    use clap::Parser;
+    let options = match Options::try_parse_from(args) {
+        Ok(v) => v,
+        Err(e) => return diagnostic(&e, args),
+    };
+    if options.interval < 5 {
+        return invalid("interval must be >= 5");
+    }
+    let seconds = options.interval.unsigned_abs();
+    match usage::watch(options.repeat, std::time::Duration::from_secs(seconds)) {
         Ok(code) => ExitCode::from(code),
         Err(e) => super::report_error(ExitCode::from(73), e),
     }
