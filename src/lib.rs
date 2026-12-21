@@ -8,3 +8,12 @@ pub use cli::run;
 pub use domain::settings::Error as SettingsError;
 pub use external::paths;
 mod tui;
+
+#[cfg(test)]
+fn test_store(path: &std::path::Path, default: bool) -> Box<dyn domain::settings::Store> {
+    Box::new(external::settings::popup::FileStore {
+        path: path.into(),
+        coordinator: path.with_file_name("coordinator"),
+        default,
+    })
+}

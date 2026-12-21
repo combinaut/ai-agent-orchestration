@@ -2,7 +2,11 @@ use super::*;
 use std::fs;
 
 fn monitor(app: &App) -> std::path::PathBuf {
-    let dir = app.store.coordinator.join("watchers/prod-context");
+    let dir = app
+        .store
+        .path()
+        .with_file_name("coordinator")
+        .join("watchers/prod-context");
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("coordinator-feed.monitor"),
@@ -16,12 +20,12 @@ fn monitor(app: &App) -> std::path::PathBuf {
 fn apply_changes_only_value_bytes_and_sends_once() {
     let (mut app, _home) = setup(Tab::Panels);
     let original = "# keep\r\n[herdr]\r\ntodo_popup  =  true  # yes\r\n\r\n[pr]\r\nauthor='abc'";
-    fs::write(&app.store.path, original).unwrap();
+    fs::write(app.store.path(), original).unwrap();
     let feed = monitor(&app);
     type_text(&mut app, " qaa");
     assert!(app.finished(), "{}", app.notice);
     assert_eq!(
-        fs::read_to_string(&app.store.path).unwrap(),
+        fs::read_to_string(app.store.path()).unwrap(),
         original.replace("true", "false")
     );
     let line = fs::read_to_string(feed).unwrap();
@@ -37,11 +41,11 @@ fn conflict_blocks_entire_batch_and_close() {
     app.event(&key(Key::Down));
     type_text(&mut app, " q");
     let conflict = "[herdr]\ntodo_popup=false\n";
-    fs::write(&app.store.path, conflict).unwrap();
+    fs::write(app.store.path(), conflict).unwrap();
     type_text(&mut app, "a ");
     assert!(matches!(app.focus, Focus::Close));
     assert_eq!(app.draft.edits.len(), 2);
-    assert_eq!(fs::read_to_string(&app.store.path).unwrap(), conflict);
+    assert_eq!(fs::read_to_string(app.store.path()).unwrap(), conflict);
     assert!(!feed.exists());
     type_text(&mut app, "s");
     assert!(app.finished());
@@ -51,32 +55,31 @@ fn conflict_blocks_entire_batch_and_close() {
 fn missing_monitor_blocks_write_and_failed_notification_is_retryable() {
     let (mut app, _home) = setup(Tab::Panels);
     type_text(&mut app, " a");
-    assert!(!app.store.path.exists());
+    assert!(!app.store.path().exists());
     assert!(app.notice.contains("no Coordinator"));
     let feed = monitor(&app);
     fs::create_dir(&feed).unwrap();
     type_text(&mut app, "a");
-    assert!(app.store.path.exists(), "{}", app.notice);
+    assert!(app.store.path().exists(), "{}", app.notice);
     assert_eq!(app.draft.pending, ["herdr.todo_popup"]);
     fs::remove_dir(&feed).unwrap();
-    fs::write(&app.store.path, "# external change").unwrap();
+    fs::write(app.store.path(), "# external change").unwrap();
     type_text(&mut app, "a");
     assert!(feed.exists());
     assert_eq!(
-        fs::read_to_string(&app.store.path).unwrap(),
+        fs::read_to_string(app.store.path()).unwrap(),
         "# external change"
     );
 }
 
 #[test]
 fn status_save_leaves_other_edits_and_alternate_cache_alone() {
-    let (mut app, _home) = setup(Tab::Panels);
-    app.store.default = false;
-    fs::write(&app.store.path, "[pr]\nauthor='x'\n").unwrap();
+    let (mut app, _home) = fixture(Tab::Panels, false);
+    fs::write(app.store.path(), "[pr]\nauthor='x'\n").unwrap();
     type_text(&mut app, " ");
     app.event(&key(Key::Left));
     type_text(&mut app, "Js");
-    let text = fs::read_to_string(&app.store.path).unwrap();
+    let text = fs::read_to_string(app.store.path()).unwrap();
     assert!(
         text.contains("blocks = [\"context\", \"model\""),
         "{}",
@@ -84,7 +87,7 @@ fn status_save_leaves_other_edits_and_alternate_cache_alone() {
     );
     assert!(!text.contains("herdr"));
     assert_eq!(app.draft.edits.len(), 1);
-    assert!(!app.store.coordinator.exists());
+    assert!(!app.store.path().with_file_name("coordinator").exists());
 }
 
 #[test]
@@ -124,7 +127,7 @@ fn repeating_enter_cannot_override_a_concurrent_edit() {
     let (mut app, _home) = setup(Tab::SourceControl);
     app.event(&key(Key::Enter));
     type_text(&mut app, "mine");
-    fs::write(&app.store.path, "[pr]\nauthor='another'").unwrap();
+    fs::write(app.store.path(), "[pr]\nauthor='another'").unwrap();
     burst(&mut app, &[key(Key::Enter), key(Key::Enter)]);
     assert!(matches!(app.focus, Focus::Edit(..)));
     assert!(app.draft.edits.is_empty());
@@ -138,11 +141,11 @@ fn applying_preserves_dotted_and_inline_settings() {
         "[herdr] # keep\ntodo_popup = true",
     ] {
         let (mut app, _home) = setup(Tab::Panels);
-        fs::write(&app.store.path, text).unwrap();
+        fs::write(app.store.path(), text).unwrap();
         monitor(&app);
         type_text(&mut app, " a");
         assert_eq!(
-            fs::read_to_string(&app.store.path).unwrap(),
+            fs::read_to_string(app.store.path()).unwrap(),
             text.replace("true", "false")
         );
     }
@@ -150,21 +153,20 @@ fn applying_preserves_dotted_and_inline_settings() {
 
 #[test]
 fn no_writes_for_missing_override_or_invalid_toml() {
-    let (mut app, _home) = setup(Tab::Panels);
-    app.store.default = false;
+    let (mut app, _home) = fixture(Tab::Panels, false);
     monitor(&app);
     type_text(&mut app, " a");
-    assert!(!app.store.path.exists());
-    fs::write(&app.store.path, "[pr").unwrap();
+    assert!(!app.store.path().exists());
+    fs::write(app.store.path(), "[pr").unwrap();
     type_text(&mut app, " a");
-    assert_eq!(fs::read_to_string(&app.store.path).unwrap(), "[pr");
+    assert_eq!(fs::read_to_string(app.store.path()).unwrap(), "[pr");
 }
 
 #[test]
 fn status_conflict_can_be_reverted_and_edited() {
     let (mut app, _home) = setup(Tab::StatusLine);
     type_text(&mut app, " ");
-    fs::write(&app.store.path, "statusline.blocks = [\"repo\"]").unwrap();
+    fs::write(app.store.path(), "statusline.blocks = [\"repo\"]").unwrap();
     type_text(&mut app, "s");
     assert!(app.notice.contains("changed"));
     assert!(app.footer().contains("r Revert"));
@@ -173,7 +175,7 @@ fn status_conflict_can_be_reverted_and_edited() {
     assert_eq!(app.preview(), "Preview: Repo");
     type_text(&mut app, " s");
     assert_eq!(
-        fs::read_to_string(app.store.path).unwrap(),
+        fs::read_to_string(app.store.path()).unwrap(),
         "statusline.blocks = []"
     );
 }
@@ -186,12 +188,12 @@ fn missing_key_in_inline_table_keeps_existing_entries() {
         "herdr = { todo_popup = true }",
     ] {
         let (mut app, _home) = setup(Tab::Panels);
-        fs::write(&app.store.path, text).unwrap();
+        fs::write(app.store.path(), text).unwrap();
         monitor(&app);
         app.event(&key(Key::Down));
         type_text(&mut app, " a");
         assert!(app.draft.edits.is_empty(), "{}", app.notice);
-        let saved = fs::read_to_string(app.store.path).unwrap();
+        let saved = fs::read_to_string(app.store.path()).unwrap();
         assert!(saved.contains("todo_pane = "), "{saved}");
     }
 }

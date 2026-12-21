@@ -40,7 +40,10 @@ pub fn run() -> ExitCode {
             command: Command::Popup {
                 page: Popup::Settings,
             },
-        }) => crate::tui::settings::run(),
+        }) => match crate::external::settings::popup::FileStore::open() {
+            Ok((store, draft)) => crate::tui::settings::run(Box::new(store), draft),
+            Err(error) => report_error(ExitCode::from(crate::SettingsError::STATUS), error),
+        },
         Ok(Cli {
             command: Command::Settings { files },
         }) => {

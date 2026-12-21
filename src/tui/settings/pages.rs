@@ -16,7 +16,9 @@ impl App {
 
     pub(in crate::tui) fn editor(&mut self) {
         self.open_editor = false;
-        self.notice = crate::external::popup::edit(&self.store.path)
+        self.notice = self
+            .store
+            .edit()
             .err()
             .map_or_else(String::new, |e| e.to_string());
         self.refresh();

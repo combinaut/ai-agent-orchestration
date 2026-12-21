@@ -16,7 +16,7 @@ fn every_global_setting_has_one_row_and_help() {
 #[test]
 fn tab_screens() {
     let (mut app, _home) = setup(Tab::StatusLine);
-    app.store.path = "~/.claude/orchestration.toml".into();
+    app.store = crate::test_store(std::path::Path::new("~/.claude/orchestration.toml"), true);
     for (tab, title) in TABS {
         app.visit(tab);
         insta::assert_snapshot!(title.replace(' ', "_"), picture(&mut app, 100, 26));

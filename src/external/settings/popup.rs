@@ -10,13 +10,13 @@ use tempfile::NamedTempFile;
 const MAX: u64 = 1 << 20;
 const TEMPLATE: &str = include_str!("../../../config/orchestration.toml.example");
 
-pub(crate) struct Store {
+pub(crate) struct FileStore {
     pub path: PathBuf,
     pub coordinator: PathBuf,
     pub default: bool,
 }
 
-impl Store {
+impl FileStore {
     pub(crate) fn open() -> Result<(Self, Draft)> {
         let paths = Paths::for_settings().map_err(|e| Error(e.to_string()))?;
         let default = env::var_os("ORCH_CONFIG").is_none_or(|v| v.is_empty());
@@ -51,13 +51,20 @@ impl Store {
             ))),
         }
     }
-
-    pub(crate) fn reload(&self, draft: &mut Draft) -> Result<()> {
+}
+impl super::settings::Store for FileStore {
+    fn path(&self) -> &Path {
+        &self.path
+    }
+    fn edit(&self) -> Result<()> {
+        crate::external::popup::edit(&self.path)
+    }
+    fn reload(&self, draft: &mut Draft) -> Result<()> {
         let text = read(&self.target()?).map_err(|e| problem(&e))?;
         draft.load(text.as_deref().unwrap_or_default())
     }
 
-    pub(crate) fn save(&self, draft: &mut Draft, status_only: bool) -> Result<&'static str> {
+    fn save(&self, draft: &mut Draft, status_only: bool) -> Result<&'static str> {
         let changes = draft.changed(status_only);
         if status_only && changes.is_empty() {
             return Ok("nothing to save");
@@ -85,7 +92,9 @@ impl Store {
         draft.pending.clear();
         Ok("Sent to the Coordinator")
     }
+}
 
+impl FileStore {
     fn write(&self, draft: &mut Draft, status_only: bool) -> Result<()> {
         let path = self.target()?;
         let changes = draft.changed(status_only);

@@ -10,10 +10,7 @@ mod rows;
 mod screen;
 mod status;
 use super::window;
-use crate::{
-    domain::settings::{Error, Kind, Result, Setting, edit::Draft},
-    external::settings::popup::Store,
-};
+use crate::domain::settings::{Error, Kind, Result, Setting, Store, edit::Draft};
 use editor::Editor;
 use ratatui::layout::Rect;
 use std::process::ExitCode;
@@ -64,7 +61,7 @@ pub(super) struct App {
     index: usize,
     rows: Vec<Row>,
     draft: Draft,
-    store: Store,
+    store: Box<dyn Store>,
     blocks: status::Blocks,
     notice: String,
     error: String,
@@ -73,14 +70,7 @@ pub(super) struct App {
     pub(super) open_editor: bool,
 }
 
-pub(crate) fn run() -> ExitCode {
-    let (store, draft) = match Store::open() {
-        Ok(pair) => pair,
-        Err(e) => {
-            eprintln!("orch: {e}");
-            return ExitCode::from(2);
-        }
-    };
+pub(crate) fn run(store: Box<dyn Store>, draft: Draft) -> ExitCode {
     let mut app = App::new(store, draft);
     match window::run(&mut app) {
         Ok(code) => ExitCode::from(code),
@@ -92,7 +82,7 @@ pub(crate) fn run() -> ExitCode {
 }
 
 impl App {
-    fn new(store: Store, draft: Draft) -> Self {
+    fn new(store: Box<dyn Store>, draft: Draft) -> Self {
         let mut app = Self {
             tab: Tab::StatusLine,
             focus: Focus::Browse,

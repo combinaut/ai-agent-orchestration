@@ -124,3 +124,10 @@ pub(crate) fn print(
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) trait Store {
+    fn path(&self) -> &std::path::Path;
+    fn edit(&self) -> Result<()>;
+    fn reload(&self, draft: &mut edit::Draft) -> Result<()>;
+    fn save(&self, draft: &mut edit::Draft, status_only: bool) -> Result<&'static str>;
+}

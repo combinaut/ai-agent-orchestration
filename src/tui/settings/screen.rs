@@ -36,7 +36,7 @@ impl App {
                 take(&mut area, 1),
             );
         } else if self.tab == Tab::Advanced && area.height > 3 {
-            let path = clean(&self.store.path.display().to_string());
+            let path = clean(&self.store.path().display().to_string());
             frame.render_widget(
                 Line::from(format!(" Settings file: {path}")),
                 take(&mut area, 1),

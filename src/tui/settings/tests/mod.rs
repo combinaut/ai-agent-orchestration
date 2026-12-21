@@ -7,12 +7,12 @@ use ratatui::{Terminal, backend::TestBackend};
 use tempfile::TempDir;
 
 fn setup(tab: Tab) -> (App, TempDir) {
+    fixture(tab, true)
+}
+
+fn fixture(tab: Tab, default: bool) -> (App, TempDir) {
     let home = tempfile::tempdir().unwrap();
-    let store = Store {
-        path: home.path().join("settings.toml"),
-        coordinator: home.path().join("coordinator"),
-        default: true,
-    };
+    let store = crate::test_store(&home.path().join("settings.toml"), default);
     let mut app = App::new(store, Draft::default());
     app.visit(tab);
     app.ready();
@@ -69,7 +69,7 @@ fn text_and_enter_stage_new_value() {
         &[key(Key::Enter), key(Key::Char('x')), key(Key::Enter)],
     );
     assert_eq!(app.draft.edits["ORCH_PR_AUTHOR"], "x");
-    assert!(!app.store.path.exists());
+    assert!(!app.store.path().exists());
 }
 
 #[test]
