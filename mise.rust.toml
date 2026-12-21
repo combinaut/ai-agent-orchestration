@@ -46,3 +46,16 @@ trap 'rm -rf "$scratch"' EXIT
 export TMPDIR="$scratch" MISE_TRUSTED_CONFIG_PATHS="$scratch"
 cargo mutants
 '''
+
+[tasks.screens]
+description = "Capture the orch gallery with isolated demo data"
+run = '''
+set -eu
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+npm install --prefix "$scratch" --ignore-scripts --no-audit --no-fund --no-save \
+  node-pty@1.1.0 @xterm/headless@6.0.0 @napi-rs/canvas@0.1.100
+if [ "$(uname)" = Darwin ]; then chmod +x "$scratch"/node_modules/node-pty/prebuilds/darwin-*/spawn-helper; fi
+cargo build --locked --jobs 3 --manifest-path "${SCREEN_MANIFEST:-Cargo.toml}"
+NODE_PATH="$scratch/node_modules" node docs/assets/screens/capture.cjs "$scratch"
+'''
