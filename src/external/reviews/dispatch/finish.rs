@@ -1,3 +1,4 @@
+use super::pane::Delivery;
 use super::{
     Checkout, Pane, Read, Result, Snapshot, Task, command, evidence, history, mark, reviews, rows,
 };
@@ -9,8 +10,9 @@ pub(super) fn finish(
     pane: &Pane,
     before: &Snapshot,
     disabled: bool,
-    completed: bool,
+    delivery: Delivery,
 ) -> Result<()> {
+    let completed = matches!(delivery, Delivery::Completed);
     let Ok(data) = reviews(task, api) else {
         println!(
             "VERIFY FAILED could not read the reviews of {}\nLEFT OPEN {}",
@@ -20,10 +22,23 @@ pub(super) fn finish(
     };
     let submitted = history::submitted(rows(&data), &before.me);
     let Some(last) = history::latest(&submitted, task.sha, &before.seen) else {
-        println!(
-            "INCOMPLETE no review of {}\nLEFT OPEN {}",
-            task.sha, pane.id
-        );
+        println!("INCOMPLETE no review of {}", task.sha);
+        if matches!(delivery, Delivery::Rejected) && pane.owned {
+            println!("UNDELIVERED agent_blocked");
+            if pane.close(task, checkout)? {
+                super::release(task)?;
+            }
+        } else {
+            if completed && let Ok(screen) = pane.screen(task.agent) {
+                for line in screen
+                    .lines()
+                    .filter(|line| line.starts_with("UNPOSTED CODE FINDING:"))
+                {
+                    println!("{line}");
+                }
+            }
+            println!("LEFT OPEN {}", pane.id);
+        }
         return Ok(());
     };
     println!(
@@ -73,7 +88,9 @@ fn rejected(
         return Ok(());
     }
     println!("GATE UNAVAILABLE {} {why}", task.sha);
-    if completed && pane.close(task, checkout)? {
+    if !completed {
+        println!("LEFT OPEN {}", pane.id);
+    } else if pane.close(task, checkout)? {
         mark(task, Some(pane), "retry", None)?;
         println!("RETRYABLE {}", task.sha);
     }
