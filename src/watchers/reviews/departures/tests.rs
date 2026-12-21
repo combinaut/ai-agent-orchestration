@@ -23,6 +23,7 @@ fn failures_and_deferred_reviews_survive_rotation() {
     let (next, alerts) = step(&old, &snap, 0).unwrap();
     assert_eq!(next.active.len(), 20);
     assert!(!next.active.contains_key("id:01"));
+    assert!(!next.since.contains_key("id:01"));
     assert_eq!(next.before["url"]["state"], "MERGED");
     let failures = alerts
         .iter()

@@ -4,7 +4,10 @@ use std::collections::BTreeSet;
 pub(super) fn collect(poll: &mut Poll, s: &mut Snapshot, old: &State) {
     let end = poll.limit_departures();
     if s.mode == Mode::Prs {
-        review(s, old, |id| poll.can_read().then(|| poll.departed(id)));
+        review(s, old, |id| {
+            poll.can_read(super::github::now())
+                .then(|| poll.departed(id))
+        });
     } else {
         pulls(poll, s, old);
     }

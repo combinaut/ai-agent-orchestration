@@ -1,12 +1,12 @@
 use super::{Poll, Result, Value, github, invalid, json};
 
 impl Poll {
-    pub(crate) fn can_read(&self) -> bool {
-        self.end.left(github::now()) > 2.
+    pub(crate) fn can_read(&self, now: super::Time) -> bool {
+        self.end.left(now) > 2.
     }
     pub(super) fn call(&mut self, query: &str, vars: &Value) -> Result<Value> {
         for _ in 0..3 {
-            if !self.can_read() {
+            if !self.can_read(github::now()) {
                 break;
             }
             let Some(mut page) = self.attempt(query, vars)? else {
@@ -155,20 +155,10 @@ pub(super) fn included(pr: &Value, q: &str, me: &Value) -> bool {
         .is_some_and(|r| r["commit"]["oid"].is_string() && r["commit"]["oid"] != pr["headRefOid"])
 }
 #[cfg(test)]
+mod departures;
+#[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn unresolved_node_is_specific_to_departures() {
-        let error = "Could not resolve to a node";
-        let page = json!({"errors":[{"message":"busy"},{"message":error}]});
-        assert_eq!(unresolved(&page, &json!({"id":"pr"})), Some(error));
-        assert_eq!(unresolved(&page, &json!({"q":"search"})), None);
-        assert_eq!(unresolved(&page, &json!({"id":"pr","cursor":"next"})), None);
-        assert_eq!(
-            unresolved(&json!({"errors":[{"message":"busy"}]}), &json!({"id":"pr"})),
-            None
-        );
-    }
     #[test]
     fn nested_partial_page_retries() {
         let vars = json!({"cursor":"after"});
