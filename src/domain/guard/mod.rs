@@ -24,6 +24,9 @@ pub(crate) enum Content {
     Text(String),
 }
 pub(crate) trait Facts {
+    fn input_error(&self) -> Option<&'static str> {
+        None
+    }
     fn home(&self) -> PathBuf;
     fn variable(&self, key: &str) -> Option<String>;
     fn directory(&self, path: &Path) -> Option<PathBuf>;
@@ -32,6 +35,7 @@ pub(crate) trait Facts {
     fn big(&self, root: &Path) -> Result<bool, String>;
     fn expired(&self) -> bool;
 }
+pub(crate) const DENIED: u8 = 2;
 type Denial = Option<String>;
 const NESTING: &str = "Shell command nesting exceeds the scan limit.";
 fn base(word: &str) -> &str {
@@ -51,7 +55,9 @@ pub(crate) fn evaluate(f: &dyn Facts, raw: &str, cwd: &Path) -> Result<(), Guard
     };
     let reason = scan.check(raw, cwd, 0, false);
     patterns::validate(patterns::ALL)?;
-    reason.map_or(Ok(()), |reason| Err(GuardError::Denied(reason)))
+    reason
+        .or_else(|| f.input_error().map(str::to_owned))
+        .map_or(Ok(()), |reason| Err(GuardError::Denied(reason)))
 }
 struct Scan<'a> {
     facts: &'a dyn Facts,
@@ -76,6 +82,9 @@ impl Scan<'_> {
         if raw.trim() == "agy -p /usage --output-format json" {
             return None;
         }
+        if raw.contains('\0') {
+            return Some("Cannot check a command containing NUL.".into());
+        }
         let original = raw;
         let raw = patterns::CONTINUATION.replace_all(raw, "");
         let stages = shell::command(&raw);
@@ -85,9 +94,19 @@ impl Scan<'_> {
         if let Some(reason) = self.scripts(&stages, cwd, 0, &mut std::collections::HashSet::new()) {
             return Some(reason);
         }
+        self.stages(&stages, cwd, original, depth, strict)
+    }
+    fn stages(
+        &mut self,
+        stages: &[Stage],
+        cwd: &Path,
+        original: &str,
+        depth: u8,
+        strict: bool,
+    ) -> Denial {
         let mut dirs = directories::Directories::new(cwd);
         let mut pipe = Vec::new();
-        for stage in &stages {
+        for stage in stages {
             let words = stage.words();
             let verdict = dirs
                 .current
@@ -136,12 +155,6 @@ impl Scan<'_> {
         });
         direct
             .or_else(|| {
-                let code = s.open.as_deref()?;
-                shell::parse(code)?
-                    .iter()
-                    .find_map(|sub| self.stage(sub, cwd, code, &[], depth, strict))
-            })
-            .or_else(|| {
                 s.subs
                     .iter()
                     .chain(&s.stdin_script)
@@ -152,7 +165,11 @@ impl Scan<'_> {
     fn nested(&mut self, s: &Stage, cwd: &Path, depth: u8, strict: bool) -> Denial {
         let program = s.program()?;
         if depth >= 3 {
-            return shell::command(&program)
+            let stages = shell::command(&program);
+            if let Some(reason) = shell::failure(&stages) {
+                return Some(reason);
+            }
+            return stages
                 .iter()
                 .any(|inner| !inner.subs.is_empty() || inner.program().is_some())
                 .then(|| NESTING.into());

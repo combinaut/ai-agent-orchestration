@@ -54,13 +54,13 @@ fn function_name(before: &[Stage], s: &mut Stage) -> Option<String> {
     None
 }
 
-fn aliases(names: &mut HashMap<String, Vec<String>>, s: &Stage) {
-    for arg in &s.args[1..] {
-        if let Some((name, value)) = arg.split_once('=')
-            && let Ok(words) = shell_words::split(value)
-        {
-            names.insert(name.into(), words);
-        }
+fn aliases(names: &mut HashMap<String, Vec<String>>, s: &mut Stage) {
+    for (name, value) in s.args[1..].iter().filter_map(|arg| arg.split_once('=')) {
+        let Ok(words) = shell_words::split(value) else {
+            s.unreadable();
+            return;
+        };
+        names.insert(name.into(), words);
     }
 }
 
@@ -88,8 +88,9 @@ fn output(s: &Stage) -> Option<String> {
 
 fn feed(s: &mut Stage, input: &str, left: &mut usize) {
     let Some(marker) = &s.replacement else {
-        if let Ok(words) = shell_words::split(input) {
-            s.args.extend(words);
+        match shell_words::split(input) {
+            Ok(words) => s.args.extend(words),
+            Err(_) => s.unreadable(),
         }
         return;
     };
@@ -104,16 +105,19 @@ fn feed(s: &mut Stage, input: &str, left: &mut usize) {
     }
 }
 
-pub(super) fn substitution(parts: &[WordPieceWithSource]) -> Option<String> {
+pub(super) fn substitution(parts: &[WordPieceWithSource], parent: &mut Stage) -> Option<String> {
     let [part] = parts else { return None };
     let code = match &part.piece {
         WordPiece::CommandSubstitution(code) | WordPiece::BackquotedCommandSubstitution(code) => {
             code
         }
-        WordPiece::DoubleQuotedSequence(inner) => return substitution(inner),
+        WordPiece::DoubleQuotedSequence(inner) => return substitution(inner, parent),
         _ => return None,
     };
-    let args = shell_words::split(code).ok()?;
+    let Ok(args) = shell_words::split(code) else {
+        parent.unreadable();
+        return None;
+    };
     let stage = Stage {
         args,
         ..Stage::default()

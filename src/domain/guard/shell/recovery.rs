@@ -1,17 +1,6 @@
 use super::{End, Stage, TokenizerError, parse};
 use crate::domain::guard::Denial;
 
-pub(in crate::domain::guard) fn script(code: &str) -> Vec<Stage> {
-    match brush_parser::tokenize_str(code) {
-        Ok(tokens) => super::stages(tokens),
-        Err(error) => {
-            if repair(code, error).is_none() {
-                return rejected(code);
-            }
-            super::command(&code.replace(['"', '\'', '\\'], ""))
-        }
-    }
-}
 pub(super) fn recover(raw: &str, error: TokenizerError) -> Vec<Stage> {
     repair(raw, error).unwrap_or_else(|| rejected(raw))
 }
@@ -28,17 +17,12 @@ fn repair(raw: &str, error: TokenizerError) -> Option<Vec<Stage>> {
         }
         _ => return None,
     };
-    let Some(mut result) = parse(&format!("{raw}{suffix}")) else {
-        raw.rsplit_once("$(")?.1.strip_prefix('(')?;
-        let mut stages = parse(&format!("{raw}))"))?;
-        stages.pop();
-        return Some(stages);
-    };
-    let tail = result.last_mut()?;
-    if suffix == ")" {
-        tail.open = tail.subs.pop();
-    } else if suffix != "`" {
-        tail.subs.clear();
+    let mut result = parse(&format!("{raw}{suffix}"))?;
+    if matches!(suffix, "'" | "\"") {
+        let tail = result.last_mut()?;
+        if !tail.subs.is_empty() {
+            return None;
+        }
         tail.end = End::Incomplete;
     }
     Some(result)

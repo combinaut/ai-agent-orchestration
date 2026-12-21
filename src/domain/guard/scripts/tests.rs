@@ -118,3 +118,49 @@ fn repeated_nested_file_counts_once() {
     }
     assert_eq!(visits.len(), 1);
 }
+
+#[test]
+fn unreadable_scripts_deny() {
+    use crate::domain::guard::tests::{FIXTURE, denial};
+    let dir = std::path::Path::new("/fixture/scripts");
+    for cmd in [
+        "bash < bin.sh",
+        "echo ok >> bin.sh; bash bin.sh",
+        "cat bin.sh | bash",
+        "cat late.sh | sh",
+        "bash late.sh",
+        "source fifo.sh",
+    ] {
+        assert!(denial(&FIXTURE, cmd, dir).is_some(), "{cmd}");
+    }
+    assert!(denial(&FIXTURE, "echo ok >> bin.sh", dir).is_none());
+    let body = format!("sh -c '{}'", "cat <<EOF\n".repeat(65));
+    assert_eq!(
+        denial(&FIXTURE, &body, dir).as_deref(),
+        Some("Here document exceeds the shell scan limit.")
+    );
+}
+
+#[test]
+fn script_size_boundary() {
+    use crate::domain::guard::tests::{FIXTURE, denial};
+    let dir = std::path::Path::new("/fixture/scripts");
+    let full = "a".repeat(LIMIT);
+    let exact = format!("echo {full} > a; cat a | sh");
+    assert_eq!(denial(&FIXTURE, &exact, dir), None);
+    let cat = format!("echo {full} > a; echo b > b; cat a b | sh");
+    assert_eq!(
+        denial(&FIXTURE, &cat, dir).as_deref(),
+        Some(super::SCRIPT_TOO_LARGE)
+    );
+}
+
+#[test]
+fn cat_stops_at_the_first_oversized_file() {
+    use crate::domain::guard::tests::{FIXTURE, denial};
+    let dir = std::path::Path::new("/fixture/scripts");
+    assert_eq!(
+        denial(&FIXTURE, "cat late.sh bin.sh | sh", dir).as_deref(),
+        Some(super::SCRIPT_TOO_LARGE)
+    );
+}

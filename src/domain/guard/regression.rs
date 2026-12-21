@@ -38,7 +38,10 @@ fn quoted_nested_kill() {
 #[test]
 fn incomplete_substitution() {
     let cmd = "echo $(pgrep -f vite | xargs kill";
-    assert_eq!(denial(&FIXTURE, cmd, Path::new("/fixture/isolated")), None);
+    assert_eq!(
+        denial(&FIXTURE, cmd, Path::new("/fixture/isolated")).as_deref(),
+        Some(BROAD_KILL)
+    );
 }
 
 #[test]
@@ -134,8 +137,7 @@ fn recovered_tail() {
         assert_eq!(parsed[0].words(), ["echo", ""]);
     }
     let open = shell::command("echo $(kill -9 -1");
-    assert_eq!(open[0].open.as_deref(), Some("kill -9 -1"));
-    assert_eq!(open[0].subs, Vec::<String>::new());
+    assert_eq!(open[0].subs, ["kill -9 -1"]);
     let backtick = shell::command("echo `date");
     assert_eq!(backtick[0].subs, ["date"]);
     let document = shell::command("bash <<EOF\nkill -9 -1");

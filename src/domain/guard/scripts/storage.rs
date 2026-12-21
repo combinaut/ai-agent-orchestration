@@ -11,6 +11,7 @@ use std::{
 
 #[derive(Default)]
 pub(super) struct Storage {
+    pub(super) unreadable: bool,
     env: HashMap<String, String>,
     formatted: std::collections::HashSet<PathBuf>,
     written: HashMap<PathBuf, Vec<String>>,
@@ -55,13 +56,18 @@ impl Storage {
             p
         })
     }
-    fn read(&self, f: &dyn Facts, key: &Path) -> Option<Vec<String>> {
+    fn read(&mut self, f: &dyn Facts, key: &Path, direct: bool) -> Option<Vec<String>> {
         if let Some(text) = self.written.get(key) {
             return Some(text.clone());
         }
-        match f.file(key, 65536) {
+        match f.file(key, 65537) {
             Content::Text(s) if !s.contains('\0') => Some(vec![s]),
-            _ => None,
+            Content::Missing => None,
+            Content::Special if direct => None,
+            _ => {
+                self.unreadable = true;
+                None
+            }
         }
     }
     pub(super) fn write(&mut self, f: &dyn Facts, cwd: &Path, s: &Stage) {
@@ -85,9 +91,12 @@ impl Storage {
         for (name, append) in targets {
             let key = self.key(f, cwd, name);
             let before = append
-                .then(|| self.read(f, &key))
+                .then(|| self.read(f, &key, false))
                 .flatten()
                 .unwrap_or_default();
+            if std::mem::take(&mut self.unreadable) {
+                continue;
+            }
             if s.name() == "printf" && !append {
                 self.formatted.insert(key.clone());
             } else {
@@ -97,7 +106,7 @@ impl Storage {
         }
     }
     pub(super) fn run(
-        &self,
+        &mut self,
         f: &dyn Facts,
         cwd: &Path,
         s: &Stage,
@@ -105,7 +114,7 @@ impl Storage {
     ) -> Option<Program> {
         if let Some(code) = s.program()
             && !(s.name() == "eval" && s.args.len() == 1)
-            && !(s.name() == "ksh" && self.read(f, &self.key(f, cwd, &code)).is_some())
+            && !(s.name() == "ksh" && self.read(f, &self.key(f, cwd, &code), false).is_some())
         {
             return Some(Program {
                 source: Source::Inline,
@@ -127,10 +136,10 @@ impl Storage {
         }
         self.script(f, cwd, s)
     }
-    fn script(&self, f: &dyn Facts, cwd: &Path, s: &Stage) -> Option<Program> {
+    fn script(&mut self, f: &dyn Facts, cwd: &Path, s: &Stage) -> Option<Program> {
         let (name, direct) = s.script()?;
         let key = self.key(f, cwd, name);
-        let readings = self.read(f, &key)?;
+        let readings = self.read(f, &key, direct)?;
         if direct && !readings.iter().any(|code| executable(code)) {
             return None;
         }
@@ -148,7 +157,7 @@ impl Storage {
         })
     }
     fn stdin(
-        &self,
+        &mut self,
         f: &dyn Facts,
         cwd: &Path,
         s: &Stage,
@@ -159,7 +168,7 @@ impl Storage {
                 return Some(vec![value.clone()]);
             }
             if op == "<" {
-                return self.read(f, &self.key(f, cwd, value));
+                return self.read(f, &self.key(f, cwd, value), false);
             }
         }
         let p = previous.filter(|p| p.doc.is_none())?;
@@ -171,9 +180,11 @@ impl Storage {
         }
         let mut parts = vec![];
         for arg in files(p).iter().filter(|a| *a != "-") {
-            let text = self.read(f, &self.key(f, cwd, arg)).unwrap_or_default();
+            let text = self
+                .read(f, &self.key(f, cwd, arg), false)
+                .unwrap_or_default();
             parts = join(&parts, &text);
-            if parts.iter().any(|s| s.len() >= LIMIT) {
+            if parts.iter().any(|s| s.len() > LIMIT) {
                 break;
             }
         }

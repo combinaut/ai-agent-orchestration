@@ -39,3 +39,74 @@ fn agy_failure_reasons() {
     let unavailable = Err(io::ErrorKind::NotFound.into());
     assert_eq!(adapter::decision(&unavailable).unwrap_err(), ERROR);
 }
+
+#[test]
+fn bash_requires_a_valid_event() {
+    let input = json!({"command":"echo ok"});
+    for event in [
+        json!({"tool_name":null,"cwd":"/","tool_input":input}),
+        json!({"tool_name":" ","cwd":"/","tool_input":input}),
+        json!({"cwd":"","tool_input":input}),
+        json!({"cwd":"a\u{0}b","tool_input":input}),
+        json!({"cwd":"/","tool_input":{"command":false}}),
+    ] {
+        assert!(bash(&event).is_none(), "{event}");
+    }
+    let event = json!({"tool_name":"Bash","cwd":"/","tool_input":input});
+    assert!(
+        matches!(bash(&event),Some(Request::Check(cmd,dir)) if cmd == "echo ok" && dir == Path::new("/"))
+    );
+    assert!(matches!(
+        bash(&json!({"tool_name":"Read"})),
+        Some(Request::Skip)
+    ));
+}
+
+#[test]
+fn directory_validation() {
+    for name in [
+        "a+b:v", "a-b:v", "a.b:v", "a2:v", "'name'", "\"broken", "a\nb",
+    ] {
+        assert!(directory(&json!(name)).is_none(), "{name}");
+    }
+    for name in ["2a:v", "a_b:v", "'name", "name'", "a/b"] {
+        assert_eq!(directory(&json!(name)), Some(PathBuf::from(name)));
+    }
+}
+
+#[test]
+fn agy_strings() {
+    assert_eq!(
+        string(&json!(r#""git" "status""#)),
+        Some(r#""git" "status""#.into())
+    );
+    assert_eq!(string(&json!(r#""git status""#)), Some("git status".into()));
+    assert_eq!(string(&json!(r#""echo \udcff""#)), None);
+    assert_eq!(string(&json!(r#""unterminated"#)), None);
+}
+
+#[test]
+fn hook_log_records_one_line() {
+    let root = std::env::temp_dir().join(format!("orch-log-{}", std::process::id()));
+    let hooks = root.join(".claude/hooks");
+    std::fs::create_dir_all(&hooks).unwrap();
+    log(&root, "guard-bash fail-closed", "invalid\nevent");
+    let text = std::fs::read_to_string(hooks.join("guard-bash.log")).unwrap();
+    assert!(text.ends_with(" guard-bash fail-closed: invalid event\n"));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn directory_requires_nonempty_unpadded_paths() {
+    for path in ["", " /repo", "/repo "] {
+        assert_eq!(directory(&json!(path)), None);
+    }
+}
+
+#[test]
+fn malformed_task_actions_are_not_skipped() {
+    for action in [" ", "send_input\""] {
+        let call = json!({"name":"manage_task","args":{"Action":action}});
+        assert!(agy(&json!({"toolCall":call})).is_none());
+    }
+}

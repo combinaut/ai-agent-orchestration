@@ -74,6 +74,9 @@ fn approved_denials() {
         serde_json::from_str(include_str!("../../../tests/guard/approved.json")).unwrap();
     for (kind, commands) in corpus {
         let expected = match kind.as_str() {
+            "unreadable" => {
+                Some("Cannot tokenize the shell command safely. Simplify it and retry.")
+            }
             "kill" => Some(super::BROAD_KILL),
             "push" => Some(super::reasons::PUSH),
             "search" => Some(super::SEARCH_ROOT),

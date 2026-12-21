@@ -64,7 +64,7 @@ fn flags(words: &mut Words, opts: &str, wrapper: &str, stage: &mut Stage) {
             stage.replacement = Some(marker);
             continue;
         }
-        if wrapper == "env" && split_env(&flag, words) {
+        if wrapper == "env" && split_env(&flag, words, stage) {
             break;
         }
         if opts.split_whitespace().any(|f| flag == f) {
@@ -72,9 +72,15 @@ fn flags(words: &mut Words, opts: &str, wrapper: &str, stage: &mut Stage) {
         }
     }
 }
-fn split_env(flag: &str, words: &mut Words) -> bool {
+fn split_env(flag: &str, words: &mut Words, stage: &mut Stage) -> bool {
     let value = match flag {
-        "-S" | "--split-string" => words.next().unwrap_or_default(),
+        "-S" | "--split-string" => {
+            let Some(value) = words.next() else {
+                stage.unreadable();
+                return true;
+            };
+            value
+        }
         _ => {
             let Some(v) = flag
                 .strip_prefix("-S")
@@ -85,7 +91,10 @@ fn split_env(flag: &str, words: &mut Words) -> bool {
             v.into()
         }
     };
-    let mut args = shell_words::split(&value).unwrap_or_default();
+    let Ok(mut args) = shell_words::split(&value) else {
+        stage.unreadable();
+        return true;
+    };
     args.extend(words.by_ref());
     *words = args.into_iter().peekable();
     true

@@ -5,6 +5,7 @@
     "echo `find / -name x`",
     "echo `rg foo ~`"
   ],
+  "unreadable": ["kill -9 -1 $((1+"],
   "kill": [
     "cat <<'EOF' | sh\nkill -9 -1\nEOF",
     "cat <<'EOF' | bash\npkill -f vite\nEOF",
@@ -107,7 +108,6 @@
     "sh 3<<END\npkill node\nEND",
     "sh -c true <<< 'git push origin main'",
     "echo \"$'\\x67it' push origin main\"",
-    "kill -9 -1 $((1+",
     "echo $((1+$(echo 3)))",
     "echo ${x:-$(git status)}",
     "echo '${x:-$(pkill vite)}'",

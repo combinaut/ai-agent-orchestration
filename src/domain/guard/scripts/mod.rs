@@ -57,8 +57,11 @@ impl Scan<'_> {
             store.variables(s);
             let verdict = dirs.current.iter().find_map(|dir| {
                 store.write(self.facts, dir, s);
-                let code = store.run(self.facts, dir, s, previous)?;
-                self.inspect(&code, dir, depth, visited)
+                let program = store.run(self.facts, dir, s, previous);
+                store
+                    .unreadable
+                    .then(|| "Cannot read the shell script safely.".into())
+                    .or_else(|| self.inspect(&program?, dir, depth, visited))
             });
             if verdict.is_some() {
                 return verdict;
@@ -102,7 +105,10 @@ impl Scan<'_> {
     fn code(&mut self, code: &str, dir: &Path, depth: u8, visited: &mut Visits) -> Denial {
         let text = patterns::CONTINUATION.replace_all(code, "");
         let code = bounded(&text);
-        let stages = shell::script(code);
+        let mut stages = shell::command(code);
+        if stages.iter().any(|s| s.end == shell::End::Incomplete) {
+            stages.extend(shell::command(&code.replace(['"', '\'', '\\'], "")));
+        }
         if let Some(reason) = script_failure(&stages, 3) {
             return Some(reason);
         }
@@ -112,6 +118,9 @@ impl Scan<'_> {
                 .any(|s| processes::direct(&s.words()).is_some())
         {
             return Some(BROAD_KILL.into());
+        }
+        if code != text {
+            return Some("Here document exceeds the shell scan limit.".into());
         }
         self.scripts(&stages, dir, depth + 1, visited)
     }

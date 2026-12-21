@@ -9,23 +9,53 @@ use std::{
 };
 use subprocess::{Capture, Exec, Job, Redirection};
 
-pub(crate) struct System(pub(crate) Instant);
+pub(crate) struct System {
+    start: Instant,
+    error: std::cell::Cell<Option<&'static str>>,
+}
+impl System {
+    fn unreadable(&self) -> Content {
+        self.error.set(Some("Cannot read the guard input file."));
+        Content::Special
+    }
+    pub(crate) fn new() -> Self {
+        Self {
+            start: Instant::now(),
+            error: std::cell::Cell::new(None),
+        }
+    }
+}
 impl Facts for System {
+    fn input_error(&self) -> Option<&'static str> {
+        self.error.get()
+    }
     fn home(&self) -> PathBuf {
-        env::home_dir().unwrap_or_default()
+        env::home_dir().unwrap_or_else(|| {
+            self.error.set(Some("Cannot resolve the home directory."));
+            PathBuf::new()
+        })
     }
     fn variable(&self, key: &str) -> Option<String> {
-        env::var(key).ok()
+        match env::var(key) {
+            Ok(value) => Some(value),
+            Err(env::VarError::NotPresent) => None,
+            Err(env::VarError::NotUnicode(_)) => {
+                self.error.set(Some("Cannot decode a shell variable."));
+                None
+            }
+        }
     }
     fn directory(&self, path: &Path) -> Option<PathBuf> {
         path.is_dir().then(|| path.canonicalize().ok()).flatten()
     }
     fn expired(&self) -> bool {
-        self.0.elapsed() >= Duration::from_secs(5)
+        self.start.elapsed() >= Duration::from_secs(5)
     }
     fn file(&self, path: &Path, limit: u64) -> Content {
-        let Ok(meta) = path.metadata() else {
-            return Content::Missing;
+        let meta = match path.metadata() {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Content::Missing,
+            Err(_) => return self.unreadable(),
         };
         if !meta.is_file() {
             return Content::Special;
@@ -35,12 +65,19 @@ impl Facts for System {
             .and_then(|file| file.take(limit).read_to_end(&mut bytes))
             .is_err()
         {
-            return Content::Missing;
+            return self.unreadable();
         }
-        Content::Text(String::from_utf8_lossy(&bytes).into_owned())
+        if bytes.contains(&0) && !bytes.starts_with(b"#!") {
+            return Content::Special;
+        }
+        String::from_utf8(bytes).map_or_else(|_| self.unreadable(), Content::Text)
     }
     fn git(&self, cwd: &Path, opts: &[&str], args: &[&str]) -> String {
-        read_git(cwd, opts, args).unwrap_or_default()
+        read_git(cwd, opts, args).unwrap_or_else(|_| {
+            self.error
+                .set(Some("Cannot read Git repository information."));
+            String::new()
+        })
     }
     fn big(&self, root: &Path) -> Result<bool, String> {
         let root = root.canonicalize().unwrap_or_else(|_| root.into());
@@ -57,7 +94,7 @@ impl Facts for System {
         settings::big(main, &root)
     }
 }
-fn read_git(cwd: &Path, opts: &[&str], args: &[&str]) -> Option<String> {
+fn read_git(cwd: &Path, opts: &[&str], args: &[&str]) -> io::Result<String> {
     let job = Exec::cmd("git")
         .arg("-C")
         .arg(cwd)
@@ -65,10 +102,12 @@ fn read_git(cwd: &Path, opts: &[&str], args: &[&str]) -> Option<String> {
         .args(args.iter().copied())
         .stdin(Redirection::Null)
         .stderr(Redirection::Null);
-    let result = capture(job, Duration::from_secs(1)).ok()?;
-    result
-        .success()
-        .then(|| result.stdout_str().trim().to_owned())
+    let result = capture(job, Duration::from_secs(1))?;
+    if !result.success() {
+        return Ok(String::new());
+    }
+    let text = std::str::from_utf8(&result.stdout).map_err(io::Error::other)?;
+    Ok(text.trim().to_owned())
 }
 pub(crate) fn strict(payload: &serde_json::Value) -> io::Result<Capture> {
     let job = Exec::cmd(env::current_exe()?)
@@ -105,3 +144,6 @@ fn read_output(job: &mut Job, timeout: Duration) -> io::Result<Capture> {
         exit_status,
     })
 }
+
+#[cfg(test)]
+mod tests;

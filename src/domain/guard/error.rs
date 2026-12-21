@@ -8,7 +8,7 @@ pub(crate) enum GuardError {
 impl GuardError {
     pub(crate) fn exit_code(&self) -> u8 {
         match self {
-            Self::Denied(_) | Self::Pattern(_) => 2,
+            Self::Denied(_) | Self::Pattern(_) => super::DENIED,
         }
     }
 }

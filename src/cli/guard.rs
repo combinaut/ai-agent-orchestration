@@ -11,7 +11,6 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     process::ExitCode,
-    time::Instant,
 };
 
 #[derive(Clone, Copy, clap::Args)]
@@ -31,7 +30,19 @@ enum Request {
 }
 fn string(v: &Value) -> Option<String> {
     let raw = v.as_str()?;
-    Some(serde_json::from_str::<String>(raw.trim()).unwrap_or_else(|_| raw.into()))
+    let text = raw.trim();
+    if !text.starts_with('"') {
+        return Some(raw.into());
+    }
+    let mut strings = serde_json::Deserializer::from_str(text).into_iter::<String>();
+    let Ok(decoded) = strings.next()? else {
+        return None;
+    };
+    if strings.byte_offset() == text.len() {
+        Some(decoded)
+    } else {
+        Some(raw.into())
+    }
 }
 fn directory(v: &Value) -> Option<PathBuf> {
     let p = string(v)?;
@@ -87,12 +98,19 @@ fn agy(event: &Value) -> Option<Request> {
     Some(Request::Check(string(cmd)?, cwd(event, dir)?))
 }
 fn bash(event: &Value) -> Option<Request> {
-    if event.get("tool_name").is_some_and(|s| s != "Bash") {
-        return Some(Request::Skip);
+    if let Some(tool) = event.get("tool_name") {
+        match tool.as_str()?.trim() {
+            "" => return None,
+            "Bash" => {}
+            _ => return Some(Request::Skip),
+        }
     }
     Some(Request::Check(
         event["tool_input"]["command"].as_str()?.into(),
-        event["cwd"].as_str()?.into(),
+        event["cwd"]
+            .as_str()
+            .filter(|dir| !dir.is_empty() && !dir.contains('\0'))?
+            .into(),
     ))
 }
 fn log(home: &Path, kind: &str, error: &str) {
@@ -104,31 +122,19 @@ fn log(home: &Path, kind: &str, error: &str) {
         let _ = writeln!(file, "{now} {kind}: {}", error.replace('\n', " "));
     }
 }
-fn invalid(opts: Options, f: &System, event: &Value) -> ExitCode {
+fn invalid(opts: Options, f: &System) -> ExitCode {
     if opts.agy {
         log(&f.home(), "guard-bash-agy fail-closed", EVENT);
         println!("{}", reply(Some(EVENT)));
         return ExitCode::SUCCESS;
     }
-    let kind = if opts.strict_errors {
-        "guard-bash fail-closed"
-    } else {
-        "guard-bash fail-open"
-    };
-    let detail = event["tool_input"]["command"]
-        .as_str()
-        .filter(|_| event.get("cwd").is_none())
-        .map_or_else(
-            || "ValueError: invalid hook input".into(),
-            |c| {
-                format!(
-                    "KeyError: 'cwd' command='{}'",
-                    c.chars().take(200).collect::<String>()
-                )
-            },
-        );
-    log(&f.home(), kind, &detail);
-    ExitCode::from(u8::from(opts.strict_errors))
+    let reason = "Cannot read the Bash hook command or its working directory.";
+    log(&f.home(), "guard-bash fail-closed", reason);
+    if opts.strict_errors {
+        return ExitCode::FAILURE;
+    }
+    eprintln!("{reason}");
+    ExitCode::from(guard::DENIED)
 }
 fn reply(reason: Option<&str>) -> Value {
     reason.map_or_else(
@@ -137,13 +143,15 @@ fn reply(reason: Option<&str>) -> Value {
     )
 }
 pub(super) fn run(opts: Options) -> ExitCode {
-    let system = System(Instant::now());
-    let event = serde_json::from_reader(io::stdin().lock()).unwrap_or(Value::Null);
+    let system = System::new();
+    let Ok(event) = serde_json::from_reader(io::stdin().lock()) else {
+        return invalid(opts, &system);
+    };
     let request = if opts.agy { agy(&event) } else { bash(&event) };
     let (command, dir) = match request {
         Some(Request::Skip) => return ExitCode::SUCCESS,
         Some(Request::Check(cmd, dir)) => (cmd, dir),
-        None => return invalid(opts, &system, &event),
+        None => return invalid(opts, &system),
     };
 
     if opts.agy {

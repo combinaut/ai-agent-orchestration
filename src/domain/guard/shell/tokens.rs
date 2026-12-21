@@ -48,12 +48,18 @@ fn redirect(
     tokens: &mut std::iter::Peekable<std::vec::IntoIter<Token>>,
 ) {
     let Some(target) = tokens.next_if(|t| matches!(t, Token::Word(..))) else {
+        if !matches!(tokens.peek(), Some(Token::Operator(next, _)) if matches!(next.as_str(), "(" | "<" | ">"))
+        {
+            s.unreadable();
+        }
         return;
     };
     if op.starts_with("<<") && op != "<<<" {
-        if let Some(body) = tokens.next() {
-            document(s, stdin, target.to_str(), body.to_str());
-        }
+        let Some(body) = tokens.next() else {
+            s.unreadable();
+            return;
+        };
+        document(s, stdin, target.to_str(), body.to_str());
         tokens.next();
         return;
     }
@@ -90,7 +96,7 @@ fn document(stage: &mut Stage, stdin: bool, tag: &str, body: &str) {
             body,
             &parts,
             Some(super::Quotes::WordInHereDocOrPrompt),
-            &mut stage.subs,
+            stage,
         ),
         Err(_) => stage.parse_error = Some("Cannot parse shell expansions in the here document."),
     }

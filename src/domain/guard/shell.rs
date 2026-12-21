@@ -9,7 +9,6 @@ pub(super) struct Stage {
     pub subs: Vec<String>,
     pub stdin_script: Option<String>,
     pub printed_input: Option<String>,
-    pub open: Option<String>,
     pub doc: Option<String>,
     pub block: bool,
     pub wrapper: Option<String>,
@@ -25,13 +24,18 @@ impl Stage {
     pub(super) fn name(&self) -> &str {
         self.args.first().map_or("", |v| base(v))
     }
+    pub(super) fn unreadable(&mut self) {
+        self.parse_error = Some("Cannot parse shell words safely. Simplify the command and retry.");
+    }
     fn word(&mut self, token: &str) -> (String, Option<String>) {
         let mut printed = None;
-        if token.contains(['$', '`'])
-            && let Ok(parts) = word::parse(token, &ParserOptions::default())
-        {
-            substitutions(token, &parts, None, &mut self.subs);
-            printed = indirect::substitution(&parts);
+        if token.contains(['$', '`']) {
+            let Ok(parts) = word::parse(token, &ParserOptions::default()) else {
+                self.unreadable();
+                return (token.into(), None);
+            };
+            substitutions(token, &parts, None, self);
+            printed = indirect::substitution(&parts, self);
             if token.contains("$'") {
                 return (
                     parts.iter().map(|part| literal(token, part)).collect(),
@@ -66,12 +70,12 @@ fn substitutions(
     source: &str,
     parts: &[WordPieceWithSource],
     quotes: Option<Quotes>,
-    out: &mut Vec<String>,
+    out: &mut Stage,
 ) {
     for part in parts {
         match &part.piece {
             WordPiece::CommandSubstitution(code)
-            | WordPiece::BackquotedCommandSubstitution(code) => out.push(code.clone()),
+            | WordPiece::BackquotedCommandSubstitution(code) => out.subs.push(code.clone()),
             WordPiece::DoubleQuotedSequence(inner)
             | WordPiece::GettextDoubleQuotedSequence(inner) => {
                 substitutions(source, inner, Some(Quotes::WordInDoubleQuotes), out);
@@ -87,20 +91,21 @@ fn substitutions(
     }
 }
 
-fn parameter(raw: &str, quotes: Option<Quotes>, out: &mut Vec<String>) {
+fn parameter(raw: &str, quotes: Option<Quotes>, out: &mut Stage) {
     if let Some(body) = raw.strip_prefix("${").and_then(|s| s.strip_suffix('}')) {
         expression(body, quotes, out);
     }
 }
 
-fn expression(body: &str, quotes: Option<Quotes>, out: &mut Vec<String>) {
+fn expression(body: &str, quotes: Option<Quotes>, out: &mut Stage) {
     let options = ParserOptions::default();
     let parsed = match quotes {
         Some(kind) => word::parse_double_quoted_text(body, kind, &options),
         None => word::parse(body, &options),
     };
-    if let Ok(parts) = parsed {
-        substitutions(body, &parts, quotes, out);
+    match parsed {
+        Ok(parts) => substitutions(body, &parts, quotes, out),
+        Err(_) => out.unreadable(),
     }
 }
 
@@ -133,8 +138,8 @@ impl From<&str> for End {
 mod failures;
 mod indirect;
 mod recovery;
+pub(super) use recovery::failure;
 use recovery::recover;
-pub(super) use recovery::{failure, script};
 mod tokens;
 use tokens::stages;
 pub(super) fn parse(raw: &str) -> Option<Vec<Stage>> {
