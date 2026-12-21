@@ -72,6 +72,10 @@ fn install_env(root: &Path, legacy: bool, adapter: &str) {
             assert!(output.contains(hint), "{hint}");
         }
     }
+    for line in output.lines().filter(|line| line.starts_with("backed up ")) {
+        let (_, dest) = line.split_once(" -> ").unwrap();
+        assert!(Path::new(dest).exists(), "{line}");
+    }
     assert!(output.contains("Done:"));
     assert_eq!(output.matches("@step done ").count(), 5);
     assert!(!output.contains("@step failed"));

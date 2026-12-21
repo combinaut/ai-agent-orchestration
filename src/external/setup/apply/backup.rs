@@ -47,6 +47,7 @@ impl Writer<'_> {
         fs::copy(&target, &dest)?;
         self.modes
             .insert(target.clone(), target.metadata()?.permissions().mode());
+        self.saved.push((path.into(), dest.clone()));
         self.copies.insert(target, dest);
         Ok(())
     }
@@ -57,7 +58,8 @@ impl Writer<'_> {
         if meta.is_file() {
             self.modes.insert(p.into(), meta.permissions().mode());
         }
-        fs::rename(p, dest)?;
+        fs::rename(p, &dest)?;
+        self.saved.push((p.into(), dest));
         Ok(())
     }
 

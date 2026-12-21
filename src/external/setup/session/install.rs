@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 pub(crate) enum Event<'a> {
     Start,
+    Backup(&'a std::path::Path, &'a std::path::Path),
     Done,
     Failed(&'a str),
     Skipped,
@@ -36,6 +37,18 @@ impl Failures {
     }
 }
 
+fn for_backup(
+    writer: &mut apply::Writer<'_>,
+    index: usize,
+    action: &Action,
+    progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
+) -> Result<(), Error> {
+    for (path, dest) in writer.saved.drain(..) {
+        progress(index, action, Event::Backup(&path, &dest))?;
+    }
+    Ok(())
+}
+
 impl Session {
     pub(super) fn install(
         &self,
@@ -56,6 +69,7 @@ impl Session {
             } else {
                 Event::Done
             };
+            for_backup(&mut writer, index, action, progress)?;
             progress(index, action, event)?;
         }
         if failures.errors.is_empty() {
