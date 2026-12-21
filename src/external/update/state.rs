@@ -116,6 +116,9 @@ pub(crate) fn watch() -> io::Result<()> {
     if data["identity"] != id || !recent(&data["checked_at"], 900.) {
         data = refresh(&id)?;
     }
+    launch(&dir, &data, &id)
+}
+fn launch(dir: &Path, data: &Value, id: &str) -> io::Result<()> {
     let Some(tag) = data["available_sha"].as_str() else {
         return Ok(());
     };
@@ -130,7 +133,7 @@ pub(crate) fn watch() -> io::Result<()> {
     {
         return Ok(());
     }
-    super::advisor::for_release(crate::external::doctor::Probes::default(), &id, tag);
+    super::advisor::for_release(crate::external::doctor::Probes::default(), id, tag);
     if popup::occupied()? || identity()? != id {
         return Ok(());
     }

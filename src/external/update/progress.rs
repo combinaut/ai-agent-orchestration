@@ -61,14 +61,7 @@ pub(super) fn refresh(binary: &Path, publish: impl Fn(&str)) -> io::Result<()> {
         last: String::new(),
         line: Vec::new(),
     };
-    let mut job = Exec::cmd(binary)
-        .arg("setup")
-        .env("ORCH_INSTALL_PROGRESS", "1")
-        .setpgid()
-        .stdin(Redirection::Null)
-        .stdout(Redirection::Pipe)
-        .stderr(Redirection::Merge)
-        .start()?;
+    let mut job = setup(binary)?;
     let result = job
         .communicate()?
         .limit_time(limit)
@@ -121,4 +114,15 @@ pub(super) fn display(text: &str) -> String {
         }),
     );
     lines.join("\n")
+}
+
+fn setup(binary: &Path) -> io::Result<subprocess::Job> {
+    Exec::cmd(binary)
+        .arg("setup")
+        .env("ORCH_INSTALL_PROGRESS", "1")
+        .setpgid()
+        .stdin(Redirection::Null)
+        .stdout(Redirection::Pipe)
+        .stderr(Redirection::Merge)
+        .start()
 }

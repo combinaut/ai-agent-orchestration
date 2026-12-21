@@ -165,18 +165,22 @@ pub(crate) fn apply(
         }
         Method::Brew => {
             progress("Running brew upgrade orch...");
-            let root = prefix(&exe);
-            run(
-                Exec::cmd("brew").args(["upgrade", "orch"]),
-                300,
-                "brew upgrade orch",
-            )?;
-            let binary = root.map_or(exe, |p| p.join("bin/orch"));
-            verify(&binary, &release)?;
-            binary
+            upgrade(exe, &release)?
         }
     };
     progress("Refreshing skills and hooks...");
     progress::refresh(&binary, progress)?;
     Ok(Some((release, binary)))
+}
+
+fn upgrade(exe: PathBuf, release: &Release) -> io::Result<PathBuf> {
+    let root = prefix(&exe);
+    run(
+        Exec::cmd("brew").args(["upgrade", "orch"]),
+        300,
+        "brew upgrade orch",
+    )?;
+    let binary = root.map_or(exe, |p| p.join("bin/orch"));
+    verify(&binary, release)?;
+    Ok(binary)
 }

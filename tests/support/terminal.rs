@@ -49,6 +49,7 @@ pub(crate) fn terminal() -> (File, File) {
     (master.into(), slave)
 }
 
+#[track_caller]
 pub(crate) fn picture(master: &mut File, marker: &[u8]) -> String {
     let start = Instant::now();
     let mut screen = Vec::new();
@@ -60,7 +61,10 @@ pub(crate) fn picture(master: &mut File, marker: &[u8]) -> String {
             .unwrap();
         assert_eq!(
             poll(&mut [PollFd::new(&*master, PollFlags::IN)], Some(&timeout)).unwrap(),
-            1
+            1,
+            "waiting for {:?} in {:?}",
+            String::from_utf8_lossy(marker),
+            String::from_utf8_lossy(&screen[screen.len().saturating_sub(900)..])
         );
         let mut buf = [0; 8192];
         let n = master.read(&mut buf).unwrap();

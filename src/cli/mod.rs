@@ -125,12 +125,7 @@ pub fn run() -> ExitCode {
             command: Watch::Usage { args },
         } => usage::watch(&args),
         Command::Usage { args } => trailing(&args, usage::run),
-        Command::Settings { files } => {
-            if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
-                return settings::run(&std::env::args().skip(2).collect::<Vec<_>>());
-            }
-            settings::run(&files)
-        }
+        Command::Settings { files } => trailing(&files, settings::run),
         Command::Setup(command) => command
             .run()
             .unwrap_or_else(|error| report_error(ExitCode::FAILURE, error)),

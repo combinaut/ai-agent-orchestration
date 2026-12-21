@@ -144,7 +144,7 @@ fn busy_lock_and_hook_failures() {
     assert!(!kit.file("calls").exists());
     drop(lock);
     script(&kit.file("curl"), "exit 1");
-    assert!(kit.run("hook", true).stdout.is_empty());
+    assert_eq!(kit.run("hook", true).stdout, Vec::<u8>::new());
     fs::create_dir(kit.file(".claude")).unwrap();
     fs::write(kit.file(".claude/orchestration.toml"), "[").unwrap();
     kit.run("hook", false);

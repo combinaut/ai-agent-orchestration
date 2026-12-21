@@ -60,7 +60,7 @@ pub(crate) fn lock(path: &Path) -> std::io::Result<std::fs::File> {
                 if e.kind() == std::io::ErrorKind::WouldBlock
                     && start.elapsed() < Duration::from_secs(2) =>
             {
-                std::thread::sleep(Duration::from_millis(20))
+                std::thread::sleep(Duration::from_millis(20));
             }
             result => return result,
         }

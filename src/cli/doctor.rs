@@ -35,10 +35,8 @@ impl Args {
         if result.is_err() {
             let message = "The doctor failed to start (RuntimeError). Check the checkout and Python installation.";
             if self.json {
-                println!(
-                    "{}",
-                    json!({"error":message,"checks":{},"exit_code":START_FAILED})
-                );
+                let error = json!({"error":message,"checks":{},"exit_code":START_FAILED});
+                println!("{error}");
             } else {
                 eprintln!("{message}");
             }

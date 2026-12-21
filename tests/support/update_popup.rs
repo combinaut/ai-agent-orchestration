@@ -26,7 +26,7 @@ fn interact(kit: &Kit, page: &str, keys: &[u8], wait: Option<&[u8]>) {
     if page == "settings" {
         master.write_all(b"\x1b[D\x1b[D").unwrap();
     }
-    picture(&mut master, b"change one");
+    picture(&mut master, b"Update now");
     master.write_all(keys).unwrap();
     if let Some(marker) = wait {
         picture(&mut master, marker);

@@ -8,7 +8,7 @@ pub(super) enum Action {
     Check,
     /// Install the latest release and refresh skills and hooks.
     Apply,
-    /// Print a SessionStart notice only when a newer release exists.
+    /// Print a `SessionStart` notice only when a newer release exists.
     Hook,
     /// Open the update popup in Herdr.
     OpenPopup,
