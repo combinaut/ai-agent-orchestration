@@ -57,4 +57,5 @@ impl usage::Quota {
         Ok(Self::new(cache, &super::settings::resolved()?))
     }
 }
+pub(crate) mod alert;
 mod collect;

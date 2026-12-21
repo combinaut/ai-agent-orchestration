@@ -17,6 +17,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Respond to the current Herdr quota alert.
+    Quota {
+        /// Display the alert on this terminal.
+        #[arg(long)]
+        popup: bool,
+    },
     /// Collect provider readings.
     Watch {
         #[command(subcommand)]
@@ -73,8 +79,6 @@ enum Watch {
 mod settings;
 mod usage;
 
-
-
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     let command = match Cli::try_parse() {
@@ -87,6 +91,7 @@ pub fn run() -> ExitCode {
         }
     };
     match command {
+        Command::Quota { .. } => panel(crate::tui::quota::run()),
         Command::Todo(command) => command
             .run()
             .map_or_else(|error| todo::report(&error), |()| ExitCode::SUCCESS),
@@ -96,7 +101,9 @@ pub fn run() -> ExitCode {
         Command::Popup {
             page: Popup::Settings,
         } => popup(),
-        Command::Watch { command: Watch::Usage { args } } => usage::watch(&args),
+        Command::Watch {
+            command: Watch::Usage { args },
+        } => usage::watch(&args),
         Command::Usage { args } => trailing(&args, usage::run),
         Command::Settings { files } => {
             if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
@@ -128,6 +135,9 @@ fn popup() -> ExitCode {
         Ok((store, draft)) => crate::tui::settings::run(Box::new(store), draft),
         Err(error) => report_error(ExitCode::from(crate::SettingsError::STATUS), error),
     }
+}
+fn panel(result: std::io::Result<ExitCode>) -> ExitCode {
+    result.unwrap_or_else(|e| report_error(ExitCode::FAILURE, e))
 }
 #[cfg(test)]
 mod tests {
