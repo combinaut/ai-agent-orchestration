@@ -45,23 +45,6 @@ fn redacts_and_limits() {
     assert!(!Trace::parse(&poison).limited());
 }
 #[test]
-fn delay_bounds() {
-    for (header, delay) in [
-        ("Retry-After: 86400", Some(3600.)),
-        ("Retry-After: Thu, 01 Jan 1970 00:02:00 GMT", Some(20.)),
-        ("X-RateLimit-Reset: 125", None),
-        (
-            "X-RateLimit-Remaining: 0\n< X-RateLimit-Reset: 125",
-            Some(25.),
-        ),
-    ] {
-        assert_eq!(
-            Trace::parse(&format!("< HTTP/2 403\n< {header}")).delay(100.),
-            delay
-        );
-    }
-}
-#[test]
 fn mixed_clocks_keep_the_longer_wait() {
     let data = serde_json::from_str(SAVED).unwrap();
     let state = State::load(data, "github_poll.py", NOW).unwrap();
@@ -185,7 +168,9 @@ fn unsafe_side_effects_stop() {
         "api --paginate=true",
         "pr create",
         "api --input -",
+        "api --input=-",
         "workflow run y --json",
+        "api -F body=@-",
         "api -Fbody=@-",
         "api --raw-field=x=@-",
     ] {
@@ -196,4 +181,6 @@ fn unsafe_side_effects_stop() {
         send("api --input=-", Some(b"body"), 1, 2).unwrap().stdout,
         b"body"
     );
+    let reply = send("api -F title=x", None, 1, 2).unwrap();
+    assert_eq!(reply.stderr, "failure");
 }

@@ -37,6 +37,7 @@ fn fake() -> ExitCode {
         "hang" => park(),
         "denied" => return write::deny(),
         "remove-holder" => return write::remove_holder(),
+        "record-start" => return write::record_start(),
         _ => (),
     }
     println!("{}", env::args().skip(1).collect::<Vec<_>>().join("|"));

@@ -130,6 +130,25 @@ fn status(s: &str) -> Option<u16> {
 mod tests {
     use super::*;
     #[test]
+    fn delay_bounds() {
+        for (header, delay) in [
+            ("Retry-After: 86400", Some(3600.)),
+            ("Retry-After: Thu, 01 Jan 1970 00:02:00 GMT", Some(20.)),
+            ("Retry-After: Thu, 01 Jan 1970 00:00:00 GMT", None),
+            ("X-RateLimit-Reset: 125", None),
+            (
+                "X-RateLimit-Remaining: 0\n< X-RateLimit-Reset: 125",
+                Some(25.),
+            ),
+        ] {
+            assert_eq!(
+                Trace::parse(&format!("< HTTP/2 403\n< {header}")).delay(100.),
+                delay
+            );
+        }
+    }
+
+    #[test]
     fn delimited_bodies_allow_another_response() {
         for body in [
             r#"{"body":"< HTTP/2 429"}"#,

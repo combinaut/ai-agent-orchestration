@@ -1,6 +1,6 @@
 use super::{Client, Error, Gh, Reply, Request, Result, Time, files, jitter, now};
 use crate::domain::reviews::github::gate::{Target, Verified};
-use crate::domain::reviews::github::write::{self, Writer};
+use crate::domain::reviews::github::write::{self, CooldownAction, Writer};
 use std::{env, fs, io};
 
 struct Session<'a> {
@@ -51,13 +51,14 @@ impl Writer for Session<'_> {
     }
     fn ready(&self, deadline: Time) -> Result<()> {
         let wait = self.delay();
-        if wait > 0. && wait >= deadline.left(now()) {
-            return Err(Error::Message(format!(
-                "GitHub write cooldown needs {wait:.1}s; caller timeout would expire"
-            )));
-        }
-        if wait > 0. {
-            self.client.pause(wait, deadline)?;
+        match write::cooldown_action(wait, deadline.left(now())) {
+            CooldownAction::Expire => {
+                return Err(Error::Message(format!(
+                    "GitHub write cooldown needs {wait:.1}s; caller timeout would expire"
+                )));
+            }
+            CooldownAction::Wait => self.client.pause(wait, deadline)?,
+            CooldownAction::Proceed => (),
         }
         if deadline.left(now()) < 2. {
             return Err(Error::Message(
