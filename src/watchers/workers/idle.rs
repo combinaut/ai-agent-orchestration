@@ -9,20 +9,23 @@ pub(super) fn observe(
     now: i64,
 ) {
     let leader = r.role == "architect";
+    let resumed = super::signals::resumed(r, &s.signals, old, next);
     let id = r.key();
     let key = format!(
         "wait:{id}:{}:{}",
         r.owner.as_deref().unwrap_or_default(),
         r.seq
     );
-    if !leader && !s.roster.owners_known {
+    if !leader && (!s.roster.owners_known || next.active.contains_key(&format!("bad:{}", r.pane))) {
         retain(&format!("wait:{id}:"), old, next);
         return;
     }
     if !matches!(r.status.as_str(), "done" | "idle") {
         return;
     }
-    if !leader && (r.leader() || r.owner.is_none() || s.signals.suppressed.contains(&r.pane)) {
+    if !leader
+        && (r.leader() || r.owner.is_none() || (!resumed && s.signals.suppressed.contains(&r.pane)))
+    {
         return;
     }
     if next.active.contains_key(&format!("review:{id}")) {
@@ -76,7 +79,7 @@ fn retain(prefix: &str, old: &State, next: &mut State) {
         }
     }
 }
-fn stage(s: &str) -> u8 {
+pub(super) fn stage(s: &str) -> u8 {
     if s.contains(" ESCALATE ") {
         2
     } else {
@@ -101,7 +104,7 @@ fn line(
     let wait = s.cfg["ORCH_WAIT_S"].parse::<f64>().ok()?;
     let gap = s.cfg["ORCH_WAIT_REPEAT_S"].parse::<f64>().ok()?.max(60.);
     let seconds = f64::from(i32::try_from(elapsed).ok()?);
-    if seconds < wait {
+    if seconds <= wait {
         return None;
     }
     let advance = f64::from(i32::try_from(since).ok()?) >= gap;
@@ -114,10 +117,29 @@ fn line(
         ""
     };
     let owner = r.owner.as_ref()?;
-    let name = if name.is_empty() { "worker" } else { name };
-    let name = name.chars().take(24).collect::<String>();
-    Some(format!(
-        "WORKER WAITING {name} pane={pane} owner={owner} {minutes}m session={}{suffix} (may be waiting on its own job)",
+    let tail = format!(
+        " pane={pane} owner={owner} {minutes}m session={}{suffix} (may be waiting on its own job)",
         r.key()
-    ))
+    );
+    Some(message(name, &tail))
+}
+fn message(name: &str, tail: &str) -> String {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = if name.is_empty() { "worker" } else { &name };
+    let budget = 145usize.saturating_sub(tail.chars().count()).clamp(1, 24);
+    let name = name.chars().take(budget).collect::<String>();
+    format!("WORKER WAITING {name}{tail}")
+}
+pub(super) fn clear(old: &State, key: &str, value: &str, now: i64) -> Option<Alert> {
+    let (name, rest) = value
+        .strip_prefix("WORKER WAITING ")?
+        .rsplit_once(" pane=")?;
+    let (fields, session) = rest.split_once(" session=")?;
+    let fields = fields.rsplit_once(' ')?.0;
+    let session = session.split_whitespace().next()?;
+    let minutes = (now - old.since.get(key)?) / 60;
+    let tail = format!(
+        " pane={fields} {minutes}m session={session} cleared (may be waiting on its own job)"
+    );
+    Some(Alert::clear(&message(name, &tail)))
 }

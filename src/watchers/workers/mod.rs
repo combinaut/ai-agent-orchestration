@@ -3,6 +3,7 @@ mod cleanup;
 mod idle;
 mod jobs;
 mod signals;
+mod snapshot;
 use super::{
     Alert, Mode, Paths, Result, State, Store, values,
     watch::{
@@ -22,7 +23,8 @@ struct Snapshot {
 }
 pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Result<()> {
     let cfg = values()?;
-    let roster = roster::collect(&cfg)?;
+    let mut roster = roster::collect(&cfg)?;
+    snapshot::restore(&mut roster, old);
     let closed = watch::files(&db.dir.join("closed"))?
         .iter()
         .filter_map(|p| p.file_name()?.to_str().map(str::to_owned))
@@ -37,6 +39,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     };
     let (mut state, mut alerts) = step(old, &snap, now);
     jobs::filter(&snap, old, &mut state, &mut alerts)?;
+    snapshot::capture(&snap, &mut state);
     if !db.preview {
         watch::subagents::check(paths, &snap.roster, &mut alerts, now);
     }
@@ -53,15 +56,19 @@ fn step(old: &State, s: &Snapshot, now: i64) -> (State, Vec<Alert>) {
     };
     let mut alerts = vec![];
     for row in &s.roster.rows {
-        status(row, old, &mut state, &mut alerts);
+        snapshot::status(row, old, &mut state, &mut alerts, now);
         branch::observe(row, s, old, &mut state, &mut alerts, now);
         idle::observe(row, s, old, &mut state, &mut alerts, now);
     }
+    if !s.roster.owners_known {
+        signals::preserve(old, &mut state);
+    }
+    snapshot::failures(old, &state, &mut alerts);
     for (key, value) in &old.active {
         if state.active.contains_key(key) {
             continue;
         }
-        if let Some(alert) = ended(key, value, s) {
+        if let Some(alert) = ended(key, value, s, old, now) {
             alerts.push(alert);
         }
     }
@@ -76,40 +83,11 @@ fn step(old: &State, s: &Snapshot, now: i64) -> (State, Vec<Alert>) {
     signals::wakes(old, &s.signals, &mut state, &mut alerts);
     (state, alerts)
 }
-fn status(row: &Agent, old: &State, state: &mut State, alerts: &mut Vec<Alert>) {
-    let key = format!("pane:{}", row.key());
-    let previous = old
-        .active
-        .get(&key)
-        .and_then(|v| v.split_once(' '))
-        .map_or("", |(_, s)| s);
-    let status = row.status.as_str();
-    let pane = &row.pane;
-    if !matches!(
-        status,
-        "working" | "waiting" | "idle" | "done" | "blocked" | "error"
-    ) {
-        let bad = format!("bad:{pane}");
-        if !old.active.contains_key(&bad) {
-            alerts.push(Alert::start(&format!("WORKER READFAIL {pane}({status})")));
-        }
-        state.active.insert(bad, String::new());
-        state.active.insert(key, format!("{pane} {previous}"));
-        return;
+fn ended(key: &str, value: &str, s: &Snapshot, old: &State, now: i64) -> Option<Alert> {
+    if key.starts_with("wait:") {
+        return idle::clear(old, key, value, now);
     }
-    if old.active.contains_key(&format!("bad:{pane}")) {
-        alerts.push(Alert::clear(&format!("WORKER READ RECOVERED {pane}")));
-    }
-    if previous != status && matches!(previous, "blocked" | "error") {
-        alerts.push(Alert::clear(&format!("WORKER {pane} RECOVERED {previous}")));
-    }
-    if previous != status && matches!(status, "blocked" | "error") {
-        alerts.push(Alert::start(&format!("WORKER {pane} {status}")));
-    }
-    state.active.insert(key, format!("{pane} {status}"));
-}
-fn ended(key: &str, value: &str, s: &Snapshot) -> Option<Alert> {
-    if key.starts_with("wait:") || key.starts_with("idle:") || key.starts_with("review:") {
+    if key.starts_with("idle:") || key.starts_with("review:") {
         return Some(Alert::clear(&format!("{value} cleared")));
     }
     if !key.starts_with("pane:") {
@@ -153,15 +131,30 @@ mod tests {
         }
     }
     #[test]
+    fn resumed_work_rearms_waiting() {
+        let mut snap = idle();
+        snap.signals.suppressed.insert("p1".into());
+        snap.signals.done.push(("p1".into(), "job".into()));
+        let (state, _) = step(&State::default(), &snap, 0);
+        snap.roster.rows[0].status = "working".into();
+        let (state, _) = step(&state, &snap, 10);
+        snap.roster.rows[0].status = "done".into();
+        let (state, _) = step(&state, &snap, 15);
+        let (mut state, events) = step(&state, &snap, 616);
+        snapshot::capture(&snap, &mut state);
+        assert_eq!(state.before["waiting"]["p1"]["stage"], 1);
+        assert_eq!(events.len(), 1);
+    }
+    #[test]
     fn idle_stages_and_disappearance() {
         let mut snapshot = idle();
         let (state, _) = step(&State::default(), &snapshot, 0);
-        assert_eq!(step(&state, &snapshot, 599).1, Vec::new());
-        let (state, events) = step(&state, &snapshot, 600);
+        assert_eq!(step(&state, &snapshot, 600).1, Vec::new());
+        let (state, events) = step(&state, &snapshot, 601);
         assert!(events[0].text.starts_with("WORKER WAITING task"));
-        let (state, events) = step(&state, &snapshot, 2400);
+        let (state, events) = step(&state, &snapshot, 2401);
         assert!(events[0].text.contains(" REPEAT "));
-        let (state, events) = step(&state, &snapshot, 4200);
+        let (state, events) = step(&state, &snapshot, 4201);
         assert!(events[0].text.contains(" ESCALATE "));
         snapshot.roster.rows[0].status = "working".into();
         let (state, events) = step(&state, &snapshot, 4300);

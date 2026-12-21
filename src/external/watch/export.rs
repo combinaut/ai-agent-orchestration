@@ -6,7 +6,6 @@ pub(super) fn before(name: &str, s: &State) -> Value {
     match name {
         "answers" => answers(s),
         "todo" => todo(s),
-        "workers" => workers(s),
         "host" | "balance" => pressure(s, name),
         "pulls" => json!({"prs":{},"unreadable":[]}),
         _ => json!(s.active),
@@ -60,34 +59,6 @@ fn pressure(s: &State, name: &str) -> Value {
         data["cpu_sample"] = json!({"ticks":ticks,"uptime":s.since.get("cpu:uptime").map(|t|std::time::Duration::from_millis(t.unsigned_abs()).as_secs_f64())});
     }
     data
-}
-fn workers(s: &State) -> Value {
-    let mut data = json!({"bad":{},"present":{},"unreadable":[],"seen":{},"waiting":{},"review_waiting":{},"review_checked":{},"waiting_read_failures":[],"idle":{},"architect_idle":{}});
-    for (k, v) in &s.active {
-        worker(&mut data, s, k, v);
-    }
-    data
-}
-fn worker(data: &mut Value, s: &State, k: &str, v: &str) {
-    if let Some(id) = k.strip_prefix("pane:")
-        && let Some((pane, status)) = v.split_once(' ')
-    {
-        data["present"][id] =
-            json!({"pane_id":pane,"agent_status":status,"agent_session":{"value":id}});
-        if matches!(status, "error" | "blocked") {
-            data["bad"][id] = status.into();
-        }
-    }
-    if let Some(wait) = k.strip_prefix("wait:")
-        && let Some((session, owner)) = wait.rsplit_once(':').and_then(|(a, _)| a.rsplit_once(':'))
-    {
-        let stage = if v.contains(" ESCALATE ") {
-            3
-        } else {
-            1 + u8::from(v.contains(" REPEAT "))
-        };
-        data["waiting"][session] = json!({"since":s.since.get(k),"owner":owner,"sent":s.since.get(&format!("sent:{k}")),"stage":stage});
-    }
 }
 fn todo(s: &State) -> Value {
     let mut data = json!({"scanned":true,"now":{}});

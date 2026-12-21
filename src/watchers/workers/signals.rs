@@ -6,6 +6,7 @@ use watch::roster::field;
 #[derive(Default)]
 pub(super) struct Signals {
     pub events: Vec<(String, String, String)>,
+    pub done: Vec<(String, String)>,
     pub wakes: Vec<String>,
     pub suppressed: BTreeSet<String>,
 }
@@ -48,12 +49,18 @@ impl Signals {
             }
             return;
         }
+        if live && v["kind"] == "done" {
+            self.done.push((pane.clone(), field(v, "id")));
+        }
         let age = now - v["at"].as_f64().unwrap_or_default();
         if live
             && (v["kind"] == "done" || (v["kind"] == "heartbeat" && (0.0..=300.0).contains(&age)))
         {
             self.suppressed.insert(pane);
         }
+        self.completions(v, now);
+    }
+    fn completions(&mut self, v: &Value, now: f64) {
         for done in v["done_events"].as_array().into_iter().flatten().take(200) {
             if done["at"].as_f64().is_some_and(|at| now - at <= 3600.) {
                 self.add(done, done_line(done));
@@ -66,7 +73,9 @@ impl Signals {
             return;
         }
         self.events.push((
-            format!("signal:{id}:{}", field(v, "event")),
+            format!("signal:{id}:{}", field(v, "event"))
+                .trim_end_matches(':')
+                .to_owned(),
             field(v, "owner"),
             line,
         ));
@@ -75,7 +84,12 @@ impl Signals {
 fn done_line(v: &Value) -> String {
     let keys = ["owner", "id", "workspace", "outcome", "report", "summary"];
     let payload = keys.map(|key| format!("{key}={}", field(v, key))).join(" ");
-    format!("WORKER DONE {} {payload}", field(v, "pane"))
+    let mut line = format!("WORKER DONE {} {payload}", field(v, "pane"));
+    if let Some(source) = v["recovered_from"].as_str() {
+        line.push_str(" recovered_from=");
+        line.push_str(source);
+    }
+    line
 }
 pub(super) fn wakes(
     old: &super::State,
@@ -93,5 +107,37 @@ pub(super) fn wakes(
             });
         }
         next.active.insert(key, String::new());
+    }
+}
+
+pub(super) fn resumed(
+    r: &super::Agent,
+    s: &Signals,
+    old: &super::State,
+    next: &mut super::State,
+) -> bool {
+    let Some((_, id)) = s.done.iter().find(|(pane, _)| pane == &r.pane) else {
+        return false;
+    };
+    let idle = format!("idle_done:{id}");
+    let resumed = format!("resumed:{id}");
+    let seen = old.active.contains_key(&idle);
+    if seen || matches!(r.status.as_str(), "idle" | "done") {
+        next.active.insert(idle, String::new());
+    }
+    if old.active.contains_key(&resumed) || (seen && r.status == "working") {
+        next.active.insert(resumed, String::new());
+        return true;
+    }
+    false
+}
+pub(super) fn preserve(old: &super::State, next: &mut super::State) {
+    for (key, v) in &old.active {
+        if ["idle_done:", "resumed:", "signal:", "wake:", "review:"]
+            .iter()
+            .any(|p| key.starts_with(p))
+        {
+            next.active.insert(key.clone(), v.clone());
+        }
     }
 }
