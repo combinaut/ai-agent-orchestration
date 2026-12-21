@@ -7,6 +7,16 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
+fn lookup(client: &impl Herdr, pane: &str, own: &str, workspace: &str) -> Result<close::Worker> {
+    close::check_target(pane, own, workspace)?;
+    let caller = client.query(&["agent", "get", own])?;
+    let name = close::caller(&caller["agent"], workspace)?;
+    let agent = &client.query(&["agent", "get", pane])?["agent"];
+    let id = close::worker_workspace(agent)?;
+    let row = client.query(&["workspace", "get", id])?;
+    close::facts(name, pane, workspace, agent, &row["workspace"])
+}
+
 pub(crate) fn worker(
     client: &impl Herdr,
     id: &str,
@@ -21,7 +31,7 @@ pub(crate) fn worker(
     let own = env::var("HERDR_PANE_ID").unwrap_or_default();
     let workspace = env::var("HERDR_WORKSPACE_ID").unwrap_or_default();
     let mut facts =
-        close::facts(client, id, &own, &workspace).map_err(|e| Error::Refused(e.to_string()))?;
+        lookup(client, id, &own, &workspace).map_err(|e| Error::Refused(e.to_string()))?;
     if facts.kind == "agy"
         && let Some(session) = gemini::conversation::resolve(home, Path::new(&facts.tree))
     {

@@ -1,4 +1,4 @@
-use super::{Error, Herdr, Result, Value, providers};
+use super::{Error, Result, Value, providers};
 
 pub(crate) fn cell(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -22,9 +22,7 @@ fn protected(agent: &Value) -> bool {
         || architect(&agent["terminal_title_stripped"])
 }
 
-fn caller(client: &impl Herdr, pane: &str, workspace: &str) -> Result<String> {
-    let row = client.query(&["agent", "get", pane])?;
-    let agent = &row["agent"];
+pub(crate) fn caller(agent: &Value, workspace: &str) -> Result<String> {
     let name = agent["name"].as_str().unwrap_or_default();
     if agent["tokens"]["role"] != "architect" || !safe(name) || agent["workspace_id"] != workspace {
         return Err(Error::Invalid(
@@ -46,19 +44,29 @@ fn text<'a>(v: &'a Value, default: &'a str) -> &'a str {
     v.as_str().filter(|s| !s.is_empty()).unwrap_or(default)
 }
 
-pub(crate) fn facts(client: &impl Herdr, pane: &str, own: &str, workspace: &str) -> Result<Worker> {
+pub(crate) fn check_target(pane: &str, own: &str, workspace: &str) -> Result<()> {
     if own.is_empty() || workspace.is_empty() || own == pane {
         return Err(Error::Invalid("missing caller or self close"));
     }
-    let name = caller(client, own, workspace)?;
-    let agent = &client.query(&["agent", "get", pane])?["agent"];
+    Ok(())
+}
+
+pub(crate) fn worker_workspace(agent: &Value) -> Result<&str> {
     if protected(agent) {
         return Err(Error::Invalid("protected pane"));
     }
-    let id = agent["workspace_id"]
+    agent["workspace_id"]
         .as_str()
-        .ok_or(Error::Invalid("missing worker workspace"))?;
-    let row = &client.query(&["workspace", "get", id])?["workspace"];
+        .ok_or(Error::Invalid("missing worker workspace"))
+}
+
+pub(crate) fn facts(
+    name: String,
+    pane: &str,
+    workspace: &str,
+    agent: &Value,
+    row: &Value,
+) -> Result<Worker> {
     if row["tokens"]["owner"] != workspace {
         return Err(Error::Invalid("workspace owner mismatch"));
     }
