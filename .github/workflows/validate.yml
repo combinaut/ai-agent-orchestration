@@ -35,6 +35,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@v5.6.2
+        id: tools
         with:
           version: 2026.12.0
           mise_env: rust
@@ -47,11 +48,14 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all --check
       - name: Check Rust lint rules
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: |
           sh .cargo/filelint.sh
           ast-grep scan --rule .cargo/flatlint.yml src tests
           cargo clippy --locked --all-targets --all-features -- -D warnings
       - name: Check dependencies
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: cargo deny --locked check advisories licenses
       - name: Run the full Rust suite
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: cargo test --locked --no-fail-fast
