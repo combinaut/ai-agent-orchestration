@@ -27,7 +27,21 @@ fn main() {
     let file = String::from_utf8(result.stdout).unwrap();
     let data: Value = serde_json::from_slice(&fs::read(file.trim()).unwrap()).unwrap();
     assert_eq!(data["authors"][0]["session"], "reviewer");
+    gate(dir);
     post(dir);
+}
+fn gate(dir: &Path) {
+    let state = dir.join("gate");
+    let result = cmd(dir)
+        .env("GITHUB_POLL_STATE_DIR", &state)
+        .args(["gate", "check", URL])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stdout).contains("no independent recorded approval"));
+    let data: Value =
+        serde_json::from_slice(&fs::read(state.join("github.json")).unwrap()).unwrap();
+    assert_eq!(data["callers"]["orch_gate.py"]["started"], 1);
 }
 fn cmd(home: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
@@ -45,7 +59,17 @@ fn fake() {
             "{}",
             json!({"result":{"agent":{"agent":"codex","agent_session":{"value":"reviewer"}}}})
         ),
-        "pr" => println!("{}", json!({"url":URL,"headRefOid":HEAD})),
+        "pr" => {
+            assert!(env::var_os("GITHUB_POLL_HOLDER").is_some());
+            println!("{}", json!({"url":URL,"headRefOid":HEAD,"baseRefOid":HEAD}));
+        }
+        "api" if env::args().nth(2).as_deref() == Some("user") => {
+            println!("{}", json!({"login":"me"}));
+        }
+        "api" if env::args().nth(2).unwrap().contains("/git/trees/") => {
+            assert!(env::var_os("GITHUB_POLL_HOLDER").is_none());
+            println!("{}", json!({"tree":[]}));
+        }
         "api" => {
             let body: Value = serde_json::from_reader(std::io::stdin()).unwrap();
             assert_eq!(body["commit_id"], HEAD);

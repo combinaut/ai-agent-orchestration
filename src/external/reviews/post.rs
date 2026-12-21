@@ -8,14 +8,14 @@ use crate::{
         github::Reply,
         token,
     },
-    external::github::{Client, now},
+    external::github::Client,
 };
 use serde_json::{Value, json};
 pub(crate) type Outcome<T> = Result<T, (u8, String)>;
 fn check(client: &Client, url: &str, head: &str, body: &str) -> Outcome<Identity> {
     let api = Read {
         client,
-        deadline: now().after(45.),
+        deadline: None,
     };
     let failed = |e| (2, format!("APPROVE refused: cannot check the gate: {e}"));
     match api.approve(url, head, Some(body)).map_err(failed)? {

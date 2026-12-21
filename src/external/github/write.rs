@@ -15,8 +15,8 @@ impl Gh for Session<'_> {
 impl Writer for Session<'_> {
     fn verify(&self, target: &Target<'_>, deadline: Time) -> Result<Verified> {
         let api = crate::external::reviews::Read {
-            client: self,
-            deadline,
+            client: self.client,
+            deadline: Some(deadline),
         };
         let (verified, output) = api
             .gate(&target.query(), target.selector, true)

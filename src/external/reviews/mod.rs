@@ -3,7 +3,7 @@ pub(crate) mod approval;
 pub(crate) mod post;
 pub(crate) mod records;
 use super::{
-    github::{jitter, now},
+    github::{Client, jitter, now},
     settings,
 };
 use crate::domain::reviews::{
@@ -15,8 +15,8 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::Value;
 
 pub(crate) struct Read<'a> {
-    pub client: &'a dyn Gh,
-    pub deadline: Time,
+    pub client: &'a Client,
+    pub deadline: Option<Time>,
 }
 pub(crate) fn error(e: impl ToString) -> Error {
     let message = e.to_string();
@@ -49,18 +49,24 @@ impl Read<'_> {
     }
     fn bytes(&self, args: &[String]) -> Result<Vec<u8>> {
         let start = now();
-        let remaining = self.deadline.left(start);
+        let remaining = self.deadline.map_or(45., |end| end.left(start).min(45.));
         if remaining <= 0. {
             return Err(error("GitHub read deadline exceeded"));
         }
-        let result = self.client.invoke(&Request {
-            args,
-            caller: "orch_gate.py",
-            deadline: start.after(remaining.min(45.)),
-            input: None,
-            base: 60.,
-            jitter: jitter(1., 5.),
-        })?;
+        let deadline = start.after(remaining);
+        let result = if matches!(args, [verb, endpoint, ..] if verb == "api" && endpoint != "graphql")
+        {
+            self.client.read_rest(args, deadline)?
+        } else {
+            self.client.invoke(&Request {
+                args,
+                caller: "orch_gate.py",
+                deadline,
+                input: None,
+                base: 60.,
+                jitter: jitter(1., 5.),
+            })?
+        };
         if result.code != 0 {
             return Err(error(
                 result

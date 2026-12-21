@@ -1,4 +1,5 @@
 use super::runner::Pool;
+use super::stop::stop_group;
 use crate::domain::reviews::{
     gate::field,
     sweep::jobs::{Answer, Job},
@@ -136,11 +137,4 @@ fn parse(runtime: &str, bytes: &[u8], dir: &Path, job: &Job) -> Result<Answer, S
         }
     }
     Err("missing thread id".into())
-}
-
-fn stop_group(child: &subprocess::Job) {
-    use rustix::process::{Pid, Signal, kill_process_group};
-    if let Some(id) = i32::try_from(child.pid()).ok().and_then(Pid::from_raw) {
-        let _ = kill_process_group(id, Signal::KILL);
-    }
 }

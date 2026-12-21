@@ -128,3 +128,4 @@ pub(crate) use run::{Options, execute};
 mod diffs;
 mod launch;
 mod options;
+mod stop;

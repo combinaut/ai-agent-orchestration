@@ -26,9 +26,21 @@ impl Client {
         if let Some(bytes) = r.input {
             command = command.stdin(bytes.to_vec());
         }
-        self.check(r.deadline)?;
+        self.execute(command, r.deadline)
+    }
+    pub(crate) fn read_rest(&self, args: &[String], deadline: Time) -> Result<Reply> {
+        let command = Exec::cmd("gh")
+            .args(args)
+            .stdin(Redirection::Null)
+            .stdout(Redirection::Pipe)
+            .stderr(Redirection::Pipe)
+            .setpgid();
+        self.execute(command, deadline)
+    }
+    fn execute(&self, command: Exec, deadline: Time) -> Result<Reply> {
+        self.check(deadline)?;
         let mut job = command.start()?;
-        let result = self.collect(&mut job, r.deadline);
+        let result = self.collect(&mut job, deadline);
         if result.is_err() {
             let _ = job.send_signal_group(SIGKILL);
             let _ = job.wait_timeout(Duration::from_secs(1));

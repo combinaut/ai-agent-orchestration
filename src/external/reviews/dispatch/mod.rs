@@ -15,7 +15,7 @@ use crate::{
         dispatch::{Sweep, Task},
         list::ledger::{self as history, Change},
     },
-    external::github::{Client, now},
+    external::github::Client,
 };
 use checkout::Checkout;
 use pane::Pane;
@@ -63,7 +63,7 @@ pub(crate) fn run(args: &[String]) -> Result<u8> {
     let client = Client::new()?;
     let api = Read {
         client: &client,
-        deadline: now().after(180.),
+        deadline: None,
     };
     if !claim(&task)? {
         return Ok(3);
@@ -84,13 +84,9 @@ fn dispatch(task: &Task<'_>, api: &Read<'_>, extra: &str, model: &str) -> Result
     if let Err(e) = &delivered {
         eprintln!("{e}");
     }
-    let api = Read {
-        client: api.client,
-        deadline: now().after(45.),
-    };
     finish(
         task,
-        &api,
+        api,
         &checkout,
         &pane,
         &before,

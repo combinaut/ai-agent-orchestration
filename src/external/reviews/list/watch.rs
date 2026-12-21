@@ -71,7 +71,7 @@ fn departures(
 fn cycle(client: &Client, scope: &Scope, before: &mut Option<Value>) -> Result<()> {
     let api = Read {
         client,
-        deadline: now().after(120.),
+        deadline: Some(now().after(120.)),
     };
     let (entries, me) = api.fetch(scope)?;
     let mut after = list::snapshot(&entries, &me);
@@ -83,7 +83,7 @@ fn cycle(client: &Client, scope: &Scope, before: &mut Option<Value>) -> Result<(
         }));
         departures(&api, was, &mut after, &me, &mut lines);
     }
-    if api.deadline.left(now()) <= 0. {
+    if api.deadline.is_some_and(|end| end.left(now()) <= 0.) {
         return Err(error("PR watch cycle timed out after 120s"));
     }
     records::save(&ledger::snapshot(&scope.query)?, &after)?;

@@ -11,7 +11,7 @@ use crate::{
         sweep::{discussion, jobs::Brief, report},
     },
     external::{
-        github::{Client, now},
+        github::Client,
         reviews::{Read, approval::rows, records},
     },
 };
@@ -156,7 +156,7 @@ impl Options {
     fn history(&self, client: &Client, pr: &Pr) -> Outcome<(Value, String, discussion::Claims)> {
         let api = Read {
             client,
-            deadline: now().after(180.),
+            deadline: None,
         };
         let data = api
             .json(&["api", &format!("repos/{}/pulls/{}", pr.repo, pr.number)])

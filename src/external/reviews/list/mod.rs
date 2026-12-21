@@ -163,7 +163,7 @@ pub(crate) fn show(
     };
     let api = Read {
         client,
-        deadline: now().after(270.),
+        deadline: Some(now().after(270.)),
     };
     let (mut entries, mut me) = api.fetch(scope)?;
     if entries.iter().any(|p| list::bucket(p) == Bucket::Unknown) {

@@ -94,7 +94,7 @@ impl Check {
     }
 }
 use crate::external::{
-    github::{Client, now},
+    github::Client,
     reviews::{
         Read,
         approval::Decision,
@@ -117,7 +117,7 @@ fn gate(pr: &str, head: &str) -> Outcome<()> {
     let client = Client::new().map_err(fail)?;
     let api = Read {
         client: &client,
-        deadline: now().after(45.),
+        deadline: None,
     };
     match api.approve(pr, head, None).map_err(fail)? {
         Decision::Disabled => println!("SWEEP_DISABLED"),

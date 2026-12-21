@@ -1,7 +1,7 @@
 use crate::{
     domain::reviews::{gate::Pr, github::Result},
     external::{
-        github::{Client, now},
+        github::Client,
         reviews::{Read, error, failure, records, snapshot},
     },
 };
@@ -27,7 +27,7 @@ fn check(url: &str) -> Result<String> {
     let client = Client::new()?;
     let api = Read {
         client: &client,
-        deadline: now().after(45.),
+        deadline: None,
     };
     let args = [
         "pr",
@@ -51,7 +51,7 @@ fn record(url: &str, head: &str, author: bool) -> Result<String> {
     let client = Client::new()?;
     let api = Read {
         client: &client,
-        deadline: now().after(45.),
+        deadline: None,
     };
     let data = api.json(&["pr", "view", "--json", "url,headRefOid", "--", url])?;
     let (target, _) = snapshot(&data, Some(url))?;

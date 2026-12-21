@@ -23,6 +23,8 @@ pub(super) struct Reviews {
     all: bool,
     #[arg(long, global = true)]
     actionable: bool,
+    #[arg(long, global = true, default_value_t = 120)]
+    interval: u64,
 }
 #[derive(clap::Subcommand)]
 enum Mode {
@@ -31,10 +33,7 @@ enum Mode {
         args: Vec<String>,
     },
     List,
-    Watch {
-        #[arg(long, default_value_t = 120)]
-        interval: u64,
-    },
+    Watch,
     DispatchQueue,
     ClaimDispatched(Mark),
     MarkDispatched(Mark),
@@ -143,11 +142,11 @@ impl Reviews {
         let client = Client::new()?;
         let api = Read {
             client: &client,
-            deadline: now().after(45.),
+            deadline: Some(now().after(45.)),
         };
         let scope = api.scope(self.all, self.repo.as_deref(), self.org.as_deref())?;
-        if let Mode::Watch { interval } = mode {
-            return list::watch::run(&client, &scope, *interval).map(|()| 0);
+        if let Mode::Watch = mode {
+            return list::watch::run(&client, &scope, self.interval).map(|()| 0);
         }
         println!(
             "{}",
