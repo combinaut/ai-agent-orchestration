@@ -1,6 +1,5 @@
-mod checkout;
 use super::paths::Paths;
-use crate::domain::settings::{self, Error, Layer, Result, Source, Values};
+use crate::domain::settings::{self, Error, Layer, Result, Values};
 use std::{
     env,
     fmt::Write,
@@ -44,7 +43,6 @@ impl Files {
         Layer::parse(
             self.config.display().to_string(),
             &text,
-            Source::Global,
             &self.home,
             warnings,
         )
@@ -112,26 +110,7 @@ pub(crate) fn global(args: &[String], warnings: &mut Vec<String>) -> Result<Stri
         .elapsed()
         .unwrap_or_default()
         .as_secs_f64();
-    settings::print(&files.home, &env, file, &state, now, warnings)
-}
-
-/// Resolves repository settings as exported strings, with one-line warnings.
-///
-/// # Errors
-///
-/// Returns a settings error for unreadable files or invalid configuration.
-pub fn repository(start: &Path, warnings: &mut Vec<String>) -> Result<Values> {
-    let previous = warnings.len();
-    let files = Files::select(&[])?;
-    let mut layers = checkout::layers(start, &files.home, warnings)?;
-    let global = files.global(warnings)?;
-    warnings.extend(global.warnings.clone());
-    layers.insert(0, global);
-    let result = settings::resolve(&files.home, &exports(), &layers, true, warnings);
-    for warning in &mut warnings[previous..] {
-        *warning = one_line(warning);
-    }
-    Ok(result)
+    settings::print(&files.home, &env, &file, &state, now, warnings)
 }
 
 pub(crate) fn one_line(message: &str) -> String {

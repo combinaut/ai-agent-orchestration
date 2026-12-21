@@ -1,7 +1,7 @@
 use super::*;
 
-fn file(text: &str, source: Source) -> Result<Layer> {
-    Layer::parse("settings".into(), text, source, "/home/test", &mut vec![])
+fn file(text: &str) -> Result<Layer> {
+    Layer::parse("settings".into(), text, "/home/test", &mut vec![])
 }
 
 const INVALID: &[(&str, &str)] = &[
@@ -50,23 +50,19 @@ const INVALID: &[(&str, &str)] = &[
 #[test]
 fn file_scope_types_and_lists() {
     for &(text, reason) in INVALID {
-        let error = file(text, Source::Global).err().unwrap();
+        let error = file(text).err().unwrap();
         assert_eq!(error.0, format!("settings: {reason}"), "{text}");
     }
 }
 
 #[test]
 fn exports_override_files_including_empty_strings() {
-    let layer = file(
-        "watchers.path=['~/bin']\npr.author='a'\nheavy_slots.max=3",
-        Source::Global,
-    )
-    .unwrap();
+    let layer = file("watchers.path=['~/bin']\npr.author='a'\nheavy_slots.max=3").unwrap();
     let env = Values::from([
         ("ORCH_PR_AUTHOR", String::new()),
         ("ORCH_HEAVY_SLOTS_MAX", "09".into()),
     ]);
-    let result = resolve("/home/test", &env, &[layer], false, &mut vec![]);
+    let result = resolve("/home/test", &env, &layer);
     assert_eq!(result["ORCH_PATH"], "/home/test/bin");
     assert_eq!(result["ORCH_PR_AUTHOR"], "");
     assert_eq!(result["ORCH_HEAVY_SLOTS_MAX"], "09");
@@ -100,21 +96,6 @@ fn active_quota_uses_latest_expiration_and_family_order() {
 }
 
 #[test]
-fn personal_consent_and_repo_rules() {
-    let rules = "pi.deepseek=true\n[[legacy.rules]]\npattern='xyz'\nextra=['α']";
-    let tracked = file(rules, Source::Committed).unwrap();
-    let repo = resolve("", &Values::new(), &[tracked], true, &mut vec![]);
-    assert_eq!(repo["ORCH_PI_DEEPSEEK"], "0");
-    assert_eq!(
-        repo["ORCH_LEGACY_RULES"],
-        r#"[{"pattern":"xyz","extra":["α"]}]"#
-    );
-    let personal = file(rules, Source::Personal).unwrap();
-    assert_eq!(personal.values["ORCH_PI_DEEPSEEK"], "1");
-    assert!(file("pr.author='a'", Source::Committed).is_err());
-}
-
-#[test]
 fn exported_blocks_and_finalize_warnings() {
     let env = Values::from([
         (
@@ -127,15 +108,7 @@ fn exported_blocks_and_finalize_warnings() {
         ),
     ]);
     let mut warnings = vec![];
-    let lines = print(
-        "",
-        &env,
-        file("", Source::Global).unwrap(),
-        "",
-        0.0,
-        &mut warnings,
-    )
-    .unwrap();
+    let lines = print("", &env, &file("").unwrap(), "", 0.0, &mut warnings).unwrap();
     assert!(lines.contains("ORCH_STATUSLINE_BLOCKS=usage,model\n"));
     assert_eq!(warnings.len(), 2);
     assert!(warnings[0].ends_with("ignoring unknown entries \"unknown\""));
@@ -145,15 +118,7 @@ fn exported_blocks_and_finalize_warnings() {
 #[test]
 fn values_stay_on_one_line() {
     let env = Values::from([("ORCH_PR_AUTHOR", "a\nb".into())]);
-    let error = print(
-        "",
-        &env,
-        file("", Source::Global).unwrap(),
-        "",
-        0.0,
-        &mut vec![],
-    )
-    .unwrap_err();
+    let error = print("", &env, &file("").unwrap(), "", 0.0, &mut vec![]).unwrap_err();
     assert_eq!(
         error.0,
         "ORCH_PR_AUTHOR: the value contains a control character; one setting must stay on one line"
@@ -169,7 +134,7 @@ fn numbers_keep_decimal_precision() {
         ("1_024", "1024"),
         ("1.25e-7", "1.25e-07"),
     ] {
-        let parsed = file(&format!("hog.gb={input}"), Source::Global).unwrap();
+        let parsed = file(&format!("hog.gb={input}")).unwrap();
         assert_eq!(parsed.values["ORCH_HOG_GB"], expected);
     }
 }
@@ -182,14 +147,6 @@ fn empty_worker_effort_is_valid() {
 #[test]
 fn tabs_survive_printing() {
     let env = Values::from([("ORCH_PR_AUTHOR", "a\tb".into())]);
-    let lines = print(
-        "",
-        &env,
-        file("", Source::Global).unwrap(),
-        "",
-        0.0,
-        &mut vec![],
-    )
-    .unwrap();
+    let lines = print("", &env, &file("").unwrap(), "", 0.0, &mut vec![]).unwrap();
     assert!(lines.contains("ORCH_PR_AUTHOR=a\tb\n"));
 }

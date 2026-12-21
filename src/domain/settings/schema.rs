@@ -41,9 +41,6 @@ impl Setting {
     pub(super) fn global(&self) -> bool {
         matches!(self.scope, Scope::Global | Scope::Shared)
     }
-    pub(super) fn repo(&self) -> bool {
-        self.scope != Scope::Global
-    }
     pub(super) fn expand(&self, value: &str, home: &str) -> String {
         if matches!(self.kind, Kind::Path | Kind::Paths)
             && (value == "~" || value.starts_with("~/"))

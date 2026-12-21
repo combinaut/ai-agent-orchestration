@@ -190,9 +190,7 @@ version = "1.2.1"
 dependencies = [
  "clap",
  "jiff",
- "serde_core",
  "serde_json",
- "subprocess",
  "tempfile",
  "toml",
 ]
@@ -298,16 +296,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
-]
-
-[[package]]
-name = "subprocess"
-version = "1.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "357bfac1d7af31600c3d45744ac453a4a25fc0f8b2ebe22db07d147745711cff"
-dependencies = [
- "libc",
- "windows-sys",
 ]
 
 [[package]]

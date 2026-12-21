@@ -1,20 +1,6 @@
 use super::diagnostic::diagnostic;
-use super::{
-    Error, Result, Values,
-    schema::{Scope, settings},
-    validate,
-};
-use toml::{
-    Spanned,
-    de::{DeTable, DeValue},
-};
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Source {
-    Global,
-    Committed,
-    Personal,
-}
+use super::{Error, Result, Values, schema::settings, validate};
+use toml::de::{DeTable, DeValue};
 
 pub(crate) struct Layer {
     pub(super) label: String,
@@ -26,7 +12,6 @@ impl Layer {
     pub(crate) fn parse(
         label: String,
         text: &str,
-        source: Source,
         home: &str,
         warnings: &mut Vec<String>,
     ) -> Result<Self> {
@@ -50,30 +35,15 @@ impl Layer {
                     layer.label
                 )));
             };
-            layer.table(&table, fields, source, home, warnings)?;
-        }
-        if source == Source::Committed {
-            layer.exclude_personal(warnings);
+            layer.table(&table, fields, home, warnings)?;
         }
         Ok(layer)
-    }
-
-    fn exclude_personal(&mut self, warnings: &mut Vec<String>) {
-        for s in settings().filter(|s| s.scope == Scope::Personal) {
-            if self.values.remove(s.env).is_some() {
-                warnings.push(format!(
-                    "{}: {}: not read from a committed file; set it in .orchestration.local.toml",
-                    self.label, s.key
-                ));
-            }
-        }
     }
 
     fn table(
         &mut self,
         table: &str,
         fields: DeTable<'_>,
-        source: Source,
         home: &str,
         warnings: &mut Vec<String>,
     ) -> Result<()> {
@@ -89,7 +59,7 @@ impl Layer {
                 continue;
             }
             let (env, parsed) =
-                entry(&key, value, source, home).map_err(|e| Error(format!("{label}: {e}")))?;
+                entry(&key, value.get_ref(), home).map_err(|e| Error(format!("{label}: {e}")))?;
             self.values.insert(env, parsed);
         }
         Ok(())
@@ -98,8 +68,7 @@ impl Layer {
 
 fn entry(
     key: &str,
-    value: Spanned<DeValue<'_>>,
-    source: Source,
+    value: &DeValue<'_>,
     home: &str,
 ) -> std::result::Result<(&'static str, String), String> {
     let Some(setting) = settings().find(|s| s.key == key) else {
@@ -112,13 +81,8 @@ fn entry(
             "was removed; run install.sh to convert it to {replacement}"
         ));
     };
-    if source == Source::Global && !setting.global() {
+    if !setting.global() {
         return Err("is a repo setting; set it in a repo's .orchestration.toml or .orchestration.local.toml".into());
-    }
-    if source != Source::Global && setting.scope == Scope::Global {
-        return Err(
-            "is a global setting; set it in the global ~/.claude/orchestration.toml".into(),
-        );
     }
     Ok((setting.env, validate::value(setting, value, home)?))
 }

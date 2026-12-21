@@ -7,7 +7,7 @@ mod quota;
 mod schema;
 mod validate;
 
-pub(crate) use layer::{Layer, Source};
+pub(crate) use layer::Layer;
 use schema::settings;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -51,41 +51,22 @@ pub(crate) fn check_exports(env: &Values) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn resolve(
-    home: &str,
-    env: &Values,
-    layers: &[Layer],
-    repo: bool,
-    warnings: &mut Vec<String>,
-) -> Values {
-    let result: Values = settings()
-        .filter(|s| if repo { s.repo() } else { s.global() })
+fn resolve(home: &str, env: &Values, file: &Layer) -> Values {
+    settings()
+        .filter(|s| s.global())
         .map(|s| {
-            let value = env.get(s.env).or_else(|| {
-                layers
-                    .iter()
-                    .rev()
-                    .find_map(|layer| layer.values.get(s.env))
-            });
+            let value = env.get(s.env).or_else(|| file.values.get(s.env));
             (s.env, value.cloned().unwrap_or_else(|| s.fallback(home)))
         })
-        .collect();
-    if repo {
-        warn_finalize(&result, env, layers, warnings);
-    }
-    result
+        .collect()
 }
 
-fn warn_finalize(values: &Values, env: &Values, layers: &[Layer], warnings: &mut Vec<String>) {
+fn warn_finalize(values: &Values, env: &Values, file: &Layer, warnings: &mut Vec<String>) {
     const KEY: &str = "ORCH_REVIEW_FINALIZE_COMMANDS";
     let source = if env.contains_key(KEY) {
         Some(KEY)
     } else {
-        layers
-            .iter()
-            .rev()
-            .find(|l| l.values.contains_key(KEY))
-            .map(|l| l.label.as_str())
+        file.values.contains_key(KEY).then_some(file.label.as_str())
     };
     let Some(source) = source else { return };
     let commands = &values[KEY];
@@ -100,24 +81,27 @@ fn warn_finalize(values: &Values, env: &Values, layers: &[Layer], warnings: &mut
     {
         return;
     }
-    warnings.push(format!("{source} sets review.finalize_commands to {}; /finalize-sweep replaces /finalize-change-footprint and /finalize-code-comments",commands.replace('|'," ")));
+    warnings.push(format!(
+        "{source} sets review.finalize_commands to {}; /finalize-sweep replaces \
+         /finalize-change-footprint and /finalize-code-comments",
+        commands.replace('|', " ")
+    ));
 }
 
 pub(crate) fn print(
     home: &str,
     env: &Values,
-    file: Layer,
+    file: &Layer,
     state: &str,
     now: f64,
     warnings: &mut Vec<String>,
 ) -> Result<String> {
-    let layers = [file];
-    let mut values = resolve(home, env, &layers, false, warnings);
+    let mut values = resolve(home, env, file);
     models::normalize(&mut values, warnings)?;
     if !env.contains_key("ORCH_REVIEW_FINALIZE_COMMANDS") {
-        warnings.extend(layers[0].warnings.clone());
+        warnings.extend(file.warnings.iter().cloned());
     }
-    warn_finalize(&values, env, &layers, warnings);
+    warn_finalize(&values, env, file, warnings);
     let mut output = String::new();
     for s in settings().filter(|s| s.global()) {
         let value = &values[s.env];

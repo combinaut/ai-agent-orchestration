@@ -2,12 +2,8 @@ use super::{
     lists,
     schema::{Kind, Setting},
 };
-use serde_core::Deserialize;
 use std::fmt::Write;
-use toml::{
-    Spanned,
-    de::{DeInteger, DeValue as Value, ValueDeserializer},
-};
+use toml::de::{DeInteger, DeValue as Value};
 
 pub(super) fn quoted(value: &str) -> String {
     let mut result = String::new();
@@ -107,14 +103,7 @@ fn integer(n: &DeInteger) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
-fn rules(raw: Spanned<Value>) -> Result<String, String> {
-    let value =
-        toml::Value::deserialize(ValueDeserializer::from(raw)).map_err(|e| e.to_string())?;
-    serde_json::to_string(&value).map_err(|e| e.to_string())
-}
-
-pub(super) fn value(setting: &Setting, raw: Spanned<Value>, home: &str) -> Result<String, String> {
-    let v = raw.get_ref();
+pub(super) fn value(setting: &Setting, v: &Value, home: &str) -> Result<String, String> {
     let kind = setting.kind;
     let mismatch = || format!("must be {}, got {}", expected(kind), actual(v));
     match (kind, v) {
@@ -125,10 +114,6 @@ pub(super) fn value(setting: &Setting, raw: Spanned<Value>, home: &str) -> Resul
             checked(v)?;
             text(kind, s)?;
             Ok(setting.expand(s, home))
-        }
-        (Kind::Rules, Value::Array(items)) if items.iter().all(|v| v.get_ref().is_table()) => {
-            checked(v)?;
-            rules(raw)
         }
         (
             Kind::List(_) | Kind::Paths | Kind::Providers | Kind::Tiers | Kind::Blocks,
