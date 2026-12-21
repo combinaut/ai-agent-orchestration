@@ -1,4 +1,5 @@
 mod import;
+mod pending;
 use super::{
     Alert, Mode, OptionalExtension, Result, State, Store, Value, atomic, json, params, queue, read,
 };
@@ -14,16 +15,13 @@ pub(super) fn advance(tx: &Transaction<'_>, name: &str, seq: i64, now: i64) -> R
 }
 impl Store {
     pub(crate) fn sync_cursor(&self, now: i64, configured: bool) -> Result<()> {
-        let path = self.dir.join(if self.preview {
-            "preview.cursor"
-        } else {
-            CURSOR
-        });
+        let path = self.dir.join(self.cursor_name());
         let mut data = if path.try_exists()? {
             serde_json::from_str::<Value>(&read(&path, 8 * 1024 * 1024)?)?
         } else {
             json!({})
         };
+        pending::restore(self, &mut data, now)?;
         for mode in [
             Mode::Context,
             Mode::Workers,
@@ -48,6 +46,13 @@ impl Store {
             data[name] = json!({"seq":seq,"since":since,"stale":stale});
         }
         atomic(&path, &serde_json::to_vec(&data)?)
+    }
+    fn cursor_name(&self) -> &'static str {
+        if self.preview {
+            "preview.cursor"
+        } else {
+            CURSOR
+        }
     }
     fn heartbeat(&self, name: &str, now: i64) -> Result<()> {
         let at = self

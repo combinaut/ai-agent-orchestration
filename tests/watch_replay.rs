@@ -90,3 +90,29 @@ fn stale_binding_is_reported_once() {
     assert_eq!(lines.lines().count(), 1);
     assert!(lines.contains("bindings: BINDING STALE old w1 (start)"));
 }
+#[test]
+fn old_outbox_and_unwritten_feed_survive_cursor_replacement() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let now = jiff::Timestamp::now();
+    let stamp = now.strftime("%FT%T%z").to_string();
+    let cursor = root.join("coordinator-deliver.cursor");
+    let legacy = json!({"outbox":[{"binding":"bindings/architect-w1.json","text":"owner alert","at":now.as_second(),"tried":now.as_second()}],"pending_feed":{"lines":[format!("{stamp} answers: ANSWER tag: yes (start)")],"fed":false}});
+    for _ in 0..2 {
+        fs::write(&cursor, legacy.to_string()).unwrap();
+        run(root, "inbox");
+    }
+    assert!(data(&cursor)["pending_feed"].is_null());
+    let db = rusqlite::Connection::open(root.join("state.db")).unwrap();
+    let count: i64 = db
+        .query_row(
+            "SELECT count(*) FROM outbox WHERE mode='native' AND alert LIKE '%owner alert%'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 1);
+    let feed = fs::read_to_string(root.join("coordinator-feed.log")).unwrap();
+    assert_eq!(feed.lines().count(), 1);
+    assert!(feed.contains("ANSWER tag: yes"));
+}

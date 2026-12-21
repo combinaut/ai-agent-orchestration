@@ -41,19 +41,34 @@ pub(super) fn import(
     }
     Ok(seq)
 }
-fn parse(name: &str, s: &str) -> Alert {
+pub(super) fn parse(name: &str, s: &str) -> Alert {
     if s.ends_with(" cleared") || s.starts_with("CLEARED ") || s.contains(" RECOVERED") {
         return Alert::clear(s);
     }
     let mut a = Alert::start(s);
-    if matches!(name, "workers" | "context" | "pulls" | "todo") && !s.starts_with("WORKER WAITING ")
-    {
-        a.owner = s
-            .split_whitespace()
-            .take(5)
-            .find_map(|word| word.strip_prefix("owner="))
-            .filter(|id| *id != "?")
-            .map(str::to_owned);
-    }
+    let owner_index = match name {
+        "context" if s.starts_with("RECYCLE-WORKER") => 2,
+        "workers"
+            if ["WORKER IDLE ", "WORKER QUESTION ", "WORKER DONE "]
+                .iter()
+                .any(|p| s.starts_with(p)) =>
+        {
+            3
+        }
+        "pulls" => 2,
+        "todo" if s.starts_with("TODO ANSWER ") => 2,
+        _ => return a,
+    };
+    a.owner = s
+        .split_whitespace()
+        .nth(owner_index)
+        .and_then(|word| word.strip_prefix("owner="))
+        .filter(|id| {
+            !id.is_empty()
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        })
+        .map(str::to_owned);
     a
 }

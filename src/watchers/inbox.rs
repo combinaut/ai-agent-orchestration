@@ -81,7 +81,10 @@ fn dispatch(
     if a.text.starts_with("TODO ANSWER ") && item.mode == "todo" {
         return panel(db, paths, item, &line, now);
     }
-    if item.position.is_none() {
+    if item.position.is_some() && !action && !direct && item.mode != "native" {
+        return db.sent(item.id);
+    }
+    if item.position.is_none() && item.mode != "native" {
         let pos = db.post(&line, fyi(&item.mode, a))?;
         if !direct && !action {
             return db.sent(item.id);
@@ -113,6 +116,9 @@ fn send(db: &Store, item: &watch::Pending, paths: &Paths, line: &str) -> Result<
     db.sent(item.id)
 }
 fn message(item: &watch::Pending, line: &str) -> String {
+    if item.mode == "native" {
+        return format!("{} [alert {}]", item.alert.text, item.id);
+    }
     let body = if item.alert.owner.is_some() {
         line.split_once(' ').map_or(line, |(_, v)| v)
     } else {
