@@ -1,3 +1,5 @@
+mod sidebar;
+mod statusline;
 mod gate;
 mod github;
 mod open_work;
@@ -26,6 +28,10 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Control the Herdr Agents panel.
+    Sidebar { action: sidebar::Action },
+    /// Render Claude prompt metadata from stdin.
+    Statusline,
     /// Open, hide or close a user question.
     #[command(disable_help_flag = true)]
     Ask {
@@ -144,6 +150,8 @@ fn dispatch() -> ExitCode {
 }
 fn execute(command: Command) -> ExitCode {
     match command {
+        Command::Sidebar { action } => sidebar::run(action),
+        Command::Statusline => statusline::run(),
         Command::Reviews(args) => reviews::run(&args),
         Command::Gate(action) => gate::run(&action),
         Command::Sweep(action) => sweep::run(&action),

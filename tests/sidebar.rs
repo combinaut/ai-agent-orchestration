@@ -1,0 +1,120 @@
+//! Herdr plugin startup and the first published frame.
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Write},
+    os::unix::net::UnixListener,
+    path::Path,
+    process::Command,
+    time::Duration,
+};
+
+fn exchange(listener: &UnixListener, reply: &Value) -> Value {
+    let timeout = Timespec {
+        tv_sec: 6,
+        tv_nsec: 0,
+    };
+    assert_eq!(
+        poll(&mut [PollFd::new(listener, PollFlags::IN)], Some(&timeout)).unwrap(),
+        1
+    );
+    let (mut stream, _) = listener.accept().unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(&stream).read_line(&mut line).unwrap();
+    let request: Value = serde_json::from_str(&line).unwrap();
+    writeln!(stream, "{reply}").unwrap();
+    request
+}
+fn call(listener: &UnixListener, method: &str, result: &Value) -> Value {
+    let request = exchange(listener, &json!({"result":result}));
+    assert_eq!(request["method"], method);
+    request["params"].clone()
+}
+fn launch(root: &Path, action: &str) -> std::process::Child {
+    Command::new(env!("CARGO_BIN_EXE_orch"))
+        .args(["sidebar", action])
+        .env_clear()
+        .env("HOME", root)
+        .env("HERDR_SOCKET_PATH", root.join("sock"))
+        .spawn()
+        .unwrap()
+}
+fn setup(listener: &UnixListener, legacy: &Value) {
+    let data: Value = serde_json::from_str(include_str!("fixtures/sidebar.json")).unwrap();
+    let snapshot = json!({"snapshot":data});
+    call(
+        listener,
+        "plugin.list",
+        &json!({"plugins":[{"plugin_id":"combinaut.agents","enabled":true}]}),
+    );
+    for i in 0..2 {
+        call(listener, "session.snapshot", &snapshot);
+        assert_eq!(call(listener, "agent.view.set", &json!({})), legacy["view"]);
+        if i == 0 {
+            call(listener, "server.reload_config", &json!({}));
+        }
+    }
+    call(listener, "session.snapshot", &snapshot);
+}
+fn order(root: &Path) -> std::path::PathBuf {
+    let hash = Sha256::digest(root.join("sock").as_os_str().as_encoded_bytes());
+    let id = u64::from_be_bytes(hash[..8].try_into().unwrap());
+    root.join(format!(".claude/agent-order-{id:016x}.json"))
+}
+#[test]
+fn recovery_publishes_legacy_layout_and_grouped_rows() {
+    let home = tempfile::tempdir_in("/tmp").unwrap();
+    let root = home.path();
+    let listener = UnixListener::bind(root.join("sock")).unwrap();
+    let path = order(root);
+    fs::create_dir(root.join(".claude")).unwrap();
+    fs::write(&path, r#"{"options":{"icons":"Font"}}"#).unwrap();
+    let mut child = launch(root, "recover");
+    let legacy: Value = serde_json::from_str(include_str!("fixtures/sidebar-legacy.json")).unwrap();
+    setup(&listener, &legacy);
+    for row in legacy["metadata"].as_array().unwrap() {
+        let method = if row.get("pane_id").is_some() {
+            "pane.report_metadata"
+        } else {
+            "workspace.report_metadata"
+        };
+        assert_eq!(call(&listener, method, &json!({})), *row);
+    }
+    let request = exchange(&listener, &json!({"error":"plugin_disabled"}));
+    assert_eq!(request["method"], "session.snapshot");
+    assert!(child.wait().unwrap().success());
+    let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(saved, legacy["order"]);
+    assert_eq!(
+        fs::read_to_string(root.join(".claude/sidebar.txt")).unwrap(),
+        "shop · To-do 3\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join(".config/herdr/config.toml")).unwrap(),
+        include_str!("fixtures/sidebar-legacy.toml")
+    );
+}
+#[test]
+fn rejected_first_move_clears_view() {
+    let home = tempfile::tempdir_in("/tmp").unwrap();
+    let root = home.path();
+    let listener = UnixListener::bind(root.join("sock")).unwrap();
+    let mut child = launch(root, "apply");
+    let mut data: Value = serde_json::from_str(include_str!("fixtures/sidebar.json")).unwrap();
+    data["workspaces"].as_array_mut().unwrap().swap(0, 1);
+    call(&listener, "session.snapshot", &json!({"snapshot":data}));
+    call(&listener, "agent.view.set", &json!({}));
+    let request = exchange(&listener, &json!({"error":"rejected"}));
+    assert_eq!(request["params"]["workspace_ids"], json!(["a", "b", "c"]));
+    assert_eq!(
+        call(&listener, "agent.view.clear", &json!({})),
+        json!({"source":"plugin:combinaut.agents"})
+    );
+    assert_eq!(child.wait().unwrap().code(), Some(1));
+    assert!(!order(root).exists());
+}

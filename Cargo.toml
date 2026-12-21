@@ -35,7 +35,7 @@ toml = { version = "=1.2.3", default-features = false, features = ["parse", "std
 ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm_0_29", "unstable-rendered-line-info"] }
 tui-input = { version = "=0.15.6", default-features = false }
 crossterm = { version = "=0.29.0", default-features = false, features = ["events", "use-dev-tty", "bracketed-paste"] }
-rustix = { version = "=1.1.6", features = ["process", "termios","time","event","stdio","pty","fs"] }
+rustix = { version = "=1.1.6", features = ["process", "termios","time","event","stdio","pty","fs","net","rand"] }
 signal-hook = "=0.4.6"
 toml_edit = { version = "=0.25.22", default-features = false, features = ["parse", "display"] }
 hex = "=0.4.3"

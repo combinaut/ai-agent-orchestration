@@ -8,3 +8,4 @@ pub(crate) mod todo;
 pub(crate) mod usage;
 mod widgets;
 mod window;
+pub(crate) mod sidebar;

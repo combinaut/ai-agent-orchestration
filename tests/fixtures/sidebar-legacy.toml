@@ -1,0 +1,32 @@
+[ui]
+# >>> combinaut.agents tabs
+tab_bar_right = [{type = "command", command = "cat \"$HOME/.claude/sidebar${HERDR_SESSION:+-$HERDR_SESSION}.txt\"", interval_seconds = 3, timeout_seconds = 2}]
+# <<< combinaut.agents tabs
+[theme]
+# >>> combinaut.agents theme
+auto_switch = true
+# <<< combinaut.agents theme
+# >>> combinaut.agents palette
+[theme.custom.dark]
+sidebar_bg = "#291b47"
+active_row_bg = "#483b70"
+overlay0 = "#d8d5eb"
+overlay1 = "#d8d5eb"
+[theme.custom.light]
+sidebar_bg = "#f9f5d7"
+active_row_bg = "#ddd8f4"
+overlay0 = "#44415a"
+overlay1 = "#44415a"
+# <<< combinaut.agents palette
+# >>> combinaut.agents rows
+[ui.sidebar.agents]
+row_gap = 0
+rows = [
+  [{token = "$side_group", bold = true}],
+  [{token = "$side_band", rules = [{equals = "▆", fg = "#4889d4"}, {equals = "▎", fg = "#4889d4"}, {equals = "▆​", fg = "#a56bdb"}, {equals = "▎​", fg = "#a56bdb"}, {equals = "▆​​", fg = "#b27b36"}, {equals = "▎​​", fg = "#b27b36"}, {equals = "▆​​​", fg = "#569737"}, {equals = "▎​​​", fg = "#569737"}, {equals = "▆​​​​", fg = "#c831c8"}, {equals = "▎​​​​", fg = "#c831c8"}, {equals = "▆​​​​​", fg = "#747cdb"}, {equals = "▎​​​​​", fg = "#747cdb"}, {equals = "▆​​​​​​", fg = "#318fa8"}, {equals = "▎​​​​​​", fg = "#318fa8"}, {equals = "▆​​​​​​​", fg = "#23867e"}, {equals = "▎​​​​​​​", fg = "#23867e"}]}, {token = "$side_icon", rules = [{equals = "􂀀", fg = "#d97757"}, {equals = "Claude", fg = "#d97757"}, {equals = "􂀎", fg = "#4285f4"}, {equals = "Gemini", fg = "#4285f4"}, {equals = "􂀉", fg = "#ac84db"}, {equals = "Pi", fg = "#ac84db"}]}, {token = "$side_fresh_icon", fg = "#8c8e9c"}, {token = "$side_idle_icon", fg = "#868c99"}, {token = "$side_stale_icon", fg = "#707784"}, {token = "$side_working", fg = "#c78b1f", rules = [{starts_with = "​", bold = true}]}, {token = "$side_done", fg = "#4c9a5a", rules = [{starts_with = "​", bold = true}]}, {token = "$side_blocked", fg = "#de8d39", rules = [{starts_with = "​", bold = true}]}, {token = "$side_fresh", fg = "#8c8e9c", rules = [{starts_with = "​", bold = true}]}, {token = "$side_idle", fg = "#868c99", rules = [{starts_with = "​", bold = true}]}, {token = "$side_stale", fg = "#707784", rules = [{starts_with = "​", bold = true}]}, {token = "$side_unknown", fg = "#888888", rules = [{starts_with = "​", bold = true}]}],
+  ["$side_gap"],
+]
+
+[ui.sidebar.spaces]
+rows = [["state_icon", "workspace", {token = "$side_icon", rules = [{equals = "􂀀", fg = "#d97757"}, {equals = "Claude", fg = "#d97757"}, {equals = "􂀎", fg = "#4285f4"}, {equals = "Gemini", fg = "#4285f4"}, {equals = "􂀉", fg = "#ac84db"}, {equals = "Pi", fg = "#ac84db"}]}, {token = "$side_fresh_icon", fg = "#8c8e9c"}, {token = "$side_idle_icon", fg = "#868c99"}, {token = "$side_stale_icon", fg = "#707784"}], ["branch", "git_status"]]
+# <<< combinaut.agents rows
