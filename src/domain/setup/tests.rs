@@ -53,3 +53,4 @@ mod preflight;
 mod settings_hooks;
 mod settings_migration;
 mod watcher_services;
+mod review_skills;

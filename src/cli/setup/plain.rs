@@ -13,7 +13,9 @@ fn summary(facts: &Facts, out: &mut impl Write) -> io::Result<(usize, usize)> {
         writeln!(out, "{:<15} {}", "up to date", facts.layout.repo.display())?;
     }
     for (p, to) in ordered(&facts.layout, &facts.inventory) {
-        if matches!(facts.entries.get(&p),Some(Entry::Link{target,..}) if *target==to) {
+        if facts.skill_collision(&p) {
+            writeln!(out, "{:<15} {}", "collision", p.display())?;
+        } else if matches!(facts.entries.get(&p),Some(Entry::Link{target,..}) if *target==to) {
             writeln!(out, "{:<15} {}", "already linked", p.display())?;
             current += 1;
         }
