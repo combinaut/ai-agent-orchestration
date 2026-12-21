@@ -10,6 +10,8 @@ import time
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
+from setup_fence import check_writable
+
 
 def questions_directory():
     return Path(
@@ -40,6 +42,7 @@ TIMED_OUT = 124
 @contextmanager
 def answers_lock(directory=None, timeout=None):
     """Holds the lock; a process the holder started with HELD in its environment does not lock again."""
+    check_writable()
     if os.environ.get(HELD):
         yield
         return

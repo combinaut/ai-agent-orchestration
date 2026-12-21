@@ -10,6 +10,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from setup_fence import check_writable
+
 from watcher_platform import MissingMetric
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -207,6 +209,7 @@ def discover(command, work, failed):
 
 
 def save(found):
+    check_writable()
     path = state_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
@@ -288,6 +291,7 @@ def architect_owners(command, ambiguous_out=None):
 
 
 def main(argv):
+    check_writable()
     from watchers import command
 
     if argv[1:] not in (["clones"], ["repos"]):

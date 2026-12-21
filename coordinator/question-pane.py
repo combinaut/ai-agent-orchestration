@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "watchers"))
 import feed_attach  # noqa: E402
+from setup_fence import check_writable  # noqa: E402
 from question_lock import answers_lock  # noqa: E402
 from question_remind import atomic_write, remind_path, write_remind  # noqa: E402
 from question_text import option_rows, read_question  # noqa: E402
@@ -335,6 +336,7 @@ def run(question):
 
 
 def main(argv=None):
+    check_writable()
     parser = argparse.ArgumentParser()
     parser.add_argument("question", type=Path)
     args = parser.parse_args(argv)
