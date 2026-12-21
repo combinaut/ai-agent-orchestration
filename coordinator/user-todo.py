@@ -91,6 +91,9 @@ def status_items(directory, read=None, parked=None):
 
 def atomic_write(path, data):
     path = Path(path)
+    root = Path(os.environ.get("ORCH_HOME") or Path.home() / ".orch")
+    if path.is_symlink() and path.readlink() == root / "state/todo" / path.name:
+        path = path.readlink()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
     try:

@@ -22,7 +22,7 @@ fn herdr_and_chrome_follow_machine_facts() {
 fn edited_chrome_files_are_backed_up_before_writing() {
     let mut f = fixture();
     f.integration.chrome = Some("/chrome".into());
-    let launcher = f.layout.claude().join("chrome-pr-tabs/pr-tabs-host");
+    let launcher = f.layout.orch.join("state/pr-tabs/pr-tabs-host");
     let manifest = PathBuf::from("/chrome/NativeMessagingHosts/orch.pr_tabs.json");
     f.entries
         .insert(launcher.clone(), Entry::File("echo mine".into()));

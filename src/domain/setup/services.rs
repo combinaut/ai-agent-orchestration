@@ -93,7 +93,7 @@ fn chrome(facts: &Facts, out: &mut Vec<Action>) {
     let Some(profile) = &facts.integration.chrome else {
         return;
     };
-    let launcher = facts.layout.claude().join("chrome-pr-tabs/pr-tabs-host");
+    let launcher = facts.layout.orch.join("state/pr-tabs/pr-tabs-host");
     let manifest = profile.join("NativeMessagingHosts/orch.pr_tabs.json");
     if !facts.content(&launcher).is_some_and(|s| {
         s.contains(&super::hooks::quote(&facts.settings.path)) && s.contains("pr_tabs_host.py")

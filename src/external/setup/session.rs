@@ -13,6 +13,7 @@ pub(crate) struct Session {
     pub facts: Facts,
     pub config: String,
     original: Option<String>,
+    legacy: Option<String>,
     checkout: Option<tempfile::TempDir>,
     revision: String,
 }
@@ -64,10 +65,11 @@ impl Session {
             .map(PathBuf::from)
             .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
         let layout = layout(home.clone(), &settings(&home, adapter.clone(), links)?)?;
-        if let Some(pid) = machine::lock(&layout.claude().join(".orch-install.lock"))? {
+        super::relocate::validate(&layout)?;
+        if let Some(pid) = super::relocate::owner(&layout, false)? {
             return Err(Error::Refused(Facts::locked(pid)));
         }
-        if links && !layout.manifest().is_file() {
+        if links && (!layout.manifest().is_file() || !super::relocate::complete(&layout.orch)?) {
             return Err(Error::Refused(
                 "--links-only needs an existing install. Run orch setup first.".into(),
             ));
@@ -83,21 +85,22 @@ impl Session {
         let source = Source::select(root, layout, &facts.checkout)?;
         let revision = git(&source.root, &["rev-parse", source.revision])?;
         let original = super::relocate::original(&facts)?;
+        let legacy = facts.settings.migration.as_deref().map(read).transpose()?;
         let config = if links {
             String::new()
         } else {
-            let old = facts.settings.migration.as_deref().map(read).transpose()?;
             let text = match &original {
                 Some(s) => s.clone(),
                 None => source.text(Path::new("config/orchestration.toml.example"))?,
             };
-            prepare(&layout.home, &text, old.as_deref())?
+            prepare(&layout.home, &text, legacy.as_deref())?
         };
         configure(&mut facts, &config, original.as_deref())?;
         Ok(Self {
             facts,
             config,
             original,
+            legacy,
             checkout,
             revision,
         })
@@ -138,6 +141,7 @@ impl Session {
         let current = super::relocate::original(&facts)?;
         configure(&mut facts, config, current.as_deref())?;
         if current != self.original
+            || facts.settings.migration.as_deref().map(read).transpose()? != self.legacy
             || facts.layout.repo != layout.repo
             || plan(&facts) != plan(&self.facts)
             || git(&source.root, &["rev-parse", source.revision])? != self.revision

@@ -33,6 +33,9 @@ fn entry(path: &Path, text: bool) -> Result<Option<Entry>, Error> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(Error::Read(path.into(), e)),
     };
+    if meta.is_symlink() && fs::read_link(path)? == path {
+        return Ok(None);
+    }
     let content = if text && path.is_file() {
         Some(read(path)?)
     } else {
@@ -127,7 +130,7 @@ pub(super) fn personal_entries(
     }
     if let Some(profile) = &integration.chrome {
         paths.insert(profile.join("NativeMessagingHosts/orch.pr_tabs.json"));
-        paths.insert(claude.join("chrome-pr-tabs/pr-tabs-host"));
+        paths.insert(layout.orch.join("state/pr-tabs/pr-tabs-host"));
     }
     let mut result = entries(paths, true)?;
     let mut metadata =

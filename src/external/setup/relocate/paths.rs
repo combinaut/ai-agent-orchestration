@@ -5,6 +5,7 @@ const ROOT: &[(&str, &str)] = &[
     ("orchestration-repo-snippets", "repo-snippets"),
     ("heavy-slots", "state/slots"),
     ("context-usage", "state/context-usage"),
+    ("chrome-pr-tabs/pr-tabs-host", "state/pr-tabs/pr-tabs-host"),
     ("worker-reports", "reports"),
     ("hooks/guard-bash.log", "logs/guard/guard-bash.log"),
     (".orch-links", "setup/links"),
@@ -19,8 +20,16 @@ const COORD: &[(&str, &str)] = &[
     ("questions", "state/questions"),
     ("user-todo.md", "state/todo/user-todo.md"),
     ("user-todo.state.json", "state/todo/user-todo.state.json"),
+    (
+        "user-todo.state.json.lock",
+        "state/todo/user-todo.state.json.lock",
+    ),
     ("todo-answers", "state/todo/todo-answers"),
     ("todo-panel", "state/todo/todo-panel"),
+    ("usage-cache.json", "state/usage/usage-cache.json"),
+    ("usage-cache.lock", "state/usage/usage-cache.lock"),
+    ("quota-popup.json", "state/quota/quota-popup.json"),
+    ("quota-popup.lock", "state/quota/quota-popup.lock"),
     ("usage-ledger.tsv", "state/usage/usage-ledger.tsv"),
     ("update-popup", "state/updates"),
     ("statusline-blocks", "state/usage/statusline-blocks"),
@@ -79,5 +88,7 @@ pub(super) fn candidates(layout: &Layout) -> Result<Pairs, Error> {
     for dir in ["", "coordinator", "chrome-pr-tabs"] {
         pairs.extend(extras(layout, dir)?);
     }
+    pairs.sort();
+    pairs.dedup();
     Ok(pairs)
 }

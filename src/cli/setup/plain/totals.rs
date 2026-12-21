@@ -7,7 +7,7 @@ fn generated(facts: &Facts, path: &Path) -> bool {
         || path == plugin.join("hooks.json")
         || path.starts_with(plugin.join("rules"))
         || facts.units.templates.contains_key(path)
-        || path.ends_with("chrome-pr-tabs/pr-tabs-host")
+        || path.ends_with("state/pr-tabs/pr-tabs-host")
         || path.ends_with("NativeMessagingHosts/orch.pr_tabs.json")
 }
 

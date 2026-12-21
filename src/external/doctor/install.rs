@@ -102,8 +102,8 @@ impl Context {
     }
     fn changes(&self, range: &str) -> std::result::Result<usize, String> {
         let chrome = self
-            .home
-            .join(".claude/chrome-pr-tabs/pr-tabs-host")
+            .state
+            .join("pr-tabs/pr-tabs-host")
             .metadata()
             .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
         let mut args = vec![

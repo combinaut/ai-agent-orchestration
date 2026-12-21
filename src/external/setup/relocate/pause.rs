@@ -55,6 +55,26 @@ fn idle(path: &Path, index: usize) -> Result<(), Error> {
     Ok(())
 }
 
+fn sessions(layout: &Layout) -> Result<(), Error> {
+    for file in super::list(&layout.claude().join("sessions"))? {
+        if file.extension().is_none_or(|e| e != "json") {
+            continue;
+        }
+        let pid = file
+            .file_stem()
+            .and_then(|s| s.to_str()?.parse().ok())
+            .filter(|&p| p > 0)
+            .and_then(Pid::from_raw);
+        if pid.is_some_and(|p| test_kill_process(p) != Err(rustix::io::Errno::SRCH)) {
+            return Err(Error::Refused(format!(
+                "close the active Claude session at {} before migration",
+                file.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn reports(layout: &Layout) -> Result<(), Error> {
     let old = layout.claude().join("worker-reports");
     if old.try_exists()? {
@@ -79,6 +99,7 @@ pub(in crate::external::setup) fn pause(facts: &Facts) -> Result<(), Error> {
             "stop legacy watcher jobs before migration".into(),
         ));
     }
+    sessions(layout)?;
     idle(&layout.claude().join("heavy-slots/.lock/pid"), 0)?;
     idle(
         &layout

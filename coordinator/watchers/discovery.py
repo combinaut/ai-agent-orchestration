@@ -42,6 +42,9 @@ class Unavailable(RuntimeError):
 
 
 def state_path():
+    root = Path(os.environ.get("ORCH_HOME") or Path.home() / ".orch")
+    if (root / "setup/journal/complete").is_file():
+        return root / "state/open-work/open-work.json"
     return Path.home() / ".claude/coordinator/open-work.json"
 
 

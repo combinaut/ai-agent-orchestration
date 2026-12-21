@@ -6,7 +6,11 @@ pub(super) fn open_work(layout: &Layout) -> Result<bool, Error> {
 }
 
 pub(in crate::external::setup) fn first_repo(layout: &Layout) -> Result<Option<PathBuf>, Error> {
-    let saved = layout.claude().join("coordinator/open-work.json");
+    let saved = super::super::relocate::input(
+        &layout.claude().join("coordinator/open-work.json"),
+        &layout.orch.join("state/open-work/open-work.json"),
+        &layout.orch,
+    )?;
     for repo in saved_clones(&saved).unwrap_or_default() {
         if legacy_scan(&repo)? {
             return Ok(Some(repo));

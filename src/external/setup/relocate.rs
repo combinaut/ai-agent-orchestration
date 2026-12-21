@@ -3,6 +3,7 @@ use rustix::fs::{CWD, RenameFlags, renameat_with};
 use std::os::unix::fs::{MetadataExt, symlink};
 mod pause;
 pub(super) use pause::{owner, pause, plan};
+mod aliases;
 mod journal;
 mod legacy;
 mod paths;
@@ -58,6 +59,9 @@ pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
         root.join("setup"),
         root.join("setup/journal"),
         root.join("setup/backups"),
+        root.join("setup/backups/migration"),
+        root.join("releases"),
+        root.join("setup/journal/complete"),
     ] {
         if dir.is_symlink() {
             return Err(conflict(&dir));
@@ -68,6 +72,7 @@ pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
         "coordinator/watchers",
         "chrome-pr-tabs",
         "coordinator/v2",
+        "hooks",
     ] {
         let path = layout.claude().join(dir);
         if path.is_symlink() {
@@ -92,12 +97,18 @@ fn check_parent(layout: &Layout, dest: &Path) -> Result<(), Error> {
 fn pending(layout: &Layout, old: &Path, dest: &Path, done: bool) -> Result<bool, Error> {
     check_parent(layout, dest)?;
     if old.is_symlink() {
-        if fs::read_link(old)? != dest || dest.is_symlink() || !dest.try_exists()? {
+        if fs::read_link(old)? != dest
+            || dest.is_symlink()
+            || !dest.try_exists()? && !aliases::optional(layout, dest)
+        {
             return Err(conflict(old));
         }
         return Ok(false);
     }
     if !old.try_exists()? {
+        if dest.is_symlink() && !dest.ends_with("settings.toml") {
+            return Err(conflict(dest));
+        }
         return Ok(false);
     }
     if done || parent(old)?.is_symlink() {
@@ -151,16 +162,7 @@ pub(super) fn finish(facts: &Facts) -> Result<(), Error> {
         return Ok(());
     }
     legacy::migrate(layout)?;
-    for (old, dest) in paths::candidates(layout)? {
-        if !dest.try_exists()? {
-            continue;
-        }
-        if old.is_symlink() && fs::read_link(&old)? == dest {
-            continue;
-        }
-        fs::create_dir_all(parent(&old)?)?;
-        symlink(dest, old)?;
-    }
+    aliases::install(layout)?;
     journal::save(&layout.orch.join("setup/journal/complete"), b"1\n")
 }
 #[cfg(test)]

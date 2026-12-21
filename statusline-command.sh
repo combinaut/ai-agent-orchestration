@@ -1,6 +1,8 @@
 #!/bin/bash
 # Claude Code status line: model, cwd, git branch, output style, context remaining, AI usage summary.
 input=$(cat)
+orch_root=${ORCH_HOME:-$HOME/.orch}
+if [ -f "$orch_root/setup/journal/services" ] && [ ! -f "$orch_root/setup/journal/complete" ]; then exit 0; fi
 
 model=$(echo "$input" | jq -r '.model.display_name // empty')
 dir=$(echo "$input" | jq -r '.workspace.current_dir // empty')
@@ -156,6 +158,7 @@ load_statusline_blocks() {
   local default_cfg="$HOME/.claude/orchestration.toml"
   local cfg=${ORCH_CONFIG:-$default_cfg}
   local cache="$HOME/.claude/coordinator/statusline-blocks"
+  if [ -f "$orch_root/setup/journal/complete" ]; then cache="$orch_root/state/usage/statusline-blocks"; fi
   local use_cache=0 stamp="" after_stamp="" cached_stamp=""
   local reader out line raw_val="" found=0 tmp
   local -a parsed=()

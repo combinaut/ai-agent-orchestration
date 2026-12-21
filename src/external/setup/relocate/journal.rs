@@ -33,6 +33,16 @@ pub(super) fn save(path: &Path, body: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
+fn backup_file(source: &Path, dest: &Path) -> Result<(), Error> {
+    let dir = parent(dest)?;
+    fs::create_dir_all(dir)?;
+    let mut tmp = NamedTempFile::new_in(dir)?;
+    std::io::copy(&mut fs::File::open(source)?, &mut tmp)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist_noclobber(dest).map_err(|e| e.error)?;
+    Ok(())
+}
+
 pub(super) fn record(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
     let entry = path(layout, old)?;
     if entry.try_exists()? {
@@ -44,7 +54,7 @@ pub(super) fn record(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Err
                 .map_err(|_| conflict(old))?,
         );
         if !backup.try_exists()? {
-            save(&backup, &fs::read(old)?)?;
+            backup_file(old, &backup)?;
         }
     }
     save(&entry, record_data(old, dest)?.as_bytes())

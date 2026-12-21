@@ -380,7 +380,7 @@ def ownership():
             sort_keys=True,
         )
         key = hashlib.sha256(identity.encode()).hexdigest()[:20]
-        cache = Path(log_path()).parent / "owners.json"
+        cache = Path(os.environ.get("ORCH_PR_TABS_OWNERS") or Path(log_path()).parent / "owners.json")
         try:
             saved = json.loads(cache.read_text())
             age = time.time() - saved["time"]

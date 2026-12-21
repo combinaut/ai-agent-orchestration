@@ -82,5 +82,11 @@ def publish(line):
         "-" + socket.parent.name if socket.parent.parent.name == "sessions" else ""
     )
     path = Path.home() / ".claude" / f"sidebar{session}.txt"
+    root = Path(os.environ.get("ORCH_HOME") or Path.home() / ".orch")
+    if (root / "setup/journal/complete").is_file():
+        target = root / "state/sidebar" / path.name
+        if not path.is_symlink():
+            path.symlink_to(target)
+        path = target
     if not path.exists() or path.read_text().rstrip() != line:
         atomic_write(path, line)

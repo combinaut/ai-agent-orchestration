@@ -29,7 +29,7 @@ fn chrome(facts: &Facts, values: &settings::Values, files: &mut BTreeMap<PathBuf
     let Some(profile) = &facts.integration.chrome else {
         return;
     };
-    let launcher = facts.layout.claude().join("chrome-pr-tabs/pr-tabs-host");
+    let launcher = facts.layout.orch.join("state/pr-tabs/pr-tabs-host");
     let manifest = json!({"name":"orch.pr_tabs","description":"gh access for the PR tabs extension",
         "path":launcher,"type":"stdio","allowed_origins":["chrome-extension://dkchnpimpkalielhfanmgikajmfconfa/"]});
     files.insert(
@@ -45,7 +45,9 @@ fn chrome(facts: &Facts, values: &settings::Values, files: &mut BTreeMap<PathBuf
             .repo
             .join("chrome/pr-tabs/host/pr_tabs_host.py"),
     );
-    files.insert(launcher,format!("#!/bin/bash\nexport PATH={path}\nexport ORCH_CONFIG={config}\nexport ORCH_PYTHON3={python}\nexec {python} {host}\n"));
+    let logs = quote(&facts.layout.orch.join("logs/pr-tabs/host.log"));
+    let owners = quote(&facts.layout.orch.join("state/pr-tabs/owners.json"));
+    files.insert(launcher,format!("#!/bin/bash\nexport PATH={path}\nexport ORCH_CONFIG={config}\nexport ORCH_PYTHON3={python}\nexport PR_TABS_LOG={logs}\nexport ORCH_PR_TABS_OWNERS={owners}\nexec {python} {host}\n"));
 }
 
 fn template(facts: &Facts, text: &str) -> Result<String, Error> {

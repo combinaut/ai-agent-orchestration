@@ -8,6 +8,10 @@ pub(crate) fn repair(step: Repair) -> Result<(), Error> {
         .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
     let _lock = Lock::acquire(home.join(".claude/.orch-install.lock"))?;
     let mut facts = inspect_locked(None, step != Repair::Watchers, Some("none".into()), true)?;
+    if !super::super::relocate::complete(&facts.layout.orch)? {
+        return Err(Error::Refused("Run orch setup before repairs".into()));
+    }
+    let _new = Lock::acquire(facts.layout.orch.join("setup/install.lock"))?;
     let actions = step.plan(&mut facts)?;
     let config = if step == Repair::Watchers {
         read(&facts.settings.path)?

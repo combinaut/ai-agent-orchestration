@@ -14,6 +14,9 @@ OPEN_TIMEOUT = 10
 
 def atomic_write(path, text):
     path = Path(path)
+    root = Path(os.environ.get("ORCH_HOME") or Path.home() / ".orch")
+    if path.is_symlink() and path.readlink() in (root / "state" / job / path.name for job in ("quota", "usage", "sidebar")):
+        path = path.readlink()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
     try:
