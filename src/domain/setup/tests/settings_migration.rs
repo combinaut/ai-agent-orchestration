@@ -99,7 +99,7 @@ ORCH_WATCHERS_SERVICE="1" # on"#
         f.settings.migrate(&f.layout.home, &old, &text).unwrap();
         assert_eq!(f.settings.repo.as_deref(), Some("/home/me/code/kit"));
         assert!(!f.settings.herdr);
-        assert!(f.settings.services && f.settings.families.author);
+        assert!(f.settings.services_enabled() && f.settings.families.author);
     }
     assert!(
         f.settings

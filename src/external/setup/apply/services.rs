@@ -74,7 +74,8 @@ pub(super) fn render(
     config: &str,
     files: &mut BTreeMap<PathBuf, String>,
 ) -> Result<(), Error> {
-    if facts.links_only || !facts.settings.services && facts.integration.chrome.is_none() {
+    if facts.links_only || !facts.settings.services_enabled() && facts.integration.chrome.is_none()
+    {
         return Ok(());
     }
     let values = tool_values(facts, config)?;

@@ -88,8 +88,9 @@ pub(in crate::external::setup) fn services(
 ) -> Result<Units, Error> {
     let mut units = installed(layout)?;
     units.migration_pending = layout.orch.join("setup/journal/restart").try_exists()?;
-    let legacy_scan = settings.services && !settings.families.legacy && open_work(layout)?;
-    let templates = if settings.services {
+    let legacy_scan =
+        settings.services_enabled() && !settings.families.legacy && open_work(layout)?;
+    let templates = if settings.services_enabled() {
         templates(layout, source, inventory)?
     } else {
         BTreeMap::new()
@@ -129,7 +130,7 @@ pub(in crate::external::setup) fn revision(
     source: &Source,
     settings: &Settings,
 ) -> Result<String, Error> {
-    if !settings.services || !settings.path.is_file() {
+    if !settings.services_enabled() || !settings.path.is_file() {
         return Ok(String::new());
     }
     let revision = git(&source.root, &["rev-parse", source.revision])?;

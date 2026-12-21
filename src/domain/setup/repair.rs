@@ -33,7 +33,7 @@ impl Repair {
             ));
         }
         if self == Self::Watchers {
-            if !facts.settings.services || facts.units.migration_pending {
+            if !facts.settings.services_enabled() || facts.units.migration_pending {
                 return Err(Error::Refused(
                     "Watcher services are disabled or need migration. Check setup.".into(),
                 ));

@@ -19,10 +19,17 @@ fn summary(facts: &Facts, out: &mut impl Write) -> io::Result<(usize, usize)> {
         }
     }
     current += totals::unchanged(facts, out)?;
-    if facts.links_only {
-        return Ok((current, 0));
+    let notices = facts.rule_notices();
+    for note in &notices.skipped {
+        writeln!(out, "skipped         {note}")?;
     }
-    Ok((current, notes(facts, out)?))
+    for note in notices.warnings {
+        writeln!(out, "warning         {note}")?;
+    }
+    if facts.links_only {
+        return Ok((current, notices.skipped.len()));
+    }
+    Ok((current, notices.skipped.len() + notes(facts, out)?))
 }
 fn notes(facts: &Facts, out: &mut impl Write) -> io::Result<usize> {
     let mut skipped = 0;
@@ -30,7 +37,7 @@ fn notes(facts: &Facts, out: &mut impl Write) -> io::Result<usize> {
         writeln!(out, "{:<15} env step (available: herdr)", "skipped")?;
         skipped += 1;
     }
-    if !facts.settings.services {
+    if !facts.settings.services_enabled() {
         writeln!(
             out,
             "{:<15} watcher services (set ORCH_WATCHERS_SERVICE=\"1\" in {} to render them)",

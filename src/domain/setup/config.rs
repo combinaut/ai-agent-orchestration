@@ -15,8 +15,7 @@ pub(crate) struct Settings {
     pub(crate) repo: Option<String>,
     pub(crate) herdr: bool,
     pub(crate) disabled: std::collections::BTreeSet<&'static str>,
-    pub(crate) services: bool,
-    pub(crate) service_configured: bool,
+    pub(crate) services: Option<bool>,
     pub(crate) families: Families,
     pub(crate) placeholders: BTreeMap<String, String>,
     pub(crate) needs_write: bool,
@@ -144,6 +143,9 @@ impl TomlSettings<'_> {
 }
 
 impl Settings {
+    pub(crate) fn services_enabled(&self) -> bool {
+        self.services == Some(true)
+    }
     pub(crate) fn parse(path: PathBuf, text: &str) -> Result<Self, Error> {
         let table = text
             .parse::<toml::Table>()
@@ -158,8 +160,10 @@ impl Settings {
                 .get("install", "repo_path")
                 .and_then(toml::Value::as_str)
                 .map(String::from),
-            services: config.flag("watchers", "service", false)?,
-            service_configured: config.get("watchers", "service").is_some(),
+            services: config
+                .get("watchers", "service")
+                .map(|_| config.flag("watchers", "service", false))
+                .transpose()?,
             families: Families {
                 usage: config.flag("herdr", "usage_auto_refresh", true)?,
                 author: !config.string("pr", "author")?.is_empty(),

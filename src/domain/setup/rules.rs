@@ -6,6 +6,7 @@ use std::{
 use super::{Action, Entry, Facts};
 
 mod agy;
+mod notices;
 type Files = std::collections::BTreeMap<PathBuf, String>;
 mod refusal;
 

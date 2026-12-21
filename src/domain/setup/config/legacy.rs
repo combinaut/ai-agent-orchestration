@@ -97,8 +97,7 @@ impl Settings {
             Assignment::Repo(path) => self.repo = Some(path),
             Assignment::Herdr(enabled) => self.herdr = enabled,
             Assignment::Services(enabled) => {
-                self.services = enabled;
-                self.service_configured = true;
+                self.services = Some(enabled);
             }
             Assignment::Author(present) => self.families.author = present,
             Assignment::Legacy(enabled) => self.families.legacy = enabled,

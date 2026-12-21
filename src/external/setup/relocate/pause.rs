@@ -119,8 +119,7 @@ pub(super) fn stop(facts: &Facts) -> Result<(), Error> {
     }
     let marker = layout.orch.join("setup/journal/restart");
     if facts.switching
-        && !facts.settings.service_configured
-        && !facts.settings.services
+        && facts.settings.services.is_none()
         && !running.is_empty()
         && !marker.try_exists()?
     {

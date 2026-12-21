@@ -78,6 +78,7 @@ pub(crate) struct Inventory {
 pub(crate) struct Instructions {
     pub(crate) snippet: String,
     pub(crate) unsafe_rules: BTreeSet<PathBuf>,
+    pub(crate) shared_claude: bool,
     pub(crate) rules: BTreeMap<PathBuf, String>,
 }
 

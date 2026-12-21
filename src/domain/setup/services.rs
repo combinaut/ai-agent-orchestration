@@ -26,7 +26,7 @@ fn enabled(facts: &Facts, path: &Path) -> bool {
 }
 
 fn selected(facts: &Facts) -> BTreeMap<PathBuf, PathBuf> {
-    if !facts.settings.services {
+    if !facts.settings.services_enabled() {
         return BTreeMap::new();
     }
     facts
@@ -126,7 +126,7 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
         .content(&marker)
         .is_none_or(|s| s.trim() != facts.units.revision)
         || facts.settings.needs_write;
-    if !facts.settings.services && !facts.settings.service_configured && facts.switching {
+    if facts.settings.services.is_none() && facts.switching {
         return;
     }
     let stale = facts

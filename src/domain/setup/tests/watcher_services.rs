@@ -2,7 +2,7 @@ use super::*;
 
 fn service_fixture() -> Facts {
     let mut f = fixture();
-    f.settings.services = true;
+    f.settings.services = Some(true);
     f.settings.families.usage = false;
     f.inventory.sources = [
         "linux/context",
@@ -64,7 +64,7 @@ fn pending_migration_or_disabled_services_skip_registration() {
             .any(|a| matches!(a, Action::Register(_) | Action::Stop(_)))
     );
     f.units.migration_pending = false;
-    f.settings.services = false;
+    f.settings.services = Some(false);
     assert!(!plan(&f).iter().any(|a| matches!(a, Action::Register(_))));
 }
 
@@ -76,7 +76,7 @@ fn service_restarts_only_on_revision_change() {
     f.inventory
         .sources
         .push((Destination::Claude, path.with_extension("service.template")));
-    f.settings.services = true;
+    f.settings.services = Some(true);
     f.settings.needs_write = false;
     f.units.services.insert("context.service".into(), true);
     f.entries
@@ -107,7 +107,7 @@ fn service_restarts_only_on_revision_change() {
 fn only_rendered_service_gets_a_backup() {
     let mut f = fixture();
     f.layout.system = System::Mac;
-    f.settings.services = true;
+    f.settings.services = Some(true);
     f.units.service_dir = f.layout.home.join("Library/LaunchAgents");
     let path = PathBuf::from("coordinator/watchers/service/macos/context.plist");
     let rendered = f.layout.claude().join(&path);
@@ -134,8 +134,7 @@ fn only_rendered_service_gets_a_backup() {
 #[test]
 fn disabled_services_retire_both_generations_and_revision() {
     let mut f = service_fixture();
-    f.settings.services = false;
-    f.settings.service_configured = true;
+    f.settings.services = Some(false);
     f.switching = true;
     let marker = f
         .layout
