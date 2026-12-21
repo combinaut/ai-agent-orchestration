@@ -5,23 +5,158 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
-  pull-requests: write
-  actions: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   release-please:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
+      prs_created: ${{ steps.release.outputs.prs_created }}
+      prs: ${{ steps.release.outputs.prs }}
     steps:
-      - uses: actions/checkout@v7
       - id: release
         uses: googleapis/release-please-action@v5
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-      - if: ${{ steps.release.outputs.prs_created == 'true' }}
+
+  validate-release-pr:
+    needs: release-please
+    if: needs.release-please.outputs.prs_created == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PRS: ${{ needs.release-please.outputs.prs }}
+    steps:
+      - name: Dispatch validation on the release branch
+        run: |
+          jq -er '.[].headBranchName' <<< "$PRS" | while IFS= read -r branch; do
+            gh workflow run validate.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+          done
+
+  build:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
+      TARGET: ${{ matrix.target }}
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.6.2
+        with:
+          version: 2026.12.0
+          mise_env: rust
+          install_args: rust
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          shared-key: release-${{ matrix.target }}
+          cache-workspace-crates: true
+      - name: Build and check release asset
+        run: |
+          cargo build --release --locked --bin orch --target "$TARGET"
+          .github/scripts/stage-release.sh "$TARGET" "$RELEASE_TAG"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: orch-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: [release-please, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: orch-*
+          merge-multiple: true
+          path: dist
+      - name: Upload all verified assets and publish the draft
+        working-directory: dist
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+            sha256sum --check "orch-$target.sha256"
+          done
+          draft=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+          if [ "$draft" = true ]; then
+            gh release upload "$RELEASE_TAG" orch-* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          fi
+
+  homebrew:
+    needs: [release-please, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
+      TAP_REPO: combinaut/homebrew-tap
+    steps:
+      - id: tap
         env:
-          GH_TOKEN: ${{ github.token }}
-          PRS: ${{ steps.release.outputs.prs }}
-        run: scripts/ci/dispatch-validate.sh
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo 'Skipping the Homebrew update because HOMEBREW_TAP_TOKEN is missing.' | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.tap.outputs.enabled == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.sha }}
+          persist-credentials: false
+      - if: steps.tap.outputs.enabled == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.TAP_REPO }}
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+      - if: steps.tap.outputs.enabled == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: orch-*
+          merge-multiple: true
+          path: dist
+      - if: steps.tap.outputs.enabled == 'true'
+        name: Open the Homebrew formula update PR
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: .github/scripts/update-homebrew.sh
