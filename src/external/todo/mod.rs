@@ -34,6 +34,30 @@ fn pending(directory: &Path) -> impl Iterator<Item = Pending> {
 }
 
 fn publish(path: &Path, content: &[u8]) -> Result<(), Error> {
+    write_file(path, content)
+        .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", path.display())).into())
+}
+
+#[cfg(test)]
+#[test]
+fn denied_answer() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let queue = tmp.path().join("todo-answers");
+    fs::create_dir(&queue).unwrap();
+    fs::set_permissions(&queue, fs::Permissions::from_mode(0o555)).unwrap();
+    let path = queue.join("answer.json");
+    let result = publish(&path, b"{}");
+    fs::set_permissions(&queue, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(
+        result
+            .unwrap_err()
+            .to_string()
+            .contains(&path.display().to_string())
+    );
+}
+
+fn write_file(path: &Path, content: &[u8]) -> std::io::Result<()> {
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())

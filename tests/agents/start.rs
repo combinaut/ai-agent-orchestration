@@ -135,8 +135,18 @@ fn restricted(home: &Path, wrapper: &Path) -> Result {
         home.join(".claude/orchestration.toml"),
         format!("[herdr]\nbin = '{}'\n", binary.display()),
     )?;
+    let wrong = home.join("orch-signal-agy");
+    std::os::unix::fs::symlink(wrapper, &wrong)?;
+    let bad = Command::new(wrong).env_clear().arg("heartbeat").output()?;
+    assert_eq!(bad.status.code(), Some(2));
+    for tool in ["orch-signal", "ps", "env", "readlink", "dirname", "bash"] {
+        std::os::unix::fs::symlink("/usr/bin/false", home.join(tool))?;
+    }
     let out = Command::new(wrapper)
         .env_clear()
+        .env("PATH", home)
+        .env("BASH_ENV", "/missing")
+        .env("BASH_FUNC_readlink%%", "() { exit 1; }")
         .env("HERDR_PANE_ID", "other")
         .env("ORCH_CONFIG", "/missing")
         .env("HERDR_BIN_PATH", "/missing")
@@ -148,7 +158,7 @@ fn restricted(home: &Path, wrapper: &Path) -> Result {
     assert_eq!(data["kind"], "heartbeat");
     Ok(())
 }
-fn repo(home: &Path, args: &[&str]) -> std::io::Result<std::process::Output> {
+pub(super) fn repo(home: &Path, args: &[&str]) -> std::io::Result<std::process::Output> {
     Command::new("git")
         .env_clear()
         .env("HOME", home)

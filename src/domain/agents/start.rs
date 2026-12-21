@@ -6,6 +6,7 @@ use super::{
 use crate::domain::settings::Values;
 
 pub(crate) struct Start<'a> {
+    pub(crate) automatic: bool,
     pub(crate) config: &'a std::path::Path,
     pub(crate) tool: &'static Provider,
     pub(crate) name: &'a str,
@@ -42,8 +43,14 @@ pub(crate) fn valid_name(name: &str) -> bool {
 
 impl<'a> Start<'a> {
     pub(crate) fn plan(&self, settings: &Values) -> Result<(Vec<String>, Prepare<'a>)> {
-        if !valid_name(self.name) || !valid_pane(self.pane) {
-            return Err(Error::Usage("bad worker name or pane id"));
+        if self.name.to_ascii_lowercase().contains("architect") {
+            return Err(Error::Usage("agent name cannot contain 'architect'"));
+        }
+        if !valid_name(self.name) {
+            return Err(Error::Usage("bad agent name"));
+        }
+        if !valid_pane(self.pane) {
+            return Err(Error::Usage("bad pane id"));
         }
         let model = self.model(settings)?;
         let mut args = [
@@ -85,6 +92,12 @@ impl<'a> Start<'a> {
                 args.extend(flags.iter().copied().map(String::from));
                 return Ok(Prepare::Gemini(self.extra));
             }
+            Launch::Trust(_) => {
+                return Err(Error::Usage(
+                    "cursor takes no extra arguments except --no-trust",
+                ));
+            }
+            Launch::Workspace(_) => return Err(Error::Usage("expected report directory")),
             Launch::Named if self.extra.is_empty() => (),
             _ => return Err(Error::Usage("invalid or missing provider arguments")),
         }

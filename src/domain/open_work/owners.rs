@@ -120,6 +120,14 @@ pub(crate) fn head(git: &impl Git, path: &str) -> Result<Option<String>> {
     Ok(Some(format!("{}:{branch}", repo.key())))
 }
 
+pub(crate) fn github_remote(git: &impl Git, path: &str, name: &str) -> Result<Option<String>> {
+    match remote(git, path, name)? {
+        Remote::Github(repo) => Ok(Some(repo.key())),
+        Remote::Other => Ok(None),
+        Remote::Gone => Err(Error::Unavailable(format!("missing clone {path}"))),
+    }
+}
+
 pub(crate) fn github_remotes(git: &impl Git, path: &str) -> Result<Vec<String>> {
     let mut repos = vec![];
     for name in ["origin", "upstream"] {

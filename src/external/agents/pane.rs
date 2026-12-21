@@ -40,3 +40,38 @@ pub(crate) fn close(client: &impl Herdr, pane: &str, settings: &Values, home: &P
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::external::agents::Client;
+    use std::{os::unix::fs::PermissionsExt, time::Instant};
+
+    #[test]
+    fn expired_lookup() {
+        let root = tempfile::tempdir().unwrap();
+        let script = root.path().join("herdr");
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(root.path().join("blocked"))
+                .status()
+                .unwrap()
+                .success()
+        );
+        fs::write(
+            &script,
+            "#!/bin/sh\nif [ \"$1\" = agent ]; then exec /bin/cat \"${0%/*}/blocked\"; fi\n[ \"$1 $2 $3\" = 'pane close p' ]\n",
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+        let client = Client {
+            bin: script.display().to_string(),
+            deadline: Some(Instant::now()),
+        };
+        let values = Values::from([("ORCH_CLOSED_DIR", String::new())]);
+        close(&client, "p", &values, root.path()).unwrap();
+        let dir = root.path().join(".claude/coordinator");
+        assert!(dir.join("watchers/prod-context/closed/p").exists());
+        assert!(!dir.join("usage-ledger.tsv").exists());
+    }
+}

@@ -23,6 +23,7 @@ pub(super) enum Worker {
     Start {
         #[arg(long, default_value = "codex")]
         provider: String,
+        #[arg(allow_hyphen_values = true)]
         name: String,
         pane: String,
         tier: String,
@@ -45,7 +46,7 @@ impl Worker {
 }
 
 pub(super) fn run(worker: &Worker) -> Result<()> {
-    let (values, path) = settings::with_path()?;
+    let (values, path, automatic) = settings::with_path()?;
     let paths = Paths::from_env().map_err(|e| Error::Message(e.to_string()))?;
     let client = Client::new(&values, None);
     match worker {
@@ -63,6 +64,7 @@ pub(super) fn run(worker: &Worker) -> Result<()> {
             let tool = providers::find(provider).ok_or(Error::Usage("unknown provider"))?;
             let request = Start {
                 tool,
+                automatic,
                 config: &path,
                 name,
                 pane,

@@ -6,13 +6,25 @@ pub(super) fn fake(words: &[&str]) -> Result<Value> {
         ["agent", "get", "q"] => {
             Ok(json!({"agent":{"tokens":{"role":"architect"},"name":"lead","workspace_id":"a"}}))
         }
+        ["agent", "get", "p"] if env::var_os("EMPTY").is_some() => {
+            println!("{}", json!({"error":{"code":"agent_not_found"}}));
+            std::process::exit(1)
+        }
+        ["agent", "get", "p"] if env::var_os("LOOKUP").is_some() => Err("lookup failed".into()),
+        ["workspace", "get", "w"] if env::var_os("PARTIAL").is_some() => {
+            print!("partial\tcell");
+            std::process::exit(1)
+        }
         ["agent", "get", "p"] => Ok(
-            json!({"agent":{"name":"job","workspace_id":"w","agent_session":{"agent":"codex","value":"session"}}}),
+            json!({"agent":{"name":"job","workspace_id":"w","agent_session":{"agent":env::var("KIND").unwrap_or_else(|_|"codex".into()),"value":"session"}}}),
         ),
         ["workspace", "get", "w"] => Ok(
-            json!({"workspace":{"label":"label\ttwo","tokens":{"owner":"a"},"worktree":{"checkout_path":home}}}),
+            json!({"workspace":{"label":"label\ttwo\n","tokens":{"owner":"a"},"worktree":{"checkout_path":home}}}),
         ),
-        ["pane", "close", "p"] if env::var_os("FAIL").is_none() => std::process::exit(0),
+        ["pane", "close", "p"] if env::var_os("FAIL").is_none() => {
+            fs::write(Path::new(&home).join("closed"), "p")?;
+            std::process::exit(0)
+        }
         ["-p", "99999999", "-o", "tty="] => {
             println!("{}", env::var("FAKE_TTY")?);
             std::process::exit(0)
@@ -54,13 +66,11 @@ fn check_ledger(root: &Path) -> Result {
     Ok(())
 }
 fn failure_codes(mut cmd: std::process::Command, status: &Path) -> Result {
-    assert_eq!(
-        cmd.env("ORCH_USER_TODO_STATUS_DIR", status)
-            .output()?
-            .status
-            .code(),
-        Some(4)
-    );
+    let error = cmd.env("ORCH_USER_TODO_STATUS_DIR", status).output()?;
+    assert_eq!(error.status.code(), Some(4));
+    let msg = String::from_utf8(error.stderr)?;
+    assert!(msg.contains("closed, but the status file is unwritable"));
+    assert!(msg.contains("p (job): one two | report none | branch unknown"));
     let denied = cmd.env("HERDR_WORKSPACE_ID", "b").output()?;
     assert_eq!(denied.status.code(), Some(3));
     assert_eq!(

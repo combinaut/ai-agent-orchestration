@@ -4,9 +4,10 @@ use crate::domain::settings::schema::Setting;
 impl Start<'_> {
     fn enabled(&self, values: &Values) -> Result<()> {
         let name = self.tool.name;
-        if values
-            .get("ORCH_PROVIDERS")
-            .is_some_and(|v| v.split(',').any(|p| p == name))
+        if self.automatic
+            || values
+                .get("ORCH_PROVIDERS")
+                .is_some_and(|v| v.split(',').any(|p| p == name))
         {
             return Ok(());
         }
@@ -34,6 +35,11 @@ impl Start<'_> {
             "reviewer" if review => keys[0],
             "smart-reviewer" if review => keys[1],
             id if self.tool.launch == Launch::Scoped => return self.listed(id, values),
+            tier if !review => {
+                return Err(Error::Argument(format!(
+                    "tier must be worker or smart, not '{tier}'"
+                )));
+            }
             _ => return Err(Error::Usage("invalid worker tier or unlisted model")),
         };
         self.enabled(values)?;

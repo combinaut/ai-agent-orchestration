@@ -142,7 +142,7 @@ pub(crate) fn values() -> Result<Values> {
     Ok(with_path()?.0)
 }
 
-pub(crate) fn with_path() -> Result<(Values, PathBuf)> {
+pub(crate) fn with_path() -> Result<(Values, PathBuf, bool)> {
     let files = Files::select(&[])?;
     let env = exports();
     settings::check_exports(&env)?;
@@ -151,5 +151,6 @@ pub(crate) fn with_path() -> Result<(Values, PathBuf)> {
     Ok((
         settings::normalized(&files.home, &env, &file, &mut warnings)?,
         files.config,
+        settings::automatic_providers(&env, &file),
     ))
 }

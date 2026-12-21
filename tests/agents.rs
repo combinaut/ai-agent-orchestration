@@ -9,6 +9,10 @@ use std::{
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn fake() -> Result {
+    if env::var_os("CALLER").is_none() {
+        assert!(env::var_os("BASH_ENV").is_none());
+        assert!(env::var_os("BASH_FUNC_readlink%%").is_none());
+    }
     let args: Vec<_> = env::args().skip(1).collect();
     let words: Vec<_> = args.iter().map(String::as_str).collect();
     let result = match words.as_slice() {
@@ -19,21 +23,19 @@ fn fake() -> Result {
             json!({"panes":[{"pane_id":"p","workspace_id":"w","agent":"codex"},{"pane_id":"q","workspace_id":"a"}]})
         }
         ["pane", "process-info", "--pane", pane] => {
-            let pid = if env::var("CALLER").as_deref().unwrap_or("p") == *pane {
-                rustix::process::getppid()
-                    .ok_or("no parent")?
-                    .as_raw_nonzero()
-                    .get()
-            } else {
-                0
-            };
+            let pid = signal::foreground(pane)?;
             json!({"process_info":{"shell_pid":99_999_999,"pane_id":pane,"foreground_processes":[{"pid":pid}]}})
         }
         ["pane", "get", _] => {
             json!({"pane":{"cwd":env::var("PANE_DIR").or_else(|_|env::var("HOME"))?}})
         }
         ["agent", "start", ..] => {
-            println!("{}", args.join(" "));
+            cases::trust_at_start(&words)?;
+            if env::var_os("ARGV").is_some() {
+                println!("{}", json!(args));
+            } else {
+                println!("{}", args.join(" "));
+            }
             return Ok(());
         }
         _ => close::fake(&words)?,
@@ -156,6 +158,8 @@ fn exchange(home: &Path, old: bool) -> Result {
     assert_eq!(receipt["resume_answer"], "yes");
     Ok(())
 }
+#[path = "agents/cases.rs"]
+mod cases;
 #[path = "agents/close.rs"]
 mod close;
 #[path = "agents/recycle.rs"]
@@ -172,6 +176,9 @@ fn main() -> Result {
     {
         return fake();
     }
+    let started = Instant::now();
+    cases::run()?;
+    eprintln!("agent cases {:?}", started.elapsed());
     let tmp = tempfile::tempdir()?;
     completion(tmp.path())?;
     signal::checks()?;

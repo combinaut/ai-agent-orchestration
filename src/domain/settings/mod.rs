@@ -91,6 +91,12 @@ fn warn_finalize(values: &Values, env: &Values, file: &Layer, warnings: &mut Vec
     ));
 }
 
+pub(crate) fn automatic_providers(env: &Values, file: &Layer) -> bool {
+    env.get("ORCH_PROVIDERS")
+        .or_else(|| file.values.get("ORCH_PROVIDERS"))
+        .is_none_or(String::is_empty)
+}
+
 pub(crate) fn normalized(
     home: &str,
     env: &Values,
