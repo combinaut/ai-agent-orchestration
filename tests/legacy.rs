@@ -123,3 +123,6 @@ fn fetch_error_keeps_git_status_and_output() {
     assert_eq!(out.stdout, b"");
     assert!(!home.path().join(".claude").exists());
 }
+
+#[path = "legacy/history.rs"]
+mod history;
