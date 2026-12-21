@@ -66,7 +66,7 @@ fn interact(d: &Path, keys: &[u8], fail: &str) {
             b"open."
         };
         picture(&mut master, marker);
-        master.write_all(b"q").unwrap();
+        master.write_all(b"\x03").unwrap();
     }
     picture(&mut master, b"\x1b[?1049l");
     exit(&child, 0);
@@ -79,13 +79,13 @@ fn bursts() {
     let d = root.path();
     std::os::unix::fs::symlink("/usr/bin/false", d.join("mdcat")).unwrap();
     fs::write(d.join("why.md"), "# Why\n## Options\n1. A\n2. B").unwrap();
-    interact(d, b"q1", "");
+    interact(d, b"\x031", "");
     assert!(!d.join("why.answer").exists());
-    interact(d, b"921q", "");
+    interact(d, b"q921\x03", "");
     assert_eq!(read(d, "why.answer"), "2 \"B\"\n");
     interact(d, b"taX\x7fb\x1b[<0;2;3Mc\r\x03", "");
     assert_eq!(read(d, "why.answer"), "abc\n");
-    interact(d, b"\x1b[<2;2;3M\x1b[<0;2;4M1q", "");
+    interact(d, b"\x1b[<2;2;3M\x1b[<0;2;4M1\x03", "");
     assert_eq!(read(d, "why.answer"), "2 \"B\"\n");
 }
 #[test]

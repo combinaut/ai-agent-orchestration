@@ -23,6 +23,43 @@ fn draw(app: &mut App, width: u16, height: u16) -> String {
 fn press(app: &mut App, key: Key) {
     app.event(&Event::Key(KeyEvent::from(key)));
 }
+
+#[test]
+fn q_keeps_the_popup_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("why.md");
+    fs::write(&path, "# Why").unwrap();
+    let mut app = App::new(&path).unwrap();
+    press(&mut app, Key::Char('q'));
+    assert!(matches!(app.mode, Mode::Browse));
+    press(&mut app, Key::Char('r'));
+    press(&mut app, Key::Char('q'));
+    assert!(matches!(app.mode, Mode::Picker));
+    press(&mut app, Key::Esc);
+    press(&mut app, Key::Char('1'));
+    assert!(matches!(app.mode, Mode::Sent));
+}
+
+#[test]
+fn sent_answer_disables_dismiss_and_remind() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("why.md");
+    fs::write(&path, "# Why").unwrap();
+    let mut app = App::new(&path).unwrap();
+    press(&mut app, Key::Char('1'));
+    for key in ['d', 'r', '2'] {
+        press(&mut app, Key::Char(key));
+        assert!(matches!(app.mode, Mode::Sent));
+    }
+    assert_eq!(
+        fs::read_to_string(path.with_extension("answer")).unwrap(),
+        "1\n"
+    );
+    assert!(
+        include_str!("../../../docs/questions.md")
+            .contains("After an answer, `d` and `r` do nothing (first answer wins).")
+    );
+}
 #[test]
 fn wrapped_options_and_esc() {
     let dir = tempfile::tempdir().unwrap();

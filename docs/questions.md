@@ -27,7 +27,7 @@ The Rust binary accepts the same arguments when invoked through an `ask-user-que
 | `d` | Dismiss: writes `answers: DISMISSED <slug>` to the feed, then closes the pane and removes the question. |
 | `r` | Remind: opens the same picker as the to-do view's Reminder (`1` 15m, `2` 1h, `3` 2h, `4` 4h, `5` tomorrow 9:00, `t` a typed `30m` or `3h`). Esc cancels it. |
 
-In the Rust popup, use the arrow keys or scroll wheel to read long choices. Esc cancels text entry. Outside text entry, `q` exits the popup and leaves the question files in place. The first successful answer wins. If the Markdown changes while you type, cancel the edit and check the updated choices.
+In the Rust popup, use the arrow keys or scroll wheel to read long choices. Esc cancels text entry. After an answer, `d` and `r` do nothing (first answer wins). If the Markdown changes while you type, cancel the edit and check the updated choices.
 
 The panel writes `<slug>.answer`. The Rust answers watcher (`orch watch answers`) claims the file, normalises whitespace and publishes `answers: ANSWER <slug>: <text>` to the shared feed Monitor.
 

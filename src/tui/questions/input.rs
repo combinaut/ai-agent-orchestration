@@ -54,7 +54,6 @@ impl App {
         match key {
             Key::Up => self.view.scroll = self.view.scroll.saturating_sub(1),
             Key::Down => self.view.scroll = self.view.scroll.saturating_add(1).min(self.view.limit),
-            Key::Char('q') => self.mode = Mode::Exit,
             Key::Esc => self.cancel(),
             _ if matches!(self.mode, Mode::Picker) => self.pick(key),
             _ if matches!(self.mode, Mode::Sent) => (),
