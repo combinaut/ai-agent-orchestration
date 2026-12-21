@@ -160,3 +160,19 @@ fn stop_while_waiting_for_answer_lock() {
     exit(&child, 143);
     assert!(!root.path().join("why.answer").exists());
 }
+
+#[test]
+fn option_answers() {
+    let root = fixture();
+    let d = root.path();
+    fs::write(d.join("why.md"), "## Options\n1. say \"hi\"\n2. A  B  \n").unwrap();
+    interact(d, b"5\x03", "");
+    assert!(!d.join("why.answer").exists());
+    interact(d, b"2\x03", "");
+    assert_eq!(read(d, "why.answer"), "2 \"A B\"\n");
+    interact(d, b"1\x03", "");
+    assert_eq!(read(d, "why.answer"), "1 \"say \"hi\"\"\n");
+    fs::write(d.join("why.md"), "Why?").unwrap();
+    interact(d, b"7\x03", "");
+    assert_eq!(read(d, "why.answer"), "7\n");
+}
