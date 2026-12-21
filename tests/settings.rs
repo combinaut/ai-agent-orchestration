@@ -42,6 +42,7 @@ fn same_files_as_shell_command() {
         &[ERROR],
         &["--help"],
         &["--"],
+        &["--", CUSTOM],
         &[ERROR, CUSTOM],
         &[],
     ] {
@@ -92,6 +93,13 @@ fn invalid_utf8_and_syntax_errors() {
     for bytes in [
         &b"pr.author='\xff'"[..],
         b"[pr\n",
+        b"[",
+        b"\"unterminated",
+        b"[pr]\nauthor=\"\"\"",
+        b"pr = 1\n[pr]",
+        b"[pr]\n[pr]",
+        b"\0",
+        "\u{feff}pr.author=\"a\"".as_bytes(),
         b"pr.author = x",
         b"oops",
         b"[pr]\nauthor='a'\nauthor='b'",
@@ -100,4 +108,10 @@ fn invalid_utf8_and_syntax_errors() {
         let args = [path.to_str().unwrap()];
         assert_eq!(run(false, &args), run(true, &args));
     }
+}
+
+#[test]
+fn empty_home_uses_root() {
+    let invoke = |old| command(old).env("HOME", "").output().unwrap();
+    assert_eq!(invoke(false), invoke(true));
 }

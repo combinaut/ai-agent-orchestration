@@ -27,7 +27,7 @@ fn detail(text: &str, message: &str, start: usize) -> (String, usize) {
     let line = before.rsplit('\n').next().unwrap_or_default().trim_start();
     let rest = text.get(start..).unwrap_or_default();
     if message == "duplicate key" {
-        return duplicate(line, rest, start);
+        return duplicate(before, line, rest, start);
     }
     if message.starts_with("missing escaped value") {
         return (
@@ -36,8 +36,12 @@ fn detail(text: &str, message: &str, start: usize) -> (String, usize) {
         );
     }
     let reason = match message {
+        m if m.starts_with("unquoted keys cannot be empty") => {
+            "Invalid initial character for a key part"
+        }
+        m if m.starts_with("invalid multi-line") => "Unterminated string",
         m if m.contains("expected `]`") => bracket(line, before),
-        m if m.starts_with("key with no value") => "Expected '=' after a key in a key/value pair",
+        m if m.starts_with("key with no value") => return missing_value(line, start),
         m if m.starts_with("invalid basic string") || m.starts_with("invalid literal string") => {
             "Unterminated string"
         }
@@ -53,6 +57,17 @@ fn detail(text: &str, message: &str, start: usize) -> (String, usize) {
     (reason.into(), start)
 }
 
+fn missing_value(line: &str, start: usize) -> (String, usize) {
+    if line.starts_with('\0') {
+        return ("Invalid statement".into(), start - line.len());
+    }
+    let key = line.trim_end();
+    if key.starts_with(['"', '\'']) && !key[1..].ends_with(&key[..1]) {
+        return ("Unterminated string".into(), start);
+    }
+    ("Expected '=' after a key in a key/value pair".into(), start)
+}
+
 fn bracket(line: &str, before: &str) -> &'static str {
     if line.starts_with('[') && !line.contains('=') {
         return "Expected ']' at the end of a table declaration";
@@ -64,14 +79,24 @@ fn bracket(line: &str, before: &str) -> &'static str {
     }
 }
 
-fn duplicate(line: &str, rest: &str, start: usize) -> (String, usize) {
+fn duplicate(before: &str, line: &str, rest: &str, start: usize) -> (String, usize) {
     if line == "["
         && let Some((key, _)) = rest.split_once(']')
     {
-        return (
-            format!("Cannot declare ('{key}',) twice"),
-            start + key.len(),
-        );
+        let scalar = toml::de::DeTable::parse(before.trim_end_matches('['))
+            .ok()
+            .is_some_and(|table| {
+                table
+                    .get_ref()
+                    .get(key)
+                    .is_some_and(|v| !v.get_ref().is_table())
+            });
+        let reason = if scalar {
+            "Cannot overwrite a value".into()
+        } else {
+            format!("Cannot declare ('{key}',) twice")
+        };
+        return (reason, start + key.len());
     }
     let assignment = rest.lines().next().unwrap_or_default().trim_end();
     ("Cannot overwrite a value".into(), start + assignment.len())

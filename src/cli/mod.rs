@@ -15,7 +15,7 @@ enum Command {
     /// Print the resolved global settings.
     #[command(disable_help_flag = true)]
     Settings {
-        #[arg(last = true)]
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         files: Vec<String>,
     },
 }
@@ -24,14 +24,16 @@ mod settings;
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
-    let mut args: Vec<_> = std::env::args_os().collect();
-    if args.get(1).is_some_and(|arg| arg == "settings") {
-        args.insert(2, "--".into());
-    }
-    match Cli::try_parse_from(args) {
+    match Cli::try_parse() {
         Ok(Cli {
             command: Command::Settings { files },
-        }) => settings::run(&files),
+        }) => {
+            // Clap consumes a leading separator even for trailing arguments.
+            if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
+                return settings::run(&std::env::args().skip(2).collect::<Vec<_>>());
+            }
+            settings::run(&files)
+        }
         Err(error) => {
             if let Err(source) = error.print() {
                 return report_error(ExitCode::FAILURE, source);

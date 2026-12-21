@@ -46,7 +46,10 @@ impl Paths {
 
     pub(crate) fn for_settings() -> Result<Self, MissingHome> {
         Self::resolve(|name| match name {
-            "HOME" => env::home_dir().map(PathBuf::into_os_string),
+            "HOME" => match env::var_os(name) {
+                Some(home) if home.is_empty() => Some("/".into()),
+                home => home.or_else(|| env::home_dir().map(PathBuf::into_os_string)),
+            },
             _ => env::var_os(name),
         })
     }

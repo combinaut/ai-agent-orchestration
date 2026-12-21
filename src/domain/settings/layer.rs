@@ -30,6 +30,11 @@ impl Layer {
         home: &str,
         warnings: &mut Vec<String>,
     ) -> Result<Self> {
+        if text.starts_with('\u{feff}') {
+            return Err(Error(format!(
+                "{label}: invalid TOML: Invalid statement (at line 1, column 1)"
+            )));
+        }
         let data = DeTable::parse(text)
             .map_err(|e| Error(format!("{label}: invalid TOML: {}", diagnostic(text, &e))))?;
         let mut layer = Self {
