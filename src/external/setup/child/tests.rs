@@ -112,3 +112,28 @@ fn endless_output_hits_the_cap() {
     .unwrap_err();
     assert!(error.to_string().contains("probe output exceeds 16 MiB"));
 }
+
+#[test]
+fn closing_probes_stops_the_group_and_refuses_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let fifo = dir.path().join("ready");
+    assert!(
+        Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let probes = Probes::default();
+    let command = Exec::cmd("/bin/sh")
+        .args(["-c", r#"echo ready > "$1"; exec sleep 30"#, "probe"])
+        .arg(&fifo);
+    thread::scope(|scope| {
+        let child = scope.spawn(|| probes.run(command, Duration::from_secs(5)));
+        let read = run("cat", |c| c.arg(&fifo)).unwrap();
+        assert_eq!(read.stdout, b"ready\n");
+        probes.close();
+        assert!(!child.join().unwrap().unwrap().status.success());
+    });
+    assert!(probes.run(Exec::cmd("true"), TEST_DEADLINE).is_err());
+}

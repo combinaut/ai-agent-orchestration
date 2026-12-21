@@ -24,18 +24,56 @@ fn execute(command: Exec, limit: Duration) -> io::Result<Output> {
     capture_command(command.stdin(Redirection::Null), limit)
 }
 pub(crate) fn capture_command(command: Exec, limit: Duration) -> io::Result<Output> {
-    let mut job = command
-        .setpgid()
-        .stdout(Redirection::Pipe)
-        .stderr(Redirection::Pipe)
-        .start()?;
-    let deadline = Instant::now() + limit;
-    capture(&mut job, deadline).inspect_err(|_| {
-        if let Some(group) = i32::try_from(job.pid()).ok().and_then(Pid::from_raw) {
+    Probes::default().run(command, limit)
+}
+#[derive(Default, Clone)]
+pub(crate) struct Probes(std::sync::Arc<std::sync::Mutex<Active>>);
+#[derive(Default)]
+struct Active {
+    closed: bool,
+    group: Option<Pid>,
+}
+impl Probes {
+    pub(crate) fn close(&self) {
+        let mut active = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        active.closed = true;
+        if let Some(group) = active.group.take() {
             let _ = kill_process_group(group, Signal::KILL);
         }
-        let _ = job.wait();
-    })
+    }
+    pub(crate) fn run(&self, command: Exec, limit: Duration) -> io::Result<Output> {
+        let mut active = self
+            .0
+            .lock()
+            .map_err(|_| io::Error::other("probe state unavailable"))?;
+        if active.closed || active.group.is_some() {
+            return Err(io::Error::other("probe unavailable"));
+        }
+        let mut job = command
+            .setpgid()
+            .stdout(Redirection::Pipe)
+            .stderr(Redirection::Pipe)
+            .start()?;
+        active.group = i32::try_from(job.pid()).ok().and_then(Pid::from_raw);
+        drop(active);
+        let result = capture(&mut job, Instant::now() + limit);
+        let mut active = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let group = active.group.take();
+        drop(active);
+        if result.is_err() {
+            if let Some(group) = group {
+                let _ = kill_process_group(group, Signal::KILL);
+            }
+            let _ = job.wait();
+        }
+        result
+    }
 }
 
 fn timed_out() -> io::Error {

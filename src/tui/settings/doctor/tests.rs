@@ -17,10 +17,8 @@ fn finding() -> Check {
 }
 #[test]
 fn preview_requires_confirmation() {
-    let mut panel = Panel {
-        checks: vec![finding()],
-        ..Panel::default()
-    };
+    let mut panel = Panel::default();
+    panel.checks.push(finding());
     panel.action(Key::Char('u')).unwrap();
     assert!(panel.mode == Mode::Preview);
     assert!(panel.process.is_none());

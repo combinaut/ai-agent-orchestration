@@ -1,8 +1,8 @@
-use super::{Check, Duration, Error, Exec, Finding, Result, Values, capture_command, settings};
+use super::{Check, Duration, Error, Exec, Finding, Probes, Result, Values, settings};
 use crate::domain::doctor::advice::payload;
 
-pub(crate) fn ask(checks: &[Check]) -> Check {
-    let result = advice(checks)
+pub(crate) fn ask(probes: &Probes, checks: &[Check]) -> Check {
+    let result = advice(probes, checks)
         .unwrap_or_else(|e| Finding::bad(format!("Claude advice unavailable ({}).", e.label())));
     Check {
         name: "Ask AI".into(),
@@ -10,7 +10,7 @@ pub(crate) fn ask(checks: &[Check]) -> Check {
         result,
     }
 }
-fn advice(checks: &[Check]) -> Result<Finding> {
+fn advice(probes: &Probes, checks: &[Check]) -> Result<Finding> {
     let values = settings::resolved().unwrap_or_default();
     if values.get("ORCH_DOCTOR_AI").is_none_or(|s| s != "1") {
         return Ok(Finding::bad(
@@ -26,7 +26,7 @@ fn advice(checks: &[Check]) -> Result<Finding> {
     let tmp = tempfile::tempdir()?;
     let data = payload(&values, checks).ok_or(Error::Invalid)?;
     let cmd = claude(&values).cwd(tmp.path()).stdin(data);
-    let output = capture_command(cmd, Duration::from_secs(seconds.unsigned_abs().min(3600)))?;
+    let output = probes.run(cmd, Duration::from_secs(seconds.unsigned_abs().min(3600)))?;
     if !output.status.success() {
         return Err(std::io::Error::other("command failed").into());
     }

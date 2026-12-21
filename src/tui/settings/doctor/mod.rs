@@ -29,6 +29,7 @@ pub(super) struct Panel {
     checks: Vec<Check>,
     advice: String,
     log: String,
+    probes: doctor::Probes,
     job: Option<Receiver<Check>>,
     process: Option<Child>,
     ai: bool,
@@ -66,11 +67,12 @@ impl Panel {
         self.job = Some(recv);
         self.asking = ask;
         let checks = self.checks.clone();
+        let probes = self.probes.clone();
         thread::spawn(move || {
             if ask {
-                let _ = send.send(doctor::ask(&checks));
+                let _ = send.send(doctor::ask(&probes, &checks));
             } else {
-                doctor::inspect(false, |check| send.send(check).is_ok());
+                doctor::inspect(probes, false, |check| send.send(check).is_ok());
             }
         });
     }
@@ -169,5 +171,10 @@ impl App {
         self.stage(row, &c.model)?;
         self.notice = format!("{} is ready to apply.", c.key);
         Ok(true)
+    }
+}
+impl Drop for Panel {
+    fn drop(&mut self) {
+        self.probes.close();
     }
 }

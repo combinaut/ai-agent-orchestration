@@ -1,6 +1,6 @@
 use crate::{
     domain::doctor::{Check, command},
-    external::doctor::{ask, inspect},
+    external::doctor::{Probes, ask, inspect},
 };
 use serde_json::{Value, json};
 use std::process::ExitCode;
@@ -21,12 +21,12 @@ impl Args {
     pub(super) fn run(&self) -> ExitCode {
         let mut checks = Vec::new();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            inspect(self.advisor, |check| {
+            inspect(Probes::default(), self.advisor, |check| {
                 checks.push(check);
                 true
             });
             if self.ai {
-                checks.push(ask(&checks));
+                checks.push(ask(&Probes::default(), &checks));
             }
         }));
         if result.is_err() {

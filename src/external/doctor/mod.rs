@@ -1,9 +1,10 @@
+pub(crate) use crate::external::setup::child::Probes;
 use crate::{
     domain::{
         doctor::{self, Check, Finding, enabled},
         settings::{PROVIDERS, Values},
     },
-    external::{settings, setup::child::capture_command},
+    external::settings,
 };
 use serde_json::Value;
 use std::{
@@ -68,6 +69,7 @@ fn files(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(entries)
 }
 struct Context {
+    probes: Probes,
     home: PathBuf,
     clone: PathBuf,
     state: PathBuf,
@@ -76,7 +78,7 @@ struct Context {
     deadline: Instant,
 }
 impl Context {
-    fn new() -> Self {
+    fn new(probes: Probes) -> Self {
         let home = PathBuf::from(variable("HOME").unwrap_or_default());
         let values = settings::resolved().unwrap_or_default();
         let clone = values
@@ -92,6 +94,7 @@ impl Context {
                 },
             );
         Self {
+            probes,
             state: home.join(".claude/coordinator/watchers"),
             codex: variable("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from),
             home,
@@ -105,7 +108,7 @@ impl Context {
             .deadline
             .checked_duration_since(Instant::now())
             .ok_or(Error::Timeout)?;
-        let out = capture_command(
+        let out = self.probes.run(
             command.stdin(subprocess::Redirection::Null),
             left.min(Duration::from_secs(8)),
         )?;
@@ -132,8 +135,8 @@ fn checked(name: &str, hint: &str, result: Result<Finding>) -> Check {
         result: result.unwrap_or_else(|e| Finding::bad(format!("{hint} ({})", e.label()))),
     }
 }
-pub(crate) fn inspect(advisor: bool, mut publish: impl FnMut(Check) -> bool) {
-    let ctx = Context::new();
+pub(crate) fn inspect(probes: Probes, advisor: bool, mut publish: impl FnMut(Check) -> bool) {
+    let ctx = Context::new(probes);
     if !advisor
         && !local::CHECKS
             .iter()

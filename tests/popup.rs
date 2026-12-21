@@ -82,3 +82,31 @@ fn terminal_restoration_and_pane_loss() {
     let config = std::fs::read_to_string(home.path().join(".claude/orchestration.toml")).unwrap();
     assert!(config.contains("blocks = [\"context\", \"repo\""));
 }
+
+#[test]
+fn doctor_tab_receives_background_checks() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut master, slave) = terminal();
+    let child = Popup(
+        Exec::cmd(env!("CARGO_BIN_EXE_orch"))
+            .args(["popup", "settings"])
+            .env_clear()
+            .env("HOME", home.path())
+            .env("PATH", "/usr/bin:/bin")
+            .env("TERM", "xterm-256color")
+            .stdin(slave.try_clone().unwrap())
+            .stdout(slave)
+            .start()
+            .unwrap(),
+    );
+    picture(&mut master, b"\x1b[?2026l");
+    master.write_all(b"\x1b[D").unwrap();
+    let checks = picture(&mut master, b"Watchers");
+    assert!(checks.contains("Settings"));
+    master.write_all(b"q").unwrap();
+    picture(&mut master, b"\x1b[?1049l");
+    assert_eq!(
+        child.0.wait_timeout(LIMIT).unwrap().unwrap().code(),
+        Some(0)
+    );
+}

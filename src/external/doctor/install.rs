@@ -1,4 +1,4 @@
-use super::{Context, Duration, Exec, Finding, Path, capture_command, fs};
+use super::{Context, Duration, Exec, Finding, Path, fs};
 use std::os::unix::fs::PermissionsExt;
 impl Context {
     pub(super) fn install(&self) -> Finding {
@@ -16,13 +16,16 @@ impl Context {
             .env("GIT_TERMINAL_PROMPT", "0")
             .stdin(subprocess::Redirection::Null);
         let seconds = if args[0] == "fetch" { 60 } else { 15 };
-        let out = capture_command(cmd, Duration::from_secs(seconds)).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::TimedOut {
-                "git took too long".into()
-            } else {
-                e.to_string()
-            }
-        })?;
+        let out = self
+            .probes
+            .run(cmd, Duration::from_secs(seconds))
+            .map_err(|e| {
+                if e.kind() == std::io::ErrorKind::TimedOut {
+                    "git took too long".into()
+                } else {
+                    e.to_string()
+                }
+            })?;
         if out.status.success() {
             return Ok(String::from_utf8_lossy(&out.stdout).trim().into());
         }
