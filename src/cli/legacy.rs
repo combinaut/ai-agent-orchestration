@@ -3,12 +3,17 @@ use std::process::ExitCode;
 
 #[derive(clap::Subcommand)]
 pub(super) enum Action {
+    /// Classify added lines against the PR base.
+    Scan { args: Vec<String> },
     /// Index matching files on origin/main.
     Map { repo: Option<String> },
 }
 impl Action {
     pub(super) fn run(self) -> ExitCode {
-        let Self::Map { repo } = self;
+        let repo = match self {
+            Self::Map { repo } => repo,
+            Self::Scan { args } => return scan(&args),
+        };
         let Some(repo) = repo
             .filter(|r| !r.is_empty())
             .or_else(|| variable("ORCH_LEGACY_MAP_REPO"))
@@ -22,6 +27,28 @@ impl Action {
                 eprintln!("legacy-map.sh: {e}");
                 ExitCode::FAILURE
             }
+        }
+    }
+}
+
+fn scan(args: &[String]) -> ExitCode {
+    let values = match crate::external::settings::resolved() {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("ERROR: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let repo = args.get(1).unwrap_or(&values["ORCH_WATCHERS_PRIMARY_REPO"]);
+    if !(1..=2).contains(&args.len()) || repo.is_empty() {
+        eprintln!("usage: audit.py <pr-number> [repo] (or set watchers.primary_repo)");
+        return ExitCode::from(2);
+    }
+    match crate::external::legacy::scan(repo, &args[0], &values["ORCH_LEGACY_READS_MAX"]) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("legacy-scan failed: {:.200}", e.to_string());
+            ExitCode::FAILURE
         }
     }
 }

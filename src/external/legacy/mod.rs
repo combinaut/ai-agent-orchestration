@@ -81,3 +81,6 @@ fn git(repo: &str) -> Exec {
         .args(["-C", repo])
         .env("GIT_TERMINAL_PROMPT", "0")
 }
+
+mod scan;
+pub(crate) use scan::scan;

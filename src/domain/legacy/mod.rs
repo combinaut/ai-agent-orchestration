@@ -147,5 +147,6 @@ impl<'a> Selection<'a> {
             .collect()
     }
 }
+pub(crate) mod diff;
 #[cfg(test)]
 mod tests;

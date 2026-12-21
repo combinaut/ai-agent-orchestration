@@ -130,3 +130,12 @@ pub(crate) fn one_line(message: &str) -> String {
     }
     line
 }
+
+pub(crate) fn resolved() -> Result<Values> {
+    let output = global(&[], &mut vec![])?;
+    let lines: std::collections::BTreeMap<_, _> =
+        output.lines().filter_map(|s| s.split_once('=')).collect();
+    Ok(settings::exports(|key| {
+        lines.get(key).map(|s| (*s).to_owned())
+    }))
+}

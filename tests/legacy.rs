@@ -67,3 +67,34 @@ fn map_matches_committed_examples() {
     assert_eq!(cmd.output().unwrap().status.code(), Some(1));
     assert_eq!(fs::read_to_string(file).unwrap(), expected);
 }
+const GH: &str = r#"#!/bin/sh
+case "$*" in
+ "pr view "*) echo '{"baseRefName":"a/b","headRefOid":"123"}';;
+ *".orchestration.toml?ref=a%2Fb") printf '[[legacy.rules]]\nkind="OLD"\npaths=["**"]\n';;
+ "pr diff "*) if [ -n "$LARGE" ];then echo too_large >&2;exit 1;fi
+ printf 'diff --git a/a b/a\n+++ b/a\n@@ -1 +1 @@\n+hi\n';;
+ "api --paginate "*) echo '[{"filename":"a","status":"added","additions":1}]';;
+ "api repos/o/r/contents/a?ref=123") echo '{"encoding":"base64","size":3,"content":"aGkK"}';;
+ *) exit 2;;
+esac
+"#;
+
+#[test]
+fn scan_normal_and_patchless() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path();
+    let gh = dir.join("gh");
+    fs::write(&gh, GH).unwrap();
+    fs::set_permissions(gh, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
+    cmd.env_clear()
+        .env("HOME", dir)
+        .env("PATH", dir)
+        .args(["legacy", "scan", "1", "o/r"]);
+    for large in ["", "yes"] {
+        let result = cmd.env("LARGE", large).output().unwrap();
+        assert!(result.status.success(), "{result:?}");
+        assert_eq!(result.stdout, b"OLD    a: hi\n");
+    }
+}
