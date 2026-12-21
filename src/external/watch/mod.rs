@@ -23,17 +23,8 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
-pub(crate) fn lock(dir: &Path, name: &str) -> Result<File> {
-    fs::create_dir_all(dir)?;
-    let file = File::options()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .open(dir.join(format!("{name}.lock")))?;
-    file.try_lock()
-        .map_err(|e| Error::Invalid(format!("{name} lock: {e}")))?;
-    Ok(file)
-}
+mod locks;
+pub(crate) use locks::lock;
 pub(crate) fn atomic(path: &Path, data: &[u8]) -> Result<()> {
     let dir = path
         .parent()

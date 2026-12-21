@@ -19,18 +19,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     if db.preview {
         return Ok(());
     }
-    for (key, text) in state
-        .active
-        .iter()
-        .filter(|(k, _)| !k.starts_with("failure:"))
-    {
-        let path = dir.join(key);
-        if text.starts_with("ANSWERS blank ") {
-            fs::remove_file(path)?;
-        } else {
-            fs::rename(&path, path.with_extension("seen"))?;
-        }
-    }
+    acknowledge(&dir, &state)?;
     if guard.is_some() {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -42,6 +31,21 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
             &values,
             paths.claude.home(),
         );
+    }
+    Ok(())
+}
+fn acknowledge(dir: &Path, state: &State) -> Result<()> {
+    for (key, text) in state
+        .active
+        .iter()
+        .filter(|(k, _)| !k.starts_with("failure:"))
+    {
+        let path = dir.join(key);
+        if text.starts_with("ANSWERS blank ") {
+            fs::remove_file(path)?;
+        } else {
+            fs::rename(&path, path.with_extension("seen"))?;
+        }
     }
     Ok(())
 }

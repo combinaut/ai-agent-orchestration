@@ -1,10 +1,27 @@
 use std::{
     fs::{self, File},
     io,
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
     time::{Duration, Instant},
 };
 
-pub(super) fn until(
+pub(crate) fn shared(path: &Path) -> io::Result<File> {
+    let file = File::options()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(path)?;
+    until(
+        &file,
+        Instant::now() + Duration::from_secs(5),
+        Duration::from_millis(50),
+        || false,
+    )?;
+    Ok(file)
+}
+
+pub(crate) fn until(
     file: &File,
     deadline: Instant,
     interval: Duration,
