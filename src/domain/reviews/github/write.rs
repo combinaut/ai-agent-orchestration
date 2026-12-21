@@ -49,6 +49,24 @@ fn refused(reply: &mut Reply, delay: f64) {
         let _ = write!(reply.stderr, " Shared cooldown: {delay:.1}s.");
     }
 }
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CooldownAction {
+    Expire,
+    Wait,
+    Proceed,
+}
+
+pub(crate) fn cooldown_action(wait: f64, remaining: f64) -> CooldownAction {
+    if wait > 0. && wait >= remaining {
+        return CooldownAction::Expire;
+    }
+    if wait > 0. {
+        return CooldownAction::Wait;
+    }
+    CooldownAction::Proceed
+}
+
 pub(crate) trait Writer: Gh {
     fn verify(&self, target: &Target<'_>, deadline: Time) -> Result<Verified>;
     fn ready(&self, deadline: Time) -> Result<()>;
@@ -104,4 +122,20 @@ fn gated(client: &impl Writer, r: &Request<'_>, pr: &Target<'_>) -> Result<Reply
     }
 
     Ok(reply)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CooldownAction, cooldown_action};
+
+    #[test]
+    fn cooldown_must_fit_the_remaining_budget() {
+        for (wait, remaining, action) in [
+            (0., 10., CooldownAction::Proceed),
+            (2., 10., CooldownAction::Wait),
+            (2., 1., CooldownAction::Expire),
+        ] {
+            assert_eq!(cooldown_action(wait, remaining), action);
+        }
+    }
 }

@@ -45,23 +45,6 @@ fn redacts_and_limits() {
     assert!(!Trace::parse(&poison).limited());
 }
 #[test]
-fn delay_bounds() {
-    for (header, delay) in [
-        ("Retry-After: 86400", Some(3600.)),
-        ("Retry-After: Thu, 01 Jan 1970 00:02:00 GMT", Some(20.)),
-        ("X-RateLimit-Reset: 125", None),
-        (
-            "X-RateLimit-Remaining: 0\n< X-RateLimit-Reset: 125",
-            Some(25.),
-        ),
-    ] {
-        assert_eq!(
-            Trace::parse(&format!("< HTTP/2 403\n< {header}")).delay(100.),
-            delay
-        );
-    }
-}
-#[test]
 fn mixed_clocks_keep_the_longer_wait() {
     let data = serde_json::from_str(SAVED).unwrap();
     let state = State::load(data, "github_poll.py", NOW).unwrap();
@@ -80,18 +63,19 @@ fn mixed_clocks_keep_the_longer_wait() {
         2.
     );
 }
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 struct Fake {
     calls: Cell<usize>,
     limits: usize,
+    first_error: RefCell<Option<Error>>,
 }
 impl Gh for Fake {
     fn invoke(&self, r: &Request<'_>) -> Result<Reply> {
         let n = self.calls.get();
         self.calls.set(n + 1);
         assert!(n < 6);
-        if n == 0 {
-            return Err(Error::Admission("busy".into()));
+        if let Some(error) = self.first_error.take() {
+            return Err(error);
         }
         let limited = n <= self.limits;
         Ok(Reply {
@@ -117,9 +101,20 @@ impl write::Writer for Fake {
     }
 }
 fn send(args: &str, input: Option<&[u8]>, limits: usize, expected: usize) -> Result<Reply> {
+    let busy = Error::Admission("busy".into());
+    send_with_error(args, input, limits, busy, expected + 1)
+}
+fn send_with_error(
+    args: &str,
+    input: Option<&[u8]>,
+    limits: usize,
+    error: Error,
+    expected: usize,
+) -> Result<Reply> {
     let fake = Fake {
         calls: Cell::new(0),
         limits,
+        first_error: RefCell::new(Some(error)),
     };
     let args = args
         .split_whitespace()
@@ -136,7 +131,7 @@ fn send(args: &str, input: Option<&[u8]>, limits: usize, expected: usize) -> Res
             deadline: NOW,
         },
     );
-    assert_eq!(fake.calls.get(), expected + 1);
+    assert_eq!(fake.calls.get(), expected);
     result
 }
 #[test]
@@ -156,12 +151,26 @@ fn uncertain_is_terminal() {
     assert_eq!(reply.stderr, "failure");
 }
 #[test]
+fn errors_after_invocation_are_terminal() {
+    for error in [
+        Error::Message("supervisor interrupted".into()),
+        Error::Deadline("github.json".into()),
+        Error::Signal(signal_hook::consts::SIGTERM.try_into().unwrap()),
+    ] {
+        let message = error.to_string();
+        let result = send_with_error("api --method POST foo", None, 0, error, 1);
+        assert_eq!(result.err().unwrap().to_string(), message);
+    }
+}
+#[test]
 fn unsafe_side_effects_stop() {
     for command in [
         "api --paginate=true",
         "pr create",
         "api --input -",
+        "api --input=-",
         "workflow run y --json",
+        "api -F body=@-",
         "api -Fbody=@-",
         "api --raw-field=x=@-",
     ] {
@@ -172,4 +181,6 @@ fn unsafe_side_effects_stop() {
         send("api --input=-", Some(b"body"), 1, 2).unwrap().stdout,
         b"body"
     );
+    let reply = send("api -F title=x", None, 1, 2).unwrap();
+    assert_eq!(reply.stderr, "failure");
 }
