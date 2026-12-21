@@ -7,10 +7,16 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+mod config;
+mod font;
+mod frame;
+mod lifecycle;
 mod rpc;
+mod tabbar;
 const SOURCE: &str = "plugin:combinaut.agents";
 pub(crate) struct Session {
     socket: PathBuf,
+    home: PathBuf,
     path: PathBuf,
 }
 pub(crate) fn order_path(root: &Path, socket: &Path) -> PathBuf {
@@ -38,7 +44,11 @@ impl Session {
         );
         let path = order_path(paths.claude.root(), &socket);
         fs::create_dir_all(paths.claude.root())?;
-        Ok(Self { socket, path })
+        Ok(Self {
+            socket,
+            path,
+            home: paths.claude.home().into(),
+        })
     }
     fn load(&self) -> io::Result<(Snapshot, Groups)> {
         let mut result = self.call("session.snapshot", &json!({}))?;

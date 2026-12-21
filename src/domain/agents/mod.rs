@@ -8,10 +8,15 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) struct Snapshot {
     pub workspaces: Vec<Space>,
     pub panes: Vec<Value>,
+    #[serde(default)]
+    pub agents: Vec<Value>,
+    #[serde(default)]
+    pub tabs: Vec<Value>,
 }
 #[derive(Deserialize)]
 pub(crate) struct Space {
     pub workspace_id: String,
+    pub label: Option<String>,
     pub worktree: Option<Tree>,
     #[serde(default)]
     pub tokens: Value,
@@ -34,3 +39,9 @@ pub(crate) struct Groups {
 pub(crate) fn text<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or_default()
 }
+
+mod activity;
+mod options;
+pub(crate) use activity::Activity;
+pub(crate) use colors::SWATCHES;
+pub(crate) use options::Options;

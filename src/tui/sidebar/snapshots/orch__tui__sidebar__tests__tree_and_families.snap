@@ -1,0 +1,10 @@
+---
+source: src/tui/sidebar/tests.rs
+expression: screen
+---
+pane.report_metadata ▆ 􂀀 ​✓ Architect::Shop
+pane.report_metadata ▎ 􂀏 ├─ ? Search
+pane.report_metadata ▎ 􂀎 └─ ○ Docs
+workspace.report_metadata 􂀀
+workspace.report_metadata 􂀏
+workspace.report_metadata 􂀎

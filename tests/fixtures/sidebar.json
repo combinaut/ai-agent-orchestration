@@ -1,0 +1,74 @@
+{
+  "workspaces": [
+    {
+      "workspace_id": "a",
+      "label": "Shop",
+      "worktree": {
+        "is_linked_worktree": false,
+        "repo_key": "shop"
+      }
+    },
+    {
+      "workspace_id": "b",
+      "label": "search",
+      "worktree": {
+        "is_linked_worktree": true,
+        "repo_key": "shop"
+      }
+    },
+    {
+      "workspace_id": "c",
+      "label": "docs",
+      "tokens": {
+        "owner": "a"
+      }
+    }
+  ],
+  "panes": [
+    {
+      "workspace_id": "a",
+      "pane_id": "p0",
+      "tokens": {
+        "role": "architect",
+        "tabbar": "To-do 3"
+      },
+      "focused": true,
+      "cwd": "/example/shop"
+    }
+  ],
+  "tabs": [],
+  "agents": [
+    {
+      "workspace_id": "a",
+      "pane_id": "p0",
+      "terminal_id": "t0",
+      "tab_id": "tab0",
+      "name": "Architect::Shop",
+      "agent_status": "done",
+      "agent": "claude",
+      "tokens": {
+        "role": "architect"
+      }
+    },
+    {
+      "workspace_id": "b",
+      "pane_id": "p1",
+      "terminal_id": "t1",
+      "tab_id": "tab1",
+      "name": "Worker::Search",
+      "agent_status": "blocked",
+      "agent": "codex",
+      "tokens": {}
+    },
+    {
+      "workspace_id": "c",
+      "pane_id": "p2",
+      "terminal_id": "t2",
+      "tab_id": "tab2",
+      "name": "Worker::Docs",
+      "agent_status": "idle",
+      "agent": "gemini",
+      "tokens": {}
+    }
+  ]
+}

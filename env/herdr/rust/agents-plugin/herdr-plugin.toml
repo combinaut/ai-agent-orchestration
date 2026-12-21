@@ -1,0 +1,33 @@
+id = "combinaut.agents"
+name = "Agent order"
+version = "1.0.0"
+min_herdr_version = "0.9.5"
+description = "Keep architects and their workers in a fixed order in Agents and Spaces."
+platforms = ["linux", "macos"]
+
+[[actions]]
+id = "up"
+title = "Agents: move architect up"
+command = ["orch", "sidebar", "up"]
+
+[[actions]]
+id = "down"
+title = "Agents: move architect down"
+command = ["orch", "sidebar", "down"]
+
+[[startup]]
+command = ["orch", "sidebar", "start"]
+
+[[events]]
+on = "pane.agent_detected"
+command = ["orch", "sidebar", "apply"]
+
+[[actions]]
+id = "start"
+title = "Agents: refresh sidebar"
+command = ["orch", "sidebar", "start"]
+
+[[actions]]
+id = "configure"
+title = "Agents: apply sidebar layout"
+command = ["orch", "sidebar", "configure"]

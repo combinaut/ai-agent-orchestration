@@ -13,6 +13,9 @@ fn index(name: &str) -> Option<usize> {
     SWATCHES.iter().position(|(key, _)| *key == name)
 }
 impl Groups {
+    pub(crate) fn band(&self, key: &str) -> usize {
+        self.colors.get(key).and_then(|s| index(s)).unwrap_or(7)
+    }
     pub(super) fn assign(&mut self, saved: &Self) {
         let mut usage = [0usize; 8];
         usage[7] = usize::from(!self.pinned.is_empty());
