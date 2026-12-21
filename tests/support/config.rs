@@ -13,44 +13,14 @@ fn retired_settings_and_legacy_warning() {
     let config = root.join(".claude/orchestration.toml");
     let env = root.join(".claude/orchestration.env");
     fs::write(&env, "ORCH_PR_AUTHOR=old").unwrap();
-    fs::write(
-        &config,
-        r#"# personal
-[pr]
-author="mine"
-repos=[
-"acme/web",
-]
-[audit]
-git_watch_repos=[]
-[focus]
-# Architect names left out of focus reports
-skip_architects=["Old"]
-[pr_tabs]
-org="acme"
-topics=[
-{name="Old",color="blue"},
-]
-"#,
-    )
-    .unwrap();
+    write_retired(&config);
     let out = setup(root);
     assert!(out.contains("orchestration.env is not read") && out.contains("settings.toml wins"));
     assert!(env.is_file());
     assert_eq!(out.matches("dropped ").count(), 1);
     assert!(out.contains("pr.repos audit.git_watch_repos focus.skip_architects (repos and architects come from the open work)"));
     assert!(out.contains("removed pr_tabs.topics"));
-    let text = fs::read_to_string(&config).unwrap();
-    for s in [
-        "Old",
-        "repos",
-        "skip_architects",
-        "Architect names",
-        "topics",
-    ] {
-        assert!(!text.contains(s), "{text}");
-    }
-    assert!(text.contains("# personal") && text.contains("mine") && text.contains("acme"));
+    check_retired(&config);
     let second = setup(root);
     assert!(!second.contains("dropped ") && !second.contains("removed pr_tabs.topics"));
     let inline = "pr = { repos = ['acme/web'], author = 'me' }\n[statusline]\nblocks = ['model']\n";
@@ -116,4 +86,42 @@ fn links_summary_counts_both_scoped_rule_skips() {
     )
     .unwrap();
     assert_eq!(count(), base + 2);
+}
+
+fn check_retired(config: &Path) {
+    let text = fs::read_to_string(config).unwrap();
+    for s in [
+        "Old",
+        "repos",
+        "skip_architects",
+        "Architect names",
+        "topics",
+    ] {
+        assert!(!text.contains(s), "{text}");
+    }
+    assert!(text.contains("# personal") && text.contains("mine") && text.contains("acme"));
+}
+
+fn write_retired(config: &Path) {
+    fs::write(
+        config,
+        r#"# personal
+[pr]
+author="mine"
+repos=[
+"acme/web",
+]
+[audit]
+git_watch_repos=[]
+[focus]
+# Architect names left out of focus reports
+skip_architects=["Old"]
+[pr_tabs]
+org="acme"
+topics=[
+{name="Old",color="blue"},
+]
+"#,
+    )
+    .unwrap();
 }

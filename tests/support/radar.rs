@@ -65,20 +65,7 @@ fn managed_upgrade_and_failed_sidebar() {
         assert!(!calls(root).contains("hhdebb.herdr-radar"));
     }
     run(cmd.env_remove("FAIL"), true);
-    let log = calls(root);
-    let actions = log
-        .lines()
-        .filter(|s| s.contains("invoke") || s.contains("plugin unlink"))
-        .collect::<Vec<_>>();
-    assert_eq!(
-        actions,
-        [
-            "plugin action invoke combinaut.agents.start",
-            "plugin action invoke hhdebb.herdr-radar.unconfigure",
-            "plugin unlink hhdebb.herdr-radar",
-            "plugin action invoke combinaut.agents.configure"
-        ]
-    );
+    check_retirement(root);
     run(&mut cmd, true);
     let log = calls(root);
     assert!(
@@ -128,16 +115,7 @@ fn interpreter_fallback_and_https_without_gh() {
     fs::remove_file(root.join("bin/gh")).unwrap();
     file(&root.join("bin/python3"), "#!/bin/sh\necho Python 3.9.0\n");
     file(&root.join("bin/good"), "#!/bin/sh\necho Python 3.11.0\n");
-    file(
-        &root.join("bin/git"),
-        r#"#!/bin/sh
-if test "$1" = clone; then
-  echo "$4" > "$HOME/url"
-  exec /usr/bin/git clone -q -- "$HOME/source" "$5"
-fi
-exec /usr/bin/git "$@"
-"#,
-    );
+    stub_clone(root);
     fs::write(
         root.join(".claude/orchestration.toml"),
         "install.repo_path='~/custom'\n",
@@ -164,3 +142,33 @@ exec /usr/bin/git "$@"
 }
 #[path = "radar/consent.rs"]
 mod consent;
+
+fn stub_clone(root: &Path) {
+    file(
+        &root.join("bin/git"),
+        r#"#!/bin/sh
+if test "$1" = clone; then
+  echo "$4" > "$HOME/url"
+  exec /usr/bin/git clone -q -- "$HOME/source" "$5"
+fi
+exec /usr/bin/git "$@"
+"#,
+    );
+}
+
+fn check_retirement(root: &Path) {
+    let log = calls(root);
+    let actions = log
+        .lines()
+        .filter(|s| s.contains("invoke") || s.contains("plugin unlink"))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        actions,
+        [
+            "plugin action invoke combinaut.agents.start",
+            "plugin action invoke hhdebb.herdr-radar.unconfigure",
+            "plugin unlink hhdebb.herdr-radar",
+            "plugin action invoke combinaut.agents.configure"
+        ]
+    );
+}

@@ -51,26 +51,7 @@ fn migration_and_service_preview() {
     }
     assert!(!plan.contains("statusLine"));
     run(&mut command(root, false, "none"), true);
-    assert!(root.join(".claude/orchestration.env.bak").exists());
-    assert!(
-        fs::read_to_string(root.join(".orch/repo-snippets/acme/webapp.toml"))
-            .unwrap()
-            .contains("big_repo = true")
-    );
-    let cfg: toml::Table = fs::read_to_string(root.join(".orch/settings.toml"))
-        .unwrap()
-        .parse()
-        .unwrap();
-    assert_eq!(cfg["pr"]["author"].as_str(), Some("me"));
-    assert_eq!(cfg["heavy_slots"]["max"].as_integer(), Some(6));
-    let data: Value = serde_json::from_slice(&fs::read(settings).unwrap()).unwrap();
-    assert_eq!(data["theme"], "dark");
-    assert_eq!(data["statusLine"]["command"], "custom");
-    assert_eq!(data["permissions"]["allow"][0], "personal");
-    assert_eq!(
-        data["hooks"]["SessionStart"][0]["hooks"][0]["command"],
-        "mine"
-    );
+    check_migration(root, &settings);
     assert_eq!(preview(root, "none", &[], 0), "");
     service_preview(root);
 }
@@ -156,6 +137,10 @@ fn invalid_open_work_does_not_change_plan_or_apply() {
         "linux/orch.coord-legacy-map.service"
     });
     assert!(!unit.exists());
+    verify_daily_map(root, &file, &unit);
+}
+
+fn verify_daily_map(root: &Path, file: &Path, unit: &Path) {
     let repo = root.join("product repo");
     fs::create_dir(&repo).unwrap();
     fs::write(repo.join(".orchestration.toml"), "legacy.scan=true").unwrap();
@@ -166,10 +151,33 @@ fn invalid_open_work_does_not_change_plan_or_apply() {
     .unwrap();
     assert!(preview(root, "herdr", &[], 0).contains("orch.coord-legacy-map"));
     run(&mut command(root, false, "herdr"), true);
-    let body = fs::read_to_string(&unit).unwrap();
+    let body = fs::read_to_string(unit).unwrap();
     assert!(body.contains(repo.to_str().unwrap()) && body.contains(env!("CARGO_BIN_EXE_orch")));
     assert!(body.contains("ORCH_CONFIG") && body.contains(".orch/settings.toml"));
     if cfg!(target_os = "macos") {
         assert!(body.contains("StartCalendarInterval"));
     }
+}
+
+fn check_migration(root: &Path, settings: &Path) {
+    assert!(root.join(".claude/orchestration.env.bak").exists());
+    assert!(
+        fs::read_to_string(root.join(".orch/repo-snippets/acme/webapp.toml"))
+            .unwrap()
+            .contains("big_repo = true")
+    );
+    let cfg: toml::Table = fs::read_to_string(root.join(".orch/settings.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(cfg["pr"]["author"].as_str(), Some("me"));
+    assert_eq!(cfg["heavy_slots"]["max"].as_integer(), Some(6));
+    let data: Value = serde_json::from_slice(&fs::read(settings).unwrap()).unwrap();
+    assert_eq!(data["theme"], "dark");
+    assert_eq!(data["statusLine"]["command"], "custom");
+    assert_eq!(data["permissions"]["allow"][0], "personal");
+    assert_eq!(
+        data["hooks"]["SessionStart"][0]["hooks"][0]["command"],
+        "mine"
+    );
 }

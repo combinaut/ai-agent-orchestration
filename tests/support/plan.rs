@@ -46,31 +46,7 @@ fn preview_matches_install_and_repeat() {
     assert!(plan.contains("clone\t") && plan.contains("merge\t"));
     install(root, false);
     installed::matches(root, &plan);
-    let mut links = std::collections::BTreeSet::new();
-    for row in plan.lines() {
-        let fields: Vec<_> = row.split('\t').collect();
-        let path = Path::new(fields[1]);
-        match fields[0] {
-            "link" => {
-                assert_eq!(fs::read_link(path).unwrap(), Path::new(fields[2]));
-                links.insert(fields[1]);
-            }
-            "mkdir" | "activate" => assert!(path.is_dir() && !path.is_symlink(), "{row}"),
-            "clone" => assert_eq!(
-                path,
-                root.canonicalize()
-                    .unwrap()
-                    .join(".orch/releases")
-                    .join(env!("CARGO_PKG_VERSION"))
-            ),
-            "merge" => parity::merged(path, fields[2]),
-            "write" => assert!(path.is_file(), "{row}"),
-            "backup" | "relocate" | "note" => (),
-            _ => panic!("{row}"),
-        }
-    }
-    let manifest = fs::read_to_string(root.join(".orch/setup/links")).unwrap();
-    assert_eq!(links, manifest.lines().collect());
+    verify_actions(root, &plan);
     assert_eq!(preview(root, "none", &[], 0), "");
     install(root, false);
     assert_eq!(preview(root, "none", &[], 0), "");
@@ -138,3 +114,31 @@ fn managed_radar_retires_only_with_live_sidebar() {
 
 #[path = "plan/installed.rs"]
 mod installed;
+
+fn verify_actions(root: &Path, plan: &str) {
+    let mut links = std::collections::BTreeSet::new();
+    for row in plan.lines() {
+        let fields: Vec<_> = row.split('\t').collect();
+        let path = Path::new(fields[1]);
+        match fields[0] {
+            "link" => {
+                assert_eq!(fs::read_link(path).unwrap(), Path::new(fields[2]));
+                links.insert(fields[1]);
+            }
+            "mkdir" | "activate" => assert!(path.is_dir() && !path.is_symlink(), "{row}"),
+            "clone" => assert_eq!(
+                path,
+                root.canonicalize()
+                    .unwrap()
+                    .join(".orch/releases")
+                    .join(env!("CARGO_PKG_VERSION"))
+            ),
+            "merge" => parity::merged(path, fields[2]),
+            "write" => assert!(path.is_file(), "{row}"),
+            "backup" | "relocate" | "note" => (),
+            _ => panic!("{row}"),
+        }
+    }
+    let manifest = fs::read_to_string(root.join(".orch/setup/links")).unwrap();
+    assert_eq!(links, manifest.lines().collect());
+}

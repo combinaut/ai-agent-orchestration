@@ -62,6 +62,11 @@ pub(super) fn origin(root: &std::path::Path) -> std::path::PathBuf {
         .output()
         .unwrap();
     assert!(init.status.success(), "{init:?}");
+    seed(root, &dir, &paths);
+    dir
+}
+
+fn seed(root: &std::path::Path, dir: &std::path::Path, paths: &std::path::Path) {
     for args in [
         &["add", "-f", "--pathspec-file-nul", "--pathspec-from-file"][..],
         &[
@@ -76,14 +81,13 @@ pub(super) fn origin(root: &std::path::Path) -> std::path::PathBuf {
         &["repack", "-ad"],
     ] {
         let mut cmd = git(root);
-        cmd.env("GIT_DIR", &dir)
+        cmd.env("GIT_DIR", dir)
             .env("GIT_WORK_TREE", env!("CARGO_MANIFEST_DIR"))
             .args(args);
         if args[0] == "add" {
-            cmd.arg(&paths);
+            cmd.arg(paths);
         }
         let out = cmd.output().unwrap();
         assert!(out.status.success(), "{out:?}");
     }
-    dir
 }
