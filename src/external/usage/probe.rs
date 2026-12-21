@@ -145,3 +145,20 @@ pub(super) fn gemini(stop: &dyn Fn() -> bool) -> Option<Value> {
         .env("PATH", std::env::join_paths(paths).ok()?);
     Probe::start(&mut cmd, stop)?.report()
 }
+
+pub(crate) fn output(cmd: &mut Command, deadline: Instant) -> Option<String> {
+    let stop = || Instant::now() >= deadline;
+    let mut probe = Probe::start(cmd.stdin(Stdio::null()), &stop)?;
+    probe.deadline = deadline;
+    while probe.chunk()? {}
+    while let Some(tick) = probe.tick() {
+        if let Some(status) = probe.child.try_wait().ok()? {
+            let text = String::from_utf8_lossy(&probe.data);
+            return status
+                .success()
+                .then(|| text.trim_end_matches(char::from(10)).to_owned());
+        }
+        std::thread::sleep(tick.min(Duration::from_micros(100)));
+    }
+    None
+}

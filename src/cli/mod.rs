@@ -12,6 +12,8 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Render Claude prompt metadata from stdin.
+    Statusline,
     /// Collect provider readings.
     Watch {
         #[command(subcommand)]
@@ -41,11 +43,15 @@ enum Watch {
     },
 }
 mod settings;
+mod statusline;
 mod usage;
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
+        Ok(Cli {
+            command: Command::Statusline,
+        }) => statusline::run(),
         Ok(Cli {
             command: Command::Watch {
                 command: Watch::Usage { args },

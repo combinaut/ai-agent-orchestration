@@ -1,0 +1,103 @@
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+#[derive(Default)]
+pub(crate) struct Repository {
+    pub name: String,
+    pub tree: String,
+    pub branch: String,
+    pub remote: String,
+    pub upstream: String,
+}
+fn address(url: &str) -> Option<(&str, &str)> {
+    if let Some((scheme, rest)) = url.split_once("://") {
+        let (authority, path) = rest.split_once('/')?;
+        let host = authority.rsplit('@').next()?;
+        return match scheme {
+            "https" => Some((host, path)),
+            "ssh" => Some((host.split(':').next()?, path)),
+            _ => None,
+        };
+    }
+    let (host, path) = url.split_once(':')?;
+    if host.contains('/') {
+        return None;
+    }
+    Some((host.split_once('@').map_or(host, |v| v.1), path))
+}
+fn web(url: &str) -> Option<String> {
+    let (host, path) = address(url)?;
+    let host = host.to_ascii_lowercase();
+    let path = path.strip_suffix('/').unwrap_or(path);
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    if !host.contains('.') || host == "ssh.dev.azure.com" || !path.contains('/') {
+        return None;
+    }
+    if path.starts_with('/') || path.starts_with("~/") || path.contains(['@', ':']) {
+        return None;
+    }
+    let link = format!("https://{host}/{path}");
+    link.bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"._~/:%+-".contains(&b))
+        .then_some(link)
+}
+fn branch(url: &str, name: &str) -> Option<String> {
+    if name.is_empty() {
+        return None;
+    }
+    let host = url.strip_prefix("https://")?.split(['/', ':']).next()?;
+    let route = match host {
+        s if s.contains("gitlab") => "-/tree",
+        "bitbucket.org" => "src",
+        s if s.contains("github") => "tree",
+        _ => return None,
+    };
+    let encoded = utf8_percent_encode(
+        name,
+        &const {
+            NON_ALPHANUMERIC
+                .remove(b'/')
+                .remove(b'-')
+                .remove(b'.')
+                .remove(b'_')
+                .remove(b'~')
+        },
+    );
+    Some(format!("{url}/{route}/{encoded}"))
+}
+fn link(label: &str, url: Option<&str>) -> String {
+    url.map_or_else(
+        || label.to_owned(),
+        |u| format!("\x1b]8;;{u}\x07{label}\x1b]8;;\x07"),
+    )
+}
+impl Repository {
+    pub(super) fn segment(&self, block: &str) -> Option<String> {
+        let url = web(&self.remote);
+        let target = url.as_deref().and_then(|u| branch(u, &self.upstream));
+        match block {
+            "repo" if !self.name.is_empty() => {
+                Some(super::paint("33", &link(&self.name, url.as_deref())))
+            }
+            "worktree" if !self.tree.is_empty() => Some(super::paint(
+                "34",
+                &format!("\u{f402} {}", link(&self.tree, target.as_deref())),
+            )),
+            "branch" if self.tree.is_empty() && !self.branch.is_empty() => Some(super::paint(
+                "36",
+                &format!("\u{e725} {}", link(&self.branch, target.as_deref())),
+            )),
+            _ => None,
+        }
+    }
+}
+#[test]
+fn remotes() {
+    assert_eq!(
+        web("https://me:secret@GitHub.com/a/b.git").as_deref(),
+        Some("https://github.com/a/b")
+    );
+    assert_eq!(web("https://user:tok/en@github.com/acme/proj.git"), None);
+    assert_eq!(
+        branch("https://gitlab.com/a/b", "ü/a;").as_deref(),
+        Some("https://gitlab.com/a/b/-/tree/%C3%BC/a%3B")
+    );
+}

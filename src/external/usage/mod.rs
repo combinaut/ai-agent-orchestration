@@ -3,7 +3,7 @@ mod icons;
 use super::paths::ClaudePaths;
 use crate::domain::usage::{self, Samples};
 use serde_json::Value;
-use std::{env, fs, io, path::Path, time::SystemTime};
+use std::{env, io, path::Path, time::SystemTime};
 
 fn now() -> f64 {
     SystemTime::UNIX_EPOCH
@@ -13,8 +13,8 @@ fn now() -> f64 {
 }
 
 fn read(path: &Path) -> Option<Value> {
-    let bytes = fs::read(path).ok()?;
-    serde_json::from_slice(&bytes).ok()
+    let bytes = super::publish::read(path).ok()?;
+    serde_json::from_str(&bytes).ok()
 }
 
 pub(crate) fn report(paths: &ClaudePaths) -> String {
@@ -29,8 +29,8 @@ pub(crate) fn report(paths: &ClaudePaths) -> String {
 }
 
 pub(crate) fn line(paths: &ClaudePaths, color: bool, icons: bool) -> Option<String> {
-    let cache = match fs::read(paths.root().join("coordinator/usage-cache.json")) {
-        Ok(data) => serde_json::from_slice(&data).unwrap_or_default(),
+    let cache = match super::publish::read(&paths.root().join("coordinator/usage-cache.json")) {
+        Ok(data) => serde_json::from_str(&data).unwrap_or_default(),
         Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
         Err(_) => Value::Null,
     };
@@ -43,6 +43,7 @@ pub(crate) fn line(paths: &ClaudePaths, color: bool, icons: bool) -> Option<Stri
     ))
 }
 mod probe;
+pub(crate) use probe::output;
 mod rollouts;
 mod watch;
 pub(crate) use watch::watch;
