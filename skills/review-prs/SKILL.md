@@ -129,9 +129,9 @@ Tell the user which pane/agent is reviewing which PR (full URL). When the review
 
 Report in one short line with the full bare PR URL:
 
-- `APPROVE` / `APPROVED` → **Approved** https://github.com/...
-- `CHANGES_REQUESTED` → **Changes requested** https://github.com/...
-- `COMMENT` / `COMMENTED` → **Commented** https://github.com/...
+- `APPROVE` / `APPROVED` → **Approved** `https://github.com/...`
+- `CHANGES_REQUESTED` → **Changes requested** `https://github.com/...`
+- `COMMENT` / `COMMENTED` → **Commented** `https://github.com/...`
 
 Take it from `LASTREVIEW` only: the agent's one-liner is a claim, the posted review is the fact. With `INCOMPLETE`, say **Review not posted** with the PR URL and a one-sentence note from the agent's lines, whatever verdict the agent printed — do not invent an approval.
 

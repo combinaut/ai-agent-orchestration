@@ -4,7 +4,7 @@ Read this file before you brief an independent reviewer (acceptance gate item 7)
 
 ## Brief
 
-```
+```text
 You review <PR url> at head <sha>. You did not write it. Do not edit, commit or push.
 Reuse the author's or your own acceptable sweep record; the review itself is the independent assessment.
 For every claim the PR makes, and every risk you find, open the code at that head and report one row.

@@ -1,6 +1,6 @@
 # Background and examples
 
-```
+```text
 User
  └─ Coordinator            ← you
      ├─ Architect::<area>  ← one per initiative (/architect)

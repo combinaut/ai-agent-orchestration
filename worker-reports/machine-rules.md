@@ -18,6 +18,7 @@ Many sessions share one machine, and running out of open file handles can crash 
 - Run each `review.finalize_commands` command (default: `/finalize-sweep`; `[]` in the repo file opts out) over the complete PR diff before calling the PR done or ready, and again after every merge or rebase of the base into the PR branch; send the architect each findings table and wait, then apply only the approved findings. With commands set, a PR, and `review.finalize_comment` not `false`, after they are applied and pushed post ONE PR comment with one table per configured command (every finding, approved or rejected, what changed, the commit SHA) ending with the tool's attribution trailer. `/finalize-sweep` writes a record with `head`, `base`, `findings`, and `validator_ids`; give its path in your report and `orch-sweep-record check --record <path> --head <sha> [--base <sha>] --session <worker-session-id>` must pass. Its validator contract is defined in `/finalize-sweep` sections 5 (Validate) and 6 (Report, steps 4–5).
 
 PROJECT-SPECIFIC RULES (the architect fills this in per project; delete what does not apply):
+
 - Dev servers: <the project's launcher, e.g. a script that leases an instance; never a global dev-stack bring-up>.
 - Worktrees: <where they live; remove a worktree when its PR merges>.
 - PR rules: <screenshots, reviewers, anything else the project requires>.
