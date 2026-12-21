@@ -35,3 +35,33 @@ fn write(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
     file.persist(path)?;
     Ok(())
 }
+
+pub(super) fn configure(
+    integration: &mut super::Integration,
+    layout: &super::Layout,
+    config: &Path,
+    text: &str,
+) -> Result<(), super::Error> {
+    use crate::domain::settings::{Layer, exports, resolve};
+    let Some(profile) = &integration.chrome else {
+        return Ok(());
+    };
+    let home = layout.home.to_string_lossy();
+    let layer = Layer::parse("settings".into(), text, &home, &mut vec![])?;
+    let values = resolve(&home, &exports(super::variable), &layer);
+    let launcher = layout.orch.join("state/pr-tabs/pr-tabs-host");
+    integration.host_needs_mode = launcher
+        .symlink_metadata()
+        .is_ok_and(|meta| meta.permissions().mode() & 0o100 == 0);
+    integration.host = Some(
+        Registration::plan(
+            profile,
+            launcher,
+            &std::env::current_exe()?,
+            &values["ORCH_PATH"],
+            Some(config),
+        )
+        .map_err(|reason| super::Error::Refused(reason.into()))?,
+    );
+    Ok(())
+}

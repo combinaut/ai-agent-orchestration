@@ -96,9 +96,13 @@ fn chrome(facts: &Facts, out: &mut Vec<Action>) {
     };
     let launcher = facts.layout.orch.join("state/pr-tabs/pr-tabs-host");
     let manifest = profile.join("NativeMessagingHosts/orch.pr_tabs.json");
-    if !facts.content(&launcher).is_some_and(|s| {
-        s.contains(&super::hooks::quote(&facts.settings.path)) && s.contains("pr_tabs_host.py")
-    }) {
+    if facts.integration.host_needs_mode
+        || facts
+            .integration
+            .host
+            .as_ref()
+            .is_none_or(|host| facts.content(&launcher) != Some(host.script.as_str()))
+    {
         facts.write_with_backup(launcher.clone(), out);
     }
     let expected = serde_json::json!({

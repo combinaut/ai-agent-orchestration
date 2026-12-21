@@ -40,3 +40,51 @@ pub(super) fn unchanged(facts: &Facts, out: &mut impl Write) -> io::Result<usize
     }
     Ok(count)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::setup::{Entry, plan, pr_tabs::Registration};
+    #[test]
+    fn chrome_summary_counts_both_files_and_repairs_mode() {
+        let mut facts = Facts::default();
+        facts.layout.home = "/home/me".into();
+        facts.layout.orch = "/home/me/.orch".into();
+        facts.layout.repo = "/kit".into();
+        facts.settings.path = "/config".into();
+        let profile = Path::new("/chrome");
+        let launcher = facts.layout.orch.join("state/pr-tabs/pr-tabs-host");
+        let host = Registration::plan(profile, launcher.clone(), Path::new("/orch"), "/bin", None)
+            .unwrap();
+        let files = [host.launcher.clone(), host.manifest.clone()];
+        let count = |f: &Facts| {
+            plan(f)
+                .iter()
+                .filter(|a| matches!(a,Action::Write(p) if files.contains(p)) && linked(f, a))
+                .count()
+        };
+        assert_eq!(count(&facts), 0);
+        let mut output = vec![];
+        super::super::notes(&facts, &mut output).unwrap();
+        assert!(
+            String::from_utf8(output)
+                .unwrap()
+                .contains("no Chrome profile")
+        );
+        facts.integration.chrome = Some(profile.into());
+        facts.integration.host = Some(host);
+        assert_eq!(count(&facts), 2);
+        let host = facts.integration.host.as_ref().unwrap();
+        facts
+            .entries
+            .insert(launcher, Entry::File(host.script.clone()));
+        facts.entries.insert(
+            host.manifest.clone(),
+            Entry::File(serde_json::to_string(&host.contents).unwrap()),
+        );
+        assert_eq!(count(&facts), 0);
+        assert_eq!(unchanged(&facts, &mut vec![]).unwrap(), 2);
+        facts.integration.host_needs_mode = true;
+        assert_eq!(count(&facts), 1);
+    }
+}

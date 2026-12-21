@@ -121,6 +121,11 @@ fn finish(
     let facts = &session.facts;
     if !facts.links_only {
         notices(session, out)?;
+        if result.is_ok()
+            && let Some(hint) = crate::external::setup::chrome::guide(facts)
+        {
+            writeln!(out, "{hint}")?;
+        }
     }
     let state = if result.is_ok() { "Done" } else { "Failed" };
     let (ok, skipped) = summary(facts, out)?;

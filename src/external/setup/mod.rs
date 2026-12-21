@@ -74,6 +74,14 @@ fn gather(
     if settings.herdr && !links_only {
         integration.keys = apply::keys::changes(layout, settings)?;
     }
+    if integration.chrome.is_some() {
+        let text = if settings.path.is_file() {
+            read(&settings.path)?
+        } else {
+            String::new()
+        };
+        registration::configure(&mut integration, layout, &settings.path, &text)?;
+    }
     let units = if links_only {
         Units::default()
     } else {
@@ -160,3 +168,4 @@ pub(crate) use notices::hints;
 pub(crate) use session::repair;
 mod registration;
 pub(crate) use registration::register;
+pub(crate) mod chrome;

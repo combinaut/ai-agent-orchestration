@@ -189,6 +189,8 @@ fn install(
         crate::external::setup::hints(facts),
     );
     app.finish.extend(notes);
+    app.finish
+        .extend(crate::external::setup::chrome::guide(facts));
     app.visit(Page::Done);
     Ok(())
 }
