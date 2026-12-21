@@ -9,6 +9,7 @@ use clap::{Parser, Subcommand};
 mod doctor;
 mod legacy;
 mod setup;
+mod update;
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -19,6 +20,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Check for a release or install it.
+    Update {
+        #[command(subcommand)]
+        action: Option<update::Action>,
+    },
     /// Respond to the current Herdr quota alert.
     Quota {
         /// Display the alert on this terminal.
@@ -93,6 +99,7 @@ pub fn run() -> ExitCode {
         }
     };
     match command {
+        Command::Update { action } => panel(update::run(action)),
         Command::Quota { .. } => panel(crate::tui::quota::run()),
         Command::Todo(command) => command.run().unwrap_or_else(|error| todo::report(&error)),
         Command::DoctorBatch => crate::external::doctor::batch::run(),

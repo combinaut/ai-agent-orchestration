@@ -161,7 +161,12 @@ fn plain_install_matches_shell_and_repairs_links() {
         install_env(old.path(), true, "none"),
         install_env(new.path(), false, "none")
     );
-    let expected = tree(old.path());
+    let mut expected = tree(old.path());
+    let config = expected.get_mut(".claude/settings.json").unwrap();
+    *config = config.replace(
+        "bash ~/.claude/hooks/orch-update-check.sh",
+        "orch update hook",
+    );
     let actual = tree(new.path());
     for key in expected.keys().chain(actual.keys()) {
         assert_eq!(expected.get(key), actual.get(key), "{key}");

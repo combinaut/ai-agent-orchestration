@@ -5,4 +5,5 @@ pub(crate) mod popup;
 pub(crate) mod settings;
 pub(crate) mod setup;
 pub(crate) mod todo;
+pub(crate) mod update;
 pub(crate) mod usage;
