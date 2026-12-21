@@ -32,12 +32,16 @@ pub(super) fn guidance(f: &Facts, out: &mut impl Write) -> io::Result<usize> {
         )?;
         skipped += 1;
     }
+    print_commands(f, out)?;
+    Ok(skipped)
+}
+fn print_commands(f: &Facts, out: &mut impl Write) -> io::Result<()> {
     for action in plan(f) {
         if let Action::Register(path) = action {
             commands(f, &path, out)?;
         }
     }
-    Ok(skipped)
+    Ok(())
 }
 
 fn commands(f: &Facts, path: &Path, out: &mut impl Write) -> io::Result<()> {

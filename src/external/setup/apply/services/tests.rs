@@ -9,10 +9,9 @@ fn systemd_failures_are_setup_errors() {
         let mut calls = vec![];
         let result = systemd(Path::new(unit), unit, Mode::Register, |args| {
             calls.push(args[1].to_owned());
-            if args[1] == step {
-                return Err(Error::Probe("exit status: 3".into()));
-            }
-            Ok(())
+            (args[1] != step)
+                .then_some(())
+                .ok_or_else(|| Error::Probe("exit status: 3".into()))
         });
         assert!(result.is_err());
         assert_eq!(calls.last().unwrap(), step);

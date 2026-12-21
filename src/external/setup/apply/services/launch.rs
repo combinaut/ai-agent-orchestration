@@ -150,9 +150,9 @@ mod lifecycle {
                     "print" => {
                         assert!(stopped);
                         probes += 1;
-                        if probes > linger {
-                            return Err(Error::Probe("absent".into()));
-                        }
+                        return (probes <= linger)
+                            .then_some(())
+                            .ok_or_else(|| Error::Probe("absent".into()));
                     }
                     _ => (),
                 }

@@ -182,3 +182,7 @@ mod undo;
 mod update;
 #[path = "support/wizard.rs"]
 mod wizard;
+#[path = "support/installed.rs"]
+mod installed;
+#[path = "support/wording.rs"]
+mod wording;
