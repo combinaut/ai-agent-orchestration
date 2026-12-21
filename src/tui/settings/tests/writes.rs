@@ -159,3 +159,39 @@ fn no_writes_for_missing_override_or_invalid_toml() {
     type_text(&mut app, " a");
     assert_eq!(fs::read_to_string(&app.store.path).unwrap(), "[pr");
 }
+
+#[test]
+fn status_conflict_can_be_reverted_and_edited() {
+    let (mut app, _home) = setup(Tab::StatusLine);
+    type_text(&mut app, " ");
+    fs::write(&app.store.path, "statusline.blocks = [\"repo\"]").unwrap();
+    type_text(&mut app, "s");
+    assert!(app.notice.contains("changed"));
+    assert!(app.footer().contains("r Revert"));
+    type_text(&mut app, "r");
+    assert!(app.draft.edits.is_empty());
+    assert_eq!(app.preview(), "Preview: Repo");
+    type_text(&mut app, " s");
+    assert_eq!(
+        fs::read_to_string(app.store.path).unwrap(),
+        "statusline.blocks = []"
+    );
+}
+
+#[test]
+fn missing_key_in_inline_table_keeps_existing_entries() {
+    for text in [
+        "herdr = {}",
+        "herdr = { todo_popup = true, }",
+        "herdr = { todo_popup = true }",
+    ] {
+        let (mut app, _home) = setup(Tab::Panels);
+        fs::write(&app.store.path, text).unwrap();
+        monitor(&app);
+        app.event(&key(Key::Down));
+        type_text(&mut app, " a");
+        assert!(app.draft.edits.is_empty(), "{}", app.notice);
+        let saved = fs::read_to_string(app.store.path).unwrap();
+        assert!(saved.contains("todo_pane = "), "{saved}");
+    }
+}

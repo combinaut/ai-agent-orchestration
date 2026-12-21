@@ -41,13 +41,23 @@ impl App {
         }
     }
 
+    fn status_keys(&self) -> &'static str {
+        if self
+            .current()
+            .is_some_and(|r| self.draft.writable(r.setting).is_err())
+        {
+            return "↑↓ Select   r Revert";
+        }
+        "↑↓ Select   Space Toggle   ⇧↑↓ Move   s Save   r Reset"
+    }
+
     fn keys(&self) -> String {
         let mut keys = vec![];
         if self.query.is_none() {
             keys.push("←→ Tab");
         }
         if self.status_open() {
-            keys.push("↑↓ Select   Space Toggle   ⇧↑↓ Move   s Save   r Reset");
+            keys.push(self.status_keys());
         } else if let Some(row) = self.current() {
             keys.push("↑↓ Select   Enter Edit");
             if !choices(row.setting.kind).is_empty() {

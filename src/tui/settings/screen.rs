@@ -110,7 +110,15 @@ impl App {
     }
 
     fn notices(&self, frame: &mut Frame, area: &mut Rect, wrap: Wrap) {
-        let n = self.draft.edits.len() + self.draft.pending.len();
+        let n = self.draft.edits.len();
+        if !self.draft.pending.is_empty() {
+            bottom(
+                frame,
+                area,
+                Paragraph::new("Coordinator notification pending").yellow(),
+                2,
+            );
+        }
         if n > 0 {
             let suffix = if n == 1 { "" } else { "s" };
             bottom(

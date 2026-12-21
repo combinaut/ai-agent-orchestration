@@ -102,7 +102,11 @@ fn replace(text: &mut String, s: &Setting, value: &Value) -> Result<()> {
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
     if let Some(t) = section.and_then(toml_edit::Item::as_inline_table) {
         let end = t.span().ok_or_else(|| Error(s.key.into()))?.end - 1;
-        let comma = if t.is_empty() { "" } else { ", " };
+        let comma = if t.is_empty() || t.trailing_comma() {
+            ""
+        } else {
+            ", "
+        };
         text.insert_str(end, &format!("{comma}{key} = {value}"));
         return Ok(());
     }
