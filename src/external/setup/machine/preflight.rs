@@ -32,8 +32,40 @@ pub(in crate::external::setup) fn interpreter(preferred: Option<&str>) -> Result
 }
 
 pub(in crate::external::setup) fn preflight() -> Result<(), Error> {
-    if executable("jq").is_none() {
-        return Err(Error::Refused("jq not found".into()));
-    }
+    let system = if cfg!(target_os = "macos") {
+        System::Mac
+    } else {
+        System::Linux
+    };
+    require("jq", &system)?;
     interpreter(None).map(drop)
+}
+
+use crate::domain::setup::System;
+pub(super) fn require(name: &str, system: &System) -> Result<PathBuf, Error> {
+    executable(name).ok_or_else(|| missing(name, system))
+}
+
+fn missing(name: &str, system: &System) -> Error {
+    let install = match system {
+        System::Linux => "sudo apt-get install",
+        System::Mac => "brew install",
+    };
+    Error::Refused(format!("{name} not found. Run {install} {name}"))
+}
+
+#[test]
+fn dependency_fixes() {
+    for name in ["jq", "curl", "python3"] {
+        assert!(
+            missing(name, &System::Mac)
+                .to_string()
+                .ends_with(&format!("brew install {name}"))
+        );
+        assert!(
+            missing(name, &System::Linux)
+                .to_string()
+                .ends_with(&format!("sudo apt-get install {name}"))
+        );
+    }
 }

@@ -66,13 +66,19 @@ impl Writer<'_> {
                 "-o",
                 &script.to_string_lossy(),
             ],
-        )?;
+        )
+        .map_err(|e| Error::Probe(format!("cannot download Herdr installer. {e}")))?;
+        if script.metadata()?.len() == 0 {
+            return Err(Error::Probe("empty installer".into()));
+        }
         let result = child::run("/bin/sh", |c| {
             c.arg(&script).env("HERDR_INSTALL_DIR", dir.path())
         })?;
         check("Herdr installer", &result)?;
         let exe = dir.path().join("herdr");
-        super::super::machine::verify_version(&exe)?;
+        let version = super::super::machine::verify_version(&exe)?;
+        let verb = if p.exists() { "upgraded" } else { "installed" };
+        self.notice = Some(format!("Herdr {verb} ({version})"));
         self.replace(p, &fs::read(exe)?, 0o755)
     }
 

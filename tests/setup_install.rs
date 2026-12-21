@@ -164,6 +164,8 @@ fn plain_install_is_repeatable_and_repairs_links() {
 
 #[path = "support/bootstrap.rs"]
 mod bootstrap;
+#[path = "support/installed.rs"]
+mod installed;
 #[path = "support/integrations.rs"]
 mod integrations;
 #[path = "support/plan.rs"]
@@ -174,6 +176,8 @@ mod relocation;
 mod repairs;
 #[path = "support/resume.rs"]
 mod resume;
+#[path = "support/runtime.rs"]
+mod runtime;
 #[path = "support/terminal.rs"]
 mod terminal;
 #[path = "support/undo.rs"]
@@ -182,7 +186,5 @@ mod undo;
 mod update;
 #[path = "support/wizard.rs"]
 mod wizard;
-#[path = "support/installed.rs"]
-mod installed;
 #[path = "support/wording.rs"]
 mod wording;
