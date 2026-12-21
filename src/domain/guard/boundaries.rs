@@ -99,6 +99,22 @@ fn process_depth() {
 }
 
 #[test]
+fn printed_input_counts_as_one_level() {
+    let stages = shell::command(r#"bash <<< "$(echo 'kill $(pgrep -f worker)')""#);
+    assert!(processes::broad(&stages, 1));
+    assert!(!processes::broad(&stages, 2));
+}
+
+#[test]
+fn replacements_share_a_512_kib_budget() {
+    let data = "x".repeat(65536);
+    let input = format!("echo {data} | xargs -IX echo XXXX");
+    let exact = format!("{input}; {input}");
+    assert!(check(&exact, 0).is_none());
+    assert!(check(&format!("{exact}; echo y | xargs -IX echo X"), 0).is_some());
+}
+
+#[test]
 fn unknown_interpreter_flag() {
     assert_eq!(
         check("python -Z value github_write.py", 0).as_deref(),
