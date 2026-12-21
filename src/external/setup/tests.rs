@@ -175,3 +175,15 @@ fn workspace_probe_distinguishes_offline_from_failure() {
 }
 mod conversions_test;
 mod writes;
+
+#[test]
+fn rejects_foreign_upstream_without_changing_head() {
+    let repo = Repo::new();
+    let path = repo.path();
+    let head = git(path, &["rev-parse", "HEAD"]).unwrap();
+    git(path, &["remote", "add", "foreign", "."]).unwrap();
+    git(path, &["update-ref", "refs/remotes/foreign/main", "HEAD"]).unwrap();
+    git(path, &["branch", "-u", "foreign/main"]).unwrap();
+    assert_eq!(checkout(path).unwrap(), Checkout::NoUpstream);
+    assert_eq!(git(path, &["rev-parse", "HEAD"]).unwrap(), head);
+}

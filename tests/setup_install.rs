@@ -162,6 +162,8 @@ fn plain_install_is_repeatable_and_repairs_links() {
     assert_eq!(actual, tree(new.path()));
 }
 
+#[path = "support/bootstrap.rs"]
+mod bootstrap;
 #[path = "support/integrations.rs"]
 mod integrations;
 #[path = "support/plan.rs"]

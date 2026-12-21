@@ -23,7 +23,11 @@ fn fast_forward_installs_new_skill_and_protects_dirty_files() {
     install(root, false);
     let repo = root.join(".orch/releases").join(env!("CARGO_PKG_VERSION"));
     advance(root, &repo);
-    install(root, false);
+    let update = super::command(root, false, "none")
+        .env("ORCH_REPO_URL", root.join("fixture"))
+        .output()
+        .unwrap();
+    assert!(update.status.success(), "{update:?}");
     let skill = repo.join("skills/test-update/SKILL.md");
     assert_eq!(
         fs::read_to_string(root.join(".agents/skills/test-update/SKILL.md")).unwrap(),

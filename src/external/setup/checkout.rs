@@ -100,3 +100,54 @@ impl Source {
         )
     }
 }
+
+const DEFAULT_URL: &str = "https://github.com/combinaut/ai-agent-orchestration.git";
+
+pub(super) fn url() -> String {
+    super::variable("ORCH_REPO_URL").unwrap_or_else(|| DEFAULT_URL.into())
+}
+
+fn normalized(value: &str) -> &str {
+    let value = value.trim_end_matches('/');
+    value.strip_suffix(".git").unwrap_or(value)
+}
+
+fn same_origin(found: &str, expected: &str) -> bool {
+    normalized(found) == normalized(expected)
+        || matches!(
+            normalized(found),
+            "https://github.com/combinaut/ai-agent-orchestration"
+                | "git@github.com:combinaut/ai-agent-orchestration"
+                | "ssh://git@github.com/combinaut/ai-agent-orchestration"
+        )
+}
+
+pub(super) fn validate_origin(repo: &Path, expected: &str) -> Result<(), Error> {
+    if !git(repo, &["status", "--porcelain"])?.is_empty() {
+        return Err(Error::Refused("clone has local changes".into()));
+    }
+    let origin = git(repo, &["remote", "get-url", "origin"])?;
+    if !same_origin(origin.trim_end(), expected) {
+        return Err(Error::Refused(format!(
+            "{} has a different origin",
+            repo.display()
+        )));
+    }
+    Ok(())
+}
+
+#[test]
+fn official_origins() {
+    assert!(DEFAULT_URL.starts_with("https://"));
+    for origin in [
+        "git@github.com:combinaut/ai-agent-orchestration.git",
+        "ssh://git@github.com/combinaut/ai-agent-orchestration",
+        "https://github.com/combinaut/ai-agent-orchestration/",
+    ] {
+        assert!(same_origin(origin, DEFAULT_URL));
+    }
+    assert!(!same_origin(
+        "https://github.com/other/ai-agent-orchestration",
+        DEFAULT_URL
+    ));
+}
