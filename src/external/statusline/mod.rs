@@ -38,9 +38,8 @@ pub(crate) fn publish(root: &Path, p: &Prompt) {
     if let Some(n) = p.tokens() {
         save(&dir.join(format!("{id}.tokens")), &n.to_string());
     }
-    let usage = p.usage();
-    if usage.as_object().is_some_and(|m| !m.is_empty()) {
-        save(&dir.join(format!("{id}.usage")), &usage.to_string());
+    if let Some(usage) = p.usage() {
+        save(&dir.join(format!("{id}.usage")), &usage);
     }
     sensor(&dir.join(format!("{id}.model")), &p.0["model"]["id"], true);
     sensor(

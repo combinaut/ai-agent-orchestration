@@ -20,17 +20,9 @@ impl Prompt {
         }
         Some(total)
     }
-    pub(crate) fn usage(&self) -> Value {
-        let mut data = serde_json::json!({"model":self.0["model"]["id"],"cost_usd":self.0["cost"]["total_cost_usd"]});
-        for key in ["seven_day", "five_hour", "spend_limit"] {
-            let limit = &self.0["rate_limits"][key];
-            data[format!("{key}_pct")] = limit["used_percentage"].clone();
-            data[format!("{key}_resets_at")] = limit["resets_at"].clone();
-        }
-        if let Some(map) = data.as_object_mut() {
-            map.retain(|_, v| !v.is_null());
-        }
-        data
+    pub(crate) fn usage(&self) -> Option<String> {
+        let data = serde_json::to_string(&Usage(&self.0)).ok()?;
+        (data != "{}").then_some(data)
     }
     fn context(&self) -> Option<String> {
         let pct = self.0["context_window"]["remaining_percentage"]
@@ -84,5 +76,27 @@ fn thresholds() {
     for (pct, c) in [(15, "1;31"), (16, "1;33"), (35, "1;33"), (36, "0;37")] {
         let p = Prompt(serde_json::json!({"context_window":{"remaining_percentage":pct}}));
         assert_eq!(p.context(), Some(paint(c, &format!("{pct}%"))));
+    }
+}
+
+struct Usage<'a>(&'a Value);
+impl serde::Serialize for Usage<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = s.serialize_map(None)?;
+        let mut entry = |key: &str, value: &Value| {
+            if value.is_null() {
+                return Ok(());
+            }
+            map.serialize_entry(key, value)
+        };
+        entry("model", &self.0["model"]["id"])?;
+        entry("cost_usd", &self.0["cost"]["total_cost_usd"])?;
+        for key in ["seven_day", "five_hour", "spend_limit"] {
+            let limit = &self.0["rate_limits"][key];
+            entry(&format!("{key}_pct"), &limit["used_percentage"])?;
+            entry(&format!("{key}_resets_at"), &limit["resets_at"])?;
+        }
+        map.end()
     }
 }
