@@ -19,7 +19,7 @@ serde = "=1.0.230"
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "std", "serde", "preserve_order"] }
 
 thiserror = "=2.0.21"
-rustix = { version = "=1.1.6", features = ["process","pty"] }
+rustix = { version = "=1.1.6", features = ["process","pty","time"] }
 signal-hook = "=0.4.6"
 percent-encoding = "=2.3.2"
 hex = "=0.4.3"
@@ -46,4 +46,8 @@ cognitive_complexity = "deny"
 
 [[test]]
 name = "agents"
+harness = false
+
+[[test]]
+name = "github"
 harness = false

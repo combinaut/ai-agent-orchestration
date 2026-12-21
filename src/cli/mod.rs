@@ -1,3 +1,4 @@
+mod github;
 mod pane;
 mod worker;
 use std::fmt::Display;
@@ -14,6 +15,9 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Coordinate GitHub CLI requests.
+    #[command(subcommand)]
+    Github(github::Github),
     /// Manage panes.
     #[command(subcommand)]
     Pane(pane::Pane),
@@ -40,7 +44,13 @@ pub fn run() -> ExitCode {
     if let Some(status) = agy::entry() {
         return status;
     }
+    if let Some(status) = github::entry() {
+        return status;
+    }
     match Cli::try_parse() {
+        Ok(Cli {
+            command: Command::Github(action),
+        }) => github::run(action),
         Ok(Cli {
             command: Command::Pane(action),
         }) => status("orch pane", pane::run(&action)),
