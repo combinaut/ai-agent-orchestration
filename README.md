@@ -1,6 +1,8 @@
 # Agent Orchestration Kit
 
-`orch` is a Rust CLI for coordinating agent sessions in Herdr. It installs shared skills and hooks, checks shell commands, and runs watchers for workers, GitHub and updates. The Coordinator routes work to architects. Architects own their projects and direct workers in separate panes and worktrees.
+Run a team of AI coding agents from your terminal.
+
+With `orch`, an architect plans the work and dispatches Claude, Codex, or Gemini workers to separate Herdr panes. A guard blocks risky shell commands. Watchers bring you pull request updates, CI results, and worker alerts. You can check usage and manage settings in one place.
 
 ## Install
 
