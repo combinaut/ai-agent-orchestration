@@ -2,6 +2,7 @@ use super::{Action, Error, Session, Write, io};
 use crate::domain::setup::{Checkout, Entry, Facts, ordered, stages};
 
 mod progress;
+mod services;
 mod totals;
 use crate::external::setup::ApplyEvent;
 use progress::{Progress, STEPS};
@@ -32,7 +33,7 @@ fn summary(facts: &Facts, out: &mut impl Write) -> io::Result<(usize, usize)> {
     Ok((current, notices.skipped.len() + notes(facts, out)?))
 }
 fn notes(facts: &Facts, out: &mut impl Write) -> io::Result<usize> {
-    let mut skipped = 0;
+    let mut skipped = services::guidance(facts, out)?;
     if !facts.settings.herdr {
         writeln!(out, "{:<15} env step (available: herdr)", "skipped")?;
         skipped += 1;

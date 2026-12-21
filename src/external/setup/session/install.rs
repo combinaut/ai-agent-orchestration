@@ -38,7 +38,8 @@ impl Failures {
                 text.push_str(" (not removed)");
                 self.stopped.push(p.clone());
             }
-            Action::Register(_) | Action::Restart(_) => (),
+            Action::Register(_) => text.push_str(" (not registered)"),
+            Action::Restart(_) => text.push_str(" (not restarted)"),
             _ => return Err(Error::Probe(text)),
         }
         self.errors.push(text);

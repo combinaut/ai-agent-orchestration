@@ -42,7 +42,7 @@ fn managed_unit(system: &System, path: &Path) -> bool {
     }
 }
 
-fn paths(text: &str) -> Result<String, Error> {
+pub(in crate::external::setup) fn paths(text: &str) -> Result<String, Error> {
     let state = "@ORCH_CLAUDE_DIR@/coordinator/watchers/prod-context";
     let log = regex::Regex::new(&format!(r"{state}/([\w-]+\.std(?:err|out))"))
         .map_err(|e| Error::Probe(e.to_string()))?;
