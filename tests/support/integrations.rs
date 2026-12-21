@@ -145,3 +145,28 @@ pub(super) fn assert_hints(output: &str, adapter: &str, legacy: bool) {
         assert!(output.contains(hint), "{hint}");
     }
 }
+
+#[test]
+fn daily_map_template_runs_the_binary() {
+    let temp = home();
+    let root = temp.path();
+    for manager in ["launchctl", "systemctl"] {
+        fs::write(root.join("bin").join(manager), MANAGER).unwrap();
+    }
+    fs::write(
+        root.join(".claude/orchestration.toml"),
+        "[watchers]\nservice=true\n[herdr]\nbin='/bin/herdr'\nsocket='/sock'\n[legacy]\nmap_repo='/example/repo space'\n",
+    )
+    .unwrap();
+    install_env(root, false, "none");
+    let unit = if cfg!(target_os = "macos") {
+        "macos/orch.coord-legacy-map.plist"
+    } else {
+        "linux/orch.coord-legacy-map.service"
+    };
+    let contents = fs::read_to_string(root.join(".claude/coordinator/service").join(unit)).unwrap();
+    assert!(contents.contains(env!("CARGO_BIN_EXE_orch")));
+    assert!(contents.contains("/example/repo space"));
+    assert!(!contents.contains("legacy-map.sh"));
+    assert!(!contents.contains("@ORCH_"));
+}
