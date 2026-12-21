@@ -85,6 +85,9 @@ fn advance(root: &Path, repo: &Path) {
         ],
     );
     let fixture = root.join("fixture");
+    for checkout in [repo, fixture.as_path()] {
+        git(checkout, &["config", "maintenance.auto", "false"]);
+    }
     git(&fixture, &["switch", "-c", "fixture-upstream"]);
     git(
         repo,
