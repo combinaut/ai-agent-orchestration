@@ -23,7 +23,7 @@ fn address(url: &str) -> Option<(&str, &str)> {
     }
     Some((host.split_once('@').map_or(host, |v| v.1), path))
 }
-fn web(url: &str) -> Option<String> {
+pub(crate) fn web(url: &str) -> Option<String> {
     let (host, path) = address(url)?;
     let host = host.to_ascii_lowercase();
     let path = path.strip_suffix('/').unwrap_or(path);

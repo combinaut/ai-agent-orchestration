@@ -7,7 +7,7 @@ fn path_items(cwd: &str, home: &Path, o: &Options) -> Vec<String> {
     if cwd.is_empty() {
         return Vec::new();
     }
-    let repo = repository(cwd, false);
+    let repo = repository(cwd, None);
     let label = match o.choice("path") {
         "Full" => Path::new(cwd).strip_prefix(home).map_or_else(
             |_| cwd.into(),

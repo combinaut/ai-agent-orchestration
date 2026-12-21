@@ -1,5 +1,5 @@
 mod links;
-pub(crate) use links::Repository;
+pub(crate) use links::{Repository, web};
 use serde_json::Value;
 
 pub(crate) struct Prompt(pub Value);

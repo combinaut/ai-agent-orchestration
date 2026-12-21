@@ -38,3 +38,81 @@ fn prompt_and_sensors() {
         );
     }
 }
+
+fn git(home: &std::path::Path, args: &[&str]) {
+    let result = Command::new("git")
+        .env_clear()
+        .env("HOME", home)
+        .current_dir(home)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+}
+fn line(home: &std::path::Path) -> String {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_orch"))
+        .arg("statusline")
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let data = serde_json::json!({"workspace":{"current_dir":home}});
+    writeln!(child.stdin.take().unwrap(), "{data}").unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success());
+    String::from_utf8(result.stdout).unwrap()
+}
+fn tracked(root: &std::path::Path) {
+    git(root, &["init", "-q", "-b", "topic"]);
+    git(
+        root,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.org",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "test",
+        ],
+    );
+    git(
+        root,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://user:secret@github.com/test/shop.git",
+        ],
+    );
+    git(root, &["config", "branch.topic.remote", "origin"]);
+    git(root, &["config", "branch.topic.merge", "refs/heads/ü;a"]);
+}
+#[test]
+fn cached_tracking_links_follow_git_changes() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    tracked(root);
+    let first = line(root);
+    assert!(!first.contains("secret"));
+    assert!(first.contains("https://github.com/test/shop/tree/%C3%BC%3Ba"));
+    assert_eq!(line(root), first);
+    git(
+        root,
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            "git@gitlab.com:test/shop.git",
+        ],
+    );
+    assert!(line(root).contains("gitlab.com/test/shop/-/tree/"));
+    git(root, &["switch", "-q", "-c", "second"]);
+    let next = line(root);
+    assert!(next.contains("second"));
+    assert!(!next.contains("/tree/"));
+}

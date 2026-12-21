@@ -21,7 +21,7 @@ pub(super) fn run() -> ExitCode {
             .split(',')
             .any(|b| matches!(b, "repo" | "branch" | "worktree"))
     {
-        statusline::repository(cwd, true)
+        statusline::repository(cwd, Some(paths.claude.home()))
     } else {
         crate::domain::statusline::Repository::default()
     };
