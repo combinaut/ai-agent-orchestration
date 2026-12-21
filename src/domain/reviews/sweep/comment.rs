@@ -108,12 +108,7 @@ pub(crate) fn body(r: &Value) -> Result<String, String> {
                 text.replace("--", "\\u002d\\u002d")
             )
         };
-        let tables=match limit{
-_ if r["findings"]==0=>"No findings.\n\n".into(),
-2=>format!("{kept}{dropped}"),
-1=>format!("{kept}Tables left out to fit GitHub's comment limit: Dropped; the record below holds every finding.\n\n"),
-_=>"Tables left out to fit GitHub's comment limit: Kept, Dropped; the record below holds every finding.\n\n".into()
-};
+        let tables = visible(limit, r["findings"] == 0, &kept, &dropped);
         let body = format!("{header}{tables}{line}\n\n{block}\n\n{trailer}\n");
         size = body.chars().count();
         if size <= 65_536 {
@@ -142,4 +137,21 @@ fn heading(r: &Value) -> (String, &'static str) {
         r["validators"]
     );
     (header, trailer)
+}
+
+fn visible(limit: u8, empty: bool, kept: &str, dropped: &str) -> String {
+    if empty {
+        return "No findings.\n\n".into();
+    }
+    if limit == 2 {
+        return format!("{kept}{dropped}");
+    }
+    let (shown, omitted) = if limit == 1 {
+        (kept, "Dropped")
+    } else {
+        ("", "Kept, Dropped")
+    };
+    format!(
+        "{shown}Tables left out to fit GitHub's comment limit: {omitted}; the record below holds every finding.\n\n"
+    )
 }

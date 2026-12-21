@@ -54,6 +54,7 @@ fn untracked(path: &str) -> Outcome<String> {
 pub(super) fn raw(args: &[&str]) -> Outcome<Vec<u8>> {
     use subprocess::Redirection;
     let mut job = git::command()
+        .map_err(fail)?
         .args(args.iter().copied())
         .stdin(Redirection::Null)
         .stdout(Redirection::Pipe)
@@ -125,4 +126,5 @@ mod run;
 mod runner;
 pub(crate) use run::{Options, execute};
 mod diffs;
+mod launch;
 mod options;

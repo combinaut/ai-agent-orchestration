@@ -11,7 +11,7 @@ mod tests;
 
 pub(crate) fn run(args: &[&str]) -> Result<(bool, String)> {
     capture(
-        command().args(args.iter().copied()),
+        command()?.args(args.iter().copied()),
         Duration::from_secs(30),
     )
 }
@@ -24,6 +24,9 @@ fn capture(command: Exec, timeout: Duration) -> Result<(bool, String)> {
         .stdout(output.try_clone()?)
         .start()?;
     let status = wait(&job, timeout)?;
+    if output.metadata()?.len() > 64 * 1024 * 1024 {
+        return Err(Error::Io("oversized Git response".into()));
+    }
     output.rewind()?;
     let mut text = String::new();
     output.read_to_string(&mut text)?;
@@ -77,7 +80,7 @@ impl History for Git {
     }
 }
 
-pub(crate) fn command() -> Exec {
+fn isolated() -> Exec {
     Exec::cmd("git")
         .env_remove("GIT_CONFIG_COUNT")
         .env_remove("GIT_CONFIG_PARAMETERS")
@@ -95,4 +98,27 @@ pub(crate) fn command() -> Exec {
             "-c",
             "core.attributesFile=/dev/null",
         ])
+}
+
+pub(crate) fn command() -> Result<Exec> {
+    let (_, names) = capture(
+        isolated().args([
+            "config",
+            "--null",
+            "--name-only",
+            "--get-regexp",
+            r"^filter\..*\.(clean|process|required|smudge)$",
+        ]),
+        Duration::from_secs(10),
+    )?;
+    let mut git = isolated();
+    for key in names.split_terminator('\0') {
+        let value = if key.ends_with(".required") {
+            "false"
+        } else {
+            ""
+        };
+        git = git.arg("-c").arg(format!("{key}={value}"));
+    }
+    Ok(git)
 }

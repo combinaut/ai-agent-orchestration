@@ -25,6 +25,19 @@ pub(crate) fn sign(data: &mut Value, kind: &str) {
         _ => return,
     };
     data["body"] = json!(text);
+    if kind == "codex" {
+        for item in data["comments"].as_array_mut().into_iter().flatten() {
+            sign_inline(item);
+        }
+    }
+}
+fn sign_inline(item: &mut Value) {
+    if let Some(body) = item["body"].as_str() {
+        item["body"] = json!(format!(
+            "{}\n\n{TRAILER}",
+            body.trim_end().trim_end_matches(TRAILER).trim_end()
+        ));
+    }
 }
 fn reason(s: &str) -> bool {
     matches!(

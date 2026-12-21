@@ -107,6 +107,12 @@ pub(super) fn value(setting: &Setting, v: &Value, home: &str) -> Result<String, 
     let kind = setting.kind;
     let mismatch = || format!("must be {}, got {}", expected(kind), actual(v));
     match (kind, v) {
+        (Kind::Rules, Value::Array(items))
+            if items.iter().all(|v| matches!(v.get_ref(), Value::Table(_))) =>
+        {
+            checked(v)?;
+            Ok(String::new())
+        }
         (Kind::Boolean, Value::Boolean(b)) => Ok(u8::from(*b).to_string()),
         (Kind::Number | Kind::Integer, Value::Integer(n)) => integer(n),
         (Kind::Number, Value::Float(n)) => n.as_str().parse().map(float).map_err(|_| mismatch()),

@@ -10,69 +10,13 @@ use std::{
     path::Path,
     time::{Duration, Instant},
 };
-use subprocess::{Exec, ExecExt, Redirection, unix::JobExt};
+use subprocess::{ExecExt, Redirection};
 const LIMIT: usize = 4 * 1024 * 1024;
 const TICK: Duration = Duration::from_millis(50);
 fn message(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
-fn command(pool: &Pool<'_>, job: &Job, dir: &Path) -> Result<Exec, String> {
-    let schema = job.schema().to_string();
-    let model = pool.model;
-    let command = Exec::cmd(pool.runtime);
-    if pool.runtime == "claude" {
-        return Ok(claude(command, model, &schema, pool.folder));
-    }
-    let path = dir.join("schema.json");
-    fs::write(&path, schema).map_err(message)?;
-    Ok(command
-        .args(["exec", "-m", model, "-C"])
-        .arg(std::env::current_dir().map_err(message)?)
-        .args([
-            "-s",
-            "read-only",
-            "--ignore-user-config",
-            "-c",
-            "project_doc_max_bytes=0",
-            "--json",
-            "--output-schema",
-        ])
-        .arg(path)
-        .arg("-o")
-        .arg(dir.join("answer.json"))
-        .arg("-"))
-}
-fn claude(command: Exec, model: &str, schema: &str, folder: &Path) -> Exec {
-    command
-        .args([
-            "-p",
-            "--model",
-            model,
-            "--output-format",
-            "json",
-            "--json-schema",
-            schema,
-            "--permission-mode",
-            "dontAsk",
-            "--setting-sources",
-            "user",
-            "--strict-mcp-config",
-            "--tools",
-            "Read,Grep,Glob",
-            "--add-dir",
-        ])
-        .arg(folder)
-        .args([
-            "--allowedTools",
-            "Read",
-            "Grep",
-            "Glob",
-            "--disallowedTools",
-            "Edit",
-            "Write",
-            "NotebookEdit",
-        ])
-}
+use super::launch::command;
 pub(super) fn run(pool: &Pool<'_>, job: &Job) -> Result<Answer, String> {
     let dir = tempfile::tempdir().map_err(message)?;
     let mut cmd = command(pool, job, dir.path())?;
@@ -103,7 +47,7 @@ pub(super) fn run(pool: &Pool<'_>, job: &Job) -> Result<Answer, String> {
         .start()
         .map_err(message)?;
     let result = collect(pool, &mut child, end);
-    let _ = child.send_signal_group(signal_hook::consts::SIGKILL);
+    stop_group(&child);
     let _ = child.wait_timeout(Duration::from_secs(1));
     child.detach();
     let bytes = result?;
@@ -127,6 +71,9 @@ fn collect(pool: &Pool<'_>, child: &mut subprocess::Job, end: Instant) -> Result
         }
         match result {
             Ok(()) => break,
+            Err(e) if e.kind() == io::ErrorKind::TimedOut && child.poll().is_some() => {
+                stop_group(child);
+            }
             Err(e) if e.kind() == io::ErrorKind::TimedOut => (),
             Err(e) => return Err(message(e)),
         }
@@ -189,4 +136,11 @@ fn parse(runtime: &str, bytes: &[u8], dir: &Path, job: &Job) -> Result<Answer, S
         }
     }
     Err("missing thread id".into())
+}
+
+fn stop_group(child: &subprocess::Job) {
+    use rustix::process::{Pid, Signal, kill_process_group};
+    if let Some(id) = i32::try_from(child.pid()).ok().and_then(Pid::from_raw) {
+        let _ = kill_process_group(id, Signal::KILL);
+    }
 }

@@ -112,8 +112,18 @@ fn classify(draft: bool, conflict: Option<bool>, ci: &Value) -> Bucket {
     }
 }
 pub(crate) fn snapshot(entries: &[Value], login: &str) -> Value {
-    Value::Object(entries.iter().map(|p|{
-let conflict=match field(p,"mergeable"){"UNKNOWN"=>None,"CONFLICTING"=>Some(true),_=>Some(false)};
-(field(p,"url").to_owned(),json!({"title":p["title"],"draft":p["isDraft"],"author":author(p),"ci":ci(p),"conflict":conflict,"sha":field(p,"headRefOid"),"requested":requested(p,login)}))
-}).collect())
+    Value::Object(entries.iter().map(|pr| snapshot_row(pr, login)).collect())
+}
+fn snapshot_row(pr: &Value, login: &str) -> (String, Value) {
+    let conflict = match field(pr, "mergeable") {
+        "UNKNOWN" => None,
+        "CONFLICTING" => Some(true),
+        _ => Some(false),
+    };
+    let row = json!({
+        "title":pr["title"], "draft":pr["isDraft"],"author":author(pr),
+        "ci":ci(pr), "conflict":conflict,"sha":field(pr,"headRefOid"),
+        "requested":requested(pr,login)
+    });
+    (field(pr, "url").to_owned(), row)
 }

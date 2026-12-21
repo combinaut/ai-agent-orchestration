@@ -122,9 +122,6 @@ fn repo_table(label: &str, table: &str, fields: DeTable<'_>, values: &mut Values
         if !matches!(setting.scope, Scope::Repo | Scope::Shared) {
             return Err(Error(format!("{label}: {key}: not a repo setting")));
         }
-        if key == "legacy.rules" && matches!(value.get_ref(), DeValue::Array(_)) {
-            continue;
-        }
         let parsed = validate::value(setting, value.get_ref(), "")
             .map_err(|e| Error(format!("{label}: {key}: {e}")))?;
         values.insert(setting.env, parsed);

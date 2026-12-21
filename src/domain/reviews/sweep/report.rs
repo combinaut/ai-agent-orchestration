@@ -7,7 +7,28 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 pub(crate) fn distinct(answers: &[Answer]) -> Vec<Value> {
     let mut seen = HashSet::new();
-    answers.iter().flat_map(|a|&a.values).filter(|v|seen.insert((field(v,"file"),v["line"].as_u64(),field(v,"category"),field(v,"summary")))).enumerate().map(|(i,v)|json!({"id":format!("F{}",i+1),"file":v["file"],"line":v["line"],"category":v["category"],"summary":v["summary"],"evidence":v["evidence"]})).collect()
+    answers
+        .iter()
+        .flat_map(|a| &a.values)
+        .filter(|v| {
+            seen.insert((
+                field(v, "file"),
+                v["line"].as_u64(),
+                field(v, "category"),
+                field(v, "summary"),
+            ))
+        })
+        .enumerate()
+        .map(|(i, v)| numbered(i, v))
+        .collect()
+}
+fn numbered(i: usize, v: &Value) -> Value {
+    json!({
+        "id":format!("F{}",i+1),
+        "file":v["file"],"line":v["line"],
+        "category":v["category"],"summary":v["summary"],
+        "evidence":v["evidence"]
+    })
 }
 pub(crate) fn finish(
     record: &mut Value,

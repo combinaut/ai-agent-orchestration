@@ -173,3 +173,7 @@ impl Finding {
 }
 
 pub(super) type Entries = HashMap<String, (Identity, Decision)>;
+pub(super) fn valid_history(value: &serde_json::Value) -> bool {
+    serde_json::from_value::<Finding>(value.clone())
+        .is_ok_and(|f| f.validate(f.verdict.kept()).is_ok())
+}

@@ -98,28 +98,18 @@ pub(crate) fn context(
     parts.join("\n\n")
 }
 fn comments_text(pr: &Value, comments: &[Value], parts: &mut Vec<String>) {
-    let mut previous = vec![];
+    let mut previous = super::history::History::default();
     let mut other = vec![];
     for c in comments.iter().rev() {
         let record = trusted(c, pr).then(|| comment(field(c, "body"))).flatten();
-        if let Some(v) = record
-            && previous.len() < 50
-        {
-            previous.push(format!(
-                "{}: {} {}",
-                field(&c["user"], "login"),
-                v["items"],
-                v["dropped"]
-            ));
+        if record.is_some_and(|v| previous.add(field(&c["user"], "login"), v)) {
             continue;
         }
         if other.len() < 50 {
             other.push(c);
         }
     }
-    if !previous.is_empty() {
-        previous.reverse();
-        let history = previous.join("\n").chars().take(60_000).collect::<String>();
+    if let Some(history) = previous.render() {
         parts.push(format!(
             "Earlier sweep outcomes and their verdicts, by comment author:\n{history}"
         ));
@@ -130,5 +120,17 @@ fn comments_text(pr: &Value, comments: &[Value], parts: &mut Vec<String>) {
 fn message(label: &str, v: &Value) -> String {
     let who = field(&v["user"], "login");
     let body = field(v, "body").chars().take(4000).collect::<String>();
-    format!("{label} by {who}:\n{body}")
+    let path = field(v, "path");
+    let state = field(v, "state");
+    let location = if path.is_empty() {
+        String::new()
+    } else {
+        format!(" on {path}:{}", v["line"])
+    };
+    let status = if label == "Review" && !state.is_empty() {
+        format!(" ({state})")
+    } else {
+        String::new()
+    };
+    format!("{label} by {who}{location}{status}:\n{body}")
 }

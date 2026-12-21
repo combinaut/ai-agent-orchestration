@@ -143,7 +143,9 @@ pub(crate) fn plan(files: Unit) -> Result<Vec<Slice>, regex::Error> {
     }
     Ok(slices)
 }
+mod brief;
 pub(crate) mod comment;
 pub(crate) mod discussion;
+mod history;
 pub(crate) mod jobs;
 pub(crate) mod report;

@@ -21,7 +21,13 @@ fn check(client: &Client, url: &str, head: &str, body: &str) -> Outcome<Identity
     match api.approve(url, head, Some(body)).map_err(failed)? {
         Decision::Refused(s) => Err((1, format!("APPROVE refused: {s}"))),
         Decision::Reusable(_, s) => Err((3, format!("APPROVE refused: {s}"))),
-        _ => records::worker().map_err(failed),
+        _ => records::worker().map_err(|e| {
+            let (code, text) = failed(e);
+            (
+                code,
+                text.replace("the writing session", "the reviewer session"),
+            )
+        }),
     }
 }
 fn unknown(msg: impl std::fmt::Display) -> (u8, String) {
@@ -31,7 +37,15 @@ fn submit(client: &Client, pr: &Pr, data: &Value) -> Outcome<Reply> {
     let endpoint = format!("repos/{}/pulls/{}/reviews", pr.repo, pr.number);
     let args = ["api", "-X", "POST", &endpoint, "--input", "-"].map(str::to_owned);
     client
-        .write(&args, 240., Some(data.to_string().as_bytes()))
+        .write(
+            &args,
+            240.,
+            Some(
+                serde_json::to_string_pretty(data)
+                    .map_err(unknown)?
+                    .as_bytes(),
+            ),
+        )
         .map_err(unknown)
 }
 fn save(
