@@ -56,7 +56,10 @@ impl Read<'_> {
         let deadline = start.after(remaining);
         let result = if matches!(args, [verb, endpoint, ..] if verb == "api" && endpoint != "graphql")
         {
-            self.client.read_rest(args, deadline)?
+            self.client.read_rest(args, deadline).map_err(|e| match e {
+                Error::Deadline(_) => error(format!("gh api {} deadline exceeded", args[1])),
+                other => other,
+            })?
         } else {
             self.client.invoke(&Request {
                 args,
@@ -141,3 +144,16 @@ pub(crate) use acceptance::failure;
 pub(crate) mod dispatch;
 pub(crate) mod list;
 pub(crate) mod sweep;
+
+#[test]
+fn expired_deadline_starts_no_read() {
+    let client = Client::new().unwrap();
+    let api = Read {
+        client: &client,
+        deadline: Some(now()),
+    };
+    assert_eq!(
+        api.json(&["api", "user"]).unwrap_err().to_string(),
+        "GitHub read deadline exceeded"
+    );
+}

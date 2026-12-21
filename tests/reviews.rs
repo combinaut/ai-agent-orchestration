@@ -1,4 +1,12 @@
 //! Review commands use isolated GitHub and Herdr executables.
+#[path = "reviews/acceptance.rs"]
+mod acceptance;
+#[path = "reviews/approval.rs"]
+mod approval;
+#[path = "reviews/deadlines.rs"]
+mod deadlines;
+#[path = "reviews/fixture.rs"]
+mod fixture;
 use serde_json::{Value, json};
 use std::{
     env, fs,
@@ -10,6 +18,10 @@ use std::{
 const URL: &str = "https://github.com/acme/app/pull/1";
 const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 fn main() {
+    if env::var_os("CASE").is_some() {
+        fixture::fake();
+        return;
+    }
     if env::var_os("FAKE_REVIEW").is_some() {
         fake();
         return;
@@ -29,6 +41,9 @@ fn main() {
     assert_eq!(data["authors"][0]["session"], "reviewer");
     gate(dir);
     post(dir);
+    deadlines::run();
+    acceptance::run();
+    approval::run();
 }
 fn gate(dir: &Path) {
     let state = dir.join("gate");
