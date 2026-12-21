@@ -1,16 +1,6 @@
 use super::{End, Stage};
 
-pub(super) fn url(stage: &Stage) -> Option<String> {
-    if !matches!(stage.name(), "curl" | "wget") {
-        return None;
-    }
-    let args = &stage.args[1..];
-    let address = args
-        .iter()
-        .find(|arg| arg.contains("://"))
-        .or_else(|| args.iter().rev().find(|arg| !arg.starts_with('-')))?;
-    Some(address.trim_start_matches("--url=").to_owned())
-}
+use super::transfer::address as url;
 
 pub(super) fn processes(stages: &mut [Stage]) {
     for index in 1..stages.len() {
@@ -20,21 +10,21 @@ pub(super) fn processes(stages: &mut [Stage]) {
         if receiver.end == End::Open
             && producer.end == End::Close
             && matches!(receiver.redirects.as_slice(), [(op, target)] if op == "<" && target.is_empty())
-            && (receiver.input() || receiver.receives_code())
+            && (receiver.input()
+                || receiver.receives_code()
+                || super::interpreter::reads_stdin(receiver))
+            && let Some(address) = url(producer)
         {
-            receiver.download = url(producer);
-            if receiver.download.is_some() {
-                process_arguments(receiver, &rest[1..]);
-            }
+            receiver.download = Some(address);
+            process_arguments(receiver, &rest[1..]);
         }
     }
 }
 
-pub(super) fn substitution(stage: &Stage) -> Option<String> {
+pub(super) fn substitution(stage: &Stage, program: &str) -> Option<String> {
     let [body] = stage.subs.as_slice() else {
         return None;
     };
-    let program = stage.program()?;
     if program != format!("$({body})") && program != format!("`{body}`") {
         return None;
     }

@@ -84,20 +84,21 @@ fn receiver_decisions() {
     use super::tests::FIXTURE;
     let cases: std::collections::BTreeMap<String, Vec<String>> =
         serde_json::from_str(include_str!("../../../tests/guard/receivers.json")).unwrap();
-    let mut errors = Vec::new();
     for (kind, commands) in cases {
-        commands.iter().for_each(|cmd| {
-            let decision = decide(&FIXTURE, cmd, Path::new("/"));
-            let actual = match &decision {
-                Decision::Allow => "allow",
-                Decision::Ask(url) if url == "x" => "ask",
-                Decision::Ask(_) => "wrong URL",
-                Decision::Deny(_) => "deny",
-            };
-            if actual != kind {
-                errors.push(format!("{cmd}: {decision:?}"));
-            }
-        });
+        check_receivers(&FIXTURE, &kind, commands);
     }
-    assert!(errors.is_empty(), "{}", errors.join("\n"));
+}
+
+#[cfg(test)]
+fn check_receivers(facts: &dyn Facts, kind: &str, commands: Vec<String>) {
+    for cmd in commands {
+        let decision = decide(facts, &cmd, Path::new("/"));
+        let actual = match &decision {
+            Decision::Allow => "allow",
+            Decision::Ask(url) if url == "x" => "ask",
+            Decision::Ask(_) => "wrong URL",
+            Decision::Deny(_) => "deny",
+        };
+        assert_eq!(actual, kind, "{cmd}: {decision:?}");
+    }
 }

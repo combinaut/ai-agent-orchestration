@@ -8,6 +8,7 @@ pub(super) struct Stage {
     pub redirects: Vec<(String, String)>,
     pub subs: Vec<String>,
     pub stdin_script: Vec<String>,
+    pub output_url: Option<String>,
     pub download: Option<String>,
     pub input_error: Option<&'static str>,
     xargs_prefix: Option<usize>,
@@ -156,10 +157,12 @@ mod download;
 mod failures;
 mod indirect;
 mod input;
+mod interpreter;
 mod recovery;
 pub(super) use recovery::failure;
 use recovery::recover;
 mod tokens;
+mod transfer;
 use tokens::stages;
 fn tokenize_str(raw: &str) -> Result<Vec<brush_parser::Token>, TokenizerError> {
     let options = TokenizerOptions {
@@ -184,7 +187,6 @@ fn literal(token: &str, part: &WordPieceWithSource) -> String {
         _ => unquote_str(&token[part.start_index..part.end_index]),
     }
 }
-
 #[test]
 fn xargs_checks_explicit_and_expanded_commands() {
     let stages = command("echo feature | xargs git push origin");

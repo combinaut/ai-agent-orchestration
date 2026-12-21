@@ -14,8 +14,10 @@ pub(super) struct Storage {
     pub(super) unreadable: bool,
     env: HashMap<String, String>,
     formatted: std::collections::HashSet<PathBuf>,
-    written: HashMap<PathBuf, Vec<String>>,
+    written: HashMap<PathBuf, Written>,
 }
+mod downloads;
+use downloads::Written;
 impl Storage {
     pub(super) fn variables(&mut self, s: &Stage) {
         let declared = matches!(
@@ -57,7 +59,7 @@ impl Storage {
         })
     }
     fn read(&mut self, f: &dyn Facts, key: &Path, direct: bool) -> Option<Vec<String>> {
-        if let Some(text) = self.written.get(key) {
+        if let Some(text) = self.written.get(key).and_then(|w| w.text.as_ref()) {
             return Some(text.clone());
         }
         match f.file(key, 65537) {
@@ -74,37 +76,9 @@ impl Storage {
         let Source::File { key, .. } = &program.source else {
             return None;
         };
-        self.written.get(key).map(Vec::as_slice)
+        self.written.get(key)?.text.as_deref()
     }
 
-    pub(super) fn write(&mut self, f: &dyn Facts, cwd: &Path, s: &Stage, previous: Option<&Stage>) {
-        if !matches!(s.name(), "echo" | "printf" | "tee" | "cat") {
-            return;
-        }
-        let targets = super::files::targets(s);
-        if targets.is_empty() {
-            return;
-        }
-        let Some(text) = super::files::written_text(s, previous) else {
-            return;
-        };
-        for (name, append) in targets {
-            let key = self.key(f, cwd, name);
-            let before = append
-                .then(|| self.read(f, &key, false))
-                .flatten()
-                .unwrap_or_default();
-            if std::mem::take(&mut self.unreadable) {
-                continue;
-            }
-            if s.name() == "printf" && !append {
-                self.formatted.insert(key.clone());
-            } else {
-                self.formatted.remove(&key);
-            }
-            self.written.insert(key, join(&before, &text));
-        }
-    }
     pub(super) fn run(
         &mut self,
         f: &dyn Facts,

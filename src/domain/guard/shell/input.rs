@@ -1,7 +1,7 @@
 use super::{End, Stage, download};
 use crate::domain::guard::{UNKNOWN_INPUT, scripts::printed};
 
-enum Input {
+pub(super) enum Input {
     None,
     Unknown,
     Download(String),
@@ -18,17 +18,16 @@ pub(super) fn connect(stages: &mut [Stage]) {
         }
         let input = redirected(stage, pipe);
         interpreter(stage);
-        let stdin = matches!(stage.script(), Some(("-" | "/dev/stdin" | "/dev/fd/0", false)));
+        super::interpreter::receive(stage, &input);
+        stage.output_url = match (stage.name(), &input) {
+            ("tee" | "cat", Input::Download(url)) => Some(url.clone()),
+            _ => super::transfer::address(stage),
+        };
         let piped = matches!(stage.end, End::Pipe | End::PipeBoth);
         pipe = if piped { Input::Unknown } else { Input::None };
-        if stage.input()
-            || stage.receives_code()
-            || stdin
-        {
+        if accepts(stage) {
             attach(stage, input);
-            if stdin || stage.input() || stage.download.is_some() {
-                stage.stdin_script.extend(stage.arguments());
-            }
+            stage.stdin_script.extend(stage.arguments());
         } else if stage.name() == "eval"
             && let Input::Literal(text) = input
         {
@@ -39,6 +38,15 @@ pub(super) fn connect(stages: &mut [Stage]) {
     }
 }
 
+fn accepts(stage: &Stage) -> bool {
+    stage.input()
+        || stage.receives_code()
+        || matches!(
+            stage.script(),
+            Some(("-" | "/dev/stdin" | "/dev/fd/0", false))
+        )
+}
+
 fn interpreter(stage: &mut Stage) {
     if stage.name() == "busybox"
         && matches!(stage.args.get(1).map(String::as_str), Some("sh" | "ash"))
@@ -46,7 +54,9 @@ fn interpreter(stage: &mut Stage) {
         stage.args.remove(0);
     }
     if stage.opaque_program() {
-        stage.download = download::substitution(stage);
+        stage.download = stage
+            .program()
+            .and_then(|code| download::substitution(stage, &code));
         if stage.download.is_none() {
             stage.input_error = Some(UNKNOWN_INPUT);
         }
@@ -91,8 +101,8 @@ fn redirected(stage: &Stage, pipe: Input) -> Input {
 }
 
 fn output(stage: &Stage, input: Input) -> Input {
-    if let Some(url) = download::url(stage) {
-        return Input::Download(url);
+    if let Some(url) = &stage.output_url {
+        return Input::Download(url.clone());
     }
     match stage.name() {
         "tee" | "cat" if stage.name() == "tee" || stage.args.len() == 1 => match input {

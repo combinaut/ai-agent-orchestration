@@ -78,7 +78,7 @@ impl Stage {
                 inv.operand?;
                 inv.positional - usize::from(inv.stdin && !inv.command)
             }
-            _ => 1,
+            _ => self.interpreter_arguments().unwrap_or(1),
         };
         let args = self.args.get(start..)?;
         (!args.is_empty()).then(|| args.join(" "))

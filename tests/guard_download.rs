@@ -101,3 +101,23 @@ fn download_without_execution() {
         assert!(result.status.success() && result.stdout.is_empty(), "{cmd}");
     }
 }
+
+#[test]
+fn receiver_decisions() {
+    let cases: std::collections::BTreeMap<String, Vec<String>> =
+        serde_json::from_str(include_str!("guard/receivers.json")).unwrap();
+    for cmd in &cases["ask"] {
+        ask(cmd, "x");
+    }
+    for cmd in &cases["deny"] {
+        let claude = run(cmd, &[]);
+        assert_eq!(claude.status.code(), Some(DENIED), "{cmd}");
+        let codex = run(cmd, &["--codex"]);
+        assert_eq!(codex.status.code(), Some(DENIED), "{cmd}");
+        assert_eq!(codex.stderr, claude.stderr, "{cmd}");
+        let agy = run(cmd, &["--agy"]);
+        let value: Value = serde_json::from_slice(&agy.stdout).unwrap();
+        assert_eq!(value["decision"], "deny", "{cmd}");
+        assert_ne!(value["reason"], REASON, "{cmd}");
+    }
+}

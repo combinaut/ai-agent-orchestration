@@ -29,12 +29,7 @@ pub(super) fn unwrap(stage: &mut Stage) {
         })
         .is_some()
     {}
-    if words.next_if(|a| a == "coproc").is_some() {
-        if words.clone().nth(1).as_deref() == Some("{") {
-            words.next();
-        }
-        words.next_if(|a| a == "{");
-    }
+    coproc(&mut words);
     let mut prefix = vec![];
     loop {
         if let Some(var) = words.next_if(|a| patterns::ASSIGNMENT.is_match(a)) {
@@ -184,5 +179,14 @@ fn replacement(flag: &str, words: &mut Words) -> Option<String> {
             .strip_prefix("-I")
             .or_else(|| flag.strip_prefix("--replace="))
             .map(str::to_owned),
+    }
+}
+
+fn coproc(words: &mut Words) {
+    if words.next_if(|a| a == "coproc").is_some() {
+        if words.clone().nth(1).as_deref() == Some("{") {
+            words.next();
+        }
+        words.next_if(|a| a == "{");
     }
 }

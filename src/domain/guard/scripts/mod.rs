@@ -67,11 +67,13 @@ impl Scan<'_> {
             store.variables(s);
             let verdict = dirs.current.iter().find_map(|dir| {
                 store.write(self.facts, dir, s, previous);
+                let download = store.check_download(self, dir, s, context);
                 let program = store.run(self.facts, dir, s, previous);
                 let written = program.as_ref().and_then(|p| store.written(p));
                 store
                     .unreadable
                     .then(|| "Cannot read the shell script safely.".into())
+                    .or(download)
                     .or_else(|| self.inspect(program.as_ref()?, dir, depth, visited))
                     .or_else(|| self.check_written(written?, dir, context?))
             });
