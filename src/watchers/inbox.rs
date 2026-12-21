@@ -77,6 +77,9 @@ fn dispatch(
         || (a.reason == "start"
             && a.text.starts_with("WORKER WAITING ")
             && a.text.contains(" ESCALATE "));
+    if a.text.starts_with("TODO ANSWER ") && item.mode == "todo" {
+        return panel(db, paths, item, &line, now);
+    }
     if item.position.is_none() {
         let pos = db.post(&line, fyi(&item.mode, a))?;
         if !direct && !action {
@@ -131,6 +134,19 @@ fn wake(db: &Store, paths: &Paths, item: &watch::Pending, now: i64) -> Result<()
         Ok(false) => Ok(()),
         Err(err) => {
             eprintln!("wake {}: {err}", item.id);
+            Ok(())
+        }
+    }
+}
+fn panel(db: &Store, paths: &Paths, item: &watch::Pending, line: &str, now: i64) -> Result<()> {
+    if !db.retry(item.id, now)? {
+        return Ok(());
+    }
+    match super::todo::submissions::deliver(paths, &item.alert, &message(item, line), now) {
+        Ok(true) => db.sent(item.id),
+        Ok(false) => Ok(()),
+        Err(e) => {
+            eprintln!("panel delivery {}: {e}", item.id);
             Ok(())
         }
     }

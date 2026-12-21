@@ -1,6 +1,7 @@
 mod links;
 mod panel;
 mod status;
+pub(super) mod submissions;
 use super::{Alert, Mode, Paths, Result, State, Store, values, watch};
 pub(super) use status::Status;
 use std::{
@@ -24,12 +25,20 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     let statuses = collect(&dir)?;
     let (mut new, mut alerts) = step(old, &statuses, now);
     alerts.extend(links::refresh(old, &mut new, now));
-    added(old, &new, &mut alerts);
-    db.save(Mode::Todo, new.clone(), &alerts, now)?;
     if !db.preview {
+        let questions = path("ORCH_USER_QUESTIONS_DIR", "questions");
+        let _guard = watch::lock(&questions, ".answers")?;
+        let data = panel::load(&state)?;
+        alerts.extend(submissions::collect(
+            &base, old, &mut new, &data, &statuses, now,
+        )?);
+        added(old, &new, &mut alerts);
+        db.save(Mode::Todo, new.clone(), &alerts, now)?;
         panel::save(&state, &output, &new, &statuses, now)?;
+        return submissions::prune(&base, &new, now);
     }
-    Ok(())
+    added(old, &new, &mut alerts);
+    db.save(Mode::Todo, new, &alerts, now)
 }
 pub(super) fn collect(dir: &Path) -> Result<BTreeMap<String, Status>> {
     let mut map = BTreeMap::new();
@@ -70,6 +79,7 @@ fn added(old: &State, next: &State, alerts: &mut Vec<Alert>) {
         .filter(|(k, _)| {
             (!old.active.contains_key(*k) || old.since.contains_key(&format!("closed:{k}")))
                 && !next.since.contains_key(&format!("closed:{k}"))
+                && !next.since.contains_key(&format!("pending:{k}"))
         })
         .map(|(_, v)| v.as_str())
         .collect::<Vec<_>>();

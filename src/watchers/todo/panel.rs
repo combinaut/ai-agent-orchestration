@@ -21,19 +21,8 @@ pub(super) fn save(
         parent,
         &path.file_name().unwrap_or_default().to_string_lossy(),
     )?;
-    let mut data: Value = if path.try_exists()? {
-        serde_json::from_str(&watch::read(path, 8 * 1024 * 1024)?)?
-    } else {
-        json!({})
-    };
-    let dismissed = data["dismissed"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .filter(|k| state.active.contains_key(*k))
-        .map(str::to_owned)
-        .collect::<BTreeSet<_>>();
+    let mut data = load(path)?;
+    let dismissed = hidden(&data, state);
     let parked = rows
         .iter()
         .filter(|(_, s)| matches!(s, Status::Parked))
@@ -63,6 +52,7 @@ fn render(
     dismissed: &BTreeSet<String>,
 ) -> Vec<String> {
     data["items"] = json!({});
+    let generations = data["first_seen"].take();
     data["first_seen"] = json!({});
     let mut lines = vec![];
     let mut previous = "";
@@ -72,7 +62,11 @@ fn render(
         };
         let seen = data_time(state, key);
         data["items"][key] = json!({"id":key,"source":source,"text":text});
-        data["first_seen"][key] = seen.into();
+        data["first_seen"][key] = if generations[key].is_number() {
+            generations[key].clone()
+        } else {
+            seen.into()
+        };
         if dismissed.contains(key)
             || parked.contains(source)
             || state.since.contains_key(&format!("closed:{key}"))
@@ -87,4 +81,32 @@ fn render(
     }
 
     lines
+}
+pub(super) fn load(path: &Path) -> Result<Value> {
+    if path.try_exists()? {
+        Ok(serde_json::from_str(&watch::read(path, 8 * 1024 * 1024)?)?)
+    } else {
+        Ok(json!({}))
+    }
+}
+fn hidden(data: &Value, state: &State) -> BTreeSet<String> {
+    let mut dismissed = data["dismissed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|k| state.active.contains_key(*k))
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
+    for id in state.active.keys() {
+        if state.since.contains_key(&format!("pending:{id}"))
+            || state.since.contains_key(&format!("closed:{id}"))
+        {
+            dismissed.insert(id.clone());
+        }
+        if state.since.contains_key(&format!("discard:{id}")) {
+            dismissed.remove(id);
+        }
+    }
+    dismissed
 }
