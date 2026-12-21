@@ -37,10 +37,56 @@ fn printf_bounds() {
 }
 #[test]
 fn printf_flags_and_integer_formats() {
+    assert_eq!(render("%d", &["-0x2a".into()], true).0, "-42");
     let args = ["65", "0x2a", "9", "'A", "-1.0"].map(str::to_owned);
     assert_eq!(render("%d %X %o %u %i", &args, true).0, "65 2A 11 65 -1");
     let args = ["abc", "def", "ghi"].map(str::to_owned);
     assert_eq!(render("%-5.2s%4s%c", &args, true).0, "ab  defg");
     assert!(!render("%! %s", &args, true).1);
     assert!(!render("%s %!", &args, true).1);
+}
+
+#[test]
+fn formatting_boundaries() {
+    let full = "a".repeat(LIMIT);
+    let args = [full.clone(), "b".into(), "c".into()];
+    assert_eq!(render("%s", &args, true).0, format!("{full}b"));
+    assert_eq!(render("%s%s", &args, true).0, format!("{full}b"));
+    assert_eq!(
+        render("%s", &[format!("{full}a"), "b".into()], true).0,
+        format!("{full}a")
+    );
+    assert_eq!(unescape(r"\x\u\U", true), r"\x\u\U");
+    assert_eq!(
+        render("%*.*s", &["2".into(), "3".into(), "abc".into()], true),
+        ("abc".into(), false)
+    );
+    assert_eq!(
+        render("%q %s %x", &["a b".into(), "ok".into(), "31".into()], true),
+        ("'a b' ok 1f".into(), true)
+    );
+    let stage = super::shell::command("printf -v dest -- '%s%s' a b");
+    assert_eq!(super::printed(&stage[0]).unwrap()[1], "ab");
+}
+#[test]
+fn exact_budget() {
+    let mut scan = super::Scan {
+        facts: &crate::domain::guard::tests::FIXTURE,
+        left: 4,
+    };
+    let program = super::Program {
+        source: super::Source::Inline,
+        readings: vec!["true".into()],
+        overflow: None,
+    };
+    assert!(
+        scan.inspect(
+            &program,
+            std::path::Path::new("/"),
+            0,
+            &mut super::Visits::new()
+        )
+        .is_none()
+    );
+    assert_eq!(scan.left, 0);
 }

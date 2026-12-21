@@ -168,7 +168,8 @@ fn integer(arg: &str, code: &str) -> String {
     let n = if arg.starts_with(['\'', '"']) {
         arg.chars().nth(1).map_or(0, |c| i64::from(u32::from(c)))
     } else if let Some(hex) = arg.trim_start_matches(['-', '+']).strip_prefix("0x") {
-        i64::from_str_radix(hex, 16).unwrap_or_default() * if arg.starts_with('-') { -1 } else { 1 }
+        let value = i64::from_str_radix(hex, 16).unwrap_or_default();
+        if arg.starts_with('-') { -value } else { value }
     } else {
         arg.split('.')
             .next()

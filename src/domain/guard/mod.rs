@@ -165,3 +165,6 @@ pub(crate) mod tests;
 
 #[cfg(test)]
 mod regression;
+
+#[cfg(test)]
+mod boundaries;

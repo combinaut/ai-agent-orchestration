@@ -1,0 +1,101 @@
+use super::{tests::FIXTURE, *};
+
+fn check(cmd: &str, depth: u8) -> Denial {
+    Scan {
+        facts: &FIXTURE,
+        left: 512 * 1024,
+    }
+    .check(cmd, Path::new("/fixture/isolated"), depth, false)
+}
+
+#[test]
+fn recursion_limits() {
+    assert!(check("pkill x", 8).is_some());
+    assert!(check("pkill x", 9).is_none());
+    assert!(check("herdr pane run p 'pkill x'", 8).is_none());
+    assert!(check("herdr pane run p 'pkill x'", 7).is_some());
+    assert!(check("sh -c 'eval pi'", 2).is_none());
+    assert!(check("sh -c 'eval pi'", 1).is_some());
+    let pane = "herdr pane run p '$(echo eval pi)'";
+    assert!(check(pane, 2).is_none());
+    assert!(check(pane, 1).is_some());
+}
+
+#[test]
+fn pane_limit() {
+    let command = format!("herdr pane run p '$(echo {})'", "a".repeat(65536));
+    assert!(check(&command, 0).is_none());
+    assert_eq!(
+        check(&command.replace("a)", "aa)"), 0).as_deref(),
+        Some(reasons::PANE_TOO_LARGE)
+    );
+}
+
+#[test]
+fn options_with_values() {
+    for (cmd, want) in [
+        ("git commit -F /fixture/exact-message", None),
+        (
+            "herdr agent start name --kind codex -- --yolo",
+            Some(reasons::CODEX),
+        ),
+        (
+            "herdr agent start name --kind codex -- --model --yolo",
+            None,
+        ),
+        ("git --git-dir x push origin main", Some(reasons::PUSH)),
+        ("git push --repo origin --repo foo.wiki.git main", None),
+        ("git push --receive-pack prog foo.wiki.git main", None),
+    ] {
+        assert_eq!(check(cmd, 0).as_deref(), want, "{cmd}");
+    }
+}
+#[test]
+fn command_flags() {
+    for (cmd, want) in [
+        ("pgrep --full worker | xargs kill", Some(BROAD_KILL)),
+        ("pgrep worker | xargs kill", None),
+        ("git push -o arg remote.wiki main", None),
+        (
+            "git push --repo remote.wiki --repo origin main",
+            Some(reasons::PUSH),
+        ),
+        ("fd --extension / needle", None),
+        ("rg --files /", Some(SEARCH_ROOT)),
+        ("fd --files /", None),
+        (
+            "herdr agent start name --kind pi -- --cd x",
+            Some(reasons::PI),
+        ),
+        ("herdr agent start name --kind codex -- --cd x", None),
+        (
+            "python --unknown github_write.py",
+            Some(reasons::GITHUB_WRITE_OPTION),
+        ),
+        (
+            "python --check-hash-based-pycs always github_write.py pr create --body 'Generated with Codex'",
+            Some(reasons::ATTR),
+        ),
+    ] {
+        assert_eq!(check(cmd, 0).as_deref(), want, "{cmd}");
+    }
+}
+#[test]
+fn process_depth() {
+    for (cmd, want) in [
+        ("kill $(echo $(pgrep -f worker))", false),
+        ("sh -c 'eval kill -9 -1'", false),
+        ("pgrep -f worker | xargs sh -c 'sh -c kill'", false),
+        ("kill $(pgrep -f worker)", true),
+    ] {
+        assert_eq!(processes::broad(&shell::command(cmd), 2), want, "{cmd}");
+    }
+}
+
+#[test]
+fn unknown_interpreter_flag() {
+    assert_eq!(
+        check("python -Z value github_write.py", 0).as_deref(),
+        Some(reasons::GITHUB_WRITE_OPTION)
+    );
+}

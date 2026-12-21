@@ -121,9 +121,6 @@ pub(super) fn quiet(raw: &str) -> bool {
 }
 
 fn cluster(flag: &str, opts: &str, wrapper: &str) -> String {
-    if flag.starts_with("--") || flag.len() < 3 {
-        return flag.into();
-    }
     let valid = match wrapper {
         "env" => "i0v",
         "xargs" => "0oprtx",
@@ -145,4 +142,11 @@ fn cluster(flag: &str, opts: &str, wrapper: &str) -> String {
         }
     }
     flag.into()
+}
+
+#[test]
+fn flag_clusters() {
+    assert_eq!(cluster("--split-string", " -S ", "env"), "--split-string");
+    assert_eq!(cluster("-S", " -S ", "env"), "-S");
+    assert_eq!(cluster("--", " -- ", "env"), "--");
 }

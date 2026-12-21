@@ -42,6 +42,9 @@ impl Facts for Snapshot {
         DATA[0][4].get(key(p))?.as_str().map(PathBuf::from)
     }
     fn file(&self, p: &Path, limit: u64) -> Content {
+        if p == Path::new("/fixture/exact-message") {
+            return Content::Text("x".repeat(1_048_576));
+        }
         match DATA[0][2].get(key(p)) {
             Some(Value::String(s)) => Content::Text(
                 String::from_utf8_lossy(

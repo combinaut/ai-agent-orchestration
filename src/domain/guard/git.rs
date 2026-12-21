@@ -161,3 +161,21 @@ fn protected(spec: &str) -> bool {
     let name = dest.strip_prefix("refs/heads/").unwrap_or(dest);
     s == ":" || glob::Pattern::new(name).is_ok_and(|p| p.matches("main") || p.matches("master"))
 }
+
+#[test]
+fn repository_options() {
+    let mut repo = Repo {
+        f: &super::tests::FIXTURE,
+        cwd: "/".into(),
+        opts: vec![],
+        identity: vec![],
+    };
+    let mut words = ["/root"].into_iter();
+    for flag in ["--bare", "--other", "--work-tree"] {
+        repo.option(flag, &mut words);
+    }
+    assert_eq!(repo.opts, ["--bare", "--work-tree", "/root"]);
+    assert_eq!(repo.identity, repo.opts);
+    assert!(!batch(&["--batch"], "", &[vec!["git", "rev-list", "HEAD"]]));
+    assert!(!batch(&["--batch"], "", &[vec!["git", "ls-tree", "HEAD"]]));
+}
