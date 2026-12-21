@@ -1,0 +1,89 @@
+use std::{io, path::PathBuf};
+
+mod action;
+pub(crate) mod config;
+mod facts;
+mod hooks;
+mod links;
+mod rules;
+mod services;
+
+pub(crate) use action::Action;
+pub(crate) use facts::{
+    Checkout, Destination, Entry, Facts, Herdr, Instructions, Integration, Inventory, Layout,
+    Sidebar, System, Units,
+};
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Error {
+    #[error("REFUSED: {0}")]
+    Refused(String),
+    #[error("{0}: {1}")]
+    Read(PathBuf, #[source] io::Error),
+    #[error("{0}")]
+    Probe(String),
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+fn plugin(facts: &Facts, name: &str, actions: &mut Vec<Action>) {
+    let id = format!("combinaut.{name}");
+    let path = facts.layout.repo.join(format!("env/herdr/{name}-plugin"));
+    let enabled = !facts.settings.disabled.contains(name);
+    if let Some(source) = facts.integration.plugins.get(&id) {
+        if enabled && source == &format!("local:{}", path.display()) {
+            return;
+        }
+        actions.push(Action::UnlinkPlugin(id));
+    }
+    if enabled {
+        actions.push(Action::Plugin(path));
+    }
+}
+
+fn environment(facts: &Facts, actions: &mut Vec<Action>) {
+    if !facts.settings.herdr {
+        return;
+    }
+    if facts.integration.herdr == Herdr::Install {
+        actions.push(Action::Write(facts.layout.home.join(".local/bin/herdr")));
+    }
+    for name in ["todo", "settings", "usage", "update", "quota", "agents"] {
+        if name == "agents" && facts.integration.sidebar == Sidebar::Unavailable {
+            continue;
+        }
+        plugin(facts, name, actions);
+    }
+    if facts.integration.sidebar == Sidebar::ManagedRadar {
+        actions.push(Action::RetireRadar);
+    }
+    if let Some(path) = &facts.integration.font {
+        actions.push(Action::Write(path.clone()));
+    }
+}
+
+pub(crate) fn plan(facts: &Facts) -> Vec<Action> {
+    if let Some(reason) = facts.refusal() {
+        return vec![Action::Refuse(reason)];
+    }
+    let mut actions = Vec::new();
+    match facts.checkout {
+        Checkout::Missing => actions.push(Action::Clone(facts.layout.repo.clone())),
+        Checkout::Behind => actions.push(Action::Update(facts.layout.repo.clone())),
+        _ => (),
+    }
+    links::sync(facts, &mut actions);
+    if !facts.links_only {
+        facts.settings.plan(facts, &mut actions);
+        hooks::merge(facts, &mut actions);
+        environment(facts, &mut actions);
+        services::sync(facts, &mut actions);
+    }
+    rules::sync(facts, &mut actions);
+    actions
+}
+
+pub(crate) use links::targets;
+
+#[cfg(test)]
+mod tests;

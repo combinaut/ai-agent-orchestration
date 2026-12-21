@@ -1,0 +1,44 @@
+use super::super::{BTreeMap, Error, Layout, Path, PathBuf, fs, read};
+use serde_json::Value;
+
+pub(super) fn open_work(layout: &Layout) -> Result<bool, Error> {
+    let saved = layout.claude().join("coordinator/open-work.json");
+    for repo in saved_clones(&saved).unwrap_or_default() {
+        if legacy_scan(&repo)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn saved_clones(path: &Path) -> Option<Vec<PathBuf>> {
+    if !path.is_file() {
+        return None;
+    }
+    let data = fs::read(path).ok()?;
+    let mut snapshot: BTreeMap<String, Value> = serde_json::from_slice(&data).ok()?;
+    snapshot.get("repos")?.as_array()?;
+    serde_json::from_value(snapshot.remove("clones")?).ok()
+}
+
+fn scan_setting(path: &Path) -> Result<Option<bool>, Error> {
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let table = read(path)?
+        .parse::<toml::Table>()
+        .map_err(|e| Error::Refused(format!("{}: {}", path.display(), e.message())))?;
+    Ok(table
+        .get("legacy")
+        .and_then(|v| v.get("scan"))
+        .and_then(toml::Value::as_bool))
+}
+
+fn legacy_scan(repo: &Path) -> Result<bool, Error> {
+    let shared = scan_setting(&repo.join(".orchestration.toml"))?;
+    let local = scan_setting(&repo.join(".orchestration.local.toml"))?;
+    Ok(local.or(shared).unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,100 @@
+use rustix::process::{Pid, Signal, kill_process_group};
+use std::{
+    ffi::OsStr,
+    io::{self, Write},
+    os::unix::process::ExitStatusExt as _,
+    process::{ExitStatus, Output},
+    time::{Duration, Instant},
+};
+use subprocess::{Exec, ExecExt, Job, Redirection, unix::ExitStatusExt as _};
+
+const LIMIT: Duration = Duration::from_secs(10);
+const MAX_OUTPUT: usize = 16 * 1024 * 1024;
+
+pub(super) fn run(
+    program: impl AsRef<OsStr>,
+    configure: impl FnOnce(Exec) -> Exec,
+) -> io::Result<Output> {
+    let program = program.as_ref();
+    execute(configure(Exec::cmd(program)), LIMIT)
+        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", program.to_string_lossy())))
+}
+
+fn execute(command: Exec, limit: Duration) -> io::Result<Output> {
+    let mut job = command
+        .setpgid()
+        .stdin(Redirection::Null)
+        .stdout(Redirection::Pipe)
+        .stderr(Redirection::Pipe)
+        .start()?;
+    let deadline = Instant::now() + limit;
+    capture(&mut job, deadline).inspect_err(|_| {
+        if let Some(group) = i32::try_from(job.pid()).ok().and_then(Pid::from_raw) {
+            let _ = kill_process_group(group, Signal::KILL);
+        }
+        let _ = job.wait();
+    })
+}
+
+fn timed_out() -> io::Error {
+    io::Error::new(io::ErrorKind::TimedOut, "probe timed out")
+}
+
+fn remaining(deadline: Instant) -> io::Result<Duration> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .ok_or_else(timed_out)
+}
+
+fn capture(job: &mut Job, deadline: Instant) -> io::Result<Output> {
+    let mut stdout = CappedOutput::new(deadline);
+    let mut stderr = CappedOutput::new(deadline);
+    job.communicate()?
+        .limit_time(remaining(deadline)?)
+        .read_to(&mut stdout, &mut stderr)
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::TimedOut => timed_out(),
+            _ => error,
+        })?;
+    let status = job
+        .wait_timeout(remaining(deadline)?)?
+        .ok_or_else(timed_out)?
+        .into_raw()
+        .ok_or_else(|| io::Error::other("probe exit status unavailable"))?;
+    Ok(Output {
+        status: ExitStatus::from_raw(status),
+        stdout: stdout.bytes,
+        stderr: stderr.bytes,
+    })
+}
+
+struct CappedOutput {
+    deadline: Instant,
+    bytes: Vec<u8>,
+}
+
+impl CappedOutput {
+    fn new(deadline: Instant) -> Self {
+        Self {
+            deadline,
+            bytes: Vec::new(),
+        }
+    }
+}
+
+impl Write for CappedOutput {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        remaining(self.deadline)?;
+        if self.bytes.len() + bytes.len() > MAX_OUTPUT {
+            return Err(io::Error::other("probe output exceeds 16 MiB"));
+        }
+        self.bytes.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

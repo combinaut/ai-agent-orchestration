@@ -1,7 +1,9 @@
 use std::fmt::Display;
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::{Parser, Subcommand};
+
+mod setup;
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -10,8 +12,11 @@ struct Cli {
     command: Command,
 }
 
-#[derive(clap::Subcommand)]
+#[derive(Subcommand)]
 enum Command {
+    /// Preview installation changes.
+    #[command(subcommand)]
+    Setup(setup::Setup),
     /// Open an interactive terminal popup.
     Popup {
         #[command(subcommand)]
@@ -25,7 +30,7 @@ enum Command {
     },
 }
 
-#[derive(clap::Subcommand)]
+#[derive(Subcommand)]
 enum Popup {
     /// Edit global settings.
     Settings,
@@ -53,6 +58,12 @@ pub fn run() -> ExitCode {
             }
             settings::run(&files)
         }
+        Ok(Cli {
+            command: Command::Setup(command),
+        }) => match command.run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => report_error(ExitCode::FAILURE, error),
+        },
         Err(error) => {
             if let Err(source) = error.print() {
                 return report_error(ExitCode::FAILURE, source);
