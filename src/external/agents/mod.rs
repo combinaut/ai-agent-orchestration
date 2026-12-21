@@ -1,5 +1,8 @@
 mod caller;
+mod gemini;
+mod git;
 pub(crate) mod signals;
+pub(crate) mod start;
 use crate::domain::{
     agents::{Error, Herdr, Result},
     settings::Values,
@@ -30,6 +33,13 @@ impl Client {
     }
 }
 impl Herdr for Client {
+    fn run(&self, args: &[String]) -> Result<()> {
+        let status = std::process::Command::new(&self.bin).args(args).status()?;
+        if !status.success() {
+            return Err(Error::Message(format!("Herdr failed: {status}")));
+        }
+        Ok(())
+    }
     fn query(&self, args: &[&str]) -> Result<Value> {
         let data = read(
             Exec::cmd(&self.bin).args(args.iter().copied()),

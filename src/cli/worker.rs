@@ -1,0 +1,47 @@
+use crate::{
+    domain::agents::{Error, Result, providers, start::Start},
+    external::{
+        agents::{Client, start},
+        settings,
+    },
+    paths::Paths,
+};
+
+#[derive(clap::Subcommand)]
+pub(super) enum Worker {
+    /// Launch a worker in an existing pane.
+    Start {
+        #[arg(long, default_value = "codex")]
+        provider: String,
+        name: String,
+        pane: String,
+        tier: String,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        extra: Vec<String>,
+    },
+}
+
+pub(super) fn run(worker: &Worker) -> Result<()> {
+    let values = settings::values()?;
+    let paths = Paths::from_env().map_err(|e| Error::Message(e.to_string()))?;
+    let client = Client::new(&values, None);
+    match worker {
+        Worker::Start {
+            provider,
+            name,
+            pane,
+            tier,
+            extra,
+        } => {
+            let tool = providers::find(provider).ok_or(Error::Usage("unknown provider"))?;
+            let request = Start {
+                tool,
+                name,
+                pane,
+                tier,
+                extra,
+            };
+            start::start(&client, &request, &values, paths.claude.home())
+        }
+    }
+}

@@ -29,6 +29,11 @@ fn fake() -> Result {
             };
             json!({"process_info":{"pane_id":pane,"foreground_processes":[{"pid":pid}]}})
         }
+        ["pane", "get", _] => json!({"pane":{"cwd":env::var("HOME")?}}),
+        ["agent", "start", ..] => {
+            println!("{}", args.join(" "));
+            return Ok(());
+        }
         _ => return Err("unexpected Herdr command".into()),
     };
     println!("{}", json!({"result":result}));
@@ -151,6 +156,8 @@ fn exchange(home: &Path, old: bool) -> Result {
 }
 #[path = "agents/signal.rs"]
 mod signal;
+#[path = "agents/start.rs"]
+mod start;
 fn main() -> Result {
     if env::var_os("CALLER").is_some() {
         return fake();
@@ -158,6 +165,7 @@ fn main() -> Result {
     let tmp = tempfile::tempdir()?;
     completion(tmp.path())?;
     signal::checks()?;
+    start::checks()?;
     for old in [false, true] {
         exchange(tempfile::tempdir()?.path(), old)?;
     }

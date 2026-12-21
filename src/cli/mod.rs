@@ -1,3 +1,4 @@
+mod worker;
 use std::fmt::Display;
 use std::process::ExitCode;
 
@@ -12,6 +13,9 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Manage workers.
+    #[command(subcommand)]
+    Worker(worker::Worker),
     /// Publish or answer worker signals.
     #[command(subcommand)]
     Signal(signal::Signal),
@@ -35,13 +39,10 @@ pub fn run() -> ExitCode {
     match Cli::try_parse() {
         Ok(Cli {
             command: Command::Signal(action),
-        }) => match signal::run(action) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("orch-signal: {e}");
-                ExitCode::from(e.status())
-            }
-        },
+        }) => status("orch-signal", signal::run(action)),
+        Ok(Cli {
+            command: Command::Worker(action),
+        }) => status("orch worker", worker::run(&action)),
         Ok(Cli {
             command: Command::Settings { files },
         }) => {
@@ -60,6 +61,15 @@ pub fn run() -> ExitCode {
     }
 }
 
+fn status(name: &str, result: crate::domain::agents::Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{name}: {e}");
+            ExitCode::from(e.status())
+        }
+    }
+}
 fn report_error(code: ExitCode, error: impl Display) -> ExitCode {
     eprintln!("orch: {error}");
     code
