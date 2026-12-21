@@ -7,9 +7,9 @@ use std::{
         fs::{FileTypeExt, MetadataExt},
         net::UnixStream,
     },
-    process::{Command, Stdio},
 };
 
+use subprocess::{Exec, Redirection};
 fn invalid() -> Error {
     Error::Invalid("invalid or stale peer binding".into())
 }
@@ -38,11 +38,15 @@ pub(crate) fn send(paths: &Paths, target: &str, text: &str) -> Result<()> {
 pub(super) fn codex(data: &Value, text: &str) -> Result<()> {
     let session = data["session_id"].as_str().ok_or_else(invalid)?;
     uuid::Uuid::parse_str(session).map_err(|_| invalid())?;
-    let status = Command::new("codex")
+    let job = Exec::cmd("codex")
         .args(["queue", "--thread", session, "--message", text])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .status()?;
+        .stdin(Redirection::Null)
+        .stdout(Redirection::Null)
+        .start()?;
+    let Some(status) = job.wait_timeout(Duration::from_secs(5))? else {
+        let _ = job.kill();
+        return Err(Error::Invalid("codex queue timeout".into()));
+    };
     if !status.success() {
         return Err(Error::Invalid(format!("codex queue: {status}")));
     }

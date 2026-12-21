@@ -46,11 +46,32 @@ impl Store {
         }
         Ok(entries)
     }
-    pub(crate) fn written(&self, id: i64, pos: (u64, u64), due: i64) -> Result<()> {
-        self.conn.execute(
+    pub(crate) fn written(
+        &self,
+        item: &Pending,
+        pos: (u64, u64),
+        due: i64,
+        action: bool,
+    ) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let updated = tx.execute(
             "UPDATE outbox SET inode=?, end=?, due=? WHERE id=?",
-            params![pos.0.cast_signed(), pos.1.cast_signed(), due, id],
+            params![pos.0.cast_signed(), pos.1.cast_signed(), due, item.id],
         )?;
+        if updated == 1 && action && item.alert.owner.is_some() {
+            let mut alert = serde_json::to_value(&item.alert)?;
+            alert["owner"] = serde_json::Value::Null;
+            let added=tx.execute(
+                "INSERT INTO outbox(mode,at,alert,due,inode,end) SELECT mode,at,?,?,inode,end FROM outbox WHERE id=? AND (SELECT count(*) FROM outbox)<200",
+                params![alert.to_string(),due+20,item.id])?;
+            if added == 0 {
+                eprintln!(
+                    "watch: full outbox, skipped coordinator fallback {}",
+                    item.id
+                );
+            }
+        }
+        tx.commit()?;
         Ok(())
     }
     pub(crate) fn retry(&self, id: i64, now: i64) -> Result<bool> {
@@ -75,6 +96,27 @@ fn cancel_waiting(tx: &Transaction<'_>, text: &str) -> Result<()> {
 mod tests {
     use super::*;
     use crate::watchers::{Mode, State};
+    #[test]
+    fn owner_receipt_keeps_coordinator_fallback() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = Store::open(dir.path()).unwrap();
+        let mut a = Alert::start("RED repo#1");
+        a.owner = Some("test".into());
+        db.save(Mode::Pulls, State::default(), &[a], 100).unwrap();
+        let item = db.ready(100).unwrap().pop().unwrap();
+        db.follow(|_| Ok(())).unwrap();
+        let pos = db.post("action", false).unwrap();
+        db.written(&item, pos, 100, true).unwrap();
+        db.sent(item.id).unwrap();
+        assert!(db.ready(119).unwrap().is_empty());
+        let pending = db.ready(120).unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].alert.owner, None);
+        assert_eq!(pending[0].position, Some(pos));
+        assert!(!db.acknowledged(pos));
+        db.follow(|_| Ok(())).unwrap();
+        assert!(db.acknowledged(pos));
+    }
     #[test]
     fn burst_and_restart() {
         let dir = tempfile::tempdir().unwrap();

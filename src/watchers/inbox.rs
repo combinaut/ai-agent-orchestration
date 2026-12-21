@@ -51,7 +51,11 @@ fn fyi(mode: &str, a: &super::Alert) -> bool {
 }
 pub(super) fn deliver(db: &Store, paths: &Paths, now: i64) -> Result<()> {
     let actions = patterns()?;
+    let mut waking = false;
     for item in db.ready(now)? {
+        if item.alert.reason == "wake" && std::mem::replace(&mut waking, true) {
+            continue;
+        }
         dispatch(db, paths, now, &actions, &item)?;
     }
     Ok(())
@@ -78,7 +82,7 @@ fn dispatch(
         if !direct && !action {
             return db.sent(item.id);
         }
-        db.written(item.id, pos, if direct { now } else { now + 20 })?;
+        db.written(item, pos, if direct { now } else { now + 20 }, action)?;
         if !direct {
             return Ok(());
         }

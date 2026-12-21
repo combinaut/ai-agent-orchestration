@@ -86,7 +86,7 @@ fn scan(
     }
     let job = cmd.start()?;
     let result = wait(&job, end, stop);
-    if result.is_err() {
+    if !matches!(result, Ok(()) | Err(Error::Child(_))) {
         let _ = job.send_signal_group(SIGKILL);
         let _ = job.wait_timeout(Duration::from_secs(1));
         job.detach();
