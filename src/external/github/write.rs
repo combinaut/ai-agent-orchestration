@@ -1,7 +1,7 @@
 use super::{Client, Error, Gh, Reply, Request, Result, Time, files, jitter, now};
 use crate::domain::reviews::github::gate::{Target, Verified};
 use crate::domain::reviews::github::write::{self, Writer};
-use std::{env, fs};
+use std::{env, fs, io};
 
 struct Session<'a> {
     client: &'a Client,
@@ -107,7 +107,11 @@ impl Client {
             jitter: 0.,
         };
         let result = write::run(&Session { client: self, max }, &mut request);
-        fs::remove_file(holder)?;
+        if let Err(error) = fs::remove_file(holder)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            return Err(error.into());
+        }
         result
     }
 }

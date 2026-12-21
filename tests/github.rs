@@ -1,4 +1,6 @@
 //! Isolated GitHub CLI contracts.
+#[path = "github/write.rs"]
+mod write;
 use serde_json::Value;
 use std::{
     env, fs,
@@ -17,6 +19,7 @@ fn main() -> ExitCode {
     timeout();
     contention();
     cancel();
+    write::run();
     ExitCode::SUCCESS
 }
 fn fake() -> ExitCode {
@@ -32,6 +35,8 @@ fn fake() -> ExitCode {
             park()
         }
         "hang" => park(),
+        "denied" => return write::deny(),
+        "remove-holder" => return write::remove_holder(),
         _ => (),
     }
     println!("{}", env::args().skip(1).collect::<Vec<_>>().join("|"));
