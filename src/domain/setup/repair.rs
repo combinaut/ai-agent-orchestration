@@ -73,7 +73,7 @@ impl Repair {
             }
             Self::Gemini => {
                 path.starts_with(layout.plugin())
-                        && !path.starts_with(layout.plugin().join("skills"))
+                    && !path.starts_with(layout.plugin().join("skills"))
             }
             Self::Watchers => {
                 watcher(path)

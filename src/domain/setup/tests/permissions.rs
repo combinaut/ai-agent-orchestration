@@ -22,11 +22,8 @@ fn merged(f: &mut Facts, original: Option<&Value>) -> Value {
 }
 
 fn rules(dir: &str) -> Value {
-    let bind = |p: &str| {
-        format!(
-            "Bash(orch bind-self --output {p}/coordinator/watchers/bindings/*)"
-        )
-    };
+    let bind =
+        |p: &str| format!("Bash(orch bind-self --output {p}/coordinator/watchers/bindings/*)");
     json!([bind("~/.claude"), bind(dir), "Bash(heavy-slot stop *)"])
 }
 

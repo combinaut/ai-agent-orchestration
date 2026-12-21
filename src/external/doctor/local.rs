@@ -116,8 +116,8 @@ impl Context {
             .home
             .join(".gemini/config/plugins/ai-agent-orchestration");
         if ["plugin.json", "hooks.json", "rules/AGENTS.md"]
-                .iter()
-                .any(|p| !dir.join(p).is_file())
+            .iter()
+            .any(|p| !dir.join(p).is_file())
         {
             return Finding::bad("Run install.sh to restore the Gemini plugin, guard and rules.")
                 .with_repair(Repair::Gemini);

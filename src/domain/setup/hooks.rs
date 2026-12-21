@@ -141,11 +141,8 @@ fn permissions(value: &Value, claude: &Path) -> Vec<Change> {
         return vec![];
     };
     let existing: std::collections::BTreeSet<_> = allow.iter().filter_map(Value::as_str).collect();
-    let bind = |dir: &str| {
-        format!(
-            "Bash(orch bind-self --output {dir}/coordinator/watchers/bindings/*)"
-        )
-    };
+    let bind =
+        |dir: &str| format!("Bash(orch bind-self --output {dir}/coordinator/watchers/bindings/*)");
     [
         bind("~/.claude"),
         bind(&claude.to_string_lossy()),
@@ -162,7 +159,7 @@ fn changes(settings: &Value, claude: &Path, config: &Path) -> Option<Vec<Change>
     let mut edits = hook_changes(&settings["hooks"], config)?;
     if settings["statusLine"]["command"]
         .as_str()
-        .is_none_or(|s|s.is_empty() || s=="bash ~/.claude/statusline-command.sh")
+        .is_none_or(|s| s.is_empty() || s == "bash ~/.claude/statusline-command.sh")
     {
         edits.push(Change::Status);
     }

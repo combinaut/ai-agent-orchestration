@@ -118,19 +118,18 @@ pub(in crate::external::setup) fn integration(
     let bin = runtime(layout);
     let herdr = herdr(&layout.home, &bin)?;
 
-    let (sidebar, font) =
-        if matches!(herdr, Herdr::Current | Herdr::Install) {
-            (
-                if herdr == Herdr::Current {
-                    sidebar(layout, &bin)?
-                } else {
-                    Sidebar::Ready
-                },
-                font(layout, &source.root)?,
-            )
-        } else {
-            (Sidebar::Unavailable, None)
-        };
+    let (sidebar, font) = if matches!(herdr, Herdr::Current | Herdr::Install) {
+        (
+            if herdr == Herdr::Current {
+                sidebar(layout, &bin)?
+            } else {
+                Sidebar::Ready
+            },
+            font(layout, &source.root)?,
+        )
+    } else {
+        (Sidebar::Unavailable, None)
+    };
     Ok(Integration {
         plugins: plugins(&bin, &herdr)?,
         herdr,
@@ -140,4 +139,3 @@ pub(in crate::external::setup) fn integration(
         ..Integration::default()
     })
 }
-

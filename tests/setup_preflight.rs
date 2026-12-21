@@ -21,8 +21,7 @@ fn plan(home: &Path) -> Command {
         .arg(home)
         .current_dir(home)
         .env_clear()
-        .env("HOME", home)
-        ;
+        .env("HOME", home);
     command
 }
 
@@ -34,10 +33,10 @@ fn assert_error(output: Output, error: &str) {
 
 #[test]
 fn native_setup_needs_no_interpreter() {
-    let home=tempdir().unwrap();
-    probe_file(&home.path().join("jq"),0o700);
-    let output=plan(home.path()).env("PATH",home.path()).output().unwrap();
-    assert_error(output,"install-paths");
+    let home = tempdir().unwrap();
+    probe_file(&home.path().join("jq"), 0o700);
+    let output = plan(home.path()).env("PATH", home.path()).output().unwrap();
+    assert_error(output, "install-paths");
 }
 
 #[test]

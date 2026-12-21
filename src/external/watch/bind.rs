@@ -50,9 +50,9 @@ pub(crate) fn bind(output: &Path) -> Result<()> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         _ => return Err(invalid()),
     }
-    save(root,&dest)
+    save(root, &dest)
 }
-fn save(root:&Path,dest:&Path)->Result<()>{
+fn save(root: &Path, dest: &Path) -> Result<()> {
     let socket = required("CLAUDE_CODE_MESSAGING_SOCKET")?;
     let token = required("CLAUDE_CODE_MESSAGING_TOKEN")?;
     let pid = Path::new(&socket)

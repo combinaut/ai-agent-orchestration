@@ -27,3 +27,26 @@ run = "cargo deny --locked check advisories licenses"
 
 [tasks.mutants]
 run = "cargo mutants"
+
+[tasks.integrate]
+run = "cargo metadata --filter-platform aarch64-apple-darwin --offline --format-version 1 >/dev/null && cargo fmt --all"
+
+[tasks.ibtest]
+run = '''
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+export HOME=$(mktemp -d)
+export PATH="/opt/homebrew/bin:$PATH"
+unset ORCH_CONFIG ORCH_HOME CODEX_HOME CLAUDE_CONFIG_DIR HERDR_SOCKET_PATH HERDR_ENV
+cargo fmt --all
+cargo test --locked --no-fail-fast
+'''
+
+[tasks.ibcheck]
+run = '''
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+export HOME=$(mktemp -d)
+export PATH="/opt/homebrew/bin:$PATH"
+unset ORCH_CONFIG ORCH_HOME CODEX_HOME CLAUDE_CONFIG_DIR HERDR_SOCKET_PATH HERDR_ENV
+cargo fmt --all
+cargo test --locked --test setup_install --test setup_preflight --test slot --lib --no-fail-fast
+'''

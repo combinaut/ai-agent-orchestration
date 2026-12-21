@@ -7,7 +7,9 @@ pub fn run() -> ExitCode {
     let mut args = std::env::args_os();
     let program = args.next().unwrap_or_default();
     let name = std::path::Path::new(&program).file_name();
-    if let Some(code)=alias(name.and_then(|s|s.to_str())){return code;}
+    if let Some(code) = alias(name.and_then(|s| s.to_str())) {
+        return code;
+    }
     if args.next().is_some_and(|arg| arg == "__slot-exec") {
         return ExitCode::from(crate::external::machine::exec_job(
             &args.collect::<Vec<_>>(),
@@ -61,22 +63,29 @@ fn record_alias() -> ExitCode {
     }
 }
 
-fn alias(name:Option<&str>)->Option<ExitCode>{
+fn alias(name: Option<&str>) -> Option<ExitCode> {
     use clap::Parser;
-    let prefix:&[&str]=match name? {
-        "orch-agents"=>return Some(super::agents::run()),
-        "orch-settings"=>return Some(super::settings::run(&std::env::args().skip(1).collect::<Vec<_>>())),
-        "orch-signal"=>&["orch","signal"],
-        "orch-usage"=>&["orch","usage"],
-        "orch-pane-title"=>&["orch","pane","title"],
-        "orch-gate"=>&["orch","gate"],
-        "orch-doctor"=>&["orch","doctor"],
-        "orch-sweep"=>&["orch","sweep"],
-        _=>return None
+    let prefix: &[&str] = match name? {
+        "orch-agents" => return Some(super::agents::run()),
+        "orch-settings" => {
+            return Some(super::settings::run(
+                &std::env::args().skip(1).collect::<Vec<_>>(),
+            ));
+        }
+        "orch-signal" => &["orch", "signal"],
+        "orch-usage" => &["orch", "usage"],
+        "orch-pane-title" => &["orch", "pane", "title"],
+        "orch-gate" => &["orch", "gate"],
+        "orch-doctor" => &["orch", "doctor"],
+        "orch-sweep" => &["orch", "sweep"],
+        _ => return None,
     };
-    let args=prefix.iter().map(std::ffi::OsString::from).chain(std::env::args_os().skip(1));
-    Some(match super::Cli::try_parse_from(args){
-        Ok(cli)=>super::execute(cli.command),
-        Err(e)=>super::parse_error(&e)
+    let args = prefix
+        .iter()
+        .map(std::ffi::OsString::from)
+        .chain(std::env::args_os().skip(1));
+    Some(match super::Cli::try_parse_from(args) {
+        Ok(cli) => super::execute(cli.command),
+        Err(e) => super::parse_error(&e),
     })
 }

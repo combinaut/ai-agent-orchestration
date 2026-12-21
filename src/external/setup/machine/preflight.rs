@@ -1,4 +1,4 @@
-use super::super::{Error,PathBuf};
+use super::super::{Error, PathBuf};
 use super::tools::executable;
 pub(in crate::external::setup) fn preflight() -> Result<(), Error> {
     let system = if cfg!(target_os = "macos") {

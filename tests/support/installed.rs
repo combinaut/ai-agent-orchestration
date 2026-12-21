@@ -18,7 +18,12 @@ fn helpers(root: &Path, _repo: &Path) {
         "orch-signal-agy",
     ] {
         let path = root.join(".local/bin").join(name);
-        assert_eq!(fs::read_link(&path).unwrap(), Path::new(env!("CARGO_BIN_EXE_orch")).canonicalize().unwrap());
+        assert_eq!(
+            fs::read_link(&path).unwrap(),
+            Path::new(env!("CARGO_BIN_EXE_orch"))
+                .canonicalize()
+                .unwrap()
+        );
         assert!(path.is_file());
     }
     for dir in ["slots", "bindings", "watchers", "context-usage"] {
@@ -28,7 +33,11 @@ fn helpers(root: &Path, _repo: &Path) {
 }
 fn coordinator(root: &Path) {
     let coord = root.join(".claude/coordinator");
-    assert!(coord.join("watchers/service/linux/orch.coord-watcher-update.service.template").is_file());
+    assert!(
+        coord
+            .join("watchers/service/linux/orch.coord-watcher-update.service.template")
+            .is_file()
+    );
 }
 
 fn skills(root: &Path, repo: &Path) {
@@ -138,7 +147,10 @@ fn install_and_refresh_only_links() {
     assert_eq!(fs::read_to_string(permissions).unwrap(), mine);
     helpers(&root, &repo);
     skills(&root, &repo);
-    assert_eq!(fs::read_to_string(root.join(".claude/statusline-command.sh")).unwrap(),"original");
+    assert_eq!(
+        fs::read_to_string(root.join(".claude/statusline-command.sh")).unwrap(),
+        "original"
+    );
     fs::remove_file(rule).unwrap();
     refresh(&root, &repo);
 }

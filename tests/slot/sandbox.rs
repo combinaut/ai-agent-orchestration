@@ -24,8 +24,9 @@ pub(super) struct Sandbox(pub(super) TempDir);
 
 impl Sandbox {
     pub(super) fn new() -> Self {
-        let dir=tempfile::tempdir().unwrap();
-        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_orch"),dir.path().join("heavy-slot")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_orch"), dir.path().join("heavy-slot"))
+            .unwrap();
         Self(dir)
     }
 

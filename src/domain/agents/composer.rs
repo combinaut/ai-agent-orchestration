@@ -5,7 +5,7 @@ fn dim_after(params: &str, mut dim: bool) -> bool {
         match code {
             "" | "0" | "22" => dim = false,
             "2" => dim = true,
-            "38" | "48" | "58" =>skip_color(&mut codes),
+            "38" | "48" | "58" => skip_color(&mut codes),
             _ => {}
         }
     }
@@ -56,7 +56,9 @@ pub(crate) fn typed(screen: &str) -> Option<String> {
     for raw in screen.lines() {
         let (plain, visible) = line(raw, &escape, &mut dim);
         if border(&plain, &named) {
-            result=(!body.is_empty()).then(||body.join("\n").trim().to_owned()).or(result);
+            result = (!body.is_empty())
+                .then(|| body.join("\n").trim().to_owned())
+                .or(result);
             body.clear();
             after = true;
             continue;
@@ -93,10 +95,14 @@ fn composer_input() {
     assert_eq!(typed("❯ incomplete\n───"), None);
 }
 
-fn skip_color(codes:&mut std::str::Split<'_,char>){
-    match codes.next(){
-        Some("5")=>{codes.next();}
-        Some("2")=>{codes.nth(2);}
-        _=>{}
+fn skip_color(codes: &mut std::str::Split<'_, char>) {
+    match codes.next() {
+        Some("5") => {
+            codes.next();
+        }
+        Some("2") => {
+            codes.nth(2);
+        }
+        _ => {}
     }
 }

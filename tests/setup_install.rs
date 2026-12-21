@@ -26,8 +26,9 @@ fn install(root: &Path, legacy: bool) {
     install_env(root, legacy, "none");
 }
 fn command(root: &Path, _legacy: bool, adapter: &str) -> Command {
-    let mut command=Command::new(env!("CARGO_BIN_EXE_orch"));
-    command.arg("setup")
+    let mut command = Command::new(env!("CARGO_BIN_EXE_orch"));
+    command
+        .arg("setup")
         .env_clear()
         .env("HOME", root)
         .env("CI", "true")

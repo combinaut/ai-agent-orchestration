@@ -2,7 +2,9 @@ use crate::{SettingsError, external::settings};
 use std::process::ExitCode;
 
 pub(super) fn run(args: &[String]) -> ExitCode {
-    if args == ["--open-popup"] {return super::open("settings");}
+    if args == ["--open-popup"] {
+        return super::open("settings");
+    }
     let mut warnings = Vec::new();
     let result = match args {
         [verb, dir] if verb == "repo" => {
