@@ -10,7 +10,7 @@ Type an item number and press **a** to answer. Press **Enter** after the number 
 
 ## Open the popup
 
-Run `orch todo --open-popup` in Herdr, or `orch todo` in an interactive terminal. Use the arrow keys or type a number to select a row.
+Press **prefix+t** in Herdr. The command equivalent is `orch todo --open-popup`. In an interactive terminal, run `orch todo`. Use the arrow keys or type a number to select a row.
 
 | Key | Action |
 | --- | --- |

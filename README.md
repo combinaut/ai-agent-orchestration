@@ -1,43 +1,133 @@
 # Agent Orchestration Kit
 
-Run a team of AI coding agents from your terminal.
+Website: [orch.combinaut.com](https://orch.combinaut.com)
 
-With `orch`, an architect plans the work and dispatches Claude, Codex, or Gemini workers to separate Herdr panes. A guard blocks risky shell commands. Watchers bring you pull request updates, CI results, and worker alerts. You can check usage and manage settings in one place.
+Run a whole team of AI coding agents from one terminal. You give the Coordinator a goal, and follow the work in Herdr.
 
-## Install
+- Work on several changes at once. Each worker gets its own pane and Git worktree.
+- See who needs an answer and respond from one to-do list.
+- Follow pull requests and CI results without polling GitHub.
+- Set limits on risky shell commands with the [Bash guard](docs/bash-guard.md).
 
-Install from the Homebrew tap and run setup.
+<!-- rumdl-disable MD033 -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/organigram-dark.svg">
+  <img src="docs/assets/organigram-light.svg" alt="You direct the Coordinator, who routes work to one architect per initiative. Architects dispatch Claude, Codex, or Gemini workers, each in its own Herdr pane and worktree. The guard checks every shell command sent by agent hooks. Watchers report pull request updates, CI results, and worker events to the architect.">
+</picture>
+<!-- rumdl-enable MD033 -->
+
+Which model gets the next task? The architect picks the best fit. Haiku is a Claude tier for well-defined, low-risk tasks. When two families are equally suited, the one with less weekly usage gets the work. [See how model selection works](docs/models.md).
+
+## Quick start
+
+### 1. Install
 
 ```sh
 brew install combinaut/tap/orch
-orch setup
 ```
 
-Or download and run the release installer. It verifies the platform binary, installs it in `~/.local/bin`, and runs `orch setup`.
+No Homebrew?
 
 ```sh
-/bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
+curl -fsSL https://orch.combinaut.com/install | bash
 ```
 
-See the [setup guide](docs/installer.md) for requirements and recovery. Run `orch --help` for the command list.
+### 2. Set up
 
-| Command | Use |
-| --- | --- |
-| `orch setup plan` | Preview setup changes. |
-| `orch doctor` | Check the installation. |
-| `orch settings` | Print resolved settings. |
-| `orch popup settings` | Edit settings in a terminal. |
-| `orch agents` | List agents, owners and roles. |
-| `orch todo` | Review and answer [to-do items](docs/todo.md) in a terminal. |
-| `orch open-work workspaces` | Print Herdr workspace and pane data. |
-| `orch slot list` | Inspect work admitted to the shared heavy-job slots. |
-| `orch update check` | Check for an available release. |
-| `orch update apply` | Apply an available release and refresh skills and hooks. |
+Open the [setup wizard](docs/installer.md#2-set-up), select your AI tools, review the plan and apply it. Restart your terminal and Herdr if prompted. The [installation guide](docs/installer.md) covers setup checks.
 
-Run `orch setup` to configure the agent tools you use. Haiku is a Claude tier for low-risk, well-specified work. See [workers](docs/workers.md) for dispatch and ownership.
+![Setup checks your machine and detects AI tools](docs/assets/screens/setup.png)
+
+### 3. Start working
+
+1. Open a terminal and start Herdr.
+
+   ```sh
+   herdr
+   ```
+
+2. In a Herdr pane, start Claude Code.
+
+   ```sh
+   claude
+   ```
+
+3. At the Claude Code prompt, type the Coordinator slash command and press **Enter**.
+
+   ```text
+   /coordinate
+   ```
+
+Tell the [Coordinator](skills/coordinate/SKILL.md) what you want to accomplish. For example:
+
+```text
+Find out why the checkout test fails and have a second agent review the fix.
+```
+
+The Coordinator hands each new goal to an architect and asks you to OK it. The architect opens in its own Herdr workspace and starts workers, which appear under it in the sidebar.
+
+**?** waiting for you · spinner: working · **✓** done
+
+![Herdr sidebar with groups of agents beside the Coordinator’s checkout test prompt](docs/assets/screens/herdr-sidebar.png)
+
+## Working with architects
+
+- Talk only to the Coordinator or an architect. You can watch worker panes while their architect starts, briefs and answers the workers.
+- Each goal has an architect in its own Herdr workspace. Talk to it directly in its pane or through the Coordinator.
+- The architect plans the work, starts workers, arranges an independent review by another AI family when available, and opens pull requests as needed.
+- The architect asks before expanding scope or merging a named PR. Pushes and PRs can proceed when your request already authorizes them.
+- Questions from architects also appear in the to-do list. Press **prefix+t** in Herdr to open it.
+- The architect keeps an initiative page and writes a handoff so a fresh session can pick up where it left off.
+
+See the [architecture guide](docs/architecture.md) for more on architect roles and handoffs.
+
+## To-do list
+
+Questions for you appear in the [to-do list](docs/todo.md). Press **prefix+t** in Herdr to open it, select a question and press **a** to answer.
+
+![To-do list with a queued answer](docs/assets/screens/todo.png)
+
+## Settings
+
+Press **prefix+shift+s** in Herdr. **Sidebar** opens first. Use **←/→** to switch tabs.
+
+In **Sidebar**, reorder architects with **Shift+↑/↓**, change group colours with **c**, open display options with **e** and save with **s**.
+
+![Herdr sidebar settings for architect order and group colours](docs/assets/screens/sidebar-settings.png)
+
+In **Status line**, press **Space** to toggle a block or **Shift+↑/↓** to move it in the preview.
+
+![Status line editor and preview](docs/assets/screens/status-line-settings.png)
+
+In **Panels**, press **Space** to toggle a popup or warning and **a** to apply.
+
+![Panel settings for to-do items, usage and updates](docs/assets/screens/settings.png)
+
+The status line’s context indicator changes colour as the window fills.
+
+![Status lines with 81%, 29% and 9% of context remaining](docs/assets/screens/status-line.png)
+
+The remaining tabs are **Models**, **Source control**, **Doctor**, **Update** and **Advanced**.
+
+## Track AI usage
+
+Press **prefix+shift+u** in Herdr to compare [remaining quotas and reset times](docs/usage.md) across providers.
+
+![AI usage by provider](docs/assets/screens/ai-usage.png)
+
+If a provider is likely to run out, the quota warning offers to switch new workers to another provider until the reset.
+
+![Quota warning with a suggested provider switch](docs/assets/screens/usage-warning.png)
+
+## Update orch
+
+In [Settings](#settings), open **Update** to check for a release and read its notes. Press **u** to install an available update. When the update popup opens automatically, press **r** to set a reminder.
+
+![Updater with release notes and reminder options](docs/assets/screens/updater.png)
 
 ## Guides
 
+- [Installation and setup](docs/installer.md), [AI usage](docs/usage.md) and [the screen gallery](docs/screens.md)
 - [Settings](docs/settings.md), [Bash guard](docs/bash-guard.md) and [watchers](docs/watchers.md)
 - [Updating](docs/updater.md), [CI and releases](docs/ci.md) and [contributing](docs/contributing.md)
 - [Architecture and component guides](docs/architecture.md)

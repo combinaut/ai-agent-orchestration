@@ -2,18 +2,35 @@
 
 The release provides native binaries for macOS and Linux on ARM64 and x86_64. The Linux binaries use GNU libc and system SQLite. Setup needs Git, `curl` and `jq`. GitHub features also need an authenticated GitHub CLI. For Herdr integration, use Herdr 0.9 or newer. The Herdr sidebar needs 0.9.5 or newer.
 
+## 1. Install
+
 ```sh
 brew install combinaut/tap/orch
-orch setup
 ```
 
-For a direct install, use [`get.sh`](../get.sh).
+No Homebrew? Install from [GitHub Pages](https://orch.combinaut.com/install).
+
+```sh
+curl -fsSL https://orch.combinaut.com/install | bash
+```
+
+If the Pages URL is unavailable, use the raw installer from GitHub.
 
 ```sh
 /bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
 ```
 
-The script checks the release binary against its adjacent SHA-256 file before moving it to `~/.local/bin/orch`. Add `~/.local/bin` to your shell's `PATH` for later sessions. The script starts setup after the binary is in place.
+[`get.sh`](../get.sh) verifies the release binary against its SHA-256 file and installs it at `~/.local/bin/orch`. If the installer prints an `export PATH` command, run it in your terminal and add it to your shell profile for future sessions.
+
+## 2. Set up
+
+After either installation, start the wizard.
+
+```sh
+orch setup
+```
+
+Select your AI tools, review the plan and apply it. Then [start working in Herdr](../README.md#3-start-working).
 
 | Command | Use |
 | --- | --- |

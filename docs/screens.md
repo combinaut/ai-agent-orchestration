@@ -12,7 +12,7 @@ Use the **Sidebar** tab to order architects and choose group colours. Each group
 
 ## Manage work
 
-Type your request in the Coordinator pane. In Herdr’s **Agents** section, each colour band groups an architect with its workers. A spinner means working, a question mark means waiting for input, and a check mark means done.
+Type your request in the Coordinator pane. In Herdr 0.9.5 or later, each colour band in **Agents** groups an architect with its [workers](workers.md). An orange **?** means an agent is waiting for input, a gold spinner means work is in progress, and a green **✓** means it’s done. Idle workers fade while they wait.
 
 ![Herdr sidebar with four groups of agents beside the Coordinator’s checkout test prompt](assets/screens/herdr-sidebar.png)
 

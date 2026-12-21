@@ -1,6 +1,6 @@
 # CI and releases
 
-Validate runs on macOS and Linux for pull requests, main-branch pushes and manual dispatches. Each runner checks formatting, Rust lint rules, Clippy with warnings denied, dependency advisories and licenses, and the full Cargo test suite. The workflow caches Cargo downloads and compiled targets.
+Validate runs on macOS and Linux for pull requests, main-branch pushes and manual dispatches. Each runner checks formatting, Rust lint rules, Clippy with warnings denied, dependency advisories and licenses, and the full Cargo test suite. Both runners run [lint.sh](../.github/scripts/lint.sh) for ShellCheck, shfmt, rumdl, offline link checks with Lychee and a test render of the Homebrew formula. macOS also requires `brew style` to pass. The workflow caches Cargo downloads and compiled targets.
 
 Release Please opens a release PR that updates the Cargo version, lockfile and changelog. Merging the release PR creates a draft. The build matrix runs on native ARM64 and x86_64 hosts for macOS and Linux. Each build runs `orch --version` against the release tag before staging the asset. Publishing waits for all four verified binaries and checksums.
 

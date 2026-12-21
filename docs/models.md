@@ -1,0 +1,26 @@
+# How the architect chooses a model
+
+The [architect](../skills/architect/SKILL.md) picks the best model for each task from the families and tiers you enable. When two families are equally or nearly equally suited, the architect checks weekly usage on the status line and picks the family that has used less of its allowance.
+
+For example, if Claude has used 60% and Codex has used 25%, Codex gets a task either can handle equally well. If Claude is a better fit, Claude gets the task.
+
+## Choose the available models
+
+Press **prefix+shift+s** in Herdr and open the **Models** tab, or edit [settings](settings.md). Set `providers.enabled` to choose families and `providers.claude` to limit Claude tiers. The Coordinator and architects have separate model settings. For workers, choose from Claude, Codex, Gemini, Cursor and pi.
+
+| Task | Typical choice |
+| --- | --- |
+| A lookup or a well-defined, low-risk edit | Haiku if enabled |
+| Implementation, investigation or routine review | A worker model such as Sonnet |
+| Ambiguous requirements, cross-system design or a costly failure risk | A smart model such as Opus |
+| The hardest diagnosis or high-risk review | Fable if enabled |
+
+The architect reassesses the tier as the work changes. A [worker](workers.md) finishes its current call and writes a handoff before a fresh session takes over on a different model.
+
+If a provider refuses work because of quota, the architect reports the switch once and routes new work to another enabled family. With only one family enabled, it tries another allowed tier. Check [AI usage](usage.md) for reset times.
+
+## Independent review
+
+A fresh reviewer at least as strong as the author checks the change. The architect prefers a different family. Claude or Codex reviews Gemini’s pull requests.
+
+Sensitive changes such as credentials, deployment and installer updates call for a stronger allowed tier, as does a HIGH finding from a Sonnet review. If no stronger tier is available, a fresh reviewer uses the strongest allowed tier.
