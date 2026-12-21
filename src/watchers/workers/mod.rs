@@ -1,5 +1,6 @@
 mod branch;
 mod idle;
+mod jobs;
 mod signals;
 use super::{
     Alert, Mode, Paths, Result, State, Store, values,
@@ -33,7 +34,11 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
         closed,
         signals,
     };
-    let (state, alerts) = step(old, &snap, now);
+    let (mut state, mut alerts) = step(old, &snap, now);
+    jobs::filter(&snap, old, &mut state, &mut alerts)?;
+    if !db.preview {
+        watch::subagents::check(paths, &snap.roster, &mut alerts, now);
+    }
     db.save(Mode::Workers, state, &alerts, now)
 }
 fn step(old: &State, s: &Snapshot, now: i64) -> (State, Vec<Alert>) {
@@ -86,6 +91,9 @@ fn status(row: &Agent, old: &State, state: &mut State, alerts: &mut Vec<Alert>) 
         state.active.insert(bad, String::new());
         state.active.insert(key, format!("{pane} {previous}"));
         return;
+    }
+    if old.active.contains_key(&format!("bad:{pane}")) {
+        alerts.push(Alert::clear(&format!("WORKER READ RECOVERED {pane}")));
     }
     if previous != status && matches!(previous, "blocked" | "error") {
         alerts.push(Alert::clear(&format!("WORKER {pane} RECOVERED {previous}")));

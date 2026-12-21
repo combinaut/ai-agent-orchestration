@@ -3,6 +3,9 @@ use crate::{domain::agents::signals, external::settings, paths::Paths};
 use std::{fs, path::Path, time::Duration};
 
 pub(crate) fn resume(paths: &Paths, id: &str, alert: i64, now: i64) -> Result<bool> {
+    if let Some(session) = id.strip_prefix("subagent:") {
+        return super::subagents::deliver(paths, session, alert);
+    }
     signals::validate(id).map_err(|e| Error::Invalid(e.to_string()))?;
     let cfg = settings::values().map_err(|e| Error::Invalid(e.to_string()))?;
     let root = paths.claude.root().join("coordinator");

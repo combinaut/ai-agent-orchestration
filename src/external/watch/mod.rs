@@ -1,4 +1,5 @@
 mod batch;
+pub(crate) mod subagents;
 pub(crate) use batch::batch;
 mod feed;
 mod native;

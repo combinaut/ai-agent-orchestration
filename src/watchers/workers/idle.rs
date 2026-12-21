@@ -28,14 +28,38 @@ pub(super) fn observe(
     if next.active.contains_key(&format!("review:{id}")) {
         return;
     }
+    waiting(r, s, old, next, events, now, key);
+}
+fn waiting(
+    r: &Agent,
+    s: &Snapshot,
+    old: &State,
+    next: &mut State,
+    events: &mut Vec<Alert>,
+    now: i64,
+    key: String,
+) {
+    let leader = r.role == "architect";
     let start = old.since.get(&key).copied().unwrap_or(now);
     next.since.insert(key.clone(), start);
     let elapsed = now - start;
-    let Some(line) = line(r, s, elapsed, leader) else {
+    let sent = format!("sent:{key}");
+    if let Some(t) = old.since.get(&sent) {
+        next.since.insert(sent.clone(), *t);
+    }
+    let Some(line) = line(
+        r,
+        s,
+        elapsed,
+        leader,
+        old.active.get(&key).map(|p| stage(p)),
+        now - old.since.get(&sent).copied().unwrap_or(now),
+    ) else {
         return;
     };
     let prior = old.active.get(&key);
     if prior.is_none_or(|p| stage(p) != stage(&line)) {
+        next.since.insert(sent, now);
         events.push(Alert::start(&line));
     }
     next.active.insert(key, line);
@@ -43,6 +67,10 @@ pub(super) fn observe(
 fn retain(prefix: &str, old: &State, next: &mut State) {
     for (key, start) in old.since.iter().filter(|(k, _)| k.starts_with(prefix)) {
         next.since.insert(key.clone(), *start);
+        let sent = format!("sent:{key}");
+        if let Some(t) = old.since.get(&sent) {
+            next.since.insert(sent, *t);
+        }
         if let Some(line) = old.active.get(key) {
             next.active.insert(key.clone(), line.clone());
         }
@@ -55,7 +83,14 @@ fn stage(s: &str) -> u8 {
         u8::from(s.contains(" REPEAT "))
     }
 }
-fn line(r: &Agent, s: &Snapshot, elapsed: i64, leader: bool) -> Option<String> {
+fn line(
+    r: &Agent,
+    s: &Snapshot,
+    elapsed: i64,
+    leader: bool,
+    previous: Option<u8>,
+    since: i64,
+) -> Option<String> {
     let name = &r.name;
     let pane = &r.pane;
     let minutes = elapsed / 60;
@@ -69,14 +104,17 @@ fn line(r: &Agent, s: &Snapshot, elapsed: i64, leader: bool) -> Option<String> {
     if seconds < wait {
         return None;
     }
-    let suffix = if seconds >= wait + gap * 2. {
+    let advance = f64::from(i32::try_from(since).ok()?) >= gap;
+    let stage = previous.map_or(0, |n| n + u8::from(advance));
+    let suffix = if stage >= 2 {
         " ESCALATE"
-    } else if seconds >= wait + gap {
+    } else if stage == 1 {
         " REPEAT"
     } else {
         ""
     };
     let owner = r.owner.as_ref()?;
+    let name = if name.is_empty() { "worker" } else { name };
     let name = name.chars().take(24).collect::<String>();
     Some(format!(
         "WORKER WAITING {name} pane={pane} owner={owner} {minutes}m session={}{suffix} (may be waiting on its own job)",

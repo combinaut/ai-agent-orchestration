@@ -131,6 +131,6 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
         Mode::Feed => inbox::follow(&db, now),
     }
 }
-fn values() -> Result<crate::domain::settings::Values> {
+pub(crate) fn values() -> Result<crate::domain::settings::Values> {
     crate::external::settings::values().map_err(|e| Error::Invalid(e.to_string()))
 }
