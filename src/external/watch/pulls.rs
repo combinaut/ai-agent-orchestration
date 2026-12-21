@@ -1,3 +1,4 @@
+mod page;
 use super::{Error, Path, Result, Value, json};
 use crate::{
     domain::{
@@ -97,7 +98,7 @@ impl Poll {
             remaining: 32 * 1024 * 1024,
         })
     }
-    fn call(&mut self, query: &str, vars: &Value) -> Result<Value> {
+    fn attempt(&mut self, query: &str, vars: &Value) -> Result<Option<Value>> {
         let args = ["api", "graphql", "--input", "-"].map(str::to_owned);
         let left = self.end.left(github::now()).min(30.);
         let body = serde_json::to_vec(&json!({"query":query,"variables":vars}))?;
@@ -112,18 +113,15 @@ impl Poll {
                 caller: "orch-watch",
             })
             .map_err(invalid)?;
-        if response.code != 0 {
-            return Err(invalid(response.stderr));
-        }
         self.remaining = self
             .remaining
             .checked_sub(response.stdout.len())
             .ok_or_else(|| invalid("PR snapshot exceeds 32 MiB"))?;
-        let mut data: Value = serde_json::from_slice(&response.stdout)?;
-        if !data["errors"].is_null() {
-            return Err(invalid("GitHub returned partial data"));
+        let data = serde_json::from_slice::<Value>(&response.stdout);
+        if response.code != 0 && !data.as_ref().is_ok_and(|p| p["errors"].is_array()) {
+            return Err(invalid(response.stderr));
         }
-        Ok(data["data"].take())
+        Ok(data.ok())
     }
     pub(crate) fn search(&mut self, q: &str) -> Result<Vec<Value>> {
         let mut rows = vec![];
@@ -140,10 +138,11 @@ impl Poll {
             rows.extend(
                 nodes
                     .iter()
-                    .filter(|pr| included(pr, q, &page["viewer"]["login"]))
+                    .filter(|pr| page::included(pr, q, &page["viewer"]["login"]))
                     .cloned(),
             );
             if search["pageInfo"]["hasNextPage"] == false {
+                for_threads(self, &mut rows)?;
                 return Ok(rows);
             }
             after = search["pageInfo"]["endCursor"].clone();
@@ -161,18 +160,11 @@ impl Poll {
         let query = format!(
             "query($id:ID!,$limit:Int!){{node(id:$id){{...Fields}}}} fragment Fields{fragment}"
         );
-        Ok(self.call(&query, &json!({"id":id,"limit":self.limit}))?["node"].take())
+        let mut row = self.call(&query, &json!({"id":id,"limit":self.limit}))?["node"].take();
+        self.threads(&mut row)?;
+        Ok(row)
     }
 }
-fn included(pr: &Value, q: &str, me: &Value) -> bool {
-    if !q.contains("reviewed-by:@me") {
-        return true;
-    }
-    pr["latestReviews"]["nodes"]
-        .as_array()
-        .is_some_and(|reviews| {
-            reviews
-                .iter()
-                .any(|r| r["author"]["login"] == *me && r["commit"]["oid"] != pr["headRefOid"])
-        })
+fn for_threads(poll: &mut Poll, rows: &mut [Value]) -> Result<()> {
+    rows.iter_mut().try_for_each(|r| poll.threads(r))
 }
