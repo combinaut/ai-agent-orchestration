@@ -33,33 +33,46 @@ fn terminate(child: &Job, grace: Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
+    use signal_hook::{consts::SIGTERM, iterator::Signals};
+    use std::io::{BufRead, BufReader};
     use subprocess::{Exec, ExecExt, Redirection};
-    fn agent(handler: &str) -> Job {
-        let script = format!("trap '{handler}' TERM; printf x; while read line; do :; done");
-        let mut job = Exec::cmd("/bin/sh")
+
+    const AGENT: &str = "ORCH_TEST_SWEEP_AGENT";
+
+    fn run_agent(mode: &str) {
+        let mut signals = Signals::new([SIGTERM]).unwrap();
+        println!("\nready");
+        for signal in signals.forever() {
+            if signal == SIGTERM && mode == "graceful" {
+                return;
+            }
+        }
+    }
+
+    fn agent(mode: &str) -> Job {
+        let mut job = Exec::cmd(std::env::current_exe().unwrap())
             .env_clear()
-            .arg("-c")
-            .arg(script)
+            .env(AGENT, mode)
+            .args(["--nocapture", "sweep::stop::tests::term_allows_cleanup"])
             .setpgid()
-            .stdin(Redirection::Pipe)
             .stdout(Redirection::Pipe)
             .start()
             .unwrap();
-        if let Err(e) = job.stdout.as_mut().unwrap().read_exact(&mut [0]) {
-            panic!(
-                "agent handshake failed {e}, status {:?}",
-                job.wait_timeout(GRACE)
-            );
-        }
+        let output = BufReader::new(job.stdout.as_mut().unwrap());
+        assert!(output.lines().any(|line| line.unwrap() == "ready"));
         job
     }
+
     #[test]
     fn term_allows_cleanup_and_kill_bounds_unresponsive_agents() {
-        let graceful = agent("exit 0");
+        if let Ok(mode) = std::env::var(AGENT) {
+            run_agent(&mode);
+            return;
+        }
+        let graceful = agent("graceful");
         stop_group(&graceful);
         assert!(graceful.wait_timeout(GRACE).unwrap().unwrap().success());
-        let stubborn = agent("");
+        let stubborn = agent("stubborn");
         terminate(&stubborn, Duration::from_millis(30));
         assert_eq!(
             stubborn.wait_timeout(GRACE).unwrap().unwrap().signal(),
