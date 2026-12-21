@@ -22,6 +22,7 @@ use std::{
     env,
     fs::{self, File},
     io::{self, Write},
+    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -86,7 +87,7 @@ fn remove(path: &Path) -> io::Result<()> {
         result => result,
     }
 }
-fn lock(dir: &Path) -> io::Result<Option<File>> {
+fn lock_file(dir: &Path) -> io::Result<Option<File>> {
     if env::var_os("ORCH_ANSWERS_LOCK_HELD").is_some_and(|v| !v.is_empty()) {
         return Ok(None);
     }
@@ -94,9 +95,16 @@ fn lock(dir: &Path) -> io::Result<Option<File>> {
     let file = File::options()
         .create(true)
         .append(true)
+        .mode(0o600)
         .open(dir.join(".answers.lock"))?;
-    file.lock()?;
     Ok(Some(file))
+}
+fn lock(dir: &Path) -> io::Result<Option<File>> {
+    let guard = lock_file(dir)?;
+    if let Some(file) = &guard {
+        file.lock()?;
+    }
+    Ok(guard)
 }
 fn cancel(path: &Path, slug: &str) -> io::Result<()> {
     for suffix in [

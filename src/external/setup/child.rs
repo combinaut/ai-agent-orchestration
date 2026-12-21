@@ -35,6 +35,12 @@ struct Active {
     groups: Vec<Pid>,
 }
 impl Probes {
+    pub(crate) fn closed(&self) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .closed
+    }
     pub(crate) fn close(&self) {
         let mut active = self
             .0

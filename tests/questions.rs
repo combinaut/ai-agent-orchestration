@@ -170,3 +170,5 @@ fn stale_open_and_inherited_lock() {
     assert!(calls.find("pane close caller").unwrap() < calls.find("pane split").unwrap());
     assert!(!d.join("why.opening").exists());
 }
+#[path = "questions/process.rs"]
+mod process;

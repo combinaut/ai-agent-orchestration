@@ -50,7 +50,14 @@ pub(crate) fn reopen(mut paths: Vec<PathBuf>, now: f64, values: &Values, home: &
     paths.retain(|p| p.extension().is_some_and(|e| e == "remind"));
     paths.sort_by_cached_key(|p| (p.metadata().and_then(|m| m.modified()).ok(), p.clone()));
     let open = |path: &Path, slug: &str, deadline| {
-        let caller = fs::read_to_string(path.with_extension("asker-pane")).unwrap_or_default();
+        let caller = match fs::read_to_string(path.with_extension("asker-pane")) {
+            Ok(id) => id,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(e) => {
+                eprintln!("cannot read asker for {slug}: {e}");
+                return false;
+            }
+        };
         let result = Session::new(values, home, deadline)
             .and_then(|s| s.open(path, slug, path, caller.trim()));
         match result {
@@ -81,4 +88,17 @@ fn replacement_and_budget() {
     })
     .unwrap();
     assert!(path.exists());
+}
+
+#[test]
+fn expired_budget_retains_three_hundred_due_questions() {
+    let dir = tempfile::tempdir().unwrap();
+    let end = Instant::now();
+    for i in 0..300 {
+        let path = dir.path().join(format!("q-{i}.remind"));
+        fs::write(path.with_extension("md"), "question").unwrap();
+        fs::write(&path, "0").unwrap();
+        attempt(&path, 1., end, &|_, _, _| panic!("opener after budget")).unwrap();
+        assert!(path.exists());
+    }
 }

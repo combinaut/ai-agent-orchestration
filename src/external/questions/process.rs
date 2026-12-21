@@ -43,7 +43,7 @@ impl Runner {
             .checked_duration_since(Instant::now())
             .ok_or_else(|| io::Error::from(io::ErrorKind::TimedOut))?;
         let output = self.jobs.run(cmd.stdin(Redirection::Null), left);
-        if self.listener.as_ref().is_some_and(JoinHandle::is_finished) {
+        if self.jobs.closed() {
             return Err(io::Error::from(io::ErrorKind::Interrupted).into());
         }
         let output = output?;
