@@ -107,3 +107,29 @@ fn github_deadline_ends_hanging_reader() {
     );
     assert!(!root.join("prs.json").exists());
 }
+
+#[test]
+fn panel_and_usage_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let coord = root.join(".claude/coordinator");
+    let status = coord.join("status");
+    fs::create_dir_all(&status).unwrap();
+    run(root, "todo");
+    fs::write(
+        status.join("Kit.md"),
+        "## Waits on the user\n- Deploy? -> link\n",
+    )
+    .unwrap();
+    run(root, "todo");
+    let panel = fs::read_to_string(coord.join("user-todo.md")).unwrap();
+    assert_eq!(panel, "\n## Kit.md\n- [now] Deploy? -> link\n");
+    let alerts = fs::read_to_string(root.join("todo.alerts")).unwrap();
+    assert!(alerts.contains("TODO 1 new: Kit.md: Deploy? -> link"));
+    let usage = root.join(".claude/context-usage");
+    fs::create_dir_all(&usage).unwrap();
+    fs::write(usage.join("test.usage"), r#"{"seven_day_pct":42}"#).unwrap();
+    run(root, "usage");
+    let data = fs::read_to_string(coord.join("usage-cache.json")).unwrap();
+    assert!(data.contains("\"used\":42"));
+}

@@ -1,0 +1,87 @@
+use super::{BTreeMap, Path, Result, State, Status, watch};
+use serde_json::{Value, json};
+use std::{collections::BTreeSet, fs};
+fn age(seconds: i64) -> String {
+    match seconds {
+        ..60 => "now".into(),
+        60..3600 => format!("{}m", seconds / 60),
+        3600..86400 => format!("{}h", seconds / 3600),
+        _ => format!("{}d", seconds / 86400),
+    }
+}
+pub(super) fn save(
+    path: &Path,
+    out: &Path,
+    state: &State,
+    rows: &BTreeMap<String, Status>,
+    now: i64,
+) -> Result<()> {
+    let parent = path.parent().unwrap_or(Path::new("."));
+    let _lock = watch::lock(
+        parent,
+        &path.file_name().unwrap_or_default().to_string_lossy(),
+    )?;
+    let mut data: Value = if path.try_exists()? {
+        serde_json::from_str(&watch::read(path, 8 * 1024 * 1024)?)?
+    } else {
+        json!({})
+    };
+    let dismissed = data["dismissed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|k| state.active.contains_key(*k))
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
+    let parked = rows
+        .iter()
+        .filter(|(_, s)| matches!(s, Status::Parked))
+        .map(|(k, _)| k.clone())
+        .collect::<BTreeSet<_>>();
+    let mut lines = render(&mut data, state, now, &parked, &dismissed);
+    data["dismissed"] = json!(dismissed);
+    data["parked_sources"] = json!(parked);
+    watch::atomic(path, &serde_json::to_vec(&data)?)?;
+    if lines.is_empty() {
+        lines.push("Nothing waits on you.".into());
+    }
+    if let Some(dir) = out.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    watch::atomic(out, format!("{}\n", lines.join("\n")).as_bytes())
+}
+fn data_time(state: &State, key: &str) -> i64 {
+    state.since.get(key).copied().unwrap_or_default()
+}
+
+fn render(
+    data: &mut Value,
+    state: &State,
+    now: i64,
+    parked: &BTreeSet<String>,
+    dismissed: &BTreeSet<String>,
+) -> Vec<String> {
+    data["items"] = json!({});
+    data["first_seen"] = json!({});
+    let mut lines = vec![];
+    let mut previous = "";
+    for key in state.active.keys() {
+        let Some((source, text)) = key.split_once('\0') else {
+            continue;
+        };
+        let seen = data_time(state, key);
+        data["items"][key] = json!({"id":key,"source":source,"text":text});
+        data["first_seen"][key] = seen.into();
+        if dismissed.contains(key) || parked.contains(source) {
+            continue;
+        }
+        if source != previous {
+            lines.push(format!("\n## {source}"));
+            previous = source;
+        }
+        lines.push(format!("- [{}] {text}", age(now - seen)));
+    }
+
+    lines
+}

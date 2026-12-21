@@ -1,11 +1,14 @@
 mod answers;
 mod context;
 mod event;
+mod focus;
 mod hog;
 mod inbox;
 mod pressure;
 mod reviews;
 mod runner;
+mod todo;
+mod usage;
 mod workers;
 use crate::{
     external::watch::{self, Store},
@@ -18,6 +21,9 @@ use std::{io, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Mode {
+    Usage,
+    Focus,
+    Todo,
     Prs,
     Audit,
     Pulls,
@@ -44,6 +50,9 @@ impl Mode {
             Self::Pulls => "pulls",
             Self::Audit => "audit",
             Self::Prs => "prs",
+            Self::Todo => "todo",
+            Self::Focus => "focus",
+            Self::Usage => "usage",
             Self::Feed => "feed",
         }
     }
@@ -51,12 +60,14 @@ impl Mode {
         match self {
             Self::Balance => (60, 300),
             Self::Hog => (5, 120),
-            Self::Host | Self::Workers | Self::Answers => (60, 120),
+            Self::Todo | Self::Host | Self::Workers | Self::Answers => (60, 120),
             Self::Context => (300, 120),
             Self::Inbox => (5, 60),
             Self::Pulls => (150, 600),
             Self::Audit => (1800, 1800),
             Self::Prs => (60, 600),
+            Self::Focus => (900, 120),
+            Self::Usage => (60, 30),
             Self::Feed => (1, 5),
         }
     }
@@ -105,6 +116,9 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
         Mode::Answers => answers::scan(&mut db, &old, paths, now),
         Mode::Inbox => inbox::deliver(&db, paths, now),
         Mode::Prs | Mode::Audit | Mode::Pulls => reviews::scan(mode, &mut db, &old, paths, now),
+        Mode::Todo => todo::scan(&mut db, &old, paths, now),
+        Mode::Focus => focus::scan(paths),
+        Mode::Usage => usage::scan(paths, now),
         Mode::Feed => inbox::follow(&db, now),
     }
 }

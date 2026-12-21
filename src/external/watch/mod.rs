@@ -160,5 +160,6 @@ pub(crate) mod machine;
 pub(crate) use feed::append;
 pub(crate) mod balance;
 pub(crate) mod pulls;
+pub(crate) mod quota;
 pub(crate) mod roster;
 pub(crate) mod sensors;
