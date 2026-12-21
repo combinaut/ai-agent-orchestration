@@ -4,7 +4,7 @@ mod layer;
 mod lists;
 mod models;
 mod quota;
-mod schema;
+pub(crate) mod schema;
 mod validate;
 
 pub(crate) use layer::Layer;

@@ -44,7 +44,9 @@ impl<'a> Start<'a> {
             return Err(Error::Usage("bad worker name or pane id"));
         }
         let model = self.model(settings)?;
-        if !settings["ORCH_PROVIDERS"]
+        if !settings
+            .get("ORCH_PROVIDERS")
+            .map_or("", String::as_str)
             .split(',')
             .any(|p| p == self.tool.name)
         {
@@ -99,12 +101,15 @@ impl<'a> Start<'a> {
     }
 
     fn model<'b>(&'b self, values: &'b Values) -> Result<&'b str> {
-        let Some(keys) = self.tool.models else {
-            return values["ORCH_CLAUDE_TIERS"]
+        let Some(models) = &self.tool.models else {
+            return values
+                .get("ORCH_CLAUDE_TIERS")
+                .map_or("", String::as_str)
                 .split(',')
                 .find(|s| *s == self.tier)
                 .ok_or(Error::Usage("expected enabled Claude tier"));
         };
+        let keys = models.pair.each_ref().map(|s| s.env);
         let review = matches!(self.tool.launch, Launch::Reasoning(_));
         let key = match self.tier {
             "worker" => keys[0],
@@ -114,7 +119,7 @@ impl<'a> Start<'a> {
             id if self.tool.launch == Launch::Scoped && listed(id, values) => return Ok(id),
             _ => return Err(Error::Usage("invalid worker tier or unlisted model")),
         };
-        let value = values[key].as_str();
+        let value = values.get(key).map_or("", String::as_str);
         if value.is_empty() || value.starts_with(['-', '<']) {
             return Err(Error::Message(format!(
                 "{} is not configured. Set {key}",
@@ -147,7 +152,9 @@ fn listed(id: &str, values: &Values) -> bool {
     !id.starts_with('-')
         && !id.contains([',', '*', '?', '[', ']'])
         && !id.contains(char::is_whitespace)
-        && values["ORCH_PI_MODELS"].split(',').any(|entry| entry == id)
+        && values
+            .get("ORCH_PI_MODELS")
+            .is_some_and(|list| list.split(',').any(|entry| entry == id))
 }
 
 fn effort<'a>(values: &'a Values, tier: &str) -> &'a str {

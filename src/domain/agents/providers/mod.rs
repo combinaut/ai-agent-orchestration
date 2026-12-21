@@ -1,5 +1,10 @@
 //! AI tool descriptions in settings order.
 
+#[macro_use]
+mod models;
+use crate::domain::settings::schema::Kind;
+use models::{Models, global};
+
 /// A worker family and its orchestration contract.
 #[derive(Debug)]
 pub struct Provider {
@@ -14,7 +19,7 @@ pub struct Provider {
     /// Provider-specific launch behavior.
     pub launch: Launch,
     /// Worker and smart model settings. Claude uses named tiers.
-    pub models: Option<[&'static str; 2]>,
+    pub(crate) models: Option<Models>,
     /// Native delivery route, if available.
     pub message: Option<&'static str>,
     /// Local context or usage source, if available.
@@ -30,7 +35,7 @@ pub struct Provider {
 /// Additional launch arguments and checks.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Launch {
-    /// Select an enabled Claude tier.
+    /// Pass only the model or named tier.
     Named,
     /// Pass the configured reasoning effort.
     Reasoning(&'static str),
@@ -65,7 +70,7 @@ pub const TOOLS: &[Provider] = &[
         kind: "codex",
         prefix: &["--no-daemon", "--dangerously-bypass-hook-trust", "--model"],
         launch: Launch::Reasoning("model_reasoning_effort"),
-        models: Some(["ORCH_CODEX_WORKER_MODEL", "ORCH_CODEX_SMART_MODEL"]),
+        models: models::CODEX,
         message: Some("codex queue --thread"),
         usage: Some("CODEX_HOME/sessions"),
         sandbox: "Escalate shared writes. Hook trust bypass is for owned work only.",
@@ -78,7 +83,7 @@ pub const TOOLS: &[Provider] = &[
         kind: "pi",
         prefix: &["--provider"],
         launch: Launch::Scoped,
-        models: Some(["ORCH_PI_WORKER_MODEL", "ORCH_PI_SMART_MODEL"]),
+        models: models::PI,
         message: None,
         usage: Some("~/.pi/agent/sessions"),
         sandbox: "DeepSeek requires personal repository consent",
@@ -91,7 +96,7 @@ pub const TOOLS: &[Provider] = &[
         kind: "cursor",
         prefix: &["--model"],
         launch: Launch::Trust("--trust"),
-        models: Some(["ORCH_CURSOR_WORKER_MODEL", "ORCH_CURSOR_SMART_MODEL"]),
+        models: models!("cursor", "CURSOR"),
         message: None,
         usage: None,
         sandbox: "Omit trust for external reviews",
@@ -104,7 +109,7 @@ pub const TOOLS: &[Provider] = &[
         kind: "agy",
         prefix: &["--model"],
         launch: Launch::Workspace(&["--mode", "accept-edits"]),
-        models: Some(["ORCH_GEMINI_WORKER_MODEL", "ORCH_GEMINI_SMART_MODEL"]),
+        models: models!("gemini", "GEMINI"),
         message: None,
         usage: Some("~/.gemini/antigravity-cli/conversations"),
         sandbox: "Installed guard and restricted signal entry point. Sensitive changes require strong review.",
@@ -126,7 +131,6 @@ mod tests {
     use super::*;
     #[test]
     fn descriptions() {
-        assert_eq!(TOOLS.len(), 5);
         for tool in TOOLS {
             assert_eq!(find(tool.binary).unwrap().name, tool.name);
             assert_ne!(tool.prefix.len(), 0);

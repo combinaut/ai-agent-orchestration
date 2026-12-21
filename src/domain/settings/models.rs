@@ -9,15 +9,23 @@ fn filled(value: &str) -> bool {
     !(value.is_empty() || value.starts_with('<') && value.ends_with('>'))
 }
 
+fn configured<'a>(values: &'a Values, key: &str) -> Option<&'a String> {
+    values.get(key).filter(|v| filled(v))
+}
+
 fn inferred(values: &Values) -> String {
     crate::providers::TOOLS
         .iter()
         .filter(|tool| match tool.launch {
-            crate::providers::Launch::Named | crate::providers::Launch::Reasoning(_) => true,
-            crate::providers::Launch::Scoped if filled(&values["ORCH_PI_MODELS"]) => true,
+            crate::providers::Launch::Named if tool.models.is_none() => true,
+            crate::providers::Launch::Reasoning(_) => true,
+            crate::providers::Launch::Scoped if configured(values, "ORCH_PI_MODELS").is_some() => {
+                true
+            }
             _ => tool
                 .models
-                .is_some_and(|keys| keys.iter().any(|key| filled(&values[key]))),
+                .as_ref()
+                .is_some_and(|m| m.pair.iter().any(|s| configured(values, s.env).is_some())),
         })
         .map(|t| t.name)
         .collect::<Vec<_>>()
@@ -75,7 +83,7 @@ fn blocks(text: &str, warnings: &mut Vec<String>) -> String {
 }
 
 pub(super) fn normalize(values: &mut Values, warnings: &mut Vec<String>) -> Result<()> {
-    let enabled = &values["ORCH_PROVIDERS"];
+    let enabled = values.get("ORCH_PROVIDERS").map_or("", String::as_str);
     let providers = if enabled.is_empty() {
         inferred(values)
     } else {
@@ -84,23 +92,32 @@ pub(super) fn normalize(values: &mut Values, warnings: &mut Vec<String>) -> Resu
     values.insert("ORCH_PROVIDERS", providers);
     values.insert(
         "ORCH_CLAUDE_TIERS",
-        sorted(Kind::Tiers, &values["ORCH_CLAUDE_TIERS"])?,
+        sorted(
+            Kind::Tiers,
+            values.get("ORCH_CLAUDE_TIERS").map_or("", String::as_str),
+        )?,
     );
     values.insert(
         "ORCH_STATUSLINE_BLOCKS",
-        blocks(&values["ORCH_STATUSLINE_BLOCKS"], warnings),
+        blocks(
+            values
+                .get("ORCH_STATUSLINE_BLOCKS")
+                .map_or("", String::as_str),
+            warnings,
+        ),
     );
-    for [a, b] in crate::providers::TOOLS
+    for models in crate::providers::TOOLS
         .iter()
         .filter(|t| t.launch != crate::providers::Launch::Scoped)
-        .filter_map(|t| t.models)
+        .filter_map(|t| t.models.as_ref())
     {
-        match (filled(&values[a]), filled(&values[b])) {
-            (true, false) => {
-                values.insert(b, values[a].clone());
+        let [a, b] = models.pair.each_ref().map(|s| s.env);
+        match (configured(values, a), configured(values, b)) {
+            (Some(value), None) => {
+                values.insert(b, value.clone());
             }
-            (false, true) => {
-                values.insert(a, values[b].clone());
+            (None, Some(value)) => {
+                values.insert(a, value.clone());
             }
             _ => (),
         }

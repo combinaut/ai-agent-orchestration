@@ -150,3 +150,20 @@ fn tabs_survive_printing() {
     let lines = print("", &env, &file("").unwrap(), "", 0.0, &mut vec![]).unwrap();
     assert!(lines.contains("ORCH_PR_AUTHOR=a\tb\n"));
 }
+
+#[test]
+fn missing_model_settings() {
+    let mut values = resolve("", &Values::new(), &file("").unwrap());
+    for model in crate::providers::TOOLS
+        .iter()
+        .filter_map(|t| t.models.as_ref())
+    {
+        let [a, b] = model.pair.each_ref().map(|s| s.env);
+        assert!(values.remove(a).is_some());
+        assert!(values.remove(b).is_some());
+    }
+    values.insert("ORCH_CURSOR_SMART_MODEL", "active".into());
+    models::normalize(&mut values, &mut vec![]).unwrap();
+    assert_eq!(values["ORCH_CURSOR_WORKER_MODEL"], "active");
+    assert!(values["ORCH_PROVIDERS"].contains("cursor"));
+}
