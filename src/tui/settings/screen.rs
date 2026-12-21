@@ -30,6 +30,10 @@ impl App {
         self.hits.clear();
         self.tabs(frame, take(&mut area, 1));
         self.summary(frame, &mut area);
+        if self.doctor_open() {
+            self.doctor.draw(frame, area);
+            return;
+        }
         if let Some(q) = &self.query {
             frame.render_widget(
                 Line::from(format!(" / {q}▏")).style(FOOTER),
@@ -56,7 +60,7 @@ impl App {
             self.tab
         };
         let mut x = area.x;
-        for &(tab, name) in &TABS[first_tab(active, area.width)..] {
+        for &(tab, name) in &TABS[super::pages::first_tab(active, area.width)..] {
             let width = u16::try_from(name.len() + 2).unwrap_or_default();
             if width > area.right() - x && tab != active {
                 break;
@@ -181,19 +185,4 @@ impl App {
             }
         }
     }
-}
-
-fn first_tab(active: Tab, width: u16) -> usize {
-    let mut start = 0;
-    let end = active as usize;
-    while start < end
-        && TABS[start..=end]
-            .iter()
-            .map(|(_, s)| s.len() + 2)
-            .sum::<usize>()
-            > usize::from(width)
-    {
-        start += 1;
-    }
-    start
 }

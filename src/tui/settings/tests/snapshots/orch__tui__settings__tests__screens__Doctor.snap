@@ -1,0 +1,30 @@
+---
+source: src/tui/settings/tests/screens.rs
+expression: "picture(&mut app, 100, 26)"
+---
+ Status line  Panels  Models  Source control  Advanced  Doctor
+Checking…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+a Apply · ↑↓ scroll · ←→ tabs · q close

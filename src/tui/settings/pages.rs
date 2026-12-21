@@ -7,6 +7,9 @@ impl App {
         self.query = None;
         self.notice.clear();
         self.refresh();
+        if tab == Tab::Doctor {
+            self.doctor.open();
+        }
     }
 
     pub(super) fn switch(&mut self, right: bool) {
@@ -23,4 +26,19 @@ impl App {
             .map_or_else(String::new, |e| e.to_string());
         self.refresh();
     }
+}
+
+pub(super) fn first_tab(active: Tab, width: u16) -> usize {
+    let mut start = 0;
+    let end = active as usize;
+    while start < end
+        && TABS[start..=end]
+            .iter()
+            .map(|(_, s)| s.len() + 2)
+            .sum::<usize>()
+            > usize::from(width)
+    {
+        start += 1;
+    }
+    start
 }

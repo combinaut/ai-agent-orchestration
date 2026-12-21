@@ -97,7 +97,7 @@ fn drive(app: &mut App, terminal: &mut DefaultTerminal, stop: &AtomicBool) -> io
         }
         if event::poll(Duration::from_millis(100))? {
             app.event(&event::read()?);
-        } else if !refresh {
+        } else if !refresh && !app.poll_doctor() {
             continue;
         }
         if !app.finished() {

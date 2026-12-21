@@ -27,7 +27,7 @@ fn tab_screens() {
 fn native_tabs_wrap_in_both_directions() {
     let (mut app, _home) = setup(Tab::StatusLine);
     app.event(&key(Key::Left));
-    assert!(app.tab == Tab::Advanced);
+    assert!(app.tab == Tab::Doctor);
     app.event(&key(Key::Right));
     assert!(app.tab == Tab::StatusLine);
     assert_eq!(
@@ -37,7 +37,8 @@ fn native_tabs_wrap_in_both_directions() {
             "Panels",
             "Models",
             "Source control",
-            "Advanced"
+            "Advanced",
+            "Doctor"
         ]
     );
 }

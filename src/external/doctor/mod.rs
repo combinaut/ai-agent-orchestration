@@ -13,6 +13,10 @@ use std::{
 };
 use subprocess::Exec;
 mod advice;
+pub(crate) mod batch;
+pub(crate) fn ai_enabled() -> bool {
+    settings::resolved().is_ok_and(|v| v["ORCH_DOCTOR_AI"] == "1")
+}
 mod catalog;
 mod install;
 mod local;

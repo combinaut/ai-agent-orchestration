@@ -16,6 +16,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(hide = true)]
+    DoctorBatch,
     /// Inspect the installation and suggest fixes.
     Doctor(doctor::Args),
     /// Map legacy files or scan a pull request.
@@ -48,39 +50,31 @@ mod settings;
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
-    match Cli::try_parse() {
-        Ok(Cli {
-            command: Command::Doctor(args),
-        }) => args.run(),
-        Ok(Cli {
-            command: Command::Legacy { action },
-        }) => action.run(),
-        Ok(Cli {
-            command: Command::Popup {
-                page: Popup::Settings,
-            },
-        }) => popup(),
-        Ok(Cli {
-            command: Command::Settings { files },
-        }) => {
-            // Clap consumes a leading separator even for trailing arguments.
+    let command = match Cli::try_parse() {
+        Ok(cli) => cli.command,
+        Err(error) => {
+            if let Err(source) = error.print() {
+                return report_error(ExitCode::FAILURE, source);
+            }
+            return ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1));
+        }
+    };
+    match command {
+        Command::DoctorBatch => crate::external::doctor::batch::run(),
+        Command::Doctor(args) => args.run(),
+        Command::Legacy { action } => action.run(),
+        Command::Popup {
+            page: Popup::Settings,
+        } => popup(),
+        Command::Settings { files } => {
             if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
                 return settings::run(&std::env::args().skip(2).collect::<Vec<_>>());
             }
             settings::run(&files)
         }
-        Ok(Cli {
-            command: Command::Setup(command),
-        }) => match command.run() {
-            Ok(code) => code,
-            Err(error) => report_error(ExitCode::FAILURE, error),
-        },
-        Err(error) => {
-            if let Err(source) = error.print() {
-                return report_error(ExitCode::FAILURE, source);
-            }
-            ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1))
-        }
+        Command::Setup(command) => command
+            .run()
+            .unwrap_or_else(|error| report_error(ExitCode::FAILURE, error)),
     }
 }
 

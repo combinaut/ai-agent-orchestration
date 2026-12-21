@@ -106,6 +106,9 @@ impl App {
     }
 
     pub(super) fn browse(&mut self, key: Key) -> Result<()> {
+        if self.doctor_open() && self.doctor_key(key)? {
+            return Ok(());
+        }
         match key {
             Key::Esc if self.query.is_some() => self.leave_search(),
             Key::Char('q') | Key::Esc => self.quit(),

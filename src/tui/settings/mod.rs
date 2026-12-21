@@ -1,4 +1,5 @@
 mod catalog;
+mod doctor;
 mod editor;
 mod footer;
 mod help;
@@ -22,14 +23,16 @@ enum Tab {
     Models,
     SourceControl,
     Advanced,
+    Doctor,
 }
 
-const TABS: [(Tab, &str); 5] = [
+const TABS: [(Tab, &str); 6] = [
     (Tab::StatusLine, "Status line"),
     (Tab::Panels, "Panels"),
     (Tab::Models, "Models"),
     (Tab::SourceControl, "Source control"),
     (Tab::Advanced, "Advanced"),
+    (Tab::Doctor, "Doctor"),
 ];
 
 #[derive(Clone, Copy)]
@@ -66,12 +69,14 @@ pub(super) struct App {
     notice: String,
     error: String,
     hits: Vec<(Rect, Hit)>,
+    doctor: doctor::Panel,
     ready: bool,
     pub(super) open_editor: bool,
 }
 
 pub(crate) fn run(store: Box<dyn Store>, draft: Draft) -> ExitCode {
     let mut app = App::new(store, draft);
+    app.doctor.live = true;
     match window::run(&mut app) {
         Ok(code) => ExitCode::from(code),
         Err(e) => {
@@ -95,6 +100,7 @@ impl App {
             notice: String::new(),
             error: String::new(),
             hits: vec![],
+            doctor: doctor::Panel::default(),
             ready: false,
             open_editor: false,
         };
