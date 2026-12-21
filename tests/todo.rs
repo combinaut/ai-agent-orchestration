@@ -61,3 +61,5 @@ fn compare(home: &Path) {
     fs::write(home.join("state"), before).unwrap();
     assert_eq!(run(home, false), expected);
 }
+#[path = "todo/questions.rs"]
+mod questions;

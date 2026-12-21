@@ -27,7 +27,7 @@ mod settings;
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
-        Ok(Cli { command: Command::Todo(command) }) => command.run().map_or_else(|error| { eprintln!("{error}"); ExitCode::from(error.code()) }, |()| ExitCode::SUCCESS),
+        Ok(Cli { command: Command::Todo(command) }) => command.run().map_or_else(|error| todo::report(&error), |()| ExitCode::SUCCESS),
         Ok(Cli {
             command: Command::Settings { files },
         }) => {

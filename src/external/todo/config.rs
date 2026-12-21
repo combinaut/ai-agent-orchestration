@@ -7,6 +7,11 @@ pub(crate) struct Config {
 }
 
 impl Config {
+    pub(super) fn program(&self, key: &str, default: &str) -> std::ffi::OsString {
+        self.values
+            .get(key)
+            .map_or_else(|| default.into(), Into::into)
+    }
     pub(crate) fn load() -> Result<Self, Error> {
         let coordinator = Paths::from_env()
             .map_err(|_| Error::Config)?

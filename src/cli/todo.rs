@@ -6,6 +6,12 @@ use std::path::PathBuf;
 
 #[derive(clap::Subcommand)]
 pub(super) enum Command {
+    /// Open, hide or close a coordinator question.
+    #[command(disable_help_flag = true)]
+    AskUserQuestion {
+        #[arg(allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Merge architect waits into the to-do list.
     #[command(alias = "user-todo")]
     Todo {
@@ -24,6 +30,7 @@ impl Command {
     pub(super) fn run(self) -> Result<(), Error> {
         let config = Config::load()?;
         match self {
+            Self::AskUserQuestion { args } => todo::question::execute(&config, &args),
             Self::Todo {
                 status_dir,
                 state,
@@ -38,4 +45,11 @@ impl Command {
             ),
         }
     }
+}
+
+pub(super) fn report(error: &Error) -> std::process::ExitCode {
+    if !matches!(error, Error::Child) {
+        eprintln!("{error}");
+    }
+    std::process::ExitCode::from(error.code())
 }
