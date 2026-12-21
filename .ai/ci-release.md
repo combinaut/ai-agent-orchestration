@@ -1,0 +1,22 @@
+---
+applyTo: ".github/**, mise.rust.toml, .cargo/**, get.sh, release-please-config.json, .release-please-manifest.json, docs/ci.md"
+paths:
+  - ".github/**"
+  - "mise.rust.toml"
+  - ".cargo/**"
+  - "get.sh"
+  - "release-please-config.json"
+  - ".release-please-manifest.json"
+  - "docs/ci.md"
+trigger: model_decision
+description: "Read this orch guide on ci and releases before working on .github/**, mise.rust.toml, .cargo/**, get.sh, release-please-config.json, .release-please-manifest.json, docs/ci.md."
+---
+
+# CI and releases
+
+- Keep local mise checks aligned with Validate on Ubuntu and macOS. Both run formatting, file and nesting checks, Clippy with warnings denied, dependency checks and the full Rust suite.
+- Keep the PR Tabs path filter aligned with extension and native host inputs. Check lint, types, tests and the committed extension build together.
+- Check shell scripts with ShellCheck and shfmt, the rendered Homebrew formula with Ruby syntax checking, and Markdown with rumdl. Check links with Lychee.
+- Release Please manages versions, the lockfile, changelog and draft release. Stage native x86_64 and ARM64 binaries for both macOS and Linux. Each binary must match the tag version and fit the 16 MiB download limit.
+- Pair each `orch-<target>` with `orch-<target>.sha256` containing the lowercase digest, two spaces and the filename. Publish only after all four pairs pass. Leave failures in draft.
+- The tap job opens a formula PR in `combinaut/homebrew-tap` using the published assets and checksums. A missing `HOMEBREW_TAP_TOKEN` skips that job's update. See [CI and releases](../docs/ci.md).
