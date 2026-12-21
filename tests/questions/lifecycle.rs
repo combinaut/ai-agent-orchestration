@@ -1,5 +1,9 @@
 use super::{OPEN, command, fixture, fs, read};
 use std::env;
+
+#[path = "anchors.rs"]
+mod anchors;
+
 #[test]
 fn probe() {
     if env::var_os("ORCH_TEST_QUESTION_PROBE").is_some() {

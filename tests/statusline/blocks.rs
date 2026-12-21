@@ -1,4 +1,15 @@
 use super::*;
+
+#[test]
+fn ignores_unknown_block_with_spaces() {
+    let home = tempfile::tempdir().unwrap();
+    let vars = [("ORCH_STATUSLINE_BLOCKS", "unknown model,model")];
+    assert_eq!(
+        render(home.path(), &prompt(), &vars),
+        "\x1b[32mClaude\x1b[0m\n"
+    );
+}
+
 #[test]
 fn order_and_overrides() {
     let home = tempfile::tempdir().unwrap();

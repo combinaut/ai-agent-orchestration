@@ -1,4 +1,27 @@
 use super::{git, line, tracked};
+
+#[test]
+fn branch_link_encodes_special_characters_and_keeps_slash() {
+    let home = tempfile::tempdir().unwrap();
+    let d = home.path();
+    tracked(d);
+    git(d, &["switch", "-q", "-c", "feat/a#b%d+e&f"]);
+    git(d, &["config", "branch.feat/a#b%d+e&f.remote", "origin"]);
+    git(
+        d,
+        &[
+            "config",
+            "branch.feat/a#b%d+e&f.merge",
+            "refs/heads/feat/a#b%d+e&f",
+        ],
+    );
+    let text = line(d);
+    assert!(
+        text.contains("\x1b]8;;https://github.com/test/shop/tree/feat/a%23b%25d%2Be%26f\x07"),
+        "{text:?}"
+    );
+}
+
 #[test]
 fn origin_fallback() {
     let home = tempfile::tempdir().unwrap();
