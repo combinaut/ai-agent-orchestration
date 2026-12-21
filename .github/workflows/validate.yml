@@ -81,7 +81,7 @@ jobs:
           filters: |
             pr_tabs:
               - 'chrome/pr-tabs/**'
-              - 'scripts/ci/pr-tabs.sh'
+              - '.github/scripts/pr-tabs.sh'
               - '.github/workflows/validate.yml'
               - 'src/**'
               - 'Cargo.*'
@@ -123,4 +123,4 @@ jobs:
       - name: Build native host
         run: cargo build --locked --bin orch
       - name: Check extension lint, types, tests and committed build
-        run: scripts/ci/pr-tabs.sh
+        run: .github/scripts/pr-tabs.sh
