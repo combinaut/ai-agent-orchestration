@@ -86,6 +86,86 @@ fn restricted_command(home: &Path, args: &[std::ffi::OsString]) -> Option<Comman
 mod tests {
     use super::*;
     #[test]
+    fn forwarding() {
+        for raw in [
+            "heartbeat",
+            "heartbeat --new-job",
+            "ask --question q --options a,b",
+            "ask --question q --options a,b --timeout 600",
+            "done --outcome succeeded --report /r --summary passed",
+            "done --outcome failed --report /r --summary failed",
+        ] {
+            forwards(&raw.split_whitespace().collect::<Vec<_>>());
+        }
+        forwards(&[
+            "ask",
+            "--question",
+            "$(touch pwned); | * && >file",
+            "--options",
+            "a b,\"c\",'d'\nline",
+        ]);
+        forwards(&[
+            "done",
+            "--outcome",
+            "failed",
+            "--report",
+            "/r",
+            "--summary",
+            "",
+        ]);
+    }
+
+    fn forwards(words: &[&str]) {
+        assert!(valid(words));
+        let args = words
+            .iter()
+            .map(std::ffi::OsString::from)
+            .collect::<Vec<_>>();
+        let cmd = restricted_command(Path::new("/home/test"), &args).unwrap();
+        assert_eq!(cmd.get_current_dir(), Some(Path::new("/")));
+        assert!(
+            cmd.get_args()
+                .eq(std::iter::once("signal").chain(words.iter().copied()))
+        );
+    }
+
+    #[test]
+    fn malformed() {
+        for line in [
+            "",
+            "list",
+            "heartbeat --bad",
+            "heartbeat --new-job --bad",
+            "ask --question q",
+            "ask --options a --question q",
+            "ask --question q --options a --timeout",
+            "ask --question q --options a --timeout 5 more",
+            "ask --question q --bad a",
+            "ask --question q --options -a",
+            "done --outcome failed --report x",
+            "done --report x --outcome failed --summary s",
+            "done --outcome failed --report x --summary s --bad",
+            "done --outcome other --report x --summary s",
+            "done --outcome failed --report --bad --summary s",
+        ] {
+            assert!(
+                !valid(&line.split_whitespace().collect::<Vec<_>>()),
+                "{line}"
+            );
+        }
+        for t in ["", "abc", "5x", "-1", "1.5"] {
+            assert!(!valid(&[
+                "ask",
+                "--question",
+                "q",
+                "--options",
+                "a",
+                "--timeout",
+                t
+            ]));
+        }
+    }
+    #[test]
     fn restricted() {
         assert!(valid(&["heartbeat", "--new-job"]));
         assert!(valid(&[

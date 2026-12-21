@@ -9,6 +9,10 @@ use std::{
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn fake() -> Result {
+    if env::var_os("CALLER").is_none() {
+        assert!(env::var_os("BASH_ENV").is_none());
+        assert!(env::var_os("BASH_FUNC_readlink%%").is_none());
+    }
     let args: Vec<_> = env::args().skip(1).collect();
     let words: Vec<_> = args.iter().map(String::as_str).collect();
     let result = match words.as_slice() {

@@ -1,5 +1,7 @@
 use super::{Command, Path, Result, env, fs, ok, start::worker};
 use std::os::unix::fs::symlink;
+#[path = "denials.rs"]
+mod denials;
 #[path = "gemini.rs"]
 mod gemini;
 #[path = "pi.rs"]
@@ -12,6 +14,7 @@ pub(super) fn run() -> Result {
     for provider in ["codex", "cursor", "pi", "gemini"] {
         invalid(home, provider)?;
     }
+    denials::checks()?;
     gemini::checks()?;
     pi::checks(home)
 }

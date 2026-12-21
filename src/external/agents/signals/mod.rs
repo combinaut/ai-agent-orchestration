@@ -60,8 +60,25 @@ fn digest(pane: &str) -> String {
     hex::encode(Sha256::digest(pane.as_bytes()))
 }
 
+#[cfg(test)]
+mod tests;
 impl Store {
     fn lock(&self, wait: Option<(&Ask, bool)>) -> Result<Option<File>> {
+        self.lock_with(wait, |file, request| {
+            if let Some((ask, creating)) = request {
+                super::lock::until(file, ask.deadline(), Duration::from_millis(50), || {
+                    creating && ask.cancelled()
+                })
+            } else {
+                file.lock()
+            }
+        })
+    }
+    fn lock_with(
+        &self,
+        wait: Option<(&Ask, bool)>,
+        lock: impl FnOnce(&File, Option<(&Ask, bool)>) -> io::Result<()>,
+    ) -> Result<Option<File>> {
         if env::var_os("ORCH_ANSWERS_LOCK_HELD").is_some_and(|v| !v.is_empty()) {
             return Ok(None);
         }
@@ -72,14 +89,7 @@ impl Store {
             .append(true)
             .open(self.panel.join(".answers.lock"))
             .map_err(denied)?;
-        if let Some((ask, creating)) = wait {
-            super::lock::until(&file, ask.deadline(), Duration::from_millis(50), || {
-                creating && ask.cancelled()
-            })
-            .map_err(denied)?;
-        } else {
-            file.lock().map_err(denied)?;
-        }
+        lock(&file, wait).map_err(denied)?;
         Ok(Some(file))
     }
 
