@@ -1,13 +1,12 @@
 #!/bin/bash
 # /bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
-set -eu
-
-download() {
-  curl -qfsSL --proto '=https' --max-redirs 5 --max-time 90 --max-filesize "$3" -o "$2" "$1"
-  test -s "$2"
-}
-
 main() {
+  set -eu
+  download() {
+    curl -qfsSL --proto '=https' --max-redirs 5 --max-time 90 --max-filesize "$3" -o "$2" "$1"
+    test -s "$2"
+  }
+
   case "$(uname -s)-$(uname -m)" in
     Darwin-arm64) target=aarch64-apple-darwin ;;
     Darwin-x86_64) target=x86_64-apple-darwin ;;

@@ -6,11 +6,13 @@ use std::{
 };
 use tempfile::TempDir;
 const SCRIPT: &str = include_str!("../get.sh");
+const INSTALL: &str = r#"/bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)""#;
 const CURL: &str = r#"#!/bin/sh
 for arg do
   case "$arg" in
     */get.sh)
       case "$CASE" in
+        short) sed '$d' "$HOME/get.sh"; exit 0;;
         prefix) sed '$d' "$HOME/get.sh"; exit 1;;
         fail) sed '$s/}$//' "$HOME/get.sh"; echo 'cut off' >&2; exit 1;;
         empty) exit 0;;
@@ -109,12 +111,10 @@ fn terminal(command: &str) -> Command {
     }
     child
 }
-fn install_line() -> &'static str {
-    SCRIPT.lines().nth(1).unwrap().strip_prefix("# ").unwrap()
-}
 #[test]
 fn documented_download() {
-    let line = install_line();
+    let line = INSTALL;
+    assert_eq!(SCRIPT.lines().nth(1).unwrap(), format!("# {line}"));
     for doc in [
         include_str!("../README.md"),
         include_str!("../docs/installer.md"),
@@ -133,16 +133,22 @@ fn documented_download() {
 #[test]
 fn incomplete_downloads_do_not_install() {
     let home = Home::new();
-    for case in ["fail", "empty", "prefix", "asset", "mismatch"] {
-        let out = home.run(install_line(), case, false);
-        if matches!(case, "empty" | "prefix") {
-            assert!(!home.0.path().join(".local").exists());
-        } else {
-            assert!(!out.status.success(), "{case} {out:?}");
-        }
+    for case in ["fail", "empty", "prefix", "short"] {
+        let out = home.run(INSTALL, case, false);
+        assert!(!home.0.path().join(".local").exists(), "{case} {out:?}");
         if case == "fail" {
+            assert!(!out.status.success(), "{out:?}");
             assert!(String::from_utf8_lossy(&out.stderr).contains("cut off"));
         }
+        assert!(!home.0.path().join("called").exists());
+    }
+}
+#[test]
+fn invalid_release_assets_do_not_install() {
+    for case in ["asset", "mismatch"] {
+        let home = Home::new();
+        let out = home.run(INSTALL, case, false);
+        assert!(!out.status.success(), "{case} {out:?}");
         assert!(!home.0.path().join(".local/bin/orch").exists());
         assert!(!home.0.path().join("called").exists());
     }
@@ -150,14 +156,12 @@ fn incomplete_downloads_do_not_install() {
 #[test]
 fn truncated_invocation() {
     let home = Home::new();
-    for suffix in ["", "{ main \"$@\";"] {
-        fs::write(
-            home.0.path().join("partial"),
-            format!("{}{suffix}", SCRIPT.split("{ main").next().unwrap()),
-        )
-        .unwrap();
+    let script = SCRIPT.trim_end();
+    let start = script.rfind('\n').unwrap() + 1;
+    for cut in start..script.len() {
+        fs::write(home.0.path().join("partial"), &script[..cut]).unwrap();
         home.run("cat partial | bash", "ok", false);
-        assert!(!home.0.path().join(".local").exists());
+        assert!(!home.0.path().join(".local").exists(), "cut at {cut}");
     }
 }
 #[test]
