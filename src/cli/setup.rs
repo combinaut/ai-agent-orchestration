@@ -63,6 +63,7 @@ impl Setup {
             return crate::tui::setup::run(&mut session);
         }
         plain::run(&session)?;
+        crate::external::setup::radar_choice(&session.facts, false)?;
         Ok(ExitCode::SUCCESS)
     }
 }

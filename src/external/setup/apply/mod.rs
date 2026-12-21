@@ -7,6 +7,8 @@ use std::{
 };
 mod backup;
 mod herdr;
+pub(super) use herdr::PYTHON_FIX;
+pub(crate) use herdr::radar_choice;
 pub(super) mod keys;
 pub(super) mod services;
 
@@ -97,6 +99,7 @@ impl<'a> Writer<'a> {
             Action::Restart(p) => services::manage(self.facts, p, services::Mode::Restart)?,
             Action::Plugin(p) => herdr::plugin(self.facts, p)?,
             Action::UnlinkPlugin(id) => herdr::call(self.facts, &["plugin", "unlink", id])?,
+            Action::StartSidebar => herdr::action(self.facts, "combinaut.agents", "start")?,
             Action::RetireRadar => herdr::retire(self.facts)?,
             Action::Refuse(reason) => return Err(Error::Refused(reason.clone())),
             Action::Remove(_) | Action::Clone(_) | Action::Update(_) | Action::Merge(..) => (),

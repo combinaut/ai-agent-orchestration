@@ -37,7 +37,10 @@ fn group(a: &Action) -> &'static str {
         Action::Directory(_) => "Folders",
         Action::Merge(..) => "Hooks",
         Action::Register(_) | Action::Restart(_) | Action::Stop(_) => "Watchers",
-        Action::Plugin(_) | Action::UnlinkPlugin(_) | Action::RetireRadar => "Herdr",
+        Action::Plugin(_)
+        | Action::UnlinkPlugin(_)
+        | Action::RetireRadar
+        | Action::StartSidebar => "Herdr",
         Action::Write(p) | Action::Backup(p) | Action::Remove(p) => file(p),
         _ => "Skills and files",
     }

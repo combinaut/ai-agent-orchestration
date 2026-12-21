@@ -68,6 +68,11 @@ fn environment(facts: &Facts, actions: &mut Vec<Action>) {
     }
     if facts.integration.sidebar == Sidebar::ManagedRadar {
         actions.push(Action::RetireRadar);
+    } else if matches!(
+        facts.integration.sidebar,
+        Sidebar::LocalRadar | Sidebar::GithubRadar
+    ) {
+        actions.push(Action::StartSidebar);
     }
     if let Some(path) = &facts.integration.font {
         actions.push(Action::Write(path.clone()));

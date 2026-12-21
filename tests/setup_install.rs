@@ -174,6 +174,8 @@ mod installed;
 mod integrations;
 #[path = "support/plan.rs"]
 mod plan;
+#[path = "support/radar.rs"]
+mod radar;
 #[path = "support/relocation.rs"]
 mod relocation;
 #[path = "support/doctor/repairs.rs"]

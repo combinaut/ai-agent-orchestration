@@ -154,7 +154,10 @@ fn managed_radar_requires_a_local_directory_on_herdr_0_9_5() {
     listing["result"]["plugins"][0]["plugin_root"] =
         serde_json::json!(saved.canonicalize().unwrap());
     fs::write(repo.path().join("plugins.json"), listing.to_string()).unwrap();
-    assert_eq!(machine::sidebar(&layout, &bin).unwrap(), Sidebar::Ready);
+    assert_eq!(
+        machine::sidebar(&layout, &bin).unwrap(),
+        Sidebar::LocalRadar
+    );
 }
 
 #[test]

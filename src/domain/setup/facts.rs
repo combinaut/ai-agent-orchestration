@@ -38,6 +38,8 @@ pub(crate) enum Sidebar {
     Unavailable,
     Ready,
     ManagedRadar,
+    LocalRadar,
+    GithubRadar,
 }
 
 #[derive(Default)]

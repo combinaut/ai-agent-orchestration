@@ -1,0 +1,56 @@
+use super::*;
+use std::{io::Write, time::Duration};
+
+#[test]
+fn approved_removal_after_sidebar_start() {
+    for (kind, verb) in [("local", "unlink"), ("github", "uninstall")] {
+        let tmp = home();
+        let root = tmp.path();
+        run(&mut prepare(root, kind, false), true);
+        calls(root);
+        let (mut master, slave) = terminal::terminal();
+        let child = terminal::Popup(
+            subprocess::Exec::cmd(env!("CARGO_BIN_EXE_orch"))
+                .arg("setup")
+                .env_clear()
+                .env("HOME", root)
+                .env("TERM", "xterm-256color")
+                .env("ORCH_REPO_URL", root.join("source"))
+                .env("PATH", format!("{}/bin:/usr/bin:/bin", root.display()))
+                .stdin(slave.try_clone().unwrap())
+                .stdout(slave.try_clone().unwrap())
+                .start()
+                .unwrap(),
+        );
+        terminal::picture(&mut master, b"\x1b[?2026l");
+        master.write_all(b"\r\r").unwrap();
+        let output = terminal::picture(&mut master, b"Remove Radar now?");
+        assert_eq!(output.matches("Remove Radar now?").count(), 1);
+        master.write_all(b"Yes\n").unwrap();
+        assert!(
+            child
+                .0
+                .wait_timeout(Duration::from_secs(10))
+                .unwrap()
+                .unwrap()
+                .success()
+        );
+        let log = calls(root);
+        let steps = log
+            .lines()
+            .filter(|s| {
+                s.contains("invoke") || s.contains("hhdebb.herdr-radar") && !s.contains("log list")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            steps,
+            [
+                "plugin action invoke combinaut.agents.start",
+                "plugin action invoke hhdebb.herdr-radar.unconfigure",
+                &format!("plugin {verb} hhdebb.herdr-radar"),
+                "plugin action invoke combinaut.agents.configure"
+            ]
+        );
+        assert!(root.join("user plugin").is_dir());
+    }
+}

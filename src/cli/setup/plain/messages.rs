@@ -16,6 +16,7 @@ pub(super) fn completed(out: &mut impl Write, a: &Action) -> io::Result<()> {
         Action::Register(_) => "registered",
         Action::Stop(_) => "stopped",
         Action::Restart(_) => "restarted",
+        Action::StartSidebar => "started",
         Action::RetireRadar | Action::UnlinkPlugin(_) => "unlinked",
         Action::Refuse(_) => "refused",
     };

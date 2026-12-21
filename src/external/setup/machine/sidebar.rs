@@ -27,7 +27,7 @@ fn herdr_server(bin: &Path) -> Result<HerdrServer, Error> {
     )))
 }
 
-fn radar_root(bin: &Path) -> Result<Option<PathBuf>, Error> {
+fn radar(layout: &Layout, bin: &Path) -> Result<Sidebar, Error> {
     let output = child::run(bin, |command| command.args(["plugin", "list", "--json"]))?;
     if !output.status.success() {
         return Err(Error::Probe(format!(
@@ -46,13 +46,19 @@ fn radar_root(bin: &Path) -> Result<Option<PathBuf>, Error> {
         .iter()
         .find(|p| p["plugin_id"] == "hhdebb.herdr-radar")
     else {
-        return Ok(None);
+        return Ok(Sidebar::Ready);
     };
     match radar["source"]["kind"].as_str().ok_or_else(invalid)? {
-        "local" => Ok(Some(
-            radar["plugin_root"].as_str().ok_or_else(invalid)?.into(),
-        )),
-        _ => Ok(None),
+        "local" => {
+            let root = radar["plugin_root"].as_str().ok_or_else(invalid)?;
+            if managed_radar_runtime(layout)?.as_deref() == Some(Path::new(root)) {
+                Ok(Sidebar::ManagedRadar)
+            } else {
+                Ok(Sidebar::LocalRadar)
+            }
+        }
+        "github" => Ok(Sidebar::GithubRadar),
+        _ => Ok(Sidebar::Ready),
     }
 }
 
@@ -73,12 +79,5 @@ pub(in crate::external::setup) fn sidebar(layout: &Layout, bin: &Path) -> Result
     if herdr_server(bin)? == HerdrServer::Offline {
         return Ok(Sidebar::Ready);
     }
-    let root = radar_root(bin)?;
-    Ok(
-        if root.is_some() && root == managed_radar_runtime(layout)? {
-            Sidebar::ManagedRadar
-        } else {
-            Sidebar::Ready
-        },
-    )
+    radar(layout, bin)
 }

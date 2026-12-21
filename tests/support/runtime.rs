@@ -1,18 +1,18 @@
 use super::*;
 
-fn file(path: &Path, body: &str) {
+pub(super) fn file(path: &Path, body: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, body).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
 }
-fn setup(root: &Path) -> Command {
+pub(super) fn setup(root: &Path) -> Command {
     let mut cmd = command(root, false, "none");
     cmd.env("ORCH_REPO_URL", root.join("source"));
     cmd.env("PATH", format!("{}/bin:/usr/bin:/bin", root.display()))
         .env_remove("ORCH_ENV");
     cmd
 }
-fn fixture(root: &Path) {
+pub(super) fn fixture(root: &Path) {
     source(root);
     fs::remove_file(root.join("bin/herdr")).unwrap();
     file(&root.join("bin/jq"), "#!/bin/sh\nexit 0\n");
@@ -48,7 +48,7 @@ esac
         ),
     );
 }
-fn run(cmd: &mut Command, ok: bool) -> String {
+pub(super) fn run(cmd: &mut Command, ok: bool) -> String {
     let output = cmd.output().unwrap();
     assert_eq!(output.status.success(), ok, "{output:?}");
     format!(
