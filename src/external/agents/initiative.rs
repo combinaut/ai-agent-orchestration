@@ -41,15 +41,7 @@ fn fresh(path: &Path, since: Timestamp) -> bool {
 
 pub(crate) fn check(path: &Path, name: &str) -> Result<String, Failure> {
     let handoff = std::path::absolute(path).map_err(|e| Usage(e.to_string()))?;
-    let file = handoff
-        .file_name()
-        .and_then(|v| v.to_str())
-        .unwrap_or_default();
-    let id = file
-        .strip_prefix("handoff_")
-        .and_then(|s| s.strip_suffix(".md"))
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| Usage("--handoff must be named handoff_<initiative>.md".into()))?;
+    let (file, id) = names(&handoff)?;
     let since =
         session(name).ok_or_else(|| Usage(format!("no live Claude session named {name}")))?;
     let page = format!("initiative_{id}.md");
@@ -81,4 +73,17 @@ pub(crate) fn check(path: &Path, name: &str) -> Result<String, Failure> {
     }
     initiative::validate(&load(&path)?, local).map_err(|s| Refused(format!("{label} {s}")))?;
     Ok(page)
+}
+
+fn names(handoff: &Path) -> Result<(&str, &str), Failure> {
+    let file = handoff
+        .file_name()
+        .and_then(|v| v.to_str())
+        .unwrap_or_default();
+    let id = file
+        .strip_prefix("handoff_")
+        .and_then(|s| s.strip_suffix(".md"))
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| Usage("--handoff must be named handoff_<initiative>.md".into()))?;
+    Ok((file, id))
 }

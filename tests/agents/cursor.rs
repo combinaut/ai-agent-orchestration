@@ -13,6 +13,10 @@ pub(super) fn check(home: &Path) -> Result {
             format!("{prefix} {tier}\n")
         );
     }
+    refusals(home)
+}
+
+fn refusals(home: &Path) -> Result {
     for args in [
         &["--sandbox", "disabled"][..],
         &["--model=x"],

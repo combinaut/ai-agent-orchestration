@@ -99,16 +99,6 @@ impl Popup {
         }
     }
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn error_keeps_command_status() {
-        let status = report_error(ExitCode::from(73), "cannot create file");
-        assert_eq!(status, ExitCode::from(73));
-    }
-}
 
 pub(super) fn fence(command: &super::Command) -> Option<ExitCode> {
     use super::Command;
@@ -136,4 +126,15 @@ fn moving() -> Option<ExitCode> {
             "Orchestration data is moving. Finish setup or undo.",
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn error_keeps_command_status() {
+        let status = report_error(ExitCode::from(73), "cannot create file");
+        assert_eq!(status, ExitCode::from(73));
+    }
 }

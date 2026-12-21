@@ -80,13 +80,8 @@ fn step(
         return Err(malformed());
     }
     let grace = limit.max(if name == "audit" { 4500 } else { 900 });
-    let state = dir.join(format!("{name}.json"));
+    let data = history(&dir.join(format!("{name}.json")))?;
     let beat = dir.join(format!("{name}.heartbeat"));
-    let data = match read(&state, MAX_INPUT) {
-        Ok(text) => serde_json::from_str(&text).ok(),
-        Err(Error::Io(_)) => None,
-        Err(e) => return Err(e),
-    };
     if let Some(value) = &data {
         collect(name, value, old, out)?;
     }
@@ -157,4 +152,12 @@ fn poll(dir: &Path, modes: &[String], limit: u64, cursor: &mut Value) -> Result<
         }
     }
     Ok(out)
+}
+
+fn history(path: &Path) -> Result<Option<Value>> {
+    match read(path, MAX_INPUT) {
+        Ok(text) => Ok(serde_json::from_str(&text).ok()),
+        Err(Error::Io(_)) => Ok(None),
+        Err(e) => Err(e),
+    }
 }

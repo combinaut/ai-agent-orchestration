@@ -47,8 +47,7 @@ fn parse(text: &str) -> Result<Page, regex::Error> {
             current = section
                 .find(&h[2].to_lowercase())
                 .filter(|_| &h[1] == "##")
-                .map(|m| m.as_str().to_owned())
-                .unwrap_or_default();
+                .map_or_default(|m| m.as_str().to_owned());
             page.plan |= current == "the plan";
             continue;
         }

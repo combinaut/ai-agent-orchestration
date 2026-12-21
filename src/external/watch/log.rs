@@ -14,7 +14,8 @@ pub(crate) fn cap(root: &Path, mode: Mode) -> Result<()> {
     };
     let stderr = std::io::stderr();
     let fd = fstat(&stderr).map_err(std::io::Error::from)?;
-    if !meta.is_file() || meta.dev() != fd.st_dev as u64 || meta.ino() != fd.st_ino {
+    if !meta.is_file() || i128::from(meta.dev()) != i128::from(fd.st_dev) || meta.ino() != fd.st_ino
+    {
         return Ok(());
     }
     let max = std::env::var("WATCHER_STDERR_MAX_BYTES")

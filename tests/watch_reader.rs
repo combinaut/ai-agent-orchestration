@@ -30,7 +30,7 @@ fn reader_preserves_terminal_events_and_resets() {
     assert!(out.status.success(), "{out:?}");
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(text.contains("gap") && text.contains("MERGED") && !text.contains("OPEN"));
-    assert!(reader(d).output().unwrap().stdout.is_empty());
+    assert_eq!(reader(d).output().unwrap().stdout, b"");
     data["reset"] = 1.into();
     data["events"][0]["seq"] = 1.into();
     fs::write(state, data.to_string()).unwrap();

@@ -9,16 +9,9 @@ use std::{
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn fake() -> Result {
-    if let Some(mark) = env::var_os("HERDR_MARK") {
-        use std::io::Write;
-        let mut log = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(mark)?;
-        writeln!(log, "{}", env::args().skip(1).collect::<Vec<_>>().join(" "))?;
-    }
     restricted::check_environment()?;
     let args: Vec<_> = env::args().skip(1).collect();
+    cases::record_call(&args)?;
     let words: Vec<_> = args.iter().map(String::as_str).collect();
     let result = match words.as_slice() {
         ["workspace", "list"] => {

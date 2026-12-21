@@ -177,3 +177,15 @@ fn invalid_codex(home: &Path) -> Result {
     }
     Ok(())
 }
+
+pub(super) fn record_call(args: &[String]) -> Result {
+    if let Some(mark) = env::var_os("HERDR_MARK") {
+        use std::io::Write;
+        let mut log = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(mark)?;
+        writeln!(log, "{}", args.join(" "))?;
+    }
+    Ok(())
+}

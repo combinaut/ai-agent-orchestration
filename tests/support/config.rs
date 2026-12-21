@@ -151,6 +151,10 @@ fn guard_adapters_share_config_across_installs() {
     };
     let first = run(&mut cmd);
     assert_eq!(first, run(&mut cmd));
+    check_guard_commands(&first, &config);
+}
+
+fn check_guard_commands(first: &[String; 2], config: &Path) {
     let read_doc = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
     let claude = read_doc(&first[0]);
     let agy = read_doc(&first[1]);

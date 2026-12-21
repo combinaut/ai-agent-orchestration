@@ -36,34 +36,27 @@ fn stuck(label: &str, enabled: bool, register: bool) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, "stale").unwrap();
     fs::write(root.join("bin").join(label), "").unwrap();
-    fs::write(root.join("bin/launchctl"), MANAGER).unwrap();
-    fs::write(
-        root.join("bin/systemctl"),
-        r#"#!/bin/sh
-echo "$*" >> "$HOME/bin/services"
-case "$*" in
-  *is-active*) test "$4" = "$STUCK.service";;
-  *disable*) test "$4" != "$STUCK.service";;
-esac
-"#,
-    )
-    .unwrap();
+    stuck_managers(root);
     let log = root.join("bin/services");
-    fs::write(&log, "").unwrap();
+    fs::write(log, "").unwrap();
     let out = cmd
         .env("STUCK", label)
         .env("ORCH_WATCHERS_SERVICE", if enabled { "1" } else { "0" })
         .output()
         .unwrap();
+    check_refusal(root, label, &out);
+}
+
+fn check_refusal(root: &Path, label: &str, out: &std::process::Output) {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("not removed"),
         "{out:?}"
     );
     assert!(!String::from_utf8_lossy(&out.stdout).contains("Done:"));
-    assert_eq!(fs::read_to_string(path).unwrap(), "stale");
-    assert!(!marker.exists());
-    let calls = fs::read_to_string(log).unwrap();
+    assert_eq!(fs::read_to_string(unit(root, label)).unwrap(), "stale");
+    assert!(!root.join(MARKER).exists());
+    let calls = fs::read_to_string(root.join("bin/services")).unwrap();
     assert!(calls.contains(label), "{calls}");
     assert!(
         !calls.contains("bootstrap") && !calls.contains("enable --now"),
@@ -89,4 +82,19 @@ fn stale_only_failure_drops_revision() {
 #[test]
 fn upgrade_waits_for_old_job() {
     stuck(OLD, true, false);
+}
+
+fn stuck_managers(root: &Path) {
+    fs::write(root.join("bin/launchctl"), MANAGER).unwrap();
+    fs::write(
+        root.join("bin/systemctl"),
+        r#"#!/bin/sh
+echo "$*" >> "$HOME/bin/services"
+case "$*" in
+  *is-active*) test "$4" = "$STUCK.service";;
+  *disable*) test "$4" != "$STUCK.service";;
+esac
+"#,
+    )
+    .unwrap();
 }

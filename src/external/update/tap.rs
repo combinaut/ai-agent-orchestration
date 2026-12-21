@@ -29,25 +29,20 @@ pub(super) fn refresh(
     let path = dir.join("update-taps.json");
     let at = now();
     let mut entries = recent_refreshes(&path, at);
-    if applying && entries.get(&repo).is_some_and(|r| r.error.is_some()) {
-        entries.remove(&repo);
-    }
-    if let Some(entry) = entries.get(&repo) {
+    if let Some(entry) = entries
+        .get(&repo)
+        .filter(|r| !applying || r.error.is_none())
+    {
         return entry
             .error
             .as_ref()
             .map_or(Ok(()), |e| Err(io::Error::other(e.clone())));
     }
+    entries.remove(&repo);
     if entries.len() >= MAX_TAPS {
         return Err(io::Error::other("Too many Homebrew taps checked recently"));
     }
-    entries.insert(
-        repo.clone(),
-        Refresh {
-            at,
-            error: Some("The Homebrew tap refresh was interrupted".into()),
-        },
-    );
+    entries.insert(repo.clone(), Refresh::pending(at));
     state::write(&path, &entries)?;
     let result = pull(&repo, seconds);
     entries.insert(
@@ -108,4 +103,13 @@ fn pull(repo: &Path, seconds: u64) -> io::Result<()> {
         "Refresh Homebrew orch tap",
     )?;
     Ok(())
+}
+
+impl Refresh {
+    fn pending(at: f64) -> Self {
+        Self {
+            at,
+            error: Some("The Homebrew tap refresh was interrupted".into()),
+        }
+    }
 }
