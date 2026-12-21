@@ -90,7 +90,9 @@ jobs:
 
   pr-tabs:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.pr_tabs == 'true'
+    if: >-
+      !cancelled() && (needs.changes.result == 'failure' ||
+      github.event_name == 'workflow_dispatch' || needs.changes.outputs.pr_tabs == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
