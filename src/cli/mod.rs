@@ -1,4 +1,7 @@
+mod github;
+mod open_work;
 mod pane;
+mod watch;
 mod worker;
 use std::fmt::Display;
 use std::process::ExitCode;
@@ -34,6 +37,14 @@ enum Command {
         #[command(subcommand)]
         page: Popup,
     },
+    /// Run a background watcher.
+    Watch(watch::Options),
+    /// Inspect open workspaces and repositories.
+    #[command(subcommand)]
+    OpenWork(open_work::Action),
+    /// Coordinate GitHub CLI requests.
+    #[command(subcommand)]
+    Github(github::Github),
     /// Manage panes.
     #[command(subcommand)]
     Pane(pane::Pane),
@@ -66,6 +77,12 @@ pub fn run() -> ExitCode {
     if let Some(status) = agy::entry() {
         return status;
     }
+    if let Some(status) = github::entry() {
+        return status;
+    }
+    dispatch()
+}
+fn dispatch() -> ExitCode {
     let command = match Cli::try_parse() {
         Ok(cli) => cli.command,
         Err(error) => {
@@ -82,6 +99,9 @@ pub fn run() -> ExitCode {
         Command::Popup {
             page: Popup::Settings,
         } => popup(),
+        Command::Watch(options) => watch::run(&options),
+        Command::OpenWork(action) => open_work::run(action),
+        Command::Github(action) => github::run(action),
         Command::Pane(action) => status("orch pane", pane::run(&action)),
         Command::Signal(action) => status("orch-signal", signal::run(action)),
         Command::Worker(action) => status(&action.label(), worker::run(&action)),

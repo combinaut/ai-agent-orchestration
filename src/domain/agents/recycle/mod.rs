@@ -138,3 +138,10 @@ fn waiting(input: &Value, timeout: f64, missing: bool) -> Decision {
         Decision::Ask
     }
 }
+
+pub(crate) fn stage(policy: &Policy, reading: &Value, cache: &Value) -> Option<&'static str> {
+    match Usage::new(policy, reading, cache).stage(policy)? {
+        usage::Stage::Soft => Some("SOFT"),
+        usage::Stage::Hard => Some("HARD"),
+    }
+}

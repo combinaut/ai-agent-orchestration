@@ -1,0 +1,10 @@
+* Request at now
+> GET /fixture HTTP/1.1
+
+< HTTP/2.0 429 Response
+< Content-Type: application/json
+< Retry-After: 120
+
+{"message":"rate limit exceeded"}
+* Request took 1ms
+gh: rate limit exceeded

@@ -19,10 +19,11 @@ bigdecimal = "=0.4.11"
 indexmap = { version = "=2.15.0", features = ["serde"] }
 clap = { version = "=4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 jiff = { version = "=1.0.2", default-features = false, features = ["std","tz-system","tzdb-zoneinfo"] }
+notify = "=9.0.1"
 prost = { version = "=0.14.6", default-features = false, features = ["std"] }
 rusqlite = { version = "=0.44.0", default-features = false, features = ["hooks"] }
 serde_json = { version = "=1.0.157", features = ["raw_value","float_roundtrip","arbitrary_precision"] }
-serde = "=1.0.230"
+serde = { version = "=1.0.230", features = ["derive"] }
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "std", "serde", "preserve_order"] }
 
 ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm_0_29", "unstable-rendered-line-info"] }
@@ -58,4 +59,12 @@ cognitive_complexity = "deny"
 
 [[test]]
 name = "agents"
+harness = false
+
+[[test]]
+name = "github"
+harness = false
+
+[[test]]
+name = "open_work"
 harness = false

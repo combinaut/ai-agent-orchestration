@@ -18,3 +18,4 @@ fn test_store(path: &std::path::Path, default: bool) -> Box<dyn domain::settings
         default,
     })
 }
+mod watchers;
