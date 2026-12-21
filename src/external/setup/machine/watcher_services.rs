@@ -2,7 +2,7 @@ use super::super::{
     BTreeMap, Error, Inventory, Layout, Path, PathBuf, Settings, Source, System, Units, child, git,
     list, variable,
 };
-use super::{open_work::open_work, tools::succeeds};
+use super::{open_work::selected_repo, tools::succeeds};
 
 fn active(system: &System, path: &Path, uid: &str) -> Result<bool, Error> {
     let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
@@ -88,15 +88,13 @@ pub(in crate::external::setup) fn services(
 ) -> Result<Units, Error> {
     let mut units = installed(layout)?;
     units.migration_pending = layout.orch.join("setup/journal/restart").try_exists()?;
-    let legacy_scan =
-        settings.services_enabled() && !settings.families.legacy && open_work(layout)?;
     let templates = if settings.services_enabled() {
         templates(layout, source, inventory)?
     } else {
         BTreeMap::new()
     };
     units.templates = templates;
-    units.legacy_scan = legacy_scan;
+    units.legacy_repo = selected_repo(layout, settings)?;
     units.revision = revision(source, settings)?;
     Ok(units)
 }

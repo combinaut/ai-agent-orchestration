@@ -11,7 +11,7 @@ fn enabled(facts: &Facts, path: &Path) -> bool {
         System::Linux => "linux",
     };
     let legacy = path.starts_with(format!("coordinator/service/{platform}"));
-    if !(legacy && (facts.settings.families.legacy || facts.units.legacy_scan)
+    if !(legacy && (facts.settings.families.legacy || facts.units.legacy_repo.is_some())
         || path.starts_with(format!("coordinator/watchers/service/{platform}")))
     {
         return false;
@@ -52,6 +52,11 @@ pub(crate) fn substitute(facts: &Facts, key: &str) -> Option<String> {
     let value = match key {
         "HOME" => Some(facts.layout.orch.display().to_string()),
         "CONFIG" => Some(facts.settings.path.display().to_string()),
+        "LEGACY_MAP_REPO" if facts.units.legacy_repo.is_some() => facts
+            .units
+            .legacy_repo
+            .as_ref()
+            .map(|p| p.display().to_string()),
         "CLAUDE_DIR" => Some(facts.layout.claude().display().to_string()),
         _ => facts
             .settings

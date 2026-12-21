@@ -1,6 +1,7 @@
 use super::super::{BTreeMap, Error, Layout, Path, PathBuf, fs, read};
 use serde_json::Value;
 
+#[cfg(test)]
 pub(super) fn open_work(layout: &Layout) -> Result<bool, Error> {
     Ok(first_repo(layout)?.is_some())
 }
@@ -63,3 +64,61 @@ fn legacy_scan(repo: &Path) -> Result<bool, Error> {
 
 #[cfg(test)]
 mod tests;
+
+use super::super::{Settings, child};
+
+pub(super) fn selected_repo(
+    layout: &Layout,
+    settings: &Settings,
+) -> Result<Option<PathBuf>, Error> {
+    if !settings.services_enabled() || settings.families.legacy {
+        return Ok(None);
+    }
+    if !settings.herdr {
+        return first_repo(layout);
+    }
+    for path in live(layout, settings)? {
+        if legacy_scan(&path)? {
+            return Ok(Some(path));
+        }
+    }
+    first_repo(layout)
+}
+
+fn live(layout: &Layout, settings: &Settings) -> Result<Vec<PathBuf>, Error> {
+    let home = layout.home.to_string_lossy();
+    let expand = |key: &str| {
+        settings
+            .placeholders
+            .get(key)
+            .map(|s| s.replace("${HOME}", &home).replace("$HOME", &home))
+    };
+    let Some(bin) = expand("ORCH_HERDR_BIN") else {
+        return Ok(vec![]);
+    };
+    let Some(socket) = expand("ORCH_HERDR_SOCKET") else {
+        return Ok(vec![]);
+    };
+    if !Path::new(&bin).is_file() {
+        return Ok(vec![]);
+    }
+    let result = child::run(bin, |cmd| {
+        cmd.env("HERDR_SOCKET_PATH", socket)
+            .env("HERDR_ENV", "1")
+            .args(["workspace", "list"])
+    })?;
+    if !result.status.success() {
+        return Ok(vec![]);
+    }
+    Ok(roots(&result.stdout))
+}
+fn roots(bytes: &[u8]) -> Vec<PathBuf> {
+    let data: Value = serde_json::from_slice(bytes).unwrap_or_default();
+    let rows = data.pointer("/result/workspaces").and_then(Value::as_array);
+    rows.into_iter()
+        .flatten()
+        .filter_map(|row| row.pointer("/worktree/repo_root")?.as_str())
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .collect()
+}

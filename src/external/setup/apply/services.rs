@@ -17,9 +17,7 @@ fn tool_values(facts: &Facts, text: &str) -> Result<settings::Values, Error> {
     );
     let python = machine::interpreter(Some(&values["ORCH_PYTHON3"]))?;
     values.insert("ORCH_SERVICE_PYTHON", python.display().to_string());
-    if facts.units.legacy_scan
-        && let Some(p) = machine::first_repo(&facts.layout)?
-    {
+    if let Some(p) = &facts.units.legacy_repo {
         values.insert("ORCH_LEGACY_MAP_REPO", p.display().to_string());
     }
     Ok(values)

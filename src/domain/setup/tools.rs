@@ -80,7 +80,11 @@ impl Form {
             .map(|(_, t)| t.id)
             .collect::<Vec<_>>();
         let inferred = draft.enabled();
-        if !implicit || !selected.iter().copied().eq(inferred.split(',')) {
+        let paired = TOOLS
+            .iter()
+            .zip(&self.models)
+            .any(|(tool, models)| tool.id == "codex" && models.iter().all(|v| !empty(answer(v))));
+        if !implicit || paired || !selected.iter().copied().eq(inferred.split(',')) {
             draft.stage(key, &selected.join(","))?;
         }
         Ok(())
