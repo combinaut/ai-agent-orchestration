@@ -49,6 +49,7 @@ impl<'a> Writer<'a> {
         let stamp = jiff::Timestamp::now().strftime("%Y%m%d%H%M%S");
         let backup = facts.layout.orch.join(format!("setup/backups/{stamp}"));
         let mut files = documents(facts, actions)?;
+
         files.insert(facts.settings.path.clone(), config.into());
         for p in facts.settings.snippet_paths(&facts.layout.orch) {
             files.insert(p, "[guard]\nbig_repo = true\n".into());
@@ -127,6 +128,9 @@ impl<'a> Writer<'a> {
         if p.ends_with(".registered-revision") {
             self.files.insert(p.into(), services::revision(self.facts)?);
         }
+        if let Some(change) = self.facts.settings.conversions.get(p) {
+            return self.convert(p, change);
+        }
         let dest =
             if p.is_symlink() && (p == self.facts.settings.path || p.ends_with("settings.json")) {
                 p.canonicalize()?
@@ -137,11 +141,8 @@ impl<'a> Writer<'a> {
             .files
             .remove(p)
             .ok_or_else(|| Error::Probe(format!("no content for {}", p.display())))?;
-        let mode = if p.ends_with("pr-tabs-host") {
-            0o755
-        } else {
-            0o644
-        };
+
+        let mode = backup::mode_for(p);
         self.replace(&dest, body.as_bytes(), mode)
     }
 

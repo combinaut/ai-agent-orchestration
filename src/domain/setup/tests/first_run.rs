@@ -26,11 +26,11 @@ fn answers_replace_only_missing_keys() {
         form("# mine\npr.author=''\n[herdr]\nbin='<later>' # keep\n[models]\narchitect='mine'");
     assert!(!f.fields.iter().any(|v| v.key == "models.architect"));
     let literal = r#"$(touch nope) ' ` $HOME \""#;
-    for field in &mut f.fields {
-        if field.key == "herdr.socket" {
-            field.text = literal.into();
-        }
-    }
+    f.fields
+        .iter_mut()
+        .find(|v| v.key == "herdr.socket")
+        .unwrap()
+        .text = literal.into();
     f.models[1][1] = "smart".into();
     let text = f.render().unwrap();
     assert!(text.contains("# mine") && text.contains("# keep"));

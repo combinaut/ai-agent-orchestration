@@ -58,7 +58,7 @@ struct Inputs {
 
 fn gather(
     layout: &Layout,
-    settings: &Settings,
+    settings: &mut Settings,
     source: &Source,
     manifest: Option<&BTreeSet<PathBuf>>,
     links_only: bool,
@@ -82,6 +82,7 @@ fn gather(
     let mut entries = files::links(layout, &inventory, manifest)?;
     entries.extend(files::rule_entries(layout)?);
     if !links_only {
+        conversions::collect(layout, settings)?;
         entries.extend(files::personal_entries(
             layout,
             settings,
@@ -122,7 +123,7 @@ fn inspect_locked(
     let home = variable("HOME")
         .map(PathBuf::from)
         .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
-    let settings = settings(&home, adapter, links_only)?;
+    let mut settings = settings(&home, adapter, links_only)?;
     let layout = layout(home, &settings)?;
     let manifest = relocate::manifest(&layout)?;
     let lock = relocate::owner(&layout, owned)?;
@@ -132,7 +133,8 @@ fn inspect_locked(
         Inputs::default()
     } else {
         let source = Source::select(source, &layout, &checkout)?;
-        gather(&layout, &settings, &source, manifest.as_ref(), links_only)?
+        let known = manifest.as_ref();
+        gather(&layout, &mut settings, &source, known, links_only)?
     };
     let (switching, relocation) = relocate::plan(&layout, blocked || links_only)?;
     Ok(Facts {
@@ -153,6 +155,7 @@ fn inspect_locked(
     })
 }
 
+mod conversions;
 mod notices;
 #[cfg(test)]
 mod tests;

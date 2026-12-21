@@ -1,7 +1,7 @@
 mod herdr;
 mod install_lock;
 mod open_work;
-pub(super) use open_work::first_repo;
+pub(super) use open_work::{clones, first_repo};
 mod preflight;
 mod sidebar;
 mod tools;

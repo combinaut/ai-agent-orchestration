@@ -140,6 +140,9 @@ impl Settings {
     }
 
     pub(in crate::domain::setup) fn plan(&self, facts: &Facts, out: &mut Vec<Action>) {
+        for path in self.conversions.keys() {
+            facts.write_with_backup(path.clone(), out);
+        }
         for path in self.snippet_paths(&facts.layout.orch) {
             out.push(Action::Write(path));
         }

@@ -4,6 +4,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod conversion;
+pub(crate) use conversion::{Conversion, convert};
 mod document;
 mod legacy;
 pub(crate) use document::prepare;
@@ -21,6 +23,8 @@ pub(crate) struct Settings {
     pub(crate) needs_write: bool,
     pub(crate) migration: Option<PathBuf>,
     pub(crate) snippets: Vec<RepoName>,
+    pub(crate) watched: Vec<String>,
+    pub(crate) conversions: BTreeMap<PathBuf, Conversion>,
 }
 
 #[derive(Default)]
@@ -113,6 +117,14 @@ impl TomlSettings<'_> {
         Ok(())
     }
 
+    fn watched(&self) -> Vec<String> {
+        self.get("audit", "git_watch_repos")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect()
+    }
     fn needs_update(&self) -> bool {
         let retired = [
             ("pr", "repos"),
@@ -170,6 +182,7 @@ impl Settings {
                 legacy: !config.string("legacy", "map_repo")?.is_empty(),
             },
             needs_write: config.needs_update(),
+            watched: config.watched(),
             disabled: config.disabled_popups()?,
             herdr: herdr(config.string("install", "env")?)?,
             placeholders: config.placeholders(),
