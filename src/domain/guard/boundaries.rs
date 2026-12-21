@@ -10,12 +10,17 @@ fn check(cmd: &str, depth: u8) -> Denial {
 
 #[test]
 fn recursion_limits() {
+    assert!(check("echo $(git push origin main)", 8).is_none());
+    assert!(check("echo $(git push origin main)", 7).is_some());
     assert!(check("pkill x", 8).is_some());
     assert!(check("pkill x", 9).is_none());
     assert!(check("herdr pane run p 'pkill x'", 8).is_none());
     assert!(check("herdr pane run p 'pkill x'", 7).is_some());
     assert!(check("sh -c 'eval pi'", 2).is_none());
     assert!(check("sh -c 'eval pi'", 1).is_some());
+}
+#[test]
+fn printed_pane_depth() {
     let pane = "herdr pane run p '$(echo eval pi)'";
     assert!(check(pane, 2).is_none());
     assert!(check(pane, 1).is_some());
@@ -34,6 +39,7 @@ fn pane_limit() {
 #[test]
 fn options_with_values() {
     for (cmd, want) in [
+        ("herdr agent start name --kind codex --yolo", None),
         ("git commit -F /fixture/exact-message", None),
         (
             "herdr agent start name --kind codex -- --yolo",
@@ -60,7 +66,7 @@ fn command_flags() {
             "git push --repo remote.wiki --repo origin main",
             Some(reasons::PUSH),
         ),
-        ("fd --extension / needle", None),
+        ("fd --extension txt /", None),
         ("rg --files /", Some(SEARCH_ROOT)),
         ("fd --files /", None),
         (
@@ -85,7 +91,7 @@ fn process_depth() {
     for (cmd, want) in [
         ("kill $(echo $(pgrep -f worker))", false),
         ("sh -c 'eval kill -9 -1'", false),
-        ("pgrep -f worker | xargs sh -c 'sh -c kill'", false),
+        ("pgrep -f worker | sh -c 'xargs sh -c kill'", false),
         ("kill $(pgrep -f worker)", true),
     ] {
         assert_eq!(processes::broad(&shell::command(cmd), 2), want, "{cmd}");

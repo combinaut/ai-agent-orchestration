@@ -49,6 +49,10 @@ fn printf_flags_and_integer_formats() {
 #[test]
 fn formatting_boundaries() {
     let full = "a".repeat(LIMIT);
+    assert_eq!(
+        render("%s!", std::slice::from_ref(&full), true).0,
+        format!("{full}!")
+    );
     let args = [full.clone(), "b".into(), "c".into()];
     assert_eq!(render("%s", &args, true).0, format!("{full}b"));
     assert_eq!(render("%s%s", &args, true).0, format!("{full}b"));
@@ -89,4 +93,28 @@ fn exact_budget() {
         .is_none()
     );
     assert_eq!(scan.left, 0);
+}
+
+#[test]
+fn repeated_nested_file_counts_once() {
+    let mut scan = super::Scan {
+        facts: &crate::domain::guard::tests::FIXTURE,
+        left: 4,
+    };
+    let program = super::Program {
+        source: super::Source::File {
+            key: "/file".into(),
+            operand: "file".into(),
+        },
+        readings: vec!["true".into()],
+        overflow: None,
+    };
+    let mut visits = super::Visits::new();
+    for _ in 0..2 {
+        assert!(
+            scan.inspect(&program, std::path::Path::new("/"), 2, &mut visits)
+                .is_none()
+        );
+    }
+    assert_eq!(visits.len(), 1);
 }
