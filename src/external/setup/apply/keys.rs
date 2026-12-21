@@ -102,7 +102,7 @@ fn updated(original: &str, settings: &Settings, stop: Option<&Path>) -> Result<S
     Ok(text)
 }
 
-impl<'a> Writer<'a> {
+impl Writer<'_> {
     pub(super) fn link_popup(
         &mut self,
         path: &Path,

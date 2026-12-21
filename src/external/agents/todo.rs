@@ -21,6 +21,9 @@ pub(crate) fn place(client: &impl Herdr, settings: &Values, home: &Path) -> Resu
     if !valid_pane(&caller) {
         return Err(Error::Unavailable("HERDR_PANE_ID is required"));
     }
+    split(client, settings, home, &caller)
+}
+fn split(client: &impl Herdr, settings: &Values, home: &Path, caller: &str) -> Result<()> {
     let exe = env::current_exe()?;
     let path = exe
         .to_str()
@@ -29,7 +32,7 @@ pub(crate) fn place(client: &impl Herdr, settings: &Values, home: &Path) -> Resu
     let result = client.query(&[
         "pane",
         "split",
-        &caller,
+        caller,
         "--direction",
         "right",
         "--no-focus",

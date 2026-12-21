@@ -15,20 +15,7 @@ fn disabled_and_edited() {
     let original = "[ui]\r\n";
     let all = updated(original, &settings, None).unwrap();
     assert_eq!(updated(&all, &settings, None).unwrap(), all);
-    for (id, key) in [
-        ("todo", "prefix+t"),
-        ("settings", "prefix+shift+s"),
-        ("usage", "prefix+shift+u"),
-    ] {
-        assert_eq!(
-            all.matches(&format!("command = \"combinaut.{id}.open\""))
-                .count(),
-            1
-        );
-        assert_eq!(all.matches(key).count(), 1);
-    }
-    assert!(!all.contains("combinaut.update"));
-    assert!(!all.replace("\r\n", "").contains('\n'));
+    bindings(&all);
     let edit = all.replace("prefix+shift+s", "prefix+y");
     let fixed = updated(&edit, &settings, None).unwrap();
     assert!(!fixed.contains("prefix+y"));
@@ -114,26 +101,29 @@ fn partial_failure() {
 #[test]
 fn concurrent_edits() {
     for churn in [true, false] {
-        let tmp = tempfile::tempdir().unwrap();
-        let f = facts(tmp.path());
-        let path = tmp.path().join("config");
-        fs::write(&path, "[ui]\n").unwrap();
-        let mut writer = Writer::new(&f, &[], "").unwrap();
-        let mut count = 0;
-        let result = writer.retry_keys(&path, None, || {
-            if count == 0 || churn {
-                fs::write(&path, read(&path)? + "# edit\n")?;
-            }
-            count += 1;
-            Ok(())
-        });
-        assert_eq!(result.is_err(), churn);
-        assert_eq!(count, if churn { 3 } else { 2 });
-        let text = read(&path).unwrap();
-        assert_eq!(text.matches("# edit").count(), if churn { 3 } else { 1 });
-        assert_eq!(text.contains("prefix+t"), !churn);
-        assert!(writer.notice.unwrap().contains("changed while"));
+        check_edits(churn);
     }
+}
+fn check_edits(churn: bool) {
+    let tmp = tempfile::tempdir().unwrap();
+    let f = facts(tmp.path());
+    let path = tmp.path().join("config");
+    fs::write(&path, "[ui]\n").unwrap();
+    let mut writer = Writer::new(&f, &[], "").unwrap();
+    let mut count = 0;
+    let result = writer.retry_keys(&path, None, || {
+        if count == 0 || churn {
+            fs::write(&path, read(&path)? + "# edit\n")?;
+        }
+        count += 1;
+        Ok(())
+    });
+    assert_eq!(result.is_err(), churn);
+    assert_eq!(count, if churn { 3 } else { 2 });
+    let text = read(&path).unwrap();
+    assert_eq!(text.matches("# edit").count(), if churn { 3 } else { 1 });
+    assert_eq!(text.contains("prefix+t"), !churn);
+    assert!(writer.notice.unwrap().contains("changed while"));
 }
 #[test]
 fn temp_failure() {
@@ -147,4 +137,21 @@ fn temp_failure() {
         .is_err()
     );
     assert_eq!(read(&path).unwrap(), "[ui]");
+}
+
+fn bindings(all: &str) {
+    for (id, key) in [
+        ("todo", "prefix+t"),
+        ("settings", "prefix+shift+s"),
+        ("usage", "prefix+shift+u"),
+    ] {
+        assert_eq!(
+            all.matches(&format!("command = \"combinaut.{id}.open\""))
+                .count(),
+            1
+        );
+        assert_eq!(all.matches(key).count(), 1);
+    }
+    assert!(!all.contains("combinaut.update"));
+    assert!(!all.replace("\r\n", "").contains('\n'));
 }
