@@ -10,7 +10,7 @@ fi
 homepage="https://github.com/$GITHUB_REPOSITORY"
 release_url="$homepage/releases/download/$RELEASE_TAG"
 template="$(dirname "$0")/../homebrew/orch.rb.template"
-formula=$(<"$template")
+formula=$(< "$template")
 formula=${formula//@HOMEPAGE@/$homepage}
 formula=${formula//@VERSION@/$version}
 
@@ -43,7 +43,7 @@ git add Formula/orch.rb
 if git diff --cached --quiet; then
   exit 0
 fi
-if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
   git fetch origin "refs/heads/$branch"
   git diff --exit-code FETCH_HEAD -- Formula/orch.rb
 else
