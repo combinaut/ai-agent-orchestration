@@ -82,7 +82,7 @@ impl App {
     fn filter(&mut self, key: KeyEvent) {
         let Some(query) = &mut self.query else { return };
         match key.code {
-            Key::Enter if !query.is_empty() => self.focus = Focus::Browse,
+            Key::Enter if !query.value().is_empty() => self.focus = Focus::Browse,
             Key::Esc | Key::Enter => self.leave_search(),
             _ => {
                 field(query, key, 64);
@@ -94,7 +94,7 @@ impl App {
     fn leave_search(&mut self) {
         let selected = self
             .current()
-            .filter(|_| self.query.as_ref().is_some_and(|q| !q.is_empty()));
+            .filter(|_| self.query.as_ref().is_some_and(|q| !q.value().is_empty()));
         self.visit(selected.map_or(self.tab, |r| r.tab));
         if let Some(row) = selected {
             self.index = self
@@ -113,7 +113,7 @@ impl App {
             Key::Left | Key::Right if self.query.is_none() => self.switch(key == Key::Right),
             Key::Char('/') => {
                 self.focus = Focus::Filter;
-                self.query = Some(String::new());
+                self.query = Some(tui_input::Input::default());
                 self.index = 0;
             }
             Key::Char('o') if self.tab == Tab::Advanced && self.query.is_none() => {

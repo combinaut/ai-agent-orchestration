@@ -57,7 +57,7 @@ enum Hit {
 pub(super) struct App {
     tab: Tab,
     focus: Focus,
-    query: Option<String>,
+    query: Option<tui_input::Input>,
     index: usize,
     rows: Vec<Row>,
     draft: Draft,

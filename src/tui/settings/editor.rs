@@ -4,9 +4,10 @@ use crate::{
     tui::widgets::{field, step},
 };
 use crossterm::event::{KeyCode as Key, KeyEvent};
+use tui_input::Input;
 
 pub(super) enum Editor {
-    Text(String),
+    Text(Input),
     Choice(&'static [&'static str], usize),
     List(Entries),
 }
@@ -14,7 +15,7 @@ pub(super) enum Editor {
 pub(super) struct Entries {
     pub items: Vec<String>,
     pub index: usize,
-    pub field: Option<String>,
+    pub field: Option<Input>,
     pub choices: &'static [&'static str],
     sep: char,
 }
@@ -69,7 +70,7 @@ impl Editor {
 
     pub(super) fn key(&mut self, key: KeyEvent) -> Result<Option<String>> {
         match self {
-            Self::Text(text) if key.code == Key::Enter => return Ok(Some(text.clone())),
+            Self::Text(text) if key.code == Key::Enter => return Ok(Some(text.value().to_owned())),
             Self::Text(text) => field(text, key, 4096),
             Self::Choice(values, i) => match key.code {
                 Key::Enter => return Ok(Some(values[*i].into())),
@@ -140,9 +141,9 @@ impl Entries {
             Key::Char('a') if len >= 200 => return Err(Error("List limit: 200".into())),
             Key::Char('a') => {
                 self.index = len;
-                self.field = Some(String::new());
+                self.field = Some(Input::default());
             }
-            Key::Enter => self.field = self.items.get(self.index).cloned(),
+            Key::Enter => self.field = self.items.get(self.index).cloned().map(Input::new),
             Key::Char('x') if len > 0 => {
                 self.items.remove(self.index);
                 self.index = self.index.min(len.saturating_sub(2));
@@ -165,13 +166,14 @@ impl Entries {
             field(text, key, 4096);
             return Ok(());
         }
+        let text = text.value();
         if text.is_empty() || text.contains(self.sep) {
             return Err(Error(format!("Entry is empty or contains {}", self.sep)));
         }
         if self.index == self.items.len() {
-            self.items.push(text.clone());
+            self.items.push(text.to_owned());
         } else {
-            self.items[self.index].clone_from(text);
+            text.clone_into(&mut self.items[self.index]);
         }
         self.field = None;
         Ok(())

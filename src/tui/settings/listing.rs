@@ -11,7 +11,7 @@ impl Row {
 impl App {
     pub(super) fn visible(&self) -> Vec<Row> {
         if let Some(query) = &self.query {
-            let q = query.to_lowercase();
+            let q = query.value().to_lowercase();
             return self
                 .rows
                 .iter()

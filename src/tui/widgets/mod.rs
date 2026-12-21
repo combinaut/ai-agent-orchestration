@@ -3,6 +3,7 @@ use ratatui::{
     text::Line,
     widgets::{Paragraph, Wrap},
 };
+use tui_input::{Input, InputRequest};
 
 pub(super) fn step(index: usize, key: Key, len: usize) -> usize {
     match key {
@@ -12,23 +13,22 @@ pub(super) fn step(index: usize, key: Key, len: usize) -> usize {
     }
 }
 
-pub(super) fn field(text: &mut String, key: KeyEvent, limit: usize) {
-    match key.code {
-        Key::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => text.clear(),
+pub(super) fn field(text: &mut Input, key: KeyEvent, limit: usize) {
+    let request = match key.code {
+        Key::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => InputRequest::DeleteLine,
         Key::Char(c)
             if !c.is_control()
                 && !key
                     .modifiers
                     .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
-                && text.chars().count() < limit =>
+                && text.value().chars().count() < limit =>
         {
-            text.push(c);
+            InputRequest::InsertChar(c)
         }
-        Key::Backspace => {
-            text.pop();
-        }
-        _ => (),
-    }
+        Key::Backspace => InputRequest::DeletePrevChar,
+        _ => return,
+    };
+    text.handle(request);
 }
 
 pub(super) fn paragraph(line: Line<'_>) -> Paragraph<'_> {
@@ -39,4 +39,24 @@ pub(super) fn height(p: &Paragraph<'_>, width: u16) -> u16 {
     u16::try_from(p.line_count(width))
         .unwrap_or(u16::MAX)
         .max(1)
+}
+
+#[cfg(test)]
+#[test]
+fn field_limits_characters_and_allows_clear_at_capacity() {
+    let mut text = Input::default();
+    for c in "éab".chars() {
+        field(
+            &mut text,
+            KeyEvent::new(Key::Char(c), KeyModifiers::NONE),
+            2,
+        );
+    }
+    assert_eq!(text.value(), "éa");
+    field(
+        &mut text,
+        KeyEvent::new(Key::Char('u'), KeyModifiers::CONTROL),
+        2,
+    );
+    assert_eq!(text.value(), "");
 }
