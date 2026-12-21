@@ -3,7 +3,7 @@ const TRAILER: &str = "*(Generated using Codex)*";
 pub(super) fn write(d: &Value, dir: &Path) {
     let data: Value = serde_json::from_reader(std::io::stdin()).unwrap();
     fs::write(dir.join("post"), data.to_string()).unwrap();
-    if data["event"] == "APPROVE"
+    if (data["event"] == "APPROVE" || data["event"].is_null())
         && let Some(reason) = d["failure"].as_str()
     {
         eprintln!("{reason}");

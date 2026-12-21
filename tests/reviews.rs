@@ -32,6 +32,9 @@ fn main() {
         fake();
         return;
     }
+    if env::args().nth(1).as_deref() == Some("--sweep-parity") {
+        return sweep::parity::run();
+    }
     let root = tempfile::tempdir().unwrap();
     let dir = root.path();
     for name in ["gh", "herdr"] {

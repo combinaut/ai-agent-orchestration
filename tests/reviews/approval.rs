@@ -9,6 +9,8 @@ pub(super) fn run() {
     evidence();
     base();
     unavailable();
+    live_base();
+    piped_gate();
     publication::run();
 }
 pub(super) fn git(args: &str, d: &Value) {
@@ -19,10 +21,7 @@ pub(super) fn git(args: &str, d: &Value) {
         std::process::exit(1)
     }
     if args.contains(" ls-tree ") {
-        assert!(args.contains(BASE));
-        if d["policy"] == OFF {
-            println!(".orchestration.toml");
-        }
+        ls_tree(args, d);
     } else if args.contains(" show ") {
         assert!(args.contains(&format!("{BASE}:.orchestration.toml")));
         println!("[review]\n{OFF}");
@@ -107,5 +106,49 @@ fn unavailable() {
         f.data[key] = json!(true);
         assert!(gate(&f, 2).contains("cannot check"));
         publication::reject(&f, 2);
+    }
+}
+
+fn live_base() {
+    let mut f = Fixture::new();
+    for (sha, status) in [(HEAD.to_owned(), 1), ("f".repeat(40), 2)] {
+        f.data["live"] = json!(sha);
+        f.data["baseRefOid"] = json!(sha);
+        f.data["merge"] = json!(sha);
+        publication::reject(&f, status);
+        assert!(f.calls().contains(&format!("ls-tree --name-only {sha}")));
+    }
+}
+fn piped_gate() {
+    use std::io::Read;
+    let f = Fixture::new();
+    let (mut reader, writer) = std::io::pipe().unwrap();
+    let result = f
+        .command(&["sweep", "record", "gate", "--pr", URL, "--head", HEAD])
+        .stdout(writer.try_clone().unwrap())
+        .stderr(writer)
+        .status()
+        .unwrap();
+    assert_eq!(result.code(), Some(1));
+    let mut text = String::new();
+    reader.read_to_string(&mut text).unwrap();
+    assert!(
+        text.contains("RECORD_REUSABLE") && text.lines().last().unwrap().starts_with("ERROR:"),
+        "{text}"
+    );
+}
+
+fn ls_tree(args: &str, d: &Value) {
+    if let Some(sha) = d["live"].as_str() {
+        assert!(args.contains(sha));
+        if sha != HEAD {
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    assert!(args.contains(BASE));
+    if d["policy"] == OFF {
+        println!(".orchestration.toml");
     }
 }

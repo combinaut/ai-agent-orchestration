@@ -88,6 +88,9 @@ impl Repo {
         serde_json::from_slice(&fs::read(self.record()).unwrap()).unwrap()
     }
     fn verify(&self, code: i32, ci: bool) {
+        self.attest("defender", code, ci);
+    }
+    fn attest(&self, session: &str, code: i32, ci: bool) {
         let mut c = self.f.command(&[
             "sweep",
             "check",
@@ -95,7 +98,7 @@ impl Repo {
             &self.head,
             "--exact",
             "--session",
-            "defender",
+            session,
             "--record",
         ]);
         let home = self.f.root.path();
@@ -116,6 +119,7 @@ pub(super) fn run() {
     round_trip(&r, true);
     round_trip(&r, false);
     refusals::failures();
+    parity::run();
 }
 
 fn round_trip(r: &Repo, codex: bool) {
@@ -164,3 +168,6 @@ fn check_record(data: &Value, codex: bool, base: &str) {
     assert_eq!(data["kind"], "full");
     assert_eq!(data["base"], base);
 }
+
+#[path = "sweep_parity.rs"]
+pub(super) mod parity;

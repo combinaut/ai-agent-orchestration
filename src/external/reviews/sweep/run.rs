@@ -50,7 +50,7 @@ pub(crate) fn execute(options: &Options) -> Outcome<()> {
             options.pr
         ))
     })?;
-    let paths = paths(&pr, &options.head, output)?;
+    let paths = paths(&pr, &options.head, output.as_deref())?;
     let client = Client::new().map_err(fail)?;
     let result = options.sweep(&client, &pr).and_then(|record| {
         publish(

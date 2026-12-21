@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use tempfile::NamedTempFile;
-pub(super) fn paths(pr: &Pr, head: &str, output: Option<PathBuf>) -> Outcome<Vec<PathBuf>> {
+pub(super) fn paths(pr: &Pr, head: &str, output: Option<&Path>) -> Outcome<Vec<PathBuf>> {
     let cache = env::var_os("XDG_CACHE_HOME")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
@@ -28,11 +28,21 @@ pub(super) fn paths(pr: &Pr, head: &str, output: Option<PathBuf>) -> Outcome<Vec
         .map_err(fail)?
         .canonicalize()
         .map_err(fail)?;
+    let output = output.map(resolve_parent).transpose()?;
     outside(&path, &top, "the record cache")?;
     if let Some(file) = &output {
         outside(file, &top, "--record")?;
     }
     Ok(std::iter::once(path).chain(output).collect())
+}
+fn resolve_parent(path: &Path) -> Outcome<PathBuf> {
+    let parent = path.parent().ok_or_else(|| fail("missing parent"))?;
+    let existing = parent
+        .ancestors()
+        .find(|p| p.exists())
+        .ok_or_else(|| fail("missing parent"))?;
+    let suffix = path.strip_prefix(existing).map_err(fail)?;
+    Ok(existing.canonicalize().map_err(fail)?.join(suffix))
 }
 fn outside(path: &Path, top: &Path, label: &str) -> Outcome<()> {
     let parent = path.parent().ok_or_else(|| fail("missing parent"))?;
@@ -57,7 +67,9 @@ fn outside(path: &Path, top: &Path, label: &str) -> Outcome<()> {
     Ok(())
 }
 pub(super) fn compare(before: &Value, when: &str) -> Outcome<()> {
-    let after = tree()?;
+    compare_tree(before, &tree()?, when)
+}
+fn compare_tree(before: &Value, after: &Value, when: &str) -> Outcome<()> {
     let moved = [
         "head",
         "status",
@@ -94,16 +106,7 @@ pub(super) fn publish(
     record: &Value,
     post: Option<&Pr>,
 ) -> Outcome<()> {
-    let text = serde_json::to_string_pretty(record).map_err(fail)? + "\n";
-    Record::parse(&text).map_err(|e| fail(format!("the record fails its own check: {e}")))?;
-    let files = paths
-        .iter()
-        .map(|p| stage(p, &text))
-        .collect::<Outcome<Vec<_>>>()?;
-    compare(&record["tree"], "record publication")?;
-    for (file, path) in files.into_iter().zip(paths) {
-        file.persist(path).map_err(fail)?;
-    }
+    save(paths, record, tree)?;
     println!(
         "RECORD {}",
         paths
@@ -140,3 +143,25 @@ fn post_comment(client: &Client, pr: &Pr, record: &Value) -> Outcome<()> {
     println!("COMMENT {}", field(&response, "html_url"));
     Ok(())
 }
+
+fn save(
+    paths: &[PathBuf],
+    record: &Value,
+    snapshot: impl FnOnce() -> Outcome<Value>,
+) -> Outcome<()> {
+    let text = serde_json::to_string_pretty(record).map_err(fail)? + "\n";
+    Record::parse(&text).map_err(|e| fail(format!("the record fails its own check: {e}")))?;
+    let files = paths
+        .iter()
+        .map(|p| stage(p, &text))
+        .collect::<Outcome<Vec<_>>>()?;
+    compare_tree(&record["tree"], &snapshot()?, "record publication")?;
+    for (file, path) in files.into_iter().zip(paths) {
+        file.persist(path).map_err(fail)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "publication_tests.rs"]
+mod tests;

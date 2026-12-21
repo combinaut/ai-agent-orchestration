@@ -15,16 +15,13 @@ pub(crate) fn run() {
         .unwrap()
         .strip_prefix("ROLE: ")
         .unwrap();
+    failure(&home, role);
     let id = job_id(&prompt);
     check_diff(&prompt, &home, &id);
     if env::var("CHANGE").as_deref() == Ok(role) {
         fs::write(env::var_os("DEST").unwrap(), "changed").unwrap();
     }
-    let answer = if role == "validator" {
-        json!({"verdicts":[{"id":"F1","class":"fix","verdict":"CONFIRMED_NEW","reason":"confirmed"}]})
-    } else {
-        json!({"findings":[{"file":"lib/latin.txt","line":1,"category":"bug","summary":"example","evidence":"line 1"}]})
-    };
+    let answer = answer(role);
     if args[1] == "exec" {
         codex(&args, &home, &prompt, &id, &answer);
     } else {
@@ -109,4 +106,33 @@ fn job_id(prompt: &str) -> String {
     binding["sweep_index"]
         .as_u64()
         .map_or_else(|| "validator".into(), |n| format!("s{n}"))
+}
+
+fn failure(home: &Path, role: &str) {
+    if env::var_os("FIRST_FAILURE").is_some() {
+        use std::io::Write;
+        let mut calls = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(home.join("roles"))
+            .unwrap();
+        writeln!(calls, "{role}").unwrap();
+        while env::var_os("STALL").is_some() {
+            std::thread::park();
+        }
+        std::process::exit(1);
+    }
+}
+fn answer(role: &str) -> Value {
+    let mut answer = if role == "validator" {
+        json!({"verdicts":[{"id":"F1","class":"fix","verdict":"CONFIRMED_NEW","reason":"confirmed"}]})
+    } else {
+        json!({"findings":[{"file":"lib/latin.txt","line":1,"category":"bug","summary":"example","evidence":"line 1"}]})
+    };
+    if role == "validator" && env::var_os("OVERSIZE").is_some() {
+        let mut bytes = vec![0; 75000];
+        getrandom::fill(&mut bytes).unwrap();
+        answer["verdicts"][0]["reason"] = json!(hex::encode(bytes));
+    }
+    answer
 }

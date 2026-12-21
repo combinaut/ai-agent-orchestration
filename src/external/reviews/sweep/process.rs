@@ -138,3 +138,6 @@ fn parse(runtime: &str, bytes: &[u8], dir: &Path, job: &Job) -> Result<Answer, S
     }
     Err("missing thread id".into())
 }
+#[cfg(test)]
+#[path = "process_tests.rs"]
+mod tests;
