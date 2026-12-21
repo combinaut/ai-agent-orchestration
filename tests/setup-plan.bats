@@ -7,7 +7,11 @@ setup() {
   setup_fixture
 }
 
-teardown() { teardown_fixture; }
+teardown() {
+  if [ -n "${SETUP_PLAN_BIN:-}" ]; then
+    teardown_fixture
+  fi
+}
 
 snapshot() {
   python3 - <<'PY'
