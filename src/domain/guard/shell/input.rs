@@ -19,10 +19,7 @@ pub(super) fn connect(stages: &mut [Stage]) {
         let input = redirected(stage, pipe);
         interpreter(stage);
         super::interpreter::receive(stage, &input);
-        stage.output_url = match (stage.name(), &input) {
-            ("tee" | "cat", Input::Download(url)) => Some(url.clone()),
-            _ => super::transfer::address(stage),
-        };
+        stage.output_url = output_url(stage, &input);
         let piped = matches!(stage.end, End::Pipe | End::PipeBoth);
         pipe = if piped { Input::Unknown } else { Input::None };
         if accepts(stage) {
@@ -35,6 +32,14 @@ pub(super) fn connect(stages: &mut [Stage]) {
         } else if piped {
             pipe = output(stage, input);
         }
+    }
+}
+
+fn output_url(stage: &Stage, input: &Input) -> Option<String> {
+    match (stage.name(), input) {
+        ("tee", Input::Download(url)) => Some(url.clone()),
+        ("cat", Input::Download(url)) if stage.args.len() == 1 => Some(url.clone()),
+        _ => super::transfer::address(stage),
     }
 }
 
@@ -59,6 +64,8 @@ fn interpreter(stage: &mut Stage) {
             .and_then(|code| download::substitution(stage, &code));
         if stage.download.is_none() {
             stage.input_error = Some(UNKNOWN_INPUT);
+        } else if stage.name() != "eval" {
+            stage.stdin_script.extend(stage.arguments());
         }
     }
 }

@@ -7,7 +7,17 @@ pub(super) fn address(stage: &Stage) -> Option<String> {
 
 impl Stage {
     pub(in crate::domain::guard) fn destinations(&self) -> Vec<&str> {
-        transfer(self).map_or_else(Vec::new, |(paths, _)| paths)
+        let Some((mut paths, url)) = transfer(self) else {
+            return Vec::new();
+        };
+        if paths.is_empty()
+            && remote_name(self)
+            && let Some((_, name)) = url.rsplit_once('/')
+        {
+            paths.push(name);
+        }
+        paths.retain(|path| *path != "-");
+        paths
     }
 }
 
@@ -33,7 +43,6 @@ fn transfer(stage: &Stage) -> Option<(Vec<&str>, &str)> {
             address = Some(arg);
         }
     }
-    paths.retain(|path| *path != "-");
     Some((paths, address?))
 }
 
@@ -61,4 +70,12 @@ fn destination<'a>(arg: &'a str, short: char, long: &str) -> Option<&'a str> {
         .chars()
         .all(|c| c.is_ascii_alphabetic())
         .then_some(value)
+}
+
+fn remote_name(stage: &Stage) -> bool {
+    stage.name() == "wget"
+        || stage.args.iter().any(|arg| {
+            arg == "--remote-name"
+                || arg.starts_with('-') && !arg.starts_with("--") && arg.ends_with('O')
+        })
 }

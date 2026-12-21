@@ -157,7 +157,7 @@ mod download;
 mod failures;
 mod indirect;
 mod input;
-mod interpreter;
+pub(super) mod interpreter;
 mod recovery;
 pub(super) use recovery::failure;
 use recovery::recover;

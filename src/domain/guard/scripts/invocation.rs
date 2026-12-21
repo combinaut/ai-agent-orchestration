@@ -81,7 +81,17 @@ impl Stage {
             _ => self.interpreter_arguments().unwrap_or(1),
         };
         let args = self.args.get(start..)?;
-        (!args.is_empty()).then(|| args.join(" "))
+        if args.is_empty() {
+            return None;
+        }
+        let mut code = args.join(" ");
+        if let Some(index) = args.iter().position(|arg| guarded_argument(arg))
+            && index > 0
+        {
+            code.push('\n');
+            code.push_str(&args[index..].join(" "));
+        }
+        Some(code)
     }
 
     pub(in crate::domain::guard) fn receives_code(&self) -> bool {
@@ -145,4 +155,10 @@ impl Stage {
                 .map(|a| (a.as_str(), true)),
         }
     }
+}
+
+fn guarded_argument(arg: &str) -> bool {
+    use crate::domain::guard::{base, wrappers};
+    let name = base(arg.split_whitespace().next().unwrap_or_default());
+    name == "kill" || wrappers::guarded(name)
 }

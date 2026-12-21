@@ -83,11 +83,11 @@ impl Scan<'_> {
         }
         let original = raw;
         let raw = patterns::CONTINUATION.replace_all(raw, "");
-        let stages = scripts::continued(|| original, &raw);
+        let mut stages = scripts::continued(|| original, &raw);
         if let Some(reason) = preliminary(&stages) {
             return Some(reason);
         }
-        let script = self.check_scripts(&stages, cwd, depth, strict);
+        let script = self.check_scripts(&mut stages, cwd, depth, strict);
         match script.as_deref() {
             None | Some(TOKEN_ERROR) => self
                 .stages(&stages, cwd, original, depth, strict)

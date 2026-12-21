@@ -42,7 +42,7 @@ type Visits = HashSet<(PathBuf, u8, PathBuf)>;
 impl Scan<'_> {
     pub(super) fn check_scripts(
         &mut self,
-        stages: &[Stage],
+        stages: &mut [Stage],
         cwd: &Path,
         depth: u8,
         strict: bool,
@@ -51,7 +51,7 @@ impl Scan<'_> {
     }
     fn scripts(
         &mut self,
-        stages: &[Stage],
+        stages: &mut [Stage],
         cwd: &Path,
         depth: u8,
         visited: &mut Visits,
@@ -80,7 +80,7 @@ impl Scan<'_> {
             if verdict.is_some() {
                 return verdict;
             }
-            previous = (s.end == shell::End::Pipe).then_some(s);
+            previous = (s.end == shell::End::Pipe).then_some(&*s);
             dirs.advance(self.facts, s);
         }
         None
@@ -152,7 +152,8 @@ impl Scan<'_> {
         if code != text {
             return Some("Here document exceeds the shell scan limit.".into());
         }
-        script_failure(&stages, 3).or_else(|| self.scripts(&stages, dir, depth + 1, visited, None))
+        script_failure(&stages, 3)
+            .or_else(|| self.scripts(&mut stages, dir, depth + 1, visited, None))
     }
 }
 

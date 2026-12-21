@@ -35,7 +35,7 @@ fn operand(arg: Option<&str>) -> Source<'_> {
     }
 }
 
-pub(super) fn reads_stdin(stage: &Stage) -> bool {
+pub(in crate::domain::guard) fn reads_stdin(stage: &Stage) -> bool {
     matches!(parse(stage), Some((Source::Stdin, _)))
 }
 

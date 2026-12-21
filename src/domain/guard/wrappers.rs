@@ -109,10 +109,7 @@ pub(super) fn candidates<'a>(
         .is_some_and(|a| matches!(base(a), "grep" | "echo" | "printf" | "ps" | "pgrep"));
     words.iter().enumerate().filter_map(move |(i, w)| {
         let name = base(w);
-        let guarded = matches!(
-            name,
-            "herdr" | "pi" | "agy" | "git" | "gh" | "pkill" | "killall" | "rg" | "find" | "fd"
-        );
+        let guarded = guarded(name);
         if matches!(*w, "then" | "do" | "else" | "elif" | "{" | "}" | "!") {
             plain = false;
         }
@@ -189,4 +186,11 @@ fn coproc(words: &mut Words) {
         }
         words.next_if(|a| a == "{");
     }
+}
+
+pub(super) fn guarded(name: &str) -> bool {
+    matches!(
+        name,
+        "herdr" | "pi" | "agy" | "git" | "gh" | "pkill" | "killall" | "rg" | "find" | "fd"
+    )
 }
