@@ -102,8 +102,22 @@ pub(super) fn space(c: char) -> bool {
     c.is_whitespace() || matches!(c, '\x1c'..='\x1f')
 }
 
-pub(super) fn lines(text: &str) -> impl Iterator<Item = &str> {
-    text.split_terminator([
+pub(super) fn lines(mut text: &str) -> impl Iterator<Item = &str> {
+    let breaks = [
         '\n', '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
-    ])
+    ];
+    std::iter::from_fn(move || {
+        if text.is_empty() {
+            return None;
+        }
+        let Some((pos, sep)) = text.match_indices(breaks).next() else {
+            return Some(std::mem::take(&mut text));
+        };
+        let line = &text[..pos];
+        text = &text[pos + sep.len()..];
+        if sep == "\r" {
+            text = text.strip_prefix('\n').unwrap_or(text);
+        }
+        Some(line)
+    })
 }

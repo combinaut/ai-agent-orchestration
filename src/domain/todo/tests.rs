@@ -167,3 +167,12 @@ fn last_matching_question_wins() {
     ]}});
     assert_eq!(Panes::parse(&rows).named("Q: go"), Some("b"));
 }
+
+#[test]
+fn crlf_counts_as_one_break_and_terminal_breaks_add_no_line() {
+    assert_eq!(
+        status::lines("a\r\nb\r\r\nc\n").collect::<Vec<_>>(),
+        ["a", "b", "", "c"]
+    );
+    assert_eq!(status::lines("").count(), 0);
+}
