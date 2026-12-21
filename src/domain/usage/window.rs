@@ -1,13 +1,19 @@
 use super::FRESH;
+use jiff::Timestamp;
 use serde_json::Value;
+
+pub(super) fn timestamp(text: &str) -> Option<Timestamp> {
+    if let Ok(stamp) = text.parse() {
+        return Some(stamp);
+    }
+    let offset = text.rfind(['+', '-'])?;
+    let local = text[..offset].strip_suffix(' ')?;
+    format!("{local}{}", &text[offset..]).parse().ok()
+}
 
 pub(crate) fn epoch(v: &Value) -> Option<f64> {
     let value = match v.as_str() {
-        Some(text) => text
-            .parse::<jiff::Timestamp>()
-            .ok()?
-            .as_duration()
-            .as_secs_f64(),
+        Some(text) => timestamp(text)?.as_duration().as_secs_f64(),
         None => v.as_f64()?,
     };
     (value > 0. && value < 253_402_300_799.).then_some(value)

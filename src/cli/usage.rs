@@ -28,10 +28,9 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const WATCH_USAGE: &str = "usage: usage_watch.py [-h] [--loop] [--interval INTERVAL]";
-const WATCH_HELP: &str = "usage: usage_watch.py [-h] [--loop] [--interval INTERVAL]
-
-Refresh ~/.claude/coordinator/usage-cache.json on a fixed interval.
+const WATCH_COMMAND: &str = "orch watch usage";
+const WATCH_ARGS: &str = "[-h] [--loop] [--interval INTERVAL]";
+const WATCH_HELP: &str = "Refresh ~/.claude/coordinator/usage-cache.json on a fixed interval.
 
 options:
   -h, --help           show this help message and exit
@@ -52,14 +51,14 @@ struct Options {
 }
 
 fn invalid(reason: &str) -> ExitCode {
-    eprintln!("{WATCH_USAGE}\nusage_watch.py: error: {reason}");
+    eprintln!("usage: {WATCH_COMMAND} {WATCH_ARGS}\n{WATCH_COMMAND}: error: {reason}");
     ExitCode::from(2)
 }
 
 fn diagnostic(e: &clap::Error, args: &[String]) -> ExitCode {
     use clap::error::{ContextKind, ErrorKind};
     if e.kind() == ErrorKind::DisplayHelp {
-        println!("{WATCH_HELP}");
+        println!("usage: {WATCH_COMMAND} {WATCH_ARGS}\n\n{WATCH_HELP}");
         return ExitCode::SUCCESS;
     }
     if let Some(v) = e.get(ContextKind::InvalidValue) {

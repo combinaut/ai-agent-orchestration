@@ -1,16 +1,9 @@
-use jiff::{Timestamp, ToSpan, tz::TimeZone};
-use std::collections::HashMap;
-#[derive(Default)]
-struct Session<'a> {
-    label: &'a str,
-    cost: Option<f64>,
-    model: &'a str,
-    date: &'a str,
-}
+mod records;
 
-fn price(text: &str) -> Option<f64> {
-    text.trim().parse::<f64>().ok().filter(|x| x.is_finite())
-}
+use super::window::timestamp;
+use jiff::{Timestamp, ToSpan, tz::TimeZone};
+use records::{Session, sessions};
+use std::collections::HashMap;
 
 #[derive(Default)]
 struct Total {
@@ -19,47 +12,8 @@ struct Total {
     missing: usize,
 }
 
-fn sessions(text: &str) -> Vec<Session<'_>> {
-    let mut lines = text.split(['\r', '\n']).filter(|s| !s.is_empty());
-    let header: Vec<_> = lines.next().unwrap_or_default().split('\t').collect();
-    let index = |key| header.iter().rposition(|k| *k == key).unwrap_or(usize::MAX);
-    let (id, date, label, cost) = (
-        index("session_id"),
-        index("closed_at"),
-        index("workspace_label"),
-        index("cost_usd"),
-    );
-    let model = index("model");
-    let mut last = HashMap::new();
-    let mut rows = Vec::new();
-    for line in lines {
-        let cells: Vec<_> = line.split('\t').collect();
-        let field = |i: usize| cells.get(i).copied().unwrap_or_default();
-        if field(id).is_empty() || field(date) == "closed_at" {
-            continue;
-        }
-        let slot = *last.entry(field(id)).or_insert_with(|| {
-            rows.push(Session::default());
-            rows.len() - 1
-        });
-        rows[slot] = Session {
-            label: field(label),
-            cost: price(field(cost)),
-            date: field(date),
-            model: field(model),
-        };
-    }
-    rows
-}
-
-fn valid(text: &str) -> bool {
-    !text
-        .split(['\t', '\r', '\n'])
-        .any(|s| s.chars().count() > 131_072)
-}
-
 fn totals<'a>(
-    sessions: impl Iterator<Item = Session<'a>>,
+    sessions: impl Iterator<Item = &'a Session>,
     unknown: &'a str,
 ) -> Vec<(&'a str, Total)> {
     let mut totals = HashMap::<_, Total>::new();
@@ -68,7 +22,11 @@ fn totals<'a>(
     } in sessions
     {
         let total = totals
-            .entry(if name.is_empty() { unknown } else { name })
+            .entry(if name.is_empty() {
+                unknown
+            } else {
+                name.as_str()
+            })
             .or_default();
         total.count += 1;
         total.cost += cost.unwrap_or_default();
@@ -81,10 +39,10 @@ fn totals<'a>(
 }
 
 pub(crate) fn ledger(text: &str) -> String {
-    if !valid(text) {
+    let Some(sessions) = sessions(text) else {
         return "ledger: unreadable".into();
-    }
-    let sorted = totals(sessions(text).into_iter(), "-");
+    };
+    let sorted = totals(sessions.iter(), "-");
     if sorted.is_empty() {
         return "ledger: no sessions yet".into();
     }
@@ -122,9 +80,7 @@ pub struct Cost {
 }
 
 pub(super) fn weekly(text: &str, now: Timestamp, tz: TimeZone) -> Option<Vec<Cost>> {
-    if !valid(text) {
-        return None;
-    }
+    let sessions = sessions(text)?;
     let date = tz.to_datetime(now).date();
     let start = date
         .checked_sub(date.weekday().to_monday_zero_offset().days())
@@ -132,11 +88,9 @@ pub(super) fn weekly(text: &str, now: Timestamp, tz: TimeZone) -> Option<Vec<Cos
         .to_zoned_datetime(tz)
         .ok()?
         .timestamp();
-    let rows = sessions(text).into_iter().filter(|s| {
+    let rows = sessions.iter().filter(|s| {
         s.model.starts_with("claude-")
-            && s.date
-                .parse::<Timestamp>()
-                .is_ok_and(|t| (start..=now).contains(&t))
+            && timestamp(&s.date).is_some_and(|t| (start..=now).contains(&t))
     });
     Some(
         totals(rows, "unknown")

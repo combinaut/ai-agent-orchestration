@@ -133,3 +133,59 @@ fn rollout_and_live_bucket_share_identity() {
     assert_eq!(items[0].label, "X 5-hour");
     assert_eq!(items[0].used, Some(1.));
 }
+
+#[test]
+fn incomplete_or_expired_live_windows_keep_rollout_reading() {
+    for (used, reset) in [
+        (Value::Null, json!(20000)),
+        (json!(1), Value::Null),
+        (json!(1), json!(10000)),
+    ] {
+        let mut tails = Rollouts::default();
+        tails.record(br#"{"timestamp":9999,"payload":{"type":"token_count","rate_limits":{"primary":{"window_minutes":300,"used_percent":53,"resets_at":20000}}}}"#, 10000.);
+        let live = json!({"rateLimits":{"primary":{"windowDurationMins":300,"usedPercent":used,"resetsAt":reset}}});
+        let mut cache = Cache::default();
+        cache.codex(Some(&live), 10000., || tails);
+        let reading = &cache.limits(Provider::Codex)[0];
+        assert_eq!(reading.used, Some(53.));
+        assert_eq!(reading.reset, Some(20000.));
+    }
+}
+
+#[test]
+fn reset_timestamp_accepts_space_before_offset() {
+    use super::window::epoch;
+    assert_eq!(epoch(&json!("1970-01-01T10:00:00 +01:00")), Some(32400.));
+}
+
+#[test]
+fn out_of_range_sample_reset_is_unknown() {
+    let mut samples = Samples::default();
+    samples.record(
+        &json!({"seven_day_pct": 75, "seven_day_resets_at": 1e300}),
+        10000.,
+        10000.,
+    );
+    assert_eq!(samples.weekly(10000., TimeZone::UTC), "weekly: unknown");
+}
+
+#[test]
+fn last_duplicate_ledger_column_wins() {
+    let text = "session_id\tworkspace_label\tcost_usd\tworkspace_label\ns1\tfirst\t2\tlast\n";
+    assert_eq!(super::ledger(text), "last: 1 session $2.00");
+}
+
+#[test]
+fn leading_empty_ledger_header_ignores_data() {
+    let text = "\r\nsession_id\tworkspace_label\tcost_usd\r\ns1\ttools\t2\r\n";
+    assert_eq!(super::ledger(text), "ledger: no sessions yet");
+}
+
+#[test]
+fn ledger_cost_allows_underscores_between_digits() {
+    let text = "session_id\tworkspace_label\tcost_usd\ns1\ttools\t1_000\ns2\ttools\t1__000\n";
+    assert_eq!(
+        super::ledger(text),
+        "tools: 2 sessions $1000.00 (1 without cost)"
+    );
+}
