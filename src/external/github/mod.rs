@@ -137,7 +137,7 @@ impl Gh for Client {
         state.finish(start, now(), &mut reply, request.base, request.jitter);
         files::save(&self.path, &state.data)?;
         self.check(request.deadline)?;
-        Ok(reply)
+        reply.check_repo(request.args)
     }
 }
 pub(crate) fn jitter(min: f64, max: f64) -> f64 {

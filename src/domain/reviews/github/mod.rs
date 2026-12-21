@@ -1,4 +1,4 @@
-mod gate;
+pub(crate) mod gate;
 mod state;
 mod trace;
 pub(crate) mod write;
@@ -17,6 +17,8 @@ pub(crate) enum Error {
     Json(#[from] serde_json::Error),
     #[error("{0}")]
     Message(String),
+    #[error("{0}")]
+    NoRepository(String),
     #[error("{0}")]
     Admission(String),
     #[error("GitHub poll deadline exceeded; state {0}")]
@@ -56,6 +58,23 @@ pub(crate) struct Reply {
     pub limited: bool,
 }
 impl Reply {
+    pub(crate) fn check_repo(self, args: &[String]) -> Result<Self> {
+        if self.code == 0 || !matches!(args,[a,b,..] if a=="repo" && b=="view") {
+            return Ok(self);
+        }
+        let message = self.stderr.to_lowercase();
+        if [
+            "not a git repository",
+            "none of the git remotes",
+            "no git remotes found",
+        ]
+        .iter()
+        .any(|s| message.contains(s))
+        {
+            return Err(Error::NoRepository(self.stderr));
+        }
+        Ok(self)
+    }
     pub(crate) fn classify(&mut self, now: f64) -> Option<f64> {
         let trace = Trace::parse(&self.stderr);
         self.limited = trace.limited();

@@ -125,3 +125,23 @@ fn status(s: &str) -> Option<u16> {
     }
     tail.split_whitespace().next()?.parse().ok()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn delimited_bodies_allow_another_response() {
+        for body in [
+            r#"{"body":"< HTTP/2 429"}"#,
+            "* body is too long (200000 bytes) to print, skipping (longer than 100000 bytes)",
+            "* body is too long, skipping (contains more than 100000 bytes)",
+        ] {
+            let trace = format!(
+                "< HTTP/2 200\n< Content-Type: application/json\n\n{body}\n* Request took 1ms\n< HTTP/2 429\n< Retry-After: 5\n"
+            );
+            let parsed = Trace::parse(&trace);
+            assert_eq!(parsed.delay(0.), Some(5.));
+            assert!(parsed.limited());
+        }
+    }
+}

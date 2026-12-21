@@ -103,6 +103,9 @@ impl Gh for Fake {
     }
 }
 impl write::Writer for Fake {
+    fn verify(&self, _: &gate::Target<'_>, _: Time) -> Result<gate::Verified> {
+        unreachable!()
+    }
     fn delay(&self) -> f64 {
         30.
     }

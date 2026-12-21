@@ -1,4 +1,7 @@
-use super::{Error, Gh, Reply, Request, Result, Time, gate::Target};
+use super::{
+    Error, Gh, Reply, Request, Result, Time,
+    gate::{Target, Verified},
+};
 use std::fmt::Write;
 
 fn workflow(args: &[String]) -> bool {
@@ -47,18 +50,19 @@ fn refused(reply: &mut Reply, delay: f64) {
     }
 }
 pub(crate) trait Writer: Gh {
+    fn verify(&self, target: &Target<'_>, deadline: Time) -> Result<Verified>;
     fn ready(&self, deadline: Time) -> Result<()>;
     fn delay(&self) -> f64;
     fn jitter(&self) -> f64;
 }
 pub(crate) fn run(client: &impl Writer, r: &mut Request<'_>) -> Result<Reply> {
     let target = Target::parse(r.args)?;
+    if let Some(pr) = &target {
+        return gated(client, r, pr);
+    }
     let mut attempts = 0;
     loop {
         client.ready(r.deadline)?;
-        if let Some(pr) = &target {
-            return pr.verify(client, r.deadline);
-        }
         r.jitter = client.jitter();
         let mut reply = match client.invoke(r) {
             Err(Error::Admission(_)) => continue,
@@ -78,4 +82,26 @@ pub(crate) fn run(client: &impl Writer, r: &mut Request<'_>) -> Result<Reply> {
             ));
         }
     }
+}
+
+fn gated(client: &impl Writer, r: &Request<'_>, pr: &Target<'_>) -> Result<Reply> {
+    client.ready(r.deadline)?;
+    let args = pr.pinned(client.verify(pr, r.deadline)?)?;
+    let mut reply = match client.invoke(&Request {
+        args: &args,
+        jitter: client.jitter(),
+        ..*r
+    }) {
+        Err(Error::Admission(_)) => {
+            return Err(Error::Message(
+                "GitHub write admission changed after the gate check; write not attempted".into(),
+            ));
+        }
+        other => other?,
+    };
+    if reply.limited {
+        refused(&mut reply, client.delay());
+    }
+
+    Ok(reply)
 }

@@ -1,11 +1,13 @@
-use super::{Error, Gh, Reply, Request, Result, Time};
+use super::{Error, Result};
 use std::slice::Iter;
 
 #[derive(Default)]
-pub(super) struct Target<'a> {
+pub(crate) struct Target<'a> {
     command: Option<&'a str>,
     selector: Option<&'a str>,
     repo: Option<&'a str>,
+    flags: Vec<&'a str>,
+    head: Option<&'a str>,
     undo: bool,
     disable: bool,
 }
@@ -71,15 +73,22 @@ impl<'a> Target<'a> {
                 let value = value
                     .or_else(|| words.next().map(String::as_str))
                     .ok_or_else(|| Error::Message(format!("flag needs an argument: {name}")))?;
-                if matches!(name, "-R" | "--repo") {
-                    self.repo = Some(value);
-                }
+                self.value(name, value);
+                return Ok(());
             }
             _ => (),
         }
+        self.flags.push(word);
         Ok(())
     }
-    pub(super) fn verify(&self, client: &impl Gh, deadline: Time) -> Result<Reply> {
+    fn value(&mut self, name: &'a str, value: &'a str) {
+        match name {
+            "-R" | "--repo" => self.repo = Some(value),
+            "--match-head-commit" => self.head = Some(value),
+            _ => self.flags.extend([name, value]),
+        }
+    }
+    pub(crate) fn query(&self) -> Vec<String> {
         let mut args = vec![
             "pr".into(),
             "view".into(),
@@ -92,28 +101,31 @@ impl<'a> Target<'a> {
         if let Some(selector) = self.selector {
             args.extend(["--".into(), selector.into()]);
         }
-        let result = client.invoke(&Request {
-            args: &args,
-            caller: "github_write.py",
-            deadline,
-            base: 60.,
-            jitter: 1.,
-            input: None,
-        });
-        let reason = match result {
-            Err(e) => format!("cannot read pull request: {e}"),
-            Ok(reply) if reply.code != 0 => reply
-                .stderr
-                .lines()
-                .last()
-                .unwrap_or("gh pr view failed")
-                .into(),
-            Ok(_) => "acceptance gate unavailable".into(),
-        };
-        let lines = ["independent review", "finalize sweep", "pr-defend"]
-            .map(|s| format!("FAIL {s} - {reason}"));
-        Err(Error::Message(lines.join("\n")))
+
+        args
     }
+    pub(super) fn pinned(&self, verified: Verified) -> Result<Vec<String>> {
+        let command = self
+            .command
+            .ok_or_else(|| Error::Message("missing PR command".into()))?;
+        let mut args = vec!["pr".to_owned(), command.to_owned()];
+        args.extend(self.flags.iter().map(|s| (*s).to_owned()));
+        if command == "merge" {
+            if self.head.is_some_and(|head| head != verified.head) {
+                return Err(Error::Message(format!(
+                    "the requested merge head differs from the verified head {}",
+                    verified.head
+                )));
+            }
+            args.extend(["--match-head-commit".into(), verified.head]);
+        }
+        args.extend(["--".into(), verified.url]);
+        Ok(args)
+    }
+}
+pub(crate) struct Verified {
+    pub url: String,
+    pub head: String,
 }
 fn split(word: &str) -> (&str, Option<&str>) {
     if let Some((name, value)) = word.split_once('=') {
@@ -123,4 +135,36 @@ fn split(word: &str) -> (&str, Option<&str>) {
         return (&word[..2], Some(&word[2..]));
     }
     (word, None)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pins_verified_merge() {
+        let args = "pr -Racme/app merge 12 --squash -btext --match-head-commit abc"
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        let target = Target::parse(&args).unwrap().unwrap();
+        assert_eq!(&target.query()[4..], ["--repo", "acme/app", "--", "12"]);
+        let verified = |head: &str| Verified {
+            url: "verified".into(),
+            head: head.into(),
+        };
+        assert!(target.pinned(verified("other")).is_err());
+        assert_eq!(
+            target.pinned(verified("abc")).unwrap(),
+            [
+                "pr",
+                "merge",
+                "--squash",
+                "-b",
+                "text",
+                "--match-head-commit",
+                "abc",
+                "--",
+                "verified"
+            ]
+        );
+    }
 }

@@ -57,11 +57,15 @@ fn wait(job: &subprocess::Job, end: Time) -> Result<u8> {
         if left <= 0. {
             return Err(Error::Message("gh deadline exceeded".into()));
         }
-        if let Some(status) = job.wait_timeout(Duration::from_secs_f64(left.min(0.1)))? {
-            return Ok(status
-                .code()
-                .and_then(|c| u8::try_from(c).ok())
-                .unwrap_or(1));
+        let Some(status) = job.wait_timeout(Duration::from_secs_f64(left.min(0.1)))? else {
+            continue;
+        };
+        if status.signal().is_some() {
+            return Err(Error::Message("gh interrupted".into()));
         }
+        return Ok(status
+            .code()
+            .and_then(|c| u8::try_from(c).ok())
+            .unwrap_or(1));
     }
 }

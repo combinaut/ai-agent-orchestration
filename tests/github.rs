@@ -16,6 +16,7 @@ fn main() -> ExitCode {
     alias();
     timeout();
     contention();
+    cancel();
     ExitCode::SUCCESS
 }
 fn fake() -> ExitCode {
@@ -25,9 +26,12 @@ fn fake() -> ExitCode {
             println!("{}", env::args().skip(1).collect::<Vec<_>>().join("|"));
             return ExitCode::from(23);
         }
-        "hang" => loop {
-            std::thread::park();
-        },
+        "cancel" => {
+            let _socket =
+                std::os::unix::net::UnixStream::connect(env::var("READY").unwrap()).unwrap();
+            park()
+        }
+        "hang" => park(),
         _ => (),
     }
     println!("{}", env::args().skip(1).collect::<Vec<_>>().join("|"));
@@ -151,4 +155,39 @@ fn alias() {
         .unwrap();
     assert_eq!(result.status.code(), Some(23), "{result:?}");
     assert_eq!(result.stdout, b"pr|create|--title|two words\n");
+}
+fn park() -> ! {
+    loop {
+        std::thread::park();
+    }
+}
+fn cancel() {
+    use rustix::process::{Pid, Signal, kill_process};
+    use std::os::unix::net::UnixListener;
+    let root = tempfile::tempdir().unwrap();
+    let ready = root.path().join("ready");
+    let listener = UnixListener::bind(&ready).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let mut child = sandbox(root.path())
+        .env("FAKE_GH", "cancel")
+        .env("READY", &ready)
+        .args(["write", "--timeout", "5", "api"])
+        .spawn()
+        .unwrap();
+    let start = std::time::Instant::now();
+    let socket = loop {
+        if let Ok((stream, _)) = listener.accept() {
+            break stream;
+        }
+        assert!(start.elapsed().as_secs() < 5);
+        std::thread::yield_now();
+    };
+    let lock = fs::File::open(root.path().join("github.lock")).unwrap();
+    assert!(matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)));
+    kill_process(Pid::from_child(&child), Signal::TERM).unwrap();
+    assert_eq!(child.wait().unwrap().code(), Some(143));
+    socket.set_nonblocking(true).unwrap();
+    assert_eq!(std::io::Read::read(&mut &socket, &mut [0]).unwrap(), 0);
+    lock.try_lock().unwrap();
+    assert!(!root.path().join("github-write-holder.json").exists());
 }

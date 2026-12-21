@@ -1,4 +1,5 @@
 use super::{Client, Error, Gh, Reply, Request, Result, Time, files, jitter, now};
+use crate::domain::reviews::github::gate::{Target, Verified};
 use crate::domain::reviews::github::write::{self, Writer};
 use std::{env, fs};
 
@@ -12,6 +13,36 @@ impl Gh for Session<'_> {
     }
 }
 impl Writer for Session<'_> {
+    fn verify(&self, target: &Target<'_>, deadline: Time) -> Result<Verified> {
+        let args = target.query();
+        let result = self.invoke(&Request {
+            args: &args,
+            caller: "github_write.py",
+            deadline,
+            base: 60.,
+            jitter: jitter(1., 5.),
+            input: None,
+        });
+        let reason = match result {
+            Err(e @ Error::Signal(_)) => return Err(e),
+            Err(e) => format!("cannot read pull request: {e}"),
+            Ok(reply) if reply.code != 0 => reply
+                .stderr
+                .lines()
+                .last()
+                .unwrap_or("gh pr view failed")
+                .into(),
+            Ok(_) if deadline.left(now()) < 2. => {
+                return Err(Error::Message(
+                    "GitHub write timeout exhausted after the gate check".into(),
+                ));
+            }
+            Ok(_) => "acceptance gate unavailable".into(),
+        };
+        let lines = ["independent review", "finalize sweep", "pr-defend"]
+            .map(|s| format!("FAIL {s} - {reason}"));
+        Err(Error::Message(lines.join("\n")))
+    }
     fn delay(&self) -> f64 {
         self.client.delay()
     }
