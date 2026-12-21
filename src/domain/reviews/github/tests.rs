@@ -167,6 +167,10 @@ fn unsafe_side_effects_stop() {
     for command in [
         "api --paginate=true",
         "pr create",
+        "api --input /dev/stdin",
+        "api --input=/dev/fd/0",
+        "api -F body=@/dev/stdin",
+        "api --field=body=@/proc/self/fd/0",
         "api --input -",
         "api --input=-",
         "workflow run y --json",

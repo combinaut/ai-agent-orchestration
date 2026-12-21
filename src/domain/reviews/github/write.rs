@@ -7,13 +7,21 @@ use std::fmt::Write;
 fn workflow(args: &[String]) -> bool {
     matches!(args,[a,b,..] if a=="workflow" && b=="run")
 }
+fn stdin_path(path: &str) -> bool {
+    matches!(path, "-" | "/dev/stdin" | "/dev/fd/0" | "/proc/self/fd/0")
+}
 fn field(text: &str) -> bool {
-    text == "@-" || text.ends_with("=@-")
+    text.split_once('=')
+        .map_or(text, |(_, value)| value)
+        .strip_prefix('@')
+        .is_some_and(stdin_path)
 }
 fn input(arg: &str, next: &str) -> bool {
     match arg {
-        "--input" | "--body-file" => next == "-",
-        "--input=-" | "--body-file=-" => true,
+        "--input" | "--body-file" => stdin_path(next),
+        _ if arg.starts_with("--input=") || arg.starts_with("--body-file=") => arg
+            .split_once('=')
+            .is_some_and(|(_, path)| stdin_path(path)),
         "-F" | "--field" | "-f" | "--raw-field" => field(next),
         _ => ["-F", "-f", "--field=", "--raw-field="]
             .iter()

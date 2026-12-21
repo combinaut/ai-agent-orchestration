@@ -116,6 +116,7 @@ pub(crate) fn run() -> ExitCode {
         || commands.iter().filter(|a| repair(a).is_none()).count() > 4
         || commands.iter().any(|args| !approved(args))
     {
+        println!("Update batch refused. Check the command list and batch size.");
         return ExitCode::FAILURE;
     }
     execute(commands)
