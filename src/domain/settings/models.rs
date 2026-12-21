@@ -110,3 +110,42 @@ pub(super) fn normalize(values: &mut Values, warnings: &mut Vec<String>) -> Resu
     }
     Ok(())
 }
+
+impl super::edit::Draft {
+    fn shown(&self) -> Values {
+        super::settings()
+            .filter(|s| s.global())
+            .map(|s| (s.env, self.value(s).to_owned()))
+            .collect()
+    }
+
+    pub(crate) fn enabled(&self) -> String {
+        let values = self.shown();
+        if values["ORCH_PROVIDERS"].is_empty() {
+            inferred(&values)
+        } else {
+            values["ORCH_PROVIDERS"].clone()
+        }
+    }
+
+    pub(crate) fn missing_models(&self) -> String {
+        let values = self.shown();
+        let mut missing: Vec<_> = ["ORCH_COORDINATOR_MODEL", "ORCH_ARCHITECT_MODEL"]
+            .into_iter()
+            .filter(|key| !filled(&values[key]))
+            .collect();
+        let providers = self.enabled();
+        for (name, pair) in [("codex", CODEX), ("cursor", CURSOR), ("gemini", GEMINI)] {
+            if providers.split(',').any(|p| p == name)
+                && !pair.iter().any(|key| filled(&values[key]))
+            {
+                missing.extend(pair);
+            }
+        }
+        if missing.is_empty() {
+            String::new()
+        } else {
+            format!("Still to set {}", missing.join(" "))
+        }
+    }
+}

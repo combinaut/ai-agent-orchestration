@@ -1,3 +1,5 @@
+mod feed;
+pub(crate) mod popup;
 use super::paths::Paths;
 use crate::domain::settings::{self, Error, Layer, Result, Values};
 use std::{

@@ -1,3 +1,6 @@
+pub(crate) mod edit;
+pub(crate) use lists::{BLOCKS, PROVIDERS, TIERS};
+pub(crate) use schema::{Kind, Setting, settings};
 mod catalog;
 mod diagnostic;
 mod layer;
@@ -8,7 +11,6 @@ mod schema;
 mod validate;
 
 pub(crate) use layer::Layer;
-use schema::settings;
 use std::collections::BTreeMap;
 use std::fmt;
 

@@ -2,9 +2,9 @@ use super::schema::{Kind, Setting};
 use super::validate::quoted;
 use std::collections::HashSet;
 
-pub(super) const PROVIDERS: &[&str] = &["claude", "codex", "pi", "cursor", "gemini"];
-pub(super) const TIERS: &[&str] = &["haiku", "sonnet", "opus", "fable"];
-pub(super) const BLOCKS: &[&str] = &[
+pub(crate) const PROVIDERS: &[&str] = &["claude", "codex", "pi", "cursor", "gemini"];
+pub(crate) const TIERS: &[&str] = &["haiku", "sonnet", "opus", "fable"];
+pub(crate) const BLOCKS: &[&str] = &[
     "model", "context", "repo", "worktree", "branch", "style", "usage",
 ];
 

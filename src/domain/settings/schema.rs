@@ -9,7 +9,7 @@ pub(super) enum Scope {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     Text,
     Path,
     Effort,
@@ -25,20 +25,20 @@ pub(super) enum Kind {
     Rules,
 }
 
-pub(super) struct Setting {
+pub(crate) struct Setting {
     pub key: &'static str,
     pub env: &'static str,
-    pub scope: Scope,
+    pub(super) scope: Scope,
     pub kind: Kind,
     pub default: &'static str,
 }
 
-pub(super) fn settings() -> impl Iterator<Item = &'static Setting> {
+pub(crate) fn settings() -> impl Iterator<Item = &'static Setting> {
     SETTINGS.iter()
 }
 
 impl Setting {
-    pub(super) fn global(&self) -> bool {
+    pub(crate) fn global(&self) -> bool {
         matches!(self.scope, Scope::Global | Scope::Shared)
     }
     pub(super) fn expand(&self, value: &str, home: &str) -> String {
