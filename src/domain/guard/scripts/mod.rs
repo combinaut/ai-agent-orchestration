@@ -102,8 +102,10 @@ impl Scan<'_> {
     fn code(&mut self, code: &str, dir: &Path, depth: u8, visited: &mut Visits) -> Denial {
         let text = patterns::CONTINUATION.replace_all(code, "");
         let code = bounded(&text);
-        let stages = shell::parse(code)
-            .unwrap_or_else(|| shell::command(&code.replace(['"', '\'', '\\'], "")));
+        let stages = shell::script(code);
+        if let Some(reason) = script_failure(&stages, 3) {
+            return Some(reason);
+        }
         if processes::broad(&stages, 0)
             || stages
                 .iter()
@@ -113,6 +115,18 @@ impl Scan<'_> {
         }
         self.scripts(&stages, dir, depth + 1, visited)
     }
+}
+
+fn script_failure(stages: &[Stage], remaining: u8) -> Denial {
+    if let Some(reason) = shell::failure(stages) {
+        return Some(reason);
+    }
+    stages.iter().flat_map(|s| &s.subs).find_map(|code| {
+        let Some(next) = remaining.checked_sub(1) else {
+            return Some(super::NESTING.into());
+        };
+        script_failure(&shell::command(code), next)
+    })
 }
 
 fn bounded(code: &str) -> &str {

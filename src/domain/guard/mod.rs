@@ -33,6 +33,7 @@ pub(crate) trait Facts {
     fn expired(&self) -> bool;
 }
 type Denial = Option<String>;
+const NESTING: &str = "Shell command nesting exceeds the scan limit.";
 fn base(word: &str) -> &str {
     word.rsplit('/').next().unwrap_or_default()
 }
@@ -56,19 +57,30 @@ struct Scan<'a> {
     facts: &'a dyn Facts,
     left: usize,
 }
+
+fn preliminary(stages: &[Stage]) -> Denial {
+    if stages.iter().any(|s| s.exhausted) {
+        return Some("Shell expansion exceeds the scan budget.".into());
+    }
+    if processes::broad(stages, 0) {
+        return Some(BROAD_KILL.into());
+    }
+    shell::failure(stages)
+}
+
 impl Scan<'_> {
     fn check(&mut self, raw: &str, cwd: &Path, depth: u8, strict: bool) -> Denial {
-        if depth > 8 || raw.trim() == "agy -p /usage --output-format json" {
+        if depth > 8 {
+            return Some(NESTING.into());
+        }
+        if raw.trim() == "agy -p /usage --output-format json" {
             return None;
         }
         let original = raw;
         let raw = patterns::CONTINUATION.replace_all(raw, "");
         let stages = shell::command(&raw);
-        if stages.iter().any(|s| s.exhausted) {
-            return Some("Shell expansion exceeds the scan budget.".into());
-        }
-        if processes::broad(&stages, 0) {
-            return Some(BROAD_KILL.into());
+        if let Some(reason) = preliminary(&stages) {
+            return Some(reason);
         }
         if let Some(reason) = self.scripts(&stages, cwd, 0, &mut std::collections::HashSet::new()) {
             return Some(reason);
@@ -138,10 +150,14 @@ impl Scan<'_> {
             .or_else(|| self.nested(s, cwd, depth, strict))
     }
     fn nested(&mut self, s: &Stage, cwd: &Path, depth: u8, strict: bool) -> Denial {
+        let program = s.program()?;
         if depth >= 3 {
-            return None;
+            return shell::command(&program)
+                .iter()
+                .any(|inner| !inner.subs.is_empty() || inner.program().is_some())
+                .then(|| NESTING.into());
         }
-        self.check(&s.program()?, cwd, depth + 1, strict)
+        self.check(&program, cwd, depth + 1, strict)
     }
 }
 #[cfg(test)]

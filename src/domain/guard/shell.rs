@@ -15,6 +15,7 @@ pub(super) struct Stage {
     pub wrapper: Option<String>,
     pub xargs: bool,
     pub exhausted: bool,
+    parse_error: Option<&'static str>,
     pub replacement: Option<String>,
 }
 impl Stage {
@@ -128,7 +129,12 @@ impl From<&str> for End {
         }
     }
 }
+#[cfg(test)]
+mod failures;
 mod indirect;
+mod recovery;
+use recovery::recover;
+pub(super) use recovery::{failure, script};
 mod tokens;
 use tokens::stages;
 pub(super) fn parse(raw: &str) -> Option<Vec<Stage>> {
@@ -138,53 +144,9 @@ pub(super) fn parse(raw: &str) -> Option<Vec<Stage>> {
 pub(super) fn command(raw: &str) -> Vec<Stage> {
     match tokenize_str(raw) {
         Ok(tokens) => stages(tokens),
-        Err(error) => recover(raw, error).unwrap_or_else(|| fragments(raw)),
+        Err(error) => recover(raw, error),
     }
 }
-fn recover(raw: &str, error: TokenizerError) -> Option<Vec<Stage>> {
-    let suffix = match error {
-        TokenizerError::UnterminatedSingleQuote(_) => "'",
-        TokenizerError::UnterminatedDoubleQuote(_) => "\"",
-        TokenizerError::UnterminatedBackquote(_) => "`",
-        TokenizerError::UnterminatedExpansion | TokenizerError::UnterminatedCommandSubstitution => {
-            ")"
-        }
-        TokenizerError::UnterminatedHereDocuments(tags, _) => {
-            return parse(&format!("{raw}\n{}\n", tags.trim_matches('`')));
-        }
-        _ => return None,
-    };
-    let Some(mut result) = parse(&format!("{raw}{suffix}")) else {
-        let mut stages = parse(&format!("{raw}))"))?;
-        stages.pop();
-        return Some(stages);
-    };
-    let tail = result.last_mut()?;
-    if suffix == ")" {
-        tail.open = tail.subs.pop();
-    } else if suffix != "`" {
-        tail.subs.clear();
-        tail.end = End::Incomplete;
-    }
-    Some(result)
-}
-fn fragments(raw: &str) -> Vec<Stage> {
-    raw.split([';', '\n'])
-        .flat_map(|line| {
-            parse(line).unwrap_or_else(|| {
-                let args = line.split_whitespace().map(str::to_owned).collect();
-                vec![
-                    Stage {
-                        args,
-                        ..Stage::default()
-                    }
-                    .finish(End::Incomplete),
-                ]
-            })
-        })
-        .collect()
-}
-
 fn literal(token: &str, part: &WordPieceWithSource) -> String {
     match &part.piece {
         WordPiece::AnsiCQuotedText(text) => super::scripts::unescape(text, true),

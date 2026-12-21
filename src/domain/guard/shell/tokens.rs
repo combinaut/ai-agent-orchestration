@@ -79,19 +79,20 @@ fn descriptor_redirect(
 }
 
 fn document(stage: &mut Stage, stdin: bool, tag: &str, body: &str) {
-    if brush_parser::unquote_str(tag) == tag
-        && let Ok(parts) =
-            brush_parser::word::parse_heredoc(body, &brush_parser::ParserOptions::default())
-    {
-        super::substitutions(
+    if stdin {
+        stage.doc = Some(body.into());
+    }
+    if brush_parser::unquote_str(tag) != tag {
+        return;
+    }
+    match brush_parser::word::parse_heredoc(body, &brush_parser::ParserOptions::default()) {
+        Ok(parts) => super::substitutions(
             body,
             &parts,
             Some(super::Quotes::WordInHereDocOrPrompt),
             &mut stage.subs,
-        );
-    }
-    if stdin {
-        stage.doc = Some(body.into());
+        ),
+        Err(_) => stage.parse_error = Some("Cannot parse shell expansions in the here document."),
     }
 }
 

@@ -10,11 +10,18 @@ fn check(cmd: &str, depth: u8) -> Denial {
 
 #[test]
 fn recursion_limits() {
-    assert!(check("echo $(git push origin main)", 8).is_none());
+    let limit = "Shell command nesting exceeds the scan limit.";
+    assert_eq!(
+        check("echo $(git push origin main)", 8).as_deref(),
+        Some(limit)
+    );
     assert!(check("echo $(git push origin main)", 7).is_some());
-    assert!(check("pkill x", 8).is_some());
-    assert!(check("pkill x", 9).is_none());
-    assert!(check("herdr pane run p 'pkill x'", 8).is_none());
+    assert_eq!(check("pkill x", 8).as_deref(), Some(BROAD_KILL));
+    assert_eq!(check("pkill x", 9).as_deref(), Some(limit));
+    assert_eq!(
+        check("herdr pane run p 'pkill x'", 8).as_deref(),
+        Some(limit)
+    );
     assert!(check("herdr pane run p 'pkill x'", 7).is_some());
     assert!(check("sh -c 'eval pi'", 2).is_none());
     assert!(check("sh -c 'eval pi'", 1).is_some());
@@ -132,4 +139,48 @@ fn strict_lookup() {
         scan.check("command -v pi", Path::new("/"), 0, true)
             .is_some()
     );
+}
+
+#[test]
+fn excessive_nesting_is_denied() {
+    let parameter = format!("echo {}$(kill -9 -1){}", "${x:-".repeat(32), "}".repeat(32));
+    let commands = format!("{}kill -9 -1{}", "echo $(".repeat(12), ")".repeat(12));
+    assert!(check(&parameter, 0).is_some());
+    assert!(check(&commands, 0).is_some());
+    assert_eq!(
+        check(&format!("echo '{commands}' | sh"), 0).as_deref(),
+        Some(NESTING)
+    );
+    assert!(check("echo 'echo $(echo $(echo $(date)))' | sh", 0).is_none());
+    assert_eq!(
+        check("echo 'echo $(echo $(echo $(echo $(date))))' | sh", 0).as_deref(),
+        Some(NESTING)
+    );
+}
+
+#[test]
+fn unparsed_commands_are_denied() {
+    for cmd in [
+        "cat << ",
+        "echo ${",
+        "echo $'unfinished",
+        "echo \\",
+        "echo $(echo $(unfinished",
+        "sh -c 'cat << '",
+        "echo 'cat << ' | sh",
+    ] {
+        assert_eq!(
+            check(cmd, 0).as_deref(),
+            Some("Cannot tokenize the shell command safely. Simplify it and retry."),
+            "{cmd}"
+        );
+    }
+}
+
+#[test]
+fn inline_limit_checks_pending_expansions() {
+    assert!(check("sh -c 'echo $(date)'", 2).is_none());
+    assert_eq!(check("sh -c 'echo $(date)'", 3).as_deref(), Some(NESTING));
+    assert_eq!(check("sh -c 'eval echo'", 3).as_deref(), Some(NESTING));
+    assert!(check("sh -c 'echo hi'", 3).is_none());
 }
