@@ -64,6 +64,9 @@ fn dispatch(
     item: &watch::Pending,
 ) -> Result<()> {
     let a = &item.alert;
+    if a.reason == "wake" {
+        return wake(db, paths, item, now);
+    }
     let line = a.line(&item.mode, item.at);
     let action = actions.is_match(&line);
     let direct = a.owner.is_some()
@@ -86,11 +89,15 @@ fn dispatch(
     if !db.retry(item.id, now)? {
         return Ok(());
     }
-    let target = a
+    send(db, item, paths, &line)
+}
+fn send(db: &Store, item: &watch::Pending, paths: &Paths, line: &str) -> Result<()> {
+    let target = item
+        .alert
         .owner
         .as_ref()
         .map_or_else(|| "coordinator".to_owned(), |o| format!("architect-{o}"));
-    let message = message(item, &line);
+    let message = message(item, line);
     if let Err(e) = watch::send(paths, &target, &message) {
         eprintln!("delivery {} to {target}: {e}", item.id);
         return Ok(());
@@ -110,4 +117,17 @@ fn message(item: &watch::Pending, line: &str) -> String {
         |id| format!("Answer with orch-signal answer {id} <text>."),
     );
     format!("{}. {suffix} [alert {}]", redact(body), item.id)
+}
+fn wake(db: &Store, paths: &Paths, item: &watch::Pending, now: i64) -> Result<()> {
+    if !db.retry(item.id, now)? {
+        return Ok(());
+    }
+    match watch::wake::resume(paths, &item.alert.text, item.id, now) {
+        Ok(true) => db.sent(item.id),
+        Ok(false) => Ok(()),
+        Err(err) => {
+            eprintln!("wake {}: {err}", item.id);
+            Ok(())
+        }
+    }
 }

@@ -25,6 +25,9 @@ pub(super) fn observe(
     if !leader && (r.leader() || r.owner.is_none() || s.signals.suppressed.contains(&r.pane)) {
         return;
     }
+    if next.active.contains_key(&format!("review:{id}")) {
+        return;
+    }
     let start = old.since.get(&key).copied().unwrap_or(now);
     next.since.insert(key.clone(), start);
     let elapsed = now - start;

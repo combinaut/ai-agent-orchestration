@@ -35,7 +35,7 @@ pub(crate) fn send(paths: &Paths, target: &str, text: &str) -> Result<()> {
     }
     claude(paths, &data, text)
 }
-fn codex(data: &Value, text: &str) -> Result<()> {
+pub(super) fn codex(data: &Value, text: &str) -> Result<()> {
     let session = data["session_id"].as_str().ok_or_else(invalid)?;
     uuid::Uuid::parse_str(session).map_err(|_| invalid())?;
     let status = Command::new("codex")

@@ -106,7 +106,11 @@ impl Store {
         let tx = self.conn.transaction()?;
         if !alerts.is_empty() {
             state.seq += 1;
-            let lines: Vec<_> = alerts.iter().map(|a| &a.text).collect();
+            let lines: Vec<_> = alerts
+                .iter()
+                .filter(|a| a.reason != "wake")
+                .map(|a| &a.text)
+                .collect();
             let line = json!({"mode":name,"events":lines}).to_string();
             tx.execute(
                 "INSERT OR REPLACE INTO history VALUES(?,?,?,?)",
@@ -159,8 +163,10 @@ impl Store {
 pub(crate) mod machine;
 pub(crate) use feed::append;
 pub(crate) mod balance;
+pub(crate) mod branch;
 mod health;
 pub(crate) mod pulls;
 pub(crate) mod quota;
 pub(crate) mod roster;
 pub(crate) mod sensors;
+pub(crate) mod wake;

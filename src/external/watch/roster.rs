@@ -11,6 +11,7 @@ use std::{
 #[derive(Default, Debug)]
 pub(crate) struct Agent {
     pub pane: String,
+    pub cwd: String,
     pub workspace: String,
     pub owner: Option<String>,
     pub session: String,
@@ -43,6 +44,7 @@ impl Agent {
             name = field(row, "terminal_title_stripped");
         }
         Ok(Self {
+            cwd: field(row, "cwd"),
             pane,
             owner: owners.get(&workspace).cloned(),
             workspace,

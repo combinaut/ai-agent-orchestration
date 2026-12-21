@@ -1,3 +1,4 @@
+mod branch;
 mod idle;
 mod signals;
 use super::{
@@ -11,6 +12,7 @@ use crate::domain::settings::Values;
 use std::collections::BTreeSet;
 
 struct Snapshot {
+    checks: branch::Checks,
     cfg: Values,
     roster: Roster,
     closed: BTreeSet<String>,
@@ -25,6 +27,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
         .collect();
     let signals = signals::collect(paths, &roster, now)?;
     let snap = Snapshot {
+        checks: branch::collect(old, &roster, &cfg, now)?,
         cfg,
         roster,
         closed,
@@ -41,6 +44,7 @@ fn step(old: &State, s: &Snapshot, now: i64) -> (State, Vec<Alert>) {
     let mut alerts = vec![];
     for row in &s.roster.rows {
         status(row, old, &mut state, &mut alerts);
+        branch::observe(row, s, old, &mut state, &mut alerts, now);
         idle::observe(row, s, old, &mut state, &mut alerts, now);
     }
     for (key, value) in &old.active {
@@ -59,6 +63,7 @@ fn step(old: &State, s: &Snapshot, now: i64) -> (State, Vec<Alert>) {
         }
         state.active.insert(key.clone(), String::new());
     }
+    signals::wakes(old, &s.signals, &mut state, &mut alerts);
     (state, alerts)
 }
 fn status(row: &Agent, old: &State, state: &mut State, alerts: &mut Vec<Alert>) {
@@ -91,7 +96,7 @@ fn status(row: &Agent, old: &State, state: &mut State, alerts: &mut Vec<Alert>) 
     state.active.insert(key, format!("{pane} {status}"));
 }
 fn ended(key: &str, value: &str, s: &Snapshot) -> Option<Alert> {
-    if key.starts_with("wait:") {
+    if key.starts_with("wait:") || key.starts_with("idle:") || key.starts_with("review:") {
         return Some(Alert::clear(&format!("{value} cleared")));
     }
     if !key.starts_with("pane:") {
@@ -112,7 +117,7 @@ fn ended(key: &str, value: &str, s: &Snapshot) -> Option<Alert> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn idle() -> Snapshot {
+    pub(super) fn idle() -> Snapshot {
         let row = Agent {
             pane: "p1".into(),
             name: "task".into(),
@@ -121,6 +126,7 @@ mod tests {
             ..Agent::default()
         };
         Snapshot {
+            checks: branch::Checks::default(),
             cfg: Values::from([
                 ("ORCH_WAIT_S", "600".into()),
                 ("ORCH_WAIT_REPEAT_S", "1800".into()),
@@ -152,5 +158,25 @@ mod tests {
             step(&state, &snapshot, 4400).1[0].text,
             "WORKER p1 dead/disappeared"
         );
+    }
+}
+
+#[cfg(test)]
+mod branch_tests {
+    use super::*;
+    #[test]
+    fn idle_requires_confirmed_absence() {
+        let mut s = super::tests::idle();
+        let (old, _) = step(&State::default(), &s, 0);
+        let fired = |s: &Snapshot| {
+            step(&old, s, 7201)
+                .1
+                .into_iter()
+                .any(|a| a.owner.as_deref() == Some("w1") && a.text == "WORKER IDLE p1 owner=w1")
+        };
+        assert!(!fired(&s));
+        s.checks
+            .insert("p1".into(), Some(watch::branch::Open::default()));
+        assert!(fired(&s));
     }
 }

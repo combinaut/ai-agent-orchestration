@@ -119,3 +119,15 @@ fn head(git: &impl Git, path: &str) -> Result<Option<String>> {
     };
     Ok(Some(format!("{}:{branch}", repo.key())))
 }
+
+pub(crate) fn github_remotes(git: &impl Git, path: &str) -> Result<Vec<String>> {
+    let mut repos = vec![];
+    for name in ["origin", "upstream"] {
+        if let Remote::Github(repo) = remote(git, path, name)?
+            && !repos.contains(&repo.key())
+        {
+            repos.push(repo.key());
+        }
+    }
+    Ok(repos)
+}

@@ -6,6 +6,7 @@ use watch::roster::field;
 #[derive(Default)]
 pub(super) struct Signals {
     pub events: Vec<(String, String, String)>,
+    pub wakes: Vec<String>,
     pub suppressed: BTreeSet<String>,
 }
 pub(super) fn collect(paths: &Paths, roster: &Roster, now: i64) -> Result<Signals> {
@@ -34,6 +35,13 @@ impl Signals {
                 && r.owner.as_deref().is_some_and(|o| v["owner"] == o)
         });
         if v["kind"] == "question" {
+            if live
+                && v["resume_answer"].is_string()
+                && (answered || v["cleanup"] == true)
+                && v["deadline"].as_f64().is_some_and(|d| d > now)
+            {
+                self.wakes.push(field(v, "id"));
+            }
             if live
                 && !answered
                 && v["deadline"].as_f64().is_some_and(|d| d > now)
@@ -71,4 +79,22 @@ fn done_line(v: &Value) -> String {
     let keys = ["owner", "id", "workspace", "outcome", "report", "summary"];
     let payload = keys.map(|key| format!("{key}={}", field(v, key))).join(" ");
     format!("WORKER DONE {} {payload}", field(v, "pane"))
+}
+pub(super) fn wakes(
+    old: &super::State,
+    data: &Signals,
+    next: &mut super::State,
+    alerts: &mut Vec<super::Alert>,
+) {
+    for id in &data.wakes {
+        let key = format!("wake:{id}");
+        if !old.active.contains_key(&key) {
+            alerts.push(super::Alert {
+                text: id.clone(),
+                reason: "wake".into(),
+                owner: None,
+            });
+        }
+        next.active.insert(key, String::new());
+    }
 }
