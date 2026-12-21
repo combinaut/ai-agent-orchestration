@@ -15,7 +15,7 @@ regex = { version = "=1.13.2", default-features = false, features = ["std", "uni
 prost = { version = "=0.14.6", default-features = false, features = ["std"] }
 rusqlite = { version = "=0.44.0", default-features = false, features = ["hooks"] }
 serde_json = { version = "=1.0.157", features = ["raw_value","float_roundtrip","arbitrary_precision"] }
-serde = "=1.0.230"
+serde = { version = "=1.0.230", features = ["derive"] }
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "std", "serde", "preserve_order"] }
 
 thiserror = "=2.0.21"
@@ -50,4 +50,8 @@ harness = false
 
 [[test]]
 name = "github"
+harness = false
+
+[[test]]
+name = "open_work"
 harness = false

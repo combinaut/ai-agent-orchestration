@@ -1,4 +1,5 @@
 mod github;
+mod open_work;
 mod pane;
 mod worker;
 use std::fmt::Display;
@@ -15,6 +16,9 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Inspect open workspaces and repositories.
+    #[command(subcommand)]
+    OpenWork(open_work::Action),
     /// Coordinate GitHub CLI requests.
     #[command(subcommand)]
     Github(github::Github),
@@ -47,7 +51,13 @@ pub fn run() -> ExitCode {
     if let Some(status) = github::entry() {
         return status;
     }
+    dispatch()
+}
+fn dispatch() -> ExitCode {
     match Cli::try_parse() {
+        Ok(Cli {
+            command: Command::OpenWork(action),
+        }) => open_work::run(action),
         Ok(Cli {
             command: Command::Github(action),
         }) => github::run(action),

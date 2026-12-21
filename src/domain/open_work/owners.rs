@@ -1,0 +1,121 @@
+use super::{
+    Error, Git, Result, Work,
+    discovery::{Remote, remote},
+};
+use crate::domain::agents::Herdr;
+use regex::Regex;
+use serde::Serialize;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::LazyLock,
+};
+
+#[derive(Default, Serialize)]
+pub(crate) struct Owners {
+    pub names: BTreeMap<String, String>,
+    ambiguous: BTreeSet<String>,
+}
+impl Owners {
+    fn add(&mut self, key: &str, label: &str) {
+        if self.ambiguous.contains(key) {
+            return;
+        }
+        if self.names.get(key).is_some_and(|old| old != label) {
+            self.names.remove(key);
+            self.ambiguous.insert(key.into());
+            return;
+        }
+        self.names.insert(key.into(), label.into());
+    }
+    pub(crate) fn status(&mut self, owner: &str, text: &str) {
+        for line in text
+            .lines()
+            .skip_while(|s| !s.trim_end().eq_ignore_ascii_case("## open prs"))
+            .skip(1)
+            .take_while(|s| !s.starts_with("## "))
+        {
+            self.links(owner, line);
+        }
+    }
+    fn links(&mut self, owner: &str, line: &str) {
+        static LINK: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?i)https://github\.com/([a-z0-9_.-]+/[a-z0-9_.-]+)/pull/([1-9][0-9]*)")
+                .unwrap_or_else(|_| unreachable!())
+        });
+        for m in LINK.captures_iter(line) {
+            let tail = &line[m.get(0).map_or(line.len(), |s| s.end())..];
+            if tail.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                continue;
+            }
+            self.add(&format!("{}#{}", m[1].to_lowercase(), &m[2]), owner);
+        }
+    }
+}
+pub(crate) fn architects(client: &impl Herdr) -> Result<Owners> {
+    let data = client.query(&["agent", "list"])?;
+    let error = || Error::Unavailable("agents is not a list of records".into());
+    let rows = data["agents"].as_array().ok_or_else(error)?;
+    let mut owners = Owners::default();
+    for row in rows {
+        if !row.is_object() {
+            return Err(error());
+        }
+        architect(&mut owners, row);
+    }
+    Ok(owners)
+}
+fn architect(owners: &mut Owners, row: &serde_json::Value) {
+    let (Some(name), Some(id)) = (row["name"].as_str(), row["workspace_id"].as_str()) else {
+        return;
+    };
+    if name.is_empty() || id.is_empty() {
+        return;
+    }
+    if row["tokens"]["role"] != "architect" && !name.starts_with("Architect::") {
+        return;
+    }
+    owners.add(name, id);
+    if let Some(title) = row["terminal_title_stripped"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+    {
+        owners.add(title, id);
+    }
+}
+pub(crate) fn branches(work: &Work, git: &impl Git) -> Result<BTreeMap<String, String>> {
+    let labels = work
+        .workspaces
+        .iter()
+        .map(|row| (&row.id, &row.label))
+        .collect::<BTreeMap<_, _>>();
+    let mut owners = Owners::default();
+    for row in &work.workspaces {
+        let label = row
+            .owner
+            .as_ref()
+            .and_then(|id| labels.get(id))
+            .filter(|s| !s.is_empty());
+        let (Some(label), Some(path)) = (label, row.tree.checkout.as_deref()) else {
+            continue;
+        };
+        if let Some(key) = head(git, path)? {
+            owners.add(&key, label);
+        }
+    }
+    Ok(owners.names)
+}
+fn head(git: &impl Git, path: &str) -> Result<Option<String>> {
+    let branch = match git.query(path, &["symbolic-ref", "--quiet", "HEAD"]) {
+        Ok(s) => s,
+        Err(e) if e.code == Some(1) || e.gone() => return Ok(None),
+        Err(e) => return Err(e.unreadable("branch", path)),
+    };
+    let branch = branch.strip_prefix("refs/heads/").unwrap_or(&branch);
+    if branch.is_empty() {
+        return Ok(None);
+    }
+    let Remote::Github(repo) = remote(git, path, "origin")? else {
+        return Ok(None);
+    };
+    Ok(Some(format!("{}:{branch}", repo.key())))
+}
