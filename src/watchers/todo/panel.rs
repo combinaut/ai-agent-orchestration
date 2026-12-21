@@ -73,7 +73,10 @@ fn render(
         let seen = data_time(state, key);
         data["items"][key] = json!({"id":key,"source":source,"text":text});
         data["first_seen"][key] = seen.into();
-        if dismissed.contains(key) || parked.contains(source) {
+        if dismissed.contains(key)
+            || parked.contains(source)
+            || state.since.contains_key(&format!("closed:{key}"))
+        {
             continue;
         }
         if source != previous {

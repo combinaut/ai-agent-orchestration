@@ -1,3 +1,4 @@
+mod links;
 mod panel;
 mod status;
 use super::{Alert, Mode, Paths, Result, State, Store, values, watch};
@@ -21,11 +22,14 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     let output = path("ORCH_USER_TODO_OUTPUT", "user-todo.md");
     let state = path("ORCH_USER_TODO_STATE", "user-todo.state.json");
     let statuses = collect(&dir)?;
-    let (new, alerts) = step(old, &statuses, now);
+    let (mut new, mut alerts) = step(old, &statuses, now);
+    alerts.extend(links::refresh(old, &mut new, now));
+    added(old, &new, &mut alerts);
+    db.save(Mode::Todo, new.clone(), &alerts, now)?;
     if !db.preview {
         panel::save(&state, &output, &new, &statuses, now)?;
     }
-    db.save(Mode::Todo, new, &alerts, now)
+    Ok(())
 }
 pub(super) fn collect(dir: &Path) -> Result<BTreeMap<String, Status>> {
     let mut map = BTreeMap::new();
@@ -59,10 +63,17 @@ fn step(old: &State, rows: &BTreeMap<String, Status>, now: i64) -> (State, Vec<A
             Status::Active(items) => add(&mut next, old, items, name, now),
         }
     }
+    next.since.insert("scanned".into(), now);
+    (next, alerts)
+}
+fn added(old: &State, next: &State, alerts: &mut Vec<Alert>) {
     let new = next
         .active
         .iter()
-        .filter(|(k, _)| !old.active.contains_key(*k))
+        .filter(|(k, _)| {
+            (!old.active.contains_key(*k) || old.since.contains_key(&format!("closed:{k}")))
+                && !next.since.contains_key(&format!("closed:{k}"))
+        })
         .map(|(_, v)| v.as_str())
         .collect::<Vec<_>>();
     if !new.is_empty() && old.since.contains_key("scanned") {
@@ -72,8 +83,6 @@ fn step(old: &State, rows: &BTreeMap<String, Status>, now: i64) -> (State, Vec<A
             new.join("; ")
         )));
     }
-    next.since.insert("scanned".into(), now);
-    (next, alerts)
 }
 fn add(next: &mut State, old: &State, items: &[String], name: &str, now: i64) {
     for item in items {
