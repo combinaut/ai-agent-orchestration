@@ -1,6 +1,7 @@
 mod agy;
 mod error;
 mod findings;
+pub(crate) mod gate;
 pub(crate) mod github;
 mod manifest;
 mod messages;

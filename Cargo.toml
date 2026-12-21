@@ -9,6 +9,8 @@ publish = false
 [dependencies]
 serde_path_to_error = "0.1"
 walkdir = "=2.5.1"
+base64 = "=0.22.1"
+flate2 = "=1.1.11"
 bigdecimal = "=0.4.11"
 indexmap = { version = "=2.15.0", features = ["serde"] }
 clap = { version = "=4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }

@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) fn until(
+pub(crate) fn until(
     file: &File,
     deadline: Instant,
     interval: Duration,

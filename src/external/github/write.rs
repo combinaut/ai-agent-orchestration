@@ -14,34 +14,22 @@ impl Gh for Session<'_> {
 }
 impl Writer for Session<'_> {
     fn verify(&self, target: &Target<'_>, deadline: Time) -> Result<Verified> {
-        let args = target.query();
-        let result = self.invoke(&Request {
-            args: &args,
-            caller: "github_write.py",
+        let api = crate::external::reviews::Read {
+            client: self,
             deadline,
-            base: 60.,
-            jitter: jitter(1., 5.),
-            input: None,
-        });
-        let reason = match result {
-            Err(e @ Error::Signal(_)) => return Err(e),
-            Err(e) => format!("cannot read pull request: {e}"),
-            Ok(reply) if reply.code != 0 => reply
-                .stderr
-                .lines()
-                .last()
-                .unwrap_or("gh pr view failed")
-                .into(),
-            Ok(_) if deadline.left(now()) < 2. => {
-                return Err(Error::Message(
-                    "GitHub write timeout exhausted after the gate check".into(),
-                ));
-            }
-            Ok(_) => "acceptance gate unavailable".into(),
         };
-        let lines = ["independent review", "finalize sweep", "pr-defend"]
-            .map(|s| format!("FAIL {s} - {reason}"));
-        Err(Error::Message(lines.join("\n")))
+        let (verified, output) = api
+            .gate(&target.query(), target.selector, true)
+            .map_err(crate::external::reviews::failure)?;
+        if deadline.left(now()) < 2. {
+            return Err(Error::Message(
+                "GitHub write timeout exhausted after the gate check".into(),
+            ));
+        }
+        if !output.is_empty() {
+            eprintln!("{output}");
+        }
+        Ok(verified)
     }
     fn delay(&self) -> f64 {
         self.client.delay()

@@ -7,7 +7,7 @@ mod quota;
 pub(crate) mod schema;
 mod validate;
 
-pub(crate) use layer::Layer;
+pub(crate) use layer::{Layer, committed};
 use schema::settings;
 use std::collections::BTreeMap;
 use std::fmt;

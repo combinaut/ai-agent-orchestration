@@ -1,3 +1,4 @@
+mod gate;
 mod github;
 mod open_work;
 mod pane;
@@ -17,6 +18,8 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    #[command(subcommand)]
+    Gate(gate::Gate),
     #[command(subcommand)]
     Sweep(sweep::Sweep),
     /// Inspect open workspaces and repositories.
@@ -57,38 +60,28 @@ pub fn run() -> ExitCode {
     dispatch()
 }
 fn dispatch() -> ExitCode {
-    match Cli::try_parse() {
-        Ok(Cli {
-            command: Command::Sweep(sweep::Sweep::Check(check)),
-        }) => check.execute().map_or_else(
+    let action = match Cli::try_parse() {
+        Ok(cli) => cli.command,
+        Err(error) => return parse_error(&error),
+    };
+    match action {
+        Command::Gate(action) => gate::run(&action),
+        Command::Sweep(sweep::Sweep::Check(check)) => check.execute().map_or_else(
             |e| report_error(ExitCode::FAILURE, one_line(&e.to_string())),
             |()| ExitCode::SUCCESS,
         ),
-        Ok(Cli {
-            command: Command::OpenWork(action),
-        }) => open_work::run(action),
-        Ok(Cli {
-            command: Command::Github(action),
-        }) => github::run(action),
-        Ok(Cli {
-            command: Command::Pane(action),
-        }) => status("orch pane", pane::run(&action)),
-        Ok(Cli {
-            command: Command::Signal(action),
-        }) => status("orch-signal", signal::run(action)),
-        Ok(Cli {
-            command: Command::Worker(action),
-        }) => status(&action.label(), worker::run(&action)),
-        Ok(Cli {
-            command: Command::Settings { files },
-        }) => {
+        Command::OpenWork(action) => open_work::run(action),
+        Command::Github(action) => github::run(action),
+        Command::Pane(action) => status("orch pane", pane::run(&action)),
+        Command::Signal(action) => status("orch-signal", signal::run(action)),
+        Command::Worker(action) => status(&action.label(), worker::run(&action)),
+        Command::Settings { files } => {
             // Clap consumes a leading separator even for trailing arguments.
             if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
                 return settings::run(&std::env::args().skip(2).collect::<Vec<_>>());
             }
             settings::run(&files)
         }
-        Err(error) => parse_error(&error),
     }
 }
 
