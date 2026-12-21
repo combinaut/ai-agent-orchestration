@@ -49,7 +49,7 @@ pub fn run() -> ExitCode {
         }) => status("orch-signal", signal::run(action)),
         Ok(Cli {
             command: Command::Worker(action),
-        }) => status("orch worker", worker::run(&action)),
+        }) => status(&action.label(), worker::run(&action)),
         Ok(Cli {
             command: Command::Settings { files },
         }) => {

@@ -22,12 +22,20 @@ fn protected(agent: &Value) -> bool {
         || architect(&agent["terminal_title_stripped"])
 }
 
-pub(crate) fn caller(agent: &Value, workspace: &str) -> Result<String> {
+pub(crate) fn caller(pane: &str, agent: &Value, workspace: &str) -> Result<String> {
     let name = agent["name"].as_str().unwrap_or_default();
-    if agent["tokens"]["role"] != "architect" || !safe(name) || agent["workspace_id"] != workspace {
-        return Err(Error::Invalid(
-            "caller must be a named architect in the calling workspace",
-        ));
+    if agent["tokens"]["role"] != "architect"
+        || name.is_empty()
+        || agent["workspace_id"] != workspace
+    {
+        return Err(Error::Message(format!(
+            "the caller {pane} is not a named architect pane"
+        )));
+    }
+    if !safe(name) {
+        return Err(Error::Message(format!(
+            "the caller name '{name}' is not a file name"
+        )));
     }
     Ok(name.to_owned())
 }
@@ -45,15 +53,19 @@ fn text<'a>(v: &'a Value, default: &'a str) -> &'a str {
 }
 
 pub(crate) fn check_target(pane: &str, own: &str, workspace: &str) -> Result<()> {
-    if own.is_empty() || workspace.is_empty() || own == pane {
-        return Err(Error::Invalid("missing caller or self close"));
+    if own == pane {
+        return Err(Error::Invalid("an architect never closes its own pane"));
+    }
+    if own.is_empty() || workspace.is_empty() {
+        return Err(Error::Invalid("missing caller"));
     }
     Ok(())
 }
 
-pub(crate) fn worker_workspace(agent: &Value) -> Result<&str> {
+pub(crate) fn worker_workspace<'a>(pane: &str, agent: &'a Value) -> Result<&'a str> {
     if protected(agent) {
-        return Err(Error::Invalid("protected pane"));
+        let role = text(&agent["tokens"]["role"], "an architect");
+        return Err(Error::Message(format!("{pane} is {role}, not a worker")));
     }
     agent["workspace_id"]
         .as_str()
@@ -68,7 +80,10 @@ pub(crate) fn facts(
     row: &Value,
 ) -> Result<Worker> {
     if row["tokens"]["owner"] != workspace {
-        return Err(Error::Invalid("workspace owner mismatch"));
+        let owner = text(&row["tokens"]["owner"], "none");
+        return Err(Error::Message(format!(
+            "{pane} belongs to workspace owner {owner}, not {workspace}"
+        )));
     }
     let session = &agent["agent_session"];
     let tree = text(

@@ -1,3 +1,4 @@
+mod model;
 use super::{
     Error, Result,
     providers::{Launch, Provider},
@@ -5,6 +6,7 @@ use super::{
 use crate::domain::settings::Values;
 
 pub(crate) struct Start<'a> {
+    pub(crate) config: &'a std::path::Path,
     pub(crate) tool: &'static Provider,
     pub(crate) name: &'a str,
     pub(crate) pane: &'a str,
@@ -44,17 +46,6 @@ impl<'a> Start<'a> {
             return Err(Error::Usage("bad worker name or pane id"));
         }
         let model = self.model(settings)?;
-        if !settings
-            .get("ORCH_PROVIDERS")
-            .map_or("", String::as_str)
-            .split(',')
-            .any(|p| p == self.tool.name)
-        {
-            return Err(Error::Message(format!(
-                "{} is off in providers.enabled",
-                self.tool.name
-            )));
-        }
         let mut args = [
             "agent",
             "start",
@@ -100,35 +91,6 @@ impl<'a> Start<'a> {
         Ok(Prepare::Ready)
     }
 
-    fn model<'b>(&'b self, values: &'b Values) -> Result<&'b str> {
-        let Some(models) = &self.tool.models else {
-            return values
-                .get("ORCH_CLAUDE_TIERS")
-                .map_or("", String::as_str)
-                .split(',')
-                .find(|s| *s == self.tier)
-                .ok_or(Error::Usage("expected enabled Claude tier"));
-        };
-        let keys = models.pair.each_ref().map(|s| s.env);
-        let review = matches!(self.tool.launch, Launch::Reasoning(_));
-        let key = match self.tier {
-            "worker" => keys[0],
-            "smart" => keys[1],
-            "reviewer" if review => keys[0],
-            "smart-reviewer" if review => keys[1],
-            id if self.tool.launch == Launch::Scoped && listed(id, values) => return Ok(id),
-            _ => return Err(Error::Usage("invalid worker tier or unlisted model")),
-        };
-        let value = values.get(key).map_or("", String::as_str);
-        if value.is_empty() || value.starts_with(['-', '<']) {
-            return Err(Error::Message(format!(
-                "{} is not configured. Set {key}",
-                self.tool.name
-            )));
-        }
-        Ok(value)
-    }
-
     fn pi(&self, mut args: Vec<String>, model: &str) -> Result<(Vec<String>, Prepare<'a>)> {
         if self.extra.iter().any(|s| forbidden(s)) {
             return Err(Error::Usage("forbidden pi option"));
@@ -146,15 +108,6 @@ impl<'a> Start<'a> {
             },
         ))
     }
-}
-
-fn listed(id: &str, values: &Values) -> bool {
-    !id.starts_with('-')
-        && !id.contains([',', '*', '?', '[', ']'])
-        && !id.contains(char::is_whitespace)
-        && values
-            .get("ORCH_PI_MODELS")
-            .is_some_and(|list| list.split(',').any(|entry| entry == id))
 }
 
 fn effort<'a>(values: &'a Values, tier: &str) -> &'a str {

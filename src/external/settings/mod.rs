@@ -130,10 +130,17 @@ pub(crate) fn one_line(message: &str) -> String {
 }
 
 pub(crate) fn values() -> Result<Values> {
+    Ok(with_path()?.0)
+}
+
+pub(crate) fn with_path() -> Result<(Values, PathBuf)> {
     let files = Files::select(&[])?;
     let env = exports();
     settings::check_exports(&env)?;
     let mut warnings = vec![];
     let file = files.global(&mut warnings)?;
-    settings::normalized(&files.home, &env, &file, &mut warnings)
+    Ok((
+        settings::normalized(&files.home, &env, &file, &mut warnings)?,
+        files.config,
+    ))
 }

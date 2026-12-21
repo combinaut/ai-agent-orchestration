@@ -30,7 +30,12 @@ pub(super) fn checks() -> Result {
     let root = home.join(".claude/coordinator");
     let marker = root.join("watchers/prod-context/closed/p");
     let status = root.join("status/lead.md");
-    assert_eq!(cmd.env("FAIL", "1").output()?.status.code(), Some(1));
+    let failed = cmd.env("FAIL", "1").output()?;
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(
+        String::from_utf8(failed.stderr)?
+            .contains("close-worker: p was not closed; no recovery line written")
+    );
     assert!(!marker.exists());
     assert!(!status.exists());
     let s = ok(cmd.env_remove("FAIL").output()?)?;
@@ -56,9 +61,11 @@ fn failure_codes(mut cmd: std::process::Command, status: &Path) -> Result {
             .code(),
         Some(4)
     );
+    let denied = cmd.env("HERDR_WORKSPACE_ID", "b").output()?;
+    assert_eq!(denied.status.code(), Some(3));
     assert_eq!(
-        cmd.env("HERDR_WORKSPACE_ID", "b").output()?.status.code(),
-        Some(3)
+        String::from_utf8(denied.stderr)?,
+        "close-worker: refused: the caller q is not a named architect pane\n"
     );
     Ok(())
 }
@@ -68,6 +75,10 @@ fn pane(home: &Path) -> Result {
         .args(["worker", "close", "../bad", "--task", "x"])
         .output()?;
     assert_eq!(bad.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(bad.stderr)?,
+        "close-worker: not a pane id: ../bad\n"
+    );
     let bad = worker(home)?
         .args(["pane", "title", "p", "a\nb"])
         .output()?;

@@ -16,6 +16,8 @@ pub(crate) enum Error {
     #[error("{0}")]
     Usage(&'static str),
     #[error("{0}")]
+    Argument(String),
+    #[error("{0}")]
     Invalid(&'static str),
     #[error("{0}")]
     Message(String),
@@ -34,7 +36,7 @@ impl Error {
             Self::Refused(_) => 3,
             Self::Recovery(_) => 4,
             Self::Denied(_) => 73,
-            Self::Usage(_) | Self::Settings(_) => 2,
+            Self::Usage(_) | Self::Argument(_) | Self::Settings(_) => 2,
             _ => 1,
         }
     }

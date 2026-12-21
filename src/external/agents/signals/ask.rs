@@ -20,7 +20,7 @@ pub(crate) struct Ask {
 impl Ask {
     pub(crate) fn discovery_error(&self, e: Error) -> Error {
         if Instant::now() >= self.end {
-            self.timed_out("")
+            Error::Message(format!("question timed out after {}s", self.timeout))
         } else {
             e
         }
@@ -46,6 +46,12 @@ impl Ask {
         self.end
     }
     pub(crate) fn timed_out(&self, id: &str) -> Error {
+        if id.is_empty() {
+            return Error::Message(format!(
+                "question timed out after {}s before creation",
+                self.timeout
+            ));
+        }
         Error::Message(format!("question {id}timed out after {}s", self.timeout))
     }
 }

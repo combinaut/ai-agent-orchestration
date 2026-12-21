@@ -42,6 +42,7 @@ pub(super) fn checks() -> Result {
             Some(2)
         );
     }
+    messages(home)?;
     pi(home)?;
     gemini(home)
 }
@@ -154,4 +155,33 @@ fn repo(home: &Path, args: &[&str]) -> std::io::Result<std::process::Output> {
         .current_dir(home)
         .args(args)
         .output()
+}
+
+fn messages(home: &Path) -> Result {
+    let config = home.join("settings.toml");
+    fs::write(&config, "")?;
+    let mut cmd = worker(home)?;
+    cmd.args(["worker", "start", "fix", "p", "smart"])
+        .env("ORCH_CONFIG", &config);
+    let out = cmd.output()?;
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(out.stderr)?,
+        format!(
+            "codex-start.sh: set models.codex_smart (ORCH_CODEX_SMART_MODEL) in {}\n",
+            config.display()
+        )
+    );
+    let out = cmd.env("ORCH_PROVIDERS", "claude").output()?;
+    assert_eq!(
+        String::from_utf8(out.stderr)?,
+        format!(
+            "codex-start.sh: codex is off; add \"codex\" to providers.enabled (ORCH_PROVIDERS) in {}\n",
+            config.display()
+        )
+    );
+    let out = launch(home, &["--provider", "pi", "fix", "p", "oops"])?.output()?;
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8(out.stderr)?.contains("models.pi_models (ORCH_PI_MODELS) in "));
+    Ok(())
 }

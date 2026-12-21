@@ -106,6 +106,11 @@ pub(super) fn normalize(values: &mut Values, warnings: &mut Vec<String>) -> Resu
             warnings,
         ),
     );
+    fill_models(values);
+    Ok(())
+}
+
+fn fill_models(values: &mut Values) {
     for models in crate::providers::TOOLS
         .iter()
         .filter(|t| t.launch != crate::providers::Launch::Scoped)
@@ -122,5 +127,4 @@ pub(super) fn normalize(values: &mut Values, warnings: &mut Vec<String>) -> Resu
             _ => (),
         }
     }
-    Ok(())
 }

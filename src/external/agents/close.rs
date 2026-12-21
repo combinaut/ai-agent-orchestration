@@ -10,9 +10,9 @@ use tempfile::NamedTempFile;
 fn lookup(client: &impl Herdr, pane: &str, own: &str, workspace: &str) -> Result<close::Worker> {
     close::check_target(pane, own, workspace)?;
     let caller = client.query(&["agent", "get", own])?;
-    let name = close::caller(&caller["agent"], workspace)?;
+    let name = close::caller(own, &caller["agent"], workspace)?;
     let agent = &client.query(&["agent", "get", pane])?["agent"];
-    let id = close::worker_workspace(agent)?;
+    let id = close::worker_workspace(pane, agent)?;
     let row = client.query(&["workspace", "get", id])?;
     close::facts(name, pane, workspace, agent, &row["workspace"])
 }
@@ -26,7 +26,7 @@ pub(crate) fn worker(
     home: &Path,
 ) -> Result<()> {
     if !valid_pane(id) {
-        return Err(Error::Usage("invalid pane id"));
+        return Err(Error::Argument(format!("not a pane id: {id}")));
     }
     let own = env::var("HERDR_PANE_ID").unwrap_or_default();
     let workspace = env::var("HERDR_WORKSPACE_ID").unwrap_or_default();
@@ -41,7 +41,10 @@ pub(crate) fn worker(
         .strftime("%F %H:%M %Z")
         .to_string();
     let line = facts.line(&stamp, &git::branch(&facts.tree), task, report);
-    pane::close(client, id, settings, home)?;
+    pane::close(client, id, settings, home).map_err(|e| {
+        eprintln!("{e}");
+        Error::Message(format!("{id} was not closed; no recovery line written"))
+    })?;
     let dir = pane::folder(
         &settings["ORCH_USER_TODO_STATUS_DIR"],
         home.join(".claude/coordinator/status"),

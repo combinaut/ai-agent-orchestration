@@ -4,11 +4,14 @@ use serde_json::json;
 #[test]
 fn ownership() {
     let lead = json!({"name":"lead","workspace_id":"team","tokens":{"role":"architect"}});
-    let name = caller(&lead, "team").unwrap();
-    assert!(caller(&lead, "other").is_err());
-    assert!(check_target("a", "a", "team").is_err());
+    let name = caller("a", &lead, "team").unwrap();
+    assert!(caller("a", &lead, "other").is_err());
+    assert_eq!(
+        check_target("a", "a", "team").unwrap_err().to_string(),
+        "an architect never closes its own pane"
+    );
     let agent = json!({"workspace_id":"work","name":"job","terminal_title_stripped":"Architect::lead status"});
-    assert_eq!(worker_workspace(&agent).unwrap(), "work");
+    assert_eq!(worker_workspace("p", &agent).unwrap(), "work");
     let row = json!({"tokens":{"owner":"team"}});
     assert!(facts(name.clone(), "p", "team", &agent, &row).is_ok());
     assert!(facts(name, "p", "other", &agent, &row).is_err());
@@ -22,7 +25,7 @@ fn protected_workers() {
         json!({"tokens":{"role":"architect"}}),
     ] {
         target["workspace_id"] = "work".into();
-        assert!(worker_workspace(&target).is_err());
+        assert!(worker_workspace("p", &target).is_err());
     }
 }
 

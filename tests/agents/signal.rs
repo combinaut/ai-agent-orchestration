@@ -91,7 +91,9 @@ fn contention(home: &Path) -> Result {
         .args(["ask", "--question", "busy", "--timeout", "0.25"])
         .output()?;
     assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8(out.stderr)?.contains("timed out after 0.25s"));
+    assert!(
+        String::from_utf8(out.stderr)?.contains("question timed out after 0.25s before creation")
+    );
     assert!(super::find(&files(home), "signal-").is_none());
     Ok(())
 }

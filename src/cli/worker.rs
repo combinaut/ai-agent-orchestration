@@ -31,8 +31,21 @@ pub(super) enum Worker {
     },
 }
 
+impl Worker {
+    pub(super) fn label(&self) -> String {
+        match self {
+            Self::Close { .. } => "close-worker".into(),
+            Self::Start { provider, .. } => providers::find(provider).map_or_else(
+                || "orch worker".into(),
+                |tool| format!("{}-start.sh", tool.name),
+            ),
+            Self::Recycle => "orch worker".into(),
+        }
+    }
+}
+
 pub(super) fn run(worker: &Worker) -> Result<()> {
-    let values = settings::values()?;
+    let (values, path) = settings::with_path()?;
     let paths = Paths::from_env().map_err(|e| Error::Message(e.to_string()))?;
     let client = Client::new(&values, None);
     match worker {
@@ -50,6 +63,7 @@ pub(super) fn run(worker: &Worker) -> Result<()> {
             let tool = providers::find(provider).ok_or(Error::Usage("unknown provider"))?;
             let request = Start {
                 tool,
+                config: &path,
                 name,
                 pane,
                 tier,
