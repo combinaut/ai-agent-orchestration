@@ -1,0 +1,17 @@
+---
+source: src/tui/settings/tests/mod.rs
+expression: next
+---
+ Source control  Advan
+wraps
+    second
+Chooses which
+repositories can be
+opened by pull request
+number.
+Takes effect on the
+next run.
+↑↓ Select   Enter Edit
+a Add   x Delete   J/K
+Move   s Confirm   Esc
+Discard

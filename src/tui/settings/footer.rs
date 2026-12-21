@@ -1,0 +1,70 @@
+use super::{App, Focus, Tab, editor::choices, help::help};
+
+impl App {
+    pub(super) fn details(&self) -> String {
+        if matches!(self.focus, Focus::Close) {
+            if self.draft.edits.is_empty() {
+                return "Apply pending. a Retry · s Skip · Esc back".into();
+            }
+            return "Unsaved changes. a Apply · s Skip · Esc back".into();
+        }
+        let Some(row) = self.current() else {
+            return String::new();
+        };
+        let s = row.setting;
+        let (description, effect) = help(s.key);
+        let mut lines = Vec::new();
+        if matches!(row.tab, Tab::Models | Tab::Panels)
+            || !s.key.ends_with(&format!(".{}", row.name))
+        {
+            lines.push(s.key.into());
+        }
+        lines.push(description.to_owned());
+        if self.draft.env.contains_key(s.env) {
+            lines.push(format!(
+                "{} · Overridden in this editor.",
+                self.draft.note(s)
+            ));
+        } else {
+            lines.push(effect.to_owned());
+        }
+        lines.join("\n")
+    }
+
+    pub(super) fn footer(&self) -> String {
+        match &self.focus {
+            Focus::Edit(_, editor) => editor.footer().into(),
+            Focus::Filter => "Enter Matches   Esc Back".into(),
+            Focus::Close if self.draft.edits.is_empty() => "a Retry   s Skip   Esc Back".into(),
+            Focus::Close => "a Apply   s Skip   Esc Back".into(),
+            _ => self.keys(),
+        }
+    }
+
+    fn keys(&self) -> String {
+        let mut keys = vec![];
+        if self.query.is_none() {
+            keys.push("←→ Tab");
+        }
+        if self.status_open() {
+            keys.push("↑↓ Select   Space Toggle   ⇧↑↓ Move   s Save   r Reset");
+        } else if let Some(row) = self.current() {
+            keys.push("↑↓ Select   Enter Edit");
+            if !choices(row.setting.kind).is_empty() {
+                keys.push("Space Toggle");
+            }
+            keys.push("u Default");
+            if self.draft.edits.contains_key(row.setting.env) {
+                keys.push("r Revert");
+            }
+        }
+        if self.tab == Tab::Advanced && self.query.is_none() {
+            keys.push("o Open in editor");
+        }
+        if self.query.is_some() {
+            keys.push("Esc Back");
+        }
+        keys.push("a Apply   / Filter   q Close");
+        keys.join("   ")
+    }
+}

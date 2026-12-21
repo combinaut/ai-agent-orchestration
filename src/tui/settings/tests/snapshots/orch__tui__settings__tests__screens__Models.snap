@@ -1,0 +1,30 @@
+---
+source: src/tui/settings/tests/screens.rs
+expression: "picture(&mut app, 100, 26)"
+---
+ Status line  Panels  Models  Source control  Advanced
+  Tools
+    enabled                   automatic >                   default
+
+  Claude
+    tiers                     haiku, sonnet, opus, fable >  default
+    coordinator               claude-opus-5-5               default
+    architect                 claude-opus-5-5               default
+    coordinator effort        empty                         default
+    architect effort          empty                         default
+    worker effort             empty                         default
+    reviewer effort           empty                         default
+
+  Codex
+    worker                    <codex-worker-model>          default
+    worker effort             medium                        default
+    smart                     <codex-smart-model>           default
+    smart effort              medium                        default
+    review effort             high                          default
+
+  Gemini · off
+    worker                    empty                         default
+providers.enabled
+Chooses which agent providers can run workers.
+Takes effect when the session starts or recycles.
+←→ Tab   ↑↓ Select   Enter Edit   u Default   a Apply   / Filter   q Close

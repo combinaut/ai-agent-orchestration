@@ -12,6 +12,11 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Open an interactive terminal popup.
+    Popup {
+        #[command(subcommand)]
+        page: Popup,
+    },
     /// Print the resolved global settings.
     #[command(disable_help_flag = true)]
     Settings {
@@ -20,11 +25,22 @@ enum Command {
     },
 }
 
+#[derive(clap::Subcommand)]
+enum Popup {
+    /// Edit global settings.
+    Settings,
+}
+
 mod settings;
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
+        Ok(Cli {
+            command: Command::Popup {
+                page: Popup::Settings,
+            },
+        }) => crate::tui::settings::run(),
         Ok(Cli {
             command: Command::Settings { files },
         }) => {
