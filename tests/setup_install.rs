@@ -157,14 +157,19 @@ fn plain_install_is_repeatable_and_repairs_links() {
     install(new.path(), false);
     assert_eq!(actual, tree(new.path()));
     fs::remove_file(new.path().join(".local/bin/orch-signal")).unwrap();
+    fs::remove_file(new.path().join(".claude/heavy-slots")).unwrap();
     install(new.path(), false);
     assert_eq!(actual, tree(new.path()));
 }
 
 #[path = "support/integrations.rs"]
 mod integrations;
+#[path = "support/relocation.rs"]
+mod relocation;
 #[path = "support/doctor/repairs.rs"]
 mod repairs;
+#[path = "support/resume.rs"]
+mod resume;
 #[path = "support/terminal.rs"]
 mod terminal;
 #[path = "support/update.rs"]
