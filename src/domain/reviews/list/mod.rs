@@ -127,3 +127,6 @@ fn snapshot_row(pr: &Value, login: &str) -> (String, Value) {
     });
     (field(pr, "url").to_owned(), row)
 }
+
+#[cfg(test)]
+mod tests;
