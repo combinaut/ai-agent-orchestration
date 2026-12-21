@@ -61,7 +61,55 @@ fn compare(home: &Path) {
     fs::write(home.join("state"), before).unwrap();
     assert_eq!(run(home, false), expected);
 }
+#[path = "todo/links.rs"]
+mod links;
 #[path = "todo/questions.rs"]
 mod questions;
 #[path = "todo/rules.rs"]
 mod rules;
+
+#[test]
+fn config_respects_exported_output_and_cli_state() {
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    let cfg = write_config(home);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
+    environment::isolate(&mut cmd, home);
+    let output = home.join("override");
+    let state = home.join("state");
+    let out = cmd
+        .env("ORCH_CONFIG", cfg)
+        .env("ORCH_USER_TODO_OUTPUT", &output)
+        .env("ORCH_USER_TODO_STATE", home.join("unused"))
+        .current_dir(home)
+        .args(["todo", "--state"])
+        .arg(&state)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(state.exists() && !home.join("unused").exists());
+    assert_eq!(
+        fs::read_to_string(output).unwrap(),
+        include_str!("fixtures/todo/output.md")
+    );
+}
+
+fn write_config(home: &Path) -> std::path::PathBuf {
+    let cfg = home.join("settings.toml");
+    let status = home.join("from config");
+    fs::create_dir(&status).unwrap();
+    fs::write(
+        status.join("Kit.md"),
+        include_str!("fixtures/todo/status.md"),
+    )
+    .unwrap();
+    fs::write(
+        &cfg,
+        format!(
+            "[user_todo]\nstatus_dir = '{}'\noutput = 'unused'\n",
+            status.display()
+        ),
+    )
+    .unwrap();
+    cfg
+}

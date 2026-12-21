@@ -1,17 +1,22 @@
 //! To-do and question rules shared with the terminal views.
-mod view;
-pub use view::{Hidden, Visibility, Wait, waits};
+
 mod answers;
-mod reminders;
-pub use answers::{Answer, Decision, Submission, choices, digit_answer, question_text};
-pub use reminders::{Reminder, Snapshot, remind_until};
-pub(crate) mod question;
-use std::path::PathBuf;
+mod links;
 mod merge;
+pub(crate) mod question;
+mod reminders;
 mod status;
 mod target;
+mod view;
+
+use std::path::PathBuf;
+
+pub use answers::{Answer, Decision, Submission, choices, digit_answer, question_text};
+pub use links::{Checked, LinkAction, Lookups, Resolution};
 pub(crate) use merge::{Pending, State};
+pub use reminders::{Reminder, Snapshot, remind_until};
 pub(crate) use status::{Scan, Source};
+pub use view::{Hidden, Visibility, Wait, waits};
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
