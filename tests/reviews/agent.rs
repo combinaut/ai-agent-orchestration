@@ -18,6 +18,9 @@ pub(crate) fn run() {
     failure(&home, role);
     let id = job_id(&prompt);
     check_diff(&prompt, &home, &id);
+    if role == "validator" {
+        fs::write(home.join("validator-prompt"), &prompt).unwrap();
+    }
     if env::var("CHANGE").as_deref() == Ok(role) {
         fs::write(env::var_os("DEST").unwrap(), "changed").unwrap();
     }

@@ -13,7 +13,9 @@ fn validation() {
             .env("ORCH_REVIEW_EXTRA_STEPS", "x".repeat(16385)),
         false,
     );
-    assert!(out.contains("EXTRA STEPS TOO LONG") && !out.contains("CLAIMED"));
+    assert_eq!(out.trim_end(), "EXTRA STEPS TOO LONG");
+    assert!(!f.path(".cache/review-prs/dispatched.json").exists());
+    assert!(!f.read("log").contains("mux "));
     let out = run(f.dispatch().env("ORCH_PROVIDERS", "claude"), false);
     assert!(out.contains("codex is off"));
     let out = run(

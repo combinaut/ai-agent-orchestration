@@ -136,20 +136,26 @@ fn posted_approval_requires_gate() {
 }
 fn check_prompt(prompt: &str) {
     for s in [
-        "issuecomment-42",
-        "Sweep dispute 42/<finding-id>",
+        &format!("{URL}#issuecomment-42"),
+        "Sweep dispute 42/<finding-id>:",
         "optionally indented or prefixed by -, +, *, 1. or 1)",
-        "Do not bold/backtick",
+        "Do not bold/backtick the label",
         "letter or digit",
-        "Exit 3 means undisputed",
-        "only the dispute lines in the body",
-        "earlier review do not count",
+        "Exit 3 means undisputed open fix findings",
+        "post-review checks only the dispute lines in the body of the APPROVE call you send",
+        "lines in a REQUEST_CHANGES, COMMENT or earlier review do not count toward it",
+        "already fixed at this head (such as a PR-text finding fixed by a later edit) still needs its dispute line",
         "Does this case really happen?",
+        "send APPROVE with one dispute line for each of them in that body",
         "nothing was posted",
         "send APPROVE once more",
-        "second APPROVE also exits 3, post REQUEST_CHANGES",
+        "otherwise post REQUEST_CHANGES quoting its ERROR line",
+        "When that covers every open fix and nothing else blocks",
+        "If you judge every named finding false or already fixed at this head and nothing else blocks",
+        "If that second APPROVE also exits 3, post REQUEST_CHANGES quoting its ERROR line",
         "Exit 1 is a process refusal",
     ] {
         assert!(prompt.contains(s), "{s}");
     }
+    assert!(!prompt.contains("with exit 1, post REQUEST_CHANGES"));
 }

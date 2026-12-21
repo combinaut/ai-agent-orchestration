@@ -132,6 +132,6 @@ fn snapshot_row(pr: &Value, login: &str) -> (String, Value) {
 mod tests;
 
 #[cfg(test)]
-mod watch_tests;
-#[cfg(test)]
 mod parity;
+#[cfg(test)]
+mod watch_tests;
