@@ -27,6 +27,7 @@ fn hits_invalidation_and_contention() {
         key(root, "").resolve(&mut repo, |_| panic!("busy"));
     }
     assert_eq!(repo.remote, "");
+    let _inherited = lock.duplicate();
     drop(lock);
     key(root, "").resolve(&mut repo, lookup);
     assert!(repo.remote.contains("secret"));
@@ -41,13 +42,15 @@ fn expiry_and_location() {
     let key = key(root, "");
     key.resolve(&mut repo, lookup);
     assert!(key.path.starts_with(root.join(".claude")));
-    let file = fs::File::options().write(true).open(&key.path).unwrap();
-    file.set_modified(std::time::SystemTime::now() - Duration::from_secs(29))
-        .unwrap();
-    assert!(key.hit(&mut repo).is_some());
-    file.set_modified(std::time::SystemTime::now() - Duration::from_secs(31))
-        .unwrap();
-    assert!(key.hit(&mut repo).is_none());
+    let modified = fs::metadata(&key.path).unwrap().modified().unwrap();
+    assert!(
+        key.hit_at(&mut repo, || modified + Duration::from_secs(29))
+            .is_some()
+    );
+    assert!(
+        key.hit_at(&mut repo, || modified + Duration::from_secs(31))
+            .is_none()
+    );
 }
 
 #[test]

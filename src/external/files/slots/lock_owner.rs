@@ -3,6 +3,7 @@ use rustix::io::Errno;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
+use super::super::FileLock;
 use super::same_file;
 use crate::domain::slots::PidField;
 
@@ -11,7 +12,7 @@ pub(crate) struct FolderLock {
     pub(super) path: PathBuf,
     pub(super) owner: LockOwner,
     pub(super) directory: File,
-    pub(super) _exclusive: File,
+    pub(super) _exclusive: FileLock,
 }
 
 #[derive(PartialEq, Eq)]

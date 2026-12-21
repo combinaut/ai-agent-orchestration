@@ -170,7 +170,7 @@ esac
 
 #[test]
 fn shell_upgrade_restores_links_and_reopens_the_shell_installer() {
-    let tmp = home();
+    let tmp = super::home_with(super::setup_fixture::Payload::ShellUpgrade);
     let root = tmp.path();
     install(root, true);
     let signal = root.join(".local/bin/orch-signal");
