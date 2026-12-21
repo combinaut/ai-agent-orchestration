@@ -41,10 +41,7 @@ pub(crate) fn detect(facts: &Facts) -> Detection {
         output(Path::new("gh"), &["api", "user", "-q", ".login"])
     };
     Detection {
-        found: TOOLS.each_ref().map(|tool| {
-            which::which(tool.command).is_ok()
-                || tool.id == "cursor" && which::which("agent").is_ok()
-        }),
+        found: std::array::from_fn(|i| TOOLS[i].detected(|name| which::which(name).is_ok())),
         checks,
         author,
         bin: herdr.display().to_string(),

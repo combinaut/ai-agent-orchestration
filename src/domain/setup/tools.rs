@@ -5,7 +5,7 @@ pub(crate) use crate::domain::agents::providers::{TOOLS, Tool};
 
 #[derive(Default)]
 pub(crate) struct Detection {
-    pub found: [bool; 5],
+    pub found: [bool; TOOLS.len()],
     pub checks: Vec<String>,
     pub author: String,
     pub bin: String,
@@ -21,8 +21,8 @@ pub(crate) struct Field {
 
 pub(crate) struct Form {
     pub detected: Detection,
-    pub enabled: [bool; 5],
-    pub models: [[String; 2]; 5],
+    pub enabled: [bool; TOOLS.len()],
+    pub models: [[String; 2]; TOOLS.len()],
     pub fields: Vec<Field>,
     draft: Draft,
     original: String,

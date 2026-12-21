@@ -38,7 +38,7 @@ fn tool_row(app: &App, i: usize) -> String {
     };
     let detail = match i {
         0 => "always on (architects run on it)".into(),
-        4 if !app.form.enabled[i] => "local models".into(),
+        _ if tool.local && !app.form.enabled[i] => "local models".into(),
         _ if !app.form.enabled[i] => String::new(),
         _ => {
             let [worker, smart] = &app.form.models[i];
@@ -146,7 +146,7 @@ impl App {
         match self.page {
             Page::Settings => self.form.fields[self.index].help,
             Page::Plan => "Old files are kept as backups.",
-            Page::Models(4) => "Enter a local model as provider/model-id.",
+            Page::Models(i) if TOOLS[i].local => "Enter a local model as provider/model-id.",
             _ => "",
         }
     }
