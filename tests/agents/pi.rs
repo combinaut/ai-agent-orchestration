@@ -117,6 +117,9 @@ fn herdr(home: &Path) -> Result {
     Ok(())
 }
 fn consent(home: &Path) -> Result {
+    let refused = |cmd: &mut Command, code, needle: &str| {
+        super::check_refusal(cmd, code, needle, "pane get p\n")
+    };
     ok(repo(home, &["init", "-q"])?)?;
     let opted = home.join("opted");
     ok(repo(home, &["init", "-q", "opted"])?)?;

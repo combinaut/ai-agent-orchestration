@@ -51,13 +51,17 @@ fn launch(home: &Path, provider: &str, tier: &str) -> Result<Command> {
     Ok(cmd)
 }
 fn refused(cmd: &mut Command, code: i32, needle: &str) -> Result {
+    check_refusal(cmd, code, needle, "")
+}
+fn check_refusal(cmd: &mut Command, code: i32, needle: &str, calls: &str) -> Result {
     let dir = tempfile::tempdir()?;
     let mark = dir.path().join("called");
+    fs::write(&mark, "")?;
     cmd.env("HERDR_MARK", &mark);
     let out = cmd.output()?;
     cmd.env_remove("HERDR_MARK");
     if cmd.get_args().any(|arg| arg == "pi") {
-        assert!(!mark.exists(), "{cmd:?}");
+        assert_eq!(fs::read_to_string(mark)?, calls, "{cmd:?}");
     }
     let message = String::from_utf8(out.stderr)?;
     assert_eq!(out.status.code(), Some(code), "{cmd:?}: {message}");
