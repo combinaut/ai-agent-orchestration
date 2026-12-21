@@ -1,4 +1,4 @@
-use super::{End, Stage};
+use super::{End, Stage, indirect};
 use brush_parser::Token;
 pub(super) fn stages(tokens: Vec<Token>) -> Vec<Stage> {
     let mut tokens = tokens.into_iter().peekable();
@@ -9,10 +9,7 @@ pub(super) fn stages(tokens: Vec<Token>) -> Vec<Stage> {
             Token::Word(w, span) if descriptor(&w, span.end.byte_offset, tokens.peek()) => {
                 descriptor_redirect(&mut s, w == "0", &mut tokens);
             }
-            Token::Word(w, _) => {
-                let value = s.word(&w);
-                s.args.push(value);
-            }
+            Token::Word(w, _) => argument(&mut s, &w),
             Token::Operator(op, _) if op.contains(['<', '>']) => {
                 redirect(&mut s, &op, true, &mut tokens);
             }
@@ -20,8 +17,25 @@ pub(super) fn stages(tokens: Vec<Token>) -> Vec<Stage> {
         }
     }
     out.push(s.finish(End::List));
+    indirect::resolve(&mut out);
     connect_inputs(&mut out);
     out
+}
+fn argument(s: &mut Stage, raw: &str) {
+    let (word, printed) = s.word(raw);
+    let Some(value) = printed else {
+        s.args.push(word);
+        return;
+    };
+    if s.args.is_empty() && !raw.starts_with('"') {
+        s.args.extend(value.split_whitespace().map(str::to_owned));
+    } else if s.args.is_empty()
+        || matches!(s.name(), "eval" | "bash" | "sh" | "zsh" | "dash" | "ksh")
+    {
+        s.args.push(value);
+    } else {
+        s.args.push(word);
+    }
 }
 fn descriptor(w: &str, end: usize, next: Option<&Token>) -> bool {
     matches!(next,Some(Token::Operator(op,span)) if op.contains(['<','>']) && span.start.byte_offset==end)
@@ -48,7 +62,10 @@ fn redirect(
     } else {
         op
     };
-    let value = s.word(target.to_str());
+    let (value, printed) = s.word(target.to_str());
+    if op == "<<<" {
+        s.printed_input = printed;
+    }
     s.redirects.push((op.into(), value));
 }
 fn descriptor_redirect(
@@ -66,7 +83,12 @@ fn document(stage: &mut Stage, stdin: bool, tag: &str, body: &str) {
         && let Ok(parts) =
             brush_parser::word::parse_heredoc(body, &brush_parser::ParserOptions::default())
     {
-        super::substitutions(body, &parts, &mut stage.subs);
+        super::substitutions(
+            body,
+            &parts,
+            Some(super::Quotes::WordInHereDocOrPrompt),
+            &mut stage.subs,
+        );
     }
     if stdin {
         stage.doc = Some(body.into());
@@ -84,7 +106,7 @@ fn connect_inputs(stages: &mut [Stage]) {
                     .redirects
                     .iter()
                     .find(|(op, _)| op == "<<<")
-                    .map(|(_, v)| v)
+                    .map(|(_, v)| stage.printed_input.as_ref().unwrap_or(v))
             })
             .cloned()
             .or(pipe);

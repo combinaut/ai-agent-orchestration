@@ -43,7 +43,7 @@ pub(super) fn unwrap(stage: &mut Stage) {
 
         stage.wrapper.get_or_insert_with(|| wrapper.to_owned());
         stage.xargs |= wrapper == "xargs";
-        flags(&mut words, opts, wrapper);
+        flags(&mut words, opts, wrapper, stage);
         if wrapper == "timeout" {
             words.next();
         }
@@ -52,12 +52,18 @@ pub(super) fn unwrap(stage: &mut Stage) {
     stage.args = words.collect();
 }
 type Words = std::iter::Peekable<std::vec::IntoIter<String>>;
-fn flags(words: &mut Words, opts: &str, wrapper: &str) {
+fn flags(words: &mut Words, opts: &str, wrapper: &str, stage: &mut Stage) {
     while let Some(flag) = words.next_if(|arg| arg.starts_with('-')) {
         if flag == "--" {
             break;
         }
         let flag = cluster(&flag, opts, wrapper);
+        if wrapper == "xargs"
+            && let Some(marker) = replacement(&flag, words)
+        {
+            stage.replacement = Some(marker);
+            continue;
+        }
         if wrapper == "env" && split_env(&flag, words) {
             break;
         }
@@ -154,4 +160,14 @@ fn agent_names_after_keywords() {
         candidates(&args, true).collect::<Vec<_>>(),
         [&args[..], &args[3..]]
     );
+}
+
+fn replacement(flag: &str, words: &mut Words) -> Option<String> {
+    match flag {
+        "-I" | "-J" | "--replace" => words.next(),
+        _ => flag
+            .strip_prefix("-I")
+            .or_else(|| flag.strip_prefix("--replace="))
+            .map(str::to_owned),
+    }
 }

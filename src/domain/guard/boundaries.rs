@@ -105,3 +105,15 @@ fn unknown_interpreter_flag() {
         Some(reasons::GITHUB_WRITE_OPTION)
     );
 }
+
+#[test]
+fn strict_lookup() {
+    let mut scan = Scan {
+        facts: &FIXTURE,
+        left: 512 * 1024,
+    };
+    assert!(
+        scan.check("command -v pi", Path::new("/"), 0, true)
+            .is_some()
+    );
+}

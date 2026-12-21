@@ -14,7 +14,7 @@ mod shell;
 mod wrappers;
 
 use error::GuardError;
-use reasons::{BROAD_KILL, SEARCH_ROOT};
+use reasons::BROAD_KILL;
 use shell::Stage;
 use std::path::{Path, PathBuf};
 
@@ -64,6 +64,9 @@ impl Scan<'_> {
         let original = raw;
         let raw = patterns::CONTINUATION.replace_all(raw, "");
         let stages = shell::command(&raw);
+        if stages.iter().any(|s| s.exhausted) {
+            return Some("Shell expansion exceeds the scan budget.".into());
+        }
         if processes::broad(&stages, 0) {
             return Some(BROAD_KILL.into());
         }
@@ -103,10 +106,11 @@ impl Scan<'_> {
         if s.end == shell::End::Incomplete {
             return attribution::fallback(&patterns::CONTINUATION.replace_all(raw, ""));
         }
-        if !strict && s.wrapper.as_deref() == Some("command") && wrappers::quiet(raw) {
+        if depth == 0 && !strict && s.wrapper.as_deref() == Some("command") && wrappers::quiet(raw)
+        {
             return None;
         }
-        let direct = wrappers::candidates(&words, s.wrapper.is_some()).find_map(|w| {
+        let direct = wrappers::candidates(&words, s.wrapper.is_some() && !s.xargs).find_map(|w| {
             let (exe, args) = w.split_first()?;
             match base(exe) {
                 "git" => git::check(self.facts, cwd, args, raw, pipe),
@@ -137,26 +141,11 @@ impl Scan<'_> {
         if depth >= 3 {
             return None;
         }
-        let inline = s.program();
-        inline.iter().chain(&s.subs).find_map(|code| {
-            let stages = shell::command(code);
-            stages
-                .iter()
-                .find_map(|inner| self.nested_stage(inner, cwd, depth + 1, strict))
-        })
-    }
-    fn nested_stage(&mut self, s: &Stage, cwd: &Path, depth: u8, strict: bool) -> Denial {
-        let words = s.words();
-        let (exe, args) = words.split_first()?;
-        let name = base(exe);
-        if search::check(self.facts, cwd, name, args).is_some() {
-            return Some(SEARCH_ROOT.into());
-        }
-        self.agent(name, args, cwd, depth, strict)
-            .or_else(|| self.nested(s, cwd, depth, strict))
+        self.check(&s.program()?, cwd, depth + 1, strict)
     }
 }
-
+#[cfg(test)]
+use reasons::SEARCH_ROOT;
 #[cfg(test)]
 mod differential;
 #[cfg(test)]

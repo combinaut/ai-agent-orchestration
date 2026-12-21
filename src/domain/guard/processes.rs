@@ -75,12 +75,17 @@ impl Flow {
         if depth >= 3 {
             return;
         }
+        if let Some(code) = &s.printed_input
+            && s.input()
+        {
+            self.include(&shell::command(code), depth + 1, false);
+        }
         for sub in &s.subs {
             self.include(&shell::command(sub), depth + 1, false);
         }
         if let Some(text) = s.program() {
             let code = shell::command(&text);
-            self.all |= broad(&code, depth + 1);
+            self.all |= s.wrapper.as_deref() != Some("builtin") && broad(&code, depth + 1);
             let mut inner = Self::default();
             inner.include(&code, depth + 1, s.xargs);
             self.kill |= inner.kill;

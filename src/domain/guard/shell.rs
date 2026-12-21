@@ -8,11 +8,14 @@ pub(super) struct Stage {
     pub redirects: Vec<(String, String)>,
     pub subs: Vec<String>,
     pub stdin_script: Option<String>,
+    pub printed_input: Option<String>,
     pub open: Option<String>,
     pub doc: Option<String>,
     pub block: bool,
     pub wrapper: Option<String>,
     pub xargs: bool,
+    pub exhausted: bool,
+    pub replacement: Option<String>,
 }
 impl Stage {
     pub(super) fn words(&self) -> Vec<&str> {
@@ -21,22 +24,27 @@ impl Stage {
     pub(super) fn name(&self) -> &str {
         self.args.first().map_or("", |v| base(v))
     }
-    fn word(&mut self, token: &str) -> String {
+    fn word(&mut self, token: &str) -> (String, Option<String>) {
+        let mut printed = None;
         if token.contains(['$', '`'])
             && let Ok(parts) = word::parse(token, &ParserOptions::default())
         {
-            substitutions(token, &parts, &mut self.subs);
+            substitutions(token, &parts, None, &mut self.subs);
+            printed = indirect::substitution(&parts);
             if token.contains("$'") {
-                return parts.iter().map(|part| literal(token, part)).collect();
+                return (
+                    parts.iter().map(|part| literal(token, part)).collect(),
+                    printed,
+                );
             }
         }
         if let Some(body) = token.strip_prefix("${ ").and_then(|s| s.strip_suffix('}')) {
             self.subs.push(body.into());
         }
         if token.starts_with('"') {
-            return unquote_str(&token.replace("\\\"", "\\\\\\\""));
+            return (unquote_str(&token.replace("\\\"", "\\\\\\\"")), printed);
         }
-        unquote_str(token)
+        (unquote_str(token), printed)
     }
     fn finish(mut self, end: End) -> Self {
         self.end = end;
@@ -50,34 +58,48 @@ impl Stage {
 }
 use brush_parser::{
     ParserOptions, TokenizerError, tokenize_str, unquote_str,
-    word::{self, WordPiece, WordPieceWithSource},
+    word::{self, DoubleQuotedTextKind as Quotes, WordPiece, WordPieceWithSource},
 };
 
-fn substitutions(source: &str, parts: &[WordPieceWithSource], out: &mut Vec<String>) {
+fn substitutions(
+    source: &str,
+    parts: &[WordPieceWithSource],
+    quotes: Option<Quotes>,
+    out: &mut Vec<String>,
+) {
     for part in parts {
         match &part.piece {
             WordPiece::CommandSubstitution(code)
             | WordPiece::BackquotedCommandSubstitution(code) => out.push(code.clone()),
             WordPiece::DoubleQuotedSequence(inner)
-            | WordPiece::GettextDoubleQuotedSequence(inner) => substitutions(source, inner, out),
-            WordPiece::ParameterExpansion(_) => {
-                parameter(&source[part.start_index..part.end_index], out)
+            | WordPiece::GettextDoubleQuotedSequence(inner) => {
+                substitutions(source, inner, Some(Quotes::WordInDoubleQuotes), out);
             }
-            WordPiece::ArithmeticExpression(expr) => expression(&expr.value, out),
+            WordPiece::ParameterExpansion(_) => {
+                parameter(&source[part.start_index..part.end_index], quotes, out);
+            }
+            WordPiece::ArithmeticExpression(expr) => {
+                expression(&expr.value, Some(Quotes::HereDoc), out);
+            }
             _ => {}
         }
     }
 }
 
-fn parameter(raw: &str, out: &mut Vec<String>) {
+fn parameter(raw: &str, quotes: Option<Quotes>, out: &mut Vec<String>) {
     if let Some(body) = raw.strip_prefix("${").and_then(|s| s.strip_suffix('}')) {
-        expression(body, out);
+        expression(body, quotes, out);
     }
 }
 
-fn expression(body: &str, out: &mut Vec<String>) {
-    if let Ok(parts) = word::parse(body, &ParserOptions::default()) {
-        substitutions(body, &parts, out);
+fn expression(body: &str, quotes: Option<Quotes>, out: &mut Vec<String>) {
+    let options = ParserOptions::default();
+    let parsed = match quotes {
+        Some(kind) => word::parse_double_quoted_text(body, kind, &options),
+        None => word::parse(body, &options),
+    };
+    if let Ok(parts) = parsed {
+        substitutions(body, &parts, quotes, out);
     }
 }
 
@@ -106,6 +128,7 @@ impl From<&str> for End {
         }
     }
 }
+mod indirect;
 mod tokens;
 use tokens::stages;
 pub(super) fn parse(raw: &str) -> Option<Vec<Stage>> {
