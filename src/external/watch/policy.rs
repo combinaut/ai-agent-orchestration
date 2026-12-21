@@ -4,8 +4,17 @@ use rusqlite::Transaction;
 use std::fmt::Write;
 fn key(mode: &str, a: &Alert) -> Option<String> {
     let text = &a.text;
-    if text.contains("READFAIL") || text.contains("READ RECOVERED") {
-        return Some(format!("{mode}:readfail"));
+    let prefix = mode.to_uppercase();
+    if let Some(key) = text
+        .strip_prefix(&format!("{prefix} READFAIL "))
+        .or_else(|| text.strip_prefix(&format!("{prefix} READ RECOVERED ")))
+    {
+        let source = if matches!(mode, "todo" | "answers") {
+            key
+        } else {
+            ""
+        };
+        return Some(format!("{mode}:readfail:{source}"));
     }
     if mode == "hog" {
         let (prefix, _) = text.split_once(" comm=")?;
@@ -18,7 +27,10 @@ fn key(mode: &str, a: &Alert) -> Option<String> {
         );
     }
     if matches!(mode, "host" | "balance") && !text.starts_with("SLOT ") {
-        return Some(mode.into());
+        return Some(format!(
+            "{mode}:{}",
+            text.split_whitespace().nth(1).unwrap_or_default()
+        ));
     }
     None
 }
@@ -111,8 +123,8 @@ mod tests {
             ("ORCH_ALERT_DIGEST_S", "30".into()),
         ]);
         let tx = db.conn.transaction().unwrap();
-        apply(&tx, "host", &[Alert::clear("HOST RECOVERED")], 1).unwrap();
-        apply(&tx, "host", &[Alert::start("HOST LOAD(40)")], 2).unwrap();
+        apply(&tx, "host", &[Alert::clear("HOST LOAD 41")], 1).unwrap();
+        apply(&tx, "host", &[Alert::start("HOST LOAD 40")], 2).unwrap();
         apply(&tx, "workers", &[Alert::clear("WORKER p1 closed")], 2).unwrap();
         tx.commit().unwrap();
         db.release(&cfg, 31).unwrap();

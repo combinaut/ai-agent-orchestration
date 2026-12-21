@@ -1,6 +1,6 @@
 use super::{Result, State, Store, Value, atomic, json};
 pub(super) fn before(name: &str, s: &State) -> Value {
-    if !s.before.is_null() {
+    if !s.before.is_null() && !matches!(name, "host" | "balance" | "context") {
         return s.before.clone();
     }
     match name {
@@ -51,6 +51,7 @@ fn pressure(s: &State, name: &str) -> Value {
     );
     if name == "balance" {
         data["unreadable_passes"] = json!(missing);
+        data["last_good"] = s.before["last_good"].clone();
         let ticks = s
             .since
             .iter()
@@ -124,6 +125,9 @@ impl Store {
             .flat_map(|s| [s, "\n"])
             .collect();
         let mut data = json!({"before":before(name,state),"fails":fails,"events":events});
+        if name == "context" {
+            data["recycle:readings"] = state.before.clone();
+        }
         if name == "hog" && state.since.contains_key("log_failed") {
             data["log_failed"] = true.into();
         }

@@ -43,11 +43,12 @@ fn observe(
 ) {
     let key = r.key();
     let prior = old.active.get(key);
-    let latched = latch(prior, s.known, r);
+    let latched = latch(prior, s.known, r).filter(|line| still_due(old, s, r, v, line));
+    state.before[key] = old.before[key].clone();
     let next = if r.leader() {
         leader(r, v, &s.cfg)
     } else if s.known {
-        worker(r, v, s, None)
+        worker(r, v, s)
     } else {
         None
     };
@@ -61,11 +62,16 @@ fn observe(
         state.active.insert(key.into(), previous.clone());
         return;
     }
-    if text.is_empty() && r.leader() && prior.is_some_and(|p| p.starts_with("RECYCLE ")) {
+    if r.leader()
+        && text.starts_with("NOSENSOR ")
+        && prior.is_some_and(|p| p.starts_with("RECYCLE "))
+    {
         state.active.insert(key.into(), old.active[key].clone());
-        return;
     }
     if let Some((_, a)) = next {
+        if !text_is_missing(&a) {
+            state.before[key] = v.clone();
+        }
         record(old, key, state, starts, a);
     }
 }
@@ -134,4 +140,23 @@ fn warning(old: &State, s: &Snapshot<'_>, r: &Agent, v: &Value, state: &mut Stat
         r.pane, s.cfg["ORCH_WORKER_HARD_TOKENS"]
     );
     state.active.insert(key, "logged".into());
+}
+
+fn text_is_missing(a: &Alert) -> bool {
+    a.text.starts_with("NOSENSOR ")
+}
+fn still_due(old: &State, s: &Snapshot<'_>, r: &Agent, v: &Value, line: &str) -> bool {
+    let mut reading = old.before[r.key()].clone();
+    if !s.known || reading.is_null() {
+        return true;
+    }
+    if v["window"].as_u64().is_some_and(|w| w > 0) {
+        reading["window"] = v["window"].clone();
+    }
+    let stage = super::stage(&s.policy, &reading, &s.cache);
+    if line.starts_with("RECYCLE-WORKER-HARD ") {
+        stage == Some("HARD")
+    } else {
+        stage.is_some()
+    }
 }

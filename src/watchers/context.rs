@@ -69,20 +69,8 @@ fn leader(r: &Agent, v: &Value, cfg: &Values) -> Option<(String, Alert)> {
         )
     })
 }
-fn worker(
-    r: &Agent,
-    v: &Value,
-    s: &Snapshot<'_>,
-    prior: Option<&String>,
-) -> Option<(String, Alert)> {
-    if !s.known {
-        return Some((prior?.clone(), Alert::start("")));
-    }
+fn worker(r: &Agent, v: &Value, s: &Snapshot<'_>) -> Option<(String, Alert)> {
     let owner = r.owner.as_ref()?;
-    let hard = format!("{owner}:HARD");
-    if prior == Some(&hard) {
-        return Some((hard, Alert::start("")));
-    }
     let level = stage(&s.policy, v, &s.cache)?;
     let mut a = Alert::start(&format!(
         "RECYCLE-WORKER-{level} {} owner={owner} {} {}",

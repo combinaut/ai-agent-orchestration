@@ -1,3 +1,4 @@
+mod delivery;
 mod slots;
 use super::{
     Alert, Mode, Result, State, Store, values,
@@ -41,7 +42,8 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, now: i64) -> Result<
     let (mut state, mut alerts) = step(old, &snap, now);
     state.since.extend(ticks);
     alerts.extend(extra);
-    db.save(mode, state, &alerts, now)
+    let send = delivery::lines(old, &mut state, &snap, &alerts);
+    db.save_with_delivery(mode, state, &alerts, &send, now)
 }
 struct Snapshot {
     mode: Mode,
@@ -87,7 +89,7 @@ fn flag(key: &str, v: f64, limit: f64, ratio: f64) -> Option<String> {
         "swap" => 1000.,
         "files" => 10000.,
         "load5" => 10.,
-        "slots" => 1.,
+        "slots" => return Some(format!("0:{v}")),
         _ => f64::INFINITY,
     };
     Some(format!(

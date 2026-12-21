@@ -36,7 +36,10 @@ impl Alert {
         }
     }
     pub(crate) fn line(&self, mode: &str, at: i64) -> String {
-        let stamp = jiff::Timestamp::from_second(at).unwrap_or_default();
+        let stamp = jiff::Timestamp::from_second(at)
+            .unwrap_or_default()
+            .to_zoned_datetime(jiff::tz::TimeZone::system());
+        let stamp = stamp.strftime("%FT%T%z");
         let text = feed_text(mode, &self.text);
         format!("{stamp} {mode}: {text} ({})", self.reason)
     }
@@ -92,8 +95,8 @@ mod tests {
     fn hog_feed_excludes_command() {
         let a = Alert::start("GITBIG pid=42 rss=2.3GB age=30s comm=[git] cmd=[git fetch]");
         assert_eq!(
-            a.line("hog", 0),
-            "1970-01-01T00:00:00Z hog: GITBIG 42/git 2.3GB (start)"
+            a.line("hog", 0).split_once(' ').unwrap().1,
+            "hog: GITBIG 42/git 2.3GB (start)"
         );
     }
 }
