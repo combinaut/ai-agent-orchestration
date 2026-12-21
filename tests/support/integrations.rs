@@ -107,3 +107,16 @@ fn failed_start_unloads_and_continues_without_revision() {
     );
     assert!(root.join(".codex/AGENTS.md").is_file());
 }
+
+#[test]
+fn live_install_names_owner_and_retry() {
+    let tmp = home();
+    let pid = std::process::id().to_string();
+    std::os::unix::fs::symlink(&pid, tmp.path().join(".claude/.orch-install.lock")).unwrap();
+    let output = super::command(tmp.path(), false, "none").output().unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.contains(&pid) && error.contains("when it ends"),
+        "{error}"
+    );
+}

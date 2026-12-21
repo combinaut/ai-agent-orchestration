@@ -28,8 +28,8 @@ impl Lock {
 
     fn take_over(path: PathBuf, owner: &str) -> Result<Self, Error> {
         let stale = fs::read_link(&path).ok();
-        if machine::lock(&path)?.is_some() {
-            return Err(Error::Refused("another install is running".into()));
+        if let Some(pid) = machine::lock(&path)? {
+            return Err(Error::Refused(super::Facts::locked(pid)));
         }
         if let Some(pid) = stale
             && fs::read_link(&path)? == pid

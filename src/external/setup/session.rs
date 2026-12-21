@@ -54,10 +54,13 @@ impl Session {
             .map(PathBuf::from)
             .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
         let layout = layout(home.clone(), &settings(&home, adapter.clone(), links)?)?;
-        if machine::lock(&layout.claude().join(".orch-install.lock"))?.is_some()
-            || links && !layout.claude().join(".orch-links").is_file()
-        {
-            return Err(Error::Refused("install locked or missing manifest".into()));
+        if let Some(pid) = machine::lock(&layout.claude().join(".orch-install.lock"))? {
+            return Err(Error::Refused(Facts::locked(pid)));
+        }
+        if links && !layout.claude().join(".orch-links").is_file() {
+            return Err(Error::Refused(
+                "--links-only needs an existing install. Run orch setup first.".into(),
+            ));
         }
         machine::preflight()?;
         Self::load(&layout, links, adapter)

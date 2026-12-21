@@ -12,17 +12,24 @@ fn herdr(home: &Path, bin: &Path) -> Result<Herdr, Error> {
     if !bin.try_exists()? {
         return Ok(Herdr::Install);
     }
-    let version = Some(child::run(bin, |command| command.arg("--version"))?)
-        .filter(|o| o.status.success())
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .and_then(|text| text.parse::<Version>().ok());
+    let result = child::run(bin, |command| command.arg("--version"))?;
+    let reported = String::from_utf8_lossy(&result.stdout);
+    let text = if reported.trim().is_empty() {
+        "no readable version"
+    } else {
+        reported.trim()
+    };
+    let version = text
+        .parse::<Version>()
+        .ok()
+        .filter(|_| result.status.success());
     Ok(match version {
         Some(v) if v >= Version(0, 9, 5) => Herdr::Current,
         Some(v) if v >= Version(0, 9, 0) => Herdr::Older,
         _ if bin.canonicalize().ok() == home.join(".local/bin/herdr").canonicalize().ok() => {
             Herdr::Install
         }
-        _ => Herdr::Foreign,
+        _ => Herdr::Foreign(bin.into(), text.into()),
     })
 }
 

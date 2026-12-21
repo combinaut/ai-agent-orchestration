@@ -3,8 +3,10 @@ use super::*;
 #[test]
 fn herdr_and_chrome_follow_machine_facts() {
     let mut f = fixture();
-    f.integration.herdr = Herdr::Foreign;
-    assert!(refused(&f));
+    f.integration.herdr = Herdr::Foreign("/bin/herdr".into(), "0.8.7".into());
+    assert!(
+        matches!(plan(&f).as_slice(),[Action::Refuse(s)] if s.contains("0.8.7") && s.contains("herdr update && orch setup"))
+    );
     f.integration.herdr = Herdr::Install;
     f.integration.chrome = Some("/chrome".into());
     assert!(plan(&f).contains(&Action::Write(f.layout.home.join(".local/bin/herdr"))));

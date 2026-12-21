@@ -28,7 +28,7 @@ pub(crate) enum Herdr {
     #[default]
     Current,
     Install,
-    Foreign,
+    Foreign(PathBuf, String),
     Older,
 }
 
