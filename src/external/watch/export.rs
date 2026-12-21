@@ -1,6 +1,6 @@
 use super::{Result, State, Store, Value, atomic, json};
 pub(super) fn before(name: &str, s: &State) -> Value {
-    if !s.before.is_null() && !matches!(name, "host" | "balance" | "context") {
+    if !s.before.is_null() && !matches!(name, "host" | "balance" | "context" | "todo") {
         return s.before.clone();
     }
     match name {
@@ -61,7 +61,7 @@ fn pressure(s: &State, name: &str) -> Value {
     data
 }
 fn todo(s: &State) -> Value {
-    let mut data = json!({"scanned":true,"now":{}});
+    let mut data = json!({"scanned":s.since.contains_key("scanned"),"now":{}});
     let mut sources = std::collections::BTreeSet::new();
     for id in s.active.keys() {
         if let Some((source, text)) = id.split_once('\0') {
@@ -69,6 +69,7 @@ fn todo(s: &State) -> Value {
             data["now"][id] = json!({"source":source,"id":id,"text":text});
         }
     }
+    sources.extend(s.since.keys().filter_map(|k| k.strip_prefix("read:")));
     data["read"] = json!(sources);
     data["unreadable"] = json!(
         s.since

@@ -23,8 +23,10 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     let output = path("ORCH_USER_TODO_OUTPUT", "user-todo.md");
     let state = path("ORCH_USER_TODO_STATE", "user-todo.state.json");
     let statuses = collect(&dir)?;
+    let data = panel::load(&state)?;
     let (mut new, mut alerts) = step(old, &statuses, now);
-    alerts.extend(links::refresh(old, &mut new, now));
+    panel::restore(&data, &mut new);
+    alerts.extend(links::refresh(old, &mut new, now, &data, &statuses));
     if !db.preview {
         let questions = path("ORCH_USER_QUESTIONS_DIR", "questions");
         let _guard = watch::lock(&questions, ".answers")?;
@@ -63,22 +65,58 @@ fn step(old: &State, rows: &BTreeMap<String, Status>, now: i64) -> (State, Vec<A
     };
     let mut alerts = vec![];
     for (name, status) in rows {
+        if !matches!(status, Status::Unreadable) || old.since.contains_key(&format!("read:{name}"))
+        {
+            next.since.insert(format!("read:{name}"), now);
+        }
         match status {
             Status::Unreadable => failed(old, &mut next, &mut alerts, name),
             Status::Parked => retain(old, &mut next, name),
             Status::Active(items) => add(&mut next, old, items, name, now),
         }
     }
-    next.since.insert("scanned".into(), now);
+    health(old, &mut next, rows, &mut alerts, now);
     (next, alerts)
+}
+fn health(
+    old: &State,
+    next: &mut State,
+    rows: &BTreeMap<String, Status>,
+    alerts: &mut Vec<Alert>,
+    now: i64,
+) {
+    if rows
+        .keys()
+        .all(|k| Path::new(k).extension().is_some_and(|e| e == "md"))
+    {
+        next.since.insert("scanned".into(), now);
+        for k in old
+            .since
+            .keys()
+            .filter(|k| k.starts_with("failed:") && !next.since.contains_key(*k))
+        {
+            alerts.push(Alert::clear(&format!("TODO READ RECOVERED {}", &k[7..])));
+        }
+    } else {
+        next.since.extend(
+            old.since
+                .iter()
+                .filter(|(k, _)| {
+                    k.starts_with("read:") || k.starts_with("failed:") || *k == "scanned"
+                })
+                .map(|(k, v)| (k.clone(), *v)),
+        );
+    }
 }
 fn added(old: &State, next: &State, alerts: &mut Vec<Alert>) {
     let new = next
         .active
         .iter()
         .filter(|(k, _)| {
-            (!old.active.contains_key(*k) || old.since.contains_key(&format!("closed:{k}")))
+            !baseline(old, k)
+                && (!old.active.contains_key(*k) || old.since.contains_key(&format!("closed:{k}")))
                 && !next.since.contains_key(&format!("closed:{k}"))
+                && !next.since.contains_key(&format!("hidden:{k}"))
                 && !next.since.contains_key(&format!("pending:{k}"))
         })
         .map(|(_, v)| v.as_str())
@@ -117,4 +155,12 @@ fn retain(old: &State, next: &mut State, name: &str) {
         next.active.insert(k.clone(), v.clone());
         next.since.insert(k.clone(), old.since[k]);
     }
+}
+
+fn baseline(old: &State, id: &str) -> bool {
+    let Some((name, _)) = id.split_once('\0') else {
+        return false;
+    };
+    old.since.contains_key(&format!("failed:{name}"))
+        && !old.since.contains_key(&format!("read:{name}"))
 }

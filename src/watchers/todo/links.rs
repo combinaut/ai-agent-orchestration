@@ -1,4 +1,4 @@
-use super::{Alert, BTreeMap, State};
+use super::{Alert, BTreeMap, State, Status};
 use crate::{
     domain::reviews::github::{Gh, Request, Time},
     external::github,
@@ -62,14 +62,14 @@ fn lookup(client: &impl Gh, link: &Link, end: Time) -> Option<&'static str> {
         _ => None,
     }
 }
-pub(super) fn refresh(old: &State, next: &mut State, now: i64) -> Vec<Alert> {
-    let mut links = BTreeMap::new();
-    for (id, text) in &next.active {
-        let Some(link) = parse(text) else {
-            continue;
-        };
-        links.insert(id.clone(), link);
-    }
+pub(super) fn refresh(
+    old: &State,
+    next: &mut State,
+    now: i64,
+    data: &Value,
+    rows: &BTreeMap<String, Status>,
+) -> Vec<Alert> {
+    let links = eligible(next, now, data, rows);
     let mut due = links
         .iter()
         .map(|(id, l)| {
@@ -91,7 +91,7 @@ pub(super) fn refresh(old: &State, next: &mut State, now: i64) -> Vec<Alert> {
     {
         results = probe(&client, &due, now, end);
     }
-    apply(old, next, now, due, &results)
+    apply(old, next, now, due, &results, data)
 }
 fn apply(
     old: &State,
@@ -99,6 +99,7 @@ fn apply(
     now: i64,
     due: Vec<(i64, &String, &Link)>,
     results: &BTreeMap<String, Option<&str>>,
+    data: &Value,
 ) -> Vec<Alert> {
     let mut alerts = vec![];
     for (at, id, link) in due {
@@ -106,11 +107,19 @@ fn apply(
         let checked = if value.is_some() { now } else { at };
         next.since.insert(format!("checked:{id}"), checked);
         let key = format!("closed:{id}");
-        let prior = old.since.contains_key(&key);
+        let prior = old.since.contains_key(&key) || data["closed_links"][id] == link.url;
         let status = value.copied().flatten();
+        if value.is_some() {
+            next.before["links"][&link.url] =
+                serde_json::json!({"state":status.unwrap_or("unknown"),"at":checked});
+        }
+        if prior && status == Some("open") {
+            next.since.insert(format!("reopen:{id}"), now);
+        }
         if status == Some("open") || (!prior && status.is_none()) {
             continue;
         }
+        next.before["closed_links"][id] = link.url.clone().into();
         next.since.insert(key, now);
         if !prior {
             alerts.push(closed(id, link, status.unwrap_or("closed")));
@@ -147,6 +156,31 @@ fn closed(id: &str, link: &Link, reason: &str) -> Alert {
         "TODO AUTO-CLOSED {name}: {text} ({} {reason})",
         link.url
     ))
+}
+pub(super) fn url(text: &str) -> Option<String> {
+    Some(parse(text)?.url)
+}
+fn eligible(
+    next: &mut State,
+    now: i64,
+    data: &Value,
+    rows: &BTreeMap<String, Status>,
+) -> BTreeMap<String, Link> {
+    let mut links = BTreeMap::new();
+    for (id, text) in &next.active {
+        let Some(link) = parse(text) else {
+            continue;
+        };
+        let source = id.split_once('\0').map_or("", |v| v.0);
+        if !next.since.contains_key(&format!("hidden:{id}"))
+            && matches!(rows.get(source), Some(Status::Active(_)))
+        {
+            links.insert(id.clone(), link);
+        } else if !data["closed_links"][id].is_null() {
+            next.since.insert(format!("closed:{id}"), now);
+        }
+    }
+    links
 }
 #[cfg(test)]
 mod tests {

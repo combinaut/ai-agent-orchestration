@@ -29,6 +29,7 @@ pub(super) fn save(
         .map(|(k, _)| k.clone())
         .collect::<BTreeSet<_>>();
     let mut lines = render(&mut data, state, now, &parked, &dismissed);
+    sync_links(&mut data, state);
     data["dismissed"] = json!(dismissed);
     data["parked_sources"] = json!(parked);
     watch::atomic(path, &serde_json::to_vec(&data)?)?;
@@ -104,9 +105,47 @@ fn hidden(data: &Value, state: &State) -> BTreeSet<String> {
         {
             dismissed.insert(id.clone());
         }
-        if state.since.contains_key(&format!("discard:{id}")) {
+        if state.since.contains_key(&format!("reopen:{id}"))
+            || state.since.contains_key(&format!("discard:{id}"))
+        {
             dismissed.remove(id);
         }
     }
     dismissed
+}
+
+pub(super) fn restore(data: &Value, next: &mut State) {
+    let dismissed = hidden(data, next);
+    for id in next.active.keys() {
+        if dismissed.contains(id) && data["closed_links"][id].is_null() {
+            next.since.insert(format!("hidden:{id}"), 1);
+        }
+        if let Some(t) = data["first_seen"][id]
+            .as_f64()
+            .and_then(|n| std::time::Duration::try_from_secs_f64(n).ok())
+            .and_then(|v| i64::try_from(v.as_secs()).ok())
+        {
+            next.since.insert(id.clone(), t);
+        }
+    }
+}
+fn sync_links(data: &mut Value, state: &State) {
+    let mut links = json!({});
+    let mut closed = json!({});
+    for (id, text) in &state.active {
+        let Some(url) = super::links::url(text) else {
+            continue;
+        };
+        if state.since.contains_key(&format!("closed:{id}")) {
+            closed[id] = json!(url);
+        }
+        if let Some(entry) = state.before["links"]
+            .get(&url)
+            .or_else(|| data["links"].get(&url))
+        {
+            links[&url] = entry.clone();
+        }
+    }
+    data["links"] = links;
+    data["closed_links"] = closed;
 }
