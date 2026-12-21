@@ -14,6 +14,7 @@ ADAPTER = ROOT / "hooks/guard-bash-agy.py"
 GUARD = ROOT / "hooks/guard-bash.py"
 PUSH_MAIN = "git push origin main"
 AUTO_APPROVE = {"decision": "auto_approve"}
+REFERENCE = sys.argv[1:] == ["--reference"]
 
 
 def run(script, payload, home):
@@ -48,11 +49,15 @@ def agy_payload(tool, args, cwd=None, **extra):
 
 
 def decision(payload, home, adapter=None):
+    shared = adapter is None
     if adapter is None:
         adapter = home / ".claude/hooks" / ADAPTER.name
     result = run(adapter, payload, home)
     assert result.returncode == 0 and not result.stderr, result
-    return json.loads(result.stdout) if result.stdout else None
+    answer = json.loads(result.stdout) if result.stdout else None
+    if REFERENCE and shared:
+        print("event", json.dumps([str(home.parent), payload, answer]))
+    return answer
 
 
 def test_shared_guard_parity(root, home, repo):
@@ -294,6 +299,8 @@ def test_shared_decision_contract(root, home, repo):
                 repo,
             )
             result = decision(payload, home, adapter)
+            if REFERENCE:
+                print("reply", json.dumps([status, list(stdout), list(stderr), result]))
             expected = (
                 result == AUTO_APPROVE
                 if action == "auto_approve"
@@ -423,6 +430,8 @@ def main():
             root = Path(folder).resolve()
             test(root, *setup(root))
             print(f"ok {test.__name__}")
+            if REFERENCE and test == test_shared_decision_contract:
+                break
 
 
 if __name__ == "__main__":

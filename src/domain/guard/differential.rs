@@ -18,7 +18,7 @@ fn commands() -> impl Strategy<Value = String> {
     let action = prop_oneof![
         "(pi|agy|cursor-agent) (--help|--model local|--version|hello)",
         "git commit -m '(Generated using Codex|fix [a-z]{1,20})'",
-        r"git push (origin|test\.wiki\.git|test.wiki.git) (main|HEAD:master|fix-[a-z]{1,12})",
+        r"git push (origin|test\.wiki\.git) (main|HEAD:master|fix-[a-z]{1,12})",
         "(pgrep -f|ps aux \\| grep) (vite|ruby|worker) (\\| xargs kill|\\| wc -l)",
         "(rg --files|find|fd query) (/tmp|/|docs|src|[a-z]{1,10})",
         "(echo|printf) '(hello|pkill -f node|pi --version)' (\\| sh|\\| cat)",
@@ -34,7 +34,7 @@ fn commands() -> impl Strategy<Value = String> {
 
 #[test]
 fn random_commands_match_python() {
-    let mut runner = TestRunner::default();
+    let mut runner = TestRunner::deterministic();
     let strategy = commands();
     let corpus: Vec<_> = (0..256)
         .map(|_| strategy.new_tree(&mut runner).unwrap().current())

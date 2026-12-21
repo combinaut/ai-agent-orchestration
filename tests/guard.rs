@@ -9,6 +9,8 @@ use std::{
 };
 use subprocess::{Capture, Exec, Redirection};
 
+#[path = "guard/record.rs"]
+mod record;
 #[path = "guard/repositories.rs"]
 mod repositories;
 #[path = "guard/scripts.rs"]
@@ -154,7 +156,8 @@ fn events(home: &Home, repo: &Path) {
     );
     home.check(repo, "git commit -m \"unterminated");
     home.compare("{}", Mode::Strict);
-    for cmd in ["git status", "git push origin main"] {
+    home.check(repo, "echo 'hello");
+    for cmd in ["git status", "git push origin main", "echo 'hello"] {
         let call = json!({"name":"run_command","args":{"CommandLine":cmd}});
         home.compare(&json!({"toolCall":call,"cwd":repo}).to_string(), Mode::Agy);
     }
