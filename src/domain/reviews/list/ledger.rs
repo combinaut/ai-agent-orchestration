@@ -127,3 +127,65 @@ fn retake_survives_retries() {
     change(&mut data, "pr", "a", Value::Null, &Change::Release);
     assert_eq!(data["pr"]["heads"]["a"], done);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn claims_preserve_active_heads_and_prune_completed_history() {
+        let mut data = json!({});
+        assert!(change(
+            &mut data,
+            "u",
+            "a",
+            json!({}),
+            &Change::Claim(false)
+        ));
+        assert!(!change(
+            &mut data,
+            "u",
+            "a",
+            json!({}),
+            &Change::Claim(true)
+        ));
+        for n in 0..22 {
+            let sha = format!("{n:02}");
+            assert!(change(
+                &mut data,
+                "u",
+                &sha,
+                json!({"state":"done","at":sha}),
+                &Change::Mark
+            ));
+        }
+        let known = heads(&data["u"]);
+        assert!(known["02"].get("previous").is_none());
+        assert_eq!(known.len(), 21);
+        assert!(known.contains_key("a") && known.contains_key("02") && !known.contains_key("01"));
+        change(&mut data, "u", "a", Value::Null, &Change::Release);
+        assert!(data["u"]["heads"]["a"].is_null());
+        change(&mut data, "u", "02", Value::Null, &Change::Release);
+        assert_eq!(data["u"]["heads"]["02"]["state"], "done");
+    }
+    #[test]
+    fn malformed_heads_are_ignored() {
+        assert!(heads(&json!({"heads":false,"sha":"x"})).is_empty());
+        assert!(heads(&json!({"heads":{"x":false}})).is_empty());
+    }
+    #[test]
+    fn latest_submission_filters_by_login_time_seen_and_commit() {
+        let row = |id, login: &str, at: &str, sha: &str| json!({"id":id,"user":{"login":login},"submitted_at":at,"commit_id":sha});
+        let input = [
+            row(1, "me", "2", "a"),
+            row(2, "me", "1", "a"),
+            row(3, "me", "3", "b"),
+            row(4, "me", "4", "a"),
+            row(5, "other", "5", "a"),
+            row(6, "me", "", "a"),
+        ];
+        let list = submitted(input.iter(), "me");
+        assert_eq!(ids(&list), "1,2,3,4");
+        assert_eq!(latest(&list, "a", "4,5"), Some(&input[0]));
+        assert_eq!(latest(&list, "a", "1,2,4"), None);
+    }
+}

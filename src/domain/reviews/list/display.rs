@@ -80,3 +80,44 @@ pub(crate) fn render(entries: &[Value], label: &str, actionable: bool, now: Time
     }
     out.join("\n")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn age_uses_days_weeks_and_months() {
+        for (day, expected) in [
+            (0, "today"),
+            (1, "1d"),
+            (13, "13d"),
+            (14, "2w"),
+            (59, "8w"),
+            (60, "2mo"),
+        ] {
+            let now = Timestamp::from_second(day * 86400).unwrap();
+            assert_eq!(age("1970-01-01T00:00:00Z", now), expected);
+        }
+    }
+    #[test]
+    fn table_limits_titles_and_reports_unresolved_threads() {
+        let now = Timestamp::UNIX_EPOCH;
+        let mut pr = json!({"title":"é".repeat(60),"reviewThreads":{"nodes":[{"isResolved":true},{"isResolved":false}]}});
+        assert_eq!(
+            row(&pr, now),
+            format!("|  | {} | unknown · 1 thread |", "é".repeat(60))
+        );
+        pr["title"] = json!("x".repeat(61));
+        pr["reviewThreads"]["nodes"][0]["isResolved"] = json!(false);
+        assert_eq!(
+            row(&pr, now),
+            format!("|  | {}… | unknown · 2 threads |", "x".repeat(59))
+        );
+        pr["reviewThreads"]["pageInfo"] = json!({"hasNextPage":true});
+        assert!(status(&pr, now).contains("2+ threads"));
+        pr["isDraft"] = json!(true);
+        assert!(!render(std::slice::from_ref(&pr), "all", true, now).contains("Drafts"));
+        assert!(render(&[pr], "all", false, now).contains("Drafts"));
+    }
+}

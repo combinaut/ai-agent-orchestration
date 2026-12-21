@@ -133,3 +133,37 @@ fn manifest_counts() {
         assert_reason(Record::parse(&data.to_string()), &reason);
     }
 }
+
+#[test]
+fn findings_require_complete_identity_and_dispute_reference() {
+    for field in ["category", "summary"] {
+        let mut data = script();
+        data["items"][0][field] = json!("");
+        assert_reason(Record::parse(&data.to_string()), &Error::EmptyFinding);
+    }
+    for reference in ["5/", "/F", "1/a:b", "2/x\ny"] {
+        let mut data = script();
+        data["items"][0]["dispute"] = json!(reference);
+        data["open_fix"] = json!(0);
+        assert_reason(Record::parse(&data.to_string()), &Error::Dispute);
+    }
+}
+
+#[test]
+fn kept_nits_and_dropped_fixes_do_not_count_as_open() {
+    let mut data = script();
+    let mut removed = data["items"][0].clone();
+    removed["id"] = json!("D");
+    removed["verdict"] = json!("FALSE");
+    data["dropped"] = json!([removed]);
+    data["findings"] = json!(2);
+    data["verdicts"]["FALSE"] = json!(1);
+    data["items"][0]["class"] = json!("nit");
+    data["open_fix"] = json!(0);
+    Record::parse(&data.to_string()).unwrap();
+    data["dropped"][0]["id"] = json!("F");
+    assert_reason(
+        Record::parse(&data.to_string()),
+        &Error::DuplicateFinding("F".into()),
+    );
+}

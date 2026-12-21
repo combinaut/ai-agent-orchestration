@@ -111,3 +111,34 @@ fn recent_history_is_bounded() {
     assert!(rendered.contains("a:49 "));
     assert!(!rendered.contains("a:50 "));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rendered_history_reserves_room_for_the_omission_count() {
+        let lines = vec![(false, "é".repeat(1000)); 70];
+        let text = fit(&lines);
+        assert_eq!(text.lines().count(), 60);
+        assert!(text.ends_with(
+            "11 earlier sweep outcomes left out to fit 60000 characters; rejections go first"
+        ));
+        assert_eq!(fit(&[]), "- no findings");
+        let notice =
+            "- 1 earlier sweep outcomes left out to fit 60000 characters; rejections go first";
+        let line = "x".repeat(60000 - notice.len() - 2);
+        assert_eq!(fit(&[(false, line.clone())]), line);
+        assert_eq!(fit(&[(false, format!("{line}x"))]), notice);
+    }
+    #[test]
+    fn history_caps_serialized_bytes_and_rejects_invalid_findings() {
+        let mut history = History::default();
+        assert!(history.render().is_none());
+        assert!(!history.add("u", serde_json::json!({"items":[{}]})));
+        history.bytes = 8 * 1024 * 1024 - 2;
+        assert!(history.add("u", serde_json::json!({})));
+        assert_eq!(history.entries.len(), 1);
+        assert!(history.add("u", serde_json::json!({})));
+        assert_eq!(history.entries.len(), 1);
+    }
+}

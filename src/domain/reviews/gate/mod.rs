@@ -139,3 +139,6 @@ pub(crate) fn lines(issues: [Option<String>; 3], head: &str, enabled: bool) -> S
 }
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod evidence_tests;

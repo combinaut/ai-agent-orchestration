@@ -37,7 +37,8 @@ mod tests {
     use subprocess::{Exec, ExecExt, Redirection};
     fn agent(handler: &str) -> Job {
         let script = format!("trap '{handler}' TERM; printf x; while read line; do :; done");
-        let mut job = Exec::cmd("sh")
+        let mut job = Exec::cmd("/bin/sh")
+            .env_clear()
             .arg("-c")
             .arg(script)
             .setpgid()
@@ -45,7 +46,12 @@ mod tests {
             .stdout(Redirection::Pipe)
             .start()
             .unwrap();
-        job.stdout.as_mut().unwrap().read_exact(&mut [0]).unwrap();
+        if let Err(e) = job.stdout.as_mut().unwrap().read_exact(&mut [0]) {
+            panic!(
+                "agent handshake failed {e}, status {:?}",
+                job.wait_timeout(GRACE)
+            );
+        }
         job
     }
     #[test]

@@ -155,3 +155,11 @@ fn visible(limit: u8, empty: bool, kept: &str, dropped: &str) -> String {
         "{shown}Tables left out to fit GitHub's comment limit: {omitted}; the record below holds every finding.\n\n"
     )
 }
+
+#[test]
+fn compressed_block_accepts_up_to_four_mib() {
+    let mut text = "x".repeat(4 * 1024 * 1024);
+    assert!(pack(&text).is_ok());
+    text.push('x');
+    assert!(pack(&text).is_err());
+}

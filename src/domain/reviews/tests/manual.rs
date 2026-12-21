@@ -115,3 +115,71 @@ fn manual_message_and_task_bindings() {
         );
     }
 }
+
+#[test]
+fn transcript_exemption_requires_attestation_for_findings() {
+    let mut data = manual();
+    for count in [0, 1, 2] {
+        data["findings"] = json!(count);
+        let record = Record::parse(&data.to_string()).unwrap();
+        let request = Request {
+            head: &record.head,
+            base: Some(&record.base),
+            exact: true,
+            no_transcripts: true,
+            session: None,
+        };
+        let proof = record
+            .check(&request, &Repo, &Store(|_: &str| unreachable!()))
+            .unwrap();
+        assert_eq!(proof.attestation, count != 0);
+    }
+}
+
+#[test]
+fn requested_base_and_exact_head_must_match() {
+    let record = Record::parse(&manual().to_string()).unwrap();
+    let mut request = Request {
+        head: &record.base,
+        base: None,
+        exact: true,
+        no_transcripts: true,
+        session: None,
+    };
+    let store = Store(|_: &str| unreachable!());
+    assert_reason(record.check(&request, &Repo, &store), &Error::Exact);
+    request.exact = false;
+    assert_reason(record.check(&request, &Repo, &store), &Error::HeadAncestry);
+    request.base = Some(&record.head);
+    assert!(matches!(
+        record.check(&request, &Repo, &store),
+        Err(Error::BaseMismatch(..))
+    ));
+}
+
+#[test]
+fn envelope_metadata_is_delimited() {
+    let envelope = "<USER_REQUEST>\nbody\n</USER_REQUEST>";
+    for suffix in ["\n<2X></2X>", "\n<A-b></A-b>", "<X></X>", "\n<_></_>"] {
+        assert_eq!(agy::request(&format!("{envelope}{suffix}")), "");
+    }
+    for (time, priority) in [("", "p"), ("t", ""), ("a b", "p"), ("t", "a b")] {
+        let text = format!(
+            "<SYSTEM_MESSAGE>\n[Message] timestamp={time} sender=me priority={priority} content=hello\n</SYSTEM_MESSAGE>"
+        );
+        assert!(agy::message(&text, "me").is_none());
+    }
+}
+
+#[test]
+fn manual_brief_needs_the_role_and_the_head() {
+    for marker in ["finalize-sweep validator", HEAD] {
+        let text = format!("{marker}\nsession: worker");
+        assert_reason(
+            check(&manual(), |_| {
+                vec![candidate(Source::Conversation, text.clone())]
+            }),
+            &Error::Brief,
+        );
+    }
+}

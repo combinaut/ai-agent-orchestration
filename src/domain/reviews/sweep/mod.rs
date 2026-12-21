@@ -149,3 +149,12 @@ pub(crate) mod discussion;
 mod history;
 pub(crate) mod jobs;
 pub(crate) mod report;
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod discussion_tests;
+
+#[cfg(test)]
+mod comment_tests;

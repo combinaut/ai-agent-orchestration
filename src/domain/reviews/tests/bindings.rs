@@ -143,3 +143,15 @@ pub(super) fn agy_candidate(id: &str) -> Vec<Candidate> {
     let (brief, answer) = exchange(if id == "w" { "v" } else { id });
     vec![candidate(Source::Agy, agy_rows(&brief, &answer))]
 }
+
+#[test]
+fn empty_record_accepts_empty_sweeps() {
+    check(&empty_record(), |id| {
+        let (brief, _) = exchange(id);
+        vec![candidate(
+            Source::Agy,
+            agy_rows(&brief, &json!({"findings":[]})),
+        )]
+    })
+    .unwrap();
+}

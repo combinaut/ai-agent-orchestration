@@ -137,3 +137,20 @@ fn standalone(source: Source, id: &str) -> Vec<Candidate> {
         .join("\n");
     vec![candidate(source, text)]
 }
+
+#[test]
+fn first_system_message_binds_the_agy_exchange() {
+    let (brief, answer) = exchange("v");
+    let first = json!({"type":"SYSTEM_MESSAGE","content":"unrelated"});
+    let text = format!("{first}\n{}", agy_rows(&brief, &answer));
+    assert_reason(check_rows(Source::Agy, &text), &Error::Marker);
+}
+
+#[test]
+fn user_content_metadata_keeps_non_setup_messages() {
+    for kinds in [json!([]), json!(["agents_md.instructions", "text"])] {
+        let user = json!({"type":"response_item","payload":{"type":"message","role":"user","content":"prompt","internal_chat_message_metadata_passthrough":{"content_item_kinds":kinds}}});
+        let result = messages::Exchange::parse(Source::Codex, &user.to_string(), "v").unwrap();
+        assert_eq!(result.brief.as_deref(), Some("prompt"));
+    }
+}

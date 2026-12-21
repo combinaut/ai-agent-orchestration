@@ -152,3 +152,6 @@ fn fork_target() {
     assert!(!fork("alex", "..", "feature"));
     assert!(!fork("alex", "repo", "--all"));
 }
+
+#[cfg(test)]
+mod tests;

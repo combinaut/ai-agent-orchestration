@@ -136,3 +136,20 @@ fn assert_reason<T>(result: Result<T>, expected: &Error) {
     );
     assert_eq!(error.to_string(), expected.to_string());
 }
+
+#[test]
+fn two_slices_need_five_distinct_agents() {
+    let mut data = script();
+    data["slices"] = json!(2);
+    data["plan"][0] =
+        json!({"lines":400,"files":[{"path":"a","lines":300},{"path":"b","lines":100}]});
+    data["plan"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"lines":0,"name":"binary","files":[{"path":"c"}]}));
+    data["sweep_agents"] = json!(5);
+    data["sweep_agent_ids"] = json!(["a", "b", "c", "d", "e"]);
+    Record::parse(&data.to_string()).unwrap();
+    data["sweep_agent_ids"][4] = json!("d");
+    assert_reason(Record::parse(&data.to_string()), &Error::Agents);
+}
