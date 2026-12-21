@@ -3,6 +3,10 @@ use std::{collections::BTreeMap, fs, os::unix::fs::PermissionsExt, path::Path, p
 use tempfile::TempDir;
 
 fn home() -> TempDir {
+    home_with(setup_fixture::Payload::Runtime)
+}
+
+fn home_with(payload: setup_fixture::Payload) -> TempDir {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
     fs::create_dir(root.join("bin")).unwrap();
@@ -19,6 +23,7 @@ fn home() -> TempDir {
     ] {
         fs::write(root.join(".claude").join(name), text).unwrap();
     }
+    setup_fixture::create(root, payload);
     temp
 }
 
@@ -45,7 +50,7 @@ fn command(root: &Path, legacy: bool, adapter: &str) -> Command {
                 root.display()
             ),
         )
-        .env("ORCH_REPO_URL", env!("CARGO_MANIFEST_DIR"))
+        .env("ORCH_REPO_URL", setup_fixture::origin(root))
         .env("GIT_CONFIG_GLOBAL", "/dev/null");
     command
 }
@@ -172,6 +177,8 @@ mod relocation;
 mod repairs;
 #[path = "support/resume.rs"]
 mod resume;
+#[path = "support/setup_fixture.rs"]
+mod setup_fixture;
 #[path = "support/terminal.rs"]
 mod terminal;
 #[path = "support/undo.rs"]

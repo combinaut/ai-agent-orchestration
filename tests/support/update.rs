@@ -55,7 +55,12 @@ fn dirty(root: &Path, skill: &Path) {
 fn advance(root: &Path, repo: &Path) {
     git(
         root,
-        &["clone", "-q", env!("CARGO_MANIFEST_DIR"), "fixture"],
+        &[
+            "clone",
+            "-q",
+            super::setup_fixture::origin(root).to_str().unwrap(),
+            "fixture",
+        ],
     );
     let fixture = root.join("fixture");
     git(&fixture, &["switch", "-c", "fixture-upstream"]);

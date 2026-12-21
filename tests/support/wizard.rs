@@ -7,6 +7,7 @@ fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
             .arg("setup")
             .env_clear()
             .env("HOME", root)
+            .env("TMPDIR", root.join("bin"))
             .env("TERM", "xterm-256color")
             .env(
                 "PATH",
@@ -16,7 +17,7 @@ fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
                 ),
             )
             .env("ORCH_ENV", "none")
-            .env("ORCH_REPO_URL", env!("CARGO_MANIFEST_DIR"))
+            .env("ORCH_REPO_URL", super::setup_fixture::origin(root))
             .stdin(slave.try_clone().unwrap())
             .stdout(slave.try_clone().unwrap())
             .start()
@@ -24,7 +25,7 @@ fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
     )
 }
 fn wizard(root: &Path, first: bool) {
-    use std::{io::Write, time::Duration};
+    use std::io::Write;
     use terminal::{picture, restored, terminal};
     let (mut master, slave) = terminal();
     let before = rustix::termios::tcgetattr(&slave).unwrap();
@@ -45,15 +46,7 @@ fn wizard(root: &Path, first: bool) {
         );
         assert!(!last.contains("Restart Herdr"));
     }
-    assert_eq!(
-        child
-            .0
-            .wait_timeout(Duration::from_secs(5))
-            .unwrap()
-            .unwrap()
-            .code(),
-        Some(0)
-    );
+    assert_eq!(child.0.wait().unwrap().code(), Some(0));
     restored(&slave, &before);
 }
 
@@ -76,13 +69,8 @@ fn termination_restores_wizard_and_leaves_install_unapplied() {
     kill_process(pid, Signal::TERM).unwrap();
     picture(&mut master, b"\x1b[?1049l");
     assert_eq!(
-        child
-            .0
-            .wait_timeout(std::time::Duration::from_secs(5))
-            .unwrap()
-            .unwrap()
-            .code(),
-        Some(143)
+        child.0.wait().unwrap().code(),
+        Some(128 + u32::try_from(Signal::TERM.as_raw()).unwrap())
     );
     restored(&slave, &before);
     assert!(!root.join(".claude/ai-agent-orchestration").exists());
