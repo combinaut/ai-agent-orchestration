@@ -1,3 +1,7 @@
+mod document;
+mod finish;
+pub(crate) use document::Document;
+pub(crate) use finish::{FEED_ERROR, finish};
 mod reminders;
 pub(crate) use reminders::reopen;
 mod launch;

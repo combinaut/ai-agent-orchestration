@@ -29,6 +29,12 @@ enum Command {
     },
     #[command(hide = true)]
     DoctorBatch,
+    #[command(hide = true)]
+    QuestionFinish {
+        path: std::path::PathBuf,
+        digest: String,
+        when: Option<jiff::Timestamp>,
+    },
     /// Inspect the installation and suggest fixes.
     Doctor(doctor::Args),
     /// Map legacy files or scan a pull request.
@@ -70,6 +76,8 @@ enum Command {
 
 #[derive(Subcommand)]
 enum Popup {
+    /// Answer a Markdown question.
+    Questions { path: std::path::PathBuf },
     /// Edit global settings.
     Settings,
 }
@@ -110,6 +118,12 @@ fn dispatch() -> ExitCode {
 fn execute(command: Command) -> ExitCode {
     match command {
         Command::Ask { args } => ask(&args),
+        Command::QuestionFinish { path, digest, when } => {
+            crate::external::questions::finish(&path, &digest, when)
+        }
+        Command::Popup {
+            page: Popup::Questions { path },
+        } => crate::tui::questions::run(&path),
         Command::DoctorBatch => crate::external::doctor::batch::run(),
         Command::Doctor(args) => args.run(),
         Command::Legacy { action } => action.run(),
@@ -173,4 +187,3 @@ mod tests {
         assert_eq!(status, ExitCode::from(73));
     }
 }
-

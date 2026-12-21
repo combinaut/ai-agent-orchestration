@@ -1,3 +1,5 @@
+pub(crate) mod reminder;
+pub(crate) mod text;
 use super::agents::start::valid_pane;
 use serde_json::Value;
 

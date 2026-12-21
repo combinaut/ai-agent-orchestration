@@ -48,7 +48,7 @@ fn read(dir: &Path, name: &str) -> String {
     fs::read_to_string(dir.join(name)).unwrap()
 }
 #[test]
-fn open_hide_close() {
+fn open_alias() {
     let root = fixture();
     let d = root.path();
     assert!(
@@ -63,6 +63,12 @@ fn open_hide_close() {
     assert!(calls.contains("pane split caller --direction down --no-focus"));
     assert!(calls.contains("popup questions"));
     assert!(calls.contains("pane rename q Q: why"));
+}
+#[test]
+fn hide_and_close() {
+    let root = fixture();
+    let d = root.path();
+    fs::write(d.join("why.asker-pane"), "caller").unwrap();
     let run = |verb: &str| {
         command(d, false)
             .env("ROWS", OPEN)
@@ -95,14 +101,19 @@ fn invalid_and_failed() {
             .code()
             .unwrap()
     };
-    assert_eq!(run(&["why"], ROWS, ""), 64);
-    assert_eq!(run(&["close", "../why"], ROWS, ""), 64);
+    for args in [&["why"][..], &["close", "../why"]] {
+        assert_eq!(run(args, ROWS, ""), 64);
+    }
+
     assert_eq!(run(&["why", "why.md"], OPEN, ""), 73);
     assert_eq!(run(&["why", "why.md"], "[]", ""), 69);
     assert_eq!(run(&["why", "why.md"], ROWS, "rename"), 1);
     assert!(read(d, "calls").contains("pane close q"));
     assert!(!d.join("why.opening").exists());
     assert_eq!(run(&["close", "why"], OPEN, "close"), 1);
+    check_failed_close(d);
+}
+fn check_failed_close(d: &Path) {
     assert!(d.join("why.md").exists());
     assert!(
         !d.join(".claude/coordinator/watchers/prod-context/closed/q")
@@ -137,4 +148,25 @@ fn reminders_use_saved_asker_and_retry() {
     assert!(!d.join("why.remind").exists());
     assert!(watch(""));
     assert_eq!(read(d, "calls").matches("pane split todo").count(), 2);
+}
+#[path = "questions/pty.rs"]
+mod pty;
+#[path = "support/terminal.rs"]
+mod terminal;
+#[test]
+fn stale_open_and_inherited_lock() {
+    let root = fixture();
+    let d = root.path();
+    fs::write(d.join("why.opening"), "caller\n").unwrap();
+    let lock = fs::File::create(d.join(".answers.lock")).unwrap();
+    lock.lock().unwrap();
+    let child = command(d, true)
+        .args(["why", "why.md"])
+        .env("ORCH_ANSWERS_LOCK_HELD", "1")
+        .status()
+        .unwrap();
+    assert!(child.success());
+    let calls = read(d, "calls");
+    assert!(calls.find("pane close caller").unwrap() < calls.find("pane split").unwrap());
+    assert!(!d.join("why.opening").exists());
 }
