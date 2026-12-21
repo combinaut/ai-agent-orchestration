@@ -3,6 +3,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
+mod doctor;
 mod legacy;
 mod setup;
 
@@ -15,6 +16,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Inspect the installation and suggest fixes.
+    Doctor(doctor::Args),
     /// Map legacy files or scan a pull request.
     Legacy {
         #[command(subcommand)]
@@ -47,16 +50,16 @@ mod settings;
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
         Ok(Cli {
+            command: Command::Doctor(args),
+        }) => args.run(),
+        Ok(Cli {
             command: Command::Legacy { action },
         }) => action.run(),
         Ok(Cli {
             command: Command::Popup {
                 page: Popup::Settings,
             },
-        }) => match crate::external::settings::popup::FileStore::open() {
-            Ok((store, draft)) => crate::tui::settings::run(Box::new(store), draft),
-            Err(error) => report_error(ExitCode::from(crate::SettingsError::STATUS), error),
-        },
+        }) => popup(),
         Ok(Cli {
             command: Command::Settings { files },
         }) => {
@@ -86,6 +89,12 @@ fn report_error(code: ExitCode, error: impl Display) -> ExitCode {
     code
 }
 
+fn popup() -> ExitCode {
+    match crate::external::settings::popup::FileStore::open() {
+        Ok((store, draft)) => crate::tui::settings::run(Box::new(store), draft),
+        Err(error) => report_error(ExitCode::from(crate::SettingsError::STATUS), error),
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

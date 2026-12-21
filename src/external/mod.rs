@@ -1,3 +1,4 @@
+pub(crate) mod doctor;
 pub(crate) mod legacy;
 pub mod paths;
 pub(crate) mod popup;

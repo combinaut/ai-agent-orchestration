@@ -1,0 +1,118 @@
+use crate::domain::settings::{self, Values};
+use serde_json::{Value, json};
+pub(crate) mod advice;
+pub(crate) mod models;
+pub(crate) mod version;
+
+#[derive(Clone, Default)]
+pub(crate) struct Finding {
+    pub(crate) ok: bool,
+    pub(crate) message: String,
+    pub(crate) changes: Vec<Change>,
+    pub(crate) command: Vec<String>,
+}
+#[derive(Clone)]
+pub(crate) struct Change {
+    pub(crate) key: &'static str,
+    pub(crate) current: String,
+    pub(crate) model: String,
+}
+impl Finding {
+    pub(crate) fn good(text: impl Into<String>) -> Self {
+        Self {
+            ok: true,
+            message: text.into(),
+            ..Self::default()
+        }
+    }
+    pub(crate) fn bad(text: impl Into<String>) -> Self {
+        Self {
+            message: text.into(),
+            ..Self::default()
+        }
+    }
+    pub(crate) fn json(&self) -> Value {
+        let changes: Vec<_> = self
+            .changes
+            .iter()
+            .map(|c| json!({"key":c.key,"current":c.current,"model":c.model}))
+            .collect();
+        json!({"ok":self.ok,"message":self.message,"changes":changes,"command":self.command})
+    }
+}
+#[derive(Clone)]
+pub(crate) struct Check {
+    pub(crate) name: String,
+    pub(crate) hint: String,
+    pub(crate) result: Finding,
+}
+impl Check {
+    pub(crate) fn line(&self) -> String {
+        let status = if self.result.ok { "ok" } else { "problem" };
+        format!("{status}  {}: {}", self.name, self.result.message).replace(char::is_control, " ")
+    }
+}
+pub(crate) fn command(args: &[String]) -> String {
+    shlex::try_join(args.iter().map(String::as_str)).unwrap_or_default()
+}
+pub(crate) fn enabled(values: &Values, family: &str) -> bool {
+    values
+        .get("ORCH_PROVIDERS")
+        .is_some_and(|v| v.split(',').any(|s| s == family))
+}
+pub(crate) fn filled(v: &str) -> bool {
+    !(v.is_empty() || v.starts_with('<') && v.ends_with('>'))
+}
+pub(crate) fn model_keys(family: &str) -> impl Iterator<Item = &'static settings::Setting> {
+    settings::settings().filter(move |s| {
+        let Some(name) = s.key.strip_prefix("models.") else {
+            return false;
+        };
+        if family == "claude" {
+            return matches!(name, "coordinator" | "architect");
+        }
+        name.starts_with(family)
+    })
+}
+pub(crate) fn configuration(values: &Values) -> Finding {
+    let Some(providers) = values.get("ORCH_PROVIDERS") else {
+        return Finding::bad("Run orch-settings for the file or environment error.");
+    };
+    let missing = providers
+        .split(',')
+        .filter(|p| *p != "pi")
+        .flat_map(model_keys)
+        .filter(|s| !filled(&values[s.env]))
+        .map(|s| s.key)
+        .collect::<Vec<_>>();
+    if !missing.is_empty() {
+        return Finding::bad(format!(
+            "Set the missing models on the Models tab ({}).",
+            missing.join(", ")
+        ));
+    }
+    Finding::good("Settings resolve and enabled families have their required models.")
+}
+pub(crate) fn watchers(author: bool, age: impl Fn(&str) -> Option<f64>) -> Finding {
+    let late = [
+        "context", "workers", "hog", "balance", "host", "audit", "pulls", "todo", "answers",
+    ]
+    .into_iter()
+    .filter(|s| author || !matches!(*s, "audit" | "pulls"))
+    .filter(|name| age(name).is_none_or(|v| v > if *name == "audit" { 4500.0 } else { 900.0 }))
+    .collect::<Vec<_>>();
+    if late.is_empty() {
+        return Finding::good("Configured producer heartbeats are fresh.");
+    }
+    Finding::bad(format!(
+        "Restart the missing or stale watchers ({}).",
+        late.join(", ")
+    ))
+}
+pub(crate) fn markers(text: &str) -> bool {
+    use crate::domain::setup::{END, START};
+    text.split('\n')
+        .map(|s| s.strip_suffix('\r').unwrap_or(s))
+        .filter(|s| matches!(*s, START | END))
+        .eq([START, END])
+}

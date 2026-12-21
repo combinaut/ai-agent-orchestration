@@ -9,8 +9,8 @@ mod agy;
 type Files = std::collections::BTreeMap<PathBuf, String>;
 mod refusal;
 
-const START: &str = "<!-- orchestration-rules:start (managed by ai-agent-orchestration install.sh; edits inside are replaced) -->";
-const END: &str = "<!-- orchestration-rules:end -->";
+pub(crate) const START: &str = "<!-- orchestration-rules:start (managed by ai-agent-orchestration install.sh; edits inside are replaced) -->";
+pub(crate) const END: &str = "<!-- orchestration-rules:end -->";
 
 fn scoped(text: &str) -> bool {
     let mut lines = text.lines();
