@@ -39,12 +39,9 @@ fn detail(text: &str, message: &str, start: usize) -> (String, usize) {
         m if m.starts_with("unquoted keys cannot be empty") => {
             "Invalid initial character for a key part"
         }
-        m if m.starts_with("invalid multi-line") => "Unterminated string",
         m if m.contains("expected `]`") => bracket(line, before),
         m if m.starts_with("key with no value") => return missing_value(line, start),
-        m if m.starts_with("invalid basic string") || m.starts_with("invalid literal string") => {
-            "Unterminated string"
-        }
+        m if unterminated(m) => "Unterminated string",
         m if m.starts_with("unexpected key or value") => {
             "Expected newline or end of document after a statement"
         }
@@ -55,6 +52,16 @@ fn detail(text: &str, message: &str, start: usize) -> (String, usize) {
         _ => message,
     };
     (reason.into(), start)
+}
+
+fn unterminated(message: &str) -> bool {
+    [
+        "invalid basic string",
+        "invalid literal string",
+        "invalid multi-line",
+    ]
+    .iter()
+    .any(|prefix| message.starts_with(prefix))
 }
 
 fn missing_value(line: &str, start: usize) -> (String, usize) {
@@ -83,14 +90,12 @@ fn duplicate(before: &str, line: &str, rest: &str, start: usize) -> (String, usi
     if line == "["
         && let Some((key, _)) = rest.split_once(']')
     {
-        let scalar = toml::de::DeTable::parse(before.trim_end_matches('['))
-            .ok()
-            .is_some_and(|table| {
-                table
-                    .get_ref()
-                    .get(key)
-                    .is_some_and(|v| !v.get_ref().is_table())
-            });
+        let scalar = toml::de::DeTable::parse(before.trim_end_matches('[')).is_ok_and(|table| {
+            table
+                .get_ref()
+                .get(key)
+                .is_some_and(|v| !v.get_ref().is_table())
+        });
         let reason = if scalar {
             "Cannot overwrite a value".into()
         } else {
