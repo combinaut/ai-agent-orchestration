@@ -131,5 +131,6 @@ pub(crate) fn snapshot(data: &Value, selector: Option<&str>) -> Result<(Verified
     ))
 }
 pub(crate) use acceptance::failure;
+pub(crate) mod dispatch;
 pub(crate) mod list;
 pub(crate) mod sweep;

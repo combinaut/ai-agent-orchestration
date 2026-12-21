@@ -26,6 +26,10 @@ pub(super) struct Reviews {
 }
 #[derive(clap::Subcommand)]
 enum Mode {
+    Dispatch {
+        #[arg(num_args=9..=10,allow_hyphen_values=true)]
+        args: Vec<String>,
+    },
     List,
     Watch {
         #[arg(long, default_value_t = 120)]
@@ -118,6 +122,7 @@ fn submitted(login: &str, latest: Option<(&str, &str)>) -> Result<u8> {
 impl Reviews {
     fn execute(&self) -> Result<u8> {
         match self.mode.as_ref().unwrap_or(&Mode::List) {
+            Mode::Dispatch { args } => crate::external::reviews::dispatch::run(args),
             Mode::ReviewIds { login } => submitted(login, None),
             Mode::LastReview { login, sha, seen } => submitted(login, Some((sha, seen))),
             Mode::WatchEvents { log } => list::watch::events(log).map(|()| 0),
