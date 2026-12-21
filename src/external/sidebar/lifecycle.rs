@@ -7,7 +7,14 @@ use std::{
 };
 fn generation() -> io::Result<String> {
     let mut bytes = [0; 16];
-    fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    #[cfg(target_os = "linux")]
+    if rustix::rand::getrandom(&mut bytes[..], rustix::rand::GetRandomFlags::empty())?
+        != bytes.len()
+    {
+        return Err(io::Error::other("incomplete renderer generation"));
+    }
+    #[cfg(not(target_os = "linux"))]
+    getrandom::fill(&mut bytes).map_err(|e| io::Error::other(e.to_string()))?;
     Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
 }
 fn ready(child: &mut Child) -> io::Result<bool> {
@@ -92,4 +99,12 @@ impl Session {
         }
         Ok(())
     }
+}
+
+#[test]
+fn distinct_generation_ids() {
+    let id = generation().unwrap();
+    assert_eq!(id.len(), 32);
+    assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+    assert_ne!(id, generation().unwrap());
 }

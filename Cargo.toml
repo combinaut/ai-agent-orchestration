@@ -16,10 +16,13 @@ serde_json = "=1.0.157"
 sha2 = { version = "=0.11.1", default-features = false }
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "std", "serde", "preserve_order"] }
 
-rustix = { version = "=1.1.6", features = ["event", "process", "fs", "net"] }
+rustix = { version = "=1.1.6", features = ["event", "process", "fs", "net", "rand"] }
 rusqlite = { version = "=0.44.0", default-features = false, features = ["hooks"] }
 signal-hook = "=0.4.6"
 tempfile = "=3.27.0"
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+getrandom = "=0.4.4"
 
 [lints.rust]
 unsafe_code = "forbid"
