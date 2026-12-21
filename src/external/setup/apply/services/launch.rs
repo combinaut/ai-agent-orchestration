@@ -46,25 +46,28 @@ mod tests {
     use super::*;
     #[test]
     fn waits_for_unload_and_accepts_loaded_jobs() {
-        for loaded in [false, true] {
-            let mut tries = 0;
-            let result = bootstrap(
-                "gui",
-                "label",
-                "file",
-                |args| {
-                    if args[0] == "bootstrap" {
-                        tries += 1;
-                    }
-                    if loaded && args[0] == "print" {
-                        return Ok(());
-                    }
-                    Err(Error::Probe("I/O".into()))
-                },
-                || {},
-            );
-            assert_eq!(result.is_ok(), loaded);
-            assert_eq!(tries, if loaded { 1 } else { 5 });
-        }
+        check_attempts(true);
+        check_attempts(false);
+    }
+
+    fn check_attempts(loaded: bool) {
+        let mut tries = 0;
+        let result = bootstrap(
+            "gui",
+            "label",
+            "file",
+            |args| {
+                if args[0] == "bootstrap" {
+                    tries += 1;
+                }
+                if loaded && args[0] == "print" {
+                    return Ok(());
+                }
+                Err(Error::Probe("I/O".into()))
+            },
+            || {},
+        );
+        assert_eq!(result.is_ok(), loaded);
+        assert_eq!(tries, if loaded { 1 } else { 5 });
     }
 }

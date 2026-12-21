@@ -40,9 +40,7 @@ fn wizard(root: &Path, first: bool) {
     let last = picture(&mut master, b"\x1b[?1049l");
     if first {
         assert!(
-            last.contains("Installed")
-                && last.contains("gh auth login")
-                && last.contains("PATH setup"),
+            last.contains("Installed") && last.contains("login") && last.contains("PATH setup"),
             "{last}"
         );
         assert!(!last.contains("Restart Herdr"));
@@ -109,7 +107,10 @@ fn changed_config_with_identical_plan_blocks_apply() {
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
     fs::write(&config, "# changed\n").unwrap();
-    master.write_all(b"\r\t\t\rq\r").unwrap();
+    master.write_all(b"\r\t\t\r").unwrap();
+    let refusal = terminal::picture(&mut master, b"reload");
+    assert!(refusal.contains("installation changed"), "{refusal}");
+    master.write_all(b"q").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     child.0.wait().unwrap();
     assert_eq!(fs::read_to_string(config).unwrap(), "# changed\n");

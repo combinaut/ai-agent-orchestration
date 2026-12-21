@@ -44,13 +44,6 @@ fn notes(facts: &Facts, out: &mut impl Write) -> io::Result<usize> {
         )?;
         skipped += 1;
     }
-    if facts.integration.font.is_some() {
-        writeln!(
-            out,
-            "{:<15} Restart your terminal and Herdr to load Herdr Sidebar Icons.",
-            "note"
-        )?;
-    }
     if facts.integration.chrome.is_none() {
         writeln!(
             out,
@@ -115,9 +108,22 @@ pub(super) fn run(session: &Session) -> Result<(), Error> {
         }
         Ok(())
     });
+    if !end_progress(&mut progress, &result, &mut out)? {
+        return result;
+    }
+    if !facts.links_only {
+        notices(session, &mut out)?;
+    }
+    finish(facts, &mut out, linked, backups, result)
+}
+fn end_progress(
+    progress: &mut Progress,
+    result: &Result<(), Error>,
+    out: &mut impl Write,
+) -> Result<bool, Error> {
     let finished = matches!(result, Ok(()) | Err(Error::Services(_)));
     if finished {
-        progress.advance(&mut out)?;
+        progress.advance(out)?;
     }
     if progress.enabled {
         let state = if finished && !progress.failed {
@@ -127,38 +133,57 @@ pub(super) fn run(session: &Session) -> Result<(), Error> {
         };
         writeln!(out, "@step {state} {}", STEPS[progress.step])?;
     }
-    if !finished {
-        return result;
-    }
-    if !facts.links_only {
-        for (label, hint) in crate::external::setup::hints(facts) {
-            writeln!(out, "{label:<15} {hint}")?;
-        }
-        let missing = session.missing_keys()?;
-        if !missing.is_empty() {
-            writeln!(
-                out,
-                "{:<15} {}: {missing}",
-                "fill in",
-                facts.settings.path.display()
-            )?;
-        }
+    Ok(finished)
+}
+
+fn notices(session: &Session, out: &mut impl Write) -> Result<(), Error> {
+    let facts = &session.facts;
+    if facts.integration.font.is_some() {
         writeln!(
             out,
-            "{:<15} per repo in .orchestration.toml (committed) and .orchestration.local.toml (git-ignored); see {}/docs/settings.md",
-            "repo settings",
-            facts.layout.repo.display()
+            "{:<15} Restart your terminal and Herdr to load Herdr Sidebar Icons.",
+            "note"
         )?;
-        for link in session.guard_links()? {
-            writeln!(
-                out,
-                "{:<15} {link} (link only, untested whether it denies a forbidden command)",
-                "verified"
-            )?;
-        }
     }
+    for (label, hint) in crate::external::setup::hints(facts) {
+        writeln!(out, "{label:<15} {hint}")?;
+    }
+    let missing = session.missing_keys()?;
+    if !missing.is_empty() {
+        writeln!(
+            out,
+            "{:<15} {}: {missing}",
+            "fill in",
+            facts.settings.path.display()
+        )?;
+    }
+    writeln!(
+        out,
+        "{:<15} per repo in .orchestration.toml (committed) and .orchestration.local.toml (git-ignored); see {}/docs/settings.md",
+        "repo settings",
+        facts.layout.repo.display()
+    )?;
+    guards(session, out)
+}
+fn guards(session: &Session, out: &mut impl Write) -> Result<(), Error> {
+    for link in session.guard_links()? {
+        writeln!(
+            out,
+            "{:<15} {link} (link only, untested whether it denies a forbidden command)",
+            "verified"
+        )?;
+    }
+    Ok(())
+}
+fn finish(
+    facts: &Facts,
+    out: &mut impl Write,
+    linked: usize,
+    backups: usize,
+    result: Result<(), Error>,
+) -> Result<(), Error> {
     let state = if result.is_ok() { "Done" } else { "Failed" };
-    let (ok, skipped) = summary(facts, &mut out)?;
+    let (ok, skipped) = summary(facts, out)?;
     let end = if facts.links_only {
         "; settings and services were not touched."
     } else {

@@ -134,6 +134,12 @@ impl App {
     }
 
     fn plan(&mut self, key: Key) {
+        if !self.error.is_empty() {
+            if key == Key::Enter {
+                self.page = Page::Install;
+            }
+            return;
+        }
         match key {
             Key::Esc if self.form.fields.is_empty() => self.visit(Page::Tools),
             Key::Esc => self.visit(Page::Settings),

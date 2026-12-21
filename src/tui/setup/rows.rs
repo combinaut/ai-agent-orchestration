@@ -163,6 +163,7 @@ impl App {
             Page::Tools => "↑↓ move · Space on/off · Enter models · Tab next · Esc back · q quit",
             Page::Models(_) => "↑↓ move · Enter edit · Tab done · Esc back · q quit",
             Page::Settings => "↑↓ move · Enter edit · Tab next · Esc back · q quit",
+            Page::Plan if !self.error.is_empty() => "Enter reload from disk · q quit",
             Page::Plan => match self.selected() {
                 Some((i, _)) if self.groups[i].open => {
                     "↑↓ move · ← close group · Enter install · Esc back · q quit"

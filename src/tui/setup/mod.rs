@@ -1,5 +1,6 @@
 mod input;
 mod plan;
+mod recovery;
 mod rows;
 #[cfg(test)]
 mod tests;
@@ -125,7 +126,7 @@ fn drive(
             preview(app, session, &mut config, previous);
         }
         if app.page == Page::Install {
-            install(app, session, &config, term, stop)?;
+            recovery::apply(app, session, &mut config, term, stop)?;
         }
         if app.page != Page::Exit {
             term.draw(|f| app.draw(f))?;
