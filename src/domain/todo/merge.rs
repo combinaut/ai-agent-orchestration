@@ -152,3 +152,13 @@ pub(crate) fn truthy(value: &Value) -> bool {
         Value::Object(o) => !o.is_empty(),
     }
 }
+
+impl State {
+    pub(crate) fn restore(&mut self, id: &str, generation: &Value) {
+        if generation.is_null()
+            || self.first_seen.get(id).and_then(serde_json::Number::as_f64) == generation.as_f64()
+        {
+            self.dismissed.remove(id);
+        }
+    }
+}

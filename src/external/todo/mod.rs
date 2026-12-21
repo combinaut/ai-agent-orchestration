@@ -107,3 +107,6 @@ mod tests {
         assert_eq!(saved["first_seen"].as_object().unwrap().len(), 2);
     }
 }
+
+mod panel;
+pub(crate) use panel::Store;

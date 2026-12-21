@@ -42,7 +42,7 @@ fn description(record: &Value) -> Option<String> {
 }
 
 impl Files {
-    fn records(&self) -> io::Result<Vec<Value>> {
+    pub(super) fn records(&self) -> io::Result<Vec<Value>> {
         let entries = match fs::read_dir(&self.queue) {
             Ok(entries) => entries,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -71,7 +71,7 @@ impl Files {
         records.iter().filter_map(description).collect()
     }
 
-    fn queue_lock(&self) -> io::Result<fs::File> {
+    pub(super) fn queue_lock(&self) -> io::Result<fs::File> {
         fs::create_dir_all(&self.questions)?;
         let file = fs::File::options()
             .append(true)

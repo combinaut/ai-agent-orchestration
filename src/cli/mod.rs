@@ -92,9 +92,7 @@ pub fn run() -> ExitCode {
     };
     match command {
         Command::Quota { .. } => panel(crate::tui::quota::run()),
-        Command::Todo(command) => command
-            .run()
-            .map_or_else(|error| todo::report(&error), |()| ExitCode::SUCCESS),
+        Command::Todo(command) => command.run().unwrap_or_else(|error| todo::report(&error)),
         Command::DoctorBatch => crate::external::doctor::batch::run(),
         Command::Doctor(args) => args.run(),
         Command::Legacy { action } => action.run(),
@@ -138,6 +136,13 @@ fn popup() -> ExitCode {
 }
 fn panel(result: std::io::Result<ExitCode>) -> ExitCode {
     result.unwrap_or_else(|e| report_error(ExitCode::FAILURE, e))
+}
+fn open(name: &str) -> ExitCode {
+    panel(crate::external::popup::open(name).map(|()| ExitCode::SUCCESS))
+}
+fn interactive() -> bool {
+    use std::io::{self, IsTerminal};
+    io::stdin().is_terminal() && io::stdout().is_terminal()
 }
 #[cfg(test)]
 mod tests {

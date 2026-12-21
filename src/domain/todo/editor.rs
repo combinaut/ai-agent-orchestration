@@ -6,8 +6,8 @@ use super::{
 pub(crate) struct Editor {
     pub row: Row,
     pub error: String,
-    entry: String,
-    options: Vec<String>,
+    pub(crate) entry: String,
+    pub(crate) options: Vec<String>,
     gone: bool,
 }
 
@@ -37,6 +37,10 @@ impl Editor {
         if self.gone {
             return Action::Edit;
         }
+        self.key(c)
+    }
+
+    pub(crate) fn key(&mut self, c: char) -> Action {
         self.error.clear();
         if !self.options.is_empty() {
             return self.choose(c);

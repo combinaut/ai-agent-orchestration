@@ -1,4 +1,4 @@
-use super::{State, view::entries};
+use super::{State, Wait, view::entries};
 use serde_json::Number;
 use unicode_width::UnicodeWidthChar;
 
@@ -9,6 +9,15 @@ pub(crate) struct Row {
     pub display: String,
     pub id: String,
     pub generation: Option<Number>,
+}
+
+impl Row {
+    pub(crate) fn wait(&self) -> Wait<'_> {
+        Wait {
+            owner: self.source.strip_suffix(".md").unwrap_or(&self.source),
+            text: &self.text,
+        }
+    }
 }
 
 impl State {
