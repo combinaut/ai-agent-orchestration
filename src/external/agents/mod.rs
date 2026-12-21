@@ -2,6 +2,7 @@ mod caller;
 pub(crate) mod close;
 mod gemini;
 mod git;
+pub(crate) mod initiative;
 mod ledger;
 pub(crate) mod listing;
 pub(crate) mod lock;

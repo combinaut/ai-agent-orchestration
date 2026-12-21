@@ -20,6 +20,13 @@ pub(super) fn run() -> ExitCode {
 
 #[derive(clap::Subcommand)]
 pub(super) enum Session {
+    /// Validate the handoff against a live session and its initiative page.
+    InitiativeCheck {
+        #[arg(long)]
+        handoff: std::path::PathBuf,
+        #[arg(long)]
+        architect: String,
+    },
     /// Bind the current Claude session to its watcher destination.
     BindSelf {
         #[arg(long)]
@@ -32,6 +39,7 @@ pub(super) enum Session {
 impl Session {
     pub(super) fn run(self) -> ExitCode {
         match self {
+            Self::InitiativeCheck { handoff, architect } => check(&handoff, &architect),
             Self::BindSelf { output } => match crate::external::watch::bind::bind(&output) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => super::report_error(ExitCode::FAILURE, e),
@@ -57,6 +65,24 @@ fn composer(pane: &str) -> ExitCode {
             }
             println!("unknown");
             ExitCode::from(INPUT_ERROR)
+        }
+    }
+}
+
+fn check(path: &std::path::Path, name: &str) -> ExitCode {
+    use crate::external::agents::initiative;
+    match initiative::check(path, name) {
+        Ok(page) => {
+            println!("OK {page}");
+            ExitCode::SUCCESS
+        }
+        Err(initiative::Failure::Usage(message)) => {
+            eprintln!("{message}");
+            ExitCode::from(INPUT_ERROR)
+        }
+        Err(initiative::Failure::Refused(message)) => {
+            println!("REFUSE: {message}");
+            ExitCode::FAILURE
         }
     }
 }
