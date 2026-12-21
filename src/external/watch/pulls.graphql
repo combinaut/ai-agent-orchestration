@@ -10,12 +10,12 @@ fragment Fields on PullRequest {
  repository { nameWithOwner defaultBranchRef { name } }
  reviewRequests { totalCount }
  reviewThreads(first:$limit) { pageInfo { hasNextPage endCursor } nodes { id isResolved } }
- latestReviews(first:100) { pageInfo { hasNextPage } nodes { id state author { login } commit { oid } } }
- latestOpinionatedReviews(first:100) { pageInfo { hasNextPage } nodes { id state commit { oid } } }
+ latestReviews(first:100) { pageInfo { hasNextPage endCursor } nodes { id state author { login } commit { oid } } }
+ latestOpinionatedReviews(first:100) { pageInfo { hasNextPage endCursor } nodes { id state commit { oid } } }
  visible: reviews(last:100) { nodes { id author { login } } }
  reviews(last:6) { nodes { id body state comments { totalCount } author { login __typename } commit { oid } } }
  commits(last:1) { nodes { commit { statusCheckRollup {
-   state contexts(first:$limit) { pageInfo { hasNextPage } nodes {
+   id state contexts(first:$limit) { pageInfo { hasNextPage endCursor } nodes {
     ... on CheckRun { name startedAt conclusion }
     ... on StatusContext { context state }
    } }

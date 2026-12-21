@@ -1,7 +1,5 @@
 use super::{Poll, Result, Value, github, invalid, json};
 
-const THREADS: &str = "query($id:ID!,$cursor:String!){node(id:$id){... on PullRequest {reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{id isResolved}}}}}";
-
 impl Poll {
     pub(super) fn call(&mut self, query: &str, vars: &Value) -> Result<Value> {
         for _ in 0..3 {
@@ -17,32 +15,76 @@ impl Poll {
         }
         Err(invalid("incomplete GitHub page or deadline exhausted"))
     }
-    pub(super) fn threads(&mut self, row: &mut Value) -> Result<()> {
+    pub(super) fn expand(&mut self, row: &mut Value) -> Result<()> {
+        self.extend(row, "reviewThreads", "id isResolved")?;
+        self.extend(row, "latestReviews", "id state author{login} commit{oid}")?;
+        self.extend(row, "latestOpinionatedReviews", "id state commit{oid}")?;
+        let Some(rollup) = row
+            .pointer_mut("/commits/nodes/0/commit/statusCheckRollup")
+            .filter(|v| !v.is_null())
+        else {
+            return Ok(());
+        };
+        self.extend(
+            rollup,
+            "contexts",
+            "...on CheckRun{name startedAt conclusion} ...on StatusContext{context state}",
+        )
+    }
+    fn extend(&mut self, row: &mut Value, field: &str, fields: &str) -> Result<()> {
+        if row[field]["pageInfo"]["hasNextPage"] == false {
+            return Ok(());
+        }
+        let kind = if field == "contexts" {
+            "StatusCheckRollup"
+        } else {
+            "PullRequest"
+        };
+        let query = format!(
+            "query($id:ID!,$cursor:String!){{node(id:$id){{... on {kind} {{page:{field}(first:100,after:$cursor){{pageInfo{{hasNextPage endCursor}} nodes{{{fields}}}}}}}}}}}"
+        );
         for _ in 1..20 {
-            let info = &row["reviewThreads"]["pageInfo"];
-            if info["hasNextPage"] == false {
-                return Ok(());
-            }
-            let cursor = info["endCursor"]
+            let cursor = row[field]["pageInfo"]["endCursor"]
                 .as_str()
-                .ok_or_else(|| invalid("missing thread cursor"))?;
-            let mut page = self.call(THREADS, &json!({"id":row["id"],"cursor":cursor}))?;
-            let next = &mut page["node"]["reviewThreads"];
+                .ok_or_else(|| invalid("missing page cursor"))?;
+            let mut page = self.call(&query, &json!({"id":row["id"],"cursor":cursor}))?;
+            let next = &mut page["node"]["page"];
             let nodes = next["nodes"]
                 .as_array_mut()
-                .ok_or_else(|| invalid("missing threads"))?;
-            row["reviewThreads"]["nodes"]
+                .ok_or_else(|| invalid("missing page nodes"))?;
+            row[field]["nodes"]
                 .as_array_mut()
-                .ok_or_else(|| invalid("missing threads"))?
+                .ok_or_else(|| invalid("missing initial nodes"))?
                 .append(nodes);
-            row["reviewThreads"]["pageInfo"] = next["pageInfo"].take();
+            row[field]["pageInfo"] = next["pageInfo"].take();
+            if row[field]["pageInfo"]["hasNextPage"] == false {
+                return Ok(());
+            }
         }
-        if row["reviewThreads"]["pageInfo"]["hasNextPage"] == false {
-            Ok(())
-        } else {
-            Err(invalid("thread page limit"))
-        }
+        Err(invalid(format!("{field} page limit")))
     }
+}
+fn connection(v: &Value) -> bool {
+    let info = &v["pageInfo"];
+    (info["hasNextPage"] == false || (info["hasNextPage"] == true && info["endCursor"].is_string()))
+        && v["nodes"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().all(Value::is_object))
+}
+fn valid(row: &Value) -> bool {
+    let rollup = &row["commits"]["nodes"][0]["commit"]["statusCheckRollup"];
+    ["id", "url", "title", "state", "headRefOid"]
+        .iter()
+        .all(|k| row[*k].is_string())
+        && row["number"].is_u64()
+        && row["repository"]["nameWithOwner"].is_string()
+        && row["commits"]["nodes"][0]["commit"]
+            .get("statusCheckRollup")
+            .is_some()
+        && (rollup.is_null() || connection(&rollup["contexts"]))
+        && ["reviewThreads", "latestReviews", "latestOpinionatedReviews"]
+            .iter()
+            .all(|k| connection(&row[*k]))
 }
 fn complete(page: &Value, vars: &Value) -> bool {
     if !page["errors"].is_null() && !page["errors"].as_array().is_some_and(Vec::is_empty) {
@@ -50,18 +92,22 @@ fn complete(page: &Value, vars: &Value) -> bool {
     }
     if vars["q"].is_null() {
         let node = &page["data"]["node"];
-        return node.is_object() && node["reviewThreads"]["nodes"].is_array();
+        return if vars["cursor"].is_string() {
+            connection(&node["page"])
+        } else {
+            valid(node)
+        };
+    }
+    if vars["q"].as_str().is_some_and(|q| q.contains("@me"))
+        && !page["data"]["viewer"]["login"].is_string()
+    {
+        return false;
     }
     let search = &page["data"]["search"];
-    let info = &search["pageInfo"];
-    (info["hasNextPage"] == false || (info["hasNextPage"] == true && info["endCursor"].is_string()))
-        && search["nodes"].as_array().is_some_and(|nodes| {
-            nodes.iter().all(|n| {
-                n["id"].is_string()
-                    && n["reviewThreads"]["nodes"].is_array()
-                    && n["latestReviews"]["nodes"].is_array()
-            })
-        })
+    connection(search)
+        && search["nodes"]
+            .as_array()
+            .is_some_and(|nodes| nodes.iter().all(valid))
 }
 pub(super) fn included(pr: &Value, q: &str, me: &Value) -> bool {
     if !q.contains("@me") {
@@ -94,6 +140,15 @@ pub(super) fn included(pr: &Value, q: &str, me: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn nested_partial_page_retries() {
+        let vars = json!({"cursor":"after"});
+        let mut page =
+            json!({"data":{"node":{"page":{"nodes":[null],"pageInfo":{"hasNextPage":false}}}}});
+        assert!(!complete(&page, &vars));
+        page["data"]["node"]["page"]["nodes"] = json!([{"id":"ok"}]);
+        assert!(complete(&page, &vars));
+    }
     #[test]
     fn partial_nodes_and_cursor() {
         let vars = json!({"q":"repo:a/b"});

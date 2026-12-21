@@ -141,19 +141,22 @@ impl Poll {
             let nodes = search["nodes"]
                 .as_array()
                 .ok_or_else(|| invalid("missing search results"))?;
-            rows.extend(
-                nodes
-                    .iter()
-                    .filter(|pr| page::included(pr, q, &page["viewer"]["login"]))
-                    .cloned(),
-            );
+            self.add(&mut rows, nodes, q, &page["viewer"]["login"])?;
             if search["pageInfo"]["hasNextPage"] == false {
-                for_threads(self, &mut rows)?;
                 return Ok(rows);
             }
             after = search["pageInfo"]["endCursor"].clone();
         }
         Err(invalid("search exceeded 20 pages"))
+    }
+    fn add(&mut self, rows: &mut Vec<Value>, nodes: &[Value], q: &str, me: &Value) -> Result<()> {
+        for mut pr in nodes.iter().cloned() {
+            self.expand(&mut pr)?;
+            if page::included(&pr, q, me) {
+                rows.push(pr);
+            }
+        }
+        Ok(())
     }
     pub(crate) fn limit_departures(&mut self) -> Time {
         let previous = self.end;
@@ -172,10 +175,7 @@ impl Poll {
             "query($id:ID!,$limit:Int!){{node(id:$id){{...Fields}}}} fragment Fields{fragment}"
         );
         let mut row = self.call(&query, &json!({"id":id,"limit":self.limit}))?["node"].take();
-        self.threads(&mut row)?;
+        self.expand(&mut row)?;
         Ok(row)
     }
-}
-fn for_threads(poll: &mut Poll, rows: &mut [Value]) -> Result<()> {
-    rows.iter_mut().try_for_each(|r| poll.threads(r))
 }
