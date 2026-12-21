@@ -5,7 +5,7 @@ use super::{
 use std::fmt::Write;
 use toml::de::{DeInteger, DeValue as Value};
 
-pub(super) fn quoted(value: &str) -> String {
+pub(crate) fn quoted(value: &str) -> String {
     let mut result = String::new();
     for unit in serde_json::Value::String(value.into())
         .to_string()

@@ -4,6 +4,13 @@ use std::path::PathBuf;
 
 #[derive(clap::Subcommand)]
 pub(super) enum Sweep {
+    Plan {
+        #[arg(long)]
+        base: String,
+        #[arg(long, default_value = "HEAD")]
+        head: String,
+    },
+    Tree,
     #[command(subcommand)]
     Record(RecordAction),
     PostReview {
@@ -138,6 +145,8 @@ fn post_review(pr: &str, head: &str, event: &str) -> Outcome<()> {
 }
 pub(super) fn run(action: &Sweep) -> ExitCode {
     let result = match action {
+        Sweep::Plan { base, head } => crate::external::reviews::sweep::show(Some((base, head))),
+        Sweep::Tree => crate::external::reviews::sweep::show(None),
         Sweep::Check(check) | Sweep::Record(RecordAction::Check(check)) => {
             return check.execute().map_or_else(
                 |e| super::report_error(ExitCode::FAILURE, super::one_line(&e.to_string())),
