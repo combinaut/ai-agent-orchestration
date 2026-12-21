@@ -38,7 +38,7 @@ pub(crate) fn map(repo: &str) -> Result<()> {
         );
         return Ok(());
     };
-    make_map(&session, repo, &rules)
+    make_map(&session, repo, &rules).map_err(|e| Error::Invalid(e.to_string()))
 }
 fn make_map(session: &Session, repo: &str, rules: &Rules) -> Result<()> {
     let tree = session.run(
@@ -152,7 +152,8 @@ fn publish(rows: &Rows) -> Result<()> {
     }
     tmp.persist(path).map_err(|e| e.error)?;
     for (kind, count) in counts {
-        println!("{count:4} {kind}");
+        let width = if cfg!(target_os = "linux") { 7 } else { 4 };
+        println!("{count:width$} {kind}");
     }
     Ok(())
 }

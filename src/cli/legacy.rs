@@ -23,6 +23,10 @@ impl Action {
         };
         match map(&repo) {
             Ok(()) => ExitCode::SUCCESS,
+            Err(crate::domain::legacy::Error::Process { code, message }) => {
+                eprintln!("{message}");
+                ExitCode::from(code)
+            }
             Err(e) => {
                 eprintln!("legacy-map.sh: {e}");
                 ExitCode::FAILURE

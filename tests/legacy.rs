@@ -52,7 +52,11 @@ fn map_matches_committed_examples() {
     let file = dir.join(".claude/coordinator/legacy-map.tsv");
     let result = cmd.output().unwrap();
     assert!(result.status.success(), "{result:?}");
-    assert_eq!(result.stdout, b"   1 JQUERY\n   1 JSERB\n");
+    let width = if cfg!(target_os = "linux") { 7 } else { 4 };
+    assert_eq!(
+        result.stdout,
+        format!("{:width$} JQUERY\n{:width$} JSERB\n", 1, 1).as_bytes()
+    );
     let expected = "JQUERY\ta.js\nJSERB\tempty.js.erb\n";
     assert_eq!(fs::read_to_string(&file).unwrap(), expected);
     let local = dir.join("clone/.orchestration.local.toml");
@@ -97,4 +101,21 @@ fn scan_normal_and_patchless() {
         assert!(result.status.success(), "{result:?}");
         assert_eq!(result.stdout, b"OLD    a: hi\n");
     }
+}
+
+#[test]
+fn fetch_error_keeps_git_status_and_output() {
+    let home = tempfile::tempdir().unwrap();
+    git(home.path(), &["init", "-q"]);
+    let out = Command::new(env!("CARGO_BIN_EXE_orch"))
+        .env_clear()
+        .env("HOME", home.path())
+        .env("PATH", "/usr/bin:/bin")
+        .args(["legacy", "map"])
+        .arg(home.path())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(128));
+    assert_eq!(out.stdout, b"");
+    assert!(!home.path().join(".claude").exists());
 }

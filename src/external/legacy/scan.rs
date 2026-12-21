@@ -28,7 +28,7 @@ impl Session {
         let home = variable("HOME")?;
         let data = fs::read(Path::new(&home).join(".claude/coordinator/open-work.json")).ok()?;
         let saved: Value = serde_json::from_slice(&data).ok()?;
-        let suffix = format!("github.com/{repo}").to_lowercase();
+        let remote=regex::Regex::new(r"(?i)^(?:[a-z][a-z0-9+.-]*://(?:[^@/\s]+@)?github\.com(?::[0-9]+)?/|(?:[^@/\s]+@)?github\.com:/?)([^/\s]+/[^/\s]+?)(?:\.git)?/?$").ok()?;
         saved["clones"]
             .as_array()?
             .iter()
@@ -36,12 +36,9 @@ impl Session {
             .find(|path| {
                 self.git(path, &["remote", "get-url", "origin"])
                     .is_ok_and(|url| {
-                        url.trim()
-                            .trim_end_matches('/')
-                            .trim_end_matches(".git")
-                            .replace(':', "/")
-                            .to_lowercase()
-                            .ends_with(&suffix)
+                        remote
+                            .captures(url.trim())
+                            .is_some_and(|c| c[1].eq_ignore_ascii_case(repo))
                     })
             })
             .map(str::to_owned)
@@ -58,6 +55,7 @@ impl Session {
             &endpoint,
         ]) {
             Err(e) if e.to_string().contains("HTTP 404") => Ok(String::new()),
+            Ok(text) if text.trim().is_empty() => Ok(String::new()),
             result => result,
         }
     }
@@ -86,6 +84,9 @@ pub(crate) fn scan(repo: &str, number: &str, limit: &str) -> Result<()> {
     };
     let mut hits = Hits::new(&rules);
     match session.gh(&["pr", "diff", &id, "-R", repo]) {
+        Ok(diff) if diff.trim().is_empty() => {
+            return Err(Error::Invalid("gh empty response".into()));
+        }
         Ok(diff) => hits.diff(&diff)?,
         Err(e) if too_large(&e) => files::fallback(&session, &mut hits, repo, &id, &pr, limit)?,
         Err(e) => return Err(e),

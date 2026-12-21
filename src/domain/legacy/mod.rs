@@ -8,6 +8,8 @@ use std::collections::BTreeSet;
 pub(crate) enum Error {
     #[error("{0}")]
     Invalid(String),
+    #[error("{message}")]
+    Process { code: u8, message: String },
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]

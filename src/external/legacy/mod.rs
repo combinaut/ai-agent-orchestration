@@ -26,9 +26,13 @@ impl Session {
             .ok_or_else(|| Error::Invalid("scan deadline exceeded".into()))?;
         let out = capture_command(cmd.stdin(input), left.min(Duration::from_secs(seconds)))?;
         if !out.status.success() {
-            return Err(Error::Invalid(
-                String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-            ));
+            let message = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+            let code = out
+                .status
+                .code()
+                .and_then(|n| u8::try_from(n).ok())
+                .unwrap_or(1);
+            return Err(Error::Process { code, message });
         }
         Ok(out.stdout)
     }
