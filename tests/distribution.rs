@@ -6,11 +6,12 @@ use std::{
 };
 use tempfile::TempDir;
 const SCRIPT: &str = include_str!("../get.sh");
-const INSTALL: &str = r#"/bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)""#;
+const INSTALL: &str = "curl -fsSL https://orch.combinaut.com/install | bash";
+const FALLBACK: &str = r#"/bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)""#;
 const CURL: &str = r#"#!/bin/sh
 for arg do
   case "$arg" in
-    */get.sh)
+    https://orch.combinaut.com/install|*/get.sh)
       case "$CASE" in
         short) sed '$d' "$HOME/get.sh"; exit 0;;
         prefix) sed '$d' "$HOME/get.sh"; exit 1;;
@@ -109,18 +110,27 @@ fn terminal(command: &str) -> Command {
 }
 #[test]
 fn documented_download() {
-    let line = INSTALL;
-    assert_eq!(SCRIPT.lines().nth(1).unwrap(), format!("# {line}"));
-    for doc in [
-        include_str!("../README.md"),
-        include_str!("../docs/installer.md"),
-    ] {
-        assert!(doc.lines().any(|row| row == line));
-    }
-    let message = Home::new().success(line, true);
+    assert_eq!(SCRIPT.lines().nth(1).unwrap(), format!("# {FALLBACK}"));
+    let readme = include_str!("../README.md");
+    let guide = include_str!("../docs/installer.md");
+    let line = readme
+        .lines()
+        .find(|row| matches!(*row, INSTALL | FALLBACK))
+        .unwrap();
+    assert!(guide.lines().any(|row| row == line));
+    assert!(guide.lines().any(|row| row == FALLBACK));
+    Home::new().success(FALLBACK, false);
+    let message = Home::new().success(INSTALL, true);
     assert!(message.contains(r#"export PATH="$HOME/.local/bin:$PATH""#));
-    Home::new().success(&format!("{line} <&-"), false);
-    Home::new().success(&format!("echo redirected | {line}"), false);
+    Home::new().success(&format!("{{ {INSTALL}; }} <&-"), false);
+    Home::new().success(&format!("echo redirected | {INSTALL}"), false);
+}
+#[test]
+fn piped_installer_leaves_following_input_for_bash() {
+    let home = Home::new();
+    let out = home.run("{ cat get.sh; echo 'echo ready'; } | bash", "ok", false);
+    assert!(out.status.success(), "{out:?}");
+    assert!(out.stdout.ends_with(b"Run orch setup\nready\n"));
 }
 #[test]
 fn path_hint_is_omitted_when_orch_is_on_path() {
