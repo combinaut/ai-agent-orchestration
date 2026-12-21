@@ -101,3 +101,75 @@ fn remotes() {
         Some("https://gitlab.com/a/b/-/tree/%C3%BC/a%3B")
     );
 }
+
+#[test]
+fn plain_addresses() {
+    for url in [
+        "/srv/a/b",
+        "file:///srv/a/b",
+        "ftp://example.com/a/b",
+        "https://example.com/b",
+        "https://example.com/a/pr\x07oj",
+        "git@github-work:a/b",
+        "https:///a/b",
+        "git@ssh.dev.azure.com:v3/org/proj/repo",
+        "git@host.example:/srv/a/b",
+        "git@host.example:~/a/b",
+        "me@work.example/repos:old/proj",
+        "./a:b",
+        "a/b:c",
+        "c:foo",
+    ] {
+        assert_eq!(web(url), None, "{url}");
+    }
+}
+#[test]
+fn host_routes() {
+    for (raw, base, route) in [
+        ("git@github.com:a/gitlab.git", "github.com/a/gitlab", "tree"),
+        ("ssh://git@github.com:22/a/b.git", "github.com/a/b", "tree"),
+        ("github.com:a/b", "github.com/a/b", "tree"),
+        (
+            "https://BitBucket.org:8443/a/b",
+            "bitbucket.org:8443/a/b",
+            "src",
+        ),
+        ("https://GitLab.com/a/b", "gitlab.com/a/b", "-/tree"),
+        (
+            "git@github.company.test:a/b",
+            "github.company.test/a/b",
+            "tree",
+        ),
+        (
+            "https://org@dev.azure.com/org/proj/_git/repo",
+            "dev.azure.com/org/proj/_git/repo",
+            "",
+        ),
+        ("git@git.sr.ht:~user/repo", "git.sr.ht/~user/repo", ""),
+        ("git@unknown.test:a/b", "unknown.test/a/b", ""),
+    ] {
+        let url = web(raw).unwrap();
+        assert_eq!(url, format!("https://{base}"));
+        let expected = (!route.is_empty()).then(|| format!("{url}/{route}/feat/%C3%BC"));
+        assert_eq!(branch(&url, "feat/ü"), expected);
+    }
+}
+#[test]
+fn visible_worktree() {
+    let mut repo = Repository {
+        name: "shop".into(),
+        tree: "wt".into(),
+        branch: "topic".into(),
+        upstream: "main".into(),
+        remote: "github.com:a/b".into(),
+    };
+    let p = super::Prompt(serde_json::json!({"output_style":{"name":"default"}}));
+    let blocks = "style,branch,worktree,repo";
+    let linked = p.render(blocks, &repo, None);
+    assert!(linked.contains("https://github.com/a/b/tree/main\x07wt"));
+    assert!(!linked.contains("topic") && !linked.contains("default"));
+    repo.remote.clear();
+    let plain = p.render(blocks, &repo, None);
+    let escape = regex::Regex::new("\x1b]8;;[^\x07]*\x07").unwrap();
+    assert_eq!(escape.replace_all(&linked, ""), plain);
+}

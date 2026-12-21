@@ -184,3 +184,7 @@ fn links_follow_nested_includes_and_worktree_config() {
     );
     assert!(line(root).contains("/tree/local"));
 }
+#[path = "statusline/links.rs"]
+mod links;
+#[path = "statusline/prompt.rs"]
+mod prompt;
