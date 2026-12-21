@@ -62,6 +62,7 @@ impl Facts {
 
     fn rule_sizes(&self, notes: &mut Notices, claude: &str, include_codex: bool) {
         let mut total = 0;
+        let tools = if include_codex { 2 } else { 1 };
         let main = self.layout.claude().join("CLAUDE.md");
         let rules = self.instructions.rules.iter().map(|(p, s)| (p, s.as_str()));
         for (path, text) in std::iter::once((&main, claude)).chain(rules) {
@@ -69,7 +70,7 @@ impl Facts {
                 notes.skipped.extend(
                     ["agy", "Codex"]
                         .into_iter()
-                        .take(if include_codex { 2 } else { 1 })
+                        .take(tools)
                         .map(|tool| format!("{} is path-scoped for {tool}", path.display())),
                 );
                 continue;

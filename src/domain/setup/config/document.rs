@@ -24,27 +24,7 @@ pub(crate) fn prepare(home: &Path, text: &str, old: Option<&str>) -> Result<Stri
     let mut doc = text
         .parse::<DocumentMut>()
         .map_err(|e| Error::Refused(e.to_string()))?;
-    for (section, key) in [
-        ("pr", "repos"),
-        ("focus", "skip_architects"),
-        ("audit", "git_watch_repos"),
-        ("pr_tabs", "topics"),
-        ("install", "radar_path"),
-    ] {
-        if matches!(section, "pr" | "focus" | "audit")
-            && doc
-                .get(section)
-                .is_some_and(toml_edit::Item::is_inline_table)
-        {
-            continue;
-        }
-        if let Some(t) = doc
-            .get_mut(section)
-            .and_then(toml_edit::Item::as_table_like_mut)
-        {
-            t.remove(key);
-        }
-    }
+    remove_retired(&mut doc);
     let mut draft = Draft::default();
     let text = doc.to_string();
     draft.load(&text)?;
@@ -71,5 +51,29 @@ pub(crate) fn renamed(key: &str) -> &str {
         "ORCH_V2_WORKER_MODEL" => "ORCH_WATCHERS_WORKER_MODEL",
         "ORCH_V2_PRIMARY_REPO" => "ORCH_WATCHERS_PRIMARY_REPO",
         _ => key,
+    }
+}
+
+fn remove_retired(doc: &mut DocumentMut) {
+    for (section, key) in [
+        ("pr", "repos"),
+        ("focus", "skip_architects"),
+        ("audit", "git_watch_repos"),
+        ("pr_tabs", "topics"),
+        ("install", "radar_path"),
+    ] {
+        if matches!(section, "pr" | "focus" | "audit")
+            && doc
+                .get(section)
+                .is_some_and(toml_edit::Item::is_inline_table)
+        {
+            continue;
+        }
+        if let Some(t) = doc
+            .get_mut(section)
+            .and_then(toml_edit::Item::as_table_like_mut)
+        {
+            t.remove(key);
+        }
     }
 }

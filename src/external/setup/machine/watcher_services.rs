@@ -128,8 +128,8 @@ pub(in crate::external::setup) fn installed(layout: &Layout) -> Result<Units, Er
     }
     Ok(Units {
         service_dir,
-        legacy_jobs,
         services,
+        legacy_jobs,
         ..Units::default()
     })
 }

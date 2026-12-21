@@ -75,11 +75,7 @@ impl<'a> Writer<'a> {
             Action::Activate(_) => super::relocate::finish(self.facts)?,
             Action::CopyState(_) => super::relocate::migrate(&self.facts.layout)?,
             Action::Directory(p) => fs::create_dir_all(p)?,
-            Action::Link(p, target) => {
-                fs::create_dir_all(parent(p)?)?;
-                self.log.append(p, None, Some(target), None)?;
-                symlink(target, p)?;
-            }
+            Action::Link(p, target) => self.link(p, target)?,
             Action::Backup(p) => self.backup(p, false)?,
             Action::Relocate(p, dest) => super::relocate::transfer(&self.facts.layout, p, dest)?,
             Action::Move(p, dest) => {
@@ -105,6 +101,13 @@ impl<'a> Writer<'a> {
             Action::Refuse(reason) => return Err(Error::Refused(reason.clone())),
             Action::Remove(_) | Action::Clone(_) | Action::Update(_) | Action::Merge(..) => (),
         }
+        Ok(())
+    }
+
+    fn link(&mut self, p: &Path, target: &Path) -> Result<(), Error> {
+        fs::create_dir_all(parent(p)?)?;
+        self.log.append(p, None, Some(target), None)?;
+        symlink(target, p)?;
         Ok(())
     }
 
