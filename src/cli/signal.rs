@@ -64,44 +64,43 @@ pub(super) fn run(action: Signal) -> Result<()> {
     let values = settings::values()?;
     let store = store(&values)?;
     let client = Client::new(&values, None);
-    if let Signal::Ask {
-        question,
-        options,
-        timeout,
-    } = action
-    {
-        let ask = Ask::new(
-            timeout.unwrap_or_else(|| values["ORCH_ASK_TIMEOUT_S"].parse().unwrap_or(1800.)),
-        )?;
-        let id = identity(&Client {
-            deadline: Some(ask.deadline()),
-            ..client
-        })
-        .map_err(|e| ask.discovery_error(e))?;
-        return store.ask(&ask, id, &question, &options);
-    }
-    dispatch(action, &store, &identity(&client)?)
-}
-fn dispatch(action: Signal, store: &Store, id: &serde_json::Value) -> Result<()> {
     match action {
+        Signal::Ask {
+            question,
+            options,
+            timeout,
+        } => {
+            let timeout =
+                timeout.unwrap_or_else(|| values["ORCH_ASK_TIMEOUT_S"].parse().unwrap_or(1800.));
+            ask(&store, client, timeout, &question, &options)
+        }
         Signal::Heartbeat { new_job } => {
-            store.record(id.clone(), &json!({"kind":"heartbeat"}), new_job)
+            store.record(identity(&client)?, &json!({"kind":"heartbeat"}), new_job)
         }
         Signal::Done {
             outcome,
             report,
             summary,
         } => store.record(
-            id.clone(),
+            identity(&client)?,
             &json!({"kind":"done","outcome":outcome,"report":report,"summary":summary}),
             false,
         ),
-        Signal::List => store.list(id),
+        Signal::List => store.list(&identity(&client)?),
         Signal::Answer {
             id: key,
             text,
             to_user,
-        } => store.answer(id, &key, &text, to_user),
-        Signal::Ask { .. } => unreachable!(),
+        } => store.answer(&identity(&client)?, &key, &text, to_user),
     }
+}
+
+fn ask(store: &Store, client: Client, timeout: f64, question: &str, options: &str) -> Result<()> {
+    let ask = Ask::new(timeout)?;
+    let id = identity(&Client {
+        deadline: Some(ask.deadline()),
+        ..client
+    })
+    .map_err(|e| ask.discovery_error(e))?;
+    store.ask(&ask, id, question, options)
 }
