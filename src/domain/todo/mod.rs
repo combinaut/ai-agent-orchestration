@@ -1,6 +1,8 @@
 //! To-do and question rules shared with the terminal views.
 
 mod answers;
+pub(crate) mod editor;
+pub(crate) mod follow;
 mod links;
 mod merge;
 mod question;
@@ -12,7 +14,7 @@ mod view;
 
 pub use answers::{Answer, Decision, Submission, choices, digit_answer, question_text};
 pub use links::{Checked, LinkAction, Lookups, Resolution};
-pub(crate) use merge::{Pending, State};
+pub(crate) use merge::{Pending, State, truthy};
 pub use reminders::{Reminder, Snapshot, remind_until};
 pub(crate) use status::{Scan, Source};
 pub use view::{Hidden, Visibility, Wait, waits};
@@ -67,7 +69,13 @@ impl Error {
 mod tests;
 
 pub(crate) fn check_patterns() -> Result<(), Error> {
-    for pattern in [&answers::CHOICE, &target::LINK, &target::MARKER, &view::AGE] {
+    for pattern in [
+        &answers::CHOICE,
+        &target::LINK,
+        &target::MARKER,
+        &view::AGE,
+        &follow::NONPRINTING,
+    ] {
         pattern.as_ref().map_err(Clone::clone)?;
     }
     Ok(())

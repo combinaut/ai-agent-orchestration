@@ -6,10 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct State {
-    first_seen: BTreeMap<String, serde_json::Number>,
+    pub(super) first_seen: BTreeMap<String, serde_json::Number>,
     items: BTreeMap<String, Item>,
     parked_sources: BTreeSet<String>,
-    dismissed: BTreeSet<String>,
+    pub(super) dismissed: BTreeSet<String>,
     links: BTreeMap<String, Value>,
     closed_links: BTreeMap<String, String>,
     #[serde(flatten)]
@@ -142,7 +142,7 @@ fn age(seconds: f64) -> String {
     format!("{:.0}{suffix}", (seconds / unit).floor())
 }
 
-pub(super) fn truthy(value: &Value) -> bool {
+pub(crate) fn truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(b) => *b,
