@@ -46,3 +46,32 @@ fn preview_retains_due_and_invalid_markers() {
     assert!(!d.join("why.remind").exists() && !d.join("orphan.remind").exists());
     assert!(read(d, "calls").contains("pane split todo "));
 }
+
+#[test]
+fn watcher_removes_invalid_reminder_entries_once() {
+    let root = fixture();
+    let d = root.path();
+    let large = d.join("why.remind");
+    let linked = d.join("linked.remind");
+    let directory = d.join("empty.remind");
+    fs::write(&large, format!("1{}", " ".repeat(1024))).unwrap();
+    std::os::unix::fs::symlink("why.md", &linked).unwrap();
+    fs::create_dir(&directory).unwrap();
+    let scan = || {
+        let run = command(d, false)
+            .args(["watch", "answers", "--scan", "--state-dir", "state"])
+            .output()
+            .unwrap();
+        assert!(run.status.success(), "{run:?}");
+        assert!(run.stderr.is_empty(), "{run:?}");
+    };
+    scan();
+    for path in [&large, &linked, &directory] {
+        assert!(
+            matches!(path.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        );
+    }
+    scan();
+    assert_eq!(read(d, "why.md"), "why");
+    assert!(!d.join("calls").exists());
+}

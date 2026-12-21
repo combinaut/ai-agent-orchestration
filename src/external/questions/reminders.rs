@@ -3,13 +3,22 @@ use std::{os::unix::fs::MetadataExt, time::SystemTime};
 
 const BUDGET: Duration = Duration::from_secs(20);
 const OPEN: Duration = Duration::from_secs(10);
+const MAX_REMINDER_BYTES: u64 = 1024;
 
-fn snapshot(path: &Path) -> io::Result<(u64, u64, String)> {
-    let info = path.symlink_metadata()?;
-    if !info.is_file() || info.len() > 1024 {
-        return Err(io::ErrorKind::InvalidData.into());
+type Snapshot = (u64, u64, String);
+
+fn snapshot(path: &Path, info: &fs::Metadata) -> io::Result<Option<Snapshot>> {
+    if !info.is_file() || info.len() > MAX_REMINDER_BYTES {
+        return Ok(None);
     }
-    Ok((info.dev(), info.ino(), fs::read_to_string(path)?))
+    Ok(Some((info.dev(), info.ino(), fs::read_to_string(path)?)))
+}
+fn remove_invalid(path: &Path, info: &fs::Metadata) -> io::Result<()> {
+    if info.is_dir() {
+        fs::remove_dir(path)
+    } else {
+        remove(path)
+    }
 }
 fn attempt(
     path: &Path,
@@ -17,7 +26,10 @@ fn attempt(
     end: Instant,
     open: &impl Fn(&Path, &str, Instant) -> bool,
 ) -> io::Result<()> {
-    let before = snapshot(path)?;
+    let info = path.symlink_metadata()?;
+    let Some(before) = snapshot(path, &info)? else {
+        return remove_invalid(path, &info);
+    };
     let question = path.with_extension("md");
     let Ok(until) = before.2.trim().parse::<f64>() else {
         return remove(path);
@@ -37,7 +49,10 @@ fn attempt(
         return Ok(());
     }
     let opened = open(&question, slug, end.min(start + OPEN));
-    if snapshot(path)? != before {
+    settle(path, &before, opened)
+}
+fn settle(path: &Path, before: &Snapshot, opened: bool) -> io::Result<()> {
+    if snapshot(path, &path.symlink_metadata()?)?.as_ref() != Some(before) {
         return Ok(());
     }
     if opened {
@@ -48,7 +63,12 @@ fn attempt(
 pub(crate) fn reopen(mut paths: Vec<PathBuf>, now: f64, values: &Values, home: &Path) {
     let end = Instant::now() + BUDGET;
     paths.retain(|p| p.extension().is_some_and(|e| e == "remind"));
-    paths.sort_by_cached_key(|p| (p.metadata().and_then(|m| m.modified()).ok(), p.clone()));
+    paths.sort_by_cached_key(|p| {
+        (
+            p.symlink_metadata().and_then(|m| m.modified()).ok(),
+            p.clone(),
+        )
+    });
     let open = |path: &Path, slug: &str, deadline| {
         let caller = match fs::read_to_string(path.with_extension("asker-pane")) {
             Ok(id) => id,
