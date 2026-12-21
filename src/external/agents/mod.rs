@@ -47,10 +47,12 @@ impl Herdr for Client {
         Ok(())
     }
     fn query(&self, args: &[&str]) -> Result<Value> {
-        let data = read(
-            Exec::cmd(&self.bin).args(args.iter().copied()),
-            self.deadline,
-        )?;
+        self.query_for(args, remaining(self.deadline))
+    }
+}
+impl Client {
+    pub(crate) fn query_for(&self, args: &[&str], timeout: Duration) -> Result<Value> {
+        let data = read_for(Exec::cmd(&self.bin).args(args.iter().copied()), timeout)?;
         let mut value: Value = serde_json::from_slice(&data)?;
         value
             .get_mut("result")
@@ -60,8 +62,9 @@ impl Herdr for Client {
 }
 
 fn read(command: Exec, deadline: Option<Instant>) -> Result<Vec<u8>> {
-    let timeout = remaining(deadline);
-
+    read_for(command, remaining(deadline))
+}
+fn read_for(command: Exec, timeout: Duration) -> Result<Vec<u8>> {
     let mut job = command
         .stdout(Redirection::Pipe)
         .stderr(Redirection::Null)

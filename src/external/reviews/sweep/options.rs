@@ -56,3 +56,96 @@ impl Options {
         Ok((runtime, model.clone()))
     }
 }
+
+pub(super) fn session_timeout(raw: Option<&str>) -> Outcome<std::time::Duration> {
+    let seconds = raw
+        .unwrap_or("10")
+        .parse::<u64>()
+        .ok()
+        .filter(|n| (1..=86400).contains(n))
+        .ok_or_else(|| {
+            fail("ORCH_HERDR_SESSION_TIMEOUT_S must be a positive integer of at most 86400")
+        })?;
+    Ok(std::time::Duration::from_secs(seconds))
+}
+#[test]
+fn session_timeout_is_bounded() {
+    for bad in ["abc", "0", "86401", "2147484"] {
+        assert!(session_timeout(Some(bad)).is_err());
+    }
+    for value in [1, 120, 86400] {
+        assert_eq!(
+            session_timeout(Some(&value.to_string())).unwrap().as_secs(),
+            value
+        );
+    }
+}
+use crate::external::reviews::records;
+use std::time::Instant;
+impl Options {
+    pub(super) fn session(&self) -> Outcome<Option<String>> {
+        let timeout = session_timeout(
+            std::env::var("ORCH_HERDR_SESSION_TIMEOUT_S")
+                .ok()
+                .as_deref(),
+        )?;
+        let started = Instant::now();
+        Ok(match records::worker_for(timeout) {
+            Ok(id) => Some(id.session),
+            Err(_) if self.no_transcripts => None,
+            Err(_) if started.elapsed() >= timeout => {
+                return Err(fail(format!(
+                    "worker session lookup timed out after {} seconds",
+                    timeout.as_secs()
+                )));
+            }
+            Err(e) => {
+                return Err(fail(format!(
+                    "worker session unavailable: {e}; --no-transcripts is CI attestation only"
+                )));
+            }
+        })
+    }
+}
+
+pub(super) fn check_width(count: usize, limit: usize) -> Outcome<()> {
+    if count > limit {
+        return Err((
+            3,
+            format!(
+                "{count} slices; the limit is {limit}; split the PR or set --max-slices (at most 50)"
+            ),
+        ));
+    }
+    Ok(())
+}
+#[test]
+fn wide_plans_respect_explicit_limit() {
+    use crate::domain::reviews::sweep::{Change, jobs::Brief, plan};
+    for (count, limit, allowed) in [
+        (26, 25, false),
+        (26, 26, true),
+        (50, 50, true),
+        (51, 50, false),
+    ] {
+        let files = (0..count)
+            .map(|i| Change {
+                path: format!("d{i}/file"),
+                old: None,
+                status: 'A',
+                lines: Some(1),
+            })
+            .collect();
+        let slices = plan(files).unwrap();
+        assert_eq!(slices.len(), count);
+        let jobs = check_width(slices.len(), limit).map(|()| {
+            Brief {
+                binding: serde_json::Value::Null,
+                folder: "tmp",
+                big: false,
+            }
+            .sweep(&slices, &serde_json::Value::Null)
+        });
+        assert_eq!(jobs.ok().map(|v| v.len()), allowed.then_some(count * 2 + 1));
+    }
+}

@@ -1,12 +1,9 @@
 use super::error;
 use crate::{
-    domain::{
-        agents::Herdr,
-        reviews::{
-            Sha,
-            gate::{Identity, Pr, identity},
-            github::Result,
-        },
+    domain::reviews::{
+        Sha,
+        gate::{Identity, Pr, identity},
+        github::Result,
     },
     external::agents,
 };
@@ -21,16 +18,19 @@ use std::{
 };
 use tempfile::NamedTempFile;
 pub(crate) fn worker() -> Result<Identity> {
+    worker_for(Duration::from_secs(5))
+}
+pub(crate) fn worker_for(timeout: Duration) -> Result<Identity> {
     let pane = env::var("HERDR_PANE_ID")
         .ok()
         .filter(|p| !p.is_empty())
         .ok_or_else(|| error("HERDR_PANE_ID is missing"))?;
     let client = agents::Client {
         bin: "herdr".into(),
-        deadline: Some(Instant::now() + Duration::from_secs(10)),
+        deadline: None,
     };
     let agent = client
-        .query(&["agent", "get", &pane])
+        .query_for(&["agent", "get", &pane], timeout)
         .map_err(|e| error(format!("cannot identify the Herdr session: {e}")))?;
     Identity::worker(&pane, &agent["agent"])
 }

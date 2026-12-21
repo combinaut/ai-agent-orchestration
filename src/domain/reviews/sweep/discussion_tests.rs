@@ -83,3 +83,46 @@ fn context_keeps_recent_messages_and_summarizes_sweeps() {
     assert_eq!(text.matches("Review by ").count(), 1);
     assert_eq!(text.matches("Comment by ").count(), 50);
 }
+
+#[test]
+fn dispute_carries_only_the_matching_claim() {
+    let (data, pr, c, mut review) = fixture();
+    for state in ["APPROVED", "COMMENTED"] {
+        review["state"] = json!(state);
+        review["body"] = json!("Verdict: APPROVE\nSweep dispute 7/F: handled");
+        let carried = claims(
+            data["pr"].as_str().unwrap(),
+            &pr,
+            std::slice::from_ref(&c),
+            std::slice::from_ref(&review),
+        );
+        assert_carry(data["items"][0].clone(), &carried);
+    }
+}
+fn assert_carry(mut initial: Value, carried: &super::discussion::Claims) {
+    use super::{jobs::Answer, report};
+    initial["line"] = json!(42);
+    let mut other = initial.clone();
+    other["summary"] = json!("different");
+    let findings = report::distinct(&[Answer {
+        id: "s".into(),
+        values: vec![initial, other],
+    }]);
+    let decisions = ["F1", "F2"]
+        .map(|id| json!({"id":id,"verdict":"CONFIRMED_NEW","class":"fix","reason":"finding"}));
+    let mut result = json!({});
+    report::finish(
+        &mut result,
+        &[],
+        &[Answer {
+            id: "v".into(),
+            values: decisions.into(),
+        }],
+        findings,
+        carried,
+    )
+    .unwrap();
+    assert_eq!(result["open_fix"], 1);
+    assert_eq!(result["items"][0]["dispute"], "7/F");
+    assert!(result["items"][1]["dispute"].is_null());
+}

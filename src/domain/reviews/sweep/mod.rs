@@ -158,3 +158,5 @@ mod discussion_tests;
 
 #[cfg(test)]
 mod comment_tests;
+#[cfg(test)]
+mod parity;

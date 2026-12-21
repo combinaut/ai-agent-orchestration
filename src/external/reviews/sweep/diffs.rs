@@ -46,22 +46,53 @@ fn temp() -> Outcome<tempfile::TempDir> {
     Ok(dir)
 }
 pub(super) fn big() -> Outcome<bool> {
+    let common = super::git_text(&["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        .map_err(fail)?;
+    let main = std::path::Path::new(common.trim_end())
+        .parent()
+        .ok_or_else(|| fail("missing Git common directory"))?;
+    settings(&env::current_dir().map_err(fail)?, main)
+}
+fn settings(root: &std::path::Path, main: &std::path::Path) -> Outcome<bool> {
+    let local = ".orchestration.local.toml";
     let mut big = false;
-    for name in [".orchestration.toml", ".orchestration.local.toml"] {
-        if !std::path::Path::new(name).exists() {
+    let personal = if root.join(local).exists() {
+        root
+    } else {
+        main
+    };
+    for path in [root.join(".orchestration.toml"), personal.join(local)] {
+        if !path.try_exists().map_err(fail)? {
             continue;
         }
-        let text = fs::read_to_string(name).map_err(fail)?;
-        let settings = toml::de::DeTable::parse(&text).map_err(fail)?;
-        if let Some(value) = settings
-            .get_ref()
-            .get("guard")
-            .and_then(|v| v.get_ref().as_table())
-            .and_then(|v| v.get("big_repo"))
-            .and_then(|v| v.get_ref().as_bool())
-        {
-            big = value;
+        let text = fs::read_to_string(&path).map_err(fail)?;
+        let values = crate::domain::settings::committed(&path.display().to_string(), &text)
+            .map_err(|e| fail(format!("settings: {e}")))?;
+        if let Some(value) = values.get("ORCH_BIG_REPO") {
+            big = value == "1";
         }
     }
     Ok(big)
+}
+
+#[test]
+fn detached_settings_validate_and_inherit_personal_rules() {
+    let dir = tempfile::tempdir().unwrap();
+    let main = dir.path();
+    let root = main.join("detached");
+    fs::create_dir(&root).unwrap();
+    assert!(!settings(&root, main).unwrap());
+    fs::write(
+        main.join(".orchestration.local.toml"),
+        "guard.big_repo=true",
+    )
+    .unwrap();
+    assert!(settings(&root, main).unwrap());
+    fs::write(root.join(".orchestration.toml"), r#"guard.big_repo="yes""#).unwrap();
+    assert!(
+        settings(&root, main)
+            .unwrap_err()
+            .1
+            .contains("guard.big_repo")
+    );
 }

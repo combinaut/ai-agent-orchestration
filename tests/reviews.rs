@@ -7,6 +7,8 @@ mod approval;
 mod deadlines;
 #[path = "reviews/fixture.rs"]
 mod fixture;
+#[path = "reviews/sweep.rs"]
+mod sweep;
 use serde_json::{Value, json};
 use std::{
     env, fs,
@@ -19,6 +21,10 @@ const URL: &str = "https://github.com/acme/app/pull/1";
 const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 fn main() {
     if env::var_os("CASE").is_some() {
+        if matches!(env::args().nth(1).as_deref(), Some("exec" | "-p")) {
+            sweep::agent();
+            return;
+        }
         fixture::fake();
         return;
     }
@@ -44,6 +50,7 @@ fn main() {
     deadlines::run();
     acceptance::run();
     approval::run();
+    sweep::run();
 }
 fn gate(dir: &Path) {
     let state = dir.join("gate");
