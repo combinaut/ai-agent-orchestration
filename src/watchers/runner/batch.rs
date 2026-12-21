@@ -58,10 +58,9 @@ fn all_modes_once_even_after_failure() {
         let mut seen = Vec::new();
         let result = each(&AtomicBool::new(false), preview, |mode| {
             seen.push(mode.name());
-            if fail && mode == Mode::Hog {
-                return Err(super::Error::Invalid("fixture".into()));
-            }
-            Ok(())
+            (!fail || mode != Mode::Hog)
+                .then_some(())
+                .ok_or_else(|| super::Error::Invalid("fixture".into()))
         });
         assert_eq!(result.is_err(), fail);
         assert_eq!(

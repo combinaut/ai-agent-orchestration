@@ -84,27 +84,7 @@ fn audit_uses_author_from_config() {
     let root = tmp.path();
     let cfg = root.join("custom config & <audit>.toml");
     fs::write(&cfg, "pr.author='mine'").unwrap();
-    for args in [
-        &["init", "-q"][..],
-        &[
-            "remote",
-            "add",
-            "origin",
-            "git@github.com:owner/product.git",
-        ],
-    ] {
-        assert!(
-            Command::new("git")
-                .env_clear()
-                .env("HOME", root)
-                .env("PATH", "/usr/bin:/bin")
-                .current_dir(root)
-                .args(args)
-                .status()
-                .unwrap()
-                .success()
-        );
-    }
+    audit_repo(root);
     let listing = json!({"result":{"workspaces":[{"workspace_id":"w1","label":"x","worktree":{"checkout_path":root,"repo_root":root}}],"panes":[],"agents":[]}});
     stub(root, "herdr", &format!("echo '{listing}'"));
     let empty = json!({"nodes":[],"pageInfo":{"hasNextPage":false}});
@@ -126,4 +106,28 @@ fn audit_uses_author_from_config() {
         query.contains("author:mine") && query.contains("repo:owner/product"),
         "{query}"
     );
+}
+
+fn audit_repo(root: &Path) {
+    for args in [
+        &["init", "-q"][..],
+        &[
+            "remote",
+            "add",
+            "origin",
+            "git@github.com:owner/product.git",
+        ],
+    ] {
+        assert!(
+            Command::new("git")
+                .env_clear()
+                .env("HOME", root)
+                .env("PATH", "/usr/bin:/bin")
+                .current_dir(root)
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
 }

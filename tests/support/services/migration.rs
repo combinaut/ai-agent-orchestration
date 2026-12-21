@@ -35,24 +35,7 @@ fn legacy_state_waits_for_unload() {
         !log.contains("bootstrap") && !log.contains("bootout"),
         "{log}"
     );
-    let state = root.join(".orch/state/watchers");
-    assert!(!state.join("host.json").exists());
-    fs::write(state.join("context.json"), "new").unwrap();
-    fs::remove_file(live).unwrap();
-    let out = runtime::run(&mut cmd, true);
-    assert!(
-        out.split_once("copied state")
-            .unwrap()
-            .1
-            .contains("registered ")
-    );
-    assert_eq!(
-        fs::read_to_string(state.join("context.json")).unwrap(),
-        "new"
-    );
-    assert_eq!(fs::read_to_string(state.join("host.json")).unwrap(), "old");
-    assert!(!state.join("coordinator-deliver.cursor").exists());
-    assert!(!runtime::run(&mut cmd, true).contains("copied state"));
+    finish_migration(root, &live, &mut cmd);
 }
 
 #[test]
@@ -77,14 +60,7 @@ fn custom_default_and_relative_configs() {
     ] {
         if path != default {
             fs::write(&path, &text).unwrap();
-            cmd.env(
-                "ORCH_CONFIG",
-                if path.ends_with("relative config.toml") {
-                    Path::new("relative config.toml")
-                } else {
-                    &path
-                },
-            );
+            cmd.env("ORCH_CONFIG", config_argument(&path));
         }
         let out = runtime::run(&mut cmd, true);
         assert!(
@@ -98,6 +74,14 @@ fn custom_default_and_relative_configs() {
         check_config(&root, &path);
     }
 }
+fn config_argument(path: &Path) -> &Path {
+    if path.ends_with("relative config.toml") {
+        Path::new("relative config.toml")
+    } else {
+        path
+    }
+}
+
 fn check_config(root: &Path, path: &Path) {
     let mac = cfg!(target_os = "macos");
     let platform = if mac { "macos" } else { "linux" };
@@ -131,4 +115,26 @@ fn check_config(root: &Path, path: &Path) {
         count += 1;
     }
     assert_eq!(count, 11);
+}
+
+#[cfg(target_os = "macos")]
+fn finish_migration(root: &Path, live: &Path, cmd: &mut Command) {
+    let state = root.join(".orch/state/watchers");
+    assert!(!state.join("host.json").exists());
+    fs::write(state.join("context.json"), "new").unwrap();
+    fs::remove_file(live).unwrap();
+    let out = runtime::run(cmd, true);
+    assert!(
+        out.split_once("copied state")
+            .unwrap()
+            .1
+            .contains("registered ")
+    );
+    assert_eq!(
+        fs::read_to_string(state.join("context.json")).unwrap(),
+        "new"
+    );
+    assert_eq!(fs::read_to_string(state.join("host.json")).unwrap(), "old");
+    assert!(!state.join("coordinator-deliver.cursor").exists());
+    assert!(!runtime::run(cmd, true).contains("copied state"));
 }

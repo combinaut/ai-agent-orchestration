@@ -30,27 +30,7 @@ fn migrate_repair_and_disable() {
     let root = tmp.path();
     install(root, false);
     let dir = root.join("Library/LaunchAgents");
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(root.join("bin/launchctl"), MANAGER).unwrap();
-    let old = root.join(".claude/coordinator/v2/prod-context");
-    fs::create_dir_all(&old).unwrap();
-    fs::write(old.join("host.json"), "{\"legacy\":true}").unwrap();
-    let config = root.join(".orch/settings.toml");
-    fs::write(
-        &config,
-        format!("{CONFIG}legacy.map_repo='/example/repo'\n"),
-    )
-    .unwrap();
-    let mut names = vec!["orch.coord-legacy-map".to_owned()];
-    for entry in fs::read_dir("coordinator/watchers/service/macos").unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        names.push(name.strip_suffix(".plist.template").unwrap().into());
-    }
-    for name in &names {
-        let old = name.replacen("orch.", "com.combinaut.", 1);
-        fs::write(dir.join(format!("{old}.plist")), "old").unwrap();
-        fs::write(root.join("bin").join(old), "").unwrap();
-    }
+    let names = legacy_jobs(root, &dir);
     let mut cmd = command(root, false, "none");
     let out = cmd.output().unwrap();
     assert!(out.status.success(), "{out:?}");
@@ -66,6 +46,11 @@ fn migrate_repair_and_disable() {
         assert!(dir.join(format!("{name}.plist")).is_file());
     }
     repair(root, &dir, &mut cmd);
+    disable(root, &dir, &mut cmd);
+}
+
+#[cfg(target_os = "macos")]
+fn disable(root: &Path, dir: &Path, cmd: &mut Command) {
     let out = cmd
         .env_remove("STUCK")
         .env("ORCH_WATCHERS_SERVICE", "0")
@@ -136,3 +121,29 @@ fn read_only_folder_preserves_stale_job() {
 
 #[path = "services/migration.rs"]
 mod migration;
+
+#[cfg(target_os = "macos")]
+fn legacy_jobs(root: &Path, dir: &Path) -> Vec<String> {
+    fs::create_dir_all(dir).unwrap();
+    fs::write(root.join("bin/launchctl"), MANAGER).unwrap();
+    let old = root.join(".claude/coordinator/v2/prod-context");
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join("host.json"), "{\"legacy\":true}").unwrap();
+    let config = root.join(".orch/settings.toml");
+    fs::write(
+        &config,
+        format!("{CONFIG}legacy.map_repo='/example/repo'\n"),
+    )
+    .unwrap();
+    let mut names = vec!["orch.coord-legacy-map".to_owned()];
+    for entry in fs::read_dir("coordinator/watchers/service/macos").unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        names.push(name.strip_suffix(".plist.template").unwrap().into());
+    }
+    for name in &names {
+        let old = name.replacen("orch.", "com.combinaut.", 1);
+        fs::write(dir.join(format!("{old}.plist")), "old").unwrap();
+        fs::write(root.join("bin").join(old), "").unwrap();
+    }
+    names
+}
