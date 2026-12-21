@@ -115,3 +115,18 @@ fn stop(slots: &Slots<'_, Machine, Machine>, name: &SlotName) -> Result<(), Slot
 fn print(text: impl std::fmt::Display) {
     let _ = write!(io::stdout(), "{text}");
 }
+
+#[test]
+fn decimal_wait_and_note_usage() {
+    let SlotCommand::Take(take) =
+        SlotCommand::try_parse_from(["slot", "take", "a-job", "--wait-max", "008", "--", "true"])
+            .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(
+        Request::try_from(take).unwrap().wait,
+        Duration::from_secs(8)
+    );
+    assert!(SlotError::Usage.to_string().contains("--note"));
+}

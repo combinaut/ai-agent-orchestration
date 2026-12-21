@@ -161,3 +161,22 @@ fn unknown_name_is_a_usage_error() {
     assert_eq!(error.exit_code(), 64);
     assert_eq!(error.to_string(), "heavy-slot: no slot named a-job");
 }
+
+#[test]
+fn ended_at_grace() {
+    let world = world();
+    world.ignore_term(JOB);
+    world.after(10, |w| {
+        w.end(JOB, 0);
+        w.remove_slot("a-job");
+    });
+    let (result, steps) = stop(&world);
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        steps,
+        [
+            "sent TERM to pid 500 (program)",
+            "pid 500 stopped; slot removed"
+        ]
+    );
+}

@@ -79,6 +79,9 @@ impl Processes for World {
     }
 
     fn is_live(&self, pid: ProcessId) -> bool {
+        if let Some(action) = self.on_probe.take() {
+            action(self);
+        }
         self.processes.borrow().contains_key(&pid)
     }
 

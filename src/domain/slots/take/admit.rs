@@ -75,6 +75,10 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
             runner.cancel(gate).map_err(watch)?;
             return result.map(|_| None);
         };
+        if !lock.held() || !self.files.owns(name, pid, &slot) {
+            runner.cancel(gate).map_err(watch)?;
+            return Ok(None);
+        }
         self.files.save_note(name, &request.note);
         let saved = birth
             .as_ref()

@@ -74,3 +74,33 @@ fn tree_count(root: &Path) -> Result<usize> {
 
     Ok(count)
 }
+
+#[test]
+fn published_lease() {
+    use crate::{
+        domain::slots::ProcessId,
+        external::{
+            files::{LockAttempt, SlotFolder},
+            machine::Machine,
+        },
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = SlotFolder::new(tmp.path().into());
+    let Ok(LockAttempt::Acquired(lock)) = folder.try_lock(std::time::SystemTime::now(), &Machine)
+    else {
+        panic!()
+    };
+    let name = "a-job".parse().unwrap();
+    let pid = ProcessId::own();
+    let file = folder.publish(&lock, &name, pid).unwrap().unwrap();
+    assert!(folder.owns(&name, pid, &file));
+    drop(lock);
+    let path = tmp.path().join("a-job");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("{pid}\n"));
+    let mut lines = Lines::new();
+    slot(&path, &mut lines).unwrap();
+    assert!(lines.is_empty());
+    std::fs::write(&path, "999999999").unwrap();
+    slot(&path, &mut lines).unwrap();
+    assert!(lines.contains_key("slot:a-job"));
+}

@@ -96,3 +96,12 @@ fn removed_link_keeps_its_target() {
     folder.files.remove(OsStr::new("a-link")).unwrap();
     assert!(target.path().exists());
 }
+
+#[test]
+fn vanished_before_open() {
+    let f = Folder::new();
+    fs::write(f.path("a-job"), "42").unwrap();
+    let entry = fs::read_dir(f.dir.path()).unwrap().next().unwrap();
+    fs::remove_file(f.path("a-job")).unwrap();
+    assert!(f.files.visible_entry(entry).unwrap().is_none());
+}

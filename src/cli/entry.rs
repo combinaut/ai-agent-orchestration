@@ -7,6 +7,13 @@ pub fn run() -> ExitCode {
             &args.collect::<Vec<_>>(),
         ));
     }
+    if std::env::args_os().next().is_some_and(|p| {
+        std::path::Path::new(&p)
+            .file_name()
+            .is_some_and(|n| n == "heavy-slot")
+    }) {
+        return super::slot_status(std::env::args_os().skip(1).collect());
+    }
     if let Some(status) = agy::entry() {
         return status;
     }
