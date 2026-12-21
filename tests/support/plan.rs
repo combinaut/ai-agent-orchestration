@@ -45,6 +45,7 @@ fn preview_matches_install_and_repeat() {
     let plan = preview(root, "none", &[], 0);
     assert!(plan.contains("clone\t") && plan.contains("merge\t"));
     install(root, false);
+    installed::matches(root, &plan);
     let mut links = std::collections::BTreeSet::new();
     for row in plan.lines() {
         let fields: Vec<_> = row.split('\t').collect();
@@ -54,7 +55,14 @@ fn preview_matches_install_and_repeat() {
                 assert_eq!(fs::read_link(path).unwrap(), Path::new(fields[2]));
                 links.insert(fields[1]);
             }
-            "mkdir" | "clone" | "activate" => assert!(path.is_dir(), "{row}"),
+            "mkdir" | "activate" => assert!(path.is_dir() && !path.is_symlink(), "{row}"),
+            "clone" => assert_eq!(
+                path,
+                root.canonicalize()
+                    .unwrap()
+                    .join(".orch/releases")
+                    .join(env!("CARGO_PKG_VERSION"))
+            ),
             "merge" => parity::merged(path, fields[2]),
             "write" => assert!(path.is_file(), "{row}"),
             "backup" | "relocate" | "note" => (),
@@ -127,3 +135,6 @@ fn managed_radar_retires_only_with_live_sidebar() {
         "plugin unlink hhdebb.herdr-radar\n"
     );
 }
+
+#[path = "plan/installed.rs"]
+mod installed;
