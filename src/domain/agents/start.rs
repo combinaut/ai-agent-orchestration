@@ -31,7 +31,7 @@ pub(crate) fn valid_pane(pane: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b":_-".contains(&b))
 }
 
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     name.len() <= 32
         && name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
         && name

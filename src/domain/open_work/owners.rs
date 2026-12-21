@@ -104,7 +104,7 @@ pub(crate) fn branches(work: &Work, git: &impl Git) -> Result<BTreeMap<String, S
     }
     Ok(owners.names)
 }
-fn head(git: &impl Git, path: &str) -> Result<Option<String>> {
+pub(crate) fn head(git: &impl Git, path: &str) -> Result<Option<String>> {
     let branch = match git.query(path, &["symbolic-ref", "--quiet", "HEAD"]) {
         Ok(s) => s,
         Err(e) if e.code == Some(1) || e.gone() => return Ok(None),

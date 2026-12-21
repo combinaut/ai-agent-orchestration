@@ -1,0 +1,21 @@
+{
+  "scope": "all repos",
+  "model": "test",
+  "queue": [
+    {
+      "url": "https://github.com/acme/app/pull/7",
+      "number": 7,
+      "title": "Testing",
+      "author": "user",
+      "repo": "acme/app",
+      "sha": "abcdefg",
+      "kind": "review",
+      "agent": "rev7-abcdefg-5324d6",
+      "cwd": null,
+      "model": "test"
+    }
+  ],
+  "blocked": [],
+  "stuck": [],
+  "skipped": 0
+}

@@ -18,12 +18,15 @@ regex = "=1.13.2"
 similar = "=2.7.0"
 percent-encoding = "=2.3.2"
 thiserror = "=2.0.21"
+serde_path_to_error = "=0.1.20"
+walkdir = "=2.5.1"
+flate2 = "=1.1.11"
 bigdecimal = "=0.4.11"
 indexmap = { version = "=2.15.0", features = ["serde"] }
 clap = { version = "=4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 jiff = { version = "=1.0.2", default-features = false, features = ["std","tz-system","tzdb-zoneinfo"] }
 notify = "=9.0.1"
-prost = { version = "=0.14.6", default-features = false, features = ["std"] }
+prost = { version = "=0.14.6", default-features = false, features = ["derive","std"] }
 rusqlite = { version = "=0.44.0", default-features = false, features = ["hooks"] }
 serde_json = { version = "=1.0.157", features = ["raw_value","float_roundtrip","arbitrary_precision"] }
 serde = { version = "=1.0.230", features = ["derive"] }
@@ -36,6 +39,7 @@ rustix = { version = "=1.1.6", features = ["process", "termios","time","event","
 signal-hook = "=0.4.6"
 toml_edit = { version = "=0.25.22", default-features = false, features = ["parse", "display"] }
 hex = "=0.4.3"
+sha1 = { version = "=0.11.0", default-features = false }
 sha2 = { version = "=0.11.1", default-features = false }
 uuid = { version = "=1.29.3", default-features = false }
 getrandom = "=0.4.4"
@@ -70,4 +74,8 @@ harness = false
 
 [[test]]
 name = "open_work"
+harness = false
+
+[[test]]
+name = "reviews"
 harness = false

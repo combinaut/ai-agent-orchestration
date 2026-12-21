@@ -39,3 +39,16 @@ fn usage_errors_exit_with_status_two() {
         assert_ne!(output.stderr, b"");
     }
 }
+
+#[test]
+fn review_watch_options_accept_either_order() {
+    for args in [["--interval", "1", "watch"], ["watch", "--interval", "1"]] {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_orch"))
+            .arg("reviews")
+            .args(args)
+            .arg("--help")
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+    }
+}

@@ -1,13 +1,17 @@
+mod gate;
 mod github;
 mod open_work;
 mod pane;
 mod watch;
+mod pr_tabs;
+mod reviews;
+mod sweep;
 mod worker;
 mod todo;
 use std::fmt::Display;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 
 mod doctor;
 mod legacy;
@@ -67,12 +71,20 @@ enum Command {
     },
     /// Run a background watcher.
     Watch(watch::Options),
+    Reviews(reviews::Reviews),
+    #[command(subcommand)]
+    Gate(gate::Gate),
+    #[command(subcommand)]
+    Sweep(sweep::Sweep),
     /// Inspect open workspaces and repositories.
     #[command(subcommand)]
     OpenWork(open_work::Action),
     /// Coordinate GitHub CLI requests.
     #[command(subcommand)]
     Github(github::Github),
+    /// Serve Chrome PR tabs.
+    #[command(subcommand)]
+    PrTabs(pr_tabs::Action),
     /// Manage panes.
     #[command(subcommand)]
     Pane(pane::Pane),
@@ -126,17 +138,16 @@ pub fn run() -> ExitCode {
 fn dispatch() -> ExitCode {
     let command = match Cli::try_parse() {
         Ok(cli) => cli.command,
-        Err(error) => {
-            if let Err(source) = error.print() {
-                return report_error(ExitCode::FAILURE, source);
-            }
-            return ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1));
-        }
+        Err(error) => return parse_error(&error),
     };
     execute(command)
 }
 fn execute(command: Command) -> ExitCode {
     match command {
+        Command::Reviews(args) => reviews::run(&args),
+        Command::Gate(action) => gate::run(&action),
+        Command::Sweep(action) => sweep::run(&action),
+        Command::PrTabs(action) => pr_tabs::run(&action),
         Command::Ask { args } => ask(&args),
         Command::QuestionFinish { path, digest, when } => {
             crate::external::questions::finish(&path, &digest, when)
@@ -217,6 +228,37 @@ fn open(name: &str) -> ExitCode {
 fn interactive() -> bool {
     use std::io::{self, IsTerminal};
     io::stdin().is_terminal() && io::stdout().is_terminal()
+}
+fn one_line(value: &str) -> String {
+    value
+        .chars()
+        .map(|c| {
+            if c.is_control() {
+                c.escape_default().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
+fn parse_error(error: &clap::Error) -> ExitCode {
+    if error.use_stderr()
+        && Cli::command()
+            .ignore_errors(true)
+            .try_get_matches()
+            .is_ok_and(|m| m.subcommand_name() == Some("sweep"))
+    {
+        let usage = error
+            .to_string()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        return report_error(ExitCode::FAILURE, one_line(&usage));
+    }
+    if let Err(source) = error.print() {
+        return report_error(ExitCode::FAILURE, source);
+    }
+    ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1))
 }
 #[cfg(test)]
 mod tests {

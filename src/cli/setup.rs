@@ -1,3 +1,4 @@
+mod registration;
 use std::{
     io::{self, IsTerminal, Write},
     path::PathBuf,
@@ -24,6 +25,8 @@ use crate::{
 
 #[derive(Subcommand)]
 enum Preview {
+    #[command(flatten)]
+    Register(registration::Action),
     /// Restore the recorded installation with current orchestration data.
     Undo,
     /// Show local installation changes without fetching or writing.
@@ -43,6 +46,7 @@ enum Preview {
 impl Setup {
     pub(super) fn run(self) -> Result<ExitCode, Error> {
         if let Some(preview) = self.command {
+            if let Preview::Register(action) = preview { return Ok(registration::run(action)); }
             return preview.run().map(|()| ExitCode::SUCCESS);
         }
         let mut session = Session::open(self.links_only, self.env)?;

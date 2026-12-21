@@ -116,3 +116,4 @@ mod tests;
 pub(crate) use rules::{END, START};
 mod repair;
 pub(crate) use repair::Repair;
+pub(crate) mod pr_tabs;

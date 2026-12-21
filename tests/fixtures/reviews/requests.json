@@ -1,0 +1,22 @@
+[
+  {
+    "url": "https://github.com/acme/app/pull/7",
+    "headRefOid": "abcdefg",
+    "repository": {
+      "nameWithOwner": "acme/app"
+    },
+    "author": {
+      "login": "user"
+    },
+    "title": "Testing",
+    "number": 7,
+    "isDraft": false,
+    "mergeable": "MERGEABLE",
+    "commits": {
+      "nodes": []
+    },
+    "reviewThreads": {
+      "nodes": []
+    }
+  }
+]

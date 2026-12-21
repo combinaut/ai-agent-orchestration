@@ -81,6 +81,10 @@ impl From<RawPane> for PaneInfo {
     }
 }
 pub(crate) fn load(client: &impl Herdr, git: &impl Git) -> Result<Work> {
+    load_with_roots(client, git, true)
+}
+
+pub(crate) fn load_with_roots(client: &impl Herdr, git: &impl Git, roots: bool) -> Result<Work> {
     let mut spaces = client.query(&["workspace", "list"])?;
     let mut terminals = client.query(&["pane", "list"])?;
     let rows: Vec<Row> = serde_json::from_value(spaces["workspaces"].take())?;
@@ -96,7 +100,7 @@ pub(crate) fn load(client: &impl Herdr, git: &impl Git) -> Result<Work> {
         .into_iter()
         .map(|row| {
             let cwd = first.get(&row.workspace_id).copied().flatten();
-            workspace(row, cwd, git, &mut cache)
+            workspace(row, cwd, git, &mut cache, roots)
         })
         .collect::<Result<_>>()?;
     Ok(Work {
@@ -109,6 +113,7 @@ fn workspace(
     cwd: Option<&str>,
     git: &impl Git,
     cache: &mut HashMap<String, Location>,
+    roots: bool,
 ) -> Result<Workspace> {
     let mut tree = row.worktree.map_or_default(|t| Location {
         checkout: t.checkout_path,
@@ -118,7 +123,7 @@ fn workspace(
     if tree.repo_root.as_deref().is_none_or(str::is_empty)
         && let Some(path) = cwd.filter(|s| !s.is_empty())
     {
-        tree = probe(path, git, cache)?;
+        tree = probe(path, git, cache, roots)?;
     }
     Ok(Workspace {
         id: row.workspace_id,
@@ -128,16 +133,27 @@ fn workspace(
         tree,
     })
 }
-fn probe(path: &str, git: &impl Git, cache: &mut HashMap<String, Location>) -> Result<Location> {
+fn probe(
+    path: &str,
+    git: &impl Git,
+    cache: &mut HashMap<String, Location>,
+    roots: bool,
+) -> Result<Location> {
     if let Some(tree) = cache.get(path) {
         return Ok(tree.clone());
     }
-    let tree = checkout(path, git).or_else(|error| missing(&error))?;
+    let tree = checkout(path, git, roots).or_else(|error| missing(&error))?;
     cache.insert(path.into(), tree.clone());
     Ok(tree)
 }
-fn checkout(path: &str, git: &impl Git) -> std::result::Result<Location, Failure> {
+fn checkout(path: &str, git: &impl Git, roots: bool) -> std::result::Result<Location, Failure> {
     let top = git.query(path, &["rev-parse", "--show-toplevel"])?;
+    if !roots {
+        return Ok(Location {
+            checkout: Some(top),
+            ..Location::default()
+        });
+    }
     let common = git.query(
         path,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],

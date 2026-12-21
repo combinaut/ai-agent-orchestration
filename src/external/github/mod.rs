@@ -34,7 +34,7 @@ fn seconds(id: ClockId) -> f64 {
 pub(crate) struct Client {
     dir: PathBuf,
     path: PathBuf,
-    cancel: Arc<AtomicUsize>,
+    pub(crate) cancel: Arc<AtomicUsize>,
 }
 impl Client {
     pub(crate) fn new() -> Result<Self> {
@@ -68,7 +68,7 @@ impl Client {
         }
         Ok(left)
     }
-    fn pause(&self, seconds: f64, deadline: Time) -> Result<()> {
+    pub(crate) fn pause(&self, seconds: f64, deadline: Time) -> Result<()> {
         let end = now().mono + seconds;
         loop {
             let left = self.check(deadline)?.min(end - now().mono);

@@ -4,7 +4,7 @@ use std::slice::Iter;
 #[derive(Default)]
 pub(crate) struct Target<'a> {
     command: Option<&'a str>,
-    selector: Option<&'a str>,
+    pub(crate) selector: Option<&'a str>,
     repo: Option<&'a str>,
     flags: Vec<&'a str>,
     head: Option<&'a str>,

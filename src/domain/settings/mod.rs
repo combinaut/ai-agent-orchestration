@@ -11,7 +11,7 @@ pub(crate) mod schema;
 mod validate;
 pub(crate) mod value;
 
-pub(crate) use layer::Layer;
+pub(crate) use layer::{Layer, committed};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -160,3 +160,4 @@ pub(crate) fn resolved(
     Ok(values)
 }
 pub(crate) use quota::avoidance;
+pub(crate) use validate::quoted;

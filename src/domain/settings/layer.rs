@@ -99,3 +99,32 @@ fn ignored(key: &str, label: &str) -> Option<String> {
         "{label}: not read ({reason}). Run install.sh to drop it"
     ))
 }
+
+pub(crate) fn committed(label: &str, text: &str) -> Result<Values> {
+    let data = DeTable::parse(text)
+        .map_err(|e| Error(format!("{label}: invalid TOML: {}", diagnostic(text, &e))))?;
+    let mut values = Values::new();
+    for (table, entries) in data.into_inner() {
+        let DeValue::Table(fields) = entries.into_inner() else {
+            return Err(Error(format!("{label}: {table}: unknown key")));
+        };
+        repo_table(label, table.get_ref(), fields, &mut values)?;
+    }
+    Ok(values)
+}
+fn repo_table(label: &str, table: &str, fields: DeTable<'_>, values: &mut Values) -> Result<()> {
+    use super::schema::Scope;
+    for (name, value) in fields {
+        let key = format!("{table}.{name}");
+        let Some(setting) = settings().find(|s| s.key == key) else {
+            return Err(Error(format!("{label}: {key}: unknown key")));
+        };
+        if !matches!(setting.scope, Scope::Repo | Scope::Shared) {
+            return Err(Error(format!("{label}: {key}: not a repo setting")));
+        }
+        let parsed = validate::value(setting, value.get_ref(), "")
+            .map_err(|e| Error(format!("{label}: {key}: {e}")))?;
+        values.insert(setting.env, parsed);
+    }
+    Ok(())
+}

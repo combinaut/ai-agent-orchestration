@@ -158,3 +158,5 @@ mod notices;
 mod tests;
 pub(crate) use notices::hints;
 pub(crate) use session::repair;
+mod registration;
+pub(crate) use registration::register;

@@ -30,7 +30,21 @@ impl Client {
             .setpgid();
         if let Some(bytes) = r.input {
             command = command.stdin(bytes.to_vec());
+        } else if r.caller == "pr_tabs_host" {
+            command = command.stdin(Redirection::Null);
         }
+        self.execute(command, deadline)
+    }
+    pub(crate) fn read_rest(&self, args: &[String], deadline: Time) -> Result<Reply> {
+        let command = Exec::cmd("gh")
+            .args(args)
+            .stdin(Redirection::Null)
+            .stdout(Redirection::Pipe)
+            .stderr(Redirection::Pipe)
+            .setpgid();
+        self.execute(command, deadline)
+    }
+    fn execute(&self, command: Exec, deadline: Time) -> Result<Reply> {
         self.check(deadline)?;
         let mut job = command.start()?;
         let result = self.collect(&mut job, deadline);

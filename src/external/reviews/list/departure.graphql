@@ -1,0 +1,11 @@
+query($url: URI!, $me: String) {
+  resource(url: $url) {
+    ... on PullRequest {
+      state headRefOid
+      reviewRequests(first: 20) { nodes { requestedReviewer {
+        __typename ... on User { login } ... on Team { slug } ... on Bot { login } } } }
+      myReviews: reviews(last: 1, author: $me, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
+        nodes { commit { oid } } }
+    }
+  }
+}

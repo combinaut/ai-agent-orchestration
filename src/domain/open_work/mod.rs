@@ -2,7 +2,7 @@ mod discovery;
 mod topology;
 pub(crate) use discovery::{Discovery, Found, discover};
 use std::io;
-pub(crate) use topology::{Work, load};
+pub(crate) use topology::{PaneInfo, Work, Workspace, load, load_with_roots};
 pub(crate) type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
@@ -37,3 +37,6 @@ pub(crate) trait Git {
 pub(crate) mod owners;
 #[cfg(test)]
 mod tests;
+pub(crate) fn matches_remote(git: &impl Git, path: &str, name: &str, repo: &str) -> bool {
+    matches!(discovery::remote(git,path,name),Ok(discovery::Remote::Github(value)) if value.key()==repo.to_lowercase())
+}
