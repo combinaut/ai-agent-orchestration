@@ -12,7 +12,7 @@ impl Config {
             .get(key)
             .map_or_else(|| default.into(), Into::into)
     }
-    pub(crate) fn load() -> Result<Self, Error> {
+    pub(crate) fn load(question: bool) -> Result<Self, Error> {
         let coordinator = Paths::from_env()
             .map_err(|_| Error::Config)?
             .claude
@@ -31,7 +31,7 @@ impl Config {
             .output()
             .map_err(|_| Error::Config)?;
         if !result.status.success() {
-            return Err(Error::Config);
+            return Err(config_failure(question, &result.stderr));
         }
         let values = String::from_utf8_lossy(&result.stdout)
             .split('\0')
@@ -51,4 +51,11 @@ impl Config {
             .get(key)
             .map_or_else(|| self.coordinator.join(default), PathBuf::from)
     }
+}
+
+fn config_failure(question: bool, stderr: &[u8]) -> Error {
+    if question && !stderr.is_empty() {
+        return Error::QuestionConfig(String::from_utf8_lossy(stderr).trim_end().into());
+    }
+    Error::Config
 }

@@ -127,3 +127,21 @@ fn interrupted_open_recovers_and_failed_rename_rolls_back() {
     assert!(calls.contains("pane close created"));
     assert!(!marker.exists());
 }
+
+#[test]
+fn missing_configuration_matches_shell_diagnostic() {
+    let dir = setup();
+    let home = dir.path();
+    let run = |old| {
+        command(home, old)
+            .env("ORCH_CONFIG", home.join("missing"))
+            .args(["close", "go"])
+            .output()
+            .unwrap()
+    };
+    let old = run(true);
+    let new = run(false);
+    assert_eq!(old.status.code(), Some(2));
+    assert_eq!(new, old);
+    assert!(!home.join("calls").exists());
+}

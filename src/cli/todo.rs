@@ -28,7 +28,7 @@ pub(super) enum Command {
 
 impl Command {
     pub(super) fn run(self) -> Result<(), Error> {
-        let config = Config::load()?;
+        let config = Config::load(matches!(self, Self::AskUserQuestion { .. }))?;
         match self {
             Self::AskUserQuestion { args } => todo::question::execute(&config, &args),
             Self::Todo {

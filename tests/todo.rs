@@ -113,3 +113,19 @@ fn write_config(home: &Path) -> std::path::PathBuf {
     .unwrap();
     cfg
 }
+
+#[test]
+fn python_reads_rust_generations_and_recovers_unreadable_sources() {
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    fs::create_dir(home.join("status")).unwrap();
+    let source = home.join("status/Kit.md");
+    fs::write(&source, include_str!("fixtures/todo/status.md")).unwrap();
+    let (markdown, state) = run(home, false);
+    assert_eq!(markdown, include_str!("fixtures/todo/output.md"));
+    assert_eq!(run(home, true), (markdown, state));
+    fs::write(&source, [0xff]).unwrap();
+    compare(home);
+    fs::rename(home.join("status"), home.join("away")).unwrap();
+    compare(home);
+}

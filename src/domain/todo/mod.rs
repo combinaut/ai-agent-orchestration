@@ -39,6 +39,8 @@ pub(crate) enum Error {
     #[error("Cannot load orchestration configuration")]
     Config,
     #[error("{0}")]
+    QuestionConfig(String),
+    #[error("{0}")]
     Io(#[from] std::io::Error),
     #[error("{0}")]
     Json(#[from] serde_json::Error),
@@ -47,6 +49,7 @@ pub(crate) enum Error {
 impl Error {
     pub(crate) fn code(&self) -> u8 {
         match self {
+            Self::QuestionConfig(_) => 2,
             Self::Usage | Self::Slug(_) => 64,
             Self::Missing(_) | Self::Canonical(_) => 66,
             Self::Duplicate(_) => 73,
