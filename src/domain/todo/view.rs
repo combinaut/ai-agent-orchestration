@@ -40,19 +40,26 @@ impl Wait<'_> {
 
 /// Reads Markdown rows with prefix or suffix age tags.
 pub fn waits(markdown: &str) -> impl Iterator<Item = Wait<'_>> {
+    entries(markdown).map(|(source, text, _)| Wait {
+        owner: source.strip_suffix(".md").unwrap_or(source),
+        text,
+    })
+}
+
+pub(super) fn entries(markdown: &str) -> impl Iterator<Item = (&str, &str, Option<&str>)> {
     let mut owner = "";
     super::status::lines(markdown).filter_map(move |line| {
         if let Some(name) = line.strip_prefix("## ") {
-            owner = name.strip_suffix(".md").unwrap_or(name);
+            owner = name;
             return None;
         }
         let body = line.strip_prefix("- ")?;
-        let text = match AGE.as_ref().ok()?.find(body) {
-            Some(tag) if tag.start() == 0 => &body[tag.end()..],
-            Some(tag) => &body[..tag.start()],
-            None => body,
+        let (text, age) = match AGE.as_ref().ok()?.find(body) {
+            Some(tag) if tag.start() == 0 => (&body[tag.end()..], Some(tag.as_str().trim())),
+            Some(tag) => (&body[..tag.start()], Some(tag.as_str().trim())),
+            None => (body, None),
         };
-        (!owner.is_empty()).then_some(Wait { owner, text })
+        (!owner.is_empty()).then_some((owner, text, age))
     })
 }
 
