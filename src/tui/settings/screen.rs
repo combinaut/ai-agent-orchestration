@@ -30,6 +30,10 @@ impl App {
         self.hits.clear();
         self.tabs(frame, take(&mut area, 1));
         self.summary(frame, &mut area);
+        if self.update_open() {
+            self.update.paint(frame, area);
+            return;
+        }
         if self.doctor_open() {
             self.doctor.draw(frame, area, &mut self.hits);
             return;

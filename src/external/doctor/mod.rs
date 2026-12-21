@@ -21,6 +21,7 @@ pub(crate) fn ai_enabled() -> bool {
 mod catalog;
 mod install;
 mod local;
+pub(crate) use local::binding;
 mod tools;
 pub(crate) use advice::ask;
 type Result<T> = std::result::Result<T, Error>;

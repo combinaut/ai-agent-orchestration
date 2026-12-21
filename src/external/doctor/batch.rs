@@ -36,6 +36,9 @@ pub(crate) fn log() -> String {
     }
 }
 pub(crate) fn start(commands: &[&[String]]) -> io::Result<Child> {
+    start_with(commands, &env::current_exe()?)
+}
+pub(crate) fn start_with(commands: &[&[String]], binary: &std::path::Path) -> io::Result<Child> {
     let dir = folder();
     fs::DirBuilder::new()
         .recursive(true)
@@ -59,7 +62,7 @@ pub(crate) fn start(commands: &[&[String]]) -> io::Result<Child> {
         .write(true)
         .mode(0o600)
         .open(dir.join("updates.log"))?;
-    Command::new(env::current_exe()?)
+    Command::new(binary)
         .arg("doctor-batch")
         .process_group(0)
         .stdin(plan)

@@ -71,12 +71,19 @@ enum Command {
 
 #[derive(Subcommand)]
 enum Popup {
+    /// Review release notes, model advice and tool upgrades.
+    Update {
+        #[arg(long)]
+        demo: bool,
+    },
     /// Edit global settings.
     Settings,
 }
 
 #[derive(clap::Subcommand)]
 enum Watch {
+    /// Check once for an update popup or a due reminder.
+    Update,
     /// Refresh the shared usage cache.
     #[command(disable_help_flag = true)]
     Usage {
@@ -99,6 +106,12 @@ pub fn run() -> ExitCode {
         }
     };
     match command {
+        Command::Popup {
+            page: Popup::Update { demo },
+        } => panel(crate::tui::update::run(demo)),
+        Command::Watch {
+            command: Watch::Update,
+        } => panel(crate::external::update::state::watch().map(|()| ExitCode::SUCCESS)),
         Command::Update { action } => panel(update::run(action)),
         Command::Quota { .. } => panel(crate::tui::quota::run()),
         Command::Todo(command) => command.run().unwrap_or_else(|error| todo::report(&error)),

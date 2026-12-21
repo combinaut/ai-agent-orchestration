@@ -1,0 +1,124 @@
+use rustix::process::{Pid, Signal, kill_process_group};
+use std::{
+    io::{self, Write},
+    path::Path,
+    time::{Duration, Instant},
+};
+use subprocess::{Exec, ExecExt, Redirection};
+
+struct Steps<F> {
+    publish: F,
+    line: Vec<u8>,
+    last: String,
+    count: usize,
+    deadline: Instant,
+}
+
+impl<F: Fn(&str)> Write for Steps<F> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if Instant::now() >= self.deadline {
+            return Err(timeout());
+        }
+        self.count += bytes.len();
+        if self.count > 16 * 1024 * 1024 {
+            return Err(io::Error::other("Setup output exceeds 16 MiB"));
+        }
+        for part in bytes.split_inclusive(|b| *b == b'\n') {
+            self.line.extend_from_slice(part);
+            if part.ends_with(b"\n") {
+                self.complete();
+            }
+        }
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+impl<F: Fn(&str)> Steps<F> {
+    fn complete(&mut self) {
+        let line = String::from_utf8_lossy(&self.line);
+        let text = line.trim();
+        if text.starts_with("@step ") && text.len() <= 256 {
+            (self.publish)(text);
+        } else if !text.is_empty() {
+            self.last = text.chars().take(512).collect();
+        }
+        self.line.clear();
+    }
+}
+
+fn timeout() -> io::Error {
+    io::Error::new(io::ErrorKind::TimedOut, "Setup timed out")
+}
+
+pub(super) fn refresh(binary: &Path, publish: impl Fn(&str)) -> io::Result<()> {
+    let limit = Duration::from_secs(300);
+    let mut steps = Steps {
+        publish,
+        deadline: Instant::now() + limit,
+        count: 0,
+        last: String::new(),
+        line: Vec::new(),
+    };
+    let mut job = Exec::cmd(binary)
+        .arg("setup")
+        .env("ORCH_INSTALL_PROGRESS", "1")
+        .setpgid()
+        .stdin(Redirection::Null)
+        .stdout(Redirection::Pipe)
+        .stderr(Redirection::Merge)
+        .start()?;
+    let result = job
+        .communicate()?
+        .limit_time(limit)
+        .read_to(&mut steps, &mut io::sink());
+    if result.is_ok()
+        && let Some(status) =
+            job.wait_timeout(steps.deadline.saturating_duration_since(Instant::now()))?
+    {
+        steps.complete();
+        return if status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!(
+                "orch setup failed: {}",
+                steps.last
+            )))
+        };
+    }
+    if let Some(pid) = i32::try_from(job.pid()).ok().and_then(Pid::from_raw) {
+        let _ = kill_process_group(pid, Signal::KILL);
+    }
+    let _ = job.wait();
+    result?;
+    Err(timeout())
+}
+
+pub(super) fn display(text: &str) -> String {
+    let mut steps: Vec<(&str, &str)> = Vec::new();
+    let mut lines = Vec::new();
+    for line in text.lines() {
+        let Some((status, name)) = line.strip_prefix("@step ").and_then(|s| s.split_once(' '))
+        else {
+            lines.push(line.to_owned());
+            continue;
+        };
+        if let Some(step) = steps.iter_mut().find(|(label, _)| *label == name) {
+            step.1 = status;
+        } else if steps.len() < 16 {
+            steps.push((name, status));
+        }
+    }
+    let at = lines.len().min(2);
+    lines.splice(
+        at..at,
+        steps.into_iter().map(|(name, status)| {
+            format!(
+                "{:8} {name}",
+                if status == "plan" { "waiting" } else { status }
+            )
+        }),
+    );
+    lines.join("\n")
+}

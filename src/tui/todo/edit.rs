@@ -5,7 +5,7 @@ use crate::{
     tui::readings::date,
 };
 
-fn tomorrow() -> Option<f64> {
+pub(in crate::tui) fn tomorrow() -> Option<f64> {
     let day = jiff::ZonedDateTime::now().date().tomorrow().ok()?;
     Some(
         day.at(9, 0, 0, 0)
@@ -16,7 +16,7 @@ fn tomorrow() -> Option<f64> {
             .as_secs_f64(),
     )
 }
-fn reminder(entry: &mut Option<String>, key: Key) -> Option<String> {
+pub(in crate::tui) fn reminder(entry: &mut Option<String>, key: Key) -> Option<String> {
     if let Some(text) = entry {
         match key {
             Key::Char(c) if text.len() < 16 => text.push(c),

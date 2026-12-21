@@ -35,7 +35,10 @@ impl Task {
 }
 
 pub(crate) fn inspect(probes: Probes, advisor: bool, publish: impl FnMut(usize, Check) -> bool) {
-    let ctx = Context::new(probes);
+    let mut ctx = Context::new(probes);
+    if advisor {
+        ctx.deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    }
     let mut tasks = vec![];
     if !advisor {
         tasks.extend((0..local::CHECKS.len()).map(Task::Local));

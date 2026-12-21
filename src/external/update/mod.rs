@@ -1,4 +1,9 @@
+pub(crate) mod advisor;
+pub(crate) mod job;
+mod notify;
+mod progress;
 mod release;
+pub(crate) mod state;
 use crate::{
     domain::update::{Method, Release, method},
     external::{settings, setup::child::capture_command},
@@ -36,8 +41,16 @@ fn prefix(exe: &Path) -> Option<PathBuf> {
 }
 
 pub(crate) fn identity() -> io::Result<String> {
-    let exe = env::current_exe()?;
+    let exe = env::current_exe()?.canonicalize()?;
     let m = exe.metadata()?;
+    if let Some(link) = prefix(&exe).map(|root| root.join("bin/orch"))
+        && link.exists()
+        && link.canonicalize()? != exe
+    {
+        return Err(io::Error::other(
+            "Homebrew installation changed. Reopen the popup.",
+        ));
+    }
     let settings = settings::resolved().map_err(io::Error::other)?;
     Ok(format!(
         "{}:{}:{}:{}",
@@ -53,12 +66,21 @@ fn installation() -> io::Result<(Method, PathBuf)> {
     let exe = env::current_exe()?.canonicalize()?;
     let home = paths.claude.home().canonicalize()?;
     let root = prefix(&exe)
-        .or_else(|| env::var_os("HOMEBREW_PREFIX").map(PathBuf::from))
+        .or_else(|| env::var_os("HOMEBREW_PREFIX").and_then(|p| fs::canonicalize(p).ok()))
+        .or_else(|| {
+            which::which("brew")
+                .ok()?
+                .parent()?
+                .parent()?
+                .canonicalize()
+                .ok()
+                .filter(|p| exe == p.join("bin/orch"))
+        })
         .or_else(|| {
             ["/opt/homebrew", "/usr/local", "/home/linuxbrew/.linuxbrew"]
                 .into_iter()
                 .map(PathBuf::from)
-                .find(|p| exe.starts_with(p))
+                .find(|p| exe.starts_with(p) && p.join("bin/brew").is_file())
         });
     let kind = method(&exe, &home, root.as_deref()).ok_or_else(|| io::Error::other(UNKNOWN))?;
     Ok((kind, exe))
@@ -72,8 +94,10 @@ fn lock() -> io::Result<File> {
         .create(true)
         .append(true)
         .open(dir.join("update.lock"))?;
-    file.try_lock()
-        .map_err(|_| io::Error::other("An update is already running."))?;
+    file.try_lock().map_err(|e| match e {
+        fs::TryLockError::WouldBlock => io::Error::other("An update is already running."),
+        fs::TryLockError::Error(err) => err,
+    })?;
     Ok(file)
 }
 
@@ -119,14 +143,16 @@ fn verify(exe: &Path, release: &Release) -> io::Result<()> {
 pub(crate) fn apply(
     expected: Option<(&str, &str)>,
     progress: impl Fn(&str),
-) -> io::Result<Option<Release>> {
+) -> io::Result<Option<(Release, PathBuf)>> {
     let (kind, exe) = installation()?;
     let _lock = lock()?;
     let original = identity()?;
     let Some(release) = release::latest(10)? else {
         return Ok(None);
     };
-    if expected.is_some_and(|(tag, id)| tag != release.tag_name || id != original) {
+    if identity()? != original
+        || expected.is_some_and(|(tag, id)| tag != release.tag_name || id != original)
+    {
         return Err(io::Error::other(
             "Installation or release changed. Reopen and check again.",
         ));
@@ -151,6 +177,6 @@ pub(crate) fn apply(
         }
     };
     progress("Refreshing skills and hooks...");
-    run(Exec::cmd(binary).arg("setup"), 300, "orch setup")?;
-    Ok(Some(release))
+    progress::refresh(&binary, progress)?;
+    Ok(Some((release, binary)))
 }

@@ -5,6 +5,11 @@ impl App {
         if !matches!(self.focus, Focus::Browse) {
             return Ok(());
         }
+        if self.update_open()
+            && let Some(key) = self.update.click(x, y)
+        {
+            return self.browse(key);
+        }
         let Some((_, hit)) = self
             .hits
             .iter()

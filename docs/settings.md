@@ -61,29 +61,23 @@ Limits: file 1 MiB, text field 4096 characters, list 200 entries, filter 64 char
 
 ## ⬆️ Update from the popup
 
-Each time the `update` tab opens, unless the installed settings code changed under the popup (see above), it runs `git fetch` in the background in the clone `install.repo_path` names and compares the checked-out commit with its upstream. It shows `Checking for updates...`, then one of:
+The Rust **Update** tab checks the latest GitHub release in the background. It shows the current and available versions, up to eight release-note bullets, and the count of remaining changes. Run `orch update check` to see the same information in a terminal. The SessionStart hook runs `orch update hook` with a three-second release check. It reports invalid settings and stays quiet on network errors.
 
-- `Orchestrator is up to date.`
-- `Update available: N new changes.`, the subjects of up to 8 commits that affect installed files, newest first, and `and N more`.
-- Why it cannot update: a branch other than `main`, local changes, or commits that are not upstream.
-- `Could not check for updates:` and the reason.
-- `An update is already running.` while an update, started from this or another popup, has not finished.
-- `Fix the settings file first.` when the settings file does not load and `ORCH_REPO_PATH` is not set. Nothing is checked or updated until it loads.
-- `The code on disk changed. Close and reopen this popup.` when the installed settings code changed after the popup opened, or `Updated. Close and reopen this popup to use the new version.` when this popup's own update succeeded.
+Press `u` or click **Update now** to install the release. The terminal command is `orch update apply`. Closing a popup leaves a started installation running. Reopen after the update to load the new version. If the executable, configured checkout, or offered release changes during review, check again.
 
-When an update is available, `u` runs `git pull --ff-only` in the clone and then its `./install.sh`, and shows `Updated` or the error in one line. It never forces, resets or stashes. On Doctor, `u` previews pending tool updates. On a selected setting, including filter matches, `u` selects its default. Apply writes the default to the file. The update runs in its own session with no terminal, so `install.sh` asks no questions.
+- Homebrew installations use `brew upgrade orch` and check the newly linked binary.
+- The get.sh installation at `~/.local/bin/orch` downloads a raw `orch-<target>` release asset and its `.sha256` sidecar. The supported targets are `aarch64-apple-darwin`, `aarch64-unknown-linux-gnu` and `x86_64-unknown-linux-gnu`. After SHA-256 verification the updater keeps one `orch.previous` and replaces the executable atomically. A failed or mismatched `orch --version` restores the previous executable.
+- Other installations report an unknown installation and make no changes.
 
-While `install.sh` runs, the tab and the update popup list its steps, each `waiting`, `running`, `done` or `failed`. The list stays above the result, so a failed step shows with its error line. With `ORCH_INSTALL_PROGRESS=1`, `install.sh` prints one `@step <plan|running|done|failed> <name>` line per step change. A popup opened before an update that adds these lines shows no list during that update.
-
-A lock file in the clone's git directory allows one update per clone. Closing the popup stops a check that is still running; a started update keeps going.
-
-Limits, per open popup: one check or one update at a time; `git fetch` 60 seconds, `git pull` 120 seconds, other git commands 15 seconds. A git command that runs out of time is stopped with its child processes. `install.sh` has no time limit, because stopping it partway leaves the links half made. If it fails after the pull, the next popup reports the clone as up to date: run `./install.sh` in the clone.
+Both methods run the updated `orch setup` without a terminal to refresh skills and hooks. If setup fails, correct the reported problem and rerun `orch setup`. The popup shows setup steps and their status. One release operation holds the update lock under the orchestration state directory. The binary download accepts at most 16 MiB and runs for at most 60 seconds.
 
 ### Standalone update popup
 
-![Update popup with sample changes and controls to update or defer](assets/update-popup.png)
+Run `orch popup update` in a terminal, `orch popup update --demo` for sample data, or `orch update open-popup` in Herdr. The popup shows five changes plus Doctor’s model recommendations and tool upgrades. **Update now** also records the version and change count in Coordinator notes, tries the Coordinator’s native binding, then runs the displayed tool updates. The Settings tab updates only the orchestrator.
 
-With the herdr env and `herdr.update_popup = true`, the answers watcher also checks the clone in the background and opens a popup titled "Update Orchestrator" when new commits on `main` affect installed files and no other popup is open. It shows `New version: N new changes`, up to 5 commit subjects and `and K more`, plus any newer models and pending tool updates from `orch-doctor --json`. `u` updates the orchestrator, appends `- <date time>: orch updated to <version>: N changes` to `~/.claude/coordinator/notes.md`, sends the same line to the Coordinator, and runs pending tool updates in the same step. Press `r` to open the shared reminder picker to reopen at the chosen time. A newer commit affecting installed files reopens the popup early. Press `Esc` to dismiss the offer until a newer commit affecting installed files arrives. When the installed settings code changes after the popup opened, it shows `The code on disk changed. Close and reopen this popup.` (after its own successful update, `Updated. Close and reopen this popup to use the new version.`) and offers nothing; the steps and result of its own update stay on screen. Changes to `herdr.update_popup` take effect after the watchers restart. Run `install.sh` to link or unlink the popup plugin.
+Use ↑ and ↓ to scroll. Press `r` to pick a reminder or `t` in the picker to enter a duration such as `30m`. Esc cancels the picker. Outside the picker, Esc and `q` dismiss the release. A newer version gets its own offer.
+
+With `herdr.update_popup` enabled, `orch watch update` runs one Herdr watcher pass. It checks releases at most once every 15 minutes, waits for other popups to close, and backs off for five minutes after a launch failure. Run `orch setup` to synchronize the Herdr plugin after changing the setting.
 
 ## 📁 Repo files
 

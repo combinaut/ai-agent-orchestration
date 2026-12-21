@@ -50,6 +50,7 @@ pub(super) fn run(app: &mut App) -> io::Result<u8> {
         return Err(io::Error::other("settings popup requires a terminal"));
     }
     let stop = signals()?;
+    let _session = crate::external::popup::Session::register("settings")?;
     drive_popup(app, &stop)
 }
 
@@ -97,7 +98,7 @@ fn drive(app: &mut App, terminal: &mut DefaultTerminal, stop: &AtomicBool) -> io
         }
         if event::poll(Duration::from_millis(100))? {
             app.event(&event::read()?);
-        } else if !refresh && !app.poll_doctor() {
+        } else if !refresh && !app.poll_doctor() && !app.poll_update() {
             continue;
         }
         if !app.finished() {

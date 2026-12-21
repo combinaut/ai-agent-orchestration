@@ -149,3 +149,8 @@ fn busy_lock_and_hook_failures() {
     fs::write(kit.file(".claude/orchestration.toml"), "[").unwrap();
     kit.run("hook", false);
 }
+
+#[path = "support/update_popup.rs"]
+mod popup;
+#[path = "support/terminal.rs"]
+mod terminal;

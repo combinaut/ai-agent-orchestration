@@ -85,11 +85,21 @@ fn live(path: &std::path::Path) -> io::Result<bool> {
 const TICK: Duration = Duration::from_millis(50);
 const LIMIT: Duration = Duration::from_secs(5);
 
+pub(crate) fn occupied() -> io::Result<bool> {
+    for name in ["usage", "todo", "settings", "quota", "questions", "update"] {
+        let path = record(name)?;
+        if path.exists() && live(&path)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub(crate) fn open(name: &str) -> io::Result<()> {
     let path = record(name)?;
     let _opening = lock(&path.with_extension("lock"))?;
     if live(&path)? {
-        if name == "usage" {
+        if matches!(name, "usage" | "update") {
             return Ok(());
         }
         fs::remove_file(&path)?;

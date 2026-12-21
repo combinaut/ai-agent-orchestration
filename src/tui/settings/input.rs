@@ -113,6 +113,13 @@ impl App {
     }
 
     pub(super) fn browse(&mut self, key: Key) -> Result<()> {
+        if self.update_open() && self.update.scroll_key(key) {
+            return Ok(());
+        }
+        if self.update_open() && key == Key::Char('u') {
+            self.update.apply();
+            return Ok(());
+        }
         if self.doctor_open() && self.doctor_key(key) {
             return Ok(());
         }

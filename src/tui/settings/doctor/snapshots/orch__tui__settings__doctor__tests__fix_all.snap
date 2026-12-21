@@ -2,7 +2,7 @@
 source: src/tui/settings/doctor/tests.rs
 expression: "picture(&mut app, 96, 12)"
 ---
- Status line  Panels  Models  Source control  Advanced  Doctor
+ Status line  Panels  Models  Source control  Advanced  Update  Doctor
 Save models.architect: claude-opus-5-5 → claude-opus-6 and notify Coordinator.
 Refresh, register and restart configured watcher services (back up conflicting files).
 
