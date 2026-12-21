@@ -128,6 +128,7 @@ impl FileStore {
         for name in blocks.split(',').filter(|s| !s.is_empty()) {
             writeln!(tmp, "{name}")?;
         }
+        tmp.as_file().sync_all()?;
         tmp.persist(self.coordinator.join("statusline-blocks"))?;
         Ok(())
     }
@@ -167,9 +168,30 @@ fn replace(path: &Path, text: &str, old: Option<&str>) -> io::Result<bool> {
         tmp.as_file()
             .set_permissions(path.metadata()?.permissions())?;
     }
-    if read(path)?.as_deref() != old {
+    tmp.as_file().sync_all()?;
+    if old.is_none() {
+        return match tmp.persist_noclobber(path) {
+            Ok(_) => Ok(true),
+            Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+            Err(e) => Err(e.error),
+        };
+    }
+    let current = read(path)?;
+    if current.as_deref() != old {
         return Ok(false);
     }
     tmp.persist(path)?;
     Ok(true)
+}
+
+#[cfg(test)]
+#[test]
+fn replacement_rejects_concurrent_creation_and_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.toml");
+    fs::write(&path, "other").unwrap();
+    for expected in [None, Some("original")] {
+        assert!(!replace(&path, "mine", expected).unwrap());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "other");
+    }
 }
