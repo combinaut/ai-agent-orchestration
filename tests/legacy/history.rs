@@ -1,5 +1,5 @@
 use super::{Command, Path, fs, git};
-const MAP_FAILURE: i32 = 1;
+const LEGACY_FAILURE: i32 = 1;
 
 const FILE: &str = ".orchestration.toml";
 const RULE: &str = "[legacy]\nexempt=['vendor/**']\n[[legacy.rules]]\nkind='OLD'\npattern='file-name'\npaths=['**/*.rb']";
@@ -50,7 +50,7 @@ fn success(cmd: &mut Command) {
 }
 fn failure(cmd: &mut Command, reason: &str) {
     let out = cmd.output().unwrap();
-    assert_eq!(out.status.code(), Some(MAP_FAILURE));
+    assert_eq!(out.status.code(), Some(LEGACY_FAILURE));
     assert!(
         String::from_utf8_lossy(&out.stderr).contains(reason),
         "{out:?}"
@@ -123,4 +123,22 @@ fn preserves_map() {
         "legacy.rules[1] (OLD): pattern is not a valid rg regex",
     );
     assert_eq!(fs::read_to_string(path).unwrap(), "keep");
+}
+
+#[test]
+fn scan_reports_github_failure() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let gh = root.join("gh");
+    fs::write(&gh, "#!/bin/sh\necho 'HTTP 502' >&2\nexit 1\n").unwrap();
+    fs::set_permissions(gh, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
+    cmd.env_clear().env("HOME", root).env("PATH", root).args([
+        "legacy",
+        "scan",
+        "7",
+        "owner/product",
+    ]);
+    failure(&mut cmd, "legacy-scan failed: HTTP 502");
 }
