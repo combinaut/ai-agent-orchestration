@@ -120,7 +120,10 @@ impl App {
         }
     }
     fn send(&mut self, value: &str) {
-        match self.doc.answer(value) {
+        match self
+            .doc
+            .answer(value, || self.stop.load(super::Ordering::Relaxed))
+        {
             Ok(()) => {
                 self.mode = Mode::Sent;
                 self.status = format!("Sent: {value}. The Coordinator will pick it up.");

@@ -118,3 +118,31 @@ fn termination() {
         restored(&slave, &before);
     }
 }
+
+#[test]
+fn closed_pane() {
+    let root = fixture();
+    let (mut master, slave) = terminal();
+    let child = start(root.path(), &slave, "");
+    picture(&mut master, b"\x1b[?2026l");
+    drop(master);
+    exit(&child, 143);
+}
+
+#[test]
+fn stop_while_waiting_for_answer_lock() {
+    let root = fixture();
+    let (mut master, slave) = terminal();
+    let child = start(root.path(), &slave, "");
+    picture(&mut master, b"\x1b[?2026l");
+    let lock = File::create(root.path().join(".answers.lock")).unwrap();
+    lock.lock().unwrap();
+    master.write_all(b"1").unwrap();
+    kill_process(
+        Pid::from_raw(child.0.pid().try_into().unwrap()).unwrap(),
+        Signal::TERM,
+    )
+    .unwrap();
+    exit(&child, 143);
+    assert!(!root.path().join("why.answer").exists());
+}

@@ -1,4 +1,4 @@
-use super::{Duration, Path, PathBuf, fs, io, lock, save};
+use super::{Duration, Path, PathBuf, fs, io, lock_file, save};
 use crate::{
     domain::questions::{text::Question, valid},
     external::setup::child::capture_command,
@@ -33,16 +33,34 @@ impl Document {
             question: Question::parse(&raw),
         })
     }
+    pub(crate) fn refresh(&mut self) -> io::Result<bool> {
+        let raw = fs::read_to_string(&self.path)?;
+        let digest = hex::encode(Sha256::digest(&raw));
+        if digest == self.digest {
+            return Ok(false);
+        }
+        self.digest = digest;
+        self.question = Question::parse(&raw);
+        Ok(true)
+    }
     pub(super) fn check(path: &Path, digest: &str) -> io::Result<()> {
         if hex::encode(Sha256::digest(fs::read(path)?)) != digest {
             return Err(io::Error::other(
-                "The question changed. Reopen it before answering.",
+                "The question changed. Check the choices before answering.",
             ));
         }
         Ok(())
     }
-    pub(crate) fn answer(&self, text: &str) -> io::Result<()> {
-        let _guard = lock(self.path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+    pub(crate) fn answer(&self, text: &str, cancelled: impl Fn() -> bool) -> io::Result<()> {
+        let guard = lock_file(self.path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+        if let Some(file) = &guard {
+            crate::external::agents::lock::until(
+                file,
+                std::time::Instant::now() + Duration::from_secs(60),
+                Duration::from_millis(50),
+                cancelled,
+            )?;
+        }
         Self::check(&self.path, &self.digest)?;
         if text.len() >= 4096 {
             return Err(io::Error::other("Answer exceeds 4095 bytes."));

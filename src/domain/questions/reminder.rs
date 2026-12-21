@@ -1,17 +1,11 @@
 use jiff::{SignedDuration, ZonedDateTime};
 
-pub(crate) const PICKS: [(&str, &str); 5] = [
-    ("15m", "15m"),
-    ("1h", "1h"),
-    ("2h", "2h"),
-    ("4h", "4h"),
-    ("tomorrow 9:00", "tomorrow"),
-];
+pub(crate) const PICKS: [&str; 5] = ["15m", "1h", "2h", "4h", "tomorrow 9:00"];
 pub(crate) const HINT: &str = "use minutes or hours, e.g. 30m or 3h";
 
 pub(crate) fn preset(number: usize, now: &ZonedDateTime) -> Option<ZonedDateTime> {
-    let (_, value) = PICKS.get(number.checked_sub(1)?)?;
-    if *value == "tomorrow" {
+    let value = PICKS.get(number.checked_sub(1)?)?;
+    if number == PICKS.len() {
         return now
             .date()
             .tomorrow()

@@ -34,7 +34,7 @@ impl App {
             Mode::Browse => format!("{HINT} · q quit"),
             Mode::Picker => {
                 let mut picks = String::from("Remind me in:\n");
-                for (i, (label, _)) in reminder::PICKS.iter().enumerate() {
+                for (i, label) in reminder::PICKS.iter().enumerate() {
                     let _ = write!(picks, "[{}] {label}  ", i + 1);
                 }
                 picks.push_str("[t] type · Esc cancels");

@@ -15,7 +15,10 @@ use std::{
     io::{self, IsTerminal},
     path::Path,
     process::{Child, ExitCode},
-    sync::atomic::Ordering,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 use tui_input::Input;
@@ -39,6 +42,7 @@ struct Render {
     hits: Vec<(Rect, char)>,
 }
 struct App {
+    stop: Arc<AtomicBool>,
     doc: Document,
     mode: Mode,
     status: String,
@@ -48,6 +52,7 @@ impl App {
     fn new(path: &Path) -> io::Result<Self> {
         Ok(Self {
             doc: Document::read(path)?,
+            stop: Arc::default(),
             mode: Mode::Browse,
             status: String::new(),
             view: Render::default(),
@@ -78,15 +83,34 @@ impl App {
         };
         Ok(true)
     }
+    fn refresh(&mut self) -> bool {
+        if !matches!(self.mode, Mode::Browse) {
+            return false;
+        }
+        match self.doc.refresh() {
+            Ok(false) => false,
+            Ok(true) => {
+                self.view.cache.clear();
+                self.view.scroll = 0;
+                self.status = "The question changed. Check the choices before answering.".into();
+                true
+            }
+            Err(e) => {
+                self.status = e.to_string();
+                true
+            }
+        }
+    }
     fn drive(&mut self) -> io::Result<ExitCode> {
-        let stop = window::signals()?;
+        self.stop = window::signals()?;
         let parent = rustix::process::getppid();
         let (_guard, mut term) = window::Screen::enter()?;
         execute!(io::stdout(), terminal::BeginSynchronizedUpdate)?;
         term.draw(|f| self.draw(f))?;
         tcflush(io::stdin(), QueueSelector::IFlush)?;
         execute!(io::stdout(), terminal::EndSynchronizedUpdate)?;
-        while !stop.load(Ordering::Relaxed) {
+        let mut last = std::time::Instant::now();
+        while !self.stop.load(Ordering::Relaxed) {
             if parent != rustix::process::getppid()
                 || rustix::termios::tcgetattr(io::stdin()).is_err()
             {
@@ -96,7 +120,12 @@ impl App {
             if ready {
                 self.event(&event::read()?);
             }
-            if !self.poll()? && !ready {
+            let mut changed = self.poll()?;
+            if last.elapsed() >= Duration::from_secs(1) {
+                changed |= self.refresh();
+                last = std::time::Instant::now();
+            }
+            if !changed && !ready {
                 continue;
             }
             if matches!(self.mode, Mode::Exit) {
@@ -124,3 +153,6 @@ pub(crate) fn run(path: &Path) -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
