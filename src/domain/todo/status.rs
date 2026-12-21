@@ -35,10 +35,9 @@ pub(crate) enum Source {
 impl Source {
     pub(crate) fn parse(name: &str, content: &str) -> Self {
         let mut fenced = false;
-        let lines = content
-            .lines()
+        let lines = lines(content)
             .filter(|line| {
-                if line.trim().starts_with("```") {
+                if line.trim_matches(space).starts_with("```") {
                     fenced = !fenced;
                     return false;
                 }
@@ -73,7 +72,9 @@ fn parked(line: &str) -> bool {
 
 fn bullet(line: &str, waits: &mut bool) -> Option<String> {
     if line.starts_with('#') {
-        *waits = line.trim_end().eq_ignore_ascii_case("## Waits on the user");
+        *waits = line
+            .trim_end_matches(space)
+            .eq_ignore_ascii_case("## Waits on the user");
         return None;
     }
     if !*waits {
@@ -82,7 +83,11 @@ fn bullet(line: &str, waits: &mut bool) -> Option<String> {
     let body = line
         .strip_prefix("- ")
         .or_else(|| line.strip_prefix("* "))?;
-    let text = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = body
+        .split(space)
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     let marker = text
         .trim_matches(|c| " ()[]{}.,;:!".contains(c))
         .to_ascii_lowercase();
@@ -91,4 +96,14 @@ fn bullet(line: &str, waits: &mut bool) -> Option<String> {
         "none" | "none yet" | "nothing" | "nothing yet" | "n/a" | "-"
     );
     (!text.is_empty() && !empty).then_some(text)
+}
+
+pub(super) fn space(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '\x1c'..='\x1f')
+}
+
+pub(super) fn lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split_terminator([
+        '\n', '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
+    ])
 }

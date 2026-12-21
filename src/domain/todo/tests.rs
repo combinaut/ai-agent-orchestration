@@ -119,3 +119,51 @@ fn hide_can_be_a_question_name() {
         assert!(question::Request::parse(&["close".into(), invalid.into()], false).is_err());
     }
 }
+
+#[test]
+fn wait_ids_use_all_line_breaks_and_spaces() {
+    for sep in [
+        "\n", "\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\u{85}", "\u{2028}",
+        "\u{2029}",
+    ] {
+        let text = ["## Waits on the user\x1f", "- first\x1f \tword", "- second"].join(sep);
+        let mut state = State::default();
+        state.merge(scan(Some(&text)), std::iter::empty(), 1.0);
+        let saved = serde_json::to_value(state).unwrap();
+        assert_eq!(
+            saved["first_seen"],
+            serde_json::json!({"Kit.md\0first word":1.0,"Kit.md\0second":1.0})
+        );
+    }
+}
+
+#[test]
+fn live_records_hide_waits_and_retained_items_drop_age() {
+    for discarded in [serde_json::Value::Null, 0.into(), false.into()] {
+        let id = "Kit.md\0Read -> https://github.com/Example/Kit/pull/7";
+        let mut raw = serde_json::to_value(saved()).unwrap();
+        raw["items"][id]["age"] = "old".into();
+        raw["items"][id]["custom"] = 1.into();
+        let mut state: State = serde_json::from_value(raw).unwrap();
+        let record = serde_json::json!({"item_id":id,"discarded":discarded});
+        let pending = serde_json::from_value(record).unwrap();
+        assert!(
+            !state
+                .merge(None, std::iter::once(pending), 123.)
+                .contains("Read")
+        );
+        let item = &serde_json::to_value(state).unwrap()["items"][id];
+        assert!(item.get("age").is_none());
+        assert_eq!(item["custom"], 1);
+    }
+}
+
+#[test]
+fn last_matching_question_wins() {
+    let rows = serde_json::json!({"result":{"panes":[
+        {"pane_id":"a","title":"Q: go"},
+        {"pane_id":"b","label":"Q: go"},
+        {"pane_id":"c","title":"Q: next"}
+    ]}});
+    assert_eq!(Panes::parse(&rows).named("Q: go"), Some("b"));
+}

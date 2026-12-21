@@ -106,3 +106,21 @@ fn unavailable_questions_use_usage_status() {
         assert!(String::from_utf8_lossy(&out.stderr).contains("not available yet"));
     }
 }
+
+#[test]
+fn invalid_state_preserves_both_files() {
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    for invalid in [
+        r#"{"dismissed":["x"],"first_seen":{"x":"old"}}"#,
+        r#"{"items":{"x":{"id":"x","text":"a"}}}"#,
+        "[]",
+        "{",
+    ] {
+        fs::write(home.join("state"), invalid).unwrap();
+        fs::write(home.join("output"), "saved").unwrap();
+        assert_eq!(command(home).output().unwrap().status.code(), Some(1));
+        assert_eq!(fs::read_to_string(home.join("state")).unwrap(), invalid);
+        assert_eq!(fs::read_to_string(home.join("output")).unwrap(), "saved");
+    }
+}

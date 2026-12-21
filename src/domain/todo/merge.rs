@@ -21,7 +21,7 @@ pub(crate) struct Pending {
     item_id: String,
     generation: Option<f64>,
     #[serde(default)]
-    discarded: bool,
+    discarded: Value,
 }
 
 impl State {
@@ -70,7 +70,10 @@ impl State {
         pending: impl Iterator<Item = Pending>,
         now: f64,
     ) -> String {
-        let current = self.current(scan);
+        let mut current = self.current(scan);
+        for item in &mut current {
+            item.extra.remove("age");
+        }
         self.items = current
             .iter()
             .map(|item| (item.id.clone(), item.clone()))
@@ -99,7 +102,7 @@ impl State {
     }
 
     fn matches(&self, p: &Pending) -> bool {
-        !p.discarded
+        !truthy(&p.discarded)
             && p.generation.is_none_or(|g| {
                 self.first_seen
                     .get(&p.item_id)
@@ -137,4 +140,15 @@ fn age(seconds: f64) -> String {
         _ => (86400.0, "d"),
     };
     format!("{:.0}{suffix}", (seconds / unit).floor())
+}
+
+pub(super) fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
 }

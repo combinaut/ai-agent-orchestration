@@ -46,6 +46,22 @@ pub(crate) fn merge(status: &Path, state: &Path, output: &Path, queue: &Path) ->
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs_f64();
+    let _lock = state_lock(state)?;
+    let mut saved = load(state)?;
+    let markdown = saved.merge(scan(status), pending(queue), now);
+    publish(state, &serde_json::to_vec(&saved)?)?;
+    publish(output, markdown.as_bytes())
+}
+
+fn load(state: &Path) -> Result<State, Error> {
+    match fs::read(state) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(State::default()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn state_lock(state: &Path) -> Result<fs::File, Error> {
     if let Some(parent) = state.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -53,11 +69,36 @@ pub(crate) fn merge(status: &Path, state: &Path, output: &Path, queue: &Path) ->
     name.push(".lock");
     let lock = fs::File::options().append(true).create(true).open(name)?;
     lock.lock()?;
-    let mut saved: State = fs::read(state)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    let markdown = saved.merge(scan(status), pending(queue), now);
-    publish(state, &serde_json::to_vec(&saved)?)?;
-    publish(output, markdown.as_bytes())
+    Ok(lock)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn competing_merge_reads_the_committed_generation() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let state = root.join("state");
+        let guard = state_lock(&state).unwrap();
+        let rival = fs::File::open(root.join("state.lock")).unwrap();
+        assert!(matches!(
+            rival.try_lock(),
+            Err(std::fs::TryLockError::WouldBlock)
+        ));
+        std::thread::scope(|scope| {
+            let other =
+                scope.spawn(|| merge(&root.join("missing"), &state, &root.join("output"), root));
+            fs::write(
+                &state,
+                include_bytes!("../../../tests/fixtures/todo/state.json"),
+            )
+            .unwrap();
+            drop(guard);
+            other.join().unwrap().unwrap();
+        });
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(state).unwrap()).unwrap();
+        assert_eq!(saved["first_seen"].as_object().unwrap().len(), 2);
+    }
 }
