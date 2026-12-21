@@ -61,7 +61,11 @@ fn open_alias() {
     assert_eq!(read(d, "why.asker-pane"), "caller\n");
     let calls = read(d, "calls");
     assert!(calls.contains("pane split caller --direction down --no-focus"));
-    assert!(calls.contains("popup questions"));
+    let pane_command = calls
+        .lines()
+        .find_map(|line| line.strip_prefix("pane run q "))
+        .unwrap();
+    pty::run_pane_command(d, pane_command);
     assert!(calls.contains("pane rename q Q: why"));
 }
 #[test]

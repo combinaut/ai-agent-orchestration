@@ -74,6 +74,9 @@ impl Error {
         }
     }
 }
+fn orch_executable() -> io::Result<PathBuf> {
+    env::current_exe()?.canonicalize()
+}
 fn save(path: &Path, text: &str) -> io::Result<()> {
     let mut file = NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
     writeln!(file, "{}", text.trim())?;

@@ -10,11 +10,15 @@ use std::{fs::File, io::Write, time::Duration};
 use subprocess::Exec;
 
 fn start(d: &Path, slave: &File, fail: &str) -> Popup {
+    let cmd = Exec::cmd(ORCH)
+        .args(["popup", "questions"])
+        .arg(d.join("why.md"));
+    spawn(d, slave, fail, cmd)
+}
+
+fn spawn(d: &Path, slave: &File, fail: &str, cmd: Exec) -> Popup {
     Popup(
-        Exec::cmd(ORCH)
-            .args(["popup", "questions"])
-            .arg(d.join("why.md"))
-            .env_clear()
+        cmd.env_clear()
             .env("HOME", d)
             .env("PATH", d)
             .env("TERM", "xterm-256color")
@@ -25,6 +29,16 @@ fn start(d: &Path, slave: &File, fail: &str) -> Popup {
             .start()
             .unwrap(),
     )
+}
+
+pub(super) fn run_pane_command(d: &Path, command: &str) {
+    let (mut master, slave) = terminal();
+    let child = spawn(d, &slave, "", Exec::cmd("/bin/sh").args(["-c", command]));
+    drop(slave);
+    let screen = picture(&mut master, b"\x1b[?2026l");
+    assert!(screen.contains("why"), "{screen:?}");
+    master.write_all(b"\x03").unwrap();
+    exit(&child, 0);
 }
 fn exit(child: &Popup, code: u32) {
     assert_eq!(

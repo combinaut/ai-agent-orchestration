@@ -1,13 +1,10 @@
-use super::{Duration, Path, PathBuf, fs, io, lock_file, save};
+use super::{Duration, Path, PathBuf, fs, io, lock_file, orch_executable, save};
 use crate::{
     domain::questions::{text::Question, valid},
     external::setup::child::capture_command,
 };
 use sha2::{Digest, Sha256};
-use std::{
-    env,
-    process::{Child, Command, Stdio},
-};
+use std::process::{Child, Command, Stdio};
 use subprocess::Exec;
 
 pub(crate) struct Document {
@@ -68,7 +65,7 @@ impl Document {
         save(&self.path.with_extension("answer"), text)
     }
     pub(crate) fn launch(&self, until: Option<&jiff::ZonedDateTime>) -> io::Result<Child> {
-        let mut cmd = Command::new(env::current_exe()?);
+        let mut cmd = Command::new(orch_executable()?);
         cmd.arg("question-finish").arg(&self.path).arg(&self.digest);
         if let Some(when) = until {
             cmd.arg(when.timestamp().to_string());

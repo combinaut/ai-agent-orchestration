@@ -1,6 +1,6 @@
 use super::{
-    Client, Error, Instant, Panes, Path, Result, Values, env, fs, io, pane, process::Runner,
-    remove, save,
+    Client, Error, Instant, Panes, Path, Result, Values, fs, io, orch_executable, pane,
+    process::Runner, remove, save,
 };
 use crate::domain::agents::{self, Herdr, start::valid_pane};
 use serde_json::Value;
@@ -84,7 +84,7 @@ impl<'a> Session<'a> {
             remove(&asker)?;
             panes.fallback().ok_or(Error::Anchor)?
         };
-        let exe = env::current_exe()?;
+        let exe = orch_executable()?;
         let command = shlex::try_join([utf8(&exe)?, "popup", "questions", utf8(path)?])
             .map_err(io::Error::other)?;
         let result =
