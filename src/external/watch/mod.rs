@@ -38,8 +38,12 @@ pub(crate) fn atomic(path: &Path, data: &[u8]) -> Result<()> {
     Ok(())
 }
 pub(crate) fn read(path: &Path, max: u64) -> Result<String> {
-    let mut data = String::new();
-    File::open(path)?.take(max + 1).read_to_string(&mut data)?;
+    String::from_utf8(read_bytes(path, max)?)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e).into())
+}
+pub(crate) fn read_bytes(path: &Path, max: u64) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
+    File::open(path)?.take(max + 1).read_to_end(&mut data)?;
     if data.len() as u64 > max {
         return Err(Error::Invalid(format!("oversized {}", path.display())));
     }

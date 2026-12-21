@@ -114,3 +114,41 @@ fn invalid_state_preserves_both_files() {
 
 #[path = "todo/follow.rs"]
 mod follow;
+
+#[test]
+fn corrupt_state_is_rebuilt_from_current_waits() {
+    check_recovery(&["todo"]);
+    check_recovery(&["watch", "todo", "--once"]);
+}
+
+fn check_recovery(args: &[&str]) {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let coord = root.join(".claude/coordinator");
+    fs::create_dir_all(coord.join("status")).unwrap();
+    fs::write(
+        coord.join("status/Kit.md"),
+        "## Waits on the user\n- Deploy?",
+    )
+    .unwrap();
+    let state = coord.join("user-todo.state.json");
+    for bad in [b"{".as_slice(), b"[]", b"\xff"] {
+        fs::write(&state, bad).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_orch"))
+            .env_clear()
+            .env("HOME", root)
+            .env("PATH", root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("warning: invalid to-do state"));
+        let saved: Value = serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
+        assert!(saved["first_seen"]["Kit.md\0Deploy?"].is_number());
+        assert!(
+            fs::read_to_string(coord.join("user-todo.md"))
+                .unwrap()
+                .contains("Deploy?")
+        );
+    }
+}
