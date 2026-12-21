@@ -124,3 +124,6 @@ fn invalid_state_preserves_both_files() {
         assert_eq!(fs::read_to_string(home.join("output")).unwrap(), "saved");
     }
 }
+
+#[path = "todo/follow.rs"]
+mod follow;
