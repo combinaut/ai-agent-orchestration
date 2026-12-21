@@ -29,6 +29,12 @@ pub(super) fn unwrap(stage: &mut Stage) {
         })
         .is_some()
     {}
+    if words.next_if(|a| a == "coproc").is_some() {
+        if words.clone().nth(1).as_deref() == Some("{") {
+            words.next();
+        }
+        words.next_if(|a| a == "{");
+    }
     let mut prefix = vec![];
     loop {
         if let Some(var) = words.next_if(|a| patterns::ASSIGNMENT.is_match(a)) {

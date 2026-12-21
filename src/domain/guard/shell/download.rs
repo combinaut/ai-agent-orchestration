@@ -23,6 +23,9 @@ pub(super) fn processes(stages: &mut [Stage]) {
             && (receiver.input() || receiver.receives_code())
         {
             receiver.download = url(producer);
+            if receiver.download.is_some() {
+                process_arguments(receiver, &rest[1..]);
+            }
         }
     }
 }
@@ -48,4 +51,18 @@ pub(super) fn substitution(stage: &Stage) -> Option<String> {
         ..Stage::default()
     }
     .finish(End::List))
+}
+
+fn process_arguments(receiver: &mut Stage, mut stages: &[Stage]) {
+    while let [head, body, tail @ ..] = stages {
+        if head.end != End::Open || body.end != End::Close || !head.args.is_empty() {
+            break;
+        }
+        if let Some(mut lines) = crate::domain::guard::scripts::printed(body) {
+            lines.sort();
+            lines.dedup();
+            receiver.stdin_script.extend(lines);
+        }
+        stages = tail;
+    }
 }

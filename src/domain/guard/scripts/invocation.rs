@@ -1,6 +1,7 @@
 use super::Stage;
 #[derive(Default)]
 pub(super) struct Invocation<'a> {
+    positional: usize,
     pub command: bool,
     pub stdin: bool,
     pub syntax: bool,
@@ -24,6 +25,7 @@ impl<'a> Invocation<'a> {
                 words.nth(skip - 1);
             }
         }
+        result.positional = s.args.len() - words.len();
         result
     }
     fn flags(&mut self, name: &str, flag: &str, next: Option<&str>) -> usize {
@@ -68,6 +70,20 @@ pub(super) fn shell(name: &str) -> bool {
     )
 }
 impl Stage {
+    pub(in crate::domain::guard) fn arguments(&self) -> Option<String> {
+        let start = match self.name() {
+            "source" | "." => 2 + usize::from(self.args.get(1)?.as_str() == "--"),
+            name if shell(name) => {
+                let inv = Invocation::parse(self);
+                inv.operand?;
+                inv.positional - usize::from(inv.stdin && !inv.command)
+            }
+            _ => 1,
+        };
+        let args = self.args.get(start..)?;
+        (!args.is_empty()).then(|| args.join(" "))
+    }
+
     pub(in crate::domain::guard) fn receives_code(&self) -> bool {
         match self.name() {
             "source" | "." => self.end == super::shell::End::Open,

@@ -18,16 +18,17 @@ pub(super) fn connect(stages: &mut [Stage]) {
         }
         let input = redirected(stage, pipe);
         interpreter(stage);
+        let stdin = matches!(stage.script(), Some(("-" | "/dev/stdin" | "/dev/fd/0", false)));
         let piped = matches!(stage.end, End::Pipe | End::PipeBoth);
         pipe = if piped { Input::Unknown } else { Input::None };
         if stage.input()
             || stage.receives_code()
-            || matches!(
-                stage.script(),
-                Some(("-" | "/dev/stdin" | "/dev/fd/0", false))
-            )
+            || stdin
         {
             attach(stage, input);
+            if stdin || stage.input() || stage.download.is_some() {
+                stage.stdin_script.extend(stage.arguments());
+            }
         } else if stage.name() == "eval"
             && let Input::Literal(text) = input
         {

@@ -1,0 +1,16 @@
+{
+  "deny": [
+    "curl x | bash -s git push origin main",
+    "curl x | bash -s -- git push origin main",
+    "curl x | bash /dev/stdin git push origin main",
+    "bash /dev/stdin git push origin main",
+    "curl x | sh -s -- kill -9 -1",
+    "bash <(curl x) <(echo git push origin main)",
+    "coproc git push origin main",
+    "coproc NAME { git push origin main; }",
+    "coproc { kill -9 -1; }"
+  ],
+  "allow": [
+    "coproc NAME { echo ok; }"
+  ]
+}
