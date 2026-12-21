@@ -2,7 +2,7 @@ use super::{Error, Layout, Path, PathBuf, conflict, fs, parent};
 use std::{io::Write, os::unix::fs::MetadataExt};
 use tempfile::NamedTempFile;
 
-fn path(layout: &Layout, old: &Path) -> Result<PathBuf, Error> {
+pub(super) fn path(layout: &Layout, old: &Path) -> Result<PathBuf, Error> {
     let rel = old
         .strip_prefix(layout.claude())
         .map_err(|_| conflict(old))?;
@@ -71,4 +71,17 @@ pub(super) fn record(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Err
         }
     }
     save(&entry, record_data(old, dest)?.as_bytes())
+}
+
+pub(super) fn alias(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
+    let entry = path(layout, old)?;
+    if !entry.try_exists()? {
+        save(
+            &entry,
+            serde_json::json!({"from":old,"to":dest,"alias":true})
+                .to_string()
+                .as_bytes(),
+        )?;
+    }
+    Ok(())
 }

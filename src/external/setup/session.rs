@@ -179,3 +179,6 @@ fn configure(facts: &mut Facts, text: &str, original: Option<&str>) -> Result<()
 }
 mod repair;
 pub(crate) use repair::repair;
+
+mod undo;
+pub(crate) use undo::undo;

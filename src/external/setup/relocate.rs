@@ -1,7 +1,11 @@
 use super::{Error, Facts, Layout, Path, PathBuf, apply::parent, fs, list, read, variable};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use std::os::unix::fs::{MetadataExt, symlink};
+mod managed;
 mod monitor;
+pub(super) use managed::Log;
+mod undo;
+pub(super) use undo::reverse;
 mod pause;
 pub(super) use pause::resume;
 pub(crate) use pause::session_note;
@@ -70,6 +74,8 @@ pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
         root.join("setup/journal/complete"),
         root.join("setup/journal/services"),
         root.join("setup/journal/monitor"),
+        root.join("setup/journal/undo"),
+        root.join("setup/undo-restart"),
     ] {
         if dir.is_symlink() {
             return Err(conflict(&dir));
@@ -138,6 +144,7 @@ fn pending(layout: &Layout, old: &Path, dest: &Path, done: bool) -> Result<bool,
 
 pub(super) fn inspect(layout: &Layout) -> Result<paths::Pairs, Error> {
     validate(layout)?;
+    undo::check(layout)?;
     let done = complete(&layout.orch)?;
     if !done {
         aliases::preflight(layout)?;

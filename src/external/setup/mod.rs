@@ -13,7 +13,7 @@ mod relocate;
 pub(crate) use relocate::session_note;
 mod session;
 pub(crate) use session::Event as ApplyEvent;
-pub(crate) use session::Session;
+pub(crate) use session::{Session, undo};
 mod checkout;
 pub(crate) mod child;
 mod detect;

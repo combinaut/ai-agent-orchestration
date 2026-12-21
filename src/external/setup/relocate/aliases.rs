@@ -106,7 +106,13 @@ pub(super) fn install(layout: &Layout) -> Result<(), Error> {
         }
         fs::create_dir_all(parent(&old)?)?;
         fs::create_dir_all(parent(&dest)?)?;
-        symlink(dest, old)?;
+        create(layout, &old, &dest)?;
     }
+    Ok(())
+}
+
+pub(super) fn create(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
+    super::journal::alias(layout, old, dest)?;
+    symlink(dest, old)?;
     Ok(())
 }

@@ -112,14 +112,12 @@ pub(in crate::external::setup) fn installed(layout: &Layout) -> Result<Units, Er
             services.insert(path, running);
         }
     }
-    if layout.system == System::Mac {
-        for label in [
-            "com.combinaut.coord-context-v2",
-            "com.combinaut.coord-inbox-v2-context",
-        ] {
-            if launchd_loaded(&uid, label)? {
-                services.insert(service_dir.join(format!("{label}.plist")), true);
-            }
+    for label in [
+        "com.combinaut.coord-context-v2",
+        "com.combinaut.coord-inbox-v2-context",
+    ] {
+        if layout.system == System::Mac && launchd_loaded(&uid, label)? {
+            services.insert(service_dir.join(format!("{label}.plist")), true);
         }
     }
     Ok(Units {

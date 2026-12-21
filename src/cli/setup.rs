@@ -24,6 +24,8 @@ use crate::{
 
 #[derive(Subcommand)]
 enum Preview {
+    /// Restore the recorded installation with current orchestration data.
+    Undo,
     /// Show local installation changes without fetching or writing.
     Plan {
         /// Checkout supplying files for a first install (defaults to current directory).
@@ -60,7 +62,11 @@ impl Preview {
             source,
             links_only,
             env,
-        } = self;
+        } = self
+        else {
+            println!("{}", crate::external::setup::undo()?);
+            return Ok(());
+        };
         let facts = inspect(source, links_only, env)?;
         let mut out = io::stdout().lock();
         let note = crate::external::setup::session_note(&facts.layout);

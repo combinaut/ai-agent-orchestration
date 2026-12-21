@@ -37,6 +37,7 @@ pub(super) struct Writer<'a> {
     files: BTreeMap<PathBuf, String>,
     backup: PathBuf,
     pub(super) saved: Vec<(PathBuf, PathBuf)>,
+    log: super::relocate::Log,
     merged: bool,
     pub(super) notice: Option<String>,
     copies: BTreeMap<PathBuf, PathBuf>,
@@ -58,6 +59,7 @@ impl<'a> Writer<'a> {
             files,
             backup,
             saved: vec![],
+            log: super::relocate::Log::open(&facts.layout)?,
             merged: false,
             notice: None,
             copies: BTreeMap::new(),
@@ -71,6 +73,7 @@ impl<'a> Writer<'a> {
             Action::Directory(p) => fs::create_dir_all(p)?,
             Action::Link(p, target) => {
                 fs::create_dir_all(parent(p)?)?;
+                self.log.append(p, None, Some(target), None)?;
                 symlink(target, p)?;
             }
             Action::Backup(p) => self.backup(p, false)?,
@@ -79,9 +82,10 @@ impl<'a> Writer<'a> {
                 if dest.try_exists()? || dest.is_symlink() {
                     return Err(Error::Refused(format!("{} exists", dest.display())));
                 }
+                self.log.append(p, Some(dest), None, None)?;
                 fs::rename(p, dest)?;
             }
-            Action::Remove(p) => self.retire(p)?,
+            Action::Remove(p) if p.is_symlink() || p.try_exists()? => self.save(p)?,
             Action::Write(p) => self.write(p)?,
             Action::Merge(p, _) if !self.merged => {
                 self.write(p)?;
@@ -94,7 +98,7 @@ impl<'a> Writer<'a> {
             Action::UnlinkPlugin(id) => herdr::call(self.facts, &["plugin", "unlink", id])?,
             Action::RetireRadar => herdr::retire(self.facts)?,
             Action::Refuse(reason) => return Err(Error::Refused(reason.clone())),
-            Action::Clone(_) | Action::Update(_) | Action::Merge(..) => (),
+            Action::Remove(_) | Action::Clone(_) | Action::Update(_) | Action::Merge(..) => (),
         }
         Ok(())
     }
@@ -141,6 +145,16 @@ impl<'a> Writer<'a> {
         self.replace(&dest, body.as_bytes(), mode)
     }
 
+    fn managed(&self, path: &Path) -> bool {
+        let layout = &self.facts.layout;
+        if path.starts_with(&layout.orch) {
+            return path == layout.manifest() || path.ends_with("pr-tabs-host");
+        }
+        path != self.facts.settings.path
+            && self.facts.integration.font.as_deref() != Some(path)
+            && path != layout.home.join(".local/bin/herdr")
+    }
+
     fn replace(&mut self, path: &Path, bytes: &[u8], default_mode: u32) -> Result<(), Error> {
         let dir = parent(path)?;
         fs::create_dir_all(dir)?;
@@ -152,6 +166,14 @@ impl<'a> Writer<'a> {
         let mode = self.modes.get(path).copied().unwrap_or(default_mode);
         tmp.as_file()
             .set_permissions(fs::Permissions::from_mode(mode & 0o777))?;
+        if self.managed(path) {
+            self.log.append(
+                path,
+                self.copies.get(path).map(PathBuf::as_path),
+                None,
+                Some(bytes),
+            )?;
+        }
         if let Some(saved) = self.copies.remove(path) {
             if path.is_symlink() || fs::read(&saved)? != fs::read(path)? {
                 return Err(Error::Refused(format!(

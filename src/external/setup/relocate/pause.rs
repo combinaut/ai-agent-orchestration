@@ -3,7 +3,7 @@ use super::super::{
     machine,
 };
 use super::{
-    Error, Facts, Layout, Path, complete, conflict, fs, inspect, journal, paths, symlink, validate,
+    Error, Facts, Layout, Path, complete, conflict, fs, inspect, journal, paths, validate,
 };
 use rustix::process::{Pid, test_kill_process};
 
@@ -89,7 +89,7 @@ fn reports(layout: &Layout) -> Result<(), Error> {
         return Err(conflict(&dest));
     }
     fs::create_dir_all(&dest)?;
-    symlink(dest, old)?;
+    super::aliases::create(layout, &old, &dest)?;
     Ok(())
 }
 
@@ -99,6 +99,7 @@ pub(in crate::external::setup) fn pause(facts: &Facts) -> Result<(), Error> {
     }
     let layout = &facts.layout;
     stop(facts)?;
+    super::undo::remember(layout)?;
     reports(layout)
 }
 
@@ -115,7 +116,7 @@ pub(super) fn stop(facts: &Facts) -> Result<(), Error> {
         journal::save(&record, serde_json::json!(running).to_string().as_bytes())?;
     }
     let marker = layout.orch.join("setup/journal/restart");
-    if !facts.settings.services && !running.is_empty() && !marker.try_exists()? {
+    if facts.switching && !facts.settings.services && !running.is_empty() && !marker.try_exists()? {
         journal::save(&marker, b"1")?;
     }
     idle(&layout.claude().join("heavy-slots/.lock/pid"), 0)?;

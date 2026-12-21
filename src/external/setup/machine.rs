@@ -12,4 +12,4 @@ pub(super) use install_lock::lock;
 pub(super) use preflight::{interpreter, preflight};
 #[cfg(test)]
 pub(super) use sidebar::sidebar;
-pub(super) use watcher_services::{revision, services};
+pub(super) use watcher_services::{installed, revision, services};
