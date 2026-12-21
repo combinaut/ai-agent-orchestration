@@ -1,8 +1,8 @@
 use super::{Error, Result};
 use serde::de::{Deserializer, Error as _, MapAccess, Visitor};
 use serde_json::value::{RawValue, to_raw_value};
-use std::{collections::BTreeMap, fmt};
-type Object = BTreeMap<String, Box<RawValue>>;
+use std::fmt;
+type Object = indexmap::IndexMap<String, Box<RawValue>>;
 
 struct Unique(u8);
 impl<'de> Visitor<'de> for Unique {
@@ -66,6 +66,15 @@ pub(super) fn trust(text: &str, cwd: &str) -> Result<Option<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn preserves_order() {
+        let raw = trust(r#"{"z":1,"trustedWorkspaces":[],"a":2}"#, "/")
+            .unwrap()
+            .unwrap();
+        let text = String::from_utf8(raw).unwrap();
+        assert!(text.find("\"z\"").unwrap() < text.find("trustedWorkspaces").unwrap());
+        assert!(text.find("trustedWorkspaces").unwrap() < text.find("\"a\"").unwrap());
+    }
     #[test]
     fn unique() {
         assert!(trust(r#"{"a":[{"k":0,"k":1}]}"#, "/").is_err());
