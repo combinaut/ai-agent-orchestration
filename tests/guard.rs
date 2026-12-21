@@ -36,7 +36,7 @@ impl Home {
         Self {
             root,
             big_repo: None,
-            expected:std::cell::RefCell::new(include_str!("guard/live.jsonl").lines()),
+            expected: std::cell::RefCell::new(include_str!("guard/live.jsonl").lines()),
         }
     }
     fn invoke(&self, command: Exec, data: &str) -> Capture {
@@ -77,22 +77,24 @@ impl Home {
         let rust = Exec::cmd(env!("CARGO_BIN_EXE_orch"))
             .arg("guard")
             .args(flags.iter().copied());
-        let row=self.expected.borrow_mut().next().unwrap();
-        let (status,stdout,stderr):(u32,String,String)=serde_json::from_str(row).unwrap();
+        let row = self.expected.borrow_mut().next().unwrap();
+        let (status, stdout, stderr): (u32, String, String) = serde_json::from_str(row).unwrap();
         let actual = self.invoke(rust, data);
-        if matches!(mode,Mode::MalformedEvent | Mode::UnreadableScript) {
-            assert_eq!(status,0);
+        if matches!(mode, Mode::MalformedEvent | Mode::UnreadableScript) {
+            assert_eq!(status, 0);
             approved_denial(&actual);
             return;
         }
-        assert_eq!(actual.exit_status.code(),Some(status),"{data:.120}");
-        let normalize=|s:String| s.replace(self.root.to_str().unwrap(),"/fixture");
-        assert_eq!(normalize(actual.stderr_str()),stderr);
-        let output=normalize(actual.stdout_str());
-        if mode==Mode::Agy {
-            let parse=|s:&str| serde_json::from_str::<Value>(s).unwrap();
-            assert_eq!(parse(&output),parse(&stdout));
-        } else {assert_eq!(output,stdout);}
+        assert_eq!(actual.exit_status.code(), Some(status), "{data:.120}");
+        let normalize = |s: String| s.replace(self.root.to_str().unwrap(), "/fixture");
+        assert_eq!(normalize(actual.stderr_str()), stderr);
+        let output = normalize(actual.stdout_str());
+        if mode == Mode::Agy {
+            let parse = |s: &str| serde_json::from_str::<Value>(s).unwrap();
+            assert_eq!(parse(&output), parse(&stdout));
+        } else {
+            assert_eq!(output, stdout);
+        }
     }
     fn check(&self, cwd: &Path, command: &str) {
         self.compare(
@@ -169,7 +171,6 @@ fn commands(home: &Home, repo: &Path) {
 }
 
 fn approved_denial(actual: &Capture) {
-
     assert_eq!(actual.exit_status.code(), Some(2));
     assert_ne!(actual.stderr_str(), "");
     assert_eq!(actual.stdout_str(), "");

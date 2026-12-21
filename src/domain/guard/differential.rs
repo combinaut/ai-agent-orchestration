@@ -36,7 +36,8 @@ fn generated_commands_match_reference() {
     let corpus: Vec<_> = (0..256)
         .map(|_| strategy.new_tree(&mut runner).unwrap().current())
         .collect();
-    let expected: Vec<Option<String>> = serde_json::from_str(include_str!("../../../tests/guard/random.json")).unwrap();
+    let expected: Vec<Option<String>> =
+        serde_json::from_str(include_str!("../../../tests/guard/random.json")).unwrap();
     assert_eq!(expected.len(), corpus.len());
     for (cmd, want) in corpus.iter().zip(expected) {
         assert_eq!(

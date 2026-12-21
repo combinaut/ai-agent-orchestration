@@ -131,27 +131,44 @@ fn guard_adapters_share_config_across_installs() {
     let tmp = home();
     let root = tmp.path().canonicalize().unwrap();
     let config = root.join("settings ' shared.toml");
-    fs::write(&config,"statusline.blocks=[]\n").unwrap();
-    let mut cmd=command(&root,false,"none");
-    cmd.env("ORCH_CONFIG",&config);
-    let paths = [".claude/settings.json",".gemini/config/plugins/ai-agent-orchestration/hooks.json"];
+    fs::write(&config, "statusline.blocks=[]\n").unwrap();
+    let mut cmd = command(&root, false, "none");
+    cmd.env("ORCH_CONFIG", &config);
+    let paths = [
+        ".claude/settings.json",
+        ".gemini/config/plugins/ai-agent-orchestration/hooks.json",
+    ];
     let run = |cmd: &mut Command| {
         let out = cmd.output().unwrap();
-        assert!(out.status.success(),"{out:?}");
-        assert_eq!(String::from_utf8_lossy(&out.stdout).matches("denies a forbidden command").count(),2);
-        paths.map(|p|fs::read_to_string(root.join(p)).unwrap())
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout)
+                .matches("denies a forbidden command")
+                .count(),
+            2
+        );
+        paths.map(|p| fs::read_to_string(root.join(p)).unwrap())
     };
-    let first=run(&mut cmd);
-    assert_eq!(first,run(&mut cmd));
-    let read_doc=|s:&str|serde_json::from_str::<serde_json::Value>(s).unwrap();
-    let claude=read_doc(&first[0]);
-    let agy=read_doc(&first[1]);
-    for (doc,extra) in [(&claude["hooks"],false),(&agy["ai-agent-orchestration-guard-bash"],true)]{
-        let groups=doc["PreToolUse"].as_array().unwrap();
-        assert_eq!(groups.len(),1);
-        let command=groups[0]["hooks"][0]["command"].as_str().unwrap();
-        let mut expected=vec![format!("ORCH_CONFIG={}",config.display()),"orch".into(),"guard".into()];
-        if extra { expected.push("--agy".into()); }
-        assert_eq!(shlex::split(command).unwrap(),expected);
+    let first = run(&mut cmd);
+    assert_eq!(first, run(&mut cmd));
+    let read_doc = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
+    let claude = read_doc(&first[0]);
+    let agy = read_doc(&first[1]);
+    for (doc, extra) in [
+        (&claude["hooks"], false),
+        (&agy["ai-agent-orchestration-guard-bash"], true),
+    ] {
+        let groups = doc["PreToolUse"].as_array().unwrap();
+        assert_eq!(groups.len(), 1);
+        let command = groups[0]["hooks"][0]["command"].as_str().unwrap();
+        let mut expected = vec![
+            format!("ORCH_CONFIG={}", config.display()),
+            "orch".into(),
+            "guard".into(),
+        ];
+        if extra {
+            expected.push("--agy".into());
+        }
+        assert_eq!(shlex::split(command).unwrap(), expected);
     }
 }
