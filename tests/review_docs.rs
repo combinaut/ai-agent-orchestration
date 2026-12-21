@@ -158,15 +158,13 @@ mod starts;
 
 #[test]
 fn sweep_instructions() {
-    let installer = read("docs/installer.md");
-    assert!(installer.contains("| `orch-sweep` |") && installer.contains("sweep-script.md"));
+    let guide = read("docs/sweep-script.md");
+    assert!(guide.contains("orch sweep run --pr"));
     assert!(
-        installer
+        guide
             .lines()
-            .any(|s| s.starts_with("| `orch-sweep-record` |") && s.contains("--exact"))
+            .any(|s| s.starts_with("orch sweep check --record") && s.contains("--exact"))
     );
-    contains("docs/workers.md", "`orch-sweep`");
-    contains("docs/workers.md", "sweep-script.md");
     assert!(
         read("skills/architect/references/acceptance-gate.md")
             .lines()

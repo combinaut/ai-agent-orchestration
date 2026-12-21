@@ -26,6 +26,7 @@ pub(crate) fn method(exe: &Path, home: &Path, prefix: Option<&Path>) -> Option<M
 
 pub(crate) fn asset(os: &str, arch: &str) -> io::Result<&'static str> {
     match (os, arch) {
+        ("macos", "x86_64") => Ok("orch-x86_64-apple-darwin"),
         ("macos", "aarch64") => Ok("orch-aarch64-apple-darwin"),
         ("linux", "aarch64") => Ok("orch-aarch64-unknown-linux-gnu"),
         ("linux", "x86_64") => Ok("orch-x86_64-unknown-linux-gnu"),
@@ -89,7 +90,11 @@ impl Release {
 
 #[test]
 fn platform_and_tag_contract() {
-    assert!(asset("macos", "x86_64").is_err());
+    assert_eq!(
+        asset("macos", "x86_64").unwrap(),
+        "orch-x86_64-apple-darwin"
+    );
+    assert!(asset("macos", "arm").is_err());
     assert!(asset("macos", "aarch64").unwrap().ends_with("apple-darwin"));
     for arch in ["aarch64", "x86_64"] {
         assert!(asset("linux", arch).unwrap().contains(arch));

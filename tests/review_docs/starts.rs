@@ -148,7 +148,7 @@ fn recycle() {
     contains("README.md", "Haiku is a Claude tier");
     contains(
         "docs/contributing.md",
-        "The macOS job times out after 40 minutes, the Ubuntu job after 25.",
+        "Both macOS and Ubuntu run the full Rust suite.",
     );
 }
 #[test]
