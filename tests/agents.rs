@@ -156,6 +156,8 @@ fn exchange(home: &Path, old: bool) -> Result {
 }
 #[path = "agents/close.rs"]
 mod close;
+#[path = "agents/recycle.rs"]
+mod recycle;
 #[path = "agents/signal.rs"]
 mod signal;
 #[path = "agents/start.rs"]
@@ -169,6 +171,7 @@ fn main() -> Result {
     signal::checks()?;
     start::checks()?;
     close::checks()?;
+    recycle::check()?;
     for old in [false, true] {
         exchange(tempfile::tempdir()?.path(), old)?;
     }

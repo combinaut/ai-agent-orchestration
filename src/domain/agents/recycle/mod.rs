@@ -1,0 +1,134 @@
+#[cfg(test)]
+mod tests;
+mod usage;
+
+use super::{Error, Result};
+use crate::domain::settings::Values;
+use serde_json::Value;
+use usage::Usage;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Decision {
+    WaitSlot,
+    Boundary,
+    Handoff,
+    WaitDone,
+    CleanPoint,
+    Ask,
+    Reask,
+    WaitReply,
+    Invalid,
+}
+
+impl Decision {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::WaitSlot => "WAIT_SLOT",
+            Self::Boundary => "HANDOFF_CALL_BOUNDARY",
+            Self::Handoff => "HANDOFF",
+            Self::WaitDone => "WAIT_DONE",
+            Self::CleanPoint => "HANDOFF_CLEAN_POINT",
+            Self::Ask => "ASK",
+            Self::Reask => "REASK_WHEN_IDLE",
+            Self::WaitReply => "WAIT_REPLY",
+            Self::Invalid => "ASK_VALID_REPLY",
+        }
+    }
+}
+
+pub(crate) struct Policy {
+    soft: u32,
+    hard: u32,
+    timeout: f64,
+    percentage: f64,
+}
+impl TryFrom<&Values> for Policy {
+    type Error = Error;
+    fn try_from(v: &Values) -> Result<Self> {
+        Ok(Self {
+            soft: v["ORCH_WORKER_SOFT_TOKENS"]
+                .parse()
+                .map_err(|_| Error::Invalid("invalid soft threshold"))?,
+            hard: v["ORCH_WORKER_HARD_TOKENS"]
+                .parse()
+                .map_err(|_| Error::Invalid("invalid hard threshold"))?,
+            timeout: v["ORCH_WORKER_ASK_TIMEOUT_S"]
+                .parse()
+                .map_err(|_| Error::Invalid("invalid timeout"))?,
+            percentage: v["ORCH_RECYCLE_PCT"]
+                .parse()
+                .map_err(|_| Error::Invalid("invalid percentage"))?,
+        })
+    }
+}
+
+enum Answer {
+    Now,
+    Finish(u32),
+    Missing,
+    Invalid,
+}
+fn answer(text: &str) -> Answer {
+    if text.is_empty() {
+        return Answer::Missing;
+    }
+    let trimmed = text.trim();
+    if trimmed
+        .strip_suffix('.')
+        .unwrap_or(trimmed)
+        .eq_ignore_ascii_case("now")
+    {
+        return Answer::Now;
+    }
+    let Ok(pattern) = regex::Regex::new(r"(?i)^FINISH\s+([0-9]+)(k)?\s+\S.*$") else {
+        return Answer::Invalid;
+    };
+    let Some(found) = pattern.captures(trimmed) else {
+        return Answer::Invalid;
+    };
+    let scale = if found.get(2).is_some() { 1000 } else { 1 };
+    Answer::Finish(
+        found[1]
+            .parse::<u32>()
+            .unwrap_or(u32::MAX)
+            .saturating_mul(scale),
+    )
+}
+
+pub(crate) fn decide(policy: &Policy, input: &Value, cache: &Value) -> Decision {
+    if input["slot"] == true {
+        return Decision::WaitSlot;
+    }
+    let usage = Usage::new(policy, &input["value"], cache);
+    if input["hard_pending"] == true || usage.stage(policy) == Some(usage::Stage::Hard) {
+        return Decision::Boundary;
+    }
+    let reply = answer(input["answer"].as_str().unwrap_or_default());
+    match reply {
+        Answer::Now => Decision::Handoff,
+        Answer::Finish(needed) if usage.fits(policy, needed) => Decision::WaitDone,
+        Answer::Finish(_) => Decision::CleanPoint,
+        Answer::Missing | Answer::Invalid => {
+            waiting(input, policy.timeout, matches!(reply, Answer::Missing))
+        }
+    }
+}
+
+fn waiting(input: &Value, timeout: f64, missing: bool) -> Decision {
+    let elapsed = input["elapsed"].as_f64().unwrap_or_default();
+    if elapsed >= timeout {
+        return if input["idle"] == true {
+            Decision::Ask
+        } else {
+            Decision::Reask
+        };
+    }
+    if !missing {
+        return Decision::Invalid;
+    }
+    if input["pending"] == true || elapsed > 0.0 {
+        Decision::WaitReply
+    } else {
+        Decision::Ask
+    }
+}

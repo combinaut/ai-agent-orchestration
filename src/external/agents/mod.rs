@@ -3,6 +3,7 @@ pub(crate) mod close;
 mod gemini;
 mod git;
 pub(crate) mod pane;
+pub(crate) mod recycle;
 pub(crate) mod signals;
 pub(crate) mod start;
 use crate::domain::{

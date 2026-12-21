@@ -1,7 +1,7 @@
 use crate::{
     domain::agents::{Error, Result, providers, start::Start},
     external::{
-        agents::{Client, close, start},
+        agents::{Client, close, recycle, start},
         settings,
     },
     paths::Paths,
@@ -9,6 +9,8 @@ use crate::{
 
 #[derive(clap::Subcommand)]
 pub(super) enum Worker {
+    /// Read a recycle decision request from standard input.
+    Recycle,
     /// Close an owned worker and save its recovery line.
     Close {
         pane: String,
@@ -34,6 +36,7 @@ pub(super) fn run(worker: &Worker) -> Result<()> {
     let paths = Paths::from_env().map_err(|e| Error::Message(e.to_string()))?;
     let client = Client::new(&values, None);
     match worker {
+        Worker::Recycle => recycle::run(&values, paths.claude.home()),
         Worker::Close { pane, task, report } => {
             close::worker(&client, pane, task, report, &values, paths.claude.home())
         }
