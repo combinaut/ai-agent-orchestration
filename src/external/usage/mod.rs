@@ -71,3 +71,14 @@ mod probe;
 mod rollouts;
 mod watch;
 pub(crate) use watch::watch;
+
+impl usage::Quota {
+    /// Resolves the global quota settings for the supplied cache.
+    ///
+    /// # Errors
+    ///
+    /// Returns the configuration error when settings are invalid.
+    pub fn configured(cache: &Value) -> Result<Option<Self>, crate::SettingsError> {
+        Ok(Self::new(cache, &super::settings::usage_values()?))
+    }
+}

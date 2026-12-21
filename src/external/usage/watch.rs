@@ -16,10 +16,13 @@ use std::{
 };
 
 fn enabled() -> bool {
-    settings::usage_refresh().unwrap_or_else(|e| {
-        eprintln!("Skipping automatic usage collection: {e}");
-        false
-    })
+    match settings::usage_values() {
+        Ok(v) => v["ORCH_HERDR_USAGE_AUTO_REFRESH"] != "0",
+        Err(e) => {
+            eprintln!("Skipping automatic usage collection: {e}");
+            false
+        }
+    }
 }
 
 fn save(dir: &Path, path: &Path, cache: &Cache) -> io::Result<()> {
