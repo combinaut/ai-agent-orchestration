@@ -99,7 +99,7 @@ fn quote_and_fence_boundaries_control_dispute_visibility() {
 
 #[test]
 fn evidence_has_at_most_fifty_slices() {
-    for n in [50, 51] {
+    for n in [26, 50, 51] {
         let mut data = record();
         data["slices"] = json!(n);
         data["plan"] = Value::Array(
@@ -110,7 +110,7 @@ fn evidence_has_at_most_fifty_slices() {
         data["sweep_agents"] = json!(2 * n + 1);
         data["sweep_agent_ids"] =
             Value::Array((0..=2 * n).map(|i| json!(format!("job{i}"))).collect());
-        assert_eq!(latest(&data, "author", "author").is_ok(), n == 50);
+        assert_eq!(latest(&data, "author", "author").is_ok(), n <= 50);
     }
 }
 

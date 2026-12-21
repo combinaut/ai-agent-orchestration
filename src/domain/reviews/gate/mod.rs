@@ -142,3 +142,5 @@ mod tests;
 
 #[cfg(test)]
 mod evidence_tests;
+#[cfg(test)]
+mod sessions;

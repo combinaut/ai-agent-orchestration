@@ -12,7 +12,7 @@ use crate::{
     },
     external::{
         github::Client,
-        reviews::{Read, approval::rows, records},
+        reviews::{Read, approval::rows},
     },
 };
 use serde_json::{Value, json};
@@ -50,7 +50,7 @@ pub(crate) fn execute(options: &Options) -> Outcome<()> {
             options.pr
         ))
     })?;
-    let paths = paths(&pr, &options.head, output)?;
+    let paths = paths(&pr, &options.head, output.as_deref())?;
     let client = Client::new().map_err(fail)?;
     let result = options.sweep(&client, &pr).and_then(|record| {
         publish(
@@ -109,15 +109,7 @@ impl Options {
         }
         let files: usize = slices.iter().map(|s| s.files.len()).sum();
         println!("PLAN {count} slices, {files} files");
-        if count > self.max_slices {
-            return Err((
-                3,
-                format!(
-                    "{count} slices; the limit is {}; split the PR or set --max-slices (at most 50)",
-                    self.max_slices
-                ),
-            ));
-        }
+        super::options::check_width(count, self.max_slices)?;
         Ok(slices)
     }
     fn pool<'a>(
@@ -140,17 +132,6 @@ impl Options {
             retries: count.into(),
             signal: &client.cancel,
             failed: false.into(),
-        })
-    }
-    fn session(&self) -> Outcome<Option<String>> {
-        Ok(match records::worker() {
-            Ok(id) => Some(id.session),
-            Err(_) if self.no_transcripts => None,
-            Err(e) => {
-                return Err(fail(format!(
-                    "worker session unavailable: {e}; --no-transcripts is CI attestation only"
-                )));
-            }
         })
     }
     fn history(&self, client: &Client, pr: &Pr) -> Outcome<(Value, String, discussion::Claims)> {

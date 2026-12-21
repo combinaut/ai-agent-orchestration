@@ -23,7 +23,7 @@ impl Writer<'_> {
         if !self.copies.contains_key(path) && (path.try_exists()? || path.is_symlink()) {
             self.backup(path, true)?;
         }
-        let mode = self.modes.get(path).copied().unwrap_or(default_mode);
+        let mode = if path.ends_with("pr-tabs-host") { default_mode } else { self.modes.get(path).copied().unwrap_or(default_mode) };
         tmp.as_file()
             .set_permissions(fs::Permissions::from_mode(mode & 0o777))?;
         if let Some(before) = expected

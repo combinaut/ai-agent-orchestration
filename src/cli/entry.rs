@@ -32,6 +32,13 @@ pub fn run() -> ExitCode {
     if collector() {
         return usage::watch(&std::env::args().skip(3).collect::<Vec<_>>());
     }
+    if std::env::args_os().next().is_some_and(|p| {
+        std::path::Path::new(&p)
+            .file_name()
+            .is_some_and(|n| n == "orch-sweep-record")
+    }) {
+        return record_alias();
+    }
     dispatch()
 }
 
@@ -46,4 +53,17 @@ fn collector() -> bool {
                 )
             })
         })
+}
+
+fn record_alias() -> ExitCode {
+    use clap::Parser;
+    let args = ["orch", "sweep", "record"]
+        .map(std::ffi::OsString::from)
+        .into_iter()
+        .chain(std::env::args_os().skip(1));
+    match super::Cli::try_parse_from(args) {
+        Ok(cli) => super::execute(cli.command),
+        Err(error) if error.use_stderr() => super::sweep::failure(&error.to_string()),
+        Err(error) => super::parse_error(&error),
+    }
 }

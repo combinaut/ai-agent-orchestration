@@ -1,3 +1,4 @@
+use super::check_hooks;
 use super::{Result, Task, checkout::Checkout, command::capture, error};
 use crate::{
     domain::{
@@ -9,6 +10,12 @@ use crate::{
 };
 use std::env;
 use subprocess::Exec;
+#[derive(Clone, Copy)]
+pub(super) enum Delivery {
+    Completed,
+    Rejected,
+    Uncertain,
+}
 pub(super) struct Pane {
     pub id: String,
     pub owned: bool,
@@ -87,29 +94,39 @@ impl Pane {
                 "project_doc_max_bytes=0",
                 "-c",
                 &flags,
+                "-c",
+                "check_for_update_on_startup=false",
             ],
             45,
         )?;
         self.idle(task.agent, 120)?;
         self.verify(task)
     }
+    pub(super) fn screen(&self, name: &str) -> Result<String> {
+        self.call(
+            &[
+                "agent",
+                "read",
+                name,
+                "--source",
+                "recent-unwrapped",
+                "--lines",
+                "30",
+            ],
+            10,
+        )
+    }
     fn verify(&self, task: &Task<'_>) -> Result<String> {
-        let screen = self
-            .call(
-                &[
-                    "agent",
-                    "read",
-                    task.agent,
-                    "--source",
-                    "recent-unwrapped",
-                    "--lines",
-                    "30",
-                ],
-                10,
-            )?
-            .to_lowercase();
-        if screen.contains("need review before") || screen.contains("needs review before") {
-            return Err(error("HOOKS UNTRUSTED hooks need review"));
+        let screen = self.screen(task.agent)?;
+        check_hooks(&screen)?;
+        if screen.to_lowercase().contains("update available") {
+            println!("UPDATE BANNER");
+            self.idle(task.agent, 10)?;
+            let next = self.screen(task.agent)?;
+            check_hooks(&next)?;
+            if next.to_lowercase().contains("update available") {
+                return Err(error("reviewer startup blocked by update banner"));
+            }
         }
         let result = self
             .client
@@ -137,14 +154,21 @@ impl Pane {
         )?;
         Ok(())
     }
-    pub(super) fn send(&self, name: &str, session: &str, prompt: &str) -> Result<()> {
+    pub(super) fn send(&self, name: &str, session: &str, prompt: &str) -> Result<Delivery> {
         let reply = capture(
             Exec::cmd("codex").args(["queue", "--thread", session, "--message", prompt]),
             30,
         )?;
         println!("PROMPT_EXIT {}", reply.code);
+        if reply.code != 0
+            && serde_json::from_str::<serde_json::Value>(&reply.text)
+                .is_ok_and(|r| r["error"]["code"] == "agent_blocked")
+        {
+            return Ok(Delivery::Rejected);
+        }
         reply.success()?;
-        self.idle(name, 1800)
+        self.idle(name, 1800)?;
+        Ok(Delivery::Completed)
     }
     pub(super) fn close(&self, task: &Task<'_>, checkout: &Checkout) -> Result<bool> {
         if !self.owned {
@@ -152,7 +176,10 @@ impl Pane {
             return Ok(false);
         }
         let home = env::home_dir().ok_or_else(|| error("missing HOME"))?;
-        agents::pane::close(&self.client, &self.id, &self.values, &home).map_err(error)?;
+        if let Err(e) = agents::pane::close(&self.client, &self.id, &self.values, &home) {
+            println!("LEFT OPEN {}", self.id);
+            return Err(error(e));
+        }
         println!("CLOSED {}", self.id);
         checkout.remove(task)?;
         Ok(true)

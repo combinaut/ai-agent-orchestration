@@ -50,6 +50,7 @@ mod instructions;
 mod integrations;
 mod kit_links;
 mod preflight;
+mod review_skills;
 mod settings_hooks;
 mod settings_migration;
 mod watcher_services;

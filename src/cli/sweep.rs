@@ -151,10 +151,9 @@ pub(super) fn run(action: &Sweep) -> ExitCode {
         Sweep::Plan { base, head } => crate::external::reviews::sweep::show(Some((base, head))),
         Sweep::Tree => crate::external::reviews::sweep::show(None),
         Sweep::Check(check) | Sweep::Record(RecordAction::Check(check)) => {
-            return check.execute().map_or_else(
-                |e| super::report_error(ExitCode::FAILURE, super::one_line(&e.to_string())),
-                |()| ExitCode::SUCCESS,
-            );
+            return check
+                .execute()
+                .map_or_else(|e| failure(&e.to_string()), |()| ExitCode::SUCCESS);
         }
         Sweep::Record(RecordAction::Gate { pr, head }) => gate(pr, head),
         Sweep::PostReview {
@@ -171,4 +170,9 @@ pub(super) fn run(action: &Sweep) -> ExitCode {
             ExitCode::from(code)
         }
     }
+}
+
+pub(super) fn failure(message: &str) -> ExitCode {
+    eprintln!("ERROR: {}", super::one_line(message.trim_end()));
+    ExitCode::FAILURE
 }

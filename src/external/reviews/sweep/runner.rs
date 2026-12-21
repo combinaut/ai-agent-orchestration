@@ -29,7 +29,7 @@ fn reserve(answer: Answer, budget: &AtomicUsize) -> Result<Answer, String> {
 }
 impl Pool<'_> {
     pub(super) fn run(&self, jobs: &[Job]) -> Outcome<Vec<Answer>> {
-        self.schedule(jobs, |job| self.attempt(job))
+        self.schedule(jobs, |job| self.attempt(job, process::run))
             .map_err(|e| (AGENT_FAILURE, e))
     }
     fn schedule(
@@ -97,9 +97,13 @@ impl Pool<'_> {
         }
         Ok(())
     }
-    fn attempt(&self, job: &Job) -> Result<Answer, String> {
+    fn attempt(
+        &self,
+        job: &Job,
+        run: impl Fn(&Pool<'_>, &Job) -> Result<Answer, String>,
+    ) -> Result<Answer, String> {
         self.check()?;
-        let once = || process::run(self, job).map_err(|e| format!("{}: {e}", job.name));
+        let once = || run(self, job).map_err(|e| format!("{}: {e}", job.name));
         let first = match once() {
             Ok(a) => return Ok(a),
             Err(e) => e,
@@ -119,68 +123,5 @@ impl Pool<'_> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::{Mutex, mpsc::sync_channel};
-
-    fn pool(signal: &AtomicUsize, limit: Duration) -> Pool<'_> {
-        Pool {
-            runtime: "test",
-            model: "test",
-            folder: Path::new("."),
-            concurrency: 2,
-            timeout: limit,
-            deadline: Instant::now() + limit,
-            retries: 0.into(),
-            signal,
-            failed: false.into(),
-        }
-    }
-    #[test]
-    fn answers_share_one_byte_budget() {
-        let budget = AtomicUsize::new(4);
-        let answer = || Answer {
-            id: String::new(),
-            values: vec![],
-        };
-        assert!(reserve(answer(), &budget).is_ok());
-        assert!(reserve(answer(), &budget).is_ok());
-        assert!(reserve(answer(), &budget).is_err());
-    }
-
-    #[test]
-    fn free_slot_refills_before_slow_job_finishes() {
-        let signal = AtomicUsize::new(0);
-        let limit = Duration::from_secs(5);
-        let pool = pool(&signal, limit);
-        let jobs = ["slow", "fast", "next", "last"].map(|name| Job {
-            name: name.into(),
-            prompt: String::new(),
-            ids: vec![],
-        });
-        let (tx, rx) = sync_channel(1);
-        let rx = Mutex::new(rx);
-        let active = AtomicUsize::new(0);
-        let answers = pool
-            .schedule(&jobs, |job| {
-                assert!(active.fetch_add(1, Ordering::SeqCst) < 2);
-                match job.name.as_str() {
-                    "slow" => rx.lock().unwrap().recv_timeout(limit).unwrap(),
-                    "next" => tx.send(()).unwrap(),
-                    _ => (),
-                }
-                active.fetch_sub(1, Ordering::SeqCst);
-                Ok(Answer {
-                    id: job.name.clone(),
-                    values: vec![],
-                })
-            })
-            .unwrap();
-        assert!(
-            answers
-                .iter()
-                .map(|a| &a.id)
-                .eq(jobs.iter().map(|j| &j.name))
-        );
-    }
-}
+#[path = "runner_tests.rs"]
+mod tests;

@@ -1,7 +1,7 @@
 use super::{Client, Error, Reply, Request, Result, Time};
-use signal_hook::consts::SIGKILL;
+use rustix::process::{Pid, Signal, kill_process_group};
 use std::{env, io, path::Path, time::Duration};
-use subprocess::{Exec, ExecExt, Job, Redirection, unix::JobExt};
+use subprocess::{Exec, ExecExt, Job, Redirection};
 
 const CAP: usize = 32 * 1024 * 1024;
 const TICK: Duration = Duration::from_millis(100);
@@ -46,10 +46,15 @@ impl Client {
     }
     fn execute(&self, command: Exec, deadline: Time) -> Result<Reply> {
         self.check(deadline)?;
-        let mut job = command.start()?;
+        self.registered(command.start()?, deadline)
+    }
+    fn registered(&self, mut job: Job, deadline: Time) -> Result<Reply> {
+        let group = i32::try_from(job.pid()).ok().and_then(Pid::from_raw);
         let result = self.collect(&mut job, deadline);
+        if let Some(pid) = group {
+            let _ = kill_process_group(pid, Signal::KILL);
+        }
         if result.is_err() {
-            let _ = job.send_signal_group(SIGKILL);
             let _ = job.wait_timeout(Duration::from_secs(1));
             job.detach();
         }
@@ -100,3 +105,6 @@ impl Client {
         Error::Message("GitHub supervisor interrupted".into())
     }
 }
+
+#[cfg(test)]
+mod tests;

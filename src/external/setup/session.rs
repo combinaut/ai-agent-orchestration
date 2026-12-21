@@ -163,6 +163,12 @@ fn configure(facts: &mut Facts, text: &str, original: Option<&str>) -> Result<()
         return Ok(());
     }
     let parsed = super::Settings::parse(facts.settings.path.clone(), text)?;
+    super::registration::configure(
+        &mut facts.integration,
+        &facts.layout,
+        &facts.settings.path,
+        text,
+    )?;
     facts.settings.needs_write = original != Some(text);
     facts.settings.families = parsed.families;
     facts.settings.placeholders = parsed.placeholders;

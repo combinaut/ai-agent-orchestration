@@ -77,10 +77,8 @@ fn same(a: &Path, b: &Path) -> bool {
 }
 
 pub(super) fn shared_skills_alias(layout: &Layout) -> bool {
-    same(
-        &layout.home.join(".agents/skills"),
-        &layout.claude().join("skills"),
-    )
+    let shared = layout.home.join(".agents/skills");
+    same(&shared, &layout.claude().join("skills")) || same(&shared, &layout.repo.join("skills"))
 }
 
 pub(super) fn links(
@@ -145,4 +143,20 @@ pub(super) fn personal_entries(
     }
     result.extend(entries(metadata, false)?);
     Ok(result)
+}
+
+#[test]
+fn shared_skills_directory_can_point_into_clone() {
+    let home = tempfile::tempdir().unwrap();
+    let layout = Layout {
+        home: home.path().into(),
+        repo: home.path().join("kit"),
+        ..Layout::default()
+    };
+    let skills = layout.repo.join("skills");
+    fs::create_dir_all(layout.home.join(".agents")).unwrap();
+    std::os::unix::fs::symlink(&skills, layout.home.join(".agents/skills")).unwrap();
+    assert!(shared_skills_alias(&layout));
+    fs::create_dir_all(skills.join("review-prs")).unwrap();
+    assert!(shared_skills_alias(&layout));
 }

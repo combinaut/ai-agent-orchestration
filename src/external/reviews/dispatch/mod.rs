@@ -91,7 +91,7 @@ fn dispatch(task: &Task<'_>, api: &Read<'_>, extra: &str, model: &str) -> Result
         &pane,
         &before,
         disabled,
-        delivered.is_ok(),
+        delivered.unwrap_or(pane::Delivery::Uncertain),
     )?;
     println!("DONE {} {}", task.agent, pane.id);
     Ok(0)
@@ -116,9 +116,7 @@ fn failed(task: &Task<'_>, pane: &Pane, checkout: &Checkout, why: &str) -> Resul
     if why.starts_with("HOOKS UNTRUSTED") {
         println!("{why}");
         mark(task, Some(pane), "blocked", Some("hooks need review"))?;
-        if pane.owned {
-            pane.close(task, checkout)?;
-        }
+        pane.close(task, checkout)?;
     } else {
         println!("START FAILED");
         if pane.close(task, checkout)? {
@@ -150,4 +148,26 @@ fn open(task: &Task<'_>, checkout: &Checkout, extra: &str) -> Result<(Pane, Stri
         }
     }
     result
+}
+fn check_hooks(screen: &str) -> Result<()> {
+    let lower = screen.to_lowercase();
+    if lower.contains("hook needs review before") || lower.contains("hooks need review before") {
+        let hooks = [
+            "PostToolUse",
+            "PreToolUse",
+            "SessionEnd",
+            "SessionStart",
+            "UserPromptSubmit",
+        ]
+        .into_iter()
+        .filter(|h| screen.contains(h))
+        .collect::<Vec<_>>();
+        let names = if hooks.is_empty() {
+            "unknown hooks".into()
+        } else {
+            hooks.join(" ")
+        };
+        return Err(error(format!("HOOKS UNTRUSTED {names}")));
+    }
+    Ok(())
 }

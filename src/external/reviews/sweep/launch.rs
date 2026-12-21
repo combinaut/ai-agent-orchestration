@@ -8,15 +8,7 @@ fn message(e: impl std::fmt::Display) -> String {
 pub(super) fn command(pool: &Pool<'_>, job: &Job, dir: &Path) -> Result<Exec, String> {
     let schema = job.schema().to_string();
     let model = pool.model;
-    let path = env::var_os("PATH")
-        .and_then(|paths| {
-            env::split_paths(&paths)
-                .filter(|dir| dir.is_absolute())
-                .map(|dir| dir.join(pool.runtime))
-                .find(|p| p.is_file())
-        })
-        .ok_or_else(|| format!("{} is not on PATH", pool.runtime))?;
-    let command = Exec::cmd(path);
+    let command = executable(pool.runtime)?;
     if pool.runtime == "claude" {
         return Ok(claude(command, model, &schema, pool.folder));
     }
@@ -69,4 +61,21 @@ fn claude(command: Exec, model: &str, schema: &str, folder: &Path) -> Exec {
             "Write",
             "NotebookEdit",
         ])
+}
+fn executable(runtime: &str) -> Result<Exec, String> {
+    let path = env::var_os("PATH")
+        .and_then(|paths| {
+            env::split_paths(&paths)
+                .filter(|dir| dir.is_absolute())
+                .map(|dir| dir.join(runtime))
+                .find(|p| p.is_file())
+        })
+        .ok_or_else(|| {
+            if runtime == "codex" {
+                "codex is not on PATH; use --runtime claude".into()
+            } else {
+                format!("{runtime} is not on PATH")
+            }
+        })?;
+    Ok(Exec::cmd(path))
 }

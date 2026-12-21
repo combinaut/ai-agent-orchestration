@@ -142,3 +142,39 @@ mod tests {
         assert_eq!(history.entries.len(), 1);
     }
 }
+
+#[test]
+fn rejections_precede_unique_kept_claims_and_fields_are_bounded() {
+    use serde_json::json;
+    let mut h = History::default();
+    let mut r: Value = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/sweep-check/record.json"
+    ))
+    .unwrap();
+    r["items"][0]["summary"] = json!("kept claim");
+    let mut other = r["items"][0].clone();
+    other["verdict"] = json!("FALSE");
+    other["summary"] = json!("important rejection");
+    other["file"] = json!("a".repeat(61000));
+    other["category"] = json!("c".repeat(61000));
+    r["dropped"] = json!([other]);
+    assert!(h.add("a", r.clone()));
+    assert!(h.add("b", r));
+    let text = h.render().unwrap();
+    assert_eq!(text.lines().count(), 2);
+    assert!(text.lines().next().unwrap().contains("important rejection"));
+    assert!(text.lines().all(|s| s.len() < 1000));
+    assert!(text.contains("kept claim"));
+    let text = fit(&[
+        (false, "x".repeat(LIMIT - 200)),
+        (false, "L".repeat(300)),
+        (false, "short".into()),
+    ]);
+    assert!(text.len() <= LIMIT && !text.contains("LL") && text.contains("short"));
+    assert!(
+        text.lines()
+            .last()
+            .unwrap()
+            .contains("1 earlier sweep outcomes left out")
+    );
+}

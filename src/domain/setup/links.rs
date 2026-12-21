@@ -74,6 +74,17 @@ fn shared_owned(facts: &Facts, path: &Path, entry: &Entry) -> bool {
         || matches!(facts.entries.get(&claude), Some(Entry::Link { resolved: Some(p), .. }) if p == real)
 }
 
+impl Facts {
+    pub(crate) fn skill_collision(&self, path: &Path) -> bool {
+        !self.shared_skills_alias
+            && path.starts_with(self.layout.home.join(".agents/skills"))
+            && self
+                .entries
+                .get(path)
+                .is_some_and(|e| !shared_owned(self, path, e))
+    }
+}
+
 fn stale(facts: &Facts, path: &Path) -> bool {
     let Some(Entry::Link {
         target, resolved, ..
@@ -106,9 +117,7 @@ fn classify(facts: &Facts, path: &Path, target: &Path, replaced: &BTreeSet<PathB
     if path.ancestors().any(|p| replaced.contains(p)) {
         return LinkState::Missing;
     }
-    if path.starts_with(facts.layout.home.join(".agents/skills"))
-        && !shared_owned(facts, path, entry)
-    {
+    if facts.skill_collision(path) {
         return LinkState::Foreign;
     }
     if matches!(entry,Entry::Link{target:t,..} if t==target) {

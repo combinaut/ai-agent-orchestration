@@ -16,8 +16,10 @@ pub(crate) fn root() -> Outcome<()> {
 }
 pub(crate) fn slices(base: &str, head: &str) -> Outcome<Vec<Slice>> {
     let diff = |flag: &str| {
-        git_text(&[
+        let bytes = raw(&[
             "diff",
+            "--no-textconv",
+            "--no-ext-diff",
             flag,
             "-z",
             "-M",
@@ -25,8 +27,8 @@ pub(crate) fn slices(base: &str, head: &str) -> Outcome<Vec<Slice>> {
             base,
             head,
             "--",
-        ])
-        .map_err(fail)
+        ])?;
+        String::from_utf8(bytes).map_err(|_| fail("git diff printed a path that is not UTF-8"))
     };
     let files = Change::parse(&diff("--name-status")?, &diff("--numstat")?)
         .ok_or_else(|| fail("invalid git diff"))?;
@@ -94,7 +96,7 @@ pub(crate) fn tree() -> Outcome<Value> {
         .collect::<Vec<_>>();
     let digest = hash(format!("{{{}}}", items.join(", ")));
     Ok(
-        json!({"head":git_text(&["rev-parse","HEAD"]).map_err(fail)?.trim(),"status":hash(raw(&["status","--porcelain=v1","-z","--untracked-files=all"])?),"diff":hash(raw(&["diff","--binary","HEAD"])?),"cached":hash(raw(&["diff","--binary","--cached","HEAD"])?),"untracked":untracked,"untracked_hash":digest}),
+        json!({"head":git_text(&["rev-parse","HEAD"]).map_err(fail)?.trim(),"status":hash(raw(&["status","--porcelain=v1","-z","--untracked-files=all"])?),"diff":hash(raw(&["diff","--no-textconv","--no-ext-diff","--binary","HEAD"])?),"cached":hash(raw(&["diff","--no-textconv","--no-ext-diff","--binary","--cached","HEAD"])?),"untracked":untracked,"untracked_hash":digest}),
     )
 }
 pub(crate) fn show(range: Option<(&str, &str)>) -> Outcome<()> {

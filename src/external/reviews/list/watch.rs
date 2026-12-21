@@ -39,10 +39,9 @@ fn departure(api: &Read<'_>, url: &str, me: &str) -> Result<Option<&'static str>
     Ok(watch::departure(&pr, me, &saved))
 }
 fn departures(
-    api: &Read<'_>,
+    mut lookup: impl FnMut(&str) -> Result<Option<&'static str>>,
     before: &Value,
     after: &mut Value,
-    me: &str,
     lines: &mut Vec<String>,
 ) {
     for (index, (url, old)) in watch::missing(before, after).into_iter().enumerate() {
@@ -52,7 +51,7 @@ fn departures(
         }
         let title = field(old, "title");
         let misses = old["misses"].as_u64().unwrap_or(0).saturating_add(1);
-        match departure(api, url, me) {
+        match lookup(url) {
             Err(e) => {
                 after[url] = old.clone();
                 lines.push(format!("READFAIL departure {url} — {title}: {e}"));
@@ -81,7 +80,7 @@ fn cycle(client: &Client, scope: &Scope, before: &mut Option<Value>) -> Result<(
             let url = field(entry, "url");
             watch::event(url, &was[url], &mut after[url])
         }));
-        departures(&api, was, &mut after, &me, &mut lines);
+        departures(|url| departure(&api, url, &me), was, &mut after, &mut lines);
     }
     if api.deadline.is_some_and(|end| end.left(now()) <= 0.) {
         return Err(error("PR watch cycle timed out after 120s"));
@@ -152,7 +151,7 @@ pub(crate) fn events(path: &Path) -> Result<()> {
             n = 0;
         }
         current = Some(info.ino());
-        offset = forward(file, offset, &mut n, Path::new(&name))?;
+        offset = forward(file, offset, &mut n, Path::new(&name), &mut io::stdout())?;
     }
 }
 fn recovered(fails: u32) {
@@ -160,7 +159,7 @@ fn recovered(fails: u32) {
         println!("recovered: PR fetch works again");
     }
 }
-fn forward(file: File, offset: u64, n: &mut u64, pos: &Path) -> Result<u64> {
+fn forward(file: File, offset: u64, n: &mut u64, pos: &Path, out: &mut impl Write) -> Result<u64> {
     use std::io::{Read, Seek, SeekFrom};
     let mut input = BufReader::new(file);
     input.seek(SeekFrom::Start(offset))?;
@@ -181,10 +180,14 @@ fn forward(file: File, offset: u64, n: &mut u64, pos: &Path) -> Result<u64> {
             continue;
         }
         if PREFIXES.iter().any(|s| line.starts_with(s)) {
-            io::stdout().write_all(line.as_bytes())?;
-            io::stdout().flush()?;
+            out.write_all(line.as_bytes())?;
+            out.flush()?;
         }
         *n += 1;
         fs::write(pos, format!("{n}\n"))?;
     }
 }
+
+#[cfg(test)]
+#[path = "watch_tests.rs"]
+mod tests;

@@ -111,7 +111,7 @@ fn standalone_providers() {
     }
 }
 
-fn standalone(source: Source, id: &str) -> Vec<Candidate> {
+pub(super) fn standalone(source: Source, id: &str) -> Vec<Candidate> {
     let (brief, answer) = exchange(id);
     let user = json!({"type":"message","role":"user","content":brief});
     let rows = if matches!(source, Source::Claude) {

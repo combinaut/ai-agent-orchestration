@@ -1,4 +1,14 @@
 //! Review commands use isolated GitHub and Herdr executables.
+#[path = "reviews/acceptance.rs"]
+mod acceptance;
+#[path = "reviews/approval.rs"]
+mod approval;
+#[path = "reviews/deadlines.rs"]
+mod deadlines;
+#[path = "reviews/fixture.rs"]
+mod fixture;
+#[path = "reviews/sweep.rs"]
+mod sweep;
 use serde_json::{Value, json};
 use std::{
     env, fs,
@@ -10,9 +20,20 @@ use std::{
 const URL: &str = "https://github.com/acme/app/pull/1";
 const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 fn main() {
+    if env::var_os("CASE").is_some() {
+        if matches!(env::args().nth(1).as_deref(), Some("exec" | "-p")) {
+            sweep::agent();
+            return;
+        }
+        fixture::fake();
+        return;
+    }
     if env::var_os("FAKE_REVIEW").is_some() {
         fake();
         return;
+    }
+    if env::args().nth(1).as_deref() == Some("--sweep-parity") {
+        return sweep::parity::run();
     }
     let root = tempfile::tempdir().unwrap();
     let dir = root.path();
@@ -29,6 +50,10 @@ fn main() {
     assert_eq!(data["authors"][0]["session"], "reviewer");
     gate(dir);
     post(dir);
+    deadlines::run();
+    acceptance::run();
+    approval::run();
+    sweep::run();
 }
 fn gate(dir: &Path) {
     let state = dir.join("gate");

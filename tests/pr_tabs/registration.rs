@@ -39,6 +39,9 @@ fn chrome_launches_the_registered_host_with_one_allowed_origin() {
         modified
     );
 
+    fs::set_permissions(&launcher, fs::Permissions::from_mode(0o644)).unwrap();
+    register(root, &profile, &launcher, &executable);
+    assert_eq!(mode(&launcher), 0o755);
     launch(root, &launcher, id);
 }
 

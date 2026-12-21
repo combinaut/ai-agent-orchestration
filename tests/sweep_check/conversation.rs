@@ -79,3 +79,39 @@ fn conversation_steps() {
         .unwrap();
     refuses(&mut c.check(), "step payload is not a blob");
 }
+
+#[test]
+fn conversation_requires_both_markers_and_session() {
+    let c = Checkout::new();
+    c.record(&[UUID]);
+    let db = c.database();
+    db.execute(
+        "INSERT INTO steps VALUES(0,?1)",
+        [payload(&c.brief(), true)],
+    )
+    .unwrap();
+    run(&mut c.check(), 0);
+    for (text, system) in [
+        ("ordinary".to_owned(), true),
+        ("ordinary".to_owned(), false),
+        (c.brief().replace("worker", "another"), false),
+        (
+            format!(
+                "{}\nnote: worker asked",
+                c.brief().replace("worker", "worker0")
+            ),
+            false,
+        ),
+    ] {
+        db.execute("UPDATE steps SET step_payload=?1", [payload(&text, system)])
+            .unwrap();
+        refuses(&mut c.check(), "missing validator marker");
+    }
+    drop(db);
+    fs::write(c.dir.path().join(format!("{UUID}.db")), "not sqlite").unwrap();
+    c.put(
+        &super::BRAIN.replacen("/a/", &format!("/{UUID}/"), 1),
+        &serde_json::json!({"type":"USER_INPUT","content":c.brief()}),
+    );
+    run(&mut c.check(), 0);
+}
