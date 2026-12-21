@@ -9,6 +9,7 @@ mod models;
 mod quota;
 mod schema;
 mod validate;
+pub(crate) mod value;
 
 pub(crate) use layer::Layer;
 use std::collections::BTreeMap;

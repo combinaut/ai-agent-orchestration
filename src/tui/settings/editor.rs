@@ -1,6 +1,6 @@
 use super::{Kind, Setting};
 use crate::{
-    domain::settings::{Error, PROVIDERS, Result, TIERS, edit::separator},
+    domain::settings::{Error, PROVIDERS, Result, TIERS, value::separator},
     tui::widgets::{field, step},
 };
 use crossterm::event::{KeyCode as Key, KeyEvent};

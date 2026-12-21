@@ -2,7 +2,7 @@ use super::{
     App, Editor, Focus, Kind, Row,
     editor::{Entries, label},
 };
-use crate::{domain::settings::edit::separator, tui::theme::clean};
+use crate::{domain::settings::value::separator, tui::theme::clean};
 use ratatui::{style::Stylize, text::Line};
 
 pub(super) struct Item {
