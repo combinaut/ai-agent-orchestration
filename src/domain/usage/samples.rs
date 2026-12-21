@@ -1,26 +1,56 @@
-use super::FRESH;
+use super::{FIVE, FRESH, WEEK, Window};
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 use serde_json::Value;
 
 #[derive(Default)]
-pub(crate) struct Samples(Option<(Option<f64>, f64, f64)>);
+pub(crate) struct Samples([Option<Sample>; 3]);
+type Sample = (Option<f64>, f64, f64);
+const WINDOWS: [(&str, &str, Option<f64>); 3] = [
+    ("five_hour", "5-hour", Some(FIVE)),
+    ("seven_day", "Weekly", Some(WEEK)),
+    ("spend_limit", "Gateway spend", None),
+];
 
 impl Samples {
     pub(crate) fn record(&mut self, data: &Value, at: f64, now: f64) {
         if !(0.0..=FRESH).contains(&(now - at)) {
             return;
         }
-        let Some(pct) = data["seven_day_pct"].as_f64() else {
-            return;
-        };
-        let sample = Some((data["seven_day_resets_at"].as_f64(), pct, at));
-        if sample > self.0 {
-            self.0 = sample;
+        for (slot, (prefix, _, _)) in self.0.iter_mut().zip(WINDOWS) {
+            let Some(pct) = data[format!("{prefix}_pct")].as_f64() else {
+                continue;
+            };
+            let sample = Some((data[format!("{prefix}_resets_at")].as_f64(), pct, at));
+            if sample > *slot {
+                *slot = sample;
+            }
         }
+    }
+    pub(crate) fn limits(self) -> Vec<Window> {
+        self.0
+            .into_iter()
+            .zip(WINDOWS)
+            .filter_map(|(sample, (_, label, duration))| {
+                let Some((reset, pct, at)) = sample else {
+                    return (label == "Weekly").then(|| Window {
+                        label: label.into(),
+                        ..Window::default()
+                    });
+                };
+                Some(Window {
+                    label: label.into(),
+                    duration,
+                    used: (0.0..=100.).contains(&pct).then_some(pct),
+                    observed: Some(at),
+                    reset: reset.filter(|t| *t > 0. && *t < 253_402_300_799.),
+                    ..Window::default()
+                })
+            })
+            .collect()
     }
 
     pub(crate) fn weekly(&self, now: f64, tz: TimeZone) -> String {
-        let Some((reset, pct, at)) = self.0 else {
+        let Some((reset, pct, at)) = self.0[1] else {
             return "weekly: unknown".into();
         };
         let reading = format!("(reading {} old)", age(now - at));
@@ -51,7 +81,7 @@ fn age(seconds: f64) -> String {
     format!("{}h{:02}m", (mins / 60.).floor(), mins % 60.)
 }
 
-fn percent(n: f64) -> String {
+pub(super) fn percent(n: f64) -> String {
     let sci = format!("{n:.5e}");
     let (digits, power) = sci.split_once('e').unwrap_or_default();
     let power = power.parse::<i32>().unwrap_or_default();

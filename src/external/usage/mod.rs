@@ -67,3 +67,7 @@ pub(crate) fn line(paths: &ClaudePaths, color: bool, icons: bool) -> Option<Stri
         icons && icons::enabled(paths),
     ))
 }
+mod probe;
+mod rollouts;
+mod watch;
+pub(crate) use watch::watch;

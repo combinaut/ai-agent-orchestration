@@ -12,7 +12,9 @@ jiff = { version = "=1.0.2", default-features = false, features = ["std", "tz-sy
 serde_json = "=1.0.157"
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "std", "serde", "preserve_order"] }
 
-[dev-dependencies]
+rustix = { version = "=1.1.6", features = ["event", "process"] }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["hooks"] }
+signal-hook = "=0.4.6"
 tempfile = "=3.27.0"
 
 [lints.rust]

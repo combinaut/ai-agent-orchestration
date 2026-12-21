@@ -27,3 +27,16 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     }
     ExitCode::SUCCESS
 }
+pub(super) fn watch(repeat: bool, interval: i64) -> ExitCode {
+    if interval < 5 {
+        eprintln!(
+            "usage: usage_watch.py [-h] [--loop] [--interval INTERVAL]\nusage_watch.py: error: interval must be >= 5"
+        );
+        return ExitCode::from(2);
+    }
+    let seconds = u64::try_from(interval).unwrap_or(60);
+    match usage::watch(repeat, std::time::Duration::from_secs(seconds)) {
+        Ok(code) => ExitCode::from(code),
+        Err(e) => super::report_error(ExitCode::from(73), e),
+    }
+}

@@ -128,3 +128,12 @@ pub(crate) fn one_line(message: &str) -> String {
     }
     line
 }
+
+pub(crate) fn usage_refresh() -> Result<bool> {
+    let files = Files::select(&[])?;
+    let env = exports();
+    settings::check_exports(&env)?;
+    let layer = files.global(&mut Vec::new())?;
+    let values = settings::resolved(&files.home, &env, &layer, &mut Vec::new())?;
+    Ok(values["ORCH_HERDR_USAGE_AUTO_REFRESH"] != "0")
+}

@@ -12,6 +12,11 @@ struct Cli {
 
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Collect provider readings.
+    Watch {
+        #[command(subcommand)]
+        command: Watch,
+    },
     /// Show weekly usage and closed session costs.
     #[command(disable_help_flag = true)]
     Usage {
@@ -26,12 +31,28 @@ enum Command {
     },
 }
 
+#[derive(clap::Subcommand)]
+enum Watch {
+    /// Refresh the shared usage cache.
+    Usage {
+        #[arg(long = "loop")]
+        repeat: bool,
+        #[arg(long, default_value_t = 60, allow_negative_numbers = true)]
+        interval: i64,
+    },
+}
 mod settings;
 mod usage;
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     match Cli::try_parse() {
+        Ok(Cli {
+            command:
+                Command::Watch {
+                    command: Watch::Usage { repeat, interval },
+                },
+        }) => usage::watch(repeat, interval),
         Ok(Cli {
             command: Command::Usage { .. },
         }) => usage::run(&std::env::args().skip(2).collect::<Vec<_>>()),
