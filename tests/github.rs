@@ -1,4 +1,6 @@
 //! Isolated GitHub CLI contracts.
+#[path = "github/contracts.rs"]
+mod contracts;
 #[path = "github/write.rs"]
 mod write;
 use serde_json::Value;
@@ -12,10 +14,12 @@ fn main() -> ExitCode {
     if env::var_os("FAKE_GH").is_some() {
         return fake();
     }
+    contracts::chained_alias();
+    contracts::writes();
     poll();
     corrupt();
     writes();
-    alias();
+    contracts::alias();
     timeout();
     contention();
     cancel();
@@ -25,6 +29,7 @@ fn main() -> ExitCode {
 fn fake() -> ExitCode {
     assert_eq!(env::var("GH_DEBUG").unwrap(), "api");
     match env::var("FAKE_GH").unwrap().as_str() {
+        "contracts" => return contracts::gh(),
         "echo" => {
             println!("{}", env::args().skip(1).collect::<Vec<_>>().join("|"));
             return ExitCode::from(23);
@@ -145,22 +150,6 @@ fn contention() {
         String::from_utf8_lossy(&result.stderr).contains("waiting for another retry"),
         "{result:?}"
     );
-}
-fn alias() {
-    let root = tempfile::tempdir().unwrap();
-    let alias = root.path().join("github-write");
-    symlink(env!("CARGO_BIN_EXE_orch"), &alias).unwrap();
-    symlink(env::current_exe().unwrap(), root.path().join("gh")).unwrap();
-    let result = Command::new(alias)
-        .env_clear()
-        .env("PATH", root.path())
-        .env("HOME", root.path())
-        .env("FAKE_GH", "echo")
-        .args(["--timeout", "10", "pr", "create", "--title", "two words"])
-        .output()
-        .unwrap();
-    assert_eq!(result.status.code(), Some(23), "{result:?}");
-    assert_eq!(result.stdout, b"pr|create|--title|two words\n");
 }
 fn park() -> ! {
     loop {
