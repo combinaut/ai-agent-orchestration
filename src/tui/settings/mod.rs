@@ -23,15 +23,17 @@ enum Tab {
     Models,
     SourceControl,
     Advanced,
+    Update,
     Doctor,
 }
 
-const TABS: [(Tab, &str); 6] = [
+const TABS: [(Tab, &str); 7] = [
     (Tab::StatusLine, "Status line"),
     (Tab::Panels, "Panels"),
     (Tab::Models, "Models"),
     (Tab::SourceControl, "Source control"),
     (Tab::Advanced, "Advanced"),
+    (Tab::Update, "Update"),
     (Tab::Doctor, "Doctor"),
 ];
 
@@ -70,6 +72,7 @@ pub(super) struct App {
     notice: String,
     error: String,
     hits: Vec<(Rect, Hit)>,
+    update: super::update::App,
     doctor: doctor::Panel,
     ready: bool,
     pub(super) open_editor: bool,
@@ -101,6 +104,7 @@ impl App {
             notice: String::new(),
             error: String::new(),
             hits: vec![],
+            update: super::update::App::default(),
             doctor: doctor::Panel::default(),
             ready: false,
             open_editor: false,

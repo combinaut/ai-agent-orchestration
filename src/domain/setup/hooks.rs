@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::{Action, Facts};
 
-pub(super) const SESSION: &str = "bash ~/.claude/hooks/orch-update-check.sh";
+pub(super) const SESSION: &str = "orch update hook";
 const GUARD: &str = "python3 ~/.claude/hooks/guard-bash.py";
 
 #[derive(Debug, PartialEq, Eq)]

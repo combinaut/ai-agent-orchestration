@@ -1,5 +1,11 @@
 use super::{App, Focus, TABS, Tab};
 impl App {
+    pub(super) fn update_open(&self) -> bool {
+        self.tab == Tab::Update && self.query.is_none()
+    }
+    pub(in crate::tui) fn poll_update(&mut self) -> bool {
+        self.update.poll() && self.update_open()
+    }
     pub(super) fn visit(&mut self, tab: Tab) {
         self.tab = tab;
         self.focus = Focus::Browse;
@@ -7,6 +13,9 @@ impl App {
         self.query = None;
         self.notice.clear();
         self.refresh();
+        if tab == Tab::Update && self.doctor.live {
+            self.update.open();
+        }
         if tab == Tab::Doctor {
             self.doctor.open();
         }

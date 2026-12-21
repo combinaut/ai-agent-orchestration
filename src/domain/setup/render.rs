@@ -29,10 +29,23 @@ fn refresh(group: &mut Value, guard: &str) {
     }
 }
 
+fn session(groups: &mut Vec<Value>) {
+    let hooks = groups
+        .iter_mut()
+        .filter_map(|g| g["hooks"].as_array_mut())
+        .flatten();
+    for hook in hooks {
+        if hook["command"] == "bash ~/.claude/hooks/orch-update-check.sh" {
+            hook["command"] = json!(SESSION);
+            return;
+        }
+    }
+    groups.push(json!({"hooks":[{"type":"command","command":SESSION}]}));
+}
+
 fn edit(doc: &mut Value, change: &Change) -> Result<(), Error> {
     match change {
-        Change::Session => array(&mut doc["hooks"]["SessionStart"])?
-            .push(json!({"hooks":[{"type":"command","command":SESSION}]})),
+        Change::Session => session(array(&mut doc["hooks"]["SessionStart"])?),
         Change::Guard(cmd) => array(&mut doc["hooks"]["PreToolUse"])?
             .push(json!({"matcher":"Bash","hooks":[{"type":"command","command":cmd}]})),
         Change::RefreshGuard(cmd) => {

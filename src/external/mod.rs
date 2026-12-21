@@ -21,3 +21,4 @@ pub(crate) mod todo;
 pub(crate) mod transcripts;
 pub(crate) mod usage;
 pub(crate) mod watch;
+pub(crate) mod update;

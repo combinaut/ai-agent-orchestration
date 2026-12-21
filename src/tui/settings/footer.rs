@@ -41,6 +41,9 @@ impl App {
             Focus::Filter => "Enter Matches   Esc Back".into(),
             Focus::Close if self.draft.edits.is_empty() => "a Retry   s Skip   Esc Back".into(),
             Focus::Close => "a Apply   s Skip   Esc Back".into(),
+            _ if self.update_open() => {
+                "←→ Tab   ↑↓ Scroll   a Apply   / Filter   Esc/q Close".into()
+            }
             _ if self.doctor_open() => self.doctor.hint(),
             _ => self.keys(),
         }

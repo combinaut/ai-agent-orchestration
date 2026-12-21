@@ -49,7 +49,7 @@ impl Context {
                 name == "coordinator.json"
                     || name.starts_with("architect-") && name.ends_with(".json")
             })
-            .filter(|p| self.valid_binding(p) != Some(true))
+            .filter(|p| binding(&self.home, p).is_none())
             .count();
         if count > 0 {
             return Ok(Finding::bad(format!(
@@ -58,31 +58,30 @@ impl Context {
         }
         Ok(Finding::good("No stale native peer bindings."))
     }
-    fn valid_binding(&self, path: &Path) -> Option<bool> {
-        let info = path.symlink_metadata().ok()?;
-        let uid = getuid().as_raw();
-        if !info.is_file() || info.uid() != uid || info.mode() & 0o7777 != 0o600 {
-            return None;
-        }
-        let v: Value = serde_json::from_str(&read(path).ok()?).ok()?;
-        let id = v["pid"].as_i64()?.to_string();
-        let socket = v["socket"].as_str()?;
-        if socket != format!("/tmp/cc-socks/{id}.sock")
-            && socket != format!("/tmp/cc-socks-{uid}/{id}.sock")
-        {
-            return None;
-        }
-        test_kill_process(pid(&id)?).ok()?;
-        let file = self.home.join(format!(".claude/sessions/{id}.json"));
-        let session: Value = serde_json::from_str(&read(&file).ok()?).ok()?;
-        Some(
-            !v["session_id"].as_str()?.is_empty()
-                && !v["token"].as_str()?.is_empty()
-                && v["session_id"] == session["sessionId"]
-                && v.get("proc_start")? == &session["procStart"]
-                && v["socket"] == session["messagingSocketPath"],
-        )
+}
+pub(crate) fn binding(home: &Path, path: &Path) -> Option<Value> {
+    let info = path.symlink_metadata().ok()?;
+    let uid = getuid().as_raw();
+    if !info.is_file() || info.uid() != uid || info.mode() & 0o7777 != 0o600 {
+        return None;
     }
+    let v: Value = serde_json::from_str(&read(path).ok()?).ok()?;
+    let id = v["pid"].as_i64()?.to_string();
+    let socket = v["socket"].as_str()?;
+    if socket != format!("/tmp/cc-socks/{id}.sock")
+        && socket != format!("/tmp/cc-socks-{uid}/{id}.sock")
+    {
+        return None;
+    }
+    test_kill_process(pid(&id)?).ok()?;
+    let file = home.join(format!(".claude/sessions/{id}.json"));
+    let session: Value = serde_json::from_str(&read(&file).ok()?).ok()?;
+    (!v["session_id"].as_str()?.is_empty()
+        && !v["token"].as_str()?.is_empty()
+        && v["session_id"] == session["sessionId"]
+        && v.get("proc_start")? == &session["procStart"]
+        && v["socket"] == session["messagingSocketPath"])
+        .then_some(v)
 }
 
 use super::Exec;

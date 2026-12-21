@@ -1,0 +1,38 @@
+{
+  "gemini_probed_at": null,
+  "limits": {
+    "claude": [
+      {
+        "bucket_id": null,
+        "duration": null,
+        "label": "Weekly",
+        "observed": null,
+        "quota_group": null,
+        "reset": null,
+        "used": null
+      }
+    ],
+    "codex": [
+      {
+        "bucket_id": null,
+        "duration": 604800,
+        "label": "Weekly",
+        "observed": null,
+        "quota_group": null,
+        "reset": 4102444800,
+        "used": 13
+      }
+    ],
+    "gemini": [
+      {
+        "bucket_id": null,
+        "duration": 604800,
+        "label": "Weekly",
+        "observed": null,
+        "quota_group": null,
+        "reset": 4102444800.0,
+        "used": 50.0
+      }
+    ]
+  }
+}

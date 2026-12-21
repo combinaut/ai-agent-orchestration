@@ -4,6 +4,7 @@ use super::{
 use crate::domain::setup::Repair;
 use std::os::unix::fs::MetadataExt;
 mod records;
+pub(crate) use records::binding;
 type Probe = (&'static str, &'static str, fn(&Context) -> Result<Finding>);
 pub(super) const CHECKS: &[Probe] = &[
     ("Settings", "Run orch-settings.", |ctx| {

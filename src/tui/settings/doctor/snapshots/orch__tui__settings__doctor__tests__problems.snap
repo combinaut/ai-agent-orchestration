@@ -2,7 +2,7 @@
 source: src/tui/settings/doctor/tests.rs
 expression: "picture(&mut app, 96, 12)"
 ---
- Status line  Panels  Models  Source control  Advanced  Doctor
+ Status line  Panels  Models  Source control  Advanced  Update  Doctor
   Problems                    [ Fix all ]
     claude models             [ Fix ]  A newer model is available.
     Watchers                  [ Fix ]  Missing heartbeat.

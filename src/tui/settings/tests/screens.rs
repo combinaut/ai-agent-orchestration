@@ -38,6 +38,7 @@ fn native_tabs_wrap_in_both_directions() {
             "Models",
             "Source control",
             "Advanced",
+            "Update",
             "Doctor"
         ]
     );

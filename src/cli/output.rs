@@ -87,3 +87,22 @@ mod tests {
         assert_eq!(status, ExitCode::from(73));
     }
 }
+use super::{slot, Popup, OsString};
+pub(super) fn slot_status(args: Vec<OsString>) -> ExitCode {
+    match slot::run(args) {
+        Ok(code) => ExitCode::from(code),
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::from(error.exit_code())
+        }
+    }
+}
+impl Popup {
+    pub(super) fn run(self) -> ExitCode {
+        match self {
+            Self::Update { demo } => panel(crate::tui::update::run(demo)),
+            Self::Questions { path } => crate::tui::questions::run(&path),
+            Self::Settings => popup(),
+        }
+    }
+}

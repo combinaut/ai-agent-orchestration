@@ -21,6 +21,9 @@ use clap::{CommandFactory, Parser, Subcommand};
 mod doctor;
 mod legacy;
 mod setup;
+mod update;
+const USAGE_ERROR: u8 = 2;
+const CANNOT_CREATE: u8 = 73;
 
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
@@ -31,6 +34,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    Update { #[command(subcommand)] action: Option<update::Action> },
     Guard(guard::Options),
     /// Shares the machine's places for heavy jobs
     #[command(disable_help_flag = true)]
@@ -123,6 +127,7 @@ enum Command {
 
 #[derive(Subcommand)]
 enum Popup {
+    Update { #[arg(long)] demo: bool },
     /// Answer a Markdown question.
     Questions { path: std::path::PathBuf },
     /// Edit global settings.
@@ -145,6 +150,7 @@ fn dispatch() -> ExitCode {
 }
 fn execute(command: Command) -> ExitCode {
     match command {
+        Command::Update { action } => panel(update::run(action)),
         Command::Guard(opts) => guard::run(opts),
         Command::Slot { args } => slot_status(args),
         Command::Sidebar { action } => sidebar::run(action),
@@ -177,23 +183,7 @@ fn execute(command: Command) -> ExitCode {
     }
 }
 
-fn slot_status(args: Vec<OsString>) -> ExitCode {
-    match slot::run(args) {
-        Ok(code) => ExitCode::from(code),
-        Err(error) => {
-            eprintln!("{error}");
-            ExitCode::from(error.exit_code())
-        }
-    }
-}
-impl Popup {
-    fn run(self) -> ExitCode {
-        match self {
-            Self::Questions { path } => crate::tui::questions::run(&path),
-            Self::Settings => popup(),
-        }
-    }
-}
+use output::slot_status;
 mod output;
 use output::{
     ask, interactive, one_line, open, panel, parse_error, popup, report_error, status, trailing,
