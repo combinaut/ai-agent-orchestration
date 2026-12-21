@@ -1,6 +1,5 @@
 use super::{
-    Duration, Error, Instant, Result, Store, Value, json, load, nonce, now, questions::alive,
-    signals,
+    Duration, Error, Result, Store, Value, json, load, nonce, now, questions::alive, signals,
 };
 use signal_hook::{
     consts::{SIGHUP, SIGINT, SIGTERM},
@@ -10,6 +9,7 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
+use std::time::Instant;
 
 pub(crate) struct Ask {
     end: Instant,

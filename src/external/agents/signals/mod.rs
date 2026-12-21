@@ -7,7 +7,7 @@ use std::{
     fs::{self, File},
     io::Write,
     path::{Path, PathBuf},
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, SystemTime},
 };
 use tempfile::NamedTempFile;
 
@@ -73,7 +73,10 @@ impl Store {
             .open(self.panel.join(".answers.lock"))
             .map_err(denied)?;
         if let Some((ask, creating)) = wait {
-            try_lock(&file, ask, creating).map_err(denied)?;
+            super::lock::until(&file, ask.deadline(), Duration::from_millis(50), || {
+                creating && ask.cancelled()
+            })
+            .map_err(denied)?;
         } else {
             file.lock().map_err(denied)?;
         }
@@ -99,23 +102,5 @@ impl Store {
             Update::Save(value) => self.save(&path, &value.to_string())?,
         }
         Ok(())
-    }
-}
-
-fn try_lock(file: &File, ask: &Ask, creating: bool) -> io::Result<()> {
-    loop {
-        match file.try_lock() {
-            Ok(()) => return Ok(()),
-            Err(fs::TryLockError::Error(e)) => return Err(e),
-            Err(fs::TryLockError::WouldBlock) => (),
-        }
-        if creating && ask.cancelled() {
-            return Err(io::ErrorKind::Interrupted.into());
-        }
-        let left = ask.deadline().saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        std::thread::sleep(left.min(Duration::from_millis(50)));
     }
 }

@@ -1,9 +1,10 @@
-use super::{Error, Herdr, Result, Value, io};
+use super::{Error, Herdr, Result, Value};
 use crate::domain::agents::close::{cell, safe};
 use std::{
     fs::{self, File},
     io::Write,
     path::Path,
+    time::{Duration, Instant},
 };
 
 pub(super) fn capture(client: &impl Herdr, pane: &str, home: &Path) -> Result<Option<String>> {
@@ -52,7 +53,12 @@ pub(super) fn append(root: &Path, row: Option<&str>) -> Result<()> {
         .create(true)
         .append(true)
         .open(root.join("usage-ledger.tsv"))?;
-    file.try_lock().map_err(io::Error::from)?;
+    super::lock::until(
+        &file,
+        Instant::now() + Duration::from_secs(1),
+        Duration::from_millis(10),
+        || false,
+    )?;
     if file.metadata()?.len() == 0 {
         writeln!(
             file,
@@ -61,4 +67,23 @@ pub(super) fn append(root: &Path, row: Option<&str>) -> Result<()> {
     }
     writeln!(file, "{row}")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn contention_has_a_deadline() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("usage-ledger.tsv");
+        let owner = File::create(&path).unwrap();
+        owner.lock().unwrap();
+        let err = append(root.path(), Some("first")).unwrap_err();
+        assert!(matches!(err,Error::Io(e) if e.kind()==std::io::ErrorKind::TimedOut));
+        owner.unlock().unwrap();
+        append(root.path(), Some("second")).unwrap();
+        let data = fs::read_to_string(path).unwrap();
+        assert_eq!(data.lines().count(), 2);
+        assert!(data.ends_with("second\n"));
+    }
 }
