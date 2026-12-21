@@ -81,12 +81,12 @@ impl Stage {
         }
         None
     }
-    pub(super) fn input(&self) -> bool {
+    pub(in crate::domain::guard) fn input(&self) -> bool {
         if !shell(self.name()) {
             return false;
         }
         let inv = Invocation::parse(self);
-        !inv.command && (inv.stdin || inv.operand.is_none()) && self.doc.is_none()
+        !inv.command && (inv.stdin || inv.operand.is_none())
     }
     pub(super) fn script(&self) -> Option<(&str, bool)> {
         match self.name() {

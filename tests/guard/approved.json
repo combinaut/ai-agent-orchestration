@@ -1,0 +1,49 @@
+{
+  "search": [
+    "echo \"$(find / -name x)\"",
+    "echo \"$(rg foo ~)\"",
+    "echo `find / -name x`",
+    "echo `rg foo ~`"
+  ],
+  "kill": [
+    "cat <<'EOF' | sh\nkill -9 -1\nEOF",
+    "cat <<'EOF' | bash\npkill -f vite\nEOF",
+    "cat <<EOF\n$(kill $(pgrep -f vite))\nEOF",
+    "echo \"$(pkill -f vite)\"",
+    "y=`kill \\`pgrep -f vite\\``",
+    "cat <<-END | zsh -s\n\tkill -9 -1\n\tEND",
+    "eval <<'X'\npkill -f node\nX",
+    "cat <<< 'pkill node' | bash",
+    "cat <<END\nbefore $(pkill ruby) after\nEND",
+    "tee <<-END\n\t`pkill node`\n\tEND",
+    "cat <<STOP\n'$(pgrep -f ruby | xargs kill)'\nSTOP",
+    "printf \"%s\" \"a $(pkill node) b\"",
+    "x=\"$(/usr/bin/pkill ruby)\"",
+    "echo \"$(echo $(pkill vite))\"",
+    "echo `kill -9 \\`pgrep -f node\\``",
+    "printf %s `kill \\`pgrep --full ruby\\``",
+    "x=\"`kill -TERM \\`pgrep -f worker\\``\""
+  ],
+  "push": [
+    "cat <<'EOF' | bash\ngit push origin main\nEOF",
+    "$'\\x67it' push origin main",
+    "$'\\147it' push origin main",
+    "g$'\\u0069't push origin master",
+    "git p$'\\x75'sh origin $'ma\\x69n'",
+    "eval <<< 'git push origin main'",
+    "zsh <<END\ngit push origin master\nEND",
+    "sh <<< 'git push origin main'",
+    "echo \"$(git push origin main)\""
+  ],
+  "allow": [
+    "cat <<'END'\n$(pkill ruby)\nEND",
+    "cat <<END\n\\$(pkill ruby)\nEND",
+    "cat <<END\npkill node\nEND",
+    "echo '$(pkill node)'",
+    "cat <<< 'pkill node' | cat",
+    "echo <<END | sh\npkill node\nEND",
+    "sh 3<<END\npkill node\nEND",
+    "sh -c true <<< 'git push origin main'",
+    "echo \"$'\\x67it' push origin main\""
+  ]
+}

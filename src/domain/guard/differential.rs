@@ -67,3 +67,26 @@ print(json.dumps([guard['evaluate'](cmd, '/fixture/isolated') for cmd in json.lo
         );
     }
 }
+
+#[test]
+fn approved_denials() {
+    let corpus: std::collections::BTreeMap<String, Vec<String>> =
+        serde_json::from_str(include_str!("../../../tests/guard/approved.json")).unwrap();
+    for (kind, commands) in corpus {
+        let expected = match kind.as_str() {
+            "kill" => Some(super::BROAD_KILL),
+            "push" => Some(super::reasons::PUSH),
+            "search" => Some(super::SEARCH_ROOT),
+            "allow" => None,
+            _ => panic!("unknown group {kind}"),
+        };
+        check_commands(&commands, expected);
+    }
+}
+
+fn check_commands(commands: &[String], expected: Option<&str>) {
+    for cmd in commands {
+        let actual = denial(&FIXTURE, cmd, Path::new("/fixture/isolated"));
+        assert_eq!(actual.as_deref(), expected, "{cmd}");
+    }
+}

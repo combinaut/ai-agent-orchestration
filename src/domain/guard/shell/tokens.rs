@@ -20,6 +20,7 @@ pub(super) fn stages(tokens: Vec<Token>) -> Vec<Stage> {
         }
     }
     out.push(s.finish(End::List));
+    connect_inputs(&mut out);
     out
 }
 fn descriptor(w: &str, end: usize, next: Option<&Token>) -> bool {
@@ -36,7 +37,9 @@ fn redirect(
         return;
     };
     if op.starts_with("<<") && op != "<<<" {
-        s.doc = tokens.next().map(|t| t.to_str().into());
+        if let Some(body) = tokens.next() {
+            document(s, stdin, target.to_str(), body.to_str());
+        }
         tokens.next();
         return;
     }
@@ -55,5 +58,44 @@ fn descriptor_redirect(
 ) {
     if let Some(op) = tokens.next() {
         redirect(s, op.to_str(), stdin, tokens);
+    }
+}
+
+fn document(stage: &mut Stage, stdin: bool, tag: &str, body: &str) {
+    if brush_parser::unquote_str(tag) == tag
+        && let Ok(parts) =
+            brush_parser::word::parse_heredoc(body, &brush_parser::ParserOptions::default())
+    {
+        super::substitutions(&parts, &mut stage.subs);
+    }
+    if stdin {
+        stage.doc = Some(body.into());
+    }
+}
+
+fn connect_inputs(stages: &mut [Stage]) {
+    let mut pipe = None;
+    for stage in stages {
+        let input = stage
+            .doc
+            .as_ref()
+            .or_else(|| {
+                stage
+                    .redirects
+                    .iter()
+                    .find(|(op, _)| op == "<<<")
+                    .map(|(_, v)| v)
+            })
+            .cloned()
+            .or(pipe);
+        if stage.input() || stage.name() == "eval" {
+            stage.stdin_script = input;
+            pipe = None;
+            continue;
+        }
+        pipe = match (stage.name(), stage.end) {
+            ("cat" | "tee", End::Pipe | End::PipeBoth) => input,
+            _ => None,
+        };
     }
 }
