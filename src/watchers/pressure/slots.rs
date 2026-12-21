@@ -37,9 +37,7 @@ fn events(text: &str, now: i64) -> Result<Vec<Alert>> {
         .filter_map(|s| {
             let fields = pattern.captures(s)?;
             let at = fields[1].parse::<i64>().ok()?;
-            (0..=900)
-                .contains(&(now - at))
-                .then(|| Alert::start(&fields[2]))
+            (now.saturating_sub(at) <= 900).then(|| Alert::start(&fields[2]))
         })
         .take(100)
         .collect::<Vec<_>>();
@@ -58,6 +56,15 @@ mod tests {
         assert_eq!(take(d.path(), 111).unwrap().0, alerts);
         fs::remove_file(claim.unwrap()).unwrap();
         assert_eq!(take(d.path(), 112).unwrap().0, Vec::<Alert>::new());
+    }
+    #[test]
+    fn events_during_sampling_survive() {
+        let alerts = events(
+            "1001 SLOT KILLED abc pid=3 test\n1002 SLOT RUNLONG abc pid=3 test",
+            1000,
+        )
+        .unwrap();
+        assert_eq!(alerts.len(), 2);
     }
     #[test]
     fn recent_events_only() {

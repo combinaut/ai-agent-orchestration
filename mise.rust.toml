@@ -1,6 +1,7 @@
 [tools]
 ast-grep = "0.51.4"
 cargo-deny = "0.22.3"
+"cargo:cargo-mutants" = "27.1.0"
 rust = { version = "1.100.1", components = "rustfmt,clippy" }
 
 [tasks.format]
@@ -23,3 +24,6 @@ run = "cargo test --locked"
 
 [tasks.deny]
 run = "cargo deny --locked check advisories licenses"
+
+[tasks.mutants]
+run = "cargo mutants"

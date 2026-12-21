@@ -1,14 +1,20 @@
 use super::{Poll, Result, Value, github, invalid, json};
 
 impl Poll {
+    pub(crate) fn can_read(&self, now: super::Time) -> bool {
+        self.end.left(now) > 2.
+    }
     pub(super) fn call(&mut self, query: &str, vars: &Value) -> Result<Value> {
         for _ in 0..3 {
-            if self.end.left(github::now()) <= 2. {
+            if !self.can_read(github::now()) {
                 break;
             }
             let Some(mut page) = self.attempt(query, vars)? else {
                 continue;
             };
+            if let Some(message) = unresolved(&page, vars) {
+                return Err(invalid(message));
+            }
             if complete(&page, vars) {
                 return Ok(page["data"].take());
             }
@@ -64,6 +70,17 @@ impl Poll {
         Err(invalid(format!("{field} page limit")))
     }
 }
+fn unresolved<'a>(page: &'a Value, vars: &Value) -> Option<&'a str> {
+    if !vars["id"].is_string() || !vars["cursor"].is_null() {
+        return None;
+    }
+    page["errors"]
+        .as_array()?
+        .iter()
+        .filter_map(|e| e["message"].as_str())
+        .find(|s| s.contains("Could not resolve to a"))
+}
+
 fn connection(v: &Value) -> bool {
     let info = &v["pageInfo"];
     (info["hasNextPage"] == false || (info["hasNextPage"] == true && info["endCursor"].is_string()))
@@ -137,6 +154,8 @@ pub(super) fn included(pr: &Value, q: &str, me: &Value) -> bool {
         .and_then(|reviews| reviews.iter().find(|r| mine(&r["author"])))
         .is_some_and(|r| r["commit"]["oid"].is_string() && r["commit"]["oid"] != pr["headRefOid"])
 }
+#[cfg(test)]
+mod departures;
 #[cfg(test)]
 mod tests {
     use super::*;

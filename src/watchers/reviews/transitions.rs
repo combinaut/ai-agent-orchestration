@@ -1,6 +1,6 @@
 use super::*;
 use serde_json::json;
-fn fixture(mode: Mode) -> Snapshot {
+pub(super) fn fixture(mode: Mode) -> Snapshot {
     let pr = json!({"id":"pr","url":"url","title":"Title","number":7,"repository":{"nameWithOwner":"a/b"},"state":"OPEN","headRefOid":"a","reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[{"id":"a","isResolved":false},{"id":"b","isResolved":false}]},"latestReviews":{"pageInfo":{"hasNextPage":false},"nodes":[]},"latestOpinionatedReviews":{"pageInfo":{"hasNextPage":false},"nodes":[]},"reviews":{"nodes":[]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS","contexts":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}]}});
     Snapshot {
         mode,

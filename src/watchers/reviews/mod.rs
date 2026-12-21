@@ -69,7 +69,7 @@ fn collect(mode: Mode, old: &State, paths: &Paths) -> Result<Snapshot> {
     };
     failures::search(&mut poll, &mut snap)?;
     if !snap.local.keys().any(|k| k.starts_with("failed:github")) {
-        departures::collect(&mut poll, &mut snap, old)?;
+        departures::collect(&mut poll, &mut snap, old);
     }
     if mode == Mode::Pulls {
         poll.gates(&mut snap.rows, &snap.scope.clones);
@@ -92,12 +92,15 @@ fn for_page(rows: &mut BTreeMap<String, Value>, found: Vec<Value>) -> Result<()>
     }
     Ok(())
 }
-fn step(old: &State, s: &Snapshot, _now: i64) -> Result<(State, Vec<Alert>)> {
-    let mut state = State {
+fn checkpoint(old: &State) -> State {
+    State {
         seq: old.seq,
         before: old.before.clone(),
         ..State::default()
-    };
+    }
+}
+fn step(old: &State, s: &Snapshot, now: i64) -> Result<(State, Vec<Alert>)> {
+    let mut state = checkpoint(old);
     let mut alerts = Vec::new();
     let mut failed = s.local.clone();
     for (id, row) in &s.rows {
@@ -124,6 +127,9 @@ fn step(old: &State, s: &Snapshot, _now: i64) -> Result<(State, Vec<Alert>)> {
         departures::apply(s, &mut state, &mut alerts);
         authored::finish(&mut state, old, &mut alerts);
         failures::report(&failed, &mut state, old, &mut alerts);
+    }
+    if s.mode == Mode::Prs {
+        departures::retain(s, old, &mut state, &mut alerts, now);
     }
     state.since.insert("baseline".into(), 1);
     Ok((state, alerts))

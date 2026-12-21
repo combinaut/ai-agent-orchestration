@@ -157,7 +157,7 @@ pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Resu
         if !present(&directory("ORCH_USER_TODO_STATUS_DIR", "status"), &row)? {
             return Ok(false);
         }
-        watch::send(paths, &format!("architect-{owner}"), message)?;
+        watch::send(paths, a, message)?;
         row.delivered_at = Some(now.into());
         watch::atomic(&path, &serde_json::to_vec(&row)?)?;
         return Ok(true);
