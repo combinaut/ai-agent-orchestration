@@ -1,0 +1,64 @@
+use super::terminal;
+use super::{Path, fs, home};
+
+fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
+    terminal::Popup(
+        subprocess::Exec::cmd(env!("CARGO_BIN_EXE_orch"))
+            .arg("setup")
+            .env_clear()
+            .env("HOME", root)
+            .env("TERM", "xterm-256color")
+            .env(
+                "PATH",
+                format!(
+                    "{}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+                    root.display()
+                ),
+            )
+            .env("ORCH_ENV", "none")
+            .env("ORCH_REPO_URL", env!("CARGO_MANIFEST_DIR"))
+            .stdin(slave.try_clone().unwrap())
+            .stdout(slave.try_clone().unwrap())
+            .start()
+            .unwrap(),
+    )
+}
+fn wizard(root: &Path, first: bool) {
+    use std::{io::Write, time::Duration};
+    use terminal::{picture, restored, terminal};
+    let (mut master, slave) = terminal();
+    let before = rustix::termios::tcgetattr(&slave).unwrap();
+    let child = launch(root, &slave);
+    let screen = picture(&mut master, b"\x1b[?2026l");
+    if first {
+        assert!(screen.contains("Check this machine"), "{screen}");
+        master.write_all(b"\r\t\rtester\r\t\r\r").unwrap();
+    } else {
+        assert!(screen.contains("up to date"), "{screen}");
+        master.write_all(b"q\r").unwrap();
+    }
+    let last = picture(&mut master, b"\x1b[?1049l");
+    assert!(!first || last.contains("Installed"), "{last}");
+    assert_eq!(
+        child
+            .0
+            .wait_timeout(Duration::from_secs(5))
+            .unwrap()
+            .unwrap()
+            .code(),
+        Some(0)
+    );
+    restored(&slave, &before);
+}
+
+#[test]
+fn wizard_installs_then_reopens_at_plan() {
+    let tmp = home();
+    wizard(tmp.path(), true);
+    let config = fs::read_to_string(tmp.path().join(".claude/orchestration.toml")).unwrap();
+    assert_eq!(
+        config.parse::<toml::Table>().unwrap()["pr"]["author"].as_str(),
+        Some("tester")
+    );
+    wizard(tmp.path(), false);
+}

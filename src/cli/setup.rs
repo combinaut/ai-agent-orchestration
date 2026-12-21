@@ -1,5 +1,5 @@
 use std::{
-    io::{self, Write},
+    io::{self, IsTerminal, Write},
     path::PathBuf,
 };
 
@@ -44,6 +44,9 @@ impl Setup {
             return preview.run().map(|()| ExitCode::SUCCESS);
         }
         let session = Session::open(self.links_only, self.env)?;
+        if io::stdin().is_terminal() && io::stdout().is_terminal() {
+            return crate::tui::setup::run(&session);
+        }
         plain(&session)?;
         Ok(ExitCode::SUCCESS)
     }

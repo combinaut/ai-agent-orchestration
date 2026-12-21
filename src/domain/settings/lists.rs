@@ -2,7 +2,14 @@ use super::schema::{Kind, Setting};
 use super::validate::quoted;
 use std::collections::HashSet;
 
-pub(crate) const PROVIDERS: &[&str] = &["claude", "codex", "pi", "cursor", "gemini"];
+use crate::domain::agents::providers::TOOLS;
+pub(crate) const PROVIDERS: &[&str] = &[
+    TOOLS[0].id,
+    TOOLS[1].id,
+    TOOLS[4].id,
+    TOOLS[3].id,
+    TOOLS[2].id,
+];
 pub(crate) const TIERS: &[&str] = &["haiku", "sonnet", "opus", "fable"];
 pub(crate) const BLOCKS: &[&str] = &[
     "model", "context", "repo", "worktree", "branch", "style", "usage",

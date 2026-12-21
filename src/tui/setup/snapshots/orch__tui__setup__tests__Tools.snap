@@ -1,0 +1,22 @@
+---
+source: src/tui/setup/tests.rs
+expression: "picture(&mut app, 84)"
+---
+ orch setup  1 Check · 2 AI tools · 3 Settings · 4 Plan · 5 Install
+
+Which AI tools should the kit use?
+
+› [x] Claude Code    found       always on (architects run on it)
+  [x] Codex          found       worker gpt-5.6-terra · smart gpt-6.1-sol
+  [ ] Gemini (agy)   not found
+  [ ] Cursor         not found
+  [ ] pi             not found   local models
+
+
+
+
+
+
+
+
+↑↓ move · Enter models · Tab next · Esc back · q quit

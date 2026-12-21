@@ -13,7 +13,9 @@ mod session;
 pub(crate) use session::Session;
 mod checkout;
 mod child;
+mod detect;
 mod files;
+pub(crate) use detect::detect;
 mod machine;
 mod settings;
 

@@ -23,6 +23,9 @@ fn home() -> TempDir {
 }
 
 fn install(root: &Path, legacy: bool) {
+    install_env(root, legacy, "none");
+}
+fn install_env(root: &Path, legacy: bool, adapter: &str) {
     let mut command = if legacy {
         Command::new("/bin/bash")
     } else {
@@ -33,7 +36,7 @@ fn install(root: &Path, legacy: bool) {
         .env_clear()
         .env("HOME", root)
         .env("CI", "true")
-        .env("ORCH_ENV", "none")
+        .env("ORCH_ENV", adapter)
         .env(
             "PATH",
             format!(
@@ -126,3 +129,10 @@ fn plain_install_matches_shell_and_repairs_links() {
     install(new.path(), false);
     assert_eq!(actual, tree(new.path()));
 }
+
+#[path = "support/integrations.rs"]
+mod integrations;
+#[path = "support/terminal.rs"]
+mod terminal;
+#[path = "support/wizard.rs"]
+mod wizard;

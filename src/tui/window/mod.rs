@@ -20,10 +20,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-struct Screen;
+pub(super) struct Screen;
 
 impl Screen {
-    fn enter() -> io::Result<(Self, DefaultTerminal)> {
+    pub(super) fn enter() -> io::Result<(Self, DefaultTerminal)> {
         terminal::enable_raw_mode()?;
         let guard = Self;
         execute!(io::stdout(), EnterAlternateScreen, EnableMouseCapture)?;
@@ -49,13 +49,21 @@ pub(super) fn run(app: &mut App) -> io::Result<u8> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other("settings popup requires a terminal"));
     }
+    let stop = signals()?;
+    drive_popup(app, &stop)
+}
+
+pub(super) fn signals() -> io::Result<Arc<AtomicBool>> {
     let stop = Arc::new(AtomicBool::new(false));
     for sig in [SIGTERM, SIGHUP, SIGINT] {
         flag::register(sig, Arc::clone(&stop))?;
     }
+    Ok(stop)
+}
+fn drive_popup(app: &mut App, stop: &AtomicBool) -> io::Result<u8> {
     while !stop.load(Ordering::Relaxed) {
         let (guard, mut terminal) = Screen::enter()?;
-        if drive(app, &mut terminal, &stop).is_err() {
+        if drive(app, &mut terminal, stop).is_err() {
             return Ok(143);
         }
         drop(guard);
