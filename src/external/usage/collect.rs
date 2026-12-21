@@ -1,10 +1,10 @@
-use super::{ClaudePaths, now, probe, read, rollouts, samples};
+use super::{ClaudePaths, files, now, probe, read, rollouts};
 use crate::{Account, UsageSnapshot, domain::usage::Cache};
 use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
 use std::{
     env, fs,
-    io::{self, Read, Write},
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
@@ -34,7 +34,7 @@ pub(super) fn refresh(
         return Ok(());
     };
     let mut cache = Cache::parse(&read(&path).unwrap_or_default());
-    cache.claude = samples(root, start).limits();
+    cache.claude = files::samples(root, start).limits();
     let reply = probe::codex(stop, account);
     let observed = now();
     cache.codex(reply.as_ref(), observed, || {
@@ -54,21 +54,11 @@ pub(super) fn refresh(
 }
 
 fn config(home: &Path) -> Option<Value> {
-    const MAX: u64 = 8 * 1024 * 1024;
     let path = home.join(".claude.json");
     if !path.is_file() {
         return None;
     }
-    let mut bytes = Vec::new();
-    fs::File::open(path)
-        .ok()?
-        .take(MAX + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    if bytes.len() > 8 * 1024 * 1024 {
-        return None;
-    }
-    serde_json::from_slice(&bytes).ok()
+    files::bounded_json(&path, files::MAX_BYTES)
 }
 
 fn cached(paths: &ClaudePaths) -> Value {
@@ -79,7 +69,7 @@ impl UsageSnapshot {
     /// Loads saved readings without running providers.
     #[must_use]
     pub fn load(paths: &ClaudePaths) -> Self {
-        let bytes = fs::read(paths.root().join("coordinator/usage-ledger.tsv")).ok();
+        let bytes = files::ledger(paths.root()).ok();
         let ledger = bytes.as_deref().map(String::from_utf8_lossy);
         Self::saved(
             &cached(paths),

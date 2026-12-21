@@ -1,3 +1,4 @@
+mod files;
 mod icons;
 use super::paths::ClaudePaths;
 use crate::domain::usage::{self, Samples};
@@ -16,36 +17,10 @@ fn read(path: &Path) -> Option<Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
-fn samples(root: &Path, time: f64) -> Samples {
-    let mut samples = Samples::default();
-    let entries = fs::read_dir(root.join("context-usage"));
-    for entry in entries.into_iter().flatten().flatten() {
-        let path = entry.path();
-        if !entry.file_name().as_encoded_bytes().ends_with(b".usage") || !path.is_file() {
-            continue;
-        }
-        let Some(at) = fs::metadata(&path)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-        else {
-            continue;
-        };
-        let stamp = at.as_secs_f64();
-        if !(0.0..=usage::FRESH).contains(&(time - stamp)) {
-            continue;
-        }
-        if let Some(data) = read(&path) {
-            samples.record(&data, stamp, time);
-        }
-    }
-    samples
-}
-
 pub(crate) fn report(paths: &ClaudePaths) -> String {
     let time = now();
-    let weekly = samples(paths.root(), time).weekly(time, jiff::tz::TimeZone::system());
-    let ledger = match fs::read(paths.root().join("coordinator/usage-ledger.tsv")) {
+    let weekly = files::samples(paths.root(), time).weekly(time, jiff::tz::TimeZone::system());
+    let ledger = match files::ledger(paths.root()) {
         Ok(data) => usage::ledger(&String::from_utf8_lossy(&data)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => "ledger: none yet".to_string(),
         Err(_) => "ledger: unreadable".to_string(),
