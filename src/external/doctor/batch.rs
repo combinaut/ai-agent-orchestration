@@ -50,7 +50,10 @@ pub(crate) fn start_with(commands: &[&[String]], binary: &std::path::Path) -> io
         .mode(0o600)
         .open(dir.join("updates.lock"))?;
     lock.try_lock().map_err(|e| match e {
-        fs::TryLockError::WouldBlock => io::Error::other("Another update batch is running."),
+        fs::TryLockError::WouldBlock => io::Error::new(
+            io::ErrorKind::WouldBlock,
+            "Another update batch is running.",
+        ),
         fs::TryLockError::Error(e) => e,
     })?;
     let mut plan = tempfile::tempfile()?;

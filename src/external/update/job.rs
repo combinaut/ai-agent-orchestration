@@ -89,8 +89,17 @@ fn tools(commands: &[Vec<String>], binary: &std::path::Path) {
     }
     println!("Updating tools...");
     let commands = commands.iter().map(Vec::as_slice).collect::<Vec<_>>();
-    let result = batch::start_with(&commands, binary).and_then(|mut child| child.wait());
-    if !result.is_ok_and(|status| status.success()) {
-        println!("Tool updates failed or busy. See the Doctor update log.");
+    match batch::start_with(&commands, binary) {
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+            println!("Another tool update batch is running.");
+        }
+        result => {
+            if !result
+                .and_then(|mut child| child.wait())
+                .is_ok_and(|status| status.success())
+            {
+                println!("Tool updates failed. See the Doctor update log.");
+            }
+        }
     }
 }

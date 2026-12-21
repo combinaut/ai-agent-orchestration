@@ -183,6 +183,8 @@ fn busy_lock_and_hook_failures() {
 
 #[path = "support/update_cache.rs"]
 mod cache;
+#[path = "support/update_job.rs"]
+mod job;
 #[path = "support/update_popup.rs"]
 mod popup;
 #[path = "support/terminal.rs"]
