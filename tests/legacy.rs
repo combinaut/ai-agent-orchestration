@@ -20,7 +20,11 @@ fn seed(dir: &Path) {
         include_str!("../coordinator/watchers/fixtures/legacy-rules.toml"),
     )
     .unwrap();
-    fs::write(dir.join("a.js"), "jQuery\n").unwrap();
+    fs::write(
+        dir.join("a.js"),
+        format!("{}\njQuery\n", "x".repeat(17 * 1024 * 1024)),
+    )
+    .unwrap();
     fs::write(dir.join("empty.js.erb"), "").unwrap();
     fs::write(dir.join("binary.js"), "jQuery\0").unwrap();
     git(dir, &["add", "."]);
@@ -78,7 +82,7 @@ case "$*" in
  "pr diff "*) if [ -n "$LARGE" ];then echo too_large >&2;exit 1;fi
  printf 'diff --git a/a b/a\n+++ b/a\n@@ -1 +1 @@\n+hi\n';;
  "api --paginate "*) echo '[{"filename":"a","status":"added","additions":1}]';;
- "api repos/o/r/contents/a?ref=123") echo '{"encoding":"base64","size":3,"content":"aGkK"}';;
+ "api repos/o/r/contents/a?ref=123") printf "%s\n" '{"encoding":"base64","size":3,"content":"aG\nkK"}';;
  *) exit 2;;
 esac
 "#;

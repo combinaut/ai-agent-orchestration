@@ -134,21 +134,8 @@ impl<'a> Selection<'a> {
             })
             .map(|r| r.kind.as_str())
     }
-    pub(crate) fn kinds(&self, bytes: &[u8]) -> BTreeSet<&'a str> {
-        let Ok(text) = str::from_utf8(bytes) else {
-            return BTreeSet::new();
-        };
-        if text.contains('\0') {
-            return BTreeSet::new();
-        }
-        if text.is_empty() {
-            return self.classify("").into_iter().collect();
-        }
-        text.split_terminator('\n')
-            .filter_map(|line| self.classify(line))
-            .collect()
-    }
 }
 pub(crate) mod diff;
+mod stream;
 #[cfg(test)]
 mod tests;

@@ -1,5 +1,5 @@
 use super::{Error, Result, Rules};
-use similar::{Algorithm, DiffTag, capture_diff_slices};
+use similar::{Algorithm, DiffTag, capture_diff_slices_deadline};
 use std::fmt::Write;
 
 fn unquote(raw: &str) -> String {
@@ -102,7 +102,8 @@ pub(crate) fn inserted<'a>(path: &str, old: &str, new: &'a str) -> Result<Vec<&'
             "{path} has over 5000 lines and no patch"
         )));
     }
-    let ops = capture_diff_slices(Algorithm::Myers, &old, &new);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    let ops = capture_diff_slices_deadline(Algorithm::Myers, &old, &new, Some(deadline));
     let changes: Vec<_> = ops.iter().filter(|op| op.tag() != DiffTag::Equal).collect();
     if changes
         .iter()

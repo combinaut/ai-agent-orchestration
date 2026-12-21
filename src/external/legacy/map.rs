@@ -84,19 +84,6 @@ impl<'a> Blob<'a> {
             size: fields.next()?.parse().ok()?,
         })
     }
-    fn read<'b>(&self, data: &mut &'b [u8]) -> Result<&'b [u8]> {
-        let err = || {
-            Error::Invalid(format!(
-                "cannot read {} on origin/main: short read",
-                self.path
-            ))
-        };
-        let header = format!("{} blob {}\n", self.id, self.size);
-        let rest = data.strip_prefix(header.as_bytes()).ok_or_else(err)?;
-        let (bytes, end) = rest.split_at_checked(self.size).ok_or_else(err)?;
-        *data = end.strip_prefix(b"\n").ok_or_else(err)?;
-        Ok(bytes)
-    }
 }
 type Rows<'a> = BTreeSet<(&'a str, &'a str)>;
 impl Session {
@@ -110,18 +97,7 @@ impl Session {
         if batch.is_empty() {
             return Ok(());
         }
-        let mut ids = Vec::new();
-        for blob in batch {
-            writeln!(ids, "{}", blob.id)?;
-        }
-        let output = self.run(git(repo).args(["cat-file", "--batch"]), ids, 60)?;
-        let mut data = output.as_slice();
-        for blob in batch {
-            let bytes = blob.read(&mut data)?;
-            let kinds = rules.select(blob.path).kinds(bytes);
-            rows.extend(kinds.into_iter().map(|kind| (kind, blob.path)));
-        }
-        Ok(())
+        batch::read(repo, batch, rules, rows, self.0)
     }
 }
 fn publish(rows: &Rows) -> Result<()> {
@@ -157,3 +133,4 @@ fn publish(rows: &Rows) -> Result<()> {
     }
     Ok(())
 }
+mod batch;

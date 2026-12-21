@@ -1,5 +1,6 @@
-use super::{Error, Exec, Hits, Result, Session, Value, encode};
+use super::{Error, Hits, Result, Session, Value, encode};
 use crate::domain::legacy::diff::inserted;
+use base64::{Engine, engine::general_purpose::STANDARD};
 
 pub(super) fn fallback(
     session: &Session,
@@ -125,9 +126,9 @@ impl Reader<'_> {
         let encoded = path.split('/').map(encode).collect::<Vec<_>>().join("/");
         let endpoint = format!("repos/{repo}/contents/{encoded}?ref={rev}");
         let entry: Value = serde_json::from_str(&self.session.gh(&["api", &endpoint])?)?;
-        self.decode(path, &entry)
+        Self::decode(path, &entry)
     }
-    fn decode(&self, path: &str, entry: &Value) -> Result<Option<String>> {
+    fn decode(path: &str, entry: &Value) -> Result<Option<String>> {
         if entry["encoding"] != "base64" || entry["size"].as_u64().unwrap_or(0) > 1_000_000 {
             return Err(Error::Invalid(format!(
                 "{path} cannot be read in full (over 1000000 bytes)"
@@ -135,18 +136,8 @@ impl Reader<'_> {
         }
         let invalid = || Error::Invalid(format!("{path} has no readable content"));
         let content = entry["content"].as_str().ok_or_else(invalid)?;
-        let flag = if cfg!(target_os = "macos") {
-            "-D"
-        } else {
-            "-d"
-        };
-        let bytes = self
-            .session
-            .run(
-                Exec::cmd("/usr/bin/base64").arg(flag),
-                content.as_bytes().to_vec(),
-                5,
-            )
+        let bytes = STANDARD
+            .decode(content.replace(['\r', '\n'], ""))
             .map_err(|_| invalid())?;
         if bytes.len() > 1_000_000 {
             return Err(invalid());
