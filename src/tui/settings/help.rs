@@ -109,7 +109,6 @@ descriptions! {
     "install.repo_path" => ("Chooses the orchestrator checkout to install and update.", INSTALL),
     "install.env" => ("Chooses which environment integration to install.", INSTALL),
     "watchers.service" => ("Runs watchers as background services.", INSTALL),
-    "watchers.python3" => ("Chooses the Python executable used by watchers.", SERVICES),
     "watchers.pr_scope" => ("Chooses which GitHub pull requests the watchers search.", BOTH),
     "watchers.worker_model" => ("Sets the model label shown in dispatch records.", BOTH),
     "watchers.primary_repo" => ("Sets the main repository shown in dispatch records.", BOTH),

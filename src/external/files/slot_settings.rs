@@ -80,7 +80,7 @@ fn missing(path: &Path, home: &Path) -> Result<Values, String> {
         Err("not a regular file".into())
     } else if old.is_file() {
         Err(format!(
-            "missing; run install.sh to convert {}",
+            "missing; run orch setup to convert {}",
             old.display()
         ))
     } else {

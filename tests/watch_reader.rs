@@ -63,7 +63,7 @@ fn locked_or_oversized_inputs_leave_the_cursor_untouched() {
 fn watcher_caps_its_own_stderr_only() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
-    let state = d.join(".claude/coordinator/watchers/prod-context");
+    let state = d.join(".orch/logs/watchers");
     fs::create_dir_all(&state).unwrap();
     for name in ["other.stderr", "answers.stderr"] {
         let file = state.join(name);

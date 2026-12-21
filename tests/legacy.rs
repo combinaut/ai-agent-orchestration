@@ -69,7 +69,7 @@ fn map_matches_committed_examples() {
     assert!(skipped.status.success());
     assert_eq!(
         skipped.stderr,
-        b"legacy-map.sh: clone has no [[legacy.rules]] in its repo settings; nothing to map\n"
+        b"orch legacy map: clone has no [[legacy.rules]] in its repo settings; nothing to map\n"
     );
     fs::write(local, "[legacy]\nextra_pattern='x'").unwrap();
     assert_eq!(cmd.output().unwrap().status.code(), Some(1));

@@ -1,4 +1,4 @@
-# Install inputs. The first column selects the destination or identifies an input
+# Bin names link to the installed executable. Other entries select checkout files.
 # used by the installer or by installed tools. The second column is a Git pathspec.
 runtime install-paths
 runtime :(glob)env/*/**

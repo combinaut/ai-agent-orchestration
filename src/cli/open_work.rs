@@ -45,7 +45,7 @@ fn adapter(end: Instant) -> Result<Client> {
         "" | "herdr" => Ok(Client::new(&values, Some(end))),
         "none" => Err(Error::Unavailable("install.env is \"none\"".into())),
         name => Err(Error::Unavailable(format!(
-            "env adapter {name} has no open_work.py"
+            "env adapter {name} does not support open work"
         ))),
     }
 }

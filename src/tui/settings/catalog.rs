@@ -95,7 +95,6 @@ const ADVANCED: &[(&str, &str, &str)] = &[
     ("Review", "review.finalize_commands", "finalize_commands"),
     ("Review", "review.finalize_comment", "finalize_comment"),
     ("Watchers", "watchers.service", "service"),
-    ("Watchers", "watchers.python3", "python3"),
     ("Watchers", "watchers.pr_scope", "pr_scope"),
     ("Watchers", "watchers.worker_model", "worker_model"),
     ("Watchers", "watchers.primary_repo", "primary_repo"),

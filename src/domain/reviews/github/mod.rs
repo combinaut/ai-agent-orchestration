@@ -9,7 +9,7 @@ use trace::Trace;
 pub(crate) type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
-    #[error("usage: github_write.py [-h] [--timeout TIMEOUT] ...\ngithub_write.py: error: {0}")]
+    #[error("usage: github-write [-h] [--timeout TIMEOUT] ...\ngithub-write: error: {0}")]
     Usage(String),
     #[error("{0}")]
     Io(#[from] io::Error),

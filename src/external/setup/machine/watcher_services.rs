@@ -70,11 +70,7 @@ fn templates(
         .filter(|(_, path)| path.extension().is_some_and(|ext| ext == "template"))
         .map(|(_, path)| {
             let dest = layout.claude().join(path).with_extension("");
-            let template = match dest.file_name().and_then(|s| s.to_str()) {
-                Some("orch.coord-legacy-map.service") => include_str!("legacy-map.service").into(),
-                Some("orch.coord-legacy-map.plist") => include_str!("legacy-map.plist").into(),
-                _ => source.text(path)?,
-            };
+            let template = source.text(path)?;
             Ok((dest, paths(&template)?))
         })
         .collect()

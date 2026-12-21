@@ -61,7 +61,7 @@ fn failure(cmd: &mut Command, reason: &str) {
 fn committed_map() {
     let h = tempfile::tempdir().unwrap();
     let root = h.path();
-    failure(&mut map(root), "usage: legacy-map.sh");
+    failure(&mut map(root), "usage: orch legacy map");
     let mut cmd = fixture(root);
     fs::write(root.join("clone/app/new.rb"), "file-name").unwrap();
     fs::write(root.join("clone/app/a.rb"), "changed").unwrap();
@@ -113,7 +113,7 @@ fn preserves_map() {
     fs::write(&personal, "legacy.extra_pattern='x'").unwrap();
     failure(
         &mut cmd,
-        "legacy.extra_pattern: was removed; run install.sh to convert it to [[legacy.rules]]",
+        "legacy.extra_pattern: was removed; run orch setup to convert it to [[legacy.rules]]",
     );
     assert_eq!(fs::read_to_string(&path).unwrap(), "keep");
     fs::remove_file(personal).unwrap();

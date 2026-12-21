@@ -44,7 +44,7 @@ fn coordinator_wording() {
             "every file linked under 'Rules that bit us' before your first action",
             "decisions_<initiative>.md",
             "(1) `initiative_<initiative>.md` next to the handoff",
-            "initiative-check.py --handoff <path>",
+            "orch initiative-check --handoff <path>",
             "(5) `~/.claude/coordinator/notes.md`",
             "re-verify read-only any architect-made or worker-made decision",
             "including any linked rules index",
@@ -115,7 +115,7 @@ fn host_and_handoff() {
         "skills/coordinate/SKILL.md",
         "docs/architecture.md",
     ] {
-        contains(path, &["composer-state.py"]);
+        contains(path, &["orch composer-state"]);
     }
 }
 #[test]

@@ -165,6 +165,6 @@ fn daily_map_template_runs_the_binary() {
     let contents = fs::read_to_string(root.join(".claude/coordinator/service").join(unit)).unwrap();
     assert!(contents.contains(env!("CARGO_BIN_EXE_orch")));
     assert!(contents.contains("/example/repo space"));
-    assert!(!contents.contains("legacy-map.sh"));
+    assert!(contents.contains("legacy") && contents.contains("map"));
     assert!(!contents.contains("@ORCH_"));
 }

@@ -25,7 +25,7 @@ For Codex workers, the context watcher reads the bounded tail of the session's r
 Use the same tested decision helper with fresh sensor metadata and verified live-slot ownership. For a Codex fallback reading, pass the watcher-resolved effective window as `value.window`.
 
 ```bash
-printf '%s\n' '{"value":{"tokens":310000,"window":1000000},"answer":"FINISH 10000 checks","slot":false,"elapsed":0,"idle":false,"pending":false,"hard_pending":false}' | python3 ~/.claude/coordinator/watchers/worker_recycle.py
+printf '%s\n' '{"value":{"tokens":310000,"window":1000000},"answer":"FINISH 10000 checks","slot":false,"elapsed":0,"idle":false,"pending":false,"hard_pending":false}' | orch worker recycle
 ```
 
 Set `pending=true` after sending the ask (even at elapsed zero), and retain `hard_pending=true` after any HARD until the handoff completes. `WAIT_REPLY` waits for the original answer before timeout; `WAIT_SLOT` waits for release; `WAIT_DONE` waits for the step report; `HANDOFF_CLEAN_POINT` orders the next clean point; `HANDOFF_CALL_BOUNDARY` orders the next call boundary; `HANDOFF` proceeds now; `REASK_WHEN_IDLE` records the pending re-ask; `ASK` / `ASK_VALID_REPLY` send the question. The helper never sends messages or recycles a process itself.
@@ -46,12 +46,12 @@ Set `pending=true` after sending the ask (even at elapsed zero), and retain `har
 5. **Start the successor** in the same workspace and worktree, on the model in the handoff's `Model:` field:
    - `herdr pane split <old pane> --direction down --cwd <worktree> --no-focus`; the new pane is `result.pane.pane_id`. Never `herdr worktree open` the worktree again: on an open path it renames the workspace.
    - `herdr pane run <new pane> 'export CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false'`, then `herdr agent start <name>-next --kind claude --pane <new pane> -- --model <model> <effort flag> --strict-mcp-config` (`<effort flag>` is `--effort <level>` from the handoff's `Effort:` field, and nothing when that field is empty; the same choice as the first start: leave `--strict-mcp-config` out when the worker's brief needs an MCP tool) (any free name of at most 32 characters). Never `--resume` the old session: that loads its whole context again.
-   - For a Codex successor, start a fresh Codex session with `~/.claude/coordinator/codex-start.sh <name>-next <new pane> <worker|smart>` on the saved tier, preserving the configured routine/smart tier and reasoning effort; never resume the exhausted transcript. Deliver the brief through `codex queue`, then rebind native watcher destinations and verify a round-trip acknowledgement.
+   - For a Codex successor, start a fresh Codex session with `orch worker start --provider codex <name>-next <new pane> <worker|smart>` on the saved tier, preserving the configured routine/smart tier and reasoning effort; never resume the exhausted transcript. Deliver the brief through `codex queue`, then rebind native watcher destinations and verify a round-trip acknowledgement.
    - Prompt it once: *Read `<handoff path>` and only that, not the old transcript; it names your brief and rules. You own the review cycle of PR <n> from here. Write your report to `<report path>`. Do not call the `advisor` tool: each call re-reads the whole transcript uncached on the advisor model.*
    - For an open PR, have the successor author run `orch-gate record-author <pr-url> --head <live-head>` from its new pane before continuing.
    - With "no PR yet" in the handoff, say instead: *Continue the task from the handoff; no PR is open yet.* in place of the PR sentence.
    - Wait until `herdr agent get <name>-next` shows it working from the handoff.
-6. **Close the old pane** with `~/.claude/coordinator/watchers/close-pane.sh <old pane>`, then `herdr agent rename <name>-next <name>`, so slot names, reports and the sidebar keep one name.
+6. **Close the old pane** with `orch pane close <old pane>`, then `herdr agent rename <name>-next <name>`, so slot names, reports and the sidebar keep one name.
 7. **Record** the new pane id in your status file and handoff. The workspace and its `owner` tag stay the same, so PR events and the next worker threshold signal still come to you. The feed gets `RECYCLE-WORKER-SOFT <old pane> … cleared` (or HARD) when the old session leaves.
 
 ## Worker handoff template

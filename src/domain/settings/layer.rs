@@ -78,7 +78,7 @@ fn entry(
             _ => return Err("unknown key".into()),
         };
         return Err(format!(
-            "was removed; run install.sh to convert it to {replacement}"
+            "was removed; run orch setup to convert it to {replacement}"
         ));
     };
     if !setting.global() {
@@ -90,13 +90,14 @@ fn entry(
 fn ignored(key: &str, label: &str) -> Option<String> {
     let reason = match key {
         "install.radar_path" => "Radar integration retired",
+        "watchers.python3" => "watchers run in orch",
         "pr.repos" | "audit.git_watch_repos" | "focus.skip_architects" => {
             "repos and architects come from the open work"
         }
         _ => return None,
     };
     Some(format!(
-        "{label}: not read ({reason}). Run install.sh to drop it"
+        "{label}: not read ({reason}). Run orch setup to drop it"
     ))
 }
 

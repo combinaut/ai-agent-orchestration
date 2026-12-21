@@ -8,7 +8,7 @@ pub(crate) fn cap(root: &Path, mode: Mode) -> Result<()> {
         Mode::Inbox => "notifier",
         _ => mode.name(),
     };
-    let path = root.join(format!("coordinator/watchers/prod-context/{name}.stderr"));
+    let path = root.join(format!("{name}.stderr"));
     let Ok(meta) = path.symlink_metadata() else {
         return Ok(());
     };

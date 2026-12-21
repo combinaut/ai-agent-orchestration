@@ -36,7 +36,7 @@ const INVALID: &[(&str, &str)] = &[
     ),
     (
         "legacy.extra_pattern='x'",
-        "legacy.extra_pattern: was removed; run install.sh to convert it to [[legacy.rules]]",
+        "legacy.extra_pattern: was removed; run orch setup to convert it to [[legacy.rules]]",
     ),
     (
         "[pr\n",

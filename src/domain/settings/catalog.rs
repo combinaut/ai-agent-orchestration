@@ -47,7 +47,6 @@ catalog! { OPERATIONS;
     Global "install.repo_path" => ORCH_REPO_PATH, Kind::Path, "";
     Global "install.env" => ORCH_ENV, Kind::Text, "";
     Global "watchers.service" => ORCH_WATCHERS_SERVICE, Kind::Boolean, "0";
-    Global "watchers.python3" => ORCH_PYTHON3, Kind::Path, "python3";
     Global "watchers.pr_scope" => ORCH_WATCHERS_PR_SCOPE, Kind::Text, "";
     Global "watchers.worker_model" => ORCH_WATCHERS_WORKER_MODEL, Kind::Text, "";
     Global "watchers.primary_repo" => ORCH_WATCHERS_PRIMARY_REPO, Kind::Text, "";

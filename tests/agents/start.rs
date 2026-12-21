@@ -178,7 +178,7 @@ fn messages(home: &Path) -> Result {
     assert_eq!(
         String::from_utf8(out.stderr)?,
         format!(
-            "codex-start.sh: set models.codex_smart (ORCH_CODEX_SMART_MODEL) in {}\n",
+            "orch worker start --provider codex: set models.codex_smart (ORCH_CODEX_SMART_MODEL) in {}\n",
             config.display()
         )
     );
@@ -186,7 +186,7 @@ fn messages(home: &Path) -> Result {
     assert_eq!(
         String::from_utf8(out.stderr)?,
         format!(
-            "codex-start.sh: codex is off; add \"codex\" to providers.enabled (ORCH_PROVIDERS) in {}\n",
+            "orch worker start --provider codex: codex is off; add \"codex\" to providers.enabled (ORCH_PROVIDERS) in {}\n",
             config.display()
         )
     );

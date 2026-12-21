@@ -123,6 +123,7 @@ impl TomlSettings<'_> {
             ("audit", "git_watch_repos"),
             ("pr_tabs", "topics"),
             ("install", "radar_path"),
+            ("watchers", "python3"),
         ];
         self.get("statusline", "blocks").is_none()
             || retired.iter().any(|(s, k)| self.get(s, k).is_some())

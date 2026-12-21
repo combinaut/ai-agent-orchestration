@@ -154,7 +154,7 @@ fn codex(
         return;
     }
     let mut block = format!(
-        "{START}\nCopied from your Claude global rules. Edit those files, then run install.sh.\n"
+        "{START}\nCopied from your Claude global rules. Edit those files, then run orch setup.\n"
     );
     if let Some(s) = text {
         include(&mut block, claude, s);

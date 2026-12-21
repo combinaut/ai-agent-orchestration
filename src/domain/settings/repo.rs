@@ -40,7 +40,7 @@ fn entry(
             _ => return Err("unknown key".into()),
         };
         return Err(format!(
-            "was removed; run install.sh to convert it to {replacement}"
+            "was removed; run orch setup to convert it to {replacement}"
         ));
     };
     if setting.scope == Scope::Global {

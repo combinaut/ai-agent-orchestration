@@ -89,6 +89,6 @@ pub(in crate::external::setup) fn resume(layout: &Layout) -> Result<(), Error> {
 fn missing(file: &std::path::Path) -> Result<(), Error> {
     fs::remove_file(file)?;
     Err(Error::Services(
-        "Coordinator Monitor exited. Restart feed-monitor.sh in the Coordinator.".into(),
+        "Coordinator Monitor exited. Restart orch watch feed in the Coordinator.".into(),
     ))
 }

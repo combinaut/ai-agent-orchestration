@@ -34,7 +34,7 @@ pub(crate) fn map(repo: &str) -> Result<()> {
     )?
     else {
         eprintln!(
-            "legacy-map.sh: {repo} has no [[legacy.rules]] in its repo settings; nothing to map"
+            "orch legacy map: {repo} has no [[legacy.rules]] in its repo settings; nothing to map"
         );
         return Ok(());
     };
@@ -120,7 +120,7 @@ fn publish(rows: &Rows) -> Result<()> {
     for &(kind, name) in rows {
         if name.contains(['\t', '\n']) {
             eprintln!(
-                "legacy-map.sh: skipped '{}': a tab or newline in the name does not fit the TSV",
+                "orch legacy map: skipped '{}': a tab or newline in the name does not fit the TSV",
                 name.escape_default()
             );
             continue;

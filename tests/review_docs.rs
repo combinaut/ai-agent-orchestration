@@ -17,7 +17,7 @@ fn files(path: &str) -> impl Iterator<Item = String> {
 fn close_pane() {
     contains(
         "skills/review-prs/SKILL.md",
-        "coordinator/watchers/close-pane.sh",
+        "orch pane close",
     );
     assert!(files("skills/review-prs").all(|s| !s.contains("herdr pane close")));
 }

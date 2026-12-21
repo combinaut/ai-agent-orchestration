@@ -83,7 +83,7 @@ fn unusable_file_is_refused_or_warned_about() {
 
     let old = Home::new();
     fs::write(old.0.path().join(".claude/orchestration.env"), "").unwrap();
-    old.assert_refused("missing; run install.sh to convert ");
+    old.assert_refused("missing; run orch setup to convert ");
 }
 
 #[test]

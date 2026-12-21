@@ -29,7 +29,7 @@ fn fast_forward_installs_new_skill_and_protects_dirty_files() {
         preview.contains("update\t")
             && preview.contains("skills/test-update")
             && preview.contains("remove\t")
-            && preview.contains("coord-cycle.sh"),
+            && preview.contains("orch.coord-watcher-host.service.template"),
         "{preview}"
     );
     assert!(!preview.contains("register\t"));
@@ -46,7 +46,7 @@ fn fast_forward_installs_new_skill_and_protects_dirty_files() {
     );
     assert!(
         !root
-            .join(".claude/coordinator/watchers/coord-cycle.sh")
+            .join(".claude/coordinator/watchers/service/linux/orch.coord-watcher-host.service.template")
             .is_symlink()
     );
     assert_eq!(super::plan::preview(root, "none", &["--links-only"], 0), "");
@@ -109,7 +109,7 @@ fn add_skill(fixture: &Path) {
     git(fixture, &["add", "skills/test-update"]);
     git(
         fixture,
-        &["rm", "-q", "coordinator/watchers/coord-cycle.sh"],
+        &["rm", "-q", "coordinator/watchers/service/linux/orch.coord-watcher-host.service.template"],
     );
     git(
         fixture,

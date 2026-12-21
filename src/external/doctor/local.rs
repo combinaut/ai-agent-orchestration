@@ -34,12 +34,12 @@ pub(super) const CHECKS: &[Probe] = &[
     ),
     (
         "Gemini rules",
-        "Run install.sh to restore the Gemini plugin.",
+        "Run orch setup to restore the Gemini plugin.",
         |ctx| Ok(ctx.gemini()),
     ),
     (
         "Codex rules",
-        "Run install.sh and read its Codex lines.",
+        "Run orch setup and read its Codex lines.",
         Context::codex,
     ),
     (
@@ -119,7 +119,7 @@ impl Context {
             .iter()
             .any(|p| !dir.join(p).is_file())
         {
-            return Finding::bad("Run install.sh to restore the Gemini plugin, guard and rules.")
+            return Finding::bad("Run orch setup to restore the Gemini plugin, guard and rules.")
                 .with_repair(Repair::Gemini);
         }
         Finding::good("Gemini rules and guard are installed.")
@@ -138,7 +138,7 @@ impl Context {
             || !same(&path, &self.home.join(".claude/CLAUDE.md")) && !doctor::markers(&read(&path)?)
         {
             return Ok(
-                Finding::bad("Run install.sh and fix any Codex marker problem it reports.")
+                Finding::bad("Run orch setup and fix any Codex marker problem it reports.")
                     .with_repair(Repair::Codex),
             );
         }
@@ -162,7 +162,7 @@ impl Context {
             .collect::<Vec<_>>();
         if !missing.is_empty() {
             return Ok(Finding::bad(format!(
-                "Run install.sh; not linked in ~/.agents/skills: {}.",
+                "Run orch setup; not linked in ~/.agents/skills: {}.",
                 missing.join(", ")
             ))
             .with_repair(Repair::Codex));

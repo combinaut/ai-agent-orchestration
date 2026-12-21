@@ -38,7 +38,7 @@ impl Worker {
             Self::Close { .. } => "close-worker".into(),
             Self::Start { provider, .. } => providers::find(provider).map_or_else(
                 || "orch worker".into(),
-                |tool| format!("{}-start.sh", tool.name),
+                |tool| format!("orch worker start --provider {}", tool.name),
             ),
             Self::Recycle => "orch worker".into(),
         }
