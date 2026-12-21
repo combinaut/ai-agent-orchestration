@@ -1,3 +1,5 @@
+mod batch;
+pub(crate) use batch::batch;
 mod feed;
 mod native;
 mod queue;

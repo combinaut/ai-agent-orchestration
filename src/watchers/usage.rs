@@ -18,23 +18,39 @@ pub(super) fn scan(paths: &Paths, now: i64) -> Result<()> {
     } else {
         json!({"limits":{}})
     };
-    let readings = watch::files(&root.join("context-usage"))?
+    let readings = watch::batch(&root.join("context-usage"), "usage")?
         .iter()
-        .filter(|p| p.extension().is_some_and(|s| s == "usage"))
         .filter_map(|p| sample(p, now))
         .collect::<Vec<_>>();
     data["limits"]["claude"] = claude(&readings);
     if let Some(result) = quota::codex() {
         data["limits"]["codex"] = codex(&result, now);
     }
-    let age = now - data["gemini_probed_at"].as_i64().unwrap_or_default();
+    let age = now.saturating_sub(data["gemini_probed_at"].as_i64().unwrap_or_default());
     if !(0..300).contains(&age) {
         data["gemini_probed_at"] = now.into();
         if let Some(groups) = quota::gemini() {
             data["limits"]["gemini"] = gemini(&groups, now);
         }
     }
-    watch::atomic(&cache, &serde_json::to_vec(&data)?)
+    persist(&cache, data, now)
+}
+fn persist(cache: &Path, mut data: Value, now: i64) -> Result<()> {
+    for key in ["codex", "gemini"] {
+        let Some(rows) = data["limits"][key].as_array_mut() else {
+            continue;
+        };
+        rows.retain(|row| {
+            row["observed"]
+                .as_i64()
+                .is_some_and(|at| (0..=21600).contains(&now.saturating_sub(at)))
+        });
+    }
+    let bytes = serde_json::to_vec(&data)?;
+    if bytes.len() > 1024 * 1024 {
+        return Err(super::Error::Invalid("usage cache exceeds 1 MiB".into()));
+    }
+    watch::atomic(cache, &bytes)
 }
 fn sample(path: &Path, now: i64) -> Option<(i64, Value)> {
     let when = path

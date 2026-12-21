@@ -37,10 +37,7 @@ pub(super) fn collect(dir: &Path) -> Result<BTreeMap<String, Status>> {
         map.insert(dir.display().to_string(), Status::Unreadable);
         return Ok(map);
     }
-    for path in watch::files(dir)?
-        .iter()
-        .filter(|p| p.extension().is_some_and(|s| s == "md"))
-    {
+    for path in &watch::batch(dir, "md")? {
         let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
             continue;
         };

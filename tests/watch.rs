@@ -179,3 +179,20 @@ fn wake_rechecks_live_codex_and_clears_receipt() {
     assert!(text.contains("Recovery answer: go"));
     assert!(!root.join("coordinator-feed.log").exists());
 }
+#[test]
+fn malformed_claim_does_not_block_another_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let q = root.join(".claude/coordinator/questions");
+    fs::create_dir_all(&q).unwrap();
+    for slug in ["one", "two"] {
+        fs::write(q.join(format!("{slug}.md")), "question").unwrap();
+        fs::write(q.join(format!("{slug}.answer")), "yes").unwrap();
+    }
+    fs::write(q.join("one.first.answer.processing"), [255]).unwrap();
+    run(root, "answers");
+    assert!(q.join("one.answer").exists());
+    let events = fs::read_to_string(root.join("answers.alerts")).unwrap();
+    assert!(events.contains("ANSWER two: yes"));
+    assert!(events.contains("ANSWERS READFAIL"));
+}

@@ -150,6 +150,10 @@ impl Poll {
         }
         Err(invalid("search exceeded 20 pages"))
     }
+    pub(crate) fn limit_departures(&mut self) {
+        let now = github::now();
+        self.end = now.after(self.end.left(now).min(60.));
+    }
     pub(crate) fn departed(&mut self, id: &str) -> Result<Value> {
         let (_, fragment) = SEARCH
             .split_once("fragment Fields")

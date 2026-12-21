@@ -36,19 +36,18 @@ fn collect(mode: Mode, old: &State, paths: &Paths) -> Result<Snapshot> {
     for query in &scope.queries {
         for_page(&mut rows, poll.search(query)?)?;
     }
-    if mode != Mode::Audit {
-        departures(&mut poll, &mut rows, old)?;
-    }
-    let mut snap = Snapshot {
+    let local = if mode == Mode::Audit {
+        audit::collect(&scope, &cfg, paths)?
+    } else {
+        departures(&mut poll, &mut rows, old)?
+    };
+    let snap = Snapshot {
         mode,
         scope,
         rows,
         bot: cfg["ORCH_BOT_REVIEWER_LOGIN"].clone(),
-        local: BTreeMap::new(),
+        local,
     };
-    if mode == Mode::Audit {
-        snap.local = audit::collect(&snap.scope, &cfg, paths)?;
-    }
     Ok(snap)
 }
 struct Snapshot {
@@ -67,18 +66,29 @@ fn for_page(rows: &mut BTreeMap<String, Value>, found: Vec<Value>) -> Result<()>
     }
     Ok(())
 }
-fn departures(poll: &mut Poll, rows: &mut BTreeMap<String, Value>, old: &State) -> Result<()> {
-    let missing = old
+fn departures(
+    poll: &mut Poll,
+    rows: &mut BTreeMap<String, Value>,
+    old: &State,
+) -> Result<BTreeMap<String, String>> {
+    poll.limit_departures();
+    let mut missing = old
         .active
         .keys()
         .filter_map(|k| k.strip_prefix("id:"))
-        .filter(|id| !rows.contains_key(*id))
-        .take(10);
+        .filter(|id| !rows.contains_key(*id));
     let mut departed = vec![];
-    for id in missing {
-        departed.push(poll.departed(id)?);
+    for id in missing.by_ref().take(10) {
+        let row = poll.departed(id)?;
+        if row["state"] != "OPEN" {
+            departed.push(row);
+        }
     }
-    for_page(rows, departed)
+    let deferred = missing
+        .map(|id| (format!("id:{id}"), String::new()))
+        .collect();
+    for_page(rows, departed)?;
+    Ok(deferred)
 }
 fn step(old: &State, s: &Snapshot, _now: i64) -> Result<(State, Vec<Alert>)> {
     let mut state = State {

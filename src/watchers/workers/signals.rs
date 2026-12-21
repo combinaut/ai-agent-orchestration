@@ -16,10 +16,7 @@ pub(super) fn collect(paths: &Paths, roster: &Roster, now: i64) -> Result<Signal
         return Ok(out);
     }
     let time = std::time::Duration::from_secs(now.unsigned_abs()).as_secs_f64();
-    for path in watch::files(&dir)?
-        .iter()
-        .filter(|p| p.extension().is_some_and(|s| s == "json"))
-    {
+    for path in &watch::batch(&dir, "json")? {
         let record: Value = serde_json::from_str(&watch::read(path, 1024 * 1024)?)?;
         let answered = path.with_extension("answer").try_exists()?;
         out.observe(&record, roster, time, answered);
