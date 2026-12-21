@@ -29,6 +29,8 @@ impl Key {
             .join(format!("{bucket}.json"));
         let mut paths = std::collections::BTreeSet::from(inputs::defaults(home));
         paths.insert(config.to_owned());
+        paths.insert(config.with_file_name("remotes"));
+        paths.insert(config.with_file_name("branches"));
         paths.insert(dir.join("config.worktree"));
         let custom = env::vars_os().any(|(k, _)| k.as_encoded_bytes().starts_with(b"GIT_CONFIG"));
         let defaults = (!custom).then(|| Inputs::capture(paths)).flatten();
