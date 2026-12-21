@@ -1,4 +1,5 @@
 use super::*;
+use std::{process::Command, thread};
 
 const OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
 const PROBE_DEADLINE: Duration = Duration::from_millis(200);
@@ -29,6 +30,36 @@ fn probe_without_pipes_still_times_out() {
 #[test]
 fn descendant_holding_a_pipe_still_times_out() {
     assert_times_out("sleep 4 & exit 0");
+}
+
+#[test]
+fn timeout_kills_descendant_after_its_parent_exits() {
+    let dir = tempfile::tempdir().unwrap();
+    let fifo = dir.path().join("descendant");
+    assert!(
+        Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let reader = Exec::cmd("/bin/sh")
+        .args(["-c", r#"exec cat < "$1""#, "reader"])
+        .arg(&fifo);
+    let script = format!(
+        r#"{WATCHDOG}
+(printf x >&3; exec sleep 4) 3> "$1" & exit 0"#
+    );
+    let probe = Exec::cmd("/bin/sh")
+        .args(["-c", &script, "probe"])
+        .arg(&fifo);
+
+    let (result, pipe) = thread::scope(|scope| {
+        let read_pipe = scope.spawn(|| execute(reader, TEST_DEADLINE));
+        (execute(probe, PROBE_DEADLINE), read_pipe.join().unwrap())
+    });
+    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+    assert_eq!(pipe.unwrap().stdout, b"x");
 }
 
 #[test]
