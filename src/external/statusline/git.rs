@@ -1,10 +1,11 @@
 mod cache;
+mod inputs;
 use crate::{
     domain::statusline::Repository,
     external::{publish, usage},
 };
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
     time::{Duration, Instant},
 };
@@ -14,7 +15,13 @@ fn name(path: &Path) -> String {
         .to_string_lossy()
         .into_owned()
 }
-fn checkout(path: &Path) -> Option<(Repository, std::path::PathBuf)> {
+struct Checkout<'a> {
+    root: &'a Path,
+    repo: Repository,
+    config: PathBuf,
+    dir: PathBuf,
+}
+fn checkout(path: &Path) -> Option<Checkout<'_>> {
     let marker = path.join(".git");
     let git = if marker.is_dir() {
         marker
@@ -43,46 +50,66 @@ fn checkout(path: &Path) -> Option<(Repository, std::path::PathBuf)> {
         config = common.join("config");
         repo.tree = std::mem::replace(&mut repo.name, name(common.parent()?));
     }
-    Some((repo, config))
+    Some(Checkout {
+        root: path,
+        repo,
+        config,
+        dir: git,
+    })
 }
-fn remote(path: &Path, repo: &mut Repository) {
-    let deadline = Instant::now() + Duration::from_secs(1);
-    let git = |args: &[&str]| {
-        usage::output(
-            Command::new("git")
-                .arg("--no-optional-locks")
-                .arg("-C")
-                .arg(path)
-                .args(args),
-            deadline,
-        )
-    };
-    let tracking = (!repo.branch.is_empty())
-        .then(|| {
-            git(&[
+fn git(path: &Path, args: &[&str]) -> Option<String> {
+    usage::output(
+        Command::new("git")
+            .arg("--no-optional-locks")
+            .arg("-C")
+            .arg(path)
+            .args(args),
+        Instant::now() + Duration::from_secs(1),
+    )
+}
+
+fn remote(path: &Path, repo: &mut Repository) -> Option<()> {
+    let tracking = if repo.branch.is_empty() {
+        String::new()
+    } else {
+        git(
+            path,
+            &[
                 "for-each-ref",
                 "--count=1",
                 "--format=%(upstream:remotename)|%(upstream:remoteref)",
                 &format!("refs/heads/{}", repo.branch),
-            ])
-        })
-        .flatten()
-        .unwrap_or_default();
+            ],
+        )?
+    };
     let (remote, branch) = tracking
         .split_once('|')
         .filter(|(r, _)| !matches!(*r, "" | "."))
         .unwrap_or(("origin", ""));
+    repo.remote = git(path, &["remote", "get-url", "--", remote])?;
     repo.upstream = branch.strip_prefix("refs/heads/").unwrap_or(branch).into();
-    repo.remote = git(&["remote", "get-url", "--", remote]).unwrap_or_default();
+    Some(())
 }
+
 pub(crate) fn repository(cwd: &str, home: Option<&Path>) -> Repository {
     let path = Path::new(cwd);
-    if let Ok(root) = path.canonicalize()
-        && let Some((mut repo, config)) = root.ancestors().find_map(checkout)
+    if let Ok(cwd) = path.canonicalize()
+        && let Some(Checkout {
+            root,
+            mut repo,
+            config,
+            dir,
+        }) = cwd.ancestors().find_map(checkout)
     {
-        if let Some(home) = home {
-            cache::resolve(home, &config, &mut repo, |r| remote(path, r));
-        }
+        let Some(home) = home else {
+            return repo;
+        };
+        let key = cache::Key::new(home, &config, &dir, &repo.branch);
+        key.resolve(&mut repo, |r| {
+            let files = inputs::Inputs::discover(root, home);
+            remote(root, r)?;
+            files
+        });
         return repo;
     }
     Repository {

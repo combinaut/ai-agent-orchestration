@@ -59,7 +59,7 @@ fn line(home: &std::path::Path) -> String {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let data = serde_json::json!({"workspace":{"current_dir":home}});
+    let data = serde_json::json!({"workspace":{"current_dir":home.join("subdir")}});
     writeln!(child.stdin.take().unwrap(), "{data}").unwrap();
     let result = child.wait_with_output().unwrap();
     assert!(result.status.success());
@@ -67,6 +67,7 @@ fn line(home: &std::path::Path) -> String {
 }
 fn tracked(root: &std::path::Path) {
     git(root, &["init", "-q", "-b", "topic"]);
+    fs::create_dir(root.join("subdir")).unwrap();
     git(
         root,
         &[
@@ -152,4 +153,34 @@ fn failed_publications_leave_no_temporary_files() {
     }
     assert_eq!(fs::read_dir(dir.join("panes")).unwrap().count(), 1);
     assert_eq!(fs::read_dir(dir).unwrap().count(), 2);
+}
+
+#[test]
+fn links_follow_nested_includes_and_worktree_config() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    tracked(root);
+    git(root, &["config", "extensions.worktreeConfig", "true"]);
+    git(root, &["config", "--unset", "branch.topic.merge"]);
+    git(root, &["config", "--worktree", "include.path", "../outer"]);
+    fs::write(root.join("outer"), "[include]\npath = inner\n").unwrap();
+    assert!(line(root).contains("github.com/test/shop"));
+    fs::write(
+        root.join("inner"),
+        "[url \"https://gitlab.com/\"]\ninsteadOf = https://user:secret@github.com/\n",
+    )
+    .unwrap();
+    assert!(line(root).contains("gitlab.com/test/shop"));
+    fs::write(root.join("inner"), "").unwrap();
+    assert!(line(root).contains("github.com/test/shop"));
+    git(
+        root,
+        &[
+            "config",
+            "--worktree",
+            "branch.topic.merge",
+            "refs/heads/local",
+        ],
+    );
+    assert!(line(root).contains("/tree/local"));
 }
