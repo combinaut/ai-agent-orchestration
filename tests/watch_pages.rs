@@ -37,7 +37,7 @@ fn deleted_review_does_not_block_merged_checkpoint() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     departure_reader(root);
-    let db = seed_reviews(root);
+    let db = seed_reviews(root, "repo:test/example");
     let output = watch(root).output().unwrap();
     assert!(
         output.status.success(),
@@ -47,16 +47,14 @@ fn deleted_review_does_not_block_merged_checkpoint() {
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("READFAIL departure deleted"));
     assert!(text.contains("Change (url): MERGED"));
-    let data: String = db
-        .query_row("SELECT data FROM scans WHERE mode='prs'", [], |r| r.get(0))
-        .unwrap();
-    let state: serde_json::Value = serde_json::from_str(&data).unwrap();
+    let state = checkpoint(&db);
+    assert_eq!(state["seq"], 8);
     assert_eq!(state["active"]["id:deleted"], "1");
     assert!(state["active"]["id:merged"].is_null());
     assert_eq!(state["before"]["url"]["state"], "MERGED");
 }
 
-fn seed_reviews(root: &std::path::Path) -> rusqlite::Connection {
+fn seed_reviews(root: &std::path::Path, scope: &str) -> rusqlite::Connection {
     use serde_json::json;
     let empty = json!({"nodes":[],"pageInfo":{"hasNextPage":false}});
     let page = json!({"data":{"node":{
@@ -69,7 +67,7 @@ fn seed_reviews(root: &std::path::Path) -> rusqlite::Connection {
     let db = rusqlite::Connection::open(root.join("state.db")).unwrap();
     db.execute_batch(include_str!("../src/external/watch/schema.sql"))
         .unwrap();
-    let state = json!({"seq":0,"active":{"id:deleted":"","id:merged":""},"since":{}});
+    let state = json!({"seq":7,"active":{format!("scope:{scope}"):"","id:deleted":"","id:merged":""},"since":{}});
     db.execute(
         "INSERT INTO scans VALUES('prs',?,?)",
         rusqlite::params![jiff::Timestamp::now().as_second(), state.to_string()],
@@ -107,4 +105,23 @@ fn watch(root: &std::path::Path) -> Command {
         ])
         .arg(root);
     command
+}
+
+#[test]
+fn scope_change_keeps_sequence_and_skips_old_departures() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    departure_reader(root);
+    let db = seed_reviews(root, "repo:other/repo");
+    assert!(watch(root).status().unwrap().success());
+    let state = checkpoint(&db);
+    assert_eq!(state["seq"], 7);
+    assert!(state["active"]["id:deleted"].is_null());
+}
+
+fn checkpoint(db: &rusqlite::Connection) -> serde_json::Value {
+    let data: String = db
+        .query_row("SELECT data FROM scans WHERE mode='prs'", [], |r| r.get(0))
+        .unwrap();
+    serde_json::from_str(&data).unwrap()
 }
