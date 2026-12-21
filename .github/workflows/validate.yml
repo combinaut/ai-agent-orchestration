@@ -59,3 +59,66 @@ jobs:
       - name: Run the full Rust suite
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: cargo test --locked --no-fail-fast
+
+  changes:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr_tabs: ${{ steps.paths.outputs.pr_tabs }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name != 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dorny/paths-filter@v3
+        id: paths
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          base: main
+          filters: |
+            pr_tabs:
+              - 'chrome/pr-tabs/**'
+              - 'scripts/ci/pr-tabs.sh'
+              - '.github/workflows/validate.yml'
+              - 'src/**'
+              - 'Cargo.*'
+              - '.cargo/**'
+              - 'mise.rust.toml'
+
+  pr-tabs:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.pr_tabs == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.6.2
+        with:
+          version: 2026.12.0
+          mise_env: rust
+          install_args: rust
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          shared-key: validate-${{ runner.os }}-pr-tabs
+          cache-workspace-crates: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: chrome/pr-tabs/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: chrome/pr-tabs/pnpm-lock.yaml
+      - name: Build native host
+        run: cargo build --locked --bin orch
+      - name: Check extension lint, types, tests and committed build
+        run: scripts/ci/pr-tabs.sh
