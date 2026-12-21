@@ -12,8 +12,16 @@ jiff = { version = "=1.0.2", default-features = false, features = ["std"] }
 serde_json = "=1.0.157"
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "std", "serde", "preserve_order"] }
 
-[dev-dependencies]
+ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm_0_29", "unstable-rendered-line-info"] }
+crossterm = { version = "=0.29.0", default-features = false, features = ["events", "use-dev-tty"] }
+rustix = { version = "=1.1.6", features = ["process", "termios"] }
+signal-hook = { version = "=0.4.6", default-features = false }
+toml_edit = { version = "=0.25.22", default-features = false, features = ["parse", "display"] }
 tempfile = "=3.27.0"
+
+[dev-dependencies]
+subprocess = "=1.2.3"
+insta = { version = "=1.49.0", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"
