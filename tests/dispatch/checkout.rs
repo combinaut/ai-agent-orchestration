@@ -70,20 +70,7 @@ fn clone_order() {
     let root = f.path("").canonicalize().unwrap();
     let fork = root.join("clone");
     let sub = root.join("sub");
-    for path in [
-        root.join(".git"),
-        fork.join(".git"),
-        sub.clone(),
-        root.join(".claude/coordinator"),
-    ] {
-        fs::create_dir_all(path).unwrap();
-    }
-    f.put("clone/remote", "upstream");
-    f.put(
-        ".claude/coordinator/open-work.json",
-        &json!({"clones":[fork]}).to_string(),
-    );
-    f.put("search",&json!([{"url":URL,"number":1,"headRefOid":HEAD,"repository":{"nameWithOwner":"acme/app"}}]).to_string());
+    clones(&f, &root, &fork, &sub);
     for expected in [&root, &fork] {
         let out = run(
             f.cmd()
@@ -104,4 +91,21 @@ fn clone_order() {
         true,
     );
     assert_eq!(out.trim(), "upstream");
+}
+
+fn clones(f: &Case, root: &std::path::Path, fork: &std::path::Path, sub: &std::path::Path) {
+    for path in [
+        root.join(".git"),
+        fork.join(".git"),
+        sub.to_owned(),
+        root.join(".claude/coordinator"),
+    ] {
+        fs::create_dir_all(path).unwrap();
+    }
+    f.put("clone/remote", "upstream");
+    f.put(
+        ".claude/coordinator/open-work.json",
+        &json!({"clones":[fork]}).to_string(),
+    );
+    f.put("search",&json!([{"url":URL,"number":1,"headRefOid":HEAD,"repository":{"nameWithOwner":"acme/app"}}]).to_string());
 }

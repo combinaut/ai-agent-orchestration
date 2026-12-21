@@ -120,7 +120,9 @@ fn owned_review() {
         f.path(".claude/coordinator/watchers/prod-context/closed/w9-p2")
             .exists()
     );
-    let prompt = f.read("prompt");
+    posting_rules(&f.read("prompt"));
+}
+fn posting_rules(prompt: &str) {
     for s in [
         "Check migrations",
         "pre-authorized",

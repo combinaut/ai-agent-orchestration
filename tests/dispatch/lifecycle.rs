@@ -131,23 +131,25 @@ fn posted_approval_requires_gate() {
         assert_eq!(f.state(), expected, "{text}");
         assert_eq!(text.contains("GATE FAILED"), state == "APPROVED");
         assert!(!f.read("log").contains("heavy-slot"));
-        let prompt = f.read("prompt");
-        for s in [
-            "issuecomment-42",
-            "Sweep dispute 42/<finding-id>",
-            "optionally indented or prefixed by -, +, *, 1. or 1)",
-            "Do not bold/backtick",
-            "letter or digit",
-            "Exit 3 means undisputed",
-            "only the dispute lines in the body",
-            "earlier review do not count",
-            "Does this case really happen?",
-            "nothing was posted",
-            "send APPROVE once more",
-            "second APPROVE also exits 3, post REQUEST_CHANGES",
-            "Exit 1 is a process refusal",
-        ] {
-            assert!(prompt.contains(s), "{s}");
-        }
+        check_prompt(&f.read("prompt"));
+    }
+}
+fn check_prompt(prompt: &str) {
+    for s in [
+        "issuecomment-42",
+        "Sweep dispute 42/<finding-id>",
+        "optionally indented or prefixed by -, +, *, 1. or 1)",
+        "Do not bold/backtick",
+        "letter or digit",
+        "Exit 3 means undisputed",
+        "only the dispute lines in the body",
+        "earlier review do not count",
+        "Does this case really happen?",
+        "nothing was posted",
+        "send APPROVE once more",
+        "second APPROVE also exits 3, post REQUEST_CHANGES",
+        "Exit 1 is a process refusal",
+    ] {
+        assert!(prompt.contains(s), "{s}");
     }
 }

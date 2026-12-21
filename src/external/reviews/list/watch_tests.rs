@@ -18,7 +18,7 @@ fn partial_search_preserves_requested_and_moved_heads() {
         &mut after,
         &mut lines,
     );
-    assert!(lines.is_empty());
+    assert_eq!(lines, Vec::<String>::new());
     for url in ["a", "b", "c"] {
         assert_eq!(after[url]["misses"], 1);
         assert_eq!(after[url]["title"], before[url]["title"]);
@@ -56,7 +56,7 @@ fn confirmed_departures_emit_once_and_read_errors_retain_state() {
     assert!(lines[2].contains("READFAIL") && lines[2].contains("partial ledger"));
     lines.clear();
     departures(|_| panic!(), &after, &mut after.clone(), &mut lines);
-    assert!(lines.is_empty());
+    assert_eq!(lines, Vec::<String>::new());
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn ten_oldest_misses_are_probed() {
     assert_eq!(after.as_object().unwrap().len(), 11);
     assert_eq!(after["0"]["misses"], 0);
     assert_eq!(after["10"]["misses"], 2);
-    assert!(lines.is_empty());
+    assert_eq!(lines, Vec::<String>::new());
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn failed_output_replays_from_first_unprinted_event() {
             0,
             &mut n,
             &pos,
-            &mut &mut buf[..]
+            &mut io::Cursor::new(buf.as_mut_slice())
         )
         .is_err()
     );

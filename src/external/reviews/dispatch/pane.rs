@@ -10,6 +10,7 @@ use crate::{
 };
 use std::env;
 use subprocess::Exec;
+#[derive(Clone, Copy)]
 pub(super) enum Delivery {
     Completed,
     Rejected,

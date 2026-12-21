@@ -18,7 +18,7 @@ fn identity_and_merge_state() {
     p["headRefOid"] = json!("changed");
     assert_ne!(name, queue(&p, &Value::Null)[0]["agent"]);
     p["mergeable"] = json!("UNKNOWN");
-    assert!(queue(&p, &Value::Null).is_empty());
+    assert_eq!(queue(&p, &Value::Null), Vec::<Value>::new());
 }
 
 #[test]
@@ -37,11 +37,14 @@ fn moved_heads_queue_once_even_after_manual_review() {
     }
     let done = json!({"u":{"heads":{"old":{"state":"done"},"abcdefg":{"state":"done"}}}});
     p["body"] = json!("edited");
-    assert!(select(vec![], vec![p.clone()], &done, "me").is_empty());
-    assert!(queue(&p, &done).is_empty());
+    assert_eq!(
+        select(vec![], vec![p.clone()], &done, "me"),
+        Vec::<Value>::new()
+    );
+    assert_eq!(queue(&p, &done), Vec::<Value>::new());
     for state in ["pending", "blocked"] {
         let data = json!({"u":{"heads":{"abcdefg":{"state":state},"later":{"state":"done"}}}});
-        assert!(queue(&p, &data).is_empty());
+        assert_eq!(queue(&p, &data), Vec::<Value>::new());
     }
 }
 #[test]
@@ -61,7 +64,7 @@ fn personal_requests_and_retry_visibility() {
     }
     assert_eq!(queue(&p, &done)[0]["kind"], "re-request");
     done["u"]["heads"]["abcdefg"]["at"] = json!("2026-01-03T00:00:00Z");
-    assert!(queue(&p, &done).is_empty());
+    assert_eq!(queue(&p, &done), Vec::<Value>::new());
 }
 #[test]
 fn viewer_and_blocker_labels() {

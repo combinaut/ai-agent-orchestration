@@ -22,24 +22,7 @@ pub(super) fn finish(
     };
     let submitted = history::submitted(rows(&data), &before.me);
     let Some(last) = history::latest(&submitted, task.sha, &before.seen) else {
-        println!("INCOMPLETE no review of {}", task.sha);
-        if matches!(delivery, Delivery::Rejected) && pane.owned {
-            println!("UNDELIVERED agent_blocked");
-            if pane.close(task, checkout)? {
-                super::release(task)?;
-            }
-        } else {
-            if completed && let Ok(screen) = pane.screen(task.agent) {
-                for line in screen
-                    .lines()
-                    .filter(|line| line.starts_with("UNPOSTED CODE FINDING:"))
-                {
-                    println!("{line}");
-                }
-            }
-            println!("LEFT OPEN {}", pane.id);
-        }
-        return Ok(());
+        return incomplete(task, checkout, pane, delivery);
     };
     println!(
         "LASTREVIEW {} {} {}",
@@ -94,5 +77,28 @@ fn rejected(
         mark(task, Some(pane), "retry", None)?;
         println!("RETRYABLE {}", task.sha);
     }
+    Ok(())
+}
+
+fn incomplete(task: &Task<'_>, checkout: &Checkout, pane: &Pane, delivery: Delivery) -> Result<()> {
+    println!("INCOMPLETE no review of {}", task.sha);
+    if matches!(delivery, Delivery::Rejected) && pane.owned {
+        println!("UNDELIVERED agent_blocked");
+        if pane.close(task, checkout)? {
+            super::release(task)?;
+        }
+        return Ok(());
+    }
+    if matches!(delivery, Delivery::Completed)
+        && let Ok(screen) = pane.screen(task.agent)
+    {
+        for line in screen
+            .lines()
+            .filter(|line| line.starts_with("UNPOSTED CODE FINDING:"))
+        {
+            println!("{line}");
+        }
+    }
+    println!("LEFT OPEN {}", pane.id);
     Ok(())
 }

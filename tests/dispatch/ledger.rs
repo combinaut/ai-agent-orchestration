@@ -33,27 +33,29 @@ fn overlapping_marks() {
 }
 #[test]
 fn retake_restoration() {
-    for attempts in [0, 2] {
-        let f = Case::new();
-        run(change(&f, "mark", HEAD).args(["--agent", "original"]), true);
-        let saved = f.ledger();
-        run(change(&f, "claim", HEAD).arg("--retake"), true);
-        for _ in 0..attempts {
-            run(change(&f, "mark", HEAD).args(["--state", "retry"]), true);
-            assert_eq!(
-                f.ledger()[URL]["heads"][HEAD]["previous"],
-                saved[URL]["heads"][HEAD]
-            );
-            run(&mut change(&f, "claim", HEAD), true);
-            assert_eq!(
-                f.ledger()[URL]["heads"][HEAD]["previous"],
-                saved[URL]["heads"][HEAD]
-            );
-        }
-        run(change(&f, "mark", HEAD).args(["--state", "blocked"]), true);
-        run(&mut change(&f, "release", HEAD), true);
-        assert_eq!(saved, f.ledger());
+    retake(0);
+    retake(2);
+}
+fn retake(attempts: usize) {
+    let f = Case::new();
+    run(change(&f, "mark", HEAD).args(["--agent", "original"]), true);
+    let saved = f.ledger();
+    run(change(&f, "claim", HEAD).arg("--retake"), true);
+    for _ in 0..attempts {
+        run(change(&f, "mark", HEAD).args(["--state", "retry"]), true);
+        assert_eq!(
+            f.ledger()[URL]["heads"][HEAD]["previous"],
+            saved[URL]["heads"][HEAD]
+        );
+        run(&mut change(&f, "claim", HEAD), true);
+        assert_eq!(
+            f.ledger()[URL]["heads"][HEAD]["previous"],
+            saved[URL]["heads"][HEAD]
+        );
     }
+    run(change(&f, "mark", HEAD).args(["--state", "blocked"]), true);
+    run(&mut change(&f, "release", HEAD), true);
+    assert_eq!(saved, f.ledger());
 }
 #[test]
 fn malformed() {
