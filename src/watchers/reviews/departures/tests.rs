@@ -42,11 +42,13 @@ fn failures_and_deferred_reviews_survive_rotation() {
 #[test]
 fn invalid_departure_keeps_evidence() {
     let mut snap = fixture(Mode::Prs);
-    let (old, _) = step(&State::default(), &snap, 0).unwrap();
+    let (mut old, _) = step(&State::default(), &snap, 0).unwrap();
+    old.seq = 17;
     let mut row = snap.rows.remove("pr").unwrap();
     row["state"] = "unknown".into();
     review(&mut snap, &old, |_| Some(Ok(row.clone())));
     let (next, alerts) = step(&old, &snap, 1).unwrap();
+    assert_eq!(next.seq, old.seq);
     assert_eq!(next.before, old.before);
     assert!(next.active.contains_key("id:pr"));
     assert!(alerts[0].text.starts_with("READFAIL departure pr"));
