@@ -5,6 +5,9 @@ pub(super) fn checks() -> Result {
     let home = dir.path();
     let out = cli(home, false, "missing")?.arg("heartbeat").output()?;
     assert_eq!(out.status.code(), Some(1));
+    let refusal = String::from_utf8(out.stderr)?;
+    assert!(refusal.contains("started with & or a ( ... &) subshell"));
+    assert!(refusal.contains("run_in_background"));
     assert!(!files(home).exists());
     let out = cli(home, false, "p")?
         .env("HERDR_PANE_ID", "q")
