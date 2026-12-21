@@ -57,18 +57,22 @@ impl Store {
             .mode(0o600)
             .open(&path)?;
         let metadata = file.metadata()?;
-        let pid = std::env::var("ORCH_WATCH_PID")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(u64::from(std::process::id()));
+        let pid = monitor_pid();
         let initial = [metadata.ino(), metadata.len(), metadata.len(), 0, pid];
         let mut cursor = self.record().filter(|v| v[4] == pid).unwrap_or(initial);
         if cursor[0] != metadata.ino() {
             let backup = path.with_extension("log.1");
-            if backup.try_exists()? && backup.metadata()?.ino() == cursor[0] {
+            let prior = if backup.try_exists()? && backup.metadata()?.ino() == cursor[0] {
                 consume(File::open(backup)?, cursor[2], &output)?;
-            }
-            cursor = [metadata.ino(), 0, 0, cursor[0], pid];
+                cursor[0]
+            } else {
+                0
+            };
+            cursor = [metadata.ino(), 0, 0, prior, pid];
+        }
+        if cursor[2] > metadata.len() {
+            cursor[1] = 0;
+            cursor[2] = 0;
         }
         cursor[2] = consume(file, cursor[2], &output)?;
         let [ino, start, end, previous, _] = cursor;
@@ -77,6 +81,12 @@ impl Store {
             format!("{ino} {start} {end} {previous} {pid}\n").as_bytes(),
         )
     }
+}
+fn monitor_pid() -> u64 {
+    std::env::var("ORCH_WATCH_PID")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(u64::from(std::process::id()))
 }
 fn consume(mut file: File, offset: u64, output: &impl Fn(&str) -> Result<()>) -> Result<u64> {
     file.seek(SeekFrom::Start(offset))?;
@@ -88,4 +98,21 @@ fn consume(mut file: File, offset: u64, output: &impl Fn(&str) -> Result<()>) ->
         end += line.len() as u64;
     }
     Ok(end)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn gap_does_not_acknowledge_a_missing_rotation() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Store::open(dir.path()).unwrap();
+        db.follow(|_| Ok(())).unwrap();
+        let first = db.post("first", false).unwrap();
+        let data = "x".repeat(700_000);
+        db.post(&data, false).unwrap();
+        db.post(&data, false).unwrap();
+        db.post(&data, false).unwrap();
+        db.follow(|_| Ok(())).unwrap();
+        assert!(!db.acknowledged(first));
+    }
 }
