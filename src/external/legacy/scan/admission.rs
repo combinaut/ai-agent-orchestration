@@ -57,25 +57,8 @@ fn admit(path: &Path) -> Result<Value> {
             path.display()
         )));
     }
-    let wait=spacing(&state);
-    let invalid = || Error::Invalid("invalid GitHub poll state".into());
-    let callers = state
-        .as_object_mut()
-        .ok_or_else(invalid)?
-        .entry("callers")
-        .or_insert(json!({}));
-    let counter = callers
-        .as_object_mut()
-        .ok_or_else(invalid)?
-        .entry("audit.py")
-        .or_insert(json!({"started":0,"limited":0}));
-    let count = counter["started"]
-        .as_u64()
-        .and_then(|n| n.checked_add(1))
-        .ok_or_else(invalid)?;
-    sleep(Duration::from_secs_f64(wait));
-    counter["started"] = json!(count);
-    counter["last_started"] = json!(seconds(ClockId::Realtime));
+    let wait = spacing(&state);
+    record(&mut state, wait)?;
     state["last_started"] = json!(seconds(ClockId::Realtime));
     state["last_monotonic"] = json!(seconds(ClockId::Monotonic));
     state["pending_start"] = json!(true);
@@ -128,11 +111,33 @@ fn cooldown_refuses_before_launch() {
     assert!(lock(dir.path(), Instant::now()).is_err());
 }
 
-fn spacing(state:&Value)->f64{
+fn spacing(state: &Value) -> f64 {
     let elapsed = seconds(ClockId::Monotonic) - state["last_monotonic"].as_f64().unwrap_or(-3.0);
     if state["pending_start"] == true {
         3.0
     } else {
         (3.0 - elapsed).clamp(0.0, 3.0)
     }
+}
+
+fn record(state: &mut Value, wait: f64) -> Result<()> {
+    let invalid = || Error::Invalid("invalid GitHub poll state".into());
+    let callers = state
+        .as_object_mut()
+        .ok_or_else(invalid)?
+        .entry("callers")
+        .or_insert(json!({}));
+    let counter = callers
+        .as_object_mut()
+        .ok_or_else(invalid)?
+        .entry("audit.py")
+        .or_insert(json!({"started":0,"limited":0}));
+    let count = counter["started"]
+        .as_u64()
+        .and_then(|n| n.checked_add(1))
+        .ok_or_else(invalid)?;
+    sleep(Duration::from_secs_f64(wait));
+    counter["started"] = json!(count);
+    counter["last_started"] = json!(seconds(ClockId::Realtime));
+    Ok(())
 }
