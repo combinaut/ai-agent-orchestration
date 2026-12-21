@@ -68,9 +68,11 @@ impl App {
         }
         let mut x = area.x;
         for &(tab, name) in &TABS[start..] {
-            let width = u16::try_from(name.len() + 2)
-                .unwrap_or_default()
-                .min(area.right() - x);
+            let width = u16::try_from(name.len() + 2).unwrap_or_default();
+            if width > area.right() - x && tab != active {
+                break;
+            }
+            let width = width.min(area.right() - x);
             let rect = Rect::new(x, area.y, width, area.height);
             let line = Line::from(format!(" {name} "));
             frame.render_widget(

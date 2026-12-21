@@ -85,7 +85,10 @@ fn enter_then_interrupt_keeps_confirmed_edit() {
         ],
     );
     assert_eq!(app.draft.edits["ORCH_PR_AUTHOR"], "x");
-    assert!(app.finished());
+    assert!(matches!(app.focus, Focus::Browse));
+    assert!(app.notice.contains("Press q"));
+    type_text(&mut app, "q");
+    assert!(matches!(app.focus, Focus::Close));
 }
 
 #[test]

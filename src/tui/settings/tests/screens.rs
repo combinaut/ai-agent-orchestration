@@ -51,3 +51,29 @@ fn notification_retry_is_separate_from_unsaved_edits() {
     assert!(screen.contains("1 change not applied"));
     assert!(screen.contains("Coordinator notification pending"));
 }
+
+#[test]
+fn escape_backs_out_of_search_and_q_closes_the_list() {
+    let (mut app, _home) = setup(Tab::Panels);
+    type_text(&mut app, "/todo");
+    burst(&mut app, &[key(Key::Enter), key(Key::Esc), key(Key::Esc)]);
+    assert!(app.query.is_none());
+    assert!(matches!(app.focus, Focus::Browse));
+    type_text(&mut app, "q");
+    assert!(app.finished());
+}
+
+#[test]
+fn narrow_tabs_scroll_by_whole_labels() {
+    let (mut app, _home) = setup(Tab::StatusLine);
+    for (tab, title) in TABS {
+        app.visit(tab);
+        let screen = picture(&mut app, 50, 20);
+        let bar = screen.lines().next().unwrap().trim();
+        assert!(bar.contains(title));
+        assert!(
+            bar.split("  ")
+                .all(|s| TABS.iter().any(|(_, name)| *name == s))
+        );
+    }
+}

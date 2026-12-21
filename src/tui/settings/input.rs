@@ -23,7 +23,9 @@ impl App {
 
     fn key(&mut self, mut key: KeyEvent) -> Result<()> {
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == Key::Char('c') {
-            self.focus = Focus::Exit;
+            if matches!(self.focus, Focus::Browse) {
+                self.notice = "Press q to quit the app".into();
+            }
             return Ok(());
         }
         self.notice.clear();
@@ -106,7 +108,7 @@ impl App {
     pub(super) fn browse(&mut self, key: Key) -> Result<()> {
         match key {
             Key::Esc if self.query.is_some() => self.leave_search(),
-            Key::Char('q') | Key::Esc => self.quit(),
+            Key::Char('q') => self.quit(),
             Key::Char('a') => return self.save(false),
             Key::Left | Key::Right if self.query.is_none() => self.switch(key == Key::Right),
             Key::Char('/') => {
