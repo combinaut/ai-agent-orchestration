@@ -1,0 +1,7 @@
+closed_at	session_id	model	workspace_label	cost_usd
+2026-12-21T00:00:00Z	resume	claude-x	ignored	200
+closed_at	session_id	model	workspace_label	cost_usd
+2026-12-21T01:00:00Z	s	claude-x	"quotes	NaN
+2026-12-21T02:00:00Z	resume	claude-x	tools	3.25
+2026-12-21T03:00:00Z	other	codex	tools	1.5
+2026-12-21T04:00:00Z	x	claude-x		0.1

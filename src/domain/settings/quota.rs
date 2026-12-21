@@ -2,15 +2,19 @@ use jiff::Timestamp;
 use serde_json::Value;
 use std::time::Duration;
 
-fn active(state: &Value, name: &str, now: f64) -> Option<String> {
+pub(crate) fn avoidance(state: &Value, name: &str, now: f64) -> Option<f64> {
     let legacy = &state["worker_preference"];
     let current = state["worker_avoidances"][name].as_f64();
     let old = legacy["until"].as_f64().filter(|_| legacy["avoid"] == name);
-    let until = current
+    current
         .into_iter()
         .chain(old)
         .filter(|&t| now < t && t < 253_402_300_799.0)
-        .max_by(f64::total_cmp)?;
+        .max_by(f64::total_cmp)
+}
+
+fn active(state: &Value, name: &str, now: f64) -> Option<String> {
+    let until = avoidance(state, name, now)?;
     let duration = Duration::try_from_secs_f64(until).ok()?;
     let micros = i64::try_from((duration.as_nanos() + 500) / 1000).ok()?;
     let date = Timestamp::from_microsecond(micros).ok()?;

@@ -149,3 +149,4 @@ pub(crate) fn resolved(
     }
     Ok(values)
 }
+pub(crate) use quota::avoidance;

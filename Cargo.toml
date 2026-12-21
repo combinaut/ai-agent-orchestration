@@ -7,6 +7,9 @@ license = "MIT"
 publish = false
 
 [dependencies]
+csv = "=1.4.0"
+sha2 = { version = "=0.11.1", default-features = false }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["hooks"] }
 getrandom = "=0.4.4"
 jiff = { version = "=1.0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 serde = { version = "=1.0.230", features = ["derive"] }
@@ -27,7 +30,7 @@ ratatui = { version = "=0.30.2", default-features = false, features = ["crosster
 tui-input = { version = "=0.15.6", default-features = false }
 crossterm = { version = "=0.29.0", default-features = false, features = ["events", "use-dev-tty"] }
 rustix = { version = "=1.1.6", features = ["process", "termios","time","event","stdio"] }
-signal-hook = { version = "=0.4.6", default-features = false }
+signal-hook = "=0.4.6"
 toml_edit = { version = "=0.25.22", default-features = false, features = ["parse", "display"] }
 tempfile = "=3.27.0"
 

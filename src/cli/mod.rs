@@ -17,6 +17,18 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Collect provider readings.
+    Watch {
+        #[command(subcommand)]
+        command: Watch,
+    },
+    /// Show weekly usage and closed session costs.
+    #[command(disable_help_flag = true)]
+    Usage {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+
     #[command(flatten)]
     Todo(todo::Command),
     #[command(hide = true)]
@@ -49,7 +61,19 @@ enum Popup {
     Settings,
 }
 
+#[derive(clap::Subcommand)]
+enum Watch {
+    /// Refresh the shared usage cache.
+    #[command(disable_help_flag = true)]
+    Usage {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+}
 mod settings;
+mod usage;
+
+
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
@@ -72,6 +96,8 @@ pub fn run() -> ExitCode {
         Command::Popup {
             page: Popup::Settings,
         } => popup(),
+        Command::Watch { command: Watch::Usage { args } } => usage::watch(&args),
+        Command::Usage { args } => trailing(&args, usage::run),
         Command::Settings { files } => {
             if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
                 return settings::run(&std::env::args().skip(2).collect::<Vec<_>>());
@@ -82,6 +108,14 @@ pub fn run() -> ExitCode {
             .run()
             .unwrap_or_else(|error| report_error(ExitCode::FAILURE, error)),
     }
+}
+
+fn trailing(args: &[String], run: fn(&[String]) -> ExitCode) -> ExitCode {
+    // Clap consumes a leading separator even for trailing arguments.
+    if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
+        return run(&std::env::args().skip(2).collect::<Vec<_>>());
+    }
+    run(args)
 }
 
 fn report_error(code: ExitCode, error: impl Display) -> ExitCode {
