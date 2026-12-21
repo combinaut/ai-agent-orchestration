@@ -1,6 +1,8 @@
 mod answers;
 mod event;
+mod hog;
 mod inbox;
+mod pressure;
 mod runner;
 use crate::{
     external::watch::{self, Store},
@@ -13,6 +15,9 @@ use std::{io, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Mode {
+    Hog,
+    Balance,
+    Host,
     Answers,
     #[value(alias = "notify-inbox", alias = "inbox-context")]
     Inbox,
@@ -21,6 +26,9 @@ pub(crate) enum Mode {
 impl Mode {
     pub(crate) fn name(self) -> &'static str {
         match self {
+            Self::Host => "host",
+            Self::Balance => "balance",
+            Self::Hog => "hog",
             Self::Answers => "answers",
             Self::Inbox => "inbox",
             Self::Feed => "feed",
@@ -28,7 +36,9 @@ impl Mode {
     }
     fn timing(self) -> (u64, u64) {
         match self {
-            Self::Answers => (60, 120),
+            Self::Balance => (60, 300),
+            Self::Hog => (5, 120),
+            Self::Host | Self::Answers => (60, 120),
             Self::Inbox => (5, 60),
             Self::Feed => (1, 5),
         }
@@ -71,8 +81,13 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
     let mut db = Store::open(dir)?;
     let old = db.load(mode, now)?;
     match mode {
+        Mode::Host | Mode::Balance => pressure::scan(mode, &mut db, &old, now),
+        Mode::Hog => hog::scan(&mut db, &old, now),
         Mode::Answers => answers::scan(&mut db, &old, paths, now),
         Mode::Inbox => inbox::deliver(&db, paths, now),
         Mode::Feed => inbox::follow(&db, now),
     }
+}
+fn values() -> Result<crate::domain::settings::Values> {
+    crate::external::settings::values().map_err(|e| Error::Invalid(e.to_string()))
 }

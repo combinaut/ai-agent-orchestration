@@ -1,0 +1,128 @@
+use super::{
+    Alert, Mode, Result, State, Store, values,
+    watch::{
+        append,
+        machine::{Process, output, process},
+    },
+};
+use crate::domain::settings::Values;
+use std::collections::{BTreeMap, BTreeSet};
+
+type Rows<'a> = BTreeMap<&'a str, Process<'a>>;
+pub(super) fn scan(db: &mut Store, old: &State, now: i64) -> Result<()> {
+    let settings = values()?;
+    let data = output(
+        "ps",
+        &["-Aww", "-o", "pid=,ppid=,rss=,etime=,lstart=,comm=,args="],
+    )?;
+    let rows = data
+        .lines()
+        .filter_map(process)
+        .map(|r| (r.pid, r))
+        .collect::<Rows>();
+    if rows.is_empty() {
+        return Err(super::Error::Invalid("no process rows".into()));
+    }
+    let (state, alerts) = step(old, &rows, &settings, now);
+    db.save(Mode::Hog, state.clone(), &alerts, now)?;
+    for line in state.active.values() {
+        append(
+            &db.dir.join("hog.log"),
+            &format!(
+                "{} {line}",
+                jiff::Timestamp::from_second(now).unwrap_or_default()
+            ),
+        )?;
+    }
+    Ok(())
+}
+fn step(old: &State, rows: &Rows<'_>, settings: &Values, _now: i64) -> (State, Vec<Alert>) {
+    let mut next = State {
+        seq: old.seq,
+        ..State::default()
+    };
+    let mut alerts = Vec::new();
+    for row in rows.values() {
+        let Some(kind) = hit(row, settings) else {
+            continue;
+        };
+        let key = format!("{}:{}:{kind}:{}", row.pid, row.start, row.name);
+        let line = detail(kind, row, rows);
+        if !old.active.contains_key(&key) {
+            alerts.push(Alert::start(&line));
+        }
+        next.active.insert(key, line);
+    }
+    for (key, line) in &old.active {
+        if next.active.contains_key(key) {
+            continue;
+        }
+        let prefix = line.split_once(" rss=").map_or(line.as_str(), |(a, _)| a);
+        let comm = line
+            .split_once(" comm=")
+            .and_then(|(_, s)| s.split_once(" cmd="))
+            .map_or("", |(s, _)| s);
+        alerts.push(Alert::clear(&format!("{prefix} comm={comm} cleared")));
+    }
+    (next, alerts)
+}
+fn hit(p: &Process<'_>, cfg: &Values) -> Option<&'static str> {
+    let git = p.name == "git";
+    let gb = p.rss / 1_048_576.;
+    if git && gb >= cfg["ORCH_HOG_GIT_GB"].parse().ok()? {
+        return Some("GITBIG");
+    }
+    if gb >= cfg["ORCH_HOG_GB"].parse().ok()? {
+        return Some("HOG");
+    }
+    let daemon = p.command.contains(" fsmonitor--daemon run")
+        || p.command.contains(" fsmonitor--daemon start");
+    (git && !daemon && p.age >= cfg["ORCH_HOG_GIT_AGE_S"].parse().ok()?).then_some("GITLONG")
+}
+fn detail(kind: &str, p: &Process<'_>, rows: &Rows<'_>) -> String {
+    let mut seen = BTreeSet::from([p.pid]);
+    let mut parent = p.parent;
+    let mut text = format!(
+        "{kind} pid={} rss={:.1}GB age={}s comm=[{}] cmd=[{}] parents:",
+        p.pid,
+        p.rss / 1_048_576.,
+        p.age,
+        short(p.name, 60),
+        short(p.command, 300)
+    );
+    for _ in 0..5 {
+        if matches!(parent, "0" | "1") || !seen.insert(parent) {
+            break;
+        }
+        let Some(row) = rows.get(parent) else {
+            break;
+        };
+        text.push_str(" <- ");
+        text.push_str(parent);
+        text.push(' ');
+        text.push_str(&short(row.command, 90));
+        parent = row.parent;
+    }
+    text
+}
+fn short(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn threshold_and_clear() {
+        let data = "12 1 2097152 03:00 Sun Dec 20 00:00:00 2026 git git fetch";
+        let rows = Rows::from([("12", process(data).unwrap())]);
+        let cfg = Values::from([("ORCH_HOG_GIT_GB", "2".into())]);
+        let (state, events) = step(&State::default(), &rows, &cfg, 1);
+        assert!(events[0].text.starts_with("GITBIG pid=12 rss=2.0GB"));
+        assert_eq!(step(&state, &rows, &cfg, 2).1, Vec::new());
+        assert_eq!(
+            step(&state, &Rows::new(), &cfg, 3).1[0].text,
+            "GITBIG pid=12 comm=[git] cleared"
+        );
+    }
+}

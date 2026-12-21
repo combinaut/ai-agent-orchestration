@@ -154,3 +154,6 @@ impl Store {
         atomic(&self.dir.join(format!("{name}.heartbeat")), b"")
     }
 }
+pub(crate) mod machine;
+pub(crate) use feed::append;
+pub(crate) mod balance;

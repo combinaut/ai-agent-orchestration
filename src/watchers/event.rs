@@ -14,6 +14,12 @@ pub(crate) struct Alert {
     pub(crate) reason: String,
 }
 impl Alert {
+    pub(super) fn clear(text: &str) -> Self {
+        Self {
+            reason: "clear".into(),
+            ..Self::start(text)
+        }
+    }
     pub(super) fn start(text: &str) -> Self {
         Self {
             text: text
