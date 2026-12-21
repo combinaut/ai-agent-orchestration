@@ -45,6 +45,15 @@ pub(super) fn unchanged(facts: &Facts, out: &mut impl Write) -> io::Result<usize
 mod tests {
     use super::*;
     use crate::domain::setup::{Entry, plan, pr_tabs::Registration};
+    fn assert_no_profile(facts: &Facts) {
+        let mut output = vec![];
+        super::super::notes(facts, &mut output).unwrap();
+        assert!(
+            String::from_utf8(output)
+                .unwrap()
+                .contains("no Chrome profile")
+        );
+    }
     #[test]
     fn chrome_summary_counts_both_files_and_repairs_mode() {
         let mut facts = Facts::default();
@@ -64,13 +73,7 @@ mod tests {
                 .count()
         };
         assert_eq!(count(&facts), 0);
-        let mut output = vec![];
-        super::super::notes(&facts, &mut output).unwrap();
-        assert!(
-            String::from_utf8(output)
-                .unwrap()
-                .contains("no Chrome profile")
-        );
+        assert_no_profile(&facts);
         facts.integration.chrome = Some(profile.into());
         facts.integration.host = Some(host);
         assert_eq!(count(&facts), 2);

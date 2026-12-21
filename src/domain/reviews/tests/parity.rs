@@ -88,18 +88,6 @@ fn brain_binds_the_first_request_or_sender() {
 fn agy_script_first_turn_and_result() {
     let (brief, answer) = exchange("v");
     let valid = agy_rows(&brief, &answer);
-    let verify = |text: &str, modified| {
-        check(&script(), |id| {
-            if id == "v" {
-                vec![Candidate {
-                    modified,
-                    ..candidate(Source::Agy, text.into())
-                }]
-            } else {
-                agy_candidate(id)
-            }
-        })
-    };
     let (prompt, _) = valid.split_once('\n').unwrap();
     let reply = json!({"type":"PLANNER_RESPONSE","content":answer.to_string()});
     verify(&valid, 10).unwrap();
@@ -127,6 +115,9 @@ fn agy_script_first_turn_and_result() {
     let mut wrong = answer;
     wrong["verdicts"][0]["reason"] = json!("different");
     assert!(verify(&agy_rows(&brief, &wrong), 10).is_err());
+}
+#[test]
+fn missing_sweep_transcript() {
     assert_reason(
         check(&script(), |id| {
             if id == "three" {
@@ -137,4 +128,16 @@ fn agy_script_first_turn_and_result() {
         }),
         &Error::NoTranscript,
     );
+}
+fn verify(text: &str, modified: i64) -> Result<Proof> {
+    check(&script(), |id| {
+        if id == "v" {
+            vec![Candidate {
+                modified,
+                ..candidate(Source::Agy, text.into())
+            }]
+        } else {
+            agy_candidate(id)
+        }
+    })
 }

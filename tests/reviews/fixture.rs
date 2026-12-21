@@ -43,10 +43,10 @@ impl Fixture {
     pub(super) fn save(&self, name: &str, session: &str) {
         self.put(
             name,
-            json!({"head":HEAD,"kind":"codex","session":session,"event":"APPROVED"}),
+            &json!({"head":HEAD,"kind":"codex","session":session,"event":"APPROVED"}),
         );
     }
-    pub(super) fn put(&self, name: &str, data: Value) {
+    pub(super) fn put(&self, name: &str, data: &Value) {
         fs::write(self.records.join(name), data.to_string()).unwrap();
     }
     pub(super) fn remove(&self, name: &str) {
@@ -101,6 +101,9 @@ pub(super) fn fake() {
         println!("{}", json!({"result":{"agent":d["agent"]}}));
         return;
     }
+    calls(&args, &d, &dir);
+}
+fn calls(args: &str, d: &Value, dir: &Path) {
     if args.starts_with("pr ") {
         if d["write"] == true {
             let state = PathBuf::from(env::var_os("GITHUB_POLL_STATE_DIR").unwrap());
@@ -114,6 +117,9 @@ pub(super) fn fake() {
         }
         return;
     }
+    rest(args, d, dir);
+}
+fn rest(args: &str, d: &Value, dir: &Path) {
     if args.contains("/git/trees/") {
         assert!(args.ends_with(BASE));
         println!(
@@ -134,6 +140,6 @@ pub(super) fn fake() {
         }
         println!("{}", d["viewer"]);
     } else {
-        super::approval::gh(&args, &d, &dir);
+        super::approval::gh(args, d, dir);
     }
 }

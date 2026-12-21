@@ -51,16 +51,7 @@ pub(super) fn render(
     if facts.links_only {
         return Ok(());
     }
-    if let Some(host) = &facts.integration.host {
-        files.insert(host.launcher.clone(), host.script.clone());
-        files.insert(
-            host.manifest.clone(),
-            format!(
-                "{}\n",
-                serde_json::to_string_pretty(&host.contents).map_err(std::io::Error::other)?
-            ),
-        );
-    }
+    render_host(facts, files)?;
     if !facts.settings.services {
         return Ok(());
     }
@@ -180,4 +171,17 @@ fn systemd(path: &Path, name: &str, mode: Mode) -> Result<(), Error> {
         ctl(&["--user", "enable", "--now", &path.to_string_lossy()])?;
     }
     ctl(&["--user", "restart", name]).map(drop)
+}
+fn render_host(facts: &Facts, files: &mut BTreeMap<PathBuf, String>) -> Result<(), Error> {
+    if let Some(host) = &facts.integration.host {
+        files.insert(host.launcher.clone(), host.script.clone());
+        files.insert(
+            host.manifest.clone(),
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&host.contents).map_err(std::io::Error::other)?
+            ),
+        );
+    }
+    Ok(())
 }

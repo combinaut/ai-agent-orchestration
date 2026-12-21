@@ -65,3 +65,18 @@ pub(super) fn configure(
     );
     Ok(())
 }
+pub(super) fn inspect(
+    integration: &mut super::Integration,
+    layout: &super::Layout,
+    settings: &super::Settings,
+) -> Result<(), super::Error> {
+    if integration.chrome.is_some() {
+        let text = if settings.path.is_file() {
+            super::read(&settings.path)?
+        } else {
+            String::new()
+        };
+        configure(integration, layout, &settings.path, &text)?;
+    }
+    Ok(())
+}

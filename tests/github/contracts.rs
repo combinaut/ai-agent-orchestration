@@ -64,7 +64,7 @@ fn check(args: &str, message: &str, allowed: bool) {
             "{args} {log}"
         );
     } else {
-        assert!(log.is_empty());
+        assert_eq!(log, "");
     }
 }
 

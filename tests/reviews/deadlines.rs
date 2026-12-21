@@ -1,4 +1,4 @@
-use super::{fixture::*, *};
+use super::{URL, fixture::Fixture, fs, json};
 pub(super) fn run() {
     std::thread::scope(|scope| {
         for endpoint in ["/git/trees/", "/git/blobs/", "/compare/"] {

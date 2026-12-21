@@ -91,10 +91,7 @@ fn steps(
             if !run(browser, &["--version"], None) || !run(browser, &[url], None) {
                 return None;
             }
-            let copied = variable("WAYLAND_DISPLAY").is_some() && run("wl-copy", &[], Some(folder))
-                || variable("DISPLAY").is_some()
-                    && run("xclip", &["-selection", "clipboard"], Some(folder));
-            ("Ctrl+L", copied)
+            ("Ctrl+L", copy_linux(&mut run, folder))
         }
     };
     let what = if copied { "paste" } else { folder };
@@ -103,31 +100,16 @@ fn steps(
     ))
 }
 
+fn copy_linux(run: &mut impl FnMut(&str, &[&str], Option<&str>) -> bool, folder: &str) -> bool {
+    variable("WAYLAND_DISPLAY").is_some() && run("wl-copy", &[], Some(folder))
+        || variable("DISPLAY").is_some() && run("xclip", &["-selection", "clipboard"], Some(folder))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn load_steps_require_local_browser_and_missing_extension() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut facts = Facts::default();
-        facts.layout.repo = dir.path().into();
-        facts.layout.system = System::Mac;
-        let extension = dir.path().join("chrome/pr-tabs/extension");
-        fs::create_dir_all(&extension).unwrap();
-        assert!(steps(&facts, true, |_, _, _| panic!()).is_none());
-        facts.integration.chrome = Some(dir.path().into());
-        assert!(!graphical(&System::Mac, |key| key == "SSH_CONNECTION"));
-        assert!(!graphical(&System::Linux, |_| false));
-        assert!(steps(&facts, false, |_, _, _| panic!()).is_none());
-        assert!(
-            steps(&facts, true, |name, _, _| {
-                assert_eq!(name, "open");
-                false
-            })
-            .is_none()
-        );
+    fn assert_load(facts: &Facts, extension: &Path) {
         let mut calls = vec![];
-        let hint = steps(&facts, true, |name, args, input| {
+        let hint = steps(facts, true, |name, args, input| {
             calls.push((name.to_string(), args.join(" "), input.map(str::to_owned)));
             true
         })
@@ -151,6 +133,28 @@ mod tests {
                 )
             ]
         );
+    }
+    #[test]
+    fn load_steps_require_local_browser_and_missing_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut facts = Facts::default();
+        facts.layout.repo = dir.path().into();
+        facts.layout.system = System::Mac;
+        let extension = dir.path().join("chrome/pr-tabs/extension");
+        fs::create_dir_all(&extension).unwrap();
+        assert!(steps(&facts, true, |_, _, _| panic!()).is_none());
+        facts.integration.chrome = Some(dir.path().into());
+        assert!(!graphical(&System::Mac, |key| key == "SSH_CONNECTION"));
+        assert!(!graphical(&System::Linux, |_| false));
+        assert!(steps(&facts, false, |_, _, _| panic!()).is_none());
+        assert!(
+            steps(&facts, true, |name, _, _| {
+                assert_eq!(name, "open");
+                false
+            })
+            .is_none()
+        );
+        assert_load(&facts, &extension);
         fs::create_dir(dir.path().join("Profile 2")).unwrap();
         let id = include_str!("../../../chrome/pr-tabs/extension.id").trim();
         fs::write(

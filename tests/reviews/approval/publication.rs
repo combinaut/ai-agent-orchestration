@@ -66,7 +66,7 @@ pub(super) fn run() {
         );
     }
     post(&f, "COMMENT", &json!({"body":"ok","event":"APPROVE"}), 1);
-    assert!(f.calls().is_empty());
+    assert_eq!(f.calls(), "");
     f.data["policy"] = json!(OFF);
     f.data["agent"]["agent"] = json!("unknown");
     reject(&f, 2);

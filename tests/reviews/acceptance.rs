@@ -1,4 +1,8 @@
-use super::{fixture::*, *};
+use super::{
+    HEAD, URL, Value,
+    fixture::{BASE, DISPUTE, Fixture, OFF},
+    fs, json,
+};
 pub(super) fn run() {
     snapshot();
     outside();
@@ -18,11 +22,11 @@ fn snapshot() {
     for kind in ["cursor", "pi"] {
         f.put(
             "author.json",
-            json!({"head":HEAD,"kind":kind,"session":"author"}),
+            &json!({"head":HEAD,"kind":kind,"session":"author"}),
         );
         f.put(
             "reviews/R.json",
-            json!({"head":HEAD,"kind":kind,"session":"reviewer","event":"APPROVED"}),
+            &json!({"head":HEAD,"kind":kind,"session":"reviewer","event":"APPROVED"}),
         );
         gate(&f, true);
     }
@@ -37,7 +41,7 @@ fn snapshot() {
     f.save("reviews/R.json", "reviewer");
     f.put(
         "defend.json",
-        json!({"head":BASE,"kind":"codex","session":"defender"}),
+        &json!({"head":BASE,"kind":"codex","session":"defender"}),
     );
     assert!(gate(&f, false).contains("FAIL pr-defend"));
     f.save("defend.json", "defender");
@@ -52,7 +56,7 @@ fn outside() {
     f.data["reviews"][0]["body"] = json!(format!("Verdict: APPROVE\n{DISPUTE}"));
     f.put(
         "reviews/R.json",
-        json!({"event":"COMMENTED","head":HEAD,"kind":"codex","session":"other"}),
+        &json!({"event":"COMMENTED","head":HEAD,"kind":"codex","session":"other"}),
     );
     gate(&f, true);
     f.remove("author.json");
@@ -108,16 +112,7 @@ fn viewer() {
 fn identities() {
     let mut f = Fixture::new();
     f.remove("author.json");
-    f.remove("defend.json");
-    f.run(&["gate", "record-defend", URL, "--head", HEAD], 0);
-    assert_eq!(f.calls().lines().count(), 1);
-    assert!(f.calls().starts_with("agent get"));
-    let defense: Value =
-        serde_json::from_slice(&fs::read(f.records.join("defend.json")).unwrap()).unwrap();
-    assert_eq!(
-        defense,
-        json!({"session":"defender","kind":"codex","head":HEAD})
-    );
+    defense(&f);
     let author = ["gate", "record-author", URL, "--head", HEAD];
     f.run(&["gate", "record-author", URL, "--head", BASE], 1);
     assert!(!f.records.join("author.json").exists());
@@ -138,11 +133,11 @@ fn identities() {
     for id in data["authors"].as_array().unwrap() {
         f.put(
             "reviews/R.json",
-            json!({"kind":"agy","session":id["session"],"head":HEAD,"event":"APPROVED"}),
+            &json!({"kind":"agy","session":id["session"],"head":HEAD,"event":"APPROVED"}),
         );
         assert!(gate(&f, false).contains("no independent"));
     }
-    f.put("author.json", json!({"authors":[null],"head":HEAD}));
+    f.put("author.json", &json!({"authors":[null],"head":HEAD}));
     assert!(gate(&f, false).contains("invalid author"));
     assert!(f.run(&author, 1).contains("invalid author"));
 }
@@ -167,4 +162,16 @@ fn writes() {
     assert!(!f.calls().contains("pr ready"));
     f.save("reviews/R.json", "reviewer");
     assert!(f.run(&args, 0).contains("pr ready --"));
+}
+fn defense(f: &Fixture) {
+    f.remove("defend.json");
+    f.run(&["gate", "record-defend", URL, "--head", HEAD], 0);
+    assert_eq!(f.calls().lines().count(), 1);
+    assert!(f.calls().starts_with("agent get"));
+    let defense: Value =
+        serde_json::from_slice(&fs::read(f.records.join("defend.json")).unwrap()).unwrap();
+    assert_eq!(
+        defense,
+        json!({"session":"defender","kind":"codex","head":HEAD})
+    );
 }
