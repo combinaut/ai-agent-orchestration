@@ -80,3 +80,30 @@ fn restart(delivered: bool) {
     assert_eq!(text.lines().count(), 1 + usize::from(delivered));
     assert_eq!(text.lines().next(), text.lines().last());
 }
+
+#[test]
+fn github_deadline_ends_hanging_reader() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    sender(
+        root,
+        r#"echo $$ > "$HOME/gh.pid"
+ /usr/bin/mkfifo "$HOME/block"
+ exec /bin/cat "$HOME/block""#,
+    );
+    fs::rename(root.join("codex"), root.join("gh")).unwrap();
+    let start = std::time::Instant::now();
+    let output = watch(root, "prs")
+        .args(["--scope", "repo:test/example"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(start.elapsed().as_secs() < 40);
+    let raw = fs::read_to_string(root.join("gh.pid")).unwrap();
+    let pid = rustix::process::Pid::from_raw(raw.trim().parse().unwrap()).unwrap();
+    assert_eq!(
+        rustix::process::test_kill_process(pid),
+        Err(rustix::io::Errno::SRCH)
+    );
+    assert!(!root.join("prs.json").exists());
+}

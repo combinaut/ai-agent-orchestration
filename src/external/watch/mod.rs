@@ -112,7 +112,9 @@ impl Store {
                 "INSERT OR REPLACE INTO history VALUES(?,?,?,?)",
                 params![name, state.seq, now, line],
             )?;
-            queue::enqueue(&tx, name, alerts, now)?;
+            if mode != Mode::Prs {
+                queue::enqueue(&tx, name, alerts, now)?;
+            }
         }
         let data = serde_json::to_string(&state)?;
         if data.len() > 8 * 1024 * 1024 {
@@ -157,5 +159,6 @@ impl Store {
 pub(crate) mod machine;
 pub(crate) use feed::append;
 pub(crate) mod balance;
+pub(crate) mod pulls;
 pub(crate) mod roster;
 pub(crate) mod sensors;

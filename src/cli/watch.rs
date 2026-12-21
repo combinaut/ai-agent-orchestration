@@ -8,6 +8,8 @@ use std::{path::PathBuf, process::ExitCode};
 pub(super) struct Options {
     mode: Mode,
     #[arg(long)]
+    scope: Option<String>,
+    #[arg(long)]
     state_dir: Option<PathBuf>,
     /// Run one pass and exit.
     #[arg(long)]
@@ -32,7 +34,13 @@ pub(super) fn run(opts: &Options) -> ExitCode {
     let result = if opts.scan {
         watchers::pass(opts.mode, &dir, &paths)
     } else {
-        watchers::run(opts.mode, &dir, opts.once, opts.interval)
+        watchers::run(
+            opts.mode,
+            &dir,
+            opts.once,
+            opts.interval,
+            opts.scope.as_deref(),
+        )
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

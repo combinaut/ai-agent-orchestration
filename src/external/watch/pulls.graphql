@@ -1,0 +1,21 @@
+query($q:String!, $after:String, $size:Int!, $limit:Int!) {
+  viewer { login }
+  search(type:ISSUE,query:$q,first:$size,after:$after) {
+    pageInfo { hasNextPage endCursor }
+    nodes { ... on PullRequest { ...Fields } }
+  }
+}
+fragment Fields on PullRequest {
+ id url number title state headRefOid baseRefName isDraft reviewDecision mergeable
+ repository { nameWithOwner defaultBranchRef { name } }
+ reviewRequests { totalCount }
+ reviewThreads(first:$limit) { pageInfo { hasNextPage } nodes { id isResolved } }
+ latestReviews(first:100) { pageInfo { hasNextPage } nodes { id state author { login } commit { oid } } }
+ reviews(last:20) { nodes { id body state author { login } commit { oid } } }
+ commits(last:1) { nodes { commit { statusCheckRollup {
+   state contexts(first:$limit) { pageInfo { hasNextPage } nodes {
+    ... on CheckRun { name startedAt conclusion }
+    ... on StatusContext { context state }
+   } }
+ } } } }
+}

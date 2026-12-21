@@ -4,6 +4,7 @@ mod event;
 mod hog;
 mod inbox;
 mod pressure;
+mod reviews;
 mod runner;
 mod workers;
 use crate::{
@@ -17,6 +18,9 @@ use std::{io, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Mode {
+    Prs,
+    Audit,
+    Pulls,
     Context,
     Workers,
     Hog,
@@ -37,6 +41,9 @@ impl Mode {
             Self::Context => "context",
             Self::Answers => "answers",
             Self::Inbox => "inbox",
+            Self::Pulls => "pulls",
+            Self::Audit => "audit",
+            Self::Prs => "prs",
             Self::Feed => "feed",
         }
     }
@@ -47,6 +54,9 @@ impl Mode {
             Self::Host | Self::Workers | Self::Answers => (60, 120),
             Self::Context => (300, 120),
             Self::Inbox => (5, 60),
+            Self::Pulls => (150, 600),
+            Self::Audit => (1800, 1800),
+            Self::Prs => (60, 600),
             Self::Feed => (1, 5),
         }
     }
@@ -94,6 +104,7 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
         Mode::Context => context::scan(&mut db, &old, paths, now),
         Mode::Answers => answers::scan(&mut db, &old, paths, now),
         Mode::Inbox => inbox::deliver(&db, paths, now),
+        Mode::Prs | Mode::Audit | Mode::Pulls => reviews::scan(mode, &mut db, &old, paths, now),
         Mode::Feed => inbox::follow(&db, now),
     }
 }

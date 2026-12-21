@@ -111,23 +111,46 @@ fn ended(key: &str, value: &str, s: &Snapshot) -> Option<Alert> {
 
 #[cfg(test)]
 mod tests {
- use super::*;
- #[test]
- fn idle_stages_and_disappearance(){
- let row=Agent{pane:"p1".into(),name:"task".into(),status:"idle".into(),owner:Some("w1".into()),..Agent::default()};
- let mut snapshot=Snapshot{cfg:Values::from([("ORCH_WAIT_S","600".into()),("ORCH_WAIT_REPEAT_S","1800".into())]),closed:BTreeSet::new(),signals:signals::Signals::default(),roster:Roster{owners_known:true,rows:vec![row]}};
- let (state,_)=step(&State::default(),&snapshot,0);
- assert_eq!(step(&state,&snapshot,599).1,Vec::new());
- let (state,events)=step(&state,&snapshot,600);
- assert!(events[0].text.starts_with("WORKER WAITING task"));
- let (state,events)=step(&state,&snapshot,2400);
- assert!(events[0].text.contains(" REPEAT "));
- let (state,events)=step(&state,&snapshot,4200);
- assert!(events[0].text.contains(" ESCALATE "));
- snapshot.roster.rows[0].status="working".into();
- let (state,events)=step(&state,&snapshot,4300);
- assert_eq!(events[0].reason,"clear");
- snapshot.roster.rows.clear();
- assert_eq!(step(&state,&snapshot,4400).1[0].text,"WORKER p1 dead/disappeared");
- }
+    use super::*;
+    fn idle() -> Snapshot {
+        let row = Agent {
+            pane: "p1".into(),
+            name: "task".into(),
+            status: "idle".into(),
+            owner: Some("w1".into()),
+            ..Agent::default()
+        };
+        Snapshot {
+            cfg: Values::from([
+                ("ORCH_WAIT_S", "600".into()),
+                ("ORCH_WAIT_REPEAT_S", "1800".into()),
+            ]),
+            closed: BTreeSet::new(),
+            signals: signals::Signals::default(),
+            roster: Roster {
+                owners_known: true,
+                rows: vec![row],
+            },
+        }
+    }
+    #[test]
+    fn idle_stages_and_disappearance() {
+        let mut snapshot = idle();
+        let (state, _) = step(&State::default(), &snapshot, 0);
+        assert_eq!(step(&state, &snapshot, 599).1, Vec::new());
+        let (state, events) = step(&state, &snapshot, 600);
+        assert!(events[0].text.starts_with("WORKER WAITING task"));
+        let (state, events) = step(&state, &snapshot, 2400);
+        assert!(events[0].text.contains(" REPEAT "));
+        let (state, events) = step(&state, &snapshot, 4200);
+        assert!(events[0].text.contains(" ESCALATE "));
+        snapshot.roster.rows[0].status = "working".into();
+        let (state, events) = step(&state, &snapshot, 4300);
+        assert_eq!(events[0].reason, "clear");
+        snapshot.roster.rows.clear();
+        assert_eq!(
+            step(&state, &snapshot, 4400).1[0].text,
+            "WORKER p1 dead/disappeared"
+        );
+    }
 }

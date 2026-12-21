@@ -116,21 +116,37 @@ fn worker(
 
 #[cfg(test)]
 mod tests {
- use super::*;
- use serde_json::json;
- #[test]
- fn hard_is_sticky_per_owner(){
- let mut row=Agent{owner:Some("w1".into()),session:"s".into(),pane:"w2:p1".into(),..Agent::default()};
- let cfg=Values::from([("ORCH_WORKER_SOFT_TOKENS","300000".into()),("ORCH_WORKER_HARD_TOKENS","450000".into()),("ORCH_RECYCLE_PCT","55".into()),("ORCH_WORKER_ASK_TIMEOUT_S","600".into())]);
- let scan=|r:&Agent,old:&State,n:u32|{
- let s=Snapshot{rows:vec![(r,json!({"tokens":n,"window":500000}))],known:true,cfg:cfg.clone(),policy:Policy::try_from(&cfg).unwrap(),cache:Value::Null};
- step(old,&s,1)
- };
- let (old,alerts)=scan(&row,&State::default(),300_000);
- assert_eq!(alerts[0].text,"RECYCLE-WORKER-HARD w2:p1 owner=w1 300k");
- let (old,alerts)=scan(&row,&old,10);
- assert_eq!(alerts,Vec::new());
- row.owner=Some("w3".into());
- assert_eq!(scan(&row,&old,300_000).1[0].owner.as_deref(),Some("w3"));
- }
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn hard_is_sticky_per_owner() {
+        let mut row = Agent {
+            owner: Some("w1".into()),
+            session: "s".into(),
+            pane: "w2:p1".into(),
+            ..Agent::default()
+        };
+        let cfg = Values::from([
+            ("ORCH_WORKER_SOFT_TOKENS", "300000".into()),
+            ("ORCH_WORKER_HARD_TOKENS", "450000".into()),
+            ("ORCH_RECYCLE_PCT", "55".into()),
+            ("ORCH_WORKER_ASK_TIMEOUT_S", "600".into()),
+        ]);
+        let scan = |r: &Agent, old: &State, n: u32| {
+            let s = Snapshot {
+                rows: vec![(r, json!({"tokens":n,"window":500_000}))],
+                known: true,
+                cfg: cfg.clone(),
+                policy: Policy::try_from(&cfg).unwrap(),
+                cache: Value::Null,
+            };
+            step(old, &s, 1)
+        };
+        let (old, alerts) = scan(&row, &State::default(), 300_000);
+        assert_eq!(alerts[0].text, "RECYCLE-WORKER-HARD w2:p1 owner=w1 300k");
+        let (old, alerts) = scan(&row, &old, 10);
+        assert_eq!(alerts, Vec::new());
+        row.owner = Some("w3".into());
+        assert_eq!(scan(&row, &old, 300_000).1[0].owner.as_deref(), Some("w3"));
+    }
 }

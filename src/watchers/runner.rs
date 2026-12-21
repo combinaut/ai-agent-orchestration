@@ -14,7 +14,13 @@ use std::{
 };
 use subprocess::{Exec, ExecExt, unix::JobExt};
 
-pub(crate) fn run(mode: Mode, dir: &Path, once: bool, interval: Option<u64>) -> Result<()> {
+pub(crate) fn run(
+    mode: Mode,
+    dir: &Path,
+    once: bool,
+    interval: Option<u64>,
+    scope: Option<&str>,
+) -> Result<()> {
     let _lock = watch::lock(dir, mode.name())?;
     let stop = Arc::new(AtomicBool::new(false));
     for signal in [SIGTERM, SIGHUP, SIGINT] {
@@ -23,7 +29,7 @@ pub(crate) fn run(mode: Mode, dir: &Path, once: bool, interval: Option<u64>) -> 
     let (period, budget) = mode.timing();
     let delay = Duration::from_secs(interval.unwrap_or(period));
     while !stop.load(Ordering::Relaxed) {
-        let result = scan(mode, dir, &stop, Duration::from_secs(budget));
+        let result = scan(mode, dir, &stop, Duration::from_secs(budget), scope);
         if once {
             return result;
         }
@@ -43,14 +49,23 @@ fn while_waiting(end: Instant, stop: &AtomicBool) {
         );
     }
 }
-fn scan(mode: Mode, dir: &Path, stop: &AtomicBool, budget: Duration) -> Result<()> {
+fn scan(
+    mode: Mode,
+    dir: &Path,
+    stop: &AtomicBool,
+    budget: Duration,
+    scope: Option<&str>,
+) -> Result<()> {
     let end = Instant::now() + budget;
-    let job = Exec::cmd(env::current_exe()?)
+    let mut cmd = Exec::cmd(env::current_exe()?)
         .args(["watch", mode.name(), "--scan", "--state-dir"])
         .arg(dir)
         .env("ORCH_WATCH_PID", std::process::id().to_string())
-        .setpgid()
-        .start()?;
+        .setpgid();
+    if let Some(query) = scope {
+        cmd = cmd.env("ORCH_WATCHERS_PR_SCOPE", query);
+    }
+    let job = cmd.start()?;
     let result = wait(&job, end, stop);
     if result.is_err() {
         let _ = job.send_signal_group(SIGKILL);
