@@ -133,3 +133,37 @@ fn legacy_only_fills_missing_files_once() {
     legacy::migrate(&layout).unwrap();
     assert!(!target.join("missing").exists());
 }
+
+#[test]
+fn completed_migration_refuses_split_state_and_replaced_parents() {
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = fixture(tmp.path());
+    let old = layout.claude().join("coordinator/worker-signals");
+    seed(&old.join("question"));
+    resume(&layout);
+    journal::save(&layout.orch.join("setup/journal/complete"), b"1\n").unwrap();
+    fs::remove_file(&old).unwrap();
+    seed(&old.join("answer"));
+    assert!(inspect(&layout).is_err());
+    assert_eq!(
+        read(&layout.orch.join("state/signals/question")).unwrap(),
+        "held"
+    );
+    assert_eq!(read(&old.join("answer")).unwrap(), "held");
+}
+
+#[test]
+fn linked_coordinator_and_staged_impostor_are_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = fixture(tmp.path());
+    let parent = layout.claude().join("coordinator");
+    seed(&layout.claude().join("heavy-slots/held"));
+    symlink(tmp.path(), &parent).unwrap();
+    assert!(inspect(&layout).is_err());
+    fs::remove_file(parent).unwrap();
+    let dest = layout.orch.join("state/slots");
+    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    symlink(&dest, &dest).unwrap();
+    assert!(inspect(&layout).is_err());
+    assert!(!layout.claude().join("heavy-slots").is_symlink());
+}

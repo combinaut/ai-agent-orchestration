@@ -32,7 +32,11 @@ pub(in crate::external::setup) fn plan(
     if skip {
         return Ok((false, vec![]));
     }
-    Ok((!complete(&layout.orch)?, inspect(layout)?))
+    let moves = inspect(layout)?;
+    Ok((
+        !complete(&layout.orch)? || super::aliases::missing(layout)?,
+        moves,
+    ))
 }
 
 fn idle(path: &Path, index: usize) -> Result<(), Error> {
@@ -90,7 +94,7 @@ fn reports(layout: &Layout) -> Result<(), Error> {
 }
 
 pub(in crate::external::setup) fn pause(facts: &Facts) -> Result<(), Error> {
-    if !facts.switching {
+    if !facts.switching || complete(&facts.layout.orch)? {
         return Ok(());
     }
     let layout = &facts.layout;
@@ -99,7 +103,9 @@ pub(in crate::external::setup) fn pause(facts: &Facts) -> Result<(), Error> {
             "stop legacy watcher jobs before migration".into(),
         ));
     }
-    sessions(layout)?;
+    if !facts.relocation.is_empty() || layout.orch.join("setup/journal/services").try_exists()? {
+        sessions(layout)?;
+    }
     idle(&layout.claude().join("heavy-slots/.lock/pid"), 0)?;
     idle(
         &layout
@@ -107,6 +113,12 @@ pub(in crate::external::setup) fn pause(facts: &Facts) -> Result<(), Error> {
             .join("coordinator/watchers/prod-context/coordinator-feed.monitor"),
         4,
     )?;
+    stop(facts)?;
+    reports(layout)
+}
+
+fn stop(facts: &Facts) -> Result<(), Error> {
+    let layout = &facts.layout;
     let running: Vec<_> = facts
         .units
         .services
@@ -120,5 +132,5 @@ pub(in crate::external::setup) fn pause(facts: &Facts) -> Result<(), Error> {
     for service in running {
         manage(facts, service, Mode::Stop)?;
     }
-    reports(layout)
+    Ok(())
 }

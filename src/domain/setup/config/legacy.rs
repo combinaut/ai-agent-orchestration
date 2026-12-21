@@ -130,10 +130,10 @@ impl Settings {
         backup
     }
 
-    pub(crate) fn snippet_paths(&self, claude: &Path) -> Vec<PathBuf> {
+    pub(crate) fn snippet_paths(&self, root: &Path) -> Vec<PathBuf> {
         self.snippets
             .iter()
-            .map(|repo| claude.join(repo.snippet()))
+            .map(|repo| root.join(repo.snippet()))
             .collect()
     }
 

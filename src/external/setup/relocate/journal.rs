@@ -6,10 +6,19 @@ fn path(layout: &Layout, old: &Path) -> Result<PathBuf, Error> {
     let rel = old
         .strip_prefix(layout.claude())
         .map_err(|_| conflict(old))?;
-    Ok(layout.orch.join("setup/journal").join(rel))
+    let file = layout.orch.join("setup/journal").join(rel);
+    super::check_parent(layout, &file)?;
+    Ok(file)
+}
+
+pub(super) fn recorded(layout: &Layout, old: &Path) -> Result<bool, Error> {
+    Ok(path(layout, old)?.try_exists()?)
 }
 
 fn record_data(old: &Path, dest: &Path) -> Result<String, Error> {
+    if old.to_str().is_none() || dest.to_str().is_none() {
+        return Err(conflict(old));
+    }
     let meta = old.symlink_metadata()?;
     Ok(serde_json::json!({"from":old,"to":dest,"uid":meta.uid(),"gid":meta.gid(),"mode":meta.mode(),
         "device":meta.dev(),"inode":meta.ino()}).to_string())
@@ -53,6 +62,10 @@ pub(super) fn record(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Err
             old.strip_prefix(layout.claude())
                 .map_err(|_| conflict(old))?,
         );
+        super::check_parent(layout, &backup)?;
+        if backup.is_symlink() {
+            return Err(conflict(&backup));
+        }
         if !backup.try_exists()? {
             backup_file(old, &backup)?;
         }

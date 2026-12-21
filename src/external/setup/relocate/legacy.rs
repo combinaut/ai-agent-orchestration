@@ -35,6 +35,7 @@ fn import(
     }
     if dest.try_exists()? {
         if file.extension().is_some_and(|s| s == "json")
+            && fs::read(file)? != fs::read(dest)?
             && let Some(stem) = file.file_stem()
         {
             skipped.insert(format!("\"{}\"", stem.to_string_lossy()));

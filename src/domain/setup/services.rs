@@ -50,6 +50,7 @@ fn selected(facts: &Facts) -> BTreeMap<PathBuf, PathBuf> {
 pub(crate) fn substitute(facts: &Facts, key: &str) -> Option<String> {
     let home = facts.layout.home.to_string_lossy();
     let value = match key {
+        "HOME" => Some(facts.layout.orch.display().to_string()),
         "CONFIG" => Some(facts.settings.path.display().to_string()),
         "CLAUDE_DIR" => Some(facts.layout.claude().display().to_string()),
         _ => facts

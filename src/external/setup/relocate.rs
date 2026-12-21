@@ -54,6 +54,9 @@ pub(super) fn original(facts: &Facts) -> Result<Option<String>, Error> {
 
 pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
     let root = &layout.orch;
+    if root.starts_with(layout.claude()) || layout.claude().starts_with(root) {
+        return Err(conflict(root));
+    }
     for dir in [
         root.clone(),
         root.join("setup"),
@@ -62,6 +65,7 @@ pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
         root.join("setup/backups/migration"),
         root.join("releases"),
         root.join("setup/journal/complete"),
+        root.join("setup/journal/services"),
     ] {
         if dir.is_symlink() {
             return Err(conflict(&dir));
@@ -106,12 +110,10 @@ fn pending(layout: &Layout, old: &Path, dest: &Path, done: bool) -> Result<bool,
         return Ok(false);
     }
     if !old.try_exists()? {
-        if dest.is_symlink() && !dest.ends_with("settings.toml") {
-            return Err(conflict(dest));
-        }
+        aliases::check_target(layout, old, dest, done)?;
         return Ok(false);
     }
-    if done || parent(old)?.is_symlink() {
+    if done || parent(old)?.is_symlink() || old.starts_with(dest) || dest.starts_with(old) {
         return Err(conflict(old));
     }
     if staged(dest) {
@@ -133,6 +135,9 @@ fn pending(layout: &Layout, old: &Path, dest: &Path, done: bool) -> Result<bool,
 pub(super) fn inspect(layout: &Layout) -> Result<paths::Pairs, Error> {
     validate(layout)?;
     let done = complete(&layout.orch)?;
+    if !done {
+        aliases::preflight(layout)?;
+    }
     let mut moves = vec![];
     for (old, dest) in paths::candidates(layout)? {
         if pending(layout, &old, &dest, done)? {
@@ -158,8 +163,11 @@ pub(super) fn transfer(layout: &Layout, old: &Path, dest: &Path) -> Result<(), E
 
 pub(super) fn finish(facts: &Facts) -> Result<(), Error> {
     let layout = &facts.layout;
-    if facts.links_only || complete(&layout.orch)? {
+    if facts.links_only {
         return Ok(());
+    }
+    if complete(&layout.orch)? {
+        return aliases::install(layout);
     }
     legacy::migrate(layout)?;
     aliases::install(layout)?;

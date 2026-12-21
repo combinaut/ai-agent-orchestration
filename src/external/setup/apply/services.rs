@@ -80,6 +80,7 @@ pub(super) fn render(
     let values = tool_values(facts, config)?;
     chrome(facts, &values, files);
     let mut context = Facts::default();
+    context.layout.orch.clone_from(&facts.layout.orch);
     context.layout.home.clone_from(&facts.layout.home);
     context.layout.system = match facts.layout.system {
         System::Linux => System::Linux,

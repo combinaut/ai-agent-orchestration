@@ -45,6 +45,23 @@ fn managed_unit(system: &System, path: &Path) -> bool {
     }
 }
 
+fn paths(text: &str) -> Result<String, Error> {
+    let state = "@ORCH_CLAUDE_DIR@/coordinator/watchers/prod-context";
+    let log = regex::Regex::new(&format!(r"{state}/([\w-]+\.std(?:err|out))"))
+        .map_err(|e| Error::Probe(e.to_string()))?;
+    let environment = regex::Regex::new(r"<key>EnvironmentVariables</key>\s*<dict>")
+        .map_err(|e| Error::Probe(e.to_string()))?;
+    let template = log.replace_all(text, "@ORCH_HOME@/logs/watchers/$1");
+    let body = environment.replace(
+        &template,
+        "$0<key>ORCH_HOME</key><string>@ORCH_HOME@</string>",
+    );
+    Ok(body.replace(state, "@ORCH_HOME@/state/watchers").replace(
+        "[Service]\n",
+        "[Service]\nEnvironment=\"ORCH_HOME=@ORCH_HOME@\"\n",
+    ))
+}
+
 fn templates(
     layout: &Layout,
     source: &Source,
@@ -61,7 +78,7 @@ fn templates(
                 Some("orch.coord-legacy-map.plist") => include_str!("legacy-map.plist").into(),
                 _ => source.text(path)?,
             };
-            Ok((dest, template))
+            Ok((dest, paths(&template)?))
         })
         .collect()
 }

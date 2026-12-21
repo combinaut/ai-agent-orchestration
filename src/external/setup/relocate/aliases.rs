@@ -41,14 +41,58 @@ pub(super) fn optional(layout: &Layout, dest: &Path) -> bool {
     )
 }
 
-pub(super) fn install(layout: &Layout) -> Result<(), Error> {
+pub(super) fn preflight(layout: &Layout) -> Result<(), Error> {
     for dir in DIRS {
         let target = layout.orch.join(dir);
         super::check_parent(layout, &target)?;
-        if target.is_symlink() {
+        if target.is_symlink() && !super::staged(&target)
+            || !target.is_symlink() && target.try_exists()? && !target.is_dir()
+        {
             return Err(conflict(&target));
         }
-        fs::create_dir_all(target)?;
+    }
+    Ok(())
+}
+
+pub(super) fn check_target(
+    layout: &Layout,
+    old: &Path,
+    dest: &Path,
+    done: bool,
+) -> Result<(), Error> {
+    if dest.is_symlink() {
+        if dest.ends_with("settings.toml") {
+            return Ok(());
+        }
+        return Err(conflict(dest));
+    }
+    if done
+        && !dest.try_exists()?
+        && super::journal::recorded(layout, old)?
+        && !optional(layout, dest)
+    {
+        return Err(conflict(dest));
+    }
+    Ok(())
+}
+
+pub(super) fn missing(layout: &Layout) -> Result<bool, Error> {
+    for (old, dest) in paths::candidates(layout)? {
+        if !old.is_symlink()
+            && !old.try_exists()?
+            && !dest.is_symlink()
+            && (dest.try_exists()? || optional(layout, &dest))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(super) fn install(layout: &Layout) -> Result<(), Error> {
+    preflight(layout)?;
+    for dir in DIRS {
+        fs::create_dir_all(layout.orch.join(dir))?;
     }
     for (old, dest) in paths::candidates(layout)? {
         if dest.is_symlink() || !dest.try_exists()? && !optional(layout, &dest) {
