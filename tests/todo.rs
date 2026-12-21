@@ -63,3 +63,5 @@ fn compare(home: &Path) {
 }
 #[path = "todo/questions.rs"]
 mod questions;
+#[path = "todo/rules.rs"]
+mod rules;

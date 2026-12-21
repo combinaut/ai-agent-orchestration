@@ -1,2 +1,2 @@
 pub(crate) mod settings;
-pub(crate) mod todo;
+pub mod todo;

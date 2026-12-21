@@ -1,3 +1,10 @@
+//! To-do and question rules shared with the terminal views.
+mod view;
+pub use view::{Hidden, Visibility, Wait, waits};
+mod answers;
+mod reminders;
+pub use answers::{Answer, Decision, Submission, choices, digit_answer, question_text};
+pub use reminders::{Reminder, Snapshot, remind_until};
 pub(crate) mod question;
 use std::path::PathBuf;
 mod merge;
