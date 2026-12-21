@@ -105,14 +105,13 @@ PY
   [ -z "$output" ] || { echo "$output"; false; }
   use_service_state
   prepare_custom_service_config "$dir/orchestration.toml"
-  export HERDR_VERSION=0.9.5
-  preview --env herdr
+  HERDR_VERSION=0.9.5 preview --env herdr
   contains "$output" "agents-plugin"
   contains "$output" "HerdrSidebarIcons-Regular.ttf"
   [ "$status" -eq 0 ]
   contains "$output" $'register\t'"$dir/coordinator/watchers/service/"
   printf '%s\n' "$output" >"$TMP/services"
-  install_ok --env herdr
+  HERDR_VERSION=0.9.5 install_ok --env herdr
   [ -f "$HERDR_AGENTS_PLUGIN" ]
   while IFS=$'\t' read -r action path; do
     case "$action" in
@@ -120,7 +119,7 @@ PY
       link-plugin) grep -Fx "herdr plugin link $path" "$HERDR_CALLS" ;;
     esac
   done <"$TMP/services"
-  preview --env herdr
+  HERDR_VERSION=0.9.5 preview --env herdr
   [ "$status" -eq 0 ]
   [ -z "$output" ] || { echo "$output"; false; }
   mkdir -p "$SRC/rules"
@@ -153,20 +152,17 @@ PY
 @test "setup plan retires the same managed Radar as the installer" {
   fresh_install
   local runtime="$HOME/.claude/herdr-radar-runtime"
-  export HERDR_VERSION=0.9.5
   mkdir -p "$runtime"
   printf '%s' "$(cd "$runtime" && pwd -P)" >"$HERDR_PLUGIN"
 
-  export HERDR_OFFLINE=1
-  preview --env herdr
+  HERDR_OFFLINE=1 HERDR_VERSION=0.9.5 preview --env herdr
   [ "$status" -eq 0 ]
   not_contains "$output" 'unlink-plugin-after-sidebar-start'
-  unset HERDR_OFFLINE
 
-  preview --env herdr
+  HERDR_OFFLINE='' HERDR_VERSION=0.9.5 preview --env herdr
   [ "$status" -eq 0 ]
   contains "$output" $'unlink-plugin-after-sidebar-start\thhdebb.herdr-radar'
-  install_ok --env herdr
+  HERDR_OFFLINE='' HERDR_VERSION=0.9.5 install_ok --env herdr
   if [ -e "$HERDR_PLUGIN" ]; then
     printf '%s\n' "$output"
     cat "$HERDR_CALLS"
@@ -186,30 +182,35 @@ PY
   not_contains "$output" $'backup\t'"$config"
   install_ok
   grep -Fx '# personal' "$config"
-  ! grep -F 'git_watch_repos' "$config"
-  ! find "$HOME/.claude/backups" -name orchestration.toml -print 2>/dev/null | grep -q .
+  run grep -F 'git_watch_repos' "$config"
+  [ "$status" -eq 1 ]
+  local backups="$HOME/.claude/backups"
+  if [ -e "$backups" ]; then
+    run find "$backups" -name orchestration.toml -print
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+  fi
 }
 
 @test "setup plan and installer ignore broken saved open work" {
   fresh_install
   use_service_state
   prepare_custom_service_config "$HOME/.claude/orchestration.toml"
-  export HERDR_OFFLINE=1
   local saved="$HOME/.claude/coordinator/open-work.json" expected text
 
   rm -f "$saved"
-  preview --env herdr
+  HERDR_OFFLINE=1 preview --env herdr
   [ "$status" -eq 0 ]
   expected="$output"
   for text in '{' '{}'; do
     printf '%s\n' "$text" >"$saved"
-    preview --env herdr
+    HERDR_OFFLINE=1 preview --env herdr
     [ "$status" -eq 0 ]
     [ "$output" = "$expected" ]
   done
   for text in '{' '{}'; do
     printf '%s\n' "$text" >"$saved"
-    install_ok --env herdr
+    HERDR_OFFLINE=1 install_ok --env herdr
     contains "$output" 'daily legacy map job (set ORCH_LEGACY_MAP_REPO'
     not_contains "$output" 'open-work.json'
   done
