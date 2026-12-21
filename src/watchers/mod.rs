@@ -21,6 +21,7 @@ use std::{io, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Mode {
+    Cycle,
     Usage,
     Focus,
     Todo,
@@ -53,6 +54,7 @@ impl Mode {
             Self::Todo => "todo",
             Self::Focus => "focus",
             Self::Usage => "usage",
+            Self::Cycle => "cycle",
             Self::Feed => "feed",
         }
     }
@@ -68,6 +70,7 @@ impl Mode {
             Self::Prs => (60, 600),
             Self::Focus => (900, 120),
             Self::Usage => (60, 30),
+            Self::Cycle => (60, 1800),
             Self::Feed => (1, 5),
         }
     }
@@ -106,6 +109,7 @@ pub(crate) type Result<T> = std::result::Result<T, Error>;
 
 pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
     let now = jiff::Timestamp::now().as_second();
+    let _pass = watch::lock(dir, &format!("{}.pass", mode.name()))?;
     let mut db = Store::open(dir)?;
     let old = db.load(mode, now)?;
     match mode {
@@ -122,6 +126,7 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
         Mode::Todo => todo::scan(&mut db, &old, paths, now),
         Mode::Focus => focus::scan(paths),
         Mode::Usage => usage::scan(paths, now),
+        Mode::Cycle => Err(Error::Invalid("cycle requires supervisor".into())),
         Mode::Feed => inbox::follow(&db, now),
     }
 }

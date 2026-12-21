@@ -62,6 +62,7 @@ pub(crate) fn files(dir: &Path) -> Result<Vec<PathBuf>> {
 }
 
 pub(crate) struct Store {
+    pub(crate) preview: bool,
     pub(crate) dir: PathBuf,
     conn: Connection,
 }
@@ -78,6 +79,7 @@ impl Store {
         conn.execute_batch(include_str!("schema.sql"))?;
         Ok(Self {
             dir: dir.to_owned(),
+            preview: std::env::var_os("ORCH_WATCH_PREVIEW").is_some(),
             conn,
         })
     }
@@ -104,21 +106,9 @@ impl Store {
     ) -> Result<()> {
         let name = mode.name();
         let tx = self.conn.transaction()?;
-        if !alerts.is_empty() {
-            state.seq += 1;
-            let lines: Vec<_> = alerts
-                .iter()
-                .filter(|a| a.reason != "wake")
-                .map(|a| &a.text)
-                .collect();
-            let line = json!({"mode":name,"events":lines}).to_string();
-            tx.execute(
-                "INSERT OR REPLACE INTO history VALUES(?,?,?,?)",
-                params![name, state.seq, now, line],
-            )?;
-            if mode != Mode::Prs {
-                queue::enqueue(&tx, name, alerts, now)?;
-            }
+        history(&tx, name, &mut state, alerts, now)?;
+        if mode != Mode::Prs && !self.preview && !alerts.is_empty() {
+            queue::enqueue(&tx, name, alerts, now)?;
         }
         let data = serde_json::to_string(&state)?;
         if data.len() > 8 * 1024 * 1024 {
@@ -134,6 +124,9 @@ impl Store {
         )?;
         tx.execute("DELETE FROM history WHERE mode=? AND seq IN (SELECT seq FROM (SELECT seq,sum(length(cast(line AS blob))) OVER (ORDER BY seq DESC) AS bytes FROM history WHERE mode=?) WHERE bytes>1048576 AND seq<?)",params![name,name,state.seq])?;
         tx.commit()?;
+        if self.preview {
+            preview(name, alerts, now);
+        }
         self.publish(name, &state)
     }
     fn publish(&self, name: &str, state: &State) -> Result<()> {
@@ -170,3 +163,32 @@ pub(crate) mod quota;
 pub(crate) mod roster;
 pub(crate) mod sensors;
 pub(crate) mod wake;
+fn preview(name: &str, alerts: &[Alert], now: i64) {
+    for a in alerts.iter().filter(|a| a.reason != "wake") {
+        println!("{}", a.line(name, now));
+    }
+}
+
+fn history(
+    tx: &rusqlite::Transaction<'_>,
+    name: &str,
+    state: &mut State,
+    alerts: &[Alert],
+    now: i64,
+) -> Result<()> {
+    let lines: Vec<_> = alerts
+        .iter()
+        .filter(|a| a.reason != "wake")
+        .map(|a| &a.text)
+        .collect();
+    if lines.is_empty() {
+        return Ok(());
+    }
+    state.seq += 1;
+    let line = json!({"mode":name,"events":lines}).to_string();
+    tx.execute(
+        "INSERT OR REPLACE INTO history VALUES(?,?,?,?)",
+        params![name, state.seq, now, line],
+    )?;
+    Ok(())
+}

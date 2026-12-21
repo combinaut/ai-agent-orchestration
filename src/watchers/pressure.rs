@@ -23,8 +23,12 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, now: i64) -> Result<
         }
         metrics.insert("slots", balance::slots(&dir).ok().map(f64::from));
         top = balance::trees(&mut metrics).unwrap_or_default();
-        extra = slots::take(&dir, now)
-            .unwrap_or_else(|_| vec![Alert::start("BALANCE READFAIL slot-events")]);
+        extra = if db.preview {
+            vec![]
+        } else {
+            slots::take(&dir, now)
+                .unwrap_or_else(|_| vec![Alert::start("BALANCE READFAIL slot-events")])
+        };
     }
     let snap = Snapshot {
         mode,

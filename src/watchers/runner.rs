@@ -26,10 +26,13 @@ pub(crate) fn run(
     for signal in [SIGTERM, SIGHUP, SIGINT] {
         flag::register(signal, stop.clone())?;
     }
+    if mode == Mode::Cycle {
+        return cycle(dir, &stop);
+    }
     let (period, budget) = mode.timing();
     let delay = Duration::from_secs(interval.unwrap_or(period));
     while !stop.load(Ordering::Relaxed) {
-        let result = scan(mode, dir, &stop, Duration::from_secs(budget), scope);
+        let result = scan(mode, dir, &stop, Duration::from_secs(budget), scope, false);
         if !matches!(
             mode,
             Mode::Inbox | Mode::Feed | Mode::Focus | Mode::Prs | Mode::Usage
@@ -66,15 +69,20 @@ fn scan(
     stop: &AtomicBool,
     budget: Duration,
     scope: Option<&str>,
+    preview: bool,
 ) -> Result<()> {
     let end = Instant::now() + budget;
     let mut cmd = Exec::cmd(env::current_exe()?)
         .args(["watch", mode.name(), "--scan", "--state-dir"])
         .arg(dir)
+        .env_remove("ORCH_WATCH_PREVIEW")
         .env("ORCH_WATCH_PID", std::process::id().to_string())
         .setpgid();
     if let Some(query) = scope {
         cmd = cmd.env("ORCH_WATCHERS_PR_SCOPE", query);
+    }
+    if preview {
+        cmd = cmd.env("ORCH_WATCH_PREVIEW", "1");
     }
     let job = cmd.start()?;
     let result = wait(&job, end, stop);
@@ -100,4 +108,29 @@ fn wait(job: &subprocess::Job, end: Instant, stop: &AtomicBool) -> Result<()> {
     Err(Error::Invalid(
         "watcher deadline exceeded or stopped".into(),
     ))
+}
+fn cycle(dir: &Path, stop: &AtomicBool) -> Result<()> {
+    let preview = dir.join("preview");
+    std::fs::create_dir_all(&preview)?;
+    let mut result = Ok(());
+    for mode in [
+        Mode::Context,
+        Mode::Workers,
+        Mode::Hog,
+        Mode::Balance,
+        Mode::Host,
+        Mode::Audit,
+        Mode::Todo,
+        Mode::Answers,
+    ] {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        let budget = Duration::from_secs(mode.timing().1);
+        if let Err(e) = scan(mode, &preview, stop, budget, None, true) {
+            eprintln!("{} preview failed: {e}", mode.name());
+            result = Err(e);
+        }
+    }
+    result
 }

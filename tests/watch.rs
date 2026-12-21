@@ -133,3 +133,22 @@ fn panel_and_usage_files() {
     let data = fs::read_to_string(coord.join("usage-cache.json")).unwrap();
     assert!(data.contains("\"used\":42"));
 }
+
+#[test]
+fn preview_preserves_answers_and_slot_events() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let questions = root.join(".claude/coordinator/questions");
+    let slots = root.join(".claude/heavy-slots");
+    fs::create_dir_all(&questions).unwrap();
+    fs::create_dir_all(&slots).unwrap();
+    fs::write(slots.join(".events"), "unclaimed").unwrap();
+    fs::write(questions.join("test.md"), "?").unwrap();
+    fs::write(questions.join("test.answer"), "yes").unwrap();
+    let output = watch(root, "cycle").output().unwrap();
+    assert!(String::from_utf8_lossy(&output.stdout).contains("ANSWER test: yes"));
+    assert!(questions.join("test.answer").exists());
+    assert!(slots.join(".events").exists());
+    assert!(!root.join("coordinator-feed.log").exists());
+    assert!(!root.join("state.db").exists());
+}

@@ -22,7 +22,9 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     let state = path("ORCH_USER_TODO_STATE", "user-todo.state.json");
     let statuses = collect(&dir)?;
     let (new, alerts) = step(old, &statuses, now);
-    panel::save(&state, &output, &new, &statuses, now)?;
+    if !db.preview {
+        panel::save(&state, &output, &new, &statuses, now)?;
+    }
     db.save(Mode::Todo, new, &alerts, now)
 }
 pub(super) fn collect(dir: &Path) -> Result<BTreeMap<String, Status>> {

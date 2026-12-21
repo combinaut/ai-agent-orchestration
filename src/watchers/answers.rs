@@ -20,19 +20,22 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
         })
         .take(200)
     {
-        if let Some((key, value)) = claim(path)? {
+        if let Some((key, value)) = claim(path, db.preview)? {
             claims.insert(key, value);
         }
     }
     let (state, alerts) = event::changes(old, claims, now);
     db.save(Mode::Answers, state.clone(), &alerts, now)?;
+    if db.preview {
+        return Ok(());
+    }
     for key in state.active.keys() {
         let path = dir.join(key);
         fs::rename(&path, path.with_extension("seen"))?;
     }
     Ok(())
 }
-fn claim(path: &Path) -> Result<Option<(String, String)>> {
+fn claim(path: &Path, preview: bool) -> Result<Option<(String, String)>> {
     let name = path
         .file_name()
         .and_then(|v| v.to_str())
@@ -42,7 +45,7 @@ fn claim(path: &Path) -> Result<Option<(String, String)>> {
         return Ok(None);
     }
     let mut key = name.to_owned();
-    if name.ends_with(".answer") {
+    if !preview && name.ends_with(".answer") {
         key = format!(
             "{slug}.{}.answer.processing",
             jiff::Timestamp::now().as_nanosecond()
