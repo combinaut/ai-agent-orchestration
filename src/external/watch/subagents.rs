@@ -164,3 +164,16 @@ pub(super) fn deliver(paths: &Paths, session: &str, alert: i64) -> Result<bool> 
     )?;
     Ok(true)
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_later_start_or_abort_invalidates_completion() {
+        let line = r#"{"type":"event_msg","timestamp":"2026-01-01T00:00:00Z","payload":{"type":"task_complete","turn_id":"t"}}"#;
+        assert_eq!(completed(line.as_bytes()).unwrap().0, "t");
+        for kind in ["task_started", "error", "turn_aborted"] {
+            let next = json!({"type":"event_msg","payload":{"type":kind}});
+            assert!(completed(format!("{line}\n{next}").as_bytes()).is_none());
+        }
+    }
+}

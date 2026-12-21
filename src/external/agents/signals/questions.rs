@@ -106,7 +106,7 @@ impl Store {
         Ok(!retain)
     }
 
-    fn clear_panel(&self, id: &str) -> Result<()> {
+    pub(crate) fn clear_panel(&self, id: &str) -> Result<()> {
         for suffix in ["md", "asker-pane", "answer", "answer.seen", "opening"] {
             remove(&self.panel, &format!("{id}.{suffix}"))?;
         }

@@ -1,4 +1,5 @@
 mod branch;
+mod cleanup;
 mod idle;
 mod jobs;
 mod signals;
@@ -39,7 +40,11 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     if !db.preview {
         watch::subagents::check(paths, &snap.roster, &mut alerts, now);
     }
-    db.save(Mode::Workers, state, &alerts, now)
+    db.save(Mode::Workers, state, &alerts, now)?;
+    if !db.preview {
+        cleanup::after_save(db, old, paths, &snap, now)?;
+    }
+    Ok(())
 }
 fn step(old: &State, s: &Snapshot, now: i64) -> (State, Vec<Alert>) {
     let mut state = State {
