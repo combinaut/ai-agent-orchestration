@@ -1,3 +1,5 @@
+mod pane;
+mod worker;
 use std::fmt::Display;
 use std::process::ExitCode;
 
@@ -32,6 +34,15 @@ enum Command {
         #[command(subcommand)]
         page: Popup,
     },
+    /// Manage panes.
+    #[command(subcommand)]
+    Pane(pane::Pane),
+    /// Manage workers.
+    #[command(subcommand)]
+    Worker(worker::Worker),
+    /// Publish or answer worker signals.
+    #[command(subcommand)]
+    Signal(signal::Signal),
     /// Print the resolved global settings.
     #[command(disable_help_flag = true)]
     Settings {
@@ -46,10 +57,15 @@ enum Popup {
     Settings,
 }
 
+mod agy;
 mod settings;
+mod signal;
 
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
+    if let Some(status) = agy::entry() {
+        return status;
+    }
     let command = match Cli::try_parse() {
         Ok(cli) => cli.command,
         Err(error) => {
@@ -66,6 +82,9 @@ pub fn run() -> ExitCode {
         Command::Popup {
             page: Popup::Settings,
         } => popup(),
+        Command::Pane(action) => status("orch pane", pane::run(&action)),
+        Command::Signal(action) => status("orch-signal", signal::run(action)),
+        Command::Worker(action) => status(&action.label(), worker::run(&action)),
         Command::Settings { files } => {
             if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
                 return settings::run(&std::env::args().skip(2).collect::<Vec<_>>());
@@ -78,6 +97,15 @@ pub fn run() -> ExitCode {
     }
 }
 
+fn status(name: &str, result: crate::domain::agents::Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{name}: {e}");
+            ExitCode::from(e.status())
+        }
+    }
+}
 fn report_error(code: ExitCode, error: impl Display) -> ExitCode {
     eprintln!("orch: {error}");
     code

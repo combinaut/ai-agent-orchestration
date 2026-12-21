@@ -1,7 +1,7 @@
 use super::Error;
 use crate::domain::settings::{self, Setting, edit::Draft};
 
-pub(crate) use crate::domain::agents::providers::{TOOLS, Tool};
+pub(crate) use crate::domain::agents::providers::wizard::{TOOLS, Tool};
 
 #[derive(Default)]
 pub(crate) struct Detection {

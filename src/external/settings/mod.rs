@@ -138,3 +138,18 @@ pub(crate) fn resolved() -> Result<Values> {
     let layer = files.global(&mut vec![])?;
     settings::resolved(&files.home, &env, &layer, &mut vec![])
 }
+pub(crate) fn values() -> Result<Values> {
+    Ok(with_path()?.0)
+}
+
+pub(crate) fn with_path() -> Result<(Values, PathBuf)> {
+    let files = Files::select(&[])?;
+    let env = exports();
+    settings::check_exports(&env)?;
+    let mut warnings = vec![];
+    let file = files.global(&mut warnings)?;
+    Ok((
+        settings::normalized(&files.home, &env, &file, &mut warnings)?,
+        files.config,
+    ))
+}

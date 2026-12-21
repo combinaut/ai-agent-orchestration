@@ -70,7 +70,7 @@ pub(crate) fn filled(v: &str) -> bool {
     !(v.is_empty() || v.starts_with('<') && v.ends_with('>'))
 }
 pub(crate) fn model_keys(family: &str) -> impl Iterator<Item = &'static settings::Setting> {
-    let tool = crate::domain::agents::providers::TOOLS
+    let tool = crate::domain::agents::providers::wizard::TOOLS
         .iter()
         .find(|tool| tool.id == family);
     settings::settings().filter(move |s| {

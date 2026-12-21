@@ -1,14 +1,14 @@
-use super::catalog::SETTINGS;
+use super::catalog::{GENERAL, OPERATIONS};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Scope {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Scope {
     Global,
     Shared,
     Repo,
     Personal,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Kind {
     Text,
     Path,
@@ -25,16 +25,21 @@ pub(crate) enum Kind {
     Rules,
 }
 
+#[derive(Debug)]
 pub(crate) struct Setting {
     pub key: &'static str,
     pub env: &'static str,
-    pub(super) scope: Scope,
+    pub(crate) scope: Scope,
     pub kind: Kind,
     pub default: &'static str,
 }
 
 pub(crate) fn settings() -> impl Iterator<Item = &'static Setting> {
-    SETTINGS.iter()
+    let models = crate::providers::TOOLS
+        .iter()
+        .filter_map(|tool| tool.models.as_ref())
+        .flat_map(|m| m.pair.iter().chain(m.extra));
+    GENERAL.iter().chain(models).chain(OPERATIONS)
 }
 
 impl Setting {

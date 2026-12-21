@@ -1,3 +1,4 @@
+pub(crate) mod agents;
 pub(crate) mod doctor;
 pub(crate) mod legacy;
 pub mod paths;

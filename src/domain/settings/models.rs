@@ -1,42 +1,43 @@
 use super::{
     Error, Result, Values,
-    lists::{self, BLOCKS, PROVIDERS, TIERS},
+    lists::{self, BLOCKS, TIERS},
     schema::Kind,
     validate::quoted,
 };
-
-const CODEX: [&str; 2] = ["ORCH_CODEX_WORKER_MODEL", "ORCH_CODEX_SMART_MODEL"];
-const CURSOR: [&str; 2] = ["ORCH_CURSOR_WORKER_MODEL", "ORCH_CURSOR_SMART_MODEL"];
-const GEMINI: [&str; 2] = ["ORCH_GEMINI_WORKER_MODEL", "ORCH_GEMINI_SMART_MODEL"];
-const PI: [&str; 3] = [
-    "ORCH_PI_WORKER_MODEL",
-    "ORCH_PI_SMART_MODEL",
-    "ORCH_PI_MODELS",
-];
 
 fn filled(value: &str) -> bool {
     !(value.is_empty() || value.starts_with('<') && value.ends_with('>'))
 }
 
+fn configured<'a>(values: &'a Values, key: &str) -> Option<&'a String> {
+    values.get(key).filter(|v| filled(v))
+}
+
 fn inferred(values: &Values) -> String {
-    let mut providers = vec!["claude", "codex"];
-    for (name, keys) in [
-        ("pi", &PI[..]),
-        ("cursor", &CURSOR[..]),
-        ("gemini", &GEMINI[..]),
-    ] {
-        if keys.iter().any(|key| filled(&values[key])) {
-            providers.push(name);
-        }
-    }
-    providers.join(",")
+    crate::providers::TOOLS
+        .iter()
+        .filter(|tool| match tool.launch {
+            crate::providers::Launch::Named if tool.models.is_none() => true,
+            crate::providers::Launch::Reasoning(_) => true,
+            crate::providers::Launch::Scoped if configured(values, "ORCH_PI_MODELS").is_some() => {
+                true
+            }
+            _ => tool
+                .models
+                .as_ref()
+                .is_some_and(|m| m.pair.iter().any(|s| configured(values, s.env).is_some())),
+        })
+        .map(|t| t.name)
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn sorted(kind: Kind, text: &str) -> Result<String> {
+    let providers = lists::PROVIDERS;
     let (choices, label) = if kind == Kind::Tiers {
         (TIERS, "providers.claude (ORCH_CLAUDE_TIERS)")
     } else {
-        (PROVIDERS, "providers.enabled (ORCH_PROVIDERS)")
+        (providers, "providers.enabled (ORCH_PROVIDERS)")
     };
     let items: Vec<_> = if text.is_empty() {
         Vec::new()
@@ -82,7 +83,7 @@ fn blocks(text: &str, warnings: &mut Vec<String>) -> String {
 }
 
 pub(super) fn normalize(values: &mut Values, warnings: &mut Vec<String>) -> Result<()> {
-    let enabled = &values["ORCH_PROVIDERS"];
+    let enabled = values.get("ORCH_PROVIDERS").map_or("", String::as_str);
     let providers = if enabled.is_empty() {
         inferred(values)
     } else {
@@ -91,22 +92,36 @@ pub(super) fn normalize(values: &mut Values, warnings: &mut Vec<String>) -> Resu
     values.insert("ORCH_PROVIDERS", providers);
     values.insert(
         "ORCH_CLAUDE_TIERS",
-        sorted(Kind::Tiers, &values["ORCH_CLAUDE_TIERS"])?,
+        sorted(
+            Kind::Tiers,
+            values.get("ORCH_CLAUDE_TIERS").map_or("", String::as_str),
+        )?,
     );
     values.insert(
         "ORCH_STATUSLINE_BLOCKS",
-        blocks(&values["ORCH_STATUSLINE_BLOCKS"], warnings),
+        blocks(
+            values
+                .get("ORCH_STATUSLINE_BLOCKS")
+                .map_or("", String::as_str),
+            warnings,
+        ),
     );
     Ok(())
 }
+
 pub(super) fn inherit(values: &mut Values) {
-    for [a, b] in [CODEX, CURSOR, GEMINI] {
-        match (filled(&values[a]), filled(&values[b])) {
-            (true, false) => {
-                values.insert(b, values[a].clone());
+    for models in crate::providers::TOOLS
+        .iter()
+        .filter(|t| t.launch != crate::providers::Launch::Scoped)
+        .filter_map(|t| t.models.as_ref())
+    {
+        let [a, b] = models.pair.each_ref().map(|s| s.env);
+        match (configured(values, a), configured(values, b)) {
+            (Some(value), None) => {
+                values.insert(b, value.clone());
             }
-            (false, true) => {
-                values.insert(a, values[b].clone());
+            (None, Some(value)) => {
+                values.insert(a, value.clone());
             }
             _ => (),
         }
@@ -137,7 +152,13 @@ impl super::edit::Draft {
             .filter(|key| !filled(&values[key]))
             .collect();
         let providers = self.enabled();
-        for (name, pair) in [("codex", CODEX), ("cursor", CURSOR), ("gemini", GEMINI)] {
+        for tool in crate::providers::TOOLS
+            .iter()
+            .filter(|t| t.launch != crate::providers::Launch::Scoped)
+        {
+            let Some(model) = &tool.models else { continue };
+            let name = tool.name;
+            let pair = model.pair.each_ref().map(|s| s.env);
             if providers.split(',').any(|p| p == name)
                 && !pair.iter().any(|key| filled(&values[key]))
             {

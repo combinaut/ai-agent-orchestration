@@ -1,14 +1,14 @@
 use super::schema::{Kind, Scope, Setting};
 
 macro_rules! catalog {
-    ($($scope:ident $key:literal => $env:ident, $kind:expr, $default:literal;)+) => {
-        pub(super) const SETTINGS: &[Setting] = &[
+    ($name:ident; $($scope:ident $key:literal => $env:ident, $kind:expr, $default:literal;)+) => {
+        pub(super) const $name: &[Setting] = &[
             $(Setting { scope: Scope::$scope, key: $key, env: stringify!($env), kind: $kind, default: $default },)+
         ];
     };
 }
 
-catalog! {
+catalog! { GENERAL;
     Global "doctor.ai" => ORCH_DOCTOR_AI, Kind::Boolean, "1";
     Global "doctor.timeout_s" => ORCH_DOCTOR_TIMEOUT_S, Kind::Integer, "60";
     Global "statusline.blocks" => ORCH_STATUSLINE_BLOCKS, Kind::Blocks, "model,context,repo,worktree,branch,style,usage";
@@ -34,18 +34,9 @@ catalog! {
     Global "models.architect_effort" => ORCH_ARCHITECT_EFFORT, Kind::Effort, "";
     Global "models.worker_effort" => ORCH_WORKER_EFFORT, Kind::Effort, "";
     Global "models.reviewer_effort" => ORCH_REVIEWER_EFFORT, Kind::Effort, "";
-    Global "models.codex_worker" => ORCH_CODEX_WORKER_MODEL, Kind::Text, "<codex-worker-model>";
-    Global "models.codex_smart" => ORCH_CODEX_SMART_MODEL, Kind::Text, "<codex-smart-model>";
-    Global "models.codex_smart_reasoning_effort" => ORCH_CODEX_SMART_REASONING_EFFORT, Kind::Reasoning, "medium";
-    Global "models.codex_worker_reasoning_effort" => ORCH_CODEX_WORKER_REASONING_EFFORT, Kind::Reasoning, "medium";
-    Global "models.codex_review_reasoning_effort" => ORCH_CODEX_REVIEW_REASONING_EFFORT, Kind::Reasoning, "high";
-    Global "models.pi_worker" => ORCH_PI_WORKER_MODEL, Kind::Text, "";
-    Global "models.pi_smart" => ORCH_PI_SMART_MODEL, Kind::Text, "";
-    Global "models.pi_models" => ORCH_PI_MODELS, Kind::List(','), "";
-    Global "models.cursor_worker" => ORCH_CURSOR_WORKER_MODEL, Kind::Text, "";
-    Global "models.cursor_smart" => ORCH_CURSOR_SMART_MODEL, Kind::Text, "";
-    Global "models.gemini_worker" => ORCH_GEMINI_WORKER_MODEL, Kind::Text, "";
-    Global "models.gemini_smart" => ORCH_GEMINI_SMART_MODEL, Kind::Text, "";
+}
+
+catalog! { OPERATIONS;
     Global "remote_control.architects" => ORCH_REMOTE_CONTROL_ARCHITECTS, Kind::Boolean, "1";
     Global "recycle.tokens" => ORCH_RECYCLE_TOKENS, Kind::Integer, "300000";
     Global "recycle.worker_soft_tokens" => ORCH_WORKER_SOFT_TOKENS, Kind::Integer, "300000";
