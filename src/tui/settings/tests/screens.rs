@@ -56,10 +56,26 @@ fn notification_retry_is_separate_from_unsaved_edits() {
 fn escape_backs_out_of_search_and_q_closes_the_list() {
     let (mut app, _home) = setup(Tab::Panels);
     type_text(&mut app, "/todo");
-    burst(&mut app, &[key(Key::Enter), key(Key::Esc), key(Key::Esc)]);
+    burst(&mut app, &[key(Key::Enter), key(Key::Esc)]);
     assert!(app.query.is_none());
     assert!(matches!(app.focus, Focus::Browse));
     type_text(&mut app, "q");
+    assert!(app.finished());
+}
+
+#[test]
+fn escape_leaves_the_field_first_and_closes_the_popup_second() {
+    let (mut app, _home) = setup(Tab::SourceControl);
+    let original = "[pr]\nauthor = 'me'\n";
+    std::fs::write(app.store.path(), original).unwrap();
+    burst(
+        &mut app,
+        &[key(Key::Enter), key(Key::Char('x')), key(Key::Esc)],
+    );
+    assert!(matches!(app.focus, Focus::Browse));
+    assert!(app.draft.edits.is_empty());
+    assert_eq!(std::fs::read_to_string(app.store.path()).unwrap(), original);
+    app.event(&key(Key::Esc));
     assert!(app.finished());
 }
 

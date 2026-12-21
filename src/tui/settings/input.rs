@@ -108,7 +108,7 @@ impl App {
     pub(super) fn browse(&mut self, key: Key) -> Result<()> {
         match key {
             Key::Esc if self.query.is_some() => self.leave_search(),
-            Key::Char('q') => self.quit(),
+            Key::Char('q') | Key::Esc => self.quit(),
             Key::Char('a') => return self.save(false),
             Key::Left | Key::Right if self.query.is_none() => self.switch(key == Key::Right),
             Key::Char('/') => {
