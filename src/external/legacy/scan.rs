@@ -2,6 +2,7 @@ use super::{Duration, Error, Exec, Instant, Path, Result, Session, fs, variable}
 use crate::domain::legacy::diff::Hits;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
+mod admission;
 mod files;
 
 fn encode(raw: &str) -> String {
@@ -23,10 +24,6 @@ fn too_large(error: &Error) -> bool {
     .any(|s| text.contains(s))
 }
 impl Session {
-    fn gh(&self, args: &[&str]) -> Result<String> {
-        let raw = self.run(Exec::cmd("gh").args(args), vec![], 30)?;
-        String::from_utf8(raw).map_err(|e| Error::Invalid(e.to_string()))
-    }
     fn clone_for(&self, repo: &str) -> Option<String> {
         let home = variable("HOME")?;
         let data = fs::read(Path::new(&home).join(".claude/coordinator/open-work.json")).ok()?;
