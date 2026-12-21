@@ -60,3 +60,87 @@ fn failed_lookup_retries_immediately() {
     key.resolve(&mut repo, lookup);
     assert!(repo.remote.contains("secret"));
 }
+
+#[test]
+fn exact_size_limit_for_reads_and_writes() {
+    let home = tempfile::tempdir().unwrap();
+    let key = key(home.path(), "");
+    let mut repo = Repository::default();
+    let files = lookup(&mut repo).unwrap();
+    key.save(&repo, &files);
+    let base = fs::read(&key.path).unwrap().len();
+    repo.upstream = "a".repeat(8192 - base);
+    key.save(&repo, &files);
+    let exact = fs::read(&key.path).unwrap();
+    assert_eq!(exact.len(), 8192);
+    assert!(key.hit(&mut repo).is_some());
+    repo.upstream.push('b');
+    key.save(&repo, &files);
+    assert_eq!(fs::read(&key.path).unwrap(), exact);
+    let mut oversized = exact;
+    oversized.push(b' ');
+    fs::write(&key.path, oversized).unwrap();
+    assert!(key.hit(&mut repo).is_none());
+}
+
+#[test]
+fn stale_inputs_prevent_publication_and_hits() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let key = key(root, "");
+    let mut repo = Repository::default();
+    let included = root.join("included");
+    let files = Inputs::capture([included.clone()].into()).unwrap();
+    key.save(&repo, &files);
+    assert!(key.hit(&mut repo).is_some());
+    fs::write(included, "changed").unwrap();
+    assert!(key.hit(&mut repo).is_none());
+    let saved = fs::read(&key.path).unwrap();
+    repo.upstream = "new".into();
+    key.save(&repo, &files);
+    assert_eq!(fs::read(&key.path).unwrap(), saved);
+    fs::write(root.join("config"), "changed").unwrap();
+    key.save(
+        &repo,
+        &Inputs::capture(std::collections::BTreeSet::new()).unwrap(),
+    );
+    assert_eq!(fs::read(&key.path).unwrap(), saved);
+}
+
+#[test]
+fn unavailable_lock_directory_allows_live_lookup() {
+    let home = tempfile::tempdir().unwrap();
+    fs::write(home.path().join(".claude"), "").unwrap();
+    let mut repo = Repository::default();
+    key(home.path(), "").resolve(&mut repo, lookup);
+    assert!(repo.remote.contains("secret"));
+}
+
+#[test]
+fn eight_buckets_reject_colliding_keys() {
+    let home = tempfile::tempdir().unwrap();
+    let mut buckets = std::collections::BTreeMap::new();
+    for n in 0..300 {
+        let k = key(home.path(), &n.to_string());
+        assert!(
+            k.path
+                .file_stem()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .parse::<u8>()
+                .unwrap()
+                < 8
+        );
+        buckets.entry(k.path.clone()).or_insert(k);
+    }
+    assert_eq!(buckets.len(), 8);
+    let mut repo = Repository::default();
+    for k in buckets.values() {
+        k.resolve(&mut repo, lookup);
+    }
+    assert!(key(home.path(), "different").hit(&mut repo).is_none());
+    let locks: Vec<_> = buckets.values().map(|k| k.lock().unwrap()).collect();
+    key(home.path(), "different").resolve(&mut repo, |_| panic!("busy"));
+    assert_eq!(locks.len(), 8);
+}
