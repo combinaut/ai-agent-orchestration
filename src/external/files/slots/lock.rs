@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use super::lock_owner::{FolderLock, LockOwner, clear, remove_lock};
 use super::{SlotFolder, same_file, unsupported};
 use crate::domain::slots::{LOCK_MAX_AGE, PidField, Processes, SlotError, lock_is_abandoned};
+use crate::external::files::FileLock;
 
 enum NewFolder {
     Created,
@@ -40,7 +41,7 @@ impl SlotFolder {
         &self,
         path: PathBuf,
         now: SystemTime,
-        exclusive: File,
+        exclusive: FileLock,
     ) -> Result<LockAttempt, SlotError> {
         let draft = self.dir.join(".lock.pending");
         remove_lock(&draft);
@@ -102,7 +103,7 @@ impl SlotFolder {
         self.acquire(now, processes, exclusive)
     }
 
-    fn exclusive(&self) -> Result<Option<File>, SlotError> {
+    fn exclusive(&self) -> Result<Option<FileLock>, SlotError> {
         fs::create_dir_all(&self.dir).map_err(|_| self.cannot_write())?;
         let path = self.dir.join(".lock.rust");
         let flags =
@@ -113,8 +114,8 @@ impl SlotFolder {
         if !exclusive.metadata().is_ok_and(|m| m.is_file()) {
             return Err(self.cannot_write());
         }
-        match exclusive.try_lock() {
-            Ok(()) => Ok(Some(exclusive)),
+        match FileLock::try_acquire(exclusive) {
+            Ok(lock) => Ok(Some(lock)),
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(_) => Err(self.cannot_write()),
         }
@@ -124,7 +125,7 @@ impl SlotFolder {
         &self,
         now: SystemTime,
         processes: &impl Processes,
-        exclusive: File,
+        exclusive: FileLock,
     ) -> Result<LockAttempt, SlotError> {
         let lock = self.dir.join(".lock");
         match lock.symlink_metadata() {

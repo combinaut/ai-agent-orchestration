@@ -1,5 +1,27 @@
 use crate::domain::reviews::{Error, Result};
+use std::fs::{File, TryLockError};
 use std::path::Path;
+
+pub(crate) struct FileLock(File);
+
+impl FileLock {
+    pub(crate) fn try_acquire(file: File) -> std::result::Result<Self, TryLockError> {
+        file.try_lock()?;
+        Ok(Self(file))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn duplicate(&self) -> File {
+        self.0.try_clone().unwrap()
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        // Forked children can hold a copy of the file descriptor until exec.
+        let _ = self.0.unlock();
+    }
+}
 
 pub(crate) fn record(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).map_err(|error| match error.kind() {

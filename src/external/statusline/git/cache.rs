@@ -4,8 +4,9 @@ use super::{
     publish,
 };
 use crate::domain::statusline::web;
+use crate::external::files::FileLock;
 use sha2::{Digest, Sha256};
-use std::{env, fs, io, path::PathBuf};
+use std::{env, fs, io, path::PathBuf, time::SystemTime};
 
 const TTL: Duration = Duration::from_secs(30);
 pub(super) struct Key {
@@ -42,8 +43,12 @@ impl Key {
     }
 
     fn hit(&self, repo: &mut Repository) -> Option<()> {
+        self.hit_at(repo, SystemTime::now)
+    }
+
+    fn hit_at(&self, repo: &mut Repository, now: impl FnOnce() -> SystemTime) -> Option<()> {
         let meta = fs::metadata(&self.path).ok()?;
-        if meta.len() > 8192 || meta.modified().ok()?.elapsed().ok()? >= TTL {
+        if meta.len() > 8192 || now().duration_since(meta.modified().ok()?).ok()? >= TTL {
             return None;
         }
         let text = publish::read(&self.path).ok()?;
@@ -56,7 +61,7 @@ impl Key {
         repo.upstream = upstream;
         Some(())
     }
-    fn lock(&self) -> io::Result<fs::File> {
+    fn lock(&self) -> io::Result<FileLock> {
         let path = self.path.with_extension("lock");
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
@@ -66,8 +71,7 @@ impl Key {
             .write(true)
             .truncate(false)
             .open(path)?;
-        file.try_lock()?;
-        Ok(file)
+        Ok(FileLock::try_acquire(file)?)
     }
     fn save(&self, repo: &Repository, files: &Inputs) {
         let Some(defaults) = &self.defaults else {
