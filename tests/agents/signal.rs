@@ -13,6 +13,8 @@ pub(super) fn checks() -> Result {
     assert!(out.status.success());
     assert_eq!(record(&files(home), "pane-")?["recovered_from"], "q");
     denied(home)?;
+    capacity()?;
+    contention(home)?;
     cancel(home)?;
     let out = cli(home, false, "p")?
         .args(["ask", "--question", "choose", "--timeout", "0.25"])
@@ -57,5 +59,36 @@ fn cancel(home: &Path) -> Result {
             .join(format!("{}.json", question["id"].as_str().ok_or("id")?))
             .exists()
     );
+    Ok(())
+}
+fn capacity() -> Result {
+    let tmp = tempfile::tempdir()?;
+    let home = tmp.path();
+    let dir = files(home);
+    fs::create_dir_all(&dir)?;
+    for i in 0..200 {
+        fs::write(
+            dir.join(format!("signal-{i:032x}.json")),
+            r#"{"pane":"another"}"#,
+        )?;
+    }
+    let out = cli(home, false, "p")?
+        .args(["ask", "--question", "full", "--timeout", "1"])
+        .output()?;
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8(out.stderr)?.contains("capacity reached (200)"));
+    Ok(())
+}
+fn contention(home: &Path) -> Result {
+    let lock = fs::File::options()
+        .append(true)
+        .open(home.join(".claude/coordinator/questions/.answers.lock"))?;
+    lock.lock()?;
+    let out = cli(home, false, "p")?
+        .args(["ask", "--question", "busy", "--timeout", "0.25"])
+        .output()?;
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8(out.stderr)?.contains("timed out after 0.25s"));
+    assert!(super::find(&files(home), "signal-").is_none());
     Ok(())
 }

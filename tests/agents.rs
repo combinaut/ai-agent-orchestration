@@ -19,7 +19,7 @@ fn fake() -> Result {
             json!({"panes":[{"pane_id":"p","workspace_id":"w","agent":"codex"},{"pane_id":"q","workspace_id":"a"}]})
         }
         ["pane", "process-info", "--pane", pane] => {
-            let pid = if env::var("CALLER")? == *pane {
+            let pid = if env::var("CALLER").as_deref().unwrap_or("p") == *pane {
                 rustix::process::getppid()
                     .ok_or("no parent")?
                     .as_raw_nonzero()
@@ -29,7 +29,9 @@ fn fake() -> Result {
             };
             json!({"process_info":{"shell_pid":99_999_999,"pane_id":pane,"foreground_processes":[{"pid":pid}]}})
         }
-        ["pane", "get", _] => json!({"pane":{"cwd":env::var("HOME")?}}),
+        ["pane", "get", _] => {
+            json!({"pane":{"cwd":env::var("PANE_DIR").or_else(|_|env::var("HOME"))?}})
+        }
         ["agent", "start", ..] => {
             println!("{}", args.join(" "));
             return Ok(());
@@ -163,7 +165,11 @@ mod signal;
 #[path = "agents/start.rs"]
 mod start;
 fn main() -> Result {
-    if env::var_os("CALLER").is_some() {
+    if env::var_os("CALLER").is_some()
+        || env::args()
+            .next()
+            .is_some_and(|a| a.ends_with("/fake-herdr"))
+    {
         return fake();
     }
     let tmp = tempfile::tempdir()?;

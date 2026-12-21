@@ -64,19 +64,13 @@ fn pi(home: &Path) -> Result {
         );
     }
     let remote = ["--provider", "pi", "fix", "p", "remote/DeepSeek"];
-    let git = |args: &[&str]| {
-        Command::new("git")
-            .env_clear()
-            .env("HOME", home)
-            .current_dir(home)
-            .args(args)
-            .output()
-    };
+    let git = |args: &[&str]| repo(home, args);
     ok(git(&["init", "-q"])?)?;
     assert_eq!(launch(home, &remote)?.output()?.status.code(), Some(1));
     let file = ".orchestration.local.toml";
     fs::write(home.join(file), "[pi]\ndeepseek=true\n")?;
     ok(launch(home, &remote)?.output()?)?;
+    linked(home, &remote)?;
     ok(git(&["add", "-f", file])?)?;
     assert_eq!(launch(home, &remote)?.output()?.status.code(), Some(1));
     Ok(())
@@ -101,8 +95,63 @@ fn gemini(home: &Path) -> Result {
     assert!(home.join(".claude/heavy-slots").is_dir());
     let data = fs::read_to_string(home.join(".gemini/antigravity-cli/settings.json"))?;
     assert!(data.contains(&home.canonicalize()?.display().to_string()));
+    restricted(home, &wrapper)?;
     let out = Command::new(wrapper).args(["answer", "secret"]).output()?;
     assert_eq!(out.status.code(), Some(2));
     assert!(!String::from_utf8(out.stderr)?.contains("secret"));
     Ok(())
+}
+fn linked(home: &Path, args: &[&str]) -> Result {
+    let git = |args: &[&str]| repo(home, args);
+    ok(git(&[
+        "-c",
+        "user.email=test@example.invalid",
+        "-c",
+        "user.name=test",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "fixture",
+    ])?)?;
+    ok(git(&["worktree", "add", "-b", "side", "side"])?)?;
+    let side = home.join("side");
+    let mut cmd = launch(home, args)?;
+    cmd.env("PANE_DIR", &side)
+        .env("GIT_DIR", home.join(".git"))
+        .env("GIT_WORK_TREE", home);
+    ok(cmd.output()?)?;
+    fs::write(
+        side.join(".orchestration.local.toml"),
+        "[pi]\ndeepseek=false\n",
+    )?;
+    assert_eq!(cmd.output()?.status.code(), Some(1));
+    Ok(())
+}
+fn restricted(home: &Path, wrapper: &Path) -> Result {
+    let binary = home.join("fake-herdr");
+    std::os::unix::fs::symlink(env::current_exe()?, &binary)?;
+    fs::write(
+        home.join(".claude/orchestration.toml"),
+        format!("[herdr]\nbin = '{}'\n", binary.display()),
+    )?;
+    let out = Command::new(wrapper)
+        .env_clear()
+        .env("HERDR_PANE_ID", "other")
+        .env("ORCH_CONFIG", "/missing")
+        .env("HERDR_BIN_PATH", "/missing")
+        .args(["heartbeat", "--new-job"])
+        .output()?;
+    ok(out)?;
+    let data = super::record(&super::files(home), "pane-")?;
+    assert!(data["recovered_from"].is_null());
+    assert_eq!(data["kind"], "heartbeat");
+    Ok(())
+}
+fn repo(home: &Path, args: &[&str]) -> std::io::Result<std::process::Output> {
+    Command::new("git")
+        .env_clear()
+        .env("HOME", home)
+        .current_dir(home)
+        .args(args)
+        .output()
 }

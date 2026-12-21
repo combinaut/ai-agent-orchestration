@@ -39,6 +39,9 @@ impl Ask {
             ))?;
         Ok(Self { end, timeout, stop })
     }
+    pub(super) fn cancelled(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
     pub(crate) fn deadline(&self) -> Instant {
         self.end
     }
@@ -73,6 +76,9 @@ impl Store {
             return Err(Error::Invalid("question must not be empty"));
         }
         let _lock = self.ask_lock(ask, "")?;
+        if ask.cancelled() {
+            return Err(Error::Invalid("question cancelled"));
+        }
         for id in self.ids()? {
             self.retire(&id, pane)?;
         }
@@ -99,7 +105,8 @@ impl Store {
     }
 
     fn ask_lock(&self, ask: &Ask, id: &str) -> Result<Option<std::fs::File>> {
-        self.lock(Some(ask.end)).map_err(|e| match e {
+        self.lock(Some((ask, id.is_empty()))).map_err(|e| match e {
+            _ if ask.cancelled() => Error::Invalid("question cancelled"),
             Error::Io(ref err) if err.kind() == std::io::ErrorKind::TimedOut => ask.timed_out(id),
             _ => e,
         })
@@ -111,14 +118,14 @@ impl Store {
             let lock = self.ask_lock(ask, &format!("{id} "))?;
             let reply = load(&self.dir.join(format!("{id}.answer")))?;
             let left = ask.end.saturating_duration_since(Instant::now());
-            let stopped = ask.stop.load(Ordering::Relaxed);
+            let stopped = ask.cancelled();
             if stopped || reply.is_some() || left.is_zero() {
                 let current = json(&self.dir.join(format!("{id}.json")))?;
                 self.clear(&id, current)?;
                 return finish(ask, &id, reply, stopped);
             }
             drop(lock);
-            std::thread::sleep(left.min(Duration::from_millis(100)));
+            std::thread::sleep(left.min(Duration::from_secs(1)));
         }
     }
 }

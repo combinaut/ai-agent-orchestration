@@ -1,10 +1,10 @@
-use std::fmt::Write as _;
 mod ask;
 mod questions;
 use super::{Error, Exec, Result, Value, env, io, read};
 use crate::domain::agents::signals::{self, Update};
 pub(crate) use ask::Ask;
 use std::{
+    fmt::Write as _,
     fs::{self, File},
     io::Write,
     path::{Path, PathBuf},
@@ -74,7 +74,7 @@ fn digest(pane: &str) -> Result<String> {
 }
 
 impl Store {
-    fn lock(&self, end: Option<Instant>) -> Result<Option<File>> {
+    fn lock(&self, wait: Option<(&Ask, bool)>) -> Result<Option<File>> {
         if env::var_os("ORCH_ANSWERS_LOCK_HELD").is_some_and(|v| !v.is_empty()) {
             return Ok(None);
         }
@@ -85,8 +85,8 @@ impl Store {
             .append(true)
             .open(self.panel.join(".answers.lock"))
             .map_err(denied)?;
-        if let Some(end) = end {
-            try_lock(&file, end).map_err(denied)?;
+        if let Some((ask, creating)) = wait {
+            try_lock(&file, ask, creating).map_err(denied)?;
         } else {
             file.lock().map_err(denied)?;
         }
@@ -115,14 +115,17 @@ impl Store {
     }
 }
 
-fn try_lock(file: &File, end: Instant) -> io::Result<()> {
+fn try_lock(file: &File, ask: &Ask, creating: bool) -> io::Result<()> {
     loop {
         match file.try_lock() {
             Ok(()) => return Ok(()),
             Err(fs::TryLockError::Error(e)) => return Err(e),
             Err(fs::TryLockError::WouldBlock) => (),
         }
-        let left = end.saturating_duration_since(Instant::now());
+        if creating && ask.cancelled() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let left = ask.deadline().saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err(io::ErrorKind::TimedOut.into());
         }

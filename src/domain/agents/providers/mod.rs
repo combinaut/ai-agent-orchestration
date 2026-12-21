@@ -5,7 +5,7 @@
 pub struct Provider {
     /// Settings name.
     pub name: &'static str,
-    /// Executable on PATH and Herdr kind.
+    /// Executable on PATH.
     pub binary: &'static str,
     /// Herdr agent kind.
     pub kind: &'static str,
@@ -42,7 +42,7 @@ pub enum Launch {
     Workspace(&'static [&'static str]),
 }
 
-const INDEPENDENT: &[&str] = &["claude", "codex", "pi", "cursor", "gemini"];
+const REVIEWERS: &[&str] = &["claude", "codex", "pi", "cursor", "gemini"];
 
 /// Installed tool definitions.
 pub const TOOLS: &[Provider] = &[
@@ -56,7 +56,7 @@ pub const TOOLS: &[Provider] = &[
         message: Some("SendMessage"),
         usage: Some("~/.claude/context-usage"),
         sandbox: "Shared Bash guard",
-        reviewers: INDEPENDENT,
+        reviewers: REVIEWERS,
         resume: "claude --resume",
     },
     Provider {
@@ -69,7 +69,7 @@ pub const TOOLS: &[Provider] = &[
         message: Some("codex queue --thread"),
         usage: Some("CODEX_HOME/sessions"),
         sandbox: "Escalate shared writes. Hook trust bypass is for owned work only.",
-        reviewers: INDEPENDENT,
+        reviewers: REVIEWERS,
         resume: "codex resume",
     },
     Provider {
@@ -82,7 +82,7 @@ pub const TOOLS: &[Provider] = &[
         message: None,
         usage: Some("~/.pi/agent/sessions"),
         sandbox: "DeepSeek requires personal repository consent",
-        reviewers: INDEPENDENT,
+        reviewers: REVIEWERS,
         resume: "session",
     },
     Provider {
@@ -95,7 +95,7 @@ pub const TOOLS: &[Provider] = &[
         message: None,
         usage: None,
         sandbox: "Omit trust for external reviews",
-        reviewers: INDEPENDENT,
+        reviewers: REVIEWERS,
         resume: "cursor-agent --resume",
     },
     Provider {

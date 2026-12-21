@@ -47,7 +47,9 @@ pub(super) fn entry() -> Option<ExitCode> {
         return Some(ExitCode::from(2));
     }
     let home = path.ancestors().nth(3)?;
-    let mut cmd = restricted_command(home, &args)?;
+    let Some(mut cmd) = restricted_command(home, &args) else {
+        return Some(ExitCode::FAILURE);
+    };
     Some(super::report_error(ExitCode::FAILURE, cmd.exec()))
 }
 fn restricted_command(home: &Path, args: &[std::ffi::OsString]) -> Option<Command> {

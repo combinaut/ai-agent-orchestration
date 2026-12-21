@@ -94,7 +94,7 @@ impl Store {
     pub(super) fn clear(&self, id: &str, mut v: Value) -> Result<bool> {
         let retain =
             self.panel.join(format!("{id}.md")).try_exists()? || v["resume_answer"].is_string();
-        if retain {
+        if retain && !v.is_null() {
             v["cleanup"] = true.into();
             self.save(&self.dir.join(format!("{id}.json")), &v.to_string())?;
         } else {
