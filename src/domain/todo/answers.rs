@@ -2,14 +2,17 @@ use regex::Regex;
 use serde::Deserialize;
 use std::{collections::BTreeMap, sync::LazyLock};
 
-static CHOICE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\[([0-9]+): ([^\[\]\r\n]+)\]").unwrap_or_else(|e| panic!("{e}")));
+pub(super) static CHOICE: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| Regex::new(r"\[([0-9]+): ([^\[\]\r\n]+)\]"));
 
 /// Consecutive numbered labels in the wait, excluding its jump target.
 #[must_use]
 pub fn choices(text: &str) -> Vec<&str> {
     let body = text.rsplit_once(" -> ").map_or(text, |(body, _)| body);
-    CHOICE
+    let Ok(choice) = CHOICE.as_ref() else {
+        return Vec::new();
+    };
+    choice
         .captures_iter(body)
         .enumerate()
         .map(|(index, capture)| {

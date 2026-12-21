@@ -1,19 +1,18 @@
 use regex::Regex;
 use std::sync::LazyLock;
 
-static LINK: LazyLock<Regex> = LazyLock::new(|| {
+pub(super) static LINK: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
     Regex::new(r"(?i-u)^(?:https?://)?(?:www\.)?github\.com/([\w.-]+/[\w.-]+/(?:pull|issues)/\d+)$")
-        .unwrap_or_else(|e| panic!("{e}"))
 });
-static MARKER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?-u)\[\d+:").unwrap_or_else(|e| panic!("{e}")));
+pub(super) static MARKER: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| Regex::new(r"(?-u)\[\d+:"));
 
 pub(super) fn link(text: &str) -> Option<String> {
     let (body, target) = text.rsplit_once(" -> ")?;
-    if MARKER.is_match(body) {
+    if MARKER.as_ref().ok()?.is_match(body) {
         return None;
     }
-    let path = LINK.captures(target.trim())?;
+    let path = LINK.as_ref().ok()?.captures(target.trim())?;
     Some(format!(
         "https://github.com/{}",
         path[1].to_ascii_lowercase()

@@ -37,6 +37,7 @@ impl Command {
         else {
             return Err(Error::Unavailable);
         };
+        crate::domain::todo::check_patterns()?;
         let config = Config::load()?;
         todo::merge(
             &status_dir.unwrap_or_else(|| config.path("ORCH_USER_TODO_STATUS_DIR", "status")),

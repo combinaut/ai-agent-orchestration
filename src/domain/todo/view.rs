@@ -5,10 +5,8 @@ use std::{
     sync::LazyLock,
 };
 
-static AGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\[(?:now|[0-9]+[mhd])\] | \[(?:now|[0-9]+[mhd])\]$")
-        .unwrap_or_else(|e| panic!("{e}"))
-});
+pub(super) static AGE: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| Regex::new(r"^\[(?:now|[0-9]+[mhd])\] | \[(?:now|[0-9]+[mhd])\]$"));
 
 /// A generated wait with the age removed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,13 +41,13 @@ impl Wait<'_> {
 /// Reads Markdown rows with prefix or suffix age tags.
 pub fn waits(markdown: &str) -> impl Iterator<Item = Wait<'_>> {
     let mut owner = "";
-    markdown.lines().filter_map(move |line| {
+    super::status::lines(markdown).filter_map(move |line| {
         if let Some(name) = line.strip_prefix("## ") {
             owner = name.strip_suffix(".md").unwrap_or(name);
             return None;
         }
         let body = line.strip_prefix("- ")?;
-        let text = match AGE.find(body) {
+        let text = match AGE.as_ref().ok()?.find(body) {
             Some(tag) if tag.start() == 0 => &body[tag.end()..],
             Some(tag) => &body[..tag.start()],
             None => body,

@@ -20,6 +20,9 @@ pub use view::{Hidden, Visibility, Wait, waits};
 #[derive(Debug, thiserror::Error)]
 /// To-do operation failure.
 pub enum Error {
+    /// Invalid built-in expression.
+    #[error("{0}")]
+    Pattern(#[from] regex::Error),
     #[error("usage: ask-user-question <slug> <file> | close <slug> | hide <slug>")]
     /// Invalid arguments.
     Usage,
@@ -62,3 +65,10 @@ impl Error {
 }
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn check_patterns() -> Result<(), Error> {
+    for pattern in [&answers::CHOICE, &target::LINK, &target::MARKER, &view::AGE] {
+        pattern.as_ref().map_err(Clone::clone)?;
+    }
+    Ok(())
+}
