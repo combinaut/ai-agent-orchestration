@@ -38,7 +38,7 @@ main() {
   test ! -d "$bin/orch"
   mv -f "$stage/orch" "$bin/orch"
   export PATH="$bin:$PATH"
-  if [ -z "${BASH_SOURCE[0]-}" ] && [[ $- != *c* ]] && { : < /dev/tty; } 2> /dev/null; then
+  if [[ $- == *s* ]] && { : < /dev/tty; } 2> /dev/null; then
     "$bin/orch" setup "$@" < /dev/tty
   else
     "$bin/orch" setup "$@"
