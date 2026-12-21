@@ -1,5 +1,51 @@
 use super::{Command, Path, fs};
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    sync::{Condvar, Mutex},
+};
+use tempfile::TempDir;
+
+const HOME_LIMIT: usize = 6;
+static ACTIVE_HOMES: Mutex<usize> = Mutex::new(0);
+static HOME_RELEASED: Condvar = Condvar::new();
+
+pub(super) struct Home {
+    dir: TempDir,
+    _permit: Permit,
+}
+
+impl Home {
+    pub(super) fn new() -> Self {
+        let permit = Permit::acquire();
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+            _permit: permit,
+        }
+    }
+
+    pub(super) fn path(&self) -> &Path {
+        self.dir.path()
+    }
+}
+
+struct Permit;
+
+impl Permit {
+    fn acquire() -> Self {
+        let mut active = HOME_RELEASED
+            .wait_while(ACTIVE_HOMES.lock().unwrap(), |active| *active >= HOME_LIMIT)
+            .unwrap();
+        *active += 1;
+        Self
+    }
+}
+
+impl Drop for Permit {
+    fn drop(&mut self) {
+        *ACTIVE_HOMES.lock().unwrap() -= 1;
+        HOME_RELEASED.notify_one();
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum Payload {
