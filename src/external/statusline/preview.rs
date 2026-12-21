@@ -14,13 +14,14 @@ pub(crate) struct Preview {
 
 impl Default for Preview {
     fn default() -> Self {
+        let icons = Paths::from_env().is_ok_and(|paths| usage::icons(&paths.claude));
         Self {
             repo: Repository {
                 name: "my-repo".into(),
                 ..Repository::default()
             },
             style: String::new(),
-            usage: Some(sample_line(true, true)),
+            usage: Some(sample_line(true, icons)),
         }
     }
 }

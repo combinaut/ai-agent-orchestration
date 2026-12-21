@@ -64,7 +64,8 @@ Tell the [Coordinator](skills/coordinate/SKILL.md) what you want to accomplish. 
 Find out why the checkout test fails and have a second agent review the fix.
 ```
 
-The Coordinator hands each new goal to an architect and asks you to OK it. The architect opens in its own Herdr workspace and starts workers, which appear under it in the sidebar.
+The Coordinator hands each new goal to an architect. The architect opens in its own Herdr workspace
+and starts workers that appear under it in the sidebar.
 
 **?** waiting for you · spinner: working · **✓** done
 

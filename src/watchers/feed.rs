@@ -50,7 +50,30 @@ fn relevant(event: &Event) -> bool {
 mod tests {
     use super::*;
     use notify::PollWatcher;
-    use std::sync::atomic::AtomicUsize;
+    use std::{
+        sync::atomic::AtomicUsize,
+        time::{Duration, Instant},
+    };
+
+    #[test]
+    fn native_feed_wakes_reader_on_log_creation() {
+        let dir = tempfile::tempdir().unwrap();
+        let feed = Feed::attach(dir.path()).unwrap();
+        std::fs::write(dir.path().join("coordinator-feed.log"), "action").unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "native feed did not signal log creation"
+            );
+            if feed.changed() {
+                break;
+            }
+            thread::park_timeout(remaining);
+        }
+    }
 
     #[test]
     fn events_wake_reader_before_fallback() {
