@@ -63,3 +63,18 @@ fn failed_and_merged_departures() {
     );
     assert!(events.iter().any(|e| e.text == "PULLS READFAIL cleared"));
 }
+
+#[test]
+fn open_departures_leave_the_probe_set_after_a_complete_search() {
+    let mut snap = fixture(Mode::Pulls);
+    let (prior, _) = step(&State::default(), &snap, 0).unwrap();
+    snap.rows.clear();
+    snap.local.insert("failed:github:0".into(), "busy".into());
+    let (partial, _) = step(&prior, &snap, 1).unwrap();
+    assert!(partial.before["prs"]["a/b#7"].is_object());
+    snap.local.clear();
+    snap.local.insert("departure:a/b#7".into(), "OPEN".into());
+    let (next, alerts) = step(&partial, &snap, 2).unwrap();
+    assert!(next.before["prs"]["a/b#7"].is_null());
+    assert!(alerts.iter().all(|a| a.reason == "clear"));
+}

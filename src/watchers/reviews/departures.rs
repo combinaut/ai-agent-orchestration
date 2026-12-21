@@ -70,22 +70,18 @@ pub(super) fn apply(s: &Snapshot, state: &mut State, events: &mut Vec<Alert>) {
             continue;
         };
         let old = &mut state.before["prs"][key];
-        if matches!(status.as_str(), "OPEN" | "FAILED") {
+        if status == "FAILED" {
             old["departure_reads"] = json!(
                 old["departure_reads"]
                     .as_u64()
                     .unwrap_or_default()
                     .saturating_add(1)
             );
-            old["misses"] = json!(if status == "OPEN" {
-                0
-            } else {
-                old["misses"].as_u64().unwrap_or_default().saturating_add(1)
-            });
+            old["misses"] = json!(old["misses"].as_u64().unwrap_or_default().saturating_add(1));
             continue;
         }
         authored::alerts(key, old, &Value::Null, events);
-        if status != "UNWATCHED" {
+        if !matches!(status.as_str(), "UNWATCHED" | "OPEN") {
             let owner = old["owner"].as_str();
             let mut a = Alert::start(&format!(
                 "{status} {key} owner={} {}",
@@ -155,7 +151,9 @@ pub(super) fn retain(
             next.active.insert(key.clone(), value.clone());
             continue;
         };
-        alerts.push(Alert::start(&format!("READFAIL departure {id}: {error}")));
+        if value.is_empty() {
+            alerts.push(Alert::start(&format!("READFAIL departure {id}: {error}")));
+        }
         let misses = misses(value, error);
         if misses >= 5 {
             next.since.remove(key);

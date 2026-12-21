@@ -70,6 +70,10 @@ fn only_unresolved_ids_clear_after_five_misses() {
             Some(Err(Error::Invalid(error.into())))
         });
         let (next, alerts) = step(&prior, &snap, pass).unwrap();
+        assert_eq!(
+            alerts.iter().any(|a| a.text.starts_with("READFAIL")),
+            pass == 1
+        );
         assert_eq!(next.active.contains_key("id:pr"), pass < 6);
         assert_eq!(alerts.iter().any(|a| a.reason == "clear"), pass == 6);
         prior = next;
