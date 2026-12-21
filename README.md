@@ -27,6 +27,7 @@ See the [setup guide](docs/installer.md) for requirements and recovery. Run `orc
 | `orch settings` | Print resolved settings. |
 | `orch popup settings` | Edit settings in a terminal. |
 | `orch agents` | List agents, owners and roles. |
+| `orch todo` | Review and answer [to-do items](docs/todo.md) in a terminal. |
 | `orch open-work workspaces` | Print Herdr workspace and pane data. |
 | `orch slot list` | Inspect work admitted to the shared heavy-job slots. |
 | `orch update check` | Check for an available release. |

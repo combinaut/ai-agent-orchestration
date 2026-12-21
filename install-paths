@@ -3,7 +3,6 @@
 runtime install-paths
 runtime :(glob)env/*/**
 runtime :(glob)skills/*/**
-runtime :(glob)rules/*.md
 runtime snippets/CLAUDE.md.snippet
 runtime config/orchestration.toml.example
 chrome chrome/pr-tabs/extension.id
