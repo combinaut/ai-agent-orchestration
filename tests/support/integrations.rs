@@ -1,6 +1,6 @@
 use super::{fs, home, install_env};
 
-const HERDR: &str = r#"#!/bin/sh
+pub(super) const HERDR: &str = r#"#!/bin/sh
 echo "$*" >> "$HOME/bin/plugins"
 case "$*" in
   --version) echo 'herdr 0.9.5';;
@@ -9,7 +9,7 @@ case "$*" in
 esac
 exit 0
 "#;
-const MANAGER: &str = r#"#!/bin/sh
+pub(super) const MANAGER: &str = r#"#!/bin/sh
 echo "$*" >> "$HOME/bin/services"
 case "$*" in
   print*|*is-active*|*is-enabled*) exit 1;;

@@ -22,7 +22,8 @@ impl Failures {
             Action::Remove(path) => self.stopped.contains(path),
             Action::Register(_) | Action::Restart(_) => !self.stopped.is_empty(),
             Action::Write(path) => {
-                !self.errors.is_empty() && path.ends_with(".registered-revision")
+                self.stopped.iter().any(|p| p.parent() == path.parent())
+                    || !self.errors.is_empty() && path.ends_with(".registered-revision")
             }
             _ => false,
         }
@@ -34,7 +35,15 @@ impl Failures {
             .replace('\t', " -> ");
         let mut text = format!("{label}: {error}");
         match action {
-            Action::Stop(p) => {
+            Action::Remove(p)
+                if !p.file_name().is_some_and(|s| {
+                    let name = s.to_string_lossy();
+                    name.starts_with("orch.coord-") || name.starts_with("com.combinaut.coord-")
+                }) =>
+            {
+                return Err(Error::Probe(text));
+            }
+            Action::Stop(p) | Action::Remove(p) => {
                 text.push_str(" (not removed)");
                 self.stopped.push(p.clone());
             }
@@ -71,6 +80,9 @@ impl Session {
         progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
     ) -> Result<(), Error> {
         let actions = super::plan(facts);
+        if !facts.links_only && !facts.switching && facts.settings.services_enabled() {
+            super::super::relocate::migrate(&facts.layout)?;
+        }
         let mut writer = apply::Writer::new(facts, &actions, config)?;
         let mut failures = Failures::default();
         for (index, action) in actions.iter().enumerate() {
@@ -84,6 +96,15 @@ impl Session {
             };
             report_changes(&mut writer, index, action, progress)?;
             progress(index, action, event)?;
+        }
+        if !facts.links_only {
+            for note in self.config_notices(config) {
+                progress(
+                    actions.len(),
+                    &Action::Write(facts.settings.path.clone()),
+                    Event::Notice(&note),
+                )?;
+            }
         }
         if failures.errors.is_empty() {
             return Ok(());
@@ -130,6 +151,7 @@ mod tests {
             .record(&Action::Stop(old.clone()), &Error::Probe("stuck".into()))
             .unwrap();
         assert!(matches!(event,Event::Failed(s) if s.contains("not removed")));
+        assert!(failures.skip(&Action::Write(old.clone())));
         assert!(failures.skip(&Action::Remove(old)));
         assert!(failures.skip(&Action::Register(new.clone())));
         assert!(failures.skip(&Action::Restart(new)));
@@ -154,3 +176,5 @@ mod tests {
         }
     }
 }
+
+mod notices;

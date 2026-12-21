@@ -156,7 +156,11 @@ pub(in crate::external::setup) fn manage(
         return ctl(&["kickstart", "-k", &label]).map(drop);
     }
     if ctl(&["print", &label]).is_ok() {
-        ctl(&["bootout", &label])?;
+        ctl(&["bootout", &label]).map_err(|e| {
+            Error::Probe(format!(
+                "{e}. Run launchctl bootout {label} then run orch setup again"
+            ))
+        })?;
         launch::wait_unloaded(&label)?;
     }
     if mode == Mode::Register {

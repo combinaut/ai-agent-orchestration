@@ -178,6 +178,11 @@ fn register(
     let copy = facts.layout.system == System::Mac
         && (changed || facts.content(installed) != facts.content(&rendered));
     if copy {
+        if facts.entries.contains_key(installed)
+            && facts.units.services.get(installed) == Some(&true)
+        {
+            out.push(Action::Stop(installed.to_owned()));
+        }
         out.push(Action::Write(installed.to_owned()));
     }
     if facts.switching || changed || copy || facts.units.services.get(installed) != Some(&true) {

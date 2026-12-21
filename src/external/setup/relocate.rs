@@ -14,6 +14,7 @@ mod aliases;
 mod checks;
 mod journal;
 mod legacy;
+pub(super) use legacy::migrate;
 mod paths;
 
 pub(super) fn manifest(layout: &Layout) -> Result<Option<super::BTreeSet<PathBuf>>, Error> {

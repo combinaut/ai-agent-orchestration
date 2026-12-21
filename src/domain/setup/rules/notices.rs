@@ -32,8 +32,14 @@ impl Facts {
                 claude.display()
             ));
         }
+        let codex = notes.skipped.len();
         self.codex_notices(&mut notes);
-        self.rule_sizes(&mut notes, text);
+        let include_codex = codex == notes.skipped.len()
+            && !self
+                .instructions
+                .unsafe_rules
+                .contains(&self.layout.codex.join("AGENTS.md"));
+        self.rule_sizes(&mut notes, text, include_codex);
         notes
     }
 
@@ -54,7 +60,7 @@ impl Facts {
         }
     }
 
-    fn rule_sizes(&self, notes: &mut Notices, claude: &str) {
+    fn rule_sizes(&self, notes: &mut Notices, claude: &str, include_codex: bool) {
         let mut total = 0;
         let main = self.layout.claude().join("CLAUDE.md");
         let rules = self.instructions.rules.iter().map(|(p, s)| (p, s.as_str()));
@@ -62,6 +68,8 @@ impl Facts {
             if path != &main && scoped(text) {
                 notes.skipped.extend(
                     ["agy", "Codex"]
+                        .into_iter()
+                        .take(if include_codex { 2 } else { 1 })
                         .map(|tool| format!("{} is path-scoped for {tool}", path.display())),
                 );
                 continue;

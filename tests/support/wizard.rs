@@ -16,7 +16,11 @@ fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
                 ),
             )
             .env("ORCH_ENV", "none")
-            .env("ORCH_REPO_URL", env!("CARGO_MANIFEST_DIR"))
+            .env("ORCH_PR_AUTHOR", "")
+            .env("ORCH_HERDR_BIN", "")
+            .env("ORCH_PROVIDERS", "")
+            .env("ORCH_PI_SMART_MODEL", "")
+            .env("ORCH_REPO_URL", super::fixture::origin(root))
             .stdin(slave.try_clone().unwrap())
             .stdout(slave.try_clone().unwrap())
             .start()

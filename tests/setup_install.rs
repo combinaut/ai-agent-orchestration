@@ -7,6 +7,7 @@ fn home() -> fixture::Home {
     let temp = fixture::Home::new();
     let root = temp.path();
     fs::create_dir(root.join("bin")).unwrap();
+    fixture::origin(root);
     for name in ["launchctl", "systemctl", "herdr", "gh"] {
         let stub = root.join("bin").join(name);
         fs::write(&stub, "#!/bin/sh\nexit 1\n").unwrap();
@@ -46,7 +47,7 @@ fn command(root: &Path, legacy: bool, adapter: &str) -> Command {
                 root.display()
             ),
         )
-        .env("ORCH_REPO_URL", env!("CARGO_MANIFEST_DIR"))
+        .env("ORCH_REPO_URL", fixture::origin(root))
         .env("GIT_CONFIG_GLOBAL", "/dev/null");
     command
 }
@@ -165,6 +166,8 @@ fn plain_install_is_repeatable_and_repairs_links() {
 
 #[path = "support/bootstrap.rs"]
 mod bootstrap;
+#[path = "support/config.rs"]
+mod config;
 #[path = "support/installed.rs"]
 mod installed;
 #[path = "support/integrations.rs"]
@@ -179,6 +182,8 @@ mod repairs;
 mod resume;
 #[path = "support/runtime.rs"]
 mod runtime;
+#[path = "support/services.rs"]
+mod services;
 #[path = "support/terminal.rs"]
 mod terminal;
 #[path = "support/undo.rs"]

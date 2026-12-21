@@ -53,7 +53,7 @@ fn import(
     journal::save(dest, &bytes)
 }
 
-pub(super) fn migrate(layout: &Layout) -> Result<(), Error> {
+pub(in crate::external::setup) fn migrate(layout: &Layout) -> Result<(), Error> {
     let coord = layout.claude().join("coordinator");
     let marker = coord.join("watchers/.migration-state-copied");
     if marker.try_exists()? || !coord.join("v2").is_dir() {
