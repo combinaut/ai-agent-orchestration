@@ -1,3 +1,4 @@
+mod agents;
 mod slot;
 use std::ffi::OsString;
 mod gate;
@@ -12,24 +13,22 @@ mod sweep;
 mod todo;
 mod watch;
 mod worker;
+use clap::{CommandFactory, Parser, Subcommand};
 use std::fmt::Display;
 use std::process::ExitCode;
-
-use clap::{CommandFactory, Parser, Subcommand};
-
 mod doctor;
 mod legacy;
 mod setup;
-
 #[derive(Parser)]
 #[command(version, about, arg_required_else_help = true)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
 }
-
 #[derive(Subcommand)]
 enum Command {
+    /// List agents with workspace owners and roles.
+    Agents,
     /// Shares the machine's places for heavy jobs
     #[command(disable_help_flag = true)]
     Slot {
@@ -61,7 +60,6 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-
     #[command(flatten)]
     Todo(todo::Command),
     #[command(hide = true)]
@@ -118,7 +116,6 @@ enum Command {
         files: Vec<String>,
     },
 }
-
 #[derive(Subcommand)]
 enum Popup {
     /// Answer a Markdown question.
@@ -126,13 +123,11 @@ enum Popup {
     /// Edit global settings.
     Settings,
 }
-
 mod agy;
+mod entry;
 mod settings;
 mod signal;
 mod usage;
-
-mod entry;
 pub use entry::run;
 fn dispatch() -> ExitCode {
     let command = match Cli::try_parse() {
@@ -143,6 +138,7 @@ fn dispatch() -> ExitCode {
 }
 fn execute(command: Command) -> ExitCode {
     match command {
+        Command::Agents => agents::run(),
         Command::Slot { args } => slot_status(args),
         Command::Sidebar { action } => sidebar::run(action),
         Command::Statusline => statusline::run(),
@@ -173,7 +169,6 @@ fn execute(command: Command) -> ExitCode {
             .unwrap_or_else(|error| report_error(ExitCode::FAILURE, error)),
     }
 }
-
 fn slot_status(args: Vec<OsString>) -> ExitCode {
     match slot::run(args) {
         Ok(code) => ExitCode::from(code),

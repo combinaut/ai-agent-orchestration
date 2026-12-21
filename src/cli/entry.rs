@@ -7,6 +7,17 @@ pub fn run() -> ExitCode {
             &args.collect::<Vec<_>>(),
         ));
     }
+    let program = std::env::args_os().next().unwrap_or_default();
+    match std::path::Path::new(&program)
+        .file_name()
+        .and_then(|s| s.to_str())
+    {
+        Some("orch-agents") => return super::agents::run(),
+        Some("orch-settings") => {
+            return super::settings::run(&std::env::args().skip(1).collect::<Vec<_>>());
+        }
+        _ => {}
+    }
     if let Some(status) = agy::entry() {
         return status;
     }
