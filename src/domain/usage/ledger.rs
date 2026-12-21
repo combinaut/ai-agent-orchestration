@@ -69,7 +69,7 @@ fn row(
 }
 
 /// Closed Claude sessions grouped by workspace since local Monday.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Cost {
     /// Workspace label.
     pub workspace: String,

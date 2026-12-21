@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn enabled() -> bool {
+pub(crate) fn enabled() -> bool {
     match settings::resolved() {
         Ok(v) => v["ORCH_HERDR_USAGE_AUTO_REFRESH"] != "0",
         Err(e) => {

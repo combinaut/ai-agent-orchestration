@@ -3,6 +3,12 @@ use std::process::ExitCode;
 const HELP: &str = "usage: orch-usage [--line [--color] [--icons]]";
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args == ["--open-popup"] {
+        return super::open("usage");
+    }
+    if args == ["--popup"] || (args.is_empty() && super::interactive()) {
+        return super::panel(crate::tui::usage::run());
+    }
     let flag = |s: &str| args.iter().any(|a| a == s);
     if args.len() == 1 && (flag("-h") || flag("--help")) {
         println!("{HELP}");

@@ -1,5 +1,7 @@
 # AI usage
 
+Run `orch usage` in a terminal to open the interactive view, or `orch usage --open-popup` to open it in Herdr. When input or output is redirected, `orch usage` prints the weekly report. `orch usage --line` reads the cache only.
+
 In Herdr, press `prefix+shift+u` to open AI usage. The overview shows Claude, Codex, and Gemini quota windows, reset times, projected pace, and counts of running workers.
 
 ![AI usage overview with sample quotas and worker counts](assets/ai-usage.png)
@@ -19,6 +21,8 @@ Set `herdr.usage_auto_refresh = false` to stop the background watcher from colle
 The popup shows **unknown** when a reading is missing or unavailable after a refresh. A saved reading past its reset or older than six hours is left out on open. To remove the binding, set `herdr.usage_popup = false` and rerun the installer.
 
 ## Quota alerts in Herdr
+
+`orch quota` displays the pending alert for the current Herdr socket. Press **a** to apply a suggestion, **r** for a reminder in one hour, or **i** to ignore it.
 
 The quota alert opens when a Claude, Codex, or Gemini weekly or 5-hour limit has less than 25% left and the AI usage pace projects that it will run out before reset. It waits for other popups to close. Each limit window alerts once. **Remind** lets it alert again after one hour if the quota still qualifies. **Ignore** or **Esc** silences the window until reset. When another enabled family has quota headroom, **Apply until reset** asks the architect to avoid the affected family for new workers and reviewers. The AI usage overview shows each active preference through its reset. `orch-settings` lists the avoided families and reset times as comma-separated values in matching order in `ORCH_WORKER_AVOID` and `ORCH_WORKER_AVOID_UNTIL`. AGY quota groups inform worker preferences only when a configured worker model uses the group. Set `herdr.quota_popup = false` and restart the answers watcher to turn alerts off. The installer links or unlinks the Herdr plugin according to this setting.
 

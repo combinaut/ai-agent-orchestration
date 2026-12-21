@@ -145,3 +145,10 @@ pub(super) fn gemini(stop: &dyn Fn() -> bool) -> Option<Value> {
         .env("PATH", std::env::join_paths(paths).ok()?);
     Probe::start(&mut cmd, stop)?.report()
 }
+
+pub(super) fn list(kind: &str, stop: &dyn Fn() -> bool) -> Option<Value> {
+    let binary = std::env::var_os("HERDR_BIN_PATH").unwrap_or_else(|| "herdr".into());
+    let mut cmd = Command::new(binary);
+    cmd.args([kind, "list"]).stdin(Stdio::null());
+    Probe::start(&mut cmd, stop)?.report()
+}

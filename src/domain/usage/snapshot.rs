@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Display state separate from the shared provider cache.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct UsageSnapshot {
     limits: BTreeMap<Provider, Vec<Window>>,
     /// Weekly closed-session costs.

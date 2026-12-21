@@ -13,7 +13,7 @@ fn saved(paths: &ClaudePaths) -> Option<bool> {
     }
 }
 
-pub(super) fn enabled(paths: &ClaudePaths) -> bool {
+pub(crate) fn enabled(paths: &ClaudePaths) -> bool {
     if let Some(choice) = saved(paths) {
         return choice;
     }

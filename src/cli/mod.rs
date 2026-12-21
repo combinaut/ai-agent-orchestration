@@ -28,7 +28,7 @@ enum Command {
         #[command(subcommand)]
         command: Watch,
     },
-    /// Show weekly usage and closed session costs.
+    /// Open AI usage or print weekly usage and closed session costs.
     #[command(disable_help_flag = true)]
     Usage {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
