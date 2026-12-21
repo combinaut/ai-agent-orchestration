@@ -117,9 +117,6 @@ fn chrome(facts: &Facts, out: &mut Vec<Action>) {
 
 pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
     chrome(facts, out);
-    if !facts.settings.services {
-        return;
-    }
     let units = selected(facts);
     let marker = facts
         .layout
@@ -129,6 +126,9 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
         .content(&marker)
         .is_none_or(|s| s.trim() != facts.units.revision)
         || facts.settings.needs_write;
+    if !facts.settings.services && !facts.settings.service_configured && facts.switching {
+        return;
+    }
     let stale = facts
         .units
         .services
@@ -136,6 +136,9 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
         .filter(|p| !facts.units.migration_pending && !units.contains_key(*p));
     out.extend(stale.flat_map(|p| [Action::Stop(p.clone()), Action::Remove(p.clone())]));
     if units.is_empty() {
+        if !facts.units.migration_pending && facts.entries.contains_key(&marker) {
+            out.push(Action::Remove(marker));
+        }
         return;
     }
     for (installed, rendered) in units {

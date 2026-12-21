@@ -54,6 +54,7 @@ pub(super) fn settings(
     }
     if let Some(v) = variable("ORCH_WATCHERS_SERVICE") {
         settings.services = v == "1";
+        settings.service_configured = true;
     }
     if let Some(v) = variable("ORCH_LEGACY_MAP_REPO") {
         settings.families.legacy = !v.is_empty();

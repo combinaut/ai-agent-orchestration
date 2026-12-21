@@ -130,3 +130,58 @@ fn only_rendered_service_gets_a_backup() {
         assert!(!actions.contains(&Action::Backup(path)));
     }
 }
+
+#[test]
+fn disabled_services_retire_both_generations_and_revision() {
+    let mut f = service_fixture();
+    f.settings.services = false;
+    f.settings.service_configured = true;
+    f.switching = true;
+    let marker = f
+        .layout
+        .claude()
+        .join("coordinator/watchers/.registered-revision");
+    f.entries
+        .insert(marker.clone(), Entry::File("current".into()));
+    f.units.services.clear();
+    let mut expected = vec![];
+    for name in [
+        "com.combinaut.coord-legacy-map.timer",
+        "com.combinaut.coord-watcher-hog.service",
+        "orch.coord-watcher-gone.service",
+    ] {
+        f.units.services.insert(name.into(), true);
+        expected.extend([Action::Stop(name.into()), Action::Remove(name.into())]);
+    }
+    expected.push(Action::Remove(marker));
+    let mut actual = vec![];
+    services::sync(&f, &mut actual);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn upgrade_stops_old_generation_before_registration() {
+    let mut f = service_fixture();
+    f.settings.families.legacy = true;
+    let old = PathBuf::from("com.combinaut.coord-legacy-map.timer");
+    f.units.services.insert(old.clone(), true);
+    let mut actions = vec![];
+    services::sync(&f, &mut actions);
+    assert_eq!(
+        &actions[..4],
+        &[
+            Action::Stop(old.clone()),
+            Action::Remove(old),
+            Action::Stop("old".into()),
+            Action::Remove("old".into())
+        ]
+    );
+    let registered: Vec<_> = actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::Register(p) => p.file_name().unwrap().to_str(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(registered, ["context.service", "map.timer"]);
+}

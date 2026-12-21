@@ -96,7 +96,10 @@ impl Settings {
         match setting {
             Assignment::Repo(path) => self.repo = Some(path),
             Assignment::Herdr(enabled) => self.herdr = enabled,
-            Assignment::Services(enabled) => self.services = enabled,
+            Assignment::Services(enabled) => {
+                self.services = enabled;
+                self.service_configured = true;
+            }
             Assignment::Author(present) => self.families.author = present,
             Assignment::Legacy(enabled) => self.families.legacy = enabled,
             Assignment::Usage(enabled) => self.families.usage = enabled,

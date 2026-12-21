@@ -87,6 +87,7 @@ pub(in crate::external::setup) fn services(
     inventory: &Inventory,
 ) -> Result<Units, Error> {
     let mut units = installed(layout)?;
+    units.migration_pending = layout.orch.join("setup/journal/restart").try_exists()?;
     let legacy_scan = settings.services && !settings.families.legacy && open_work(layout)?;
     let templates = if settings.services {
         templates(layout, source, inventory)?
