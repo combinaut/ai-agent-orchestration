@@ -89,3 +89,22 @@ fn wizard_installs_then_reopens_at_plan() {
     );
     wizard(tmp.path(), false);
 }
+
+#[test]
+fn changed_config_with_identical_plan_blocks_apply() {
+    use std::io::Write;
+    let tmp = home();
+    let root = tmp.path();
+    let config = root.join(".claude/orchestration.toml");
+    fs::write(&config, "# reviewed\n").unwrap();
+    let (mut master, slave) = terminal::terminal();
+    let child = launch(root, &slave);
+    terminal::picture(&mut master, b"\x1b[?2026l");
+    fs::write(&config, "# changed\n").unwrap();
+    master.write_all(b"\r\t\t\rq\r").unwrap();
+    terminal::picture(&mut master, b"\x1b[?1049l");
+    child.0.wait().unwrap();
+    assert_eq!(fs::read_to_string(config).unwrap(), "# changed\n");
+    assert!(!root.join(".claude/ai-agent-orchestration").exists());
+    assert!(!root.join(".claude/.orch-install.lock").is_symlink());
+}
