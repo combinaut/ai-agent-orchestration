@@ -157,5 +157,7 @@ fn plain_install_matches_shell_and_repairs_links() {
 mod integrations;
 #[path = "support/terminal.rs"]
 mod terminal;
+#[path = "support/update.rs"]
+mod update;
 #[path = "support/wizard.rs"]
 mod wizard;

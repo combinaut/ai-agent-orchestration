@@ -10,6 +10,27 @@ fn destination(kind: &str) -> Option<Destination> {
     }
 }
 
+fn relative(path: &Path) -> Result<(), Error> {
+    if path.as_os_str().is_empty()
+        || path
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(Error::Refused(format!(
+            "invalid install path {}",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+fn validate(source: &(Destination, PathBuf)) -> Result<(), Error> {
+    if let Destination::Agy(name) = &source.0 {
+        relative(name)?;
+    }
+    relative(&source.1)
+}
+
 fn listing(source: &Source, specs: &[&str]) -> Result<BTreeMap<PathBuf, bool>, Error> {
     let empty = git(&source.root, &["hash-object", "-t", "tree", "--stdin"])?;
     let mut args = vec![
@@ -46,11 +67,10 @@ fn skill(path: &Path) -> Option<String> {
     (!name.starts_with('.')).then(|| name.to_owned())
 }
 
-pub(in crate::external::setup) fn inventory(source: &Source) -> Result<Inventory, Error> {
-    let manifest = source.text(Path::new("install-paths"))?;
-    let entries = manifest.lines().filter_map(|line| line.split_once(' '));
-    let specs: Vec<_> = entries
-        .clone()
+fn coordinator(manifest: &str) -> Result<Vec<&str>, Error> {
+    let specs: Vec<_> = manifest
+        .lines()
+        .filter_map(|line| line.split_once(' '))
         .filter_map(|(kind, path)| (kind == "coordinator").then_some(path))
         .collect();
     if !specs.contains(&"coordinator/") {
@@ -58,6 +78,13 @@ pub(in crate::external::setup) fn inventory(source: &Source) -> Result<Inventory
             "install-paths: missing coordinator/ pathspec".into(),
         ));
     }
+    Ok(specs)
+}
+
+pub(in crate::external::setup) fn inventory(source: &Source) -> Result<Inventory, Error> {
+    let manifest = source.text(Path::new("install-paths"))?;
+    let entries = manifest.lines().filter_map(|line| line.split_once(' '));
+    let specs = coordinator(&manifest)?;
     let listing = listing(source, &specs)?;
     let explicit =
         entries.filter_map(|(kind, path)| Some((destination(kind)?, PathBuf::from(path))));
@@ -65,7 +92,8 @@ pub(in crate::external::setup) fn inventory(source: &Source) -> Result<Inventory
         .iter()
         .filter(|(p, regular)| **regular && (p.starts_with("coordinator") || is_rule(p)))
         .map(|(path, _)| (Destination::Claude, path.clone()));
-    let sources = explicit.chain(selected).collect();
+    let sources: Vec<_> = explicit.chain(selected).collect();
+    sources.iter().try_for_each(validate)?;
     let skills = listing
         .keys()
         .filter_map(|p| skill(p))
@@ -85,4 +113,13 @@ pub(in crate::external::setup) fn inventory(source: &Source) -> Result<Inventory
 
 pub(super) fn is_rule(path: &Path) -> bool {
     path.parent() == Some(Path::new("rules")) && path.extension().is_some_and(|ext| ext == "md")
+}
+
+#[cfg(test)]
+#[test]
+fn paths_stay_below_install_roots() {
+    for path in ["", "/tmp/file", "../other", "dir/../../other"] {
+        assert!(relative(Path::new(path)).is_err());
+    }
+    assert!(relative(Path::new("hooks/guard-bash.py")).is_ok());
 }

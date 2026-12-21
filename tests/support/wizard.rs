@@ -52,6 +52,33 @@ fn wizard(root: &Path, first: bool) {
 }
 
 #[test]
+fn termination_restores_wizard_and_leaves_install_unapplied() {
+    use rustix::process::{Pid, Signal, kill_process};
+    use terminal::{picture, restored, terminal};
+    let temp = home();
+    let root = temp.path();
+    let (mut master, slave) = terminal();
+    let before = rustix::termios::tcgetattr(&slave).unwrap();
+    let child = launch(root, &slave);
+    picture(&mut master, b"\x1b[?2026l");
+    let pid = Pid::from_raw(child.0.pid().try_into().unwrap()).unwrap();
+    kill_process(pid, Signal::TERM).unwrap();
+    picture(&mut master, b"\x1b[?1049l");
+    assert_eq!(
+        child
+            .0
+            .wait_timeout(std::time::Duration::from_secs(5))
+            .unwrap()
+            .unwrap()
+            .code(),
+        Some(143)
+    );
+    restored(&slave, &before);
+    assert!(!root.join(".claude/ai-agent-orchestration").exists());
+    assert!(!root.join(".claude/.orch-links").exists());
+}
+
+#[test]
 fn wizard_installs_then_reopens_at_plan() {
     let tmp = home();
     wizard(tmp.path(), true);
