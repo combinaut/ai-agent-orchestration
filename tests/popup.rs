@@ -57,7 +57,11 @@ fn picture(master: &mut File, marker: &[u8]) -> String {
     let start = Instant::now();
     let mut screen = Vec::new();
     while !screen.windows(marker.len()).any(|w| w == marker) {
-        let timeout = (LIMIT - start.elapsed()).try_into().unwrap();
+        let timeout = LIMIT
+            .checked_sub(start.elapsed())
+            .unwrap()
+            .try_into()
+            .unwrap();
         assert_eq!(
             poll(&mut [PollFd::new(&*master, PollFlags::IN)], Some(&timeout)).unwrap(),
             1
@@ -70,17 +74,15 @@ fn picture(master: &mut File, marker: &[u8]) -> String {
     String::from_utf8_lossy(&screen).into_owned()
 }
 
+#[derive(Clone, Copy)]
 enum Action {
     Save,
     Hangup,
     Send(Signal),
 }
 
-fn exercise(action: Action, home: &Path) {
-    let (mut master, slave) = terminal();
-    let before = tcgetattr(&slave).unwrap();
-    master.write_all(b"q").unwrap();
-    let child = Popup(
+fn launch(home: &Path, slave: &File) -> Popup {
+    Popup(
         Exec::cmd(env!("CARGO_BIN_EXE_orch"))
             .args(["popup", "settings"])
             .env_clear()
@@ -90,7 +92,14 @@ fn exercise(action: Action, home: &Path) {
             .stdout(slave.try_clone().unwrap())
             .start()
             .unwrap(),
-    );
+    )
+}
+
+fn exercise(action: Action, home: &Path) {
+    let (mut master, slave) = terminal();
+    let before = tcgetattr(&slave).unwrap();
+    master.write_all(b"q").unwrap();
+    let child = launch(home, &slave);
     let first = picture(&mut master, b"\x1b[?2026l");
     assert!(first.contains("Status line"));
     match action {
@@ -120,7 +129,11 @@ fn exercise(action: Action, home: &Path) {
         child.0.wait_timeout(LIMIT).unwrap().unwrap().code(),
         Some(expected)
     );
-    let after = tcgetattr(&slave).unwrap();
+    restored(&slave, &before);
+}
+
+fn restored(slave: &File, before: &rustix::termios::Termios) {
+    let after = tcgetattr(slave).unwrap();
     assert_eq!(
         before.local_modes - LocalModes::PENDIN,
         after.local_modes - LocalModes::PENDIN
