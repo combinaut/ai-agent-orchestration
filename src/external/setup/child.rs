@@ -8,6 +8,7 @@ use std::{
 };
 use subprocess::{Exec, ExecExt, Job, Redirection, unix::ExitStatusExt as _};
 
+pub(crate) const PROBE_LIMIT: usize = 8;
 const LIMIT: Duration = Duration::from_secs(10);
 const MAX_OUTPUT: usize = 16 * 1024 * 1024;
 
@@ -31,7 +32,7 @@ pub(crate) struct Probes(std::sync::Arc<std::sync::Mutex<Active>>);
 #[derive(Default)]
 struct Active {
     closed: bool,
-    group: Option<Pid>,
+    groups: Vec<Pid>,
 }
 impl Probes {
     pub(crate) fn close(&self) {
@@ -40,31 +41,43 @@ impl Probes {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         active.closed = true;
-        if let Some(group) = active.group.take() {
+        for group in active.groups.drain(..) {
             let _ = kill_process_group(group, Signal::KILL);
         }
     }
-    pub(crate) fn run(&self, command: Exec, limit: Duration) -> io::Result<Output> {
+    fn start(&self, command: Exec) -> io::Result<(Job, Pid)> {
         let mut active = self
             .0
             .lock()
             .map_err(|_| io::Error::other("probe state unavailable"))?;
-        if active.closed || active.group.is_some() {
+        if active.closed || active.groups.len() >= PROBE_LIMIT {
             return Err(io::Error::other("probe unavailable"));
         }
-        let mut job = command
+        let job = command
             .setpgid()
             .stdout(Redirection::Pipe)
             .stderr(Redirection::Pipe)
             .start()?;
-        active.group = i32::try_from(job.pid()).ok().and_then(Pid::from_raw);
+        let pid = i32::try_from(job.pid())
+            .ok()
+            .and_then(Pid::from_raw)
+            .ok_or_else(|| io::Error::other("missing probe pid"))?;
+        active.groups.push(pid);
         drop(active);
+        Ok((job, pid))
+    }
+    pub(crate) fn run(&self, command: Exec, limit: Duration) -> io::Result<Output> {
+        let (mut job, pid) = self.start(command)?;
         let result = capture(&mut job, Instant::now() + limit);
         let mut active = self
             .0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let group = active.group.take();
+        let group = active
+            .groups
+            .iter()
+            .position(|p| *p == pid)
+            .map(|i| active.groups.swap_remove(i));
         drop(active);
         if result.is_err() {
             if let Some(group) = group {

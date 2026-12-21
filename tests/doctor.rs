@@ -1,7 +1,8 @@
 //! Isolated Doctor CLI contracts.
+#[path = "support/doctor/layouts.rs"]
+mod layouts;
 use serde_json::Value;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
-
 fn doctor(home: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
     cmd.env_clear()
@@ -124,7 +125,6 @@ fn advisor_can_report_success() {
     assert_eq!(data["exit_code"], 0);
     assert_eq!(data["checks"].as_object().unwrap().len(), 5);
 }
-
 fn fake_packages(home: &Path) {
     let root = home.join("Cellar");
     for tool in ["claude", "codex"] {
@@ -140,7 +140,6 @@ fn fake_packages(home: &Path) {
         r#"echo '{"version":"1.2.3","versions":{"stable":"1.2.3"}}'"#,
     );
 }
-
 #[test]
 fn batch_continues_after_failure() {
     let dir = tempfile::tempdir().unwrap();
@@ -168,7 +167,6 @@ fn batch_continues_after_failure() {
         "{log}"
     );
 }
-
 #[test]
 fn inherited_tier_stays_unset() {
     let home = tempfile::tempdir().unwrap();

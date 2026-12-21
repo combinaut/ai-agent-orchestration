@@ -70,6 +70,13 @@ impl App {
     }
 
     fn close(&mut self, key: Key) -> Result<()> {
+        if self.doctor_open() {
+            match key {
+                Key::Char('a') => return Ok(()),
+                Key::Char('w') => return self.save(false),
+                _ => (),
+            }
+        }
         match key {
             Key::Esc => self.focus = Focus::Browse,
             Key::Char('a') => return self.save(false),
@@ -106,7 +113,7 @@ impl App {
     }
 
     pub(super) fn browse(&mut self, key: Key) -> Result<()> {
-        if self.doctor_open() && self.doctor_key(key)? {
+        if self.doctor_open() && self.doctor_key(key) {
             return Ok(());
         }
         match key {

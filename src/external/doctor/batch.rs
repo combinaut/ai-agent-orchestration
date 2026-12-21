@@ -1,5 +1,6 @@
 use super::{Duration, Exec, PathBuf, env, fs, io, variable};
 use crate::domain::doctor::command;
+use crate::domain::setup::Repair;
 use rustix::process::{Pid, Signal, kill_process_group};
 use std::{
     io::{Read, Seek, SeekFrom, Write},
@@ -66,9 +67,13 @@ pub(crate) fn start(commands: &[&[String]]) -> io::Result<Child> {
         .stderr(lock)
         .spawn()
 }
-fn update(args: &[String]) -> io::Result<bool> {
+fn update(args: &[String]) -> io::Result<()> {
+    if let Some(step) = repair(args) {
+        println!("{}", step.description());
+        return crate::external::setup::repair(step).map_err(io::Error::other);
+    }
     let Some((exe, rest)) = args.split_first() else {
-        return Ok(false);
+        return Err(io::Error::other("missing command"));
     };
     println!("$ {}", command(args));
     io::stdout().flush()?;
@@ -80,36 +85,62 @@ fn update(args: &[String]) -> io::Result<bool> {
         .stderr(error_log)
         .start()?;
     if let Some(status) = job.wait_timeout(Duration::from_secs(600))? {
-        println!("[exit {}]", status.code().unwrap_or(1));
-        return Ok(status.success());
+        let message = status
+            .code()
+            .map_or_else(|| format!("{status:?}"), |code| format!("exit {code}"));
+        println!("[{message}]");
+        return if status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(message))
+        };
     }
     if let Some(pid) = i32::try_from(job.pid()).ok().and_then(Pid::from_raw) {
         let _ = kill_process_group(pid, Signal::KILL);
     }
     job.wait()?;
-    println!("[timed out after 600 seconds]");
-    Ok(false)
+    Err(io::Error::other("timed out after 600 seconds"))
 }
 pub(crate) fn run() -> ExitCode {
+    let Ok(_lock) = rustix::io::fcntl_dupfd_cloexec(io::stderr(), 3) else {
+        return ExitCode::FAILURE;
+    };
+    if rustix::stdio::dup2_stderr(io::stdout()).is_err() {
+        return ExitCode::FAILURE;
+    }
     let Ok(commands) = serde_json::from_reader::<_, Vec<Vec<String>>>(io::stdin().take(65_536))
     else {
         return ExitCode::FAILURE;
     };
-    if commands.len() > 4 || commands.iter().any(|args| !approved(args)) {
+    if commands.len() > 4 + Repair::ALL.len()
+        || commands.iter().filter(|a| repair(a).is_none()).count() > 4
+        || commands.iter().any(|args| !approved(args))
+    {
         return ExitCode::FAILURE;
     }
-    let mut failed = false;
+    execute(commands)
+}
+fn execute(commands: Vec<Vec<String>>) -> ExitCode {
+    let mut failures = vec![];
     for args in commands {
-        failed |= !update(&args).unwrap_or_else(|e| {
-            println!("[failed to start: {e}]");
-            false
-        });
+        if let Err(error) = update(&args) {
+            let message = format!("{} failed: {error}", command(&args));
+            println!("{message}");
+            failures.push(message.chars().take(1024).collect::<String>());
+        }
+    }
+    if !failures.is_empty() {
+        println!("Failed fixes:\n{}", failures.join("\n"));
+        return ExitCode::FAILURE;
     }
     println!("Updates finished.");
-    ExitCode::from(u8::from(failed))
+    ExitCode::SUCCESS
 }
 
 fn approved(args: &[String]) -> bool {
+    if repair(args).is_some() {
+        return true;
+    }
     let Some((exe, rest)) = args.split_first() else {
         return false;
     };
@@ -128,4 +159,14 @@ fn approved(args: &[String]) -> bool {
         ["upgrade", "--cask" | "--formula", name] => !name.starts_with('-') && !name.contains('/'),
         _ => false,
     }
+}
+
+fn repair(args: &[String]) -> Option<Repair> {
+    let [name, id] = args else {
+        return None;
+    };
+    if name != "setup" {
+        return None;
+    }
+    Repair::ALL.into_iter().find(|step| step.id() == id)
 }

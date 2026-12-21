@@ -150,3 +150,4 @@ mod notices;
 #[cfg(test)]
 mod tests;
 pub(crate) use notices::hints;
+pub(crate) use session::repair;

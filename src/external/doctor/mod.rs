@@ -135,31 +135,5 @@ fn checked(name: &str, hint: &str, result: Result<Finding>) -> Check {
         result: result.unwrap_or_else(|e| Finding::bad(format!("{hint} ({})", e.label()))),
     }
 }
-pub(crate) fn inspect(probes: Probes, advisor: bool, mut publish: impl FnMut(Check) -> bool) {
-    let ctx = Context::new(probes);
-    if !advisor
-        && !local::CHECKS
-            .iter()
-            .all(|&(name, hint, check)| publish(checked(name, hint, check(&ctx))))
-    {
-        return;
-    }
-    for &family in PROVIDERS.iter().filter(|p| enabled(&ctx.values, p)) {
-        if !publish(checked(
-            &format!("{family} models"),
-            &format!("Refresh the {family} CLI model list."),
-            ctx.catalog(family),
-        )) {
-            return;
-        }
-    }
-    for tool in ["claude", "codex", "agy", "herdr"] {
-        if !publish(checked(
-            &format!("{tool} version"),
-            &format!("Verify the {tool} installation, updater and release source."),
-            ctx.version(tool),
-        )) {
-            return;
-        }
-    }
-}
+mod pool;
+pub(crate) use pool::inspect;

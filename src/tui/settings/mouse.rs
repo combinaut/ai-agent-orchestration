@@ -14,6 +14,7 @@ impl App {
             return Ok(());
         };
         match hit {
+            Hit::Doctor(button) => self.doctor_click(button),
             Hit::Tab(tab) => self.visit(tab),
             Hit::Open => self.open_editor = true,
             Hit::Row(index) => {

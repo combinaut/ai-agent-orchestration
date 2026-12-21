@@ -31,7 +31,7 @@ impl App {
         self.tabs(frame, take(&mut area, 1));
         self.summary(frame, &mut area);
         if self.doctor_open() {
-            self.doctor.draw(frame, area);
+            self.doctor.draw(frame, area, &mut self.hits);
             return;
         }
         if let Some(q) = &self.query {

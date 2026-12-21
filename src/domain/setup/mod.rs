@@ -105,3 +105,5 @@ pub(crate) use links::{ordered, targets};
 #[cfg(test)]
 mod tests;
 pub(crate) use rules::{END, START};
+mod repair;
+pub(crate) use repair::Repair;

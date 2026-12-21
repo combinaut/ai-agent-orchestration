@@ -1,47 +1,137 @@
+use super::super::tests::{click, picture};
 use super::*;
-use crate::domain::doctor::Finding;
-fn finding() -> Check {
+use crate::domain::{doctor::Finding, setup::Repair};
+use crossterm::event::{KeyCode as Key, MouseButton};
+use std::fs;
+
+fn check(name: &str, result: Finding) -> Check {
     Check {
-        name: "herdr version".into(),
+        name: name.into(),
         hint: String::new(),
-        result: Finding {
-            command: vec!["/bin/herdr".into(), "update".into(), "--handoff".into()],
+        result,
+    }
+}
+
+fn model() -> Check {
+    check(
+        "claude models",
+        Finding {
             changes: vec![Change {
                 key: "models.architect",
                 current: "claude-opus-5-5".into(),
                 model: "claude-opus-6".into(),
             }],
-            ..Finding::bad("1.0.0 → 1.0.1.")
+            ..Finding::bad("A newer model is available.")
         },
-    }
+    )
 }
-#[test]
-fn preview_requires_confirmation() {
-    let mut panel = Panel::default();
-    panel.checks.push(finding());
-    panel.action(Key::Char('u')).unwrap();
-    assert!(panel.mode == Mode::Preview);
-    assert!(panel.process.is_none());
-    panel.action(Key::Esc).unwrap();
-    assert!(panel.mode == Mode::Overview);
-    assert_eq!(panel.commands().count(), 1);
-}
-#[test]
-fn confirms_only_the_diagnosed_model() {
+
+fn fixture() -> (App, tempfile::TempDir) {
     let home = tempfile::tempdir().unwrap();
-    let path = home.path().join("settings.toml");
+    let dir = home.path().join("coordinator/watchers/prod-context");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("coordinator-feed.monitor"),
+        format!("1 0 0 0 {}\n", std::process::id()),
+    )
+    .unwrap();
     let mut app = App::new(
-        crate::test_store(&path, true),
+        crate::test_store(&home.path().join("settings.toml"), true),
         super::super::Draft::default(),
     );
     app.visit(Tab::Doctor);
-    app.doctor.checks.push(finding());
-    app.browse(Key::Char('m')).unwrap();
+    app.ready();
+    let (send, recv) = sync_channel(3);
+    app.doctor.job = Some(recv);
+    send.send(check("Settings", Finding::good("Settings resolve.")))
+        .unwrap();
+    send.send(model()).unwrap();
+    send.send(check(
+        "Watchers",
+        Finding::bad("Missing heartbeat.").with_repair(Repair::Watchers),
+    ))
+    .unwrap();
+    drop(send);
+    app.doctor.poll();
+    (app, home)
+}
+
+#[test]
+fn problems_first_and_fix_all_preview() {
+    let (mut app, _home) = fixture();
+    insta::assert_snapshot!("problems", picture(&mut app, 96, 12));
+    app.browse(Key::Char('f')).unwrap();
+    app.browse(Key::Enter).unwrap();
+    assert!(app.doctor.mode == Mode::Preview);
+    insta::assert_snapshot!("fix_all", picture(&mut app, 96, 12));
+    app.browse(Key::Esc).unwrap();
+    assert!(app.doctor.mode == Mode::Overview);
+    assert!(!app.store.path().exists());
+    assert!(app.doctor.process.is_none());
+}
+
+#[test]
+fn mouse_targets_only_the_visible_action() {
+    let (mut app, _home) = fixture();
+    picture(&mut app, 96, 12);
+    app.event(&click(MouseButton::Right, 31, 1));
+    assert!(app.doctor.mode == Mode::Overview);
+    app.event(&click(MouseButton::Left, 31, 1));
+    let preview = picture(&mut app, 96, 12);
+    assert!(preview.contains("watcher services") && preview.contains("models.architect"));
+    app.event(&click(MouseButton::Left, 11, 10));
+    assert!(app.doctor.mode == Mode::Overview);
+    picture(&mut app, 96, 12);
+    app.event(&click(MouseButton::Left, 31, 2));
+    let single = picture(&mut app, 96, 12);
+    assert!(!single.contains("watcher services") && single.contains("models.architect"));
+    assert!(!app.store.path().exists());
+    app.event(&click(MouseButton::Left, 2, 10));
+    assert!(
+        fs::read_to_string(app.store.path())
+            .unwrap()
+            .contains("claude-opus-6")
+    );
     assert!(app.draft.edits.is_empty());
+}
+
+#[test]
+fn stale_change_fails_and_next_model_is_saved() {
+    let (mut app, _home) = fixture();
+    app.doctor.checks.truncate(1);
+    let mut stale = model();
+    stale.result.changes[0].current = "outdated".into();
+    app.doctor.checks.insert(0, stale);
+    app.browse(Key::Char('a')).unwrap();
     app.browse(Key::Enter).unwrap();
-    assert_eq!(app.draft.edits["ORCH_ARCHITECT_MODEL"], "claude-opus-6");
-    assert!(!path.exists());
-    app.browse(Key::Char('m')).unwrap();
+    picture(&mut app, 100, 12);
+    assert!(!app.store.path().exists());
     app.browse(Key::Enter).unwrap();
-    assert!(app.notice.contains("changed since diagnosis"));
+    let log = picture(&mut app, 100, 12);
+    assert!(
+        log.contains("changed since diagnosis") && log.contains("Saved models.architect"),
+        "{log}"
+    );
+}
+
+#[test]
+fn keyboard_row_cancel_and_confirm_preserves_other_edits() {
+    let (mut app, _home) = fixture();
+    app.draft.edits.insert("ORCH_PR_AUTHOR", "unsaved".into());
+    app.browse(Key::Char('a')).unwrap();
+    assert!(!app.store.path().exists());
+    for confirm in [false, true] {
+        app.browse(Key::Down).unwrap();
+        app.browse(Key::Enter).unwrap();
+        picture(&mut app, 80, 12);
+        app.browse(if confirm { Key::Enter } else { Key::Esc })
+            .unwrap();
+        assert_eq!(app.store.path().exists(), confirm);
+    }
+    assert_eq!(app.draft.edits["ORCH_PR_AUTHOR"], "unsaved");
+    assert!(
+        !fs::read_to_string(app.store.path())
+            .unwrap()
+            .contains("unsaved")
+    );
 }

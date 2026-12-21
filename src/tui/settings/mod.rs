@@ -52,6 +52,7 @@ enum Focus {
 }
 #[derive(Clone, Copy)]
 enum Hit {
+    Doctor(doctor::Button),
     Tab(Tab),
     Row(usize),
     Open,

@@ -8,6 +8,12 @@ impl Context {
         self.inspect_clone()
             .unwrap_or_else(|e| Finding::bad(format!("Could not check for updates: {e}")))
     }
+    fn git_limit(&self, seconds: u64) -> Duration {
+        Duration::from_secs(seconds).min(
+            self.deadline
+                .saturating_duration_since(super::Instant::now()),
+        )
+    }
     fn git(&self, args: &[&str]) -> std::result::Result<String, String> {
         let cmd = Exec::cmd("git")
             .arg("-C")
@@ -16,16 +22,13 @@ impl Context {
             .env("GIT_TERMINAL_PROMPT", "0")
             .stdin(subprocess::Redirection::Null);
         let seconds = if args[0] == "fetch" { 60 } else { 15 };
-        let out = self
-            .probes
-            .run(cmd, Duration::from_secs(seconds))
-            .map_err(|e| {
-                if e.kind() == std::io::ErrorKind::TimedOut {
-                    "git took too long".into()
-                } else {
-                    e.to_string()
-                }
-            })?;
+        let out = self.probes.run(cmd, self.git_limit(seconds)).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::TimedOut {
+                "git took too long".into()
+            } else {
+                e.to_string()
+            }
+        })?;
         if out.status.success() {
             return Ok(String::from_utf8_lossy(&out.stdout).trim().into());
         }

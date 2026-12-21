@@ -1,6 +1,7 @@
 use super::{
     Context, Exec, Finding, Path, Result, Value, doctor, enabled, files, fs, read, variable,
 };
+use crate::domain::setup::Repair;
 use std::os::unix::fs::MetadataExt;
 mod records;
 type Probe = (&'static str, &'static str, fn(&Context) -> Result<Finding>);
@@ -11,7 +12,14 @@ pub(super) const CHECKS: &[Probe] = &[
     (
         "Watchers",
         "Inspect the watcher services and their state directory.",
-        |ctx| Ok(ctx.watchers()),
+        |ctx| {
+            let result = ctx.watchers();
+            Ok(if result.ok {
+                result
+            } else {
+                result.with_repair(Repair::Watchers)
+            })
+        },
     ),
     (
         "Install",
@@ -111,7 +119,8 @@ impl Context {
                 .iter()
                 .any(|p| !dir.join(p).is_file())
         {
-            return Finding::bad("Run install.sh to restore the Gemini plugin, guard and rules.");
+            return Finding::bad("Run install.sh to restore the Gemini plugin, guard and rules.")
+                .with_repair(Repair::Gemini);
         }
         Finding::good("Gemini rules and guard are installed.")
     }
@@ -128,9 +137,10 @@ impl Context {
         if !path.is_file()
             || !same(&path, &self.home.join(".claude/CLAUDE.md")) && !doctor::markers(&read(&path)?)
         {
-            return Ok(Finding::bad(
-                "Run install.sh and fix any Codex marker problem it reports.",
-            ));
+            return Ok(
+                Finding::bad("Run install.sh and fix any Codex marker problem it reports.")
+                    .with_repair(Repair::Codex),
+            );
         }
         let other = self.codex.join("AGENTS.override.md");
         if other.is_file() && !read(&other)?.trim().is_empty() {
@@ -154,7 +164,8 @@ impl Context {
             return Ok(Finding::bad(format!(
                 "Run install.sh; not linked in ~/.agents/skills: {}.",
                 missing.join(", ")
-            )));
+            ))
+            .with_repair(Repair::Codex));
         }
         Ok(Finding::good("Codex rules and skills are installed."))
     }

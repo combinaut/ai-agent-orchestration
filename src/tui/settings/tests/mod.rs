@@ -22,7 +22,7 @@ fn fixture(tab: Tab, default: bool) -> (App, TempDir) {
 fn key(code: Key) -> Event {
     Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
 }
-fn click(button: MouseButton, column: u16, row: u16) -> Event {
+pub(super) fn click(button: MouseButton, column: u16, row: u16) -> Event {
     Event::Mouse(MouseEvent {
         kind: MouseEventKind::Down(button),
         column,
@@ -41,7 +41,7 @@ fn type_text(app: &mut App, s: &str) {
     }
 }
 
-fn picture(app: &mut App, w: u16, h: u16) -> String {
+pub(super) fn picture(app: &mut App, w: u16, h: u16) -> String {
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
     terminal.draw(|f| app.draw(f)).unwrap();
     terminal

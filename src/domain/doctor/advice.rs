@@ -103,3 +103,60 @@ fn private_diagnostics_are_never_sent() {
         assert!(!text.contains(private));
     }
 }
+
+#[test]
+fn safe_values_are_kind_specific() {
+    for (env, key, value) in [
+        ("ORCH_PROVIDERS", "providers.enabled", "claude,codex"),
+        ("ORCH_CLAUDE_TIERS", "providers.claude", "haiku,opus"),
+        ("ORCH_STATUSLINE_BLOCKS", "statusline.blocks", "usage,model"),
+        ("ORCH_WORKER_EFFORT", "models.worker_effort", "xhigh"),
+        ("ORCH_DOCTOR_TIMEOUT_S", "doctor.timeout_s", "30"),
+        ("ORCH_DOCTOR_AI", "doctor.ai", "1"),
+        ("ORCH_RECYCLE_PCT", "recycle.pct", "55.2"),
+    ] {
+        let field = |v: &str| safe(&Values::from([(env, v.into())])).unwrap()[key].clone();
+        assert_eq!(field(value), value);
+        assert_eq!(field(&format!("{value},secret")), "configured");
+        assert_eq!(field(""), "unset");
+    }
+    assert_eq!(
+        safe(&Values::from([("ORCH_PR_AUTHOR", "123".into())])).unwrap()["pr.author"],
+        "configured"
+    );
+}
+
+#[test]
+fn hints_and_install_errors() {
+    let mut c = Check {
+        name: "Install".into(),
+        hint: "fallback".into(),
+        result: super::Finding::bad("Could not check for updates: secret"),
+    };
+    for exe in ["brew", "npm", "herdr", "codex", "claude", "agy", "unknown"] {
+        c.result.command = vec![format!("/local/{exe}"), "update".into()];
+        assert_eq!(
+            hint(&c),
+            if exe == "unknown" {
+                "fallback".into()
+            } else {
+                format!("{exe} update")
+            }
+        );
+    }
+    let message = |c: &Check| {
+        serde_json::from_slice::<Value>(&payload(&Values::new(), std::slice::from_ref(c)).unwrap())
+            .unwrap()["checks"][0]["message"]
+            .clone()
+    };
+    assert_eq!(message(&c), "Could not check for updates: <redacted>");
+    c.name = "Other".into();
+    assert_eq!(message(&c), c.result.message);
+    c.result.message = "This copy is on branch a".into();
+    assert_eq!(message(&c), c.result.message);
+    c.name = "Install".into();
+    c.result.message = "Ordinary error".into();
+    assert_eq!(message(&c), "Ordinary error");
+    c.result.ok = true;
+    assert_eq!(hint(&c), "");
+}

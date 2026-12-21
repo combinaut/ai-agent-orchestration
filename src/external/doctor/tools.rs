@@ -102,6 +102,12 @@ impl Context {
             .ok_or(Error::Invalid)?;
         Ok(Path::new(path).canonicalize()?)
     }
+    fn native_claude(&self, path: &Path) -> bool {
+        self.home
+            .join(".local/share/claude/versions")
+            .canonicalize()
+            .is_ok_and(|dir| path.starts_with(dir))
+    }
     fn distribution(&self, tool: &str, binary: &Path) -> Result<Update> {
         let path = self.resolved(tool, binary)?;
         if tool == "herdr" {
@@ -122,12 +128,10 @@ impl Context {
             return self.npm(tool, &path);
         }
         let latest = match tool {
-            "claude" if path.parent() == Some(&self.home.join(".local/share/claude/versions")) => {
-                self.release(
-                    "https://downloads.claude.ai/claude-code-releases/latest",
-                    "",
-                )?
-            }
+            "claude" if self.native_claude(&path) => self.release(
+                "https://downloads.claude.ai/claude-code-releases/latest",
+                "",
+            )?,
             "agy" if path == self.home.join(".local/bin/agy") => {
                 self.release(&agy_url()?, "/version")?
             }

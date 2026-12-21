@@ -173,6 +173,8 @@ fn plain_install_matches_shell_and_repairs_links() {
 
 #[path = "support/integrations.rs"]
 mod integrations;
+#[path = "support/doctor/repairs.rs"]
+mod repairs;
 #[path = "support/terminal.rs"]
 mod terminal;
 #[path = "support/update.rs"]

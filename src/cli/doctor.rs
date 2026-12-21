@@ -21,10 +21,12 @@ impl Args {
     pub(super) fn run(&self) -> ExitCode {
         let mut checks = Vec::new();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            inspect(Probes::default(), self.advisor, |check| {
-                checks.push(check);
+            let mut ordered = std::collections::BTreeMap::new();
+            inspect(Probes::default(), self.advisor, |i, check| {
+                ordered.insert(i, check);
                 true
             });
+            checks.extend(ordered.into_values());
             if self.ai {
                 checks.push(ask(&Probes::default(), &checks));
             }

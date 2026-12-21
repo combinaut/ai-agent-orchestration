@@ -1,4 +1,5 @@
 use crate::domain::settings::{self, Values};
+use crate::domain::setup::Repair;
 use serde_json::{Value, json};
 pub(crate) mod advice;
 pub(crate) mod models;
@@ -10,6 +11,7 @@ pub(crate) struct Finding {
     pub(crate) message: String,
     pub(crate) changes: Vec<Change>,
     pub(crate) command: Vec<String>,
+    pub(crate) repair: Option<Repair>,
 }
 #[derive(Clone)]
 pub(crate) struct Change {
@@ -18,6 +20,10 @@ pub(crate) struct Change {
     pub(crate) model: String,
 }
 impl Finding {
+    pub(crate) fn with_repair(mut self, repair: Repair) -> Self {
+        self.repair = Some(repair);
+        self
+    }
     pub(crate) fn good(text: impl Into<String>) -> Self {
         Self {
             ok: true,
@@ -117,3 +123,5 @@ pub(crate) fn markers(text: &str) -> bool {
         .filter(|s| matches!(*s, START | END))
         .eq([START, END])
 }
+#[cfg(test)]
+mod tests;
