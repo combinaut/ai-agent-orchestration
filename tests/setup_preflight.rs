@@ -10,7 +10,7 @@ use std::{
 use tempfile::tempdir;
 
 fn probe_file(path: &Path, mode: u32) {
-    fs::write(path, "#!/bin/sh\necho Python 3.11.0\n").unwrap();
+    fs::write(path, "#!/bin/sh\nexit 0\n").unwrap();
     fs::set_permissions(path, Permissions::from_mode(mode)).unwrap();
 }
 
@@ -22,7 +22,7 @@ fn plan(home: &Path) -> Command {
         .current_dir(home)
         .env_clear()
         .env("HOME", home)
-        .env("ORCH_PYTHON_FALLBACKS", "");
+        ;
     command
 }
 
@@ -33,21 +33,11 @@ fn assert_error(output: Output, error: &str) {
 }
 
 #[test]
-fn slash_paths_work_for_python_override() {
-    let home = tempdir().unwrap();
-    let bin = home.path().join("bin");
-    fs::create_dir(&bin).unwrap();
-    probe_file(&bin.join("jq"), 0o700);
-    let python = home.path().join("test-python");
-    probe_file(&python, 0o700);
-    for candidate in [Path::new("./test-python"), &python] {
-        let output = plan(home.path())
-            .env("PATH", &bin)
-            .env("ORCH_PYTHON3", candidate)
-            .output()
-            .unwrap();
-        assert_error(output, "install-paths");
-    }
+fn native_setup_needs_no_interpreter() {
+    let home=tempdir().unwrap();
+    probe_file(&home.path().join("jq"),0o700);
+    let output=plan(home.path()).env("PATH",home.path()).output().unwrap();
+    assert_error(output,"install-paths");
 }
 
 #[test]

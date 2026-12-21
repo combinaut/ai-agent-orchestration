@@ -34,7 +34,8 @@ pub(crate) fn ordered<'a>(
             Destination::Bin => layout.home.join(".local/bin").join(path),
             Destination::Agy(name) => layout.plugin().join(name),
         };
-        (dest, layout.repo.join(path))
+        let target=if matches!(kind,Destination::Bin){layout.executable.clone()}else{layout.repo.join(path)};
+        (dest,target)
     });
     let agy = inventory.skills.iter().map(|s| {
         let [_, _, link] = skill_links(layout, s);

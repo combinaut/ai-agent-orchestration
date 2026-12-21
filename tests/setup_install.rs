@@ -1,11 +1,7 @@
-//! Runs both installers with temporary homes and isolated service managers.
+//! Runs setup with temporary homes and isolated service managers.
 use std::{collections::BTreeMap, fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
 fn home() -> setup_fixture::Home {
-    home_with(setup_fixture::Payload::Runtime)
-}
-
-fn home_with(payload: setup_fixture::Payload) -> setup_fixture::Home {
     let temp = setup_fixture::Home::new();
     let root = temp.path();
     fs::create_dir(root.join("bin")).unwrap();
@@ -22,21 +18,16 @@ fn home_with(payload: setup_fixture::Payload) -> setup_fixture::Home {
     ] {
         fs::write(root.join(".claude").join(name), text).unwrap();
     }
-    setup_fixture::create(root, payload);
+    setup_fixture::create(root);
     temp
 }
 
 fn install(root: &Path, legacy: bool) {
     install_env(root, legacy, "none");
 }
-fn command(root: &Path, legacy: bool, adapter: &str) -> Command {
-    let mut command = if legacy {
-        Command::new("/bin/bash")
-    } else {
-        Command::new(env!("CARGO_BIN_EXE_orch"))
-    };
-    command
-        .arg(if legacy { "install.sh" } else { "setup" })
+fn command(root: &Path, _legacy: bool, adapter: &str) -> Command {
+    let mut command=Command::new(env!("CARGO_BIN_EXE_orch"));
+    command.arg("setup")
         .env_clear()
         .env("HOME", root)
         .env("CI", "true")

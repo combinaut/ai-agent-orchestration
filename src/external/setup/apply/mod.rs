@@ -7,7 +7,6 @@ use std::{
 };
 mod backup;
 mod herdr;
-pub(super) use herdr::PYTHON_FIX;
 pub(crate) use herdr::radar_choice;
 pub(super) mod keys;
 pub(super) mod services;

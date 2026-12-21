@@ -16,7 +16,6 @@ pub(super) fn fixture(root: &Path) {
     source(root);
     fs::remove_file(root.join("bin/herdr")).unwrap();
     file(&root.join("bin/jq"), "#!/bin/sh\nexit 0\n");
-    file(&root.join("bin/python3"), "#!/bin/sh\necho Python 3.11.0\n");
     file(
         &root.join("bin/curl"),
         r#"#!/bin/sh
@@ -151,8 +150,6 @@ fn source(root: &Path) {
         "config/orchestration.toml.example",
         "snippets/CLAUDE.md.snippet",
         "env/herdr/agents-plugin/font/HerdrSidebarIcons-Regular.ttf",
-        "hooks/guard-bash.py",
-        "hooks/guard-bash-agy.py",
     ] {
         let target = dir.join(path);
         fs::create_dir_all(target.parent().unwrap()).unwrap();

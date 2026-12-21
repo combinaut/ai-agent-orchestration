@@ -62,6 +62,7 @@ pub(crate) struct Facts {
 
 #[derive(Default)]
 pub(crate) struct Layout {
+    pub(crate) executable: PathBuf,
     pub(crate) orch: PathBuf,
     pub(crate) home: PathBuf,
     pub(crate) repo: PathBuf,

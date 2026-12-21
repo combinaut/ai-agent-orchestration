@@ -97,11 +97,11 @@ fn guard(root: &Path) {
     use std::io::Write;
     use std::process::Stdio;
     let payload = serde_json::json!({"tool_name":"Bash","cwd":root,"tool_input":{"command":"git push origin main"}});
-    let mut child = Command::new("python3")
+    let mut child = Command::new(env!("CARGO_BIN_EXE_orch"))
         .env_clear()
         .env("HOME", root)
         .env("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
-        .arg(root.join(".claude/hooks/guard-bash.py"))
+        .arg("guard")
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

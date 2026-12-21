@@ -115,8 +115,7 @@ impl Context {
         let dir = self
             .home
             .join(".gemini/config/plugins/ai-agent-orchestration");
-        if !self.home.join(".claude/hooks/guard-bash-agy.py").is_file()
-            || ["plugin.json", "hooks.json", "rules/AGENTS.md"]
+        if ["plugin.json", "hooks.json", "rules/AGENTS.md"]
                 .iter()
                 .any(|p| !dir.join(p).is_file())
         {

@@ -77,16 +77,6 @@ pub(super) fn parse_error(error: &clap::Error) -> ExitCode {
     }
     ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1))
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn error_keeps_command_status() {
-        let status = report_error(ExitCode::from(73), "cannot create file");
-        assert_eq!(status, ExitCode::from(73));
-    }
-}
 use super::{OsString, Popup, slot};
 pub(super) fn slot_status(args: Vec<OsString>) -> ExitCode {
     match slot::run(args) {
@@ -104,5 +94,15 @@ impl Popup {
             Self::Questions { path } => crate::tui::questions::run(&path),
             Self::Settings => popup(),
         }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn error_keeps_command_status() {
+        let status = report_error(ExitCode::from(73), "cannot create file");
+        assert_eq!(status, ExitCode::from(73));
     }
 }

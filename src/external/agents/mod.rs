@@ -106,3 +106,12 @@ fn remaining(deadline: Option<Instant>) -> Duration {
         end.saturating_duration_since(Instant::now()).min(limit)
     })
 }
+
+pub(crate) fn composer(pane: &str) -> Result<Option<String>> {
+    let client = Client::new(&super::settings::values()?, None);
+    let command =
+        Exec::cmd(client.bin).args(["pane", "read", pane, "--source", "visible", "--ansi"]);
+    let bytes = read_for(command, Duration::from_secs(10))?;
+    let screen = std::str::from_utf8(&bytes).map_err(|_| Error::Invalid("invalid pane output"))?;
+    Ok(crate::domain::agents::composer::typed(screen))
+}

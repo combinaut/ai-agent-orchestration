@@ -32,6 +32,8 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    #[command(flatten)]
+    Session(agents::Session),
     Update {
         #[command(subcommand)]
         action: Option<update::Action>,
@@ -155,6 +157,7 @@ fn execute(command: Command) -> ExitCode {
         Command::Update { action } => panel(update::run(action)),
         Command::Guard(opts) => guard::run(opts),
         Command::Agents => agents::run(),
+        Command::Session(action) => action.run(),
         Command::Slot { args } => slot_status(args),
         Command::Sidebar { action } => sidebar::run(action),
         Command::Statusline => statusline::run(),

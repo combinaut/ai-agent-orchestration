@@ -70,7 +70,7 @@ fn clone_reused_by_config_and_install_dir() {
     );
     assert!(text.contains("up to date") && text.contains("env step"));
     assert_eq!(repo.metadata().unwrap().ino(), before);
-    assert_eq!(fs::read_link(link).unwrap(), repo.join("orch-settings"));
+    assert_eq!(fs::read_link(link).unwrap(), Path::new(env!("CARGO_BIN_EXE_orch")).canonicalize().unwrap());
     assert!(!root.join(".orch/releases").exists());
     assert!(!fs::read_to_string(config).unwrap().contains("providers"));
     check_refusals(&root, &repo);

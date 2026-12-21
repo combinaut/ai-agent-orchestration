@@ -8,26 +8,26 @@ platforms = ["linux", "macos"]
 [[actions]]
 id = "up"
 title = "Agents: move architect up"
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/watchers/agent_order.py\" up"]
+command = ["orch", "sidebar", "up"]
 
 [[actions]]
 id = "down"
 title = "Agents: move architect down"
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/watchers/agent_order.py\" down"]
+command = ["orch", "sidebar", "down"]
 
 [[startup]]
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/watchers/sidebar.py\""]
+command = ["orch", "sidebar", "start"]
 
 [[events]]
 on = "pane.agent_detected"
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/watchers/agent_order.py\" apply"]
+command = ["orch", "sidebar", "apply"]
 
 [[actions]]
 id = "start"
 title = "Agents: refresh sidebar"
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/watchers/sidebar.py\""]
+command = ["orch", "sidebar", "start"]
 
 [[actions]]
 id = "configure"
 title = "Agents: apply sidebar layout"
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/watchers/sidebar.py\" --configure"]
+command = ["orch", "sidebar", "configure"]

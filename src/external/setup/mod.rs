@@ -67,15 +67,7 @@ fn gather(
     machine::preflight()?;
     let inventory = files::inventory(source)?;
     let instructions = files::rules(layout, source, &inventory)?;
-    let mut integration = if links_only {
-        Integration::default()
-    } else {
-        machine::integration(layout, source, settings.herdr)?
-    };
-    if settings.herdr && !links_only {
-        integration.keys = apply::keys::changes(layout, settings)?;
-    }
-    registration::inspect(&mut integration, layout, settings)?;
+    let integration=integrations(layout,source,settings,links_only)?;
     let units = if links_only {
         Units::default()
     } else {
@@ -168,3 +160,16 @@ pub(crate) use apply::radar_choice;
 pub(crate) use registration::register;
 pub(crate) mod chrome;
 pub(crate) use settings::repo_path;
+
+fn integrations(layout:&Layout,source:&Source,settings:&Settings,links_only:bool)->Result<Integration,Error>{
+    let mut integration = if links_only {
+        Integration::default()
+    } else {
+        machine::integration(layout, source, settings.herdr)?
+    };
+    if settings.herdr && !links_only {
+        integration.keys = apply::keys::changes(layout, settings)?;
+    }
+    registration::inspect(&mut integration, layout, settings)?;
+Ok(integration)
+}

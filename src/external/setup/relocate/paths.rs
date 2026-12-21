@@ -25,7 +25,6 @@ const COORD: &[(&str, &str)] = &[
         "state/todo/user-todo.state.json.lock",
     ),
     ("todo-answers", "state/todo/todo-answers"),
-    ("todo-panel", "state/todo/todo-panel"),
     ("usage-cache.json", "state/usage/usage-cache.json"),
     ("usage-cache.lock", "state/usage/usage-cache.lock"),
     ("quota-popup.json", "state/quota/quota-popup.json"),

@@ -95,3 +95,4 @@ mod options;
 pub(crate) use activity::Activity;
 pub(crate) use colors::SWATCHES;
 pub(crate) use options::Options;
+pub(crate) mod composer;

@@ -12,14 +12,12 @@ pub(crate) fn hints(facts: &Facts) -> Vec<(&'static str, &'static str)> {
         hints.push(("gh logged out", "PR watchers need it: gh auth login"));
     }
     if facts.settings.herdr && !facts.links_only {
-        use crate::domain::setup::{Herdr, Sidebar};
+        use crate::domain::setup::Herdr;
         if facts.integration.herdr == Herdr::Older {
             hints.push((
                 "warning",
                 "The sidebar needs Herdr 0.9.5. Run herdr update && orch setup --env herdr",
             ));
-        } else if facts.integration.sidebar == Sidebar::Unavailable {
-            hints.push(("warning", super::apply::PYTHON_FIX));
         }
     }
     let bin = facts.layout.home.join(".local/bin");

@@ -55,7 +55,7 @@ fn edit(doc: &mut Value, change: &Change) -> Result<(), Error> {
         }
         Change::Status => {
             doc["statusLine"] =
-                json!({"type":"command","command":"bash ~/.claude/statusline-command.sh"});
+                json!({"type":"command","command":"orch statusline"});
         }
         Change::Allow(rule) => array(&mut doc["permissions"]["allow"])?.push(json!(rule)),
     }

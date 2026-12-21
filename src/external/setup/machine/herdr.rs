@@ -2,7 +2,6 @@ use super::super::{
     BTreeMap, Error, Herdr, Integration, Layout, Path, PathBuf, Source, System, child, fs,
 };
 use super::{
-    preflight::compatible,
     sidebar::sidebar,
     tools::{Version, executable},
 };
@@ -115,13 +114,12 @@ pub(in crate::external::setup) fn integration(
             ..Integration::default()
         });
     }
-    let python = super::preflight::require("python3", &layout.system)?;
     super::preflight::require("curl", &layout.system)?;
     let bin = runtime(layout);
     let herdr = herdr(&layout.home, &bin)?;
 
     let (sidebar, font) =
-        if matches!(herdr, Herdr::Current | Herdr::Install) && sidebar_supported(&python)? {
+        if matches!(herdr, Herdr::Current | Herdr::Install) {
             (
                 if herdr == Herdr::Current {
                     sidebar(layout, &bin)?
@@ -143,9 +141,3 @@ pub(in crate::external::setup) fn integration(
     })
 }
 
-fn sidebar_supported(python: &Path) -> Result<bool, Error> {
-    Ok(compatible(python)?
-        && child::run(python, |c| c.args(["-c", "import tomllib"]))?
-            .status
-            .success())
-}

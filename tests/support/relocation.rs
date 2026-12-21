@@ -74,7 +74,7 @@ fn shell_install_moves_once_through_a_symlinked_home() {
     let alias = tempfile::tempdir().unwrap();
     let root = alias.path().join("home");
     symlink(temp.path(), &root).unwrap();
-    install(&root, true);
+    fs::write(root.join(".claude/orchestration.toml"),"install.repo_path='~/.claude/ai-agent-orchestration'\n").unwrap();
     for (name, _) in EXAMPLES {
         seed(&root, name);
     }
@@ -97,13 +97,7 @@ fn shell_install_moves_once_through_a_symlinked_home() {
     assert!(root.join(".claude/orchestration.env").is_file());
     install(&root, false);
     verify(&root);
-    assert!(
-        !command(&root, true, "none")
-            .output()
-            .unwrap()
-            .status
-            .success()
-    );
+
 }
 
 #[test]

@@ -24,7 +24,9 @@ pub(super) struct Sandbox(pub(super) TempDir);
 
 impl Sandbox {
     pub(super) fn new() -> Self {
-        Self(tempfile::tempdir().unwrap())
+        let dir=tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_orch"),dir.path().join("heavy-slot")).unwrap();
+        Self(dir)
     }
 
     pub(super) fn slot_file(&self, name: &str) -> PathBuf {
@@ -65,7 +67,7 @@ impl Sandbox {
                 orch.arg("slot");
                 orch
             }
-            Tool::Old => Command::new(concat!(env!("CARGO_MANIFEST_DIR"), "/heavy-slot")),
+            Tool::Old => Command::new(self.0.path().join("heavy-slot")),
         };
         self.configure(command)
     }

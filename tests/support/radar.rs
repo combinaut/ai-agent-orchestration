@@ -49,16 +49,9 @@ fn managed_upgrade_and_failed_sidebar() {
     assert!(msg.contains("sidebar needs Herdr 0.9.5"));
     assert!(!calls(root).contains("agents-plugin"));
     cmd.env_remove("VERSION");
-    file(
-        &root.join("bin/python3"),
-        "#!/bin/sh\ncase \"$2\" in *tomllib*) exit 1;; esac\necho Python 3.11.0\n",
-    );
-    assert!(run(&mut cmd, true).contains("sidebar needs Python 3.11"));
-    assert!(!calls(root).contains("agents-plugin"));
-    file(&root.join("bin/python3"), "#!/bin/sh\necho Python 3.11.0\n");
     for (fail, msg) in [
         ("link", "link failed"),
-        ("action", "sidebar needs Python 3.11"),
+        ("action", "failed or timed out"),
     ] {
         let out = run(cmd.env("FAIL", fail), false);
         assert!(out.contains(msg), "{out}");
@@ -113,8 +106,6 @@ fn interpreter_fallback_and_https_without_gh() {
     let root = tmp.path();
     fixture(root);
     fs::remove_file(root.join("bin/gh")).unwrap();
-    file(&root.join("bin/python3"), "#!/bin/sh\necho Python 3.9.0\n");
-    file(&root.join("bin/good"), "#!/bin/sh\necho Python 3.11.0\n");
     stub_clone(root);
     fs::write(
         root.join(".claude/orchestration.toml"),
@@ -123,13 +114,8 @@ fn interpreter_fallback_and_https_without_gh() {
     .unwrap();
     let mut cmd = setup(root);
     cmd.env("ORCH_ENV", "none")
-        .env_remove("ORCH_REPO_URL")
-        .env("ORCH_PYTHON_FALLBACKS", "");
-    for name in ["python3.11", "python3.12", "python3.13", "python3.14"] {
-        fs::copy(root.join("bin/python3"), root.join("bin").join(name)).unwrap();
-    }
-    assert!(run(&mut cmd, false).contains("Python 3.11 or newer not found"));
-    let text = run(cmd.env("ORCH_PYTHON3", root.join("bin/good")), true);
+        .env_remove("ORCH_REPO_URL");
+    let text=run(&mut cmd,true);
     assert!(
         text.contains("no gh") && root.join("custom").is_dir(),
         "{text}"

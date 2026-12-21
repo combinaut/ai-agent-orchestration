@@ -23,7 +23,7 @@ impl fmt::Display for Change {
             Self::Session => write!(f, "SessionStart {SESSION}"),
             Self::Guard(cmd) => write!(f, "PreToolUse Bash {cmd}"),
             Self::RefreshGuard(cmd) => write!(f, "replace PreToolUse Bash {cmd}"),
-            Self::Status => f.write_str("statusLine bash ~/.claude/statusline-command.sh"),
+            Self::Status => f.write_str("statusLine orch statusline"),
             Self::Allow(rule) => write!(f, "permissions.allow {rule}"),
         }
     }
@@ -143,7 +143,7 @@ fn permissions(value: &Value, claude: &Path) -> Vec<Change> {
     let existing: std::collections::BTreeSet<_> = allow.iter().filter_map(Value::as_str).collect();
     let bind = |dir: &str| {
         format!(
-            "Bash(python3 {dir}/coordinator/watchers/bind-self.py --output {dir}/coordinator/watchers/bindings/*)"
+            "Bash(orch bind-self --output {dir}/coordinator/watchers/bindings/*)"
         )
     };
     [
@@ -162,7 +162,7 @@ fn changes(settings: &Value, claude: &Path, config: &Path) -> Option<Vec<Change>
     let mut edits = hook_changes(&settings["hooks"], config)?;
     if settings["statusLine"]["command"]
         .as_str()
-        .is_none_or(str::is_empty)
+        .is_none_or(|s|s.is_empty() || s=="bash ~/.claude/statusline-command.sh")
     {
         edits.push(Change::Status);
     }

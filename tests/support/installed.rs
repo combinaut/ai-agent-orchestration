@@ -3,7 +3,7 @@ use std::{io::Write, os::unix::fs::symlink};
 
 const AGY: &str = ".gemini/config/plugins/ai-agent-orchestration";
 
-fn helpers(root: &Path, repo: &Path) {
+fn helpers(root: &Path, _repo: &Path) {
     for name in [
         "github-write",
         "heavy-slot",
@@ -18,7 +18,7 @@ fn helpers(root: &Path, repo: &Path) {
         "orch-signal-agy",
     ] {
         let path = root.join(".local/bin").join(name);
-        assert_eq!(fs::read_link(&path).unwrap(), repo.join(name));
+        assert_eq!(fs::read_link(&path).unwrap(), Path::new(env!("CARGO_BIN_EXE_orch")).canonicalize().unwrap());
         assert!(path.is_file());
     }
     for dir in ["slots", "bindings", "watchers", "context-usage"] {
@@ -28,17 +28,7 @@ fn helpers(root: &Path, repo: &Path) {
 }
 fn coordinator(root: &Path) {
     let coord = root.join(".claude/coordinator");
-    for file in [
-        "legacy-map.sh",
-        "legacy-scan.sh",
-        "watchers/coord-audit-watch.sh",
-    ] {
-        let path = coord.join(file);
-        assert!(path.is_symlink() && path.is_file());
-        assert_ne!(path.metadata().unwrap().permissions().mode() & 0o111, 0);
-    }
-    assert!(!coord.join("watchers/fixtures/answers.json").is_symlink());
-    assert!(!coord.join("watchers/coord-run.sh").is_symlink());
+    assert!(coord.join("watchers/service/linux/orch.coord-watcher-update.service.template").is_file());
 }
 
 fn skills(root: &Path, repo: &Path) {
@@ -47,7 +37,6 @@ fn skills(root: &Path, repo: &Path) {
         "finalize-change-footprint",
         "finalize-code-comments",
         "pr-defend",
-        "todo-panel",
     ] {
         skill(root, repo, name);
     }
@@ -149,14 +138,7 @@ fn install_and_refresh_only_links() {
     assert_eq!(fs::read_to_string(permissions).unwrap(), mine);
     helpers(&root, &repo);
     skills(&root, &repo);
-    let saved = text
-        .lines()
-        .find(|s| s.starts_with("backed up") && s.contains("statusline-command.sh"))
-        .unwrap();
-    assert_eq!(
-        fs::read_to_string(saved.split_once(" -> ").unwrap().1).unwrap(),
-        "original"
-    );
+    assert_eq!(fs::read_to_string(root.join(".claude/statusline-command.sh")).unwrap(),"original");
     fs::remove_file(rule).unwrap();
     refresh(&root, &repo);
 }

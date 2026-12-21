@@ -28,9 +28,6 @@ pub(super) fn action(facts: &Facts, id: &str, verb: &str) -> Result<(), Error> {
             .find(|v| v["log_id"] == *log);
         match entry.and_then(|v| v["status"].as_str()) {
             Some("succeeded") => return Ok(()),
-            _ if entry.is_some_and(|v| v.to_string().contains("tomllib")) => {
-                return Err(Error::Probe(PYTHON_FIX.into()));
-            }
             Some("running") | None => std::thread::sleep(std::time::Duration::from_millis(200)),
             _ => break,
         }
@@ -106,7 +103,6 @@ impl Writer<'_> {
 
 use crate::domain::setup::{Sidebar, quote};
 use std::io::{self, BufRead, Write};
-pub(crate) const PYTHON_FIX: &str = "The sidebar needs Python 3.11 with tomllib. Put it first on PATH, restart Herdr and run orch setup --env herdr.";
 
 pub(crate) fn radar_choice(facts: &Facts, terminal: bool) -> Result<(), Error> {
     let verb = match facts.integration.sidebar {

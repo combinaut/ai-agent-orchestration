@@ -47,23 +47,17 @@ impl Drop for Permit {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum Payload {
-    Runtime,
-    ShellUpgrade,
-}
-
 pub(super) fn origin(home: &Path) -> PathBuf {
     home.join("bin/setup-origin.git")
 }
 
-pub(super) fn create(home: &Path, payload: Payload) {
+pub(super) fn create(home: &Path) {
     let source = Path::new(env!("CARGO_MANIFEST_DIR"));
     let fixture = origin(home);
     let tree = git(home, source, &["rev-parse", "HEAD^{tree}"]);
     init(home, source, &fixture);
     git(home, &fixture, &["read-tree", &tree]);
-    trim(home, &fixture, payload);
+    trim(home, &fixture);
     let tree = git(home, &fixture, &["write-tree"]);
     let revision = git(
         home,
@@ -97,8 +91,8 @@ fn init(home: &Path, source: &Path, fixture: &Path) {
     .unwrap();
 }
 
-fn trim(home: &Path, fixture: &Path, payload: Payload) {
-    let mut args = vec![
+fn trim(home: &Path, fixture: &Path) {
+    let args = [
         "rm",
         "-rq",
         "--cached",
@@ -108,16 +102,7 @@ fn trim(home: &Path, fixture: &Path, payload: Payload) {
         "tests",
         ".github",
     ];
-    if matches!(payload, Payload::ShellUpgrade) {
-        args.extend([
-            "skills",
-            "coordinator/watchers",
-            ":(exclude)skills/architect/SKILL.md",
-            ":(exclude)coordinator/watchers/coord-lib.sh",
-            ":(exclude)coordinator/watchers/bind-self.py",
-            ":(exclude)coordinator/watchers/feed-monitor.sh",
-        ]);
-    }
+
     git(home, fixture, &args);
 }
 

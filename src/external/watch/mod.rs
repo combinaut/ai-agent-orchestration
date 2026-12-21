@@ -185,3 +185,4 @@ fn history(
     )?;
     Ok(())
 }
+pub(crate) mod bind;

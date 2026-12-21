@@ -6,7 +6,6 @@ const DIRS: &[&str] = &[
     "state/signals",
     "state/questions",
     "state/todo/todo-answers",
-    "state/todo/todo-panel",
     "state/updates",
     "state/gates",
     "state/sidebar",

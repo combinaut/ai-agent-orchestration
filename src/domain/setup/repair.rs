@@ -72,8 +72,7 @@ impl Repair {
                     || facts.shared_skills_alias && path.starts_with(layout.claude().join("skills"))
             }
             Self::Gemini => {
-                path == &layout.claude().join("hooks/guard-bash-agy.py")
-                    || path.starts_with(layout.plugin())
+                path.starts_with(layout.plugin())
                         && !path.starts_with(layout.plugin().join("skills"))
             }
             Self::Watchers => {

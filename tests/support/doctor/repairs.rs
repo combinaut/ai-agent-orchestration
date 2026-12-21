@@ -14,7 +14,6 @@ fn doctor_repairs_missing_files_and_watchers() {
         ".agents/skills/architect",
         ".codex/AGENTS.md",
         ".gemini/config/plugins/ai-agent-orchestration/hooks.json",
-        ".claude/hooks/guard-bash-agy.py",
     ];
     for path in missing {
         fs::remove_file(root.join(path)).unwrap();

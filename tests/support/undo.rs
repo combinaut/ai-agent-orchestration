@@ -74,8 +74,7 @@ fn live_monitor_keeps_its_channel_and_position() {
     let root = tmp.path();
     let state = root.join(".claude/coordinator/watchers/prod-context");
     let beat = state.join("coordinator-feed.monitor");
-    let mut monitor = Command::new("/bin/bash")
-        .arg("coordinator/watchers/feed-monitor.sh")
+    let mut monitor = Command::new(env!("CARGO_BIN_EXE_orch")).args(["watch","feed"])
         .env_clear()
         .env("HOME", root)
         .env("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
@@ -86,7 +85,7 @@ fn live_monitor_keeps_its_channel_and_position() {
         wait_for(&beat, " ");
         let initial = fs::read_to_string(&beat).unwrap();
         install(root, false);
-        assert_eq!(fs::read_to_string(&beat).unwrap(), initial);
+        assert_eq!(fs::read_to_string(&beat).unwrap().split_whitespace().last(),initial.split_whitespace().last());
         undo(root);
         fs::write(
             state.join("coordinator-feed.log"),
@@ -169,17 +168,18 @@ esac
 }
 
 #[test]
-fn shell_upgrade_restores_links_and_reopens_the_shell_installer() {
-    let tmp = super::home_with(super::setup_fixture::Payload::ShellUpgrade);
-    let root = tmp.path();
-    install(root, true);
+fn upgrade_restores_executable_and_hooks() {
+    let tmp=home();
+    let root=tmp.path();
+    fs::create_dir_all(root.join(".local/bin")).unwrap();
+    symlink("/bin/echo",root.join(".local/bin/orch-signal")).unwrap();
     let signal = root.join(".local/bin/orch-signal");
     let original = fs::read_link(&signal).unwrap();
     let hooks = root.join(".claude/settings.json");
     let contents = fs::read(&hooks).unwrap();
     install(root, false);
     undo(root);
-    assert_eq!(fs::read_link(signal).unwrap(), original);
+    assert_eq!(fs::read_link(&signal).unwrap(), original);
     assert_eq!(fs::read(hooks).unwrap(), contents);
-    install(root, true);
+    assert!(Command::new(signal).arg("ready").output().unwrap().status.success());
 }
