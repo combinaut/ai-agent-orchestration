@@ -1,21 +1,9 @@
-use super::super::{BTreeMap, Error, Layout, Path, PathBuf, fs, io, read};
+use super::super::{BTreeMap, Error, Layout, Path, PathBuf, fs, read};
 use serde_json::Value;
 
 pub(super) fn open_work(layout: &Layout) -> Result<bool, Error> {
     let saved = layout.claude().join("coordinator/open-work.json");
-    match fs::metadata(&saved) {
-        Ok(info) if info.is_file() => {}
-        Ok(_) => return Err(invalid(&saved, "expected a regular file")),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(Error::Read(saved, error)),
-    }
-    let data = read(&saved)?;
-    let mut snapshot: BTreeMap<String, Value> =
-        serde_json::from_str(&data).map_err(|error| invalid(&saved, error))?;
-    let clones: Vec<PathBuf> =
-        serde_json::from_value(snapshot.remove("clones").unwrap_or_default())
-            .map_err(|error| invalid(&saved, format!("clones: {error}")))?;
-    for repo in clones {
+    for repo in saved_clones(&saved).unwrap_or_default() {
         if legacy_scan(&repo)? {
             return Ok(true);
         }
@@ -23,11 +11,14 @@ pub(super) fn open_work(layout: &Layout) -> Result<bool, Error> {
     Ok(false)
 }
 
-fn invalid(path: &Path, error: impl std::fmt::Display) -> Error {
-    Error::Read(
-        path.into(),
-        io::Error::new(io::ErrorKind::InvalidData, error.to_string()),
-    )
+fn saved_clones(path: &Path) -> Option<Vec<PathBuf>> {
+    if !path.is_file() {
+        return None;
+    }
+    let data = fs::read(path).ok()?;
+    let mut snapshot: BTreeMap<String, Value> = serde_json::from_slice(&data).ok()?;
+    snapshot.get("repos")?.as_array()?;
+    serde_json::from_value(snapshot.remove("clones")?).ok()
 }
 
 fn scan_setting(path: &Path) -> Result<Option<bool>, Error> {

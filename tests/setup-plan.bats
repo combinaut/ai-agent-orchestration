@@ -189,3 +189,28 @@ PY
   ! grep -F 'git_watch_repos' "$config"
   ! find "$HOME/.claude/backups" -name orchestration.toml -print 2>/dev/null | grep -q .
 }
+
+@test "setup plan and installer ignore broken saved open work" {
+  fresh_install
+  use_service_state
+  prepare_custom_service_config "$HOME/.claude/orchestration.toml"
+  export HERDR_OFFLINE=1
+  local saved="$HOME/.claude/coordinator/open-work.json" expected text
+
+  rm -f "$saved"
+  preview --env herdr
+  [ "$status" -eq 0 ]
+  expected="$output"
+  for text in '{' '{}'; do
+    printf '%s\n' "$text" >"$saved"
+    preview --env herdr
+    [ "$status" -eq 0 ]
+    [ "$output" = "$expected" ]
+  done
+  for text in '{' '{}'; do
+    printf '%s\n' "$text" >"$saved"
+    install_ok --env herdr
+    contains "$output" 'daily legacy map job (set ORCH_LEGACY_MAP_REPO'
+    not_contains "$output" 'open-work.json'
+  done
+}
