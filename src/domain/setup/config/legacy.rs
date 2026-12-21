@@ -143,7 +143,7 @@ impl Settings {
             self.repo = Some(value.clone());
         }
         if let Some(value) = vars.get("ORCH_WATCHERS_SERVICE") {
-            self.services = value == "1";
+            self.services = Some(value == "1");
         }
         self.families.author = vars.get("ORCH_PR_AUTHOR").is_some_and(|v| !v.is_empty());
         self.families.legacy = vars
@@ -175,6 +175,9 @@ impl Settings {
     }
 
     pub(in crate::domain::setup) fn plan(&self, facts: &Facts, out: &mut Vec<Action>) {
+        for path in self.conversions.keys() {
+            facts.write_with_backup(path.clone(), out);
+        }
         for path in self.snippet_paths(&facts.layout.orch) {
             out.push(Action::Write(path));
         }

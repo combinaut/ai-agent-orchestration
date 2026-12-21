@@ -16,9 +16,7 @@ fn tool_values(facts: &Facts, text: &str) -> Result<settings::Values, Error> {
     );
     let python = machine::interpreter(Some(&values["ORCH_PYTHON3"]))?;
     values.insert("ORCH_SERVICE_PYTHON", python.display().to_string());
-    if facts.units.legacy_scan
-        && let Some(p) = machine::first_repo(&facts.layout)?
-    {
+    if let Some(p) = &facts.units.legacy_repo {
         values.insert("ORCH_LEGACY_MAP_REPO", p.display().to_string());
     }
     Ok(values)
@@ -52,7 +50,7 @@ pub(super) fn render(
         return Ok(());
     }
     render_host(facts, files)?;
-    if !facts.settings.services {
+    if !facts.settings.services_enabled() {
         return Ok(());
     }
     let values = tool_values(facts, config)?;
@@ -124,7 +122,9 @@ pub(in crate::external::setup) fn manage(
         .and_then(|s| s.to_str())
         .ok_or_else(|| Error::Refused("invalid service name".into()))?;
     if facts.layout.system == System::Linux {
-        return systemd(path, name, mode);
+        return systemd(path, name, mode, |args| {
+            run(Path::new("systemctl"), args).map(drop)
+        });
     }
     let domain = format!("gui/{}", rustix::process::getuid().as_raw());
     let label = format!("{domain}/{}", name.trim_end_matches(".plist"));
@@ -133,8 +133,12 @@ pub(in crate::external::setup) fn manage(
         return ctl(&["kickstart", "-k", &label]).map(drop);
     }
     if ctl(&["print", &label]).is_ok() {
-        ctl(&["bootout", &label])?;
-        wait_unloaded(&label)?;
+        ctl(&["bootout", &label]).map_err(|e| {
+            Error::Probe(format!(
+                "{e}. Run launchctl bootout {label} then run orch setup again"
+            ))
+        })?;
+        launch::wait_unloaded(&label)?;
     }
     if mode == Mode::Register {
         let file = facts.units.service_dir.join(name);
@@ -143,34 +147,27 @@ pub(in crate::external::setup) fn manage(
     Ok(())
 }
 
-fn wait_unloaded(label: &str) -> Result<(), Error> {
-    for _ in 0..40 {
-        let output = super::child::run("launchctl", |c| c.args(["print", label]))?;
-        if !output.status.success() {
-            return Ok(());
-        }
-        std::thread::sleep(std::time::Duration::from_millis(500));
-    }
-    Err(Error::Probe(format!("still loaded: {label}")))
-}
-
-fn systemd(path: &Path, name: &str, mode: Mode) -> Result<(), Error> {
-    let ctl = |args: &[&str]| run(Path::new("systemctl"), args);
+fn systemd(
+    path: &Path,
+    name: &str,
+    mode: Mode,
+    mut ctl: impl FnMut(&[&str]) -> Result<(), Error>,
+) -> Result<(), Error> {
     if mode == Mode::Pause {
-        return ctl(&["--user", "stop", name]).map(drop);
+        return ctl(&["--user", "stop", name]);
     }
     if mode == Mode::Stop {
-        return ctl(&["--user", "disable", "--now", name]).map(drop);
+        return ctl(&["--user", "disable", "--now", name]);
     }
     if name.ends_with("legacy-map.service") {
         ctl(&["--user", "link", &path.to_string_lossy()])?;
-        return ctl(&["--user", "daemon-reload"]).map(drop);
+        return ctl(&["--user", "daemon-reload"]);
     }
     ctl(&["--user", "daemon-reload"])?;
     if mode == Mode::Register {
         ctl(&["--user", "enable", "--now", &path.to_string_lossy()])?;
     }
-    ctl(&["--user", "restart", name]).map(drop)
+    ctl(&["--user", "restart", name])
 }
 fn render_host(facts: &Facts, files: &mut BTreeMap<PathBuf, String>) -> Result<(), Error> {
     if let Some(host) = &facts.integration.host {
@@ -185,3 +182,6 @@ fn render_host(facts: &Facts, files: &mut BTreeMap<PathBuf, String>) -> Result<(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

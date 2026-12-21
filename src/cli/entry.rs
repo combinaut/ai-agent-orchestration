@@ -7,6 +7,13 @@ pub fn run() -> ExitCode {
     let mut args = std::env::args_os();
     let program = args.next().unwrap_or_default();
     let name = std::path::Path::new(&program).file_name();
+    match name.and_then(|n| n.to_str()) {
+        Some("orch-agents") => return super::agents::run(),
+        Some("orch-settings") => {
+            return super::settings::run(&std::env::args().skip(1).collect::<Vec<_>>());
+        }
+        _ => {}
+    }
     if name.is_some_and(|n| n == "orch-signal") {
         use clap::Parser;
         let prefix = ["orch", "signal"].map(std::ffi::OsString::from);

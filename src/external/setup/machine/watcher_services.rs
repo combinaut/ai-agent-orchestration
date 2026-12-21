@@ -2,7 +2,7 @@ use super::super::{
     BTreeMap, Error, Inventory, Layout, Path, PathBuf, Settings, Source, System, Units, child, git,
     list, variable,
 };
-use super::{open_work::open_work, tools::succeeds};
+use super::{open_work::selected_repo, tools::succeeds};
 
 fn active(system: &System, path: &Path, uid: &str) -> Result<bool, Error> {
     let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
@@ -42,7 +42,7 @@ fn managed_unit(system: &System, path: &Path) -> bool {
     }
 }
 
-fn paths(text: &str) -> Result<String, Error> {
+pub(in crate::external::setup) fn paths(text: &str) -> Result<String, Error> {
     let state = "@ORCH_CLAUDE_DIR@/coordinator/watchers/prod-context";
     let log = regex::Regex::new(&format!(r"{state}/([\w-]+\.std(?:err|out))"))
         .map_err(|e| Error::Probe(e.to_string()))?;
@@ -87,14 +87,21 @@ pub(in crate::external::setup) fn services(
     inventory: &Inventory,
 ) -> Result<Units, Error> {
     let mut units = installed(layout)?;
-    let legacy_scan = settings.services && !settings.families.legacy && open_work(layout)?;
-    let templates = if settings.services {
+    units.migration_pending =
+        !units.legacy_jobs.is_empty() || layout.orch.join("setup/journal/restart").try_exists()?;
+    let coord = layout.claude().join("coordinator");
+    units.copy_state = !units.migration_pending
+        && coord.join("v2").is_dir()
+        && !coord
+            .join("watchers/.migration-state-copied")
+            .try_exists()?;
+    let templates = if settings.services_enabled() {
         templates(layout, source, inventory)?
     } else {
         BTreeMap::new()
     };
     units.templates = templates;
-    units.legacy_scan = legacy_scan;
+    units.legacy_repo = selected_repo(layout, settings)?;
     units.revision = revision(source, settings)?;
     Ok(units)
 }
@@ -109,17 +116,20 @@ pub(in crate::external::setup) fn installed(layout: &Layout) -> Result<Units, Er
             services.insert(path, running);
         }
     }
+    let mut legacy_jobs = vec![];
     for label in [
         "com.combinaut.coord-context-v2",
         "com.combinaut.coord-inbox-v2-context",
     ] {
         if layout.system == System::Mac && launchd_loaded(&uid, label)? {
-            services.insert(service_dir.join(format!("{label}.plist")), true);
+            services.remove(&service_dir.join(format!("{label}.plist")));
+            legacy_jobs.push(format!("gui/{uid}/{label}"));
         }
     }
     Ok(Units {
         service_dir,
         services,
+        legacy_jobs,
         ..Units::default()
     })
 }
@@ -128,7 +138,7 @@ pub(in crate::external::setup) fn revision(
     source: &Source,
     settings: &Settings,
 ) -> Result<String, Error> {
-    if !settings.services || !settings.path.is_file() {
+    if !settings.services_enabled() || !settings.path.is_file() {
         return Ok(String::new());
     }
     let revision = git(&source.root, &["rev-parse", source.revision])?;

@@ -45,6 +45,13 @@ fn retire(doc: &mut DocumentMut) {
         ("pr_tabs", "topics"),
         ("install", "radar_path"),
     ] {
+        if matches!(section, "pr" | "focus" | "audit")
+            && doc
+                .get(section)
+                .is_some_and(toml_edit::Item::is_inline_table)
+        {
+            continue;
+        }
         if let Some(t) = doc
             .get_mut(section)
             .and_then(toml_edit::Item::as_table_like_mut)

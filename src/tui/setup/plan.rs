@@ -33,11 +33,16 @@ fn file(p: &Path) -> &'static str {
 fn group(a: &Action) -> &'static str {
     match a {
         Action::Clone(_) | Action::Update(_) => "Get the kit",
-        Action::Activate(_) | Action::Relocate(..) => "Move orchestration data",
+        Action::CopyState(_) | Action::Activate(_) | Action::Relocate(..) => {
+            "Move orchestration data"
+        }
         Action::Directory(_) => "Folders",
         Action::Merge(..) => "Hooks",
         Action::Register(_) | Action::Restart(_) | Action::Stop(_) => "Watchers",
-        Action::Plugin(_) | Action::UnlinkPlugin(_) | Action::RetireRadar => "Herdr",
+        Action::Plugin(_)
+        | Action::UnlinkPlugin(_)
+        | Action::RetireRadar
+        | Action::StartSidebar => "Herdr",
         Action::Write(p) | Action::Backup(p) | Action::Remove(p) => file(p),
         _ => "Skills and files",
     }

@@ -3,19 +3,19 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
-
+mod repo;
+pub(crate) use repo::{Conversion, convert};
 mod document;
 mod legacy;
 pub(crate) use document::prepare;
 mod conversion;
-
 #[derive(Default)]
 pub(crate) struct Settings {
     pub(crate) path: PathBuf,
     pub(crate) repo: Option<String>,
     pub(crate) herdr: bool,
     pub(crate) disabled: std::collections::BTreeSet<&'static str>,
-    pub(crate) services: bool,
+    pub(crate) services: Option<bool>,
     pub(crate) families: Families,
     pub(crate) placeholders: BTreeMap<String, String>,
     pub(crate) needs_write: bool,
@@ -24,15 +24,15 @@ pub(crate) struct Settings {
     pub(crate) originals: BTreeMap<PathBuf, Option<String>>,
     pub(crate) legacy_values: BTreeMap<String, String>,
     pub(crate) notices: Vec<String>,
+    pub(crate) watched: Vec<String>,
+    pub(crate) conversions: BTreeMap<PathBuf, Conversion>,
 }
-
 #[derive(Default)]
 pub(crate) struct Families {
     pub(crate) author: bool,
     pub(crate) usage: bool,
     pub(crate) legacy: bool,
 }
-
 fn herdr(value: &str) -> Result<bool, Error> {
     match value {
         "herdr" | "" => Ok(true),
@@ -40,21 +40,17 @@ fn herdr(value: &str) -> Result<bool, Error> {
         _ => Err(Error::Refused(format!("unknown env: {value}"))),
     }
 }
-
 struct TomlSettings<'a> {
     path: &'a Path,
     table: toml::Table,
 }
-
 impl TomlSettings<'_> {
     fn invalid(&self, msg: &str) -> Error {
         Error::Refused(format!("{}: {msg}", self.path.display()))
     }
-
     fn get(&self, section: &str, key: &str) -> Option<&toml::Value> {
         self.table.get(section)?.get(key)
     }
-
     fn flag(&self, section: &str, key: &str, default: bool) -> Result<bool, Error> {
         let Some(v) = self.get(section, key) else {
             return Ok(default);
@@ -62,7 +58,6 @@ impl TomlSettings<'_> {
         v.as_bool()
             .ok_or_else(|| self.invalid(&format!("{section}.{key} must be boolean")))
     }
-
     fn string(&self, section: &str, key: &str) -> Result<&str, Error> {
         let Some(v) = self.get(section, key) else {
             return Ok("");
@@ -70,7 +65,6 @@ impl TomlSettings<'_> {
         v.as_str()
             .ok_or_else(|| self.invalid(&format!("{section}.{key} must be text")))
     }
-
     fn disabled_popups(&self) -> Result<std::collections::BTreeSet<&'static str>, Error> {
         let mut disabled = std::collections::BTreeSet::new();
         for name in ["todo", "usage", "quota", "update"] {
@@ -80,7 +74,6 @@ impl TomlSettings<'_> {
         }
         Ok(disabled)
     }
-
     fn validate_sections(&self) -> Result<(), Error> {
         const SECTIONS: &[&str] = &[
             "doctor",
@@ -115,7 +108,14 @@ impl TomlSettings<'_> {
         }
         Ok(())
     }
-
+    fn watched(&self) -> Vec<String> {
+        self.get("audit", "git_watch_repos")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect()
+    }
     fn needs_update(&self) -> bool {
         let retired = [
             ("pr", "repos"),
@@ -127,7 +127,6 @@ impl TomlSettings<'_> {
         self.get("statusline", "blocks").is_none()
             || retired.iter().any(|(s, k)| self.get(s, k).is_some())
     }
-
     fn placeholders(&self) -> BTreeMap<String, String> {
         let keys = [
             ("herdr", "bin", "ORCH_HERDR_BIN"),
@@ -144,8 +143,10 @@ impl TomlSettings<'_> {
             .collect()
     }
 }
-
 impl Settings {
+    pub(crate) fn services_enabled(&self) -> bool {
+        self.services == Some(true)
+    }
     pub(crate) fn parse(path: PathBuf, text: &str) -> Result<Self, Error> {
         let table = text
             .parse::<toml::Table>()
@@ -160,13 +161,17 @@ impl Settings {
                 .get("install", "repo_path")
                 .and_then(toml::Value::as_str)
                 .map(String::from),
-            services: config.flag("watchers", "service", false)?,
+            services: config
+                .get("watchers", "service")
+                .map(|_| config.flag("watchers", "service", false))
+                .transpose()?,
             families: Families {
                 usage: config.flag("herdr", "usage_auto_refresh", true)?,
                 author: !config.string("pr", "author")?.is_empty(),
                 legacy: !config.string("legacy", "map_repo")?.is_empty(),
             },
             needs_write: config.needs_update(),
+            watched: config.watched(),
             disabled: config.disabled_popups()?,
             herdr: herdr(config.string("install", "env")?)?,
             placeholders: config.placeholders(),
@@ -174,7 +179,6 @@ impl Settings {
             ..Self::default()
         })
     }
-
     pub(crate) fn environment(&mut self, value: &str) -> Result<(), Error> {
         self.herdr = herdr(value)?;
         Ok(())

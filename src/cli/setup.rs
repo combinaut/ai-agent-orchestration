@@ -12,6 +12,9 @@ use std::process::ExitCode;
 pub(super) struct Setup {
     #[command(subcommand)]
     command: Option<Preview>,
+    /// Print the clone destination without installing.
+    #[arg(long)]
+    print_repo_path: bool,
     #[arg(long)]
     links_only: bool,
     #[arg(long,value_parser=["herdr"])]
@@ -51,11 +54,16 @@ impl Setup {
             }
             return preview.run().map(|()| ExitCode::SUCCESS);
         }
+        if self.print_repo_path {
+            println!("{}", crate::external::setup::repo_path()?.display());
+            return Ok(ExitCode::SUCCESS);
+        }
         let mut session = Session::open(self.links_only, self.env)?;
         if io::stdin().is_terminal() && io::stdout().is_terminal() {
             return crate::tui::setup::run(&mut session);
         }
         plain::run(&session)?;
+        crate::external::setup::radar_choice(&session.facts, false)?;
         Ok(ExitCode::SUCCESS)
     }
 }

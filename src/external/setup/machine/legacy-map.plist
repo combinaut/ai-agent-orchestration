@@ -4,6 +4,7 @@
 <dict>
 	<key>EnvironmentVariables</key>
 	<dict>
+        <key>ORCH_CONFIG</key><string>@ORCH_CONFIG@</string>
 		<key>PATH</key>
 		<string>@ORCH_PATH@</string>
 	</dict>

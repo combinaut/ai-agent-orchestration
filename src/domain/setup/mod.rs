@@ -68,6 +68,11 @@ fn environment(facts: &Facts, actions: &mut Vec<Action>) {
     }
     if facts.integration.sidebar == Sidebar::ManagedRadar {
         actions.push(Action::RetireRadar);
+    } else if matches!(
+        facts.integration.sidebar,
+        Sidebar::LocalRadar | Sidebar::GithubRadar
+    ) {
+        actions.push(Action::StartSidebar);
     }
     if let Some(path) = &facts.integration.font {
         actions.push(Action::Write(path.clone()));
@@ -98,6 +103,11 @@ pub(crate) fn stages(facts: &Facts) -> [Vec<Action>; 5] {
     links::sync(facts, &mut steps[0]);
     if !facts.links_only {
         facts.settings.plan(facts, &mut steps[1]);
+        if facts.units.copy_state {
+            steps[1].push(Action::CopyState(
+                facts.layout.claude().join("coordinator/v2"),
+            ));
+        }
         if facts.switching {
             steps[1].push(Action::Activate(facts.layout.orch.clone()));
         }

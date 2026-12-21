@@ -17,6 +17,11 @@ fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
                 ),
             )
             .env("ORCH_ENV", "none")
+            .env("ORCH_PR_AUTHOR", "")
+            .env("ORCH_HERDR_BIN", "")
+            .env("ORCH_HERDR_SOCKET", "")
+            .env("ORCH_PROVIDERS", "")
+            .env("ORCH_PI_SMART_MODEL", "")
             .env("ORCH_REPO_URL", super::setup_fixture::origin(root))
             .stdin(slave.try_clone().unwrap())
             .stdout(slave.try_clone().unwrap())
@@ -134,4 +139,34 @@ fn wizard_confirms_undo_and_shows_live_sessions() {
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(child.0.wait().unwrap().success());
     assert!(!root.join(".orch/setup/journal").exists());
+}
+
+#[test]
+fn interactive_service_answers_override_empty_exports() {
+    use std::io::Write;
+    let tmp = home();
+    let root = tmp.path();
+    super::services::managers(root);
+    fs::write(root.join(".claude/orchestration.toml"),
+        "watchers.service=true\npr.author='me'\nmodels.coordinator='c'\nmodels.architect='a'\nherdr.bin=''\nherdr.socket=''\n").unwrap();
+    let (mut master, slave) = terminal::terminal();
+    let child = launch(root, &slave);
+    terminal::picture(&mut master, b"\x1b[?2026l");
+    master
+        .write_all(b"\r\t\r\x15/answer/herdr\r\x1b[B\r\x15/answer/socket\r\t\r\r")
+        .unwrap();
+    let screen = terminal::picture(&mut master, b"\x1b[?1049l");
+    assert!(child.0.wait().unwrap().success(), "{screen}");
+    let unit = if cfg!(target_os = "macos") {
+        "macos/orch.coord-watcher-context.plist"
+    } else {
+        "linux/orch.coord-watcher-context.service"
+    };
+    let path = root.join(".claude/coordinator/watchers/service").join(unit);
+    let rendered = fs::read_to_string(path).unwrap();
+    assert!(
+        rendered.contains("/answer/herdr") && rendered.contains("/answer/socket"),
+        "{rendered}"
+    );
+    assert!(root.join("bin/services").is_file());
 }

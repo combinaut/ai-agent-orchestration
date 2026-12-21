@@ -1,3 +1,4 @@
+mod agents;
 mod slot;
 use std::ffi::OsString;
 mod gate;
@@ -13,11 +14,9 @@ mod sweep;
 mod todo;
 mod watch;
 mod worker;
+use clap::{CommandFactory, Parser, Subcommand};
 use std::fmt::Display;
 use std::process::ExitCode;
-
-use clap::{CommandFactory, Parser, Subcommand};
-
 mod doctor;
 mod legacy;
 mod setup;
@@ -31,11 +30,15 @@ struct Cli {
     #[command(subcommand)]
     command: Command,
 }
-
 #[derive(Subcommand)]
 enum Command {
-    Update { #[command(subcommand)] action: Option<update::Action> },
+    Update {
+        #[command(subcommand)]
+        action: Option<update::Action>,
+    },
     Guard(guard::Options),
+    /// List agents with workspace owners and roles.
+    Agents,
     /// Shares the machine's places for heavy jobs
     #[command(disable_help_flag = true)]
     Slot {
@@ -67,7 +70,6 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-
     #[command(flatten)]
     Todo(todo::Command),
     #[command(hide = true)]
@@ -124,22 +126,22 @@ enum Command {
         files: Vec<String>,
     },
 }
-
 #[derive(Subcommand)]
 enum Popup {
-    Update { #[arg(long)] demo: bool },
+    Update {
+        #[arg(long)]
+        demo: bool,
+    },
     /// Answer a Markdown question.
     Questions { path: std::path::PathBuf },
     /// Edit global settings.
     Settings,
 }
-
 mod agy;
+mod entry;
 mod settings;
 mod signal;
 mod usage;
-
-mod entry;
 pub use entry::run;
 fn dispatch() -> ExitCode {
     let command = match Cli::try_parse() {
@@ -152,6 +154,7 @@ fn execute(command: Command) -> ExitCode {
     match command {
         Command::Update { action } => panel(update::run(action)),
         Command::Guard(opts) => guard::run(opts),
+        Command::Agents => agents::run(),
         Command::Slot { args } => slot_status(args),
         Command::Sidebar { action } => sidebar::run(action),
         Command::Statusline => statusline::run(),
@@ -186,5 +189,5 @@ fn execute(command: Command) -> ExitCode {
 use output::slot_status;
 mod output;
 use output::{
-    ask, interactive, one_line, open, panel, parse_error, popup, report_error, status, trailing,
+    ask, interactive, one_line, open, panel, parse_error, report_error, status, trailing,
 };

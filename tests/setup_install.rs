@@ -166,16 +166,28 @@ fn plain_install_is_repeatable_and_repairs_links() {
     assert_eq!(actual, tree(new.path()));
 }
 
+#[path = "support/bootstrap.rs"]
+mod bootstrap;
+#[path = "support/config.rs"]
+mod config;
+#[path = "support/installed.rs"]
+mod installed;
 #[path = "support/integrations.rs"]
 mod integrations;
 #[path = "support/plan.rs"]
 mod plan;
+#[path = "support/radar.rs"]
+mod radar;
 #[path = "support/relocation.rs"]
 mod relocation;
 #[path = "support/doctor/repairs.rs"]
 mod repairs;
 #[path = "support/resume.rs"]
 mod resume;
+#[path = "support/runtime.rs"]
+mod runtime;
+#[path = "support/services.rs"]
+mod services;
 #[path = "support/setup_fixture.rs"]
 mod setup_fixture;
 #[path = "support/terminal.rs"]
@@ -186,3 +198,5 @@ mod undo;
 mod update;
 #[path = "support/wizard.rs"]
 mod wizard;
+#[path = "support/wording.rs"]
+mod wording;

@@ -20,8 +20,10 @@ impl Failures {
     fn skip(&self, action: &Action) -> bool {
         match action {
             Action::Remove(path) => self.stopped.contains(path),
+            Action::Register(_) | Action::Restart(_) => !self.stopped.is_empty(),
             Action::Write(path) => {
-                !self.errors.is_empty() && path.ends_with(".registered-revision")
+                self.stopped.iter().any(|p| p.parent() == path.parent())
+                    || !self.errors.is_empty() && path.ends_with(".registered-revision")
             }
             _ => false,
         }
@@ -31,10 +33,22 @@ impl Failures {
             .to_string()
             .replacen('\t', " ", 1)
             .replace('\t', " -> ");
-        let text = format!("{label}: {error}");
+        let mut text = format!("{label}: {error}");
         match action {
-            Action::Stop(p) => self.stopped.push(p.clone()),
-            Action::Register(_) | Action::Restart(_) => (),
+            Action::Remove(p)
+                if !p.file_name().is_some_and(|s| {
+                    let name = s.to_string_lossy();
+                    name.starts_with("orch.coord-") || name.starts_with("com.combinaut.coord-")
+                }) =>
+            {
+                return Err(Error::Probe(text));
+            }
+            Action::Stop(p) | Action::Remove(p) => {
+                text.push_str(" (not removed)");
+                self.stopped.push(p.clone());
+            }
+            Action::Register(_) => text.push_str(" (not registered)"),
+            Action::Restart(_) => text.push_str(" (not restarted)"),
             _ => return Err(Error::Probe(text)),
         }
         self.errors.push(text);
@@ -85,6 +99,15 @@ impl Session {
                 progress(0, first, Event::Notice(note))?;
             }
         }
+        if !facts.links_only {
+            for note in self.config_notices(config) {
+                progress(
+                    actions.len(),
+                    &Action::Write(facts.settings.path.clone()),
+                    Event::Notice(&note),
+                )?;
+            }
+        }
         if failures.errors.is_empty() {
             return Ok(());
         }
@@ -117,3 +140,43 @@ fn failed_link_reports_source_and_destination() {
     let result = failures.record(&action, &Error::Probe("denied".into()));
     assert!(matches!(result,Err(Error::Probe(s)) if s=="link /dest -> /src: denied"));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn failed_retirement_blocks_removal_and_new_jobs() {
+        let mut failures = Failures::default();
+        let old = PathBuf::from("com.combinaut.coord-watcher-hog.plist");
+        let new = PathBuf::from("orch.coord-watcher-hog.plist");
+        let event = failures
+            .record(&Action::Stop(old.clone()), &Error::Probe("stuck".into()))
+            .unwrap();
+        assert!(matches!(event,Event::Failed(s) if s.contains("not removed")));
+        assert!(failures.skip(&Action::Write(old.clone())));
+        assert!(failures.skip(&Action::Remove(old)));
+        assert!(failures.skip(&Action::Register(new.clone())));
+        assert!(failures.skip(&Action::Restart(new)));
+        let revision = PathBuf::from(".registered-revision");
+        assert!(failures.skip(&Action::Write(revision.clone())));
+        assert!(!failures.skip(&Action::Remove(revision)));
+    }
+
+    #[test]
+    fn failed_registration_and_restart_preserve_revision() {
+        for action in [
+            Action::Register("unit".into()),
+            Action::Restart("unit".into()),
+        ] {
+            let mut failures = Failures::default();
+            assert!(matches!(
+                failures.record(&action, &Error::Probe("failed".into())),
+                Ok(Event::Failed(_))
+            ));
+            assert!(failures.skip(&Action::Write(".registered-revision".into())));
+            assert!(!failures.skip(&Action::Register("other".into())));
+        }
+    }
+}
+
+mod notices;

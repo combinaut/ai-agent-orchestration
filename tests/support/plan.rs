@@ -20,7 +20,7 @@ fn snapshot(root: &Path) -> Vec<(std::path::PathBuf, u64, i64, i64, u32, u64)> {
         .collect()
 }
 
-fn preview(root: &Path, adapter: &str, args: &[&str], expected: i32) -> String {
+pub(super) fn preview(root: &Path, adapter: &str, args: &[&str], expected: i32) -> String {
     let before = snapshot(root);
     let out = command(root, false, adapter)
         .arg("plan")
@@ -45,23 +45,8 @@ fn preview_matches_install_and_repeat() {
     let plan = preview(root, "none", &[], 0);
     assert!(plan.contains("clone\t") && plan.contains("merge\t"));
     install(root, false);
-    let mut links = std::collections::BTreeSet::new();
-    for row in plan.lines() {
-        let fields: Vec<_> = row.split('\t').collect();
-        let path = Path::new(fields[1]);
-        match fields[0] {
-            "link" => {
-                assert_eq!(fs::read_link(path).unwrap(), Path::new(fields[2]));
-                links.insert(fields[1]);
-            }
-            "mkdir" | "clone" | "activate" => assert!(path.is_dir(), "{row}"),
-            "write" | "merge" => assert!(path.is_file(), "{row}"),
-            "backup" | "relocate" | "note" => (),
-            _ => panic!("{row}"),
-        }
-    }
-    let manifest = fs::read_to_string(root.join(".orch/setup/links")).unwrap();
-    assert_eq!(links, manifest.lines().collect());
+    installed::matches(root, &plan);
+    verify_actions(root, &plan);
     assert_eq!(preview(root, "none", &[], 0), "");
     install(root, false);
     assert_eq!(preview(root, "none", &[], 0), "");
@@ -89,22 +74,8 @@ fn retired_setting_rewrite_preserves_personal_text_without_backup() {
     assert!(text.contains("# personal") && !text.contains("git_watch_repos"));
 }
 
-#[test]
-fn invalid_open_work_does_not_change_plan_or_apply() {
-    let tmp = home();
-    let root = tmp.path();
-    install(root, false);
-    let file = root.join(".orch/state/open-work/open-work.json");
-    fs::create_dir_all(file.parent().unwrap()).unwrap();
-    let expected = preview(root, "none", &[], 0);
-    for data in ["{", "{}"] {
-        fs::write(&file, data).unwrap();
-        assert_eq!(preview(root, "none", &[], 0), expected);
-        install(root, false);
-        assert_eq!(fs::read_to_string(&file).unwrap(), data);
-    }
-}
-
+#[path = "plan/parity.rs"]
+mod parity;
 const HERDR: &str = r#"#!/bin/sh
 case "$*" in
  --version) echo 'herdr 0.9.5';;
@@ -139,4 +110,35 @@ fn managed_radar_retires_only_with_live_sidebar() {
         fs::read_to_string(root.join("bin/unlinked")).unwrap(),
         "plugin unlink hhdebb.herdr-radar\n"
     );
+}
+
+#[path = "plan/installed.rs"]
+mod installed;
+
+fn verify_actions(root: &Path, plan: &str) {
+    let mut links = std::collections::BTreeSet::new();
+    for row in plan.lines() {
+        let fields: Vec<_> = row.split('\t').collect();
+        let path = Path::new(fields[1]);
+        match fields[0] {
+            "link" => {
+                assert_eq!(fs::read_link(path).unwrap(), Path::new(fields[2]));
+                links.insert(fields[1]);
+            }
+            "mkdir" | "activate" => assert!(path.is_dir() && !path.is_symlink(), "{row}"),
+            "clone" => assert_eq!(
+                path,
+                root.canonicalize()
+                    .unwrap()
+                    .join(".orch/releases")
+                    .join(env!("CARGO_PKG_VERSION"))
+            ),
+            "merge" => parity::merged(path, fields[2]),
+            "write" => assert!(path.is_file(), "{row}"),
+            "backup" | "relocate" | "note" => (),
+            _ => panic!("{row}"),
+        }
+    }
+    let manifest = fs::read_to_string(root.join(".orch/setup/links")).unwrap();
+    assert_eq!(links, manifest.lines().collect());
 }

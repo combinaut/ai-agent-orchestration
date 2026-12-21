@@ -29,21 +29,25 @@ fn herdr(home: &Path, bin: &Path) -> Result<Herdr, Error> {
         _ if bin.canonicalize().ok() == home.join(".local/bin/herdr").canonicalize().ok() => {
             Herdr::Install
         }
-        _ => Herdr::Foreign(bin.into(), text.into()),
+        None => Herdr::Foreign(bin.into(), "no readable version".into()),
+        Some(_) => Herdr::Foreign(bin.into(), text.into()),
     })
 }
 
-pub(in crate::external::setup) fn verify_version(bin: &Path) -> Result<(), Error> {
+pub(in crate::external::setup) fn verify_version(bin: &Path) -> Result<String, Error> {
     let result = child::run(bin, |c| c.arg("--version"))?;
     if result.status.success()
         && String::from_utf8_lossy(&result.stdout)
             .parse::<Version>()
             .is_ok_and(|v| v >= Version(0, 9, 0))
     {
-        return Ok(());
+        return Ok(String::from_utf8_lossy(&result.stdout)
+            .trim()
+            .trim_start_matches("herdr ")
+            .into());
     }
     Err(Error::Refused(
-        "Herdr installation requires 0.9 or newer".into(),
+        "Herdr install failed. Version 0.9 or newer is required".into(),
     ))
 }
 
@@ -111,14 +115,13 @@ pub(in crate::external::setup) fn integration(
             ..Integration::default()
         });
     }
-    let Some(python) = executable("python3").filter(|_| executable("curl").is_some()) else {
-        return Err(Error::Refused("Herdr requires curl and python3".into()));
-    };
+    let python = super::preflight::require("python3", &layout.system)?;
+    super::preflight::require("curl", &layout.system)?;
     let bin = runtime(layout);
     let herdr = herdr(&layout.home, &bin)?;
 
     let (sidebar, font) =
-        if matches!(herdr, Herdr::Current | Herdr::Install) && compatible(&python)? {
+        if matches!(herdr, Herdr::Current | Herdr::Install) && sidebar_supported(&python)? {
             (
                 if herdr == Herdr::Current {
                     sidebar(layout, &bin)?
@@ -138,4 +141,11 @@ pub(in crate::external::setup) fn integration(
         chrome,
         ..Integration::default()
     })
+}
+
+fn sidebar_supported(python: &Path) -> Result<bool, Error> {
+    Ok(compatible(python)?
+        && child::run(python, |c| c.args(["-c", "import tomllib"]))?
+            .status
+            .success())
 }

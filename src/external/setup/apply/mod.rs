@@ -7,6 +7,8 @@ use std::{
 };
 mod backup;
 mod herdr;
+pub(super) use herdr::PYTHON_FIX;
+pub(crate) use herdr::radar_choice;
 pub(super) mod keys;
 pub(super) mod services;
 
@@ -49,6 +51,7 @@ impl<'a> Writer<'a> {
         let stamp = jiff::Timestamp::now().strftime("%Y%m%d%H%M%S");
         let backup = facts.layout.orch.join(format!("setup/backups/{stamp}"));
         let mut files = documents(facts, actions)?;
+
         files.insert(facts.settings.path.clone(), config.into());
         for (p, body) in &facts.settings.snippets {
             files.insert(facts.layout.orch.join(p), body.clone());
@@ -70,12 +73,9 @@ impl<'a> Writer<'a> {
     pub(super) fn execute(&mut self, a: &Action) -> Result<(), Error> {
         match a {
             Action::Activate(_) => super::relocate::finish(self.facts)?,
+            Action::CopyState(_) => super::relocate::migrate(&self.facts.layout)?,
             Action::Directory(p) => fs::create_dir_all(p)?,
-            Action::Link(p, target) => {
-                fs::create_dir_all(parent(p)?)?;
-                self.log.append(p, None, Some(target), None)?;
-                symlink(target, p)?;
-            }
+            Action::Link(p, target) => self.link(p, target)?,
             Action::Backup(p) => self.backup(p, false)?,
             Action::Relocate(p, dest) => super::relocate::transfer(&self.facts.layout, p, dest)?,
             Action::Move(p, dest) => {
@@ -96,10 +96,18 @@ impl<'a> Writer<'a> {
             Action::Restart(p) => services::manage(self.facts, p, services::Mode::Restart)?,
             Action::Plugin(p) => self.link_popup(p, herdr::plugin, Self::reload)?,
             Action::UnlinkPlugin(id) => herdr::call(self.facts, &["plugin", "unlink", id])?,
+            Action::StartSidebar => herdr::action(self.facts, "combinaut.agents", "start")?,
             Action::RetireRadar => herdr::retire(self.facts)?,
             Action::Refuse(reason) => return Err(Error::Refused(reason.clone())),
             Action::Remove(_) | Action::Clone(_) | Action::Update(_) | Action::Merge(..) => (),
         }
+        Ok(())
+    }
+
+    fn link(&mut self, p: &Path, target: &Path) -> Result<(), Error> {
+        fs::create_dir_all(parent(p)?)?;
+        self.log.append(p, None, Some(target), None)?;
+        symlink(target, p)?;
         Ok(())
     }
 
@@ -128,6 +136,9 @@ impl<'a> Writer<'a> {
         if let Some(original) = self.facts.settings.originals.get(p) {
             return self.personal(p, original.as_deref());
         }
+        if let Some(change) = self.facts.settings.conversions.get(p) {
+            return self.convert(p, change);
+        }
         let dest =
             if p.is_symlink() && (p == self.facts.settings.path || p.ends_with("settings.json")) {
                 p.canonicalize()?
@@ -138,11 +149,8 @@ impl<'a> Writer<'a> {
             .files
             .remove(p)
             .ok_or_else(|| Error::Probe(format!("no content for {}", p.display())))?;
-        let mode = if p.ends_with("pr-tabs-host") {
-            0o755
-        } else {
-            0o644
-        };
+
+        let mode = backup::mode_for(p);
         self.replace(&dest, body.as_bytes(), mode)
     }
 

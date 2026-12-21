@@ -23,16 +23,38 @@ fn fast_forward_installs_new_skill_and_protects_dirty_files() {
     install(root, false);
     let repo = root.join(".orch/releases").join(env!("CARGO_PKG_VERSION"));
     advance(root, &repo);
-    install(root, false);
+    git(&repo, &["fetch", "origin"]);
+    let preview = super::plan::preview(root, "none", &["--links-only"], 0);
+    assert!(
+        preview.contains("update\t")
+            && preview.contains("skills/test-update")
+            && preview.contains("remove\t")
+            && preview.contains("coord-cycle.sh"),
+        "{preview}"
+    );
+    assert!(!preview.contains("register\t"));
+    let update = super::command(root, false, "none")
+        .env("ORCH_REPO_URL", root.join("fixture"))
+        .arg("--links-only")
+        .output()
+        .unwrap();
+    assert!(update.status.success(), "{update:?}");
     let skill = repo.join("skills/test-update/SKILL.md");
     assert_eq!(
         fs::read_to_string(root.join(".agents/skills/test-update/SKILL.md")).unwrap(),
         "test"
     );
+    assert!(
+        !root
+            .join(".claude/coordinator/watchers/coord-cycle.sh")
+            .is_symlink()
+    );
+    assert_eq!(super::plan::preview(root, "none", &["--links-only"], 0), "");
     dirty(root, &skill);
 }
 fn dirty(root: &Path, skill: &Path) {
     fs::write(skill, "mine").unwrap();
+    super::plan::preview(root, "none", &[], 1);
     let result = Command::new(env!("CARGO_BIN_EXE_orch"))
         .env_clear()
         .env("HOME", root)
@@ -85,6 +107,10 @@ fn add_skill(fixture: &Path) {
     fs::create_dir(fixture.join("skills/test-update")).unwrap();
     fs::write(fixture.join("skills/test-update/SKILL.md"), "test").unwrap();
     git(fixture, &["add", "skills/test-update"]);
+    git(
+        fixture,
+        &["rm", "-q", "coordinator/watchers/coord-cycle.sh"],
+    );
     git(
         fixture,
         &[

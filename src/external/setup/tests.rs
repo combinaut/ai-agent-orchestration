@@ -154,7 +154,10 @@ fn managed_radar_requires_a_local_directory_on_herdr_0_9_5() {
     listing["result"]["plugins"][0]["plugin_root"] =
         serde_json::json!(saved.canonicalize().unwrap());
     fs::write(repo.path().join("plugins.json"), listing.to_string()).unwrap();
-    assert_eq!(machine::sidebar(&layout, &bin).unwrap(), Sidebar::Ready);
+    assert_eq!(
+        machine::sidebar(&layout, &bin).unwrap(),
+        Sidebar::LocalRadar
+    );
 }
 
 #[test]
@@ -172,4 +175,18 @@ fn workspace_probe_distinguishes_offline_from_failure() {
     let error = machine::sidebar(&layout, &bin).unwrap_err().to_string();
     assert!(error.contains("cannot check Herdr server (exit status: 2)"));
     assert!(error.contains("socket permission denied"));
+}
+mod conversions_test;
+mod writes;
+
+#[test]
+fn rejects_foreign_upstream_without_changing_head() {
+    let repo = Repo::new();
+    let path = repo.path();
+    let head = git(path, &["rev-parse", "HEAD"]).unwrap();
+    git(path, &["remote", "add", "foreign", "."]).unwrap();
+    git(path, &["update-ref", "refs/remotes/foreign/main", "HEAD"]).unwrap();
+    git(path, &["branch", "-u", "foreign/main"]).unwrap();
+    assert_eq!(checkout(path).unwrap(), Checkout::NoUpstream);
+    assert_eq!(git(path, &["rev-parse", "HEAD"]).unwrap(), head);
 }

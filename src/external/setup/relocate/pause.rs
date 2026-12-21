@@ -118,7 +118,11 @@ pub(super) fn stop(facts: &Facts) -> Result<(), Error> {
         journal::save(&record, serde_json::json!(running).to_string().as_bytes())?;
     }
     let marker = layout.orch.join("setup/journal/restart");
-    if facts.switching && !facts.settings.services && !running.is_empty() && !marker.try_exists()? {
+    if facts.switching
+        && facts.settings.services.is_none()
+        && !running.is_empty()
+        && !marker.try_exists()?
+    {
         journal::save(&marker, b"1")?;
     }
     for service in running {

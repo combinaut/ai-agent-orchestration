@@ -37,7 +37,7 @@ pub(super) fn run(opts: &Options) -> ExitCode {
         watchers::run(
             opts.mode,
             &dir,
-            opts.once,
+            opts.once || (opts.mode == Mode::Update && opts.interval.is_none()),
             opts.interval,
             opts.scope.as_deref(),
         )

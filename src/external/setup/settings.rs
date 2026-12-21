@@ -55,7 +55,7 @@ pub(super) fn settings(
         settings.environment(&name)?;
     }
     if let Some(v) = variable("ORCH_WATCHERS_SERVICE") {
-        settings.services = v == "1";
+        settings.services = Some(v == "1");
     }
     if let Some(v) = variable("ORCH_LEGACY_MAP_REPO") {
         settings.families.legacy = !v.is_empty();
@@ -85,7 +85,8 @@ fn orch(home: &Path) -> Result<PathBuf, Error> {
 
 fn clone_path(home: &Path, settings: &Settings) -> Result<PathBuf, Error> {
     let root = orch(home)?;
-    let repo = variable("ORCH_REPO_PATH")
+    let repo = variable("ORCH_INSTALL_DIR")
+        .or_else(|| variable("ORCH_REPO_PATH"))
         .or_else(|| settings.repo.clone())
         .filter(|s| !s.is_empty())
         .map_or_else(
@@ -109,11 +110,7 @@ fn clone_path(home: &Path, settings: &Settings) -> Result<PathBuf, Error> {
 
 pub(super) fn layout(home: PathBuf, settings: &Settings) -> Result<Layout, Error> {
     let repo = clone_path(&home, settings)?;
-    let system = match env::consts::OS {
-        "macos" => System::Mac,
-        "linux" => System::Linux,
-        _ => return Err(Error::Refused("unsupported platform".into())),
-    };
+    let system = platform(env::consts::OS)?;
     let codex = variable("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from);
     Ok(Layout {
         orch: orch(&home)?,
@@ -172,4 +169,30 @@ fn migration_variable(key: &str) -> Option<String> {
     } else {
         env::var(key).ok()
     }
+}
+pub(crate) fn repo_path() -> Result<PathBuf, Error> {
+    let home = variable("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
+    clone_path(&home, &load_settings(&home, false)?)
+}
+
+fn platform(os: &str) -> Result<System, Error> {
+    match os {
+        "macos" => Ok(System::Mac),
+        "linux" => Ok(System::Linux),
+        _ => Err(Error::Refused(format!(
+            "unsupported platform: {os}. Setup supports macOS and Linux"
+        ))),
+    }
+}
+
+#[test]
+fn unsupported_platform() {
+    assert!(
+        platform("Plan9")
+            .unwrap_err()
+            .to_string()
+            .contains("unsupported platform: Plan9")
+    );
 }

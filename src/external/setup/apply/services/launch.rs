@@ -1,22 +1,66 @@
-use super::{Error, Path, run, wait_unloaded};
+use super::{Error, Path, run};
 use std::time::Duration;
 
+fn pause() {
+    std::thread::sleep(Duration::from_millis(500));
+}
+
 pub(super) fn start(domain: &str, label: &str, file: &Path) -> Result<(), Error> {
-    bootstrap(
+    register(
         domain,
         label,
         &file.to_string_lossy(),
         |args| run(Path::new("launchctl"), args).map(drop),
-        || std::thread::sleep(Duration::from_millis(500)),
-    )?;
-    if let Err(e) = run(Path::new("launchctl"), &["kickstart", label]) {
-        let _ = run(Path::new("launchctl"), &["bootout", label]);
-        wait_unloaded(label)?;
+        pause,
+    )
+}
+
+fn register(
+    domain: &str,
+    label: &str,
+    file: &str,
+    mut ctl: impl FnMut(&[&str]) -> Result<(), Error>,
+    pause: impl Fn(),
+) -> Result<(), Error> {
+    bootstrap(domain, label, file, &mut ctl, &pause)?;
+    if let Err(e) = ctl(&["kickstart", label]) {
+        let _ = ctl(&["bootout", label]);
+        wait(label, || Ok(ctl(&["print", label]).is_ok()), pause)?;
         return Err(Error::Probe(format!(
             "kickstart failed, unloaded {label}: {e}"
         )));
     }
     Ok(())
+}
+
+pub(super) fn wait_unloaded(label: &str) -> Result<(), Error> {
+    wait(
+        label,
+        || {
+            Ok(
+                super::super::child::run("launchctl", |c| c.args(["print", label]))?
+                    .status
+                    .success(),
+            )
+        },
+        pause,
+    )
+}
+
+fn wait(
+    label: &str,
+    mut loaded: impl FnMut() -> Result<bool, Error>,
+    pause: impl Fn(),
+) -> Result<(), Error> {
+    for _ in 0..40 {
+        if !loaded()? {
+            return Ok(());
+        }
+        pause();
+    }
+    Err(Error::Probe(format!(
+        "still loaded. Run launchctl bootout {label} then run orch setup again"
+    )))
 }
 
 fn bootstrap(
@@ -69,5 +113,64 @@ mod tests {
         );
         assert_eq!(result.is_ok(), loaded);
         assert_eq!(tries, if loaded { 1 } else { 5 });
+    }
+}
+
+#[cfg(test)]
+mod lifecycle {
+    use super::*;
+    #[test]
+    fn bootstrapped_job_gets_kickstart() {
+        let mut calls = vec![];
+        register(
+            "gui/7",
+            "gui/7/job",
+            "a b",
+            |args| {
+                calls.push(args.join(" "));
+                Ok(())
+            },
+            || panic!(),
+        )
+        .unwrap();
+        assert_eq!(calls, ["bootstrap gui/7 a b", "kickstart gui/7/job"]);
+    }
+
+    fn failure(linger: usize) -> (String, usize) {
+        let mut probes = 0;
+        let mut stopped = false;
+        let err = register(
+            "gui/7",
+            "gui/7/job",
+            "path",
+            |args| {
+                match args[0] {
+                    "kickstart" => return Err(Error::Probe("unavailable".into())),
+                    "bootout" => stopped = true,
+                    "print" => {
+                        assert!(stopped);
+                        probes += 1;
+                        return (probes <= linger)
+                            .then_some(())
+                            .ok_or_else(|| Error::Probe("absent".into()));
+                    }
+                    _ => (),
+                }
+                Ok(())
+            },
+            || {},
+        )
+        .unwrap_err();
+        (err.to_string(), probes)
+    }
+
+    #[test]
+    fn waits_for_late_unload_and_names_stuck_job() {
+        let (err, count) = failure(3);
+        assert_eq!(count, 4);
+        assert!(err.contains("unloaded gui/7/job"));
+        let (err, count) = failure(usize::MAX);
+        assert_eq!(count, 40);
+        assert!(err.contains("launchctl bootout gui/7/job then run orch setup again"));
     }
 }

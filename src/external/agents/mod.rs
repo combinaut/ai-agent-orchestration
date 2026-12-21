@@ -3,6 +3,7 @@ pub(crate) mod close;
 mod gemini;
 mod git;
 mod ledger;
+pub(crate) mod listing;
 pub(crate) mod lock;
 pub(crate) mod pane;
 pub(crate) mod recycle;

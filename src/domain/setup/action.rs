@@ -10,6 +10,7 @@ pub(crate) enum Action {
     Link(PathBuf, PathBuf),
     Backup(PathBuf),
     Activate(PathBuf),
+    CopyState(PathBuf),
     Relocate(PathBuf, PathBuf),
     Move(PathBuf, PathBuf),
     Remove(PathBuf),
@@ -18,6 +19,7 @@ pub(crate) enum Action {
     Plugin(PathBuf),
     UnlinkPlugin(String),
     RetireRadar,
+    StartSidebar,
     Register(PathBuf),
     Restart(PathBuf),
     Stop(PathBuf),
@@ -30,12 +32,14 @@ impl fmt::Display for Action {
             Self::Clone(p) => ("clone", p),
             Self::Update(p) => ("update", p),
             Self::Activate(p) => ("activate", p),
+            Self::CopyState(p) => ("copy-state", p),
             Self::Directory(p) => ("mkdir", p),
             Self::Backup(p) => ("backup", p),
             Self::Remove(p) => ("remove", p),
             Self::Write(p) => ("write", p),
             Self::UnlinkPlugin(id) => return write!(f, "unlink-plugin\t{id}"),
             Self::Plugin(p) => ("link-plugin", p),
+            Self::StartSidebar => return f.write_str("start-plugin\tcombinaut.agents"),
             Self::RetireRadar => {
                 return f.write_str("unlink-plugin-after-sidebar-start\thhdebb.herdr-radar");
             }

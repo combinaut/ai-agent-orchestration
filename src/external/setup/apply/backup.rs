@@ -64,3 +64,30 @@ impl Writer<'_> {
         Ok(())
     }
 }
+impl Writer<'_> {
+    pub(super) fn convert(
+        &mut self,
+        p: &Path,
+        change: &crate::domain::setup::config::Conversion,
+    ) -> Result<(), Error> {
+        if p.is_symlink() || super::read(p)? != change.original {
+            return Err(Error::Refused(format!(
+                "{} changed during install",
+                p.display()
+            )));
+        }
+        self.notice = Some(format!(
+            "converted {}: {}. legacy.scan has no built-in rules",
+            p.display(),
+            change.changes.join(", ")
+        ));
+        self.replace(p, change.updated.as_bytes(), 0o600)
+    }
+}
+pub(super) fn mode_for(path: &Path) -> u32 {
+    if path.ends_with("pr-tabs-host") {
+        0o755
+    } else {
+        0o644
+    }
+}

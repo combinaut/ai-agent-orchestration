@@ -11,6 +11,17 @@ pub(crate) fn hints(facts: &Facts) -> Vec<(&'static str, &'static str)> {
     } else if !child::run("gh", |c| c.args(["auth", "status"])).is_ok_and(|o| o.status.success()) {
         hints.push(("gh logged out", "PR watchers need it: gh auth login"));
     }
+    if facts.settings.herdr && !facts.links_only {
+        use crate::domain::setup::{Herdr, Sidebar};
+        if facts.integration.herdr == Herdr::Older {
+            hints.push((
+                "warning",
+                "The sidebar needs Herdr 0.9.5. Run herdr update && orch setup --env herdr",
+            ));
+        } else if facts.integration.sidebar == Sidebar::Unavailable {
+            hints.push(("warning", super::apply::PYTHON_FIX));
+        }
+    }
     let bin = facts.layout.home.join(".local/bin");
     if !env::split_paths(&env::var_os("PATH").unwrap_or_default()).any(|p| p == bin) {
         hints.push(("PATH setup", r#"Add export PATH="$HOME/.local/bin:$PATH" to your shell startup file, then open a new shell."#));

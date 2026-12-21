@@ -8,6 +8,7 @@ pub(crate) struct Detection {
     pub found: [bool; TOOLS.len()],
     pub checks: Vec<String>,
     pub author: String,
+    pub codex_model: String,
     pub bin: String,
     pub socket: String,
 }
@@ -47,20 +48,12 @@ impl Form {
         let enabled = std::array::from_fn(|i| {
             i == 0
                 || if first && !explicit {
-                    detected.found[i]
+                    detected.found[i] || configured_tool(&draft, &TOOLS[i], &configured)
                 } else {
                     configured.split(',').any(|id| id == TOOLS[i].id)
                 }
         });
-        let mut models = std::array::from_fn(|_| [String::new(), String::new()]);
-        for (i, tool) in TOOLS.iter().enumerate() {
-            let [a, b] = tool.models;
-            models[i] = [
-                draft.value(setting(a)?).into(),
-                draft.value(setting(b)?).into(),
-            ];
-            fill_defaults(&mut models[i], tool);
-        }
+        let models = answers::models(&draft, &detected)?;
         let fields = missing(&draft, &detected)?;
         Ok(Self {
             detected,
@@ -72,27 +65,50 @@ impl Form {
         })
     }
 
-    pub(crate) fn render(&self) -> Result<String, Error> {
-        let mut draft = self.draft.clone();
-        let ids = TOOLS
+    fn providers(&self, draft: &mut Draft) -> Result<(), Error> {
+        let key = setting("providers.enabled")?;
+        let implicit = self.draft.value(key).is_empty();
+        let selected = TOOLS
             .iter()
             .enumerate()
-            .filter(|(i, _)| self.enabled[*i])
+            .filter(|(i, tool)| {
+                self.enabled[*i]
+                    && !(implicit
+                        && tool.id == "codex"
+                        && self.models[*i].iter().all(|s| empty(answer(s))))
+            })
             .map(|(_, t)| t.id)
-            .collect::<Vec<_>>()
-            .join(",");
-        draft.stage(setting("providers.enabled")?, &ids)?;
+            .collect::<Vec<_>>();
+        let inferred = draft.enabled();
+        let paired = TOOLS
+            .iter()
+            .zip(&self.models)
+            .any(|(tool, models)| tool.id == "codex" && models.iter().all(|v| !empty(answer(v))));
+        if !implicit || paired || !selected.iter().copied().eq(inferred.split(',')) {
+            draft.stage(key, &selected.join(","))?;
+        }
+        Ok(())
+    }
+    pub(crate) fn render(&self) -> Result<String, Error> {
+        let mut draft = self.draft.clone();
         for (i, tool) in TOOLS.iter().enumerate().filter(|(i, _)| self.enabled[*i]) {
             stage_models(&mut draft, tool, &self.models[i])?;
         }
+        self.providers(&mut draft)?;
         for field in &self.fields {
-            draft.stage(setting(field.key)?, &field.text)?;
+            draft.stage(setting(field.key)?, answer(&field.text))?;
         }
         Ok(draft.render(&self.original, &draft.changed(false))?)
     }
 }
 
 fn fill_defaults(values: &mut [String; 2], tool: &Tool) {
+    if tool.id == "codex" && values.iter().any(|s| !empty(s)) {
+        for value in values.iter_mut().filter(|s| empty(s)) {
+            value.clear();
+        }
+        return;
+    }
     for (value, default) in values.iter_mut().zip(tool.defaults) {
         if empty(value) {
             *value = default.into();
@@ -102,7 +118,7 @@ fn fill_defaults(values: &mut [String; 2], tool: &Tool) {
 
 fn stage_models(draft: &mut Draft, tool: &Tool, values: &[String; 2]) -> Result<(), Error> {
     for (key, value) in tool.models.into_iter().zip(values) {
-        draft.stage(setting(key)?, value)?;
+        draft.stage(setting(key)?, answer(value))?;
     }
     Ok(())
 }
@@ -157,3 +173,6 @@ fn missing(draft: &Draft, detected: &Detection) -> Result<Vec<Field>, Error> {
     }
     Ok(fields)
 }
+
+mod answers;
+use answers::{answer, configured_tool};

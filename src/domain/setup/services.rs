@@ -11,7 +11,7 @@ fn enabled(facts: &Facts, path: &Path) -> bool {
         System::Linux => "linux",
     };
     let legacy = path.starts_with(format!("coordinator/service/{platform}"));
-    if !(legacy && (facts.settings.families.legacy || facts.units.legacy_scan)
+    if !(legacy && (facts.settings.families.legacy || facts.units.legacy_repo.is_some())
         || path.starts_with(format!("coordinator/watchers/service/{platform}")))
     {
         return false;
@@ -26,7 +26,7 @@ fn enabled(facts: &Facts, path: &Path) -> bool {
 }
 
 fn selected(facts: &Facts) -> BTreeMap<PathBuf, PathBuf> {
-    if !facts.settings.services {
+    if !facts.settings.services_enabled() {
         return BTreeMap::new();
     }
     facts
@@ -52,6 +52,11 @@ pub(crate) fn substitute(facts: &Facts, key: &str) -> Option<String> {
     let value = match key {
         "HOME" => Some(facts.layout.orch.display().to_string()),
         "CONFIG" => Some(facts.settings.path.display().to_string()),
+        "LEGACY_MAP_REPO" if facts.units.legacy_repo.is_some() => facts
+            .units
+            .legacy_repo
+            .as_ref()
+            .map(|p| p.display().to_string()),
         "CLAUDE_DIR" => Some(facts.layout.claude().display().to_string()),
         _ => facts
             .settings
@@ -121,9 +126,6 @@ fn chrome(facts: &Facts, out: &mut Vec<Action>) {
 
 pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
     chrome(facts, out);
-    if !facts.settings.services {
-        return;
-    }
     let units = selected(facts);
     let marker = facts
         .layout
@@ -133,6 +135,9 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
         .content(&marker)
         .is_none_or(|s| s.trim() != facts.units.revision)
         || facts.settings.needs_write;
+    if facts.settings.services.is_none() && facts.switching {
+        return;
+    }
     let stale = facts
         .units
         .services
@@ -140,6 +145,9 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
         .filter(|p| !facts.units.migration_pending && !units.contains_key(*p));
     out.extend(stale.flat_map(|p| [Action::Stop(p.clone()), Action::Remove(p.clone())]));
     if units.is_empty() {
+        if !facts.units.migration_pending && facts.entries.contains_key(&marker) {
+            out.push(Action::Remove(marker));
+        }
         return;
     }
     for (installed, rendered) in units {
@@ -174,6 +182,11 @@ fn register(
     let copy = facts.layout.system == System::Mac
         && (changed || facts.content(installed) != facts.content(&rendered));
     if copy {
+        if facts.entries.contains_key(installed)
+            && facts.units.services.get(installed) == Some(&true)
+        {
+            out.push(Action::Stop(installed.to_owned()));
+        }
         out.push(Action::Write(installed.to_owned()));
     }
     if facts.switching || changed || copy || facts.units.services.get(installed) != Some(&true) {

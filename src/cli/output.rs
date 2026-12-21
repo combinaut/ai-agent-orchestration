@@ -87,7 +87,7 @@ mod tests {
         assert_eq!(status, ExitCode::from(73));
     }
 }
-use super::{slot, Popup, OsString};
+use super::{OsString, Popup, slot};
 pub(super) fn slot_status(args: Vec<OsString>) -> ExitCode {
     match slot::run(args) {
         Ok(code) => ExitCode::from(code),

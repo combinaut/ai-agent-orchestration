@@ -22,13 +22,14 @@ pub(in crate::external::setup) fn rules(
     let codex = layout.codex.join("AGENTS.md");
     let personal = markdown(&layout.claude().join("rules"))?;
     let mut unsafe_rules = BTreeSet::new();
-    if same(&codex, &claude)
+    let shared_claude = same(&codex, &claude);
+    if shared_claude
         || personal.iter().any(|p| same(&codex, p))
-        || (codex.is_symlink() && !codex.try_exists()?)
+        || (codex.is_symlink() && !resolves(&codex)?)
     {
         unsafe_rules.insert(codex);
     }
-    if claude.is_symlink() && !claude.try_exists()? && !missing_target(&claude) {
+    if claude.is_symlink() && !resolves(&claude)? && !missing_target(&claude) {
         unsafe_rules.insert(claude);
     }
     let mut rules = BTreeMap::new();
@@ -44,6 +45,7 @@ pub(in crate::external::setup) fn rules(
     Ok(Instructions {
         snippet,
         unsafe_rules,
+        shared_claude,
         rules,
     })
 }
@@ -67,6 +69,7 @@ pub(in crate::external::setup) fn rule_entries(layout: &Layout) -> Result<Entrie
     let paths = [
         layout.claude().join("CLAUDE.md"),
         layout.codex.join("AGENTS.md"),
+        layout.codex.join("AGENTS.override.md"),
         layout.plugin().join("hooks.json"),
     ];
     let agy = markdown(&layout.plugin().join("rules"))?
@@ -75,5 +78,18 @@ pub(in crate::external::setup) fn rule_entries(layout: &Layout) -> Result<Entrie
             p.file_name()
                 .is_some_and(|name| name.to_string_lossy().starts_with("claude-"))
         });
-    entries(paths.into_iter().chain(agy).collect(), true)
+    let mut safe = Vec::new();
+    for path in paths {
+        if resolves(&path)? || missing_target(&path) {
+            safe.push(path);
+        }
+    }
+    entries(safe.into_iter().chain(agy).collect(), true)
+}
+
+fn resolves(path: &Path) -> Result<bool, Error> {
+    match path.try_exists() {
+        Err(e) if e.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) => Ok(false),
+        result => Ok(result?),
+    }
 }

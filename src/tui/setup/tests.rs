@@ -4,6 +4,7 @@ use ratatui::{Terminal, backend::TestBackend};
 
 fn wizard() -> App {
     let detected = Detection {
+        codex_model: String::new(),
         found: [true, true, false, false, false],
         author: "sleistner".into(),
         bin: "/bin/herdr".into(),

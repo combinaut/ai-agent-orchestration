@@ -19,7 +19,9 @@ pub(crate) struct Session {
 }
 
 fn stage(repo: &Path) -> Result<Option<tempfile::TempDir>, Error> {
+    let url = super::checkout::url();
     if repo.join(".git").exists() {
+        super::checkout::validate_origin(repo, &url)?;
         git(repo, &["fetch", "-q", "origin"])?;
         return Ok(None);
     }
@@ -43,8 +45,6 @@ fn stage(repo: &Path) -> Result<Option<tempfile::TempDir>, Error> {
     let dir = tempfile::Builder::new()
         .prefix("orch-setup-")
         .tempdir_in(stage)?;
-    let url = variable("ORCH_REPO_URL")
-        .unwrap_or_else(|| "https://github.com/combinaut/ai-agent-orchestration.git".into());
     let result = child::run("git", |c| {
         c.args(["clone", "-q", "--", &url]).arg(dir.path())
     })?;
@@ -72,6 +72,11 @@ impl Session {
         if links && (!layout.manifest().is_file() || !super::relocate::complete(&layout.orch)?) {
             return Err(Error::Refused(
                 "--links-only needs an existing install. Run orch setup first.".into(),
+            ));
+        }
+        if which::which("git").is_err() {
+            return Err(Error::Refused(
+                "git not found. Install git, then run this again".into(),
             ));
         }
         machine::preflight()?;
@@ -143,6 +148,8 @@ impl Session {
         let current = super::relocate::original(&facts)?;
         configure(&mut facts, config, current.as_deref())?;
         if current != self.original
+            || facts.units.legacy_jobs != self.facts.units.legacy_jobs
+            || facts.settings.conversions != self.facts.settings.conversions
             || facts.settings.migration.as_deref().map(read).transpose()? != self.legacy
             || facts.layout.repo != layout.repo
             || facts.settings.snippets != self.facts.settings.snippets

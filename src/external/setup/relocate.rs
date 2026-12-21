@@ -14,6 +14,7 @@ mod aliases;
 mod checks;
 mod journal;
 mod legacy;
+pub(super) use legacy::migrate;
 mod paths;
 
 pub(super) fn manifest(layout: &Layout) -> Result<Option<super::BTreeSet<PathBuf>>, Error> {
@@ -189,7 +190,6 @@ pub(super) fn finish(facts: &Facts) -> Result<(), Error> {
     if complete(&layout.orch)? {
         return aliases::install(layout);
     }
-    legacy::migrate(layout)?;
     aliases::install(layout)?;
     journal::save(&layout.orch.join("setup/journal/complete"), b"1\n")
 }

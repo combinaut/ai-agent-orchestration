@@ -9,7 +9,7 @@ pub(super) fn call(facts: &Facts, args: &[&str]) -> Result<(), Error> {
     run(&bin(facts), args).map(drop)
 }
 
-fn action(facts: &Facts, id: &str, verb: &str) -> Result<(), Error> {
+pub(super) fn action(facts: &Facts, id: &str, verb: &str) -> Result<(), Error> {
     let json = |args: &[&str]| -> Result<Value, Error> {
         serde_json::from_str(&run(&bin(facts), args)?).map_err(|e| Error::Probe(e.to_string()))
     };
@@ -28,6 +28,9 @@ fn action(facts: &Facts, id: &str, verb: &str) -> Result<(), Error> {
             .find(|v| v["log_id"] == *log);
         match entry.and_then(|v| v["status"].as_str()) {
             Some("succeeded") => return Ok(()),
+            _ if entry.is_some_and(|v| v.to_string().contains("tomllib")) => {
+                return Err(Error::Probe(PYTHON_FIX.into()));
+            }
             Some("running") | None => std::thread::sleep(std::time::Duration::from_millis(200)),
             _ => break,
         }
@@ -37,15 +40,18 @@ fn action(facts: &Facts, id: &str, verb: &str) -> Result<(), Error> {
 
 pub(super) fn retire(facts: &Facts) -> Result<(), Error> {
     action(facts, "combinaut.agents", "start")?;
+    remove_radar(facts, "unlink")
+}
+fn remove_radar(facts: &Facts, verb: &str) -> Result<(), Error> {
     action(facts, "hhdebb.herdr-radar", "unconfigure")?;
-    call(facts, &["plugin", "unlink", "hhdebb.herdr-radar"])?;
+    call(facts, &["plugin", verb, "hhdebb.herdr-radar"])?;
     action(facts, "combinaut.agents", "configure")
 }
 
 pub(super) fn plugin(facts: &Facts, path: &Path) -> Result<(), Error> {
     call(facts, &["plugin", "link", &path.to_string_lossy()])?;
     if path.ends_with("agents-plugin")
-        && facts.integration.sidebar != crate::domain::setup::Sidebar::ManagedRadar
+        && facts.integration.sidebar == crate::domain::setup::Sidebar::Ready
         && call(facts, &["workspace", "list"]).is_ok()
     {
         action(facts, "combinaut.agents", "start")?;
@@ -66,13 +72,19 @@ impl Writer<'_> {
                 "-o",
                 &script.to_string_lossy(),
             ],
-        )?;
+        )
+        .map_err(|e| Error::Probe(format!("cannot download Herdr installer. {e}")))?;
+        if script.metadata()?.len() == 0 {
+            return Err(Error::Probe("empty installer".into()));
+        }
         let result = child::run("/bin/sh", |c| {
             c.arg(&script).env("HERDR_INSTALL_DIR", dir.path())
         })?;
         check("Herdr installer", &result)?;
         let exe = dir.path().join("herdr");
-        super::super::machine::verify_version(&exe)?;
+        let version = super::super::machine::verify_version(&exe)?;
+        let verb = if p.exists() { "upgraded" } else { "installed" };
+        self.notice = Some(format!("Herdr {verb} ({version})"));
         self.replace(p, &fs::read(exe)?, 0o755)
     }
 
@@ -89,5 +101,75 @@ impl Writer<'_> {
             run(&cache, &["-f", &parent(p)?.to_string_lossy()])?;
         }
         Ok(())
+    }
+}
+
+use crate::domain::setup::{Sidebar, quote};
+use std::io::{self, BufRead, Write};
+pub(crate) const PYTHON_FIX: &str = "The sidebar needs Python 3.11 with tomllib. Put it first on PATH, restart Herdr and run orch setup --env herdr.";
+
+pub(crate) fn radar_choice(facts: &Facts, terminal: bool) -> Result<(), Error> {
+    let verb = match facts.integration.sidebar {
+        Sidebar::LocalRadar => "unlink",
+        Sidebar::GithubRadar => "uninstall",
+        _ => return Ok(()),
+    };
+    let interactive = terminal
+        && super::variable("CI").is_none()
+        && super::variable("ORCH_INSTALL_PROGRESS").as_deref() != Some("1");
+    if confirm(
+        interactive,
+        &mut io::stdin().lock(),
+        &mut io::stdout().lock(),
+        &quote(&bin(facts)),
+        verb,
+    )? {
+        remove_radar(facts, verb)?;
+    }
+    Ok(())
+}
+
+fn confirm(
+    interactive: bool,
+    input: &mut impl BufRead,
+    out: &mut impl Write,
+    bin: &str,
+    verb: &str,
+) -> io::Result<bool> {
+    if interactive {
+        write!(out, "Remove Radar now? [no] ")?;
+        out.flush()?;
+        let mut reply = String::new();
+        input.read_line(&mut reply)?;
+        if matches!(reply.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+            return Ok(true);
+        }
+    }
+    writeln!(
+        out,
+        "To remove Radar run {bin} plugin action invoke hhdebb.herdr-radar.unconfigure and after it succeeds run {bin} plugin {verb} hhdebb.herdr-radar"
+    )?;
+    Ok(false)
+}
+
+#[test]
+fn ask_once_and_default_to_keep() {
+    for (tty, reply, remove) in [
+        (true, "Yes\n", true),
+        (true, "no\n", false),
+        (true, "\n", false),
+        (false, "yes\n", false),
+    ] {
+        let mut out = vec![];
+        assert_eq!(
+            confirm(tty, &mut reply.as_bytes(), &mut out, "herdr", "unlink").unwrap(),
+            remove
+        );
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(text.matches("Remove Radar now?").count(), usize::from(tty));
+        assert_eq!(
+            text.contains("unconfigure and after it succeeds run herdr plugin unlink"),
+            !remove
+        );
     }
 }

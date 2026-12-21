@@ -123,9 +123,7 @@ pub(super) fn personal_entries(
     let mut paths = BTreeSet::from([claude.join("settings.json")]);
     paths.extend(units.services.keys().cloned());
     paths.extend(units.templates.keys().cloned());
-    if settings.services {
-        paths.insert(claude.join("coordinator/watchers/.registered-revision"));
-    }
+    paths.insert(claude.join("coordinator/watchers/.registered-revision"));
     if let Some(profile) = &integration.chrome {
         paths.insert(profile.join("NativeMessagingHosts/orch.pr_tabs.json"));
         paths.insert(layout.orch.join("state/pr-tabs/pr-tabs-host"));

@@ -46,9 +46,12 @@ fn assert_protected(actions: &[Action], path: &Path) {
 }
 
 mod backup_policy;
+mod first_run;
+mod global_rules;
 mod instructions;
 mod integrations;
 mod kit_links;
+mod permissions;
 mod preflight;
 mod review_skills;
 mod settings_hooks;

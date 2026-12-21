@@ -23,6 +23,8 @@ use std::{io, path::Path};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Mode {
     Cycle,
+    Update,
+    Check,
     Usage,
     Focus,
     Todo,
@@ -43,6 +45,7 @@ impl Mode {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Host => "host",
+            Self::Update => "update",
             Self::Balance => "balance",
             Self::Hog => "hog",
             Self::Workers => "workers",
@@ -56,6 +59,7 @@ impl Mode {
             Self::Focus => "focus",
             Self::Usage => "usage",
             Self::Cycle => "cycle",
+            Self::Check => "check",
             Self::Feed => "feed",
         }
     }
@@ -69,9 +73,9 @@ impl Mode {
             Self::Pulls => (150, 600),
             Self::Audit => (1800, 1800),
             Self::Prs => (60, 600),
-            Self::Focus => (900, 120),
+            Self::Focus | Self::Update => (900, 120),
             Self::Usage => (60, 30),
-            Self::Cycle => (60, 1800),
+            Self::Cycle | Self::Check => (60, 1800),
             Self::Feed => (10, 5),
         }
     }
@@ -129,8 +133,9 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
         Mode::Prs | Mode::Audit | Mode::Pulls => reviews::scan(mode, &mut db, &old, paths, now),
         Mode::Todo => todo::scan(&mut db, &old, paths, now),
         Mode::Focus => focus::scan(paths),
+        Mode::Update => Ok(crate::external::update::state::watch()?),
         Mode::Usage => usage::scan(paths, now),
-        Mode::Cycle => Err(Error::Invalid("cycle requires supervisor".into())),
+        Mode::Cycle | Mode::Check => Err(Error::Invalid("batch requires supervisor".into())),
         Mode::Feed => inbox::follow(&db, now),
     }
 }

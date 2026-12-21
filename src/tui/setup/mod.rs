@@ -87,19 +87,23 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
     let mut app = App::new(form, first, &crate::domain::setup::plan(&session.facts));
     app.configure(session);
     let stop = window::signals()?;
-    let (_screen, mut term) = window::Screen::enter()?;
+    let (screen, mut term) = window::Screen::enter()?;
     match drive(&mut app, session, &mut term, &stop) {
         Err(Error::Io(e))
             if e.kind() == io::ErrorKind::Interrupted || e.raw_os_error() == Some(5) =>
         {
             Ok(ExitCode::from(143))
         }
-        result => result.map(|()| ExitCode::SUCCESS),
+        result => {
+            result?;
+            drop(term);
+            drop(screen);
+            if !app.finish.is_empty() && app.undo != Some(true) {
+                crate::external::setup::radar_choice(&session.facts, true)?;
+            }
+            Ok(ExitCode::SUCCESS)
+        }
     }
-}
-
-fn interrupted() -> Error {
-    Error::Io(io::Error::from(io::ErrorKind::Interrupted))
 }
 
 fn drive(
@@ -120,7 +124,7 @@ fn drive(
             || parent != rustix::process::getppid()
             || !window::connected()
         {
-            return Err(interrupted());
+            return Err(io::Error::from(io::ErrorKind::Interrupted).into());
         }
         if !event::poll(Duration::from_millis(100))? {
             continue;
@@ -174,7 +178,7 @@ fn install(
             return Ok(());
         }
         if stop.load(Ordering::Relaxed) {
-            return Err(interrupted());
+            return Err(io::Error::from(io::ErrorKind::Interrupted).into());
         }
         app.current = index;
         term.draw(|f| app.draw(f))?;
