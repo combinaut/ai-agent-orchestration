@@ -11,6 +11,7 @@ pub(crate) fn start(
     let (mut args, prepare) = request.plan(settings)?;
     match prepare {
         Prepare::Ready => (),
+        Prepare::Cursor => verify_cursor()?,
         Prepare::Pi { deepseek } => {
             let dir = cwd(client, request.pane)?;
             if deepseek
@@ -44,4 +45,22 @@ fn cwd(client: &impl Herdr, pane: &str) -> Result<PathBuf> {
         .map(PathBuf::from)
         .filter(|d| d.is_absolute())
         .ok_or_else(|| Error::Message(format!("pane {pane} has no absolute directory")))
+}
+
+fn verify_cursor() -> Result<()> {
+    let path = which::which("cursor-agent")
+        .map_err(|_| Error::Message("cursor-agent is missing from PATH".into()))?
+        .canonicalize()
+        .map_err(|e| Error::Message(format!("cannot resolve cursor-agent: {e}")))?;
+    let versions = path
+        .parent()
+        .and_then(Path::parent)
+        .and_then(Path::file_name);
+    if path.file_name() == Some("cursor-agent".as_ref()) && versions == Some("versions".as_ref()) {
+        return Ok(());
+    }
+    Err(Error::Message(format!(
+        "cursor-agent resolves to {}, outside the Cursor CLI layout. Ask the user to run cursor-agent update --channel cursor, then retry.",
+        path.display()
+    )))
 }

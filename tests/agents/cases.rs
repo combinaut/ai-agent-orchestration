@@ -60,7 +60,7 @@ fn check_refusal(cmd: &mut Command, code: i32, needle: &str, calls: &str) -> Res
     cmd.env("HERDR_MARK", &mark);
     let out = cmd.output()?;
     cmd.env_remove("HERDR_MARK");
-    if cmd.get_args().any(|arg| arg == "pi") {
+    if cmd.get_args().any(|arg| arg == "pi" || arg == "cursor") {
         assert_eq!(fs::read_to_string(mark)?, calls, "{cmd:?}");
     }
     let message = String::from_utf8(out.stderr)?;

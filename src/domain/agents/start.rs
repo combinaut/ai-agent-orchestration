@@ -17,6 +17,7 @@ pub(crate) struct Start<'a> {
 
 pub(crate) enum Prepare<'a> {
     Ready,
+    Cursor,
     Pi { deepseek: bool },
     Gemini(&'a [String]),
 }
@@ -86,8 +87,11 @@ impl<'a> Start<'a> {
                     format!("{key}={effort}"),
                 ]);
             }
-            Launch::Trust(flag) if self.extra.is_empty() => args.push(flag.into()),
-            Launch::Trust(_) if self.extra == ["--no-trust"] => (),
+            Launch::Trust(flag) if self.extra.is_empty() => {
+                args.push(flag.into());
+                return Ok(Prepare::Cursor);
+            }
+            Launch::Trust(_) if self.extra == ["--no-trust"] => return Ok(Prepare::Cursor),
             Launch::Workspace(flags) if !self.extra.is_empty() => {
                 args.extend(flags.iter().copied().map(String::from));
                 return Ok(Prepare::Gemini(self.extra));
