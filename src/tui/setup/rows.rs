@@ -86,7 +86,7 @@ impl App {
     pub(super) fn keys(&self) -> &'static str {
         match self.stage {
             Stage::Plan => self.plan_keys(),
-            Stage::Ask(0) => "Tab  select      Space  toggle      Enter  answer      Esc  quit",
+            Stage::Ask(0) => "Tab  select      Space  toggle      Enter  next      Esc  quit",
             Stage::Ask(_)
                 if self
                     .active()
@@ -102,7 +102,7 @@ impl App {
             {
                 "Type to edit      Ctrl+U  clear      Enter  accept      Esc  quit"
             }
-            Stage::Ask(_) => "Type to edit      Ctrl+U  clear      Enter  answer      Esc  quit",
+            Stage::Ask(_) => "Type to edit      Ctrl+U  clear      Enter  next      Esc  quit",
             Stage::Done if self.undo != Some(true) => "Enter start · Esc quit",
             Stage::Done => "Enter  close",
             _ => "",
