@@ -108,5 +108,5 @@ fn bounded_workers() {
     );
     received.sort_unstable();
     assert_eq!(received, (0..2 * PROBE_LIMIT).collect::<Vec<_>>());
-    assert_eq!(threads.into_inner().unwrap().len(), 8);
+    assert_eq!(threads.into_inner().unwrap().len(), PROBE_LIMIT);
 }

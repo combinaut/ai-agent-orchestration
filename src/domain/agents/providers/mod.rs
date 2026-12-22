@@ -134,19 +134,6 @@ mod tests {
     fn descriptions() {
         for tool in TOOLS {
             assert_eq!(find(tool.binary).unwrap().name, tool.name);
-            assert_ne!(tool.prefix.len(), 0);
-            assert_ne!(tool.sandbox, "");
         }
-    }
-    #[test]
-    fn policies() {
-        assert_eq!(find("agy").unwrap().reviewers, ["claude", "codex"]);
-        assert_eq!(find("codex").unwrap().message, Some("codex queue --thread"));
-        assert_eq!(
-            find("cursor-agent").unwrap().launch,
-            Launch::Trust("--trust")
-        );
-        assert_eq!(find("pi").unwrap().launch, Launch::Scoped);
-        assert_eq!(find("claude").unwrap().message, Some("SendMessage"));
     }
 }

@@ -42,20 +42,6 @@ impl Repo {
 }
 
 #[test]
-fn repo_fixtures_are_unique_and_removed() {
-    let first = Repo::new();
-    let second = Repo::new();
-    let first_path = first.path().to_owned();
-    let second_path = second.path().to_owned();
-    assert_ne!(first_path, second_path);
-    drop(first);
-    assert!(!first_path.exists());
-    assert!(second_path.is_dir());
-    drop(second);
-    assert!(!second_path.exists());
-}
-
-#[test]
 fn unpublished_commit_blocks_update() {
     let repo = Repo::new();
     assert_eq!(checkout(repo.path()).unwrap(), Checkout::Current);

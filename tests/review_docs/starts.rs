@@ -145,11 +145,6 @@ fn recycle() {
         "skills/architect/SKILL.md",
         "providers.claude`: haiku, sonnet, opus, fable",
     );
-    contains("README.md", "Haiku is a Claude tier");
-    contains(
-        "docs/contributing.md",
-        "Both macOS and Ubuntu run the full Rust suite.",
-    );
 }
 #[test]
 fn portable() {

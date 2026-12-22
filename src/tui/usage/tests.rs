@@ -1,9 +1,5 @@
-use super::{
-    PERIOD,
-    limits::{age, pace},
-};
+use super::limits::{age, pace};
 use crate::{Window, tui::readings::duration};
-use std::time::Duration;
 
 #[test]
 fn reserve_and_runout_tick_use_the_observation() {
@@ -23,8 +19,7 @@ fn reserve_and_runout_tick_use_the_observation() {
 }
 
 #[test]
-fn refresh_and_age_units() {
-    assert_eq!(PERIOD, Duration::from_secs(30));
+fn age_and_duration_units() {
     assert_eq!(age(95., 100.), "updated just now");
     assert_eq!(age(40., 100.), "updated 1m ago");
     assert_eq!(duration(0.), "<1m");

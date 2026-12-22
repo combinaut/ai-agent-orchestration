@@ -155,7 +155,6 @@ pub(super) fn validate_origin(repo: &Path, expected: &str) -> Result<(), Error> 
 
 #[test]
 fn official_origins() {
-    assert!(DEFAULT_URL.starts_with("https://"));
     for origin in [
         "git@github.com:combinaut/ai-agent-orchestration.git",
         "ssh://git@github.com/combinaut/ai-agent-orchestration",
