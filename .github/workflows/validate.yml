@@ -147,6 +147,7 @@ jobs:
         run: cargo test --locked --test setup_herdr -- --ignored
 
   changes:
+    name: Changes
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -174,6 +175,7 @@ jobs:
               - 'mise.rust.toml'
 
   pr-tabs:
+    name: Chromium Extension
     needs: changes
     if: >-
       !cancelled() && (needs.changes.result == 'failure' ||
