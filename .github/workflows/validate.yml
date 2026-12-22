@@ -16,8 +16,11 @@ permissions:
 jobs:
   rust:
     name: Lint (${{ matrix.label }})
+    permissions:
+      contents: read
+      actions: write
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           - os: ubuntu-24.04
@@ -59,9 +62,18 @@ jobs:
       - name: Check dependencies
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: cargo deny --locked check advisories licenses
+      - name: Stop the run on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }}
 
   linux-tests:
     name: Linux tests
+    permissions:
+      contents: read
+      actions: write
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -90,11 +102,20 @@ jobs:
       - name: Run doctests
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: cargo test --locked --doc
+      - name: Stop the run on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }}
 
   macos-tests:
     name: macOS tests (${{ matrix.part }}/3)
+    permissions:
+      contents: read
+      actions: write
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         part: [1, 2, 3]
     runs-on: macos-latest
@@ -122,11 +143,20 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Run Rust tests
         run: cargo nextest run --locked --no-fail-fast --partition hash:${{ matrix.part }}/3
+      - name: Stop the run on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }}
 
   herdr:
     name: Live Herdr (${{ matrix.label }})
+    permissions:
+      contents: read
+      actions: write
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           - os: ubuntu-24.04
@@ -168,6 +198,12 @@ jobs:
           TMPDIR: /tmp
           ORCH_E2E_HERDR: ${{ runner.temp }}/herdr
         run: cargo test --locked --test setup_herdr -- --ignored
+      - name: Stop the run on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }}
 
   changes:
     name: Changes
@@ -175,6 +211,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: write
     outputs:
       pr_tabs: ${{ steps.paths.outputs.pr_tabs }}
     steps:
@@ -196,9 +233,18 @@ jobs:
               - 'Cargo.*'
               - '.cargo/**'
               - 'mise.rust.toml'
+      - name: Stop the run on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }}
 
   pr-tabs:
     name: Chromium Extension
+    permissions:
+      contents: read
+      actions: write
     needs: changes
     if: >-
       !cancelled() && (needs.changes.result == 'failure' ||
@@ -234,6 +280,12 @@ jobs:
         run: cargo build --locked --bin orch
       - name: Check extension lint, types, tests and committed build
         run: .github/scripts/pr-tabs.sh
+      - name: Stop the run on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }}
 
   merge-gate:
     name: Merge Gate
@@ -242,11 +294,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check required jobs
+        env:
+          PR_TABS_RESULT: ${{ needs.pr-tabs.result }}
         run: |
           for r in "${{ needs.rust.result }}" "${{ needs.linux-tests.result }}" "${{ needs.macos-tests.result }}" "${{ needs.herdr.result }}" "${{ needs.changes.result }}"; do
             [ "$r" = "success" ] || { echo "job failed: $r"; exit 1; }
           done
-          case "${{ needs.pr-tabs.result }}" in
+          case "$PR_TABS_RESULT" in
             success|skipped) ;;
-            *) echo "pr-tabs failed: ${{ needs.pr-tabs.result }}"; exit 1 ;;
+            *) echo "pr-tabs failed: $PR_TABS_RESULT"; exit 1 ;;
           esac
