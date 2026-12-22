@@ -18,13 +18,15 @@ mod checkout;
 pub(crate) mod child;
 mod detect;
 mod files;
+mod integrations;
 pub(crate) use detect::detect;
 mod machine;
 mod migration;
 mod settings;
 
 use checkout::{Source, checkout, git};
-use settings::{layout, settings};
+use paths::layout;
+use settings::settings;
 
 fn variable(key: &str) -> Option<String> {
     env::var(key).ok().filter(|s| !s.is_empty())
@@ -77,7 +79,7 @@ fn gather(
     machine::preflight()?;
     let inventory = files::inventory(source)?;
     let instructions = files::rules(layout, source, &inventory)?;
-    let integration = integrations(layout, source, settings, links_only)?;
+    let integration = integrations::inspect(layout, source, settings, links_only)?;
     let units = if links_only {
         Units::default()
     } else {
@@ -167,35 +169,5 @@ mod registration;
 pub(crate) use apply::radar_choice;
 pub(crate) use registration::register;
 pub(crate) mod chrome;
-pub(crate) use settings::repo_path;
-
-fn integrations(
-    layout: &Layout,
-    source: &Source,
-    settings: &Settings,
-    links_only: bool,
-) -> Result<Integration, Error> {
-    let mut integration = if links_only {
-        Integration::default()
-    } else {
-        machine::integration(layout, source, settings.herdr)?
-    };
-    if !links_only {
-        integration.claude_version = claude_version();
-    }
-    if settings.herdr && !links_only {
-        integration.keys = apply::keys::changes(layout, settings)?;
-    }
-    registration::inspect(&mut integration, layout, settings)?;
-    Ok(integration)
-}
-
-fn claude_version() -> Option<semver::Version> {
-    let bin = which::which("claude").ok()?;
-    let output = child::run(bin, |cmd| cmd.arg("--version")).ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let text = std::str::from_utf8(&output.stdout).ok()?;
-    semver::Version::parse(text.split_whitespace().next()?.trim_start_matches('v')).ok()
-}
+mod paths;
+pub(crate) use paths::repo_path;
