@@ -107,7 +107,7 @@ fn pick_list_moves_and_picks() {
     let doc = app.form.render().unwrap().parse::<toml::Table>().unwrap();
     assert_eq!(
         doc["models"]["coordinator"].as_str(),
-        Some("claude-sonnet-6")
+        Some("claude-fable-5-2")
     );
     assert_eq!(
         doc["models"]["codex_worker"].as_str(),
@@ -119,14 +119,17 @@ fn pick_list_moves_and_picks() {
 fn other_empty_returns_to_list_and_non_empty_saves() {
     let mut app = wizard();
     app.ready = true;
-    keys(&mut app, &[Key::Enter, Key::Down, Key::Down, Key::Enter]);
+    keys(&mut app, &[Key::Enter]);
+    keys(&mut app, &[Key::Down; 5]);
+    keys(&mut app, &[Key::Enter]);
     assert!(app.other.is_some());
     keys(&mut app, &[Key::Enter]);
     assert!(app.other.is_none());
     assert!(app.active() == Some(Question::Model(0, 0)));
     assert_eq!(app.form.models[0][0], "claude-opus-5-5");
 
-    keys(&mut app, &[Key::Down, Key::Down, Key::Enter]);
+    keys(&mut app, &[Key::Down; 5]);
+    keys(&mut app, &[Key::Enter]);
     keys(&mut app, &[Key::Char('x'), Key::Char('y'), Key::Enter]);
     assert!(app.other.is_none());
     assert_eq!(app.form.models[0][0], "xy");

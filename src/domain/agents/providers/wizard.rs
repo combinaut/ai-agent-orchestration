@@ -9,7 +9,13 @@ pub(crate) struct Tool {
     pub known: &'static [&'static str],
 }
 
-const CLAUDE_MODELS: &[&str] = &["claude-opus-5-5", "claude-sonnet-6"];
+const CLAUDE_MODELS: &[&str] = &[
+    "claude-fable-5-2",
+    "claude-opus-5-6",
+    "claude-opus-5-5",
+    "claude-sonnet-5-6",
+    "claude-haiku-5-5",
+];
 const CODEX_MODELS: &[&str] = &[
     "gpt-5.6-terra",
     "gpt-6.1-sol",

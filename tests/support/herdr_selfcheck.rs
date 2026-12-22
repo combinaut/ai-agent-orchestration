@@ -50,17 +50,24 @@ fn step_and_read(root: &Path, pane: &str, keys: &[&str], wait_for: &str) -> Stri
 }
 
 fn wait_line(root: &Path, pane: &str, expected: &str) -> String {
-    let read = || {
-        run(
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let text = run(
             root,
             "herdr",
             &[
                 "pane", "read", pane, "--source", "visible", "--format", "text",
             ],
-        )
-    };
-    until(|| read().lines().any(|line| line.trim() == expected));
-    read()
+        );
+        if text.lines().any(|line| line.trim() == expected) {
+            return text;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for {expected:?}:\n{text}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 fn walk_models(root: &Path, pane: &str, dir: Option<&Path>) {
