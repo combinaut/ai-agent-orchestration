@@ -49,11 +49,11 @@ fn managed_upgrade_and_failed_sidebar() {
     assert!(msg.contains("sidebar needs Herdr 0.9.5"));
     assert!(!calls(root).contains("agents-plugin"));
     cmd.env_remove("VERSION");
-    for (fail, msg) in [("link", "link failed"), ("action", "failed or timed out")] {
-        let out = run(cmd.env("FAIL", fail), false);
-        assert!(out.contains(msg), "{out}");
-        assert!(!calls(root).contains("hhdebb.herdr-radar"));
-    }
+    assert!(run(cmd.env("FAIL", "link"), false).contains("link failed"));
+    assert!(!calls(root).contains("hhdebb.herdr-radar"));
+    let out = run(cmd.env("FAIL", "action"), true);
+    assert!(out.contains("failed: No module named tomllib"), "{out}");
+    assert!(!calls(root).contains("hhdebb.herdr-radar"));
     run(cmd.env_remove("FAIL"), true);
     check_retirement(root);
     run(&mut cmd, true);
@@ -70,7 +70,7 @@ fn unattended_and_failed_starts_keep_user_radar() {
         let tmp = home();
         let root = tmp.path();
         let mut cmd = prepare(root, kind, false);
-        let out = run(cmd.env("FAIL", "action"), false);
+        let out = run(cmd.env("FAIL", "action"), true);
         assert!(!out.contains("Remove Radar now?") && !calls(root).contains("hhdebb.herdr-radar"));
         let out = run(cmd.env_remove("FAIL"), true);
         assert!(!out.contains("Remove Radar now?"));
@@ -157,33 +157,5 @@ fn check_retirement(root: &Path) {
     );
 }
 
-#[test]
-fn failed_first_start_resumes_after_activation() {
-    let tmp = home();
-    let root = tmp.path();
-    let mut cmd = prepare(root, "local", false);
-    fs::write(root.join("plugins"), r#"{"result":{"plugins":[]}}"#).unwrap();
-    let error = run(cmd.env("FAIL", "action"), false);
-    assert!(error.contains("combinaut.agents.start"), "{error}");
-    assert!(root.join(".orch/setup/journal/complete").exists());
-    calls(root);
-    fs::remove_file(root.join(".orch/setup/journal/pending-sidebar")).unwrap();
-    let order = "agent-order-0c27d383ae79553e";
-    for ext in ["json", "lock", "renderer", "start"] {
-        fs::write(root.join(format!(".claude/{order}.{ext}")), "{}").unwrap();
-    }
-    fs::write(root.join(".claude/sidebar.txt"), "shop").unwrap();
-    run(cmd.env_remove("FAIL"), true);
-    assert!(calls(root).contains("plugin action invoke combinaut.agents.start"));
-    let state = root.join(".orch/state/sidebar");
-    assert_eq!(
-        fs::read_to_string(state.join(format!("{order}.json"))).unwrap(),
-        "{}"
-    );
-    assert_eq!(
-        fs::read_to_string(state.join("sidebar.txt")).unwrap(),
-        "shop"
-    );
-    run(&mut cmd, true);
-    assert!(!calls(root).contains("plugin action invoke combinaut.agents.start"));
-}
+#[path = "radar/start.rs"]
+mod start;

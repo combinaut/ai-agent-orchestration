@@ -77,7 +77,7 @@ pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
         root.join("setup/journal/services"),
         root.join("setup/journal/monitor"),
         root.join("setup/journal/undo"),
-        root.join("setup/journal/pending-sidebar"),
+        crate::external::sidebar::pending_sidebar(root),
         root.join("setup/journal/checks"),
         root.join("setup/journal/existing"),
         root.join("setup/journal/restart"),

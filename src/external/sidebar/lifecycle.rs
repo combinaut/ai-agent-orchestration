@@ -93,6 +93,7 @@ impl Session {
         lease.set_len(32)?;
         drop(lease);
         let mut child = launch(&id)?;
+        super::clear_pending(&self.pending)?;
         drop(starter);
         if recovery {
             child.wait()?;

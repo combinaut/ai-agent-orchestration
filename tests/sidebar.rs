@@ -106,6 +106,9 @@ fn start_acknowledges_first_frame_while_renderer_is_live() {
     let home = tempfile::tempdir_in("/tmp").unwrap();
     let root = home.path();
     let listener = UnixListener::bind(root.join("sock")).unwrap();
+    let pending = root.join(".orch/setup/journal/pending-sidebar");
+    fs::create_dir_all(pending.parent().unwrap()).unwrap();
+    fs::write(&pending, "").unwrap();
     let mut child = launch(root, "start");
     let legacy: Value = serde_json::from_str(include_str!("fixtures/sidebar-legacy.json")).unwrap();
     setup(&listener, &legacy, false);
@@ -115,6 +118,7 @@ fn start_acknowledges_first_frame_while_renderer_is_live() {
     assert!(child.wait().unwrap().success());
     exchange(&listener, &json!({"error":"plugin_disabled"}));
     assert!(!root.join(".claude").exists());
+    assert!(!pending.exists());
 }
 
 #[test]

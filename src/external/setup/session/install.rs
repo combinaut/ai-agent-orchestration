@@ -56,6 +56,14 @@ impl Failures {
     }
 }
 
+fn completion(writer: &apply::Writer<'_>, action: &Action) -> Event<'static> {
+    if writer.notice.is_some() && matches!(action, Action::StartSidebar | Action::RetireRadar) {
+        Event::Skipped
+    } else {
+        Event::Done
+    }
+}
+
 fn report_changes(
     writer: &mut apply::Writer<'_>,
     index: usize,
@@ -89,7 +97,7 @@ impl Session {
             } else if let Err(e) = self.execute(source, &mut writer, action) {
                 failures.record(action, &e)?
             } else {
-                Event::Done
+                completion(&writer, action)
             };
             report_changes(&mut writer, index, action, progress)?;
             progress(index, action, event)?;

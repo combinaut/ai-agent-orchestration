@@ -1,5 +1,7 @@
 use super::{Error, Facts, Path, PathBuf, System, Writer, check, child, fs, parent, run};
-use serde_json::Value;
+mod action;
+use crate::external::sidebar::{clear_pending, pending_sidebar};
+use action::action;
 
 fn bin(facts: &Facts) -> PathBuf {
     which::which("herdr").unwrap_or_else(|_| facts.layout.home.join(".local/bin/herdr"))
@@ -9,58 +11,14 @@ pub(super) fn call(facts: &Facts, args: &[&str]) -> Result<(), Error> {
     run(&bin(facts), args).map(drop)
 }
 
-pub(super) fn action(facts: &Facts, id: &str, verb: &str) -> Result<(), Error> {
-    let json = |args: &[&str]| -> Result<Value, Error> {
-        serde_json::from_str(&run(&bin(facts), args)?).map_err(|e| Error::Probe(e.to_string()))
-    };
-    let result = json(&["plugin", "action", "invoke", &format!("{id}.{verb}")])?;
-    let log = &result["result"]["log"]["log_id"];
-    if log.is_null() {
-        return Err(Error::Probe(format!("cannot start {id}.{verb}")));
-    }
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(12);
-    while std::time::Instant::now() < deadline {
-        let logs = json(&["plugin", "log", "list", "--plugin", id])?;
-        let entry = logs["result"]["logs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|v| v["log_id"] == *log);
-        match entry.and_then(|v| v["status"].as_str()) {
-            Some("succeeded") => return Ok(()),
-            Some("running") | None => std::thread::sleep(std::time::Duration::from_millis(200)),
-            _ => break,
-        }
-    }
-    Err(Error::Probe(format!("{id}.{verb} failed or timed out")))
-}
-
-pub(super) fn retire(facts: &Facts) -> Result<(), Error> {
-    action(facts, "combinaut.agents", "start")?;
-    remove_radar(facts, "unlink")
-}
 fn remove_radar(facts: &Facts, verb: &str) -> Result<(), Error> {
     action(facts, "hhdebb.herdr-radar", "unconfigure")?;
     call(facts, &["plugin", verb, "hhdebb.herdr-radar"])?;
     action(facts, "combinaut.agents", "configure")
 }
 
-pub(super) fn plugin(facts: &Facts, path: &Path) -> Result<(), Error> {
-    let start = path.ends_with("agents-plugin")
-        && facts.integration.sidebar == crate::domain::setup::Sidebar::Ready
-        && call(facts, &["workspace", "list"]).is_ok();
-    if start {
-        mark_pending(facts)?;
-    }
-    call(facts, &["plugin", "link", &path.to_string_lossy()])?;
-    if start {
-        start_sidebar(facts)?;
-    }
-    Ok(())
-}
-
 fn pending(facts: &Facts) -> PathBuf {
-    facts.layout.orch.join("setup/journal/pending-sidebar")
+    pending_sidebar(&facts.layout.orch)
 }
 
 fn mark_pending(facts: &Facts) -> Result<(), Error> {
@@ -71,14 +29,43 @@ fn mark_pending(facts: &Facts) -> Result<(), Error> {
     Ok(())
 }
 
-pub(super) fn start_sidebar(facts: &Facts) -> Result<(), Error> {
-    mark_pending(facts)?;
-    action(facts, "combinaut.agents", "start")?;
-    fs::remove_file(pending(facts))?;
-    Ok(())
-}
-
 impl Writer<'_> {
+    pub(super) fn plugin(&mut self, path: &Path) -> Result<(), Error> {
+        let facts = self.facts;
+        let start = path.ends_with("agents-plugin")
+            && facts.integration.sidebar == Sidebar::Ready
+            && call(facts, &["workspace", "list"]).is_ok();
+        if start {
+            mark_pending(facts)?;
+        }
+        self.link_popup(
+            path,
+            |f, p| call(f, &["plugin", "link", &p.to_string_lossy()]),
+            Self::reload,
+        )?;
+        if start {
+            self.start_sidebar(false)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn start_sidebar(&mut self, retire: bool) -> Result<(), Error> {
+        let facts = self.facts;
+        mark_pending(facts)?;
+        if let Err(error) = action(facts, "combinaut.agents", "start") {
+            mark_pending(facts)?;
+            self.notice = Some(format!(
+                "Sidebar starts the next time Herdr starts ({error})"
+            ));
+            return Ok(());
+        }
+        clear_pending(&pending(facts))?;
+        if retire {
+            remove_radar(facts, "unlink")?;
+        }
+        Ok(())
+    }
+
     pub(super) fn install_runtime(&mut self, p: &Path) -> Result<(), Error> {
         fs::create_dir_all(parent(p)?)?;
         let dir = tempfile::tempdir()?;
@@ -127,6 +114,9 @@ use crate::domain::setup::{Sidebar, quote};
 use std::io::{self, BufRead, Write};
 
 pub(crate) fn radar_choice(facts: &Facts, terminal: bool) -> Result<(), Error> {
+    if pending(facts).try_exists()? {
+        return Ok(());
+    }
     let verb = match facts.integration.sidebar {
         Sidebar::LocalRadar => "unlink",
         Sidebar::GithubRadar => "uninstall",

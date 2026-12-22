@@ -15,10 +15,22 @@ mod rpc;
 mod tabbar;
 const SOURCE: &str = "plugin:combinaut.agents";
 pub(crate) struct Session {
+    pending: PathBuf,
     socket: PathBuf,
     home: PathBuf,
     path: PathBuf,
 }
+pub(crate) fn pending_sidebar(root: &Path) -> PathBuf {
+    root.join("setup/journal/pending-sidebar")
+}
+
+pub(crate) fn clear_pending(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
 pub(crate) fn order_path(root: &Path, socket: &Path) -> PathBuf {
     let hash = Sha256::digest(socket.as_os_str().as_encoded_bytes());
     let id = u64::from_be_bytes(hash[..8].try_into().unwrap_or_default());
@@ -46,6 +58,7 @@ impl Session {
         fs::create_dir_all(&root)?;
         let path = order_path(&root, &socket);
         Ok(Self {
+            pending: pending_sidebar(paths.orch.root()),
             socket,
             path,
             home: paths.claude.home().into(),
