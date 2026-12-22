@@ -1,5 +1,5 @@
 use super::{Client, Error, Reply, Request, Result, Time};
-use rustix::process::{Pid, Signal, kill_process_group};
+use rustix::process::{Pid, Signal, kill_process, kill_process_group};
 use std::{env, io, path::Path, time::Duration};
 use subprocess::{Exec, ExecExt, Job, Redirection};
 
@@ -51,6 +51,12 @@ impl Client {
     fn registered(&self, mut job: Job, deadline: Time) -> Result<Reply> {
         let group = i32::try_from(job.pid()).ok().and_then(Pid::from_raw);
         let result = self.collect(&mut job, deadline);
+        if result.is_err()
+            && let Some(pid) = group
+        {
+            let _ = kill_process(pid, Signal::TERM);
+            let _ = job.wait_timeout(Duration::from_secs(1));
+        }
         if let Some(pid) = group {
             let _ = kill_process_group(pid, Signal::KILL);
         }

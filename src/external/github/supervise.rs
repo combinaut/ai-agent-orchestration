@@ -1,7 +1,16 @@
 use super::{Error, Result, Time, files, now};
 use rustix::process::{Signal, getpgrp, getpid, kill_current_process_group};
 use serde_json::json;
-use std::{env, path::Path, time::Duration};
+use signal_hook::{consts::SIGTERM, flag};
+use std::{
+    env,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 use subprocess::Exec;
 
 fn variable(key: &str) -> Result<String> {
@@ -42,7 +51,9 @@ pub(crate) fn supervise() -> Result<u8> {
     if end.left(now()) <= 0.1 {
         return Ok(124);
     }
-    let job = Exec::cmd("gh")
+    let stop = Arc::new(AtomicBool::new(false));
+    flag::register(SIGTERM, Arc::clone(&stop))?;
+    let mut job = Exec::cmd("gh")
         .args(env::args_os().skip(2))
         .start()
         .map_err(|error| {
@@ -52,21 +63,26 @@ pub(crate) fn supervise() -> Result<u8> {
                 error.into()
             }
         })?;
-    job.detach();
-    let result = publish(job.pid()).and_then(|()| wait(&job, end));
+    let result = publish(job.pid()).and_then(|()| wait(&mut job, end, &stop));
     if let Err(error) = &result {
         eprintln!("{error}");
+        let _ = job.kill();
+        let _ = job.wait();
         let _ = kill_current_process_group(Signal::KILL);
     }
+    job.detach();
     result
 }
-fn wait(job: &subprocess::Job, end: Time) -> Result<u8> {
+fn wait(job: &mut subprocess::Job, end: Time, stop: &AtomicBool) -> Result<u8> {
     loop {
+        if stop.load(Ordering::Relaxed) {
+            return Err(Error::Message("gh interrupted".into()));
+        }
         let left = end.left(now()) - 0.1;
         if left <= 0. {
             return Err(Error::Message("gh deadline exceeded".into()));
         }
-        let Some(status) = job.wait_timeout(Duration::from_secs_f64(left.min(0.1)))? else {
+        let Some(status) = job.wait_timeout(Duration::from_secs_f64(left.min(0.05)))? else {
             continue;
         };
         if status.signal().is_some() {
