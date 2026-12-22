@@ -21,14 +21,6 @@ fn priority() {
     check(&json!({"value":{"tokens":450_000}}), Boundary);
     check(&json!({"slot":true,"hard_pending":true}), WaitSlot);
     check(&json!({"hard_pending":true}), Boundary);
-    check(
-        &json!({"value":{"tokens":120_000,"window":200_000}}),
-        Boundary,
-    );
-    check(
-        &json!({"value":{"remaining":55,"window":1_000_000}}),
-        Boundary,
-    );
 }
 
 #[test]

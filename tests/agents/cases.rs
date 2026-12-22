@@ -80,6 +80,8 @@ fn invalid(home: &Path, provider: &str) -> Result {
         "-s",
         "W1",
         "bad/name",
+        "architect-job",
+        "A",
     ] {
         let msg = if name.to_lowercase().contains("architect") {
             "cannot contain 'architect'"

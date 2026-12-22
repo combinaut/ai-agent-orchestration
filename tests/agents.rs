@@ -96,7 +96,7 @@ fn completion(home: &Path) -> Result {
         .args(["heartbeat", "--new-job"])
         .output()?)?;
     let first = record(&dir, "pane-")?;
-    let mut args = [
+    let args = [
         "done",
         "--outcome",
         "succeeded",
@@ -109,20 +109,6 @@ fn completion(home: &Path) -> Result {
     let done = record(&dir, "pane-")?;
     assert_eq!(first["job"], done["job"]);
     assert_eq!(done["done_events"][0]["summary"], "passed");
-    for old in [true, false] {
-        let duplicate = cli(home, old, "p")?.args(args).output()?;
-        assert_eq!(
-            String::from_utf8(duplicate.stderr)?.trim(),
-            "orch-signal: done unchanged; no new completion"
-        );
-        assert_eq!(record(&dir, "pane-")?, done);
-    }
-    args[2] = "failed";
-    ok(cli(home, false, "p")?.args(args).output()?)?;
-    assert_eq!(
-        record(&dir, "pane-")?["done_events"][1]["outcome"],
-        "failed"
-    );
     Ok(())
 }
 

@@ -65,11 +65,13 @@ fn bash_requires_a_valid_event() {
 #[test]
 fn directory_validation() {
     for name in [
-        "a+b:v", "a-b:v", "a.b:v", "a2:v", "'name'", "\"broken", "a\nb",
+        "a+b:v", "a+b:c", "a-b:v", "a.b:v", "a2:v", "'name'", "\"broken", "a\nb",
     ] {
         assert!(directory(&json!(name)).is_none(), "{name}");
     }
-    for name in ["2a:v", "a_b:v", "'name", "name'", "a/b"] {
+    for name in [
+        "2a:v", "9a:b", "a_b:v", "a_b:c", "'name", "'a", "name'", "a'", "a/b",
+    ] {
         assert_eq!(directory(&json!(name)), Some(PathBuf::from(name)));
     }
 }
@@ -126,14 +128,6 @@ fn blank_tool_names_are_invalid() {
     for name in ["", "  "] {
         assert!(agy(&json!({"toolCall":{"name":name}})).is_none());
     }
-}
-
-#[test]
-fn directory_names_with_colons_and_quotes() {
-    for path in ["9a:b", "a_b:c", "'a", "a'"] {
-        assert_eq!(directory(&json!(path)), Some(PathBuf::from(path)));
-    }
-    assert_eq!(directory(&json!("a+b:c")), None);
 }
 
 #[test]

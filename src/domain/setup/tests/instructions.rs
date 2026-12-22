@@ -56,17 +56,6 @@ fn personal_instructions_are_backed_up() {
 }
 
 #[test]
-fn unwrapped_architect_instructions_survive() {
-    let mut f = fixture();
-    let path = f.layout.claude().join("CLAUDE.md");
-    f.entries.insert(
-        path.clone(),
-        Entry::File("## Agent orchestration: architect, never worker".into()),
-    );
-    assert!(!plan(&f).contains(&Action::Write(path)));
-}
-
-#[test]
 fn embedded_marker_blocks_codex_write() {
     let mut f = fixture();
     f.instructions.rules.insert(

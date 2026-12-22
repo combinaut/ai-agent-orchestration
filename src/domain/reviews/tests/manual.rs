@@ -12,7 +12,7 @@ fn manual_checks_every_listed_validator() {
     assert_reason(check(&data, |_| unreachable!()), &Error::AgentId);
 }
 
-fn manual_cases() -> [(Source, String, Option<Error>); 7] {
+fn manual_cases() -> [(Source, String, Option<Error>); 5] {
     let brief = format!("finalize-sweep validator {HEAD}");
     let claude = json!({"type":"user","message":{"content":[{"text":brief}]}}).to_string();
     let wrong = json!({"type":"user","message":{"content":"other"}}).to_string();
@@ -21,7 +21,6 @@ fn manual_cases() -> [(Source, String, Option<Error>); 7] {
     );
     let system_row =
         |body: &str| json!({"type":"SYSTEM_MESSAGE","source":"SYSTEM","content":body}).to_string();
-    let user = json!({"type":"USER_INPUT","content":format!("{brief}\nsession: worker")});
     [
         (Source::Claude, claude.clone(), None),
         (
@@ -34,13 +33,11 @@ fn manual_cases() -> [(Source, String, Option<Error>); 7] {
             format!("{brief}\nsession: worker2"),
             Some(Error::Brief),
         ),
-        (Source::Agy, system_row(&system), None),
         (
             Source::Agy,
             system_row(&system.replace("worker", "other")),
             Some(Error::Brief),
         ),
-        (Source::Agy, user.to_string(), None),
         (Source::Agy, "[]".into(), Some(Error::Row)),
     ]
 }

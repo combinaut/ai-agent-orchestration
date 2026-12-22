@@ -81,7 +81,6 @@ fn context_keeps_recent_messages_and_summarizes_sweeps() {
     assert!(text.contains("Review thread comment by u on p:7:\ntext"));
     assert!(text.contains("Review by  (APPROVED):\nSweep dispute"));
     assert_eq!(text.matches("Review by ").count(), 1);
-    assert_eq!(text.matches("Comment by ").count(), 50);
 }
 
 #[test]

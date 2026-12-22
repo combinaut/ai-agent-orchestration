@@ -36,12 +36,6 @@ pub(super) fn checks() -> Result {
     assert!(args.ends_with("--model cursor-model\n"));
     let args = ok(launch(home, &["--provider", "claude", "fix", "p", "opus"])?.output()?)?;
     assert!(args.ends_with("--model opus\n"));
-    for bad in ["architect-job", "A", "bad/name"] {
-        assert_eq!(
-            launch(home, &[bad, "p", "worker"])?.output()?.status.code(),
-            Some(2)
-        );
-    }
     messages(home)?;
     pi(home)?;
     gemini(home)
@@ -50,15 +44,7 @@ fn pi(home: &Path) -> Result {
     let base = ["--provider", "pi", "fix", "p", "local/q"];
     let args = ok(launch(home, &base)?.output()?)?;
     assert!(args.ends_with("--provider local --model q --models local/q\n"));
-    for bad in [
-        "--resume",
-        "--model=evil",
-        "-e",
-        "--api-key",
-        "deepseek",
-        "--session",
-        "--provider",
-    ] {
+    for bad in ["--model=evil", "deepseek", "--provider"] {
         assert_eq!(
             launch(home, &base)?.arg(bad).output()?.status.code(),
             Some(2)

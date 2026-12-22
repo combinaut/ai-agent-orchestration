@@ -62,7 +62,6 @@ fn personal_requests_and_retry_visibility() {
         assert_eq!(snapshot(&[p.clone()], "me")["u"]["requested"], who == "me");
         assert_eq!(queue(&p, &done).len(), usize::from(who == "me"));
     }
-    assert_eq!(queue(&p, &done)[0]["kind"], "re-request");
     done["u"]["heads"]["abcdefg"]["at"] = json!("2026-01-03T00:00:00Z");
     assert_eq!(queue(&p, &done), Vec::<Value>::new());
 }

@@ -142,6 +142,9 @@ mod tests {
             "ask --question q --options a --timeout 5 more",
             "ask --question q --bad a",
             "ask --question q --options -a",
+            "ask --question -a --options x",
+            "answer q a",
+            "done --outcome failed --report a --summary -a",
             "done --outcome failed --report x",
             "done --report x --outcome failed --summary s",
             "done --outcome failed --report x --summary s --bad",
@@ -153,40 +156,21 @@ mod tests {
                 "{line}"
             );
         }
-        for t in ["", "abc", "5x", "-1", "1.5"] {
-            assert!(!valid(&[
+        invalid_timeouts();
+    }
+
+    fn invalid_timeouts() {
+        for timeout in ["", "abc", "5x", "-1", "1.5"] {
+            let args = [
                 "ask",
                 "--question",
                 "q",
                 "--options",
                 "a",
                 "--timeout",
-                t
-            ]));
+                timeout,
+            ];
+            assert!(!valid(&args), "{timeout}");
         }
-    }
-    #[test]
-    fn restricted() {
-        assert!(valid(&["heartbeat", "--new-job"]));
-        assert!(valid(&[
-            "ask",
-            "--question",
-            "a",
-            "--options",
-            "a|b",
-            "--timeout",
-            "10"
-        ]));
-        assert!(!valid(&["ask", "--question", "-a", "--options", "x"]));
-        assert!(!valid(&["answer", "q", "a"]));
-        assert!(!valid(&[
-            "done",
-            "--outcome",
-            "failed",
-            "--report",
-            "a",
-            "--summary",
-            "-a"
-        ]));
     }
 }

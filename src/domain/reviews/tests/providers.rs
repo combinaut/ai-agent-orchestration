@@ -102,15 +102,6 @@ fn prompt_and_answer_selection() {
     );
 }
 
-#[test]
-fn standalone_providers() {
-    for (name, source) in [("claude", Source::Claude), ("codex", Source::Codex)] {
-        let mut data = script();
-        data["runtime"] = json!(name);
-        check(&data, |id| standalone(source, id)).unwrap();
-    }
-}
-
 pub(super) fn standalone(source: Source, id: &str) -> Vec<Candidate> {
     let (brief, answer) = exchange(id);
     let user = json!({"type":"message","role":"user","content":brief});

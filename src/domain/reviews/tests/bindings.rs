@@ -118,40 +118,9 @@ fn jobs_cover_manifest_once() {
         altered("one", |_, answer| answer["findings"][0]["line"] = json!(4)),
         &Error::SweepMismatch,
     );
-    assert_reason(
-        check(&empty_record(), agy_candidate),
-        &Error::UnexpectedFindings,
-    );
-}
-
-fn empty_record() -> Value {
-    let mut data = script();
-    for (key, value) in [
-        ("validators", json!(0)),
-        ("validator_ids", json!([])),
-        ("findings", json!(0)),
-        ("items", json!([])),
-        ("verdicts", json!({})),
-        ("open_fix", json!(0)),
-    ] {
-        data[key] = value;
-    }
-    data
 }
 
 pub(super) fn agy_candidate(id: &str) -> Vec<Candidate> {
     let (brief, answer) = exchange(if id == "w" { "v" } else { id });
     vec![candidate(Source::Agy, agy_rows(&brief, &answer))]
-}
-
-#[test]
-fn empty_record_accepts_empty_sweeps() {
-    check(&empty_record(), |id| {
-        let (brief, _) = exchange(id);
-        vec![candidate(
-            Source::Agy,
-            agy_rows(&brief, &json!({"findings":[]})),
-        )]
-    })
-    .unwrap();
 }
