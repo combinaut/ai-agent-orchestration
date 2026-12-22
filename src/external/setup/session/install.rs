@@ -154,6 +154,11 @@ impl Session {
             Action::Update(path) => tx.update(path, self.revision.trim())?,
             _ => writer.execute(action)?,
         }
+        if let Action::Remove(path) = action
+            && let Some(record) = &mut writer.record
+        {
+            record.removed(&self.facts, path)?;
+        }
         Ok(())
     }
 }

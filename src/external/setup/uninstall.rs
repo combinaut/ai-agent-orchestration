@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use std::io::Write;
 mod blocks;
 mod legacy;
+mod services;
 
 mod binary;
 pub(super) use binary::binary_current;
@@ -86,18 +87,7 @@ impl Record {
             Action::Link(p, target) | Action::Relocate(p, target) => {
                 self.links.insert(p.clone(), target.clone());
             }
-            Action::Register(p) => {
-                let name = p
-                    .file_name()
-                    .ok_or_else(|| Error::Probe("Missing unit name".into()))?;
-                let installed = f.units.service_dir.join(name);
-                let unit = if f.layout.system == crate::domain::setup::System::Mac {
-                    &installed
-                } else {
-                    p
-                };
-                self.services.insert(unit.canonicalize()?);
-            }
+            Action::Register(p) => self.register(f, p)?,
             Action::Plugin(p) => {
                 self.plugins.insert(id(p)?, p.clone());
             }

@@ -8,7 +8,9 @@ case "$1" in
  bootout) /bin/rm "$HOME/bin/${2##*/}";;
  --user) case "$2" in
     is-active) test -f "$HOME/bin/$4";;
-    enable) : > "$HOME/bin/${4##*/}";;
+    enable) : > "$HOME/bin/${4##*/}"
+        /bin/mkdir -p "$HOME/.config/systemd/user"
+        /bin/ln -sf "$4" "$HOME/.config/systemd/user/${4##*/}";;
     disable) /bin/rm -f "$HOME/bin/$4";;
  esac;;
 esac
@@ -24,25 +26,13 @@ fn seed(root: &Path, name: &str, bytes: &[u8]) {
 fn upgrade_uninstalls_watcher_services_and_integrations() {
     let tmp = home();
     let root = &tmp.path().canonicalize().unwrap();
-    for manager in ["launchctl", "systemctl"] {
-        fs::write(root.join("bin").join(manager), MANAGER).unwrap();
-    }
-    fs::write(root.join("bin/herdr"), HERDR).unwrap();
+    configure_watchers(root);
     seed(root, ".claude/.orch-links", b"");
-    seed(
-        root,
-        ".claude/orchestration.toml",
-        b"[watchers]\nservice=true\n[herdr]\nbin='/bin/herdr'\nsocket='/sock'\n[pr]\nauthor='me'\n",
-    );
     let (unit, font) = legacy_files(root);
     let agy = ".gemini/config/plugins/ai-agent-orchestration/hooks.json";
     seed(root, agy, br#"{"ai-agent-orchestration-guard-bash":{}}"#);
     install_env(root, "herdr");
-    let job = root.join(if cfg!(target_os = "macos") {
-        "bin/orch.coord-watcher-context"
-    } else {
-        "bin/orch.coord-watcher-context.service"
-    });
+    let job = context_job(root);
     assert!(job.is_file());
     let result = uninstall(root, &["--yes"], "");
     assert!(!job.exists(), "{result}");
@@ -58,6 +48,7 @@ fn upgrade_uninstalls_watcher_services_and_integrations() {
 }
 
 fn legacy_files(root: &Path) -> (&'static str, &'static str) {
+    seed(root, ".claude/.orch-links", b"");
     let (unit, font) = if cfg!(target_os = "macos") {
         seed(
             root,
@@ -81,4 +72,42 @@ fn legacy_files(root: &Path) -> (&'static str, &'static str) {
         &fs::read("env/herdr/agents-plugin/font/HerdrSidebarIcons-Regular.ttf").unwrap(),
     );
     (unit, font)
+}
+
+#[test]
+fn uninstall_reports_no_kept_services_after_watchers_disabled() {
+    let tmp = home();
+    let root = &tmp.path().canonicalize().unwrap();
+    configure_watchers(root);
+    install_env(root, "herdr");
+    let job = context_job(root);
+    assert!(job.is_file());
+    let off = super::super::command(root, "herdr")
+        .env("ORCH_WATCHERS_SERVICE", "0")
+        .output()
+        .unwrap();
+    assert!(off.status.success(), "{off:?}");
+    assert!(!job.exists());
+    let result = uninstall(root, &["--yes"], "");
+    assert!(result.contains("Uninstalled orch."), "{result}");
+}
+
+fn configure_watchers(root: &Path) {
+    for manager in ["launchctl", "systemctl"] {
+        fs::write(root.join("bin").join(manager), MANAGER).unwrap();
+    }
+    fs::write(root.join("bin/herdr"), HERDR).unwrap();
+    seed(
+        root,
+        ".claude/orchestration.toml",
+        b"[watchers]\nservice=true\n[herdr]\nbin='/bin/herdr'\nsocket='/sock'\n[pr]\nauthor='me'\n",
+    );
+}
+
+fn context_job(root: &Path) -> std::path::PathBuf {
+    root.join(if cfg!(target_os = "macos") {
+        "bin/orch.coord-watcher-context"
+    } else {
+        "bin/orch.coord-watcher-context.service"
+    })
 }
