@@ -1,4 +1,5 @@
 mod input;
+mod navigation;
 mod plan;
 mod recovery;
 mod rows;
@@ -53,6 +54,7 @@ struct App {
     ready: bool,
     error: String,
     finish: Vec<String>,
+    buttons: navigation::Buttons,
     hits: Vec<(ratatui::layout::Rect, usize)>,
 }
 
@@ -70,6 +72,7 @@ impl App {
             ready: false,
             error: String::new(),
             finish: vec![],
+            buttons: navigation::Buttons::default(),
             hits: vec![],
         }
     }
@@ -88,7 +91,10 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
     app.configure(session);
     let stop = window::signals()?;
     let (screen, mut term) = window::Screen::enter()?;
-    match drive(&mut app, session, &mut term, &stop) {
+    let keyboard = navigation::Keyboard::enter()?;
+    let result = drive(&mut app, session, &mut term, &stop);
+    drop(keyboard);
+    match result {
         Err(Error::Io(e))
             if e.kind() == io::ErrorKind::Interrupted || e.raw_os_error() == Some(5) =>
         {
@@ -132,7 +138,7 @@ fn drive(
         let previous = app.page;
         app.event(&event::read()?);
         if app.page == Page::Plan && previous != Page::Plan {
-            preview(app, session, &mut config, previous);
+            recovery::preview(app, session, &mut config, previous);
         }
         if app.page == Page::Install {
             recovery::apply(app, session, &mut config, term, stop)?;
@@ -142,23 +148,6 @@ fn drive(
         }
     }
     Ok(())
-}
-
-fn preview(app: &mut App, session: &mut Session, config: &mut String, previous: Page) {
-    match app
-        .form
-        .render()
-        .and_then(|text| Ok((session.preview(&text)?, text)))
-    {
-        Ok((actions, text)) => {
-            app.groups = plan::groups(&actions);
-            *config = text;
-        }
-        Err(error) => {
-            app.visit(previous);
-            app.error = error.to_string();
-        }
-    }
 }
 
 fn install(

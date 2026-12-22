@@ -123,6 +123,14 @@ impl App {
         } else {
             ""
         };
+        let home = &self.form.detected.home;
+        let path = std::path::Path::new(value);
+        if path.is_absolute()
+            && let Ok(tail) = path.strip_prefix(home)
+            && !home.as_os_str().is_empty()
+        {
+            return format!("{label}  [ ~/{} ]", tail.display());
+        }
         format!("{label}  [ {value}{marker} ]")
     }
 
@@ -168,32 +176,6 @@ impl App {
             Page::Plan if !self.note.is_empty() => self.note,
             Page::Plan => "Old files are kept as backups.",
             Page::Models(i) if TOOLS[i].local => "Enter a local model as provider/model-id.",
-            _ => "",
-        }
-    }
-
-    pub(super) fn footer(&self) -> &'static str {
-        if self.editor.is_some() {
-            return "Enter save · Ctrl+U clear · Esc cancel";
-        }
-        match self.page {
-            Page::Check => "Enter next · q quit",
-            Page::Tools if self.index == 0 => {
-                "↑↓ move · Enter models · Tab next · Esc back · q quit"
-            }
-            Page::Tools => "↑↓ move · Space on/off · Enter models · Tab next · Esc back · q quit",
-            Page::Models(_) => "↑↓ move · Enter edit · Tab done · Esc back · q quit",
-            Page::Settings => "↑↓ move · Enter edit · Tab next · Esc back · q quit",
-            Page::Plan if self.undo == Some(true) => "Enter confirm undo · Esc cancel · q quit",
-            Page::Plan if !self.error.is_empty() => "Enter review setup · q quit",
-            Page::Plan => match self.selected() {
-                Some((i, _)) if self.groups[i].open => {
-                    "↑↓ move · ← close group · Enter install · Esc back · q quit"
-                }
-                Some(_) => "↑↓ move · → open group · Enter install · Esc back · q quit",
-                None => "Enter finish · Esc back · q quit",
-            },
-            Page::Done => "Enter close",
             _ => "",
         }
     }

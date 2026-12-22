@@ -41,6 +41,7 @@ pub(crate) fn detect(facts: &Facts) -> Detection {
         output(Path::new("gh"), &["api", "user", "--jq", ".login"])
     };
     Detection {
+        home: home.clone(),
         codex_model: codex_model(&facts.layout.codex).unwrap_or_default(),
         found: std::array::from_fn(|i| TOOLS[i].detected(|name| which::which(name).is_ok())),
         checks,

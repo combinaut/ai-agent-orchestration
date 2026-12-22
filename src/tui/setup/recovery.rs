@@ -61,3 +61,20 @@ impl App {
             .then_some(false);
     }
 }
+
+pub(super) fn preview(app: &mut App, session: &mut Session, config: &mut String, previous: Page) {
+    match app
+        .form
+        .render()
+        .and_then(|text| Ok((session.preview(&text)?, text)))
+    {
+        Ok((actions, text)) => {
+            app.groups = super::plan::groups(&actions);
+            *config = text;
+        }
+        Err(error) => {
+            app.visit(previous);
+            app.error = error.to_string();
+        }
+    }
+}

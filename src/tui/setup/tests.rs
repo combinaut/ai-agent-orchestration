@@ -7,7 +7,8 @@ fn wizard() -> App {
         codex_model: String::new(),
         found: [true, true, false, false, false],
         author: "sleistner".into(),
-        bin: "/bin/herdr".into(),
+        home: "/Users/test".into(),
+        bin: "/Users/test/.local/bin/herdr".into(),
         socket: "/tmp/herdr.sock".into(),
         checks: vec![
             "✓ macOS · arm64".into(),
@@ -121,10 +122,10 @@ fn ordered_edits_and_quit() {
     keys(&mut app, &[Key::Enter]);
     assert!(app.page == Page::Check);
     app.ready = true;
+    app.next();
     keys(
         &mut app,
         &[
-            Key::Enter,
             Key::Char(' '),
             Key::Down,
             Key::Enter,
@@ -153,12 +154,12 @@ fn ordered_edits_and_quit() {
 fn expanded_groups_scroll_and_close() {
     let mut app = wizard();
     app.ready = true;
-    keys(
-        &mut app,
-        &[Key::Enter, Key::Tab, Key::Tab, Key::Right, Key::Down],
-    );
+    app.visit(Page::Plan);
+    keys(&mut app, &[Key::Right, Key::Down]);
     assert!(picture(&mut app, 35).contains("/kit"));
     keys(&mut app, &[Key::Left, Key::Char('q'), Key::Enter]);
     assert!(!app.groups[0].open);
     assert!(app.page == Page::Exit);
 }
+
+mod navigation;

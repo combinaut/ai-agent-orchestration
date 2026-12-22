@@ -8,24 +8,32 @@ impl App {
         }
         match event {
             Event::Key(k) if k.kind == KeyEventKind::Press => self.key(*k),
-            Event::Mouse(m)
-                if m.kind == MouseEventKind::Down(MouseButton::Left) && self.editor.is_none() =>
-            {
-                if let Some((_, i)) = self
-                    .hits
-                    .iter()
-                    .find(|(r, _)| r.contains((m.column, m.row).into()))
-                {
-                    self.index = *i;
-                }
+            Event::Mouse(m) if m.kind == MouseEventKind::Down(MouseButton::Left) => {
+                self.click((m.column, m.row).into());
             }
             _ => (),
+        }
+    }
+
+    fn click(&mut self, pos: ratatui::layout::Position) {
+        if self.buttons.back.contains(pos) {
+            self.back();
+        } else if self.buttons.next.contains(pos) {
+            self.next();
+        } else if self.editor.is_none()
+            && let Some((_, i)) = self.hits.iter().find(|(r, _)| r.contains(pos))
+        {
+            self.index = *i;
         }
     }
 
     fn key(&mut self, k: KeyEvent) {
         if k.code == Key::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
             self.visit(Page::Exit);
+            return;
+        }
+        if k.code == Key::Enter && k.modifiers.contains(KeyModifiers::CONTROL) {
+            self.next();
             return;
         }
         if self.editor.is_some() {
@@ -38,7 +46,7 @@ impl App {
         }
         self.index = widgets::step(self.index, k.code, self.len());
         match self.page {
-            Page::Check if k.code == Key::Enter => self.visit(Page::Tools),
+            _ if k.code == Key::Esc => self.back(),
             Page::Tools => self.tools(k.code),
             Page::Models(_) | Page::Settings => self.fields(k.code),
             Page::Plan => self.plan(k.code),
@@ -65,27 +73,18 @@ impl App {
         match k {
             Key::Char(' ') if self.index != 0 => self.form.enabled[self.index] ^= true,
             Key::Enter => self.visit(Page::Models(self.index)),
-            Key::Tab if self.form.fields.is_empty() => self.visit(Page::Plan),
-            Key::Tab => self.visit(Page::Settings),
-            Key::Esc => self.visit(Page::Check),
             _ => (),
         }
     }
 
     fn fields(&mut self, k: Key) {
         match (self.page, k) {
-            (Page::Models(i), Key::Esc | Key::Tab) => {
-                self.visit(Page::Tools);
-                self.index = i;
-            }
             (Page::Models(i), Key::Enter) => {
                 self.editor = Some(self.form.models[i][self.index].clone().into());
             }
             (Page::Settings, Key::Enter) => {
                 self.editor = Some(self.form.fields[self.index].text.clone().into());
             }
-            (Page::Settings, Key::Tab) => self.visit(Page::Plan),
-            (Page::Settings, Key::Esc) => self.visit(Page::Tools),
             _ => (),
         }
     }
@@ -104,7 +103,7 @@ impl App {
         }
     }
 
-    fn save(&mut self, input: &Input) {
+    pub(super) fn save(&mut self, input: &Input) {
         let value = input.value().to_owned();
         let key = match self.page {
             Page::Models(i) => TOOLS[i].models[self.index],
@@ -135,10 +134,8 @@ impl App {
 
     fn plan(&mut self, key: Key) {
         if self.undo == Some(true) {
-            match key {
-                Key::Enter => self.visit(Page::Install),
-                Key::Esc => self.undo = Some(false),
-                _ => (),
+            if key == Key::Enter {
+                self.next();
             }
             return;
         }
@@ -147,22 +144,17 @@ impl App {
             return;
         }
         if !self.error.is_empty() {
-            if key == Key::Enter {
-                self.page = Page::Install;
-            }
             return;
         }
-        match key {
-            Key::Esc if self.form.fields.is_empty() => self.visit(Page::Tools),
-            Key::Esc => self.visit(Page::Settings),
-            Key::Enter => self.visit(Page::Install),
-            Key::Right | Key::Left => {
-                if let Some((i, start)) = self.selected() {
-                    self.groups[i].open = key == Key::Right;
-                    self.index = start;
-                }
-            }
-            _ => (),
-        }
+        let Some((i, start)) = self.selected() else {
+            return;
+        };
+        self.groups[i].open = match key {
+            Key::Right => true,
+            Key::Left => false,
+            Key::Enter => !self.groups[i].open,
+            _ => return,
+        };
+        self.index = start;
     }
 }

@@ -148,7 +148,7 @@ async function status() {
 async function main() {
   fixtures()
   const shots = [
-    ['setup', 'Setup', 'setup', 18, 'Enter next'],
+    ['setup', 'Setup', 'setup', 18, 'Ctrl+Enter next'],
     ['settings', 'Settings', 'popup settings', 19, 'quota warning', 'Panels'],
     ['status-line-settings', 'Status line settings', 'popup settings', 16, 'Preview: Opus 5.5 | 81% 191k | atlas', 'Status line'],
     ['sidebar-settings', 'Sidebar settings', 'popup settings', 16, 'Architect::Search  3 workers', 'Sidebar'],

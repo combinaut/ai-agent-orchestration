@@ -5,6 +5,7 @@ pub(crate) use crate::domain::agents::providers::wizard::{TOOLS, Tool};
 
 #[derive(Default)]
 pub(crate) struct Detection {
+    pub home: std::path::PathBuf,
     pub found: [bool; TOOLS.len()],
     pub checks: Vec<String>,
     pub author: String,

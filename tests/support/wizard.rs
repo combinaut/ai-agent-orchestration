@@ -1,6 +1,8 @@
 use super::terminal;
 use super::{Path, fs, home};
 
+const NEXT: &str = "\x1b[13;5u";
+
 fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
     terminal::Popup(
         subprocess::Exec::cmd(env!("CARGO_BIN_EXE_orch"))
@@ -38,7 +40,9 @@ fn wizard(root: &Path, first: bool) {
     let screen = picture(&mut master, b"\x1b[?2026l");
     if first {
         assert!(screen.contains("Check this machine"), "{screen}");
-        master.write_all(b"\r\t\rtester\r\t\r\r").unwrap();
+        master
+            .write_all(format!("{NEXT}{NEXT}\rtester{NEXT}{NEXT}\r").as_bytes())
+            .unwrap();
     } else {
         assert!(screen.contains("up to date"), "{screen}");
         master.write_all(b"q\r").unwrap();
@@ -105,8 +109,10 @@ fn changed_config_with_identical_plan_blocks_apply() {
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
     fs::write(&config, "# changed\n").unwrap();
-    master.write_all(b"\r\t\t\r").unwrap();
-    let refusal = terminal::picture(&mut master, b"review setup");
+    master
+        .write_all(format!("{NEXT}{NEXT}{NEXT}{NEXT}").as_bytes())
+        .unwrap();
+    let refusal = terminal::picture(&mut master, b"Review setup");
     assert!(refusal.contains("installation changed"), "{refusal}");
     master.write_all(b"q").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
@@ -153,7 +159,10 @@ fn interactive_service_answers_override_empty_exports() {
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
     master
-        .write_all(b"\r\t\r\x15/answer/herdr\r\x1b[B\r\x15/answer/socket\r\t\r\r")
+        .write_all(
+            format!("{NEXT}{NEXT}\r\x15/answer/herdr\r\x1b[B\r\x15/answer/socket{NEXT}{NEXT}\r")
+                .as_bytes(),
+        )
         .unwrap();
     let screen = terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success(), "{screen}");
@@ -171,25 +180,8 @@ fn interactive_service_answers_override_empty_exports() {
     assert!(root.join("bin/services").is_file());
 }
 
-#[test]
-fn signed_in_github_login_fills_author() {
-    use std::io::Write;
-    let tmp = home();
-    let root = tmp.path();
-    fs::write(
-        root.join("bin/gh"),
-        "#!/bin/sh\ntest \"$*\" = 'api user --jq .login' || exit 1\necho octocat\n",
-    )
-    .unwrap();
-    let (mut master, slave) = terminal::terminal();
-    let child = launch(root, &slave);
-    terminal::picture(&mut master, b"\x1b[?2026l");
-    master.write_all(b"\r\t").unwrap();
-    terminal::picture(&mut master, b"octocat");
-    master.write_all(b"q").unwrap();
-    terminal::picture(&mut master, b"\x1b[?1049l");
-    assert!(exit(&child).success());
-}
+#[path = "wizard/author.rs"]
+mod author;
 
 fn exit(child: &terminal::Popup) -> subprocess::ExitStatus {
     child
