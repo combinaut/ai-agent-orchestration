@@ -64,16 +64,19 @@ fn legacy_guard_refreshes_only_for_bash() {
             Some("/custom guard.toml"),
         );
         let groups = doc["hooks"]["PreToolUse"].as_array().unwrap();
-        if matcher == "Read" {
+        let bash_group = if matcher == "Read" {
             assert_eq!(groups.len(), 2, "{matcher}: {command}");
             assert_eq!(groups[0], group, "existing Read entry: {command}");
             assert_eq!(groups[1]["matcher"], "Bash");
-            assert_eq!(groups[1]["hooks"][0]["command"], MANAGED);
+            &groups[1]
         } else {
             assert_eq!(groups.len(), 1, "{matcher}: {command}");
             assert_eq!(groups[0]["matcher"], matcher);
-            assert_eq!(groups[0]["hooks"][0]["command"], MANAGED);
-        }
+            &groups[0]
+        };
+        let hooks = bash_group["hooks"].as_array().unwrap();
+        assert_eq!(hooks.len(), 1, "{matcher}: expected one managed guard hook");
+        assert_eq!(hooks[0]["command"], MANAGED);
     }
 }
 
