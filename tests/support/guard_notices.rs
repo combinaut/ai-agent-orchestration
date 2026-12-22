@@ -1,5 +1,5 @@
-use super::{Path, PermissionsExt, command, fs, home};
-use serde_json::json;
+use super::{PermissionsExt, command, fs, home};
+use serde_json::{Value, json};
 
 #[test]
 fn setup_reports_bash_guard_failure_modes() {
@@ -10,12 +10,8 @@ fn setup_reports_bash_guard_failure_modes() {
         ("2.1.295", "Read", "orch guard", false, false),
         ("2.1.295", "Bash", "custom hook", false, false),
     ] {
-        let temp = home();
-        let root = temp.path();
-        write_fixture(root, version, matcher, hook);
-        let result = command(root, "none").output().unwrap();
-        assert!(result.status.success(), "{result:?}");
-        let output = String::from_utf8(result.stdout).unwrap();
+        let hook = json!({"type":"command","command":hook,"onFailure":"continue"});
+        let output = setup_output(version, matcher, &hook);
         assert_eq!(
             output.contains("requires Claude Code 2.1.295"),
             version_notice,
@@ -29,7 +25,32 @@ fn setup_reports_bash_guard_failure_modes() {
     }
 }
 
-fn write_fixture(root: &Path, version: &str, matcher: &str, hook: &str) {
+#[test]
+fn setup_reports_guard_matchers_without_failure_policy() {
+    let guard = json!({"type":"command","command":"orch guard"});
+    let blocking = json!({"type":"command","command":"orch guard","onFailure":"block"});
+    let unrelated = json!({"type":"command","command":"custom hook"});
+    for (matcher, hook, expect_notice) in [
+        ("^Bash$", &guard, true),
+        ("*", &guard, true),
+        ("Bash|Read", &guard, true),
+        ("Bash", &guard, false),
+        ("Read", &guard, false),
+        ("Bash|Read", &blocking, false),
+        ("Bash|Read", &unrelated, false),
+    ] {
+        let output = setup_output("2.1.295", matcher, hook);
+        assert_eq!(
+            output.contains("The Bash guard has no onFailure on a non-exact matcher"),
+            expect_notice,
+            "{matcher}: {hook}"
+        );
+    }
+}
+
+fn setup_output(version: &str, matcher: &str, hook: &Value) -> String {
+    let temp = home();
+    let root = temp.path();
     let claude = root.join("bin/claude");
     fs::write(&claude, format!("#!/bin/sh\nprintf '%s\\n' '{version}'\n")).unwrap();
     fs::set_permissions(claude, fs::Permissions::from_mode(0o700)).unwrap();
@@ -37,9 +58,12 @@ fn write_fixture(root: &Path, version: &str, matcher: &str, hook: &str) {
         root.join(".claude/settings.json"),
         json!({"hooks":{"PreToolUse":[{
             "matcher":matcher,
-            "hooks":[{"type":"command","command":hook,"onFailure":"continue"}]
+            "hooks":[hook]
         }]}})
         .to_string(),
     )
     .unwrap();
+    let result = command(root, "none").output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    String::from_utf8(result.stdout).unwrap()
 }

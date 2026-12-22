@@ -4,7 +4,7 @@
 
 ## Claude Code hook failures
 
-On Claude Code 2.1.295 or later, setup sets `onFailure: "block"` for its exact `Bash` hook when the setting is absent. If the guard fails to start, crashes, or times out, Claude Code blocks the Bash call. Older or undetected Claude Code and an explicit `onFailure: "continue"` can let the call proceed after a guard failure. Setup reports these conditions and preserves explicit hook settings. [Claude Code hook failure handling](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
+On Claude Code 2.1.295 or later, setup sets `onFailure: "block"` for its exact `Bash` hook when the setting is absent. If the guard fails to start, crashes, or times out, Claude Code blocks the Bash call. Older or undetected Claude Code and an explicit `onFailure: "continue"` can let the call proceed after a guard failure. Setup reports these conditions and preserves explicit hook settings. It also warns when a guard hook that matches Bash through a pattern such as `^Bash$`, `*`, or `Bash|Read` has no `onFailure` setting. Claude Code can proceed after a guard failure in that case. Set `onFailure` to `"block"` on the guard hook to block calls when it fails. [Claude Code hook failure handling](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
 
 If a broken guard blocks every Bash call, use a separate terminal to run `command -v orch` and `orch --version`. Repair the installation if the binary is missing or fails to run. Check the guard command and its `ORCH_CONFIG` path in `~/.claude/settings.json`, then run `orch setup` to refresh the hook. Open a new Claude Code session and try a harmless Bash command such as `pwd`.
 

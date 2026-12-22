@@ -16,32 +16,59 @@ pub(crate) fn guard_failure_notices(facts: &Facts) -> impl Iterator<Item = &'sta
     let version = (!facts.links_only && !supports_block(facts)).then_some(
         "Blocking Bash when the guard fails requires Claude Code 2.1.295 or later. Setup could not verify a supported version.",
     );
-    let explicit = (!facts.links_only && continues_on_failure(facts)).then_some(
+    let policies = failure_policies(facts);
+    let explicit = policies.continues.then_some(
         "The Bash guard has onFailure: continue. Claude Code can run Bash when the guard fails.",
     );
-    version.into_iter().chain(explicit)
+    let unset = policies.unset_on_pattern.then_some(
+        "The Bash guard has no onFailure on a non-exact matcher. Claude Code can run Bash when the guard fails.",
+    );
+    version.into_iter().chain(explicit).chain(unset)
 }
 
-fn continues_on_failure(facts: &Facts) -> bool {
+#[derive(Default)]
+struct FailurePolicies {
+    continues: bool,
+    unset_on_pattern: bool,
+}
+
+fn failure_policies(facts: &Facts) -> FailurePolicies {
+    let mut policies = FailurePolicies::default();
+    if facts.links_only {
+        return policies;
+    }
     let path = facts.layout.claude().join("settings.json");
     let Some(settings) = facts
         .content(&path)
         .and_then(|body| serde_json::from_str::<Value>(body).ok())
     else {
-        return false;
+        return policies;
     };
     let guard = guard_command(facts);
+    for (matcher, hook) in bash_hooks(&settings) {
+        if hook["command"]
+            .as_str()
+            .is_some_and(|cmd| cmd == guard || outdated(cmd, &guard))
+        {
+            policies.continues |= hook["onFailure"] == "continue";
+            policies.unset_on_pattern |= matcher != "Bash" && hook.get("onFailure").is_none();
+        }
+    }
+    policies
+}
+
+fn bash_hooks(settings: &Value) -> impl Iterator<Item = (&str, &Value)> {
     settings["hooks"]["PreToolUse"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|group| bash(group["matcher"].as_str().unwrap_or("")))
-        .filter_map(|group| group["hooks"].as_array())
-        .flatten()
-        .any(|hook| {
-            hook["onFailure"] == "continue"
-                && hook["command"]
-                    .as_str()
-                    .is_some_and(|cmd| cmd == guard || outdated(cmd, &guard))
+        .flat_map(|group| {
+            let matcher = group["matcher"].as_str().unwrap_or("");
+            group["hooks"]
+                .as_array()
+                .filter(|_| bash(matcher))
+                .into_iter()
+                .flatten()
+                .map(move |hook| (matcher, hook))
         })
 }
