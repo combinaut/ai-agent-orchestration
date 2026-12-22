@@ -44,6 +44,18 @@ fn done_fits_at_eighty_columns_and_twenty_four_rows() {
 }
 
 #[test]
+fn refused_plan_displays_its_reasons() {
+    let reasons = ["Herdr needs an update", "The destination is already owned"];
+    let actions = reasons.map(|reason| Action::Refuse(reason.into()));
+    let mut app = App::new(wizard().form, false, &actions, 0);
+    let frame = picture_at(&mut app, 80, 24);
+    assert!(frame.contains("Plan: 2 refusals"), "{frame}");
+    for reason in reasons {
+        assert!(frame.contains(reason), "{frame}");
+    }
+}
+
+#[test]
 fn active_question_has_a_marker_and_adjacent_help() {
     let mut app = wizard();
     for stage in [Stage::Ask(2), Stage::Edit(2)] {

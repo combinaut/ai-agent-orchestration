@@ -88,6 +88,16 @@ pub(super) fn linked(facts: &Facts) -> usize {
         .count()
 }
 
+pub(super) fn refusals(actions: &[Action]) -> Vec<String> {
+    actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Refuse(reason) => Some(format!("  {reason}")),
+            _ => None,
+        })
+        .collect()
+}
+
 pub(super) fn summary(actions: &[Action], linked: usize) -> String {
     let mut counts = std::collections::BTreeMap::new();
     for action in actions {

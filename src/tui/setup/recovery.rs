@@ -88,6 +88,7 @@ pub(super) fn preview(app: &mut App, session: &mut Session, config: &mut String)
         Ok((actions, text)) => {
             app.groups = super::plan::groups(&actions);
             app.summary = super::plan::summary(&actions, super::plan::linked(&session.facts));
+            app.refusals = super::plan::refusals(&actions);
             *config = text;
         }
         Err(error) => {

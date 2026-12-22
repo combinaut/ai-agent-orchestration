@@ -87,17 +87,20 @@ impl App {
             None if self.undo == Some(true) => {
                 rows.push("Restore old paths with current data?".into());
             }
-            None => {
-                rows.push(String::new());
-                if !self.note.is_empty() {
-                    rows.push(self.note.into());
-                }
-                if self.undo.is_some() {
-                    rows.push("u  undo setup".into());
-                }
-                rows.push(self.summary.clone());
-            }
+            None => self.plan_rows(rows),
         }
+    }
+
+    fn plan_rows(&self, rows: &mut Vec<String>) {
+        rows.push(String::new());
+        if !self.note.is_empty() {
+            rows.push(self.note.into());
+        }
+        if self.undo.is_some() {
+            rows.push("u  undo setup".into());
+        }
+        rows.push(self.summary.clone());
+        rows.extend(self.refusals.iter().cloned());
     }
 
     fn tool(&self, i: usize) -> String {

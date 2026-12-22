@@ -55,6 +55,7 @@ struct App {
     error: String,
     finish: Vec<String>,
     summary: String,
+    refusals: Vec<String>,
     hits: Vec<(ratatui::layout::Rect, usize)>,
 }
 
@@ -73,6 +74,7 @@ impl App {
             error: String::new(),
             finish: vec![],
             summary: plan::summary(actions, linked),
+            refusals: plan::refusals(actions),
             hits: vec![],
         }
     }
