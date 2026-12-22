@@ -24,6 +24,8 @@ pub(super) fn optional(layout: &Layout, dest: &Path) -> bool {
         Some(
             "notes/notes.md"
                 | "notes/notes.lock"
+                | "state/todo/user-todo-state.json"
+                | "state/todo/user-todo-state.lock"
                 | "state/todo/user-todo.md"
                 | "state/todo/user-todo.state.json"
                 | "state/todo/user-todo.state.json.lock"

@@ -22,7 +22,12 @@ impl ClaudePaths {
             return path;
         };
         let area = match relative.to_str() {
-            Some("user-todo.md" | "user-todo.state.json") => "todo",
+            Some(
+                "user-todo.md"
+                | "user-todo.state.json"
+                | "user-todo-state.json"
+                | "user-todo-state.lock",
+            ) => "todo",
             Some("open-work.json") => "open-work",
             _ => return path,
         };

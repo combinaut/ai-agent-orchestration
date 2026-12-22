@@ -18,6 +18,8 @@ const COORD: &[(&str, &str)] = &[
     ("watchers/prod-context", "state/watchers"),
     ("worker-signals", "state/signals"),
     ("questions", "state/questions"),
+    ("user-todo-state.json", "state/todo/user-todo-state.json"),
+    ("user-todo-state.lock", "state/todo/user-todo-state.lock"),
     ("user-todo.md", "state/todo/user-todo.md"),
     ("user-todo.state.json", "state/todo/user-todo.state.json"),
     (
@@ -59,7 +61,13 @@ pub(super) fn panel_file(layout: &Layout, old: &Path, dest: &Path) -> bool {
     };
     matches!(
         name.to_str(),
-        Some("user-todo.md" | "user-todo.state.json" | "open-work.json")
+        Some(
+            "user-todo.md"
+                | "user-todo.state.json"
+                | "user-todo-state.json"
+                | "user-todo-state.lock"
+                | "open-work.json"
+        )
     ) && old.is_file()
         && !dest.is_symlink()
         && (!dest.exists() || dest.is_file())

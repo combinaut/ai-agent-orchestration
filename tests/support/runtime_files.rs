@@ -33,6 +33,7 @@ fn rerun_archives_older_todo_data() {
     install(root);
     for (name, body, other) in [
         ("user-todo.md", "current", "legacy"),
+        ("user-todo-state.json", "legacy", "current"),
         ("user-todo.state.json", "legacy", "current"),
     ] {
         let alias = root.join(".claude/coordinator").join(name);
@@ -52,7 +53,12 @@ fn rerun_archives_older_todo_data() {
 }
 
 fn seed_runtime_files(root: &std::path::Path) {
-    for name in ["user-todo.md", "user-todo.state.json", "open-work.json"] {
+    for name in [
+        "user-todo.md",
+        "user-todo.state.json",
+        "user-todo-state.json",
+        "open-work.json",
+    ] {
         let old = root.join(".claude/coordinator").join(name);
         let new = fs::read_link(&old).unwrap();
         fs::remove_file(&old).unwrap();
@@ -73,5 +79,25 @@ fn assert_todo_aliases(root: &std::path::Path) {
     for name in ["user-todo.md", "user-todo.state.json"] {
         let alias = root.join(".claude/coordinator").join(name);
         assert!(alias.is_symlink() && alias.is_file(), "{alias:?}");
+    }
+}
+
+#[test]
+fn upgrade_preserves_todo_dismissals_and_snoozes() {
+    let tmp = home();
+    let root = tmp.path();
+    let old = root.join(".claude/coordinator");
+    fs::create_dir_all(&old).unwrap();
+    let saved = r#"{"dismissed":["ship"],"later":{"review":4102444800}}"#;
+    fs::write(old.join("user-todo-state.json"), saved).unwrap();
+    fs::write(old.join("user-todo-state.lock"), "").unwrap();
+    install(root);
+    for (name, body) in [
+        ("user-todo-state.json", saved),
+        ("user-todo-state.lock", ""),
+    ] {
+        let dest = root.join(".orch/state/todo").join(name);
+        assert_eq!(fs::read_to_string(&dest).unwrap(), body);
+        assert_eq!(fs::read_link(old.join(name)).unwrap(), dest);
     }
 }
