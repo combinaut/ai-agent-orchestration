@@ -179,11 +179,11 @@ fn check_logo_matches_the_readme() {
 fn logo_fits_only_on_the_check_screen() {
     let mut app = wizard();
     let width = u16::try_from(ratatui::text::Text::from(view::LOGO).width()).unwrap();
-    let wide = picture_at(&mut app, width, 28);
-    assert!(wide.contains(view::LOGO), "{wide}");
-    assert!(wide.contains("Check this machine"));
+    let wide = picture_at(&mut app, width, 25);
+    let title = format!("{}\n\nCheck this machine", view::LOGO);
+    assert!(wide.contains(&title), "{wide}");
     assert!(!picture_at(&mut app, width - 1, 28).contains("▄▀█"));
-    assert!(!picture_at(&mut app, width, 18).contains("▄▀█"));
+    assert!(!picture_at(&mut app, width, 24).contains("▄▀█"));
     app.visit(Page::Tools);
     assert!(!picture_at(&mut app, width, 28).contains("▄▀█"));
 }

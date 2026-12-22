@@ -23,11 +23,11 @@ impl App {
         if self.page != Page::Check || usize::from(area.width) < Text::from(LOGO).width() {
             return widgets::paragraph(heading.into()).bold();
         }
-        let rows = self.rows().len() + LOGO.lines().count() + 8;
+        let rows = self.rows().len() + LOGO.lines().count() + 9;
         if usize::from(area.height) < rows {
             return widgets::paragraph(heading.into()).bold();
         }
-        Paragraph::new(format!("{LOGO}\n{heading}")).bold()
+        Paragraph::new(format!("{LOGO}\n\n{heading}")).bold()
     }
 
     fn top(&self) -> Line<'static> {
