@@ -132,9 +132,11 @@ impl Record {
     pub(super) fn save(mut self, f: &Facts) -> Result<(), Error> {
         let l = &f.layout;
         let bin = l.home.join(".local/bin/orch");
-        if !bin.is_symlink() && bin.canonicalize().ok().as_ref() == Some(&l.executable) {
-            self.files
-                .insert(l.executable.clone(), digest(&l.executable)?);
+        if !bin.is_symlink()
+            && bin.is_file()
+            && bin.canonicalize()? == l.executable.canonicalize()?
+        {
+            self.files.insert(bin.canonicalize()?, digest(&bin)?);
         }
         if f.settings.herdr && !f.links_only {
             let config = apply::keys::path(&l.home);
