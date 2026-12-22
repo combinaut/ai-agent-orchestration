@@ -16,18 +16,35 @@ impl Record {
                 self.links.insert(path.clone(), target.clone());
             }
         }
+        self.adopt_file(&l.claude().join(".orch-links"))?;
         self.prior_keys.clear();
-        for (id, source) in &f.integration.plugins {
-            let Some(name) = id.strip_prefix("combinaut.") else {
-                continue;
-            };
-            let path = l.repo.join(format!("env/herdr/{name}-plugin"));
-            if *source == format!("local:{}", path.display()) {
-                self.plugins.insert(id.clone(), path);
-            }
-        }
+        self.adopt_plugins(f);
         self.adopt_files(f)?;
         self.adopt_documents(f)
+    }
+
+    fn adopt_plugins(&mut self, f: &Facts) {
+        for name in ["agents", "todo", "settings", "usage", "quota", "update"] {
+            let id = format!("combinaut.{name}");
+            let Some(source) = f
+                .integration
+                .plugins
+                .get(&id)
+                .and_then(|s| s.strip_prefix("local:"))
+            else {
+                continue;
+            };
+            let path = Path::new(source);
+            let Some(root) = path.ancestors().nth(3) else {
+                continue;
+            };
+            if root.join(format!("env/herdr/{name}-plugin")) != path {
+                continue;
+            }
+            if root == f.layout.repo || self.links.values().any(|p| p.starts_with(root)) {
+                self.plugins.insert(id, path.to_owned());
+            }
+        }
     }
 
     fn adopt_documents(&mut self, f: &Facts) -> Result<(), Error> {
@@ -44,7 +61,7 @@ impl Record {
             && fs::metadata(&settings)?.is_file()
             && let Ok(doc) = serde_json::from_str(text)
         {
-            self.adopt_permissions(&settings, &doc)?;
+            self.adopt_hooks(&settings, &doc)?;
         }
         Ok(())
     }

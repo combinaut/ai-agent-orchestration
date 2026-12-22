@@ -3,7 +3,7 @@ use crate::domain::setup::{END, Facts, START};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Hooks {
     path: PathBuf,
     commands: Vec<Value>,
@@ -41,6 +41,9 @@ impl Record {
         let before: Value =
             serde_json::from_str(f.content(&p).unwrap_or("{}")).map_err(io::Error::other)?;
         let after: Value = serde_json::from_slice(bytes).map_err(io::Error::other)?;
+        if !created && let Some(prior) = &self.hooks {
+            self.prior_hooks = Some((super::digest(&file)?, prior.clone()));
+        }
         let entry = self.hooks.get_or_insert_with(|| Hooks {
             path: file,
             commands: vec![],
@@ -48,6 +51,9 @@ impl Record {
             status: None,
             created,
         });
+        entry
+            .commands
+            .retain(|cmd| commands(&after).any(|v| v == cmd));
         entry
             .commands
             .extend(additions(commands(&before), commands(&after)));
@@ -58,7 +64,6 @@ impl Record {
         if before["statusLine"] != after["statusLine"] {
             entry.status = Some(after["statusLine"].clone());
         }
-        entry.commands.dedup();
         entry.allow.dedup();
         Ok(())
     }

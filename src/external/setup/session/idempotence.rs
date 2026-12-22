@@ -170,5 +170,6 @@ fn interrupt(first: &Session, step: usize) {
     assert!(matches!(result, Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::Interrupted));
 }
 
+mod legacy;
 mod recovery;
 mod update;

@@ -25,3 +25,17 @@ impl Hooks {
         }
     }
 }
+
+impl super::Record {
+    pub(in crate::external::setup::uninstall) fn recover_hooks(
+        &mut self,
+    ) -> Result<(), super::Error> {
+        if let Some((hash, prior)) = self.prior_hooks.take()
+            && super::regular(&prior.path)
+            && super::super::digest(&prior.path)? == hash
+        {
+            self.hooks = Some(prior);
+        }
+        Ok(())
+    }
+}

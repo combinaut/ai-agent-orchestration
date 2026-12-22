@@ -1,0 +1,123 @@
+use super::{
+    Command, Error, Event, ExitStatusExt, Path, Session, env, fs, setup_fixture, setup_sandbox,
+};
+use crate::external::setup::uninstall::Plan;
+use rustix::process::{Signal, getpid, kill_process};
+use std::{fmt::Write, os::unix::fs::symlink};
+
+const KEY: &str = "ORCH_TEST_LEGACY_FAILURE";
+const TEST: &str = "failed_upgrade_uninstalls_old_hooks_and_plugins";
+
+#[test]
+fn failed_upgrade_uninstalls_old_hooks_and_plugins() {
+    match env::var(KEY).as_deref() {
+        Ok("check") => check(),
+        Ok(mode) => fail(mode),
+        Err(_) => {
+            for mode in ["kill", "error", "complete"] {
+                let tmp = setup_fixture::Home::new();
+                let root = tmp.path().canonicalize().unwrap();
+                setup_sandbox::tools(&root);
+                let out = setup_sandbox::isolated(&root, &env::current_exe().unwrap())
+                    .arg(TEST)
+                    .arg("--nocapture")
+                    .env(KEY, "check")
+                    .env("FAIL_MODE", mode)
+                    .output()
+                    .unwrap();
+                assert!(
+                    out.status.success(),
+                    "{mode}: {}",
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
+        }
+    }
+}
+
+fn check() {
+    let home = env::current_dir().unwrap().join("home");
+    seed(&home);
+    let mode = env::var("FAIL_MODE").unwrap();
+    let status = Command::new(env::current_exe().unwrap())
+        .arg(TEST)
+        .arg("--nocapture")
+        .env(KEY, &mode)
+        .status()
+        .unwrap();
+    if mode == "kill" {
+        assert_eq!(status.signal(), Some(Signal::KILL.as_raw()));
+    } else {
+        assert!(status.success());
+    }
+    check_uninstall(&home);
+}
+
+fn check_uninstall(home: &Path) {
+    let kept = Plan::load().unwrap().unwrap().remove(false).unwrap();
+    assert!(!home.join(".claude/.orch-links").exists());
+    assert!(!home.join(".claude/hooks/guard-bash.py").is_symlink());
+    let settings = fs::read_to_string(home.join(".claude/settings.json")).unwrap();
+    assert!(settings.contains("my-command"));
+    for script in [
+        "guard-bash.py",
+        "orch-update-check.sh",
+        "statusline-command.sh",
+        "orch guard",
+        "orch statusline",
+        "orch update hook",
+    ] {
+        assert!(!settings.contains(script), "{settings}");
+    }
+    assert!(!home.join("plugins").exists());
+    assert!(kept.is_empty(), "{kept:?}");
+}
+
+fn fail(mode: &str) {
+    let session = Session::open(false, Some("herdr".into())).unwrap();
+    if mode == "complete" {
+        return super::install(&session);
+    }
+    let result = session.apply(&session.config, |_, _, event| {
+        if !matches!(event, Event::Start) {
+            return Ok(());
+        }
+        if mode == "kill" {
+            kill_process(getpid(), Signal::KILL).unwrap();
+        }
+        Err(Error::Probe("fixture error".into()))
+    });
+    assert!(matches!(result, Err(Error::Probe(ref msg)) if msg == "fixture error"));
+}
+
+fn seed(home: &Path) {
+    let claude = home.join(".claude");
+    let repo = home.join("checkout");
+    fs::create_dir_all(claude.join("hooks")).unwrap();
+    fs::create_dir_all(repo.join("hooks")).unwrap();
+    let mut manifest = String::new();
+    for name in [
+        "hooks/guard-bash.py",
+        "hooks/orch-update-check.sh",
+        "statusline-command.sh",
+    ] {
+        let link = claude.join(name);
+        fs::write(repo.join(name), "script").unwrap();
+        symlink(repo.join(name), &link).unwrap();
+        writeln!(manifest, "{}", link.display()).unwrap();
+    }
+    fs::write(claude.join(".orch-links"), manifest).unwrap();
+    let doc = serde_json::json!({
+        "hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"command":"my-command"},{"command":"ORCH_CONFIG=/config python3 ~/.claude/hooks/guard-bash.py"}]}],
+        "SessionStart":[{"hooks":[{"command":"bash ~/.claude/hooks/orch-update-check.sh"}]}]},
+        "statusLine":{"type":"command","command":"bash ~/.claude/statusline-command.sh"}
+    });
+    fs::write(claude.join("settings.json"), doc.to_string()).unwrap();
+    let plugin = repo.join("env/herdr/todo-plugin");
+    fs::create_dir_all(&plugin).unwrap();
+    fs::write(
+        home.join("plugins"),
+        format!("- combinaut.todo [local:{}]\n", plugin.display()),
+    )
+    .unwrap();
+}

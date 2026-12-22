@@ -27,6 +27,8 @@ pub(super) struct Record {
     plugins: BTreeMap<String, PathBuf>,
     blocks: BTreeMap<PathBuf, Vec<String>>,
     hooks: Option<shared::Hooks>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prior_hooks: Option<(String, shared::Hooks)>,
     sidebar: Option<PathBuf>,
 }
 
@@ -75,6 +77,7 @@ impl Record {
         {
             record.files.insert(path, hash);
         }
+        record.recover_hooks()?;
         Ok(record)
     }
 
@@ -97,9 +100,6 @@ impl Record {
             }
             Action::Plugin(p) => {
                 self.plugins.insert(id(p)?, p.clone());
-            }
-            Action::UnlinkPlugin(id) => {
-                self.plugins.remove(id);
             }
             Action::Activate(_) => self.aliases(f)?,
             _ => return Ok(()),
@@ -193,6 +193,7 @@ impl Record {
         }
         self.save(f)?;
         self.replacing = None;
+        self.prior_hooks = None;
         Ok(())
     }
 }
