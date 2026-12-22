@@ -20,19 +20,24 @@ struct Item {
 pub(super) struct Tree(BTreeMap<PathBuf, Item>);
 
 impl Tree {
-    pub(super) fn capture(home: &Path, times: bool) -> Self {
+    pub(super) fn capture(home: &Path, times: bool, volatile: &[&str]) -> Self {
         let mut files = BTreeMap::new();
-        for entry in WalkDir::new(home) {
+        let excluded: Vec<_> = volatile.iter().map(|name| home.join(name)).collect();
+        let entries = WalkDir::new(home)
+            .into_iter()
+            .filter_entry(|entry| !excluded.iter().any(|path| path == entry.path()));
+        for entry in entries {
             let entry = entry.unwrap();
             let path = entry.path();
             let meta = entry.metadata().unwrap();
+            let stable = !excluded.iter().any(|p| p.parent() == Some(path));
             let item = Item {
                 mode: meta.mode(),
                 target: meta.is_symlink().then(|| fs::read_link(path).unwrap()),
                 digest: meta
                     .is_file()
                     .then(|| hex::encode(Sha256::digest(fs::read(path).unwrap()))),
-                modified: times.then(|| meta.modified().unwrap()),
+                modified: (times && stable).then(|| meta.modified().unwrap()),
             };
             files.insert(path.strip_prefix(home).unwrap().to_owned(), item);
         }

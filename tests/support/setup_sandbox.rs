@@ -15,14 +15,14 @@ esac
 pub(super) fn tools(root: &Path) {
     let bin = root.join("bin");
     fs::create_dir(&bin).unwrap();
-    for tool in ["gh", "launchctl", "systemctl", "herdr"] {
+    for tool in ["gh", "launchctl", "systemctl", "herdr", "fc-cache"] {
         let path = bin.join(tool);
         fs::write(
             &path,
-            if tool == "herdr" {
-                HERDR
-            } else {
-                "#!/bin/sh\nexit 1\n"
+            match tool {
+                "herdr" => HERDR,
+                "fc-cache" => "#!/bin/sh\nexit 0\n",
+                _ => "#!/bin/sh\nexit 1\n",
             },
         )
         .unwrap();

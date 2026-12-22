@@ -30,10 +30,10 @@ fn repeated_setup_leaves_the_install_untouched() {
     fs::create_dir(&home).unwrap();
     setup_sandbox::tools(&root);
     setup(&root, &["--env", "herdr"]);
-    let before = setup_tree::Tree::capture(&home, true);
+    let before = setup_tree::Tree::capture(&home, true, &[]);
     for _ in 2..=3 {
         assert_eq!(setup(&root, &["plan"]), "");
         setup(&root, &["--env", "herdr"]);
-        before.compare(&setup_tree::Tree::capture(&home, true));
+        before.compare(&setup_tree::Tree::capture(&home, true, &[]));
     }
 }

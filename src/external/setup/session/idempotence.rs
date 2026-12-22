@@ -65,7 +65,7 @@ fn stale_locks_are_reclaimed_after_sigkill() {
             assert_eq!(env::var_os("HOME").unwrap(), home);
             fs::create_dir(&home).unwrap();
             install(&Session::open(false, Some("herdr".into())).unwrap());
-            recover_locks(&home, &Tree::capture(&home, false));
+            recover_locks(&home, &Tree::capture(&home, false, &[]));
         }
         _ => run_isolated(
             "stale_locks_are_reclaimed_after_sigkill",
@@ -109,7 +109,7 @@ fn recover_locks(home: &Path, clean: &Tree) {
     let rerun = Session::open(false, Some("herdr".into())).unwrap();
     assert_eq!(plan(&rerun.facts), vec![]);
     install(&rerun);
-    clean.compare(&Tree::capture(home, false));
+    clean.compare(&Tree::capture(home, false, &[]));
 }
 
 fn exercise(shard: usize) {
@@ -118,7 +118,7 @@ fn exercise(shard: usize) {
     fs::create_dir(&home).unwrap();
     let first = Session::open(false, Some("herdr".into())).unwrap();
     install(&first);
-    let clean = Tree::capture(&home, false);
+    let clean = Tree::capture(&home, false, &[]);
     let actions = plan(&first.facts);
     assert!(shard < SHARDS && actions.len() >= SHARDS);
     for (step, action) in actions.iter().enumerate().skip(shard).step_by(SHARDS) {
@@ -127,7 +127,7 @@ fn exercise(shard: usize) {
         interrupt(&first, step);
         let rerun = Session::open(false, Some("herdr".into())).unwrap();
         install(&rerun);
-        clean.compare(&Tree::capture(&home, false));
+        clean.compare(&Tree::capture(&home, false, &[]));
     }
 }
 

@@ -45,9 +45,15 @@ fn next_click(screen: &str) -> String {
 }
 
 pub(super) fn repeat(root: &Path) {
-    let before = setup_tree::Tree::capture(root, true);
+    let runtime = [
+        ".config/herdr/herdr-server.log",
+        ".config/herdr/session.json",
+        ".config/herdr/session-snapshots",
+    ];
+    let capture = || setup_tree::Tree::capture(root, true, &runtime);
+    let before = capture();
     let plan = run(root, "orch", &["setup", "plan"]);
     assert_eq!(plan, "");
     run(root, "orch", &["setup"]);
-    before.compare(&setup_tree::Tree::capture(root, true));
+    before.compare(&capture());
 }
