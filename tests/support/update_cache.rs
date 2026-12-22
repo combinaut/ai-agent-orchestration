@@ -1,5 +1,10 @@
 use super::{CURL, DIRECT, Kit, script};
-use std::{fs, process::Stdio, thread, time::Duration};
+use std::{
+    fs,
+    process::Stdio,
+    thread,
+    time::{Duration, Instant},
+};
 
 #[test]
 fn twenty_hooks_share_one_fetch() {
@@ -56,23 +61,22 @@ fn apply_waits_for_a_check() {
         &kit.file("curl"),
         &format!(
             r#"if [ ! -f "$HOME/checking" ]; then
-    : > "$HOME/checking"
-    /bin/sleep 1
+    lock="$HOME/.orch/state/update.lock"
+    /bin/mv "$lock" "$HOME/checking" || exit 1
+    while [ ! -f "$lock" ]; do /bin/sleep 0.02; done
 fi
 {CURL}"#
         ),
     );
-    let check = kit.command("check").stdout(Stdio::null()).spawn().unwrap();
-    for _ in 0..100 {
-        if fs::exists(kit.file("checking")).unwrap() {
-            break;
-        }
+    let mut check = kit.command("check").stdout(Stdio::null()).spawn().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !kit.file("checking").try_exists().unwrap() {
+        assert!(check.try_wait().unwrap().is_none(), "check exited early");
+        assert!(Instant::now() < deadline, "check did not start");
         thread::sleep(Duration::from_millis(10));
     }
-    let started = kit.file("checking").exists();
     let applied = kit.command("apply").output().unwrap();
     assert!(check.wait_with_output().unwrap().status.success());
-    assert!(started);
     assert!(applied.status.success(), "{applied:?}");
     assert!(kit.calls().ends_with("refreshed\n"));
 }

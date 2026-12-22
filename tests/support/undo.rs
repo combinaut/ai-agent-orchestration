@@ -75,7 +75,7 @@ fn live_monitor_keeps_its_channel_and_position() {
     let state = root.join(".claude/coordinator/watchers/prod-context");
     let beat = state.join("coordinator-feed.monitor");
     let mut monitor = Command::new(env!("CARGO_BIN_EXE_orch"))
-        .args(["watch", "feed"])
+        .args(["watch", "feed", "--interval", "1"])
         .env_clear()
         .env("HOME", root)
         .env("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")

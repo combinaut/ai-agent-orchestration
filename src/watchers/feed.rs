@@ -15,15 +15,20 @@ pub(super) struct Feed<W = RecommendedWatcher> {
 impl Feed {
     pub(super) fn attach(dir: &Path) -> notify::Result<Self> {
         let reader = thread::current();
-        Self::watch(dir, Config::default(), move || reader.unpark())
+        Self::watch(dir, Config::default(), should_wake, move || reader.unpark())
     }
 }
 impl<W: Watcher> Feed<W> {
-    fn watch(dir: &Path, config: Config, wake: impl Fn() + Send + 'static) -> notify::Result<Self> {
+    fn watch(
+        dir: &Path,
+        config: Config,
+        accepts: impl Fn(&notify::Result<Event>) -> bool + Send + 'static,
+        wake: impl Fn() + Send + 'static,
+    ) -> notify::Result<Self> {
         let pending = Arc::new(AtomicBool::new(false));
         let flag = pending.clone();
         let handler = move |event: notify::Result<Event>| {
-            if event.as_ref().map_or(true, relevant) && !flag.swap(true, Ordering::Release) {
+            if accepts(&event) && !flag.swap(true, Ordering::Release) {
                 wake();
             }
         };
@@ -38,6 +43,10 @@ impl<W: Watcher> Feed<W> {
         self.pending.swap(false, Ordering::Acquire)
     }
 }
+fn should_wake(event: &notify::Result<Event>) -> bool {
+    event.as_ref().map_or(true, relevant)
+}
+
 fn relevant(event: &Event) -> bool {
     event.need_rescan()
         || (!matches!(event.kind, EventKind::Access(_))
@@ -51,28 +60,57 @@ mod tests {
     use super::*;
     use notify::PollWatcher;
     use std::{
-        sync::atomic::AtomicUsize,
+        sync::{atomic::AtomicUsize, mpsc},
         time::{Duration, Instant},
     };
+
+    fn ready_feed(dir: &Path, deadline: Instant) -> (Feed, mpsc::Receiver<()>) {
+        let (signal, ready) = mpsc::sync_channel(1);
+        let accepts = move |result: &notify::Result<Event>| {
+            let Ok(event) = result else {
+                return false;
+            };
+            if event.paths.iter().any(|path| path.ends_with("probe")) {
+                let _ = signal.try_send(());
+            }
+            relevant(event) && !event.need_rescan() && !matches!(event.kind, EventKind::Remove(_))
+        };
+        let (wake, reader) = mpsc::sync_channel(1);
+        let feed = Feed::watch(dir, Config::default(), accepts, move || {
+            let _ = wake.try_send(());
+        })
+        .unwrap();
+        loop {
+            assert!(
+                Instant::now() < deadline,
+                "native feed did not become ready"
+            );
+            std::fs::write(dir.join("probe"), "ready").unwrap();
+            if ready.recv_timeout(Duration::from_millis(100)).is_ok() {
+                return (feed, reader);
+            }
+        }
+    }
 
     #[test]
     fn native_feed_wakes_reader_on_log_creation() {
         let dir = tempfile::tempdir().unwrap();
-        let feed = Feed::attach(dir.path()).unwrap();
-        std::fs::write(dir.path().join("coordinator-feed.log"), "action").unwrap();
-
         let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
+        let (feed, reader) = ready_feed(dir.path(), deadline);
+        let log = dir.path().join("coordinator-feed.log");
+        while Instant::now() < deadline {
+            std::fs::write(&log, "action").unwrap();
             let remaining = deadline.saturating_duration_since(Instant::now());
-            assert!(
-                !remaining.is_zero(),
-                "native feed did not signal log creation"
-            );
-            if feed.changed() {
-                break;
+            if reader
+                .recv_timeout(remaining.min(Duration::from_secs(1)))
+                .is_ok()
+            {
+                assert!(feed.changed());
+                return;
             }
-            thread::park_timeout(remaining);
+            std::fs::remove_file(&log).unwrap();
         }
+        panic!("native feed did not signal log creation");
     }
 
     #[test]
@@ -82,7 +120,7 @@ mod tests {
         let wakes = Arc::new(AtomicUsize::new(0));
         let count = wakes.clone();
         let config = Config::default().with_manual_polling();
-        let feed = Feed::<PollWatcher>::watch(dir.path(), config, move || {
+        let feed = Feed::<PollWatcher>::watch(dir.path(), config, should_wake, move || {
             count.fetch_add(1, Ordering::Relaxed);
         })
         .unwrap();
