@@ -19,7 +19,7 @@ pub(super) fn refresh(
     }
     let root = paths.root();
     let start = now();
-    let dir = root.join("coordinator");
+    let dir = paths.usage_dir();
     fs::create_dir_all(&dir)?;
     let path = dir.join("usage-cache.json");
     let Some(_lock) = acquire(&path)? else {
@@ -52,7 +52,7 @@ fn config(home: &Path) -> Option<Value> {
 }
 
 fn cached(paths: &ClaudePaths) -> Value {
-    read(&paths.root().join("coordinator/usage-cache.json")).unwrap_or_default()
+    read(&paths.usage_dir().join("usage-cache.json")).unwrap_or_default()
 }
 
 impl UsageSnapshot {

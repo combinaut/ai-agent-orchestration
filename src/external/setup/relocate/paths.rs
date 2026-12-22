@@ -45,7 +45,18 @@ fn sidebar(name: &str) -> bool {
     order || name.starts_with("sidebar") && Path::new(name).extension().is_some_and(|s| s == "txt")
 }
 
+pub(super) fn usage_cache(layout: &Layout, old: &Path, dest: &Path) -> bool {
+    old == layout.claude().join("coordinator/usage-cache.json")
+        && old.is_file()
+        && dest == layout.orch.join("state/usage/usage-cache.json")
+        && !dest.is_symlink()
+        && (!dest.exists() || dest.is_file())
+}
+
 pub(super) fn runtime(layout: &Layout, old: &Path, dest: &Path) -> bool {
+    if usage_cache(layout, old, dest) {
+        return true;
+    }
     if dest.parent() != Some(layout.orch.join("state/sidebar").as_path()) || !old.is_file() {
         return false;
     }

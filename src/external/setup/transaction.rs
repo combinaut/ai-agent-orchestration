@@ -100,9 +100,7 @@ impl Transaction {
                 self.remember_dirs(apply::parent(p)?);
             }
             Action::CopyState(p) => self.copy_state(&f.layout, p)?,
-            Action::Relocate(old, new)
-                if new.is_file() && new.starts_with(f.layout.orch.join("state/sidebar")) =>
-            {
+            Action::Relocate(old, new) if relocate::pair(&f.layout, old, new) => {
                 self.save_pair(old, new)?;
             }
 

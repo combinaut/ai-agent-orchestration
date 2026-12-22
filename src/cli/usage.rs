@@ -36,7 +36,7 @@ pub(super) fn run(args: &[String]) -> ExitCode {
 
 const WATCH_COMMAND: &str = "orch watch usage";
 const WATCH_ARGS: &str = "[-h] [--loop] [--interval INTERVAL]";
-const WATCH_HELP: &str = "Refresh ~/.claude/coordinator/usage-cache.json on a fixed interval.
+const WATCH_HELP: &str = "Refresh the usage cache on a fixed interval.
 
 options:
   -h, --help           show this help message and exit

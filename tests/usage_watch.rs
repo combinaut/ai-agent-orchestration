@@ -171,3 +171,22 @@ fn interrupted_probe_does_not_publish() {
     assert!(!home.join(CACHE).exists());
     assert!(!home.join("hits").exists());
 }
+
+#[test]
+fn migrated_usage_cache_keeps_its_alias() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    tool(home, "codex", CODEX);
+    tool(home, "agy", GEMINI);
+    let journal = home.join(".orch/setup/journal");
+    fs::create_dir_all(&journal).unwrap();
+    fs::write(journal.join("complete"), "1").unwrap();
+    let alias = home.join(CACHE);
+    let current = home.join(".orch/state/usage/usage-cache.json");
+    fs::create_dir_all(alias.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&current, &alias).unwrap();
+    collect(home);
+    assert_eq!(fs::read_link(alias).unwrap(), current);
+    assert!(current.is_file());
+    assert!(current.with_extension("lock").is_file());
+}

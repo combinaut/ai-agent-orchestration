@@ -11,7 +11,7 @@ pub(super) fn scan(paths: &Paths, now: i64) -> Result<()> {
         return Ok(());
     }
     let root = paths.claude.root();
-    let dir = root.join("coordinator");
+    let dir = paths.claude.usage_dir();
     let _lock = watch::lock(&dir, "usage-cache")?;
     let cache = dir.join("usage-cache.json");
     let mut data = if cache.try_exists()? {

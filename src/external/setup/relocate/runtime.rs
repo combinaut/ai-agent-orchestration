@@ -1,8 +1,21 @@
 use super::{Error, Layout, Path, check_parent, conflict, fs, journal, paths, symlink};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 
-pub(super) fn pair(layout: &Layout, old: &Path, dest: &Path) -> bool {
+pub(in crate::external::setup) fn pair(layout: &Layout, old: &Path, dest: &Path) -> bool {
     paths::runtime(layout, old, dest) && !dest.is_symlink() && dest.is_file()
+}
+
+pub(super) fn cache(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
+    fs::create_dir_all(super::parent(dest)?)?;
+    journal::alias(layout, old, dest)?;
+    if !dest.try_exists()? {
+        fs::hard_link(old, dest)?;
+    }
+    let temp = tempfile::tempdir_in(super::parent(old)?)?;
+    let alias = temp.path().join("cache");
+    symlink(dest, &alias)?;
+    fs::rename(alias, old)?;
+    Ok(())
 }
 
 fn exchange(a: &Path, b: &Path) -> Result<(), Error> {

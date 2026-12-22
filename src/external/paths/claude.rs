@@ -4,11 +4,25 @@ use std::path::{Path, PathBuf};
 #[derive(Debug)]
 pub struct ClaudePaths {
     root: PathBuf,
+    orch: PathBuf,
 }
 
 impl ClaudePaths {
-    pub(super) fn new(root: PathBuf) -> Self {
-        Self { root }
+    pub(super) fn new(root: PathBuf, orch: PathBuf) -> Self {
+        Self { root, orch }
+    }
+
+    pub(crate) fn usage_dir(&self) -> PathBuf {
+        let current = self.orch.join("state/usage");
+        let legacy = self.root.join("coordinator");
+        if self.orch.join("setup/journal/complete").is_file()
+            || self.orch != self.home().join(".orch")
+            || current.join("usage-cache.json").exists()
+            || legacy.join("usage-cache.json").is_symlink()
+        {
+            return current;
+        }
+        legacy
     }
 
     /// The Claude root directory.

@@ -93,8 +93,12 @@ impl Paths {
         let home = path("HOME").ok_or(MissingHome)?;
         let root = path("ORCH_HOME").unwrap_or_else(|| home.join(".orch"));
         Ok(Self {
-            orch: OrchPaths::new(root, path("ORCH_CONFIG"), path("ORCH_HEAVY_SLOTS_DIR")),
-            claude: ClaudePaths::new(home.join(".claude")),
+            orch: OrchPaths::new(
+                root.clone(),
+                path("ORCH_CONFIG"),
+                path("ORCH_HEAVY_SLOTS_DIR"),
+            ),
+            claude: ClaudePaths::new(home.join(".claude"), root),
         })
     }
 }

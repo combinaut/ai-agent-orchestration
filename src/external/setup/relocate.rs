@@ -15,7 +15,7 @@ mod legacy;
 pub(super) use legacy::migrate;
 mod paths;
 mod runtime;
-pub(super) use runtime::displaced;
+pub(super) use runtime::{displaced, pair};
 
 pub(super) fn manifest(layout: &Layout) -> Result<Option<super::BTreeSet<PathBuf>>, Error> {
     super::files::manifest(&input(
@@ -157,6 +157,9 @@ pub(super) fn transfer(
 ) -> Result<(), Error> {
     if !pending(layout, old, dest, false)? {
         return Err(conflict(old));
+    }
+    if paths::usage_cache(layout, old, dest) {
+        return runtime::cache(layout, old, dest);
     }
     if runtime::pair(layout, old, dest) {
         return runtime::merge(layout, old, dest, backup);

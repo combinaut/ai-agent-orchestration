@@ -140,3 +140,20 @@ fn assert_partial(summary: &str) {
     assert!(summary.contains("Kept") && summary.contains("heavy-slot"));
     assert!(!summary.contains("Uninstalled orch."));
 }
+#[test]
+fn rerun_recovers_usage_cache() {
+    let tmp = home();
+    let root = tmp.path();
+    install(root);
+    let old = root.join(".claude/coordinator/usage-cache.json");
+    let new = root.join(".orch/state/usage/usage-cache.json");
+    for body in ["first", "stale"] {
+        fs::remove_file(&old).unwrap();
+        fs::write(&old, body).unwrap();
+        let plan = super::command(root, "none").arg("plan").output().unwrap();
+        assert!(plan.status.success(), "{plan:?}");
+        install(root);
+        assert_eq!(fs::read_link(&old).unwrap(), new);
+        assert_eq!(fs::read_to_string(&new).unwrap(), "first");
+    }
+}
