@@ -36,12 +36,22 @@ fn tools(root: &Path) {
     setup_fixture::create(root);
 }
 
+const SHARDS: usize = 3;
+
 #[test]
 fn every_action_resumes_to_the_clean_install() {
-    if env::var_os("ORCH_TEST_INSTALL_HOME").is_some() {
-        exercise();
+    if let Ok(shard) = env::var("ORCH_TEST_INSTALL_SHARD") {
+        exercise(shard.parse().unwrap());
         return;
     }
+    std::thread::scope(|scope| {
+        for shard in 0..SHARDS {
+            scope.spawn(move || run_shard(shard));
+        }
+    });
+}
+
+fn run_shard(shard: usize) {
     let temp = setup_fixture::Home::new();
     let root = temp.path().canonicalize().unwrap();
     tools(&root);
@@ -52,7 +62,7 @@ fn every_action_resumes_to_the_clean_install() {
         ])
         .env_clear()
         .current_dir(&root)
-        .env("ORCH_TEST_INSTALL_HOME", "1")
+        .env("ORCH_TEST_INSTALL_SHARD", shard.to_string())
         .env("HOME", root.join("home"))
         .env("TMPDIR", &root)
         .env("ORCH_REPO_URL", setup_fixture::origin(&root))
@@ -90,17 +100,19 @@ fn repeat(home: &Path) {
     }
 }
 
-fn exercise() {
+fn exercise(shard: usize) {
     let home = env::current_dir().unwrap().join("home");
     assert_eq!(env::var_os("HOME").unwrap(), home);
     fs::create_dir(&home).unwrap();
     let first = Session::open(false, Some("herdr".into())).unwrap();
     install(&first);
     let clean = Tree::capture(&home, false);
-    repeat(&home);
+    if shard == 0 {
+        repeat(&home);
+    }
     let actions = plan(&first.facts);
-    assert!(actions.len() > 1);
-    for (step, action) in actions.iter().enumerate().rev() {
+    assert!(shard < SHARDS && actions.len() >= SHARDS);
+    for (step, action) in actions.iter().enumerate().skip(shard).step_by(SHARDS) {
         eprintln!("Interrupt after {step} {action}");
         reset(&first, &home);
         interrupt(&first, step);
