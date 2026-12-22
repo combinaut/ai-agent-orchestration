@@ -36,6 +36,12 @@ fn launch_with(home: &Path, slave: &File, vars: &[(&str, &str)]) -> Popup {
     )
 }
 
+fn assert_saved(output: &str) {
+    let cursor = regex::Regex::new(r"\x1b\[\d+;\d+H").unwrap();
+    let text = cursor.replace_all(output, " ");
+    assert!(text.contains("Saved status line"));
+}
+
 fn exercise(action: Action, home: &Path) {
     let (mut master, slave) = terminal();
     let before = tcgetattr(&slave).unwrap();
@@ -61,7 +67,7 @@ fn exercise(action: Action, home: &Path) {
     }
     let last = picture(&mut master, b"\x1b[?1049l");
     let expected = if matches!(action, Action::Save) {
-        assert!(last.contains("Saved status"));
+        assert_saved(&last);
         0
     } else {
         143
