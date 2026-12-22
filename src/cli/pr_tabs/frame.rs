@@ -69,11 +69,12 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn reply_limit_counts_python_unicode_escapes() {
+    fn reply_limit_counts_utf16_json_escape_bytes() {
+        const SURROGATE_PAIR_ESCAPE_BYTES: usize = 12;
         let mut output = Vec::new();
         write(
             &mut output,
-            &json!({"title": "🌍".repeat(REPLY_BYTES / 12)}),
+            &json!({"title": "🌍".repeat(REPLY_BYTES / SURROGATE_PAIR_ESCAPE_BYTES)}),
         )
         .unwrap();
         assert_eq!(

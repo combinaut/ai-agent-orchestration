@@ -4,7 +4,7 @@ use super::super::fixture::Folder;
 use super::*;
 
 #[test]
-fn sidecar_replaces_existing_note_without_using_legacy_draft() {
+fn replacing_a_slot_note_leaves_the_pending_symlink_intact() {
     let folder = Folder::new();
     let name = "a-job".parse().unwrap();
     let note = folder.path(".notes/a-job");

@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use crate::domain::slots::{ProcessId, SlotError};
 
-/// The folder that holds one file per slot, shared with the old heavy-slot.
+/// The shared heavy-slot directory holds one file per slot.
 pub(crate) struct SlotFolder {
     dir: PathBuf,
     own_id: ProcessId,
