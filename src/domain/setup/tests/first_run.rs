@@ -114,3 +114,20 @@ fn disabled_codex_and_invalid_provider_list() {
     let result = Form::new("providers.enabled=['codex']", Detection::default(), true);
     assert!(matches!(result,Err(e) if e.to_string().contains("must include")));
 }
+
+#[test]
+fn rerun_prefills_default_for_empty_model() {
+    let f = Form::new(
+        "providers.enabled=['claude']\n[models]\ncoordinator=''\narchitect=''",
+        Detection::default(),
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        f.models[0],
+        [
+            super::tools::TOOLS[0].defaults[0],
+            super::tools::TOOLS[0].defaults[1]
+        ]
+    );
+}

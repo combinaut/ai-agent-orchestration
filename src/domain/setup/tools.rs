@@ -54,7 +54,7 @@ impl Form {
                     configured.split(',').any(|id| id == TOOLS[i].id)
                 }
         });
-        let models = answers::models(&draft, &detected, first)?;
+        let models = answers::models(&draft, &detected)?;
         let fields = fields(&draft, &detected, first)?;
         Ok(Self {
             detected,
