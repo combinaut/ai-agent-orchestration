@@ -68,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, integration-a-q, integration-r, integration-rest]
+        suite: [unit-and-a-f, integration-g-r, integration-rest]
     runs-on: macos-latest
     timeout-minutes: 10
     env:
@@ -92,15 +92,14 @@ jobs:
       - name: Run Rust tests
         run: |
           case "${{ matrix.suite }}" in
-            unit) set -- --lib --bins ;;
-            integration-a-q) set -- --test '[a-q]*' ;;
-            integration-r) set -- --test 'r*' ;;
+            unit-and-a-f) set -- --lib --bins --test '[a-f]*' ;;
+            integration-g-r) set -- --test '[g-r]*' ;;
             integration-rest) set -- --test '[!a-r]*' ;;
             *) exit 1 ;;
           esac
           cargo test --locked --no-fail-fast "$@"
       - name: Run doctests
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.suite == 'unit' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.suite == 'unit-and-a-f' }}
         run: cargo test --locked --doc
 
   herdr:
