@@ -136,7 +136,7 @@ fn separate(tokens: Vec<Token>) -> Vec<Token> {
     for token in tokens {
         match token {
             Token::Operator(op, span) if op.starts_with("&>") => {
-                split.push(Token::Operator("&".into(), span.clone()));
+                split.push(Token::Operator(";".into(), span.clone()));
                 split.push(Token::Operator(op[1..].into(), span));
             }
             other => split.push(other),

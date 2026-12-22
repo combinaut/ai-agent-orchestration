@@ -47,6 +47,7 @@ mod tests {
         let check = |cmd| denial(&FIXTURE, cmd, Path::new("/"));
         for cmd in [
             "orch-signal ask 'which?' &",
+            "orch-signal ask why &>out &",
             "env /bin/orch-signal ask why >out 2>&1 & echo ok",
             "orch signal ask why | cat &",
             "orch-signal ask why && echo ok &",
@@ -60,6 +61,8 @@ mod tests {
         }
         for cmd in [
             "orch-signal ask 'a & b' 2>&1",
+            "orch-signal ask why &>out",
+            "orch signal ask why &>>out",
             "orch signal ask why && echo ok",
             "orch-signal done &",
             "orch-signal ask why; echo ok &",
