@@ -14,6 +14,12 @@ fn main() -> ExitCode {
     if env::var_os("FAKE_GH").is_some() {
         return fake();
     }
+    if env::args().any(|a| a == "--list") {
+        if !env::args().any(|a| a == "--ignored") {
+            println!("main: test");
+        }
+        return ExitCode::SUCCESS;
+    }
     contracts::chained_alias();
     contracts::writes();
     poll();

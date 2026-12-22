@@ -114,5 +114,9 @@ fn verify(case: &str, output: &str, calls: &str) {
     assert_eq!(calls.contains("agent focus p"), existing);
     assert_eq!(calls.matches("agent start").count(), usize::from(!existing));
     assert_eq!(calls.contains("workspace create"), !existing);
-    assert_eq!(calls.contains("server\n"), case == "cold");
+    assert_eq!(
+        calls.contains("server\n"),
+        case == "cold",
+        "{case}: {calls}"
+    );
 }

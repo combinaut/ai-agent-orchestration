@@ -167,6 +167,12 @@ fn main() -> Result {
     {
         return fake();
     }
+    if env::args().any(|a| a == "--list") {
+        if !env::args().any(|a| a == "--ignored") {
+            println!("main: test");
+        }
+        return Ok(());
+    }
     coordinator::checks()?;
     cases::run()?;
     let tmp = tempfile::tempdir()?;

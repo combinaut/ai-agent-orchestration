@@ -28,6 +28,12 @@ fn main() {
         fixture::fake();
         return;
     }
+    if env::args().any(|a| a == "--list") {
+        if !env::args().any(|a| a == "--ignored") {
+            println!("main: test");
+        }
+        return;
+    }
     if env::var_os("FAKE_REVIEW").is_some() {
         fake();
         return;
@@ -35,6 +41,10 @@ fn main() {
     if env::args().nth(1).as_deref() == Some("--sweep-parity") {
         return sweep::parity::run();
     }
+    run_suite();
+}
+
+fn run_suite() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path();
     for name in ["gh", "herdr"] {

@@ -10,6 +10,12 @@ fn main() {
     if let Ok(path) = env::var("FAKE_WORKSPACE") {
         return herdr(&path);
     }
+    if env::args().any(|a| a == "--list") {
+        if !env::args().any(|a| a == "--ignored") {
+            println!("main: test");
+        }
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().canonicalize().unwrap();
     let root = home.join("source");
