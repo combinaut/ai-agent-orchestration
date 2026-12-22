@@ -15,7 +15,7 @@ orch popup settings
 
 Open the **Models** tab to choose worker families and tiers. The corresponding TOML sections are `[providers]` and `[models]`. See [model selection](models.md) for dispatch, usage balancing and review rules.
 
-For routine reviews, choose a fresh reviewer at least as strong as the author (Opus for an Opus author). For changes to the agy adapter or watchers, or a HIGH finding from a Sonnet review, follow the [architect’s escalation rules](../skills/architect/SKILL.md). With no stronger allowed tier, use a fresh pane of the strongest allowed tier that did not write the code.
+Follow the [independent review policy](models.md#independent-review) for reviewer tiers. For changes to the agy adapter or watchers, follow the [architect’s escalation rules](../skills/architect/SKILL.md).
 
 ## Herdr
 

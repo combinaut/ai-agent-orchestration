@@ -40,7 +40,6 @@ fn reviewer_fallback() {
         "skills/architect/SKILL.md",
         "skills/coordinate/SKILL.md",
         "skills/architect/references/dispatch.md",
-        "docs/settings.md",
     ] {
         contains(file, "no stronger allowed tier");
         contains(
@@ -124,10 +123,15 @@ fn reviewer_choice() {
     reviewer_examples();
 }
 fn reviewer_examples() {
-    contains("docs/settings.md", "(Opus for an Opus author)");
+    contains("docs/settings.md", "(models.md#independent-review)");
+    contains(
+        "docs/models.md",
+        "a fresh reviewer uses the strongest allowed tier",
+    );
+    contains("docs/models.md", "HIGH finding from a Sonnet review");
     contains(
         "docs/settings.md",
-        "agy adapter or watchers, or a HIGH finding",
+        "agy adapter or watchers, follow the [architect’s escalation rules](../skills/architect/SKILL.md)",
     );
     contains(
         "docs/architecture.md",

@@ -162,9 +162,7 @@ fn main() -> Result {
     {
         return fake();
     }
-    let started = Instant::now();
     cases::run()?;
-    eprintln!("agent cases {:?}", started.elapsed());
     let tmp = tempfile::tempdir()?;
     completion(tmp.path())?;
     signal::checks()?;

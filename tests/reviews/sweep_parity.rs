@@ -4,12 +4,10 @@ use sha2::{Digest, Sha256};
 mod checkout;
 
 pub(crate) fn run() {
-    let start = std::time::Instant::now();
     checkout::checkout();
     workers();
     publication();
     retries();
-    eprintln!("Sweep parity cases passed in {:?}", start.elapsed());
 }
 fn workers() {
     let mut r = Repo::new();

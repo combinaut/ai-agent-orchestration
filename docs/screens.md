@@ -49,7 +49,7 @@ Install `oxipng` for compression.
 From the repository root, run the following command after checking machine capacity.
 
 ```sh
-heavy-slot take agenttooling-screens -- env MISE_ENV=rust mise run screens
+heavy-slot take orch-screens -- env MISE_ENV=rust mise run screens
 ```
 
 The task builds orch and captures nine 2400 × 1440 PNGs in `docs/assets/screens/`.
