@@ -30,18 +30,16 @@ impl App {
             widgets::height(&hint, area.width)
         };
         let footer = widgets::height(&keys, area.width);
-        let logo = Text::from(LOGO);
-        let show = usize::from(area.width) >= logo.width()
-            && area.height.saturating_sub(info + footer) >= 16;
+        let (logo, logo_h) = self.logo(area, info + footer);
         let [_, head, list, help, bottom] = Layout::vertical([
             Length(1),
-            Length(if show { 8 } else { 0 }),
+            Length(logo_h),
             Min(1),
             Length(info),
             Length(footer),
         ])
         .areas(area);
-        if show {
+        if logo_h > 0 {
             f.render_widget(Paragraph::new(logo).bold(), head);
         }
         if self.stage == Stage::Install {
@@ -50,6 +48,25 @@ impl App {
             f.render_widget(hint, help);
         }
         self.content(f, list, bottom, keys);
+    }
+
+    fn logo(&self, area: Rect, used: u16) -> (Text<'static>, u16) {
+        let text = if self.stage == Stage::Done {
+            LOGO.rsplit_once("\n\n").map_or(LOGO, |(art, _)| art)
+        } else {
+            LOGO
+        };
+        let logo = Text::from(text);
+        let show =
+            usize::from(area.width) >= logo.width() && area.height.saturating_sub(used) >= 16;
+        let height = if !show {
+            0
+        } else if self.stage == Stage::Done {
+            6
+        } else {
+            8
+        };
+        (logo, height)
     }
 
     fn footer(&self) -> Paragraph<'static> {

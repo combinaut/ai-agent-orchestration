@@ -38,16 +38,17 @@ fn configured_wizard(config: &str, first: bool) -> App {
 
 fn sample_done_checks(gh_ok: bool) -> Vec<crate::external::doctor::DoneCheck> {
     use crate::external::doctor::DoneCheck;
-    let mut checks = vec![
+    vec![
         DoneCheck::good(format!("orch {} installed", env!("CARGO_PKG_VERSION"))),
         DoneCheck::good("Herdr reloaded · sidebar on"),
         DoneCheck::good("Claude Code signed in"),
         DoneCheck::good("Hooks and skills in place"),
-    ];
-    if gh_ok {
-        checks.push(DoneCheck::good("Watchers can reach GitHub"));
-    }
-    checks
+        if gh_ok {
+            DoneCheck::good("Watchers can reach GitHub")
+        } else {
+            DoneCheck::pending("Watchers can reach GitHub: not signed in yet. Enter signs you in")
+        },
+    ]
 }
 
 fn picture_at(app: &mut App, w: u16, height: u16) -> String {

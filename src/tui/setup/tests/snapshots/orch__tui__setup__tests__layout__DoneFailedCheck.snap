@@ -9,8 +9,6 @@ expression: "picture_at(&mut app, 84, 26)"
   █▀█ █▀█ █▀▀ █ █ █▀▀ █▀ ▀█▀ █▀█ ▄▀█ ▀█▀ █ █▀█ █▄ █
   █▄█ █▀▄ █▄▄ █▀█ ██▄ ▄█  █  █▀▄ █▀█  █  █ █▄█ █ ▀█
 
-  one Coordinator · many architects · workers in panes you can watch
-
   Setup finished with items to fix
 
   ✔ orch 1.2.1 installed
@@ -23,6 +21,8 @@ expression: "picture_at(&mut app, 84, 26)"
   Press Enter to start your Coordinator.
 
   Change settings any time: orch setup
+
+
 
 
 

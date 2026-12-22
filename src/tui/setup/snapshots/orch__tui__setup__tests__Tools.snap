@@ -18,8 +18,8 @@ expression: "picture_at(&mut app, 84, 26)"
 
   ? Which AI tools should the kit use?
     Enter keeps the selected tools. Space changes the selection.
-  [x] Claude Code    found · required for architects
-  [x] Codex          found
+  [✔] Claude Code    found · required for architects
+  [✔] Codex          found
   [ ] Gemini (agy)   not found
   [ ] Cursor         not found
   [ ] pi             not found · local models

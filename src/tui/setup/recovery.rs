@@ -131,12 +131,9 @@ fn finish_done(app: &mut App, facts: &crate::domain::setup::Facts, notes: Vec<St
         facts.settings.herdr && !facts.links_only,
         &app.form.enabled,
     );
-    let gh_ok = checks
-        .iter()
-        .any(|c| c.label == "Watchers can reach GitHub")
-        || checks
-            .iter()
-            .any(|c| !c.ok && c.label == "Watchers cannot reach GitHub");
+    let gh_ok = checks.iter().any(|c| {
+        c.state != crate::external::doctor::DoneState::Pending && c.label.contains("GitHub")
+    });
     app.logins = rows::missing_logins(&app.form, crate::external::setup::start::signed_in, gh_ok);
     app.finish = rows::done_rows(&checks, &app.logins, facts.integration.font.is_some());
     app.finish.extend(notes);

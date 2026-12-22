@@ -2,9 +2,16 @@ use super::{Context, Duration, Exec, Finding, Instant, Probes, Value, doctor, va
 use crate::domain::agents::providers::wizard::TOOLS;
 use std::thread;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DoneState {
+    Ok,
+    Pending,
+    Failed,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DoneCheck {
-    pub ok: bool,
+    pub state: DoneState,
     pub label: String,
     pub fix: Option<String>,
 }
@@ -12,7 +19,15 @@ pub(crate) struct DoneCheck {
 impl DoneCheck {
     pub(crate) fn good(label: impl Into<String>) -> Self {
         Self {
-            ok: true,
+            state: DoneState::Ok,
+            label: label.into(),
+            fix: None,
+        }
+    }
+
+    pub(crate) fn pending(label: impl Into<String>) -> Self {
+        Self {
+            state: DoneState::Pending,
             label: label.into(),
             fix: None,
         }
@@ -20,7 +35,7 @@ impl DoneCheck {
 
     pub(crate) fn bad(label: impl Into<String>, fix: impl Into<String>) -> Self {
         Self {
-            ok: false,
+            state: DoneState::Failed,
             label: label.into(),
             fix: Some(fix.into()),
         }
@@ -38,7 +53,7 @@ pub(crate) fn verify_done(herdr_enabled: bool, enabled: &[bool]) -> Vec<DoneChec
         (
             h.join().ok().flatten(),
             k.join().ok(),
-            g.join().ok().flatten(),
+            g.join().ok(),
             t.join().unwrap_or_default(),
         )
     });
@@ -103,17 +118,17 @@ fn check_hooks(ctx: &Context) -> DoneCheck {
     }
 }
 
-fn check_gh(ctx: &Context) -> Option<DoneCheck> {
+fn check_gh(ctx: &Context) -> DoneCheck {
     if which::which("gh").is_err() {
-        return Some(DoneCheck::bad(
+        return DoneCheck::bad(
             "Watchers cannot reach GitHub",
             "Install GitHub CLI (`gh`) and run `gh auth login`.",
-        ));
+        );
     }
     if ctx.run(Exec::cmd("gh").args(["auth", "status"])).is_ok() {
-        Some(DoneCheck::good("Watchers can reach GitHub"))
+        DoneCheck::good("Watchers can reach GitHub")
     } else {
-        None
+        DoneCheck::pending("Watchers can reach GitHub: not signed in yet. Enter signs you in")
     }
 }
 

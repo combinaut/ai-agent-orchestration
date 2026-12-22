@@ -8,22 +8,32 @@ fn fake(root: &Path, name: &str, script: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
+fn head_sha() -> String {
+    let out = std::process::Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()
+        .ok();
+    out.and_then(|o| String::from_utf8(o.stdout).ok())
+        .map_or_else(|| "unknown".into(), |s| s.trim().to_owned())
+}
+
 fn save(dir: Option<&Path>, name: &str, text: &str) {
     if let Some(d) = dir {
         fs::create_dir_all(d).unwrap();
-        fs::write(d.join(name), text).unwrap();
+        let body = format!("# head {}\n{text}", head_sha());
+        fs::write(d.join(name), body).unwrap();
     }
 }
 
 fn setup_fakes(root: &Path) {
     let log = root.join("bin/auth.log");
     let claude = format!(
-        "case \"$*\" in\n  --version) echo 'claude 1.0'; exit 0;;\n  'auth status') [ -f \"$HOME/bin/claude.ok\" ] && exit 0 || exit 1;;\n  'auth login') echo \"claude $*\" >> \"{}\"; touch \"$HOME/bin/claude.ok\"; exit 0;;\n  *) echo \"$@\" >> \"$HOME/prompts\"; printf 'Claude Code\\n❯ \\n? for shortcuts\\n'; read -r line;;\nesac",
+        "case \"$*\" in\n  --version) echo 'claude 1.0'; exit 0;;\n  'auth status') [ -f \"$HOME/bin/claude.ok\" ] && exit 0 || exit 1;;\n  'auth login') echo \"Signing in: claude auth login\"; echo \"claude $*\" >> \"{}\"; touch \"$HOME/bin/claude.ok\"; exit 0;;\n  *) echo \"$@\" >> \"$HOME/prompts\"; printf 'Claude Code\\n❯ \\n? for shortcuts\\n'; read -r line;;\nesac",
         log.display()
     );
     let other = |cmd: &str, login_args: &str| {
         format!(
-            "case \"$*\" in\n  --version) echo '{cmd} 1.0'; exit 0;;\n  *status) [ -f \"$HOME/bin/{cmd}.ok\" ] && exit 0 || exit 1;;\n  '{login_args}') echo \"{cmd} $*\" >> \"{}\"; touch \"$HOME/bin/{cmd}.ok\"; exit 0;;\n  *) exit 1;;\nesac",
+            "case \"$*\" in\n  --version) echo '{cmd} 1.0'; exit 0;;\n  *status) [ -f \"$HOME/bin/{cmd}.ok\" ] && exit 0 || exit 1;;\n  '{login_args}') echo \"Signing in: {cmd} {login_args}\"; echo \"{cmd} $*\" >> \"{}\"; touch \"$HOME/bin/{cmd}.ok\"; exit 0;;\n  *) exit 1;;\nesac",
             log.display()
         )
     };
@@ -91,8 +101,15 @@ fn walk_models(root: &Path, pane: &str, dir: Option<&Path>) {
     for k in ["Down", "Down", "Down", "Down", "Enter"] {
         run(root, "herdr", &["pane", "send-keys", pane, k]);
     }
-    run(root, "herdr", &["pane", "send-text", pane, "gpt-6.2-sol"]);
+    run(
+        root,
+        "herdr",
+        &["pane", "send-text", pane, "custom-worker-1"],
+    );
+    let s5b = step_and_read(root, pane, &[], "custom-worker-1");
+    save(dir, "05b-codex-worker-other-typed.txt", &s5b);
     let s7 = step_and_read(root, pane, &["Enter"], "Codex smart model");
+    assert!(s7.contains("Codex worker model: custom-worker-1"), "{s7}");
     save(dir, "07-codex-smart-list.txt", &s7);
 }
 
@@ -108,11 +125,16 @@ fn walk_install_and_rerun(root: &Path, pane: &str, dir: Option<&Path>) {
     save(dir, "11-plan-first-run.txt", &s11);
     let s12 = step_and_read(root, pane, &["Enter"], "You're ready to go");
     assert!(s12.contains("Herdr reloaded · sidebar on"), "{s12}");
-    assert!(s12.contains("not signed in yet"), "{s12}");
+    assert!(
+        s12.contains("Watchers can reach GitHub: not signed in yet"),
+        "{s12}"
+    );
     save(dir, "12-done-first-run.txt", &s12);
     run(root, "herdr", &["pane", "send-keys", pane, "Enter"]);
     let s13 = wait_line(root, pane, "walk-done");
     save(dir, "13-after-enter-start.txt", &s13);
+    let agents = run(root, "herdr", &["agent", "list"]);
+    save(dir, "13b-coordinator-started.txt", &agents);
     let auth_log = fs::read_to_string(root.join("bin/auth.log")).unwrap();
     assert!(
         auth_log.contains("claude auth login")
@@ -133,7 +155,11 @@ fn walk_rerun(root: &Path, pane: &str, dir: Option<&Path>) {
     let s14 = step_and_read(root, pane, &keys, "Enter  done");
     assert!(s14.contains("Everything is up to date"), "{s14}");
     save(dir, "14-rerun-plan-done.txt", &s14);
-    run(root, "herdr", &["pane", "send-keys", pane, "q"]);
+    let s15 = step_and_read(root, pane, &["Enter"], "You're ready to go");
+    assert!(!s15.contains("Sidebar icons show"), "{s15}");
+    assert!(s15.contains("Watchers can reach GitHub"), "{s15}");
+    save(dir, "15-rerun-done.txt", &s15);
+    run(root, "herdr", &["pane", "send-keys", pane, "Esc"]);
     wait_line(root, pane, "rerun-done");
 }
 

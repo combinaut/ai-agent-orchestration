@@ -28,7 +28,7 @@ pub(super) fn click_answer(root: &Path) {
     assert!(screen.contains("Which AI tools"), "{screen}");
     let click = answer_click(&screen);
     run(root, "herdr", &["pane", "send-text", pane, &click]);
-    until(|| read().contains("[x] Codex"));
+    until(|| read().contains("[✔] Codex"));
     run(root, "herdr", &["pane", "send-keys", pane, "q"]);
     until(|| read().lines().any(|line| line.trim() == "wizard-closed"));
 }

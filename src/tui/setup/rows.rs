@@ -69,7 +69,7 @@ impl App {
     }
 
     fn tool(&self, i: usize) -> String {
-        let mark = if self.form.enabled[i] { "x" } else { " " };
+        let mark = if self.form.enabled[i] { "✔" } else { " " };
         let status = if self.form.detected.found[i] {
             "found"
         } else {
