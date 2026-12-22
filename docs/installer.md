@@ -30,7 +30,7 @@ After either installation, start the wizard.
 orch setup
 ```
 
-Use Tab to select a tool and Space to toggle it, or click its checkbox. Press Enter to accept each answer. At the plan, press `e` to change an answer, Enter to install or Esc to quit. After installation, Enter runs `orch start`. Esc exits so you can sign in and [start working](#3-start-working).
+Use Tab to select a tool and Space to toggle it, or click its checkbox. Press Enter to accept each answer. At the plan, press Enter to install or Esc to quit. After installation, Enter runs `orch start`. Esc exits so you can sign in and [start working](#3-start-working).
 
 | Command | Use |
 | --- | --- |
