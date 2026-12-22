@@ -160,4 +160,9 @@ fn missing_logins_and_done_snapshots() {
     let mut clean = App::new(wizard().form, &[], 64);
     clean.visit(Stage::Plan);
     insta::assert_snapshot!("PlanNothingToInstall", picture_at(&mut clean, 84, 26));
+
+    let mut undo = wizard();
+    undo.visit(Stage::Plan);
+    undo.undo = Some(true);
+    insta::assert_snapshot!("UndoConfirm", picture_at(&mut undo, 84, 26));
 }

@@ -27,6 +27,9 @@ impl App {
         for &q in &questions[..answered] {
             rows.push(format!("✔ {}: {}", self.label(q), self.value(q)));
         }
+        if answered > 0 {
+            rows.push(String::new());
+        }
         self.prompt(&mut rows);
         rows
     }
@@ -60,7 +63,6 @@ impl App {
     }
 
     fn plan_rows(&self, rows: &mut Vec<String>) {
-        rows.push(String::new());
         if !self.note.is_empty() {
             rows.push(self.note.into());
         }
