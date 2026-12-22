@@ -40,7 +40,7 @@ jobs:
           version: 2026.12.0
           mise_env: rust
           install_args: rust ast-grep cargo-deny shellcheck shfmt github:rvben/rumdl lychee
-      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: validate-${{ matrix.os }}
           cache-workspace-crates: true
@@ -60,8 +60,48 @@ jobs:
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: cargo deny --locked check advisories licenses
       - name: Run the full Rust suite
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && runner.os == 'Linux' }}
         run: cargo test --locked --no-fail-fast
+
+  macos-tests:
+    name: macOS tests (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [unit, integration-a-q, integration-r, integration-rest]
+    runs-on: macos-latest
+    timeout-minutes: 10
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.6.2
+        id: tools
+        with:
+          version: 2026.12.0
+          mise_env: rust
+          install_args: rust
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: macos-${{ matrix.suite }}
+          cache-workspace-crates: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Run Rust tests
+        run: |
+          case "${{ matrix.suite }}" in
+            unit) set -- --lib --bins ;;
+            integration-a-q) set -- --test '[a-q]*' ;;
+            integration-r) set -- --test 'r*' ;;
+            integration-rest) set -- --test '[!a-r]*' ;;
+            *) exit 1 ;;
+          esac
+          cargo test --locked --no-fail-fast "$@"
+      - name: Run doctests
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.suite == 'unit' }}
+        run: cargo test --locked --doc
 
   herdr:
     name: Live Herdr (${{ matrix.os }})
