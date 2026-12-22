@@ -148,7 +148,12 @@ fn walk_rerun(root: &Path, pane: &str, dir: Option<&Path>) {
     run(
         root,
         "herdr",
-        &["pane", "run", pane, "$HOME/bin/orch setup; echo rerun-done"],
+        &[
+            "pane",
+            "run",
+            pane,
+            "PATH=\"$HOME/bin:$PATH\" $HOME/bin/orch setup; echo rerun-done",
+        ],
     );
     step_and_read(root, pane, &[], "Which AI tools");
     let keys = ["Enter"; 8];
@@ -178,7 +183,12 @@ fn selfcheck_walk() {
     run(
         root,
         "herdr",
-        &["pane", "run", pane, "$HOME/bin/orch setup; echo walk-done"],
+        &[
+            "pane",
+            "run",
+            pane,
+            "PATH=\"$HOME/bin:$PATH\" $HOME/bin/orch setup; echo walk-done",
+        ],
     );
     walk_models(root, pane, out_dir.as_deref());
     walk_install_and_rerun(root, pane, out_dir.as_deref());
