@@ -64,11 +64,11 @@ jobs:
         run: cargo test --locked --no-fail-fast
 
   macos-tests:
-    name: macOS tests (${{ matrix.suite }})
+    name: macOS tests (${{ matrix.part }}/3)
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit-and-a-f, integration-g-r, integration-rest]
+        part: [1, 2, 3]
     runs-on: macos-latest
     timeout-minutes: 10
     env:
@@ -84,22 +84,18 @@ jobs:
           version: 2026.12.0
           mise_env: rust
           install_args: rust
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.154
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: macos-${{ matrix.suite }}
+          shared-key: macos-${{ matrix.part }}
           cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Run Rust tests
-        run: |
-          case "${{ matrix.suite }}" in
-            unit-and-a-f) set -- --lib --bins --test '[a-f]*' ;;
-            integration-g-r) set -- --test '[g-r]*' ;;
-            integration-rest) set -- --test '[!a-r]*' ;;
-            *) exit 1 ;;
-          esac
-          cargo test --locked --no-fail-fast "$@"
+        run: cargo nextest run --locked --no-fail-fast --partition hash:${{ matrix.part }}/3
       - name: Run doctests
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.suite == 'unit-and-a-f' }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
         run: cargo test --locked --doc
 
   herdr:
