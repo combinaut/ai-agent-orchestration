@@ -28,12 +28,13 @@ pub(crate) fn report(paths: &ClaudePaths) -> String {
     format!("{weekly}\n{ledger}")
 }
 
-pub(crate) fn line(paths: &ClaudePaths, color: bool, icons: bool) -> Option<String> {
-    let cache = match super::publish::read(&paths.root().join("coordinator/usage-cache.json")) {
-        Ok(data) => serde_json::from_str(&data).unwrap_or_default(),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
-        Err(_) => Value::Null,
-    };
+pub(crate) fn line(paths: &super::paths::Paths, color: bool, icons: bool) -> Option<String> {
+    let cache =
+        match super::publish::read(&paths.claude.root().join("coordinator/usage-cache.json")) {
+            Ok(data) => serde_json::from_str(&data).unwrap_or_default(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
+            Err(_) => Value::Null,
+        };
     let color = color && env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
     Some(usage::line(
         &cache,

@@ -131,6 +131,10 @@ pub(in crate::external::setup) fn integration(
         (Sidebar::Unavailable, None)
     };
     Ok(Integration {
+        retry_sidebar: layout
+            .orch
+            .join("setup/journal/pending-sidebar")
+            .try_exists()?,
         plugins: plugins(&bin, &herdr)?,
         herdr,
         sidebar,

@@ -1,8 +1,12 @@
-use super::{ClaudePaths, env, read};
+use super::{env, read};
+use crate::external::paths::Paths;
 
-fn saved(paths: &ClaudePaths) -> Option<bool> {
+fn saved(paths: &Paths) -> Option<bool> {
     let socket = env::var_os("HERDR_SOCKET_PATH")?;
-    let file = crate::external::sidebar::order_path(paths.root(), std::path::Path::new(&socket));
+    let file = crate::external::sidebar::order_path(
+        &paths.orch.state("sidebar"),
+        std::path::Path::new(&socket),
+    );
     match read(&file)?["options"]["icons"].as_str()? {
         "Font" => Some(true),
         "Off" | "Text" => Some(false),
@@ -10,7 +14,7 @@ fn saved(paths: &ClaudePaths) -> Option<bool> {
     }
 }
 
-pub(crate) fn enabled(paths: &ClaudePaths) -> bool {
+pub(crate) fn enabled(paths: &Paths) -> bool {
     if let Some(choice) = saved(paths) {
         return choice;
     }
@@ -21,6 +25,7 @@ pub(crate) fn enabled(paths: &ClaudePaths) -> bool {
     };
     env::var_os("SSH_CONNECTION").is_none_or(|v| v.is_empty())
         && paths
+            .claude
             .home()
             .join(dir)
             .join("HerdrSidebarIcons-Regular.ttf")

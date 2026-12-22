@@ -28,7 +28,7 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     };
     if args.is_empty() {
         println!("{}", usage::report(&paths.claude));
-    } else if let Some(line) = usage::line(&paths.claude, flag("--color"), flag("--icons")) {
+    } else if let Some(line) = usage::line(&paths, flag("--color"), flag("--icons")) {
         println!("{line}");
     }
     ExitCode::SUCCESS

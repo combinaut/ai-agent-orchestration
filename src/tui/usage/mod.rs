@@ -53,7 +53,7 @@ impl App {
             page: 0,
             error: String::new(),
             appearance: Appearance {
-                icons: usage::icons(&paths.claude),
+                icons: usage::icons(&paths),
                 color: std::env::var_os("NO_COLOR").is_none(),
             },
             paths: Arc::new(paths),

@@ -38,7 +38,7 @@ pub(crate) fn detect(facts: &Facts) -> Detection {
     let author = if facts.settings.families.author {
         String::new()
     } else {
-        output(Path::new("gh"), &["api", "user", "-q", ".login"])
+        output(Path::new("gh"), &["api", "user", "--jq", ".login"])
     };
     Detection {
         codex_model: codex_model(&facts.layout.codex).unwrap_or_default(),

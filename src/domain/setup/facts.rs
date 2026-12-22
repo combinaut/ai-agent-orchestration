@@ -91,6 +91,7 @@ pub(crate) struct Integration {
     pub(crate) herdr: Herdr,
     pub(crate) plugins: BTreeMap<String, String>,
     pub(crate) sidebar: Sidebar,
+    pub(crate) retry_sidebar: bool,
     pub(crate) font: Option<PathBuf>,
     pub(crate) host_needs_mode: bool,
     pub(crate) host: Option<super::pr_tabs::Registration>,

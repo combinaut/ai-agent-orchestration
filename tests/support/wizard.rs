@@ -106,7 +106,7 @@ fn changed_config_with_identical_plan_blocks_apply() {
     terminal::picture(&mut master, b"\x1b[?2026l");
     fs::write(&config, "# changed\n").unwrap();
     master.write_all(b"\r\t\t\r").unwrap();
-    let refusal = terminal::picture(&mut master, b"reload");
+    let refusal = terminal::picture(&mut master, b"review setup");
     assert!(refusal.contains("installation changed"), "{refusal}");
     master.write_all(b"q").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
@@ -169,6 +169,26 @@ fn interactive_service_answers_override_empty_exports() {
         "{rendered}"
     );
     assert!(root.join("bin/services").is_file());
+}
+
+#[test]
+fn signed_in_github_login_fills_author() {
+    use std::io::Write;
+    let tmp = home();
+    let root = tmp.path();
+    fs::write(
+        root.join("bin/gh"),
+        "#!/bin/sh\ntest \"$*\" = 'api user --jq .login' || exit 1\necho octocat\n",
+    )
+    .unwrap();
+    let (mut master, slave) = terminal::terminal();
+    let child = launch(root, &slave);
+    terminal::picture(&mut master, b"\x1b[?2026l");
+    master.write_all(b"\r\t").unwrap();
+    terminal::picture(&mut master, b"octocat");
+    master.write_all(b"q").unwrap();
+    terminal::picture(&mut master, b"\x1b[?1049l");
+    assert!(exit(&child).success());
 }
 
 fn exit(child: &terminal::Popup) -> subprocess::ExitStatus {

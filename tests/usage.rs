@@ -92,8 +92,9 @@ fn same_cache_and_ledger() {
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path();
     seed(home);
+    fs::create_dir_all(home.join(".orch/state/sidebar")).unwrap();
     fs::write(
-        home.join(".claude/agent-order-ed28eb4f3aca4c37.json"),
+        home.join(".orch/state/sidebar/agent-order-ed28eb4f3aca4c37.json"),
         r#"{"options":{"icons":"Font"}}"#,
     )
     .unwrap();

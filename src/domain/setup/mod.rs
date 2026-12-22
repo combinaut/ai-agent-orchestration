@@ -39,15 +39,29 @@ fn plugin(facts: &Facts, name: &str, actions: &mut Vec<Action>) {
     let id = format!("combinaut.{name}");
     let path = facts.layout.repo.join(format!("env/herdr/{name}-plugin"));
     let enabled = !facts.settings.disabled.contains(name);
-    if let Some(source) = facts.integration.plugins.get(&id) {
-        if enabled && source == &format!("local:{}", path.display()) {
-            return;
+    let source = facts.integration.plugins.get(&id);
+    if enabled && source == Some(&format!("local:{}", path.display())) {
+        if name == "agents" && retry_sidebar(facts) {
+            actions.push(Action::StartSidebar);
         }
+        return;
+    }
+    if source.is_some() {
         actions.push(Action::UnlinkPlugin(id));
     }
     if enabled {
         actions.push(Action::Plugin(path));
     }
+}
+
+fn retry_sidebar(facts: &Facts) -> bool {
+    let dir = facts.layout.orch.join("state/sidebar");
+    facts.integration.sidebar == Sidebar::Ready
+        && (facts.integration.retry_sidebar
+            || facts
+                .relocation
+                .iter()
+                .any(|(_, dest)| dest.starts_with(&dir)))
 }
 
 fn environment(facts: &Facts, actions: &mut Vec<Action>) {

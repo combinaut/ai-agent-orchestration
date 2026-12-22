@@ -56,7 +56,7 @@ fn background(theme: &str, palette: &str) -> String {
 fn parse(text: &str) -> io::Result<toml::Table> {
     toml::from_str(text).map_err(io::Error::other)
 }
-const TABS: &str = r#"tab_bar_right = [{type = "command", command = "cat \"$HOME/.claude/sidebar${HERDR_SESSION:+-$HERDR_SESSION}.txt\"", interval_seconds = 3, timeout_seconds = 2}]"#;
+const TABS: &str = r#"tab_bar_right = [{type = "command", command = "cat \"${ORCH_HOME:-$HOME/.orch}/state/sidebar/sidebar${HERDR_SESSION:+-$HERDR_SESSION}.txt\"", interval_seconds = 3, timeout_seconds = 2}]"#;
 fn appearance(text: &mut String, data: &toml::Table, theme: &str, palette: &str) {
     let owned = |k: &str| data.get("theme").and_then(|v| v.get(k)).is_some();
     if owned("auto_switch") || owned("name") {

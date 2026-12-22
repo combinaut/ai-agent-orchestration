@@ -42,11 +42,7 @@ impl Preview {
                 ..Self::default()
             };
         };
-        Self::from_files(
-            &cwd,
-            paths.claude.root(),
-            usage::line(&paths.claude, true, true),
-        )
+        Self::from_files(&cwd, paths.claude.root(), usage::line(&paths, true, true))
     }
 
     pub(crate) fn from_files(cwd: &Path, root: &Path, usage: Option<String>) -> Self {

@@ -46,13 +46,35 @@ fn remove_radar(facts: &Facts, verb: &str) -> Result<(), Error> {
 }
 
 pub(super) fn plugin(facts: &Facts, path: &Path) -> Result<(), Error> {
-    call(facts, &["plugin", "link", &path.to_string_lossy()])?;
-    if path.ends_with("agents-plugin")
+    let start = path.ends_with("agents-plugin")
         && facts.integration.sidebar == crate::domain::setup::Sidebar::Ready
-        && call(facts, &["workspace", "list"]).is_ok()
-    {
-        action(facts, "combinaut.agents", "start")?;
+        && call(facts, &["workspace", "list"]).is_ok();
+    if start {
+        mark_pending(facts)?;
     }
+    call(facts, &["plugin", "link", &path.to_string_lossy()])?;
+    if start {
+        start_sidebar(facts)?;
+    }
+    Ok(())
+}
+
+fn pending(facts: &Facts) -> PathBuf {
+    facts.layout.orch.join("setup/journal/pending-sidebar")
+}
+
+fn mark_pending(facts: &Facts) -> Result<(), Error> {
+    let path = pending(facts);
+    if !path.try_exists()? {
+        fs::File::create_new(path)?;
+    }
+    Ok(())
+}
+
+pub(super) fn start_sidebar(facts: &Facts) -> Result<(), Error> {
+    mark_pending(facts)?;
+    action(facts, "combinaut.agents", "start")?;
+    fs::remove_file(pending(facts))?;
     Ok(())
 }
 

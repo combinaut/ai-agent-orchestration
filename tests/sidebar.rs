@@ -44,14 +44,16 @@ fn launch(root: &Path, action: &str) -> std::process::Child {
         .spawn()
         .unwrap()
 }
-fn setup(listener: &UnixListener, legacy: &Value) {
+fn setup(listener: &UnixListener, legacy: &Value, recovery: bool) {
     let data: Value = serde_json::from_str(include_str!("fixtures/sidebar.json")).unwrap();
     let snapshot = json!({"snapshot":data});
-    call(
-        listener,
-        "plugin.list",
-        &json!({"plugins":[{"plugin_id":"combinaut.agents","enabled":true}]}),
-    );
+    if recovery {
+        call(
+            listener,
+            "plugin.list",
+            &json!({"plugins":[{"plugin_id":"combinaut.agents","enabled":true}]}),
+        );
+    }
     for i in 0..2 {
         call(listener, "session.snapshot", &snapshot);
         assert_eq!(call(listener, "agent.view.set", &json!({})), legacy["view"]);
@@ -64,7 +66,7 @@ fn setup(listener: &UnixListener, legacy: &Value) {
 fn order(root: &Path) -> std::path::PathBuf {
     let hash = Sha256::digest(root.join("sock").as_os_str().as_encoded_bytes());
     let id = u64::from_be_bytes(hash[..8].try_into().unwrap());
-    root.join(format!(".claude/agent-order-{id:016x}.json"))
+    root.join(format!(".orch/state/sidebar/agent-order-{id:016x}.json"))
 }
 #[test]
 fn recovery_publishes_legacy_layout_and_grouped_rows() {
@@ -72,11 +74,11 @@ fn recovery_publishes_legacy_layout_and_grouped_rows() {
     let root = home.path();
     let listener = UnixListener::bind(root.join("sock")).unwrap();
     let path = order(root);
-    fs::create_dir(root.join(".claude")).unwrap();
+    fs::create_dir_all(root.join(".orch/state/sidebar")).unwrap();
     fs::write(&path, r#"{"options":{"icons":"Font"}}"#).unwrap();
     let mut child = launch(root, "recover");
     let legacy: Value = serde_json::from_str(include_str!("fixtures/sidebar-legacy.json")).unwrap();
-    setup(&listener, &legacy);
+    setup(&listener, &legacy, true);
     for row in legacy["metadata"].as_array().unwrap() {
         let method = if row.get("pane_id").is_some() {
             "pane.report_metadata"
@@ -91,7 +93,7 @@ fn recovery_publishes_legacy_layout_and_grouped_rows() {
     let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(saved, legacy["order"]);
     assert_eq!(
-        fs::read_to_string(root.join(".claude/sidebar.txt")).unwrap(),
+        fs::read_to_string(root.join(".orch/state/sidebar/sidebar.txt")).unwrap(),
         "shop · To-do 3\n"
     );
     assert_eq!(
@@ -99,6 +101,22 @@ fn recovery_publishes_legacy_layout_and_grouped_rows() {
         include_str!("fixtures/sidebar-legacy.toml")
     );
 }
+#[test]
+fn start_acknowledges_first_frame_while_renderer_is_live() {
+    let home = tempfile::tempdir_in("/tmp").unwrap();
+    let root = home.path();
+    let listener = UnixListener::bind(root.join("sock")).unwrap();
+    let mut child = launch(root, "start");
+    let legacy: Value = serde_json::from_str(include_str!("fixtures/sidebar-legacy.json")).unwrap();
+    setup(&listener, &legacy, false);
+    for _ in legacy["metadata"].as_array().unwrap() {
+        exchange(&listener, &json!({"result":{}}));
+    }
+    assert!(child.wait().unwrap().success());
+    exchange(&listener, &json!({"error":"plugin_disabled"}));
+    assert!(!root.join(".claude").exists());
+}
+
 #[test]
 fn rejected_first_move_clears_view() {
     let home = tempfile::tempdir_in("/tmp").unwrap();

@@ -1,6 +1,6 @@
 [ui]
 # >>> combinaut.agents tabs
-tab_bar_right = [{type = "command", command = "cat \"$HOME/.claude/sidebar${HERDR_SESSION:+-$HERDR_SESSION}.txt\"", interval_seconds = 3, timeout_seconds = 2}]
+tab_bar_right = [{type = "command", command = "cat \"${ORCH_HOME:-$HOME/.orch}/state/sidebar/sidebar${HERDR_SESSION:+-$HERDR_SESSION}.txt\"", interval_seconds = 3, timeout_seconds = 2}]
 # <<< combinaut.agents tabs
 [theme]
 # >>> combinaut.agents theme

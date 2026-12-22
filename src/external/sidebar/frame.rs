@@ -74,7 +74,9 @@ impl Frame {
     fn success(&mut self) -> io::Result<()> {
         self.disconnected = None;
         if !self.ready {
-            io::stdout().lock().write_all(b"1")?;
+            let mut output = io::stdout().lock();
+            output.write_all(b"1")?;
+            output.flush()?;
             self.ready = true;
         }
         Ok(())

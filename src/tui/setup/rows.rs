@@ -67,10 +67,11 @@ impl App {
             .flat_map(|g| {
                 let arrow = if g.open { "▾" } else { "▸" };
                 let changed = g.rows.len() - g.new;
+                let unit = if changed == 1 { "change" } else { "changes" };
                 let count = match (g.new, changed) {
-                    (0, n) => format!("{n} changes"),
+                    (0, n) => format!("{n} {unit}"),
                     (n, 0) => format!("{n} new"),
-                    (n, m) => format!("{n} new, {m} changes"),
+                    (n, m) => format!("{n} new, {m} {unit}"),
                 };
                 let title = format!("{arrow} {}  ({count})", g.title);
                 std::iter::once(title).chain(
@@ -184,7 +185,7 @@ impl App {
             Page::Models(_) => "↑↓ move · Enter edit · Tab done · Esc back · q quit",
             Page::Settings => "↑↓ move · Enter edit · Tab next · Esc back · q quit",
             Page::Plan if self.undo == Some(true) => "Enter confirm undo · Esc cancel · q quit",
-            Page::Plan if !self.error.is_empty() => "Enter reload from disk · q quit",
+            Page::Plan if !self.error.is_empty() => "Enter review setup · q quit",
             Page::Plan => match self.selected() {
                 Some((i, _)) if self.groups[i].open => {
                     "↑↓ move · ← close group · Enter install · Esc back · q quit"

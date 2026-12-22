@@ -77,6 +77,7 @@ pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
         root.join("setup/journal/services"),
         root.join("setup/journal/monitor"),
         root.join("setup/journal/undo"),
+        root.join("setup/journal/pending-sidebar"),
         root.join("setup/journal/checks"),
         root.join("setup/journal/existing"),
         root.join("setup/journal/restart"),
@@ -161,7 +162,8 @@ pub(super) fn inspect(layout: &Layout) -> Result<paths::Pairs, Error> {
     }
     let mut moves = vec![];
     for (old, dest) in paths::candidates(layout)? {
-        if pending(layout, &old, &dest, done)? {
+        let sealed = done && !paths::runtime(layout, &old, &dest);
+        if pending(layout, &old, &dest, sealed)? {
             moves.push((old, dest));
         }
     }
@@ -187,10 +189,10 @@ pub(super) fn finish(facts: &Facts) -> Result<(), Error> {
     if facts.links_only {
         return Ok(());
     }
-    if complete(&layout.orch)? {
-        return aliases::install(layout);
-    }
     aliases::install(layout)?;
+    if complete(&layout.orch)? {
+        return Ok(());
+    }
     journal::save(&layout.orch.join("setup/journal/complete"), b"1\n")
 }
 #[cfg(test)]

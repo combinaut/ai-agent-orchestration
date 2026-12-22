@@ -45,6 +45,19 @@ fn sidebar(name: &str) -> bool {
     order || name.starts_with("sidebar") && Path::new(name).extension().is_some_and(|s| s == "txt")
 }
 
+pub(super) fn runtime(layout: &Layout, old: &Path, dest: &Path) -> bool {
+    if dest.parent() != Some(layout.orch.join("state/sidebar").as_path()) || !old.is_file() {
+        return false;
+    }
+    let name = old.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    if name == "sidebar.txt" || name.starts_with("sidebar-") {
+        return true;
+    }
+    name.strip_prefix("agent-order-")
+        .and_then(|s| s.split_once('.'))
+        .is_some_and(|(hash, _)| hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 fn group(dir: &str, name: &str) -> Option<&'static str> {
     match dir {
         "" if sidebar(name) => Some("state/sidebar"),

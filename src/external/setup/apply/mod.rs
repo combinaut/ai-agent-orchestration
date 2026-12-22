@@ -95,7 +95,7 @@ impl<'a> Writer<'a> {
             Action::Restart(p) => services::manage(self.facts, p, services::Mode::Restart)?,
             Action::Plugin(p) => self.link_popup(p, herdr::plugin, Self::reload)?,
             Action::UnlinkPlugin(id) => herdr::call(self.facts, &["plugin", "unlink", id])?,
-            Action::StartSidebar => herdr::action(self.facts, "combinaut.agents", "start")?,
+            Action::StartSidebar => herdr::start_sidebar(self.facts)?,
             Action::RetireRadar => herdr::retire(self.facts)?,
             Action::Refuse(reason) => return Err(Error::Refused(reason.clone())),
             Action::Remove(_) | Action::Clone(_) | Action::Update(_) | Action::Merge(..) => (),

@@ -42,8 +42,9 @@ impl Session {
             env::var_os("HERDR_SOCKET_PATH")
                 .ok_or_else(|| io::Error::other("HERDR_SOCKET_PATH is required"))?,
         );
-        let path = order_path(paths.claude.root(), &socket);
-        fs::create_dir_all(paths.claude.root())?;
+        let root = paths.orch.state("sidebar");
+        fs::create_dir_all(&root)?;
+        let path = order_path(&root, &socket);
         Ok(Self {
             socket,
             path,

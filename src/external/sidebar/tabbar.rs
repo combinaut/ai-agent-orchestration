@@ -63,10 +63,7 @@ impl Session {
         } else {
             String::new()
         };
-        let path = self
-            .home
-            .join(".claude")
-            .join(format!("sidebar{suffix}.txt"));
+        let path = self.path.with_file_name(format!("sidebar{suffix}.txt"));
         let line = compose(data, &self.home, o);
         if !path.exists() || publish::read(&path)?.trim_end() != line {
             publish::write(&path, &format!("{}\n", line.trim()))?;
