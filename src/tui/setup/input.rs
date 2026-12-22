@@ -41,7 +41,9 @@ impl App {
         match k.code {
             Key::Tab if self.options() > 0 => self.index = (self.index + 1) % self.options(),
             Key::Enter => self.answer(),
-            Key::Esc if self.undo == Some(true) => self.undo = Some(false),
+            Key::Esc if self.stage == Stage::Plan && self.undo == Some(true) => {
+                self.undo = Some(false);
+            }
             Key::Esc => self.visit(Stage::Exit),
             _ => self.input(k),
         }

@@ -1,6 +1,17 @@
 use super::*;
 
 #[test]
+fn escape_quits_after_undo() {
+    let mut app = wizard();
+    app.visit(Stage::Done);
+    app.undo = Some(true);
+    app.ready = true;
+    keys(&mut app, &[Key::Esc, Key::Enter]);
+    assert!(app.stage == Stage::Exit);
+    assert!(!app.start);
+}
+
+#[test]
 fn active_question_has_a_marker_and_adjacent_help() {
     let mut app = wizard();
     for stage in [Stage::Ask(2), Stage::Edit(2)] {
