@@ -140,7 +140,7 @@ fn launch(name: &str, token: &str) -> io::Result<()> {
     let binary = env::var("HERDR_BIN_PATH").unwrap_or_else(|_| "herdr".into());
     let plugin = format!("combinaut.{name}");
     let assignment = format!("ORCH_{}_POPUP_TOKEN={token}", name.to_uppercase());
-    let mut args = vec![
+    let base = [
         "plugin",
         "pane",
         "open",
@@ -148,19 +148,20 @@ fn launch(name: &str, token: &str) -> io::Result<()> {
         &plugin,
         "--entrypoint",
         "view",
-        "--env",
-        &assignment,
     ];
+    let mut with_token = base.to_vec();
+    with_token.extend(["--env", &assignment]);
+    let mut args = with_token.as_slice();
     let start = Instant::now();
     loop {
-        let (ok, message) = command(&binary, &args)?;
+        let (ok, message) = command(&binary, args)?;
         let data: Value = serde_json::from_str(message.trim()).unwrap_or_default();
         if ok && data["error"].is_null() {
             return Ok(());
         }
         let lower = message.to_lowercase().replace('_', " ");
-        if args.contains(&"--env") && (lower.contains("env") || lower.contains("unknown ")) {
-            args.truncate(7);
+        if args.len() > base.len() && (lower.contains("env") || lower.contains("unknown ")) {
+            args = &base;
             continue;
         }
         if data["error"]["code"] != "ui_busy" || start.elapsed() >= Duration::from_secs(3) {
