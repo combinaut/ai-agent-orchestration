@@ -46,6 +46,7 @@ struct App {
     form: Form,
     list: ListState,
     other: Option<String>,
+    initial: String,
     editing: bool,
     groups: Vec<Group>,
     current: usize,
@@ -68,6 +69,7 @@ impl App {
             form,
             list: ListState::default().with_selected(Some(0)),
             other: None,
+            initial: String::new(),
             editing: false,
             groups: plan::groups(actions),
             current: 0,
@@ -87,6 +89,10 @@ impl App {
         self.stage = stage;
         self.list.select(Some(0));
         self.other = None;
+        self.initial = match self.active() {
+            Some(Question::Setting(i)) => self.form.fields[i].text.clone(),
+            _ => String::new(),
+        };
         self.editing = false;
         self.hits.clear();
         self.error.clear();

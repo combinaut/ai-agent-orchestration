@@ -166,3 +166,25 @@ fn missing_logins_and_done_snapshots() {
     undo.undo = Some(true);
     insta::assert_snapshot!("UndoConfirm", picture_at(&mut undo, 84, 26));
 }
+
+#[test]
+fn empty_text_line_restores_initial_and_hides_ctrl_u() {
+    let mut app = wizard();
+    app.visit(Stage::Ask(1));
+    picture_at(&mut app, 84, 26);
+    keys(&mut app, &[Key::Down; 5]);
+    keys(&mut app, &[Key::Enter]);
+    assert_eq!(app.keys(), "Type to edit      Enter  next      Esc  quit");
+
+    let author_stage = Stage::Ask(app.questions().len() - app.form.fields.len());
+    app.visit(author_stage);
+    assert_eq!(app.keys(), "Type to edit      Enter  next      Esc  quit");
+    app.event(&Event::Key(KeyEvent::new(
+        Key::Char('u'),
+        KeyModifiers::CONTROL,
+    )));
+    assert_eq!(app.form.fields[0].text, "");
+    keys(&mut app, &[Key::Enter]);
+    assert_eq!(app.form.fields[0].text, "sleistner");
+    assert!(app.stage != author_stage);
+}

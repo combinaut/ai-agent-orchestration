@@ -52,9 +52,19 @@ impl App {
     }
 
     fn enter(&mut self) {
-        let Some(Question::Model(i, role)) = self.active() else {
-            return self.answer();
-        };
+        match self.active() {
+            Some(Question::Setting(i)) => {
+                if self.form.fields[i].text.trim().is_empty() {
+                    self.form.fields[i].text = self.initial.clone();
+                }
+                self.answer();
+            }
+            Some(Question::Model(i, role)) => self.enter_model(i, role),
+            _ => self.answer(),
+        }
+    }
+
+    fn enter_model(&mut self, i: usize, role: usize) {
         if let Some(text) = self.other.take() {
             let trimmed = text.trim();
             if trimmed.is_empty() {
