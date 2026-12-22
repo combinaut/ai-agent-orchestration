@@ -45,7 +45,9 @@ fn approve(root: &Path) {
             .unwrap(),
     );
     terminal::picture(&mut master, b"\x1b[?2026l");
-    master.write_all(b"\r\x1b").unwrap();
+    master.write_all(b"\r").unwrap();
+    terminal::picture(&mut master, b"Installed");
+    master.write_all(b"\x1b").unwrap();
     let output = terminal::picture(&mut master, b"Remove Radar now?");
     assert_eq!(output.matches("Remove Radar now?").count(), 1);
     master.write_all(b"Yes\n").unwrap();

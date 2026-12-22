@@ -148,6 +148,7 @@ fn drive(
         }
         if app.stage == Stage::Install {
             recovery::apply(app, session, &mut config, term, stop)?;
+            recovery::discard_input()?;
         }
         if app.stage != Stage::Exit {
             term.draw(|f| app.draw(f))?;

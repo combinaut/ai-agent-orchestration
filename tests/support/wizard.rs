@@ -33,17 +33,21 @@ fn wizard(root: &Path, first: bool) {
     let before = rustix::termios::tcgetattr(&slave).unwrap();
     let child = launch(root, &slave);
     let screen = picture(&mut master, b"\x1b[?2026l");
-    if first {
+    let done = if first {
         assert!(
             screen.contains("Which") && screen.contains("Codex"),
             "{screen}"
         );
-        master.write_all(b"\rtester\r\r\r\r\r\r\r").unwrap();
+        master.write_all(b"\rtester\r\r\r\r\r\r").unwrap();
+        let done = picture(&mut master, b"Installed");
+        master.write_all(b"\r").unwrap();
+        done
     } else {
         assert!(screen.contains("up to date"), "{screen}");
         master.write_all(b"q\r").unwrap();
-    }
-    let last = picture(&mut master, b"\x1b[?1049l");
+        String::new()
+    };
+    let last = done + &picture(&mut master, b"\x1b[?1049l");
     if first {
         assert!(
             last.contains("Installed") && last.contains("login") && last.contains("PATH"),
@@ -137,7 +141,9 @@ fn wizard_confirms_undo_and_shows_live_sessions() {
     master.write_all(b"u").unwrap();
     terminal::picture(&mut master, b"Rest");
     assert!(root.join(".orch/setup/journal/complete").is_file());
-    master.write_all(b"\r\r").unwrap();
+    master.write_all(b"\r").unwrap();
+    terminal::picture(&mut master, b"undone");
+    master.write_all(b"\r").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success());
     assert!(!root.join(".orch/setup/journal").exists());
@@ -155,8 +161,10 @@ fn interactive_service_answers_override_empty_exports() {
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
     master
-        .write_all(b"\r\x15/answer/herdr\r\x15/answer/socket\r\r\r\r\x1b")
+        .write_all(b"\r\x15/answer/herdr\r\x15/answer/socket\r\r\r\r")
         .unwrap();
+    terminal::picture(&mut master, b"Installed");
+    master.write_all(b"\x1b").unwrap();
     let screen = terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success(), "{screen}");
     let unit = if cfg!(target_os = "macos") {

@@ -8,6 +8,24 @@ fn fake(root: &Path, name: &str, script: &str) {
 }
 
 #[test]
+fn double_enter_on_plan_does_not_start_coordinator() {
+    let tmp = home();
+    let root = tmp.path();
+    providers(root);
+    let (mut master, slave) = terminal::terminal();
+    let child = launch(root, &slave);
+    terminal::picture(&mut master, b"\x1b[?2026l");
+    master.write_all(&[b'\r'; 6]).unwrap();
+    terminal::picture(&mut master, b"change an answer");
+    master.write_all(b"\r\r").unwrap();
+    terminal::picture(&mut master, b"Installed");
+    master.write_all(b"\x1b").unwrap();
+    terminal::picture(&mut master, b"\x1b[?1049l");
+    assert!(exit(&child).success());
+    assert!(!root.join("focused").exists());
+}
+
+#[test]
 fn escape_skips_start_after_sign_in_checks() {
     let tmp = home();
     let root = tmp.path();
@@ -34,7 +52,9 @@ fn failed_start_reports_failure_after_setup() {
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
-    master.write_all(&[b'\r'; 8]).unwrap();
+    master.write_all(&[b'\r'; 7]).unwrap();
+    terminal::picture(&mut master, b"Installed");
+    master.write_all(b"\r").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(!exit(&child).success());
     assert!(root.join(".claude/orchestration.toml").is_file());

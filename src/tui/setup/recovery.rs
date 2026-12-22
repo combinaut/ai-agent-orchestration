@@ -1,4 +1,16 @@
 use super::{App, AtomicBool, DefaultTerminal, Error, Form, Session, Stage, detect, install};
+use crossterm::event;
+use rustix::termios::{QueueSelector, tcflush};
+use std::{io, time::Duration};
+
+pub(super) fn discard_input() -> io::Result<()> {
+    tcflush(io::stdin(), QueueSelector::IFlush).map_err(io::Error::from)?;
+    // Crossterm also buffers events from its terminal reads.
+    while event::poll(Duration::from_millis(5))? {
+        event::read()?;
+    }
+    Ok(())
+}
 
 pub(super) fn apply(
     app: &mut App,
