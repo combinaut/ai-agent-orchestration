@@ -10,6 +10,38 @@ fn open_question(d: &Path, rows: &str) -> Command {
 }
 
 #[test]
+fn open_alias() {
+    let root = fixture();
+    let d = root.path();
+    let anchors = serde_json::json!([
+        {"pane_id":"caller","workspace_id":"asking"},
+        {"pane_id":"todo","label":"To-do","workspace_id":"coordinator"},
+        {"pane_id":"old-question","label":"Q: old","workspace_id":"coordinator"}
+    ]);
+    assert!(
+        open_question(d, &anchors.to_string())
+            .status()
+            .unwrap()
+            .success()
+    );
+    let calls = read(d, "calls");
+    assert_eq!(
+        calls
+            .lines()
+            .filter(|line| line.starts_with("pane split "))
+            .collect::<Vec<_>>(),
+        ["pane split caller --direction down --no-focus"]
+    );
+    assert_eq!(read(d, "why.asker-pane"), "caller\n");
+    let pane_command = calls
+        .lines()
+        .find_map(|line| line.strip_prefix("pane run q "))
+        .unwrap();
+    super::super::pty::run_pane_command(d, pane_command);
+    assert!(calls.contains("pane rename q Q: why"));
+}
+
+#[test]
 fn splits_coordinator_when_no_todo_exists() {
     let root = fixture();
     let d = root.path();

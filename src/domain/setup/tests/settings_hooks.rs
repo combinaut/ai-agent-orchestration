@@ -44,19 +44,36 @@ fn unsupported_hook_shapes_are_untouched() {
     );
 }
 
-fn refreshes_guard(matcher: &str) -> bool {
-    let hook = json!({"command":"python3 ~/.claude/hooks/guard-bash.py"});
-    let group = json!({"matcher":matcher,"hooks":[hook]});
-    let actions = merges(&json!({"hooks":{"PreToolUse":[group]}}));
-    actions
-        .iter()
-        .any(|a| matches!(a, Action::Merge(_, Change::RefreshGuard(_))))
-}
-
 #[test]
 fn legacy_guard_refreshes_only_for_bash() {
-    for matcher in ["Bash", "^Bash$", "Read,Bash", "Read", "*"] {
-        assert_eq!(refreshes_guard(matcher), matcher != "Read", "{matcher}");
+    const LEGACY: &str = "python3 ~/.claude/hooks/guard-bash.py";
+    const MANAGED: &str = "ORCH_CONFIG='/custom guard.toml' orch guard";
+    for (matcher, command) in [
+        ("Bash", LEGACY),
+        ("^Bash$", LEGACY),
+        ("Read,Bash", LEGACY),
+        ("*", LEGACY),
+        ("Read", LEGACY),
+        ("Bash", MANAGED),
+        ("Read", MANAGED),
+    ] {
+        let group = json!({"matcher":matcher,"hooks":[{"type":"command","command":command}]});
+        let doc = installed_with_path(
+            json!({"hooks":{"PreToolUse":[group]}}),
+            294,
+            Some("/custom guard.toml"),
+        );
+        let groups = doc["hooks"]["PreToolUse"].as_array().unwrap();
+        if matcher == "Read" {
+            assert_eq!(groups.len(), 2, "{matcher}: {command}");
+            assert_eq!(groups[0], group, "existing Read entry: {command}");
+            assert_eq!(groups[1]["matcher"], "Bash");
+            assert_eq!(groups[1]["hooks"][0]["command"], MANAGED);
+        } else {
+            assert_eq!(groups.len(), 1, "{matcher}: {command}");
+            assert_eq!(groups[0]["matcher"], matcher);
+            assert_eq!(groups[0]["hooks"][0]["command"], MANAGED);
+        }
     }
 }
 
@@ -72,7 +89,18 @@ fn invalid_json_is_untouched() {
 }
 
 fn installed(value: serde_json::Value, patch_version: u64) -> serde_json::Value {
+    installed_with_path(value, patch_version, None)
+}
+
+fn installed_with_path(
+    value: serde_json::Value,
+    patch_version: u64,
+    config: Option<&str>,
+) -> serde_json::Value {
     let mut f = fixture();
+    if let Some(path) = config {
+        f.settings.path = path.into();
+    }
     f.integration.claude_version = Some(semver::Version::new(2, 1, patch_version));
     let path = f.layout.claude().join("settings.json");
     f.entries

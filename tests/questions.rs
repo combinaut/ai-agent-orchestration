@@ -53,27 +53,6 @@ fn read(dir: &Path, name: &str) -> String {
     fs::read_to_string(dir.join(name)).unwrap()
 }
 #[test]
-fn open_alias() {
-    let root = fixture();
-    let d = root.path();
-    assert!(
-        command(d, true)
-            .args(["why", "why.md"])
-            .status()
-            .unwrap()
-            .success()
-    );
-    assert_eq!(read(d, "why.asker-pane"), "caller\n");
-    let calls = read(d, "calls");
-    assert!(calls.contains("pane split caller --direction down --no-focus"));
-    let pane_command = calls
-        .lines()
-        .find_map(|line| line.strip_prefix("pane run q "))
-        .unwrap();
-    pty::run_pane_command(d, pane_command);
-    assert!(calls.contains("pane rename q Q: why"));
-}
-#[test]
 fn hide_and_close() {
     let root = fixture();
     let d = root.path();
