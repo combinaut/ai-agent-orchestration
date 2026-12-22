@@ -48,6 +48,18 @@ impl App {
         self.visit(stage);
     }
 
+    pub(super) fn help(&self, q: Question) -> &str {
+        match q {
+            Question::Tools => "Detected tools are selected by default. Enter keeps this list.",
+            Question::Setting(i) => self.form.fields[i].help,
+            Question::Model(0, 0) => "Claude model for the Coordinator. Enter keeps it.",
+            Question::Model(0, _) => "Claude model for architects. Enter keeps it.",
+            Question::Model(i, _) if TOOLS[i].local => "Enter a local model as provider/model-id.",
+            Question::Model(_, 0) => "Model for routine worker tasks. Enter keeps it.",
+            Question::Model(_, _) => "Model for complex worker tasks. Enter keeps it.",
+        }
+    }
+
     pub(super) fn label(&self, question: Question) -> String {
         match question {
             Question::Tools => "AI tools".into(),

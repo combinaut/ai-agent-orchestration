@@ -93,9 +93,11 @@ function panel(args, rows, ready, tab) {
   const cwd = tab === 'Status line' ? path.join(home, 'atlas') : home
   const child = pty.spawn(binary, args.split(' '), { cols, rows, cwd, env })
   return new Promise((resolve, reject) => {
-    let frame = '', raw = '', settle
-    let setup = args === 'setup'
-    let plan = ready === 'change an answer'
+    let frame = '', raw = '', settle, initialized = false
+    const answers = []
+    if (args === 'setup') answers.push(['Which AI tools', '\rdemo-user\r\r\r'])
+    if (['change an answer', 'start now'].includes(ready)) answers.push(['Coordinator model  [', '\r'.repeat(6)])
+    if (ready === 'start now') answers.push(['change an answer', '\r'])
     const timer = setTimeout(() => {
       reject(new Error(`${args} timed out\n${frame}`))
     }, 8000)
@@ -107,15 +109,11 @@ function panel(args, rows, ready, tab) {
       frame = Array.from({ length: rows }, (_, i) =>
         term.buffer.active.getLine(i).translateToString(true)).join('\n')
       clearTimeout(settle)
-      if (setup && frame.includes('Which AI tools') && raw.includes('\x1b[?2026l')) {
-        setup = false
-        child.write('\rdemo-user\r\r\r')
-        return
+      initialized ||= raw.includes('\x1b[?2026l')
+      if (initialized && answers.length && frame.includes(answers[0][0])) {
+        return child.write(answers.shift()[1])
       }
-      if (plan && frame.includes('Coordinator model  [')) {        plan = false
-        return child.write('\r'.repeat(6))
-      }
-      if (tab && frame.includes('Doctor') && raw.includes('\x1b[?2026l')) {
+      if (tab && frame.includes('Doctor') && initialized) {
         const tabs = frame.split('\n')[0].trim().split(/  +/)
         const index = tabs.indexOf(tab)
         if (index < 0) return reject(new Error('Missing settings tab: ' + tab + ' in ' + tabs.join(', ')))
@@ -170,6 +168,13 @@ async function main() {
   ]
   const only = process.env.SCREEN_ONLY
   if (only === 'setup-plan') shots.push(['setup-plan', 'Setup', 'setup', 22, 'change an answer'])
+  if (only === 'setup-done') {
+    env.ORCH_WATCHERS_SERVICE = '0'
+    env.PATH += ':' + home + '/.local/bin'
+    save('bin/claude', '#!/bin/sh\nif [ "$1" = --version ]; then echo "2.1.295 (Claude Code)"; exit; fi\ntest "$*" = "auth status"\n', 0o700)
+    save('bin/gh', '#!/bin/sh\ntest "$*" = "auth status"\n', 0o700)
+    shots.push(['setup-done', 'Setup', 'setup', 22, 'start now'])
+  }
   if (only && !shots.some(([name]) => name === only)) throw new Error('Unknown screen: ' + only)
   for (const [name, title, args, ...options] of shots) {
     if (only && name !== only) continue

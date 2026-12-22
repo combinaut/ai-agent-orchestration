@@ -130,7 +130,7 @@ fn defaults(detected: &Detection) -> [Suggestion<'_>; 5] {
         (
             "pr.author",
             "PR author",
-            "GitHub login used by the pull request watchers.",
+            "GitHub login for pull request watchers. Enter keeps it.",
             detected.author.as_str(),
         ),
         (
@@ -148,13 +148,13 @@ fn defaults(detected: &Detection) -> [Suggestion<'_>; 5] {
         (
             "herdr.bin",
             "Herdr executable",
-            "Path to the Herdr command.",
+            "Where Herdr is installed. Enter keeps it.",
             &detected.bin,
         ),
         (
             "herdr.socket",
             "Herdr socket",
-            "Path to the Herdr server socket.",
+            "Where Herdr listens for connections. Enter keeps it.",
             &detected.socket,
         ),
     ]

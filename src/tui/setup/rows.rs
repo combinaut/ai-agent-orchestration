@@ -65,7 +65,8 @@ impl App {
 
     fn prompt(&self, rows: &mut Vec<String>, questions: &[Question]) {
         if self.stage == Stage::Pick {
-            rows.push("Which answer do you want to change?".into());
+            rows.push("? Which answer do you want to change?".into());
+            rows.push("  Choose one answer to edit, then return to the plan.".into());
             rows.extend(
                 questions
                     .iter()
@@ -75,10 +76,14 @@ impl App {
         }
         match self.active() {
             Some(Question::Tools) => {
-                rows.push("Which AI tools should the kit use?".into());
+                rows.push("? Which AI tools should the kit use?".into());
+                rows.push(format!("  {}", self.help(Question::Tools)));
                 rows.extend((0..TOOLS.len()).map(|i| self.tool(i)));
             }
-            Some(q) => rows.push(format!("{}  [ {} ]", self.label(q), self.value(q))),
+            Some(q) => {
+                rows.push(format!("? {}  [ {} ]", self.label(q), self.value(q)));
+                rows.push(format!("  {}", self.help(q)));
+            }
             None if self.undo == Some(true) => {
                 rows.push("Restore old paths with current data?".into());
             }
@@ -108,19 +113,6 @@ impl App {
             _ => "",
         };
         format!("[{mark}] {:<14} {status}{detail}", TOOLS[i].name)
-    }
-
-    pub(super) fn hint(&self) -> &str {
-        if !self.error.is_empty() {
-            return &self.error;
-        }
-        match self.active() {
-            Some(Question::Setting(i)) => self.form.fields[i].help,
-            Some(Question::Model(i, _)) if TOOLS[i].local => {
-                "Enter a local model as provider/model-id."
-            }
-            _ => "",
-        }
     }
 
     pub(super) fn keys(&self) -> &'static str {

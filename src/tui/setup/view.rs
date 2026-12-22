@@ -20,11 +20,11 @@ pub(super) const LOGO: &str = "  ▄▀█ █   ▄▀█ █▀▀ █▀▀ �
 impl App {
     pub(super) fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
-        let hint = widgets::paragraph(theme::clean(self.hint()).into()).fg(Color::Indexed(147));
+        let hint = widgets::paragraph(theme::clean(&self.error).into()).fg(Color::Indexed(147));
         let keys = widgets::paragraph(self.keys().into()).style(theme::FOOTER);
         let info = if self.stage == Stage::Install {
             1
-        } else if self.hint().is_empty() {
+        } else if self.error.is_empty() {
             0
         } else {
             widgets::height(&hint, area.width)
@@ -48,8 +48,19 @@ impl App {
         } else {
             f.render_widget(hint, help);
         }
+        self.content(f, list, bottom, keys);
+    }
+
+    fn content(&mut self, f: &mut Frame, mut list: Rect, mut bottom: Rect, keys: Paragraph<'_>) {
+        let plan = self.stage == Stage::Plan && self.undo != Some(true) && self.error.is_empty();
+        if plan && list.height > 1 {
+            list.height -= 1;
+        }
+        let end = self.list(f, list);
+        if plan {
+            bottom.y = bottom.y.min(end.saturating_add(1));
+        }
         f.render_widget(keys, bottom);
-        self.list(f, list);
     }
 
     fn gauge(&self) -> Gauge<'static> {
@@ -59,7 +70,7 @@ impl App {
             .min(100);
         Gauge::default().gauge_style(theme::ACTIVE).percent(percent)
     }
-    fn list(&mut self, f: &mut Frame, area: Rect) {
+    fn list(&mut self, f: &mut Frame, area: Rect) -> u16 {
         self.hits.clear();
         let rows = self.rows();
         let options = self.options();
@@ -77,6 +88,10 @@ impl App {
                 let mut line = widgets::paragraph(format!("  {}", theme::clean(row)).into());
                 if selected == i && options > 0 {
                     line = line.style(theme::SELECTED);
+                } else if row.starts_with("? ") {
+                    line = line.bold();
+                } else if row.starts_with("  ") {
+                    line = line.fg(Color::Indexed(147));
                 } else if selected == i {
                     line = line.bold();
                 }
@@ -84,7 +99,7 @@ impl App {
                 (line, height)
             })
             .collect();
-        self.draw_lines(f, area, lines, selected, start);
+        self.draw_lines(f, area, lines, selected, start)
     }
     fn draw_lines(
         &mut self,
@@ -93,7 +108,7 @@ impl App {
         lines: Vec<(Paragraph<'_>, u16)>,
         selected: usize,
         start: usize,
-    ) {
+    ) -> u16 {
         let mut skip = lines
             .iter()
             .take(selected + 1)
@@ -121,5 +136,6 @@ impl App {
                 break;
             }
         }
+        y
     }
 }

@@ -1,0 +1,43 @@
+use super::*;
+
+#[test]
+fn active_question_has_a_marker_and_adjacent_help() {
+    let mut app = wizard();
+    for stage in [Stage::Ask(2), Stage::Edit(2)] {
+        app.visit(stage);
+        let frame = picture_at(&mut app, 84, 26);
+        assert!(frame.contains("? Herdr executable  [ ~/.local/bin/herdr ]\n    Where Herdr is installed. Enter keeps it."), "{frame}");
+    }
+}
+
+#[test]
+fn every_prompt_has_help_before_any_options() {
+    let mut app = wizard();
+    app.form.enabled.fill(true);
+    for i in 0..app.questions().len() {
+        app.visit(Stage::Ask(i));
+        let frame = picture_at(&mut app, 100, 36);
+        let mut lines = frame
+            .lines()
+            .skip_while(|l| !l.trim_start().starts_with("? "));
+        assert!(
+            lines
+                .nth(1)
+                .is_some_and(|s| s.starts_with("    ") && !s.contains('[')),
+            "{frame}"
+        );
+    }
+}
+
+#[test]
+fn plan_has_one_blank_line_before_keys() {
+    let mut app = wizard();
+    app.visit(Stage::Plan);
+    for height in [18, 26, 36] {
+        let frame = picture_at(&mut app, 84, height);
+        assert!(
+            frame.contains(&format!("{}\n\nEnter  install", app.summary)),
+            "{frame}"
+        );
+    }
+}

@@ -18,7 +18,8 @@ expression: "picture_at(&mut app, 84, 26)"
   ✔ AI tools: Claude Code, Codex
   ✔ PR author: sleistner
   ✔ Herdr executable: ~/.local/bin/herdr
-  Herdr socket  [ /tmp/herdr.sock ]
+  ? Herdr socket  [ /tmp/herdr.sock ]
+    Where Herdr listens for connections. Enter keeps it.
 
 
 
@@ -26,5 +27,4 @@ expression: "picture_at(&mut app, 84, 26)"
 
 
 
-Path to the Herdr server socket.
 Type to edit      Ctrl+U  clear      Enter  answer      Esc  quit

@@ -57,6 +57,6 @@ The Herdr sidebar image is a separate capture from an isolated Herdr session wit
 It runs orch in a temporary home with simulated tools and a local Git source.
 The settings images require a build with the Sidebar tab and the status line preview. Set `SCREEN_MANIFEST` to the path of that checkout’s `Cargo.toml` and `CARGO_TARGET_DIR` to a local build directory when using another checkout.
 Set `SCREEN_ONLY=sidebar-settings` or `SCREEN_ONLY=status-line-settings` to regenerate one image.
-Use `SCREEN_ONLY=setup` for the questions or `SCREEN_ONLY=setup-plan` for the plan.
+Use `SCREEN_ONLY=setup` for the questions, `SCREEN_ONLY=setup-plan` for the plan or `SCREEN_ONLY=setup-done` for the completion screen.
 The setup screen reports the host platform and Git version. Times reflect the capture clock.
 If a screen times out, check its last terminal output against the expected text in [capture.cjs](assets/screens/capture.cjs).

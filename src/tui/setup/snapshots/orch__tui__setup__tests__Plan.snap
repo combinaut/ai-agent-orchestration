@@ -26,5 +26,4 @@ expression: "picture_at(&mut app, 84, 26)"
 
   Plan: 1 folder, 1 link, 3 other changes, 64 already linked
 
-
 Enter  install      e  change an answer      Esc  quit
