@@ -5,7 +5,7 @@ use crate::{
     paths::Paths,
 };
 use std::{
-    env, fs,
+    env, fs, io,
     os::unix::process::CommandExt,
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -25,7 +25,10 @@ pub(crate) fn run() -> Result<()> {
         .orch
         .state("start");
     fs::create_dir_all(&dir)?;
-    let guard = lock::shared(&dir.join("coordinator.lock"))?;
+    let guard = lock::shared(&dir.join("coordinator.lock")).map_err(|err| match err.kind() {
+        io::ErrorKind::TimedOut => Error::Message("A Coordinator start is already running.".into()),
+        _ => err.into(),
+    })?;
     open(&client, &values, inside)?;
     drop(guard);
     if inside {

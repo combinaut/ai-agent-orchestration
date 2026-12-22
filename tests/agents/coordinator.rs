@@ -44,6 +44,34 @@ pub(super) fn checks() -> Result {
     ] {
         check(case, inside)?;
     }
+    concurrent_start()
+}
+
+fn concurrent_start() -> Result {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path();
+    symlink("/usr/bin/true", home.join("claude"))?;
+    let dir = home.join(".orch/state/start");
+    fs::create_dir_all(&dir)?;
+    let lock = fs::File::create(dir.join("coordinator.lock"))?;
+    lock.lock()?;
+    let log = home.join("calls");
+    let mut cmd = worker(home)?;
+    cmd.arg("start")
+        .env("PATH", home)
+        .env("HERDR_MARK", &log)
+        .env("START_CASE", "warm")
+        .env("HERDR_ENV", "1");
+    let out = cmd.output()?;
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(out.stderr)?,
+        "orch start: A Coordinator start is already running.\n"
+    );
+    assert!(!log.exists());
+    drop(lock);
+    ok(cmd.output()?)?;
+    assert!(fs::read_to_string(log)?.contains("agent start"));
     Ok(())
 }
 
