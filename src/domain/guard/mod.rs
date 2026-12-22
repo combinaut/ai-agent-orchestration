@@ -81,25 +81,24 @@ impl Scan<'_> {
         if raw.contains('\0') {
             return Some("Cannot check a command containing NUL.".into());
         }
-        let original = raw;
-        let raw = patterns::CONTINUATION.replace_all(raw, "");
-        let mut stages = scripts::continued(|| original, &raw);
-        if let Some(reason) = preliminary(&stages) {
-            return Some(reason);
-        }
-        let script = self.check_scripts(&mut stages, cwd, depth, strict);
-        match script.as_deref() {
-            None | Some(TOKEN_ERROR) => self
-                .stages(&stages, cwd, original, depth, strict)
-                .or(script),
-            _ => script,
-        }
+        shell::readings(raw, |mut stages| {
+            if let Some(reason) = preliminary(&stages) {
+                return Some(reason);
+            }
+            let script = self.check_scripts(&mut stages, cwd, depth, strict);
+            match script.as_deref() {
+                None | Some(TOKEN_ERROR) => {
+                    self.stages(&stages, cwd, raw, depth, strict).or(script)
+                }
+                _ => script,
+            }
+        })
     }
     fn stages(
         &mut self,
         stages: &[Stage],
         cwd: &Path,
-        original: &str,
+        raw: &str,
         depth: u8,
         strict: bool,
     ) -> Denial {
@@ -113,7 +112,7 @@ impl Scan<'_> {
             let verdict = dirs
                 .current
                 .iter()
-                .find_map(|dir| self.stage(stage, dir, original, &pipe, depth, strict));
+                .find_map(|dir| self.stage(stage, dir, raw, &pipe, depth, strict));
             if verdict.is_some() {
                 return verdict;
             }
@@ -139,7 +138,7 @@ impl Scan<'_> {
     ) -> Denial {
         let words = s.words();
         if s.end == shell::End::Incomplete {
-            return attribution::fallback(&patterns::CONTINUATION.replace_all(raw, ""));
+            return attribution::fallback(raw);
         }
         if depth == 0 && !strict && s.wrapper.as_deref() == Some("command") && wrappers::quiet(raw)
         {

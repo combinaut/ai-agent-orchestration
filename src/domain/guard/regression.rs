@@ -163,3 +163,30 @@ fn operator_boundaries() {
         ]
     );
 }
+
+#[test]
+fn shell_readings_cover_redirects_and_continuations() {
+    let cwd = Path::new("/fixture/isolated");
+    for cmd in [
+        "true &>/dev/null git push origin main",
+        "true &>>log git push origin main",
+        "git &>log push origin main",
+        "git\\\n push origin main",
+        "true \\\\\ngit push origin main",
+        "true # \\\ngit push origin main",
+        "herdr pane run p 'true \\\\\ngit push origin main'",
+        "bash -c \"pkill\\\n -f vite\"",
+        "echo $(echo a \\\\\npi)",
+        "true <<<x\np\\\ni",
+    ] {
+        assert!(denial(&FIXTURE, cmd, cwd).is_some(), "{cmd:?}");
+    }
+    for cmd in [
+        "npm test &>/tmp/out.txt",
+        "true \\\ngit push origin main",
+        "command -v pi &>/dev/null",
+        "echo '&>log git push origin main'",
+    ] {
+        assert_eq!(denial(&FIXTURE, cmd, cwd), None, "{cmd:?}");
+    }
+}
