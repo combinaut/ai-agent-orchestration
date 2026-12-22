@@ -31,7 +31,8 @@ impl App {
         };
         let footer = widgets::height(&keys, area.width);
         let logo = Text::from(LOGO);
-        let show = usize::from(area.width) >= logo.width()
+        let show = self.stage != Stage::Done
+            && usize::from(area.width) >= logo.width()
             && area.height.saturating_sub(info + footer) >= 15;
         let [head, list, help, bottom] = Layout::vertical([
             Length(if show { 8 } else { 0 }),

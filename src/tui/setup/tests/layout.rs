@@ -12,6 +12,38 @@ fn escape_quits_after_undo() {
 }
 
 #[test]
+fn done_fits_at_eighty_columns_and_twenty_four_rows() {
+    let mut app = wizard();
+    app.finish.extend(rows::finish(
+        true,
+        true,
+        vec![
+            ("PATH", "add ~/.local/bin"),
+            ("Watchers", "check orch status"),
+        ],
+    ));
+    app.finish.extend([
+        "Install note: settings backed up".into(),
+        "Chrome: Developer mode on → Load unpacked → ⌘⇧G → paste → Open".into(),
+    ]);
+    app.visit(Stage::Done);
+    let frame = picture_at(&mut app, 80, 24);
+    for line in [
+        "✓ Installed",
+        "✔ Claude Code signed in",
+        "codex login",
+        "/coordinate",
+        "4. Watchers",
+        "Change settings later",
+        "Install note:",
+        "Chrome: Developer mode on",
+        "Enter  start now      Esc  quit",
+    ] {
+        assert!(frame.contains(line), "missing {line:?}\n{frame}");
+    }
+}
+
+#[test]
 fn active_question_has_a_marker_and_adjacent_help() {
     let mut app = wizard();
     for stage in [Stage::Ask(2), Stage::Edit(2)] {
