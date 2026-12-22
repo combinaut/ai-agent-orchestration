@@ -70,3 +70,59 @@ fn invalid_json_is_untouched() {
     assert!(!actions.contains(&Action::Backup(path)));
     assert!(!actions.iter().any(|a| matches!(a, Action::Merge(..))));
 }
+
+fn installed(value: serde_json::Value, patch_version: u64) -> serde_json::Value {
+    let mut f = fixture();
+    f.integration.claude_version = Some(semver::Version::new(2, 1, patch_version));
+    let path = f.layout.claude().join("settings.json");
+    f.entries
+        .insert(path.clone(), Entry::File(value.to_string()));
+    let mut actions = vec![];
+    hooks::merge(&f, &mut actions);
+    let files = documents(&f, &actions).unwrap();
+    files
+        .get(&path)
+        .map_or(value, |text| serde_json::from_str(text).unwrap())
+}
+
+#[test]
+fn bash_guard_blocks_hook_failures() {
+    let hook = "/hooks/PreToolUse/0/hooks/0";
+    let old = installed(json!({}), 294);
+    assert!(old.pointer(hook).unwrap().get("onFailure").is_none());
+    for doc in [installed(json!({}), 295), installed(old, 296)] {
+        let entry = doc.pointer(hook).unwrap();
+        assert_eq!(entry["onFailure"], "block");
+        assert_eq!(entry["timeout"], 60);
+        assert_eq!(installed(doc.clone(), 295), doc);
+    }
+}
+
+#[test]
+fn guard_defaults_preserve_user_choices() {
+    let mut old = installed(json!({}), 294);
+    let group = &mut old["hooks"]["PreToolUse"][0];
+    group["hooks"][0]["onFailure"] = json!("continue");
+    let mut broad = group.clone();
+    broad["matcher"] = json!("*");
+    old["hooks"]["PreToolUse"]
+        .as_array_mut()
+        .unwrap()
+        .push(broad.clone());
+    let updated = installed(old, 295);
+    let groups = &updated["hooks"]["PreToolUse"];
+    assert_eq!(groups[0]["hooks"][0]["onFailure"], "continue");
+    assert_eq!(groups[0]["hooks"][0]["timeout"], 60);
+    assert_eq!(groups[1], broad);
+}
+
+#[test]
+fn quotes_paths_as_one_literal_shell_word() {
+    for name in ["line\nbreak", "one ' and \" two", "a $HOME; & `cmd`"] {
+        let command = format!("ORCH_CONFIG={}", hooks::quote(Path::new(name)));
+        assert_eq!(
+            shlex::split(&command).unwrap(),
+            [format!("ORCH_CONFIG={name}")]
+        );
+    }
+}

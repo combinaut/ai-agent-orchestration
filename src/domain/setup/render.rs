@@ -15,7 +15,15 @@ fn array(value: &mut Value) -> Result<&mut Vec<Value>, Error> {
         .ok_or_else(|| Error::Refused("invalid hook list".into()))
 }
 
-fn refresh(group: &mut Value, guard: &str) {
+fn defaults(hook: &mut Value) {
+    if let Some(fields) = hook.as_object_mut() {
+        fields.entry("onFailure").or_insert(json!("block"));
+        fields.entry("timeout").or_insert(json!(60));
+    }
+}
+
+fn refresh(group: &mut Value, guard: &str, block: bool) {
+    let managed = block && group["matcher"] == "Bash";
     if !bash(group["matcher"].as_str().unwrap_or("")) {
         return;
     }
@@ -25,6 +33,9 @@ fn refresh(group: &mut Value, guard: &str) {
             .is_some_and(|cmd| outdated(cmd, guard))
         {
             hook["command"] = json!(guard);
+        }
+        if managed && hook["command"] == guard {
+            defaults(hook);
         }
     }
 }
@@ -43,14 +54,19 @@ fn session(groups: &mut Vec<Value>) {
     groups.push(json!({"hooks":[{"type":"command","command":SESSION}]}));
 }
 
-fn edit(doc: &mut Value, change: &Change) -> Result<(), Error> {
+fn edit(doc: &mut Value, change: &Change, block: bool) -> Result<(), Error> {
     match change {
         Change::Session => session(array(&mut doc["hooks"]["SessionStart"])?),
-        Change::Guard(cmd) => array(&mut doc["hooks"]["PreToolUse"])?
-            .push(json!({"matcher":"Bash","hooks":[{"type":"command","command":cmd}]})),
+        Change::Guard(cmd) => {
+            let mut hook = json!({"type":"command","command":cmd});
+            if block {
+                defaults(&mut hook);
+            }
+            array(&mut doc["hooks"]["PreToolUse"])?.push(json!({"matcher":"Bash","hooks":[hook]}));
+        }
         Change::RefreshGuard(cmd) => {
             for group in array(&mut doc["hooks"]["PreToolUse"])? {
-                refresh(group, cmd);
+                refresh(group, cmd, block);
             }
         }
         Change::Status => {
@@ -79,7 +95,7 @@ pub(crate) fn documents(
         .map_err(|e| Error::Refused(e.to_string()))?;
     for action in actions {
         if let Action::Merge(_, edit_hook) = action {
-            edit(&mut doc, edit_hook)?;
+            edit(&mut doc, edit_hook, super::hooks::supports_block(facts))?;
         }
     }
     let text = serde_json::to_string_pretty(&doc).map_err(|e| Error::Probe(e.to_string()))?;

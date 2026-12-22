@@ -34,17 +34,6 @@ pub(crate) fn quote(path: &Path) -> String {
         .map_or_else(|_| "''".into(), std::borrow::Cow::into_owned)
 }
 
-#[test]
-fn quotes_paths_as_one_literal_shell_word() {
-    for name in ["line\nbreak", "one ' and \" two", "a $HOME; & `cmd`"] {
-        let command = format!("ORCH_CONFIG={}", quote(Path::new(name)));
-        assert_eq!(
-            shlex::split(&command).unwrap(),
-            [format!("ORCH_CONFIG={name}")]
-        );
-    }
-}
-
 fn list(value: &Value) -> Option<&[Value]> {
     if value.is_null() {
         Some(&[])
@@ -114,18 +103,39 @@ pub(super) fn outdated(cmd: &str, guard: &str) -> bool {
             }))
 }
 
-fn hook_changes(hooks: &Value, config: &Path) -> Option<Vec<Change>> {
+pub(super) fn supports_block(facts: &Facts) -> bool {
+    facts
+        .integration
+        .claude_version
+        .as_ref()
+        .is_some_and(|v| *v >= semver::Version::new(2, 1, 295))
+}
+
+fn needs_defaults(groups: &[Value], guard: &str) -> bool {
+    groups
+        .iter()
+        .filter(|g| g["matcher"] == "Bash")
+        .filter_map(|g| g["hooks"].as_array())
+        .flatten()
+        .any(|h| {
+            h["command"] == guard && (h.get("onFailure").is_none() || h.get("timeout").is_none())
+        })
+}
+
+fn hook_changes(hooks: &Value, facts: &Facts) -> Option<Vec<Change>> {
     if !(hooks.is_null() || hooks.is_object()) {
         return None;
     }
     let sessions = event_commands(hooks, Event::Session)?;
     let guards = event_commands(hooks, Event::Bash)?;
-    let guard = format!("ORCH_CONFIG={} {GUARD}", quote(config));
+    let guard = format!("ORCH_CONFIG={} {GUARD}", quote(&facts.settings.path));
     let mut edits = Vec::new();
     if !sessions.contains(&SESSION) {
         edits.push(Change::Session);
     }
-    if guards.iter().any(|cmd| outdated(cmd, &guard)) {
+    if guards.iter().any(|cmd| outdated(cmd, &guard))
+        || supports_block(facts) && needs_defaults(list(&hooks["PreToolUse"])?, &guard)
+    {
         edits.push(Change::RefreshGuard(guard));
     } else if !guards.contains(&guard.as_str()) {
         edits.push(Change::Guard(guard));
@@ -154,16 +164,19 @@ fn permissions(value: &Value, claude: &Path) -> Vec<Change> {
     .collect()
 }
 
-fn changes(settings: &Value, claude: &Path, config: &Path) -> Option<Vec<Change>> {
+fn changes(settings: &Value, facts: &Facts) -> Option<Vec<Change>> {
     settings.as_object()?;
-    let mut edits = hook_changes(&settings["hooks"], config)?;
+    let mut edits = hook_changes(&settings["hooks"], facts)?;
     if settings["statusLine"]["command"]
         .as_str()
         .is_none_or(|s| s.is_empty() || s == "bash ~/.claude/statusline-command.sh")
     {
         edits.push(Change::Status);
     }
-    edits.extend(permissions(&settings["permissions"], claude));
+    edits.extend(permissions(
+        &settings["permissions"],
+        &facts.layout.claude(),
+    ));
     Some(edits)
 }
 
@@ -172,7 +185,7 @@ pub(super) fn merge(facts: &Facts, out: &mut Vec<Action>) {
     let Ok(value) = serde_json::from_str(facts.content(&path).unwrap_or("{}")) else {
         return;
     };
-    let Some(edits) = changes(&value, &facts.layout.claude(), &facts.settings.path) else {
+    let Some(edits) = changes(&value, facts) else {
         return;
     };
     if edits.is_empty() {
