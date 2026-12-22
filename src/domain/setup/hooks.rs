@@ -3,7 +3,7 @@ use std::{fmt, path::Path};
 use regex::Regex;
 use serde_json::Value;
 
-use super::{Action, Facts};
+use super::{Action, Facts, hook_failure::supports_block};
 
 pub(super) const SESSION: &str = "orch update hook";
 const GUARD: &str = "orch guard";
@@ -103,12 +103,8 @@ pub(super) fn outdated(cmd: &str, guard: &str) -> bool {
             }))
 }
 
-pub(super) fn supports_block(facts: &Facts) -> bool {
-    facts
-        .integration
-        .claude_version
-        .as_ref()
-        .is_some_and(|v| *v >= semver::Version::new(2, 1, 295))
+pub(super) fn guard_command(facts: &Facts) -> String {
+    format!("ORCH_CONFIG={} {GUARD}", quote(&facts.settings.path))
 }
 
 fn needs_defaults(groups: &[Value], guard: &str) -> bool {
@@ -128,7 +124,7 @@ fn hook_changes(hooks: &Value, facts: &Facts) -> Option<Vec<Change>> {
     }
     let sessions = event_commands(hooks, Event::Session)?;
     let guards = event_commands(hooks, Event::Bash)?;
-    let guard = format!("ORCH_CONFIG={} {GUARD}", quote(&facts.settings.path));
+    let guard = guard_command(facts);
     let mut edits = Vec::new();
     if !sessions.contains(&SESSION) {
         edits.push(Change::Session);

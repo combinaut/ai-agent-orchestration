@@ -162,6 +162,8 @@ fn plain_install_is_repeatable_and_repairs_links() {
 mod bootstrap;
 #[path = "support/config.rs"]
 mod config;
+#[path = "support/guard_notices.rs"]
+mod guard_notices;
 #[path = "support/installed.rs"]
 mod installed;
 #[path = "support/integrations.rs"]

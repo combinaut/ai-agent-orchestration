@@ -20,6 +20,7 @@ pub(crate) fn hints(facts: &Facts) -> Vec<(&'static str, &'static str)> {
             ));
         }
     }
+    hints.extend(crate::domain::setup::guard_failure_notices(facts).map(|hint| ("warning", hint)));
     let bin = facts.layout.home.join(".local/bin");
     if !env::split_paths(&env::var_os("PATH").unwrap_or_default()).any(|p| p == bin) {
         hints.push(("PATH setup", r#"Add export PATH="$HOME/.local/bin:$PATH" to your shell startup file, then open a new shell."#));

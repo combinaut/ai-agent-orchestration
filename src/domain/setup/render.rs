@@ -95,7 +95,11 @@ pub(crate) fn documents(
         .map_err(|e| Error::Refused(e.to_string()))?;
     for action in actions {
         if let Action::Merge(_, edit_hook) = action {
-            edit(&mut doc, edit_hook, super::hooks::supports_block(facts))?;
+            edit(
+                &mut doc,
+                edit_hook,
+                super::hook_failure::supports_block(facts),
+            )?;
         }
     }
     let text = serde_json::to_string_pretty(&doc).map_err(|e| Error::Probe(e.to_string()))?;
