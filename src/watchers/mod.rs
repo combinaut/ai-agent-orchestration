@@ -136,7 +136,7 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
         Mode::Update => Ok(crate::external::update::state::watch()?),
         Mode::Usage => usage::scan(paths, now),
         Mode::Cycle | Mode::Check => Err(Error::Invalid("batch requires supervisor".into())),
-        Mode::Feed => inbox::follow(&db, now),
+        Mode::Feed => inbox::follow(&db),
     }
 }
 pub(crate) fn values() -> Result<crate::domain::settings::Values> {

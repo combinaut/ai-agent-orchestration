@@ -32,7 +32,7 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, now: i64) -> Result<
         ratio: cfg["ORCH_ALERT_ESCALATE_RATIO"].parse().unwrap_or(1.5),
         top,
     };
-    let (mut state, mut alerts) = step(old, &snap, now);
+    let (mut state, mut alerts) = step(old, &snap);
     state.since.extend(ticks);
     alerts.extend(extra);
     let send = delivery::lines(old, &mut state, &snap, &alerts);
@@ -95,7 +95,7 @@ fn flag(key: &str, v: f64, limit: f64, ratio: f64) -> Option<String> {
         (v / step).floor()
     ))
 }
-fn step(old: &State, s: &Snapshot, _now: i64) -> (State, Vec<Alert>) {
+fn step(old: &State, s: &Snapshot) -> (State, Vec<Alert>) {
     let mut next = State {
         seq: old.seq,
         ..State::default()

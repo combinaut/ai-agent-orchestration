@@ -22,10 +22,10 @@ fn home() -> setup_fixture::Home {
     temp
 }
 
-fn install(root: &Path, legacy: bool) {
-    install_env(root, legacy, "none");
+fn install(root: &Path) {
+    install_env(root, "none");
 }
-fn command(root: &Path, _legacy: bool, adapter: &str) -> Command {
+fn command(root: &Path, adapter: &str) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_orch"));
     command
         .arg("setup")
@@ -45,15 +45,15 @@ fn command(root: &Path, _legacy: bool, adapter: &str) -> Command {
         .env("GIT_CONFIG_GLOBAL", "/dev/null");
     command
 }
-fn install_env(root: &Path, legacy: bool, adapter: &str) -> String {
-    let result = command(root, legacy, adapter).output().unwrap();
+fn install_env(root: &Path, adapter: &str) -> String {
+    let result = command(root, adapter).output().unwrap();
     assert!(
         result.status.success(),
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
     let output = String::from_utf8_lossy(&result.stdout);
-    integrations::assert_hints(&output, adapter, legacy);
+    integrations::assert_hints(&output, adapter);
     for line in output.lines().filter(|line| line.starts_with("backed up ")) {
         let (_, dest) = line.split_once(" -> ").unwrap();
         assert!(Path::new(dest).exists(), "{line}");
@@ -129,7 +129,7 @@ fn linked_settings_keep_their_target_and_backup() {
     let actual = root.join("custom.json");
     fs::rename(&path, &actual).unwrap();
     std::os::unix::fs::symlink(&actual, &path).unwrap();
-    install(root, false);
+    install(root);
     assert!(path.is_symlink());
     let text = fs::read_to_string(&actual).unwrap();
     assert!(text.contains("orch guard"));
@@ -148,13 +148,13 @@ fn linked_settings_keep_their_target_and_backup() {
 #[test]
 fn plain_install_is_repeatable_and_repairs_links() {
     let new = home();
-    install(new.path(), false);
+    install(new.path());
     let actual = tree(new.path());
-    install(new.path(), false);
+    install(new.path());
     assert_eq!(actual, tree(new.path()));
     fs::remove_file(new.path().join(".local/bin/orch-signal")).unwrap();
     fs::remove_file(new.path().join(".claude/heavy-slots")).unwrap();
-    install(new.path(), false);
+    install(new.path());
     assert_eq!(actual, tree(new.path()));
 }
 

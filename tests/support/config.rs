@@ -1,7 +1,7 @@
 use super::*;
 
 fn setup(root: &Path) -> String {
-    let out = command(root, false, "none").output().unwrap();
+    let out = command(root, "none").output().unwrap();
     assert!(out.status.success(), "{out:?}");
     String::from_utf8(out.stdout).unwrap()
 }
@@ -35,7 +35,7 @@ fn rejects_bad_config_before_cloning() {
     let root = tmp.path();
     let file = root.join("custom.toml");
     let check = |path: &Path, msg: &str| {
-        let output = command(root, false, "none")
+        let output = command(root, "none")
             .env("ORCH_CONFIG", path)
             .output()
             .unwrap();
@@ -59,10 +59,7 @@ fn links_summary_counts_both_scoped_rule_skips() {
     let root = tmp.path();
     setup(root);
     let count = || {
-        let out = command(root, false, "none")
-            .arg("--links-only")
-            .output()
-            .unwrap();
+        let out = command(root, "none").arg("--links-only").output().unwrap();
         assert!(out.status.success(), "{out:?}");
         String::from_utf8(out.stdout)
             .unwrap()
@@ -132,7 +129,7 @@ fn guard_adapters_share_config_across_installs() {
     let root = tmp.path().canonicalize().unwrap();
     let config = root.join("settings ' shared.toml");
     fs::write(&config, "statusline.blocks=[]\n").unwrap();
-    let mut cmd = command(&root, false, "none");
+    let mut cmd = command(&root, "none");
     cmd.env("ORCH_CONFIG", &config);
     let paths = [
         ".claude/settings.json",

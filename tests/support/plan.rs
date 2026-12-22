@@ -22,7 +22,7 @@ fn snapshot(root: &Path) -> Vec<(std::path::PathBuf, u64, i64, i64, u32, u64)> {
 
 pub(super) fn preview(root: &Path, adapter: &str, args: &[&str], expected: i32) -> String {
     let before = snapshot(root);
-    let out = command(root, false, adapter)
+    let out = command(root, adapter)
         .arg("plan")
         .args(args)
         .output()
@@ -44,11 +44,11 @@ fn preview_matches_install_and_repeat() {
     preview(root, "none", &["--links-only"], 1);
     let plan = preview(root, "none", &[], 0);
     assert!(plan.contains("clone\t") && plan.contains("merge\t"));
-    install(root, false);
+    install(root);
     installed::matches(root, &plan);
     verify_actions(root, &plan);
     assert_eq!(preview(root, "none", &[], 0), "");
-    install(root, false);
+    install(root);
     assert_eq!(preview(root, "none", &[], 0), "");
 }
 
@@ -56,7 +56,7 @@ fn preview_matches_install_and_repeat() {
 fn retired_setting_rewrite_preserves_personal_text_without_backup() {
     let tmp = home();
     let root = tmp.path();
-    install(root, false);
+    install(root);
     let config = root.join(".orch/settings.toml");
     fs::write(
         &config,
@@ -69,7 +69,7 @@ fn retired_setting_rewrite_preserves_personal_text_without_backup() {
         "{plan}"
     );
     assert!(!plan.contains(&format!("backup\t{}", config.display())));
-    install(root, false);
+    install(root);
     let text = fs::read_to_string(config).unwrap();
     assert!(text.contains("# personal") && !text.contains("git_watch_repos"));
 }
@@ -105,7 +105,7 @@ fn managed_radar_retires_only_with_live_sidebar() {
     assert!(!preview(root, "herdr", &[], 0).contains(retire));
     fs::write(root.join("bin/live"), "").unwrap();
     assert!(preview(root, "herdr", &[], 0).contains(retire));
-    install_env(root, false, "herdr");
+    install_env(root, "herdr");
     assert_eq!(
         fs::read_to_string(root.join("bin/unlinked")).unwrap(),
         "plugin unlink hhdebb.herdr-radar\n"

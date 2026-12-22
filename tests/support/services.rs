@@ -27,10 +27,10 @@ esac
 fn migrate_repair_and_disable() {
     let tmp = home();
     let root = tmp.path();
-    install(root, false);
+    install(root);
     let dir = root.join("Library/LaunchAgents");
     let names = legacy_jobs(root, &dir);
-    let mut cmd = command(root, false, "none");
+    let mut cmd = command(root, "none");
     let out = cmd.output().unwrap();
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
@@ -99,7 +99,7 @@ fn read_only_folder_preserves_stale_job() {
     fs::write(&stale, "old").unwrap();
     fs::write(root.join(".claude/orchestration.toml"), CONFIG).unwrap();
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
-    let out = command(root, false, "none").output().unwrap();
+    let out = command(root, "none").output().unwrap();
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(!out.status.success() && stale.exists());
     assert!(

@@ -2,7 +2,7 @@ use super::*;
 use std::{os::unix::fs::MetadataExt, process::Output};
 
 fn start(root: &Path) -> Command {
-    command(root, false, "none")
+    command(root, "none")
 }
 
 fn succeeds(cmd: &mut Command) -> String {

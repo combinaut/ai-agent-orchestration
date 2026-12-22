@@ -84,7 +84,7 @@ fn shell_install_moves_once_through_a_symlinked_home() {
     }
     seed(&root, "orchestration.env");
     seed(&root, "skills/personal/SKILL.md");
-    let out = command(&root, false, "none").output().unwrap();
+    let out = command(&root, "none").output().unwrap();
     assert!(
         out.status.success(),
         "{}",
@@ -99,7 +99,7 @@ fn shell_install_moves_once_through_a_symlinked_home() {
             .is_file()
     );
     assert!(root.join(".claude/orchestration.env").is_file());
-    install(&root, false);
+    install(&root);
     verify(&root);
 }
 
@@ -113,7 +113,7 @@ fn env_only_converts_once() {
         "ORCH_PR_AUTHOR=initial\nORCH_BIG_REPO_REMOTES=team/repo\n",
     )
     .unwrap();
-    let result = command(root, false, "none").output().unwrap();
+    let result = command(root, "none").output().unwrap();
     assert!(
         result.status.success(),
         "{}",
@@ -122,13 +122,7 @@ fn env_only_converts_once() {
     assert!(root.join(".orch/repo-snippets/team/repo.toml").is_file());
     assert!(path.with_extension("env.bak").is_file());
     fs::write(path, "ORCH_PR_AUTHOR=ignored").unwrap();
-    assert!(
-        command(root, false, "none")
-            .output()
-            .unwrap()
-            .status
-            .success()
-    );
+    assert!(command(root, "none").output().unwrap().status.success());
     let text = fs::read_to_string(root.join(".orch/settings.toml")).unwrap();
     assert_eq!(
         text.parse::<toml::Table>().unwrap()["pr"]["author"].as_str(),
@@ -148,9 +142,9 @@ fn live_session_and_unrelated_heartbeat_pid_allow_setup() {
     )
     .unwrap();
     seed(root, &format!("sessions/{}.json", std::process::id()));
-    let plan = command(root, false, "none").arg("plan").output().unwrap();
+    let plan = command(root, "none").arg("plan").output().unwrap();
     assert!(String::from_utf8_lossy(&plan.stdout).contains("Live Claude sessions"));
-    install(root, false);
+    install(root);
     assert!(
         root.join(".orch/state/watchers/coordinator-feed.monitor")
             .is_file()

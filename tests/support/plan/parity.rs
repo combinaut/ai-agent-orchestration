@@ -50,7 +50,7 @@ fn migration_and_service_preview() {
         assert!(plan.contains(needle), "{needle}");
     }
     assert!(!plan.contains("statusLine"));
-    run(&mut command(root, false, "none"), true);
+    run(&mut command(root, "none"), true);
     check_migration(root, &settings);
     assert_eq!(preview(root, "none", &[], 0), "");
     service_preview(root);
@@ -96,7 +96,7 @@ fn service_preview(root: &Path) {
     ] {
         assert!(plan.contains(needle));
     }
-    run(&mut command(root, false, "herdr"), true);
+    run(&mut command(root, "herdr"), true);
     let links = fs::read_to_string(root.join("bin/links")).unwrap();
     for line in plan.lines() {
         let (op, path) = line.split_once('\t').unwrap();
@@ -113,7 +113,7 @@ fn service_preview(root: &Path) {
 fn invalid_open_work_does_not_change_plan_or_apply() {
     let tmp = home();
     let root = tmp.path();
-    install(root, false);
+    install(root);
     configured(root);
     let file = root.join(".orch/state/open-work/open-work.json");
     fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -124,7 +124,7 @@ fn invalid_open_work_does_not_change_plan_or_apply() {
     }
     for data in ["{", "{}"] {
         fs::write(&file, data).unwrap();
-        let text = run(&mut command(root, false, "herdr"), true);
+        let text = run(&mut command(root, "herdr"), true);
         assert!(text.contains("daily legacy map job (set ORCH_LEGACY_MAP_REPO"));
         assert!(!text.contains("open-work.json"));
         assert_eq!(fs::read_to_string(&file).unwrap(), data);
@@ -153,7 +153,7 @@ fn verify_daily_map(root: &Path, file: &Path, unit: &Path) {
     )
     .unwrap();
     assert!(preview(root, "herdr", &[], 0).contains("orch.coord-legacy-map"));
-    run(&mut command(root, false, "herdr"), true);
+    run(&mut command(root, "herdr"), true);
     let body = fs::read_to_string(unit).unwrap();
     assert!(body.contains(repo.to_str().unwrap()) && body.contains(env!("CARGO_BIN_EXE_orch")));
     assert!(body.contains("ORCH_CONFIG") && body.contains(".orch/settings.toml"));

@@ -37,7 +37,7 @@ fn run(root: &std::path::Path) {
     plan.write_all(br#"[["setup","gemini"],["setup","codex"],["setup","watchers"]]"#)
         .unwrap();
     plan.rewind().unwrap();
-    let template = super::command(root, false, "none");
+    let template = super::command(root, "none");
     let out = Command::new(env!("CARGO_BIN_EXE_orch"))
         .env_clear()
         .envs(template.get_envs().filter_map(|(k, v)| Some((k, v?))))
@@ -65,6 +65,6 @@ exit 0
         "[watchers]\nservice=true\n[herdr]\nbin='/bin/herdr'\nsocket='/sock'\n[pr]\nauthor='me'\n",
     )
     .unwrap();
-    let result = super::command(root, false, "none").output().unwrap();
+    let result = super::command(root, "none").output().unwrap();
     assert!(result.status.success(), "{result:?}");
 }

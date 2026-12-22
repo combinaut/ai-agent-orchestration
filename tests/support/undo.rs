@@ -6,7 +6,7 @@ use std::{
 };
 
 fn undo(root: &Path) {
-    let result = command(root, false, "none").arg("undo").output().unwrap();
+    let result = command(root, "none").arg("undo").output().unwrap();
     assert!(
         result.status.success(),
         "{}",
@@ -33,7 +33,7 @@ fn current_data_and_original_commands_survive_a_round_trip() {
     symlink("/bin/echo", &command).unwrap();
     fs::create_dir_all(old.join("coordinator")).unwrap();
     fs::write(old.join("coordinator/notes.md"), "before").unwrap();
-    install(root, false);
+    install(root);
     let notes = root.join(".orch/notes/notes.md");
     fs::write(root.join("replacement"), "current").unwrap();
     fs::rename(root.join("replacement"), &notes).unwrap();
@@ -43,7 +43,7 @@ fn current_data_and_original_commands_survive_a_round_trip() {
     undo(root);
     restored(&old, &command, inode);
 
-    install(root, false);
+    install(root);
     assert_eq!(fs::read_to_string(notes).unwrap(), "current");
     assert_eq!(
         fs::read_to_string(old.join("context-usage/pane")).unwrap(),
@@ -85,7 +85,7 @@ fn live_monitor_keeps_its_channel_and_position() {
     let result = std::panic::catch_unwind(|| {
         wait_for(&beat, " ");
         let initial = fs::read_to_string(&beat).unwrap();
-        install(root, false);
+        install(root);
         assert_eq!(
             fs::read_to_string(&beat).unwrap().split_whitespace().last(),
             initial.split_whitespace().last()
@@ -120,7 +120,7 @@ fn live_notifier_is_stopped_under_the_fence_and_restarted_after_activation() {
     let tmp = home();
     let root = tmp.path();
     notifier(root);
-    install(root, false);
+    install(root);
     undo(root);
     assert_eq!(
         fs::read_to_string(root.join("events")).unwrap(),
@@ -134,14 +134,14 @@ fn failed_start_keeps_the_move_and_retries_on_rerun() {
     let tmp = home();
     let root = tmp.path();
     notifier(root);
-    let output = command(root, false, "none")
+    let output = command(root, "none")
         .env("FAIL_START", "1")
         .output()
         .unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("orch.coord-notify.plist"));
     assert!(root.join(".orch/setup/journal/complete").is_file());
-    install(root, false);
+    install(root);
     assert!(root.join("running").is_file());
 }
 
@@ -181,7 +181,7 @@ fn upgrade_restores_executable_and_hooks() {
     let original = fs::read_link(&signal).unwrap();
     let hooks = root.join(".claude/settings.json");
     let contents = fs::read(&hooks).unwrap();
-    install(root, false);
+    install(root);
     undo(root);
     assert_eq!(fs::read_link(&signal).unwrap(), original);
     assert_eq!(fs::read(hooks).unwrap(), contents);

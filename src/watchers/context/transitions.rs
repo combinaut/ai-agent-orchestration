@@ -1,6 +1,6 @@
 use super::{Agent, Alert, Snapshot, State, Value, amount, leader, worker};
 
-pub(super) fn step(old: &State, s: &Snapshot<'_>, _now: i64) -> (State, Vec<Alert>) {
+pub(super) fn step(old: &State, s: &Snapshot<'_>) -> (State, Vec<Alert>) {
     let mut state = State {
         seq: old.seq,
         ..State::default()

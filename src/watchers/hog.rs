@@ -28,7 +28,7 @@ pub(super) fn scan(db: &mut Store, old: &State, now: i64) -> Result<()> {
     if rows.is_empty() {
         return Err(super::Error::Invalid("no process rows".into()));
     }
-    let (mut state, mut alerts) = step(old, &rows, &settings, now);
+    let (mut state, mut alerts) = step(old, &rows, &settings);
     log_status(db, old, &mut state, &mut alerts, now);
     db.save(Mode::Hog, state, &alerts, now)
 }
@@ -44,7 +44,7 @@ fn log(db: &Store, state: &State, now: i64) -> Result<()> {
     }
     Ok(())
 }
-fn step(old: &State, rows: &Rows<'_>, settings: &Values, _now: i64) -> (State, Vec<Alert>) {
+fn step(old: &State, rows: &Rows<'_>, settings: &Values) -> (State, Vec<Alert>) {
     let mut next = State {
         seq: old.seq,
         ..State::default()
@@ -159,16 +159,16 @@ mod tests {
         let data = "12 1 2097152 03:00 Sun Dec 20 00:00:00 2026 git";
         let rows = Rows::from([("12", process(data, &BTreeMap::new()).unwrap())]);
         let cfg = Values::from([("ORCH_HOG_GIT_GB", "2".into())]);
-        let (state, events) = step(&State::default(), &rows, &cfg, 1);
+        let (state, events) = step(&State::default(), &rows, &cfg);
         assert!(
             state
                 .active
                 .contains_key("12:Sun Dec 20 00:00:00 2026:GITBIG")
         );
         assert!(events[0].text.starts_with("GITBIG pid=12 rss=2.0GB"));
-        assert_eq!(step(&state, &rows, &cfg, 2).1, Vec::new());
+        assert_eq!(step(&state, &rows, &cfg).1, Vec::new());
         assert_eq!(
-            step(&state, &Rows::new(), &cfg, 3).1[0].text,
+            step(&state, &Rows::new(), &cfg).1[0].text,
             "GITBIG pid=12 comm=[git] cleared"
         );
     }

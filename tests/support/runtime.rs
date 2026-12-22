@@ -6,7 +6,7 @@ pub(super) fn file(path: &Path, body: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
 }
 pub(super) fn setup(root: &Path) -> Command {
-    let mut cmd = command(root, false, "none");
+    let mut cmd = command(root, "none");
     cmd.env("ORCH_REPO_URL", root.join("source"));
     cmd.env("PATH", format!("{}/bin:/usr/bin:/bin", root.display()))
         .env_remove("ORCH_ENV");

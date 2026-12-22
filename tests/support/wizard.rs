@@ -127,7 +127,7 @@ fn wizard_confirms_undo_and_shows_live_sessions() {
     use std::io::Write;
     let temp = home();
     let root = temp.path();
-    super::install(root, false);
+    super::install(root);
     let sessions = root.join(".claude/sessions");
     fs::create_dir_all(&sessions).unwrap();
     fs::write(sessions.join(format!("{}.json", std::process::id())), "{}").unwrap();

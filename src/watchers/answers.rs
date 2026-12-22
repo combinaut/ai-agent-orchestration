@@ -14,7 +14,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
         Some(watch::lock(&dir, ".answers")?)
     };
     let claims = collect(&dir, db.preview)?;
-    let (state, alerts) = step(old, claims, now);
+    let (state, alerts) = step(old, claims);
     db.save(Mode::Answers, state.clone(), &alerts, now)?;
     if db.preview {
         return Ok(());
@@ -50,13 +50,13 @@ fn acknowledge(dir: &Path, state: &State) -> Result<()> {
     Ok(())
 }
 type Claims = indexmap::IndexMap<String, String>;
-fn step(old: &State, claims: Claims, now: i64) -> (State, Vec<Alert>) {
+fn step(old: &State, claims: Claims) -> (State, Vec<Alert>) {
     let mut alerts = claims
         .iter()
         .filter(|(key, _)| !old.active.contains_key(*key))
         .map(|(_, line)| Alert::start(line))
         .collect::<Vec<_>>();
-    let (state, _) = event::changes(old, BTreeMap::from_iter(claims), now);
+    let (state, _) = event::changes(old, BTreeMap::from_iter(claims));
     for key in old.active.keys().filter(|k| !state.active.contains_key(*k)) {
         if let Some(path) = key.strip_prefix("failure:") {
             alerts.push(Alert::clear(&format!("ANSWERS READ RECOVERED {path}")));

@@ -28,7 +28,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
         policy,
         cache: sensors.cache,
     };
-    let (state, alerts) = step(old, &snap, now);
+    let (state, alerts) = step(old, &snap);
     db.save(Mode::Context, state, &alerts, now)
 }
 struct Snapshot<'a> {
@@ -108,7 +108,7 @@ mod tests {
                 policy: Policy::try_from(&cfg).unwrap(),
                 cache: Value::Null,
             };
-            step(old, &s, 1)
+            step(old, &s)
         };
         let (old, alerts) = scan(&row, &State::default(), 300_000);
         assert_eq!(alerts[0].text, "RECYCLE-WORKER-HARD w2:p1 owner=w1 300k");

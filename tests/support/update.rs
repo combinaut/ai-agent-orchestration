@@ -20,7 +20,7 @@ fn git(dir: &Path, args: &[&str]) {
 fn fast_forward_installs_new_skill_and_protects_dirty_files() {
     let temp = home();
     let root = temp.path();
-    install(root, false);
+    install(root);
     let repo = root.join(".orch/releases").join(env!("CARGO_PKG_VERSION"));
     advance(root, &repo);
     git(&repo, &["fetch", "origin"]);
@@ -33,7 +33,7 @@ fn fast_forward_installs_new_skill_and_protects_dirty_files() {
         "{preview}"
     );
     assert!(!preview.contains("register\t"));
-    let update = super::command(root, false, "none")
+    let update = super::command(root, "none")
         .env("ORCH_REPO_URL", root.join("fixture"))
         .arg("--links-only")
         .output()

@@ -30,7 +30,7 @@ fn offline_plugins_font_keys_and_services() {
         "[watchers]\nservice=true\n[herdr]\nbin='/bin/herdr'\nsocket='/a&b'\n[pr]\nauthor='me'\n",
     )
     .unwrap();
-    install_env(root, false, "herdr");
+    install_env(root, "herdr");
     check_integrations(root);
 }
 
@@ -86,7 +86,7 @@ fn failed_start_unloads_and_continues_without_revision() {
         "[watchers]\nservice=true\n[herdr]\nbin='/bin/herdr'\nsocket='/sock'\n[pr]\nauthor='me'\n",
     )
     .unwrap();
-    let result = super::command(root, false, "none").output().unwrap();
+    let result = super::command(root, "none").output().unwrap();
     assert!(!result.status.success());
     let out = String::from_utf8_lossy(&result.stdout);
     assert!(
@@ -117,7 +117,7 @@ fn live_install_names_owner_and_retry() {
     let tmp = home();
     let pid = std::process::id().to_string();
     std::os::unix::fs::symlink(&pid, tmp.path().join(".claude/.orch-install.lock")).unwrap();
-    let output = super::command(tmp.path(), false, "none").output().unwrap();
+    let output = super::command(tmp.path(), "none").output().unwrap();
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(
         error.contains(&pid) && error.contains("when it ends"),
@@ -125,7 +125,7 @@ fn live_install_names_owner_and_retry() {
     );
 }
 
-pub(super) fn assert_hints(output: &str, adapter: &str, _legacy: bool) {
+pub(super) fn assert_hints(output: &str, adapter: &str) {
     if adapter == "herdr" {
         assert!(output.contains("Run herdr server reload-config"));
         return;
@@ -156,7 +156,7 @@ fn daily_map_template_runs_the_binary() {
         "[watchers]\nservice=true\n[herdr]\nbin='/bin/herdr'\nsocket='/sock'\n[legacy]\nmap_repo='/example/repo space'\n",
     )
     .unwrap();
-    install_env(root, false, "none");
+    install_env(root, "none");
     let unit = if cfg!(target_os = "macos") {
         "macos/orch.coord-legacy-map.plist"
     } else {

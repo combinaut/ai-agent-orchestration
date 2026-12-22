@@ -21,7 +21,7 @@ fn stuck(label: &str, enabled: bool, register: bool) {
     let root = temp.path();
     managers(root);
     fs::write(root.join(".claude/orchestration.toml"), CONFIG).unwrap();
-    let mut cmd = command(root, false, "none");
+    let mut cmd = command(root, "none");
     let first = cmd
         .env("ORCH_WATCHERS_SERVICE", if register { "1" } else { "0" })
         .output()

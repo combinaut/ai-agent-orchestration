@@ -49,7 +49,7 @@ fn setup_recovers_staged_links_and_keeps_a_held_slot() {
     interrupted(root, "heavy-slots", "state/slots");
     interrupted(root, "orchestration.toml", "settings.toml");
     interrupted(root, ".orch-links", "setup/links");
-    let result = command(root, false, "none").output().unwrap();
+    let result = command(root, "none").output().unwrap();
     assert!(
         result.status.success(),
         "{}",
@@ -73,7 +73,7 @@ fn overrides_leave_external_settings_and_slot_records_in_place() {
     let slots = root.join("slots");
     fs::create_dir(&slots).unwrap();
     fs::write(slots.join("worker"), format!("{}\n", std::process::id())).unwrap();
-    let result = command(root, false, "none")
+    let result = command(root, "none")
         .env("ORCH_CONFIG", &file)
         .env("ORCH_HOME", root.join("kit"))
         .env("ORCH_HEAVY_SLOTS_DIR", &slots)
@@ -125,7 +125,7 @@ fn plan_does_not_stage_or_write() {
     let temp = home();
     let root = temp.path();
     fs::create_dir(root.join(".claude/heavy-slots")).unwrap();
-    let out = command(root, false, "none").arg("plan").output().unwrap();
+    let out = command(root, "none").arg("plan").output().unwrap();
     assert!(
         out.status.success(),
         "{}",
@@ -143,7 +143,7 @@ fn busy_slot_writer_leaves_services_unfenced() {
     let lock = root.join(".claude/heavy-slots/.lock");
     fs::create_dir_all(&lock).unwrap();
     fs::write(lock.join("pid"), std::process::id().to_string()).unwrap();
-    let out = command(root, false, "none").output().unwrap();
+    let out = command(root, "none").output().unwrap();
     assert!(!out.status.success());
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("pause the writer"),

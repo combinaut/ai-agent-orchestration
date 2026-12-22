@@ -20,7 +20,7 @@ fn legacy_state_waits_for_unload() {
     let label = "com.combinaut.coord-context-v2";
     let live = root.join("bin").join(label);
     fs::write(&live, "").unwrap();
-    let mut cmd = command(root, false, "none");
+    let mut cmd = command(root, "none");
     let first = runtime::run(&mut cmd, true);
     assert!(
         first.contains("renamed ORCH_V2_PR_SCOPE") && first.contains("set ORCH_WATCHERS_SERVICE=1")
@@ -43,7 +43,7 @@ fn custom_default_and_relative_configs() {
     let tmp = home();
     let root = tmp.path().canonicalize().unwrap();
     managers(&root);
-    let mut cmd = command(&root, false, "none");
+    let mut cmd = command(&root, "none");
     cmd.current_dir(&root)
         .env("ORCH_HERDR_BIN", "")
         .env("ORCH_HERDR_SOCKET", "")

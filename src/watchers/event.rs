@@ -44,11 +44,7 @@ impl Alert {
         format!("{stamp} {mode}: {text} ({})", self.reason)
     }
 }
-pub(super) fn changes(
-    old: &State,
-    active: BTreeMap<String, String>,
-    _now: i64,
-) -> (State, Vec<Alert>) {
+pub(super) fn changes(old: &State, active: BTreeMap<String, String>) -> (State, Vec<Alert>) {
     let alerts = active
         .iter()
         .filter(|(key, value)| old.active.get(*key) != Some(*value))

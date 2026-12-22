@@ -3,7 +3,7 @@ use std::{io::Write, os::unix::fs::symlink};
 
 const AGY: &str = ".gemini/config/plugins/ai-agent-orchestration";
 
-fn helpers(root: &Path, _repo: &Path) {
+fn helpers(root: &Path) {
     for name in [
         "github-write",
         "heavy-slot",
@@ -136,7 +136,7 @@ fn install_and_refresh_only_links() {
     let mine = r#"{"permissions":{"allow":["command(mise)"],"deny":["command(git clean)"]}}"#;
     fs::write(&permissions, mine).unwrap();
     fs::write(&rule, "personal rule").unwrap();
-    let first = command(&root, false, "none").output().unwrap();
+    let first = command(&root, "none").output().unwrap();
     assert!(first.status.success(), "{first:?}");
     let text = String::from_utf8(first.stdout).unwrap();
     steps(&text);
@@ -145,7 +145,7 @@ fn install_and_refresh_only_links() {
             && text.contains("export PATH=\"$HOME/.local/bin:$PATH\"")
     );
     assert_eq!(fs::read_to_string(permissions).unwrap(), mine);
-    helpers(&root, &repo);
+    helpers(&root);
     skills(&root, &repo);
     assert_eq!(
         fs::read_to_string(root.join(".claude/statusline-command.sh")).unwrap(),
@@ -167,7 +167,7 @@ fn refresh(root: &Path, repo: &Path) {
     .unwrap();
     let link = root.join(".local/bin/orch-settings");
     fs::remove_file(&link).unwrap();
-    let output = command(root, false, "none")
+    let output = command(root, "none")
         .args(["--links-only", "--env", "herdr"])
         .output()
         .unwrap();

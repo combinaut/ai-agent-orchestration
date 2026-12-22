@@ -6,7 +6,7 @@ fn patterns() -> Result<RegexSet> {
     RegexSet::new(include_str!("feed-actions.regex").lines())
         .map_err(|e| Error::Invalid(e.to_string()))
 }
-pub(super) fn follow(db: &Store, _now: i64) -> Result<()> {
+pub(super) fn follow(db: &Store) -> Result<()> {
     let actions = patterns()?;
     db.follow(|line| {
         if actions.is_match(line) {
