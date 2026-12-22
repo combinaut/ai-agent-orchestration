@@ -187,7 +187,7 @@ fn live_setup_and_retry() {
         if interrupt {
             fail_start(root);
         } else {
-            herdr_wizard::click_next(root);
+            herdr_wizard::click_answer(root);
         }
         run(root, "orch", &["setup"]);
         if !interrupt {

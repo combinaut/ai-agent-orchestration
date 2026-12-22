@@ -66,6 +66,7 @@ function paint(ctx, cell, x, y, background) {
   ctx.fillStyle = fg
   ctx.globalAlpha = cell.isDim() ? 0.6 : 1
   ctx.font = cell.isBold() ? '35px Bold' : '35px Regular'
+  if (char === '✔') { ctx.font = '35px Bold'; ctx.fillText('✓', x + 10.5, y + 37); return }
   if (vendors.includes(char)) ctx.font = '36px Vendor'
   if (char === '🬋') ctx.fillRect(x, y + 17, 21, 16)
   else if (char === '─') ctx.fillRect(x, y + 24, 21, 2)

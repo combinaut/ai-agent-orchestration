@@ -1,6 +1,6 @@
 use super::{Path, Value, run, setup_tree, until};
 
-pub(super) fn click_next(root: &Path) {
+pub(super) fn click_answer(root: &Path) {
     let created = run(root, "herdr", &["workspace", "create", "--focus"]);
     let data: Value = serde_json::from_str(&created).unwrap();
     let pane = data["result"]["root_pane"]["pane_id"].as_str().unwrap();
@@ -23,23 +23,23 @@ pub(super) fn click_next(root: &Path) {
             "$HOME/bin/orch setup; echo wizard-closed",
         ],
     );
-    until(|| read().contains("[ Next → ]"));
+    until(|| read().contains("Codex"));
     let screen = read();
-    assert!(screen.contains("Check this machine"), "{screen}");
-    let click = next_click(&screen);
+    assert!(screen.contains("Which AI tools"), "{screen}");
+    let click = answer_click(&screen);
     run(root, "herdr", &["pane", "send-text", pane, &click]);
-    until(|| read().contains("Which AI tools should the kit use?"));
+    until(|| read().contains("[x] Codex"));
     run(root, "herdr", &["pane", "send-keys", pane, "q"]);
     until(|| read().lines().any(|line| line.trim() == "wizard-closed"));
 }
 
-fn next_click(screen: &str) -> String {
+fn answer_click(screen: &str) -> String {
     let (row, line) = screen
         .lines()
         .enumerate()
-        .find(|(_, line)| line.contains("[ Next → ]"))
+        .find(|(_, line)| line.contains("Codex"))
         .unwrap();
-    let x = line.split_once("[ Next → ]").unwrap().0.chars().count() + 4;
+    let x = line.split_once("Codex").unwrap().0.chars().count() + 4;
     let y = row + 1;
     format!("\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m")
 }

@@ -1,4 +1,4 @@
-use super::{App, AtomicBool, DefaultTerminal, Error, Form, Page, Session, detect, install};
+use super::{App, AtomicBool, DefaultTerminal, Error, Form, Session, Stage, detect, install};
 
 pub(super) fn apply(
     app: &mut App,
@@ -10,7 +10,7 @@ pub(super) fn apply(
     if app.undo == Some(true) {
         let result = crate::external::setup::undo()?;
         app.finish = vec![result.into()];
-        app.visit(Page::Done);
+        app.visit(Stage::Done);
         return Ok(());
     }
     let result = if app.error.is_empty() {
@@ -25,7 +25,7 @@ pub(super) fn apply(
             Err(Error::Io(e))
         }
         Err(e) => {
-            app.visit(Page::Plan);
+            app.visit(Stage::Plan);
             app.error = e.to_string();
             Ok(())
         }
@@ -42,7 +42,12 @@ fn reload(app: &mut App, session: &mut Session, config: &mut String) -> Result<(
     let fresh = Session::open(session.facts.links_only, Some(adapter.into()))?;
     let first = fresh.facts.manifest.is_none();
     let form = Form::new(&fresh.config, detect(&fresh.facts), first)?;
-    *app = App::new(form, first, &crate::domain::setup::plan(&fresh.facts));
+    *app = App::new(
+        form,
+        first,
+        &crate::domain::setup::plan(&fresh.facts),
+        super::plan::linked(&fresh.facts),
+    );
     app.configure(&fresh);
     app.ready = true;
     config.clone_from(&fresh.config);
@@ -62,7 +67,7 @@ impl App {
     }
 }
 
-pub(super) fn preview(app: &mut App, session: &mut Session, config: &mut String, previous: Page) {
+pub(super) fn preview(app: &mut App, session: &mut Session, config: &mut String) {
     match app
         .form
         .render()
@@ -70,10 +75,11 @@ pub(super) fn preview(app: &mut App, session: &mut Session, config: &mut String,
     {
         Ok((actions, text)) => {
             app.groups = super::plan::groups(&actions);
+            app.summary = super::plan::summary(&actions, super::plan::linked(&session.facts));
             *config = text;
         }
         Err(error) => {
-            app.visit(previous);
+            app.visit(Stage::Pick);
             app.error = error.to_string();
         }
     }

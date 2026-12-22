@@ -1,0 +1,30 @@
+---
+source: src/tui/setup/tests.rs
+expression: "picture_at(&mut app, 84, 26)"
+---
+  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
+  █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
+
+  █▀█ █▀█ █▀▀ █ █ █▀▀ █▀ ▀█▀ █▀█ ▄▀█ ▀█▀ █ █▀█ █▄ █
+  █▄█ █▀▄ █▄▄ █▀█ ██▄ ▄█  █  █▀▄ █▀█  █  █ █▄█ █ ▀█
+
+  one Coordinator · many architects · workers in panes you can watch
+
+  ✓ macOS · arm64
+  ✓ git version 2
+  ✓ herdr 0.9.5
+  ○ Sidebar icon font  will install
+
+  ✔ AI tools: Claude Code, Codex
+  ✔ PR author: sleistner
+  ✔ Herdr executable: ~/.local/bin/herdr
+  Herdr socket  [ /tmp/herdr.sock ]
+
+
+
+
+
+
+
+Path to the Herdr server socket.
+Type to edit      Ctrl+U  clear      Enter  answer      Esc  quit

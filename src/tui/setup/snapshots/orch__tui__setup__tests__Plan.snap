@@ -1,22 +1,30 @@
 ---
 source: src/tui/setup/tests.rs
-expression: "picture(&mut app, 84)"
+expression: "picture_at(&mut app, 84, 26)"
 ---
- orch setup  1 Check · 2 AI tools · 3 Settings · 4 Plan · 5 Install
+  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
+  █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
 
-This is what will change
+  █▀█ █▀█ █▀▀ █ █ █▀▀ █▀ ▀█▀ █▀█ ▄▀█ ▀█▀ █ █▀█ █▄ █
+  █▄█ █▀▄ █▄▄ █▀█ ██▄ ▄█  █  █▀▄ █▀█  █  █ █▄█ █ ▀█
 
-› ▸ Get the kit  (1 new)
-  ▸ Folders  (1 new)
-  ▸ Skills and files  (1 new)
-  ▸ Herdr  (1 new)
-  ▸ Watchers  (1 new)
+  one Coordinator · many architects · workers in panes you can watch
+
+  ✓ macOS · arm64
+  ✓ git version 2
+  ✓ herdr 0.9.5
+  ○ Sidebar icon font  will install
+
+  ✔ AI tools: Claude Code, Codex
+  ✔ PR author: sleistner
+  ✔ Herdr executable: ~/.local/bin/herdr
+  ✔ Herdr socket: /tmp/herdr.sock
+  ✔ Coordinator model: claude-opus-5-5
+  ✔ Architect model: claude-opus-5-5
+  ✔ Codex worker model: gpt-5.6-terra
+  ✔ Codex smart model: gpt-6.1-sol
+
+  Plan: 1 folder, 1 link, 3 other changes, 64 already linked
 
 
-
-
-
-Old files are kept as backups.
-────────────────────────────────────────────────────────────────────────────────────
-[ ← Back ]                                                             [ Install → ]
-↑↓ move · → open group                                      Esc back · Enter install
+Enter  install      e  change an answer      Esc  quit

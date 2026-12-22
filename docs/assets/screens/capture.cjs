@@ -94,6 +94,8 @@ function panel(args, rows, ready, tab) {
   const child = pty.spawn(binary, args.split(' '), { cols, rows, cwd, env })
   return new Promise((resolve, reject) => {
     let frame = '', raw = '', settle
+    let setup = args === 'setup'
+    let plan = ready === 'change an answer'
     const timer = setTimeout(() => {
       reject(new Error(`${args} timed out\n${frame}`))
     }, 8000)
@@ -105,6 +107,14 @@ function panel(args, rows, ready, tab) {
       frame = Array.from({ length: rows }, (_, i) =>
         term.buffer.active.getLine(i).translateToString(true)).join('\n')
       clearTimeout(settle)
+      if (setup && frame.includes('Which AI tools') && raw.includes('\x1b[?2026l')) {
+        setup = false
+        child.write('\rdemo-user\r\r\r')
+        return
+      }
+      if (plan && frame.includes('Coordinator model  [')) {        plan = false
+        return child.write('\r'.repeat(6))
+      }
       if (tab && frame.includes('Doctor') && raw.includes('\x1b[?2026l')) {
         const tabs = frame.split('\n')[0].trim().split(/  +/)
         const index = tabs.indexOf(tab)
@@ -148,7 +158,7 @@ async function status() {
 async function main() {
   fixtures()
   const shots = [
-    ['setup', 'Setup', 'setup', 18, 'Esc quit · Enter next'],
+    ['setup', 'Setup', 'setup', 21, 'Coordinator model  ['],
     ['settings', 'Settings', 'popup settings', 19, 'quota warning', 'Panels'],
     ['status-line-settings', 'Status line settings', 'popup settings', 16, 'Preview: Opus 5.5 | 81% 191k | atlas', 'Status line'],
     ['sidebar-settings', 'Sidebar settings', 'popup settings', 16, 'Architect::Search  3 workers', 'Sidebar'],
@@ -159,6 +169,7 @@ async function main() {
     ['status-line', 'Status line', null],
   ]
   const only = process.env.SCREEN_ONLY
+  if (only === 'setup-plan') shots.push(['setup-plan', 'Setup', 'setup', 22, 'change an answer'])
   if (only && !shots.some(([name]) => name === only)) throw new Error('Unknown screen: ' + only)
   for (const [name, title, args, ...options] of shots) {
     if (only && name !== only) continue

@@ -30,7 +30,7 @@ After either installation, start the wizard.
 orch setup
 ```
 
-Select your AI tools, review the plan and apply it. Then [start working in Herdr](../README.md#3-start-working).
+Use Tab to select a tool and Space to toggle it, or click its checkbox. Press Enter to accept each answer. At the plan, press `e` to change an answer, Enter to install or Esc to quit. Then [start working in Herdr](../README.md#3-start-working).
 
 | Command | Use |
 | --- | --- |

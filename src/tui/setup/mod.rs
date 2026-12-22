@@ -1,5 +1,6 @@
 mod input;
-mod navigation;
+mod questions;
+use questions::Question;
 mod plan;
 mod recovery;
 mod rows;
@@ -31,11 +32,10 @@ use std::{
 use tui_input::Input;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Page {
-    Check,
-    Tools,
-    Models(usize),
-    Settings,
+enum Stage {
+    Ask(usize),
+    Pick,
+    Edit(usize),
     Plan,
     Install,
     Done,
@@ -43,7 +43,7 @@ enum Page {
 }
 
 struct App {
-    page: Page,
+    stage: Stage,
     form: Form,
     index: usize,
     groups: Vec<Group>,
@@ -53,14 +53,14 @@ struct App {
     ready: bool,
     error: String,
     finish: Vec<String>,
-    buttons: navigation::Buttons,
+    summary: String,
     hits: Vec<(ratatui::layout::Rect, usize)>,
 }
 
 impl App {
-    fn new(form: Form, first: bool, actions: &[Action]) -> Self {
+    fn new(form: Form, first: bool, actions: &[Action], linked: usize) -> Self {
         Self {
-            page: if first { Page::Check } else { Page::Plan },
+            stage: if first { Stage::Ask(0) } else { Stage::Plan },
             form,
             index: 0,
             groups: plan::groups(actions),
@@ -70,12 +70,12 @@ impl App {
             ready: false,
             error: String::new(),
             finish: vec![],
-            buttons: navigation::Buttons::default(),
+            summary: plan::summary(actions, linked),
             hits: vec![],
         }
     }
-    fn visit(&mut self, page: Page) {
-        self.page = page;
+    fn visit(&mut self, stage: Stage) {
+        self.stage = stage;
         self.index = 0;
         self.hits.clear();
         self.error.clear();
@@ -85,7 +85,12 @@ impl App {
 pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
     let first = session.facts.manifest.is_none();
     let form = Form::new(&session.config, detect(&session.facts), first)?;
-    let mut app = App::new(form, first, &crate::domain::setup::plan(&session.facts));
+    let mut app = App::new(
+        form,
+        first,
+        &crate::domain::setup::plan(&session.facts),
+        plan::linked(&session.facts),
+    );
     app.configure(session);
     let stop = window::signals()?;
     let (screen, mut term) = window::Screen::enter()?;
@@ -121,7 +126,7 @@ fn drive(
     execute!(io::stdout(), terminal::EndSynchronizedUpdate)?;
     app.ready = true;
     let mut config = session.config.clone();
-    while app.page != Page::Exit {
+    while app.stage != Stage::Exit {
         if stop.load(Ordering::Relaxed)
             || parent != rustix::process::getppid()
             || !window::connected()
@@ -131,15 +136,15 @@ fn drive(
         if !event::poll(Duration::from_millis(100))? {
             continue;
         }
-        let previous = app.page;
+        let previous = app.stage;
         app.event(&event::read()?);
-        if app.page == Page::Plan && previous != Page::Plan {
-            recovery::preview(app, session, &mut config, previous);
+        if app.stage == Stage::Plan && previous != Stage::Plan {
+            recovery::preview(app, session, &mut config);
         }
-        if app.page == Page::Install {
+        if app.stage == Stage::Install {
             recovery::apply(app, session, &mut config, term, stop)?;
         }
-        if app.page != Page::Exit {
+        if app.stage != Stage::Exit {
             term.draw(|f| app.draw(f))?;
         }
     }
@@ -180,6 +185,6 @@ fn install(
     app.finish.extend(notes);
     app.finish
         .extend(crate::external::setup::chrome::guide(facts));
-    app.visit(Page::Done);
+    app.visit(Stage::Done);
     Ok(())
 }

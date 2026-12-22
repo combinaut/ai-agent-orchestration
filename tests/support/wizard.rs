@@ -1,8 +1,6 @@
 use super::terminal;
 use super::{Path, fs, home};
 
-const NEXT: &str = "\r";
-
 fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
     terminal::Popup(
         subprocess::Exec::cmd(env!("CARGO_BIN_EXE_orch"))
@@ -13,10 +11,7 @@ fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
             .env("TERM", "xterm-256color")
             .env(
                 "PATH",
-                format!(
-                    "{}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-                    root.display()
-                ),
+                format!("{}/bin:/usr/bin:/bin:/usr/sbin:/sbin", root.display()),
             )
             .env("ORCH_ENV", "none")
             .env("ORCH_PR_AUTHOR", "")
@@ -39,10 +34,11 @@ fn wizard(root: &Path, first: bool) {
     let child = launch(root, &slave);
     let screen = picture(&mut master, b"\x1b[?2026l");
     if first {
-        assert!(screen.contains("Check this machine"), "{screen}");
-        master
-            .write_all(format!("{NEXT}{NEXT}tester{NEXT}{NEXT}\r").as_bytes())
-            .unwrap();
+        assert!(
+            screen.contains("Which") && screen.contains("Codex"),
+            "{screen}"
+        );
+        master.write_all(b"\rtester\r\r\r\r\r\r\r").unwrap();
     } else {
         assert!(screen.contains("up to date"), "{screen}");
         master.write_all(b"q\r").unwrap();
@@ -50,7 +46,7 @@ fn wizard(root: &Path, first: bool) {
     let last = picture(&mut master, b"\x1b[?1049l");
     if first {
         assert!(
-            last.contains("Installed") && last.contains("login") && last.contains("PATH setup"),
+            last.contains("Installed") && last.contains("login") && last.contains("PATH"),
             "{last}"
         );
         assert!(!last.contains("Restart Herdr"));
@@ -109,11 +105,9 @@ fn changed_config_with_identical_plan_blocks_apply() {
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
     fs::write(&config, "# changed\n").unwrap();
-    master
-        .write_all(format!("{NEXT}{NEXT}{NEXT}{NEXT}").as_bytes())
-        .unwrap();
-    let refusal = terminal::picture(&mut master, b"Review setup");
-    assert!(refusal.contains("installation changed"), "{refusal}");
+    master.write_all(b"\r\r\r\r\r\r\r").unwrap();
+    let refusal = terminal::picture(&mut master, b"installation changed");
+    assert!(refusal.contains("REFUSED"), "{refusal}");
     master.write_all(b"q").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     exit(&child);
@@ -135,7 +129,7 @@ fn wizard_confirms_undo_and_shows_live_sessions() {
     let child = launch(root, &slave);
     let screen = terminal::picture(&mut master, b"\x1b[?2026l");
     assert!(
-        screen.contains("Live Claude") && screen.contains("undo setup"),
+        screen.contains("sessions") && screen.contains("undo"),
         "{screen}"
     );
     master.write_all(b"u").unwrap();
@@ -159,10 +153,7 @@ fn interactive_service_answers_override_empty_exports() {
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
     master
-        .write_all(
-            format!("{NEXT}{NEXT}\x15/answer/herdr\x1b[B\x15/answer/socket{NEXT}{NEXT}\r")
-                .as_bytes(),
-        )
+        .write_all(b"\r\x15/answer/herdr\r\x15/answer/socket\r\r\r\r\r")
         .unwrap();
     let screen = terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success(), "{screen}");

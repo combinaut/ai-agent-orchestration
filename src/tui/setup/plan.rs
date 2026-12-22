@@ -4,8 +4,6 @@ use std::path::Path;
 pub(super) struct Group {
     pub title: &'static str,
     pub rows: Vec<(usize, String)>,
-    pub open: bool,
-    pub new: usize,
 }
 
 fn file(p: &Path) -> &'static str {
@@ -52,24 +50,13 @@ pub(super) fn groups(actions: &[Action]) -> Vec<Group> {
     let mut result: Vec<Group> = vec![];
     for (i, a) in actions.iter().enumerate() {
         let title = group(a);
-        let new = usize::from(matches!(
-            a,
-            Action::Clone(_)
-                | Action::Directory(_)
-                | Action::Link(..)
-                | Action::Register(_)
-                | Action::Plugin(_)
-        ));
         let row = (i, a.to_string().replace('\t', "  "));
         if let Some(g) = result.iter_mut().find(|g| g.title == title) {
             g.rows.push(row);
-            g.new += new;
         } else {
             result.push(Group {
                 title,
-                new,
                 rows: vec![row],
-                open: false,
             });
         }
     }
@@ -88,4 +75,46 @@ impl Group {
         };
         format!("{state} {}", self.title)
     }
+}
+
+use crate::domain::setup::{Entry, Facts, ordered};
+
+pub(super) fn linked(facts: &Facts) -> usize {
+    ordered(&facts.layout, &facts.inventory)
+        .into_iter()
+        .filter(|(p, to)| {
+            !facts.skill_collision(p)
+                && matches!(facts.entries.get(p),Some(Entry::Link{target,..}) if target==to)
+        })
+        .count()
+}
+
+pub(super) fn summary(actions: &[Action], linked: usize) -> String {
+    let mut counts = std::collections::BTreeMap::new();
+    for action in actions {
+        let noun = match action {
+            Action::Move(..) | Action::Relocate(..) => "move",
+            Action::Write(_) => "write",
+            Action::Link(..) => "link",
+            Action::Backup(_) => "backup",
+            Action::Directory(_) => "folder",
+            Action::Merge(..) => "merge",
+            Action::Remove(_) => "removal",
+            Action::Refuse(_) => "refusal",
+            _ => "other change",
+        };
+        *counts.entry(noun).or_insert(0usize) += 1;
+    }
+    let mut parts = vec![];
+    if actions.is_empty() {
+        parts.push("Everything is up to date".into());
+    }
+    for (noun, count) in counts {
+        let plural = if count == 1 { "" } else { "s" };
+        parts.push(format!("{count} {noun}{plural}"));
+    }
+    if linked > 0 {
+        parts.push(format!("{linked} already linked"));
+    }
+    format!("Plan: {}", parts.join(", "))
 }

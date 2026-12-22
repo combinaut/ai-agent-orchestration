@@ -25,7 +25,7 @@ fn wizard() -> App {
         Action::Plugin("/kit/agents-plugin".into()),
         Action::Register("/watcher".into()),
     ];
-    let mut app = App::new(form, true, &actions);
+    let mut app = App::new(form, true, &actions, 64);
     app.finish = rows::finish(true, true, vec![]);
     app
 }
@@ -61,114 +61,107 @@ fn keys(app: &mut App, list: &[Key]) {
 }
 
 #[test]
-fn mouse_selects_the_model_for_subsequent_input() {
-    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-    let mut app = wizard();
-    app.visit(Page::Models(1));
-    picture(&mut app, 60);
-    let row = app.hits[1].0.y;
-    let click = |button| {
-        Event::Mouse(MouseEvent {
-            kind: MouseEventKind::Down(button),
-            column: 2,
-            row,
-            modifiers: KeyModifiers::NONE,
-        })
-    };
-    app.event(&click(MouseButton::Right));
-    assert_eq!(app.index, 0);
-    keys(&mut app, &[Key::Char('x')]);
-    app.event(&click(MouseButton::Left));
-    keys(&mut app, &[Key::Char('y')]);
-    assert!(app.form.models[1][0].ends_with('x'));
-    assert!(app.form.models[1][1].ends_with('y'));
-    assert_eq!(app.index, 1);
-}
-
-#[test]
-fn long_models_wrap_and_stay_reachable() {
-    let mut app = wizard();
-    app.visit(Page::Tools);
-    app.form.models[1][1] = "long-model-".repeat(70);
-    picture(&mut app, 38);
-    keys(&mut app, &[Key::Down; 4]);
-    let visible = picture(&mut app, 38);
-    assert!(
-        visible
-            .split_whitespace()
-            .collect::<String>()
-            .contains("localmodels"),
-        "{visible}"
-    );
-}
-
-#[test]
 fn screens() {
     let mut app = wizard();
-    for (name, page) in [
-        ("Check", Page::Check),
-        ("Tools", Page::Tools),
-        ("Models", Page::Models(1)),
-        ("Settings", Page::Settings),
-        ("Plan", Page::Plan),
-        ("Install", Page::Install),
-        ("Done", Page::Done),
+    for (name, stage) in [
+        ("Tools", Stage::Ask(0)),
+        ("Answer", Stage::Ask(3)),
+        ("Pick", Stage::Pick),
+        ("Plan", Stage::Plan),
+        ("Install", Stage::Install),
+        ("Done", Stage::Done),
     ] {
-        app.visit(page);
+        app.visit(stage);
         app.current = 2;
-        insta::assert_snapshot!(name, picture(&mut app, 84));
+        insta::assert_snapshot!(name, picture_at(&mut app, 84, 26));
     }
 }
 
 #[test]
-fn ordered_edits_and_quit() {
+fn enter_keeps_answers_and_edit_returns_to_plan() {
     let mut app = wizard();
     keys(&mut app, &[Key::Enter]);
-    assert!(app.page == Page::Check);
+    assert!(app.stage == Stage::Ask(0));
     app.ready = true;
-    app.next();
+    keys(&mut app, &[Key::Enter, Key::Char('q'), Key::Enter]);
+    let screen = picture(&mut app, 60);
+    assert!(screen.contains("✔ PR author: sleistnerq"), "{screen}");
+    assert!(!screen.contains("Architect model"));
+    keys(&mut app, &[Key::Enter; 6]);
+    assert!(app.stage == Stage::Plan);
     keys(
         &mut app,
         &[
-            Key::Char(' '),
-            Key::Down,
-            Key::Right,
-            Key::Char('a'),
+            Key::Char('e'),
+            Key::Tab,
+            Key::Enter,
             Key::Backspace,
-            Key::Char('z'),
             Key::Enter,
         ],
     );
-    app.event(&Event::Key(KeyEvent::new(
-        Key::Char('c'),
-        KeyModifiers::CONTROL,
-    )));
-    keys(&mut app, &[Key::Enter, Key::Tab]);
-    assert!(app.page == Page::Exit);
+    assert!(app.stage == Stage::Plan);
+    assert_eq!(app.form.fields[0].text, "sleistner");
+    keys(&mut app, &[Key::Esc, Key::Enter]);
+    assert!(app.stage == Stage::Exit);
+}
+
+#[test]
+fn model_edits_reach_the_rendered_config() {
+    let mut app = wizard();
+    app.ready = true;
+    keys(&mut app, &[Key::Enter; 4]);
+    keys(
+        &mut app,
+        &[Key::Char('x'), Key::Enter, Key::Enter, Key::Char('z')],
+    );
     let doc = app.form.render().unwrap().parse::<toml::Table>().unwrap();
     assert_eq!(
         doc["models"]["codex_worker"].as_str(),
         Some("gpt-5.6-terraz")
     );
-    assert_eq!(doc["providers"]["enabled"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        doc["models"]["coordinator"].as_str(),
+        Some("claude-opus-5-5x")
+    );
 }
 
 #[test]
-fn expanded_groups_scroll_and_close() {
+fn mouse_toggles_tools_and_picks_answers() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
     let mut app = wizard();
-    app.ready = true;
-    app.visit(Page::Plan);
-    keys(&mut app, &[Key::Right, Key::Down]);
-    assert!(picture(&mut app, 35).contains("/kit"));
-    keys(&mut app, &[Key::Left, Key::Char('q'), Key::Enter]);
-    assert!(!app.groups[0].open);
-    assert!(app.page == Page::Exit);
+    let click = |app: &mut App, index: usize| {
+        picture(app, 60);
+        app.event(&Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 2,
+            row: app.hits[index].0.y,
+            modifiers: KeyModifiers::NONE,
+        }));
+    };
+    click(&mut app, 0);
+    assert!(app.form.enabled[0]);
+    click(&mut app, 1);
+    assert!(!app.form.enabled[1]);
+    keys(&mut app, &[Key::Enter; 6]);
+    keys(&mut app, &[Key::Char('e')]);
+    click(&mut app, 1);
+    assert!(app.stage == Stage::Edit(1));
 }
 
-mod navigation;
+#[test]
+fn long_answers_keep_the_plan_visible() {
+    let mut app = wizard();
+    app.form.models[1][1] = "long-model-".repeat(70);
+    app.visit(Stage::Plan);
+    let visible = picture(&mut app, 38);
+    assert!(
+        visible.contains("Plan:") && visible.contains("install"),
+        "{visible}"
+    );
+}
 
 #[test]
-fn check_logo_matches_the_readme() {
+fn logo_matches_the_readme() {
     let readme = include_str!("../../../README.md");
     let block = readme.strip_prefix("```text\n").unwrap();
     let (logo, _) = block.split_once("\n\n     Coordinator").unwrap();
@@ -176,14 +169,12 @@ fn check_logo_matches_the_readme() {
 }
 
 #[test]
-fn logo_fits_only_on_the_check_screen() {
+fn logo_follows_terminal_width_through_the_plan() {
     let mut app = wizard();
     let width = u16::try_from(ratatui::text::Text::from(view::LOGO).width()).unwrap();
-    let wide = picture_at(&mut app, width, 25);
-    let title = format!("{}\n\nCheck this machine", view::LOGO);
-    assert!(wide.contains(&title), "{wide}");
-    assert!(!picture_at(&mut app, width - 1, 28).contains("▄▀█"));
-    assert!(!picture_at(&mut app, width, 24).contains("▄▀█"));
-    app.visit(Page::Tools);
-    assert!(!picture_at(&mut app, width, 28).contains("▄▀█"));
+    for stage in [Stage::Ask(0), Stage::Ask(3), Stage::Plan] {
+        app.visit(stage);
+        assert!(picture_at(&mut app, width, 28).contains(view::LOGO));
+        assert!(!picture_at(&mut app, width - 1, 28).contains("▄▀█"));
+    }
 }

@@ -1,16 +1,23 @@
 ---
 source: src/tui/setup/tests.rs
-expression: "picture(&mut app, 84)"
+expression: "picture_at(&mut app, 84, 26)"
 ---
- orch setup  1 Check · 2 AI tools · 3 Settings · 4 Plan · 5 Install
+  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
+  █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
 
-Installing
+  █▀█ █▀█ █▀▀ █ █ █▀▀ █▀ ▀█▀ █▀█ ▄▀█ ▀█▀ █ █▀█ █▄ █
+  █▄█ █▀▄ █▄▄ █▀█ ██▄ ▄█  █  █▀▄ █▀█  █  █ █▄█ █ ▀█
 
+  one Coordinator · many architects · workers in panes you can watch
+
+  Installing
   ✓ Get the kit
   ✓ Folders
   ● Skills and files   link  /skills/demo  /kit/demo
   ○ Herdr
   ○ Watchers
+
+
 
 
 

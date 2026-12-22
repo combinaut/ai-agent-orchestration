@@ -1,4 +1,4 @@
-use super::{App, Page, TOOLS};
+use super::{App, Question, Stage, TOOLS};
 
 pub(super) fn finish(herdr: bool, font: bool, hints: Vec<(&str, &str)>) -> Vec<String> {
     let mut steps = vec![];
@@ -28,149 +28,114 @@ pub(super) fn finish(herdr: bool, font: bool, hints: Vec<(&str, &str)>) -> Vec<S
     lines
 }
 
-fn tool_row(app: &App, i: usize) -> String {
-    let tool = &TOOLS[i];
-    let mark = if app.form.enabled[i] { "x" } else { " " };
-    let status = if app.form.detected.found[i] {
-        "found"
-    } else {
-        "not found"
-    };
-    let detail = match i {
-        0 => "always on (architects run on it)".into(),
-        _ if tool.local && !app.form.enabled[i] => "local models".into(),
-        _ if !app.form.enabled[i] => String::new(),
-        _ => {
-            let [worker, smart] = &app.form.models[i];
-            format!("worker {worker} · smart {smart}")
-        }
-    };
-    format!("[{mark}] {:<14} {status:<11} {detail}", tool.name)
-}
-
 impl App {
-    fn models(&self, i: usize) -> Vec<String> {
-        let labels = if i == 0 {
-            ["Coordinator", "Architect"]
-        } else {
-            ["Worker", "Smart"]
-        };
-        self.form.models[i]
-            .iter()
-            .enumerate()
-            .map(|(n, v)| self.field(n, labels[n], v))
-            .collect()
-    }
-    fn plan_rows(&self) -> Vec<String> {
-        self.groups
-            .iter()
-            .flat_map(|g| {
-                let arrow = if g.open { "▾" } else { "▸" };
-                let changed = g.rows.len() - g.new;
-                let unit = if changed == 1 { "change" } else { "changes" };
-                let count = match (g.new, changed) {
-                    (0, n) => format!("{n} {unit}"),
-                    (n, 0) => format!("{n} new"),
-                    (n, m) => format!("{n} new, {m} {unit}"),
-                };
-                let title = format!("{arrow} {}  ({count})", g.title);
-                std::iter::once(title).chain(
-                    g.rows
-                        .iter()
-                        .filter(|_| g.open)
-                        .map(|(_, s)| format!("    {s}")),
-                )
-            })
-            .collect()
-    }
     pub(super) fn rows(&self) -> Vec<String> {
-        match self.page {
-            Page::Check => self.checks(),
-            Page::Tools => (0..TOOLS.len()).map(|i| tool_row(self, i)).collect(),
-            Page::Models(i) => self.models(i),
-            Page::Settings => self
-                .form
-                .fields
-                .iter()
-                .enumerate()
-                .map(|(n, f)| self.field(n, f.label, &f.text))
-                .collect(),
-            Page::Plan => self.plan_rows(),
-            Page::Install => self
-                .groups
-                .iter()
-                .map(|g| g.progress(self.current))
-                .collect(),
-            Page::Done => self.finish.clone(),
-            Page::Exit => vec![],
-        }
-    }
-
-    fn field(&self, n: usize, label: &str, value: &str) -> String {
-        let marker = if matches!(self.page, Page::Models(_))
-            || self
-                .form
-                .fields
-                .get(n)
-                .is_some_and(|f| f.key.starts_with("models."))
-        {
-            " ▾"
-        } else {
-            ""
-        };
-        let home = &self.form.detected.home;
-        let path = std::path::Path::new(value);
-        if path.is_absolute()
-            && let Ok(tail) = path.strip_prefix(home)
-            && !home.as_os_str().is_empty()
-        {
-            return format!("{label}  [ ~/{}{marker} ]", tail.display());
-        }
-        format!("{label}  [ {value}{marker} ]")
-    }
-
-    fn checks(&self) -> Vec<String> {
-        let mut rows = self.form.detected.checks.clone();
-        let font = rows.pop();
-        for (i, tool) in TOOLS.iter().enumerate() {
-            if self.form.detected.found[i] {
-                rows.push(format!("✓ {}  found", tool.name));
-            } else {
-                rows.push(format!("○ {}  not found, skipped", tool.name));
+        let mut rows = match self.stage {
+            Stage::Install => {
+                return std::iter::once("Installing".into())
+                    .chain(self.groups.iter().map(|g| g.progress(self.current)))
+                    .collect();
             }
+            Stage::Done => {
+                let title = if self.undo == Some(true) {
+                    "✓ Setup undone"
+                } else {
+                    "✓ Installed"
+                };
+                return std::iter::once(title.into())
+                    .chain(self.finish.clone())
+                    .collect();
+            }
+            Stage::Exit => return vec![],
+            _ => self.form.detected.checks.clone(),
+        };
+        rows.push(String::new());
+        let questions = self.questions();
+        let answered = match self.stage {
+            Stage::Ask(i) => i,
+            Stage::Edit(_) | Stage::Pick => 0,
+            _ => questions.len(),
+        };
+        for &q in &questions[..answered] {
+            rows.push(format!("✔ {}: {}", self.label(q), self.value(q)));
         }
-        rows.extend(font);
+        self.prompt(&mut rows, &questions);
         rows
     }
 
-    pub(super) fn heading(&self) -> String {
-        match self.page {
-            Page::Check => "Check this machine".into(),
-            Page::Tools => "Which AI tools should the kit use?".into(),
-            Page::Models(i) => format!("{} models", TOOLS[i].name),
-            Page::Settings => format!(
-                "{} settings are missing. The defaults are filled in.",
-                self.form.fields.len()
-            ),
-            Page::Plan if self.undo == Some(true) => "Restore old paths with current data?".into(),
-            Page::Plan if self.groups.is_empty() => "Everything is up to date".into(),
-            Page::Plan => "This is what will change".into(),
-            Page::Install => "Installing".into(),
-            Page::Done if self.undo == Some(true) => "✓ Setup undone".into(),
-            Page::Done => "✓ Installed".into(),
-            Page::Exit => String::new(),
+    fn prompt(&self, rows: &mut Vec<String>, questions: &[Question]) {
+        if self.stage == Stage::Pick {
+            rows.push("Which answer do you want to change?".into());
+            rows.extend(
+                questions
+                    .iter()
+                    .map(|&q| format!("{}: {}", self.label(q), self.value(q))),
+            );
+            return;
         }
+        match self.active() {
+            Some(Question::Tools) => {
+                rows.push("Which AI tools should the kit use?".into());
+                rows.extend((0..TOOLS.len()).map(|i| self.tool(i)));
+            }
+            Some(q) => rows.push(format!("{}  [ {} ]", self.label(q), self.value(q))),
+            None if self.undo == Some(true) => {
+                rows.push("Restore old paths with current data?".into())
+            }
+            None => {
+                rows.push(String::new());
+                if !self.note.is_empty() {
+                    rows.push(self.note.into());
+                }
+                if self.undo.is_some() {
+                    rows.push("u  undo setup".into());
+                }
+                rows.push(self.summary.clone());
+            }
+        }
+    }
+
+    fn tool(&self, i: usize) -> String {
+        let mark = if self.form.enabled[i] { "x" } else { " " };
+        let status = if self.form.detected.found[i] {
+            "found"
+        } else {
+            "not found"
+        };
+        let detail = match i {
+            0 => " · required for architects",
+            _ if TOOLS[i].local => " · local models",
+            _ => "",
+        };
+        format!("[{mark}] {:<14} {status}{detail}", TOOLS[i].name)
     }
 
     pub(super) fn hint(&self) -> &str {
         if !self.error.is_empty() {
             return &self.error;
         }
-        match self.page {
-            Page::Settings => self.form.fields[self.index].help,
-            Page::Plan if !self.note.is_empty() => self.note,
-            Page::Plan => "Old files are kept as backups.",
-            Page::Models(i) if TOOLS[i].local => "Enter a local model as provider/model-id.",
+        match self.active() {
+            Some(Question::Setting(i)) => self.form.fields[i].help,
+            Some(Question::Model(i, _)) if TOOLS[i].local => {
+                "Enter a local model as provider/model-id."
+            }
+            _ => "",
+        }
+    }
+
+    pub(super) fn keys(&self) -> &'static str {
+        match self.stage {
+            Stage::Plan if self.undo == Some(true) => "Enter  confirm undo      Esc  cancel",
+            Stage::Plan if !self.error.is_empty() => "Enter  Review setup      Esc  quit",
+            Stage::Plan => "Enter  install      e  change an answer      Esc  quit",
+            Stage::Pick => "Tab  select      Enter  edit      Esc  quit",
+            Stage::Ask(0) | Stage::Edit(0) => {
+                "Tab  select      Space  toggle      Enter  answer      Esc  quit"
+            }
+            Stage::Ask(_) | Stage::Edit(_) => {
+                "Type to edit      Ctrl+U  clear      Enter  answer      Esc  quit"
+            }
+            Stage::Done => "Enter  close",
             _ => "",
         }
     }
