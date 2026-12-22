@@ -52,15 +52,28 @@ fn verify_cursor() -> Result<()> {
         .map_err(|_| Error::Message("cursor-agent is missing from PATH".into()))?
         .canonicalize()
         .map_err(|e| Error::Message(format!("cannot resolve cursor-agent: {e}")))?;
-    let versions = path
-        .parent()
-        .and_then(Path::parent)
-        .and_then(Path::file_name);
-    if path.file_name() == Some("cursor-agent".as_ref()) && versions == Some("versions".as_ref()) {
+    if cursor_layout(&path) {
         return Ok(());
     }
     Err(Error::Message(format!(
         "cursor-agent resolves to {}, outside the Cursor CLI layout. Ask the user to run cursor-agent update --channel cursor, then retry.",
         path.display()
     )))
+}
+
+fn cursor_layout(path: &Path) -> bool {
+    use std::ffi::OsStr;
+
+    let mut parts = path.iter().rev();
+    let name = |part| Some(OsStr::new(part));
+    if parts.next() != name("cursor-agent") {
+        return false;
+    }
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(dir), Some(_), Some(cask)) if dir == "dist-package" && cask == "cursor-cli" => {
+            parts.next() == name("Caskroom")
+        }
+        (Some(_), Some(versions), _) => versions == "versions",
+        _ => false,
+    }
 }

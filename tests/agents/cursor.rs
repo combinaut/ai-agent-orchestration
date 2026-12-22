@@ -1,10 +1,19 @@
+use super::super::start::cursor_bin;
 use super::{Path, Result, launch, ok, refused};
 pub(super) fn check(home: &Path) -> Result {
     refuses_wrong_cursor_link(home)?;
-    let bin = super::super::start::cursor_bin(home)?;
+    for layout in ["versions/1.0", "Caskroom/cursor-cli/1.0/dist-package"] {
+        let root = tempfile::tempdir_in(home)?;
+        let bin = cursor_bin(root.path(), layout)?;
+        starts_with_models(home, &bin)?;
+    }
+    refusals(home)
+}
+
+fn starts_with_models(home: &Path, bin: &Path) -> Result {
     for tier in ["worker", "smart"] {
         let mut cmd = launch(home, "cursor", tier)?;
-        cmd.env("PATH", &bin)
+        cmd.env("PATH", bin)
             .env("ORCH_CURSOR_SMART_MODEL", "smart")
             .env("ORCH_PROVIDERS", "");
         let prefix = "agent start fix-login-bug --kind cursor --pane p -- --model";
@@ -16,7 +25,7 @@ pub(super) fn check(home: &Path) -> Result {
             format!("{prefix} {tier}\n")
         );
     }
-    refusals(home)
+    Ok(())
 }
 
 fn refusals(home: &Path) -> Result {

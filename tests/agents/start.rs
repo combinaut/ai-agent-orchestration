@@ -32,7 +32,7 @@ pub(super) fn checks() -> Result {
         home,
         &["--provider", "cursor", "fix", "p", "smart", "--no-trust"],
     )?
-    .env("PATH", cursor_bin(home)?)
+    .env("PATH", cursor_bin(home, "versions/1.0")?)
     .output()?)?;
     assert!(args.ends_with("--model cursor-model\n"));
     let args = ok(launch(home, &["--provider", "claude", "fix", "p", "opus"])?.output()?)?;
@@ -153,10 +153,11 @@ fn messages(home: &Path) -> Result {
     Ok(())
 }
 
-pub(super) fn cursor_bin(home: &Path) -> Result<std::path::PathBuf> {
+pub(super) fn cursor_bin(home: &Path, layout: &str) -> Result<std::path::PathBuf> {
     use std::os::unix::fs::{PermissionsExt, symlink};
     let bin = home.join("bin");
-    let version = bin.join("versions/1.0");
+    let version = home.join(layout);
+    fs::create_dir_all(&bin)?;
     fs::create_dir_all(&version)?;
     let exe = version.join("cursor-agent");
     fs::write(&exe, "#!/bin/sh\nexit 1\n")?;
