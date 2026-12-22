@@ -151,7 +151,8 @@ impl Scan<'_> {
             if code != original {
                 return Some("Here document exceeds the shell scan limit.".into());
             }
-            script_failure(&stages, 3)
+            super::background::mark(&mut stages, self.job)
+                .or_else(|| script_failure(&stages, 3))
                 .or_else(|| self.scripts(&mut stages, dir, depth + 1, visited, None))
         })
     }

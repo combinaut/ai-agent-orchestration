@@ -7,6 +7,7 @@ mod patterns;
 
 mod agents;
 mod attribution;
+mod background;
 mod checkout;
 mod directories;
 mod git;
@@ -57,17 +58,18 @@ fn path(f: &dyn Facts, cwd: &Path, name: &str) -> PathBuf {
 struct Scan<'a> {
     facts: &'a dyn Facts,
     left: usize,
+    job: background::Job,
     download: Option<String>,
 }
 
-fn preliminary(stages: &[Stage]) -> Denial {
+fn preliminary(stages: &mut [Stage], inherited: background::Job) -> Denial {
     if stages.iter().any(|s| s.exhausted) {
         return Some("Shell expansion exceeds the scan budget.".into());
     }
     if processes::broad(stages, 0) {
         return Some(BROAD_KILL.into());
     }
-    shell::failure(stages)
+    shell::failure(stages).or_else(|| background::mark(stages, inherited))
 }
 
 impl Scan<'_> {
@@ -82,7 +84,7 @@ impl Scan<'_> {
             return Some("Cannot check a command containing NUL.".into());
         }
         shell::readings(raw, |mut stages| {
-            if let Some(reason) = preliminary(&stages) {
+            if let Some(reason) = preliminary(&mut stages, self.job) {
                 return Some(reason);
             }
             let script = self.check_scripts(&mut stages, cwd, depth, strict);
@@ -109,10 +111,12 @@ impl Scan<'_> {
                 self.download.get_or_insert_with(|| url.clone());
             }
             let words = stage.words();
+            let parent = std::mem::replace(&mut self.job, stage.job);
             let verdict = dirs
                 .current
                 .iter()
                 .find_map(|dir| self.stage(stage, dir, raw, &pipe, depth, strict));
+            self.job = parent;
             if verdict.is_some() {
                 return verdict;
             }
