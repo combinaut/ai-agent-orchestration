@@ -51,9 +51,17 @@ pub(crate) fn terminal() -> (File, File) {
 
 #[track_caller]
 pub(crate) fn picture(master: &mut File, marker: &[u8]) -> String {
+    picture_all(master, &[marker])
+}
+
+#[track_caller]
+pub(crate) fn picture_all(master: &mut File, markers: &[&[u8]]) -> String {
     let start = Instant::now();
     let mut screen = Vec::new();
-    while !screen.windows(marker.len()).any(|w| w == marker) {
+    while !markers
+        .iter()
+        .all(|marker| screen.windows(marker.len()).any(|w| w == *marker))
+    {
         let timeout = LIMIT
             .checked_sub(start.elapsed())
             .unwrap()
@@ -63,7 +71,10 @@ pub(crate) fn picture(master: &mut File, marker: &[u8]) -> String {
             poll(&mut [PollFd::new(&*master, PollFlags::IN)], Some(&timeout)).unwrap(),
             1,
             "waiting for {:?} in {:?}",
-            String::from_utf8_lossy(marker),
+            markers
+                .iter()
+                .map(|marker| String::from_utf8_lossy(marker))
+                .collect::<Vec<_>>(),
             String::from_utf8_lossy(&screen[screen.len().saturating_sub(900)..])
         );
         let mut buf = [0; 8192];

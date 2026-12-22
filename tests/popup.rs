@@ -7,7 +7,7 @@ use rustix::{
 };
 use std::{fs::File, io::Write, path::Path, time::Duration};
 use subprocess::Exec;
-use terminal::{Popup, picture, restored, terminal};
+use terminal::{Popup, picture, picture_all, restored, terminal};
 const LIMIT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy)]
@@ -106,8 +106,7 @@ fn doctor_tab_receives_background_checks() {
     );
     picture(&mut master, b"\x1b[?2026l");
     master.write_all(b"\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C").unwrap();
-    let checks = picture(&mut master, b"Watchers");
-    assert!(checks.contains("Settings"));
+    picture_all(&mut master, &[b"Watchers", b"Settings"]);
     master.write_all(b"q").unwrap();
     picture(&mut master, b"\x1b[?1049l");
     assert_eq!(
