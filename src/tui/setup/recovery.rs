@@ -19,18 +19,15 @@ pub(super) fn apply(
     term: &mut DefaultTerminal,
     stop: &AtomicBool,
 ) -> Result<(), Error> {
-    if app.undo == Some(true) {
-        let result = crate::external::setup::undo()?;
-        app.finish = vec![result.into()];
-        app.visit(Stage::Done);
-        return Ok(());
-    }
     let result = if app.error.is_empty() {
         install(app, session, config, term, stop)
     } else {
         reload(app, session, config)
     };
     match result {
+        Err(Error::Io(e)) if app.stage == Stage::Exit && e.kind() == io::ErrorKind::Interrupted => {
+            Ok(())
+        }
         Err(Error::Io(e))
             if e.kind() == std::io::ErrorKind::Interrupted || e.raw_os_error() == Some(5) =>
         {
@@ -70,11 +67,8 @@ impl App {
     pub(super) fn configure(&mut self, session: &Session) {
         let layout = &session.facts.layout;
         self.note = crate::external::setup::session_note(layout);
-        self.undo = layout
-            .orch
-            .join("setup/journal/complete")
-            .is_file()
-            .then_some(false);
+        self.backup = (crate::external::setup::relocating(&session.facts))
+            .then(|| format!("Backup: {}", session.backup.display()));
     }
 }
 
@@ -110,20 +104,32 @@ fn install(
         if let crate::external::setup::ApplyEvent::Notice(s) = event {
             notes.push(s.to_owned());
         }
-        if !matches!(event, crate::external::setup::ApplyEvent::Start) {
-            return Ok(());
-        }
-        if stop.load(Ordering::Relaxed) {
-            return Err(io::Error::from(io::ErrorKind::Interrupted).into());
-        }
         app.current = index;
-        term.draw(|f| app.draw(f))?;
-        Ok(())
+        checkpoint(app, term, stop)
     })?;
     app.current = app.groups.iter().map(|g| g.rows.len()).sum();
     term.draw(|f| app.draw(f))?;
     finish_done(app, &session.facts, notes);
     Ok(())
+}
+
+fn checkpoint(app: &mut App, term: &mut DefaultTerminal, stop: &AtomicBool) -> Result<(), Error> {
+    loop {
+        if stop.load(Ordering::Relaxed) || app.stage == Stage::Exit {
+            return Err(io::Error::from(io::ErrorKind::Interrupted).into());
+        }
+        term.draw(|f| app.draw(f))?;
+        let wait = if app.confirm == super::Confirmation::Stop {
+            100
+        } else {
+            0
+        };
+        if event::poll(Duration::from_millis(wait))? {
+            app.event(&event::read()?);
+        } else if app.confirm != super::Confirmation::Stop {
+            return Ok(());
+        }
+    }
 }
 
 fn finish_done(app: &mut App, facts: &crate::domain::setup::Facts, notes: Vec<String>) {
@@ -136,6 +142,7 @@ fn finish_done(app: &mut App, facts: &crate::domain::setup::Facts, notes: Vec<St
     });
     app.logins = rows::missing_logins(&app.form, crate::external::setup::start::signed_in, gh_ok);
     app.finish = rows::done_rows(&checks, &app.logins, facts.integration.font.is_some());
+    app.finish.splice(1..1, app.backup.clone());
     app.finish.extend(notes);
     app.finish
         .extend(crate::external::setup::chrome::guide(facts));

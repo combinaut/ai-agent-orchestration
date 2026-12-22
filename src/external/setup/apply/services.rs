@@ -115,11 +115,22 @@ pub(in crate::external::setup) fn manage(
     path: &Path,
     mode: Mode,
 ) -> Result<(), Error> {
+    control(&facts.layout.system, &facts.units.service_dir, path, mode)
+}
+pub(in crate::external::setup) fn unregister(path: &Path) -> Result<(), Error> {
+    let system = if cfg!(target_os = "macos") {
+        System::Mac
+    } else {
+        System::Linux
+    };
+    control(&system, super::parent(path)?, path, Mode::Stop)
+}
+fn control(system: &System, dir: &Path, path: &Path, mode: Mode) -> Result<(), Error> {
     let name = path
         .file_name()
         .and_then(|s| s.to_str())
         .ok_or_else(|| Error::Refused("invalid service name".into()))?;
-    if facts.layout.system == System::Linux {
+    if *system == System::Linux {
         return systemd(path, name, mode, |args| {
             run(Path::new("systemctl"), args).map(drop)
         });
@@ -139,7 +150,7 @@ pub(in crate::external::setup) fn manage(
         launch::wait_unloaded(&label)?;
     }
     if mode == Mode::Register {
-        let file = facts.units.service_dir.join(name);
+        let file = dir.join(name);
         launch::start(&domain, &label, &file)?;
     }
     Ok(())

@@ -123,7 +123,7 @@ fn moving() -> Option<ExitCode> {
     (journal.join("services").is_file() && !journal.join("complete").is_file()).then(|| {
         report_error(
             ExitCode::from(super::CANNOT_CREATE),
-            "Orchestration data is moving. Finish setup or undo.",
+            "Orchestration data is moving. Run orch setup to finish.",
         )
     })
 }

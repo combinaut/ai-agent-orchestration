@@ -10,6 +10,18 @@ use ratatui::{
 };
 
 impl App {
+    pub(in crate::tui) fn rows(&self, width: u16) -> u16 {
+        if self.advice.is_some() || !self.status.is_empty() {
+            return u16::MAX;
+        }
+        let text = if self.text.is_empty() {
+            "Checking for updates..."
+        } else {
+            &self.text
+        };
+        let p = Paragraph::new(text).wrap(Wrap { trim: false });
+        crate::tui::widgets::height(&p, width).saturating_add(u16::from(self.offered()))
+    }
     fn buttons(&self) -> Vec<(&'static str, Key)> {
         if self.mode == Mode::Tab {
             return if self.offered() {

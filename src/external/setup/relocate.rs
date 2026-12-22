@@ -1,22 +1,21 @@
 use super::{Error, Facts, Layout, Path, PathBuf, apply::parent, fs, list, read, variable};
+pub(super) use aliases::DIRS;
+pub(super) use paths::candidates;
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use std::os::unix::fs::{MetadataExt, symlink};
-mod managed;
 mod monitor;
-pub(super) use managed::Log;
-mod undo;
-pub(super) use undo::reverse;
 mod pause;
 pub(super) use pause::resume;
 pub(crate) use pause::session_note;
 pub(super) use pause::{owner, pause, plan};
 mod aliases;
-mod checks;
+
 mod journal;
 mod legacy;
 pub(super) use legacy::migrate;
 mod paths;
 mod runtime;
+pub(super) use runtime::displaced;
 
 pub(super) fn manifest(layout: &Layout) -> Result<Option<super::BTreeSet<PathBuf>>, Error> {
     super::files::manifest(&input(
@@ -28,7 +27,7 @@ pub(super) fn manifest(layout: &Layout) -> Result<Option<super::BTreeSet<PathBuf
 
 fn conflict(p: &Path) -> Error {
     Error::Refused(format!(
-        "unexpected link or conflicting orchestration data at {}",
+        "Check the path at {}. Setup cannot safely move it.",
         p.display()
     ))
 }
@@ -75,16 +74,10 @@ pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
         root.join("setup/backups/migration"),
         root.join("releases"),
         root.join("setup/journal/complete"),
-        root.join("setup/journal/recording"),
         root.join("setup/journal/services"),
         root.join("setup/journal/monitor"),
-        root.join("setup/journal/undo"),
         crate::external::sidebar::pending_sidebar(root),
-        root.join("setup/journal/checks"),
-        root.join("setup/journal/existing"),
         root.join("setup/journal/restart"),
-        root.join("setup/undo-restart/services"),
-        root.join("setup/undo-restart"),
     ] {
         if dir.is_symlink() {
             return Err(conflict(&dir));
@@ -125,7 +118,7 @@ fn pending(layout: &Layout, old: &Path, dest: &Path, done: bool) -> Result<bool,
     }
     if staged(dest) {
         journal::verify(layout, old, dest)?;
-    } else if dest.is_symlink() || dest.try_exists()? && !runtime::pair(layout, old, dest) {
+    } else if dest.is_symlink() || dest.try_exists()? && !runtime::compatible(layout, old, dest)? {
         return Err(conflict(dest));
     }
     let meta = old.metadata()?;
@@ -141,7 +134,7 @@ fn pending(layout: &Layout, old: &Path, dest: &Path, done: bool) -> Result<bool,
 
 pub(super) fn inspect(layout: &Layout) -> Result<paths::Pairs, Error> {
     validate(layout)?;
-    undo::check(layout)?;
+
     let done = complete(&layout.orch)?;
     if !done {
         aliases::preflight(layout)?;
@@ -156,15 +149,25 @@ pub(super) fn inspect(layout: &Layout) -> Result<paths::Pairs, Error> {
     Ok(moves)
 }
 
-pub(super) fn transfer(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
+pub(super) fn transfer(
+    layout: &Layout,
+    old: &Path,
+    dest: &Path,
+    backup: &Path,
+) -> Result<(), Error> {
     if !pending(layout, old, dest, false)? {
         return Err(conflict(old));
     }
     if runtime::pair(layout, old, dest) {
-        return runtime::merge(layout, old, dest);
+        return runtime::merge(layout, old, dest, backup);
     }
     fs::create_dir_all(parent(dest)?)?;
     journal::record(layout, old, dest)?;
+    if !staged(dest) && dest.try_exists()? {
+        let displaced = runtime::displaced(layout, dest, backup)?;
+        fs::create_dir_all(parent(&displaced)?)?;
+        fs::rename(dest, displaced)?;
+    }
     if !staged(dest) {
         symlink(dest, dest)?;
     }
@@ -181,10 +184,6 @@ pub(super) fn finish(facts: &Facts) -> Result<(), Error> {
     aliases::install(layout)?;
     if complete(&layout.orch)? {
         return Ok(());
-    }
-    let recording = layout.orch.join("setup/journal/recording");
-    if !recording.try_exists()? {
-        journal::save(&recording, b"1\n")?;
     }
     journal::save(&layout.orch.join("setup/journal/complete"), b"1\n")
 }

@@ -1,0 +1,181 @@
+use super::{Error, Path, PathBuf, Record, fs, io};
+use crate::domain::setup::{END, Facts, START};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Hooks {
+    path: PathBuf,
+    commands: Vec<Value>,
+    allow: Vec<Value>,
+    status: Option<Value>,
+    created: bool,
+}
+
+fn array(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+fn commands(doc: &Value) -> impl Iterator<Item = &Value> {
+    ["SessionStart", "PreToolUse"]
+        .into_iter()
+        .flat_map(|k| array(&doc["hooks"][k]))
+        .flat_map(|g| array(&g["hooks"]))
+}
+fn additions<'a>(
+    before: impl Iterator<Item = &'a Value>,
+    after: impl Iterator<Item = &'a Value>,
+) -> Vec<Value> {
+    let prior: Vec<_> = before.collect();
+    after.filter(|v| !prior.contains(v)).cloned().collect()
+}
+
+impl Record {
+    pub(super) fn hooks(&mut self, f: &Facts, p: &Path) -> Result<(), Error> {
+        let file = p.canonicalize()?;
+        let original = self.originals.get(p);
+        let before: Value =
+            serde_json::from_str(f.content(p).unwrap_or("{}")).map_err(io::Error::other)?;
+        let after: Value = serde_json::from_slice(&fs::read(&file)?).map_err(io::Error::other)?;
+        let entry = self.hooks.get_or_insert_with(|| Hooks {
+            path: file,
+            commands: vec![],
+            allow: vec![],
+            status: None,
+            created: original.is_none(),
+        });
+        entry
+            .commands
+            .extend(additions(commands(&before), commands(&after)));
+        entry.allow.extend(additions(
+            array(&before["permissions"]["allow"]),
+            array(&after["permissions"]["allow"]),
+        ));
+        if before["statusLine"] != after["statusLine"] {
+            entry.status = Some(after["statusLine"].clone());
+        }
+        entry.commands.dedup();
+        entry.allow.dedup();
+        Ok(())
+    }
+    pub(super) fn sections(&mut self, p: &Path) -> Result<(), Error> {
+        let text = fs::read_to_string(p)?;
+        let mut blocks = vec![];
+        let mut start = None;
+        for line in text.split_inclusive('\n') {
+            let value = line.trim_end();
+            if value == START
+                || start.is_none() && value.starts_with("<!-- orchestration:start")
+                || value.starts_with("# >>> ai-agent-orchestration ")
+                || value.starts_with("# >>> combinaut.agents ")
+            {
+                start = text.substr_range(line).map(|range| range.start);
+            }
+            if (value == END
+                || value == "<!-- orchestration:end -->" && !text.contains(START)
+                || value.starts_with("# <<< "))
+                && let Some(i) = start.take()
+                && let Some(end) = text.substr_range(line)
+            {
+                blocks.push(text[i..end.end].to_owned());
+            }
+        }
+        blocks.retain(|b| {
+            !self.prior_keys.contains(b) || self.blocks.get(p).is_some_and(|old| old.contains(b))
+        });
+        if !blocks.is_empty() {
+            self.blocks.insert(p.canonicalize()?, blocks);
+        }
+        Ok(())
+    }
+}
+
+impl Hooks {
+    pub(super) fn remove(&self) -> Result<(), Error> {
+        if !regular(&self.path) {
+            return Ok(());
+        }
+        let mut doc: Value =
+            serde_json::from_slice(&fs::read(&self.path)?).map_err(io::Error::other)?;
+        let before = doc.clone();
+        self.prune(&mut doc);
+        if before == doc {
+            return Ok(());
+        }
+        if self.created && generated_only(&doc) {
+            fs::remove_file(&self.path)?;
+            return Ok(());
+        }
+        replace(
+            &self.path,
+            &format!(
+                "{}\n",
+                serde_json::to_string_pretty(&doc).map_err(io::Error::other)?
+            ),
+        )
+    }
+    fn prune(&self, doc: &mut Value) {
+        for key in ["SessionStart", "PreToolUse"] {
+            if let Some(groups) = doc
+                .pointer_mut(&format!("/hooks/{key}"))
+                .and_then(Value::as_array_mut)
+            {
+                groups.retain_mut(|g| self.keep(g));
+            }
+        }
+        if let Some(entries) = doc
+            .pointer_mut("/permissions/allow")
+            .and_then(Value::as_array_mut)
+        {
+            entries.retain(|v| !self.allow.contains(v));
+        }
+        if self.status.as_ref() == doc.get("statusLine")
+            && let Some(obj) = doc.as_object_mut()
+        {
+            obj.remove("statusLine");
+        }
+    }
+    fn keep(&self, g: &mut Value) -> bool {
+        let Some(list) = g.get_mut("hooks").and_then(Value::as_array_mut) else {
+            return true;
+        };
+        let len = list.len();
+        list.retain(|v| !self.commands.contains(v));
+        len == 0 || !list.is_empty()
+    }
+}
+
+fn generated_only(doc: &Value) -> bool {
+    let mut rest = doc.clone();
+    for key in ["SessionStart", "PreToolUse"] {
+        if rest["hooks"][key] == serde_json::json!([])
+            && let Some(hooks) = rest["hooks"].as_object_mut()
+        {
+            hooks.remove(key);
+        }
+    }
+    if rest["permissions"]["allow"] == serde_json::json!([])
+        && let Some(obj) = rest["permissions"].as_object_mut()
+    {
+        obj.remove("allow");
+    }
+    for key in ["hooks", "permissions"] {
+        if rest[key] == serde_json::json!({})
+            && let Some(obj) = rest.as_object_mut()
+        {
+            obj.remove(key);
+        }
+    }
+    rest == serde_json::json!({})
+}
+pub(super) fn regular(p: &Path) -> bool {
+    p.is_file() && !p.is_symlink() && p.canonicalize().is_ok_and(|q| q == p)
+}
+pub(super) fn replace(path: &Path, text: &str) -> Result<(), Error> {
+    use std::io::Write;
+    let mut tmp = tempfile::NamedTempFile::new_in(super::apply::parent(path)?)?;
+    tmp.write_all(text.as_bytes())?;
+    tmp.as_file()
+        .set_permissions(path.metadata()?.permissions())?;
+    tmp.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}

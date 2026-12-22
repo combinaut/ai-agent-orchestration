@@ -186,8 +186,9 @@ mod services;
 mod setup_fixture;
 #[path = "support/terminal.rs"]
 mod terminal;
-#[path = "support/undo.rs"]
-mod undo;
+
+#[path = "support/uninstall.rs"]
+mod uninstall;
 #[path = "support/update.rs"]
 mod update;
 #[path = "support/wizard.rs"]

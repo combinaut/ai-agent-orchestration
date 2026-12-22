@@ -101,7 +101,7 @@ fn extras(layout: &Layout, dir: &str) -> Result<Pairs, Error> {
         .collect())
 }
 
-pub(super) fn candidates(layout: &Layout) -> Result<Pairs, Error> {
+pub(in crate::external::setup) fn candidates(layout: &Layout) -> Result<Pairs, Error> {
     let join = |dir: &Path, table: &[(&str, &str)]| -> Pairs {
         table
             .iter()

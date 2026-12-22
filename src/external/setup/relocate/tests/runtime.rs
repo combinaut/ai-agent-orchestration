@@ -2,8 +2,8 @@ use super::*;
 use std::time::UNIX_EPOCH;
 
 fn check_backups(layout: &Layout, name: &str) {
-    let dir = layout.orch.join("setup/backups/migration");
-    assert_eq!(read(&dir.join(name)).unwrap(), "first");
+    let dir = layout.orch.join("setup/backups/test/sidebar");
+
     let archive = fs::read_dir(dir)
         .unwrap()
         .flatten()

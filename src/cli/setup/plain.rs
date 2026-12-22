@@ -83,6 +83,9 @@ use messages::{completed, notices};
 pub(super) fn run(session: &Session) -> Result<(), Error> {
     let mut out = io::stdout().lock();
     let facts = &session.facts;
+    if crate::external::setup::relocating(facts) {
+        writeln!(out, "Backup: {}", session.backup.display())?;
+    }
     let mut progress = Progress::begin(facts, &mut out)?;
     let mut linked = 0;
     let mut backups = 0;
@@ -147,6 +150,9 @@ fn finish(
         {
             writeln!(out, "{hint}")?;
         }
+    }
+    if crate::external::setup::relocating(facts) {
+        writeln!(out, "Backup: {}", session.backup.display())?;
     }
     let state = if result.is_ok() { "Done" } else { "Failed" };
     let (ok, skipped) = summary(facts, out)?;

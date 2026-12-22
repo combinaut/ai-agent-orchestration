@@ -25,7 +25,7 @@ fn architect_names_counts_and_display_defaults() {
     let (mut app, _home) = popup();
     insta::assert_snapshot!("order", picture(&mut app, 100, 14));
     type_text(&mut app, "e");
-    insta::assert_snapshot!("display", picture(&mut app, 100, 24));
+    insta::assert_snapshot!("display", picture(&mut app, 100, 25));
 }
 
 #[test]
@@ -102,11 +102,11 @@ fn display_reads_each_saved_choice_and_hides_disabled_bands() {
         .set(&data, Groups::resolve(&data, saved), "Text");
     assert!(!picture(&mut app, 100, 12).contains('▆'));
     type_text(&mut app, "e");
-    let screen = picture(&mut app, 100, 24);
+    let screen = picture(&mut app, 100, 25);
     assert!(screen.contains("Index · Worker::Search"));
     let values = screen
         .lines()
-        .skip(2)
+        .skip(3)
         .take(19)
         .filter_map(|line| line.get(40..))
         .collect::<Vec<_>>();

@@ -19,15 +19,14 @@ pub(super) fn parent(p: &Path) -> Result<&Path, Error> {
 pub(super) fn check(tool: &str, result: &Output) -> Result<(), Error> {
     if !result.status.success() {
         return Err(Error::Probe(format!(
-            "{tool} ({}): {}",
-            result.status,
+            "{tool}: {}",
             String::from_utf8_lossy(&result.stderr).trim()
         )));
     }
     Ok(())
 }
 
-fn run(name: &Path, args: &[&str]) -> Result<String, Error> {
+pub(super) fn run(name: &Path, args: &[&str]) -> Result<String, Error> {
     let result = child::run(name, |c| c.args(args))?;
     check(&name.display().to_string(), &result)?;
     Ok(String::from_utf8_lossy(&result.stdout).into_owned())
@@ -36,9 +35,8 @@ fn run(name: &Path, args: &[&str]) -> Result<String, Error> {
 pub(super) struct Writer<'a> {
     facts: &'a Facts,
     files: BTreeMap<PathBuf, String>,
-    backup: PathBuf,
+    pub(super) backup: PathBuf,
     pub(super) saved: Vec<(PathBuf, PathBuf)>,
-    log: super::relocate::Log,
     merged: bool,
     pub(super) notice: Option<String>,
     copies: BTreeMap<PathBuf, PathBuf>,
@@ -61,7 +59,6 @@ impl<'a> Writer<'a> {
             files,
             backup,
             saved: vec![],
-            log: super::relocate::Log::open(&facts.layout)?,
             merged: false,
             notice: None,
             copies: BTreeMap::new(),
@@ -74,14 +71,13 @@ impl<'a> Writer<'a> {
             Action::Activate(_) => super::relocate::finish(self.facts)?,
             Action::CopyState(_) => super::relocate::migrate(&self.facts.layout)?,
             Action::Directory(p) => fs::create_dir_all(p)?,
-            Action::Link(p, target) => self.link(p, target)?,
+            Action::Link(p, target) => Self::link(p, target)?,
             Action::Backup(p) => self.backup(p, false)?,
-            Action::Relocate(p, dest) => super::relocate::transfer(&self.facts.layout, p, dest)?,
+            Action::Relocate(p, dest) => self.relocate(p, dest)?,
             Action::Move(p, dest) => {
                 if dest.try_exists()? || dest.is_symlink() {
                     return Err(Error::Refused(format!("{} exists", dest.display())));
                 }
-                self.log.append(p, Some(dest), None, None)?;
                 fs::rename(p, dest)?;
             }
             Action::Remove(p) if p.is_symlink() || p.try_exists()? => self.save(p)?,
@@ -103,9 +99,16 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
-    fn link(&mut self, p: &Path, target: &Path) -> Result<(), Error> {
+    fn relocate(&mut self, p: &Path, dest: &Path) -> Result<(), Error> {
+        super::relocate::transfer(&self.facts.layout, p, dest, &self.backup)?;
+        let displaced = super::relocate::displaced(&self.facts.layout, dest, &self.backup)?;
+        if displaced.exists() {
+            self.saved.push((dest.into(), displaced));
+        }
+        Ok(())
+    }
+    fn link(p: &Path, target: &Path) -> Result<(), Error> {
         fs::create_dir_all(parent(p)?)?;
-        self.log.append(p, None, Some(target), None)?;
         symlink(target, p)?;
         Ok(())
     }
@@ -154,16 +157,6 @@ impl<'a> Writer<'a> {
 
         let mode = backup::mode_for(p);
         self.replace(&dest, body.as_bytes(), mode)
-    }
-
-    fn managed(&self, path: &Path) -> bool {
-        let layout = &self.facts.layout;
-        if path.starts_with(&layout.orch) {
-            return path == layout.manifest() || path.ends_with("pr-tabs-host");
-        }
-        path != self.facts.settings.path
-            && self.facts.integration.font.as_deref() != Some(path)
-            && path != layout.home.join(".local/bin/herdr")
     }
 }
 mod replace;

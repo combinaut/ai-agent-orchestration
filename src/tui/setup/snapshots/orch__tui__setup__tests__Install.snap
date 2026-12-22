@@ -1,5 +1,6 @@
 ---
 source: src/tui/setup/tests.rs
+assertion_line: 94
 expression: "picture_at(&mut app, 84, 26)"
 ---
 
@@ -27,3 +28,4 @@ expression: "picture_at(&mut app, 84, 26)"
 
 
 ██████████████████████████████████      40%
+  Esc  stop

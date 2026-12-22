@@ -7,14 +7,13 @@ pub(super) fn pending(layout: &super::super::Layout) -> Result<bool, Error> {
     let journal = layout.orch.join("setup/journal");
     Ok(layout.claude().join(".orch-install.lock").is_symlink()
         || layout.orch.join("setup/install.lock").is_symlink()
-        || journal.join("recording").try_exists()?
         || journal.join("monitor").try_exists()?
         || journal.join("restart").try_exists()?)
 }
 
-pub(super) struct Lock(PathBuf);
+pub(in crate::external::setup) struct Lock(PathBuf);
 impl Lock {
-    pub(super) fn acquire(path: PathBuf) -> Result<Self, Error> {
+    pub(in crate::external::setup) fn acquire(path: PathBuf) -> Result<Self, Error> {
         fs::create_dir_all(apply::parent(&path)?)?;
         let owner = std::process::id().to_string();
         match symlink(&owner, &path) {

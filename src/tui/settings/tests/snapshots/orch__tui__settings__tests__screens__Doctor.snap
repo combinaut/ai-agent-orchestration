@@ -2,29 +2,8 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 100, 26)"
 ---
- Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+  Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+────────────────────────────────────────────────────────────────────────────────────────────────────
   Checking…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-←→ Tab   ↑↓ Select   r Recheck   q Close
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  a Apply · ↑↓ scroll · ←→ tabs · q close

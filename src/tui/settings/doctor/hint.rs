@@ -7,6 +7,9 @@ impl Panel {
         if self.mode != Mode::Overview {
             return "Esc Back   ↑↓ Scroll".into();
         }
+        if self.checks.is_empty() {
+            return "a Apply · ↑↓ scroll · ←→ tabs · q close".into();
+        }
         let ai = if self.advice.is_empty() {
             "i Ask AI"
         } else {

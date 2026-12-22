@@ -1,4 +1,4 @@
-use super::{ExitCode, agy, ask, dispatch, github, usage};
+use super::{ExitCode, agy, ask, github, usage};
 /// Parses arguments and returns the command's exit status.
 pub fn run() -> ExitCode {
     if let Some(status) = agy::entry() {
@@ -31,6 +31,13 @@ pub fn run() -> ExitCode {
         return record_alias();
     }
     dispatch()
+}
+fn dispatch() -> ExitCode {
+    use clap::Parser;
+    match super::Cli::try_parse() {
+        Ok(cli) => super::execute(cli.command),
+        Err(error) => super::parse_error(&error),
+    }
 }
 
 fn collector() -> bool {

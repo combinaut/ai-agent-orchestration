@@ -4,7 +4,8 @@ use crate::domain::setup::{Action, Repair};
 pub(crate) fn repair(step: Repair) -> Result<(), Error> {
     let home = required_home()?;
     let _lock = Lock::acquire(home.join(".claude/.orch-install.lock"))?;
-    let mut facts = inspect_locked(None, step != Repair::Watchers, Some("none".into()), true)?;
+    let links = step != Repair::Watchers;
+    let mut facts = inspect_locked(None, links, Some("none".into()), true, false)?;
     if !super::super::relocate::complete(&facts.layout.orch)? {
         return Err(Error::Refused("Run orch setup before repairs".into()));
     }

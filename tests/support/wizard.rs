@@ -114,7 +114,7 @@ fn changed_config_with_identical_plan_blocks_apply() {
     fs::write(&config, "# changed\n").unwrap();
     master.write_all(b"\r\r\r\r\r\r\r").unwrap();
     let refusal = terminal::picture(&mut master, b"installation changed");
-    assert!(refusal.contains("REFUSED"), "{refusal}");
+    assert!(!refusal.contains("REFUSED"), "{refusal}");
     master.write_all(b"q").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     exit(&child);
@@ -124,7 +124,7 @@ fn changed_config_with_identical_plan_blocks_apply() {
 }
 
 #[test]
-fn wizard_confirms_undo_and_shows_live_sessions() {
+fn wizard_confirms_stop_and_shows_live_sessions() {
     use std::io::Write;
     let temp = home();
     let root = temp.path();
@@ -138,20 +138,13 @@ fn wizard_confirms_undo_and_shows_live_sessions() {
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
     master.write_all(&[b'\r'; 6]).unwrap();
-    let screen = terminal::picture(&mut master, b"undo");
-    assert!(
-        screen.contains("sessions") && screen.contains("undo"),
-        "{screen}"
-    );
-    master.write_all(b"u").unwrap();
-    terminal::picture(&mut master, b"Rest");
-    assert!(root.join(".orch/setup/journal/complete").is_file());
-    master.write_all(b"\r").unwrap();
-    terminal::picture(&mut master, b"undone");
+    terminal::picture(&mut master, b"sessions");
+    master.write_all(b"\x1b").unwrap();
+    terminal::picture(&mut master, b"Stop");
     master.write_all(b"\r").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success());
-    assert!(!root.join(".orch/setup/journal").exists());
+    assert!(root.join(".orch/setup/journal/complete").exists());
 }
 
 #[test]

@@ -86,22 +86,39 @@ impl Session {
         source: &Source,
         config: &str,
         progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
+        tx: &mut super::Transaction,
     ) -> Result<(), Error> {
         let actions = super::plan(facts);
         let mut writer = apply::Writer::new(facts, &actions, config)?;
+        writer.backup.clone_from(&self.backup);
         let mut failures = Failures::default();
         for (index, action) in actions.iter().enumerate() {
             progress(index, action, Event::Start)?;
+            tx.before(facts, action)?;
             let event = if failures.skip(action) {
                 Event::Skipped
             } else if let Err(e) = self.execute(source, &mut writer, action) {
                 failures.record(action, &e)?
             } else {
+                tx.applied(facts, action, &source.root, &writer.saved)?;
                 completion(&writer, action)
             };
             report_changes(&mut writer, index, action, progress)?;
             progress(index, action, event)?;
         }
+        self.notices(facts, config, &actions, progress)?;
+        if failures.errors.is_empty() {
+            return Ok(());
+        }
+        Err(Error::Services(failures.errors.join("\n")))
+    }
+    fn notices(
+        &self,
+        facts: &Facts,
+        config: &str,
+        actions: &[Action],
+        progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
+    ) -> Result<(), Error> {
         if let Some(first) = actions.first() {
             for note in &facts.settings.notices {
                 progress(0, first, Event::Notice(note))?;
@@ -116,10 +133,7 @@ impl Session {
                 )?;
             }
         }
-        if failures.errors.is_empty() {
-            return Ok(());
-        }
-        Err(Error::Services(failures.errors.join("\n")))
+        Ok(())
     }
     fn execute(
         &self,
@@ -133,7 +147,11 @@ impl Session {
                 fs::rename(&source.root, path)?;
             }
             Action::Update(path) => {
-                git(path, &["merge", "-q", "--ff-only", self.revision.trim()])?;
+                git(
+                    &source.root,
+                    &["merge", "-q", "--ff-only", self.revision.trim()],
+                )?;
+                super::super::transaction::exchange(path, &source.root)?;
             }
             _ => writer.execute(action)?,
         }
@@ -141,50 +159,6 @@ impl Session {
     }
 }
 
-#[test]
-fn failed_link_reports_source_and_destination() {
-    let mut failures = Failures::default();
-    let action = Action::Link("/dest".into(), "/src".into());
-    let result = failures.record(&action, &Error::Probe("denied".into()));
-    assert!(matches!(result,Err(Error::Probe(s)) if s=="link /dest -> /src: denied"));
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn failed_retirement_blocks_removal_and_new_jobs() {
-        let mut failures = Failures::default();
-        let old = PathBuf::from("com.combinaut.coord-watcher-hog.plist");
-        let new = PathBuf::from("orch.coord-watcher-hog.plist");
-        let event = failures
-            .record(&Action::Stop(old.clone()), &Error::Probe("stuck".into()))
-            .unwrap();
-        assert!(matches!(event,Event::Failed(s) if s.contains("not removed")));
-        assert!(failures.skip(&Action::Write(old.clone())));
-        assert!(failures.skip(&Action::Remove(old)));
-        assert!(failures.skip(&Action::Register(new.clone())));
-        assert!(failures.skip(&Action::Restart(new)));
-        let revision = PathBuf::from(".registered-revision");
-        assert!(failures.skip(&Action::Write(revision.clone())));
-        assert!(!failures.skip(&Action::Remove(revision)));
-    }
-
-    #[test]
-    fn failed_registration_and_restart_preserve_revision() {
-        for action in [
-            Action::Register("unit".into()),
-            Action::Restart("unit".into()),
-        ] {
-            let mut failures = Failures::default();
-            assert!(matches!(
-                failures.record(&action, &Error::Probe("failed".into())),
-                Ok(Event::Failed(_))
-            ));
-            assert!(failures.skip(&Action::Write(".registered-revision".into())));
-            assert!(!failures.skip(&Action::Register("other".into())));
-        }
-    }
-}
-
 mod notices;
+#[cfg(test)]
+mod tests;

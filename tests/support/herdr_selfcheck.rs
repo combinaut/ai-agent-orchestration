@@ -193,4 +193,8 @@ fn selfcheck_walk() {
     walk_models(root, pane, out_dir.as_deref());
     walk_install_and_rerun(root, pane, out_dir.as_deref());
     walk_rerun(root, pane, out_dir.as_deref());
+    removal::walk_remove(root, pane, out_dir.as_deref());
 }
+
+#[path = "herdr_removal.rs"]
+mod removal;

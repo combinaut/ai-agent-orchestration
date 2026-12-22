@@ -35,7 +35,7 @@ impl App {
                 return;
             }
             Stage::Done => {
-                self.start = self.undo != Some(true);
+                self.start = true;
                 Stage::Exit
             }
             _ => return,

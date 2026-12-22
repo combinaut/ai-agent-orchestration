@@ -95,8 +95,11 @@ fn shell_install_moves_once_through_a_symlinked_home() {
     assert!(root.join(".claude/ai-agent-orchestration/.git").exists());
     assert!(root.join(".claude/skills/personal/SKILL.md").is_file());
     assert!(
-        root.join(".orch/setup/backups/migration/orchestration.toml")
-            .is_file()
+        fs::read_dir(root.join(".orch/setup/backups"))
+            .unwrap()
+            .flatten()
+            .any(|d| d.path().join("orchestration.toml").is_file()
+                && d.path().join("worker-reports/release/brief").is_file())
     );
     assert!(root.join(".claude/orchestration.env").is_file());
     install(&root);
@@ -149,4 +152,30 @@ fn live_session_and_unrelated_heartbeat_pid_allow_setup() {
         root.join(".orch/state/watchers/coordinator-feed.monitor")
             .is_file()
     );
+}
+
+#[test]
+fn first_upgrade_preserves_displaced_data_in_the_dated_backup() {
+    let tmp = home();
+    let root = tmp.path();
+    let old = root.join(".claude/orchestration.toml");
+    fs::write(&old, "pr.author='owner'\n").unwrap();
+    fs::create_dir_all(root.join(".orch/state/slots")).unwrap();
+    fs::write(root.join(".orch/settings.toml"), "pr.author='trial'\n").unwrap();
+    seed(root, "heavy-slots/held");
+    let out = command(root, "none").output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    let dir = Path::new(
+        text.lines()
+            .find_map(|l| l.strip_prefix("Backup: "))
+            .unwrap(),
+    );
+    assert!(dir.join("heavy-slots/held").is_file());
+    assert_eq!(
+        fs::read_to_string(dir.join("displaced/settings.toml")).unwrap(),
+        "pr.author='trial'\n"
+    );
+    assert!(fs::read_to_string(old).unwrap().contains("owner"));
+    super::runtime::run(&mut command(root, "none"), true);
 }

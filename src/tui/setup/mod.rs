@@ -1,5 +1,6 @@
 mod done;
 mod input;
+mod lines;
 mod questions;
 use questions::Question;
 mod plan;
@@ -41,6 +42,11 @@ enum Stage {
     Exit,
 }
 
+#[derive(PartialEq, Eq)]
+enum Confirmation {
+    None,
+    Stop,
+}
 struct App {
     stage: Stage,
     form: Form,
@@ -50,7 +56,8 @@ struct App {
     editing: bool,
     groups: Vec<Group>,
     current: usize,
-    undo: Option<bool>,
+    confirm: Confirmation,
+    backup: Option<String>,
     note: &'static str,
     ready: bool,
     start: bool,
@@ -73,7 +80,8 @@ impl App {
             editing: false,
             groups: plan::groups(actions),
             current: 0,
-            undo: None,
+            confirm: Confirmation::None,
+            backup: None,
             note: "",
             ready: false,
             start: false,
@@ -119,7 +127,7 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
         result => {
             result?;
             drop((term, screen));
-            if !app.finish.is_empty() && app.undo != Some(true) {
+            if !app.finish.is_empty() {
                 crate::external::setup::radar_choice(&session.facts, true)?;
             }
             if app.start {

@@ -3,7 +3,15 @@ use crossterm::event::{KeyEventKind, MouseButton, MouseEventKind};
 
 impl App {
     pub(super) fn event(&mut self, event: &Event) {
-        if !self.ready || matches!(self.stage, Stage::Exit | Stage::Install) {
+        if !self.ready || self.stage == Stage::Exit {
+            return;
+        }
+        if self.confirm == super::Confirmation::Stop || self.stage == Stage::Install {
+            if let Event::Key(k) = event
+                && k.kind == KeyEventKind::Press
+            {
+                self.confirm_stop(k.code);
+            }
             return;
         }
         match event {
@@ -11,6 +19,20 @@ impl App {
             Event::Mouse(m) if m.kind == MouseEventKind::Down(MouseButton::Left) => {
                 self.click((m.column, m.row).into());
             }
+            _ => (),
+        }
+    }
+
+    fn confirm_stop(&mut self, key: Key) {
+        match key {
+            Key::Esc => {
+                self.confirm = if self.confirm == super::Confirmation::Stop {
+                    super::Confirmation::None
+                } else {
+                    super::Confirmation::Stop
+                }
+            }
+            Key::Enter if self.confirm == super::Confirmation::Stop => self.visit(Stage::Exit),
             _ => (),
         }
     }
@@ -43,9 +65,7 @@ impl App {
                     .select(Some((self.selected() + 1) % self.options()));
             }
             Key::Enter => self.enter(),
-            Key::Esc if self.stage == Stage::Plan && self.undo == Some(true) => {
-                self.undo = Some(false);
-            }
+            Key::Esc if self.stage != Stage::Done => self.confirm = super::Confirmation::Stop,
             Key::Esc => self.visit(Stage::Exit),
             _ => self.input(k),
         }
@@ -108,9 +128,6 @@ impl App {
         }
         match k.code {
             Key::Char('q') if self.stage != Stage::Done => self.visit(Stage::Exit),
-            Key::Char('u') if self.stage == Stage::Plan && self.undo.is_some() => {
-                self.undo = Some(true);
-            }
             _ => self.step_list(k.code),
         }
     }

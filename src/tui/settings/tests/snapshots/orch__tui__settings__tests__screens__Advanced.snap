@@ -2,11 +2,12 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 100, 26)"
 ---
- Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
- Settings file: ~/.claude/orchestration.toml
- [ Open in editor · o ]
+  Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Settings file: ~/.claude/orchestration.toml  [ Open in editor · o ]
+────────────────────────────────────────────────────────────────────────────────────────────────────
   Workers
-    ask_timeout_s             1800                          default
+  > ask_timeout_s             1800                          default
     wait_s                    600                           default
     wait_repeat_s             1800                          default
     idle_s                    7200                          default
@@ -22,9 +23,7 @@ expression: "picture(&mut app, 100, 26)"
   Heavy slots
     max                       4                             default
     dir                       empty                         default
-    kill_grace                10                            default
-    long_run                  1800                          default
-
-Sets how long a worker waits for an answer.
-Takes effect on the next run.
-←→ Tab   ↑↓ Select   Enter Edit   u Default   o Open in editor   a Apply   / Filter   q Close
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Sets how long a worker waits for an answer.
+  Takes effect on the next run.
+  ←→ tab · ↑↓ select · Enter edit · u default · a Apply · / filter · Esc/q close

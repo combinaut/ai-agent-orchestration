@@ -167,7 +167,7 @@ impl Layout {
 }
 
 impl Facts {
-    pub(super) fn content(&self, p: &Path) -> Option<&str> {
+    pub(crate) fn content(&self, p: &Path) -> Option<&str> {
         match self.entries.get(p)? {
             Entry::File(s)
             | Entry::Link {

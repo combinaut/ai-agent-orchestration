@@ -1,60 +1,28 @@
 use super::{App, Focus, Hit, TABS, Tab};
 use crate::tui::{
-    theme::{ACTIVE, FOOTER, SELECTED, clean},
+    theme::{ACTIVE, FOOTER, SELECTED},
     widgets::{height, paragraph},
 };
-use ratatui::{
-    Frame,
-    layout::Rect,
-    style::Stylize,
-    text::Line,
-    widgets::{Paragraph, Wrap},
-};
+use ratatui::{Frame, layout::Rect, text::Line};
 
-fn take(area: &mut Rect, n: u16) -> Rect {
-    let top = Rect::new(area.x, area.y, area.width, n.min(area.height));
-    area.y += top.height;
-    area.height -= top.height;
-    top
-}
-
-fn bottom(frame: &mut Frame, area: &mut Rect, p: Paragraph<'_>, reserve: u16) {
-    let n = height(&p, area.width).min(area.height.saturating_sub(reserve));
-    area.height -= n;
-    frame.render_widget(p, Rect::new(area.x, area.bottom(), area.width, n));
-}
-
+mod layout;
+pub(super) use layout::inset;
+use layout::{rule, take};
 impl App {
     pub(in crate::tui) fn draw(&mut self, frame: &mut Frame) {
         let mut area = frame.area();
         self.hits.clear();
-        self.tabs(frame, take(&mut area, 1));
+        self.tabs(frame, inset(take(&mut area, 1), 1));
+        rule(frame, &mut area);
+        self.header(frame, &mut area);
         self.summary(frame, &mut area);
         if self.update_open() {
-            self.update.paint(frame, area);
-            return;
-        }
-        if self.doctor_open() {
+            self.update.paint(frame, inset(area, 2));
+        } else if self.doctor_open() {
             self.doctor.draw(frame, area, &mut self.hits);
-            return;
+        } else {
+            self.body(frame, area);
         }
-        if let Some(q) = &self.query {
-            frame.render_widget(
-                Line::from(format!(" / {q}▏")).style(FOOTER),
-                take(&mut area, 1),
-            );
-        } else if self.tab == Tab::Advanced && area.height > 3 {
-            let path = clean(&self.store.path().display().to_string());
-            frame.render_widget(
-                Line::from(format!(" Settings file: {path}")),
-                take(&mut area, 1),
-            );
-            let mut button = take(&mut area, 1);
-            button.width = button.width.min(23);
-            frame.render_widget(Line::from(" [ Open in editor · o ]").style(FOOTER), button);
-            self.hits.push((button, Hit::Open));
-        }
-        self.body(frame, area);
     }
 
     fn tabs(&mut self, frame: &mut Frame, area: Rect) {
@@ -85,54 +53,6 @@ impl App {
         }
     }
 
-    fn summary(&self, frame: &mut Frame, area: &mut Rect) {
-        let wrap = Wrap { trim: true };
-        bottom(
-            frame,
-            area,
-            Paragraph::new(self.footer()).wrap(wrap).style(FOOTER),
-            4,
-        );
-        self.notices(frame, area, wrap);
-        let details = self.details();
-        if !details.is_empty() {
-            bottom(frame, area, Paragraph::new(details).wrap(wrap), 2);
-        }
-        if self.status_open() {
-            bottom(frame, area, Paragraph::new(self.preview()).wrap(wrap), 2);
-        }
-    }
-
-    fn notices(&self, frame: &mut Frame, area: &mut Rect, wrap: Wrap) {
-        let n = self.draft.edits.len();
-        if !self.draft.pending.is_empty() {
-            bottom(
-                frame,
-                area,
-                Paragraph::new("Coordinator notification pending").yellow(),
-                2,
-            );
-        }
-        if n > 0 {
-            let suffix = if n == 1 { "" } else { "s" };
-            bottom(
-                frame,
-                area,
-                Paragraph::new(format!("{n} change{suffix} not applied")).yellow(),
-                2,
-            );
-        }
-        for text in [&self.error, &self.notice] {
-            if !text.is_empty() {
-                bottom(
-                    frame,
-                    area,
-                    Paragraph::new(clean(text)).wrap(wrap).yellow(),
-                    1,
-                );
-            }
-        }
-    }
     fn body(&mut self, frame: &mut Frame, area: Rect) {
         let (items, selected) = self.items(area.width);
         let mut lines = vec![];

@@ -32,7 +32,7 @@ fn resumes_each_boundary_without_a_second_counter() {
             symlink(&new, &new).unwrap();
         }
         if stop >= 3 {
-            transfer(&layout, &old, &new).unwrap();
+            transfer(&layout, &old, &new, &layout.orch.join("setup/backups/test")).unwrap();
         }
         assert_eq!(old.metadata().unwrap().ino(), ino);
         resume(&layout);
@@ -48,7 +48,7 @@ fn resumes_each_boundary_without_a_second_counter() {
 
 fn resume(layout: &Layout) {
     for (old, dest) in inspect(layout).unwrap() {
-        transfer(layout, &old, &dest).unwrap();
+        transfer(layout, &old, &dest, &layout.orch.join("setup/backups/test")).unwrap();
     }
 }
 
@@ -89,15 +89,6 @@ fn moves_only_owned_paths_and_keeps_the_feed_inode() {
         ino
     );
     assert_eq!(feed.metadata().unwrap().ino(), ino);
-    assert_eq!(
-        read(
-            &layout
-                .orch
-                .join("setup/backups/migration/coordinator/notes.md")
-        )
-        .unwrap(),
-        "held"
-    );
     assert_eq!(inspect(&layout).unwrap(), paths::Pairs::new());
 }
 

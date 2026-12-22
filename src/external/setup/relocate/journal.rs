@@ -42,33 +42,10 @@ pub(super) fn save(path: &Path, body: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-fn backup_file(source: &Path, dest: &Path) -> Result<(), Error> {
-    let dir = parent(dest)?;
-    fs::create_dir_all(dir)?;
-    let mut tmp = NamedTempFile::new_in(dir)?;
-    std::io::copy(&mut fs::File::open(source)?, &mut tmp)?;
-    tmp.as_file().sync_all()?;
-    tmp.persist_noclobber(dest).map_err(|e| e.error)?;
-    Ok(())
-}
-
 pub(super) fn record(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
     let entry = path(layout, old)?;
     if entry.try_exists()? {
         return verify(layout, old, dest);
-    }
-    if old.is_file() {
-        let backup = layout.orch.join("setup/backups/migration").join(
-            old.strip_prefix(layout.claude())
-                .map_err(|_| conflict(old))?,
-        );
-        super::check_parent(layout, &backup)?;
-        if backup.is_symlink() {
-            return Err(conflict(&backup));
-        }
-        if !backup.try_exists()? {
-            backup_file(old, &backup)?;
-        }
     }
     save(&entry, record_data(old, dest)?.as_bytes())
 }

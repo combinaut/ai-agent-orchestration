@@ -21,8 +21,7 @@ fn herdr_server(bin: &Path) -> Result<HerdrServer, Error> {
         return Ok(HerdrServer::Offline);
     }
     Err(Error::Probe(format!(
-        "cannot check Herdr server ({}): {}",
-        output.status,
+        "cannot check Herdr server: {}",
         reply.trim()
     )))
 }
@@ -31,8 +30,7 @@ fn radar(layout: &Layout, bin: &Path) -> Result<Sidebar, Error> {
     let output = child::run(bin, |command| command.args(["plugin", "list", "--json"]))?;
     if !output.status.success() {
         return Err(Error::Probe(format!(
-            "herdr plugin list --json ({}): {}",
-            output.status,
+            "herdr plugin list --json: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         )));
     }

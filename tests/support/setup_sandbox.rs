@@ -9,6 +9,10 @@ case "$*" in
  'plugin link '*)
    name=${3##*/}
    echo "- combinaut.${name%-plugin} [local:$3]" >> "$HOME/plugins";;
+ 'plugin unlink '*)
+   grep -Fv -- "- $3 [" "$HOME/plugins" > "$HOME/remaining" || :
+   mv "$HOME/remaining" "$HOME/plugins"
+   if ! test -s "$HOME/plugins"; then rm "$HOME/plugins"; fi;;
 esac
 "#;
 

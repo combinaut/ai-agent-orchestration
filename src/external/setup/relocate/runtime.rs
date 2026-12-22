@@ -10,9 +10,9 @@ fn exchange(a: &Path, b: &Path) -> Result<(), Error> {
         .map_err(|e| Error::Read(a.into(), e.into()))
 }
 
-pub(super) fn merge(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
+pub(super) fn merge(layout: &Layout, old: &Path, dest: &Path, backup: &Path) -> Result<(), Error> {
     let name = old.file_name().ok_or_else(|| conflict(old))?;
-    let dir = layout.orch.join("setup/backups/migration");
+    let dir = backup.join("sidebar");
     check_parent(layout, &dir.join(name))?;
     fs::create_dir_all(&dir)?;
     let archive = tempfile::Builder::new()
@@ -27,4 +27,33 @@ pub(super) fn merge(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Erro
     exchange(old, &backup)?;
     let _ = archive.keep();
     Ok(())
+}
+
+pub(in crate::external::setup) fn displaced(
+    l: &Layout,
+    dest: &Path,
+    backup: &Path,
+) -> Result<std::path::PathBuf, Error> {
+    Ok(backup
+        .join("displaced")
+        .join(dest.strip_prefix(&l.orch).map_err(|_| conflict(dest))?))
+}
+
+pub(super) fn compatible(l: &Layout, old: &Path, dest: &Path) -> Result<bool, Error> {
+    if pair(l, old, dest) {
+        return Ok(true);
+    }
+    if dest.is_dir() && old.is_dir() && fs::read_dir(dest)?.next().is_none() {
+        return Ok(true);
+    }
+    if old.is_file() && dest.is_file() && fs::read(old)? == fs::read(dest)? {
+        return Ok(true);
+    }
+    let config = l.claude().join("orchestration.toml");
+    let links = l.claude().join(".orch-links");
+    Ok(!super::complete(&l.orch)?
+        && [config, links]
+            .iter()
+            .any(|p| p.is_file() && (!p.is_symlink() || journal::recorded(l, p).unwrap_or(false)))
+        && (old.is_file() && dest.is_file() || old.is_dir() && dest.is_dir()))
 }

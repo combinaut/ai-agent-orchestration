@@ -74,11 +74,11 @@ impl Source {
         layout: &Layout,
         checkout: &Checkout,
     ) -> Result<Self, Error> {
-        let root = if *checkout == Checkout::Missing {
-            source.unwrap_or(env::current_dir()?)
+        let root = source.unwrap_or(if *checkout == Checkout::Missing {
+            env::current_dir()?
         } else {
             layout.repo.clone()
-        };
+        });
         let revision = if *checkout == Checkout::Behind {
             "@{u}"
         } else {
@@ -166,4 +166,31 @@ fn official_origins() {
         "https://github.com/other/ai-agent-orchestration",
         DEFAULT_URL
     ));
+}
+
+pub(super) fn review(
+    layout: &Layout,
+    source: Option<PathBuf>,
+    blocked: bool,
+    staged: bool,
+) -> Result<(Checkout, Option<PathBuf>), Error> {
+    let mut state = super::inspect_checkout(layout, blocked)?;
+    let mut source = source;
+    if state != Checkout::Missing && !staged {
+        source = None;
+    }
+    if let Some(root) = source.as_ref()
+        && !blocked
+        && state != Checkout::Missing
+    {
+        if git(root, &["rev-parse", "HEAD"])? != git(&layout.repo, &["rev-parse", "HEAD"])?
+            || state.refusal().is_some()
+        {
+            return Err(Error::Refused(
+                "The checkout changed. Review setup again.".into(),
+            ));
+        }
+        state = checkout(root)?;
+    }
+    Ok((state, source))
 }

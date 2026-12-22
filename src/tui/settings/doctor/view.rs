@@ -23,9 +23,8 @@ fn button(
     active: bool,
 ) {
     let mut rect = rect;
-    rect.width = rect
-        .width
-        .min(u16::try_from(text.len()).unwrap_or_default());
+    let width = u16::try_from(text.len()).unwrap_or_default();
+    rect.width = rect.width.min(width);
     frame.render_widget(
         Line::from(text).style(if active { SELECTED } else { FOOTER }),
         rect,
@@ -40,16 +39,14 @@ impl Panel {
         area: Rect,
         hits: &mut Hits,
     ) {
-        if area.is_empty() {
-            return;
+        match self.mode {
+            _ if area.is_empty() => (),
+            Mode::Overview => self.overview(frame, area, hits),
+            _ => self.detail(frame, area, hits),
         }
-        if self.mode == Mode::Overview {
-            self.overview(frame, area, hits);
-            return;
-        }
-        self.detail(frame, area, hits);
     }
     fn detail(&mut self, frame: &mut Frame, area: Rect, hits: &mut Hits) {
+        let area = super::super::screen::inset(area, 2);
         let log = self.log.as_deref().unwrap_or_default();
         let mut text = match self.mode {
             Mode::Preview => self.plan.lines.clone(),
@@ -124,6 +121,15 @@ impl Panel {
             lines.push((Line::from(line), Some(i + 1)));
         }
         lines
+    }
+    pub(in crate::tui::settings) fn rows(&self, width: u16) -> u16 {
+        if self.mode != Mode::Overview {
+            return u16::MAX;
+        }
+        self.lines(width)
+            .into_iter()
+            .map(|(line, _)| height(&paragraph(line), width))
+            .fold(0, u16::saturating_add)
     }
     fn overview(&self, frame: &mut Frame, area: Rect, hits: &mut Hits) {
         let lines = self.lines(area.width);

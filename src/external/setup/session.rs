@@ -5,8 +5,9 @@ use super::{
 use crate::domain::setup::{Action, config::prepare, plan};
 mod install;
 mod lock;
+use super::transaction::Transaction;
 pub(crate) use install::Event;
-use lock::Lock;
+pub(super) use lock::Lock;
 
 pub(crate) struct Session {
     pub facts: Facts,
@@ -15,6 +16,7 @@ pub(crate) struct Session {
     legacy: Option<String>,
     checkout: Option<tempfile::TempDir>,
     revision: String,
+    pub backup: std::path::PathBuf,
 }
 mod stage;
 use stage::stage;
@@ -47,8 +49,8 @@ impl Session {
     }
     fn load(layout: &super::Layout, links: bool, adapter: Option<String>) -> Result<Self, Error> {
         let checkout = stage(&layout.repo)?;
-        let root = checkout.as_ref().map(|d| d.path().to_owned());
-        let mut facts = inspect_locked(root.clone(), links, adapter, false)?;
+        let root = stage::root(checkout.as_ref());
+        let mut facts = inspect_locked(root.clone(), links, adapter, false, true)?;
         check_plan(&facts)?;
         let source = Source::select(root, layout, &facts.checkout)?;
         let revision = git(&source.root, &["rev-parse", source.revision])?;
@@ -65,6 +67,7 @@ impl Session {
         };
         configure(&mut facts, &config, original.as_deref())?;
         Ok(Self {
+            backup: super::backup_path(&facts.layout),
             facts,
             config,
             original,
@@ -95,27 +98,60 @@ impl Session {
     ) -> Result<Option<(Lock, Lock)>, Error> {
         if plan(&self.facts).is_empty() && !lock::pending(&self.facts.layout)? {
             let (facts, source) = self.recheck(config)?;
-            self.install(&facts, &source, config, progress)?;
+            self.install(
+                &facts,
+                &source,
+                config,
+                progress,
+                &mut Transaction::default(),
+            )?;
             return Ok(None);
         }
         let layout = &self.facts.layout;
+        let absent = [
+            layout.orch.join("setup"),
+            layout.orch.clone(),
+            layout.claude(),
+        ]
+        .into_iter()
+        .filter(|p| !p.exists())
+        .collect::<Vec<_>>();
         let lock = Lock::acquire(layout.claude().join(".orch-install.lock"))?;
         super::relocate::validate(layout)?;
         let new = Lock::acquire(layout.orch.join("setup/install.lock"))?;
         let (facts, source) = self.recheck(config)?;
-        let installed = super::relocate::pause(&facts)
-            .and_then(|()| self.install(&facts, &source, config, progress));
-        let resumed = super::relocate::resume(&facts);
-        installed.and(resumed)?;
-        let recording = layout.orch.join("setup/journal/recording");
-        if !facts.links_only && recording.try_exists()? {
-            fs::remove_file(recording)?;
+        let result = self.run_install(&facts, &source, config, progress);
+        if let Err(e) = result {
+            drop((lock, new));
+            for dir in absent {
+                let _ = fs::remove_dir(dir);
+            }
+            return Err(e);
         }
         Ok(Some((lock, new)))
     }
+    fn run_install(
+        &self,
+        facts: &Facts,
+        source: &Source,
+        config: &str,
+        progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let mut tx = Transaction::begin(facts, &self.backup)?;
+        let installed = super::relocate::pause(facts)
+            .and_then(|()| self.install(facts, source, config, progress, &mut tx));
+        let resumed = super::relocate::resume(facts);
+        if matches!(&installed,Err(Error::Io(err)) if err.kind()==std::io::ErrorKind::Interrupted || err.raw_os_error()==Some(5))
+        {
+            tx.rollback(facts, &self.backup)?;
+        } else {
+            tx.commit(facts)?;
+        }
+        installed.and(resumed)
+    }
     fn recheck(&self, config: &str) -> Result<(Facts, Source), Error> {
         let layout = &self.facts.layout;
-        let root = self.checkout.as_ref().map(|d| d.path().to_owned());
+        let root = stage::root(self.checkout.as_ref());
         let adapter = if self.facts.settings.herdr {
             "herdr"
         } else {
@@ -125,6 +161,7 @@ impl Session {
             root.clone(),
             self.facts.links_only,
             Some(adapter.into()),
+            true,
             true,
         )?;
         let source = Source::select(root, layout, &facts.checkout)?;
@@ -147,27 +184,10 @@ impl Session {
         Ok((facts, source))
     }
 }
-fn configure(facts: &mut Facts, text: &str, original: Option<&str>) -> Result<(), Error> {
-    if facts.links_only {
-        return Ok(());
-    }
-    let parsed = super::Settings::parse(facts.settings.path.clone(), text)?;
-    super::registration::configure(
-        &mut facts.integration,
-        &facts.layout,
-        &facts.settings.path,
-        text,
-    )?;
-    facts.settings.needs_write = original != Some(text);
-    facts.settings.families = parsed.families;
-    facts.settings.placeholders = parsed.placeholders;
-    super::settings::placeholder_overrides(&mut facts.settings);
-    Ok(())
-}
+mod configure;
+use configure::configure;
 mod repair;
 pub(crate) use repair::repair;
-mod undo;
-pub(crate) use undo::undo;
 
 #[cfg(test)]
 mod idempotence;

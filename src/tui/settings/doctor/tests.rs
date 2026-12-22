@@ -74,19 +74,19 @@ fn problems_first_and_fix_all_preview() {
 fn mouse_targets_only_the_visible_action() {
     let (mut app, _home) = fixture();
     picture(&mut app, 96, 12);
-    app.event(&click(MouseButton::Right, 31, 1));
+    app.event(&click(MouseButton::Right, 31, 2));
     assert!(app.doctor.mode == Mode::Overview);
-    app.event(&click(MouseButton::Left, 31, 1));
+    app.event(&click(MouseButton::Left, 31, 2));
     let preview = picture(&mut app, 96, 12);
     assert!(preview.contains("watcher services") && preview.contains("models.architect"));
-    app.event(&click(MouseButton::Left, 11, 10));
+    app.event(&click(MouseButton::Left, 13, 8));
     assert!(app.doctor.mode == Mode::Overview);
     picture(&mut app, 96, 12);
-    app.event(&click(MouseButton::Left, 31, 2));
+    app.event(&click(MouseButton::Left, 31, 3));
     let single = picture(&mut app, 96, 12);
     assert!(!single.contains("watcher services") && single.contains("models.architect"));
     assert!(!app.store.path().exists());
-    app.event(&click(MouseButton::Left, 2, 10));
+    app.event(&click(MouseButton::Left, 3, 8));
     assert!(
         fs::read_to_string(app.store.path())
             .unwrap()

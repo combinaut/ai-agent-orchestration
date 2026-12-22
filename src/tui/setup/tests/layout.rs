@@ -28,10 +28,10 @@ fn assert_top_row(app: &mut App, width: u16, show_logo: bool) {
 }
 
 #[test]
-fn escape_quits_after_undo() {
+fn escape_closes_done() {
     let mut app = wizard();
     app.visit(Stage::Done);
-    app.undo = Some(true);
+
     app.ready = true;
     keys(&mut app, &[Key::Esc, Key::Enter]);
     assert!(app.stage == Stage::Exit);
@@ -116,18 +116,18 @@ fn plan_has_one_blank_line_before_keys() {
 }
 
 #[test]
-fn undo_appears_only_in_the_plan_footer_when_available() {
-    let mut app = wizard();
-    app.visit(Stage::Plan);
-    let first = picture_at(&mut app, 80, 24);
-    assert!(!first.contains("undo setup"), "{first}");
-    app.undo = Some(false);
-    let repeat = picture_at(&mut app, 80, 24);
-    assert!(
-        repeat.contains("\n  Enter  install      u  undo setup      Esc  quit"),
-        "{repeat}"
-    );
-    assert_eq!(repeat.matches("undo setup").count(), 1, "{repeat}");
+fn escape_confirms_stop_at_each_stage() {
+    for stage in [Stage::Ask(0), Stage::Plan, Stage::Install] {
+        let mut app = wizard();
+        app.ready = true;
+        app.visit(stage);
+        keys(&mut app, &[Key::Esc]);
+        assert!(picture_at(&mut app, 80, 24).contains("Stop setup? Nothing will be changed."));
+        keys(&mut app, &[Key::Esc]);
+        assert!(app.confirm == Confirmation::None && app.stage == stage);
+        keys(&mut app, &[Key::Esc, Key::Enter]);
+        assert!(app.stage == Stage::Exit);
+    }
 }
 
 #[test]
@@ -160,11 +160,6 @@ fn missing_logins_and_done_snapshots() {
     let mut clean = App::new(wizard().form, &[], 64);
     clean.visit(Stage::Plan);
     insta::assert_snapshot!("PlanNothingToInstall", picture_at(&mut clean, 84, 26));
-
-    let mut undo = wizard();
-    undo.visit(Stage::Plan);
-    undo.undo = Some(true);
-    insta::assert_snapshot!("UndoConfirm", picture_at(&mut undo, 84, 26));
 }
 
 #[test]

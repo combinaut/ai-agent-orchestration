@@ -30,8 +30,6 @@ use crate::{
 enum Preview {
     #[command(flatten)]
     Register(registration::Action),
-    /// Restore the recorded installation with current orchestration data.
-    Undo,
     /// Show local installation changes without fetching or writing.
     Plan {
         /// Checkout supplying files for a first install (defaults to current directory).
@@ -47,7 +45,11 @@ enum Preview {
 }
 
 impl Setup {
-    pub(super) fn run(self) -> Result<ExitCode, Error> {
+    pub(super) fn execute(self) -> ExitCode {
+        self.run()
+            .unwrap_or_else(|error| super::report_error(ExitCode::FAILURE, error))
+    }
+    fn run(self) -> Result<ExitCode, Error> {
         if let Some(preview) = self.command {
             if let Preview::Register(action) = preview {
                 return Ok(registration::run(action));
@@ -78,7 +80,6 @@ impl Preview {
             env,
         } = self
         else {
-            println!("{}", crate::external::setup::undo()?);
             return Ok(());
         };
         let facts = inspect(source, links_only, env)?;
@@ -86,6 +87,13 @@ impl Preview {
         let note = crate::external::setup::session_note(&facts.layout);
         if !note.is_empty() {
             writeln!(out, "note\t{note}")?;
+        }
+        if crate::external::setup::relocating(&facts) {
+            writeln!(
+                out,
+                "backup folder\t{}",
+                crate::external::setup::backup_path(&facts.layout).display()
+            )?;
         }
         for action in plan(&facts) {
             if let Action::Refuse(reason) = action {

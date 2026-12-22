@@ -58,7 +58,6 @@ impl Writer<'_> {
         if meta.is_file() {
             self.modes.insert(p.into(), meta.permissions().mode());
         }
-        self.log.append(p, Some(&dest), None, None)?;
         fs::rename(p, &dest)?;
         self.saved.push((p.into(), dest));
         Ok(())

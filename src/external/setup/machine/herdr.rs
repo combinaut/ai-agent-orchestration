@@ -69,7 +69,10 @@ fn font(layout: &Layout, root: &Path) -> Result<Option<PathBuf>, Error> {
     Ok(None)
 }
 
-fn plugins(bin: &Path, herdr: &Herdr) -> Result<BTreeMap<String, String>, Error> {
+pub(in crate::external::setup) fn plugins(
+    bin: &Path,
+    herdr: &Herdr,
+) -> Result<BTreeMap<String, String>, Error> {
     if !matches!(herdr, Herdr::Current | Herdr::Older) {
         return Ok(BTreeMap::new());
     }

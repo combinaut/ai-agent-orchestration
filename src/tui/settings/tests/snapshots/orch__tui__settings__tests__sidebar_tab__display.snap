@@ -1,8 +1,9 @@
 ---
 source: src/tui/settings/tests/sidebar_tab.rs
-expression: "picture(&mut app, 100, 24)"
+expression: "picture(&mut app, 100, 25)"
 ---
- Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+  Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+────────────────────────────────────────────────────────────────────────────────────────────────────
   Sidebar display
   > Row label                           Name
     ▎ · Codex · ✓ Search
@@ -23,6 +24,5 @@ expression: "picture(&mut app, 100, 24)"
     Tab bar path                        Compact
     Tab bar branch                      On
     Tab bar to-do and pane tokens       On
-
-
-↑↓ select · Space change · e order · s save · r reset · ←→ tab · q close
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ↑↓ select · Space change · e order · s save · r reset · ←→ tab · q close

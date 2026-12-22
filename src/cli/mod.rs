@@ -20,6 +20,7 @@ use std::process::ExitCode;
 mod doctor;
 mod legacy;
 mod setup;
+mod uninstall;
 mod update;
 const USAGE_ERROR: u8 = 2;
 const CANNOT_CREATE: u8 = 73;
@@ -91,6 +92,8 @@ enum Command {
     },
     /// Install, update, repair or preview the kit.
     Setup(setup::Setup),
+    /// Remove installed integrations and optionally delete orch data.
+    Uninstall(uninstall::Uninstall),
     /// Open an interactive terminal popup.
     Popup {
         #[command(subcommand)]
@@ -145,13 +148,6 @@ mod settings;
 mod signal;
 mod usage;
 pub use entry::run;
-fn dispatch() -> ExitCode {
-    let command = match Cli::try_parse() {
-        Ok(cli) => cli.command,
-        Err(error) => return parse_error(&error),
-    };
-    execute(command)
-}
 fn execute(command: Command) -> ExitCode {
     output::fence(&command).unwrap_or_else(|| route(command))
 }
@@ -186,9 +182,8 @@ fn route(command: Command) -> ExitCode {
         Command::Worker(action) => status(&action.label(), worker::run(&action)),
         Command::Usage { args } => trailing(&args, usage::run),
         Command::Settings { files } => trailing(&files, settings::run),
-        Command::Setup(command) => command
-            .run()
-            .unwrap_or_else(|error| report_error(ExitCode::FAILURE, error)),
+        Command::Uninstall(command) => command.run(),
+        Command::Setup(command) => command.execute(),
     }
 }
 

@@ -1,6 +1,6 @@
 use super::{Error, Layout, Path, conflict, fs, parent, paths, symlink};
 
-const DIRS: &[&str] = &[
+pub(in crate::external::setup) const DIRS: &[&str] = &[
     "repo-snippets",
     "status",
     "state/signals",

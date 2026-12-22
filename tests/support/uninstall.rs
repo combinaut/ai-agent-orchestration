@@ -1,0 +1,105 @@
+use super::{Command, Path, fs, home, install};
+use std::{io::Write, process::Stdio};
+
+#[test]
+fn direct_install_removes_its_binary() {
+    let tmp = home();
+    let root = tmp.path();
+    let exe = root.join(".local/bin/orch");
+    fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_orch"), &exe).unwrap();
+    let result = Command::new(&exe)
+        .env_clear()
+        .env("HOME", root)
+        .env("ORCH_ENV", "none")
+        .env(
+            "PATH",
+            format!(
+                "{}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+                root.display()
+            ),
+        )
+        .env("ORCH_REPO_URL", super::setup_fixture::origin(root))
+        .arg("setup")
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert!(uninstall(root, &["--yes"], "").contains("orch binary"));
+    assert!(!exe.exists());
+}
+
+fn uninstall(root: &Path, args: &[&str], input: &str) -> String {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_orch"))
+        .env_clear()
+        .env("HOME", root)
+        .env("PATH", root.join("bin"))
+        .arg("uninstall")
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn uninstall_keeps_data_edits_and_replaced_links() {
+    let tmp = home();
+    let root = tmp.path();
+    install(root);
+    let link = root.join(".local/bin/heavy-slot");
+    fs::remove_file(&link).unwrap();
+    fs::write(&link, "mine").unwrap();
+    let personal = root.join(".claude/CLAUDE.md");
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&personal)
+        .unwrap()
+        .write_all(b"extra\n")
+        .unwrap();
+    let settings = root.join(".claude/settings.json");
+    let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&settings).unwrap()).unwrap();
+    doc["mine"] = true.into();
+    fs::write(&settings, doc.to_string()).unwrap();
+    assert!(uninstall(root, &[], "n\n").contains("Uninstall orch?"));
+    assert!(root.join(".local/bin/orch-signal").is_symlink());
+    let summary = uninstall(root, &["--yes"], "");
+    assert!(summary.contains("hooks") && summary.contains("Skills"));
+    assert!(!root.join(".local/bin/orch-signal").is_symlink());
+    assert!(root.join(".orch/settings.toml").is_file());
+    assert_eq!(fs::read_to_string(link).unwrap(), "mine");
+    assert_eq!(fs::read_to_string(personal).unwrap(), "personal\nextra\n");
+    let text = fs::read_to_string(settings).unwrap();
+    assert!(text.contains("mine") && text.contains("extra") && !text.contains("orch guard"));
+    assert_eq!(uninstall(root, &["--yes"], ""), "Nothing to uninstall.\n");
+}
+
+#[test]
+fn data_deletion_requires_explicit_consent() {
+    for (args, reply, keep) in [
+        (&[][..], "yes\n\n", true),
+        (&[][..], "yes\nyes\n", false),
+        (&["--yes", "--delete-data"][..], "", false),
+    ] {
+        let tmp = home();
+        let root = tmp.path();
+        install(root);
+        let output = uninstall(root, args, reply);
+        assert_eq!(
+            output.contains("Also delete your data (~/.orch)?"),
+            args.is_empty()
+        );
+        assert_eq!(root.join(".orch").exists(), keep);
+        assert!(root.join(".claude/settings.json").is_file());
+        assert_eq!(uninstall(root, &["--yes"], ""), "Nothing to uninstall.\n");
+    }
+}

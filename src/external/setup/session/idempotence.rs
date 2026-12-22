@@ -12,7 +12,7 @@ mod setup_sandbox;
 const SHARDS: usize = 3;
 
 #[test]
-fn every_action_resumes_to_the_clean_install() {
+fn every_action_rolls_back_then_installs() {
     if let Ok(shard) = env::var("ORCH_TEST_INSTALL_SHARD") {
         exercise(shard.parse().unwrap());
         return;
@@ -26,7 +26,7 @@ fn every_action_resumes_to_the_clean_install() {
 
 fn run_shard(shard: usize) {
     run_isolated(
-        "every_action_resumes_to_the_clean_install",
+        "every_action_rolls_back_then_installs",
         "ORCH_TEST_INSTALL_SHARD",
         &shard.to_string(),
     );
@@ -116,18 +116,30 @@ fn exercise(shard: usize) {
     let home = env::current_dir().unwrap().join("home");
     assert_eq!(env::var_os("HOME").unwrap(), home);
     fs::create_dir(&home).unwrap();
+    seed(&home);
     let first = Session::open(false, Some("herdr".into())).unwrap();
     install(&first);
-    let clean = Tree::capture(&home, false, &[]);
+    let installed = || {
+        Tree::capture(
+            &home,
+            false,
+            &[
+                ".orch/setup/journal/orchestration.toml",
+                ".orch/setup/journal/worker-reports",
+            ],
+        )
+    };
+    let clean = installed();
     let actions = plan(&first.facts);
     assert!(shard < SHARDS && actions.len() >= SHARDS);
     for (step, action) in actions.iter().enumerate().skip(shard).step_by(SHARDS) {
         eprintln!("Interrupt after {step} {action}");
         reset(&first, &home);
+        let before = Tree::capture(&home, false, &[]);
         interrupt(&first, step);
-        let rerun = Session::open(false, Some("herdr".into())).unwrap();
-        install(&rerun);
-        clean.compare(&Tree::capture(&home, false, &[]));
+        before.compare(&Tree::capture(&home, false, &[]));
+        install(&first);
+        clean.compare(&installed());
     }
 }
 
@@ -137,6 +149,15 @@ fn reset(first: &Session, home: &Path) {
     let previous = tempfile::tempdir().unwrap();
     fs::rename(home, previous.path().join("installed")).unwrap();
     fs::create_dir(home).unwrap();
+    seed(home);
+}
+fn seed(home: &Path) {
+    let old = home.join(".claude");
+    fs::create_dir_all(old.join("worker-reports/agent")).unwrap();
+    fs::write(old.join("worker-reports/agent/task"), "in progress").unwrap();
+    fs::write(old.join("orchestration.toml"), "pr.author='me'").unwrap();
+    fs::write(old.join("settings.json"), r#"{"mine":true}"#).unwrap();
+    fs::write(old.join("CLAUDE.md"), "my own instructions").unwrap();
 }
 
 fn interrupt(first: &Session, step: usize) {

@@ -126,16 +126,16 @@ fn only_left_click_acts_and_second_click_cannot_redirect_choice() {
     burst(
         &mut app,
         &[
-            click(MouseButton::Right, 32, 2),
-            click(MouseButton::Middle, 32, 2),
+            click(MouseButton::Right, 32, 3),
+            click(MouseButton::Middle, 32, 3),
         ],
     );
     assert!(matches!(app.focus, Focus::Browse));
     burst(
         &mut app,
         &[
-            click(MouseButton::Left, 32, 2),
             click(MouseButton::Left, 32, 3),
+            click(MouseButton::Left, 32, 4),
             key(Key::Right),
             key(Key::Enter),
         ],

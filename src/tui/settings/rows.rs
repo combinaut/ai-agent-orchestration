@@ -38,13 +38,7 @@ impl App {
             return self.sidebar.items();
         }
         if self.status_open() {
-            let mut rows = vec![Item::heading("Status line")];
-            rows.extend(
-                self.blocks
-                    .iter()
-                    .enumerate()
-                    .map(|(i, &(b, on))| Item::entry(i, self.block_line(b, on, i))),
-            );
+            let rows = self.status_rows();
             return (rows, self.index);
         }
         let visible = self.visible();
@@ -52,7 +46,7 @@ impl App {
         let mut section = "";
         for (i, row) in visible.into_iter().enumerate() {
             self.heading(&mut items, &mut section, row);
-            items.push(Item::entry(i, self.value_line(row, width)));
+            items.push(Item::entry(i, self.value_line(row, width, i == self.index)));
             if self.query.is_none() {
                 items.extend(read_only(row));
             }
@@ -63,6 +57,25 @@ impl App {
         (items, self.index)
     }
 
+    fn status_rows(&self) -> Vec<Item> {
+        let mut rows = vec![Item::heading("Status line")];
+        rows.extend(
+            self.blocks
+                .iter()
+                .enumerate()
+                .map(|(i, &(b, on))| Item::entry(i, self.block_line(b, on, i))),
+        );
+        rows.push(Item::heading(""));
+        let mut preview = Line::from("    ");
+        if let Some(line) = self.preview().lines.into_iter().next() {
+            preview.spans.extend(line.spans);
+        }
+        rows.push(Item {
+            line: preview,
+            index: None,
+        });
+        rows
+    }
     fn heading(&self, items: &mut Vec<Item>, previous: &mut &'static str, row: Row) {
         let title = if self.query.is_some() {
             super::TABS[row.tab as usize].1
@@ -92,7 +105,7 @@ impl App {
         *previous = title;
     }
 
-    fn value_line(&self, row: Row, width: u16) -> String {
+    fn value_line(&self, row: Row, width: u16, picked: bool) -> String {
         let setting = row.setting;
         let name = if self.query.is_some() {
             setting.key
@@ -101,11 +114,7 @@ impl App {
         };
         let note = self.draft.note(setting);
         let value = self.display(row);
-        let mark = if self.draft.edits.contains_key(setting.env) {
-            " *  "
-        } else {
-            "    "
-        };
+        let mark = if picked { "  > " } else { "    " };
         let line = format!("{mark}{name:<26}{value}");
         if note.is_empty() || line.len() > 59 || usize::from(width) < 60 + note.len() {
             return line;

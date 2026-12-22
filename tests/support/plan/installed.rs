@@ -69,12 +69,15 @@ fn aliases(root: &Path, expected: &mut Paths) {
 fn installed(root: &Path) -> Paths {
     let home = root.canonicalize().unwrap();
     let release = Path::new(".orch/releases").join(env!("CARGO_PKG_VERSION"));
-    let stamp = regex::Regex::new("^\\.orch/setup/backups/[0-9]{14}/").unwrap();
+    let stamp = regex::Regex::new("^\\.orch/setup/backups/[0-9-]+/").unwrap();
     walkdir::WalkDir::new(root)
         .into_iter()
         .filter_entry(|e| {
             let rel = e.path().strip_prefix(root).unwrap();
-            rel != Path::new("bin") && rel != release && rel != Path::new(".orch/setup/journal")
+            rel != Path::new(".orch/setup/install.json")
+                && rel != Path::new("bin")
+                && rel != release
+                && rel != Path::new(".orch/setup/journal")
         })
         .map(Result::unwrap)
         .filter(|e| !e.file_type().is_dir())

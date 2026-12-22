@@ -30,7 +30,7 @@ After either installation, start the wizard.
 orch setup
 ```
 
-Use Tab to select a tool and Space to toggle it, or click its checkbox. Press Enter to accept each answer. At the plan, press Enter to install or Esc to quit. After installation, Enter runs `orch start`. Esc exits so you can sign in and [start working](#3-start-working).
+Use Tab to select a tool and Space to toggle it, or click its checkbox. Press Enter to accept each answer. At the plan, press Enter to install. Before or during installation, press Esc and then Enter to stop and roll back. Press Esc again to continue. When moving data from `~/.claude`, setup shows the dated backup folder in the plan and on the completion screen. After installation, Enter runs `orch start`. Esc exits so you can sign in and [start working](#3-start-working).
 
 | Command | Use |
 | --- | --- |
@@ -38,8 +38,11 @@ Use Tab to select a tool and Space to toggle it, or click its checkbox. Press En
 | `orch setup plan --source .` | Preview using the current checkout as the source for first-install files. |
 | `orch setup --print-repo-path` | Show where the kit checkout will live. |
 | `orch setup --links-only` | Synchronize links and shared rules. |
-| `orch setup undo` | Restore the recorded installation with current orchestration data. |
+| `orch uninstall` | Review installed items and confirm removal. Your data stays in `~/.orch` unless you choose to delete it. |
+| `orch uninstall --yes` | Remove recorded integrations and the directly installed binary without prompting. Add `--delete-data` to delete `~/.orch` and its backups. |
 | `orch doctor --json` | Print installation checks as JSON. |
+
+For a Homebrew installation, remove the binary with `brew uninstall orch` after running `orch uninstall`.
 
 See [settings](settings.md) for the configuration file and [the updater](updater.md) for later releases.
 

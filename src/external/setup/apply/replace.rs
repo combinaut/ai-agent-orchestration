@@ -1,5 +1,5 @@
 use super::{Error, Path, PermissionsExt, Write, Writer, fs, parent};
-use std::path::PathBuf;
+
 impl Writer<'_> {
     pub(super) fn replace(
         &mut self,
@@ -36,7 +36,7 @@ impl Writer<'_> {
             self.copies.remove(path);
             return Ok(false);
         }
-        self.publish(path, bytes, tmp)?;
+        self.publish(path, tmp)?;
         Ok(true)
     }
     pub(super) fn stage(
@@ -50,20 +50,7 @@ impl Writer<'_> {
         tmp.write_all(bytes)?;
         Ok(tmp)
     }
-    fn publish(
-        &mut self,
-        path: &Path,
-        bytes: &[u8],
-        tmp: tempfile::NamedTempFile,
-    ) -> Result<(), Error> {
-        if self.managed(path) {
-            self.log.append(
-                path,
-                self.copies.get(path).map(PathBuf::as_path),
-                None,
-                Some(bytes),
-            )?;
-        }
+    fn publish(&mut self, path: &Path, tmp: tempfile::NamedTempFile) -> Result<(), Error> {
         if let Some(saved) = self.copies.remove(path) {
             if path.is_symlink() || fs::read(&saved)? != fs::read(path)? {
                 return Err(Error::Refused(format!(
@@ -108,7 +95,7 @@ impl Writer<'_> {
         if path.try_exists()? || path.is_symlink() {
             return Err(changed());
         }
-        self.log.append(path, None, None, Some(body.as_bytes()))?;
+
         tmp.persist_noclobber(path).map_err(|e| e.error)?;
         Ok(())
     }

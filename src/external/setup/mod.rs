@@ -13,7 +13,18 @@ mod relocate;
 pub(crate) use relocate::session_note;
 mod session;
 pub(crate) use session::Event as ApplyEvent;
-pub(crate) use session::{Session, undo};
+pub(crate) use session::Session;
+mod transaction;
+pub(crate) mod uninstall;
+pub(crate) fn relocating(facts: &Facts) -> bool {
+    !facts.relocation.is_empty() || facts.settings.migration.is_some() && !facts.links_only
+}
+pub(crate) fn backup_path(layout: &Layout) -> PathBuf {
+    layout.orch.join(format!(
+        "setup/backups/{}",
+        jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S-%f")
+    ))
+}
 mod checkout;
 pub(crate) mod child;
 mod detect;
@@ -111,7 +122,7 @@ pub(crate) fn inspect(
     links_only: bool,
     adapter: Option<String>,
 ) -> Result<Facts, Error> {
-    inspect_locked(source, links_only, adapter, false)
+    inspect_locked(source, links_only, adapter, false, false)
 }
 
 fn inspect_checkout(layout: &Layout, blocked: bool) -> Result<Checkout, Error> {
@@ -126,6 +137,7 @@ fn inspect_locked(
     links_only: bool,
     adapter: Option<String>,
     owned: bool,
+    staged: bool,
 ) -> Result<Facts, Error> {
     let home = required_home()?;
     let mut settings = settings(&home, adapter, links_only)?;
@@ -133,7 +145,7 @@ fn inspect_locked(
     let manifest = relocate::manifest(&layout)?;
     let lock = relocate::owner(&layout, owned)?;
     let blocked = lock.is_some() || (links_only && manifest.is_none());
-    let checkout = inspect_checkout(&layout, blocked)?;
+    let (checkout, source) = checkout::review(&layout, source, blocked, staged)?;
     let inputs = if blocked || checkout.refusal().is_some() {
         Inputs::default()
     } else {

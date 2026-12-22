@@ -20,6 +20,10 @@ pub(super) const LOGO: &str = "  ▄▀█ █   ▄▀█ █▀▀ █▀▀ �
 impl App {
     pub(super) fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
+        if self.confirm == super::Confirmation::Stop {
+            f.render_widget(super::lines::stop(), area);
+            return;
+        }
         let hint = widgets::paragraph(theme::clean(&self.error).into()).fg(Color::Indexed(147));
         let keys = self.footer();
         let info = if self.stage == Stage::Install {
@@ -80,7 +84,7 @@ impl App {
     }
 
     fn content(&mut self, f: &mut Frame, mut list: Rect, mut bottom: Rect, keys: Paragraph<'_>) {
-        let plan = self.stage == Stage::Plan && self.undo != Some(true) && self.error.is_empty();
+        let plan = self.stage == Stage::Plan && self.error.is_empty();
         if plan && list.height > 1 {
             list.height -= 1;
         }
@@ -158,43 +162,4 @@ impl App {
     }
 }
 
-fn draw_lines(f: &mut Frame, area: Rect, lines: Vec<(Paragraph<'_>, u16)>, selected: usize) -> u16 {
-    let mut skip = lines
-        .iter()
-        .take(selected + 1)
-        .fold(0u16, |n, (_, h)| n.saturating_add(*h))
-        .saturating_sub(area.height);
-    let mut y = area.y;
-    for (p, height) in lines {
-        if skip >= height {
-            skip -= height;
-            continue;
-        }
-        let rect = Rect::new(
-            area.x,
-            y,
-            area.width,
-            (height - skip).min(area.bottom() - y),
-        );
-        f.render_widget(p.scroll((skip, 0)), rect);
-        y = rect.bottom();
-        skip = 0;
-        if y >= area.bottom() {
-            break;
-        }
-    }
-    y
-}
-
-fn format_line(row: &str, is_selected: bool, width: u16) -> (Paragraph<'_>, u16) {
-    let mut line = widgets::paragraph(format!("  {}", theme::clean(row)).into());
-    if row.starts_with("? ") {
-        line = line.bold();
-    } else if row.starts_with("  ") {
-        line = line.fg(Color::Indexed(147));
-    } else if is_selected {
-        line = line.bold();
-    }
-    let height = widgets::height(&line, width);
-    (line, height)
-}
+use super::lines::{draw_lines, format_line};

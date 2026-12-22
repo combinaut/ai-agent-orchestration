@@ -25,7 +25,7 @@ pub(crate) use facts::{
 pub(crate) enum Error {
     #[error(transparent)]
     Settings(#[from] crate::SettingsError),
-    #[error("REFUSED: {0}")]
+    #[error("{0}")]
     Refused(String),
     #[error("{0}: {1}")]
     Read(PathBuf, #[source] io::Error),

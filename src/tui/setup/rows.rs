@@ -9,11 +9,6 @@ impl App {
                     .chain(self.groups.iter().map(|g| g.progress(self.current)))
                     .collect();
             }
-            Stage::Done if self.undo == Some(true) => {
-                return std::iter::once("✔ Setup undone".into())
-                    .chain(self.finish.clone())
-                    .collect();
-            }
             Stage::Done => return self.finish.clone(),
             Stage::Exit => return vec![],
             _ => self.form.detected.checks.clone(),
@@ -55,9 +50,6 @@ impl App {
                 rows.push(format!("? {}  [ {} ]", self.label(q), self.value(q)));
                 rows.push(format!("  {}", self.help(q)));
             }
-            None if self.undo == Some(true) => {
-                rows.push("Restore old paths with current data?".into());
-            }
             None => self.plan_rows(rows),
         }
     }
@@ -66,6 +58,7 @@ impl App {
         if !self.note.is_empty() {
             rows.push(self.note.into());
         }
+        rows.extend(self.backup.clone());
         rows.push(self.summary.clone());
         rows.extend(self.refusals.iter().cloned());
     }
@@ -98,28 +91,19 @@ impl App {
                 "↑↓  move      Enter  pick      Esc  quit"
             }
             Stage::Ask(_) => "Type to edit      Enter  next      Esc  quit",
-            Stage::Done if self.undo != Some(true) => "Enter start · Esc quit",
-            Stage::Done => "Enter  close",
-            _ => "",
+            Stage::Done => "Enter start · Esc quit",
+            Stage::Install => "Esc  stop",
+            Stage::Exit => "",
         }
     }
 
     fn plan_keys(&self) -> &'static str {
-        if self.undo == Some(true) {
-            return "Enter  confirm undo      Esc  cancel";
-        }
         if !self.error.is_empty() {
-            return if self.undo.is_some() {
-                "Enter  Review setup      u  undo setup      Esc  quit"
-            } else {
-                "Enter  Review setup      Esc  quit"
-            };
-        }
-        match (self.groups.is_empty(), self.undo.is_some()) {
-            (true, true) => "Enter  done      u  undo setup      Esc  quit",
-            (true, false) => "Enter  done      Esc  quit",
-            (false, true) => "Enter  install      u  undo setup      Esc  quit",
-            (false, false) => "Enter  install      Esc  quit",
+            "Enter  Review setup      Esc  quit"
+        } else if self.groups.is_empty() {
+            "Enter  done      Esc  quit"
+        } else {
+            "Enter  install      Esc  quit"
         }
     }
 }

@@ -99,8 +99,6 @@ pub(in crate::external::setup) fn pause(facts: &Facts) -> Result<(), Error> {
     }
     let layout = &facts.layout;
     stop(facts)?;
-    super::checks::remember(layout)?;
-    super::undo::remember(layout)?;
     reports(layout)
 }
 

@@ -159,7 +159,7 @@ fn workspace_probe_distinguishes_offline_from_failure() {
     assert_eq!(machine::sidebar(&layout, &bin).unwrap(), Sidebar::Ready);
     fake_herdr(repo.path(), "echo 'socket permission denied' >&2; exit 2");
     let error = machine::sidebar(&layout, &bin).unwrap_err().to_string();
-    assert!(error.contains("cannot check Herdr server (exit status: 2)"));
+    assert!(error.contains("cannot check Herdr server"));
     assert!(error.contains("socket permission denied"));
 }
 mod conversions_test;

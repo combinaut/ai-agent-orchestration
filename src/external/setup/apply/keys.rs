@@ -72,10 +72,12 @@ pub(in crate::external::setup) fn changes(
     layout: &Layout,
     settings: &Settings,
 ) -> Result<Option<(PathBuf, String)>, Error> {
-    let path = variable("XDG_CONFIG_HOME")
-        .map_or_else(|| layout.home.join(".config"), PathBuf::from)
-        .join("herdr/config.toml");
-    planned(path, settings)
+    planned(path(&layout.home), settings)
+}
+pub(in crate::external::setup) fn path(home: &std::path::Path) -> PathBuf {
+    variable("XDG_CONFIG_HOME")
+        .map_or_else(|| home.join(".config"), PathBuf::from)
+        .join("herdr/config.toml")
 }
 fn planned(mut path: PathBuf, settings: &Settings) -> Result<Option<(PathBuf, String)>, Error> {
     if path.is_symlink() {
