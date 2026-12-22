@@ -63,6 +63,50 @@ jobs:
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: cargo test --locked --no-fail-fast
 
+  herdr:
+    name: Live Herdr (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            asset: herdr-linux-x86_64
+            sha256: 14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+          - os: macos-latest
+            asset: herdr-macos-aarch64
+            sha256: fb77c2232a05a8035421382c894392f4174e4e38a18e48af3dd0290157c3a7e2
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.6.2
+        with:
+          version: 2026.12.0
+          mise_env: rust
+          install_args: rust
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          shared-key: herdr-${{ matrix.os }}
+          cache-workspace-crates: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Verify Herdr 0.9.5
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 2 --max-time 30 -o herdr \
+            "https://github.com/herdrdev/herdr/releases/download/v0.9.5/${{ matrix.asset }}"
+          echo "${{ matrix.sha256 }}  herdr" | shasum -a 256 -c -
+          chmod +x herdr
+      - name: Test live setup, popups and retry
+        env:
+          TMPDIR: /tmp
+          ORCH_E2E_HERDR: ${{ runner.temp }}/herdr
+        run: cargo test --locked --test setup_herdr -- --ignored
+
   changes:
     runs-on: ubuntu-24.04
     permissions:
