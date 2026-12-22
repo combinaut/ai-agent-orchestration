@@ -129,26 +129,31 @@ impl App {
         opt_area.bottom()
     }
 
-    fn draw_options(&mut self, f: &mut Frame, area: Rect, options: &[String]) {
+    fn draw_options(&mut self, f: &mut Frame, mut area: Rect, options: &[String]) {
+        let pad = !matches!(self.active(), Some(super::Question::Model(..)));
+        let indent = u16::from(!pad) * 4;
+        area = Rect::new(
+            area.x.saturating_add(indent),
+            area.y,
+            area.width.saturating_sub(indent),
+            area.height,
+        );
+        let prefix = if pad { "  " } else { "" };
         let items: Vec<ListItem<'_>> = options
             .iter()
-            .map(|row| ListItem::new(format!("  {}", theme::clean(row))))
+            .map(|r| ListItem::new(format!("{prefix}{}", theme::clean(r))))
             .collect();
-        let list = List::new(items).highlight_style(theme::SELECTED);
-        f.render_stateful_widget(list, area, &mut self.list);
-        let offset = self.list.offset();
-        for row in 0..usize::from(area.height) {
-            let idx = offset + row;
-            if idx >= options.len() {
-                break;
-            }
-            let rect = Rect::new(
-                area.x,
-                area.y + u16::try_from(row).unwrap_or(0),
-                area.width,
-                1,
-            );
-            self.hits.push((rect, idx));
+        f.render_stateful_widget(
+            List::new(items).highlight_style(theme::SELECTED),
+            area,
+            &mut self.list,
+        );
+        for (row, idx) in (self.list.offset()..options.len())
+            .take(usize::from(area.height))
+            .enumerate()
+        {
+            let y = area.y + u16::try_from(row).unwrap_or(0);
+            self.hits.push((Rect::new(area.x, y, area.width, 1), idx));
         }
     }
 }
