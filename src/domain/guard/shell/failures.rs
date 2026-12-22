@@ -16,7 +16,7 @@ fn unhandled_tokenizer_errors_deny() {
     ] {
         let message = error.to_string();
         assert!(
-            failure(&recover("echo harmless", error)).is_some(),
+            failure(&recover("echo harmless", error).stages()).is_some(),
             "{message}"
         );
     }
@@ -104,4 +104,20 @@ fn denial_status() {
     )
     .unwrap_err();
     assert_eq!(error.exit_code(), 2);
+}
+
+#[test]
+fn recovered_redirects_keep_both_readings() {
+    let mut redirects = Vec::new();
+    super::readings("printf &>log <<EOF\nplain text", |stages| {
+        assert!(failure(&stages).is_none());
+        redirects.extend(
+            stages
+                .into_iter()
+                .flat_map(|stage| stage.redirects)
+                .map(|(operator, _)| operator),
+        );
+        None::<()>
+    });
+    assert_eq!(redirects, ["&>", ">"]);
 }

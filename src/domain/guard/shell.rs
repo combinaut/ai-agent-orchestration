@@ -179,7 +179,7 @@ pub(super) fn parse(raw: &str) -> Option<Vec<Stage>> {
 pub(super) fn command(raw: &str) -> Vec<Stage> {
     match tokenize_str(raw) {
         Ok(tokens) => stages(tokens),
-        Err(error) => recover(raw, error),
+        Err(error) => recover(raw, error).stages(),
     }
 }
 fn literal(token: &str, part: &WordPieceWithSource) -> String {

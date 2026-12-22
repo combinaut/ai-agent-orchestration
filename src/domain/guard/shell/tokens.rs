@@ -1,4 +1,4 @@
-use super::{End, Stage, indirect};
+use super::{End, Stage, indirect, recovery::Recovery};
 use brush_parser::Token;
 pub(super) fn stages(tokens: Vec<Token>) -> Vec<Stage> {
     let mut tokens = tokens.into_iter().peekable();
@@ -109,19 +109,33 @@ fn document(stage: &mut Stage, stdin: bool, tag: &str, body: &str) {
 
 pub(in crate::domain::guard) fn readings<T>(
     raw: &str,
+    check: impl FnMut(Vec<Stage>) -> Option<T>,
+) -> Option<T> {
+    match super::tokenize_str(raw) {
+        Ok(tokens) => check_tokens(tokens, check),
+        Err(error) => match super::recover(raw, error) {
+            Recovery::Document(tokens) => check_tokens(tokens, check),
+            Recovery::Stages(stages) => check_recovered(raw, stages, check),
+        },
+    }
+}
+
+fn check_recovered<T>(
+    raw: &str,
+    stages: Vec<Stage>,
     mut check: impl FnMut(Vec<Stage>) -> Option<T>,
 ) -> Option<T> {
-    let tokens = match super::tokenize_str(raw) {
-        Ok(tokens) => tokens,
-        Err(error) => {
-            let recovered = super::recover(raw, error);
-            if raw.contains("\\\n") && recovered.iter().any(|s| s.end == End::Incomplete) {
-                let compact = crate::domain::guard::patterns::CONTINUATION.replace_all(raw, "");
-                return check(recovered).or_else(|| check(super::command(&compact)));
-            }
-            return check(recovered);
-        }
-    };
+    if raw.contains("\\\n") && stages.iter().any(|s| s.end == End::Incomplete) {
+        let compact = crate::domain::guard::patterns::CONTINUATION.replace_all(raw, "");
+        return check(stages).or_else(|| check(super::command(&compact)));
+    }
+    check(stages)
+}
+
+fn check_tokens<T>(
+    tokens: Vec<Token>,
+    mut check: impl FnMut(Vec<Stage>) -> Option<T>,
+) -> Option<T> {
     if !tokens
         .iter()
         .any(|t| matches!(t, Token::Operator(op, _) if op.starts_with("&>")))

@@ -1,8 +1,27 @@
 use super::{End, Stage, TokenizerError, parse};
 use crate::domain::guard::{Denial, TOKEN_ERROR};
+use brush_parser::Token;
 
-pub(super) fn recover(raw: &str, error: TokenizerError) -> Vec<Stage> {
-    repair(raw, error).unwrap_or_else(|| rejected(raw))
+pub(super) enum Recovery {
+    Stages(Vec<Stage>),
+    Document(Vec<Token>),
+}
+
+impl Recovery {
+    pub(super) fn stages(self) -> Vec<Stage> {
+        match self {
+            Self::Stages(stages) => stages,
+            Self::Document(tokens) => super::stages(tokens),
+        }
+    }
+}
+
+pub(super) fn recover(raw: &str, error: TokenizerError) -> Recovery {
+    if let TokenizerError::UnterminatedHereDocuments(tags, _) = error {
+        return repair_document(raw, &tags)
+            .map_or_else(|| Recovery::Stages(rejected(raw)), Recovery::Document);
+    }
+    Recovery::Stages(repair(raw, error).unwrap_or_else(|| rejected(raw)))
 }
 fn repair(raw: &str, error: TokenizerError) -> Option<Vec<Stage>> {
     match error {
@@ -12,7 +31,6 @@ fn repair(raw: &str, error: TokenizerError) -> Option<Vec<Stage>> {
         TokenizerError::UnterminatedExpansion | TokenizerError::UnterminatedCommandSubstitution => {
             parse(&format!("{raw})"))
         }
-        TokenizerError::UnterminatedHereDocuments(tags, _) => repair_document(raw, &tags),
         _ => None,
     }
 }
@@ -32,7 +50,7 @@ fn repair_quote(raw: &str, offset: usize) -> Option<Vec<Stage>> {
     Some(result)
 }
 
-fn repair_document(raw: &str, tags: &str) -> Option<Vec<Stage>> {
+fn repair_document(raw: &str, tags: &str) -> Option<Vec<Token>> {
     let input = format!("{raw}\n{}\n", super::unquote_str(tags.trim_matches('`')));
     let tokens = super::tokenize_str(&input).ok()?;
     let document = tokens.windows(3).rfind(|group| {
@@ -46,7 +64,7 @@ fn repair_document(raw: &str, tags: &str) -> Option<Vec<Stage>> {
     if !plain_text(body) {
         return None;
     }
-    Some(super::stages(tokens))
+    Some(tokens)
 }
 
 fn plain_text(text: &str) -> bool {
