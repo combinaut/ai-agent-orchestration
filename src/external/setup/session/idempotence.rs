@@ -1,40 +1,13 @@
 use super::{Error, Event, Path, Session, fs, plan};
-use std::{env, os::unix::fs::PermissionsExt, process::Command};
+use std::{env, os::unix::process::ExitStatusExt, process::Command};
 #[path = "../../../../tests/support/setup_fixture.rs"]
 mod setup_fixture;
 #[path = "../../../../tests/support/setup_tree.rs"]
 mod setup_tree;
 use setup_tree::Tree;
 
-const HERDR: &str = r#"#!/bin/sh
-case "$*" in
- --version) echo "herdr 0.9.5";;
- 'workspace list') echo server_not_running >&2; exit 1;;
- 'plugin list') cat "$HOME/plugins" 2>/dev/null || :;;
- 'plugin link '*)
-   name=${3##*/}
-   echo "- combinaut.${name%-plugin} [local:$3]" >> "$HOME/plugins";;
-esac
-"#;
-
-fn tools(root: &Path) {
-    let bin = root.join("bin");
-    fs::create_dir(&bin).unwrap();
-    for tool in ["gh", "launchctl", "systemctl", "herdr"] {
-        let path = bin.join(tool);
-        fs::write(
-            &path,
-            if tool == "herdr" {
-                HERDR
-            } else {
-                "#!/bin/sh\nexit 1\n"
-            },
-        )
-        .unwrap();
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
-    }
-    setup_fixture::create(root);
-}
+#[path = "../../../../tests/support/setup_sandbox.rs"]
+mod setup_sandbox;
 
 const SHARDS: usize = 3;
 
@@ -52,28 +25,21 @@ fn every_action_resumes_to_the_clean_install() {
 }
 
 fn run_shard(shard: usize) {
+    run_isolated(
+        "every_action_resumes_to_the_clean_install",
+        "ORCH_TEST_INSTALL_SHARD",
+        &shard.to_string(),
+    );
+}
+
+fn run_isolated(test: &str, key: &str, value: &str) {
     let temp = setup_fixture::Home::new();
     let root = temp.path().canonicalize().unwrap();
-    tools(&root);
-    let output = Command::new(env::current_exe().unwrap())
-        .args([
-            "session::idempotence::every_action_resumes_to_the_clean_install",
-            "--nocapture",
-        ])
-        .env_clear()
-        .current_dir(&root)
-        .env("ORCH_TEST_INSTALL_SHARD", shard.to_string())
-        .env("HOME", root.join("home"))
-        .env("TMPDIR", &root)
-        .env("ORCH_REPO_URL", setup_fixture::origin(&root))
-        .env("ORCH_WATCHERS_SERVICE", "0")
-        .env(
-            "PATH",
-            format!(
-                "{}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-                root.display()
-            ),
-        )
+    setup_sandbox::tools(&root);
+    let output = setup_sandbox::isolated(&root, &env::current_exe().unwrap())
+        .arg(format!("session::idempotence::{test}"))
+        .arg("--nocapture")
+        .env(key, value)
         .output()
         .unwrap();
     assert!(
@@ -90,14 +56,60 @@ fn install(session: &Session) {
         .unwrap();
 }
 
-fn repeat(home: &Path) {
-    let before = Tree::capture(home, true);
-    for _ in 2..=3 {
-        let session = Session::open(false, Some("herdr".into())).unwrap();
-        assert_eq!(plan(&session.facts), vec![]);
-        install(&session);
-        before.compare(&Tree::capture(home, true));
+#[test]
+fn stale_locks_are_reclaimed_after_sigkill() {
+    match env::var("ORCH_TEST_REPAIR").as_deref() {
+        Ok("kill") => kill_during_repair(),
+        Ok("recover") => {
+            let home = env::current_dir().unwrap().join("home");
+            assert_eq!(env::var_os("HOME").unwrap(), home);
+            fs::create_dir(&home).unwrap();
+            install(&Session::open(false, Some("herdr".into())).unwrap());
+            recover_locks(&home, &Tree::capture(&home, false));
+        }
+        _ => run_isolated(
+            "stale_locks_are_reclaimed_after_sigkill",
+            "ORCH_TEST_REPAIR",
+            "recover",
+        ),
     }
+}
+
+fn kill_during_repair() {
+    use rustix::process::{Signal, getpid, kill_process};
+    let home = env::current_dir().unwrap().join("home");
+    assert_eq!(env::var_os("HOME").unwrap(), home);
+    let session = Session::open(false, Some("herdr".into())).unwrap();
+    session
+        .apply(&session.config, |_, _, event| {
+            if matches!(event, Event::Done) {
+                kill_process(getpid(), Signal::KILL).unwrap();
+            }
+            Ok(())
+        })
+        .unwrap();
+    panic!("repair did not reach a completed action");
+}
+
+fn recover_locks(home: &Path, clean: &Tree) {
+    fs::remove_file(home.join(".local/bin/orch-signal")).unwrap();
+    let mut child = Command::new(env::current_exe().unwrap())
+        .arg("session::idempotence::stale_locks_are_reclaimed_after_sigkill")
+        .env("ORCH_TEST_REPAIR", "kill")
+        .spawn()
+        .unwrap();
+    let owner = child.id().to_string();
+    assert_eq!(
+        child.wait().unwrap().signal(),
+        Some(rustix::process::Signal::KILL.as_raw())
+    );
+    for lock in [".claude/.orch-install.lock", ".orch/setup/install.lock"] {
+        assert_eq!(fs::read_link(home.join(lock)).unwrap(), Path::new(&owner));
+    }
+    let rerun = Session::open(false, Some("herdr".into())).unwrap();
+    assert_eq!(plan(&rerun.facts), vec![]);
+    install(&rerun);
+    clean.compare(&Tree::capture(home, false));
 }
 
 fn exercise(shard: usize) {
@@ -107,9 +119,6 @@ fn exercise(shard: usize) {
     let first = Session::open(false, Some("herdr".into())).unwrap();
     install(&first);
     let clean = Tree::capture(&home, false);
-    if shard == 0 {
-        repeat(&home);
-    }
     let actions = plan(&first.facts);
     assert!(shard < SHARDS && actions.len() >= SHARDS);
     for (step, action) in actions.iter().enumerate().skip(shard).step_by(SHARDS) {

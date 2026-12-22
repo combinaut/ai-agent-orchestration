@@ -1,0 +1,51 @@
+use super::{Command, Path, fs, setup_fixture};
+use std::os::unix::fs::PermissionsExt;
+
+const HERDR: &str = r#"#!/bin/sh
+case "$*" in
+ --version) echo "herdr 0.9.5";;
+ 'workspace list') echo server_not_running >&2; exit 1;;
+ 'plugin list') cat "$HOME/plugins" 2>/dev/null || :;;
+ 'plugin link '*)
+   name=${3##*/}
+   echo "- combinaut.${name%-plugin} [local:$3]" >> "$HOME/plugins";;
+esac
+"#;
+
+pub(super) fn tools(root: &Path) {
+    let bin = root.join("bin");
+    fs::create_dir(&bin).unwrap();
+    for tool in ["gh", "launchctl", "systemctl", "herdr"] {
+        let path = bin.join(tool);
+        fs::write(
+            &path,
+            if tool == "herdr" {
+                HERDR
+            } else {
+                "#!/bin/sh\nexit 1\n"
+            },
+        )
+        .unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    setup_fixture::create(root);
+}
+
+pub(super) fn isolated(root: &Path, exe: &Path) -> Command {
+    let mut command = Command::new(exe);
+    command
+        .env_clear()
+        .current_dir(root)
+        .env("HOME", root.join("home"))
+        .env("TMPDIR", root)
+        .env("ORCH_REPO_URL", setup_fixture::origin(root))
+        .env("ORCH_WATCHERS_SERVICE", "0")
+        .env(
+            "PATH",
+            format!(
+                "{}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+                root.display()
+            ),
+        );
+    command
+}
