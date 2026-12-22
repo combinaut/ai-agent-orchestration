@@ -122,3 +122,18 @@ fn plan_has_one_blank_line_before_keys() {
         );
     }
 }
+
+#[test]
+fn undo_appears_only_in_the_plan_footer_when_available() {
+    let mut app = wizard();
+    app.visit(Stage::Plan);
+    let first = picture_at(&mut app, 80, 24);
+    assert!(!first.contains("undo setup"), "{first}");
+    app.undo = Some(false);
+    let repeat = picture_at(&mut app, 80, 24);
+    assert!(
+        repeat.contains("\nEnter  install      u  undo setup      Esc  quit"),
+        "{repeat}"
+    );
+    assert_eq!(repeat.matches("undo setup").count(), 1, "{repeat}");
+}

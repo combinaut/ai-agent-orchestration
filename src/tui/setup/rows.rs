@@ -85,9 +85,6 @@ impl App {
         if !self.note.is_empty() {
             rows.push(self.note.into());
         }
-        if self.undo.is_some() {
-            rows.push("u  undo setup".into());
-        }
         rows.push(self.summary.clone());
         rows.extend(self.refusals.iter().cloned());
     }
@@ -110,7 +107,13 @@ impl App {
     pub(super) fn keys(&self) -> &'static str {
         match self.stage {
             Stage::Plan if self.undo == Some(true) => "Enter  confirm undo      Esc  cancel",
+            Stage::Plan if !self.error.is_empty() && self.undo.is_some() => {
+                "Enter  Review setup      u  undo setup      Esc  quit"
+            }
             Stage::Plan if !self.error.is_empty() => "Enter  Review setup      Esc  quit",
+            Stage::Plan if self.undo.is_some() => {
+                "Enter  install      u  undo setup      Esc  quit"
+            }
             Stage::Plan => "Enter  install      Esc  quit",
             Stage::Ask(0) => "Tab  select      Space  toggle      Enter  answer      Esc  quit",
             Stage::Ask(_) => "Type to edit      Ctrl+U  clear      Enter  answer      Esc  quit",
