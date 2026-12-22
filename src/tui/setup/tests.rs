@@ -46,7 +46,9 @@ fn sample_done_checks(gh_ok: bool) -> Vec<crate::external::doctor::DoneCheck> {
         if gh_ok {
             DoneCheck::good("Watchers can reach GitHub")
         } else {
-            DoneCheck::pending("Watchers can reach GitHub: not signed in yet. Enter signs you in")
+            DoneCheck::pending(
+                "GitHub: not signed in yet, the PR watchers need it. Enter signs you in",
+            )
         },
     ]
 }

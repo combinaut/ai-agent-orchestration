@@ -126,7 +126,7 @@ fn walk_install_and_rerun(root: &Path, pane: &str, dir: Option<&Path>) {
     let s12 = step_and_read(root, pane, &["Enter"], "You're ready to go");
     assert!(s12.contains("Herdr reloaded · sidebar on"), "{s12}");
     assert!(
-        s12.contains("Watchers can reach GitHub: not signed in yet"),
+        s12.contains("GitHub: not signed in yet, the PR watchers need it"),
         "{s12}"
     );
     save(dir, "12-done-first-run.txt", &s12);

@@ -1,4 +1,4 @@
-name: Validate
+name: CI
 
 on:
   pull_request:
@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 concurrency:
-  group: validate-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -228,7 +228,7 @@ jobs:
             pr_tabs:
               - 'chrome/pr-tabs/**'
               - '.github/scripts/pr-tabs.sh'
-              - '.github/workflows/validate.yml'
+              - '.github/workflows/ci.yml'
               - 'src/**'
               - 'Cargo.*'
               - '.cargo/**'

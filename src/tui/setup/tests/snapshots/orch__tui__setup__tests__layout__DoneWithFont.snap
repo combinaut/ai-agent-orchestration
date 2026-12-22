@@ -15,7 +15,7 @@ expression: "picture_at(&mut app, 84, 26)"
   ✔ Herdr reloaded · sidebar on
   ✔ Claude Code signed in
   ✔ Hooks and skills in place
-  ☐ Watchers can reach GitHub: not signed in yet. Enter signs you in
+  ☐ GitHub: not signed in yet, the PR watchers need it. Enter signs you in
   ☐ Claude, Gemini: not signed in yet. Enter signs you in
 
   Press Enter to start. orch signs you in where needed

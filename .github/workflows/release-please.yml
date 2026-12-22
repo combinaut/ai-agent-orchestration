@@ -46,7 +46,7 @@ jobs:
       - name: Dispatch validation on the release branch
         run: |
           jq -er '.[].headBranchName' <<< "$PRS" | while IFS= read -r branch; do
-            gh workflow run validate.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+            gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
           done
 
   build:

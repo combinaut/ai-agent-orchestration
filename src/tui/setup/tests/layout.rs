@@ -48,7 +48,7 @@ fn done_fits_at_eighty_columns_and_twenty_four_rows() {
     for line in [
         "You're ready to go",
         "✔ Herdr reloaded · sidebar on",
-        "☐ Watchers can reach GitHub: not signed in yet. Enter signs you in",
+        "☐ GitHub: not signed in yet, the PR watchers need it. Enter signs you in",
         "☐ Codex: not signed in yet. Enter signs you in",
         "Sidebar icons show after your next terminal restart.",
         "Change settings any time: orch setup",

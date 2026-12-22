@@ -14,7 +14,7 @@ description: "Read this orch guide on ci and releases before working on .github/
 
 # CI and releases
 
-- Keep local mise checks aligned with Validate on Ubuntu and macOS. Both run formatting, file and nesting checks, Clippy with warnings denied, dependency checks and the full Rust suite.
+- Keep local mise checks aligned with CI on Ubuntu and macOS. Both run formatting, file and nesting checks, Clippy with warnings denied, dependency checks and the full Rust suite.
 - Keep the PR Tabs path filter aligned with extension and native host inputs. Check lint, types, tests and the committed extension build together.
 - Check shell scripts with ShellCheck and shfmt, Markdown with rumdl and offline links with Lychee. Render the Homebrew formula with fixture assets and verify its fields. Require `brew style` on macOS CI.
 - Release Please manages versions, the lockfile, changelog and draft release. Stage native x86_64 and ARM64 binaries for both macOS and Linux. Each binary must match the tag version and fit the 16 MiB download limit.
