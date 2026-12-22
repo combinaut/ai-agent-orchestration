@@ -6,6 +6,8 @@ fn approved_removal_after_sidebar_start() {
     for (kind, verb) in [("local", "unlink"), ("github", "uninstall")] {
         let tmp = home();
         let root = tmp.path();
+        let config = root.join(".claude/orchestration.toml");
+        fs::write(config, "providers.enabled=['claude']\n").unwrap();
         run(&mut prepare(root, kind, false), true);
         calls(root);
         approve(root);
@@ -45,7 +47,7 @@ fn approve(root: &Path) {
             .unwrap(),
     );
     terminal::picture(&mut master, b"\x1b[?2026l");
-    master.write_all(b"\r").unwrap();
+    master.write_all(&[b'\r'; 7]).unwrap();
     terminal::picture(&mut master, b"Installed");
     master.write_all(b"\x1b").unwrap();
     let output = terminal::picture(&mut master, b"Remove Radar now?");

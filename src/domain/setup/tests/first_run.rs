@@ -21,7 +21,7 @@ fn save(form: &Form) -> (toml::Table, Draft) {
 }
 
 #[test]
-fn answers_replace_only_missing_keys() {
+fn answers_preserve_untouched_values() {
     let mut f =
         form("# mine\npr.author=''\n[herdr]\nbin='<later>' # keep\n[models]\narchitect='mine'");
     assert!(!f.fields.iter().any(|v| v.key == "models.architect"));
@@ -102,11 +102,8 @@ fn one_model_serves_both_tiers() {
 fn disabled_codex_and_invalid_provider_list() {
     let f = form("providers.enabled=['claude']\npr.author='me'\nherdr.bin='/mine'");
     assert!(!f.enabled[1]);
-    assert!(
-        f.fields
-            .iter()
-            .all(|s| !matches!(s.key, "pr.author" | "herdr.bin"))
-    );
+    assert_eq!(f.fields[0].text, "me");
+    assert_eq!(f.fields[1].text, "/mine");
     let (_, draft) = save(&f);
     assert!(
         !draft

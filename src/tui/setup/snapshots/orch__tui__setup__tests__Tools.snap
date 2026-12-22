@@ -11,13 +11,13 @@ expression: "picture_at(&mut app, 84, 26)"
 
   one Coordinator · many architects · workers in panes you can watch
 
-  ✓ macOS · arm64
-  ✓ git version 2
-  ✓ herdr 0.9.5
+  ✔ macOS · arm64
+  ✔ git version 2
+  ✔ herdr 0.9.5
   ○ Sidebar icon font  will install
 
   ? Which AI tools should the kit use?
-    Detected tools are selected by default. Enter keeps this list.
+    Enter keeps the selected tools. Space changes the selection.
   [x] Claude Code    found · required for architects
   [x] Codex          found
   [ ] Gemini (agy)   not found

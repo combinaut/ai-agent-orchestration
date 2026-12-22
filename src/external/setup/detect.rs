@@ -12,17 +12,17 @@ fn checks(facts: &Facts, version: &str) -> Vec<String> {
     let font = if facts.integration.font.is_some() {
         "○ Sidebar icon font  will install"
     } else if facts.settings.herdr {
-        "✓ Sidebar icon font"
+        "✔ Sidebar icon font"
     } else {
         "○ Sidebar icon font  skipped"
     };
     vec![
-        format!("✓ {} · {}", env::consts::OS, env::consts::ARCH),
-        format!("✓ {}", output(Path::new("git"), &["--version"])),
+        format!("✔ {} · {}", env::consts::OS, env::consts::ARCH),
+        format!("✔ {}", output(Path::new("git"), &["--version"])),
         if version.is_empty() {
             "○ Herdr  not found".into()
         } else {
-            format!("✓ {version}")
+            format!("✔ {version}")
         },
         font.into(),
     ]

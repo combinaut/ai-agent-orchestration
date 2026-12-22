@@ -5,8 +5,7 @@ fn setup_screens_leave_the_top_row_blank() {
     let mut app = wizard();
     let stages = [
         Stage::Ask(0),
-        Stage::Pick,
-        Stage::Edit(1),
+        Stage::Ask(1),
         Stage::Plan,
         Stage::Install,
         Stage::Done,
@@ -75,7 +74,8 @@ fn done_fits_at_eighty_columns_and_twenty_four_rows() {
 fn refused_plan_displays_its_reasons() {
     let reasons = ["Herdr needs an update", "The destination is already owned"];
     let actions = reasons.map(|reason| Action::Refuse(reason.into()));
-    let mut app = App::new(wizard().form, false, &actions, 0);
+    let mut app = App::new(wizard().form, &actions, 0);
+    app.visit(Stage::Plan);
     let frame = picture_at(&mut app, 80, 24);
     assert!(frame.contains("Plan: 2 refusals"), "{frame}");
     for reason in reasons {
@@ -86,11 +86,9 @@ fn refused_plan_displays_its_reasons() {
 #[test]
 fn active_question_has_a_marker_and_adjacent_help() {
     let mut app = wizard();
-    for stage in [Stage::Ask(2), Stage::Edit(2)] {
-        app.visit(stage);
-        let frame = picture_at(&mut app, 84, 26);
-        assert!(frame.contains("? Herdr executable  [ ~/.local/bin/herdr ]\n    Where Herdr is installed. Enter keeps it."), "{frame}");
-    }
+    app.visit(Stage::Ask(2));
+    let frame = picture_at(&mut app, 84, 26);
+    assert!(frame.contains("? Architect model  [ claude-opus-5-5 ]\n    The model architects run on. Enter keeps it, or type another."), "{frame}");
 }
 
 #[test]

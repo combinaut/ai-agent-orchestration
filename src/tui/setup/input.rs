@@ -20,11 +20,7 @@ impl App {
             return;
         };
         self.index = *i;
-        if self.stage == Stage::Pick {
-            self.answer();
-        } else {
-            self.toggle();
-        }
+        self.toggle();
     }
 
     fn toggle(&mut self) {
@@ -52,8 +48,12 @@ impl App {
     fn input(&mut self, k: KeyEvent) {
         match self.active() {
             Some(Question::Tools) if k.code == Key::Char(' ') => return self.toggle(),
-            Some(Question::Setting(i)) => return edit(&mut self.form.fields[i].text, k),
-            Some(Question::Model(i, role)) => return self.model(i, role, k),
+            Some(Question::Setting(i)) => {
+                return edit(&mut self.form.fields[i].text, k, &mut self.editing);
+            }
+            Some(Question::Model(i, role)) => {
+                return edit(&mut self.form.models[i][role], k, &mut self.editing);
+            }
             _ => (),
         }
         match k.code {
@@ -61,42 +61,30 @@ impl App {
             Key::Char('u') if self.stage == Stage::Plan && self.undo.is_some() => {
                 self.undo = Some(true);
             }
-            Key::Char('e')
-                if self.stage == Stage::Plan
-                    && self.undo != Some(true)
-                    && self.error.is_empty() =>
-            {
-                self.visit(Stage::Pick);
-            }
             _ => self.index = widgets::step(self.index, k.code, self.options()),
         }
     }
 
     pub(super) fn options(&self) -> usize {
-        if self.stage == Stage::Pick {
-            self.questions().len()
-        } else if self.active() == Some(Question::Tools) {
+        if self.active() == Some(Question::Tools) {
             TOOLS.len()
         } else {
             0
         }
     }
-
-    fn model(&mut self, i: usize, role: usize, k: KeyEvent) {
-        let value = &mut self.form.models[i][role];
-        edit(value, k);
-        if let Some(field) = self
-            .form
-            .fields
-            .iter_mut()
-            .find(|f| f.key == TOOLS[i].models[role])
-        {
-            field.text.clone_from(value);
-        }
-    }
 }
 
-fn edit(value: &mut String, k: KeyEvent) {
+fn edit(value: &mut String, k: KeyEvent, editing: &mut bool) {
+    let typed = matches!(k.code, Key::Char(c) if !c.is_control())
+        && !k
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+    if typed && !*editing {
+        value.clear();
+    }
+    *editing |= typed
+        || k.code == Key::Backspace
+        || k.code == Key::Char('u') && k.modifiers.contains(KeyModifiers::CONTROL);
     let mut input = Input::from(value.clone());
     widgets::field(&mut input, k, 4096);
     input.value().clone_into(value);

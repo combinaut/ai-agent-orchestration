@@ -33,18 +33,19 @@ fn wizard(root: &Path, first: bool) {
     let before = rustix::termios::tcgetattr(&slave).unwrap();
     let child = launch(root, &slave);
     let screen = picture(&mut master, b"\x1b[?2026l");
+    assert!(
+        screen.contains("Which") && screen.contains("Codex"),
+        "{screen}"
+    );
     let done = if first {
-        assert!(
-            screen.contains("Which") && screen.contains("Codex"),
-            "{screen}"
-        );
-        master.write_all(b"\rtester\r\r\r\r\r\r").unwrap();
+        master.write_all(b"\r\r\rtester\r\r\r\r").unwrap();
         let done = picture(&mut master, b"Installed");
         master.write_all(b"\r").unwrap();
         done
     } else {
-        assert!(screen.contains("up to date"), "{screen}");
-        master.write_all(b"q\r").unwrap();
+        master.write_all(&[b'\r'; 6]).unwrap();
+        picture(&mut master, b"up to date");
+        master.write_all(b"q").unwrap();
         String::new()
     };
     let last = done + &picture(&mut master, b"\x1b[?1049l");
@@ -87,7 +88,7 @@ fn termination_restores_wizard_and_leaves_install_unapplied() {
 }
 
 #[test]
-fn wizard_installs_then_reopens_at_plan() {
+fn wizard_installs_then_reopens_at_the_first_question() {
     let tmp = home();
     start::providers(tmp.path());
     wizard(tmp.path(), true);
@@ -127,13 +128,17 @@ fn wizard_confirms_undo_and_shows_live_sessions() {
     use std::io::Write;
     let temp = home();
     let root = temp.path();
-    super::install(root);
+    let config = root.join(".claude/orchestration.toml");
+    fs::write(config, "providers.enabled=['claude']\n").unwrap();
+    super::runtime::run(&mut super::command(root, "none"), true);
     let sessions = root.join(".claude/sessions");
     fs::create_dir_all(&sessions).unwrap();
     fs::write(sessions.join(format!("{}.json", std::process::id())), "{}").unwrap();
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
-    let screen = terminal::picture(&mut master, b"\x1b[?2026l");
+    terminal::picture(&mut master, b"\x1b[?2026l");
+    master.write_all(&[b'\r'; 6]).unwrap();
+    let screen = terminal::picture(&mut master, b"undo");
     assert!(
         screen.contains("sessions") && screen.contains("undo"),
         "{screen}"
@@ -161,7 +166,7 @@ fn interactive_service_answers_override_empty_exports() {
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
     master
-        .write_all(b"\r\x15/answer/herdr\r\x15/answer/socket\r\r\r\r")
+        .write_all(b"\r\r\r\r/answer/herdr\r/answer/socket\r\r")
         .unwrap();
     terminal::picture(&mut master, b"Installed");
     master.write_all(b"\x1b").unwrap();

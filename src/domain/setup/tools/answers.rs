@@ -15,6 +15,7 @@ pub(super) fn configured_tool(draft: &Draft, tool: &Tool, configured: &str) -> b
 pub(super) fn models(
     draft: &Draft,
     detected: &Detection,
+    first: bool,
 ) -> Result<[[String; 2]; TOOLS.len()], Error> {
     let mut models = std::array::from_fn(|_| [String::new(), String::new()]);
     for (i, tool) in TOOLS.iter().enumerate() {
@@ -31,6 +32,19 @@ pub(super) fn models(
             models[i][1] = tool.defaults[1].into();
         }
         fill_defaults(&mut models[i], tool);
+        if !first {
+            keep_saved_blanks(draft, tool, &mut models[i])?;
+        }
     }
     Ok(models)
+}
+
+fn keep_saved_blanks(draft: &Draft, tool: &Tool, models: &mut [String; 2]) -> Result<(), Error> {
+    for (key, model) in tool.models.into_iter().zip(models) {
+        let setting = setting(key)?;
+        if draft.value(setting).is_empty() && draft.note(setting).is_empty() {
+            model.clear();
+        }
+    }
+    Ok(())
 }

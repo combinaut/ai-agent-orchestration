@@ -3,6 +3,10 @@ use crate::domain::setup::tools::Detection;
 use ratatui::{Terminal, backend::TestBackend};
 
 fn wizard() -> App {
+    configured_wizard("", true)
+}
+
+fn configured_wizard(config: &str, first: bool) -> App {
     let detected = Detection {
         codex_model: String::new(),
         found: [true, true, false, false, false],
@@ -11,13 +15,13 @@ fn wizard() -> App {
         bin: "/Users/test/.local/bin/herdr".into(),
         socket: "/tmp/herdr.sock".into(),
         checks: vec![
-            "✓ macOS · arm64".into(),
-            "✓ git version 2".into(),
-            "✓ herdr 0.9.5".into(),
+            "✔ macOS · arm64".into(),
+            "✔ git version 2".into(),
+            "✔ herdr 0.9.5".into(),
             "○ Sidebar icon font  will install".into(),
         ],
     };
-    let form = Form::new("", detected, true).unwrap();
+    let form = Form::new(config, detected, first).unwrap();
     let actions = [
         Action::Clone("/kit".into()),
         Action::Directory("/skills".into()),
@@ -25,7 +29,7 @@ fn wizard() -> App {
         Action::Plugin("/kit/agents-plugin".into()),
         Action::Register("/watcher".into()),
     ];
-    let mut app = App::new(form, true, &actions, 64);
+    let mut app = App::new(form, &actions, 64);
     app.finish = rows::next_steps(&app.form, |id| id == "claude");
     app
 }
@@ -62,7 +66,6 @@ fn screens() {
     for (name, stage) in [
         ("Tools", Stage::Ask(0)),
         ("Answer", Stage::Ask(3)),
-        ("Pick", Stage::Pick),
         ("Plan", Stage::Plan),
         ("Install", Stage::Install),
         ("Done", Stage::Done),
@@ -74,55 +77,28 @@ fn screens() {
 }
 
 #[test]
-fn enter_keeps_answers_and_edit_returns_to_plan() {
+fn input_waits_for_the_first_frame() {
     let mut app = wizard();
     keys(&mut app, &[Key::Enter]);
     assert!(app.stage == Stage::Ask(0));
-    app.ready = true;
-    keys(&mut app, &[Key::Enter, Key::Char('q'), Key::Enter]);
-    let screen = picture_at(&mut app, 60, 18);
-    assert!(screen.contains("✔ PR author: sleistnerq"), "{screen}");
-    assert!(!screen.contains("Architect model"));
-    keys(&mut app, &[Key::Enter; 6]);
-    assert!(app.stage == Stage::Plan);
-    keys(
-        &mut app,
-        &[
-            Key::Char('e'),
-            Key::Tab,
-            Key::Enter,
-            Key::Backspace,
-            Key::Enter,
-        ],
-    );
-    assert!(app.stage == Stage::Plan);
-    assert_eq!(app.form.fields[0].text, "sleistner");
-    keys(&mut app, &[Key::Esc, Key::Enter]);
-    assert!(app.stage == Stage::Exit);
 }
 
 #[test]
-fn model_edits_reach_the_rendered_config() {
+fn typing_replaces_the_prefilled_model() {
     let mut app = wizard();
     app.ready = true;
-    keys(&mut app, &[Key::Enter; 4]);
-    keys(
-        &mut app,
-        &[Key::Char('x'), Key::Enter, Key::Enter, Key::Char('z')],
-    );
+    keys(&mut app, &[Key::Enter]);
+    keys(&mut app, &[Key::Char('x'), Key::Char('y'), Key::Enter]);
     let doc = app.form.render().unwrap().parse::<toml::Table>().unwrap();
     assert_eq!(
         doc["models"]["codex_worker"].as_str(),
-        Some("gpt-5.6-terraz")
+        Some("gpt-5.6-terra")
     );
-    assert_eq!(
-        doc["models"]["coordinator"].as_str(),
-        Some("claude-opus-5-5x")
-    );
+    assert_eq!(doc["models"]["coordinator"].as_str(), Some("xy"));
 }
 
 #[test]
-fn mouse_toggles_tools_and_picks_answers() {
+fn mouse_toggles_tools() {
     use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
     let mut app = wizard();
     let click = |app: &mut App, index: usize| {
@@ -138,10 +114,6 @@ fn mouse_toggles_tools_and_picks_answers() {
     assert!(app.form.enabled[0]);
     click(&mut app, 1);
     assert!(!app.form.enabled[1]);
-    keys(&mut app, &[Key::Enter; 6]);
-    keys(&mut app, &[Key::Char('e')]);
-    click(&mut app, 1);
-    assert!(app.stage == Stage::Edit(1));
 }
 
 #[test]
@@ -196,3 +168,4 @@ fn next_steps_only_offer_missing_logins_for_enabled_tools() {
 }
 
 mod layout;
+mod walkthrough;

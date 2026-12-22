@@ -24,7 +24,7 @@ pub(super) fn finish(herdr: bool, font: bool, hints: Vec<(&str, &str)>) -> Vec<S
         );
         lines.push(String::new());
     }
-    lines.push("Change settings later: orch popup settings".into());
+    lines.push("Change settings later: orch setup".into());
     lines
 }
 
@@ -53,27 +53,16 @@ impl App {
         let questions = self.questions();
         let answered = match self.stage {
             Stage::Ask(i) => i,
-            Stage::Edit(_) | Stage::Pick => 0,
             _ => questions.len(),
         };
         for &q in &questions[..answered] {
             rows.push(format!("✔ {}: {}", self.label(q), self.value(q)));
         }
-        self.prompt(&mut rows, &questions);
+        self.prompt(&mut rows);
         rows
     }
 
-    fn prompt(&self, rows: &mut Vec<String>, questions: &[Question]) {
-        if self.stage == Stage::Pick {
-            rows.push("? Which answer do you want to change?".into());
-            rows.push("  Choose one answer to edit, then return to the plan.".into());
-            rows.extend(
-                questions
-                    .iter()
-                    .map(|&q| format!("{}: {}", self.label(q), self.value(q))),
-            );
-            return;
-        }
+    fn prompt(&self, rows: &mut Vec<String>) {
         match self.active() {
             Some(Question::Tools) => {
                 rows.push("? Which AI tools should the kit use?".into());
@@ -122,14 +111,9 @@ impl App {
         match self.stage {
             Stage::Plan if self.undo == Some(true) => "Enter  confirm undo      Esc  cancel",
             Stage::Plan if !self.error.is_empty() => "Enter  Review setup      Esc  quit",
-            Stage::Plan => "Enter  install      e  change an answer      Esc  quit",
-            Stage::Pick => "Tab  select      Enter  edit      Esc  quit",
-            Stage::Ask(0) | Stage::Edit(0) => {
-                "Tab  select      Space  toggle      Enter  answer      Esc  quit"
-            }
-            Stage::Ask(_) | Stage::Edit(_) => {
-                "Type to edit      Ctrl+U  clear      Enter  answer      Esc  quit"
-            }
+            Stage::Plan => "Enter  install      Esc  quit",
+            Stage::Ask(0) => "Tab  select      Space  toggle      Enter  answer      Esc  quit",
+            Stage::Ask(_) => "Type to edit      Ctrl+U  clear      Enter  answer      Esc  quit",
             Stage::Done if self.undo != Some(true) => "Enter  start now      Esc  quit",
             Stage::Done => "Enter  close",
             _ => "",

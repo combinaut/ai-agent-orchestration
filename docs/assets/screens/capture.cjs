@@ -95,9 +95,9 @@ function panel(args, rows, ready, tab) {
   return new Promise((resolve, reject) => {
     let frame = '', raw = '', settle, initialized = false
     const answers = []
-    if (args === 'setup') answers.push(['Which AI tools', '\rdemo-user\r\r\r'])
-    if (['change an answer', 'start now'].includes(ready)) answers.push(['Coordinator model  [', '\r'.repeat(6)])
-    if (ready === 'start now') answers.push(['change an answer', '\r'])
+    if (args === 'setup') answers.push(['Which AI tools', '\r'], ['Coordinator model  [', '\r'])
+    if (['Enter  install', 'start now'].includes(ready)) answers.push(['Architect model  [', '\r'.repeat(8)])
+    if (ready === 'start now') answers.push(['Enter  install', '\r'])
     const timer = setTimeout(() => {
       reject(new Error(`${args} timed out\n${frame}`))
     }, 8000)
@@ -156,7 +156,7 @@ async function status() {
 async function main() {
   fixtures()
   const shots = [
-    ['setup', 'Setup', 'setup', 21, 'Coordinator model  ['],
+    ['setup', 'Setup', 'setup', 21, 'Architect model  ['],
     ['settings', 'Settings', 'popup settings', 19, 'quota warning', 'Panels'],
     ['status-line-settings', 'Status line settings', 'popup settings', 16, 'Preview: Opus 5.5 | 81% 191k | atlas', 'Status line'],
     ['sidebar-settings', 'Sidebar settings', 'popup settings', 16, 'Architect::Search  3 workers', 'Sidebar'],
@@ -167,7 +167,7 @@ async function main() {
     ['status-line', 'Status line', null],
   ]
   const only = process.env.SCREEN_ONLY
-  if (only === 'setup-plan') shots.push(['setup-plan', 'Setup', 'setup', 22, 'change an answer'])
+  if (only === 'setup-plan') shots.push(['setup-plan', 'Setup', 'setup', 22, 'Enter  install'])
   if (only === 'setup-done') {
     env.ORCH_WATCHERS_SERVICE = '0'
     env.PATH += ':' + home + '/.local/bin'

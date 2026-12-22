@@ -10,22 +10,18 @@ pub(super) enum Question {
 impl App {
     pub(super) fn questions(&self) -> Vec<Question> {
         let mut questions = vec![Question::Tools];
-        for (i, field) in self.form.fields.iter().enumerate() {
-            if !TOOLS[0].models.contains(&field.key) {
-                questions.push(Question::Setting(i));
-            }
-        }
         for (i, enabled) in self.form.enabled.iter().enumerate() {
             if *enabled {
                 questions.extend([Question::Model(i, 0), Question::Model(i, 1)]);
             }
         }
+        questions.extend((0..self.form.fields.len()).map(Question::Setting));
         questions
     }
 
     pub(super) fn active(&self) -> Option<Question> {
         match self.stage {
-            Stage::Ask(i) | Stage::Edit(i) => Some(self.questions()[i]),
+            Stage::Ask(i) => Some(self.questions()[i]),
             _ => None,
         }
     }
@@ -33,8 +29,7 @@ impl App {
     pub(super) fn answer(&mut self) {
         let stage = match self.stage {
             Stage::Ask(i) if i + 1 < self.questions().len() => Stage::Ask(i + 1),
-            Stage::Ask(_) | Stage::Edit(_) => Stage::Plan,
-            Stage::Pick => Stage::Edit(self.index),
+            Stage::Ask(_) => Stage::Plan,
             Stage::Plan => {
                 self.stage = Stage::Install;
                 return;
@@ -50,13 +45,23 @@ impl App {
 
     pub(super) fn help(&self, q: Question) -> &str {
         match q {
-            Question::Tools => "Detected tools are selected by default. Enter keeps this list.",
+            Question::Tools => "Enter keeps the selected tools. Space changes the selection.",
             Question::Setting(i) => self.form.fields[i].help,
-            Question::Model(0, 0) => "Claude model for the Coordinator. Enter keeps it.",
-            Question::Model(0, _) => "Claude model for architects. Enter keeps it.",
-            Question::Model(i, _) if TOOLS[i].local => "Enter a local model as provider/model-id.",
-            Question::Model(_, 0) => "Model for routine worker tasks. Enter keeps it.",
-            Question::Model(_, _) => "Model for complex worker tasks. Enter keeps it.",
+            Question::Model(0, 0) => {
+                "The model the Coordinator runs on. Enter keeps it, or type another."
+            }
+            Question::Model(0, _) => {
+                "The model architects run on. Enter keeps it, or type another."
+            }
+            Question::Model(i, _) if TOOLS[i].local => {
+                "Enter keeps it, or type a model as provider/model-id."
+            }
+            Question::Model(_, 0) => {
+                "The model for routine tasks. Enter keeps it, or type another."
+            }
+            Question::Model(_, _) => {
+                "The model for complex tasks. Enter keeps it, or type another."
+            }
         }
     }
 

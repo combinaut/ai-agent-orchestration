@@ -16,7 +16,7 @@ fn double_enter_on_plan_does_not_start_coordinator() {
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
     master.write_all(&[b'\r'; 6]).unwrap();
-    terminal::picture(&mut master, b"change an answer");
+    terminal::picture(&mut master, b"Plan:");
     master.write_all(b"\r\r").unwrap();
     terminal::picture(&mut master, b"Installed");
     master.write_all(b"\x1b").unwrap();

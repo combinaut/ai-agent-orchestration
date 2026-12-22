@@ -56,7 +56,6 @@ fn reload(app: &mut App, session: &mut Session, config: &mut String) -> Result<(
     let form = Form::new(&fresh.config, detect(&fresh.facts), first)?;
     *app = App::new(
         form,
-        first,
         &crate::domain::setup::plan(&fresh.facts),
         super::plan::linked(&fresh.facts),
     );
@@ -92,7 +91,7 @@ pub(super) fn preview(app: &mut App, session: &mut Session, config: &mut String)
             *config = text;
         }
         Err(error) => {
-            app.visit(Stage::Pick);
+            app.visit(Stage::Ask(0));
             app.error = error.to_string();
         }
     }

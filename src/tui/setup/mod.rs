@@ -34,8 +34,6 @@ use tui_input::Input;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
     Ask(usize),
-    Pick,
-    Edit(usize),
     Plan,
     Install,
     Done,
@@ -46,6 +44,7 @@ struct App {
     stage: Stage,
     form: Form,
     index: usize,
+    editing: bool,
     groups: Vec<Group>,
     current: usize,
     undo: Option<bool>,
@@ -60,11 +59,12 @@ struct App {
 }
 
 impl App {
-    fn new(form: Form, first: bool, actions: &[Action], linked: usize) -> Self {
+    fn new(form: Form, actions: &[Action], linked: usize) -> Self {
         Self {
-            stage: if first { Stage::Ask(0) } else { Stage::Plan },
+            stage: Stage::Ask(0),
             form,
             index: 0,
+            editing: false,
             groups: plan::groups(actions),
             current: 0,
             undo: None,
@@ -81,6 +81,7 @@ impl App {
     fn visit(&mut self, stage: Stage) {
         self.stage = stage;
         self.index = 0;
+        self.editing = false;
         self.hits.clear();
         self.error.clear();
     }
@@ -91,7 +92,6 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
     let form = Form::new(&session.config, detect(&session.facts), first)?;
     let mut app = App::new(
         form,
-        first,
         &crate::domain::setup::plan(&session.facts),
         plan::linked(&session.facts),
     );

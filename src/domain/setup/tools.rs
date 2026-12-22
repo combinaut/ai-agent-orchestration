@@ -54,8 +54,8 @@ impl Form {
                     configured.split(',').any(|id| id == TOOLS[i].id)
                 }
         });
-        let models = answers::models(&draft, &detected)?;
-        let fields = missing(&draft, &detected)?;
+        let models = answers::models(&draft, &detected, first)?;
+        let fields = fields(&draft, &detected, first)?;
         Ok(Self {
             detected,
             enabled,
@@ -125,54 +125,49 @@ fn stage_models(draft: &mut Draft, tool: &Tool, values: &[String; 2]) -> Result<
 }
 
 type Suggestion<'a> = (&'static str, &'static str, &'static str, &'a str);
-fn defaults(detected: &Detection) -> [Suggestion<'_>; 5] {
+fn defaults(detected: &Detection) -> [Suggestion<'_>; 3] {
     [
         (
             "pr.author",
             "PR author",
-            "GitHub login for pull request watchers. Enter keeps it.",
+            "GitHub login for pull request watchers. Enter keeps it, or type another.",
             detected.author.as_str(),
-        ),
-        (
-            "models.coordinator",
-            "Coordinator model",
-            "Claude model used by the Coordinator.",
-            TOOLS[0].defaults[0],
-        ),
-        (
-            "models.architect",
-            "Architect model",
-            "Claude model used by architects.",
-            TOOLS[0].defaults[1],
         ),
         (
             "herdr.bin",
             "Herdr executable",
-            "Where Herdr is installed. Enter keeps it.",
+            "Where Herdr is installed. Enter keeps it, or type another.",
             &detected.bin,
         ),
         (
             "herdr.socket",
             "Herdr socket",
-            "Where Herdr listens for connections. Enter keeps it.",
+            "Where Herdr listens for connections. Enter keeps it, or type another.",
             &detected.socket,
         ),
     ]
 }
-fn missing(draft: &Draft, detected: &Detection) -> Result<Vec<Field>, Error> {
-    let mut fields = vec![];
-    for (key, label, help, default) in defaults(detected) {
-        let s = setting(key)?;
-        if empty(draft.value(s)) || draft.note(s) == "default" {
-            fields.push(Field {
+fn fields(draft: &Draft, detected: &Detection, first: bool) -> Result<Vec<Field>, Error> {
+    defaults(detected)
+        .into_iter()
+        .map(|(key, label, help, fallback)| {
+            let setting = setting(key)?;
+            let saved = draft.value(setting);
+            let text = if empty(saved)
+                && (first || !saved.is_empty() || draft.note(setting) == "default")
+            {
+                fallback
+            } else {
+                saved
+            };
+            Ok(Field {
                 key,
                 label,
                 help,
-                text: default.into(),
-            });
-        }
-    }
-    Ok(fields)
+                text: text.into(),
+            })
+        })
+        .collect()
 }
 
 mod answers;
