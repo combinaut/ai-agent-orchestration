@@ -51,6 +51,7 @@ struct App {
     undo: Option<bool>,
     note: &'static str,
     ready: bool,
+    start: bool,
     error: String,
     finish: Vec<String>,
     summary: String,
@@ -68,6 +69,7 @@ impl App {
             undo: None,
             note: "",
             ready: false,
+            start: false,
             error: String::new(),
             finish: vec![],
             summary: plan::summary(actions, linked),
@@ -107,6 +109,9 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
             drop(screen);
             if !app.finish.is_empty() && app.undo != Some(true) {
                 crate::external::setup::radar_choice(&session.facts, true)?;
+            }
+            if app.start {
+                crate::external::setup::start::start()?;
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -177,11 +182,12 @@ fn install(
     app.current = app.groups.iter().map(|g| g.rows.len()).sum();
     term.draw(|f| app.draw(f))?;
     let facts = &session.facts;
-    app.finish = rows::finish(
+    app.finish = rows::next_steps(&app.form, crate::external::setup::start::signed_in);
+    app.finish.extend(rows::finish(
         facts.settings.herdr && !facts.links_only,
         facts.integration.font.is_some(),
         crate::external::setup::hints(facts),
-    );
+    ));
     app.finish.extend(notes);
     app.finish
         .extend(crate::external::setup::chrome::guide(facts));

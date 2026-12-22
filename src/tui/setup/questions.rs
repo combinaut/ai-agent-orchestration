@@ -39,7 +39,10 @@ impl App {
                 self.stage = Stage::Install;
                 return;
             }
-            Stage::Done => Stage::Exit,
+            Stage::Done => {
+                self.start = self.undo != Some(true);
+                Stage::Exit
+            }
             _ => return,
         };
         self.visit(stage);

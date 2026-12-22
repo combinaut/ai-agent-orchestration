@@ -85,7 +85,13 @@ fn termination_restores_wizard_and_leaves_install_unapplied() {
 #[test]
 fn wizard_installs_then_reopens_at_plan() {
     let tmp = home();
+    start::fake(
+        tmp.path(),
+        "orch",
+        "test \"$*\" = start && touch \"$HOME/started\"",
+    );
     wizard(tmp.path(), true);
+    assert!(tmp.path().join("started").is_file());
     let config = fs::read_to_string(tmp.path().join(".claude/orchestration.toml")).unwrap();
     assert_eq!(
         config.parse::<toml::Table>().unwrap()["pr"]["author"].as_str(),
@@ -153,7 +159,7 @@ fn interactive_service_answers_override_empty_exports() {
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
     master
-        .write_all(b"\r\x15/answer/herdr\r\x15/answer/socket\r\r\r\r\r")
+        .write_all(b"\r\x15/answer/herdr\r\x15/answer/socket\r\r\r\r\x1b")
         .unwrap();
     let screen = terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success(), "{screen}");
@@ -173,6 +179,8 @@ fn interactive_service_answers_override_empty_exports() {
 
 #[path = "wizard/author.rs"]
 mod author;
+#[path = "wizard/start.rs"]
+mod start;
 
 fn exit(child: &terminal::Popup) -> subprocess::ExitStatus {
     child

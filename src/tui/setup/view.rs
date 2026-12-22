@@ -44,14 +44,7 @@ impl App {
             f.render_widget(Paragraph::new(logo).bold(), head);
         }
         if self.stage == Stage::Install {
-            let total: usize = self.groups.iter().map(|g| g.rows.len()).sum();
-            let percent = u16::try_from(self.current * 100 / total.max(1))
-                .unwrap_or(100)
-                .min(100);
-            f.render_widget(
-                Gauge::default().gauge_style(theme::ACTIVE).percent(percent),
-                help,
-            );
+            f.render_widget(self.gauge(), help);
         } else {
             f.render_widget(hint, help);
         }
@@ -59,6 +52,13 @@ impl App {
         self.list(f, list);
     }
 
+    fn gauge(&self) -> Gauge<'static> {
+        let total: usize = self.groups.iter().map(|g| g.rows.len()).sum();
+        let percent = u16::try_from(self.current * 100 / total.max(1))
+            .unwrap_or(100)
+            .min(100);
+        Gauge::default().gauge_style(theme::ACTIVE).percent(percent)
+    }
     fn list(&mut self, f: &mut Frame, area: Rect) {
         self.hits.clear();
         let rows = self.rows();

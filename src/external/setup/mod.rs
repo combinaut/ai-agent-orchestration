@@ -19,6 +19,7 @@ pub(crate) mod child;
 mod detect;
 mod files;
 mod integrations;
+pub(crate) mod start;
 pub(crate) use detect::detect;
 mod machine;
 mod migration;

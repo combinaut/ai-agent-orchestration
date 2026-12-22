@@ -80,7 +80,7 @@ impl App {
             }
             Some(q) => rows.push(format!("{}  [ {} ]", self.label(q), self.value(q))),
             None if self.undo == Some(true) => {
-                rows.push("Restore old paths with current data?".into())
+                rows.push("Restore old paths with current data?".into());
             }
             None => {
                 rows.push(String::new());
@@ -135,8 +135,36 @@ impl App {
             Stage::Ask(_) | Stage::Edit(_) => {
                 "Type to edit      Ctrl+U  clear      Enter  answer      Esc  quit"
             }
+            Stage::Done if self.undo != Some(true) => "Enter  start now      Esc  quit",
             Stage::Done => "Enter  close",
             _ => "",
         }
     }
+}
+
+pub(super) fn next_steps(form: &super::Form, signed_in: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut lines = vec!["Next steps".into()];
+    for (tool, enabled) in TOOLS.iter().zip(form.enabled) {
+        if !enabled {
+            continue;
+        }
+        let login = match tool.id {
+            "claude" => "claude auth login",
+            "codex" => "codex login",
+            "gemini" => "agy login",
+            _ => continue,
+        };
+        if signed_in(tool.id) {
+            lines.push(format!("✔ {} signed in", tool.name));
+        } else {
+            lines.push(login.into());
+        }
+    }
+    lines.extend([
+        "herdr".into(),
+        "claude".into(),
+        "/coordinate".into(),
+        String::new(),
+    ]);
+    lines
 }

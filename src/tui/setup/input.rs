@@ -57,14 +57,14 @@ impl App {
         match k.code {
             Key::Char('q') if self.stage != Stage::Done => self.visit(Stage::Exit),
             Key::Char('u') if self.stage == Stage::Plan && self.undo.is_some() => {
-                self.undo = Some(true)
+                self.undo = Some(true);
             }
             Key::Char('e')
                 if self.stage == Stage::Plan
                     && self.undo != Some(true)
                     && self.error.is_empty() =>
             {
-                self.visit(Stage::Pick)
+                self.visit(Stage::Pick);
             }
             _ => self.index = widgets::step(self.index, k.code, self.options()),
         }

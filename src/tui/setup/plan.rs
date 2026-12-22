@@ -81,7 +81,6 @@ use crate::domain::setup::{Entry, Facts, ordered};
 
 pub(super) fn linked(facts: &Facts) -> usize {
     ordered(&facts.layout, &facts.inventory)
-        .into_iter()
         .filter(|(p, to)| {
             !facts.skill_collision(p)
                 && matches!(facts.entries.get(p),Some(Entry::Link{target,..}) if target==to)

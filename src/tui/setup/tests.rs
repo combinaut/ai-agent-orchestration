@@ -26,12 +26,8 @@ fn wizard() -> App {
         Action::Register("/watcher".into()),
     ];
     let mut app = App::new(form, true, &actions, 64);
-    app.finish = rows::finish(true, true, vec![]);
+    app.finish = rows::next_steps(&app.form, |id| id == "claude");
     app
-}
-
-fn picture(app: &mut App, w: u16) -> String {
-    picture_at(app, w, 18)
 }
 
 fn picture_at(app: &mut App, w: u16, height: u16) -> String {
@@ -84,7 +80,7 @@ fn enter_keeps_answers_and_edit_returns_to_plan() {
     assert!(app.stage == Stage::Ask(0));
     app.ready = true;
     keys(&mut app, &[Key::Enter, Key::Char('q'), Key::Enter]);
-    let screen = picture(&mut app, 60);
+    let screen = picture_at(&mut app, 60, 18);
     assert!(screen.contains("✔ PR author: sleistnerq"), "{screen}");
     assert!(!screen.contains("Architect model"));
     keys(&mut app, &[Key::Enter; 6]);
@@ -130,7 +126,7 @@ fn mouse_toggles_tools_and_picks_answers() {
     use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
     let mut app = wizard();
     let click = |app: &mut App, index: usize| {
-        picture(app, 60);
+        picture_at(app, 60, 18);
         app.event(&Event::Mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 2,
@@ -153,7 +149,7 @@ fn long_answers_keep_the_plan_visible() {
     let mut app = wizard();
     app.form.models[1][1] = "long-model-".repeat(70);
     app.visit(Stage::Plan);
-    let visible = picture(&mut app, 38);
+    let visible = picture_at(&mut app, 38, 18);
     assert!(
         visible.contains("Plan:") && visible.contains("install"),
         "{visible}"
@@ -177,4 +173,24 @@ fn logo_follows_terminal_width_through_the_plan() {
         assert!(picture_at(&mut app, width, 28).contains(view::LOGO));
         assert!(!picture_at(&mut app, width - 1, 28).contains("▄▀█"));
     }
+}
+
+#[test]
+fn next_steps_only_offer_missing_logins_for_enabled_tools() {
+    let mut app = wizard();
+    app.form.enabled[2] = true;
+    let steps = rows::next_steps(&app.form, |id| id == "codex");
+    assert_eq!(
+        steps,
+        [
+            "Next steps",
+            "claude auth login",
+            "✔ Codex signed in",
+            "agy login",
+            "herdr",
+            "claude",
+            "/coordinate",
+            ""
+        ]
+    );
 }

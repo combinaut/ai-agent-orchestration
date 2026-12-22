@@ -11,14 +11,12 @@ expression: "picture_at(&mut app, 84, 26)"
   one Coordinator · many architects · workers in panes you can watch
 
   ✓ Installed
-  To finish
-  1. Restart your terminal, so the sidebar logos load.
-  2. Restart Herdr.
-
-  Change settings later: orch popup settings
-
-
-
+  Next steps
+  ✔ Claude Code signed in
+  codex login
+  herdr
+  claude
+  /coordinate
 
 
 
@@ -27,4 +25,6 @@ expression: "picture_at(&mut app, 84, 26)"
 
 
 
-Enter  close
+
+
+Enter  start now      Esc  quit
