@@ -87,6 +87,7 @@ pub(crate) struct Instructions {
 
 #[derive(Default)]
 pub(crate) struct Integration {
+    pub(crate) claude_version: Option<semver::Version>,
     pub(crate) keys: Option<(PathBuf, String)>,
     pub(crate) herdr: Herdr,
     pub(crate) plugins: BTreeMap<String, String>,

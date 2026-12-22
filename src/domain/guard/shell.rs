@@ -1,10 +1,10 @@
 use super::{base, wrappers};
-
 #[derive(Default)]
 pub(super) struct Stage {
     pub assign: Vec<String>,
     pub args: Vec<String>,
     pub end: End,
+    pub job: super::background::Job,
     pub redirects: Vec<(String, String)>,
     pub subs: Vec<String>,
     pub stdin_script: Vec<String>,
@@ -83,7 +83,6 @@ use brush_parser::{
     ParserOptions, TokenizerError, TokenizerOptions, unquote_str,
     word::{self, DoubleQuotedTextKind as Quotes, WordPiece, WordPieceWithSource},
 };
-
 fn substitutions(
     source: &str,
     parts: &[WordPieceWithSource],
@@ -108,7 +107,6 @@ fn substitutions(
         }
     }
 }
-
 fn parameter(raw: &str, quotes: Option<Quotes>, out: &mut Stage) {
     if let Some(body) = raw.strip_prefix("${").and_then(|s| s.strip_suffix('}')) {
         expression(body, quotes, out);
@@ -132,6 +130,7 @@ pub(super) enum End {
     #[default]
     List,
     Incomplete,
+    Background,
     And,
     Or,
     Pipe,
@@ -142,6 +141,7 @@ pub(super) enum End {
 impl From<&str> for End {
     fn from(op: &str) -> Self {
         match op {
+            "&" => Self::Background,
             "&&" => Self::And,
             "||" => Self::Or,
             "|" => Self::Pipe,
@@ -163,6 +163,7 @@ pub(super) use recovery::failure;
 use recovery::recover;
 mod tokens;
 mod transfer;
+pub(super) use tokens::readings;
 use tokens::stages;
 fn tokenize_str(raw: &str) -> Result<Vec<brush_parser::Token>, TokenizerError> {
     let options = TokenizerOptions {

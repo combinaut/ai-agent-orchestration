@@ -32,6 +32,7 @@ pub(super) fn checks() -> Result {
         home,
         &["--provider", "cursor", "fix", "p", "smart", "--no-trust"],
     )?
+    .env("PATH", cursor_bin(home)?)
     .output()?)?;
     assert!(args.ends_with("--model cursor-model\n"));
     let args = ok(launch(home, &["--provider", "claude", "fix", "p", "opus"])?.output()?)?;
@@ -150,4 +151,16 @@ fn messages(home: &Path) -> Result {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8(out.stderr)?.contains("models.pi_models (ORCH_PI_MODELS) in "));
     Ok(())
+}
+
+pub(super) fn cursor_bin(home: &Path) -> Result<std::path::PathBuf> {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let bin = home.join("bin");
+    let version = bin.join("versions/1.0");
+    fs::create_dir_all(&version)?;
+    let exe = version.join("cursor-agent");
+    fs::write(&exe, "#!/bin/sh\nexit 1\n")?;
+    fs::set_permissions(&exe, fs::Permissions::from_mode(0o755))?;
+    symlink(exe, bin.join("cursor-agent"))?;
+    Ok(bin)
 }

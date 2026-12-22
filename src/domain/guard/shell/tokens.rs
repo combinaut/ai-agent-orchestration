@@ -106,3 +106,41 @@ fn document(stage: &mut Stage, stdin: bool, tag: &str, body: &str) {
         Err(_) => stage.parse_error = Some("Cannot parse shell expansions in the here document."),
     }
 }
+
+pub(in crate::domain::guard) fn readings<T>(
+    raw: &str,
+    mut check: impl FnMut(Vec<Stage>) -> Option<T>,
+) -> Option<T> {
+    let tokens = match super::tokenize_str(raw) {
+        Ok(tokens) => tokens,
+        Err(error) => {
+            let recovered = super::recover(raw, error);
+            if raw.contains("\\\n") && recovered.iter().any(|s| s.end == End::Incomplete) {
+                let compact = crate::domain::guard::patterns::CONTINUATION.replace_all(raw, "");
+                return check(recovered).or_else(|| check(super::command(&compact)));
+            }
+            return check(recovered);
+        }
+    };
+    if !tokens
+        .iter()
+        .any(|t| matches!(t, Token::Operator(op, _) if op.starts_with("&>")))
+    {
+        return check(stages(tokens));
+    }
+    check(stages(tokens.clone())).or_else(|| check(stages(separate(tokens))))
+}
+
+fn separate(tokens: Vec<Token>) -> Vec<Token> {
+    let mut split = Vec::with_capacity(tokens.len());
+    for token in tokens {
+        match token {
+            Token::Operator(op, span) if op.starts_with("&>") => {
+                split.push(Token::Operator("&".into(), span.clone()));
+                split.push(Token::Operator(op[1..].into(), span));
+            }
+            other => split.push(other),
+        }
+    }
+    split
+}

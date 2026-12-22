@@ -1,8 +1,11 @@
 use super::{Path, Result, launch, ok, refused};
 pub(super) fn check(home: &Path) -> Result {
+    refuses_wrong_cursor_link(home)?;
+    let bin = super::super::start::cursor_bin(home)?;
     for tier in ["worker", "smart"] {
         let mut cmd = launch(home, "cursor", tier)?;
-        cmd.env("ORCH_CURSOR_SMART_MODEL", "smart")
+        cmd.env("PATH", &bin)
+            .env("ORCH_CURSOR_SMART_MODEL", "smart")
             .env("ORCH_PROVIDERS", "");
         let prefix = "agent start fix-login-bug --kind cursor --pane p -- --model";
         assert_eq!(ok(cmd.output()?)?, format!("{prefix} smart --trust\n"));
@@ -49,4 +52,13 @@ fn refusals(home: &Path) -> Result {
         )?;
     }
     Ok(())
+}
+
+fn refuses_wrong_cursor_link(home: &Path) -> Result {
+    let bin = tempfile::tempdir()?;
+    let mut cmd = launch(home, "cursor", "worker")?;
+    cmd.env("ORCH_CURSOR_WORKER_MODEL", "m")
+        .env("PATH", bin.path());
+    super::symlink(std::env::current_exe()?, bin.path().join("cursor-agent"))?;
+    refused(&mut cmd, 1, "cursor-agent update --channel cursor")
 }

@@ -14,6 +14,7 @@ impl<'a> Scan<'a> {
             facts,
             left,
             download: None,
+            job: super::background::Job::Foreground,
         }
     }
 }
