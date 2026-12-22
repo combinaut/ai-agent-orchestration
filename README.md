@@ -50,7 +50,7 @@ curl -fsSL https://orch.combinaut.com/install | bash
 
 Open the [setup wizard](docs/installer.md#2-set-up), select your AI tools, review the plan and apply it. Restart your terminal and Herdr if prompted. The [installation guide](docs/installer.md) covers setup checks.
 
-![Setup checks your machine and detects AI tools](docs/assets/screens/setup.png)
+![Setup model picker with Claude Opus 5.6 selected as the default](docs/assets/screens/setup.png)
 
 ### 3. Start working
 

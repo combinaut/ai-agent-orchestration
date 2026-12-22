@@ -58,9 +58,9 @@ claude = ["haiku", "sonnet", "opus", "fable"]
 
 [models]
 # Model of the Coordinator
-coordinator = "claude-opus-5-5"
+coordinator = "claude-opus-5-6"
 # Model of the architects
-architect = "claude-opus-5-5"
+architect = "claude-opus-5-6"
 # Claude effort level of the Coordinator, passed as --effort at every start and recycle; empty passes no --effort, so the level saved in ~/.claude/settings.json or the model default applies, and a value overrides it
 coordinator_effort = ""
 # Claude effort level of the architects, passed as --effort at every start and recycle; empty passes no --effort, so the level saved in ~/.claude/settings.json or the model default applies, and a value overrides it

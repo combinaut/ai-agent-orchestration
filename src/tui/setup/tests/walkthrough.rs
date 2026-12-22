@@ -2,7 +2,7 @@ use super::*;
 
 const SAVED: &str = "pr.author='current-author'\n\
     providers.enabled=['claude','codex']\n\
-    models.coordinator='current-coordinator'\n\
+    models.coordinator='claude-opus-5-5'\n\
     models.architect='current-architect'\n\
     models.codex_worker='current-worker'\n\
     models.codex_smart='current-smart'\n\
@@ -13,6 +13,17 @@ const SAVED: &str = "pr.author='current-author'\n\
 fn first_run_stops_for_every_detected_answer() {
     let mut app = wizard();
     assert_eq!(app.value(Question::Setting(0)), "sleistner");
+    for role in 0..2 {
+        assert_eq!(app.value(Question::Model(0, role)), "claude-opus-5-6");
+        let choices = app.model_choices(0, role);
+        assert_eq!(choices[0].value.as_deref(), Some("claude-opus-5-6"));
+        assert!(choices[0].label.ends_with("current · default"));
+        assert!(
+            choices
+                .iter()
+                .any(|choice| choice.label == "claude-opus-5-5")
+        );
+    }
     accept_each_answer(&mut app);
 }
 
@@ -20,6 +31,7 @@ fn first_run_stops_for_every_detected_answer() {
 fn rerun_stops_for_every_saved_answer() {
     let mut app = configured_wizard(SAVED, false);
     assert_eq!(app.value(Question::Setting(0)), "current-author");
+    assert_eq!(app.value(Question::Model(0, 0)), "claude-opus-5-5");
     accept_each_answer(&mut app);
     assert_eq!(app.form.render().unwrap(), SAVED);
 }

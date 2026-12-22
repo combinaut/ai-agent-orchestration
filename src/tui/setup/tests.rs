@@ -129,7 +129,7 @@ fn other_empty_returns_to_list_and_non_empty_saves() {
     keys(&mut app, &[Key::Enter]);
     assert!(app.other.is_none());
     assert!(app.active() == Some(Question::Model(0, 0)));
-    assert_eq!(app.form.models[0][0], "claude-opus-5-5");
+    assert_eq!(app.form.models[0][0], "claude-opus-5-6");
 
     keys(&mut app, &[Key::Down; 5]);
     keys(&mut app, &[Key::Enter]);

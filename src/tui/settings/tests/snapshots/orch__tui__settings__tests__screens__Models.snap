@@ -9,8 +9,8 @@ expression: "picture(&mut app, 100, 26)"
 
   Claude
     tiers                     haiku, sonnet, opus, fable >  default
-    coordinator               claude-opus-5-5               default
-    architect                 claude-opus-5-5               default
+    coordinator               claude-opus-5-6               default
+    architect                 claude-opus-5-6               default
     coordinator effort        empty                         default
     architect effort          empty                         default
     worker effort             empty                         default

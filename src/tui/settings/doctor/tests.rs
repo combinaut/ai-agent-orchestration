@@ -18,7 +18,7 @@ fn model() -> Check {
         Finding {
             changes: vec![Change {
                 key: "models.architect",
-                current: "claude-opus-5-5".into(),
+                current: "claude-opus-5-6".into(),
                 model: "claude-opus-6".into(),
             }],
             ..Finding::bad("A newer model is available.")

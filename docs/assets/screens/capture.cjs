@@ -95,8 +95,10 @@ function panel(args, rows, ready, tab) {
   return new Promise((resolve, reject) => {
     let frame = '', raw = '', settle, initialized = false
     const answers = []
-    if (args === 'setup') answers.push(['Which AI tools', '\r'], ['Coordinator model  [', '\r'])
-    if (['Enter  install', 'start now'].includes(ready)) answers.push(['Architect model  [', '\r'.repeat(8)])
+    if (args === 'setup') answers.push(['Which AI tools', '\r'])
+    if (['Enter  install', 'start now'].includes(ready)) {
+      answers.push(['? Coordinator model', '\r'], ['? Architect model', '\r'.repeat(8)])
+    }
     if (ready === 'start now') answers.push(['Enter  install', '\r'])
     const timer = setTimeout(() => {
       reject(new Error(`${args} timed out\n${frame}`))
@@ -156,7 +158,7 @@ async function status() {
 async function main() {
   fixtures()
   const shots = [
-    ['setup', 'Setup', 'setup', 21, 'Architect model  ['],
+    ['setup', 'Setup', 'setup', 22, 'current · default'],
     ['settings', 'Settings', 'popup settings', 19, 'quota warning', 'Panels'],
     ['status-line-settings', 'Status line settings', 'popup settings', 16, 'Preview: Opus 5.5 | 81% 191k | atlas', 'Status line'],
     ['sidebar-settings', 'Sidebar settings', 'popup settings', 16, 'Architect::Search  3 workers', 'Sidebar'],

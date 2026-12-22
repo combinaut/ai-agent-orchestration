@@ -106,7 +106,7 @@ fn advisor_can_report_success() {
     fs::create_dir_all(&cache).unwrap();
     fs::write(
         cache.join("test-cc.json"),
-        r#"{"catalog":{"config":{"models":[{"id":"claude-opus-5-5"}]}}}"#,
+        r#"{"catalog":{"config":{"models":[{"id":"claude-opus-5-6"}]}}}"#,
     )
     .unwrap();
     fake(

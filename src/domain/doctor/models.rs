@@ -76,21 +76,17 @@ impl Catalog {
 #[test]
 fn preserves_tier() {
     let catalog = Catalog {
-        ids: vec!["claude-opus-5-2".into(), "claude-sonnet-6".into()],
+        ids: vec!["claude-opus-5-6".into(), "claude-sonnet-5-6".into()],
         ..Catalog::default()
     };
-    assert_eq!(
-        catalog
-            .successor(&generations().unwrap(), "claude-opus-5-1-20261010")
-            .unwrap()
-            .0,
-        "claude-opus-5-2"
-    );
-    assert!(
-        catalog
-            .successor(&generations().unwrap(), "claude-opus-5-2")
-            .is_none()
-    );
+    let re = generations().unwrap();
+    for (current, latest) in [
+        ("claude-opus-5-5-20261010", "claude-opus-5-6"),
+        ("claude-sonnet-5-5", "claude-sonnet-5-6"),
+    ] {
+        assert_eq!(catalog.successor(&re, current).unwrap().0, latest);
+        assert!(catalog.successor(&re, latest).is_none());
+    }
 }
 
 fn for_current(

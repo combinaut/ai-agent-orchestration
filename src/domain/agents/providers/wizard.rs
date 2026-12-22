@@ -38,7 +38,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         local: false,
         settings_order: 0,
         models: ["models.coordinator", "models.architect"],
-        defaults: ["claude-opus-5-5"; 2],
+        defaults: ["claude-opus-5-6"; 2],
         known: CLAUDE_MODELS,
     },
     Tool {

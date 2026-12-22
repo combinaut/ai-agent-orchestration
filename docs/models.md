@@ -6,7 +6,7 @@ For example, if Claude has used 60% and Codex has used 25%, Codex gets a task ei
 
 ## Choose the available models
 
-Press **prefix+shift+s** in Herdr and open the **Models** tab, or edit [settings](settings.md). Set `providers.enabled` to choose families and `providers.claude` to limit Claude tiers. The Coordinator and architects have separate model settings. For workers, choose from Claude, Codex, Gemini, Cursor and pi.
+Press **prefix+shift+s** in Herdr and open the **Models** tab, or edit [settings](settings.md). Set `providers.enabled` to choose families and `providers.claude` to limit Claude tiers. The Coordinator and architects have separate model settings, both defaulting to `claude-opus-5-6`. For workers, choose from Claude, Codex, Gemini, Cursor and pi.
 
 | Task | Typical choice |
 | --- | --- |
