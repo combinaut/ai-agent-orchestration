@@ -18,7 +18,7 @@ fn double_enter_on_plan_does_not_start_coordinator() {
     master.write_all(&[b'\r'; 6]).unwrap();
     terminal::picture(&mut master, b"Plan:");
     master.write_all(b"\r\r").unwrap();
-    terminal::picture(&mut master, b"Installed");
+    terminal::picture(&mut master, b"Coordinator.");
     master.write_all(b"\x1b").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success());
@@ -36,8 +36,8 @@ fn escape_skips_start_after_sign_in_checks() {
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
     master.write_all(&[b'\r'; 11]).unwrap();
-    let done = terminal::picture(&mut master, b"/coordinate");
-    assert!(done.contains("signed") && done.contains("login"), "{done}");
+    let done = terminal::picture(&mut master, b"Coordinator.");
+    assert!(done.contains("signed") && done.contains("Codex"), "{done}");
     master.write_all(b"\x1b").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success());
@@ -53,7 +53,7 @@ fn failed_start_reports_failure_after_setup() {
     let child = launch(root, &slave);
     terminal::picture(&mut master, b"\x1b[?2026l");
     master.write_all(&[b'\r'; 7]).unwrap();
-    terminal::picture(&mut master, b"Installed");
+    terminal::picture(&mut master, b"Coordinator.");
     master.write_all(b"\r").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(!exit(&child).success());
@@ -62,6 +62,7 @@ fn failed_start_reports_failure_after_setup() {
 
 pub(super) fn providers(root: &Path) {
     fake(root, "claude", "test \"$*\" = 'auth status'");
+    fake(root, "gh", "exit 0");
     fake(
         root,
         "herdr",

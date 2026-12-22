@@ -44,24 +44,21 @@ impl App {
     }
 
     pub(super) fn help(&self, q: Question) -> &str {
+        if self.other.is_some() {
+            return match q {
+                Question::Model(i, _) if TOOLS[i].local => {
+                    "Type a model as provider/model-id, or press Enter empty to go back."
+                }
+                _ => "Type a model id, or press Enter empty to go back.",
+            };
+        }
         match q {
             Question::Tools => "Enter keeps the selected tools. Space changes the selection.",
             Question::Setting(i) => self.form.fields[i].help,
-            Question::Model(0, 0) => {
-                "The model the Coordinator runs on. Enter keeps it, or type another."
-            }
-            Question::Model(0, _) => {
-                "The model architects run on. Enter keeps it, or type another."
-            }
-            Question::Model(i, _) if TOOLS[i].local => {
-                "Enter keeps it, or type a model as provider/model-id."
-            }
-            Question::Model(_, 0) => {
-                "The model for routine tasks. Enter keeps it, or type another."
-            }
-            Question::Model(_, _) => {
-                "The model for complex tasks. Enter keeps it, or type another."
-            }
+            Question::Model(0, 0) => "The model the Coordinator runs on. ↑↓ moves, Enter picks.",
+            Question::Model(0, _) => "The model architects run on. ↑↓ moves, Enter picks.",
+            Question::Model(_, 0) => "The model for routine tasks. ↑↓ moves, Enter picks.",
+            Question::Model(_, _) => "The model for complex tasks. ↑↓ moves, Enter picks.",
         }
     }
 
@@ -100,5 +97,56 @@ impl App {
             return format!("~/{}", tail.display());
         }
         value.clone()
+    }
+
+    pub(super) fn model_choices(&self, tool_idx: usize, role: usize) -> Vec<ModelChoice> {
+        let current = self.form.models[tool_idx][role].as_str();
+        let default = TOOLS[tool_idx].defaults[role];
+        let mut out = vec![];
+        if !current.is_empty() {
+            out.push(ModelChoice::id(current, true, current == default));
+        }
+        for &id in TOOLS[tool_idx].known {
+            if id != current {
+                out.push(ModelChoice::id(id, false, id == default));
+            }
+        }
+        if !default.is_empty() && default != current && !TOOLS[tool_idx].known.contains(&default) {
+            out.push(ModelChoice::id(default, false, true));
+        }
+        out.push(ModelChoice::other());
+        out
+    }
+}
+
+pub(super) struct ModelChoice {
+    pub(super) label: String,
+    pub(super) value: Option<String>,
+}
+
+impl ModelChoice {
+    fn id(id: &str, current: bool, default: bool) -> Self {
+        let tag = match (current, default) {
+            (true, true) => "current · default",
+            (true, false) => "current",
+            (false, true) => "default",
+            (false, false) => "",
+        };
+        let label = if tag.is_empty() {
+            id.into()
+        } else {
+            format!("{id:<26} {tag}")
+        };
+        Self {
+            label,
+            value: Some(id.into()),
+        }
+    }
+
+    fn other() -> Self {
+        Self {
+            label: "Other…".into(),
+            value: None,
+        }
     }
 }

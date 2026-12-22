@@ -11,6 +11,8 @@ use std::{
 
 #[path = "support/herdr_popups.rs"]
 mod herdr_popups;
+#[path = "support/herdr_selfcheck.rs"]
+mod herdr_selfcheck;
 #[path = "support/herdr_start.rs"]
 mod herdr_start;
 #[path = "support/herdr_wizard.rs"]

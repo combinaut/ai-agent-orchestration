@@ -6,7 +6,7 @@ use ratatui::{
     },
     style::{Color, Stylize},
     text::Text,
-    widgets::{Gauge, Paragraph},
+    widgets::{Gauge, List, ListItem, Paragraph},
 };
 
 pub(super) const LOGO: &str = "  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
@@ -21,7 +21,7 @@ impl App {
     pub(super) fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
         let hint = widgets::paragraph(theme::clean(&self.error).into()).fg(Color::Indexed(147));
-        let keys = widgets::paragraph(self.keys().into()).style(theme::FOOTER);
+        let keys = self.footer();
         let info = if self.stage == Stage::Install {
             1
         } else if self.error.is_empty() {
@@ -31,8 +31,7 @@ impl App {
         };
         let footer = widgets::height(&keys, area.width);
         let logo = Text::from(LOGO);
-        let show = self.stage != Stage::Done
-            && usize::from(area.width) >= logo.width()
+        let show = usize::from(area.width) >= logo.width()
             && area.height.saturating_sub(info + footer) >= 16;
         let [_, head, list, help, bottom] = Layout::vertical([
             Length(1),
@@ -51,6 +50,16 @@ impl App {
             f.render_widget(hint, help);
         }
         self.content(f, list, bottom, keys);
+    }
+
+    fn footer(&self) -> Paragraph<'static> {
+        let raw = self.keys();
+        let text = if raw.is_empty() {
+            String::new()
+        } else {
+            format!("  {raw}")
+        };
+        widgets::paragraph(text.into()).style(theme::FOOTER)
     }
 
     fn content(&mut self, f: &mut Frame, mut list: Rect, mut bottom: Rect, keys: Paragraph<'_>) {
@@ -80,64 +89,90 @@ impl App {
         let selected = match self.stage {
             Stage::Install => rows.iter().position(|r| r.starts_with('●')).unwrap_or(0),
             Stage::Done => 0,
-            _ if options > 0 => start + self.index,
-            _ => rows.len().saturating_sub(1),
+            _ => start.saturating_sub(1),
         };
-        let lines = rows
+        let list_h = u16::try_from(options)
+            .unwrap_or(u16::MAX)
+            .min(area.height.saturating_sub(2));
+        let top_area = Rect {
+            height: area.height.saturating_sub(list_h),
+            ..area
+        };
+        let lines = rows[..start]
             .iter()
             .enumerate()
-            .map(|(i, row)| {
-                let mut line = widgets::paragraph(format!("  {}", theme::clean(row)).into());
-                if selected == i && options > 0 {
-                    line = line.style(theme::SELECTED);
-                } else if row.starts_with("? ") {
-                    line = line.bold();
-                } else if row.starts_with("  ") {
-                    line = line.fg(Color::Indexed(147));
-                } else if selected == i {
-                    line = line.bold();
-                }
-                let height = widgets::height(&line, area.width);
-                (line, height)
-            })
+            .map(|(i, row)| format_line(row, selected == i, area.width))
             .collect();
-        self.draw_lines(f, area, lines, selected, start)
+        let y = draw_lines(f, top_area, lines, selected);
+        if options == 0 {
+            return y;
+        }
+        let opt_area = Rect::new(area.x, y, area.width, area.bottom().saturating_sub(y));
+        self.draw_options(f, opt_area, &rows[start..]);
+        opt_area.bottom()
     }
-    fn draw_lines(
-        &mut self,
-        f: &mut Frame,
-        area: Rect,
-        lines: Vec<(Paragraph<'_>, u16)>,
-        selected: usize,
-        start: usize,
-    ) -> u16 {
-        let mut skip = lines
+
+    fn draw_options(&mut self, f: &mut Frame, area: Rect, options: &[String]) {
+        let items: Vec<ListItem<'_>> = options
             .iter()
-            .take(selected + 1)
-            .fold(0u16, |n, (_, h)| n.saturating_add(*h))
-            .saturating_sub(area.height);
-        let mut y = area.y;
-        for (i, (p, height)) in lines.into_iter().enumerate() {
-            if skip >= height {
-                skip -= height;
-                continue;
+            .map(|row| ListItem::new(format!("  {}", theme::clean(row))))
+            .collect();
+        let list = List::new(items).highlight_style(theme::SELECTED);
+        f.render_stateful_widget(list, area, &mut self.list);
+        let offset = self.list.offset();
+        for row in 0..usize::from(area.height) {
+            let idx = offset + row;
+            if idx >= options.len() {
+                break;
             }
             let rect = Rect::new(
                 area.x,
-                y,
+                area.y + u16::try_from(row).unwrap_or(0),
                 area.width,
-                (height - skip).min(area.bottom() - y),
+                1,
             );
-            f.render_widget(p.scroll((skip, 0)), rect);
-            if i >= start {
-                self.hits.push((rect, i - start));
-            }
-            y = rect.bottom();
-            skip = 0;
-            if y >= area.bottom() {
-                break;
-            }
+            self.hits.push((rect, idx));
         }
-        y
     }
+}
+
+fn draw_lines(f: &mut Frame, area: Rect, lines: Vec<(Paragraph<'_>, u16)>, selected: usize) -> u16 {
+    let mut skip = lines
+        .iter()
+        .take(selected + 1)
+        .fold(0u16, |n, (_, h)| n.saturating_add(*h))
+        .saturating_sub(area.height);
+    let mut y = area.y;
+    for (p, height) in lines {
+        if skip >= height {
+            skip -= height;
+            continue;
+        }
+        let rect = Rect::new(
+            area.x,
+            y,
+            area.width,
+            (height - skip).min(area.bottom() - y),
+        );
+        f.render_widget(p.scroll((skip, 0)), rect);
+        y = rect.bottom();
+        skip = 0;
+        if y >= area.bottom() {
+            break;
+        }
+    }
+    y
+}
+
+fn format_line(row: &str, is_selected: bool, width: u16) -> (Paragraph<'_>, u16) {
+    let mut line = widgets::paragraph(format!("  {}", theme::clean(row)).into());
+    if row.starts_with("? ") {
+        line = line.bold();
+    } else if row.starts_with("  ") {
+        line = line.fg(Color::Indexed(147));
+    } else if is_selected {
+        line = line.bold();
+    }
+    let height = widgets::height(&line, width);
+    (line, height)
 }

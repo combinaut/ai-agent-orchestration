@@ -27,4 +27,4 @@ expression: "picture_at(&mut app, 84, 26)"
 
 
 
-Tab  select      Space  toggle      Enter  answer      Esc  quit
+  Tab  select      Space  toggle      Enter  answer      Esc  quit

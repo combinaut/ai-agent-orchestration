@@ -19,13 +19,16 @@ impl App {
         let Some((_, i)) = self.hits.iter().find(|(r, _)| r.contains(pos)) else {
             return;
         };
-        self.index = *i;
-        self.toggle();
+        self.list.select(Some(*i));
+        if self.active() == Some(Question::Tools) {
+            self.toggle();
+        }
     }
 
     fn toggle(&mut self) {
-        if self.index != 0 {
-            self.form.enabled[self.index] ^= true;
+        let selected = self.selected();
+        if selected != 0 {
+            self.form.enabled[selected] ^= true;
         }
     }
 
@@ -35,13 +38,43 @@ impl App {
             return;
         }
         match k.code {
-            Key::Tab if self.options() > 0 => self.index = (self.index + 1) % self.options(),
-            Key::Enter => self.answer(),
+            Key::Tab if self.options() > 0 => {
+                self.list
+                    .select(Some((self.selected() + 1) % self.options()));
+            }
+            Key::Enter => self.enter(),
             Key::Esc if self.stage == Stage::Plan && self.undo == Some(true) => {
                 self.undo = Some(false);
             }
             Key::Esc => self.visit(Stage::Exit),
             _ => self.input(k),
+        }
+    }
+
+    fn enter(&mut self) {
+        let Some(Question::Model(i, role)) = self.active() else {
+            return self.answer();
+        };
+        if let Some(text) = self.other.take() {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                self.list.select(Some(0));
+                self.editing = false;
+            } else {
+                self.form.models[i][role] = trimmed.into();
+                self.answer();
+            }
+            return;
+        }
+        let choices = self.model_choices(i, role);
+        if let Some(choice) = choices.into_iter().nth(self.selected()) {
+            if let Some(id) = choice.value {
+                self.form.models[i][role] = id;
+                self.answer();
+            } else {
+                self.other = Some(String::new());
+                self.editing = true;
+            }
         }
     }
 
@@ -51,8 +84,15 @@ impl App {
             Some(Question::Setting(i)) => {
                 return edit(&mut self.form.fields[i].text, k, &mut self.editing);
             }
-            Some(Question::Model(i, role)) => {
-                return edit(&mut self.form.models[i][role], k, &mut self.editing);
+            Some(Question::Model(..)) if self.other.is_some() => {
+                if let Some(text) = &mut self.other {
+                    edit(text, k, &mut self.editing);
+                }
+                return;
+            }
+            Some(Question::Model(..)) => {
+                self.step_list(k.code);
+                return;
             }
             _ => (),
         }
@@ -61,15 +101,35 @@ impl App {
             Key::Char('u') if self.stage == Stage::Plan && self.undo.is_some() => {
                 self.undo = Some(true);
             }
-            _ => self.index = widgets::step(self.index, k.code, self.options()),
+            _ => self.step_list(k.code),
         }
     }
 
+    fn step_list(&mut self, key: Key) {
+        let len = self.options();
+        if len == 0 {
+            return;
+        }
+        match key {
+            Key::Up | Key::Char('k' | 'K') => self.list.select_previous(),
+            Key::Down | Key::Char('j' | 'J') => {
+                self.list.select(Some((self.selected() + 1).min(len - 1)));
+            }
+            _ => (),
+        }
+    }
+
+    pub(super) fn selected(&self) -> usize {
+        self.list.selected().unwrap_or(0)
+    }
+
     pub(super) fn options(&self) -> usize {
-        if self.active() == Some(Question::Tools) {
-            TOOLS.len()
-        } else {
-            0
+        match self.active() {
+            Some(Question::Tools) => TOOLS.len(),
+            Some(Question::Model(i, role)) if self.other.is_none() => {
+                self.model_choices(i, role).len()
+            }
+            _ => 0,
         }
     }
 }

@@ -7,6 +7,7 @@ use crate::{
     external::{popup::now, usage::alert::avoided},
     tui::{
         readings::{date, name},
+        sidebar::icons::provider_glyph,
         theme,
     },
 };
@@ -22,12 +23,7 @@ impl App {
         if !self.appearance.icons {
             return name(p).into();
         }
-        let icon = match p {
-            Provider::Claude => '\u{102000}',
-            Provider::Codex => '\u{10200f}',
-            Provider::Gemini => '\u{10200e}',
-        };
-        format!("{icon} {}", name(p))
+        format!("{} {}", provider_glyph(p), name(p))
     }
 
     pub(super) fn tabs(&self) -> Line<'static> {

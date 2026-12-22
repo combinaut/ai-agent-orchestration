@@ -19,6 +19,8 @@ pub(crate) fn ai_enabled() -> bool {
     settings::resolved().is_ok_and(|v| v["ORCH_DOCTOR_AI"] == "1")
 }
 mod catalog;
+mod done;
+pub(crate) use done::{DoneCheck, verify_done};
 mod install;
 mod local;
 pub(crate) use local::binding;

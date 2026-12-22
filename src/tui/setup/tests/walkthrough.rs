@@ -53,10 +53,10 @@ fn accept_each_answer(app: &mut App) {
 
 fn assert_prompt(app: &mut App, question: Question) {
     let frame = picture_at(app, 110, 36);
-    let prompt = if question == Question::Tools {
-        "? Which AI tools should the kit use?".into()
-    } else {
-        format!("? {}  [ {} ]", app.label(question), app.value(question))
+    let prompt = match question {
+        Question::Tools => "? Which AI tools should the kit use?".into(),
+        Question::Model(..) => format!("? {}", app.label(question)),
+        Question::Setting(_) => format!("? {}  [ {} ]", app.label(question), app.value(question)),
     };
     assert!(
         frame.contains(&format!("{prompt}\n    {}", app.help(question))),

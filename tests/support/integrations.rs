@@ -30,7 +30,8 @@ fn offline_plugins_font_keys_and_services() {
         "[watchers]\nservice=true\n[herdr]\nbin='/bin/herdr'\nsocket='/a&b'\n[pr]\nauthor='me'\n",
     )
     .unwrap();
-    install_env(root, "herdr");
+    let output = install_env(root, "herdr");
+    assert!(!output.contains("Run herdr server reload-config"));
     check_integrations(root);
 }
 
@@ -38,6 +39,7 @@ fn check_integrations(root: &std::path::Path) {
     let plugins = fs::read_to_string(root.join("bin/plugins")).unwrap();
     assert_eq!(plugins.matches("plugin link ").count(), 6);
     assert!(!plugins.contains("action invoke"));
+    assert!(!plugins.contains("server reload-config"));
     let keys = fs::read_to_string(root.join(".config/herdr/config.toml")).unwrap();
     assert_eq!(keys.matches("[[keys.command]]").count(), 3);
     let mac = cfg!(target_os = "macos");
@@ -127,7 +129,6 @@ fn live_install_names_owner_and_retry() {
 
 pub(super) fn assert_hints(output: &str, adapter: &str) {
     if adapter == "herdr" {
-        assert!(output.contains("Run herdr server reload-config"));
         return;
     }
     assert_eq!(output.matches("denies a forbidden command").count(), 2);

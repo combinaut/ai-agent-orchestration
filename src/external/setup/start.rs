@@ -11,15 +11,55 @@ pub(crate) fn signed_in(id: &str) -> bool {
     child::run(program, |cmd| cmd.args(args)).is_ok_and(|out| out.status.success())
 }
 
+pub(crate) fn run_logins(logins: &[(&str, &str, &[&str])]) -> Result<(), Error> {
+    for &(label, program, args) in logins {
+        let cmd_text = if args.is_empty() {
+            program.to_owned()
+        } else {
+            format!("{program} {}", args.join(" "))
+        };
+        let status = Command::new(program).args(args).status().map_err(|_| {
+            Error::Probe(format!(
+                "{label} sign-in could not start. Run `{cmd_text}` and then `orch start`."
+            ))
+        })?;
+        if !status.success() {
+            return Err(Error::Probe(format!(
+                "{label} sign-in did not finish. Run `{cmd_text}` and then `orch start`."
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn start() -> Result<(), Error> {
     let status = Command::new(std::env::current_exe()?)
         .arg("start")
         .status()
-        .map_err(|err| Error::Probe(format!("Installed, but could not run orch start: {err}")))?;
+        .map_err(|_| {
+            Error::Probe("Installed, but orch start could not start. Run `orch start`.".into())
+        })?;
     if !status.success() {
-        return Err(Error::Probe(format!(
-            "Installed, but orch start failed ({status})"
-        )));
+        return Err(Error::Probe(
+            "Installed, but orch start could not finish. Run `orch start` after fixing the issue above.".into(),
+        ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run_logins;
+
+    #[test]
+    fn run_logins_succeeds_and_maps_failure_without_exit_code() {
+        run_logins(&[("Claude", "true", &[])]).unwrap();
+
+        let err = run_logins(&[("Codex", "false", &[])])
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("Codex sign-in did not finish"), "{err}");
+        assert!(err.contains("Run `false`"), "{err}");
+        assert!(!err.contains("exit status"), "{err}");
+    }
 }

@@ -80,7 +80,7 @@ impl Context {
             )
         })
     }
-    fn agents(&self) -> Result<Finding> {
+    pub(super) fn agents(&self) -> Result<Finding> {
         let mut cmd = Exec::cmd(self.herdr()).args(["agent", "list"]);
         if variable("HERDR_SOCKET_PATH").is_none()
             && let Some(socket) = self
@@ -105,7 +105,7 @@ impl Context {
             agents.len()
         )))
     }
-    fn gemini(&self) -> Finding {
+    pub(super) fn gemini(&self) -> Finding {
         if self.values.is_empty() {
             return Finding::bad("Fix settings to determine whether Gemini is enabled.");
         }
@@ -124,7 +124,7 @@ impl Context {
         }
         Finding::good("Gemini rules and guard are installed.")
     }
-    fn codex(&self) -> Result<Finding> {
+    pub(super) fn codex(&self) -> Result<Finding> {
         if self.values.is_empty() {
             return Ok(Finding::bad(
                 "Fix settings to determine whether Codex is enabled.",

@@ -1,7 +1,7 @@
-use super::{App, AtomicBool, DefaultTerminal, Error, Form, Session, Stage, detect, install};
+use super::{App, AtomicBool, DefaultTerminal, Error, Form, Session, Stage, detect, rows};
 use crossterm::event;
 use rustix::termios::{QueueSelector, tcflush};
-use std::{io, time::Duration};
+use std::{io, sync::atomic::Ordering, time::Duration};
 
 pub(super) fn discard_input() -> io::Result<()> {
     tcflush(io::stdin(), QueueSelector::IFlush).map_err(io::Error::from)?;
@@ -95,4 +95,52 @@ pub(super) fn preview(app: &mut App, session: &mut Session, config: &mut String)
             app.error = error.to_string();
         }
     }
+}
+
+fn install(
+    app: &mut App,
+    session: &Session,
+    config: &str,
+    term: &mut DefaultTerminal,
+    stop: &AtomicBool,
+) -> Result<(), Error> {
+    term.draw(|f| app.draw(f))?;
+    let mut notes = vec![];
+    session.apply(config, |index, _, event| {
+        if let crate::external::setup::ApplyEvent::Notice(s) = event {
+            notes.push(s.to_owned());
+        }
+        if !matches!(event, crate::external::setup::ApplyEvent::Start) {
+            return Ok(());
+        }
+        if stop.load(Ordering::Relaxed) {
+            return Err(io::Error::from(io::ErrorKind::Interrupted).into());
+        }
+        app.current = index;
+        term.draw(|f| app.draw(f))?;
+        Ok(())
+    })?;
+    app.current = app.groups.iter().map(|g| g.rows.len()).sum();
+    term.draw(|f| app.draw(f))?;
+    finish_done(app, &session.facts, notes);
+    Ok(())
+}
+
+fn finish_done(app: &mut App, facts: &crate::domain::setup::Facts, notes: Vec<String>) {
+    let checks = crate::external::doctor::verify_done(
+        facts.settings.herdr && !facts.links_only,
+        &app.form.enabled,
+    );
+    let gh_ok = checks
+        .iter()
+        .any(|c| c.label == "Watchers can reach GitHub")
+        || checks
+            .iter()
+            .any(|c| !c.ok && c.label == "Watchers cannot reach GitHub");
+    app.logins = rows::missing_logins(&app.form, crate::external::setup::start::signed_in, gh_ok);
+    app.finish = rows::done_rows(&checks, &app.logins, facts.integration.font.is_some());
+    app.finish.extend(notes);
+    app.finish
+        .extend(crate::external::setup::chrome::guide(facts));
+    app.visit(Stage::Done);
 }

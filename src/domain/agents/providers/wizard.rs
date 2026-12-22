@@ -6,7 +6,23 @@ pub(crate) struct Tool {
     settings_order: usize,
     pub models: [&'static str; 2],
     pub defaults: [&'static str; 2],
+    pub known: &'static [&'static str],
 }
+
+const CLAUDE_MODELS: &[&str] = &["claude-opus-5-5", "claude-sonnet-6"];
+const CODEX_MODELS: &[&str] = &[
+    "gpt-5.6-terra",
+    "gpt-6.1-sol",
+    "gpt-6.2-sol",
+    "gpt-6.3-astra",
+];
+const GEMINI_MODELS: &[&str] = &[
+    "gemini-4-neon-medium",
+    "gemini-4-neon-high",
+    "gemini-4-hydrogen-medium",
+];
+const CURSOR_MODELS: &[&str] = &["grok-4.7-medium", "grok-4.7-high"];
+const PI_MODELS: &[&str] = &[];
 
 pub(crate) const TOOLS: &[Tool] = &[
     Tool {
@@ -17,6 +33,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         settings_order: 0,
         models: ["models.coordinator", "models.architect"],
         defaults: ["claude-opus-5-5"; 2],
+        known: CLAUDE_MODELS,
     },
     Tool {
         id: "codex",
@@ -26,6 +43,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         settings_order: 1,
         models: ["models.codex_worker", "models.codex_smart"],
         defaults: ["gpt-5.6-terra", "gpt-6.1-sol"],
+        known: CODEX_MODELS,
     },
     Tool {
         id: "gemini",
@@ -35,6 +53,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         settings_order: 4,
         models: ["models.gemini_worker", "models.gemini_smart"],
         defaults: ["gemini-4-neon-medium", "gemini-4-neon-high"],
+        known: GEMINI_MODELS,
     },
     Tool {
         id: "cursor",
@@ -44,6 +63,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         settings_order: 3,
         models: ["models.cursor_worker", "models.cursor_smart"],
         defaults: ["grok-4.7-medium", "grok-4.7-high"],
+        known: CURSOR_MODELS,
     },
     Tool {
         id: "pi",
@@ -53,6 +73,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         settings_order: 2,
         models: ["models.pi_worker", "models.pi_smart"],
         defaults: [""; 2],
+        known: PI_MODELS,
     },
 ];
 

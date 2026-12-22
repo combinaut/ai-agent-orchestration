@@ -1,32 +1,5 @@
+pub(super) use super::done::{Login, done_rows, missing_logins};
 use super::{App, Question, Stage, TOOLS};
-
-pub(super) fn finish(herdr: bool, font: bool, hints: Vec<(&str, &str)>) -> Vec<String> {
-    let mut steps = vec![];
-    if font {
-        steps.push("Restart your terminal, so the sidebar logos load.".to_owned());
-    }
-    if herdr {
-        steps.push("Restart Herdr.".to_owned());
-    }
-    steps.extend(
-        hints
-            .into_iter()
-            .map(|(label, hint)| format!("{label}: {hint}")),
-    );
-    let mut lines = vec![];
-    if !steps.is_empty() {
-        lines.push("To finish".into());
-        lines.extend(
-            steps
-                .iter()
-                .enumerate()
-                .map(|(i, s)| format!("{}. {s}", i + 1)),
-        );
-        lines.push(String::new());
-    }
-    lines.push("Change settings later: orch setup".into());
-    lines
-}
 
 impl App {
     pub(super) fn rows(&self) -> Vec<String> {
@@ -36,16 +9,12 @@ impl App {
                     .chain(self.groups.iter().map(|g| g.progress(self.current)))
                     .collect();
             }
-            Stage::Done => {
-                let title = if self.undo == Some(true) {
-                    "✓ Setup undone"
-                } else {
-                    "✓ Installed"
-                };
-                return std::iter::once(title.into())
+            Stage::Done if self.undo == Some(true) => {
+                return std::iter::once("✔ Setup undone".into())
                     .chain(self.finish.clone())
                     .collect();
             }
+            Stage::Done => return self.finish.clone(),
             Stage::Exit => return vec![],
             _ => self.form.detected.checks.clone(),
         };
@@ -68,6 +37,16 @@ impl App {
                 rows.push("? Which AI tools should the kit use?".into());
                 rows.push(format!("  {}", self.help(Question::Tools)));
                 rows.extend((0..TOOLS.len()).map(|i| self.tool(i)));
+            }
+            Some(q @ Question::Model(i, role)) if self.other.is_none() => {
+                rows.push(format!("? {}", self.label(q)));
+                rows.push(format!("  {}", self.help(q)));
+                rows.extend(self.model_choices(i, role).into_iter().map(|c| c.label));
+            }
+            Some(q @ Question::Model(..)) => {
+                let text = self.other.as_deref().unwrap_or("");
+                rows.push(format!("? {}  [ {text} ]", self.label(q)));
+                rows.push(format!("  {}", self.help(q)));
             }
             Some(q) => {
                 rows.push(format!("? {}  [ {} ]", self.label(q), self.value(q)));
@@ -106,47 +85,46 @@ impl App {
 
     pub(super) fn keys(&self) -> &'static str {
         match self.stage {
-            Stage::Plan if self.undo == Some(true) => "Enter  confirm undo      Esc  cancel",
-            Stage::Plan if !self.error.is_empty() && self.undo.is_some() => {
-                "Enter  Review setup      u  undo setup      Esc  quit"
-            }
-            Stage::Plan if !self.error.is_empty() => "Enter  Review setup      Esc  quit",
-            Stage::Plan if self.undo.is_some() => {
-                "Enter  install      u  undo setup      Esc  quit"
-            }
-            Stage::Plan => "Enter  install      Esc  quit",
+            Stage::Plan => self.plan_keys(),
             Stage::Ask(0) => "Tab  select      Space  toggle      Enter  answer      Esc  quit",
+            Stage::Ask(_)
+                if self
+                    .active()
+                    .is_some_and(|q| matches!(q, Question::Model(..)))
+                    && self.other.is_none() =>
+            {
+                "↑↓  move      Enter  pick      Esc  quit"
+            }
+            Stage::Ask(_)
+                if self
+                    .active()
+                    .is_some_and(|q| matches!(q, Question::Model(..))) =>
+            {
+                "Type to edit      Ctrl+U  clear      Enter  accept      Esc  quit"
+            }
             Stage::Ask(_) => "Type to edit      Ctrl+U  clear      Enter  answer      Esc  quit",
-            Stage::Done if self.undo != Some(true) => "Enter  start now      Esc  quit",
+            Stage::Done if self.undo != Some(true) => "Enter start · Esc quit",
             Stage::Done => "Enter  close",
             _ => "",
         }
     }
-}
 
-pub(super) fn next_steps(form: &super::Form, signed_in: impl Fn(&str) -> bool) -> Vec<String> {
-    let mut lines = vec!["Next steps".into()];
-    for (tool, enabled) in TOOLS.iter().zip(form.enabled) {
-        if !enabled {
-            continue;
+    fn plan_keys(&self) -> &'static str {
+        if self.undo == Some(true) {
+            return "Enter  confirm undo      Esc  cancel";
         }
-        let login = match tool.id {
-            "claude" => "claude auth login",
-            "codex" => "codex login",
-            "gemini" => "agy login",
-            _ => continue,
-        };
-        if signed_in(tool.id) {
-            lines.push(format!("✔ {} signed in", tool.name));
-        } else {
-            lines.push(login.into());
+        if !self.error.is_empty() {
+            return if self.undo.is_some() {
+                "Enter  Review setup      u  undo setup      Esc  quit"
+            } else {
+                "Enter  Review setup      Esc  quit"
+            };
+        }
+        match (self.groups.is_empty(), self.undo.is_some()) {
+            (true, true) => "Enter  done      u  undo setup      Esc  quit",
+            (true, false) => "Enter  done      Esc  quit",
+            (false, true) => "Enter  install      u  undo setup      Esc  quit",
+            (false, false) => "Enter  install      Esc  quit",
         }
     }
-    lines.extend([
-        "herdr".into(),
-        "claude".into(),
-        "/coordinate".into(),
-        String::new(),
-    ]);
-    lines
 }

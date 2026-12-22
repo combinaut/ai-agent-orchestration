@@ -3,28 +3,28 @@ source: src/tui/setup/tests.rs
 expression: "picture_at(&mut app, 84, 26)"
 ---
 
-  ✓ Installed
-  Next steps
+  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
+  █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
+
+  █▀█ █▀█ █▀▀ █ █ █▀▀ █▀ ▀█▀ █▀█ ▄▀█ ▀█▀ █ █▀█ █▄ █
+  █▄█ █▀▄ █▄▄ █▀█ ██▄ ▄█  █  █▀▄ █▀█  █  █ █▄█ █ ▀█
+
+  one Coordinator · many architects · workers in panes you can watch
+
+  🎉   You're ready to go
+
+  ✔ orch 1.2.1 installed
+  ✔ Herdr reloaded · sidebar on
   ✔ Claude Code signed in
-  codex login
-  herdr
-  claude
-  /coordinate
+  ✔ Hooks and skills in place
+  ✔ Watchers can reach GitHub
+  ☐ Codex: not signed in yet. Enter signs you in
+
+  Press Enter to start. orch signs you in where needed
+  (Codex) and opens your Coordinator.
+
+  Change settings any time: orch setup
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Enter  start now      Esc  quit
+  Enter start · Esc quit

@@ -69,7 +69,7 @@ impl Group {
             return format!("● {}   {text}", self.title);
         }
         let state = if self.rows.last().is_some_and(|(n, _)| *n < index) {
-            "✓"
+            "✔"
         } else {
             "○"
         };

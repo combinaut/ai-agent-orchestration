@@ -1,0 +1,30 @@
+---
+source: src/tui/setup/tests/layout.rs
+expression: "picture_at(&mut app, 84, 26)"
+---
+
+  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
+  █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
+
+  █▀█ █▀█ █▀▀ █ █ █▀▀ █▀ ▀█▀ █▀█ ▄▀█ ▀█▀ █ █▀█ █▄ █
+  █▄█ █▀▄ █▄▄ █▀█ ██▄ ▄█  █  █▀▄ █▀█  █  █ █▄█ █ ▀█
+
+  one Coordinator · many architects · workers in panes you can watch
+
+  🎉   You're ready to go
+
+  ✔ orch 1.2.1 installed
+  ✔ Herdr reloaded · sidebar on
+  ✔ Claude Code signed in
+  ✔ Hooks and skills in place
+  ☐ Claude, Gemini, GitHub: not signed in yet. Enter signs you in
+
+  Press Enter to start. orch signs you in where needed
+  (Claude, Gemini, GitHub) and opens your Coordinator.
+
+  Sidebar icons show after your next terminal restart.
+  Change settings any time: orch setup
+
+
+
+  Enter start · Esc quit

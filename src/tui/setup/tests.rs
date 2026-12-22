@@ -30,8 +30,24 @@ fn configured_wizard(config: &str, first: bool) -> App {
         Action::Register("/watcher".into()),
     ];
     let mut app = App::new(form, &actions, 64);
-    app.finish = rows::next_steps(&app.form, |id| id == "claude");
+    app.logins = rows::missing_logins(&app.form, |id| id == "claude", true);
+    let checks = sample_done_checks(true);
+    app.finish = rows::done_rows(&checks, &app.logins, false);
     app
+}
+
+fn sample_done_checks(gh_ok: bool) -> Vec<crate::external::doctor::DoneCheck> {
+    use crate::external::doctor::DoneCheck;
+    let mut checks = vec![
+        DoneCheck::good(format!("orch {} installed", env!("CARGO_PKG_VERSION"))),
+        DoneCheck::good("Herdr reloaded · sidebar on"),
+        DoneCheck::good("Claude Code signed in"),
+        DoneCheck::good("Hooks and skills in place"),
+    ];
+    if gh_ok {
+        checks.push(DoneCheck::good("Watchers can reach GitHub"));
+    }
+    checks
 }
 
 fn picture_at(app: &mut App, w: u16, height: u16) -> String {
@@ -84,17 +100,36 @@ fn input_waits_for_the_first_frame() {
 }
 
 #[test]
-fn typing_replaces_the_prefilled_model() {
+fn pick_list_moves_and_picks() {
     let mut app = wizard();
     app.ready = true;
-    keys(&mut app, &[Key::Enter]);
-    keys(&mut app, &[Key::Char('x'), Key::Char('y'), Key::Enter]);
+    keys(&mut app, &[Key::Enter, Key::Down, Key::Enter]);
     let doc = app.form.render().unwrap().parse::<toml::Table>().unwrap();
+    assert_eq!(
+        doc["models"]["coordinator"].as_str(),
+        Some("claude-sonnet-6")
+    );
     assert_eq!(
         doc["models"]["codex_worker"].as_str(),
         Some("gpt-5.6-terra")
     );
-    assert_eq!(doc["models"]["coordinator"].as_str(), Some("xy"));
+}
+
+#[test]
+fn other_empty_returns_to_list_and_non_empty_saves() {
+    let mut app = wizard();
+    app.ready = true;
+    keys(&mut app, &[Key::Enter, Key::Down, Key::Down, Key::Enter]);
+    assert!(app.other.is_some());
+    keys(&mut app, &[Key::Enter]);
+    assert!(app.other.is_none());
+    assert!(app.active() == Some(Question::Model(0, 0)));
+    assert_eq!(app.form.models[0][0], "claude-opus-5-5");
+
+    keys(&mut app, &[Key::Down, Key::Down, Key::Enter]);
+    keys(&mut app, &[Key::Char('x'), Key::Char('y'), Key::Enter]);
+    assert!(app.other.is_none());
+    assert_eq!(app.form.models[0][0], "xy");
 }
 
 #[test]
@@ -145,26 +180,6 @@ fn logo_follows_terminal_width_through_the_plan() {
         assert!(picture_at(&mut app, width, 28).contains(view::LOGO));
         assert!(!picture_at(&mut app, width - 1, 28).contains("▄▀█"));
     }
-}
-
-#[test]
-fn next_steps_only_offer_missing_logins_for_enabled_tools() {
-    let mut app = wizard();
-    app.form.enabled[2] = true;
-    let steps = rows::next_steps(&app.form, |id| id == "codex");
-    assert_eq!(
-        steps,
-        [
-            "Next steps",
-            "claude auth login",
-            "✔ Codex signed in",
-            "agy login",
-            "herdr",
-            "claude",
-            "/coordinate",
-            ""
-        ]
-    );
 }
 
 mod layout;

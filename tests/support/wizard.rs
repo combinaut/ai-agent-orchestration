@@ -39,7 +39,7 @@ fn wizard(root: &Path, first: bool) {
     );
     let done = if first {
         master.write_all(b"\r\r\rtester\r\r\r\r").unwrap();
-        let done = picture(&mut master, b"Installed");
+        let done = picture(&mut master, b"Coordinator.");
         master.write_all(b"\r").unwrap();
         done
     } else {
@@ -51,7 +51,7 @@ fn wizard(root: &Path, first: bool) {
     let last = done + &picture(&mut master, b"\x1b[?1049l");
     if first {
         assert!(
-            last.contains("Installed") && last.contains("login") && last.contains("PATH"),
+            last.contains("installed") && last.contains("GitHub"),
             "{last}"
         );
         assert!(!last.contains("Restart Herdr"));
@@ -168,7 +168,7 @@ fn interactive_service_answers_override_empty_exports() {
     master
         .write_all(b"\r\r\r\r/answer/herdr\r/answer/socket\r\r")
         .unwrap();
-    terminal::picture(&mut master, b"Installed");
+    terminal::picture(&mut master, b"Coordinator.");
     master.write_all(b"\x1b").unwrap();
     let screen = terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success(), "{screen}");

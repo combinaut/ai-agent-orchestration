@@ -111,6 +111,9 @@ impl<'a> Writer<'a> {
     }
 
     fn reload(&mut self) {
+        if herdr::call(self.facts, &["workspace", "list"]).is_err() {
+            return;
+        }
         if let Err(error) = herdr::call(self.facts, &["server", "reload-config"]) {
             self.notice = Some(format!(
                 "Herdr did not reload its config. Run herdr server reload-config ({error})"

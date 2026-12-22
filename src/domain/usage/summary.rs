@@ -1,4 +1,5 @@
 use super::{Provider, Window, window::Pace};
+use crate::tui::sidebar::icons::provider_glyph;
 use serde_json::Value;
 
 fn style(text: &str, rgb: &str, color: bool) -> String {
@@ -33,12 +34,17 @@ fn reading(items: &Value, now: f64, color: bool) -> String {
 }
 
 fn tag(p: Provider, color: bool, icons: bool) -> String {
-    let (letter, icon, rgb) = match p {
-        Provider::Claude => ("C", "\u{102000}", "184;87;58"),
-        Provider::Codex => ("X", "\u{10200f}", "0;125;139"),
-        Provider::Gemini => ("G", "\u{10200e}", GREEN),
+    let (letter, rgb) = match p {
+        Provider::Claude => ("C", "184;87;58"),
+        Provider::Codex => ("X", "0;125;139"),
+        Provider::Gemini => ("G", GREEN),
     };
-    style(if icons { icon } else { letter }, rgb, color)
+    let symbol = if icons {
+        provider_glyph(p).to_string()
+    } else {
+        letter.into()
+    };
+    style(&symbol, rgb, color)
 }
 
 pub(crate) fn sample_line(color: bool, icons: bool) -> String {

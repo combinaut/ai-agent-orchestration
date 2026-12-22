@@ -129,7 +129,7 @@ fn defaults(detected: &Detection) -> [Suggestion<'_>; 3] {
     [
         (
             "pr.author",
-            "PR author",
+            "PR author (GitHub login)",
             "GitHub login for pull request watchers. Enter keeps it, or type another.",
             detected.author.as_str(),
         ),

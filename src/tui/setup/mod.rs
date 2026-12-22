@@ -1,3 +1,4 @@
+mod done;
 mod input;
 mod questions;
 use questions::Question;
@@ -21,7 +22,7 @@ use crossterm::{
     execute, terminal,
 };
 use plan::Group;
-use ratatui::{DefaultTerminal, Frame};
+use ratatui::{DefaultTerminal, Frame, widgets::ListState};
 use rustix::termios::{QueueSelector, tcflush};
 use std::{
     io,
@@ -43,7 +44,8 @@ enum Stage {
 struct App {
     stage: Stage,
     form: Form,
-    index: usize,
+    list: ListState,
+    other: Option<String>,
     editing: bool,
     groups: Vec<Group>,
     current: usize,
@@ -52,6 +54,7 @@ struct App {
     ready: bool,
     start: bool,
     error: String,
+    logins: Vec<rows::Login>,
     finish: Vec<String>,
     summary: String,
     refusals: Vec<String>,
@@ -63,7 +66,8 @@ impl App {
         Self {
             stage: Stage::Ask(0),
             form,
-            index: 0,
+            list: ListState::default().with_selected(Some(0)),
+            other: None,
             editing: false,
             groups: plan::groups(actions),
             current: 0,
@@ -72,6 +76,7 @@ impl App {
             ready: false,
             start: false,
             error: String::new(),
+            logins: vec![],
             finish: vec![],
             summary: plan::summary(actions, linked),
             refusals: plan::refusals(actions),
@@ -80,7 +85,8 @@ impl App {
     }
     fn visit(&mut self, stage: Stage) {
         self.stage = stage;
-        self.index = 0;
+        self.list.select(Some(0));
+        self.other = None;
         self.editing = false;
         self.hits.clear();
         self.error.clear();
@@ -98,8 +104,7 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
     app.configure(session);
     let stop = window::signals()?;
     let (screen, mut term) = window::Screen::enter()?;
-    let result = drive(&mut app, session, &mut term, &stop);
-    match result {
+    match drive(&mut app, session, &mut term, &stop) {
         Err(Error::Io(e))
             if e.kind() == io::ErrorKind::Interrupted || e.raw_os_error() == Some(5) =>
         {
@@ -107,12 +112,17 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
         }
         result => {
             result?;
-            drop(term);
-            drop(screen);
+            drop((term, screen));
             if !app.finish.is_empty() && app.undo != Some(true) {
                 crate::external::setup::radar_choice(&session.facts, true)?;
             }
             if app.start {
+                let steps: Vec<_> = app
+                    .logins
+                    .iter()
+                    .map(|l| (l.label, l.program, l.args))
+                    .collect();
+                crate::external::setup::start::run_logins(&steps)?;
                 crate::external::setup::start::start()?;
             }
             Ok(ExitCode::SUCCESS)
@@ -156,44 +166,5 @@ fn drive(
             term.draw(|f| app.draw(f))?;
         }
     }
-    Ok(())
-}
-
-fn install(
-    app: &mut App,
-    session: &Session,
-    config: &str,
-    term: &mut DefaultTerminal,
-    stop: &AtomicBool,
-) -> Result<(), Error> {
-    term.draw(|f| app.draw(f))?;
-    let mut notes = vec![];
-    session.apply(config, |index, _, event| {
-        if let crate::external::setup::ApplyEvent::Notice(s) = event {
-            notes.push(s.to_owned());
-        }
-        if !matches!(event, crate::external::setup::ApplyEvent::Start) {
-            return Ok(());
-        }
-        if stop.load(Ordering::Relaxed) {
-            return Err(io::Error::from(io::ErrorKind::Interrupted).into());
-        }
-        app.current = index;
-        term.draw(|f| app.draw(f))?;
-        Ok(())
-    })?;
-    app.current = app.groups.iter().map(|g| g.rows.len()).sum();
-    term.draw(|f| app.draw(f))?;
-    let facts = &session.facts;
-    app.finish = rows::next_steps(&app.form, crate::external::setup::start::signed_in);
-    app.finish.extend(rows::finish(
-        facts.settings.herdr && !facts.links_only,
-        facts.integration.font.is_some(),
-        crate::external::setup::hints(facts),
-    ));
-    app.finish.extend(notes);
-    app.finish
-        .extend(crate::external::setup::chrome::guide(facts));
-    app.visit(Stage::Done);
     Ok(())
 }

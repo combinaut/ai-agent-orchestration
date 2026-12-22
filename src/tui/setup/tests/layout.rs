@@ -13,7 +13,7 @@ fn setup_screens_leave_the_top_row_blank() {
     for stage in stages {
         app.visit(stage);
         assert_top_row(&mut app, 50, false);
-        assert_top_row(&mut app, 80, stage != Stage::Done);
+        assert_top_row(&mut app, 80, true);
     }
 }
 
@@ -41,30 +41,17 @@ fn escape_quits_after_undo() {
 #[test]
 fn done_fits_at_eighty_columns_and_twenty_four_rows() {
     let mut app = wizard();
-    app.finish.extend(rows::finish(
-        true,
-        true,
-        vec![
-            ("PATH", "add ~/.local/bin"),
-            ("Watchers", "check orch status"),
-        ],
-    ));
-    app.finish.extend([
-        "Install note: settings backed up".into(),
-        "Chrome: Developer mode on → Load unpacked → ⌘⇧G → paste → Open".into(),
-    ]);
+    app.logins = rows::missing_logins(&app.form, |id| id == "claude", false);
+    app.finish = rows::done_rows(&sample_done_checks(false), &app.logins, true);
     app.visit(Stage::Done);
     let frame = picture_at(&mut app, 80, 24);
     for line in [
-        "✓ Installed",
-        "✔ Claude Code signed in",
-        "codex login",
-        "/coordinate",
-        "4. Watchers",
-        "Change settings later",
-        "Install note:",
-        "Chrome: Developer mode on",
-        "Enter  start now      Esc  quit",
+        "You're ready to go",
+        "✔ Herdr reloaded · sidebar on",
+        "☐ Codex, GitHub: not signed in yet. Enter signs you in",
+        "Sidebar icons show after your next terminal restart.",
+        "Change settings any time: orch setup",
+        "  Enter start · Esc quit",
     ] {
         assert!(frame.contains(line), "missing {line:?}\n{frame}");
     }
@@ -88,7 +75,11 @@ fn active_question_has_a_marker_and_adjacent_help() {
     let mut app = wizard();
     app.visit(Stage::Ask(2));
     let frame = picture_at(&mut app, 84, 26);
-    assert!(frame.contains("? Architect model  [ claude-opus-5-5 ]\n    The model architects run on. Enter keeps it, or type another."), "{frame}");
+    assert!(
+        frame
+            .contains("? Architect model\n    The model architects run on. ↑↓ moves, Enter picks."),
+        "{frame}"
+    );
 }
 
 #[test]
@@ -117,7 +108,7 @@ fn plan_has_one_blank_line_before_keys() {
     for height in [18, 26, 36] {
         let frame = picture_at(&mut app, 84, height);
         assert!(
-            frame.contains(&format!("{}\n\nEnter  install", app.summary)),
+            frame.contains(&format!("{}\n\n  Enter  install", app.summary)),
             "{frame}"
         );
     }
@@ -132,8 +123,40 @@ fn undo_appears_only_in_the_plan_footer_when_available() {
     app.undo = Some(false);
     let repeat = picture_at(&mut app, 80, 24);
     assert!(
-        repeat.contains("\nEnter  install      u  undo setup      Esc  quit"),
+        repeat.contains("\n  Enter  install      u  undo setup      Esc  quit"),
         "{repeat}"
     );
     assert_eq!(repeat.matches("undo setup").count(), 1, "{repeat}");
+}
+
+#[test]
+fn missing_logins_and_done_snapshots() {
+    use crate::external::doctor::DoneCheck;
+    let mut app = wizard();
+    app.form.enabled[2] = true;
+    let logins = rows::missing_logins(&app.form, |id| id == "codex", false);
+    let labels: Vec<_> = logins.iter().map(|l| l.label).collect();
+    assert_eq!(labels, ["Claude", "Gemini", "GitHub"]);
+
+    app.logins = vec![];
+    app.finish = rows::done_rows(&sample_done_checks(true), &app.logins, false);
+    app.visit(Stage::Done);
+    insta::assert_snapshot!("DoneAllSignedIn", picture_at(&mut app, 84, 26));
+
+    app.logins = logins;
+    app.finish = rows::done_rows(&sample_done_checks(false), &app.logins, true);
+    insta::assert_snapshot!("DoneWithFont", picture_at(&mut app, 84, 26));
+
+    let mut failed = sample_done_checks(true);
+    failed[1] = DoneCheck::bad(
+        "Herdr sidebar plugin is not active",
+        "Run `herdr server reload-config` or restart Herdr.",
+    );
+    app.logins = vec![];
+    app.finish = rows::done_rows(&failed, &app.logins, false);
+    insta::assert_snapshot!("DoneFailedCheck", picture_at(&mut app, 84, 26));
+
+    let mut clean = App::new(wizard().form, &[], 64);
+    clean.visit(Stage::Plan);
+    insta::assert_snapshot!("PlanNothingToInstall", picture_at(&mut clean, 84, 26));
 }
