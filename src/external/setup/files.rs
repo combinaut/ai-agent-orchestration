@@ -110,7 +110,15 @@ pub(super) fn links(
         })
         .collect::<Vec<_>>();
     paths.extend(parents);
-    entries(paths, false)
+    let mut result = entries(paths, false)?;
+    let reports = claude.join("worker-reports");
+    if !reports.try_exists()? && !reports.is_symlink() {
+        let rules = layout.orch.join("reports/machine-rules.md");
+        if let Some(existing) = entry(&rules, false)? {
+            result.insert(reports.join("machine-rules.md"), existing);
+        }
+    }
+    Ok(result)
 }
 
 pub(super) fn personal_entries(

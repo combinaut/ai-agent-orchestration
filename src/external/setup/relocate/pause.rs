@@ -94,11 +94,13 @@ fn reports(layout: &Layout) -> Result<(), Error> {
 }
 
 pub(in crate::external::setup) fn pause(facts: &Facts) -> Result<(), Error> {
-    if !facts.switching || complete(&facts.layout.orch)? {
+    if !facts.switching {
         return Ok(());
     }
     let layout = &facts.layout;
-    stop(facts)?;
+    if !complete(&layout.orch)? {
+        stop(facts)?;
+    }
     reports(layout)
 }
 

@@ -115,3 +115,16 @@ fn data_deletion_requires_explicit_consent() {
         assert_eq!(uninstall(root, &["--yes"], ""), "Nothing to uninstall.\n");
     }
 }
+
+#[test]
+fn reinstall_reuses_retained_reports() {
+    let tmp = home();
+    let root = tmp.path();
+    install(root);
+    let reports = root.join(".claude/worker-reports");
+    fs::write(reports.join("task"), "mine").unwrap();
+    uninstall(root, &["--yes"], "");
+    install(root);
+    assert!(reports.is_symlink());
+    assert_eq!(fs::read_to_string(reports.join("task")).unwrap(), "mine");
+}
