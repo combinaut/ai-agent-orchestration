@@ -25,11 +25,16 @@ fn exchange(a: &Path, b: &Path) -> Result<(), Error> {
 
 pub(super) fn merge(layout: &Layout, old: &Path, dest: &Path, backup: &Path) -> Result<(), Error> {
     let name = old.file_name().ok_or_else(|| conflict(old))?;
-    let dir = backup.join("sidebar");
+    let group = if paths::panel_file(layout, old, dest) {
+        "runtime"
+    } else {
+        "sidebar"
+    };
+    let dir = backup.join(group);
     check_parent(layout, &dir.join(name))?;
     fs::create_dir_all(&dir)?;
     let archive = tempfile::Builder::new()
-        .prefix("sidebar-")
+        .prefix(&format!("{group}-"))
         .tempdir_in(dir)?;
     let backup = archive.path().join(name);
     symlink(dest, &backup)?;

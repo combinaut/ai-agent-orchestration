@@ -37,6 +37,14 @@ fn main() {
     );
     live(&home, &root);
     fallback(&home, &root);
+    migrated(&home);
+}
+fn migrated(home: &Path) {
+    let old = home.join(".claude/coordinator/open-work.json");
+    let dest = home.join(".orch/state/open-work/open-work.json");
+    std::os::unix::fs::symlink(&dest, &old).unwrap();
+    checked(command(home).arg("repos").output().unwrap());
+    assert!(old.is_symlink() && dest.is_file());
 }
 fn herdr(path: &str) {
     let data = match env::args().nth(1).as_deref() {

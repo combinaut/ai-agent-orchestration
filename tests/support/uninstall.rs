@@ -157,3 +157,6 @@ fn rerun_recovers_usage_cache() {
         assert_eq!(fs::read_to_string(&new).unwrap(), "first");
     }
 }
+
+#[path = "runtime_files.rs"]
+mod runtime_files;

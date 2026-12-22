@@ -83,8 +83,8 @@ fn files(
     let queue = config.coordinator.join("todo-answers");
     todo::Files {
         status,
-        state,
-        output,
+        state: config.paths.claude.runtime_file(state),
+        output: config.paths.claude.runtime_file(output),
         queue,
         questions: config.path("ORCH_USER_QUESTIONS_DIR", "questions"),
     }

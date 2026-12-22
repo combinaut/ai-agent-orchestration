@@ -51,7 +51,9 @@ fn adapter(end: Instant) -> Result<Client> {
 }
 fn execute(action: Action) -> Result<String> {
     let paths = Paths::from_env().map_err(|e| Error::Unavailable(e.to_string()))?;
-    let path = paths.claude.root().join("coordinator/open-work.json");
+    let path = paths
+        .claude
+        .runtime_file(paths.claude.root().join("coordinator/open-work.json"));
     let end = Instant::now() + Duration::from_secs(45);
     let git = Local(end);
     if matches!(action, Action::Architects | Action::Owners) {

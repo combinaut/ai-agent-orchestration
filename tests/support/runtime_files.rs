@@ -1,0 +1,77 @@
+use super::{Command, fs, home, install, uninstall};
+#[test]
+fn todo_writers_preserve_migrated_files() {
+    let tmp = home();
+    let root = tmp.path();
+    install(root);
+    for args in [
+        &["watch", "todo", "--once"][..],
+        &["todo", "--status-dir", ".claude/coordinator/status"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_orch"))
+            .env_clear()
+            .env("HOME", root)
+            .env("PATH", root.join("bin"))
+            .env("ORCH_ENV", "none")
+            .current_dir(root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_todo_aliases(root);
+        install(root);
+    }
+}
+
+#[test]
+fn rerun_archives_older_todo_data() {
+    let tmp = home();
+    let root = tmp.path();
+    install(root);
+    seed_runtime_files(root);
+    uninstall(root, &["--yes"], "");
+    install(root);
+    for (name, body, other) in [
+        ("user-todo.md", "current", "legacy"),
+        ("user-todo.state.json", "legacy", "current"),
+    ] {
+        let alias = root.join(".claude/coordinator").join(name);
+        assert!(alias.is_symlink());
+        assert_eq!(fs::read_to_string(alias).unwrap(), body);
+        assert!(
+            walkdir::WalkDir::new(root.join(".orch/setup/backups"))
+                .into_iter()
+                .flatten()
+                .any(|e| e.file_name() == name && fs::read_to_string(e.path()).unwrap() == other)
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(root.join(".orch/state/open-work/open-work.json")).unwrap(),
+        "legacy"
+    );
+}
+
+fn seed_runtime_files(root: &std::path::Path) {
+    for name in ["user-todo.md", "user-todo.state.json", "open-work.json"] {
+        let old = root.join(".claude/coordinator").join(name);
+        let new = fs::read_link(&old).unwrap();
+        fs::remove_file(&old).unwrap();
+        fs::write(&old, "legacy").unwrap();
+        if name == "open-work.json" {
+            continue;
+        }
+        fs::write(&new, "current").unwrap();
+        let older = if name.ends_with("md") { &old } else { &new };
+        fs::File::open(older)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
+            .unwrap();
+    }
+}
+
+fn assert_todo_aliases(root: &std::path::Path) {
+    for name in ["user-todo.md", "user-todo.state.json"] {
+        let alias = root.join(".claude/coordinator").join(name);
+        assert!(alias.is_symlink() && alias.is_file(), "{alias:?}");
+    }
+}

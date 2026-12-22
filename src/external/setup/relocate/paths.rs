@@ -53,8 +53,20 @@ pub(super) fn usage_cache(layout: &Layout, old: &Path, dest: &Path) -> bool {
         && (!dest.exists() || dest.is_file())
 }
 
+pub(super) fn panel_file(layout: &Layout, old: &Path, dest: &Path) -> bool {
+    let Ok(name) = old.strip_prefix(layout.claude().join("coordinator")) else {
+        return false;
+    };
+    matches!(
+        name.to_str(),
+        Some("user-todo.md" | "user-todo.state.json" | "open-work.json")
+    ) && old.is_file()
+        && !dest.is_symlink()
+        && (!dest.exists() || dest.is_file())
+}
+
 pub(super) fn runtime(layout: &Layout, old: &Path, dest: &Path) -> bool {
-    if usage_cache(layout, old, dest) {
+    if usage_cache(layout, old, dest) || panel_file(layout, old, dest) {
         return true;
     }
     if dest.parent() != Some(layout.orch.join("state/sidebar").as_path()) || !old.is_file() {

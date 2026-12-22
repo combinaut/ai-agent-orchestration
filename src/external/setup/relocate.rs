@@ -158,7 +158,9 @@ pub(super) fn transfer(
     if !pending(layout, old, dest, false)? {
         return Err(conflict(old));
     }
-    if paths::usage_cache(layout, old, dest) {
+    if paths::usage_cache(layout, old, dest)
+        || paths::panel_file(layout, old, dest) && !dest.try_exists()?
+    {
         return runtime::cache(layout, old, dest);
     }
     if runtime::pair(layout, old, dest) {

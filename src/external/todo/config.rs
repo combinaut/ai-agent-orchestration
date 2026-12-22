@@ -7,19 +7,18 @@ use std::path::PathBuf;
 
 pub(crate) struct Config {
     pub(crate) coordinator: PathBuf,
+    pub(crate) paths: Paths,
     values: Values,
 }
 
 impl Config {
     pub(crate) fn load() -> Result<Self, Error> {
-        let coordinator = Paths::from_env()
-            .map_err(|_| Error::Config)?
-            .claude
-            .root()
-            .join("coordinator");
+        let paths = Paths::from_env().map_err(|_| Error::Config)?;
+        let coordinator = paths.claude.root().join("coordinator");
         let values = settings::values().map_err(|_| Error::Config)?;
         Ok(Self {
             coordinator,
+            paths,
             values,
         })
     }

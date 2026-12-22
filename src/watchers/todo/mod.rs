@@ -9,7 +9,11 @@ use std::{collections::BTreeMap, path::Path};
 pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Result<()> {
     let cfg = values()?;
     let base = paths.claude.root().join("coordinator");
-    let path = |key, name| submissions::directory(&base, &cfg, key, name);
+    let path = |key, name| {
+        paths
+            .claude
+            .runtime_file(submissions::directory(&base, &cfg, key, name))
+    };
     let dir = path("ORCH_USER_TODO_STATUS_DIR", "status");
     let output = path("ORCH_USER_TODO_OUTPUT", "user-todo.md");
     let state = path("ORCH_USER_TODO_STATE", "user-todo.state.json");

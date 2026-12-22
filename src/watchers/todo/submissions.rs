@@ -135,11 +135,11 @@ pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Resu
     let cfg = values()?;
     let directory = |key: &str, name: &str| directory(&root, &cfg, key, name);
     let names = owners(&cfg)?;
-    let _guard = watch::lock(
-        &directory("ORCH_USER_QUESTIONS_DIR", "questions"),
-        ".answers",
-    )?;
-    let state = directory("ORCH_USER_TODO_STATE", "user-todo.state.json");
+    let questions = directory("ORCH_USER_QUESTIONS_DIR", "questions");
+    let _guard = watch::lock(&questions, ".answers")?;
+    let state = paths
+        .claude
+        .runtime_file(directory("ORCH_USER_TODO_STATE", "user-todo.state.json"));
     let data = super::panel::read_state(&state)?;
     for path in records(&root)? {
         let mut row = Submission::read(&path)?;
