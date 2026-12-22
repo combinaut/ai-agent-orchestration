@@ -12,7 +12,7 @@ pub(crate) fn signed_in(id: &str) -> bool {
 }
 
 pub(crate) fn start() -> Result<(), Error> {
-    let status = Command::new("orch")
+    let status = Command::new(std::env::current_exe()?)
         .arg("start")
         .status()
         .map_err(|err| Error::Probe(format!("Installed, but could not run orch start: {err}")))?;

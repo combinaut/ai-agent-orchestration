@@ -85,13 +85,9 @@ fn termination_restores_wizard_and_leaves_install_unapplied() {
 #[test]
 fn wizard_installs_then_reopens_at_plan() {
     let tmp = home();
-    start::fake(
-        tmp.path(),
-        "orch",
-        "test \"$*\" = start && touch \"$HOME/started\"",
-    );
+    start::providers(tmp.path());
     wizard(tmp.path(), true);
-    assert!(tmp.path().join("started").is_file());
+    assert!(tmp.path().join("focused").is_file());
     let config = fs::read_to_string(tmp.path().join(".claude/orchestration.toml")).unwrap();
     assert_eq!(
         config.parse::<toml::Table>().unwrap()["pr"]["author"].as_str(),
