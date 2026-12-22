@@ -88,13 +88,20 @@ pub(super) fn missing(layout: &Layout) -> Result<bool, Error> {
     Ok(false)
 }
 
+pub(in crate::external::setup) fn available(layout: &Layout, dest: &Path) -> Result<bool, Error> {
+    let created = DIRS
+        .iter()
+        .any(|name| layout.orch.join(name).starts_with(dest));
+    Ok(!dest.is_symlink() && (created || dest.try_exists()? || optional(layout, dest)))
+}
+
 pub(super) fn install(layout: &Layout) -> Result<(), Error> {
     preflight(layout)?;
     for dir in DIRS {
         fs::create_dir_all(layout.orch.join(dir))?;
     }
     for (old, dest) in paths::candidates(layout)? {
-        if dest.is_symlink() || !dest.try_exists()? && !optional(layout, &dest) {
+        if !available(layout, &dest)? {
             continue;
         }
         if old.is_symlink() && fs::read_link(&old)? == dest {

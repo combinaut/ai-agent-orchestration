@@ -12,7 +12,7 @@ pub(super) struct Transaction {
     dirs: BTreeSet<PathBuf>,
     plugins: Vec<String>,
     services: BTreeSet<PathBuf>,
-    record: uninstall::Record,
+    pub(super) record: uninstall::Record,
 }
 
 impl Transaction {
@@ -25,11 +25,8 @@ impl Transaction {
         tx.remember_dirs(backup);
         tx.remember_dirs(&l.orch.join("setup/journal"));
         let pending = crate::external::sidebar::pending_sidebar(&l.orch);
-        if pending.is_file() {
-            tx.snapshot(&pending)?;
-        } else {
-            tx.missing(&pending);
-        }
+        tx.preserve(&pending)?;
+        tx.preserve(&uninstall::path(&l.orch))?;
         if facts.settings.herdr {
             tx.herdr_config(l)?;
         }
@@ -49,6 +46,7 @@ impl Transaction {
                 copy_tree(old, &backup.join(rel))?;
             }
         }
+        tx.record.prepare(facts)?;
         Ok(tx)
     }
 
@@ -69,6 +67,14 @@ impl Transaction {
             self.missing(&journal.join(old.strip_prefix(l.claude()).map_err(io::Error::other)?));
             self.remember_dirs(apply::parent(&dest)?);
         }
+        Ok(())
+    }
+
+    fn preserve(&mut self, p: &Path) -> Result<(), Error> {
+        if p.is_file() {
+            return self.snapshot(p);
+        }
+        self.missing(p);
         Ok(())
     }
 
@@ -107,7 +113,6 @@ impl Transaction {
 
     pub(super) fn applied(
         &mut self,
-        f: &Facts,
         a: &Action,
         source: &Path,
         saved: &[(PathBuf, PathBuf)],
@@ -138,11 +143,7 @@ impl Transaction {
             }
             _ => (),
         }
-        self.record.track(f, a, saved)
-    }
-
-    pub(super) fn commit(self, f: &Facts) -> Result<(), Error> {
-        self.record.save(f)
+        Ok(())
     }
 
     pub(super) fn rollback(self, f: &Facts, backup: &Path) -> Result<(), Error> {

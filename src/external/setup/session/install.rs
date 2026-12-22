@@ -91,6 +91,7 @@ impl Session {
         let actions = super::plan(facts);
         let mut writer = apply::Writer::new(facts, &actions, config)?;
         writer.backup.clone_from(&self.backup);
+        writer.record = Some(std::mem::take(&mut tx.record));
         let mut failures = Failures::default();
         for (index, action) in actions.iter().enumerate() {
             progress(index, action, Event::Start)?;
@@ -100,7 +101,7 @@ impl Session {
             } else if let Err(e) = self.execute(source, &mut writer, action, tx) {
                 failures.record(action, &e)?
             } else {
-                tx.applied(facts, action, &source.root, &writer.saved)?;
+                tx.applied(action, &source.root, &writer.saved)?;
                 completion(&writer, action)
             };
             report_changes(&mut writer, index, action, progress)?;
@@ -120,7 +121,7 @@ impl Session {
         progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
     ) -> Result<(), Error> {
         if let Some(first) = actions.first() {
-            for note in &facts.settings.notices {
+            for note in &self.facts.settings.notices {
                 progress(0, first, Event::Notice(note))?;
             }
         }
@@ -142,6 +143,9 @@ impl Session {
         action: &Action,
         tx: &mut super::Transaction,
     ) -> Result<(), Error> {
+        if let Some(record) = &mut writer.record {
+            record.track(&self.facts, action)?;
+        }
         match action {
             Action::Clone(path) => {
                 fs::create_dir_all(apply::parent(path)?)?;

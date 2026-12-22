@@ -16,13 +16,9 @@ pub(super) struct Record {
     services: super::BTreeSet<PathBuf>,
     #[serde(skip)]
     pub(super) prior_keys: String,
-    #[serde(skip)]
-    merged: bool,
     plugins: BTreeMap<String, PathBuf>,
     blocks: BTreeMap<PathBuf, Vec<String>>,
     hooks: Option<shared::Hooks>,
-    #[serde(skip)]
-    originals: BTreeMap<PathBuf, PathBuf>,
 }
 
 fn digest(p: &Path) -> io::Result<String> {
@@ -50,7 +46,7 @@ pub(super) fn id(p: &Path) -> Result<String, Error> {
     Ok(format!("combinaut.{name}"))
 }
 
-fn path(root: &Path) -> PathBuf {
+pub(super) fn path(root: &Path) -> PathBuf {
     root.join("setup/install.json")
 }
 
@@ -66,15 +62,7 @@ impl Record {
         Ok(serde_json::from_slice(&fs::read(p)?).map_err(io::Error::other)?)
     }
 
-    pub(super) fn track(
-        &mut self,
-        f: &Facts,
-        a: &Action,
-        saved: &[(PathBuf, PathBuf)],
-    ) -> Result<(), Error> {
-        for (p, d) in saved {
-            self.originals.entry(p.clone()).or_insert_with(|| d.clone());
-        }
+    pub(super) fn track(&mut self, f: &Facts, a: &Action) -> Result<(), Error> {
         match a {
             Action::Link(p, target) | Action::Relocate(p, target) => {
                 self.links.insert(p.clone(), target.clone());
@@ -88,53 +76,22 @@ impl Record {
             Action::UnlinkPlugin(id) => {
                 self.plugins.remove(id);
             }
-            Action::Merge(p, _) if !self.merged => {
-                self.hooks(f, p)?;
-                self.merged = true;
+            Action::Activate(_) => self.aliases(f)?,
+            _ => return Ok(()),
+        }
+        self.save(f)
+    }
+
+    fn aliases(&mut self, f: &Facts) -> Result<(), Error> {
+        for (p, d) in relocate::candidates(&f.layout)? {
+            if !self.existing_links.contains(&p) && relocate::available(&f.layout, &d)? {
+                self.links.insert(p, d);
             }
-            Action::Write(p) => self.written(f, p)?,
-            Action::Activate(_) => {
-                self.links.extend(
-                    relocate::candidates(&f.layout)?
-                        .into_iter()
-                        .filter(|(p, d)| {
-                            !self.existing_links.contains(p)
-                                && fs::read_link(p).ok().as_ref() == Some(d)
-                        }),
-                );
-            }
-            _ => (),
         }
         Ok(())
     }
 
-    fn written(&mut self, f: &Facts, p: &Path) -> Result<(), Error> {
-        let l = &f.layout;
-        if p.starts_with(&l.orch)
-            || p == f.settings.path
-            || p == l.home.join(".local/bin/herdr")
-            || f.settings.conversions.contains_key(p)
-            || f.settings.originals.contains_key(p)
-        {
-            return Ok(());
-        }
-        if f.integration
-            .keys
-            .as_ref()
-            .is_some_and(|(path, _)| p == path)
-        {
-            return Ok(());
-        }
-        if !p.starts_with(l.plugin()) && p.extension().is_some_and(|e| e == "md") {
-            return self.sections(p);
-        }
-        if !self.originals.contains_key(p) || self.files.contains_key(p) {
-            self.files.insert(p.canonicalize()?, digest(p)?);
-        }
-        Ok(())
-    }
-
-    pub(super) fn save(mut self, f: &Facts) -> Result<(), Error> {
+    pub(super) fn prepare(&mut self, f: &Facts) -> Result<(), Error> {
         let l = &f.layout;
         let bin = l.home.join(".local/bin/orch");
         if !bin.is_symlink()
@@ -143,13 +100,23 @@ impl Record {
         {
             self.files.insert(bin.canonicalize()?, digest(&bin)?);
         }
+        if f.switching {
+            let old = l.claude().join("worker-reports");
+            if !old.is_symlink() && !old.try_exists()? {
+                self.links.insert(old, l.orch.join("reports"));
+            }
+        }
         if f.settings.herdr && !f.links_only {
             let config = apply::keys::path(&l.home);
             if config.is_file() {
-                self.sections(&config.canonicalize()?)?;
+                self.sections(config.canonicalize()?, &fs::read_to_string(config)?);
             }
         }
-        let p = path(&l.orch);
+        self.save(f)
+    }
+
+    pub(super) fn save(&self, f: &Facts) -> Result<(), Error> {
+        let p = path(&f.layout.orch);
         let bytes = serde_json::to_vec(&self).map_err(io::Error::other)?;
         if fs::read(&p).ok() == Some(bytes.clone()) {
             return Ok(());
@@ -158,5 +125,42 @@ impl Record {
         file.write_all(&bytes)?;
         file.persist(p).map_err(|e| e.error)?;
         Ok(())
+    }
+}
+
+impl Record {
+    pub(super) fn writing(
+        &mut self,
+        f: &Facts,
+        path: &Path,
+        bytes: &[u8],
+        existing: bool,
+    ) -> Result<(), Error> {
+        let l = &f.layout;
+        if path.starts_with(&l.orch)
+            || path == f.settings.path
+            || path == l.home.join(".local/bin/herdr")
+            || f.settings.conversions.contains_key(path)
+            || f.settings.originals.contains_key(path)
+        {
+            return Ok(());
+        }
+        let file = apply::parent(path)?.canonicalize()?.join(
+            path.file_name()
+                .ok_or_else(|| Error::Refused("Missing filename".into()))?,
+        );
+        let settings = l.claude().join("settings.json");
+        let keys = apply::keys::path(&l.home);
+        if path == settings || settings.is_symlink() && settings.canonicalize()? == file {
+            self.hooks(f, file, bytes, !existing)?;
+        } else if path == keys
+            || f.integration.keys.as_ref().is_some_and(|(p, _)| p == path)
+            || !path.starts_with(l.plugin()) && path.extension().is_some_and(|e| e == "md")
+        {
+            self.sections(file, std::str::from_utf8(bytes).map_err(io::Error::other)?);
+        } else if !existing || self.files.contains_key(&file) {
+            self.files.insert(file, hex::encode(Sha256::digest(bytes)));
+        }
+        self.save(f)
     }
 }

@@ -36,6 +36,9 @@ impl Writer<'_> {
             self.copies.remove(path);
             return Ok(false);
         }
+        if let Some(record) = &mut self.record {
+            record.writing(self.facts, path, bytes, self.copies.contains_key(path))?;
+        }
         self.publish(path, tmp)?;
         Ok(true)
     }

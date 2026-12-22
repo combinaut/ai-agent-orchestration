@@ -34,6 +34,7 @@ pub(super) fn run(name: &Path, args: &[&str]) -> Result<String, Error> {
 
 pub(super) struct Writer<'a> {
     facts: &'a Facts,
+    pub(super) record: Option<super::uninstall::Record>,
     files: BTreeMap<PathBuf, String>,
     pub(super) backup: PathBuf,
     pub(super) saved: Vec<(PathBuf, PathBuf)>,
@@ -59,6 +60,7 @@ impl<'a> Writer<'a> {
             files,
             backup,
             saved: vec![],
+            record: None,
             merged: false,
             notice: None,
             copies: BTreeMap::new(),

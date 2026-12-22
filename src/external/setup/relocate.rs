@@ -1,5 +1,5 @@
 use super::{Error, Facts, Layout, Path, PathBuf, apply::parent, fs, list, read, variable};
-pub(super) use aliases::DIRS;
+pub(super) use aliases::{DIRS, available};
 pub(super) use paths::candidates;
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use std::os::unix::fs::{MetadataExt, symlink};

@@ -52,6 +52,12 @@ impl Session {
         let root = stage::root(checkout.as_ref());
         let mut facts = inspect_locked(root.clone(), links, adapter, false, true)?;
         check_plan(&facts)?;
+        if lock::pending(layout)? {
+            facts
+                .settings
+                .notices
+                .push("Setup was interrupted. Finishing the installation.".into());
+        }
         let source = Source::select(root, layout, &facts.checkout)?;
         let revision = git(&source.root, &["rev-parse", source.revision])?;
         let original = super::relocate::original(&facts)?;
@@ -144,8 +150,6 @@ impl Session {
         if matches!(&installed,Err(Error::Io(err)) if err.kind()==std::io::ErrorKind::Interrupted || err.raw_os_error()==Some(5))
         {
             tx.rollback(facts, &self.backup)?;
-        } else {
-            tx.commit(facts)?;
         }
         installed.and(resumed)
     }

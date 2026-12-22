@@ -30,18 +30,23 @@ fn additions<'a>(
 }
 
 impl Record {
-    pub(super) fn hooks(&mut self, f: &Facts, p: &Path) -> Result<(), Error> {
-        let file = p.canonicalize()?;
-        let original = self.originals.get(p);
+    pub(super) fn hooks(
+        &mut self,
+        f: &Facts,
+        file: PathBuf,
+        bytes: &[u8],
+        created: bool,
+    ) -> Result<(), Error> {
+        let p = f.layout.claude().join("settings.json");
         let before: Value =
-            serde_json::from_str(f.content(p).unwrap_or("{}")).map_err(io::Error::other)?;
-        let after: Value = serde_json::from_slice(&fs::read(&file)?).map_err(io::Error::other)?;
+            serde_json::from_str(f.content(&p).unwrap_or("{}")).map_err(io::Error::other)?;
+        let after: Value = serde_json::from_slice(bytes).map_err(io::Error::other)?;
         let entry = self.hooks.get_or_insert_with(|| Hooks {
             path: file,
             commands: vec![],
             allow: vec![],
             status: None,
-            created: original.is_none(),
+            created,
         });
         entry
             .commands
@@ -57,8 +62,7 @@ impl Record {
         entry.allow.dedup();
         Ok(())
     }
-    pub(super) fn sections(&mut self, p: &Path) -> Result<(), Error> {
-        let text = fs::read_to_string(p)?;
+    pub(super) fn sections(&mut self, p: PathBuf, text: &str) {
         let mut blocks = vec![];
         let mut start = None;
         for line in text.split_inclusive('\n') {
@@ -80,12 +84,11 @@ impl Record {
             }
         }
         blocks.retain(|b| {
-            !self.prior_keys.contains(b) || self.blocks.get(p).is_some_and(|old| old.contains(b))
+            !self.prior_keys.contains(b) || self.blocks.get(&p).is_some_and(|old| old.contains(b))
         });
         if !blocks.is_empty() {
-            self.blocks.insert(p.canonicalize()?, blocks);
+            self.blocks.insert(p, blocks);
         }
-        Ok(())
     }
 }
 
