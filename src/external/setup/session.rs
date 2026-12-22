@@ -7,7 +7,7 @@ mod install;
 mod lock;
 pub(crate) use install::Event;
 use lock::Lock;
-use std::os::unix::fs::MetadataExt;
+
 pub(crate) struct Session {
     pub facts: Facts,
     pub config: String,
@@ -16,39 +16,8 @@ pub(crate) struct Session {
     checkout: Option<tempfile::TempDir>,
     revision: String,
 }
-fn stage(repo: &Path) -> Result<Option<tempfile::TempDir>, Error> {
-    let url = super::checkout::url();
-    if repo.join(".git").exists() {
-        super::checkout::validate_origin(repo, &url)?;
-        git(repo, &["fetch", "-q", "origin"])?;
-        return Ok(None);
-    }
-    if repo.try_exists()? {
-        return Err(Error::Refused(format!(
-            "{} is not a git clone",
-            repo.display()
-        )));
-    }
-    let root = repo
-        .ancestors()
-        .find(|p| p.is_dir())
-        .ok_or_else(|| Error::Refused("missing parent".into()))?;
-    let temp = std::env::temp_dir();
-    let device = root.metadata()?.dev();
-    let stage = if temp.metadata().is_ok_and(|m| m.dev() == device) {
-        temp.as_path()
-    } else {
-        root
-    };
-    let dir = tempfile::Builder::new()
-        .prefix("orch-setup-")
-        .tempdir_in(stage)?;
-    let result = child::run("git", |c| {
-        c.args(["clone", "-q", "--", &url]).arg(dir.path())
-    })?;
-    apply::check("git clone", &result)?;
-    Ok(Some(dir))
-}
+mod stage;
+use stage::stage;
 fn check_plan(facts: &Facts) -> Result<(), Error> {
     if let [Action::Refuse(reason)] = plan(facts).as_slice() {
         return Err(Error::Refused(reason.clone()));
@@ -115,19 +84,36 @@ impl Session {
         config: &str,
         mut progress: impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        let layout = &self.facts.layout;
-        let _lock = Lock::acquire(layout.claude().join(".orch-install.lock"))?;
-        super::relocate::validate(layout)?;
-        let _new = Lock::acquire(layout.orch.join("setup/install.lock"))?;
-        let (facts, source) = self.recheck(config)?;
-        let installed = super::relocate::pause(&facts)
-            .and_then(|()| self.install(&facts, &source, config, &mut progress));
-        let resumed = super::relocate::resume(&facts);
-        installed.and(resumed)?;
-        if facts.links_only {
+        let _locks = self.apply_changes(config, &mut progress)?;
+        if self.facts.links_only {
             return Ok(());
         }
         self.verify_guards()
+    }
+    fn apply_changes(
+        &self,
+        config: &str,
+        progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
+    ) -> Result<Option<(Lock, Lock)>, Error> {
+        if plan(&self.facts).is_empty() && !lock::pending(&self.facts.layout)? {
+            let (facts, source) = self.recheck(config)?;
+            self.install(&facts, &source, config, progress)?;
+            return Ok(None);
+        }
+        let layout = &self.facts.layout;
+        let lock = Lock::acquire(layout.claude().join(".orch-install.lock"))?;
+        super::relocate::validate(layout)?;
+        let new = Lock::acquire(layout.orch.join("setup/install.lock"))?;
+        let (facts, source) = self.recheck(config)?;
+        let installed = super::relocate::pause(&facts)
+            .and_then(|()| self.install(&facts, &source, config, progress));
+        let resumed = super::relocate::resume(&facts);
+        installed.and(resumed)?;
+        let recording = layout.orch.join("setup/journal/recording");
+        if !facts.links_only && recording.try_exists()? {
+            fs::remove_file(recording)?;
+        }
+        Ok(Some((lock, new)))
     }
     fn recheck(&self, config: &str) -> Result<(Facts, Source), Error> {
         let layout = &self.facts.layout;
@@ -194,3 +180,6 @@ mod repair;
 pub(crate) use repair::repair;
 mod undo;
 pub(crate) use undo::undo;
+
+#[cfg(test)]
+mod idempotence;

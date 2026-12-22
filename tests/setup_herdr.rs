@@ -15,10 +15,13 @@ mod herdr_popups;
 mod herdr_wizard;
 #[path = "support/setup_fixture.rs"]
 mod setup_fixture;
+#[path = "support/setup_tree.rs"]
+mod setup_tree;
 
 struct Server<'a> {
     root: &'a Path,
     child: Child,
+    _state: tempfile::TempDir,
 }
 
 fn command(root: &Path, name: &str) -> Command {
@@ -53,8 +56,17 @@ fn until(mut ready: impl FnMut() -> bool) {
 
 impl<'a> Server<'a> {
     fn start(root: &'a Path) -> Self {
-        let child = command(root, "herdr").arg("server").spawn().unwrap();
-        let mut server = Self { root, child };
+        let state = tempfile::tempdir().unwrap();
+        let child = command(root, "herdr")
+            .env("XDG_STATE_HOME", state.path())
+            .arg("server")
+            .spawn()
+            .unwrap();
+        let mut server = Self {
+            root,
+            child,
+            _state: state,
+        };
         until(|| {
             assert!(server.child.try_wait().unwrap().is_none());
             command(root, "herdr")
@@ -179,6 +191,7 @@ fn live_setup_and_retry() {
         }
         run(root, "orch", &["setup"]);
         if !interrupt {
+            herdr_wizard::repeat(root);
             herdr_popups::check(root);
         }
         installed(root);

@@ -122,6 +122,23 @@ fn same_origin(found: &str, expected: &str) -> bool {
         )
 }
 
+pub(super) fn fetch(repo: &Path, url: &str) -> Result<(), Error> {
+    validate_origin(repo, url)?;
+    git(
+        repo,
+        &[
+            "-c",
+            "remote.origin.followRemoteHEAD=never",
+            "fetch",
+            "-q",
+            "--no-write-fetch-head",
+            "--no-auto-gc",
+            "origin",
+        ],
+    )?;
+    Ok(())
+}
+
 pub(super) fn validate_origin(repo: &Path, expected: &str) -> Result<(), Error> {
     if !git(repo, &["status", "--porcelain"])?.is_empty() {
         return Err(Error::Refused("clone has local changes".into()));

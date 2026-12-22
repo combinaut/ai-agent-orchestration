@@ -1,4 +1,4 @@
-use super::{Path, Value, run, until};
+use super::{Path, Value, run, setup_tree, until};
 
 pub(super) fn click_next(root: &Path) {
     let created = run(root, "herdr", &["workspace", "create", "--focus"]);
@@ -42,4 +42,12 @@ fn next_click(screen: &str) -> String {
     let x = line.split_once("[ Next → ]").unwrap().0.chars().count() + 4;
     let y = row + 1;
     format!("\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m")
+}
+
+pub(super) fn repeat(root: &Path) {
+    let before = setup_tree::Tree::capture(root, true);
+    let plan = run(root, "orch", &["setup", "plan"]);
+    assert_eq!(plan, "");
+    run(root, "orch", &["setup"]);
+    before.compare(&setup_tree::Tree::capture(root, true));
 }

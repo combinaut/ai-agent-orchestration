@@ -75,6 +75,7 @@ pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
         root.join("setup/backups/migration"),
         root.join("releases"),
         root.join("setup/journal/complete"),
+        root.join("setup/journal/recording"),
         root.join("setup/journal/services"),
         root.join("setup/journal/monitor"),
         root.join("setup/journal/undo"),
@@ -180,6 +181,10 @@ pub(super) fn finish(facts: &Facts) -> Result<(), Error> {
     aliases::install(layout)?;
     if complete(&layout.orch)? {
         return Ok(());
+    }
+    let recording = layout.orch.join("setup/journal/recording");
+    if !recording.try_exists()? {
+        journal::save(&recording, b"1\n")?;
     }
     journal::save(&layout.orch.join("setup/journal/complete"), b"1\n")
 }

@@ -13,7 +13,9 @@ impl Log {
         if dir.is_symlink() {
             return Err(conflict(&dir));
         }
-        let next = if complete(&layout.orch)? {
+        let next = if complete(&layout.orch)?
+            && !layout.orch.join("setup/journal/recording").try_exists()?
+        {
             None
         } else {
             Some(list(&dir)?.len())
