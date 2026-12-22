@@ -70,15 +70,9 @@ impl App {
     }
 
     fn close(&mut self, key: Key) -> Result<()> {
-        if self.doctor_open() {
-            match key {
-                Key::Char('a') => return Ok(()),
-                Key::Char('w') => return self.save(false),
-                _ => (),
-            }
-        }
         match key {
             Key::Esc => self.focus = Focus::Browse,
+            Key::Char('w') if self.doctor_open() => return self.save(false),
             Key::Char('a') => return self.save(false),
             Key::Char('s') => self.focus = Focus::Exit,
             _ => (),
@@ -113,6 +107,9 @@ impl App {
     }
 
     pub(super) fn browse(&mut self, key: Key) -> Result<()> {
+        if key == Key::Char('a') {
+            return self.save(false);
+        }
         if self.update_open() && self.update.scroll_key(key) {
             return Ok(());
         }
@@ -126,7 +123,6 @@ impl App {
         match key {
             Key::Esc if self.query.is_some() => self.leave_search(),
             Key::Char('q') | Key::Esc => self.quit(),
-            Key::Char('a') => return self.save(false),
             Key::Left | Key::Right if self.query.is_none() => self.switch(key == Key::Right),
             Key::Char('/') => {
                 self.focus = Focus::Filter;

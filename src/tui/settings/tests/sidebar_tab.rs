@@ -44,11 +44,11 @@ fn move_and_color_follow_the_architect_across_tabs() {
     assert!(screen.contains("2. Architect::Demo  1 worker"));
     let rows = app.items(100).0;
     assert_eq!(
-        rows[3].line.spans[1].style.fg,
+        rows[3].line.spans[0].style.fg,
         Some(ratatui::style::Color::Rgb(165, 107, 219))
     );
     assert_eq!(
-        rows[2].line.spans[1].style.fg,
+        rows[2].line.spans[0].style.fg,
         Some(ratatui::style::Color::Rgb(72, 137, 212))
     );
 }

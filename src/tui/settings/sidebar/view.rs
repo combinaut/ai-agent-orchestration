@@ -98,7 +98,7 @@ impl Panel {
         ] {
             rows.push(Item {
                 index: None,
-                line: Line::from(format!("  {text}")),
+                line: Line::from(text),
             });
         }
         (rows, self.index)
@@ -132,7 +132,7 @@ impl Panel {
         let mut rows = vec![Item::heading("Sidebar display")];
         for (i, row) in DISPLAY.iter().enumerate() {
             let text = format!(
-                "  {} {:<35} {}",
+                "{} {:<35} {}",
                 self.cursor(i),
                 row.name,
                 value(&groups.options[row.key])
@@ -140,7 +140,7 @@ impl Panel {
             let item = Item::entry(i, text);
             rows.push(item);
             if i == self.index {
-                let mut line = Line::from("    ");
+                let mut line = Line::default();
                 line.spans.extend(preview(groups, row.key).spans);
                 rows.push(Item {
                     index: Some(i),
@@ -153,7 +153,7 @@ impl Panel {
 }
 
 fn order_row(bands: bool, color: usize, index: Option<usize>, text: String) -> Item {
-    let mut line = Line::from("  ");
+    let mut line = Line::default();
     if bands {
         line.push_span(stripe(color, "▆"));
         line.push_span(" ");

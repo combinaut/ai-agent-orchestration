@@ -1,7 +1,7 @@
 use super::*;
 use std::fs;
 
-fn monitor(app: &App) -> std::path::PathBuf {
+pub(super) fn monitor(app: &App) -> std::path::PathBuf {
     let dir = app
         .store
         .path()
@@ -169,7 +169,7 @@ fn status_conflict_can_be_reverted_and_edited() {
     fs::write(app.store.path(), "statusline.blocks = [\"repo\"]").unwrap();
     type_text(&mut app, "s");
     assert!(app.notice.contains("changed"));
-    assert!(app.footer().contains("r Revert"));
+    assert!(app.footer().contains("r revert"));
     type_text(&mut app, "r");
     assert!(app.draft.edits.is_empty());
     assert_eq!(app.preview().to_string(), "Preview: my-repo");

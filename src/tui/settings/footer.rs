@@ -3,13 +3,10 @@ use super::{App, Focus, Tab, help::help};
 impl App {
     pub(super) fn details(&self) -> String {
         if matches!(self.focus, Focus::Close) {
-            if self.doctor_open() {
-                return "Other settings have unsaved changes or a pending notification.".into();
-            }
             if self.draft.edits.is_empty() {
-                return "Apply pending. a Retry · s Skip · Esc back".into();
+                return "Retry before closing?".into();
             }
-            return "Unsaved changes. a Apply · s Skip · Esc back".into();
+            return "Apply changes before closing?".into();
         }
         let Some(row) = self.current() else {
             return String::new();
@@ -36,11 +33,10 @@ impl App {
 
     pub(super) fn footer(&self) -> String {
         match &self.focus {
-            Focus::Close if self.doctor_open() => "w Save and close   s Skip   Esc Back".into(),
             Focus::Edit(_, editor) => editor.footer().into(),
-            Focus::Filter => "Enter Matches   Esc Back".into(),
-            Focus::Close if self.draft.edits.is_empty() => "a Retry   s Skip   Esc Back".into(),
-            Focus::Close => "a Apply   s Skip   Esc Back".into(),
+            Focus::Filter => "Enter matches · Esc back".into(),
+            Focus::Close if self.draft.edits.is_empty() => "a retry · s skip · Esc back".into(),
+            Focus::Close => "a Apply · s skip · Esc back".into(),
             _ if self.sidebar_open() => self.sidebar.hint().into(),
             _ if self.update_open() => "←→ tab · a Apply · / filter · Esc/q close".into(),
             _ if self.doctor_open() => self.doctor.hint(),
@@ -53,9 +49,9 @@ impl App {
             .current()
             .is_some_and(|r| self.draft.writable(r.setting).is_err())
         {
-            return "↑↓ Select   r Revert";
+            return "↑↓ select · r revert";
         }
-        "↑↓ select · space toggle · Shift+↑↓ move · s save · r reset · ←→ tab · q close"
+        "←→ tab · ↑↓ select · Space toggle · Shift+↑↓ move · s save · r reset · q close"
     }
 
     fn keys(&self) -> String {
@@ -67,7 +63,7 @@ impl App {
             .current()
             .is_some_and(|r| self.draft.edits.contains_key(r.setting.env))
         {
-            return format!("r Revert · {main}");
+            return format!("r revert · {main}");
         }
         main.into()
     }

@@ -1,0 +1,20 @@
+---
+source: src/tui/settings/doctor/tests.rs
+expression: screen
+---
+  Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+ ──────────────────────────────────────────────────────────────────────────────────────────────
+  Problems                    [ Fix all ]
+    claude models             [ Fix ]  A newer model is available.
+    Watchers                  [ Fix ]  Missing heartbeat.
+  Passed
+    Settings                  Settings resolve.
+
+
+
+
+
+
+  1 change not applied · a Apply
+ ──────────────────────────────────────────────────────────────────────────────────────────────
+  ←→ tab · ↑↓ select · Enter fix · f fix all · r recheck · a Apply · / filter · Esc/q close

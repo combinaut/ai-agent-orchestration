@@ -3,7 +3,7 @@ source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 100, 26)"
 ---
   Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
-────────────────────────────────────────────────────────────────────────────────────────────────────
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
   Tools
   > enabled                   automatic >                   default
 
@@ -22,8 +22,9 @@ expression: "picture(&mut app, 100, 26)"
     smart                     <codex-smart-model>           default
     smart effort              medium                        default
     review effort             high                          default
-────────────────────────────────────────────────────────────────────────────────────────────────────
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
   providers.enabled
   Chooses which agent providers can run workers.
   Takes effect when the session starts or recycles.
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
   ←→ tab · ↑↓ select · Enter edit · u default · a Apply · / filter · Esc/q close

@@ -2,33 +2,33 @@ use super::{Mode, Panel};
 impl Panel {
     pub(in crate::tui::settings) fn hint(&self) -> String {
         if self.mode == Mode::Preview && self.plan.runnable() {
-            return "Enter Run   Esc Cancel   ↑↓ Scroll".into();
+            return "Enter run · Esc cancel · ↑↓ scroll".into();
         }
         if self.mode != Mode::Overview {
-            return "Esc Back   ↑↓ Scroll".into();
+            return "Esc back · ↑↓ scroll".into();
         }
         if self.checks.is_empty() {
-            return "a Apply · ↑↓ scroll · ←→ tabs · q close".into();
+            return "←→ tab · ↑↓ scroll · a Apply · / filter · Esc/q close".into();
         }
         let ai = if self.advice.is_empty() {
-            "i Ask AI"
+            "i ask AI"
         } else {
-            "i Advice"
+            "i advice"
         };
-        let mut actions = vec!["←→ Tab", "↑↓ Select"];
+        let mut actions = vec!["←→ tab", "↑↓ select"];
         if self.idle() {
             if self.problems() > 0 {
-                actions.extend(["Enter Fix", "f Fix all"]);
+                actions.extend(["Enter fix", "f fix all"]);
             }
             if self.ai {
                 actions.push(ai);
             }
-            actions.push("r Recheck");
+            actions.push("r recheck");
         }
         if self.has_log() {
-            actions.push("l Log");
+            actions.push("l log");
         }
-        actions.push("q Close");
-        actions.join("   ")
+        actions.extend(["a Apply", "/ filter", "Esc/q close"]);
+        actions.join(" · ")
     }
 }

@@ -13,7 +13,7 @@ pub(super) struct Item {
 impl Item {
     pub(super) fn heading(text: &str) -> Self {
         Self {
-            line: Line::from(format!("  {text}")).bold(),
+            line: Line::from(text.to_owned()).bold(),
             index: None,
         }
     }
@@ -66,7 +66,7 @@ impl App {
                 .map(|(i, &(b, on))| Item::entry(i, self.block_line(b, on, i))),
         );
         rows.push(Item::heading(""));
-        let mut preview = Line::from("    ");
+        let mut preview = Line::from("  ");
         if let Some(line) = self.preview().lines.into_iter().next() {
             preview.spans.extend(line.spans);
         }
@@ -114,12 +114,12 @@ impl App {
         };
         let note = self.draft.note(setting);
         let value = self.display(row);
-        let mark = if picked { "  > " } else { "    " };
+        let mark = if picked { "> " } else { "  " };
         let line = format!("{mark}{name:<26}{value}");
-        if note.is_empty() || line.len() > 59 || usize::from(width) < 60 + note.len() {
+        if note.is_empty() || line.len() > 57 || usize::from(width) < 58 + note.len() {
             return line;
         }
-        format!("{line:<60}{note}")
+        format!("{line:<58}{note}")
     }
 
     fn display(&self, row: Row) -> String {
@@ -170,7 +170,7 @@ fn entries(e: &Entries) -> Vec<Item> {
             .enumerate()
             .map(|(i, v)| {
                 let tick = [' ', 'x'][usize::from(e.items.iter().any(|s| s == v))];
-                Item::entry(i, format!("    [{tick}] {v}"))
+                Item::entry(i, format!("  [{tick}] {v}"))
             })
             .collect();
     }
@@ -178,13 +178,13 @@ fn entries(e: &Entries) -> Vec<Item> {
         .items
         .iter()
         .enumerate()
-        .map(|(i, s)| Item::entry(i, format!("    {s}")))
+        .map(|(i, s)| Item::entry(i, format!("  {s}")))
         .collect();
     if let Some(field) = &e.field {
         if e.index == rows.len() {
             rows.push(Item::heading(""));
         }
-        rows[e.index] = Item::entry(e.index, format!("    {field}▏"));
+        rows[e.index] = Item::entry(e.index, format!("  {field}▏"));
     }
     rows
 }

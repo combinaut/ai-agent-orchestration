@@ -35,9 +35,9 @@ impl App {
 impl Panel {
     pub(super) fn hint(&self) -> &'static str {
         if self.display {
-            "↑↓ select · Space change · e order · s save · r reset · ←→ tab · q close"
+            "←→ tab · ↑↓ select · Space change · e order · s save · r reset · q close"
         } else {
-            "↑↓ select · Shift+↑↓ move · c colour · e display · s save · r reset · ←→ tab · q close"
+            "←→ tab · ↑↓ select · Shift+↑↓ move · c colour · e display · s save · r reset · q close"
         }
     }
     pub(super) fn dirty(&self) -> bool {

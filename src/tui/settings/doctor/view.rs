@@ -46,7 +46,6 @@ impl Panel {
         }
     }
     fn detail(&mut self, frame: &mut Frame, area: Rect, hits: &mut Hits) {
-        let area = super::super::screen::inset(area, 2);
         let log = self.log.as_deref().unwrap_or_default();
         let mut text = match self.mode {
             Mode::Preview => self.plan.lines.clone(),
@@ -101,22 +100,22 @@ impl Panel {
     }
     fn lines(&self, width: u16) -> Vec<(Line<'static>, Option<usize>)> {
         let count = self.problems();
-        let indent = if width < 50 { "             " } else { "  " };
+        let indent = if width < 46 { "            " } else { "" };
         let mut lines = vec![(
             Line::from(format!("{indent}{}", self.title())).bold(),
             Some(0),
         )];
         for (i, c) in self.checks.iter().enumerate() {
             if i == count {
-                lines.push((Line::from("  Passed").bold(), None));
+                lines.push((Line::from("Passed").bold(), None));
             }
             let name = clean(&c.name);
             let message = clean(&c.result.message);
-            let line = if width < 50 {
-                format!("             {name} · {message}")
+            let line = if width < 46 {
+                format!("            {name} · {message}")
             } else {
                 let gap = gap(c.result.ok);
-                format!("    {name:<26}{gap}{message}")
+                format!("  {name:<26}{gap}{message}")
             };
             lines.push((Line::from(line), Some(i + 1)));
         }
@@ -156,11 +155,14 @@ impl Panel {
                 h.min(area.height - (y - offset)),
             );
             let active = index == Some(self.index);
-            frame.render_widget(if active { p.style(SELECTED) } else { p }, rect);
+            frame.render_widget(p, rect);
             let Some(i) = index else {
                 continue;
             };
             self.fix_button(frame, rect, hits, i, active);
+            if active {
+                super::super::screen::highlight(frame, rect);
+            }
         }
     }
     fn fix_button(
@@ -175,7 +177,7 @@ impl Panel {
         if count == 0 || i > count || !self.idle() {
             return;
         }
-        let column = if rect.width < 50 { 1 } else { 30 };
+        let column = if rect.width < 46 { 0 } else { 28 };
         rect.x += column;
         rect.width = rect.width.saturating_sub(column);
         rect.height = 1;

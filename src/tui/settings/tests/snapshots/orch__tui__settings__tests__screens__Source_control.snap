@@ -3,7 +3,7 @@ source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 100, 26)"
 ---
   Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
-────────────────────────────────────────────────────────────────────────────────────────────────────
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
   Pull requests
   > author                    empty                         default
     since                     empty                         default
@@ -23,7 +23,8 @@ expression: "picture(&mut app, 100, 26)"
     page_nodes                100                           default
 
   Legacy check
-────────────────────────────────────────────────────────────────────────────────────────────────────
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
   Identifies the account used by the audit and acceptance gate.
   Takes effect on the next run and for services after reinstalling.
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
   ←→ tab · ↑↓ select · Enter edit · u default · a Apply · / filter · Esc/q close

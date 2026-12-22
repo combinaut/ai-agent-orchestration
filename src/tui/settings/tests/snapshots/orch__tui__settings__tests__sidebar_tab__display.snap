@@ -3,10 +3,10 @@ source: src/tui/settings/tests/sidebar_tab.rs
 expression: "picture(&mut app, 100, 25)"
 ---
   Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
-────────────────────────────────────────────────────────────────────────────────────────────────────
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
   Sidebar display
   > Row label                           Name
-    ▎ · Codex · ✓ Search
+  ▎ · Codex · ✓ Search
     Vendor icons                        Text
     Group colours                       On
     Group headings                      Off
@@ -24,5 +24,6 @@ expression: "picture(&mut app, 100, 25)"
     Tab bar path                        Compact
     Tab bar branch                      On
     Tab bar to-do and pane tokens       On
-────────────────────────────────────────────────────────────────────────────────────────────────────
-  ↑↓ select · Space change · e order · s save · r reset · ←→ tab · q close
+
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
+  ←→ tab · ↑↓ select · Space change · e order · s save · r reset · q close

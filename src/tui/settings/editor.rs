@@ -90,9 +90,9 @@ impl Editor {
 
     pub(super) fn footer(&self) -> &'static str {
         match self {
-            Self::Choice(..) => "←→ Change   Enter Confirm   Esc Cancel",
+            Self::Choice(..) => "←→ change · Enter confirm · Esc cancel",
             Self::List(e) if e.field.is_none() => e.footer(),
-            _ => "Enter Confirm   Ctrl-U Clear   Esc Cancel",
+            _ => "Enter confirm · Ctrl-U clear · Esc cancel",
         }
     }
 }
@@ -100,13 +100,13 @@ impl Editor {
 impl Entries {
     fn footer(&self) -> &'static str {
         if !self.choices.is_empty() {
-            return "↑↓ Select   Space Tick   s Confirm   Esc Discard";
+            return "↑↓ select · Space tick · s confirm · Esc discard";
         }
         match self.items.len() {
-            0 => "a Add   s Confirm   Esc Discard",
-            1 => "Enter Edit   a Add   x Delete   s Confirm   Esc Discard",
-            200.. => "↑↓ Select   Enter Edit   x Delete   J/K Move   s Confirm   Esc Discard",
-            _ => "↑↓ Select   Enter Edit   a Add   x Delete   J/K Move   s Confirm   Esc Discard",
+            0 => "a add · s confirm · Esc discard",
+            1 => "Enter edit · a add · x delete · s confirm · Esc discard",
+            200.. => "↑↓ select · Enter edit · x delete · J/K move · s confirm · Esc discard",
+            _ => "↑↓ select · Enter edit · a add · x delete · J/K move · s confirm · Esc discard",
         }
     }
 

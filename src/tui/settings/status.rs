@@ -67,7 +67,7 @@ impl App {
         };
         let mark = if on { 'x' } else { ' ' };
         let cursor = if self.index == index { '>' } else { ' ' };
-        format!("  {cursor} [{mark}] {:<22}{shown}{note}", label(name))
+        format!("{cursor} [{mark}] {:<22}{shown}{note}", label(name))
     }
 
     pub(super) fn preview(&self) -> Text<'static> {

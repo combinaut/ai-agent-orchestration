@@ -3,7 +3,7 @@ source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 100, 26)"
 ---
   Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
-────────────────────────────────────────────────────────────────────────────────────────────────────
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
   Status line
   > [x] Model                 Opus 5.5
     [x] Context               81% 191k
@@ -14,7 +14,17 @@ expression: "picture(&mut app, 100, 26)"
     [x] AI usage              􂀀 24% · 􂀏 12% · 􂀎 8%
 
     Preview: Opus 5.5 | 81% 191k | my-repo | 􂀀 24% · 􂀏 12% · 􂀎 8%
-────────────────────────────────────────────────────────────────────────────────────────────────────
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
   Chooses which blocks the status line shows and in what order.
   Takes effect on the next run.
-  ↑↓ select · space toggle · Shift+↑↓ move · s save · r reset · ←→ tab · q close
+
+
+
+
+
+
+
+
+
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
+  ←→ tab · ↑↓ select · Space toggle · Shift+↑↓ move · s save · r reset · q close

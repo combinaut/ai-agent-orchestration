@@ -60,6 +60,10 @@ impl Draft {
         let v = typed(s, value)?;
         let mut checked = Self::default();
         checked.load(&format!("{} = {v}", s.key))?;
+        if checked.saved(s) == self.saved(s) {
+            self.revert(s);
+            return Ok(());
+        }
         let baseline = self.saved(s).to_owned();
         self.original.insert(s.env, baseline);
         self.edits.insert(s.env, checked.saved(s).to_owned());
