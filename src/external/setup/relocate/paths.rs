@@ -50,6 +50,9 @@ pub(super) fn runtime(layout: &Layout, old: &Path, dest: &Path) -> bool {
         return false;
     }
     let name = old.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    if dest.is_file() {
+        return sidebar(name);
+    }
     if name == "sidebar.txt" || name.starts_with("sidebar-") {
         return true;
     }
@@ -113,4 +116,20 @@ pub(super) fn candidates(layout: &Layout) -> Result<Pairs, Error> {
     pairs.sort();
     pairs.dedup();
     Ok(pairs)
+}
+
+pub(super) fn validate_sources(layout: &Layout) -> Result<(), Error> {
+    for dir in [
+        "coordinator",
+        "coordinator/watchers",
+        "chrome-pr-tabs",
+        "coordinator/v2",
+        "hooks",
+    ] {
+        let path = layout.claude().join(dir);
+        if path.is_symlink() {
+            return Err(super::conflict(&path));
+        }
+    }
+    Ok(())
 }

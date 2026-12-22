@@ -57,7 +57,7 @@ fn keys(app: &mut App, list: &[Key]) {
 }
 
 #[test]
-fn mouse_does_not_redirect_model_input() {
+fn mouse_selects_the_model_for_subsequent_input() {
     use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
     let mut app = wizard();
     app.visit(Page::Models(1));
@@ -73,11 +73,11 @@ fn mouse_does_not_redirect_model_input() {
     };
     app.event(&click(MouseButton::Right));
     assert_eq!(app.index, 0);
-    keys(&mut app, &[Key::Enter, Key::Char('x')]);
+    keys(&mut app, &[Key::Char('x')]);
     app.event(&click(MouseButton::Left));
-    keys(&mut app, &[Key::Enter]);
+    keys(&mut app, &[Key::Char('y')]);
     assert!(app.form.models[1][0].ends_with('x'));
-    app.event(&click(MouseButton::Left));
+    assert!(app.form.models[1][1].ends_with('y'));
     assert_eq!(app.index, 1);
 }
 
@@ -128,8 +128,7 @@ fn ordered_edits_and_quit() {
         &[
             Key::Char(' '),
             Key::Down,
-            Key::Enter,
-            Key::Enter,
+            Key::Right,
             Key::Char('a'),
             Key::Backspace,
             Key::Char('z'),

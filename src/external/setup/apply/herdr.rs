@@ -53,7 +53,6 @@ impl Writer<'_> {
         let facts = self.facts;
         mark_pending(facts)?;
         if let Err(error) = action(facts, "combinaut.agents", "start") {
-            mark_pending(facts)?;
             self.notice = Some(format!(
                 "Sidebar starts the next time Herdr starts ({error})"
             ));

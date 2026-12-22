@@ -1,8 +1,4 @@
 use super::{App, Frame, Page, theme};
-use crossterm::{
-    event::{KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags},
-    execute,
-};
 use ratatui::{
     layout::{
         Constraint::{Length, Min},
@@ -11,23 +7,6 @@ use ratatui::{
     text::Line,
     widgets::{Block, Borders},
 };
-use std::io;
-
-pub(super) struct Keyboard;
-impl Keyboard {
-    pub(super) fn enter() -> io::Result<Self> {
-        execute!(
-            io::stdout(),
-            PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
-        )?;
-        Ok(Self)
-    }
-}
-impl Drop for Keyboard {
-    fn drop(&mut self) {
-        let _ = execute!(io::stdout(), PopKeyboardEnhancementFlags);
-    }
-}
 
 #[derive(Default)]
 pub(super) struct Buttons {
@@ -37,7 +16,6 @@ pub(super) struct Buttons {
 
 impl App {
     pub(super) fn back(&mut self) {
-        self.editor = None;
         match self.page {
             Page::Check => self.visit(Page::Exit),
             Page::Tools => self.visit(Page::Check),
@@ -56,9 +34,6 @@ impl App {
     }
 
     pub(super) fn next(&mut self) {
-        if let Some(input) = self.editor.take() {
-            self.save(&input);
-        }
         match self.page {
             Page::Check => self.visit(Page::Tools),
             Page::Tools if self.form.fields.is_empty() => self.visit(Page::Plan),
@@ -81,15 +56,12 @@ impl App {
     }
 
     fn keys(&self) -> &'static str {
-        if self.editor.is_some() {
-            return "Enter save · Ctrl+U clear · Esc cancel";
-        }
         match self.page {
             Page::Check => "q quit",
-            Page::Tools if self.index == 0 => "↑↓ move · Enter models",
-            Page::Tools => "↑↓ move · Space on/off · Enter models",
-            Page::Models(_) | Page::Settings => "↑↓ move · Enter edit",
-            Page::Plan if self.undo == Some(true) => "Esc cancel",
+            Page::Tools if self.index == 0 => "↑↓ move · → models",
+            Page::Tools => "↑↓ move · Space on/off · → models",
+            Page::Models(_) | Page::Settings => "↑↓ move · type to edit",
+            Page::Plan if self.undo == Some(true) => "",
             Page::Plan if !self.error.is_empty() => "q quit",
             Page::Plan => match self.selected() {
                 Some((i, _)) if self.groups[i].open => "↑↓ move · ← close group",
@@ -143,9 +115,11 @@ impl App {
             own.push_str(" · u undo setup");
         }
         let nav = match self.page {
-            Page::Check => "Ctrl+Enter next",
-            _ if self.editor.is_some() || self.undo == Some(true) => "Ctrl+Enter next",
-            _ => "Esc back · Ctrl+Enter next",
+            Page::Check => "Esc quit · Enter next",
+            Page::Plan if self.undo == Some(true) => "Esc back · Enter confirm",
+            Page::Plan if !self.error.is_empty() => "Esc back · Enter review",
+            Page::Plan => "Esc back · Enter install",
+            _ => "Esc back · Enter next",
         };
         let nav = Line::from(nav).style(theme::FOOTER);
         let [left, right] = Layout::horizontal([Min(0), Length(width(&nav))]).areas(area);

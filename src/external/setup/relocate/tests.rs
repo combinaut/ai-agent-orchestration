@@ -185,3 +185,5 @@ fn refuses_linked_destination_ancestors_and_broken_slot_aliases() {
     symlink(tmp.path(), &dest).unwrap();
     assert!(inspect(&layout).is_err());
 }
+
+mod runtime;

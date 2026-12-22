@@ -17,7 +17,7 @@ fn signed_in_github_login_fills_author() {
         .write_all(format!("{NEXT}{NEXT}").as_bytes())
         .unwrap();
     terminal::picture(&mut master, b"octocat");
-    master.write_all(b"q").unwrap();
+    master.write_all(b"\x03").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success());
 }

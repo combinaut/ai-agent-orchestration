@@ -1,7 +1,7 @@
 use super::terminal;
 use super::{Path, fs, home};
 
-const NEXT: &str = "\x1b[13;5u";
+const NEXT: &str = "\r";
 
 fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
     terminal::Popup(
@@ -41,7 +41,7 @@ fn wizard(root: &Path, first: bool) {
     if first {
         assert!(screen.contains("Check this machine"), "{screen}");
         master
-            .write_all(format!("{NEXT}{NEXT}\rtester{NEXT}{NEXT}\r").as_bytes())
+            .write_all(format!("{NEXT}{NEXT}tester{NEXT}{NEXT}\r").as_bytes())
             .unwrap();
     } else {
         assert!(screen.contains("up to date"), "{screen}");
@@ -160,7 +160,7 @@ fn interactive_service_answers_override_empty_exports() {
     terminal::picture(&mut master, b"\x1b[?2026l");
     master
         .write_all(
-            format!("{NEXT}{NEXT}\r\x15/answer/herdr\r\x1b[B\r\x15/answer/socket{NEXT}{NEXT}\r")
+            format!("{NEXT}{NEXT}\x15/answer/herdr\x1b[B\x15/answer/socket{NEXT}{NEXT}\r")
                 .as_bytes(),
         )
         .unwrap();

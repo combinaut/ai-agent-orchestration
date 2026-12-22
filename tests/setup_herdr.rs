@@ -11,6 +11,8 @@ use std::{
 
 #[path = "support/herdr_popups.rs"]
 mod herdr_popups;
+#[path = "support/herdr_wizard.rs"]
+mod herdr_wizard;
 #[path = "support/setup_fixture.rs"]
 mod setup_fixture;
 
@@ -172,6 +174,8 @@ fn live_setup_and_retry() {
         let _server = Server::start(root);
         if interrupt {
             fail_start(root);
+        } else {
+            herdr_wizard::click_next(root);
         }
         run(root, "orch", &["setup"]);
         if !interrupt {

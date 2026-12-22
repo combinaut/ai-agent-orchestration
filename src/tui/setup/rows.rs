@@ -107,11 +107,6 @@ impl App {
     }
 
     fn field(&self, n: usize, label: &str, value: &str) -> String {
-        if n == self.index
-            && let Some(editor) = &self.editor
-        {
-            return format!("{label}  [ {}▏ ]", editor.value());
-        }
         let marker = if matches!(self.page, Page::Models(_))
             || self
                 .form
@@ -129,7 +124,7 @@ impl App {
             && let Ok(tail) = path.strip_prefix(home)
             && !home.as_os_str().is_empty()
         {
-            return format!("{label}  [ ~/{} ]", tail.display());
+            return format!("{label}  [ ~/{}{marker} ]", tail.display());
         }
         format!("{label}  [ {value}{marker} ]")
     }

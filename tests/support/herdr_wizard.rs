@@ -1,0 +1,45 @@
+use super::{Path, Value, run, until};
+
+pub(super) fn click_next(root: &Path) {
+    let created = run(root, "herdr", &["workspace", "create", "--focus"]);
+    let data: Value = serde_json::from_str(&created).unwrap();
+    let pane = data["result"]["root_pane"]["pane_id"].as_str().unwrap();
+    let read = || {
+        run(
+            root,
+            "herdr",
+            &[
+                "pane", "read", pane, "--source", "visible", "--format", "text",
+            ],
+        )
+    };
+    run(
+        root,
+        "herdr",
+        &[
+            "pane",
+            "run",
+            pane,
+            "$HOME/bin/orch setup; echo wizard-closed",
+        ],
+    );
+    until(|| read().contains("[ Next → ]"));
+    let screen = read();
+    assert!(screen.contains("Check this machine"), "{screen}");
+    let click = next_click(&screen);
+    run(root, "herdr", &["pane", "send-text", pane, &click]);
+    until(|| read().contains("Which AI tools should the kit use?"));
+    run(root, "herdr", &["pane", "send-keys", pane, "q"]);
+    until(|| read().lines().any(|line| line.trim() == "wizard-closed"));
+}
+
+fn next_click(screen: &str) -> String {
+    let (row, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains("[ Next → ]"))
+        .unwrap();
+    let x = line.split_once("[ Next → ]").unwrap().0.chars().count() + 4;
+    let y = row + 1;
+    format!("\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m")
+}

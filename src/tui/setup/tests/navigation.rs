@@ -2,10 +2,7 @@ use super::*;
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
 fn next(app: &mut App) {
-    app.event(&Event::Key(KeyEvent::new(
-        Key::Enter,
-        KeyModifiers::CONTROL,
-    )));
+    app.event(&Event::Key(KeyEvent::new(Key::Enter, KeyModifiers::NONE)));
 }
 
 #[test]
@@ -25,26 +22,47 @@ fn wizard_step_keys() {
         keys(&mut app, &[Key::Esc]);
         assert!(app.page == back);
         app.visit(page);
+        app.event(&Event::Key(KeyEvent::new(
+            Key::BackTab,
+            KeyModifiers::SHIFT,
+        )));
+        assert!(app.page == back);
+        app.visit(page);
         next(&mut app);
         assert!(app.page == forward);
     }
 }
 
 #[test]
-fn enter_edits_and_expands_without_installing() {
+fn typing_edits_the_selected_setting() {
     let mut app = wizard();
     app.ready = true;
-    app.visit(Page::Tools);
-    keys(&mut app, &[Key::Enter]);
-    assert!(app.page == Page::Models(0));
     app.visit(Page::Settings);
-    keys(&mut app, &[Key::Enter, Key::Char('x'), Key::Enter]);
-    assert!(app.form.fields[0].text.ends_with('x'));
+    keys(
+        &mut app,
+        &[
+            Key::Backspace,
+            Key::Char('q'),
+            Key::Char('J'),
+            Key::Char('K'),
+            Key::Down,
+            Key::Char('x'),
+            Key::Up,
+        ],
+    );
+    assert_eq!(app.form.fields[0].text, "sleistneqJK");
+    assert!(app.form.fields[1].text.ends_with('x'));
+    assert_eq!(app.index, 0);
     next(&mut app);
-    keys(&mut app, &[Key::Enter]);
-    assert!(app.page == Page::Plan && app.groups[0].open);
-    keys(&mut app, &[Key::Enter]);
-    assert!(!app.groups[0].open);
+    assert!(app.page == Page::Plan);
+}
+
+#[test]
+fn model_paths_keep_the_marker() {
+    let mut app = wizard();
+    app.visit(Page::Models(1));
+    app.form.models[1][0] = "/Users/test/model".into();
+    assert!(picture(&mut app, 84).contains("~/model ▾"));
 }
 
 #[test]

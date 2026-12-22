@@ -20,9 +20,7 @@ impl App {
             self.back();
         } else if self.buttons.next.contains(pos) {
             self.next();
-        } else if self.editor.is_none()
-            && let Some((_, i)) = self.hits.iter().find(|(r, _)| r.contains(pos))
-        {
+        } else if let Some((_, i)) = self.hits.iter().find(|(r, _)| r.contains(pos)) {
             self.index = *i;
         }
     }
@@ -32,25 +30,21 @@ impl App {
             self.visit(Page::Exit);
             return;
         }
-        if k.code == Key::Enter && k.modifiers.contains(KeyModifiers::CONTROL) {
-            self.next();
-            return;
-        }
-        if self.editor.is_some() {
-            self.edit(k);
-            return;
-        }
-        if k.code == Key::Char('q') && self.page != Page::Done {
-            self.visit(Page::Exit);
-            return;
+        match k.code {
+            Key::Enter => return self.next(),
+            Key::Esc | Key::BackTab => return self.back(),
+            Key::Char(_) | Key::Backspace
+                if matches!(self.page, Page::Settings | Page::Models(_)) =>
+            {
+                return self.edit(k);
+            }
+            Key::Char('q') if self.page != Page::Done => return self.visit(Page::Exit),
+            _ => (),
         }
         self.index = widgets::step(self.index, k.code, self.len());
         match self.page {
-            _ if k.code == Key::Esc => self.back(),
             Page::Tools => self.tools(k.code),
-            Page::Models(_) | Page::Settings => self.fields(k.code),
             Page::Plan => self.plan(k.code),
-            Page::Done if k.code == Key::Enter => self.visit(Page::Exit),
             _ => (),
         }
     }
@@ -72,44 +66,26 @@ impl App {
     fn tools(&mut self, k: Key) {
         match k {
             Key::Char(' ') if self.index != 0 => self.form.enabled[self.index] ^= true,
-            Key::Enter => self.visit(Page::Models(self.index)),
-            _ => (),
-        }
-    }
-
-    fn fields(&mut self, k: Key) {
-        match (self.page, k) {
-            (Page::Models(i), Key::Enter) => {
-                self.editor = Some(self.form.models[i][self.index].clone().into());
-            }
-            (Page::Settings, Key::Enter) => {
-                self.editor = Some(self.form.fields[self.index].text.clone().into());
-            }
+            Key::Right => self.visit(Page::Models(self.index)),
             _ => (),
         }
     }
 
     fn edit(&mut self, k: KeyEvent) {
-        let Some(mut input) = self.editor.take() else {
-            return;
-        };
-        match k.code {
-            Key::Esc => (),
-            Key::Enter => self.save(&input),
-            _ => {
-                widgets::field(&mut input, k, 4096);
-                self.editor = Some(input);
+        let (key, text) = match self.page {
+            Page::Models(i) => (
+                TOOLS[i].models[self.index],
+                &self.form.models[i][self.index],
+            ),
+            Page::Settings => {
+                let field = &self.form.fields[self.index];
+                (field.key, &field.text)
             }
-        }
-    }
-
-    pub(super) fn save(&mut self, input: &Input) {
-        let value = input.value().to_owned();
-        let key = match self.page {
-            Page::Models(i) => TOOLS[i].models[self.index],
-            Page::Settings => self.form.fields[self.index].key,
             _ => return,
         };
+        let mut input = Input::from(text.clone());
+        widgets::field(&mut input, k, 4096);
+        let value = input.value().to_owned();
         if let Some(field) = self.form.fields.iter_mut().find(|f| f.key == key) {
             field.text.clone_from(&value);
         }
@@ -134,9 +110,6 @@ impl App {
 
     fn plan(&mut self, key: Key) {
         if self.undo == Some(true) {
-            if key == Key::Enter {
-                self.next();
-            }
             return;
         }
         if key == Key::Char('u') && self.undo.is_some() {
@@ -152,7 +125,6 @@ impl App {
         self.groups[i].open = match key {
             Key::Right => true,
             Key::Left => false,
-            Key::Enter => !self.groups[i].open,
             _ => return,
         };
         self.index = start;

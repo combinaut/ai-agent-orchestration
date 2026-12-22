@@ -16,6 +16,7 @@ mod journal;
 mod legacy;
 pub(super) use legacy::migrate;
 mod paths;
+mod runtime;
 
 pub(super) fn manifest(layout: &Layout) -> Result<Option<super::BTreeSet<PathBuf>>, Error> {
     super::files::manifest(&input(
@@ -88,23 +89,7 @@ pub(super) fn validate(layout: &Layout) -> Result<(), Error> {
             return Err(conflict(&dir));
         }
     }
-    validate_sources(layout)
-}
-
-fn validate_sources(layout: &Layout) -> Result<(), Error> {
-    for dir in [
-        "coordinator",
-        "coordinator/watchers",
-        "chrome-pr-tabs",
-        "coordinator/v2",
-        "hooks",
-    ] {
-        let path = layout.claude().join(dir);
-        if path.is_symlink() {
-            return Err(conflict(&path));
-        }
-    }
-    Ok(())
+    paths::validate_sources(layout)
 }
 
 fn check_parent(layout: &Layout, dest: &Path) -> Result<(), Error> {
@@ -139,7 +124,7 @@ fn pending(layout: &Layout, old: &Path, dest: &Path, done: bool) -> Result<bool,
     }
     if staged(dest) {
         journal::verify(layout, old, dest)?;
-    } else if dest.is_symlink() || dest.try_exists()? {
+    } else if dest.is_symlink() || dest.try_exists()? && !runtime::pair(layout, old, dest) {
         return Err(conflict(dest));
     }
     let meta = old.metadata()?;
@@ -173,6 +158,9 @@ pub(super) fn inspect(layout: &Layout) -> Result<paths::Pairs, Error> {
 pub(super) fn transfer(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
     if !pending(layout, old, dest, false)? {
         return Err(conflict(old));
+    }
+    if runtime::pair(layout, old, dest) {
+        return runtime::merge(layout, old, dest);
     }
     fs::create_dir_all(parent(dest)?)?;
     journal::record(layout, old, dest)?;

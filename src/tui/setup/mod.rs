@@ -46,7 +46,6 @@ struct App {
     page: Page,
     form: Form,
     index: usize,
-    editor: Option<Input>,
     groups: Vec<Group>,
     current: usize,
     undo: Option<bool>,
@@ -64,7 +63,6 @@ impl App {
             page: if first { Page::Check } else { Page::Plan },
             form,
             index: 0,
-            editor: None,
             groups: plan::groups(actions),
             current: 0,
             undo: None,
@@ -91,9 +89,7 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
     app.configure(session);
     let stop = window::signals()?;
     let (screen, mut term) = window::Screen::enter()?;
-    let keyboard = navigation::Keyboard::enter()?;
     let result = drive(&mut app, session, &mut term, &stop);
-    drop(keyboard);
     match result {
         Err(Error::Io(e))
             if e.kind() == io::ErrorKind::Interrupted || e.raw_os_error() == Some(5) =>
