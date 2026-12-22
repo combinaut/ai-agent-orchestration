@@ -52,6 +52,18 @@ fn uninstall(root: &Path, args: &[&str], input: &str) -> String {
 }
 
 #[test]
+fn uninstall_preserves_existing_alias() {
+    let tmp = home();
+    let root = tmp.path();
+    let alias = root.join(".claude/coordinator/notes.md");
+    fs::create_dir_all(alias.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(root.join(".orch/notes/notes.md"), &alias).unwrap();
+    install(root);
+    uninstall(root, &["--yes"], "");
+    assert!(alias.is_symlink());
+}
+
+#[test]
 fn uninstall_keeps_data_edits_and_replaced_links() {
     let tmp = home();
     let root = tmp.path();

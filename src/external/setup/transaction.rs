@@ -24,7 +24,12 @@ impl Transaction {
         };
         tx.remember_dirs(backup);
         tx.remember_dirs(&l.orch.join("setup/journal"));
-        tx.missing(&l.orch.join("setup/journal/pending-sidebar"));
+        let pending = crate::external::sidebar::pending_sidebar(&l.orch);
+        if pending.is_file() {
+            tx.snapshot(&pending)?;
+        } else {
+            tx.missing(&pending);
+        }
         if facts.settings.herdr {
             tx.herdr_config(l)?;
         }
@@ -57,6 +62,9 @@ impl Transaction {
         }
         self.remember_dirs(&l.orch.join("reports"));
         for (old, dest) in relocate::candidates(l)? {
+            if fs::read_link(&old).ok().as_ref() == Some(&dest) {
+                self.record.existing_links.insert(old.clone());
+            }
             self.missing(&old);
             self.missing(&journal.join(old.strip_prefix(l.claude()).map_err(io::Error::other)?));
             self.remember_dirs(apply::parent(&dest)?);
@@ -126,6 +134,7 @@ impl Transaction {
                 self.changes.push(Change::Created(p.clone()));
             }
             Action::Plugin(p) => self.plugins.push(uninstall::id(p)?),
+            Action::RetireRadar => self.plugins.push("hhdebb.herdr-radar".into()),
             Action::UnlinkPlugin(id) => self.plugins.push(id.clone()),
             Action::Register(p) | Action::Restart(p) | Action::Stop(p) => {
                 self.services.insert(p.clone());

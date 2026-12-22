@@ -9,6 +9,8 @@ pub(crate) use remove::Plan;
 
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct Record {
+    #[serde(skip)]
+    pub(super) existing_links: super::BTreeSet<PathBuf>,
     links: BTreeMap<PathBuf, PathBuf>,
     files: BTreeMap<PathBuf, String>,
     services: super::BTreeSet<PathBuf>,
@@ -95,7 +97,10 @@ impl Record {
                 self.links.extend(
                     relocate::candidates(&f.layout)?
                         .into_iter()
-                        .filter(|(p, d)| fs::read_link(p).ok().as_ref() == Some(d)),
+                        .filter(|(p, d)| {
+                            !self.existing_links.contains(p)
+                                && fs::read_link(p).ok().as_ref() == Some(d)
+                        }),
                 );
             }
             _ => (),
