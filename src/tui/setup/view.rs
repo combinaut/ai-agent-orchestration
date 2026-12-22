@@ -33,8 +33,9 @@ impl App {
         let logo = Text::from(LOGO);
         let show = self.stage != Stage::Done
             && usize::from(area.width) >= logo.width()
-            && area.height.saturating_sub(info + footer) >= 15;
-        let [head, list, help, bottom] = Layout::vertical([
+            && area.height.saturating_sub(info + footer) >= 16;
+        let [_, head, list, help, bottom] = Layout::vertical([
+            Length(1),
             Length(if show { 8 } else { 0 }),
             Min(1),
             Length(info),

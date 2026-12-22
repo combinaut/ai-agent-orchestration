@@ -2,6 +2,7 @@
 source: src/tui/setup/tests.rs
 expression: "picture_at(&mut app, 84, 26)"
 ---
+
   ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
   █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
 
@@ -16,7 +17,6 @@ expression: "picture_at(&mut app, 84, 26)"
   ● Skills and files   link  /skills/demo  /kit/demo
   ○ Herdr
   ○ Watchers
-
 
 
 

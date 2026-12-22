@@ -2,6 +2,7 @@
 source: src/tui/setup/tests.rs
 expression: "picture_at(&mut app, 84, 26)"
 ---
+
   ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
   █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
 
@@ -22,7 +23,6 @@ expression: "picture_at(&mut app, 84, 26)"
   [ ] Gemini (agy)   not found
   [ ] Cursor         not found
   [ ] pi             not found · local models
-
 
 
 

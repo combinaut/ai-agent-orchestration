@@ -2,6 +2,7 @@
 source: src/tui/setup/tests.rs
 expression: "picture_at(&mut app, 84, 26)"
 ---
+
   ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
   █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
 
@@ -20,7 +21,6 @@ expression: "picture_at(&mut app, 84, 26)"
   ✔ Herdr executable: ~/.local/bin/herdr
   ? Herdr socket  [ /tmp/herdr.sock ]
     Where Herdr listens for connections. Enter keeps it.
-
 
 
 

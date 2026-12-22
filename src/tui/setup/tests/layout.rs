@@ -1,6 +1,34 @@
 use super::*;
 
 #[test]
+fn setup_screens_leave_the_top_row_blank() {
+    let mut app = wizard();
+    let stages = [
+        Stage::Ask(0),
+        Stage::Pick,
+        Stage::Edit(1),
+        Stage::Plan,
+        Stage::Install,
+        Stage::Done,
+    ];
+    for stage in stages {
+        app.visit(stage);
+        assert_top_row(&mut app, 50, false);
+        assert_top_row(&mut app, 80, stage != Stage::Done);
+    }
+}
+
+fn assert_top_row(app: &mut App, width: u16, show_logo: bool) {
+    let frame = picture_at(app, width, 24);
+    assert!(frame.starts_with('\n'), "{frame}");
+    assert_eq!(
+        frame.lines().nth(1).unwrap().starts_with("  ▄▀█"),
+        show_logo,
+        "{frame}"
+    );
+}
+
+#[test]
 fn escape_quits_after_undo() {
     let mut app = wizard();
     app.visit(Stage::Done);

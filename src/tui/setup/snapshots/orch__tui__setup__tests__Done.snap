@@ -2,6 +2,7 @@
 source: src/tui/setup/tests.rs
 expression: "picture_at(&mut app, 84, 26)"
 ---
+
   ✓ Installed
   Next steps
   ✔ Claude Code signed in
@@ -9,7 +10,6 @@ expression: "picture_at(&mut app, 84, 26)"
   herdr
   claude
   /coordinate
-
 
 
 
