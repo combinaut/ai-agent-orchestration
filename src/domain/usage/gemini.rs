@@ -25,8 +25,8 @@ fn group(g: &Value, now: f64) -> Vec<Window> {
         .flatten()
         .filter_map(|b| {
             let (label, duration) = match b["window"].as_str()? {
-                "5h" => ("5-hour", FIVE),
-                "weekly" => ("Weekly", WEEK),
+                "5h" => (super::FIVE_HOUR, FIVE),
+                "weekly" => (super::WEEKLY, WEEK),
                 _ => return None,
             };
             let used = b["remaining_fraction"]

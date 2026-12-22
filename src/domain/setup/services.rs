@@ -110,15 +110,17 @@ fn chrome(facts: &Facts, out: &mut Vec<Action>) {
     {
         facts.write_with_backup(launcher.clone(), out);
     }
-    let expected = serde_json::json!({
-        "name":"orch.pr_tabs", "description":"gh access for the PR tabs extension",
-        "path":launcher, "type":"stdio",
-        "allowed_origins":["chrome-extension://dkchnpimpkalielhfanmgikajmfconfa/"]
-    });
+    let expected = match &facts.integration.host {
+        Some(host) => serde_json::to_value(&host.contents).ok(),
+        None => super::pr_tabs::Manifest::new(launcher)
+            .ok()
+            .and_then(|manifest| serde_json::to_value(manifest).ok()),
+    };
     if facts
         .content(&manifest)
         .and_then(|s| serde_json::from_str(s).ok())
-        != Some(expected)
+        != expected
+        || expected.is_none()
     {
         facts.write_with_backup(manifest, out);
     }

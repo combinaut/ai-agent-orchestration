@@ -1,10 +1,7 @@
 use super::super::{
     BTreeMap, Error, Herdr, Integration, Layout, Path, PathBuf, Source, System, child, fs,
 };
-use super::{
-    sidebar::sidebar,
-    tools::{Version, executable},
-};
+use super::{sidebar::sidebar, tools::Version};
 use crate::domain::setup::Sidebar;
 
 fn herdr(home: &Path, bin: &Path) -> Result<Herdr, Error> {
@@ -89,9 +86,6 @@ fn plugins(bin: &Path, herdr: &Herdr) -> Result<BTreeMap<String, String>, Error>
         .collect())
 }
 
-fn runtime(layout: &Layout) -> PathBuf {
-    executable("herdr").unwrap_or_else(|| layout.home.join(".local/bin/herdr"))
-}
 fn chrome_profile(layout: &Layout) -> Option<PathBuf> {
     let chrome = match layout.system {
         System::Mac => layout
@@ -115,7 +109,7 @@ pub(in crate::external::setup) fn integration(
         });
     }
     super::preflight::require("curl", &layout.system)?;
-    let bin = runtime(layout);
+    let bin = super::super::herdr_binary(&layout.home);
     let herdr = herdr(&layout.home, &bin)?;
 
     let (sidebar, font) = if matches!(herdr, Herdr::Current | Herdr::Install) {

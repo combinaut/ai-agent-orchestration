@@ -6,7 +6,6 @@ use serde_json::Value;
 mod rpc;
 use std::{
     io::{Read, Write},
-    os::unix::fs::symlink,
     os::unix::process::CommandExt,
     path::Path,
     process::{Child, Command, Stdio},
@@ -75,8 +74,7 @@ impl<'a> Probe<'a> {
         Some(size > 0)
     }
 
-    fn send(&mut self, mut message: Value) -> Option<()> {
-        message["jsonrpc"] = "2.0".into();
+    fn send(&mut self, message: &Value) -> Option<()> {
         writeln!(self.child.stdin.as_mut()?, "{message}").ok()
     }
 
@@ -96,18 +94,19 @@ impl<'a> Probe<'a> {
         }
     }
 
-    fn report(mut self) -> Option<Value> {
+    fn drain(mut self, exit_poll: Duration) -> Option<Vec<u8>> {
         while self.chunk()? {}
         while let Some(tick) = self.tick() {
             if let Some(status) = self.child.try_wait().ok()? {
-                return status
-                    .success()
-                    .then(|| serde_json::from_slice(&self.data).ok())
-                    .flatten();
+                return status.success().then(|| std::mem::take(&mut self.data));
             }
-            std::thread::sleep(tick);
+            std::thread::sleep(tick.min(exit_poll));
         }
         None
+    }
+
+    fn report(self) -> Option<Value> {
+        serde_json::from_slice(&self.drain(TICK)?).ok()
     }
 }
 
@@ -122,27 +121,19 @@ pub(super) fn codex(
 }
 
 pub(super) fn gemini(stop: &dyn Fn() -> bool) -> Option<Value> {
-    let dir = tempfile::Builder::new()
-        .prefix("orch-agy-usage-")
-        .tempdir()
-        .ok()?;
+    use crate::external::quota_probe::{GEMINI_ARGS, Gemini};
     let target = if Path::new("/usr/bin/false").exists() {
         "/usr/bin/false"
     } else {
         "/bin/false"
     };
-    for file in ["open", "xdg-open"] {
-        symlink(target, dir.path().join(file)).ok()?;
-    }
+    let probe_path = std::env::var_os("PATH").unwrap_or_default();
+    let gemini = Gemini::new("orch-agy-usage-", target, &probe_path)?;
     let mut cmd = Command::new("agy");
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let paths = std::iter::once(dir.path().to_path_buf()).chain(std::env::split_paths(&path));
-    cmd.args(["-p", "/usage", "--output-format", "json"])
+    cmd.args(GEMINI_ARGS)
         .stdin(Stdio::null())
-        .current_dir(dir.path())
-        .env("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
-        .env("BROWSER", dir.path().join("open"))
-        .env("PATH", std::env::join_paths(paths).ok()?);
+        .current_dir(gemini.dir.path())
+        .envs(gemini.env());
     Probe::start(&mut cmd, stop)?.report()
 }
 
@@ -156,15 +147,10 @@ pub(crate) fn output(cmd: &mut Command, deadline: Instant) -> Option<String> {
     let stop = || Instant::now() >= deadline;
     let mut probe = Probe::start(cmd.stdin(Stdio::null()), &stop)?;
     probe.deadline = deadline;
-    while probe.chunk()? {}
-    while let Some(tick) = probe.tick() {
-        if let Some(status) = probe.child.try_wait().ok()? {
-            let text = String::from_utf8_lossy(&probe.data);
-            return status
-                .success()
-                .then(|| text.trim_end_matches(char::from(10)).to_owned());
-        }
-        std::thread::sleep(tick.min(Duration::from_micros(100)));
-    }
-    None
+    let bytes = probe.drain(Duration::from_micros(100))?;
+    Some(
+        String::from_utf8_lossy(&bytes)
+            .trim_end_matches('\n')
+            .to_owned(),
+    )
 }

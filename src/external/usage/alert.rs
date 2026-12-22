@@ -63,10 +63,11 @@ impl Alert {
             Some(action) => Quota::respond(&mut state, &self.socket, &self.data, action, now()),
         };
         if changed {
-            let mut file = tempfile::NamedTempFile::new_in(self.path.with_file_name("."))?;
-            serde_json::to_writer(&mut file, &state)?;
-            file.as_file().sync_all()?;
-            file.persist(&self.path)?;
+            crate::external::publish::replace_synced(
+                &self.path.with_file_name("."),
+                &self.path,
+                &serde_json::to_vec(&state)?,
+            )?;
         }
         Ok(changed)
     }

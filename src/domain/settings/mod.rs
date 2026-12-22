@@ -1,5 +1,5 @@
 pub(crate) mod edit;
-pub(crate) use lists::{BLOCKS, PROVIDERS, TIERS};
+pub(crate) use lists::{BLOCKS, EFFORTS, PROVIDERS, TIERS};
 pub(crate) use schema::{Kind, Setting, settings};
 mod catalog;
 mod diagnostic;
@@ -143,7 +143,17 @@ pub(crate) trait Store {
     fn save(&self, draft: &mut edit::Draft, status_only: bool) -> Result<&'static str>;
 }
 
+fn unknown_key(key: &str) -> String {
+    let replacement = match key {
+        "legacy.extra_pattern" => "[[legacy.rules]]",
+        "legacy.exempt_paths" => "legacy.exempt",
+        _ => return "unknown key".into(),
+    };
+    format!("was removed; run orch setup to convert it to {replacement}")
+}
+
 mod repo;
+
 pub(crate) use repo::{repo, resolved_repo};
 
 pub(crate) fn resolved(

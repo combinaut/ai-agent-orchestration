@@ -48,13 +48,7 @@ pub(super) fn verified(release: &Release) -> io::Result<Vec<u8>> {
     );
     let checksum = download(&format!("{url}.sha256"), 10, 4096)?;
     let bytes = download(&url, 60, MAX_BINARY)?;
-    let hash = Sha256::digest(&bytes)
-        .iter()
-        .fold(String::with_capacity(64), |mut s, b| {
-            use std::fmt::Write;
-            let _ = write!(s, "{b:02x}");
-            s
-        });
+    let hash = hex::encode(Sha256::digest(&bytes));
     if !String::from_utf8_lossy(&checksum)
         .split_whitespace()
         .next()

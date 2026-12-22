@@ -17,9 +17,7 @@ fn recipient(name: &str) -> bool {
         return false;
     };
     !id.is_empty()
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        && super::owner_chars(id)
         && env::var("HERDR_WORKSPACE_ID").map_or(true, |w| w.is_empty() || w == id)
 }
 

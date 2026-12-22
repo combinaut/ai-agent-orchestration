@@ -66,7 +66,10 @@ impl Cache {
         let live = reply.map(|v| codex::live(v, now));
         if live.as_ref().is_some_and(|items| {
             items.iter().any(|w| {
-                w.label == "Weekly" && w.bucket.is_none() && w.current(now) && w.reset.is_some()
+                w.label == super::WEEKLY
+                    && w.bucket.is_none()
+                    && w.current(now)
+                    && w.reset.is_some()
             })
         }) {
             self.codex = live.unwrap_or_default();

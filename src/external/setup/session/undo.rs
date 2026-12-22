@@ -1,10 +1,8 @@
 use super::super::{Settings, relocate};
-use super::{Error, Facts, Lock, PathBuf, layout, machine, variable};
+use super::{Error, Facts, Lock, layout, machine, required_home};
 
 pub(crate) fn undo() -> Result<&'static str, Error> {
-    let home = variable("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
+    let home = required_home()?;
     let layout = layout(home, &Settings::default())?;
     relocate::validate(&layout)?;
     if !layout.orch.join("setup/journal").try_exists()?

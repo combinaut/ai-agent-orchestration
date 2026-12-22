@@ -9,6 +9,23 @@ mod document;
 mod legacy;
 pub(crate) use document::prepare;
 mod conversion;
+const RETIRED: [(&str, &str); 6] = [
+    ("pr", "repos"),
+    ("focus", "skip_architects"),
+    ("audit", "git_watch_repos"),
+    ("pr_tabs", "topics"),
+    ("install", "radar_path"),
+    ("watchers", "python3"),
+];
+fn legacy_rule(pattern: &str) -> toml_edit::Table {
+    use toml_edit::{Array, Table, value};
+    let mut rule = Table::new();
+    rule.insert("kind", value("LEGACY"));
+    rule.insert("pattern", value(pattern));
+    rule.insert("paths", value(Array::from_iter(["**"])));
+    rule
+}
+
 #[derive(Default)]
 pub(crate) struct Settings {
     pub(crate) path: PathBuf,
@@ -117,16 +134,8 @@ impl TomlSettings<'_> {
             .collect()
     }
     fn needs_update(&self) -> bool {
-        let retired = [
-            ("pr", "repos"),
-            ("focus", "skip_architects"),
-            ("audit", "git_watch_repos"),
-            ("pr_tabs", "topics"),
-            ("install", "radar_path"),
-            ("watchers", "python3"),
-        ];
         self.get("statusline", "blocks").is_none()
-            || retired.iter().any(|(s, k)| self.get(s, k).is_some())
+            || RETIRED.iter().any(|(s, k)| self.get(s, k).is_some())
     }
     fn placeholders(&self) -> BTreeMap<String, String> {
         let keys = [

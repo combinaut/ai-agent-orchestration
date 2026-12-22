@@ -2,18 +2,10 @@ use super::{ClaudePaths, files, now, probe, read, rollouts};
 use crate::{Account, UsageSnapshot, domain::usage::Cache};
 use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
-use std::{
-    env, fs,
-    io::{self, Write},
-    path::{Path, PathBuf},
-};
+use std::{fs, io, path::Path};
 
 fn save(dir: &Path, path: &Path, cache: &Cache) -> io::Result<()> {
-    let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    writeln!(file, "{}", cache.encode())?;
-    file.as_file().sync_all()?;
-    file.persist(path)?;
-    Ok(())
+    crate::external::publish::replace_synced(dir, path, format!("{}\n", cache.encode()).as_bytes())
 }
 
 pub(super) fn refresh(
@@ -38,9 +30,7 @@ pub(super) fn refresh(
     let reply = probe::codex(stop, account);
     let observed = now();
     cache.codex(reply.as_ref(), observed, || {
-        let home = env::var_os("CODEX_HOME")
-            .filter(|v| !v.is_empty())
-            .map_or_else(|| paths.home().join(".codex"), PathBuf::from);
+        let home = super::codex_home(paths.home());
         rollouts::recent(&home, observed, stop)
     });
     if (force || cache.due(start)) && !stop() {

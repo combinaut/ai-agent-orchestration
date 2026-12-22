@@ -23,18 +23,19 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use tempfile::NamedTempFile;
 
 mod locks;
 pub(crate) use locks::lock;
+fn owner_chars(owner: &str) -> bool {
+    owner
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
 pub(crate) fn atomic(path: &Path, data: &[u8]) -> Result<()> {
     let dir = path
         .parent()
         .ok_or_else(|| Error::Invalid("missing directory".into()))?;
-    let mut temp = NamedTempFile::new_in(dir)?;
-    temp.write_all(data)?;
-    temp.as_file().sync_all()?;
-    temp.persist(path).map_err(|e| e.error)?;
+    super::publish::replace_synced(dir, path, data)?;
     Ok(())
 }
 pub(crate) fn read(path: &Path, max: u64) -> Result<String> {

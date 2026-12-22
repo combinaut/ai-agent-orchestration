@@ -6,7 +6,7 @@ pub(crate) use follow::Files;
 mod config;
 use crate::domain::todo::{Error, Pending, Scan, Source, State};
 pub(crate) use config::Config;
-use std::{fs, io::Write, path::Path, time::SystemTime};
+use std::{fs, path::Path, time::SystemTime};
 
 fn scan(directory: &Path) -> Scan {
     let mut sources = std::collections::BTreeMap::new();
@@ -63,11 +63,7 @@ fn write_file(path: &Path, content: &[u8]) -> std::io::Result<()> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     fs::create_dir_all(parent)?;
-    let mut file = tempfile::NamedTempFile::new_in(parent)?;
-    file.write_all(content)?;
-    file.as_file().sync_all()?;
-    file.persist(path).map_err(|e| e.error)?;
-    Ok(())
+    super::publish::replace_synced(parent, path, content)
 }
 
 pub(crate) fn merge(status: &Path, state: &Path, output: &Path, queue: &Path) -> Result<(), Error> {

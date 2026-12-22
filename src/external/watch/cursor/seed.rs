@@ -1,4 +1,4 @@
-use super::{State, Value, json};
+use super::{State, Value, json, seconds};
 pub(super) fn restore(name: &str, data: &mut Value, s: &mut State) {
     let before = data["before"].take();
     if before.is_null() {
@@ -91,14 +91,6 @@ fn workers(s: &mut State, b: Value) {
         s.active.insert(format!("signal:{id}"), String::new());
     }
     s.before = b;
-}
-fn seconds(value: &Value) -> Option<i64> {
-    i64::try_from(
-        std::time::Duration::try_from_secs_f64(value.as_f64()?)
-            .ok()?
-            .as_secs(),
-    )
-    .ok()
 }
 
 fn reviews(name: &str, before: Value, s: &mut State) {

@@ -1,6 +1,6 @@
 use super::{Read, Result, Task, command::capture, error};
 use crate::{domain::reviews::dispatch::fork, external::reviews::list::clones};
-use std::{env, fs, path::PathBuf};
+use std::{fs, path::PathBuf};
 use subprocess::Exec;
 pub(super) struct Checkout {
     pub path: PathBuf,
@@ -94,10 +94,7 @@ pub(super) fn create(task: &Task<'_>, api: &Read<'_>) -> Result<Checkout> {
     add(task, remote, base)
 }
 fn add(task: &Task<'_>, remote: &'static str, base: String) -> Result<Checkout> {
-    let root = env::var_os("XDG_CACHE_HOME")
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env::home_dir().map(|p| p.join(".cache")))
+    let root = super::super::cache_root()
         .ok_or_else(|| error("missing HOME"))?
         .join("review-prs/worktrees");
     fs::create_dir_all(&root)?;

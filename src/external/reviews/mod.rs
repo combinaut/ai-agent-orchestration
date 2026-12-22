@@ -23,6 +23,12 @@ pub(crate) fn error(e: impl ToString) -> Error {
     drop(e);
     Error::Message(message)
 }
+fn cache_root() -> Option<std::path::PathBuf> {
+    std::env::var_os("XDG_CACHE_HOME")
+        .filter(|s| !s.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|p| p.join(".cache")))
+}
 pub(crate) const CONFIG: &str = ".orchestration.toml";
 pub(crate) struct Policy {
     pub required: bool,

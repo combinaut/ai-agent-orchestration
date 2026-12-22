@@ -1,6 +1,6 @@
-use super::{Alert, Result, Store, Transaction, Value, import, params, queue};
+use super::{Alert, Result, Store, Transaction, Value, import, params, queue, seconds};
 use sha2::{Digest, Sha256};
-use std::{path::Path, time::Duration};
+use std::path::Path;
 
 pub(super) fn restore(db: &Store, data: &mut Value, now: i64) -> Result<()> {
     if db.preview || data["pending_feed"].is_null() && data["outbox"].is_null() {
@@ -32,10 +32,6 @@ pub(super) fn restore(db: &Store, data: &mut Value, now: i64) -> Result<()> {
     queue::enqueue(&tx, "watchers", &[], now)?;
     tx.commit()?;
     Ok(())
-}
-fn seconds(v: &Value) -> Option<i64> {
-    let d = Duration::try_from_secs_f64(v.as_f64()?).ok()?;
-    i64::try_from(d.as_secs()).ok()
 }
 fn native(tx: &Transaction<'_>, row: &Value, now: i64) -> Result<()> {
     let Some(at) = seconds(&row["at"]).filter(|n| *n > now - 3600) else {

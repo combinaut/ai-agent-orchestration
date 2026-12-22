@@ -1,4 +1,4 @@
-use super::{Duration, Error, Path, Result, Value, Write, fs, json, read};
+use super::{Duration, Error, Path, Result, Value, fs, read};
 use crate::paths::Paths;
 use rustix::process::{Pid, getuid, test_kill_process};
 use std::{
@@ -34,10 +34,7 @@ pub(crate) fn send(paths: &Paths, alert: &super::Alert, text: &str) -> Result<()
     let Some(owner) = &alert.owner else {
         return bound(paths, &coordinator, text);
     };
-    if !owner
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-    {
+    if !super::owner_chars(owner) {
         return Err(invalid());
     }
     let path = dir.join(format!("architect-{owner}.json"));
@@ -115,14 +112,9 @@ fn connect(path: &Path, pid: i32, token: &str, text: &str) -> Result<()> {
     if !info.file_type().is_socket() || info.uid() != uid {
         return Err(invalid());
     }
-    let mut stream = UnixStream::connect(path)?;
+    let stream = UnixStream::connect(path)?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-    writeln!(stream, "{}", json!({"type":"auth","token":token}))?;
-    writeln!(
-        stream,
-        "{}",
-        json!({"type":"user","message":{"role":"user","content":text}})
-    )?;
+    crate::external::native_message::write(&stream, token, text)?;
     stream.shutdown(Shutdown::Write)?;
     Ok(())
 }

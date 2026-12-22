@@ -148,7 +148,9 @@ fn read(path: &Path) -> io::Result<Option<String>> {
 
 fn size(text: &str) -> io::Result<()> {
     if text.len() as u64 > MAX {
-        return Err(io::Error::other("too large to edit (over 1048576 bytes)"));
+        return Err(io::Error::other(format!(
+            "too large to edit (over {MAX} bytes)"
+        )));
     }
     Ok(())
 }

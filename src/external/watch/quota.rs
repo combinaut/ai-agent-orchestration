@@ -1,4 +1,5 @@
-use super::{Duration, Read, Value, Write, json};
+use super::{Duration, Read, Value, Write};
+use crate::external::quota_probe::{self, GEMINI_ARGS, Gemini};
 use std::{
     env,
     io::{BufRead, BufReader},
@@ -28,8 +29,7 @@ pub(crate) fn codex() -> Option<Value> {
 }
 fn rpc(stdin: &mut impl Write, stream: &UnixStream) -> Option<Value> {
     let deadline = Instant::now() + Duration::from_secs(6);
-    let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"orch-usage","version":"1"}}});
-    writeln!(stdin, "{init}").ok()?;
+    writeln!(stdin, "{}", quota_probe::initialize()).ok()?;
     let mut lines = BufReader::new(stream.take(1024 * 1024)).lines();
     for _ in 0..64 {
         stream
@@ -42,31 +42,18 @@ fn rpc(stdin: &mut impl Write, stream: &UnixStream) -> Option<Value> {
         if reply["id"] != 1 || !reply["result"].is_object() {
             continue;
         }
-        writeln!(stdin, "{}", json!({"jsonrpc":"2.0","method":"initialized"})).ok()?;
-        writeln!(
-            stdin,
-            "{}",
-            json!({"jsonrpc":"2.0","id":2,"method":"account/rateLimits/read"})
-        )
-        .ok()?;
+        writeln!(stdin, "{}", quota_probe::initialized()).ok()?;
+        writeln!(stdin, "{}", quota_probe::limits()).ok()?;
     }
     None
 }
 pub(crate) fn gemini() -> Option<Value> {
-    let dir = tempfile::tempdir().ok()?;
-    for name in ["open", "xdg-open"] {
-        std::os::unix::fs::symlink("/usr/bin/false", dir.path().join(name)).ok()?;
+    let gemini = Gemini::new(".tmp", "/usr/bin/false", &env::var_os("PATH")?)?;
+    let mut command = Exec::cmd("agy").args(GEMINI_ARGS).cwd(gemini.dir.path());
+    for (key, value) in gemini.env() {
+        command = command.env(key, value);
     }
-    let path = env::var_os("PATH")?;
-    let path =
-        env::join_paths(std::iter::once(dir.path().to_path_buf()).chain(env::split_paths(&path)))
-            .ok()?;
-    let mut job = Exec::cmd("agy")
-        .args(["-p", "/usage", "--output-format", "json"])
-        .cwd(dir.path())
-        .env("PATH", path)
-        .env("BROWSER", dir.path().join("open"))
-        .env("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
+    let mut job = command
         .stdin(Redirection::Null)
         .stderr(Redirection::Null)
         .stdout(Redirection::Pipe)

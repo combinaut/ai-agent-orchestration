@@ -72,14 +72,7 @@ fn entry(
     home: &str,
 ) -> std::result::Result<(&'static str, String), String> {
     let Some(setting) = settings().find(|s| s.key == key) else {
-        let replacement = match key {
-            "legacy.extra_pattern" => "[[legacy.rules]]",
-            "legacy.exempt_paths" => "legacy.exempt",
-            _ => return Err("unknown key".into()),
-        };
-        return Err(format!(
-            "was removed; run orch setup to convert it to {replacement}"
-        ));
+        return Err(super::unknown_key(key));
     };
     if !setting.global() {
         return Err("is a repo setting; set it in a repo's .orchestration.toml or .orchestration.local.toml".into());

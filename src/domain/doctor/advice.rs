@@ -10,7 +10,7 @@ fn safe(values: &Values) -> Option<Value> {
             Kind::Providers => settings::PROVIDERS,
             Kind::Tiers => settings::TIERS,
             Kind::Blocks => settings::BLOCKS,
-            Kind::Effort => &["low", "medium", "high", "xhigh", "max"],
+            Kind::Effort => settings::EFFORTS,
             _ => &[][..],
         };
         let known = value.split(',').all(|v| choices.contains(&v));

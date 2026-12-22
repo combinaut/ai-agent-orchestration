@@ -1,18 +1,18 @@
 use super::{Duration, Instant, Probe};
-use crate::Account;
+use crate::{Account, external::quota_probe};
 use serde_json::{Value, json};
 
 impl Probe<'_> {
     fn requests(&mut self, account: bool) -> Option<()> {
-        self.send(json!({"method":"initialized"}))?;
+        self.send(&quota_probe::initialized())?;
         if account {
-            self.send(json!({"id":3,"method":"account/read","params":{"refreshToken":false}}))?;
+            self.send(&json!({"jsonrpc":"2.0","id":3,"method":"account/read","params":{"refreshToken":false}}))?;
         }
-        self.send(json!({"id":2,"method":"account/rateLimits/read"}))
+        self.send(&quota_probe::limits())
     }
 
     pub(super) fn rpc(mut self, account: Option<&mut Account>) -> Option<Value> {
-        self.send(json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"orch-usage","version":"1"}}}))?;
+        self.send(&quota_probe::initialize())?;
         let mut start = 0;
         let mut requested = false;
         let mut quota = None;

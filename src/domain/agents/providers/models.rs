@@ -51,26 +51,7 @@ pub(super) const CODEX: Option<Models> = models!(
     "CODEX",
     "<codex-worker-model>",
     "<codex-smart-model>",
-    &[
-        global(
-            "models.codex_smart_reasoning_effort",
-            "ORCH_CODEX_SMART_REASONING_EFFORT",
-            Kind::Reasoning,
-            "medium"
-        ),
-        global(
-            "models.codex_worker_reasoning_effort",
-            "ORCH_CODEX_WORKER_REASONING_EFFORT",
-            Kind::Reasoning,
-            "medium"
-        ),
-        global(
-            "models.codex_review_reasoning_effort",
-            "ORCH_CODEX_REVIEW_REASONING_EFFORT",
-            Kind::Reasoning,
-            "high"
-        ),
-    ]
+    &[CODEX_SMART_EFFORT, CODEX_WORKER_EFFORT, CODEX_REVIEW_EFFORT]
 );
 pub(super) const PI: Option<Models> = models!(
     "pi",
@@ -83,4 +64,23 @@ pub(super) const PI: Option<Models> = models!(
         Kind::List(','),
         ""
     ),]
+);
+
+pub(super) const CODEX_SMART_EFFORT: Setting = global(
+    "models.codex_smart_reasoning_effort",
+    "ORCH_CODEX_SMART_REASONING_EFFORT",
+    Kind::Reasoning,
+    "medium",
+);
+pub(super) const CODEX_WORKER_EFFORT: Setting = global(
+    "models.codex_worker_reasoning_effort",
+    "ORCH_CODEX_WORKER_REASONING_EFFORT",
+    Kind::Reasoning,
+    "medium",
+);
+pub(super) const CODEX_REVIEW_EFFORT: Setting = global(
+    "models.codex_review_reasoning_effort",
+    "ORCH_CODEX_REVIEW_REASONING_EFFORT",
+    Kind::Reasoning,
+    "high",
 );

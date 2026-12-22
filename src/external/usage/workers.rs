@@ -5,8 +5,8 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 use std::{
     collections::HashSet,
-    env, fs,
-    path::{Path, PathBuf},
+    fs,
+    path::Path,
     time::{Duration, Instant},
 };
 
@@ -115,9 +115,7 @@ fn readings(
     active: Vec<(&Value, Provider)>,
     labels: Option<&[Value]>,
 ) -> Vec<Worker> {
-    let root = env::var_os("CODEX_HOME")
-        .filter(|s| !s.is_empty())
-        .map_or_else(|| paths.home().join(".codex"), PathBuf::from);
+    let root = super::codex_home(paths.home());
     let db = database(&root.join("state_5.sqlite"));
     let store = paths.home().join(".gemini/antigravity-cli/conversations");
     let mut claimed: HashSet<_> = active

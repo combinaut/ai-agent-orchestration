@@ -24,6 +24,14 @@ use std::{
 };
 use subprocess::{Exec, Redirection};
 
+pub(crate) fn herdr_binary(fallback: impl FnOnce() -> Option<String>) -> String {
+    env::var("HERDR_BIN_PATH")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .or_else(|| fallback().filter(|s| !s.is_empty()))
+        .unwrap_or_else(|| "herdr".into())
+}
+
 pub(crate) struct Client {
     pub(crate) bin: String,
     pub(crate) deadline: Option<Instant>,
@@ -31,12 +39,8 @@ pub(crate) struct Client {
 
 impl Client {
     pub(crate) fn new(values: &Values, deadline: Option<Instant>) -> Self {
-        let bin = env::var("HERDR_BIN_PATH")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| values["ORCH_HERDR_BIN"].clone());
         Self {
-            bin: if bin.is_empty() { "herdr".into() } else { bin },
+            bin: herdr_binary(|| Some(values["ORCH_HERDR_BIN"].clone())),
             deadline,
         }
     }

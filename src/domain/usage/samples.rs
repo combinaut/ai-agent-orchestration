@@ -6,8 +6,8 @@ use serde_json::Value;
 pub(crate) struct Samples([Option<Sample>; 3]);
 type Sample = (Option<f64>, f64, f64);
 const WINDOWS: [(&str, &str, Option<f64>); 3] = [
-    ("five_hour", "5-hour", Some(FIVE)),
-    ("seven_day", "Weekly", Some(WEEK)),
+    ("five_hour", super::FIVE_HOUR, Some(FIVE)),
+    ("seven_day", super::WEEKLY, Some(WEEK)),
     ("spend_limit", "Gateway spend", None),
 ];
 
@@ -32,7 +32,7 @@ impl Samples {
             .zip(WINDOWS)
             .filter_map(|(sample, (_, label, duration))| {
                 let Some((reset, pct, at)) = sample else {
-                    return (label == "Weekly").then(|| Window {
+                    return (label == super::WEEKLY).then(|| Window {
                         label: label.into(),
                         ..Window::default()
                     });
@@ -42,7 +42,7 @@ impl Samples {
                     duration,
                     used: (0.0..=100.).contains(&pct).then_some(pct),
                     observed: Some(at),
-                    reset: reset.filter(|t| *t > 0. && *t < 253_402_300_799.),
+                    reset: reset.filter(|t| *t > 0. && *t < super::window::MAX_EPOCH),
                     ..Window::default()
                 })
             })

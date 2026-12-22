@@ -1,7 +1,7 @@
 use super::Error;
 use crate::domain::settings;
 use std::path::Path;
-use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
+use toml_edit::{ArrayOfTables, DocumentMut, Item};
 
 #[derive(PartialEq, Eq, Debug)]
 pub(crate) struct Conversion {
@@ -41,10 +41,6 @@ pub(crate) fn convert(path: &Path, text: &str) -> Result<Option<Conversion>, Err
 
 fn append(section: &mut dyn toml_edit::TableLike, pattern: &str) -> Result<(), &'static str> {
     regex::Regex::new(pattern).map_err(|_| "Invalid legacy.extra_pattern")?;
-    let mut rule = Table::new();
-    rule.insert("kind", value("LEGACY"));
-    rule.insert("pattern", value(pattern));
-    rule.insert("paths", value(Array::from_iter(["**"])));
     if !section.contains_key("rules") {
         section.insert("rules", Item::ArrayOfTables(ArrayOfTables::new()));
     }
@@ -52,7 +48,7 @@ fn append(section: &mut dyn toml_edit::TableLike, pattern: &str) -> Result<(), &
         .get_mut("rules")
         .and_then(Item::as_array_of_tables_mut)
         .ok_or("Expected [[legacy.rules]]")?;
-    rules.push(rule);
+    rules.push(super::legacy_rule(pattern));
     Ok(())
 }
 

@@ -27,11 +27,7 @@ pub fn run() -> ExitCode {
     if collector() {
         return usage::watch(&std::env::args().skip(3).collect::<Vec<_>>());
     }
-    if std::env::args_os().next().is_some_and(|p| {
-        std::path::Path::new(&p)
-            .file_name()
-            .is_some_and(|n| n == "orch-sweep-record")
-    }) {
+    if name.is_some_and(|n| n == "orch-sweep-record") {
         return record_alias();
     }
     dispatch()

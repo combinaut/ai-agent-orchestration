@@ -49,13 +49,7 @@ impl Registration {
             .ok_or("Chrome launcher path must be UTF-8")?;
         let script = script(orch, path, config)?;
         Ok(Self {
-            contents: Manifest {
-                name: HOST,
-                description: "gh access for the PR tabs extension",
-                path: launcher.clone(),
-                transport: "stdio",
-                allowed_origins: [origin()?],
-            },
+            contents: Manifest::new(launcher.clone())?,
             launcher,
             script,
             manifest,
@@ -88,4 +82,16 @@ fn script(orch: &Path, path: &str, config: Option<&Path>) -> Result<String, &'st
 
 fn quote(arg: &str) -> String {
     format!("'{}'", arg.replace('\'', "'\\''"))
+}
+
+impl Manifest {
+    pub(super) fn new(path: PathBuf) -> Result<Self, &'static str> {
+        Ok(Self {
+            name: HOST,
+            description: "gh access for the PR tabs extension",
+            path,
+            transport: "stdio",
+            allowed_origins: [origin()?],
+        })
+    }
 }

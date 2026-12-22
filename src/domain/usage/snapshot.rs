@@ -110,9 +110,9 @@ impl UsageSnapshot {
     #[must_use]
     pub fn rows(&self, p: Provider, overview: bool) -> Vec<Window> {
         let labels: &[&str] = if p == Provider::Gemini {
-            &["5-hour", "Weekly"]
+            &[super::FIVE_HOUR, super::WEEKLY]
         } else {
-            &["Weekly"]
+            &[super::WEEKLY]
         };
         let items = self.limits.get(&p).map_or(&[][..], Vec::as_slice);
         let mut rows = if overview { Vec::new() } else { items.to_vec() };

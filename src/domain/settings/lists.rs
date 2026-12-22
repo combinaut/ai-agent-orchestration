@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 pub(crate) const PROVIDERS: &[&str] = &crate::domain::agents::providers::wizard::ids();
 pub(crate) const TIERS: &[&str] = &["haiku", "sonnet", "opus", "fable"];
+pub(crate) const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 pub(crate) const BLOCKS: &[&str] = &[
     "model", "context", "repo", "worktree", "branch", "style", "usage",
 ];

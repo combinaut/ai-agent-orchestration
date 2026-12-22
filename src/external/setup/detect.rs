@@ -29,7 +29,7 @@ fn checks(facts: &Facts, version: &str) -> Vec<String> {
 }
 pub(crate) fn detect(facts: &Facts) -> Detection {
     let home = &facts.layout.home;
-    let herdr = herdr_path(which::which("herdr").ok(), home);
+    let herdr = absolute(super::herdr_binary(home));
     let socket = variable("XDG_CONFIG_HOME")
         .map_or_else(|| home.join(".config"), PathBuf::from)
         .join("herdr/herdr.sock");
@@ -51,8 +51,7 @@ pub(crate) fn detect(facts: &Facts) -> Detection {
     }
 }
 
-fn herdr_path(bin: Option<PathBuf>, home: &Path) -> PathBuf {
-    let bin = bin.unwrap_or_else(|| home.join(".local/bin/herdr"));
+fn absolute(bin: PathBuf) -> PathBuf {
     if bin.is_absolute() {
         return bin;
     }
@@ -68,7 +67,7 @@ fn codex_model(dir: &Path) -> Option<String> {
 #[test]
 fn discovered_paths_and_model() {
     let home = tempfile::tempdir().unwrap();
-    let bin = herdr_path(Some("rel-bin/herdr".into()), home.path());
+    let bin = absolute("rel-bin/herdr".into());
     assert!(bin.is_absolute() && bin.ends_with("rel-bin/herdr"));
     std::fs::write(home.path().join("config.toml"), "model='fixture'").unwrap();
     assert_eq!(codex_model(home.path()).as_deref(), Some("fixture"));

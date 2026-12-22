@@ -47,6 +47,13 @@ fn view() -> Value {
     });
     json!({"source":SOURCE,"label":"fixed","sort":sort})
 }
+fn icon_fallback(groups: &Groups, detect: impl FnOnce() -> &'static str) -> &'static str {
+    match groups.options.get("icons").and_then(Value::as_str) {
+        Some("Font" | "Text" | "Off") => "Text",
+        _ => detect(),
+    }
+}
+
 impl Session {
     pub(crate) fn open() -> io::Result<Self> {
         let paths = Paths::from_env().map_err(io::Error::other)?;
@@ -71,10 +78,7 @@ impl Session {
         Self::open().map(Some)
     }
     pub(crate) fn default_icons(&self, groups: &Groups) -> &'static str {
-        match groups.options.get("icons").and_then(Value::as_str) {
-            Some("Font" | "Text" | "Off") => "Text",
-            _ => font::Font::default().detect(0., &self.home),
-        }
+        icon_fallback(groups, || font::Font::default().detect(0., &self.home))
     }
     pub(crate) fn load(&self) -> io::Result<(Snapshot, Groups)> {
         let mut result = self.call("session.snapshot", &json!({}))?;

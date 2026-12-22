@@ -38,14 +38,7 @@ pub(crate) fn prepare(config: &Settings, text: &str, old: Option<&str>) -> Resul
     Ok(result)
 }
 fn retire(doc: &mut DocumentMut) {
-    for (section, key) in [
-        ("pr", "repos"),
-        ("focus", "skip_architects"),
-        ("audit", "git_watch_repos"),
-        ("pr_tabs", "topics"),
-        ("install", "radar_path"),
-        ("watchers", "python3"),
-    ] {
+    for (section, key) in super::RETIRED {
         if matches!(section, "pr" | "focus" | "audit")
             && doc
                 .get(section)

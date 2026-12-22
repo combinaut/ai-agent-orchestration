@@ -50,3 +50,6 @@ impl Provider {
 pub(crate) const FRESH: f64 = 21_600.;
 const FIVE: f64 = 18_000.;
 const WEEK: f64 = 604_800.;
+
+const FIVE_HOUR: &str = "5-hour";
+pub(crate) const WEEKLY: &str = "Weekly";

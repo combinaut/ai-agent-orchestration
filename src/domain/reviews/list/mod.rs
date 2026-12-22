@@ -91,15 +91,14 @@ pub(crate) enum Bucket {
     Draft,
 }
 pub(crate) fn bucket(pr: &Value) -> Bucket {
-    classify(
-        pr["isDraft"] == true,
-        match field(pr, "mergeable") {
-            "UNKNOWN" => None,
-            "CONFLICTING" => Some(true),
-            _ => Some(false),
-        },
-        ci(pr),
-    )
+    classify(pr["isDraft"] == true, conflict(pr), ci(pr))
+}
+fn conflict(pr: &Value) -> Option<bool> {
+    match field(pr, "mergeable") {
+        "UNKNOWN" => None,
+        "CONFLICTING" => Some(true),
+        _ => Some(false),
+    }
 }
 fn classify(draft: bool, conflict: Option<bool>, ci: &Value) -> Bucket {
     match (draft, conflict, ci.as_str()) {
@@ -115,11 +114,7 @@ pub(crate) fn snapshot(entries: &[Value], login: &str) -> Value {
     Value::Object(entries.iter().map(|pr| snapshot_row(pr, login)).collect())
 }
 fn snapshot_row(pr: &Value, login: &str) -> (String, Value) {
-    let conflict = match field(pr, "mergeable") {
-        "UNKNOWN" => None,
-        "CONFLICTING" => Some(true),
-        _ => Some(false),
-    };
+    let conflict = conflict(pr);
     let row = json!({
         "title":pr["title"], "draft":pr["isDraft"],"author":author(pr),
         "ci":ci(pr), "conflict":conflict,"sha":field(pr,"headRefOid"),

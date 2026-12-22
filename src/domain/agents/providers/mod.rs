@@ -48,6 +48,14 @@ pub enum Launch {
     Workspace(&'static [&'static str]),
 }
 
+pub(super) fn codex_effort(tier: &str) -> crate::domain::settings::Setting {
+    match tier {
+        "worker" => models::CODEX_WORKER_EFFORT,
+        "smart" => models::CODEX_SMART_EFFORT,
+        _ => models::CODEX_REVIEW_EFFORT,
+    }
+}
+
 const REVIEWERS: &[&str] = &["claude", "codex", "pi", "cursor", "gemini"];
 
 /// Installed tool definitions.

@@ -23,8 +23,10 @@ pub fn choices(text: &str) -> Vec<&str> {
         .unwrap_or_default()
 }
 
+pub(super) const MAX_ANSWER_CHARS: usize = 512;
+
 fn valid(text: &str) -> bool {
-    !text.trim().is_empty() && text.chars().count() <= 512
+    !text.trim().is_empty() && text.chars().count() <= MAX_ANSWER_CHARS
 }
 
 /// Question Markdown with terminal control characters stripped.

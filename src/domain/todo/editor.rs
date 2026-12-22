@@ -1,4 +1,5 @@
 use super::{
+    answers::MAX_ANSWER_CHARS,
     choices,
     follow::{Row, printable, wrap},
 };
@@ -54,8 +55,8 @@ impl Editor {
                 self.entry.pop();
             }
             c if c.is_control() => {}
-            _ if self.entry.chars().count() >= 512 => {
-                self.error = "Answer limit: 512 characters".into();
+            _ if self.entry.chars().count() >= MAX_ANSWER_CHARS => {
+                self.error = format!("Answer limit: {MAX_ANSWER_CHARS} characters");
             }
             _ => self.entry.push(c),
         }

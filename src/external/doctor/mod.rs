@@ -120,14 +120,7 @@ impl Context {
         Ok(String::from_utf8_lossy(&out.stdout).trim().into())
     }
     fn herdr(&self) -> String {
-        variable("HERDR_BIN_PATH")
-            .or_else(|| {
-                self.values
-                    .get("ORCH_HERDR_BIN")
-                    .filter(|s| !s.is_empty())
-                    .cloned()
-            })
-            .unwrap_or_else(|| "herdr".into())
+        super::agents::herdr_binary(|| self.values.get("ORCH_HERDR_BIN").cloned())
     }
 }
 fn checked(name: &str, hint: &str, result: Result<Finding>) -> Check {

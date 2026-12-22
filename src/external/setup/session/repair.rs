@@ -1,11 +1,8 @@
-use super::{Error, Lock, apply, inspect_locked, read, variable};
+use super::{Error, Lock, apply, inspect_locked, read, required_home};
 use crate::domain::setup::{Action, Repair};
-use std::path::PathBuf;
 
 pub(crate) fn repair(step: Repair) -> Result<(), Error> {
-    let home = variable("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
+    let home = required_home()?;
     let _lock = Lock::acquire(home.join(".claude/.orch-install.lock"))?;
     let mut facts = inspect_locked(None, step != Repair::Watchers, Some("none".into()), true)?;
     if !super::super::relocate::complete(&facts.layout.orch)? {

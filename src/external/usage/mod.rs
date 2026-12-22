@@ -3,7 +3,17 @@ mod icons;
 use super::paths::ClaudePaths;
 use crate::domain::usage::{self, Samples};
 use serde_json::Value;
-use std::{env, io, path::Path, time::SystemTime};
+use std::{
+    env, io,
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
+
+fn codex_home(home: &Path) -> PathBuf {
+    env::var_os("CODEX_HOME")
+        .filter(|s| !s.is_empty())
+        .map_or_else(|| home.join(".codex"), PathBuf::from)
+}
 
 fn now() -> f64 {
     SystemTime::UNIX_EPOCH

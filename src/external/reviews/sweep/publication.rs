@@ -14,11 +14,7 @@ use std::{
 };
 use tempfile::NamedTempFile;
 pub(super) fn paths(pr: &Pr, head: &str, output: Option<&Path>) -> Outcome<Vec<PathBuf>> {
-    let cache = env::var_os("XDG_CACHE_HOME")
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env::home_dir().map(|p| p.join(".cache")))
-        .ok_or_else(|| fail("missing HOME"))?;
+    let cache = super::super::cache_root().ok_or_else(|| fail("missing HOME"))?;
     let path = cache
         .join("review-prs/sweeps")
         .join(&pr.repo)

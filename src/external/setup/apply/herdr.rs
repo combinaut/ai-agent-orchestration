@@ -4,7 +4,7 @@ use crate::external::sidebar::{clear_pending, pending_sidebar};
 use action::action;
 
 fn bin(facts: &Facts) -> PathBuf {
-    which::which("herdr").unwrap_or_else(|_| facts.layout.home.join(".local/bin/herdr"))
+    super::super::herdr_binary(&facts.layout.home)
 }
 
 pub(super) fn call(facts: &Facts, args: &[&str]) -> Result<(), Error> {

@@ -1,6 +1,5 @@
 use super::{Paths, Release};
 use crate::external::{doctor, popup};
-use serde_json::json;
 use std::{
     fs,
     io::{self, Read, Seek, SeekFrom, Write},
@@ -34,14 +33,9 @@ pub(super) fn completed(release: &Release) -> io::Result<()> {
     if !info.file_type().is_socket() || info.uid() != rustix::process::getuid().as_raw() {
         return Err(io::Error::other("Invalid Coordinator socket"));
     }
-    let mut stream = UnixStream::connect(path)?;
+    let stream = UnixStream::connect(path)?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-    writeln!(stream, "{}", json!({"type":"auth","token":v["token"]}))?;
-    writeln!(
-        stream,
-        "{}",
-        json!({"type":"user","message":{"role":"user","content":line}})
-    )
+    crate::external::native_message::write(&stream, &v["token"], &line)
 }
 
 fn append(dir: &Path, line: &str) -> io::Result<()> {

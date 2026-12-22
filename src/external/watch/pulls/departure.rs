@@ -1,4 +1,4 @@
-use super::{Gh, Poll, Request, Result, Value, github, invalid};
+use super::{Poll, Result, Value, github, invalid};
 impl Poll {
     pub(crate) fn status(&mut self, key: &str) -> Result<&'static str> {
         let args = ["api".into(), endpoint(key)?];
@@ -7,21 +7,7 @@ impl Poll {
         if left <= 2. {
             return Err(invalid("departure window exhausted during contention"));
         }
-        let reply = self
-            .client
-            .invoke(&Request {
-                args: &args,
-                input: None,
-                deadline: now.after(left),
-                base: 60.,
-                jitter: github::jitter(1., 5.),
-                caller: "orch-watch",
-            })
-            .map_err(invalid)?;
-        self.remaining = self
-            .remaining
-            .checked_sub(reply.stdout.len())
-            .ok_or_else(|| invalid("PR snapshot exceeds 32 MiB"))?;
+        let reply = self.request(&args, None, now.after(left))?;
         if reply.code != 0 {
             return Err(invalid(reply.stderr));
         }

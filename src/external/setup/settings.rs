@@ -64,6 +64,11 @@ pub(super) fn settings(
         "ORCH_EXECUTABLE".into(),
         env::current_exe()?.display().to_string(),
     );
+    placeholder_overrides(&mut settings);
+    Ok(settings)
+}
+
+pub(super) fn placeholder_overrides(settings: &mut Settings) {
     for key in [
         "ORCH_PATH",
         "ORCH_HERDR_BIN",
@@ -75,7 +80,6 @@ pub(super) fn settings(
             settings.placeholders.insert(key.into(), value);
         }
     }
-    Ok(settings)
 }
 
 fn orch(home: &Path) -> Result<PathBuf, Error> {
@@ -172,9 +176,7 @@ fn migration_variable(key: &str) -> Option<String> {
     }
 }
 pub(crate) fn repo_path() -> Result<PathBuf, Error> {
-    let home = variable("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
+    let home = super::required_home()?;
     clone_path(&home, &load_settings(&home, false)?)
 }
 

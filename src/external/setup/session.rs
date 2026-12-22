@@ -1,6 +1,6 @@
 use super::{
-    Error, Facts, Path, PathBuf, Source, apply, child, fs, git, inspect_locked, layout, machine,
-    read, settings, variable,
+    Error, Facts, Path, Source, apply, child, fs, git, inspect_locked, layout, machine, read,
+    required_home, settings,
 };
 use crate::domain::setup::{Action, config::prepare, plan};
 mod install;
@@ -26,9 +26,7 @@ fn check_plan(facts: &Facts) -> Result<(), Error> {
 }
 impl Session {
     pub(crate) fn open(links: bool, adapter: Option<String>) -> Result<Self, Error> {
-        let home = variable("HOME")
-            .map(PathBuf::from)
-            .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
+        let home = required_home()?;
         let layout = layout(home.clone(), &settings(&home, adapter.clone(), links)?)?;
         super::relocate::validate(&layout)?;
         if let Some(pid) = super::relocate::owner(&layout, false)? {
@@ -163,17 +161,7 @@ fn configure(facts: &mut Facts, text: &str, original: Option<&str>) -> Result<()
     facts.settings.needs_write = original != Some(text);
     facts.settings.families = parsed.families;
     facts.settings.placeholders = parsed.placeholders;
-    for key in [
-        "ORCH_HERDR_BIN",
-        "ORCH_HERDR_SOCKET",
-        "ORCH_PATH",
-        "ORCH_LEGACY_MAP_REPO",
-        "ORCH_PR_AUTHOR",
-    ] {
-        if let Some(value) = variable(key) {
-            facts.settings.placeholders.insert(key.into(), value);
-        }
-    }
+    super::settings::placeholder_overrides(&mut facts.settings);
     Ok(())
 }
 mod repair;

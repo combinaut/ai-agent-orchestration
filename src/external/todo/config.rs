@@ -25,16 +25,7 @@ impl Config {
     }
 
     pub(super) fn herdr(&self) -> String {
-        std::env::var("HERDR_BIN_PATH")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .or_else(|| {
-                self.values
-                    .get("ORCH_HERDR_BIN")
-                    .filter(|s| !s.is_empty())
-                    .cloned()
-            })
-            .unwrap_or_else(|| "herdr".into())
+        crate::external::agents::herdr_binary(|| self.values.get("ORCH_HERDR_BIN").cloned())
     }
     pub(crate) fn path(&self, key: &str, default: &str) -> PathBuf {
         self.values

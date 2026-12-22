@@ -26,10 +26,11 @@ pub(super) fn text(kind: Kind, value: &str) -> Result<(), String> {
     {
         return Err("must be one lowercase word, such as low, medium or high".into());
     }
-    if kind == Kind::Effort && !matches!(value, "" | "low" | "medium" | "high" | "xhigh" | "max") {
+    if kind == Kind::Effort && !value.is_empty() && !lists::EFFORTS.contains(&value) {
         return Err(format!(
-            "unknown value {}; known: empty, low, medium, high, xhigh, max",
-            quoted(value)
+            "unknown value {}; known: empty, {}",
+            quoted(value),
+            lists::EFFORTS.join(", ")
         ));
     }
     Ok(())

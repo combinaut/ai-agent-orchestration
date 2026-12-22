@@ -9,7 +9,12 @@ pub(super) fn owners(cfg: &Values) -> Result<BTreeMap<String, String>> {
         .map(|a| a.names)
         .map_err(|e| Error::Invalid(e.to_string()))
 }
-pub(super) fn directory(root: &Path, cfg: &Values, key: &str, name: &str) -> PathBuf {
+pub(in crate::watchers::todo) fn directory(
+    root: &Path,
+    cfg: &Values,
+    key: &str,
+    name: &str,
+) -> PathBuf {
     if cfg[key].is_empty() {
         root.join(name)
     } else {

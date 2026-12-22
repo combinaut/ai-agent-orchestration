@@ -6,6 +6,13 @@ use super::{
 };
 use import::import;
 use rusqlite::Transaction;
+const MAX_CURSOR_BYTES: u64 = 8 * 1024 * 1024;
+
+fn seconds(value: &Value) -> Option<i64> {
+    let duration = std::time::Duration::try_from_secs_f64(value.as_f64()?).ok()?;
+    i64::try_from(duration.as_secs()).ok()
+}
+
 const CURSOR: &str = "coordinator-deliver.cursor";
 pub(super) fn advance(tx: &Transaction<'_>, name: &str, seq: i64, now: i64) -> Result<()> {
     tx.execute(
@@ -18,7 +25,7 @@ impl Store {
     pub(crate) fn sync_cursor(&self, now: i64, configured: bool) -> Result<()> {
         let path = self.dir.join(self.cursor_name());
         let mut data = if path.try_exists()? {
-            serde_json::from_str::<Value>(&read(&path, 8 * 1024 * 1024)?)?
+            serde_json::from_str::<Value>(&read(&path, MAX_CURSOR_BYTES)?)?
         } else {
             json!({})
         };
@@ -95,7 +102,7 @@ impl Store {
         }
         let path = self.dir.join(format!("{name}.json"));
         let value = if path.try_exists()? && !self.preview {
-            serde_json::from_str::<Value>(&read(&path, 8 * 1024 * 1024)?)?
+            serde_json::from_str::<Value>(&read(&path, MAX_CURSOR_BYTES)?)?
         } else {
             Value::Null
         };
@@ -114,7 +121,7 @@ impl Store {
     fn bootstrap(&self, name: &str, now: i64) -> Result<()> {
         let path = self.dir.join(CURSOR);
         let prior: Value = if path.try_exists()? {
-            serde_json::from_str(&read(&path, 8 * 1024 * 1024)?)?
+            serde_json::from_str(&read(&path, MAX_CURSOR_BYTES)?)?
         } else {
             Value::Null
         };
@@ -125,7 +132,7 @@ impl Store {
         if self.preview || !path.try_exists()? {
             return Ok(State::default());
         }
-        let mut data: Value = serde_json::from_str(&read(&path, 8 * 1024 * 1024)?)?;
+        let mut data: Value = serde_json::from_str(&read(&path, MAX_CURSOR_BYTES)?)?;
         if name != "prs" {
             self.bootstrap(name, now)?;
         }

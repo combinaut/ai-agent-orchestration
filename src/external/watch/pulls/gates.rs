@@ -1,4 +1,4 @@
-use super::{BTreeMap, Duration, Gh, Instant, Local, Path, Poll, Request, Value, github, owners};
+use super::{BTreeMap, Duration, Instant, Local, Path, Poll, Value, github, owners};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::json;
 impl Poll {
@@ -58,17 +58,8 @@ impl Poll {
             ["api", "-H", "Accept: application/vnd.github.raw+json", &url].map(str::to_owned);
         let now = github::now();
         let reply = self
-            .client
-            .invoke(&Request {
-                args: &args,
-                input: None,
-                deadline: now.after(self.end.left(now).min(30.)),
-                base: 60.,
-                jitter: github::jitter(1., 5.),
-                caller: "orch-watch",
-            })
+            .request(&args, None, now.after(self.end.left(now).min(30.)))
             .ok()?;
-        self.remaining = self.remaining.checked_sub(reply.stdout.len())?;
         if reply.code == 0 {
             return String::from_utf8(reply.stdout).ok();
         }

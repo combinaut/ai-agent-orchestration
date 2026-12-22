@@ -2,6 +2,8 @@ use super::FRESH;
 use jiff::Timestamp;
 use serde_json::Value;
 
+pub(super) const MAX_EPOCH: f64 = 253_402_300_799.;
+
 pub(super) fn timestamp(text: &str) -> Option<Timestamp> {
     if let Ok(stamp) = text.parse() {
         return Some(stamp);
@@ -16,7 +18,7 @@ pub(crate) fn epoch(v: &Value) -> Option<f64> {
         Some(text) => timestamp(text)?.as_duration().as_secs_f64(),
         None => v.as_f64()?,
     };
-    (value > 0. && value < 253_402_300_799.).then_some(value)
+    (value > 0. && value < MAX_EPOCH).then_some(value)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -60,7 +62,7 @@ impl Window {
             duration: v["duration"].as_f64().filter(|d| *d > 0.),
             observed: v["observed"]
                 .as_f64()
-                .filter(|t| (0.0..253_402_300_799.).contains(t)),
+                .filter(|t| (0.0..MAX_EPOCH).contains(t)),
             bucket: v["bucket_id"].as_str().map(String::from),
             group: v["quota_group"].as_str().map(String::from),
         })

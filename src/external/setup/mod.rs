@@ -30,6 +30,16 @@ fn variable(key: &str) -> Option<String> {
     env::var(key).ok().filter(|s| !s.is_empty())
 }
 
+fn required_home() -> Result<PathBuf, Error> {
+    variable("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| Error::Refused("HOME is unset".into()))
+}
+
+fn herdr_binary(home: &Path) -> PathBuf {
+    which::which("herdr").unwrap_or_else(|_| home.join(".local/bin/herdr"))
+}
+
 fn read(path: &Path) -> Result<String, Error> {
     fs::read_to_string(path).map_err(|e| Error::Read(path.into(), e))
 }
@@ -114,9 +124,7 @@ fn inspect_locked(
     adapter: Option<String>,
     owned: bool,
 ) -> Result<Facts, Error> {
-    let home = variable("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| Error::Refused("HOME is unset".into()))?;
+    let home = required_home()?;
     let mut settings = settings(&home, adapter, links_only)?;
     let layout = layout(home, &settings)?;
     let manifest = relocate::manifest(&layout)?;

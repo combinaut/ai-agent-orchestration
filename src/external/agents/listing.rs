@@ -61,10 +61,7 @@ fn line(agent: &Value, owners: &HashMap<&str, &str>, home: &str) -> String {
 }
 
 pub(crate) fn lines() -> Result<String, String> {
-    let binary = ["HERDR_BIN_PATH", "ORCH_HERDR_BIN"]
-        .into_iter()
-        .find_map(|key| env::var(key).ok().filter(|s| !s.is_empty()))
-        .unwrap_or_else(|| "herdr".into());
+    let binary = super::herdr_binary(|| env::var("ORCH_HERDR_BIN").ok());
     let agents = rows(&binary, "agent")?;
     let spaces = rows(&binary, "workspace").unwrap_or_default();
     let owners = spaces

@@ -5,7 +5,7 @@ use super::{Error, Path, Result, Value, json};
 use crate::{
     domain::{
         open_work::{self, owners},
-        reviews::github::{Gh, Request, Time},
+        reviews::github::{Gh, Reply, Request, Time},
         settings::Values,
     },
     external::{
@@ -109,12 +109,20 @@ impl Poll {
         let args = ["api", "graphql", "--input", "-"].map(str::to_owned);
         let left = self.end.left(github::now()).min(30.);
         let body = serde_json::to_vec(&json!({"query":query,"variables":vars}))?;
-        let response = self
+        let response = self.request(&args, Some(&body), github::now().after(left))?;
+        let data = serde_json::from_slice::<Value>(&response.stdout);
+        if response.code != 0 && !data.as_ref().is_ok_and(|p| p["errors"].is_array()) {
+            return Err(invalid(response.stderr));
+        }
+        Ok(data.ok())
+    }
+    fn request(&mut self, args: &[String], input: Option<&[u8]>, deadline: Time) -> Result<Reply> {
+        let reply = self
             .client
             .invoke(&Request {
-                args: &args,
-                input: Some(&body),
-                deadline: github::now().after(left),
+                args,
+                input,
+                deadline,
                 base: 60.,
                 jitter: github::jitter(1., 5.),
                 caller: "orch-watch",
@@ -122,14 +130,11 @@ impl Poll {
             .map_err(invalid)?;
         self.remaining = self
             .remaining
-            .checked_sub(response.stdout.len())
+            .checked_sub(reply.stdout.len())
             .ok_or_else(|| invalid("PR snapshot exceeds 32 MiB"))?;
-        let data = serde_json::from_slice::<Value>(&response.stdout);
-        if response.code != 0 && !data.as_ref().is_ok_and(|p| p["errors"].is_array()) {
-            return Err(invalid(response.stderr));
-        }
-        Ok(data.ok())
+        Ok(reply)
     }
+
     pub(crate) fn search(&mut self, q: &str) -> Result<Vec<Value>> {
         let mut rows = vec![];
         let mut after = Value::Null;

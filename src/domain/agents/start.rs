@@ -124,15 +124,11 @@ impl<'a> Start<'a> {
 }
 
 fn effort<'a>(values: &'a Values, tier: &str) -> &'a str {
-    let (key, default) = match tier {
-        "worker" => ("ORCH_CODEX_WORKER_REASONING_EFFORT", "medium"),
-        "smart" => ("ORCH_CODEX_SMART_REASONING_EFFORT", "medium"),
-        _ => ("ORCH_CODEX_REVIEW_REASONING_EFFORT", "high"),
-    };
+    let setting = super::providers::codex_effort(tier);
     values
-        .get(key)
+        .get(setting.env)
         .filter(|s| !s.is_empty())
-        .map_or(default, String::as_str)
+        .map_or(setting.default, String::as_str)
 }
 
 fn forbidden(arg: &str) -> bool {

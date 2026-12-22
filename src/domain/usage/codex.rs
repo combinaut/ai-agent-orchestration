@@ -32,8 +32,8 @@ fn bucket(id: &str, b: &Value, now: f64, rollout: bool) -> Vec<Window> {
             let v = &b[key];
             let mins = v[span].as_f64().filter(|m| *m > 0. && *m <= 525_600.)?;
             let label = match mins {
-                300. => "5-hour".into(),
-                10080. => "Weekly".into(),
+                300. => super::FIVE_HOUR.into(),
+                10080. => super::WEEKLY.into(),
                 m => format!("{}-minute", percent(m)),
             };
             Some(Window {

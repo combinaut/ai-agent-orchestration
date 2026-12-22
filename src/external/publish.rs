@@ -35,3 +35,11 @@ pub(crate) fn write(path: &Path, text: &str) -> io::Result<()> {
     stage(path, text)?.persist(path)?;
     Ok(())
 }
+
+pub(crate) fn replace_synced(dir: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}

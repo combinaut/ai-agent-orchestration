@@ -18,7 +18,7 @@ fn reading(items: &Value, now: f64, color: bool) -> String {
         .into_iter()
         .flatten()
         .filter_map(Window::parse)
-        .find(|w| w.label == "Weekly" && w.bucket.is_none() && w.group.is_none());
+        .find(|w| w.label == super::WEEKLY && w.bucket.is_none() && w.group.is_none());
     let Some(w) = weekly.filter(|w| w.current(now)) else {
         return style("?", GRAY, color);
     };

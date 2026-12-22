@@ -1,5 +1,5 @@
 mod failures;
-use super::{Alert, BTreeMap, Path, PathBuf, Result, State, Status, watch};
+use super::{Alert, BTreeMap, Path, Result, State, Status, watch};
 use crate::{
     domain::settings::Values,
     external::agents::Client,
@@ -7,7 +7,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{fs, time::Duration};
+use std::{fs, path::PathBuf, time::Duration};
 
 #[derive(Serialize, Deserialize)]
 struct Submission {
@@ -65,7 +65,8 @@ fn records(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 mod routing;
-use routing::{directory, owners, present};
+pub(super) use routing::directory;
+use routing::{owners, present};
 pub(super) fn collect(
     root: &Path,
     old: &State,

@@ -48,10 +48,7 @@ impl Frame {
             self.order = now + 5.;
         }
         let (data, groups) = s.load()?;
-        let choice = match groups.options.get("icons").and_then(|v| v.as_str()) {
-            Some("Font" | "Text" | "Off") => "Text",
-            _ => self.font.detect(now, &s.home),
-        };
+        let choice = super::icon_fallback(&groups, || self.font.detect(now, &s.home));
         let o = Options::new(&groups, choice);
         for update in self.renderer.paint(&data, &groups, &o, now) {
             if start.elapsed() >= Duration::from_secs(4) {

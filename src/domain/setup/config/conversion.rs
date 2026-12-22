@@ -61,12 +61,8 @@ fn legacy(vars: &Variables, doc: &mut DocumentMut) {
     section(doc, "legacy")["scan"] = value(true);
     let pattern = get(vars, "ORCH_LEGACY_EXTRA_PATTERN");
     if !pattern.is_empty() {
-        let mut rule = Table::new();
-        rule["kind"] = value("LEGACY");
-        rule["pattern"] = value(pattern);
-        rule["paths"] = value(Array::from_iter(["**"]));
         let mut rules = ArrayOfTables::new();
-        rules.push(rule);
+        rules.push(super::legacy_rule(pattern));
         section(doc, "legacy")["rules"] = toml_edit::Item::ArrayOfTables(rules);
     }
     let paths: Array = get(vars, "ORCH_LEGACY_EXEMPT_PATHS")

@@ -60,7 +60,7 @@ impl Session {
     }
     pub(super) fn call(&self, method: &str, params: &Value) -> io::Result<Value> {
         let end = Instant::now() + Duration::from_secs(1);
-        let request = json!({"id":"todo-popup","method":method,"params":params});
+        let request = json!({"id":"sidebar","method":method,"params":params});
         let mut bytes = serde_json::to_vec(&request)?;
         bytes.push(b'\n');
         if bytes.len() > LIMIT {

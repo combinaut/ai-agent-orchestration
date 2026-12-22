@@ -69,7 +69,7 @@ impl App {
         let mut lines = self.heading(p, now, stamp, loading);
         for row in rows {
             lines.extend(self.limit(p, &row, now, loading, false));
-            if p == Provider::Claude && row.label == "Weekly" {
+            if p == Provider::Claude && row.label == crate::domain::usage::WEEKLY {
                 lines.extend(
                     snapshot
                         .scoped

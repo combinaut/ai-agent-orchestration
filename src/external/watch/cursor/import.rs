@@ -12,12 +12,7 @@ pub(super) fn import(
             continue;
         };
         let row: Value = serde_json::from_str(event["line"].as_str().unwrap_or("{}"))?;
-        let at = event["at"]
-            .as_f64()
-            .and_then(|n| std::time::Duration::try_from_secs_f64(n).ok())
-            .and_then(|v| i64::try_from(v.as_secs()).ok())
-            .unwrap_or(now)
-            .min(now);
+        let at = super::seconds(&event["at"]).unwrap_or(now).min(now);
         let prior = seq;
         seq = seq.max(n);
         if at <= now - 3600 {
@@ -63,12 +58,7 @@ pub(super) fn parse(name: &str, s: &str) -> Alert {
         .split_whitespace()
         .nth(owner_index)
         .and_then(|word| word.strip_prefix("owner="))
-        .filter(|id| {
-            !id.is_empty()
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-        })
+        .filter(|id| !id.is_empty() && super::super::owner_chars(id))
         .map(str::to_owned);
     a
 }

@@ -1,6 +1,7 @@
-use super::{Error, PathBuf, apply, fs, machine};
+use super::{Error, apply, fs, machine};
 use std::os::unix::fs::symlink;
 use std::path::Path;
+use std::path::PathBuf;
 
 pub(super) fn pending(layout: &super::super::Layout) -> Result<bool, Error> {
     let journal = layout.orch.join("setup/journal");
