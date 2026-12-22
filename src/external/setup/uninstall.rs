@@ -3,6 +3,7 @@ use crate::domain::setup::{Action, Herdr};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Write;
+mod legacy;
 mod remove;
 mod shared;
 pub(crate) use remove::Plan;
@@ -92,6 +93,7 @@ impl Record {
     }
 
     pub(super) fn prepare(&mut self, f: &Facts) -> Result<(), Error> {
+        self.adopt(f)?;
         let l = &f.layout;
         let bin = l.home.join(".local/bin/orch");
         if !bin.is_symlink()

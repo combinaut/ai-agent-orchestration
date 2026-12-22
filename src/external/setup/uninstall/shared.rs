@@ -182,3 +182,5 @@ pub(super) fn replace(path: &Path, text: &str) -> Result<(), Error> {
     tmp.persist(path).map_err(|e| e.error)?;
     Ok(())
 }
+
+mod legacy;
