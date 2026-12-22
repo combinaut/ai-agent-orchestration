@@ -1,12 +1,12 @@
 ---
-applyTo: ".github/workflows/pr-title.yml, .github/workflows/release-please.yml, release-please-config.json, CHANGELOG.md"
+applyTo: ".github/workflows/pr-title.yml, .github/workflows/release.yml, release-please-config.json, CHANGELOG.md"
 paths:
   - ".github/workflows/pr-title.yml"
-  - ".github/workflows/release-please.yml"
+  - ".github/workflows/release.yml"
   - "release-please-config.json"
   - "CHANGELOG.md"
 trigger: model_decision
-description: "Read this orch guide on git and pull requests before working on .github/workflows/pr-title.yml, .github/workflows/release-please.yml, release-please-config.json, CHANGELOG.md."
+description: "Read this orch guide on git and pull requests before working on .github/workflows/pr-title.yml, .github/workflows/release.yml, release-please-config.json, CHANGELOG.md."
 ---
 
 # Git and pull requests

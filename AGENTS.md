@@ -12,7 +12,7 @@ If imports are unavailable, open [.ai/guidelines.md](.ai/guidelines.md) yourself
 - [Setup and updates](.ai/setup.md) for `get.sh`, `src/cli/setup*.rs`, `src/cli/setup/**`, `src/cli/update.rs`, `src/domain/setup/**`, `src/domain/update/**`, `src/external/setup/**`, `src/external/update/**`, `src/tui/setup/**`, `src/tui/update/**`, `tests/setup*.rs`, `tests/update.rs`.
 - [CI and releases](.ai/ci-release.md) for `.github/**`, `mise.rust.toml`, `.cargo/**`, `get.sh`, `release-please-config.json`, `.release-please-manifest.json`, `docs/ci.md`.
 - [Code comments](.ai/code-comments.md) for `**/*.rs`, `**/*.ts`, `**/*.sh`, `.github/**/*.yml`, `**/*.toml`.
-- [Git and pull requests](.ai/git-and-prs.md) for `.github/workflows/pr-title.yml`, `.github/workflows/release-please.yml`, `release-please-config.json`, `CHANGELOG.md`.
+- [Git and pull requests](.ai/git-and-prs.md) for `.github/workflows/pr-title.yml`, `.github/workflows/release.yml`, `release-please-config.json`, `CHANGELOG.md`.
 - [Documentation](.ai/docs.md) for `README.md`, `docs/**`, `skills/**`, `.ai/**`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`.
 
 For commits and PRs, always read the Git guide regardless of changed paths.
