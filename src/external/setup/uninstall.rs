@@ -6,20 +6,9 @@ use std::io::Write;
 mod blocks;
 mod legacy;
 
-fn direct_binary(l: &super::Layout) -> Result<Option<PathBuf>, Error> {
-    let bin = l.home.join(".local/bin/orch");
-    if !bin.is_symlink() && bin.is_file() && bin.canonicalize()? == l.executable.canonicalize()? {
-        return Ok(Some(bin.canonicalize()?));
-    }
-    Ok(None)
-}
-
-pub(super) fn binary_current(l: &super::Layout) -> Result<bool, Error> {
-    let Some(bin) = direct_binary(l)? else {
-        return Ok(true);
-    };
-    Ok(Record::load(&l.orch)?.files.get(&bin) == Some(&digest(&bin)?))
-}
+mod binary;
+pub(super) use binary::binary_current;
+use binary::direct_binary;
 mod remove;
 mod shared;
 pub(crate) use remove::Plan;
@@ -30,6 +19,8 @@ pub(super) struct Record {
     pub(super) existing_links: super::BTreeSet<PathBuf>,
     links: BTreeMap<PathBuf, PathBuf>,
     files: BTreeMap<PathBuf, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    replacing: Option<(PathBuf, String)>,
     services: super::BTreeSet<PathBuf>,
     #[serde(skip)]
     pub(super) prior_keys: String,
@@ -77,7 +68,14 @@ impl Record {
         if !p.try_exists()? {
             return Ok(Self::default());
         }
-        Ok(serde_json::from_slice(&fs::read(p)?).map_err(io::Error::other)?)
+        let mut record: Self = serde_json::from_slice(&fs::read(p)?).map_err(io::Error::other)?;
+        if let Some((path, hash)) = record.replacing.take()
+            && shared::regular(&path)
+            && digest(&path)? == hash
+        {
+            record.files.insert(path, hash);
+        }
+        Ok(record)
     }
 
     pub(super) fn track(&mut self, f: &Facts, a: &Action) -> Result<(), Error> {
@@ -86,7 +84,16 @@ impl Record {
                 self.links.insert(p.clone(), target.clone());
             }
             Action::Register(p) => {
-                self.services.insert(p.canonicalize()?);
+                let name = p
+                    .file_name()
+                    .ok_or_else(|| Error::Probe("Missing unit name".into()))?;
+                let installed = f.units.service_dir.join(name);
+                let unit = if f.layout.system == crate::domain::setup::System::Mac {
+                    &installed
+                } else {
+                    p
+                };
+                self.services.insert(unit.canonicalize()?);
             }
             Action::Plugin(p) => {
                 self.plugins.insert(id(p)?, p.clone());
@@ -178,9 +185,14 @@ impl Record {
             || !path.starts_with(l.plugin()) && path.extension().is_some_and(|e| e == "md")
         {
             self.sections(file, std::str::from_utf8(bytes).map_err(io::Error::other)?);
-        } else if !existing || self.files.contains_key(&file) {
-            self.files.insert(file, hex::encode(Sha256::digest(bytes)));
+        } else {
+            self.replacing = self
+                .files
+                .insert(file.clone(), hex::encode(Sha256::digest(bytes)))
+                .map(|hash| (file, hash));
         }
-        self.save(f)
+        self.save(f)?;
+        self.replacing = None;
+        Ok(())
     }
 }

@@ -160,3 +160,5 @@ fn rerun_recovers_usage_cache() {
 
 #[path = "runtime_files.rs"]
 mod runtime_files;
+#[path = "upgrade.rs"]
+mod upgrade;

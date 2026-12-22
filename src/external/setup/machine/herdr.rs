@@ -53,16 +53,20 @@ fn plugin_source(line: &str) -> Option<(String, String)> {
     Some((id.into(), suffix.strip_suffix(']')?.into()))
 }
 
-fn font(layout: &Layout, root: &Path) -> Result<Option<PathBuf>, Error> {
+pub(in crate::external::setup) fn font_path(layout: &Layout) -> PathBuf {
     let dir = match layout.system {
         System::Mac => "Library/Fonts",
         System::Linux => ".local/share/fonts",
     };
-    let name = "HerdrSidebarIcons-Regular.ttf";
-    let font = layout.home.join(dir).join(name);
+    layout.home.join(dir).join("HerdrSidebarIcons-Regular.ttf")
+}
+
+fn font(layout: &Layout, root: &Path) -> Result<Option<PathBuf>, Error> {
+    let font = font_path(layout);
     if font.is_symlink()
         || !font.is_file()
-        || fs::read(&font)? != fs::read(root.join("env/herdr/agents-plugin/font").join(name))?
+        || fs::read(&font)?
+            != fs::read(root.join("env/herdr/agents-plugin/font/HerdrSidebarIcons-Regular.ttf"))?
     {
         return Ok(Some(font));
     }
