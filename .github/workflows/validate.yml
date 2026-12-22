@@ -234,3 +234,19 @@ jobs:
         run: cargo build --locked --bin orch
       - name: Check extension lint, types, tests and committed build
         run: .github/scripts/pr-tabs.sh
+
+  merge-gate:
+    name: Merge Gate
+    needs: [rust, linux-tests, macos-tests, herdr, changes, pr-tabs]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check required jobs
+        run: |
+          for r in "${{ needs.rust.result }}" "${{ needs.linux-tests.result }}" "${{ needs.macos-tests.result }}" "${{ needs.herdr.result }}" "${{ needs.changes.result }}"; do
+            [ "$r" = "success" ] || { echo "job failed: $r"; exit 1; }
+          done
+          case "${{ needs.pr-tabs.result }}" in
+            success|skipped) ;;
+            *) echo "pr-tabs failed: ${{ needs.pr-tabs.result }}"; exit 1 ;;
+          esac
