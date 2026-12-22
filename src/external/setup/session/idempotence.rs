@@ -37,7 +37,7 @@ fn run_isolated(test: &str, key: &str, value: &str) {
     let root = temp.path().canonicalize().unwrap();
     setup_sandbox::tools(&root);
     let output = setup_sandbox::isolated(&root, &env::current_exe().unwrap())
-        .arg(format!("session::idempotence::{test}"))
+        .arg(test)
         .arg("--nocapture")
         .env(key, value)
         .output()
@@ -169,3 +169,5 @@ fn interrupt(first: &Session, step: usize) {
     });
     assert!(matches!(result, Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::Interrupted));
 }
+
+mod update;

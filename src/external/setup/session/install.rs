@@ -1,4 +1,4 @@
-use super::{Action, Error, Facts, Session, Source, apply, fs, git};
+use super::{Action, Error, Facts, Session, Source, apply, fs};
 use std::path::PathBuf;
 
 pub(crate) enum Event<'a> {
@@ -97,7 +97,7 @@ impl Session {
             tx.before(facts, action)?;
             let event = if failures.skip(action) {
                 Event::Skipped
-            } else if let Err(e) = self.execute(source, &mut writer, action) {
+            } else if let Err(e) = self.execute(source, &mut writer, action, tx) {
                 failures.record(action, &e)?
             } else {
                 tx.applied(facts, action, &source.root, &writer.saved)?;
@@ -140,19 +140,14 @@ impl Session {
         source: &Source,
         writer: &mut apply::Writer<'_>,
         action: &Action,
+        tx: &mut super::Transaction,
     ) -> Result<(), Error> {
         match action {
             Action::Clone(path) => {
                 fs::create_dir_all(apply::parent(path)?)?;
                 fs::rename(&source.root, path)?;
             }
-            Action::Update(path) => {
-                git(
-                    &source.root,
-                    &["merge", "-q", "--ff-only", self.revision.trim()],
-                )?;
-                super::super::transaction::exchange(path, &source.root)?;
-            }
+            Action::Update(path) => tx.update(path, self.revision.trim())?,
             _ => writer.execute(action)?,
         }
         Ok(())

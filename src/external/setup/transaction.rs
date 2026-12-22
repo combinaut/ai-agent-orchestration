@@ -4,7 +4,7 @@ use std::io;
 mod files;
 mod integrations;
 use files::Change;
-pub(super) use files::{copy_tree, exchange};
+use files::copy_tree;
 
 #[derive(Default)]
 pub(super) struct Transaction {
@@ -121,9 +121,6 @@ impl Transaction {
             self.changes.push(Change::Restore(dest, backup.clone()));
         }
         match a {
-            Action::Update(p) => self
-                .changes
-                .push(Change::Exchange(p.clone(), source.into())),
             Action::Clone(p) => self.changes.push(Change::Move(p.clone(), source.into())),
             Action::Move(p, d) => self.changes.push(Change::Move(d.clone(), p.clone())),
             Action::Relocate(p, d) if !self.pair_saved(p) => {

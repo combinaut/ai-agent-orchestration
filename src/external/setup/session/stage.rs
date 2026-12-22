@@ -44,23 +44,12 @@ fn update(repo: &Path, url: &str) -> Result<Option<tempfile::TempDir>, Error> {
             "Update this linked checkout with Git first.".into(),
         ));
     }
-    let dir = tempfile::Builder::new()
-        .prefix("orch-update-")
-        .tempdir_in(apply::parent(repo)?)?;
-    super::super::transaction::copy_tree(repo, &dir.path().join("checkout"))?;
-    checkout::fetch(&dir.path().join("checkout"), url)?;
-    Ok(Some(dir))
+    checkout::fetch(repo, url)?;
+    Ok(None)
 }
 
 pub(super) fn root(stage: Option<&tempfile::TempDir>) -> Option<std::path::PathBuf> {
-    stage.map(|dir| {
-        let checkout = dir.path().join("checkout");
-        if checkout.join(".git").is_dir() {
-            checkout
-        } else {
-            dir.path().to_owned()
-        }
-    })
+    stage.map(|dir| dir.path().to_owned())
 }
 
 fn current(repo: &Path) -> Result<bool, Error> {

@@ -1,3 +1,4 @@
+use super::super::git;
 use super::{Error, Layout, Path, PathBuf, Transaction, apply, fs, io};
 use tempfile::TempDir;
 use walkdir::WalkDir;
@@ -7,7 +8,7 @@ pub(super) enum Change {
     Created(PathBuf),
     Restore(PathBuf, PathBuf),
     Move(PathBuf, PathBuf),
-    Exchange(PathBuf, PathBuf),
+    Update(PathBuf, String, String, String),
     Snapshot(PathBuf, TempDir),
 }
 
@@ -21,7 +22,7 @@ fn remove(p: &Path) -> io::Result<()> {
 impl Change {
     pub(super) fn revert(&self) -> Result<(), Error> {
         match self {
-            Self::Exchange(p, q) => exchange(p, q)?,
+            Self::Update(p, branch, old, new) => restore(p, branch, old, new)?,
             Self::Created(p) => remove(p)?,
             Self::Restore(p, saved) | Self::Move(saved, p) => {
                 if p.is_dir() && !p.is_symlink() {
@@ -41,9 +42,32 @@ impl Change {
     }
 }
 
-pub(in crate::external::setup) fn exchange(p: &Path, q: &Path) -> Result<(), Error> {
-    use rustix::fs::{CWD, RenameFlags, renameat_with};
-    renameat_with(CWD, p, CWD, q, RenameFlags::EXCHANGE).map_err(io::Error::from)?;
+impl Transaction {
+    pub(in crate::external::setup) fn update(
+        &mut self,
+        repo: &Path,
+        new: &str,
+    ) -> Result<(), Error> {
+        let branch = git(repo, &["symbolic-ref", "HEAD"])?;
+        let old = git(repo, &["rev-parse", "HEAD"])?;
+        git(
+            repo,
+            &["merge", "-q", "--ff-only", "--no-overwrite-ignore", new],
+        )?;
+        self.changes
+            .push(Change::Update(repo.into(), branch, old, new.into()));
+        Ok(())
+    }
+}
+
+fn restore(repo: &Path, branch: &str, old: &str, new: &str) -> Result<(), Error> {
+    if git(repo, &["symbolic-ref", "HEAD"])? != branch
+        || !git(repo, &["status", "--porcelain"])?.is_empty()
+    {
+        return Err(Error::Refused("The checkout changed during setup.".into()));
+    }
+    git(repo, &["update-ref", branch.trim(), old.trim(), new])?;
+    git(repo, &["read-tree", "-u", "-m", new, old.trim()])?;
     Ok(())
 }
 
