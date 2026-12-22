@@ -1,26 +1,43 @@
 use super::scoped;
 use crate::domain::setup::{Action, Entry, Facts, hooks::quote};
 use serde_json::json;
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, path::PathBuf};
+
+impl Facts {
+    fn agy_rules(&self) -> impl Iterator<Item = (PathBuf, String)> {
+        let dir = self.layout.plugin().join("rules");
+        self.instructions
+            .rules
+            .iter()
+            .filter_map(move |(path, text)| {
+                if scoped(text) {
+                    return None;
+                }
+                let name = path.file_name()?.to_string_lossy();
+                let dest = dir.join(format!("claude-{name}"));
+                let wanted = format!(
+                    "---\ntrigger: always_on\n---\n@[{name}]({})",
+                    path.display()
+                );
+                Some((dest, wanted))
+            })
+    }
+
+    fn matches_rule(&self, dest: &std::path::Path, wanted: &str) -> bool {
+        matches!(self.entries.get(dest), Some(Entry::File(s)) if s.trim_end_matches('\n') == wanted)
+    }
+
+    pub(crate) fn installed_agy_rules(&self) -> impl Iterator<Item = PathBuf> {
+        self.agy_rules()
+            .filter_map(|(dest, wanted)| self.matches_rule(&dest, &wanted).then_some(dest))
+    }
+}
 
 pub(super) fn agy(facts: &Facts, out: &mut Vec<Action>, files: &mut super::Files) {
     let dir = facts.layout.plugin().join("rules");
     let mut keep = BTreeSet::new();
-    for (path, text) in &facts.instructions.rules {
-        if scoped(text) {
-            continue;
-        }
-        let Some(name) = path.file_name() else {
-            continue;
-        };
-        let name = name.to_string_lossy();
-        let dest = dir.join(format!("claude-{name}"));
-        let wanted = format!(
-            "---\ntrigger: always_on\n---\n@[{name}]({})",
-            path.display()
-        );
-        if !matches!(facts.entries.get(&dest),Some(Entry::File(s)) if s.trim_end_matches('\n')==wanted)
-        {
+    for (dest, wanted) in facts.agy_rules() {
+        if !facts.matches_rule(&dest, &wanted) {
             files.insert(dest.clone(), format!("{wanted}\n"));
             facts.write_with_backup(dest.clone(), out);
         }

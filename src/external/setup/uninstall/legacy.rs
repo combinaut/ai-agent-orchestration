@@ -81,6 +81,9 @@ impl Record {
     fn adopt_files(&mut self, f: &Facts) -> Result<(), Error> {
         let claude = f.layout.claude();
         self.adopt_file(&machine::font_path(&f.layout))?;
+        for rule in f.installed_agy_rules() {
+            self.adopt_file(&rule)?;
+        }
         let agy = f.layout.plugin().join("hooks.json");
         if f.content(&agy)
             .is_some_and(|s| s.contains("\"ai-agent-orchestration-guard-bash\""))

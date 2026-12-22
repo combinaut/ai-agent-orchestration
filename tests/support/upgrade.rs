@@ -111,3 +111,23 @@ fn context_job(root: &Path) -> std::path::PathBuf {
         "bin/orch.coord-watcher-context.service"
     })
 }
+
+#[test]
+fn upgrade_uninstalls_generated_rule_and_keeps_source() {
+    let tmp = home();
+    let root = &tmp.path().canonicalize().unwrap();
+    seed(root, ".claude/.orch-links", b"");
+    let source = ".claude/rules/mine.md";
+    seed(root, source, b"personal");
+    let rule = ".gemini/config/plugins/ai-agent-orchestration/rules/claude-mine.md";
+    let body = format!(
+        "---\ntrigger: always_on\n---\n@[mine.md]({})\n",
+        root.join(source).display()
+    );
+    seed(root, rule, body.as_bytes());
+    super::install(root);
+    assert_eq!(fs::read_to_string(root.join(rule)).unwrap(), body);
+    let result = uninstall(root, &["--yes"], "");
+    assert!(!root.join(rule).exists(), "{result}");
+    assert_eq!(fs::read(root.join(source)).unwrap(), b"personal");
+}
