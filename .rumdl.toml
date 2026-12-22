@@ -2,6 +2,7 @@
 disable = ["MD013", "MD076"]
 
 [per-file-ignores]
+"README.md" = ["MD041"]
 "skills/*/SKILL.md" = ["MD041"]
 "worker-reports/machine-rules.md" = ["MD041"]
 # Parser inputs and captured command output have significant spacing and list markers.

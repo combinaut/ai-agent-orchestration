@@ -31,7 +31,11 @@ fn wizard() -> App {
 }
 
 fn picture(app: &mut App, w: u16) -> String {
-    let mut terminal = Terminal::new(TestBackend::new(w, 18)).unwrap();
+    picture_at(app, w, 18)
+}
+
+fn picture_at(app: &mut App, w: u16, height: u16) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(w, height)).unwrap();
     terminal.draw(|f| app.draw(f)).unwrap();
     app.ready = true;
     terminal
@@ -162,3 +166,24 @@ fn expanded_groups_scroll_and_close() {
 }
 
 mod navigation;
+
+#[test]
+fn check_logo_matches_the_readme() {
+    let readme = include_str!("../../../README.md");
+    let block = readme.strip_prefix("```text\n").unwrap();
+    let (logo, _) = block.split_once("\n\n     Coordinator").unwrap();
+    assert_eq!(view::LOGO, logo);
+}
+
+#[test]
+fn logo_fits_only_on_the_check_screen() {
+    let mut app = wizard();
+    let width = u16::try_from(ratatui::text::Text::from(view::LOGO).width()).unwrap();
+    let wide = picture_at(&mut app, width, 28);
+    assert!(wide.contains(view::LOGO), "{wide}");
+    assert!(wide.contains("Check this machine"));
+    assert!(!picture_at(&mut app, width - 1, 28).contains("▄▀█"));
+    assert!(!picture_at(&mut app, width, 18).contains("▄▀█"));
+    app.visit(Page::Tools);
+    assert!(!picture_at(&mut app, width, 28).contains("▄▀█"));
+}

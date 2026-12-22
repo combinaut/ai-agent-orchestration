@@ -1,3 +1,17 @@
+```text
+  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
+  █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
+
+  █▀█ █▀█ █▀▀ █ █ █▀▀ █▀ ▀█▀ █▀█ ▄▀█ ▀█▀ █ █▀█ █▄ █
+  █▄█ █▀▄ █▄▄ █▀█ ██▄ ▄█  █  █▀▄ █▀█  █  █ █▄█ █ ▀█
+
+  one Coordinator · many architects · workers in panes you can watch
+
+     Coordinator ─┬─ Architect ─┬─ worker  (Claude)
+                  │             └─ worker  (Codex)
+                  └─ Architect ─── worker  (Claude)
+```
+
 # Agent Orchestration Kit
 
 Website: [orch.combinaut.com](https://orch.combinaut.com)

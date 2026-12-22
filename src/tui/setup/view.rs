@@ -5,11 +5,31 @@ use ratatui::{
         Layout, Rect,
     },
     style::{Color, Style, Stylize},
-    text::{Line, Span},
+    text::{Line, Span, Text},
     widgets::{Gauge, Paragraph},
 };
 
+pub(super) const LOGO: &str = "  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
+  █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
+
+  █▀█ █▀█ █▀▀ █ █ █▀▀ █▀ ▀█▀ █▀█ ▄▀█ ▀█▀ █ █▀█ █▄ █
+  █▄█ █▀▄ █▄▄ █▀█ ██▄ ▄█  █  █▀▄ █▀█  █  █ █▄█ █ ▀█
+
+  one Coordinator · many architects · workers in panes you can watch";
+
 impl App {
+    fn title(&self, area: Rect) -> Paragraph<'static> {
+        let heading = self.heading();
+        if self.page != Page::Check || usize::from(area.width) < Text::from(LOGO).width() {
+            return widgets::paragraph(heading.into()).bold();
+        }
+        let rows = self.rows().len() + LOGO.lines().count() + 8;
+        if usize::from(area.height) < rows {
+            return widgets::paragraph(heading.into()).bold();
+        }
+        Paragraph::new(format!("{LOGO}\n{heading}")).bold()
+    }
+
     fn top(&self) -> Line<'static> {
         let selected = match self.page {
             Page::Check => 0,
@@ -39,7 +59,7 @@ impl App {
         let area = f.area();
         let top = widgets::paragraph(self.top());
         let hint = widgets::paragraph(theme::clean(self.hint()).into()).fg(Color::Indexed(147));
-        let title = widgets::paragraph(self.heading().into()).bold();
+        let title = self.title(area);
         let h = |p: &Paragraph| widgets::height(p, area.width);
         let [bar, _, head, _, list, info, keys] = Layout::vertical([
             Length(h(&top)),
