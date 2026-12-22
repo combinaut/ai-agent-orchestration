@@ -30,7 +30,7 @@ After either installation, start the wizard.
 orch setup
 ```
 
-Use Tab to select a tool and Space to toggle it, or click its checkbox. Press Enter to accept each answer. At the plan, press `e` to change an answer, Enter to install or Esc to quit. After installation, Enter runs `orch start`. Esc exits so you can sign in and [start working in Herdr](../README.md#3-start-working).
+Use Tab to select a tool and Space to toggle it, or click its checkbox. Press Enter to accept each answer. At the plan, press `e` to change an answer, Enter to install or Esc to quit. After installation, Enter runs `orch start`. Esc exits so you can sign in and [start working](#3-start-working).
 
 | Command | Use |
 | --- | --- |
@@ -42,3 +42,11 @@ Use Tab to select a tool and Space to toggle it, or click its checkbox. Press En
 | `orch doctor --json` | Print installation checks as JSON. |
 
 See [settings](settings.md) for the configuration file and [the updater](updater.md) for later releases.
+
+## 3. Start working
+
+```sh
+orch start
+```
+
+This opens Herdr and focuses the Coordinator. If Claude Code needs a login, run `claude auth login` and retry. To start manually, open `herdr`, run `claude` in a pane and type `/coordinate`. Then [give the Coordinator a goal](../README.md#3-start-working).
