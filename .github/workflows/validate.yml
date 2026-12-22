@@ -15,15 +15,15 @@ permissions:
 
 jobs:
   rust:
-    name: Validate (${{ matrix.label }})
+    name: Lint (${{ matrix.label }})
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-24.04
-            label: ubuntu-latest
+            label: Linux
           - os: macos-latest
-            label: macos-latest
+            label: macOS
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -59,9 +59,37 @@ jobs:
       - name: Check dependencies
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: cargo deny --locked check advisories licenses
-      - name: Run the full Rust suite
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' && runner.os == 'Linux' }}
-        run: cargo test --locked --no-fail-fast
+
+  linux-tests:
+    name: Linux tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.6.2
+        id: tools
+        with:
+          version: 2026.12.0
+          mise_env: rust
+          install_args: rust
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.154
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: linux-tests
+          cache-workspace-crates: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Run Rust tests
+        run: cargo nextest run --locked --no-fail-fast
+      - name: Run doctests
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: cargo test --locked --doc
 
   macos-tests:
     name: macOS tests (${{ matrix.part }}/3)
@@ -94,20 +122,19 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Run Rust tests
         run: cargo nextest run --locked --no-fail-fast --partition hash:${{ matrix.part }}/3
-      - name: Run doctests
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' && matrix.part == 1 }}
-        run: cargo test --locked --doc
 
   herdr:
-    name: Live Herdr (${{ matrix.os }})
+    name: Live Herdr (${{ matrix.label }})
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-24.04
+            label: Linux
             asset: herdr-linux-x86_64
             sha256: 14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
           - os: macos-latest
+            label: macOS
             asset: herdr-macos-aarch64
             sha256: fb77c2232a05a8035421382c894392f4174e4e38a18e48af3dd0290157c3a7e2
     runs-on: ${{ matrix.os }}
