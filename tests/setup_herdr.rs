@@ -11,6 +11,8 @@ use std::{
 
 #[path = "support/herdr_popups.rs"]
 mod herdr_popups;
+#[path = "support/herdr_start.rs"]
+mod herdr_start;
 #[path = "support/herdr_wizard.rs"]
 mod herdr_wizard;
 #[path = "support/setup_fixture.rs"]
@@ -105,11 +107,8 @@ fn prepare(root: &Path) {
     let bin = root.join("bin");
     fs::create_dir(&bin).unwrap();
     fs::create_dir_all(root.join(".config/herdr")).unwrap();
-    fs::write(
-        root.join(".config/herdr/config.toml"),
-        "onboarding = false\n",
-    )
-    .unwrap();
+    let config = root.join(".config/herdr/config.toml");
+    fs::write(config, "onboarding = false\n").unwrap();
     setup_fixture::create(root);
     let orch = env::var_os("ORCH_E2E_BINARY").unwrap_or_else(|| env!("CARGO_BIN_EXE_orch").into());
     fs::copy(orch, bin.join("orch")).unwrap();

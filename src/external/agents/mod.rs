@@ -1,5 +1,6 @@
 mod caller;
 pub(crate) mod close;
+pub(crate) mod coordinator;
 mod gemini;
 mod git;
 pub(crate) mod initiative;

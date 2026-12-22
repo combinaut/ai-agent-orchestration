@@ -13,6 +13,9 @@ fn fake() -> Result {
     let args: Vec<_> = env::args().skip(1).collect();
     cases::record_call(&args)?;
     let words: Vec<_> = args.iter().map(String::as_str).collect();
+    if env::var_os("START_CASE").is_some() {
+        return coordinator::fake(&words);
+    }
     let result = match words.as_slice() {
         ["workspace", "list"] => {
             json!({"workspaces":[{"workspace_id":"w","tokens":{"owner":"a"}},{"workspace_id":"a"}]})
@@ -146,6 +149,8 @@ fn exchange(home: &Path, old: bool) -> Result {
 mod cases;
 #[path = "agents/close.rs"]
 mod close;
+#[path = "agents/coordinator.rs"]
+mod coordinator;
 #[path = "agents/recycle.rs"]
 mod recycle;
 #[path = "agents/restricted.rs"]
@@ -162,6 +167,7 @@ fn main() -> Result {
     {
         return fake();
     }
+    coordinator::checks()?;
     cases::run()?;
     let tmp = tempfile::tempdir()?;
     completion(tmp.path())?;

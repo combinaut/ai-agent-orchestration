@@ -20,6 +20,8 @@ pub(super) fn run() -> ExitCode {
 
 #[derive(clap::Subcommand)]
 pub(super) enum Session {
+    /// Open Herdr with the Coordinator ready for a goal.
+    Start,
     /// Read watcher alerts with a private persistent cursor.
     ReadAlerts {
         #[arg(long)]
@@ -52,6 +54,7 @@ pub(super) enum Session {
 impl Session {
     pub(super) fn run(self) -> ExitCode {
         match self {
+            Self::Start => super::status("orch start", crate::external::agents::coordinator::run()),
             Self::ReadAlerts {
                 state_dir,
                 cursor,

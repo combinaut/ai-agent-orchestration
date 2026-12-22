@@ -30,7 +30,7 @@ After either installation, start the wizard.
 orch setup
 ```
 
-Select your AI tools, review the plan and apply it. Then [start working in Herdr](../README.md#3-start-working).
+Select your AI tools, review the plan and apply it.
 
 | Command | Use |
 | --- | --- |
@@ -42,3 +42,11 @@ Select your AI tools, review the plan and apply it. Then [start working in Herdr
 | `orch doctor --json` | Print installation checks as JSON. |
 
 See [settings](settings.md) for the configuration file and [the updater](updater.md) for later releases.
+
+## 3. Start working
+
+```sh
+orch start
+```
+
+This opens Herdr and focuses the Coordinator. If Claude Code needs a login, run `claude auth login` and retry. To start manually, open `herdr`, run `claude` in a pane and type `/coordinate`. Then [give the Coordinator a goal](../README.md#3-start-working).

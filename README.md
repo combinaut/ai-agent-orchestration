@@ -54,23 +54,15 @@ Open the [setup wizard](docs/installer.md#2-set-up), select your AI tools, revie
 
 ### 3. Start working
 
-1. Open a terminal and start Herdr.
+Run this from your terminal or a Herdr pane.
 
-   ```sh
-   herdr
-   ```
+```sh
+orch start
+```
 
-2. In a Herdr pane, start Claude Code.
+Herdr opens with Claude Code running `/coordinate`. If the Coordinator is already running, Herdr focuses it. If asked to sign in, run `claude auth login` and retry.
 
-   ```sh
-   claude
-   ```
-
-3. At the Claude Code prompt, type the Coordinator slash command and press **Enter**.
-
-   ```text
-   /coordinate
-   ```
+To start manually, run `herdr`, launch `claude` in a pane and enter `/coordinate` at the Claude Code prompt.
 
 Tell the [Coordinator](skills/coordinate/SKILL.md) what you want to accomplish. For example:
 
