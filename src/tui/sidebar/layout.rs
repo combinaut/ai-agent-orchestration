@@ -5,7 +5,7 @@ use super::{
 use crate::domain::agents::SWATCHES;
 use std::io;
 mod config;
-pub(crate) use config::render;
+pub(crate) use config::{render, strip};
 const STATES: [(&str, &str); 7] = [
     ("working", "#c78b1f"),
     ("done", "#4c9a5a"),

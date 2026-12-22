@@ -15,8 +15,9 @@ impl Plan {
         if !path(&root).try_exists()? {
             return Ok(None);
         }
-        let record = Record::load(&root)?;
         let lock = Lock::acquire(root.join("setup/install.lock"))?;
+        let mut record = Record::load(&root)?;
+        record.include_sidebar(&home)?;
         Ok(Some(Self {
             root,
             home,
@@ -53,28 +54,28 @@ impl Plan {
         items
     }
 
-    pub(crate) fn remove(&self, delete: bool) -> Result<(), Error> {
+    pub(crate) fn remove(&self, delete: bool) -> Result<Vec<String>, Error> {
         if delete && self.root != self.home.join(".orch") {
             return Err(Error::Refused(
                 "Only ~/.orch can be deleted. Keep the custom data directory.".into(),
             ));
         }
-        self.services()?;
-        self.plugins()?;
+        let mut kept = vec![];
+        self.services(&mut kept)?;
+        self.plugins(&mut kept)?;
         if let Some(hooks) = &self.record.hooks {
-            hooks.remove()?;
+            hooks.remove(&mut kept)?;
         }
-        for (p, blocks) in &self.record.blocks {
-            remove_blocks(p, blocks)?;
-        }
-        for (p, target) in &self.record.links {
-            if fs::read_link(p).ok().as_ref() == Some(target) && parent_unchanged(p, &self.home) {
-                fs::remove_file(p)?;
-            }
-        }
+        self.record.remove_blocks(&mut kept)?;
+        self.links(&mut kept)?;
         for (p, hash) in &self.record.files {
             if shared::regular(p) && digest(p)? == *hash {
                 fs::remove_file(p)?;
+            } else if p.is_symlink() || p.try_exists()? {
+                kept.push(format!(
+                    "{} because the file or its path changed.",
+                    p.display()
+                ));
             }
         }
         if delete {
@@ -82,30 +83,70 @@ impl Plan {
         } else {
             fs::remove_file(path(&self.root))?;
         }
-        Ok(())
+        Ok(kept)
     }
 
-    fn services(&self) -> Result<(), Error> {
-        for p in &self.record.services {
-            if shared::regular(p) && self.record.files.get(p) == Some(&digest(p)?) {
-                apply::services::unregister(p)?;
+    fn links(&self, kept: &mut Vec<String>) -> Result<(), Error> {
+        for (p, target) in self.record.links.iter().rev() {
+            if !p.is_symlink() && !p.try_exists()? {
+                continue;
+            }
+            if !self.safe_parent(p) {
+                kept.push(format!("{} because its parent path changed.", p.display()));
+            } else if fs::read_link(p).ok().as_ref() != Some(target) {
+                kept.push(format!("{} because the link was replaced.", p.display()));
+            } else {
+                fs::remove_file(p)?;
             }
         }
         Ok(())
     }
 
-    fn plugins(&self) -> Result<(), Error> {
+    fn safe_parent(&self, p: &Path) -> bool {
+        if parent_unchanged(p, &self.home) {
+            return true;
+        }
+        let reports = self.home.join(".claude/worker-reports");
+        p.parent() == Some(&reports)
+            && parent_unchanged(&reports, &self.home)
+            && fs::read_link(reports)
+                .is_ok_and(|d| d == self.root.join("reports") && !d.is_symlink())
+    }
+
+    fn services(&self, kept: &mut Vec<String>) -> Result<(), Error> {
+        for p in &self.record.services {
+            if shared::regular(p) && self.record.files.get(p) == Some(&digest(p)?) {
+                apply::services::unregister(p)?;
+            } else {
+                kept.push(format!(
+                    "service {} because its installed file is missing or changed.",
+                    p.display()
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn plugins(&self, kept: &mut Vec<String>) -> Result<(), Error> {
         if self.record.plugins.is_empty() {
             return Ok(());
         }
         let bin = herdr_binary(&self.home);
         if !bin.is_file() {
+            kept.extend(
+                self.record
+                    .plugins
+                    .keys()
+                    .map(|id| format!("plugin {id} because Herdr was not found.")),
+            );
             return Ok(());
         }
         let current = machine::plugins(&bin, &Herdr::Current)?;
         for (id, src) in &self.record.plugins {
             if current.get(id) == Some(&format!("local:{}", src.display())) {
                 apply::run(&bin, &["plugin", "unlink", id])?;
+            } else if current.contains_key(id) {
+                kept.push(format!("plugin {id} because it points to another source."));
             }
         }
         Ok(())
@@ -119,21 +160,4 @@ fn parent_unchanged(p: &Path, home: &Path) -> bool {
             .skip(1)
             .take_while(|d| *d != home)
             .any(Path::is_symlink)
-}
-
-fn remove_blocks(p: &Path, blocks: &[String]) -> Result<(), Error> {
-    if !shared::regular(p) {
-        return Ok(());
-    }
-    let original = fs::read_to_string(p)?;
-    let mut text = original.clone();
-    for block in blocks {
-        if text.matches(block).count() == 1 {
-            text = text.replacen(block, "", 1);
-        }
-    }
-    if text != original {
-        shared::replace(p, &text)?;
-    }
-    Ok(())
 }

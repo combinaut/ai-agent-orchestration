@@ -8,7 +8,8 @@ fn direct_install_removes_its_binary() {
     let exe = root.join(".local/bin/orch");
     fs::create_dir_all(exe.parent().unwrap()).unwrap();
     fs::copy(env!("CARGO_BIN_EXE_orch"), &exe).unwrap();
-    let result = Command::new(&exe)
+    let mut setup = Command::new(&exe);
+    setup
         .env_clear()
         .env("HOME", root)
         .env("ORCH_ENV", "none")
@@ -20,9 +21,14 @@ fn direct_install_removes_its_binary() {
             ),
         )
         .env("ORCH_REPO_URL", super::setup_fixture::origin(root))
-        .arg("setup")
-        .output()
-        .unwrap();
+        .arg("setup");
+    let result = setup.output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let path = root.join(".orch/setup/install.json");
+    let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    record["files"][exe.canonicalize().unwrap().to_str().unwrap()] = "previous build".into();
+    fs::write(path, record.to_string()).unwrap();
+    let result = setup.output().unwrap();
     assert!(result.status.success(), "{result:?}");
     assert!(uninstall(root, &["--yes"], "").contains("orch binary"));
     assert!(!exe.exists());
@@ -85,7 +91,7 @@ fn uninstall_keeps_data_edits_and_replaced_links() {
     assert!(uninstall(root, &[], "n\n").contains("Uninstall orch?"));
     assert!(root.join(".local/bin/orch-signal").is_symlink());
     let summary = uninstall(root, &["--yes"], "");
-    assert!(summary.contains("hooks") && summary.contains("Skills"));
+    assert_partial(&summary);
     assert!(!root.join(".local/bin/orch-signal").is_symlink());
     assert!(root.join(".orch/settings.toml").is_file());
     assert_eq!(fs::read_to_string(link).unwrap(), "mine");
@@ -127,4 +133,10 @@ fn reinstall_reuses_retained_reports() {
     install(root);
     assert!(reports.is_symlink());
     assert_eq!(fs::read_to_string(reports.join("task")).unwrap(), "mine");
+}
+
+fn assert_partial(summary: &str) {
+    assert!(summary.contains("hooks") && summary.contains("Skills"));
+    assert!(summary.contains("Kept") && summary.contains("heavy-slot"));
+    assert!(!summary.contains("Uninstalled orch."));
 }

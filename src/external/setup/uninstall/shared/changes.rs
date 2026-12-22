@@ -1,0 +1,27 @@
+use super::{Hooks, Value, array, commands};
+
+impl Hooks {
+    pub(super) fn report_changes(&self, doc: &Value, kept: &mut Vec<String>) {
+        let path = self.path.display();
+        for cmd in &self.commands {
+            if !commands(doc).any(|v| v == cmd) {
+                kept.push(format!(
+                    "hook settings in {path} because {} changed or was removed.",
+                    cmd["command"]
+                ));
+            }
+        }
+        for rule in &self.allow {
+            if !array(&doc["permissions"]["allow"]).any(|v| v == rule) {
+                kept.push(format!(
+                    "permissions in {path} because {rule} changed or was removed."
+                ));
+            }
+        }
+        if self.status.is_some() && self.status.as_ref() != doc.get("statusLine") {
+            kept.push(format!(
+                "status line in {path} because it changed or was removed."
+            ));
+        }
+    }
+}

@@ -3,7 +3,23 @@ use crate::domain::setup::{Action, Herdr};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Write;
+mod blocks;
 mod legacy;
+
+fn direct_binary(l: &super::Layout) -> Result<Option<PathBuf>, Error> {
+    let bin = l.home.join(".local/bin/orch");
+    if !bin.is_symlink() && bin.is_file() && bin.canonicalize()? == l.executable.canonicalize()? {
+        return Ok(Some(bin.canonicalize()?));
+    }
+    Ok(None)
+}
+
+pub(super) fn binary_current(l: &super::Layout) -> Result<bool, Error> {
+    let Some(bin) = direct_binary(l)? else {
+        return Ok(true);
+    };
+    Ok(Record::load(&l.orch)?.files.get(&bin) == Some(&digest(&bin)?))
+}
 mod remove;
 mod shared;
 pub(crate) use remove::Plan;
@@ -20,6 +36,7 @@ pub(super) struct Record {
     plugins: BTreeMap<String, PathBuf>,
     blocks: BTreeMap<PathBuf, Vec<String>>,
     hooks: Option<shared::Hooks>,
+    sidebar: Option<PathBuf>,
 }
 
 fn digest(p: &Path) -> io::Result<String> {
@@ -95,12 +112,8 @@ impl Record {
     pub(super) fn prepare(&mut self, f: &Facts) -> Result<(), Error> {
         self.adopt(f)?;
         let l = &f.layout;
-        let bin = l.home.join(".local/bin/orch");
-        if !bin.is_symlink()
-            && bin.is_file()
-            && bin.canonicalize()? == l.executable.canonicalize()?
-        {
-            self.files.insert(bin.canonicalize()?, digest(&bin)?);
+        if let Some(bin) = direct_binary(l)? {
+            self.files.insert(bin.clone(), digest(&bin)?);
         }
         if f.switching {
             let old = l.claude().join("worker-reports");
@@ -110,6 +123,11 @@ impl Record {
         }
         if f.settings.herdr && !f.links_only {
             let config = apply::keys::path(&l.home);
+            self.sidebar = Some(if config.is_file() {
+                config.canonicalize()?
+            } else {
+                config.clone()
+            });
             if config.is_file() {
                 self.sections(config.canonicalize()?, &fs::read_to_string(config)?);
             }

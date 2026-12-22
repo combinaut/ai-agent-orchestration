@@ -102,15 +102,13 @@ impl Session {
         config: &str,
         progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
     ) -> Result<Option<(Lock, Lock)>, Error> {
-        if plan(&self.facts).is_empty() && !lock::pending(&self.facts.layout)? {
+        if plan(&self.facts).is_empty()
+            && !lock::pending(&self.facts.layout)?
+            && super::uninstall::binary_current(&self.facts.layout)?
+        {
             let (facts, source) = self.recheck(config)?;
-            self.install(
-                &facts,
-                &source,
-                config,
-                progress,
-                &mut Transaction::default(),
-            )?;
+            let mut tx = Transaction::default();
+            self.install(&facts, &source, config, progress, &mut tx)?;
             return Ok(None);
         }
         let layout = &self.facts.layout;

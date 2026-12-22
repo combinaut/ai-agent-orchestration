@@ -38,7 +38,7 @@ impl Uninstall {
             println!("Nothing to uninstall.");
             return Ok(());
         };
-        println!("Orch will remove these installed items");
+        println!("Orch will check these items for removal");
         for item in plan.items() {
             println!("  {item}");
         }
@@ -50,8 +50,13 @@ impl Uninstall {
         }
         let delete =
             self.delete_data || (!self.yes && confirm("Also delete your data (~/.orch)?")?);
-        plan.remove(delete)?;
-        println!("Uninstalled orch.");
+        let kept = plan.remove(delete)?;
+        if kept.is_empty() {
+            println!("Uninstalled orch.");
+        }
+        for reason in kept {
+            println!("Kept {reason}");
+        }
         Ok(())
     }
 }

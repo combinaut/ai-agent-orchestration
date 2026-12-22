@@ -145,3 +145,54 @@ fn rejected_first_move_clears_view() {
 mod settings;
 #[path = "support/terminal.rs"]
 mod terminal;
+
+#[path = "support/setup_fixture.rs"]
+mod setup_fixture;
+#[path = "support/setup_sandbox.rs"]
+mod setup_sandbox;
+
+#[test]
+fn uninstall_removes_late_sidebar_configuration() {
+    let temp = setup_fixture::Home::new();
+    let root = temp.path().canonicalize().unwrap();
+    setup_sandbox::tools(&root);
+    let home = root.join("home");
+    fs::create_dir(&home).unwrap();
+    let orch = || setup_sandbox::isolated(&root, Path::new(env!("CARGO_BIN_EXE_orch")));
+    let out = orch()
+        .env("ORCH_ENV", "herdr")
+        .arg("setup")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    configure_sidebar(orch());
+    let config = home.join(".config/herdr/config.toml");
+    assert!(
+        fs::read_to_string(&config)
+            .unwrap()
+            .contains("combinaut.agents rows")
+    );
+    let out = orch().args(["uninstall", "--yes"]).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        !fs::read_to_string(config)
+            .unwrap()
+            .contains("combinaut.agents")
+    );
+}
+
+fn configure_sidebar(mut orch: Command) {
+    let socket = tempfile::tempdir_in("/tmp").unwrap();
+    let path = socket.path().join("sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    let mut child = orch
+        .env("HERDR_SOCKET_PATH", path)
+        .args(["sidebar", "configure"])
+        .spawn()
+        .unwrap();
+    let data: Value = serde_json::from_str(include_str!("fixtures/sidebar.json")).unwrap();
+    call(&listener, "session.snapshot", &json!({"snapshot":data}));
+    call(&listener, "agent.view.set", &json!({}));
+    call(&listener, "server.reload_config", &json!({}));
+    assert!(child.wait().unwrap().success());
+}

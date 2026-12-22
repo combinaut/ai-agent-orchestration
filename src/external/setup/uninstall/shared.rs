@@ -93,12 +93,19 @@ impl Record {
 }
 
 impl Hooks {
-    pub(super) fn remove(&self) -> Result<(), Error> {
+    pub(super) fn remove(&self, kept: &mut Vec<String>) -> Result<(), Error> {
         if !regular(&self.path) {
+            if self.path.exists() || self.path.is_symlink() {
+                kept.push(format!(
+                    "{} because the settings path changed.",
+                    self.path.display()
+                ));
+            }
             return Ok(());
         }
         let mut doc: Value =
             serde_json::from_slice(&fs::read(&self.path)?).map_err(io::Error::other)?;
+        self.report_changes(&doc, kept);
         let before = doc.clone();
         self.prune(&mut doc);
         if before == doc {
@@ -183,4 +190,5 @@ pub(super) fn replace(path: &Path, text: &str) -> Result<(), Error> {
     Ok(())
 }
 
+mod changes;
 mod legacy;

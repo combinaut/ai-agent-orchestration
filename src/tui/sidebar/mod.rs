@@ -3,7 +3,7 @@ pub(crate) mod labels;
 mod layout;
 mod rows;
 use crate::domain::agents::{Activity, Groups, Options, Snapshot, text};
-pub(crate) use layout::render;
+pub(crate) use layout::{render, strip};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 

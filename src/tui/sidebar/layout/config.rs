@@ -1,5 +1,5 @@
 use super::{Options, io, layout};
-fn strip(mut text: String, name: &str) -> io::Result<String> {
+pub(crate) fn strip(mut text: String, name: &str) -> io::Result<String> {
     let start = format!("# >>> combinaut.agents {name}");
     let end = format!("# <<< combinaut.agents {name}");
     if !text.contains(&start) && !text.contains(&end) {
@@ -14,10 +14,11 @@ fn strip(mut text: String, name: &str) -> io::Result<String> {
         )));
     }
     let finish = right + end.len();
-    text.replace_range(
-        left..finish + usize::from(text[finish..].starts_with('\n')),
-        "",
-    );
+    let newline = ["\r\n", "\n"]
+        .into_iter()
+        .find(|s| text[finish..].starts_with(s))
+        .unwrap_or("");
+    text.replace_range(left..finish + newline.len(), "");
     Ok(text)
 }
 fn block(name: &str, body: &str) -> String {
