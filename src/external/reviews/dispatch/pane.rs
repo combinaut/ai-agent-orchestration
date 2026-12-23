@@ -69,12 +69,7 @@ impl Pane {
         checkout: &Checkout,
         model: &str,
     ) -> Result<String> {
-        let effort = self
-            .values
-            .get("ORCH_CODEX_REVIEW_REASONING_EFFORT")
-            .filter(|s| !s.is_empty())
-            .map_or("high", String::as_str);
-        let flags = format!("model_reasoning_effort={effort}");
+        let flags = self.reasoning_effort();
         let trust = crate::domain::agents::start::codex_trust(
             &checkout.path.canonicalize().map_err(error)?,
         );
@@ -106,6 +101,14 @@ impl Pane {
         )?;
         self.idle(task.agent, 120)?;
         self.verify(task)
+    }
+    fn reasoning_effort(&self) -> String {
+        let effort = self
+            .values
+            .get("ORCH_CODEX_REVIEW_REASONING_EFFORT")
+            .filter(|s| !s.is_empty())
+            .map_or("high", String::as_str);
+        format!("model_reasoning_effort={effort}")
     }
     pub(super) fn screen(&self, name: &str) -> Result<String> {
         self.call(
