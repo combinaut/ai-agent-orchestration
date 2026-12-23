@@ -67,7 +67,12 @@ fn exercise(action: Action, home: &Path) {
             return;
         }
     }
-    let last = picture(&mut master, b"\x1b[?1049l");
+    assert_exit(action, &mut master, &child);
+    restored(&slave, &before);
+}
+
+fn assert_exit(action: Action, master: &mut File, child: &Popup) {
+    let last = picture(master, b"\x1b[?1049l");
     let expected = if matches!(action, Action::Save) {
         assert_saved(&last);
         0
@@ -78,7 +83,6 @@ fn exercise(action: Action, home: &Path) {
         child.0.wait_timeout(LIMIT).unwrap().unwrap().code(),
         Some(expected)
     );
-    restored(&slave, &before);
 }
 
 #[test]
