@@ -2,7 +2,7 @@ use crate::{
     domain::agents::{Error, Result, architect::Names},
     domain::open_work::owners,
     external::{
-        agents::{Client, architect},
+        agents::{Client, architect, claude},
         settings, status_file,
     },
     paths::Paths,
@@ -50,22 +50,27 @@ pub(super) fn run(action: Architect) -> Result<()> {
             area,
             cwd,
             workspace,
-        } => {
-            let names = Names::new(&area)?;
-            let cwd = cwd.unwrap_or(std::env::current_dir()?).canonicalize()?;
-            if !cwd.is_dir() {
-                return Err(Error::Usage("cwd must be a directory"));
-            }
-            let paths = Paths::from_env().map_err(|e| Error::Message(e.to_string()))?;
-            let pane = architect::start(
-                &names,
-                &area,
-                &cwd,
-                workspace.as_deref(),
-                &paths,
-                &settings::values()?,
-            )?;
-            println!("PANE {pane} SESSION {}", names.session);
+        } => start(&area, cwd, workspace.as_deref())?,
+    }
+    Ok(())
+}
+
+fn start(area: &str, cwd: Option<PathBuf>, workspace: Option<&str>) -> Result<()> {
+    let names = Names::new(area)?;
+    let cwd = cwd.unwrap_or(std::env::current_dir()?).canonicalize()?;
+    if !cwd.is_dir() {
+        return Err(Error::Usage("cwd must be a directory"));
+    }
+    let paths = Paths::from_env().map_err(|e| Error::Message(e.to_string()))?;
+    let (pane, readiness) =
+        architect::start(&names, area, &cwd, workspace, &paths, &settings::values()?)?;
+    match readiness {
+        claude::Readiness::Ready => println!("PANE {pane} SESSION {}", names.session),
+        claude::Readiness::NeedsTrust => {
+            println!(
+                "{}",
+                claude::trust_notice(&pane, &cwd.display().to_string())
+            );
         }
     }
     Ok(())

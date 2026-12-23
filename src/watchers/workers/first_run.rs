@@ -1,5 +1,8 @@
 use super::{Agent, Alert, Snapshot, State, watch};
-use crate::external::agents::Client;
+use crate::{
+    domain::agents::first_run::{claude_trust, headings},
+    external::agents::Client,
+};
 use std::time::{Duration, Instant};
 
 const MAX_READS: usize = 32;
@@ -91,15 +94,12 @@ fn key(row: &Agent) -> String {
 }
 
 fn blocked(provider: &str, frame: &str) -> bool {
-    frame.lines().any(|line| {
-        let heading = line.trim_start_matches(|c: char| c.is_whitespace() || "│┃║".contains(c));
-        heading.starts_with("Trust this folder?")
-            || match provider {
-                "codex" => heading.starts_with("Do you trust the contents of this directory?"),
-                "agy" | "gemini" => heading.starts_with("Terms of Service & Data Use"),
-                _ => false,
-            }
-    })
+    claude_trust(frame)
+        || headings(frame).any(|heading| match provider {
+            "codex" => heading.starts_with("Do you trust the contents of this directory?"),
+            "agy" | "gemini" => heading.starts_with("Terms of Service & Data Use"),
+            _ => false,
+        })
 }
 
 #[cfg(test)]

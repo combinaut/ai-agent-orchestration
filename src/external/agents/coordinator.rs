@@ -1,4 +1,4 @@
-use super::{Client, Error, Herdr, Result, Value, Values, lock};
+use super::{Client, Error, Herdr, Result, Value, Values, claude, lock};
 use crate::{
     domain::agents::coordinator::{Action, decide, pane},
     external::{settings, setup::child},
@@ -59,21 +59,10 @@ fn focus(client: &Client, id: &str) -> Result<()> {
 
 impl Client {
     fn agents(&self) -> Result<Option<Value>> {
-        let out = child::run(&self.bin, |c| c.args(["agent", "list"]))?;
-        if out.status.success() {
-            let mut data: Value = serde_json::from_slice(&out.stdout)?;
-            return Ok(Some(data["result"].take()));
+        match self.query_for(&["agent", "list"], Duration::from_secs(10)) {
+            Err(error) if error.herdr_code("server_not_running") => Ok(None),
+            result => result.map(Some),
         }
-        if [&out.stderr, &out.stdout].iter().any(|bytes| {
-            serde_json::from_slice::<Value>(bytes)
-                .is_ok_and(|v| v["error"]["code"] == "server_not_running")
-        }) {
-            return Ok(None);
-        }
-        Err(Error::Message(format!(
-            "herdr agent list failed: {}",
-            out.status
-        )))
     }
 }
 
@@ -101,12 +90,13 @@ fn boot(client: &Client) -> Result<Value> {
 
 fn launch(client: &Client, values: &Values) -> Result<()> {
     let created = client.query(&["workspace", "create", "--label", "Coordinator", "--focus"])?;
-    let id = pane(&created["root_pane"])?;
-    super::claude::start(
+    let root = &created["root_pane"];
+    let id = pane(root)?;
+    let readiness = claude::start(
         client,
         "coordinator",
         id,
-        &super::claude::Session {
+        &claude::Session {
             name: "Coordinator",
             model: &values["ORCH_COORDINATOR_MODEL"],
             effort: &values["ORCH_COORDINATOR_EFFORT"],
@@ -114,6 +104,10 @@ fn launch(client: &Client, values: &Values) -> Result<()> {
         },
         "/coordinate",
         None,
-    )
-    .map_err(|error| super::claude::launch_error(id, &error))
+    )?;
+    if matches!(readiness, claude::Readiness::NeedsTrust) {
+        let cwd = root["cwd"].as_str().unwrap_or("this folder");
+        println!("{}", claude::trust_notice(id, cwd));
+    }
+    Ok(())
 }

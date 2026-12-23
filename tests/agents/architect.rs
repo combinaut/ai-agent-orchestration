@@ -1,5 +1,7 @@
 use super::{Command, Path, Result, env, fs, json, ok, start::worker};
 
+#[path = "architect/launch.rs"]
+mod launch;
 #[path = "architect/status.rs"]
 mod status;
 
@@ -26,14 +28,7 @@ pub(super) fn fake(words: &[&str]) -> serde_json::Value {
             std::process::exit(0);
         }
         ["tab" | "workspace", "rename", ..] | ["pane", "close", "w2:p1" | "w4:p2"] => json!({}),
-        ["agent", "start", args @ ..] => {
-            if env::var_os("FAIL_START").is_some() {
-                std::process::exit(1);
-            }
-            verify_launch(args);
-            json!({})
-        }
-        _ => panic!("{words:?}"),
+        _ => launch::fake(words),
     }
 }
 
@@ -84,7 +79,7 @@ pub(super) fn checks() -> Result {
     check_names(home)?;
     duplicate(home)?;
     occupied_workspace(home)?;
-    failed_start(home)?;
+    launch::checks()?;
     status::checks()
 }
 
@@ -100,19 +95,6 @@ fn occupied_workspace(home: &Path) -> Result {
         if out.status.code() != Some(3) || fs::read_to_string(&log)? != "agent list\n" {
             return Err("occupied_workspace: start must refuse before opening a tab".into());
         }
-    }
-    Ok(())
-}
-
-fn failed_start(home: &Path) -> Result {
-    let log = home.join("calls");
-    fs::write(&log, "")?;
-    let out = cmd(home)?
-        .args(["start", "go"])
-        .env("FAIL_START", "1")
-        .output()?;
-    if out.status.success() || !fs::read_to_string(log)?.ends_with("pane close w2:p1\n") {
-        return Err("failed_start: a failed Claude launch must close its pane".into());
     }
     Ok(())
 }

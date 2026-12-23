@@ -1,30 +1,28 @@
-use super::{Result, env, fs, json, ok, start::worker};
+use super::{Path, Result, env, fs, json, ok, start::worker};
 use std::{os::unix::fs::symlink, path::PathBuf};
 
 pub(super) fn fake(words: &[&str]) -> Result {
     let home = PathBuf::from(env::var_os("HOME").unwrap());
     let case = env::var("START_CASE")?;
     let data = match words {
-        ["agent", "list"] if case == "cold" && !home.join("ready").exists() => {
-            eprintln!("{}", json!({"error":{"code":"server_not_running"}}));
-            std::process::exit(1);
-        }
-        ["server"] => {
-            fs::write(home.join("ready"), "")?;
-            return Ok(());
-        }
-        ["agent", "list"] if case == "running" => {
-            json!({"agents":[{"pane_id":"p","tokens":{"role":"coordinator"}}]})
-        }
-        ["agent", "list"] => json!({"agents":[]}),
+        ["agent", "list"] => fake_listing(&home, &case),
+        ["server"] => return fs::write(home.join("ready"), "").map_err(Into::into),
         ["workspace", "create", "--label", "Coordinator", "--focus"] => {
-            json!({"root_pane":{"pane_id":"p"}})
+            json!({"root_pane":{"pane_id":"p","cwd":home}})
         }
         ["agent", "focus", "p"] => json!({"agent":{"pane_id":"p"}}),
-        ["agent", "start", args @ ..] => {
-            assert!(args.starts_with(&["coordinator", "--kind", "claude", "--pane", "p", "--"]));
-            assert_eq!(args.last(), Some(&"/coordinate"));
-            json!({"agent":{"agent":"claude"}})
+        ["agent", "start", args @ ..] => fake_start(args, &case),
+        [
+            "pane",
+            "read",
+            "p",
+            "--source",
+            "visible",
+            "--format",
+            "text",
+        ] if case == "trust" => {
+            println!("Trust this folder?");
+            return Ok(());
         }
         [] => return fs::write(home.join("attached"), "").map_err(Into::into),
         _ => panic!("{words:?}"),
@@ -33,11 +31,36 @@ pub(super) fn fake(words: &[&str]) -> Result {
     Ok(())
 }
 
+fn fake_listing(home: &Path, case: &str) -> serde_json::Value {
+    if case == "cold" && !home.join("ready").exists() {
+        eprintln!("{}", json!({"error":{"code":"server_not_running"}}));
+        std::process::exit(1);
+    }
+    if case == "running" {
+        return json!({"agents":[{"pane_id":"p","tokens":{"role":"coordinator"}}]});
+    }
+    json!({"agents":[]})
+}
+
+fn fake_start(args: &[&str], case: &str) -> serde_json::Value {
+    assert!(args.starts_with(&["coordinator", "--kind", "claude", "--pane", "p", "--"]));
+    assert_eq!(args.last(), Some(&"/coordinate"));
+    if case == "trust" {
+        eprintln!(
+            "{}",
+            json!({"error":{"code":"agent_not_ready","message":"blocked at startup"}})
+        );
+        std::process::exit(1);
+    }
+    json!({"agent":{"agent":"claude"}})
+}
+
 pub(super) fn checks() -> Result {
     for (case, inside) in [
         ("cold", false),
         ("warm", false),
         ("warm", true),
+        ("trust", true),
         ("running", true),
         ("running", false),
         ("signed-out", false),
@@ -103,12 +126,18 @@ fn check(case: &str, inside: bool) -> Result {
         assert!(!log.exists());
         return Ok(());
     }
-    verify(case, &ok(out)?, &fs::read_to_string(log)?);
+    verify(case, home, &ok(out)?, &fs::read_to_string(log)?);
     assert_eq!(home.join("attached").exists(), !inside);
     Ok(())
 }
 
-fn verify(case: &str, output: &str, calls: &str) {
+fn verify(case: &str, home: &Path, output: &str, calls: &str) {
+    if case == "trust" {
+        assert!(output.contains(&format!(
+            "Pane p: Claude asks whether you trust {}.",
+            home.display()
+        )));
+    }
     let existing = case == "running";
     assert_eq!(output.contains("already running"), existing);
     assert_eq!(calls.contains("agent focus p"), existing);

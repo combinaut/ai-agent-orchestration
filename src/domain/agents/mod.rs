@@ -2,6 +2,7 @@ pub(crate) mod architect;
 pub(crate) mod close;
 pub(crate) mod coordinator;
 pub(crate) mod family;
+pub(crate) mod first_run;
 pub(crate) mod initiative;
 pub mod providers;
 pub(crate) mod recycle;
@@ -27,6 +28,11 @@ pub(crate) enum Error {
     Invalid(&'static str),
     #[error("{0}")]
     Message(String),
+    #[error("{message}")]
+    Herdr {
+        code: Option<String>,
+        message: String,
+    },
     #[error("{0}")]
     Io(#[from] io::Error),
     #[error("{0}")]
@@ -37,6 +43,10 @@ pub(crate) enum Error {
     Denied(std::path::PathBuf),
 }
 impl Error {
+    pub(crate) fn herdr_code(&self, expected: &str) -> bool {
+        matches!(self, Self::Herdr { code: Some(code), .. } if code == expected)
+    }
+
     pub(crate) fn status(&self) -> u8 {
         match self {
             Self::Refused(_) => 3,

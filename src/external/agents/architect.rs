@@ -27,7 +27,7 @@ pub(crate) fn start(
     workspace: Option<&str>,
     paths: &Paths,
     values: &Values,
-) -> Result<String> {
+) -> Result<(String, claude::Readiness)> {
     let model = values["ORCH_ARCHITECT_MODEL"].trim();
     if model.is_empty() || model.starts_with('<') {
         return Err(Error::Usage("set models.architect (ORCH_ARCHITECT_MODEL)"));
@@ -69,45 +69,22 @@ fn launch(
     cwd: &str,
     placement: &Placement<'_>,
     session: &claude::Session<'_>,
-) -> Result<String> {
+) -> Result<(String, claude::Readiness)> {
     let opened = open(client, names, cwd, placement.workspace)?;
     let pane = id(&opened["root_pane"], "pane_id")?;
     let space = placement
         .workspace
         .unwrap_or(text(&opened["workspace"], "workspace_id"));
     if let Err(error) = prepare(client, names, &opened, pane, space, placement) {
-        return Err(close_failed_pane(client, pane, error));
+        return Err(claude::close_failed_pane(client, pane, error));
     }
     let prompt = format!("/architect {area}");
     let binding = format!(
         "Before reporting ready, run orch bind-self --output ~/.claude/coordinator/watchers/bindings/architect-{space}.json as a standalone Bash command. Confirm the binding to Coordinator and verify a native round-trip."
     );
-    let agent = &names.agent;
-    claude::start(client, agent, pane, session, &prompt, Some(&binding))
-        .map_err(|error| launch_error(client, pane, &error))?;
-    Ok(pane.into())
+    let readiness = claude::start(client, &names.agent, pane, session, &prompt, Some(&binding))?;
+    Ok((pane.into(), readiness))
 }
-
-fn launch_error(client: &impl Herdr, pane: &str, error: &Error) -> Error {
-    let definite = matches!(error, Error::Message(_));
-    let failure = claude::launch_error(pane, error);
-    if !definite
-        && !matches!(client.query(&["agent", "get", pane]), Ok(row) if row.is_object() && row["agent"].is_null())
-    {
-        return failure;
-    }
-    close_failed_pane(client, pane, failure)
-}
-
-fn close_failed_pane(client: &impl Herdr, pane: &str, error: Error) -> Error {
-    match client.query(&["pane", "close", pane]) {
-        Ok(_) => error,
-        Err(cleanup) => Error::Message(format!("{error}; cannot close {pane}: {cleanup}")),
-    }
-}
-
-#[cfg(test)]
-mod tests;
 
 fn open(client: &Client, names: &Names, cwd: &str, workspace: Option<&str>) -> Result<Value> {
     let mut args = match workspace {
