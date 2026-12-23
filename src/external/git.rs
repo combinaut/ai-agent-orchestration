@@ -86,17 +86,30 @@ fn isolated() -> Exec {
         .env_remove("GIT_CONFIG_PARAMETERS")
         .env("GIT_ATTR_NOSYSTEM", "1")
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "")
         .env(
             "GIT_ATTR_SOURCE",
             "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
         )
         .args([
+            "--no-pager",
             "-c",
             "core.fsmonitor=false",
             "-c",
             "core.hooksPath=/dev/null",
             "-c",
             "core.attributesFile=/dev/null",
+            "-c",
+            "log.showSignature=false",
+            "-c",
+            "gpg.program=false",
+            "-c",
+            "gpg.openpgp.program=false",
+            "-c",
+            "gpg.ssh.program=false",
+            "-c",
+            "gpg.x509.program=false",
         ])
 }
 
