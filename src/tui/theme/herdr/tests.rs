@@ -55,7 +55,7 @@ fn panel_background_uses_the_selected_theme_and_mode_override() {
 
 #[test]
 fn reset_and_unknown_panel_backgrounds_leave_the_terminal_default() {
-    for color in ["reset", "transparent", "invalid"] {
+    for color in ["reset", "transparent", "invalid", "23", "brightblue"] {
         let config = toml::from_str(&format!(
             "[theme.custom]\npanel_bg = 'rgb(30, 40, 50)'\n[theme.custom.light]\npanel_bg = '{color}'"
         ))

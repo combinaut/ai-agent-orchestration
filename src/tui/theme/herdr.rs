@@ -66,7 +66,7 @@ fn configured(config: Option<&Table>, mode: Option<&str>) -> Palette {
             .or_else(|| ui_accent().and_then(parse_color))
             .unwrap_or(accent),
         panel_bg: match overrides("panel_bg") {
-            Some(value) => parse_color(value).filter(|&color| color != Color::Reset),
+            Some(value) => parse_panel_color(value),
             None => panel_bg,
         },
     }
@@ -106,6 +106,17 @@ fn parse_color(text: &str) -> Option<Color> {
         "grey" => Some(Color::Gray),
         "darkgrey" => Some(Color::DarkGray),
         _ => text.parse().ok(),
+    }
+}
+
+fn parse_panel_color(text: &str) -> Option<Color> {
+    let text = text.trim().to_ascii_lowercase();
+    match text.as_str() {
+        "black" | "red" | "green" | "yellow" | "blue" | "magenta" | "purple" | "cyan" | "white"
+        | "gray" | "grey" | "darkgray" | "darkgrey" | "lightred" | "lightgreen" | "lightyellow"
+        | "lightblue" | "lightmagenta" | "lightcyan" => parse_color(&text),
+        value if value.starts_with('#') || value.starts_with("rgb(") => parse_color(value),
+        _ => None,
     }
 }
 
