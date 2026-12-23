@@ -28,7 +28,11 @@ pub(super) fn run() -> ExitCode {
     let usage = blocks
         .split(',')
         .any(|b| b == "usage")
-        .then(|| usage::line(&paths, true, true))
+        .then(|| {
+            let cached = usage::line(&paths, true, true);
+            let _ = usage::statusline::schedule(&paths.claude);
+            cached
+        })
         .flatten();
     println!("{}", p.render(&blocks, &repo, usage.as_deref()));
     ExitCode::SUCCESS

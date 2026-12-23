@@ -54,6 +54,7 @@ fn line(home: &std::path::Path) -> String {
         .arg("statusline")
         .env_clear()
         .env("HOME", home)
+        .env("ORCH_HERDR_USAGE_AUTO_REFRESH", "0")
         .env("PATH", std::env::var_os("PATH").unwrap())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -153,3 +154,5 @@ mod links;
 mod prompt;
 #[path = "statusline/publication.rs"]
 mod publication;
+#[path = "statusline/refresh.rs"]
+mod refresh;

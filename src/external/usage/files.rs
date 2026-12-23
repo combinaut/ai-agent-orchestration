@@ -69,13 +69,14 @@ fn fresh(entry: &DirEntry, time: f64) -> Option<(SystemTime, PathBuf)> {
         .then_some((modified, path))
 }
 
-pub(super) fn samples(root: &Path, time: f64) -> Samples {
+pub(super) fn samples(root: &Path, time: f64, stop: &dyn Fn() -> bool) -> Samples {
     let mut newest = BTreeSet::new();
     let entries = fs::read_dir(root.join("context-usage"));
     for sample in entries
         .into_iter()
         .flatten()
         .flatten()
+        .take_while(|_| !stop())
         .filter_map(|e| fresh(&e, time))
     {
         newest.insert(sample);
@@ -84,7 +85,7 @@ pub(super) fn samples(root: &Path, time: f64) -> Samples {
         }
     }
     let mut samples = Samples::default();
-    for (modified, path) in newest {
+    for (modified, path) in newest.into_iter().take_while(|_| !stop()) {
         if let Some(data) = bounded_json(&path, SAMPLE_BYTES) {
             let stamp = modified
                 .duration_since(SystemTime::UNIX_EPOCH)
@@ -150,7 +151,7 @@ mod tests {
         fs::write(&good, r#"{"seven_day_pct": 42}"#).unwrap();
         fs::File::open(good).unwrap().set_modified(at).unwrap();
         assert_eq!(
-            samples(home.path(), 10_000.).weekly(10_000., TimeZone::UTC),
+            samples(home.path(), 10_000., &|| false).weekly(10_000., TimeZone::UTC),
             "weekly: 42% (reading 0m old)"
         );
     }

@@ -10,6 +10,7 @@ fn render(d: &Path, data: &Value, vars: &[(&str, &str)]) -> String {
         .arg("statusline")
         .env_clear()
         .env("HOME", d)
+        .env("ORCH_HERDR_USAGE_AUTO_REFRESH", "0")
         .envs(vars.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

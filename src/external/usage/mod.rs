@@ -29,7 +29,8 @@ fn read(path: &Path) -> Option<Value> {
 
 pub(crate) fn report(paths: &ClaudePaths) -> String {
     let time = now();
-    let weekly = files::samples(paths.root(), time).weekly(time, jiff::tz::TimeZone::system());
+    let weekly =
+        files::samples(paths.root(), time, &|| false).weekly(time, jiff::tz::TimeZone::system());
     let ledger = match files::ledger(paths.root()) {
         Ok(data) => usage::ledger(&String::from_utf8_lossy(&data)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => "ledger: none yet".to_string(),
@@ -55,6 +56,7 @@ pub(crate) fn line(paths: &super::paths::Paths, color: bool, icons: bool) -> Opt
 mod probe;
 pub(crate) use probe::output;
 mod rollouts;
+pub(crate) mod statusline;
 mod watch;
 pub(crate) use watch::watch;
 

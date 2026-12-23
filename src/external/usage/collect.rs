@@ -26,7 +26,7 @@ pub(super) fn refresh(
         return Ok(());
     };
     let mut cache = Cache::parse(&read(&path).unwrap_or_default());
-    cache.claude = files::samples(root, start).limits();
+    cache.claude = files::samples(root, start, stop).limits();
     let reply = probe::codex(stop, account);
     let observed = now();
     cache.codex(reply.as_ref(), observed, || {
@@ -99,7 +99,7 @@ impl UsageSnapshot {
     }
 }
 
-fn acquire(path: &Path) -> io::Result<Option<fs::File>> {
+pub(super) fn acquire(path: &Path) -> io::Result<Option<fs::File>> {
     let lock = fs::OpenOptions::new()
         .create(true)
         .append(true)

@@ -10,10 +10,8 @@ pub fn run() -> ExitCode {
     if let Some(code) = alias(name.and_then(|s| s.to_str())) {
         return code;
     }
-    if args.next().is_some_and(|arg| arg == "__slot-exec") {
-        return ExitCode::from(crate::external::machine::exec_job(
-            &args.collect::<Vec<_>>(),
-        ));
+    if let Some(status) = internal(args) {
+        return status;
     }
     if name.is_some_and(|n| n == "heavy-slot") {
         return super::slot_status(std::env::args_os().skip(1).collect());
@@ -32,6 +30,19 @@ pub fn run() -> ExitCode {
     }
     dispatch()
 }
+
+fn internal(mut args: std::env::ArgsOs) -> Option<ExitCode> {
+    match args.next().as_deref().and_then(std::ffi::OsStr::to_str) {
+        Some("__slot-exec") => Some(ExitCode::from(crate::external::machine::exec_job(
+            &args.collect::<Vec<_>>(),
+        ))),
+        Some(crate::external::usage::statusline::COMMAND) => Some(
+            crate::external::usage::statusline::run().map_or(ExitCode::FAILURE, ExitCode::from),
+        ),
+        _ => None,
+    }
+}
+
 fn dispatch() -> ExitCode {
     use clap::Parser;
     match super::Cli::try_parse() {
