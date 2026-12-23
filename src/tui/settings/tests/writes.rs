@@ -154,7 +154,7 @@ fn status_conflict_can_be_reverted_and_edited() {
     assert!(app.footer().contains("r revert"));
     type_text(&mut app, "r");
     assert!(app.draft.edits.is_empty());
-    assert_eq!(app.preview().to_string(), "Preview: my-repo");
+    assert_eq!(app.preview().to_string(), "my-repo");
     type_text(&mut app, " a");
     assert_eq!(
         fs::read_to_string(app.store.path()).unwrap(),

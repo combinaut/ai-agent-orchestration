@@ -46,7 +46,7 @@ fn live_values_and_block_colours() {
     let preview = app.preview();
     assert_eq!(
         preview.to_string(),
-        "Preview: Opus 5.5 | 81% 191k | shop |  main | terse | \u{102000} 30% · \u{10200f} ? · \u{10200e} ?"
+        "Opus 5.5 | 81% 191k | shop |  main | terse | \u{102000} 30% · \u{10200f} ? · \u{10200e} ?"
     );
     let colours = preview.lines[0]
         .spans
@@ -62,9 +62,38 @@ fn live_values_and_block_colours() {
         .filter_map(|line| line.split_once('│').map(|(_, page)| page));
     page.find(|line| line.contains("AI usage")).unwrap();
     assert_eq!(page.next().unwrap().trim(), "");
-    assert!(page.next().unwrap().contains("Preview:"));
-    assert!(page.next().unwrap().contains("\u{10200e} ?"));
+    assert_eq!(page.next().unwrap().trim(), "Preview");
+    assert!(page.next().unwrap().contains("Opus 5.5"));
+    assert!(
+        screen
+            .lines()
+            .skip_while(|line| !line.ends_with("  Preview"))
+            .skip(1)
+            .any(|line| line.contains("\u{10200e}")),
+        "{screen}"
+    );
     insta::assert_snapshot!("live_status", screen);
+}
+
+#[test]
+fn preview_with_three_vendor_icons_fits_at_94_columns() {
+    let (mut app, _home) = status_setup();
+    app.blocks = status::order("model,context,repo,style,usage");
+    app.status_values.repo.name = "1.2.1".into();
+    app.status_values.style = "trial".into();
+    app.status_values.usage = Some("\u{102000} 58% · \u{10200f} 28% · \u{10200e} 8%".into());
+
+    let screen = picture(&mut app, 94, 28);
+    let page: Vec<_> = screen
+        .lines()
+        .filter_map(|line| line.split_once('│').map(|(_, body)| body))
+        .collect();
+    let label = page.iter().position(|line| *line == "  Preview").unwrap();
+    assert_eq!(page[label - 1].trim(), "");
+    assert_eq!(
+        page[label + 1],
+        "  Opus 5.5 | 81% 191k | 1.2.1 | trial | \u{102000} 58% · \u{10200f} 28% · \u{10200e} 8%"
+    );
 }
 
 #[test]
@@ -86,12 +115,12 @@ fn worktree_hides_branch_and_default_style_and_respects_order() {
     type_text(&mut app, "J");
     assert_eq!(
         app.preview().to_string(),
-        "Preview: 81% 191k | Opus 5.5 | shop |  demo | C 30% · X ? · G ?"
+        "81% 191k | Opus 5.5 | shop |  demo | C 30% · X ? · G ?"
     );
     type_text(&mut app, " ");
     assert!(!app.preview().to_string().contains("Opus"));
     app.blocks = status::order("style,branch");
-    assert_eq!(app.preview().to_string(), "Preview: (empty)");
+    assert_eq!(app.preview().to_string(), "(empty)");
 }
 
 #[test]

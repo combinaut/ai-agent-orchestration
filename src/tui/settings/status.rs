@@ -44,6 +44,7 @@ impl App {
             .map(|(i, &(name, on))| Item::entry(i, self.block_line(name, on)))
             .collect();
         rows.push(Item::heading(""));
+        rows.push(Item::heading("Preview"));
         rows.extend(
             self.preview()
                 .lines
@@ -105,7 +106,7 @@ impl App {
         } else {
             &line
         };
-        format!("Preview: {shown}").into_text().unwrap_or_default()
+        shown.into_text().unwrap_or_default()
     }
 
     pub(super) fn status(&mut self, key: Key, row: Row) -> Result<()> {
