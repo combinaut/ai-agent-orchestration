@@ -72,6 +72,11 @@ fn asks_trust(client: &Client, pane: &str) -> bool {
 
 fn launch_error(client: &impl Herdr, pane: &str, error: &Error) -> Error {
     let failure = Error::Message(format!("cannot start Claude in {pane}: {error}"));
+    if !matches!(error, Error::Herdr { .. })
+        && !matches!(client.query(&["agent", "get", pane]), Ok(row) if row.is_object() && row["agent"].is_null())
+    {
+        return failure;
+    }
     close_failed_pane(client, pane, failure)
 }
 
