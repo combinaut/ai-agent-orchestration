@@ -4,7 +4,7 @@ Start with the setup wizard, then use the settings panel to choose which popups 
 
 ![Setup showing completed answers and the next model question](assets/screens/setup.png)
 
-Use the **Sidebar** tab to order architects and choose group colours. Each group shows its worker count.
+Use the **Sidebar** section in **Appearance** to order architects and choose group colours. Each group shows its worker count.
 
 ![Sidebar settings showing architect order and worker counts](assets/screens/sidebar-settings.png)
 
@@ -32,7 +32,7 @@ Check how much quota remains. If a provider is likely to run out, the warning of
 
 ## Customize the status line
 
-Open the **Status line** tab in settings. Press Space to toggle a block or Shift+↑/↓ to move it. The preview shows the selected blocks in order.
+Open **Appearance** and press **Tab** to focus **Status line**. Press **Space** to toggle a block or **Shift+↑/↓** to move it. The preview shows the selected blocks in order.
 
 ![Status line editor with block choices, ordering controls and a coloured preview](assets/screens/status-line-settings.png)
 
@@ -55,7 +55,7 @@ heavy-slot take orch-screens -- env MISE_ENV=rust mise run screens
 The task builds orch and captures nine 2400 × 1440 PNGs in `docs/assets/screens/`.
 The Herdr sidebar image is a separate capture from an isolated Herdr session with demo agents and a simulated Coordinator composer.
 It runs orch in a temporary home with simulated tools and a local Git source.
-The settings images require a build with the Sidebar tab and the status line preview. Set `SCREEN_MANIFEST` to the path of that checkout’s `Cargo.toml` and `CARGO_TARGET_DIR` to a local build directory when using another checkout.
+Set `SCREEN_MANIFEST` to the path of the selected checkout’s `Cargo.toml` and `CARGO_TARGET_DIR` to a local build directory when using another checkout.
 Set `SCREEN_ONLY=sidebar-settings` or `SCREEN_ONLY=status-line-settings` to regenerate one image.
 Use `SCREEN_ONLY=setup` for the questions, `SCREEN_ONLY=setup-plan` for the plan or `SCREEN_ONLY=setup-done` for the completion screen.
 The setup screen reports the host platform and Git version. Times reflect the capture clock.

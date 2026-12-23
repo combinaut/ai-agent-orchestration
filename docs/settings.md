@@ -15,12 +15,12 @@ orch popup settings
 
 Open the **Models** tab to choose worker families and tiers. Press **Enter** on a model or effort row to open its list, then use the arrow keys and **Enter** to pick a value or **Esc** to cancel. Choose **Other…** to enter a custom model ID. Press **a** to save the change. The corresponding TOML sections are `[providers]` and `[models]`. See [model selection](models.md) for dispatch, usage balancing and review rules.
 
-The **Models**, **Panels**, **Source control** and **Advanced** key bar shows `Enter edit · u default · a Apply · / filter`. Press **a** from any tab to apply pending changes across all tabs. In **Sidebar** and **Status line**, press **r** to discard pending edits on that tab. In **Advanced**, select `[ Open · o ]` or press **o** to open the settings file in your editor.
+In **Models**, **Panels**, **Source control** and **Advanced**, press **Enter** to edit a setting, **u** to stage its default or **/** to filter. Press **a** from any tab to apply pending changes across all tabs. In **Advanced**, press **o** to open the settings file in your editor.
 
 Follow the [independent review policy](models.md#independent-review) for reviewer tiers. For changes to the agy adapter or watchers, follow the [architect’s escalation rules](../skills/architect/SKILL.md).
 
 ## Herdr
 
-The **Panels** tab controls to-do, usage, quota and update popups. The **Status line** tab controls which blocks appear and in what order.
+The **Panels** tab controls to-do, usage, quota and update popups. In **Appearance**, press **Tab** to switch between the **Sidebar** and **Status line** sections. Sidebar display options are below the architect list. In Status line, press **Space** to toggle a block or **Shift+↑/↓** to move it. Press **r** to revert pending edits in the focused section.
 
 See [watchers](watchers.md) for service settings and the [Bash guard](bash-guard.md) for repository guard policy.
