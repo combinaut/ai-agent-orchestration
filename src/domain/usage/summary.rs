@@ -1,5 +1,5 @@
 use super::{Provider, Window, window::Pace};
-use crate::tui::sidebar::icons::provider_glyph;
+use crate::{domain::agents::family, tui::sidebar::icons::provider_glyph};
 use serde_json::Value;
 
 fn style(text: &str, rgb: &str, color: bool) -> String {
@@ -34,17 +34,21 @@ fn reading(items: &Value, now: f64, color: bool) -> String {
 }
 
 fn tag(p: Provider, color: bool, icons: bool) -> String {
-    let (letter, rgb) = match p {
-        Provider::Claude => ("C", "184;87;58"),
-        Provider::Codex => ("X", "0;125;139"),
-        Provider::Gemini => ("G", GREEN),
+    let letter = match p {
+        Provider::Claude => "C",
+        Provider::Codex => "X",
+        Provider::Gemini => "G",
     };
     let symbol = if icons {
         provider_glyph(p).to_string()
     } else {
         letter.into()
     };
-    style(&symbol, rgb, color)
+    if color {
+        family::paint(p.name(), &symbol)
+    } else {
+        symbol
+    }
 }
 
 pub(crate) fn sample_line(color: bool, icons: bool) -> String {

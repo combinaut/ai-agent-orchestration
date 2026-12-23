@@ -1,6 +1,7 @@
 pub(crate) mod architect;
 pub(crate) mod close;
 pub(crate) mod coordinator;
+pub(crate) mod family;
 pub(crate) mod initiative;
 pub mod providers;
 pub(crate) mod recycle;

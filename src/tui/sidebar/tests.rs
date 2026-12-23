@@ -97,7 +97,7 @@ fn display_settings() {
     );
     let config = render("", &o).unwrap();
     assert!(config.contains("gruvbox-light"));
-    assert!(config.contains("#000000"));
+    assert!(config.contains("#f9f5d7"));
 }
 
 #[test]

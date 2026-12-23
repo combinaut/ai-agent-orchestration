@@ -23,11 +23,9 @@ pub(super) fn age(stamp: f64, now: f64) -> String {
 }
 
 pub(super) fn shade(p: Provider) -> Color {
-    match p {
-        Provider::Claude => Color::Rgb(219, 135, 99),
-        Provider::Codex => Color::Rgb(73, 193, 201),
-        Provider::Gemini => Color::Rgb(105, 185, 121),
-    }
+    crate::domain::agents::family::shade(p.name())
+        .and_then(|hex| hex.parse().ok())
+        .unwrap_or_default()
 }
 
 pub(super) fn pace(w: &Window, now: f64) -> (String, Color, Option<u16>) {

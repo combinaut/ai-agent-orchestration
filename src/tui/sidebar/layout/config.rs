@@ -88,7 +88,7 @@ pub(crate) fn render(old: &str, o: &Options) -> io::Result<String> {
     }
     appearance(&mut text, &data, theme, o.choice("palette"));
     if !ui("sidebar").is_some_and(|s| s.get("agents").is_some() || s.get("spaces").is_some()) {
-        text.push_str(&block("rows", &layout(theme)));
+        text.push_str(&block("rows", &layout()));
     }
     parse(&text)?;
     Ok(if old.contains("\r\n") {

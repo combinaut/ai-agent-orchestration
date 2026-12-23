@@ -2,7 +2,7 @@ use super::{
     Options,
     icons::{glyph, stripe, title},
 };
-use crate::domain::agents::SWATCHES;
+use crate::domain::agents::{SWATCHES, family::FAMILIES};
 use std::io;
 mod config;
 pub(crate) use config::{render, strip};
@@ -18,32 +18,16 @@ const STATES: [(&str, &str); 7] = [
 fn rule(symbol: &str, fg: &str) -> String {
     format!("{{equals = \"{symbol}\", fg = \"{fg}\"}}")
 }
-fn brand(theme: &str) -> String {
-    let mut list = vec![
-        ("claude", "#d97757"),
-        ("gemini", "#4285f4"),
-        ("pi", "#ac84db"),
-    ];
-    if theme != "System" {
-        let ink = if theme == "Light" {
-            "#000000"
-        } else {
-            "#e9e9f0"
-        };
-        list.extend([("gpt", ink), ("agy", ink)]);
-    }
-    let rules = list
+fn brand() -> String {
+    let rules = FAMILIES
         .into_iter()
         .flat_map(|(name, fg)| {
-            let label = if name == "gpt" {
-                "Codex".into()
-            } else {
-                title(name)
-            };
             [
                 rule(&glyph(name).unwrap_or_default().to_string(), fg),
-                rule(&label, fg),
+                rule(&title(name), fg),
             ]
+            .into_iter()
+            .chain((name == "gemini").then(|| rule("Agy", fg)))
         })
         .collect::<Vec<_>>()
         .join(", ");
@@ -58,8 +42,8 @@ fn band() -> String {
         .join(", ");
     format!("{{token = \"$side_band\", rules = [{rules}]}}")
 }
-fn layout(theme: &str) -> String {
-    let mut icons = vec![brand(theme)];
+fn layout() -> String {
+    let mut icons = vec![brand()];
     icons.extend(
         STATES[3..6]
             .iter()

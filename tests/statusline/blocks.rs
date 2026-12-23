@@ -6,7 +6,7 @@ fn ignores_unknown_block_with_spaces() {
     let vars = [("ORCH_STATUSLINE_BLOCKS", "unknown model,model")];
     assert_eq!(
         render(home.path(), &prompt(), &vars),
-        "\x1b[32mClaude\x1b[0m\n"
+        "\x1b[38;2;217;119;87mClaude\x1b[0m\n"
     );
 }
 
@@ -68,7 +68,7 @@ fn cache_races() {
     set("model", 100_000);
     assert!(line().contains("Claude"));
     let stale = fs::read_to_string(&cache).unwrap();
-    assert_eq!(line(), "\x1b[32mClaude\x1b[0m\n");
+    assert_eq!(line(), "\x1b[38;2;217;119;87mClaude\x1b[0m\n");
     set("style", 200_000);
     assert!(line().contains("brief"));
     fs::write(&cache, stale).unwrap();

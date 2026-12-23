@@ -46,7 +46,10 @@ impl Prompt {
         let (color, label) = match block {
             "context" => return self.context(),
             "usage" => return usage.map(str::to_owned),
-            "model" => ("32", self.0["model"]["display_name"].as_str()?),
+            "model" => {
+                let name = self.0["model"]["display_name"].as_str()?;
+                return (!name.is_empty()).then(|| super::agents::family::paint("claude", name));
+            }
             "style" => (
                 "35",
                 self.0["output_style"]["name"]
