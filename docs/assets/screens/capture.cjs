@@ -88,9 +88,9 @@ async function withSidebar(socket, capture) {
 }
 
 const cols = 100
-function panel(args, rows, ready, tab) {
+function panel(args, rows, ready) {
   const term = new Terminal({ allowProposedApi: true, cols, rows, scrollback: 0 })
-  const cwd = tab === 'Status line' ? path.join(home, 'atlas') : home
+  const cwd = args === 'popup settings status-line' ? path.join(home, 'atlas') : home
   const child = pty.spawn(binary, args.split(' '), { cols, rows, cwd, env })
   return new Promise((resolve, reject) => {
     let frame = '', raw = '', settle, initialized = false
@@ -114,13 +114,6 @@ function panel(args, rows, ready, tab) {
       initialized ||= raw.includes('\x1b[?2026l')
       if (initialized && answers.length && frame.includes(answers[0][0])) {
         return child.write(answers.shift()[1])
-      }
-      if (tab && frame.includes('Doctor') && initialized) {
-        const tabs = frame.split('\n')[0].trim().split(/  +/)
-        const index = tabs.indexOf(tab)
-        if (index < 0) return reject(new Error('Missing settings tab: ' + tab + ' in ' + tabs.join(', ')))
-        tab = null
-        if (index > 0) return child.write('\x1b[C'.repeat(index))
       }
       if (frame.includes(ready)) {
         settle = setTimeout(() => {
@@ -159,9 +152,9 @@ async function main() {
   fixtures()
   const shots = [
     ['setup', 'Setup', 'setup', 22, 'current · default'],
-    ['settings', 'Settings', 'popup settings', 19, 'quota warning', 'Panels'],
-    ['status-line-settings', 'Status line settings', 'popup settings', 16, 'Preview: Opus 5.5 | 81% 191k | atlas', 'Status line'],
-    ['sidebar-settings', 'Sidebar settings', 'popup settings', 16, 'Architect::Search  3 workers', 'Sidebar'],
+    ['settings', 'Settings', 'popup settings panels', 28, 'quota warning'],
+    ['status-line-settings', 'Status line settings', 'popup settings status-line', 28, 'Preview: Opus 5.5 | 81% 191k | atlas'],
+    ['sidebar-settings', 'Sidebar settings', 'popup settings sidebar', 28, 'Architect::Search  3 workers'],
     ['updater', 'Updater', 'popup update --demo', 14, 'Esc Later'],
     ['todo', 'To-do', 'todo --demo', 20, 'Cancel answer'],
     ['ai-usage', 'AI usage', 'usage --popup', 19, '1 running'],

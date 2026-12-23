@@ -5,7 +5,7 @@
 # (committed) and .orchestration.local.toml (personal, git-ignored). See docs/settings.md.
 
 [doctor]
-# Enable Ask AI in the Doctor tab and orch-doctor --ai
+# Enable Ask AI in the Doctor page and orch-doctor --ai
 ai = true
 # Maximum seconds for the Claude advice request
 timeout_s = 60

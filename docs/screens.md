@@ -4,7 +4,7 @@ Start with the setup wizard, then use the settings panel to choose which popups 
 
 ![Setup showing completed answers and the next model question](assets/screens/setup.png)
 
-Use the **Sidebar** section in **Appearance** to order architects and choose group colours. Each group shows its worker count.
+Open **Order & colours** under **Sidebar** to order architects and choose group colours. Each group shows its worker count.
 
 ![Sidebar settings showing architect order and worker counts](assets/screens/sidebar-settings.png)
 
@@ -32,7 +32,7 @@ Check how much quota remains. If a provider is likely to run out, the warning of
 
 ## Customize the status line
 
-Open **Appearance** and press **Tab** to focus **Status line**. Press **Space** to toggle a block or **Shift+↑/↓** to move it. The preview shows the selected blocks in order.
+Select **Status line** in the settings list and press **Enter**. Press **Space** to toggle a block or **Shift+↑/↓** to move it. The preview shows the selected blocks in order.
 
 ![Status line editor with block choices, ordering controls and a coloured preview](assets/screens/status-line-settings.png)
 

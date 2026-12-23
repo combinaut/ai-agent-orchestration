@@ -96,9 +96,9 @@ Questions for you appear in the [to-do list](docs/todo.md). Press **prefix+t** i
 
 ## Settings
 
-Press **prefix+shift+s** in Herdr. **Appearance** opens first. Use **←/→** to switch tabs and **Tab** to move between **Sidebar** and **Status line** in Appearance.
+Press **prefix+shift+s** in Herdr to open settings. Use **↑/↓** to select a page, **→** or **Enter** to focus it, and **←** to return to the list. **Tab** switches focus between the list and the page. Press **a** to apply all pending changes.
 
-In **Sidebar**, reorder architects with **Shift+↑/↓**, change group colours with **c** and select a display option with **↑/↓**. Press **Enter** or **Space** to change the selected option. Press **a** on any settings tab to apply all pending changes.
+Under **Sidebar**, open **Order & colours** to move an architect with **Shift+↑/↓** or choose its colour with **c**. Use **Rows**, **Marks & timing**, and **Theme & tab bar** for the rest of the sidebar display options.
 
 ![Herdr sidebar settings for architect order and group colours](docs/assets/screens/sidebar-settings.png)
 
@@ -114,7 +114,7 @@ The status line’s context indicator changes colour as the window fills.
 
 ![Status lines with 81%, 29% and 9% of context remaining](docs/assets/screens/status-line.png)
 
-The remaining tabs are **Models**, **Source control**, **Doctor**, **Update** and **Advanced**.
+See [settings](docs/settings.md) for named pages and editing keys.
 
 ## Track AI usage
 
