@@ -29,7 +29,9 @@ class BindSelfTests(IsolatedTestCase):
     def write_session(self, **marks):
         self.session_file.write_text(
             json.dumps(
-                dict(pid=4242, messagingSocketPath=self.socket, sessionId="sess", **marks)
+                dict(
+                    pid=4242, messagingSocketPath=self.socket, sessionId="sess", **marks
+                )
             )
         )
 
