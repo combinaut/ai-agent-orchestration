@@ -2,31 +2,30 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 94, 28)"
 ---
-┌ Settings Orchestrator ─────────────────────────────────────────────────────────────────────┐
-│                                                                                            │
-│   Sidebar            │  Update                                                             │
-│     Order & colours  │                                                                     │
-│     Rows             │  Checking for updates...                                            │
-│     Marks & timing   │                                                                     │
-│     Theme & tab bar  │                                                                     │
-│   Status line        │                                                                     │
-│   Panels             │                                                                     │
-│   Models             │                                                                     │
-│   Source control     │                                                                     │
-│   Doctor             │                                                                     │
-│ ▸ Update             │                                                                     │
-│   Advanced           │                                                                     │
-│                      │                                                                     │
-│                      │                                                                     │
-│                      │                                                                     │
-│                      │                                                                     │
-│                      │                                                                     │
-│                      │                                                                     │
-│                      │                                                                     │
-│                      │                                                                     │
-│                      │                                                                     │
-│                      │                                                                     │
-│                      │                                                                     │
-│ / filter                                                                                   │
-│                                 [ a apply ]  [ esc close ]                                 │
-└────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+    Sidebar            │  Update
+      Order & colours  │
+      Rows             │  Checking for updates...
+      Marks & timing   │
+      Theme & tab bar  │
+    Status line        │
+    Panels             │
+    Models             │
+    Source control     │
+    Doctor             │
+  ▸ Update             │
+    Advanced           │
+                       │
+                       │
+                       │
+                       │
+                       │
+                       │
+                       │
+                       │
+                       │
+                       │
+                       │
+  / filter
+                                  [ a apply ]  [ esc close ]

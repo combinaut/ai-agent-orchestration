@@ -15,7 +15,7 @@ use navigation::{compact, split};
 use ratatui::style::Stylize;
 impl App {
     pub(in crate::tui) fn draw(&mut self, frame: &mut Frame) {
-        let mut area = window::titled(frame, frame.area(), "Settings Orchestrator");
+        let mut area = window::content_area(frame.area());
         self.hits.clear();
         self.footer_rows(frame, &mut area);
         take(&mut area, 1);

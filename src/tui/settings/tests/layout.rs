@@ -55,6 +55,11 @@ fn click_selects_each_side() {
     app.event(&click(MouseButton::Left, row.x, row.y));
     assert!(app.side == Side::Page && app.index == 1);
     assert!(app.draft.edits.is_empty());
+    app.event(&click(MouseButton::Left, 34, 26));
+    assert_eq!(app.notice, "nothing to apply");
+    picture(&mut app, 94, 28);
+    app.event(&click(MouseButton::Left, 47, 26));
+    assert!(app.finished());
 }
 
 #[test]
@@ -89,7 +94,7 @@ fn accent_moves_to_the_focused_side() {
         let accent = crate::tui::theme::accent();
         assert_eq!(cells[(2, 8)].bg == accent, side == Side::List);
         assert_eq!(cells[(26, 5)].bg == accent, side == Side::Page);
-        assert_eq!(cells[(0, 0)].symbol(), "┌");
+        assert_eq!(cells[(0, 0)].symbol(), " ");
         assert!(picture(&mut app, 94, 28).contains("[ a apply ]  [ esc close ]"));
     }
 }

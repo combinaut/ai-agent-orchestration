@@ -2,16 +2,15 @@
 source: src/tui/settings/tests/mod.rs
 expression: next
 ---
-┌ Settings Orchestrat┐
-│                    │
-│ ‹  Source control  │
-│                    │
-│  a-long-value-that-│
-│wraps               │
-│▸ second            │
-│Chooses which       │
-│repositories can be │
-│                    │
-│ Enter edit · a add │
-│ · x delete · J/K   │
-└────────────────────┘
+
+
+  ‹  Source control
+
+   a-long-value-that-
+ wraps
+ ▸ second
+ Chooses which
+ repositories can be
+
+  Enter edit · a add
+  · x delete · J/K

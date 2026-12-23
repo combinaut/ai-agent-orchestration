@@ -56,7 +56,15 @@ fn live_values_and_block_colours() {
         .collect::<Vec<_>>()
         .join("\n");
     insta::assert_snapshot!("block_colours", colours);
-    insta::assert_snapshot!("live_status", picture(&mut app, 100, 24));
+    let screen = picture(&mut app, 94, 28);
+    let mut page = screen
+        .lines()
+        .filter_map(|line| line.split_once('│').map(|(_, page)| page));
+    page.find(|line| line.contains("AI usage")).unwrap();
+    assert_eq!(page.next().unwrap().trim(), "");
+    assert!(page.next().unwrap().contains("Preview:"));
+    assert!(page.next().unwrap().contains("\u{10200e} ?"));
+    insta::assert_snapshot!("live_status", screen);
 }
 
 #[test]

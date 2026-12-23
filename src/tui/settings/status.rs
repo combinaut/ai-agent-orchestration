@@ -43,6 +43,7 @@ impl App {
             .enumerate()
             .map(|(i, &(name, on))| Item::entry(i, self.block_line(name, on)))
             .collect();
+        rows.push(Item::heading(""));
         rows.extend(
             self.preview()
                 .lines

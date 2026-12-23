@@ -41,7 +41,7 @@ fn sidebar_order_survives_navigation_and_marks_its_page() {
 }
 
 #[test]
-fn colour_picker_previews_cancels_and_stages_on_enter() {
+fn colour_picker_previews_cancels_and_stages_on_click() {
     let (mut app, _home) = popup();
     type_text(&mut app, "c");
     assert!(picture(&mut app, 100, 20).contains("Blue                       current"));
@@ -56,7 +56,8 @@ fn colour_picker_previews_cancels_and_stages_on_enter() {
     app.event(&key(Key::Esc));
     assert_eq!(app.changes(), 0);
     type_text(&mut app, "c");
-    burst(&mut app, &[key(Key::Down), key(Key::Enter)]);
+    picture(&mut app, 100, 20);
+    app.event(&click(MouseButton::Left, 28, 8));
     assert_eq!(app.changes(), 1);
     burst(&mut app, &[key(Key::Right), key(Key::Left)]);
     assert_eq!(app.changes(), 1);

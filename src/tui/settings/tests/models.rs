@@ -91,8 +91,8 @@ fn effort_picker_shows_configurable_values() {
         let values: Vec<_> = screen
             .lines()
             .filter_map(|line| {
-                line.rsplit('│')
-                    .nth(1)?
+                line.split_once('│')?
+                    .1
                     .trim_start_matches([' ', '▸'])
                     .split_whitespace()
                     .next()
