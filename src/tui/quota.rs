@@ -117,7 +117,10 @@ impl Panel for App {
     }
     fn draw(&mut self, f: &mut Frame) {
         self.hits.clear();
-        let area = f.area();
+        let area = window::content_area(f.area());
+        if area.is_empty() {
+            return;
+        }
         let buttons = [
             ("[a] Apply until reset", Response::Apply),
             ("[r] Remind in 1 hour", Response::Remind),
@@ -132,12 +135,11 @@ impl Panel for App {
                     .saturating_sub(u16::try_from(controls.len()).unwrap_or_default()),
             );
         f.render_widget(text, Rect { height, ..area });
-        self.buttons(f, height, controls);
+        self.buttons(f, area, height, controls);
     }
 }
 impl App {
-    fn buttons(&mut self, f: &mut Frame, height: u16, controls: &[(&str, Response)]) {
-        let area = f.area();
+    fn buttons(&mut self, f: &mut Frame, area: Rect, height: u16, controls: &[(&str, Response)]) {
         let (mut x, mut y) = (0, height);
         for &(label, action) in controls {
             let width = u16::try_from(label.len())
@@ -150,7 +152,7 @@ impl App {
             if y >= area.height {
                 break;
             }
-            let rect = Rect::new(x, y, width, 1);
+            let rect = Rect::new(area.x + x, area.y + y, width, 1);
             self.hits.push((rect, action));
             f.render_widget(
                 Line::styled(

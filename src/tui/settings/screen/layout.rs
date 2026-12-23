@@ -6,12 +6,6 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
-const PADDING: u16 = 1;
-
-pub(super) fn padded(area: Rect) -> Rect {
-    area.inner(ratatui::layout::Margin::new(PADDING, PADDING))
-}
-
 fn bottom(area: &mut Rect, n: u16) -> Rect {
     let height = n.min(area.height);
     area.height -= height;

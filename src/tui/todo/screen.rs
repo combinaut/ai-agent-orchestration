@@ -89,13 +89,17 @@ impl App {
 
     pub(super) fn paint(&mut self, f: &mut Frame) {
         self.hits.clear();
-        let area = f.area();
+        let area = crate::tui::window::content_area(f.area());
+        if area.is_empty() {
+            return;
+        }
         let width = usize::from(area.width.max(1));
         let (body, range) = self.body(width);
         let head = format!("{} open · {} on reminder", self.open, self.hidden);
         f.render_widget(Line::from(head).dim(), area);
-        let bottom = self.bottom(f, width);
-        let room = usize::from(bottom.saturating_sub(2));
+        let bottom = self.bottom(f, area);
+        let body_y = area.y + 2;
+        let room = usize::from(bottom.saturating_sub(body_y));
         if self.track {
             self.top = self
                 .top
@@ -105,14 +109,16 @@ impl App {
         self.top = self.top.min(body.lines.len().saturating_sub(room));
         for (y, x, w, hit) in body.hits {
             if (self.top..self.top + room).contains(&y) {
-                self.hits
-                    .push((Rect::new(cell(x), cell(y - self.top + 2), cell(w), 1), hit));
+                self.hits.push((
+                    Rect::new(area.x + cell(x), body_y + cell(y - self.top), cell(w), 1),
+                    hit,
+                ));
             }
         }
         let lines: Vec<_> = body.lines.into_iter().skip(self.top).take(room).collect();
         f.render_widget(
             Paragraph::new(lines),
-            Rect::new(0, 2, area.width, cell(room)),
+            Rect::new(area.x, body_y, area.width, cell(room)),
         );
     }
 
@@ -148,8 +154,7 @@ impl App {
         }
         (body, range)
     }
-    fn bottom(&mut self, f: &mut Frame, width: usize) -> u16 {
-        let area = f.area();
+    fn bottom(&mut self, f: &mut Frame, area: Rect) -> u16 {
         let mut lines = vec![];
         let toggle = self.hidden > 0 && matches!(self.mode, Mode::List);
         if toggle {
@@ -160,7 +165,7 @@ impl App {
             ));
         }
         lines.extend(
-            wrap(&self.footer(), width)
+            wrap(&self.footer(), usize::from(area.width))
                 .into_iter()
                 .map(|s| Line::styled(s.to_owned(), theme::FOOTER)),
         );
@@ -168,12 +173,17 @@ impl App {
             lines.push(Line::from(theme::clean(&self.status)).yellow());
         }
         let height = cell(lines.len()).min(area.height.saturating_sub(3));
-        let y = area.height - height;
+        let y = area.bottom() - height;
         if toggle {
-            self.hits
-                .push((Rect::new(0, y, cell(lines[0].width()), 1), Hit::Show));
+            self.hits.push((
+                Rect::new(area.x, y, cell(lines[0].width()).min(area.width), 1),
+                Hit::Show,
+            ));
         }
-        f.render_widget(Paragraph::new(lines), Rect::new(0, y, area.width, height));
+        f.render_widget(
+            Paragraph::new(lines),
+            Rect::new(area.x, y, area.width, height),
+        );
         y
     }
 }

@@ -6,10 +6,10 @@ use crate::tui::{
 use ratatui::{Frame, layout::Rect, text::Line};
 
 mod layout;
-use layout::{padded, rule, take};
+use layout::{rule, take};
 impl App {
     pub(in crate::tui) fn draw(&mut self, frame: &mut Frame) {
-        let mut area = padded(frame.area());
+        let mut area = crate::tui::window::content_area(frame.area());
         self.hits.clear();
         self.tabs(frame, take(&mut area, 1));
         rule(frame, &mut area);

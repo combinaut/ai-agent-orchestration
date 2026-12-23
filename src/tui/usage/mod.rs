@@ -47,7 +47,7 @@ struct App {
 }
 
 impl App {
-    fn new(paths: Paths) -> Self {
+    fn new(paths: Paths, auto: bool) -> Self {
         let snapshot = UsageSnapshot::load(&paths.claude);
         Self {
             page: 0,
@@ -66,7 +66,7 @@ impl App {
             pending: None,
             stop: Arc::default(),
             next: Instant::now(),
-            auto: usage::auto_refresh(),
+            auto,
             gemini: false,
             first: true,
         }
@@ -140,7 +140,7 @@ impl Panel for App {
 
 pub(crate) fn run() -> io::Result<ExitCode> {
     let paths = Paths::from_env().map_err(io::Error::other)?;
-    window::show("usage", &mut App::new(paths))
+    window::show("usage", &mut App::new(paths, usage::auto_refresh()))
 }
 
 #[cfg(test)]

@@ -52,13 +52,12 @@ impl App {
         }
     }
     pub(super) fn draw(&mut self, f: &mut Frame<'_>) {
-        let area = f.area();
+        self.view.hits.clear();
+        let area = crate::tui::window::content_area(f.area());
         if area.is_empty() {
             return;
         }
-        self.view.hits.clear();
-        let width = area.width.saturating_sub(1).max(1);
-        let body = self.render(width);
+        let body = self.render(area.width);
         let controls = self.controls();
         let footer = block(controls.into()).style(theme::FOOTER);
         let bottom = widgets::height(&footer, area.width);
@@ -66,15 +65,15 @@ impl App {
         let mut y = area.bottom() - footer_height;
         f.render_widget(
             footer.scroll((bottom - footer_height, 0)),
-            Rect::new(0, y, area.width, footer_height),
+            Rect::new(area.x, y, area.width, footer_height),
         );
         if !self.status.is_empty() {
             let status = block(self.status.as_str().into()).style(Color::Indexed(214));
-            let h = widgets::height(&status, area.width).min(y.saturating_sub(1));
+            let h = widgets::height(&status, area.width).min(y.saturating_sub(area.y + 1));
             y -= h;
-            f.render_widget(status, Rect::new(0, y, area.width, h));
+            f.render_widget(status, Rect::new(area.x, y, area.width, h));
         }
-        let rect = Rect::new(0, 0, width, y);
+        let rect = Rect::new(area.x, area.y, area.width, y - area.y);
         self.body(f, rect, &body);
     }
     fn body(&mut self, f: &mut Frame<'_>, rect: Rect, body: &Text<'_>) {
@@ -100,7 +99,7 @@ impl App {
             {
                 self.view
                     .hits
-                    .push((Rect::new(0, top, rect.width, end - top), id));
+                    .push((Rect::new(rect.x, rect.y + top, rect.width, end - top), id));
             }
         }
     }

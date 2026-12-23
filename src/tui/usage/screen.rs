@@ -32,7 +32,7 @@ impl App {
         } else {
             ratatui::style::Style::default()
         };
-        let mut tabs = vec![Span::raw(" ")];
+        let mut tabs = Vec::new();
         for (index, p) in [
             None,
             Some(Provider::Claude),
@@ -79,13 +79,13 @@ impl App {
     }
 
     pub(super) fn paint(&mut self, f: &mut Frame) {
-        let area = f.area();
+        let area = crate::tui::window::content_area(f.area());
         let width = usize::from(area.width);
         let divider = Line::from(self.styled("─".repeat(width), Color::DarkGray));
         let hint = if self.pending.is_some() {
-            " AI usage   ←→/1–4 tab · ↑↓ scroll · q close"
+            "AI usage   ←→/1–4 tab · ↑↓ scroll · q close"
         } else {
-            " AI usage   ←→/1–4 tab · ↑↓ scroll · r refresh · q close"
+            "AI usage   ←→/1–4 tab · ↑↓ scroll · r refresh · q close"
         };
         let mut lines = vec![Line::from(hint), self.tabs(), divider.clone()];
         let body = self.body(width, &divider);
@@ -120,7 +120,7 @@ impl App {
             .flatten()
             .collect::<Vec<_>>()
             .join(" · ");
-        let title = self.styled(format!(" {}  ", self.label(p)), shade(p));
+        let title = self.styled(format!("{}  ", self.label(p)), shade(p));
         let mut lines = vec![Line::from(vec![title, self.styled(notes, Color::DarkGray)])];
         if !overview && let Some(email) = account.and_then(|a| a.email.as_ref()) {
             lines.push(format!("  Account    {email}").into());
@@ -134,7 +134,7 @@ impl App {
             for (p, until) in avoided(&self.paths.quota()) {
                 body.push(
                     format!(
-                        " New workers avoid {} until {}",
+                        "New workers avoid {} until {}",
                         name(p),
                         date(until, "%a %H:%M")
                     )

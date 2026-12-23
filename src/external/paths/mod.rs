@@ -84,7 +84,9 @@ impl Paths {
         self.migrated(current, "orchestration.toml")
     }
 
-    fn resolve(mut read: impl FnMut(&str) -> Option<OsString>) -> Result<Self, MissingHome> {
+    pub(crate) fn resolve(
+        mut read: impl FnMut(&str) -> Option<OsString>,
+    ) -> Result<Self, MissingHome> {
         let mut path = |name| {
             read(name)
                 .filter(|value| !value.is_empty())

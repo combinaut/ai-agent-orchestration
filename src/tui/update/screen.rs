@@ -52,6 +52,7 @@ impl App {
 
     fn controls(&mut self, f: &mut Frame, area: &mut Rect) {
         self.hits.clear();
+        let bottom = area.bottom();
         let mut x = 0;
         let mut row = 0;
         let mut buttons = vec![];
@@ -66,14 +67,14 @@ impl App {
             buttons.push((Rect::new(x, row, width, 1), label, key));
             x += width + 1;
         }
-        if buttons.is_empty() {
+        if buttons.is_empty() || area.is_empty() {
             return;
         }
         area.height = area.height.saturating_sub(row + 1);
         for (mut rect, label, key) in buttons {
             rect.y += area.bottom();
             rect.x += area.x;
-            if rect.bottom() > f.area().bottom() {
+            if rect.bottom() > bottom {
                 continue;
             }
             let style = if key == Key::Char('u') {

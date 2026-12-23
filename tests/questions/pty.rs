@@ -83,9 +83,9 @@ fn bursts() {
     assert!(!d.join("why.answer").exists());
     interact(d, b"q921\x03", "");
     assert_eq!(read(d, "why.answer"), "2 \"B\"\n");
-    interact(d, b"taX\x7fb\x1b[<0;2;3Mc\r\x03", "");
+    interact(d, b"taX\x7fb\x1b[<0;3;4Mc\r\x03", "");
     assert_eq!(read(d, "why.answer"), "abc\n");
-    interact(d, b"\x1b[<2;2;3M\x1b[<0;2;4M1\x03", "");
+    interact(d, b"\x1b[<2;3;4M\x1b[<0;3;5M1\x03", "");
     assert_eq!(read(d, "why.answer"), "2 \"B\"\n");
 }
 #[test]
