@@ -1,11 +1,12 @@
-use super::{Command, Path, Result, fs, json, ok, start::worker};
+use super::{Command, Path, Result, env, fs, json, ok, start::worker};
 
 pub(super) fn fake(words: &[&str]) -> serde_json::Value {
     match words {
         ["agent", "list"] => json!({"agents":[
             {"name":"coordinator","workspace_id":"w1","tokens":{"role":"coordinator"}},
-            {"name":"arch-go-test","pane_id":"w3:p2","tokens":{"role":"architect"},
-             "terminal_title_stripped":"Architect::Go-Test"}
+            {"name":"arch-go-test","pane_id":"w3:p2","workspace_id":"w3",
+             "tokens":{"role": env::var("LIVE_ROLE").unwrap_or_else(|_|"architect".into())},
+             "terminal_title_stripped":env::var("LIVE_TITLE").unwrap_or_else(|_|"Architect::Go-Test".into())}
         ]}),
         ["workspace", "create", ..] => json!({
             "workspace":{"workspace_id":"w2"},
@@ -15,10 +16,15 @@ pub(super) fn fake(words: &[&str]) -> serde_json::Value {
         ["tab", "create", ..] => json!({
             "tab":{"tab_id":"w4:t2"},"root_pane":{"pane_id":"w4:p2"}
         }),
-        ["tab" | "workspace", "rename", ..] | ["pane" | "workspace", "report-metadata", ..] => {
+        ["tab" | "workspace", "rename", ..]
+        | ["pane" | "workspace", "report-metadata", ..]
+        | ["pane", "close", "w2:p1"] => {
             json!({})
         }
         ["agent", "start", args @ ..] => {
+            if env::var_os("FAIL_START").is_some() {
+                std::process::exit(1);
+            }
             verify_launch(args);
             json!({})
         }
@@ -72,7 +78,38 @@ pub(super) fn checks() -> Result {
     let home = tmp.path();
     check_start(home)?;
     check_names(home)?;
-    duplicate(home)
+    duplicate(home)?;
+    occupied_workspace(home)?;
+    failed_start(home)
+}
+
+fn occupied_workspace(home: &Path) -> Result {
+    let log = home.join("calls");
+    for (role, title) in [("architect", ""), ("", "Architect::Go-Test")] {
+        fs::write(&log, "")?;
+        let out = cmd(home)?
+            .args(["start", "tooling", "--workspace", "w3"])
+            .env("LIVE_ROLE", role)
+            .env("LIVE_TITLE", title)
+            .output()?;
+        if out.status.code() != Some(3) || fs::read_to_string(&log)? != "agent list\n" {
+            return Err("occupied_workspace: start must refuse before opening a tab".into());
+        }
+    }
+    Ok(())
+}
+
+fn failed_start(home: &Path) -> Result {
+    let log = home.join("calls");
+    fs::write(&log, "")?;
+    let out = cmd(home)?
+        .args(["start", "go"])
+        .env("FAIL_START", "1")
+        .output()?;
+    if out.status.success() || !fs::read_to_string(log)?.ends_with("pane close w2:p1\n") {
+        return Err("failed_start: a failed Claude launch must close its pane".into());
+    }
+    Ok(())
 }
 
 fn check_start(home: &Path) -> Result {

@@ -80,6 +80,28 @@ impl Names {
     }
 }
 
+pub(crate) fn check_workspace(list: &Value, space: &str) -> Result<()> {
+    let occupied = list["agents"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|row| row["workspace_id"] == space && live_architect(row));
+    if let Some(row) = occupied {
+        return Err(Error::Refused(format!(
+            "workspace {space} already has an architect in pane {}",
+            text(row, "pane_id")
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn live_architect(row: &Value) -> bool {
+    row["tokens"]["role"] == "architect"
+        || ["terminal_title_stripped", "terminal_title", "name"]
+            .iter()
+            .any(|key| text(row, key).starts_with("Architect::"))
+}
+
 fn part_name(part: &str) -> Result<String> {
     if !part.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
         return Err(Error::Usage(

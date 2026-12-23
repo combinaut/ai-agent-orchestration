@@ -12,6 +12,6 @@ Read this file before the action named by its SKILL.md link. All source command 
 
 ## Start a new architect
 
-Run `orch architect start "Agent::Tooling"` from the desired directory, or pass `--cwd <dir>`. By default the command creates a workspace. Pass `--workspace <id>` to create a tab in an existing architect workspace. The command names the workspace `Agent::Tooling`, the Claude session and tab `Architect::Agent::Tooling`, and the Herdr agent `agent-tooling`. It tags the pane `role=architect` and the workspace `owner=<Coordinator workspace id>`.
+Run `orch architect start "Agent::Tooling"` from the desired directory, or pass `--cwd <dir>`. By default the command creates a workspace. Pass `--workspace <id>` to create a tab in a workspace without a live architect. The command names the workspace `Agent::Tooling`, the Claude session and tab `Architect::Agent::Tooling`, and the Herdr agent `agent-tooling`. It tags the pane `role=architect` and the workspace `owner=<Coordinator workspace id>`.
 
 The command prints the new pane and session name. If the area is already running, it reports the existing pane. For a fresh start, the first prompt includes the literal binding path. Require the architect's bind confirmation and a native round-trip before accepting ready status. When Remote Control is enabled, verify a non-null `bridgeSessionId` in `~/.claude/sessions/<pid>.json`. Use [recycle.md](recycle.md) for successors and parked architects.

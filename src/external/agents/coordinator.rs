@@ -114,4 +114,5 @@ fn launch(client: &Client, values: &Values) -> Result<()> {
         },
         "/coordinate",
     )
+    .map_err(|error| super::claude::launch_error(id, &error))
 }

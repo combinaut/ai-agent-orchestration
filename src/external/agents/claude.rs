@@ -35,8 +35,10 @@ pub(super) fn start(
         args.extend(["--remote-control", session.name]);
     }
     args.push(prompt);
-    client
-        .query_for(&args, Duration::from_secs(35))
-        .map_err(|e| Error::Message(format!("cannot start Claude in {pane}: {e}")))?;
+    client.query_for(&args, Duration::from_secs(35))?;
     Ok(())
+}
+
+pub(super) fn launch_error(pane: &str, error: &Error) -> Error {
+    Error::Message(format!("cannot start Claude in {pane}: {error}"))
 }
