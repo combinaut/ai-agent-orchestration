@@ -65,6 +65,17 @@ pub(super) fn run(app: &mut App) -> io::Result<u8> {
     drive_popup(app, &stop)
 }
 
+pub(super) fn draw(
+    terminal: &mut DefaultTerminal,
+    render: impl FnOnce(&mut ratatui::Frame),
+) -> io::Result<()> {
+    terminal.draw(|frame| {
+        render(frame);
+        super::theme::paint_popup(frame);
+    })?;
+    Ok(())
+}
+
 pub(super) fn signals() -> io::Result<Arc<AtomicBool>> {
     let stop = Arc::new(AtomicBool::new(false));
     for sig in [SIGTERM, SIGHUP, SIGINT] {
@@ -93,7 +104,7 @@ fn drive(app: &mut App, terminal: &mut DefaultTerminal, stop: &AtomicBool) -> io
     let parent = rustix::process::getppid();
     let mut last = Instant::now();
     execute!(io::stdout(), terminal::BeginSynchronizedUpdate)?;
-    terminal.draw(|f| app.draw(f))?;
+    draw(terminal, |f| app.draw(f))?;
     tcflush(io::stdin(), QueueSelector::IFlush)?;
     execute!(io::stdout(), terminal::EndSynchronizedUpdate)?;
     app.ready();
@@ -112,7 +123,7 @@ fn drive(app: &mut App, terminal: &mut DefaultTerminal, stop: &AtomicBool) -> io
             continue;
         }
         if !app.finished() {
-            terminal.draw(|f| app.draw(f))?;
+            draw(terminal, |f| app.draw(f))?;
         }
     }
     Ok(())

@@ -53,7 +53,7 @@ pub(in crate::tui) fn show(name: &str, app: &mut impl Panel) -> io::Result<ExitC
     let (_guard, mut terminal) = Screen::enter()?;
     let _paste = Paste;
     execute!(io::stdout(), EnableBracketedPaste, BeginSynchronizedUpdate)?;
-    terminal.draw(|f| app.draw(f))?;
+    super::draw(&mut terminal, |f| app.draw(f))?;
     let session = Session::register(name)?;
     if !app.ready()? {
         return Ok(ExitCode::SUCCESS);
@@ -100,6 +100,6 @@ fn drive(
         if tick {
             last = Instant::now();
         }
-        terminal.draw(|f| app.draw(f))?;
+        super::draw(terminal, |f| app.draw(f))?;
     }
 }

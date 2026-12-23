@@ -2,8 +2,14 @@ use ratatui::style::Color;
 use std::{env, fs, path::PathBuf, sync::LazyLock};
 use toml::{Table, Value};
 
-pub(super) fn accent() -> Option<Color> {
-    static ACCENT: LazyLock<Option<Color>> = LazyLock::new(|| {
+#[derive(Clone, Copy)]
+pub(super) struct Palette {
+    pub accent: Color,
+    pub panel_bg: Option<Color>,
+}
+
+pub(super) fn palette() -> Option<Palette> {
+    static PALETTE: LazyLock<Option<Palette>> = LazyLock::new(|| {
         if cfg!(test) || env::var_os("HERDR_SOCKET_PATH").is_none() {
             return None;
         }
@@ -12,7 +18,7 @@ pub(super) fn accent() -> Option<Color> {
             .and_then(|text| toml::from_str(&text).ok());
         Some(configured(config.as_ref(), terminal_mode()))
     });
-    *ACCENT
+    *PALETTE
 }
 
 fn config_path() -> Option<PathBuf> {
@@ -39,20 +45,31 @@ fn terminal_mode() -> Option<&'static str> {
     }
 }
 
-fn configured(config: Option<&Table>, mode: Option<&str>) -> Color {
+fn configured(config: Option<&Table>, mode: Option<&str>) -> Palette {
     let theme = config.and_then(|c| c.get("theme"));
     let custom = theme.and_then(|t| t.get("custom"));
-    let override_color =
-        |table: Option<&Value>| table?.get("accent")?.as_str().and_then(parse_color);
     let auto = theme
         .and_then(|t| t.get("auto_switch"))
         .and_then(Value::as_bool)
         == Some(true);
     let mode = mode.filter(|_| auto);
-    override_color(mode.and_then(|mode| custom?.get(mode)))
-        .or_else(|| override_color(custom))
-        .or_else(|| override_color(config.and_then(|c| c.get("ui"))))
-        .unwrap_or_else(|| built_in(theme_name(theme, mode)))
+    let overrides = |key| {
+        mode.and_then(|mode| custom?.get(mode)?.get(key)?.as_str())
+            .or_else(|| custom?.get(key)?.as_str())
+    };
+    let ui_accent = || config?.get("ui")?.get("accent")?.as_str();
+    let (accent, panel_bg) = built_in(theme_name(theme, mode));
+    Palette {
+        accent: overrides("accent")
+            .and_then(parse_color)
+            .or_else(|| custom?.get("accent")?.as_str().and_then(parse_color))
+            .or_else(|| ui_accent().and_then(parse_color))
+            .unwrap_or(accent),
+        panel_bg: match overrides("panel_bg") {
+            Some(value) => parse_color(value).filter(|&color| color != Color::Reset),
+            None => panel_bg,
+        },
+    }
 }
 
 fn theme_name<'a>(theme: Option<&'a Value>, mode: Option<&str>) -> &'a str {
@@ -65,6 +82,7 @@ fn theme_name<'a>(theme: Option<&'a Value>, mode: Option<&str>) -> &'a str {
 }
 
 fn parse_color(text: &str) -> Option<Color> {
+    let text = text.trim().to_ascii_lowercase();
     if let Some(parameters) = text.strip_prefix("rgb(").and_then(|s| s.strip_suffix(')')) {
         let values = parameters
             .split(',')
@@ -83,51 +101,41 @@ fn parse_color(text: &str) -> Option<Color> {
         let expanded = hex.chars().flat_map(|ch| [ch; 2]).collect::<String>();
         return format!("#{expanded}").parse().ok();
     }
-    text.parse().ok()
-}
-
-fn built_in(name: &str) -> Color {
-    match name.to_lowercase().replace([' ', '_'], "-").as_str() {
-        "terminal" => Color::Blue,
-        "catppuccin-latte" | "latte" | "light" => Color::Rgb(30, 102, 245),
-        "tokyo-night" | "tokyonight" => Color::Rgb(122, 162, 247),
-        "tokyo-night-day" | "tokyo-day" | "tokyonight-day" => Color::Rgb(46, 125, 233),
-        "dracula" => Color::Rgb(189, 147, 249),
-        "nord" => Color::Rgb(136, 192, 208),
-        "gruvbox" | "gruvbox-dark" => Color::Rgb(215, 153, 33),
-        "gruvbox-light" => Color::Rgb(7, 102, 120),
-        "one-dark" | "onedark" => Color::Rgb(97, 175, 239),
-        "one-light" | "onelight" => Color::Rgb(64, 120, 242),
-        "solarized" | "solarized-dark" | "solarized-light" => Color::Rgb(38, 139, 210),
-        "kanagawa" => Color::Rgb(126, 156, 216),
-        "kanagawa-lotus" | "lotus" => Color::Rgb(77, 105, 155),
-        "rose-pine" | "rosepine" => Color::Rgb(196, 167, 231),
-        "rose-pine-dawn" | "rosepine-dawn" | "dawn" => Color::Rgb(144, 122, 169),
-        "vesper" => Color::Rgb(255, 199, 153),
-        _ => Color::Rgb(137, 180, 250),
+    match text.as_str() {
+        "purple" => Some(Color::Magenta),
+        "grey" => Some(Color::Gray),
+        "darkgrey" => Some(Color::DarkGray),
+        _ => text.parse().ok(),
     }
 }
 
-#[test]
-fn theme_accent_uses_current_mode_and_overrides() {
-    let config = toml::from_str(
-        r#"
-        [theme]
-        name = "gruvbox"
-        auto_switch = true
-        light_name = "gruvbox-light"
-        [theme.custom.dark]
-        accent = "rgb(180, 21, 35)"
-    "#,
-    )
-    .unwrap();
-    assert_eq!(configured(Some(&config), None), Color::Rgb(215, 153, 33));
-    assert_eq!(
-        configured(Some(&config), Some("light")),
-        Color::Rgb(7, 102, 120)
-    );
-    assert_eq!(
-        configured(Some(&config), Some("dark")),
-        Color::Rgb(180, 21, 35)
-    );
+fn built_in(name: &str) -> (Color, Option<Color>) {
+    use Color::Rgb;
+    let (accent, panel_bg) = match name.to_lowercase().replace([' ', '_'], "-").as_str() {
+        "catppuccin" | "catppuccin-mocha" => (Rgb(137, 180, 250), Rgb(24, 24, 37)),
+        "catppuccin-latte" | "latte" | "light" => (Rgb(30, 102, 245), Rgb(239, 241, 245)),
+        "tokyo-night" | "tokyonight" => (Rgb(122, 162, 247), Rgb(26, 27, 38)),
+        "tokyo-night-day" | "tokyo-day" | "tokyonight-day" => {
+            (Rgb(46, 125, 233), Rgb(225, 226, 231))
+        }
+        "dracula" => (Rgb(189, 147, 249), Rgb(40, 42, 54)),
+        "nord" => (Rgb(136, 192, 208), Rgb(46, 52, 64)),
+        "gruvbox" | "gruvbox-dark" => (Rgb(215, 153, 33), Rgb(40, 40, 40)),
+        "gruvbox-light" => (Rgb(7, 102, 120), Rgb(251, 241, 199)),
+        "one-dark" | "onedark" => (Rgb(97, 175, 239), Rgb(40, 44, 52)),
+        "one-light" | "onelight" => (Rgb(64, 120, 242), Rgb(250, 250, 250)),
+        "solarized" | "solarized-dark" => (Rgb(38, 139, 210), Rgb(0, 43, 54)),
+        "solarized-light" => (Rgb(38, 139, 210), Rgb(253, 246, 227)),
+        "kanagawa" => (Rgb(126, 156, 216), Rgb(31, 31, 40)),
+        "kanagawa-lotus" | "lotus" => (Rgb(77, 105, 155), Rgb(242, 236, 188)),
+        "rose-pine" | "rosepine" => (Rgb(196, 167, 231), Rgb(25, 23, 36)),
+        "rose-pine-dawn" | "rosepine-dawn" | "dawn" => (Rgb(144, 122, 169), Rgb(250, 244, 237)),
+        "vesper" => (Rgb(255, 199, 153), Rgb(26, 26, 26)),
+        "terminal" => return (Color::Blue, None),
+        _ => return (Rgb(137, 180, 250), None),
+    };
+    (accent, Some(panel_bg))
 }
+
+#[cfg(test)]
+mod tests;

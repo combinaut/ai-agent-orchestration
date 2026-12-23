@@ -106,7 +106,7 @@ impl App {
         let parent = rustix::process::getppid();
         let (_guard, mut term) = window::Screen::enter()?;
         execute!(io::stdout(), terminal::BeginSynchronizedUpdate)?;
-        term.draw(|f| self.draw(f))?;
+        window::draw(&mut term, |f| self.draw(f))?;
         tcflush(io::stdin(), QueueSelector::IFlush)?;
         execute!(io::stdout(), terminal::EndSynchronizedUpdate)?;
         let mut last = std::time::Instant::now();
@@ -129,7 +129,7 @@ impl App {
             if matches!(self.mode, Mode::Exit) {
                 return Ok(ExitCode::SUCCESS);
             }
-            term.draw(|f| self.draw(f))?;
+            window::draw(&mut term, |f| self.draw(f))?;
         }
         Ok(ExitCode::from(TERMINATED))
     }

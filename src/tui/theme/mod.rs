@@ -1,13 +1,15 @@
 use ratatui::style::{Color, Modifier, Style};
 
 mod herdr;
+mod panel;
+pub(super) use panel::paint_popup;
 
 pub(super) const BOLD: Style = Style::new().add_modifier(Modifier::BOLD);
 pub(super) const HINT: Style = Style::new().add_modifier(Modifier::DIM);
 pub(super) const MUTED: Style = BOLD.add_modifier(Modifier::REVERSED);
 
 pub(super) fn accent() -> Color {
-    herdr::accent().unwrap_or(Color::Blue)
+    herdr::palette().map_or(Color::Blue, |palette| palette.accent)
 }
 
 pub(super) fn active() -> Style {
