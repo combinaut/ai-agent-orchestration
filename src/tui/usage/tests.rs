@@ -23,8 +23,8 @@ fn popup_uses_full_width_between_padding_rows() {
             .map(|row| row.iter().map(ratatui::buffer::Cell::symbol).collect())
             .collect();
         assert_eq!(lines[2], "─".repeat(usize::from(width)));
-        assert!(lines[0].trim().is_empty());
-        assert!(lines[23].trim().is_empty());
+        assert_eq!(lines[0].trim(), "");
+        assert_eq!(lines[23].trim(), "");
         let screen = lines
             .iter()
             .map(|line| line.trim_end())
