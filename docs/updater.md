@@ -12,3 +12,7 @@ orch update apply
 `check` looks for a newer release. `apply` updates the binary and refreshes the kit assets, including skills and hooks. Homebrew installs are upgraded through the tap. A direct install at `~/.local/bin/orch` downloads the release binary and its adjacent `.sha256` file, checks the digest, and then replaces the binary.
 
 Use `orch update open-popup` to open the update popup from a Herdr terminal. The session-start hook can report an available update when a new session opens.
+
+## Upgrading to the Rust kit
+
+The first time `orch architect status-path` migrates a name-based status file to a workspace-based path, waits in that file appear as new in the To-do panel. Their ages start over, and any dismissed waits still listed in the file appear again.
