@@ -1,9 +1,16 @@
 use super::{Error, Path, Result, Value, atomic, json, read};
+use crate::external::claude_session::process_mark;
 use crate::paths::Paths;
 use std::{env, os::unix::fs::MetadataExt};
 
 fn invalid() -> Error {
-    Error::Invalid("invalid binding path, session or registry entry".into())
+    Error::Invalid("invalid binding path or messaging environment".into())
+}
+
+fn invalid_record(field: &str) -> Error {
+    Error::Invalid(format!(
+        "Claude session record has missing or invalid {field}"
+    ))
 }
 
 fn recipient(name: &str) -> bool {
@@ -62,13 +69,14 @@ fn save(root: &Path, dest: &Path) -> Result<()> {
         &root.join(format!("sessions/{pid}.json")),
         1024 * 1024,
     )?)?;
-    if record["messagingSocketPath"] != socket
-        || !record["sessionId"].is_string()
-        || record["procStart"].is_null()
-    {
-        return Err(invalid());
+    if record["messagingSocketPath"] != socket {
+        return Err(invalid_record("messagingSocketPath"));
     }
-    let binding = json!({"pid":pid,"socket":socket,"token":token,"session_id":record["sessionId"],"proc_start":record["procStart"]});
+    if !record["sessionId"].is_string() {
+        return Err(invalid_record("sessionId"));
+    }
+    let mark = process_mark(&record).ok_or_else(|| invalid_record("procStart or startedAt"))?;
+    let binding = json!({"pid":pid,"socket":socket,"token":token,"session_id":record["sessionId"],"proc_start":mark});
     atomic(dest, &serde_json::to_vec(&binding)?)?;
     println!("Binding created. Verify a round trip after cutover.");
     Ok(())

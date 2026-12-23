@@ -1,4 +1,5 @@
 pub(crate) mod agents;
+mod claude_session;
 pub(crate) mod doctor;
 pub(crate) mod files;
 pub(crate) mod git;

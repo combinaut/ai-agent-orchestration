@@ -1,4 +1,5 @@
 use super::{Context, Finding, MetadataExt, Path, Result, Value, files, read, variable};
+use crate::external::claude_session::process_mark;
 use rustix::process::{Pid, getuid, test_kill_process, test_kill_process_group};
 use std::path::PathBuf;
 fn pid(raw: &str) -> Option<Pid> {
@@ -79,7 +80,7 @@ pub(crate) fn binding(home: &Path, path: &Path) -> Option<Value> {
     (!v["session_id"].as_str()?.is_empty()
         && !v["token"].as_str()?.is_empty()
         && v["session_id"] == session["sessionId"]
-        && v.get("proc_start")? == &session["procStart"]
+        && v.get("proc_start")? == process_mark(&session)?
         && v["socket"] == session["messagingSocketPath"])
         .then_some(v)
 }

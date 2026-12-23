@@ -1,4 +1,5 @@
 use super::{Alert, OptionalExtension, Result, Store, Value, batch, params, queue, read};
+use crate::external::claude_session::process_mark;
 use crate::paths::Paths;
 use rustix::process::{Pid, getuid, test_kill_process};
 use sha2::{Digest, Sha256};
@@ -73,7 +74,7 @@ fn inspect(paths: &Paths, path: &Path, id: &str) -> Option<(String, String, Stri
     {
         let live: Value = serde_json::from_str(&read(&path, 65536).ok()?).ok()?;
         if live["sessionId"] == sid
-            && live["procStart"] == b["proc_start"]
+            && process_mark(&live).is_some_and(|mark| *mark == b["proc_start"])
             && live["messagingSocketPath"] == b["socket"]
         {
             return None;
