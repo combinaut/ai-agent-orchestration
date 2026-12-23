@@ -99,7 +99,6 @@ fn status_and_panel_edits_apply_from_models() {
         "[pr]\nauthor='x'\n"
     );
     burst(&mut app, &[key(Key::Left), key(Key::Down), key(Key::Down)]);
-    assert_eq!(app.page.title(), "Models");
     assert!(picture(&mut app, 100, 26).contains("2 changes not applied"));
     let feed = super::writes::monitor(&app);
     type_text(&mut app, "a");

@@ -77,8 +77,7 @@ fn settings_sidebar_saves_each_display_option_and_merges_arrivals() {
     let before = tcgetattr(&slave).unwrap();
     let child = popup(root, &slave);
     snapshot(&listener, false);
-    let first = picture(&mut master, b"\x1b[?2026l");
-    assert!(first.contains("1. a  1 worker"));
+    open_order(&mut master);
     press(&mut master, b"c");
     press(&mut master, b"\x1b");
     assert!(!order(root).exists());
@@ -104,11 +103,20 @@ fn settings_sidebar_saves_each_display_option_and_merges_arrivals() {
     restored(&slave, &before);
 }
 
+fn open_order(master: &mut fs::File) {
+    let first = picture(master, b"\x1b[?2026l");
+    assert!(
+        first.contains("1. a") && first.contains("1 worker"),
+        "{first:?}"
+    );
+    press(master, b"\x1b[C");
+}
+
 fn stage_status_and_open_models(master: &mut fs::File) {
-    press(master, b"\t");
+    next_page(master);
     press(master, b" ");
-    press(master, b"\x1b[C");
-    press(master, b"\x1b[C");
+    press(master, b"\x1b[D");
+    press(master, b"\x1b[B\x1b[B\x1b[C");
 }
 
 fn fail_sidebar_write(master: &mut fs::File, listener: &UnixListener, root: &Path) {
@@ -145,8 +153,21 @@ fn change_rows(master: &mut fs::File) {
     press(master, b"\x1b[1;2B");
     press(master, b"\x1b[B");
     press(master, b" ");
-    for _ in 0..17 {
-        press(master, b"\x1b[B");
+    for count in [5, 7, 5] {
+        next_page(master);
+        change_options(master, count);
+    }
+}
+
+fn next_page(master: &mut fs::File) {
+    press(master, b"\x1b[D");
+    press(master, b"\x1b[B");
+    press(master, b"\x1b[C");
+}
+
+fn change_options(master: &mut fs::File, count: usize) {
+    for _ in 0..count {
         press(master, b" ");
+        press(master, b"\x1b[B");
     }
 }

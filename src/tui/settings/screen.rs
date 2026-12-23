@@ -11,7 +11,7 @@ type MeasuredRow = (Line<'static>, Option<usize>, u16, u16);
 mod layout;
 mod navigation;
 use layout::take;
-use navigation::split;
+use navigation::{compact, split};
 use ratatui::style::Stylize;
 impl App {
     pub(in crate::tui) fn draw(&mut self, frame: &mut Frame) {
@@ -27,14 +27,7 @@ impl App {
     }
 
     fn page_view(&mut self, frame: &mut Frame, mut area: Rect) {
-        let title = if self.query.is_some() {
-            "Search results"
-        } else {
-            self.page.title()
-        };
-        let heading = take(&mut area, 1);
-        frame.render_widget(Line::from(title).bold(), heading);
-        self.hits.push((heading, Hit::PageHeading));
+        self.page_heading(frame, take(&mut area, 1));
         take(&mut area, 1);
         self.header(frame, &mut area);
         self.summary(frame, &mut area);
@@ -49,6 +42,23 @@ impl App {
         } else {
             self.body(frame, area);
         }
+    }
+
+    fn page_heading(&mut self, frame: &mut Frame, mut area: Rect) {
+        if compact(frame) && area.width >= 4 {
+            let back = Rect::new(area.x, area.y, 4, area.height);
+            frame.render_widget(Line::from(" ‹  ").style(theme::HINT), back);
+            self.hits.push((back, Hit::BackToList));
+            area.x += back.width;
+            area.width -= back.width;
+        }
+        let title = if self.query.is_some() {
+            "Search results"
+        } else {
+            self.page.title()
+        };
+        frame.render_widget(Line::from(title).bold(), area);
+        self.hits.push((area, Hit::PageHeading));
     }
 
     fn body(&mut self, frame: &mut Frame, area: Rect) {

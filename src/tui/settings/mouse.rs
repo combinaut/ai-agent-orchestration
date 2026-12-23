@@ -36,6 +36,7 @@ impl App {
                 self.side = if compact { Side::Page } else { Side::List };
             }
             Hit::PageHeading => self.side = Side::Page,
+            Hit::BackToList => self.focus_page(Side::List),
             Hit::Open => {
                 self.side = Side::Page;
                 self.open_editor = true;

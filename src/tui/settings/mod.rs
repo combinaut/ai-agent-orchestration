@@ -61,6 +61,7 @@ enum Hit {
     Doctor(doctor::Button),
     Page(Page, bool),
     PageHeading,
+    BackToList,
     Row(usize),
     Swatch(usize),
     Open,

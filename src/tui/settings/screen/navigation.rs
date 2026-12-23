@@ -6,8 +6,12 @@ use ratatui::style::Stylize;
 const SPLIT_WIDTH: u16 = 72;
 const LIST_WIDTH: u16 = 22;
 
+pub(super) fn compact(frame: &Frame) -> bool {
+    frame.area().width < SPLIT_WIDTH
+}
+
 pub(super) fn split(frame: &mut Frame, area: Rect, side: Side) -> (Rect, Rect) {
-    if frame.area().width < SPLIT_WIDTH {
+    if compact(frame) {
         return match side {
             Side::List => (area, Rect::ZERO),
             Side::Page => (Rect::ZERO, area),
@@ -31,7 +35,7 @@ impl App {
         if area.is_empty() {
             return;
         }
-        let compact = frame.area().width < SPLIT_WIDTH;
+        let compact = compact(frame);
         let mut list = Rect::new(area.x + 1, area.y, area.width - 1, area.height);
         let skip = (self.page as u16 + 2).saturating_sub(list.height);
         if skip == 0 {

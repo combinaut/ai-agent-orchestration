@@ -24,20 +24,24 @@ pub(super) fn launch(name: &str, token: &str, page: Option<&str>) -> io::Result<
     if let Some(page) = page {
         with_token.extend(["--env", page]);
     }
-    let mut args = with_token.as_slice();
+    open(&binary, &base, &with_token, page.is_none())
+}
+
+fn open(binary: &str, base: &[&str], with_token: &[&str], fallback: bool) -> io::Result<()> {
+    let mut args = with_token;
     let start = Instant::now();
     loop {
-        let (ok, message) = command(&binary, args)?;
+        let (ok, message) = command(binary, args)?;
         let data: Value = serde_json::from_str(message.trim()).unwrap_or_default();
         if ok && data["error"].is_null() {
             return Ok(());
         }
         let lower = message.to_lowercase().replace('_', " ");
-        if page.is_none()
+        if fallback
             && args.len() > base.len()
             && (lower.contains("env") || lower.contains("unknown "))
         {
-            args = &base;
+            args = base;
             continue;
         }
         if data["error"]["code"] != "ui_busy" || start.elapsed() >= Duration::from_secs(3) {

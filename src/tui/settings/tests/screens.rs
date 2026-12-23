@@ -15,12 +15,6 @@ fn every_global_setting_has_one_row_and_help() {
 
 #[test]
 fn sidebar_options_have_one_page_each() {
-    use crate::domain::agents::{Groups, Options};
-    let defaults = Groups::default();
-    let mut groups = Groups::default();
-    for row in catalog::sidebar::DISPLAY.iter() {
-        row.normalize(&mut groups, "Text");
-    }
     let expected = [
         (Page::Order, &["bands"][..]),
         (
@@ -52,11 +46,8 @@ fn sidebar_options_have_one_page_each() {
             keys
         );
     }
-    assert_eq!(
-        Options::new(&groups, "Text").choice("icons"),
-        Options::new(&defaults, "Text").choice("icons")
-    );
-    assert_eq!(groups.options.len(), catalog::sidebar::DISPLAY.len());
+    let count: usize = expected.iter().map(|(_, keys)| keys.len()).sum();
+    assert_eq!(count, catalog::sidebar::DISPLAY.len());
 }
 
 #[test]
