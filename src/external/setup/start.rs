@@ -1,4 +1,4 @@
-use super::{Error, child};
+use super::Error;
 use crate::external::agents::gemini::onboarding_complete;
 use std::{path::Path, process::Command};
 
@@ -16,16 +16,6 @@ fn complete_gemini_onboarding(home: &Path, command: &mut Command) -> Result<bool
     let dir = tempfile::tempdir()?;
     let status = command.current_dir(dir.path()).status()?;
     Ok(status.success() && onboarding_complete(home))
-}
-
-pub(crate) fn signed_in(id: &str) -> bool {
-    let (program, args) = match id {
-        "claude" => ("claude", ["auth", "status"]),
-        "codex" => ("codex", ["login", "status"]),
-        "gemini" => ("agy", ["usage", "--json"]),
-        _ => return false,
-    };
-    child::run(program, |cmd| cmd.args(args)).is_ok_and(|out| out.status.success())
 }
 
 pub(crate) fn run_logins(logins: &[(&str, &str, &[&str])]) -> Result<(), Error> {

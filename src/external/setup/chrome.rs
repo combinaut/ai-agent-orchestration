@@ -1,6 +1,6 @@
 use super::{Facts, Path, System, child, fs, variable};
 use std::time::Duration;
-use subprocess::Exec;
+use subprocess::{Exec, Redirection};
 
 fn installed(profile: &Path) -> bool {
     let Ok(dirs) = fs::read_dir(profile) else {
@@ -35,7 +35,10 @@ fn graphical(system: &System, has: impl Fn(&str) -> bool) -> bool {
         && (*system == System::Mac || has("DISPLAY") || has("WAYLAND_DISPLAY"))
 }
 
-fn execute(program: &str, args: &[&str], input: Option<&str>) -> bool {
+fn execute(probes: &child::Probes, program: &str, args: &[&str], input: Option<&str>) -> bool {
+    if probes.closed() {
+        return false;
+    }
     if args == ["chrome://extensions"] {
         use std::process::{Command, Stdio};
         return Command::new(program)
@@ -48,16 +51,22 @@ fn execute(program: &str, args: &[&str], input: Option<&str>) -> bool {
     }
     let command = Exec::cmd(program).args(args);
     let result = if let Some(text) = input {
-        child::capture_command(command.stdin(text.to_owned()), Duration::from_secs(5))
+        probes.run(command.stdin(text.to_owned()), Duration::from_secs(5))
     } else {
-        child::run(program, |c| c.args(args))
+        probes.run(command.stdin(Redirection::Null), child::LIMIT)
     };
     result.is_ok_and(|output| output.status.success())
 }
 
 pub(crate) fn guide(facts: &Facts) -> Option<String> {
+    guide_with_probes(facts, &child::Probes::default())
+}
+
+pub(crate) fn guide_with_probes(facts: &Facts, probes: &child::Probes) -> Option<String> {
     let gui = graphical(&facts.layout.system, |name| variable(name).is_some());
-    steps(facts, gui, execute)
+    steps(facts, gui, |program, args, input| {
+        execute(probes, program, args, input)
+    })
 }
 
 fn steps(

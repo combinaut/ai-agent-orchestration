@@ -20,7 +20,7 @@ pub(crate) fn ai_enabled() -> bool {
 }
 mod catalog;
 mod done;
-pub(crate) use done::{DoneCheck, DoneState, verify_done};
+pub(crate) use done::{DoneCheck, DoneState, DoneTask, verify_done};
 mod install;
 mod local;
 pub(crate) use local::binding;

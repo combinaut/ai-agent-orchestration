@@ -73,18 +73,11 @@ fn push_checks(
     missing: &[Login],
     lines: &mut Vec<String>,
 ) {
-    use crate::external::doctor::DoneState;
-    for check in checks {
-        let mark = match check.state {
-            DoneState::Ok => "✔",
-            DoneState::Pending => "☐",
-            DoneState::Failed => "✘",
-        };
-        lines.push(format!("{mark} {}", check.label));
-        if let Some(fix) = &check.fix {
-            lines.push(format!("  {fix}"));
-        }
-    }
+    lines.extend(
+        checks
+            .iter()
+            .flat_map(crate::external::doctor::DoneCheck::rows),
+    );
     let tools: Vec<_> = missing.iter().filter(|l| l.label != "GitHub").collect();
     if !tools.is_empty() {
         let names = join_labels(&tools);

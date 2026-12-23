@@ -65,7 +65,9 @@ impl App {
                     .select(Some((self.selected() + 1) % self.options()));
             }
             Key::Enter => self.enter(),
-            Key::Esc if self.stage != Stage::Done => self.confirm = super::Confirmation::Stop,
+            Key::Esc if !matches!(self.stage, Stage::Done | Stage::Verify) => {
+                self.confirm = super::Confirmation::Stop;
+            }
             Key::Esc => self.visit(Stage::Exit),
             _ => self.input(k),
         }

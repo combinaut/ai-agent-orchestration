@@ -9,7 +9,7 @@ use std::{
 use subprocess::{Exec, ExecExt, Job, Redirection, unix::ExitStatusExt as _};
 
 pub(crate) const PROBE_LIMIT: usize = 8;
-const LIMIT: Duration = Duration::from_secs(10);
+pub(crate) const LIMIT: Duration = Duration::from_secs(10);
 const MAX_OUTPUT: usize = 16 * 1024 * 1024;
 
 pub(crate) fn run(

@@ -9,6 +9,7 @@ mod rows;
 mod startup;
 #[cfg(test)]
 mod tests;
+mod verify;
 mod view;
 
 use super::{theme, widgets, window};
@@ -39,6 +40,7 @@ enum Stage {
     Ask(usize),
     Plan,
     Install,
+    Verify,
     Done,
     Exit,
 }
@@ -73,6 +75,7 @@ struct App {
     error: String,
     logins: Vec<rows::Login>,
     finish: Vec<String>,
+    progress: Vec<String>,
     summary: String,
     refusals: Vec<String>,
     hits: Vec<(ratatui::layout::Rect, usize)>,
@@ -98,6 +101,7 @@ impl App {
             error: String::new(),
             logins: vec![],
             finish: vec![],
+            progress: vec![],
             summary: plan::summary(actions, linked),
             refusals: plan::refusals(actions),
             hits: vec![],

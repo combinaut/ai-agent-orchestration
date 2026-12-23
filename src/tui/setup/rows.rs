@@ -9,6 +9,7 @@ impl App {
                     .chain(self.groups.iter().map(|g| g.progress(self.current)))
                     .collect();
             }
+            Stage::Verify => return self.progress.clone(),
             Stage::Done => return self.finish.clone(),
             Stage::Exit => return vec![],
             _ => self.form.detected.checks.clone(),
@@ -97,6 +98,7 @@ impl App {
                 "↑↓  move      Enter  pick      Esc  quit"
             }
             Stage::Ask(_) => "Type to edit      Enter  next      Esc  quit",
+            Stage::Verify => "Esc quit · Ctrl+C quit",
             Stage::Done => "Enter start · Esc quit",
             Stage::Install => "Esc  stop",
             Stage::Exit => "",

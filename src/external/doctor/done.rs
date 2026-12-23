@@ -1,6 +1,7 @@
 use super::{Context, Duration, Exec, Finding, Instant, Probes, Value, doctor, variable};
 use crate::domain::agents::providers::wizard::TOOLS;
 use std::thread;
+use subprocess::Redirection;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DoneState {
@@ -17,6 +18,20 @@ pub(crate) struct DoneCheck {
 }
 
 impl DoneCheck {
+    pub(crate) fn installed() -> Self {
+        Self::good(format!("orch {} installed", env!("CARGO_PKG_VERSION")))
+    }
+
+    pub(crate) fn rows(&self) -> impl Iterator<Item = String> {
+        let mark = match self.state {
+            DoneState::Ok => "✔",
+            DoneState::Pending => "☐",
+            DoneState::Failed => "✘",
+        };
+        std::iter::once(format!("{mark} {}", self.label))
+            .chain(self.fix.iter().map(|fix| format!("  {fix}")))
+    }
+
     pub(crate) fn good(label: impl Into<String>) -> Self {
         Self {
             state: DoneState::Ok,
@@ -42,30 +57,64 @@ impl DoneCheck {
     }
 }
 
-pub(crate) fn verify_done(herdr_enabled: bool, enabled: &[bool]) -> Vec<DoneCheck> {
-    let mut ctx = Context::new(Probes::default());
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DoneTask {
+    Herdr,
+    Tool(usize),
+    Hooks,
+    Github,
+}
+
+impl DoneTask {
+    pub(crate) fn for_setup(herdr: bool, enabled: &[bool]) -> Vec<Self> {
+        let tools = enabled
+            .iter()
+            .zip(TOOLS)
+            .enumerate()
+            .filter_map(|(i, (on, t))| {
+                (*on && matches!(t.id, "claude" | "codex" | "gemini")).then_some(Self::Tool(i))
+            });
+        herdr
+            .then_some(Self::Herdr)
+            .into_iter()
+            .chain(tools)
+            .chain([Self::Hooks, Self::Github])
+            .collect()
+    }
+
+    pub(crate) fn label(self) -> String {
+        match self {
+            Self::Herdr => "Checking Herdr".into(),
+            Self::Tool(i) => format!("Checking {} sign-in", TOOLS[i].name),
+            Self::Hooks => "Checking hooks and skills".into(),
+            Self::Github => "Checking GitHub sign-in".into(),
+        }
+    }
+
+    fn run(self, ctx: &Context) -> DoneCheck {
+        match self {
+            Self::Herdr => check_herdr(ctx),
+            Self::Tool(i) => check_one_tool(ctx, TOOLS[i].id, TOOLS[i].name),
+            Self::Hooks => check_hooks(ctx),
+            Self::Github => check_gh(ctx),
+        }
+    }
+}
+
+pub(crate) fn verify_done(
+    probes: Probes,
+    tasks: &[DoneTask],
+    report: impl Fn(usize, DoneCheck) + Sync,
+) {
+    let mut ctx = Context::new(probes);
     ctx.deadline = Instant::now() + Duration::from_secs(3);
-    let (herdr, hooks, gh, tools) = thread::scope(|s| {
-        let h = s.spawn(|| herdr_enabled.then(|| check_herdr(&ctx)));
-        let k = s.spawn(|| check_hooks(&ctx));
-        let g = s.spawn(|| check_gh(&ctx));
-        let t = s.spawn(|| check_tools(&ctx, enabled));
-        (
-            h.join().ok().flatten(),
-            k.join().ok(),
-            g.join().ok(),
-            t.join().unwrap_or_default(),
-        )
+    thread::scope(|scope| {
+        let report = &report;
+        for (i, &task) in tasks.iter().enumerate() {
+            let ctx = &ctx;
+            scope.spawn(move || report(i, task.run(ctx)));
+        }
     });
-    let mut out = vec![DoneCheck::good(format!(
-        "orch {} installed",
-        env!("CARGO_PKG_VERSION")
-    ))];
-    out.extend(herdr);
-    out.extend(tools);
-    out.extend(hooks);
-    out.extend(gh);
-    out
 }
 
 fn check_herdr(ctx: &Context) -> DoneCheck {
@@ -132,28 +181,20 @@ fn check_gh(ctx: &Context) -> DoneCheck {
     }
 }
 
-fn check_one_tool(ctx: &Context, id: &str, name: &str) -> Option<DoneCheck> {
+fn check_one_tool(ctx: &Context, id: &str, name: &str) -> DoneCheck {
     let (program, args): (&str, &[&str]) = match id {
         "claude" => ("claude", &["auth", "status"]),
         "codex" => ("codex", &["login", "status"]),
         _ => ("agy", &["usage", "--json"]),
     };
-    ctx.run(Exec::cmd(program).args(args))
-        .is_ok()
-        .then(|| DoneCheck::good(format!("{name} signed in")))
-}
-
-fn check_tools(ctx: &Context, enabled: &[bool]) -> Vec<DoneCheck> {
-    thread::scope(|s| {
-        let handles: Vec<_> = TOOLS
-            .iter()
-            .zip(enabled)
-            .filter(|(t, on)| **on && matches!(t.id, "claude" | "codex" | "gemini"))
-            .map(|(tool, _)| s.spawn(move || check_one_tool(ctx, tool.id, tool.name)))
-            .collect();
-        handles
-            .into_iter()
-            .filter_map(|h| h.join().ok().flatten())
-            .collect()
-    })
+    let command = Exec::cmd(program).args(args).stdin(Redirection::Null);
+    if ctx
+        .probes
+        .run(command, super::super::setup::child::LIMIT)
+        .is_ok_and(|output| output.status.success())
+    {
+        DoneCheck::good(format!("{name} signed in"))
+    } else {
+        DoneCheck::pending(format!("{name}: sign-in needed"))
+    }
 }

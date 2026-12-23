@@ -1,4 +1,4 @@
-use super::{App, AtomicBool, DefaultTerminal, Error, Form, Session, Stage, detect, rows};
+use super::{App, AtomicBool, DefaultTerminal, Error, Form, Session, Stage, detect};
 use crossterm::event;
 use rustix::termios::{QueueSelector, tcflush};
 use std::{io, sync::atomic::Ordering, time::Duration};
@@ -117,18 +117,8 @@ fn install(
         Err(Error::Services(text)) => Some(text),
         Err(error) => return Err(error),
     };
-    app.current = app.groups.iter().map(|g| g.rows.len()).sum();
-    term.draw(|f| app.draw(f))?;
-    finish_done(app, &session.facts, notes);
-    if let Some(text) = service_errors {
-        app.finish[0] = "Setup finished with watcher service errors".into();
-        app.finish.insert(
-            2,
-            "Set watchers.service = false to run without services.".into(),
-        );
-        app.finish.extend(text.lines().map(str::to_owned));
-    }
-    Ok(())
+    discard_input()?;
+    super::verify::finish(app, &session.facts, notes, service_errors, term, stop)
 }
 
 fn checkpoint(app: &mut App, term: &mut DefaultTerminal, stop: &AtomicBool) -> Result<(), Error> {
@@ -148,28 +138,4 @@ fn checkpoint(app: &mut App, term: &mut DefaultTerminal, stop: &AtomicBool) -> R
             return Ok(());
         }
     }
-}
-
-fn finish_done(app: &mut App, facts: &crate::domain::setup::Facts, notes: Vec<String>) {
-    let checks = crate::external::doctor::verify_done(
-        facts.settings.herdr && !facts.links_only,
-        &app.form.enabled,
-    );
-    let gh_ok = checks.iter().any(|c| {
-        c.state != crate::external::doctor::DoneState::Pending && c.label.contains("GitHub")
-    });
-    app.logins = rows::missing_logins(&app.form, crate::external::setup::start::signed_in, gh_ok);
-    app.finish = rows::done_rows(&checks, &app.logins, facts.integration.font.is_some());
-    app.finish.splice(1..1, app.backup.clone());
-    if super::startup::gemini_enabled(&app.form)
-        && !crate::external::agents::gemini::onboarding_complete(&facts.layout.home)
-    {
-        app.finish
-            .push("Enter also opens Antigravity's first-run terms and privacy choices.".into());
-        app.logins.retain(|step| step.program != "agy");
-    }
-    app.finish.extend(notes);
-    app.finish
-        .extend(crate::external::setup::chrome::guide(facts));
-    app.visit(Stage::Done);
 }

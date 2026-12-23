@@ -55,7 +55,7 @@ impl App {
     }
 
     fn logo(&self, area: Rect, used: u16) -> (Text<'static>, u16) {
-        let text = if self.stage == Stage::Done {
+        let text = if matches!(self.stage, Stage::Done | Stage::Verify) {
             LOGO.rsplit_once("\n\n").map_or(LOGO, |(art, _)| art)
         } else {
             LOGO
@@ -65,7 +65,7 @@ impl App {
             usize::from(area.width) >= logo.width() && area.height.saturating_sub(used) >= 16;
         let height = if !show {
             0
-        } else if self.stage == Stage::Done {
+        } else if matches!(self.stage, Stage::Done | Stage::Verify) {
             6
         } else {
             8
@@ -111,7 +111,7 @@ impl App {
         let start = rows.len() - options;
         let selected = match self.stage {
             Stage::Install => rows.iter().position(|r| r.starts_with('●')).unwrap_or(0),
-            Stage::Done => 0,
+            Stage::Done | Stage::Verify => 0,
             _ => start.saturating_sub(1),
         };
         let list_h = u16::try_from(options)
