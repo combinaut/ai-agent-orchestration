@@ -13,10 +13,9 @@ fn fake() -> Result {
     let args: Vec<_> = env::args().skip(1).collect();
     cases::record_call(&args)?;
     let words: Vec<_> = args.iter().map(String::as_str).collect();
-    if env::var_os("START_CASE").is_some() {
-        return coordinator::fake(&words);
-    }
     let result = match words.as_slice() {
+        words if env::var_os("ARCHITECT_CASE").is_some() => architect::fake(words),
+        words if env::var_os("START_CASE").is_some() => return coordinator::fake(words),
         ["workspace", "list"] => {
             json!({"workspaces":[{"workspace_id":"w","tokens":{"owner":"a"}},{"workspace_id":"a"}]})
         }
@@ -145,6 +144,8 @@ fn exchange(home: &Path, old: bool) -> Result {
     assert_eq!(receipt["resume_answer"], "yes");
     Ok(())
 }
+#[path = "agents/architect.rs"]
+mod architect;
 #[path = "agents/cases.rs"]
 mod cases;
 #[path = "agents/close.rs"]
@@ -174,6 +175,7 @@ fn main() -> Result {
         return Ok(());
     }
     coordinator::checks()?;
+    architect::checks()?;
     cases::run()?;
     let tmp = tempfile::tempdir()?;
     completion(tmp.path())?;

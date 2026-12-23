@@ -1,4 +1,6 @@
+pub(crate) mod architect;
 mod caller;
+mod claude;
 pub(crate) mod close;
 pub(crate) mod coordinator;
 mod gemini;

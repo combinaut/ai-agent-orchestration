@@ -1,3 +1,4 @@
+pub(crate) mod architect;
 pub(crate) mod close;
 pub(crate) mod coordinator;
 pub(crate) mod initiative;

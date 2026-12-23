@@ -102,31 +102,16 @@ fn boot(client: &Client) -> Result<Value> {
 fn launch(client: &Client, values: &Values) -> Result<()> {
     let created = client.query(&["workspace", "create", "--label", "Coordinator", "--focus"])?;
     let id = pane(&created["root_pane"])?;
-    let mut args = vec![
-        "agent",
-        "start",
+    super::claude::start(
+        client,
         "coordinator",
-        "--kind",
-        "claude",
-        "--pane",
         id,
-        "--",
-        "--model",
-        &values["ORCH_COORDINATOR_MODEL"],
-    ];
-    let effort = &values["ORCH_COORDINATOR_EFFORT"];
-    if !effort.is_empty() {
-        args.extend(["--effort", effort]);
-    }
-    args.extend([
-        "--name",
-        "Coordinator",
-        "--remote-control",
-        "Coordinator",
+        &super::claude::Session {
+            name: "Coordinator",
+            model: &values["ORCH_COORDINATOR_MODEL"],
+            effort: &values["ORCH_COORDINATOR_EFFORT"],
+            remote: true,
+        },
         "/coordinate",
-    ]);
-    client
-        .query_for(&args, Duration::from_secs(35))
-        .map_err(|e| Error::Message(format!("cannot start Claude in {id}: {e}")))?;
-    Ok(())
+    )
 }

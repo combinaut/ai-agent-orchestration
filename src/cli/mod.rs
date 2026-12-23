@@ -1,4 +1,5 @@
 mod agents;
+mod architect;
 mod slot;
 use std::ffi::OsString;
 mod gate;
@@ -121,6 +122,9 @@ enum Command {
     /// Manage workers.
     #[command(subcommand)]
     Worker(worker::Worker),
+    /// Start and name architects.
+    #[command(subcommand)]
+    Architect(architect::Architect),
     /// Publish or answer worker signals.
     #[command(subcommand)]
     Signal(signal::Signal),
@@ -179,6 +183,7 @@ fn route(command: Command) -> ExitCode {
         Command::Github(action) => github::run(action),
         Command::Pane(action) => status("orch pane", pane::run(&action)),
         Command::Signal(action) => status("orch-signal", signal::run(action)),
+        Command::Architect(action) => status("orch architect", architect::run(action)),
         Command::Worker(action) => status(&action.label(), worker::run(&action)),
         Command::Usage { args } => trailing(&args, usage::run),
         Command::Settings { files } => trailing(&files, settings::run),

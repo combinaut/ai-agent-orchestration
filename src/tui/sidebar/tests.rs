@@ -108,3 +108,23 @@ fn idle_tiers_have_no_mark() {
         assert_eq!(rows::mark(state, 0., &o), "");
     }
 }
+
+#[test]
+fn new_architect_label() {
+    use crate::domain::agents::architect::Names;
+
+    for area in ["Go", "go-test"] {
+        let names = Names::new(area).unwrap();
+        let mut data: Snapshot = serde_json::from_value(json!({
+            "workspaces":[{"workspace_id":"w","label":names.area}],
+            "tabs":[{"tab_id":"t","label":names.session}],
+            "panes":[{"workspace_id":"w","tab_id":"t","pane_id":"p","tokens":{"role":"architect"}}]
+        }))
+        .unwrap();
+        assert_eq!(labels::order_labels(&data)["w"], names.session);
+        data.agents.push(json!({
+            "name":names.agent,"agent":"claude","workspace_id":"w","tab_id":"t","pane_id":"p"
+        }));
+        assert_eq!(labels::order_labels(&data)["w"], names.session);
+    }
+}

@@ -187,7 +187,7 @@ pub(super) fn record_call(args: &[String]) -> Result {
             .create(true)
             .append(true)
             .open(mark)?;
-        writeln!(log, "{}", args.join(" "))?;
+        log.write_all(format!("{}\n", args.join(" ")).as_bytes())?;
     }
     Ok(())
 }
