@@ -48,7 +48,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         local: false,
         settings_order: 1,
         models: ["models.codex_worker", "models.codex_smart"],
-        defaults: ["gpt-5.6-terra", "gpt-6.1-sol"],
+        defaults: ["gpt-6.2-sol", "gpt-6.3-astra"],
         known: CODEX_MODELS,
     },
     Tool {
@@ -58,7 +58,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         local: false,
         settings_order: 4,
         models: ["models.gemini_worker", "models.gemini_smart"],
-        defaults: ["gemini-4-neon-medium", "gemini-4-neon-high"],
+        defaults: ["gemini-4-hydrogen-medium", "gemini-4-neon-high"],
         known: GEMINI_MODELS,
     },
     Tool {

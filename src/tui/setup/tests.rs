@@ -112,10 +112,7 @@ fn pick_list_moves_and_picks() {
         doc["models"]["coordinator"].as_str(),
         Some("claude-fable-5-2")
     );
-    assert_eq!(
-        doc["models"]["codex_worker"].as_str(),
-        Some("gpt-5.6-terra")
-    );
+    assert_eq!(doc["models"]["codex_worker"].as_str(), Some("gpt-6.2-sol"));
 }
 
 #[test]

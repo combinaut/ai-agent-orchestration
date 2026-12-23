@@ -1,11 +1,13 @@
 use super::*;
 
 const SAVED: &str = "pr.author='current-author'\n\
-    providers.enabled=['claude','codex']\n\
+    providers.enabled=['claude','codex','gemini']\n\
     models.coordinator='claude-opus-5-5'\n\
     models.architect='current-architect'\n\
-    models.codex_worker='current-worker'\n\
-    models.codex_smart='current-smart'\n\
+    models.codex_worker='gpt-5.6-terra'\n\
+    models.codex_smart='gpt-6.1-sol'\n\
+    models.gemini_worker='gemini-4-neon-medium'\n\
+    models.gemini_smart='gemini-4-neon-high'\n\
     herdr.bin='/saved/herdr'\n\
     herdr.socket='/saved/socket'\n";
 
@@ -24,7 +26,7 @@ fn first_run_stops_for_every_detected_answer() {
                 .any(|choice| choice.label == "claude-opus-5-5")
         );
     }
-    accept_each_answer(&mut app);
+    accept_each_answer(&mut app, false);
 }
 
 #[test]
@@ -32,21 +34,26 @@ fn rerun_stops_for_every_saved_answer() {
     let mut app = configured_wizard(SAVED, false);
     assert_eq!(app.value(Question::Setting(0)), "current-author");
     assert_eq!(app.value(Question::Model(0, 0)), "claude-opus-5-5");
-    accept_each_answer(&mut app);
+    accept_each_answer(&mut app, true);
     assert_eq!(app.form.render().unwrap(), SAVED);
 }
 
-fn accept_each_answer(app: &mut App) {
-    let questions = [
+fn accept_each_answer(app: &mut App, gemini: bool) {
+    let mut questions = vec![
         Question::Tools,
         Question::Model(0, 0),
         Question::Model(0, 1),
         Question::Model(1, 0),
         Question::Model(1, 1),
+    ];
+    if gemini {
+        questions.extend([Question::Model(2, 0), Question::Model(2, 1)]);
+    }
+    questions.extend([
         Question::Setting(0),
         Question::Setting(1),
         Question::Setting(2),
-    ];
+    ]);
     let config = app.form.render().unwrap();
     for (i, question) in questions.into_iter().enumerate() {
         assert!(app.stage == Stage::Ask(i));

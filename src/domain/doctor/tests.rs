@@ -37,6 +37,37 @@ fn exports_prevent_model_edits() {
 }
 
 #[test]
+fn listed_setup_defaults_need_no_model_changes() {
+    for (family, ids) in [
+        ("codex", ["gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.3-astra"]),
+        (
+            "gemini",
+            [
+                "gemini-4-neon-medium",
+                "gemini-4-hydrogen-medium",
+                "gemini-4-neon-high",
+            ],
+        ),
+    ] {
+        let tool = crate::domain::agents::providers::wizard::TOOLS
+            .iter()
+            .find(|tool| tool.id == family)
+            .unwrap();
+        let values = model_keys(family)
+            .zip(tool.defaults)
+            .map(|(setting, model)| (setting.env, model.into()))
+            .collect();
+        let mut catalog = models::Catalog {
+            ids: ids.map(String::from).into(),
+            ..Default::default()
+        };
+        let finding = catalog.advise(family, &values, &Values::new()).unwrap();
+        assert!(finding.ok, "{}", finding.message);
+        assert!(finding.changes.is_empty());
+    }
+}
+
+#[test]
 fn preview_build_order() {
     let current = "2026-02-03-ab";
     for (release, ok) in [

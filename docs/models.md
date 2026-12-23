@@ -8,6 +8,8 @@ For example, if Claude has used 60% and Codex has used 25%, Codex gets a task ei
 
 Press **prefix+shift+s** in Herdr and open the **Models** tab, or edit [settings](settings.md). Set `providers.enabled` to choose families and `providers.claude` to limit Claude tiers. The Coordinator and architects have separate model settings, both defaulting to `claude-opus-5-6`. For workers, choose from Claude, Codex, Gemini, Cursor and pi.
 
+Setup suggests `gpt-6.2-sol` for Codex workers and `gpt-6.3-astra` for Codex smart workers. If setup detects a model from your Codex configuration, it prefills that model for routine work. Gemini uses `gemini-4-hydrogen-medium` for routine work and `gemini-4-neon-high` for hard work. Rerunning setup keeps your saved model choices.
+
 | Task | Typical choice |
 | --- | --- |
 | A lookup or a well-defined, low-risk edit | Haiku if enabled |

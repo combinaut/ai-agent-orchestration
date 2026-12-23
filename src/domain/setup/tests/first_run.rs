@@ -116,6 +116,25 @@ fn disabled_codex_and_invalid_provider_list() {
 }
 
 #[test]
+fn first_run_prefills_and_saves_detected_provider_defaults() {
+    let detected = Detection {
+        found: [true, true, true, false, false],
+        ..Detection::default()
+    };
+    let f = Form::new("", detected, true).unwrap();
+    let (table, _) = save(&f);
+    let models = &table["models"];
+    for (key, expected) in [
+        ("codex_worker", "gpt-6.2-sol"),
+        ("codex_smart", "gpt-6.3-astra"),
+        ("gemini_worker", "gemini-4-hydrogen-medium"),
+        ("gemini_smart", "gemini-4-neon-high"),
+    ] {
+        assert_eq!(models[key].as_str(), Some(expected));
+    }
+}
+
+#[test]
 fn rerun_prefills_default_for_empty_model() {
     let f = Form::new(
         "providers.enabled=['claude']\n[models]\ncoordinator=''\narchitect=''",
