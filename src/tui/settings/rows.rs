@@ -13,13 +13,7 @@ pub(super) struct Item {
 impl Item {
     pub(super) fn marked(mut self, selected: bool, at_edge: bool) -> Line<'static> {
         if self.index.is_some() {
-            let marker = if selected {
-                "▸ "
-            } else if at_edge {
-                " "
-            } else {
-                "  "
-            };
+            let marker = if selected { "▸ " } else { "  " };
             self.line.spans.insert(0, marker.into());
         } else if at_edge
             && self

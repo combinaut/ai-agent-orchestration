@@ -70,12 +70,10 @@ impl App {
     fn content_height(&self, area: Rect) -> u16 {
         let width = area.width;
         if self.doctor_open() {
-            return self.doctor.rows(width);
+            return self.doctor.rows(width, area.x == 0);
         }
         if self.update_open() {
-            return self
-                .update
-                .rows(width.saturating_sub(u16::from(area.x == 0)));
+            return self.update.rows(width, area.x == 0);
         }
         self.items(width)
             .0

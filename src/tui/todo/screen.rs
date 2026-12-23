@@ -27,16 +27,15 @@ impl Body {
         }
     }
     fn item(&mut self, item: &Item, i: usize, selected: bool, mode: &Mode, gone: bool) {
-        let prefix = if gone {
+        let shortcut = if gone {
             String::new()
         } else {
-            format!("{}. ", i + 1)
+            format!("  [{}]", i + 1)
         };
         let owner = printable(item.row.wait().owner);
         let first = self.lines.len();
-        let inset = if selected { " " } else { "" };
         self.text(
-            &format!("{inset}{prefix}{owner}"),
+            &format!(" {owner}{shortcut}"),
             Hit::Act(i, Key::Enter),
             if selected {
                 theme::active()

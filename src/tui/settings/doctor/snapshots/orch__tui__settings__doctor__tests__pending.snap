@@ -2,18 +2,18 @@
 source: src/tui/settings/doctor/tests.rs
 expression: screen
 ---
- Sidebar              │  Doctor
- Order & colours      │
- Rows                 │  Problems                    [ Fix all ]
- Marks & timing       │    claude models             [ Fix ]  A newer model is available.
- Theme & tab bar      │    Watchers                  [ Fix ]  Missing heartbeat.
- Status line          │  Passed
- Panels •             │    Settings                  Settings resolve.
- Models               │
- Source control       │
+  Sidebar             │  Doctor
+    Order & colours   │
+    Rows              │  Problems                    [ Fix all ]
+    Marks & timing    │    claude models             [ Fix ]  A newer model is available.
+    Theme & tab bar   │    Watchers                  [ Fix ]  Missing heartbeat.
+  Status line         │  Passed
+  Panels •            │    Settings                  Settings resolve.
+  Models              │
+  Source control      │
 ▸ Doctor              │
- Update               │
- Advanced             │
+  Update              │
+  Advanced            │
                       │
  1 change not applied
  Enter fix · f fix all · r recheck · / filter

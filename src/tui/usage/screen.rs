@@ -69,7 +69,7 @@ impl App {
 
     pub(super) fn paint(&mut self, f: &mut Frame) {
         let mut area = f.area();
-        self.close = Default::default();
+        self.close = ratatui::layout::Rect::ZERO;
         if area.height < 4 {
             return;
         }

@@ -4,11 +4,11 @@ expression: page
 ---
  ‹  Order & colours
 
- ▆ Coordinator
+  ▆ Coordinator
 ▸ ▆ 1. Architect::Demo  1 worker
- ▆ 2. Architect::Custom::Tools  2 workers
- ▆ 3. PR::Reviewer
- Group colours  On
+  ▆ 2. Architect::Custom::Tools  2 workers
+  ▆ 3. PR::Reviewer
+  Group colours  On
 
 
 

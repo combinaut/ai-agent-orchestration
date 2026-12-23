@@ -39,7 +39,7 @@ impl App {
         let mut list = area;
         let skip = (self.page as u16 + 2).saturating_sub(list.height);
         if skip == 0 {
-            frame.render_widget(Line::from(" Sidebar").bold(), take(&mut list, 1));
+            frame.render_widget(Line::from("  Sidebar").bold(), take(&mut list, 1));
         }
         for (page, name) in PAGES.into_iter().skip(usize::from(skip.saturating_sub(1))) {
             self.navigation_row(frame, take(&mut list, 1), page, name, compact);
@@ -58,9 +58,10 @@ impl App {
             return;
         }
         let open = self.page == page;
-        let prefix = if open { "▸ " } else { " " };
+        let prefix = if open { "▸ " } else { "  " };
+        let indent = if page.is_sidebar() { "  " } else { "" };
         let pending = if self.page_changed(page) { " •" } else { "" };
-        frame.render_widget(Line::from(format!("{prefix}{name}{pending}")), row);
+        frame.render_widget(Line::from(format!("{prefix}{indent}{name}{pending}")), row);
         if open && self.side == Side::List {
             highlight(frame, row);
         }

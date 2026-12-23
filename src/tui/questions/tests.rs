@@ -107,7 +107,11 @@ fn edited_question_cannot_receive_stale_input() {
     assert!(!path.with_extension("answer").exists());
     press(&mut app, Key::Esc);
     assert!(app.refresh());
-    assert!(draw(&mut app, 60, 8).contains("1. changed"));
+    assert!(
+        draw(&mut app, 60, 8)
+            .lines()
+            .any(|line| line == "1 changed")
+    );
     press(&mut app, Key::Char('1'));
     assert_eq!(
         fs::read_to_string(path.with_extension("answer")).unwrap(),

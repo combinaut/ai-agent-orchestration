@@ -2,18 +2,18 @@
 source: src/tui/settings/tests/status_preview.rs
 expression: screen
 ---
- Sidebar              │  Status line
- Order & colours      │
- Rows                 │  ▸ ✓ Model                 Opus 5.5
- Marks & timing       │    ✓ Context               81% 191k
- Theme & tab bar      │    ✓ Repo                  shop
+  Sidebar             │  Status line
+    Order & colours   │
+    Rows              │  ▸ ✓ Model                 Opus 5.5
+    Marks & timing    │    ✓ Context               81% 191k
+    Theme & tab bar   │    ✓ Repo                  shop
 ▸ Status line         │    ✓ Worktree              feat-demo
- Panels               │    ✓ Branch                main (hidden in a worktree)
- Models               │    ✓ Output style          terse (hidden when default)
- Source control       │    ✓ AI usage              􂀀 30% · 􂀏 ? · 􂀎 ?
- Doctor               │
- Update               │  Preview
- Advanced             │  Opus 5.5 | 81% 191k | shop |  main | terse | 􂀀 30% · 􂀏 ? · 􂀎 ?
+  Panels              │    ✓ Branch                main (hidden in a worktree)
+  Models              │    ✓ Output style          terse (hidden when default)
+  Source control      │    ✓ AI usage              􂀀 30% · 􂀏 ? · 􂀎 ?
+  Doctor              │
+  Update              │  Preview
+  Advanced            │  Opus 5.5 | 81% 191k | shop |  main | terse | 􂀀 30% · 􂀏 ? · 􂀎 ?
                       │
                       │
                       │

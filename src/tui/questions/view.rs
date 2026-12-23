@@ -2,6 +2,7 @@ use super::{App, Frame, Mode, Rect, Text, reminder, theme, widgets, window};
 use ansi_to_tui::IntoText;
 use ratatui::{
     style::Color,
+    text::{Line, Span},
     widgets::{Paragraph, Wrap},
 };
 use std::fmt::Write;
@@ -77,7 +78,7 @@ impl App {
             f.render_widget(status, Rect::new(area.x, y, area.width, h));
         }
         let rect = Rect::new(area.x, area.y, area.width, y - area.y);
-        self.body(f, rect, &body);
+        self.body(f, rect, body);
     }
     fn close_row(&mut self, f: &mut Frame, mut area: Rect) -> Rect {
         self.view.close = Rect::ZERO;
@@ -88,18 +89,48 @@ impl App {
         }
         area
     }
-    fn body(&mut self, f: &mut Frame<'_>, rect: Rect, body: &Text<'_>) {
+    fn body(&mut self, f: &mut Frame<'_>, rect: Rect, mut body: Text<'_>) {
+        let options: Vec<_> = body
+            .lines
+            .iter_mut()
+            .map(|line| self.format_option(line))
+            .collect();
         let p = block(body.clone());
         self.view.limit = widgets::height(&p, rect.width).saturating_sub(rect.height);
         self.view.scroll = self.view.scroll.min(self.view.limit);
-        if matches!(self.mode, Mode::Browse) {
-            self.option_hits(rect, body);
-        }
+        let visible = self.visible_options(rect, &body, &options);
         f.render_widget(p.scroll((self.view.scroll, 0)), rect);
+        self.paint_option_markers(f, visible);
     }
-    fn option_hits(&mut self, rect: Rect, body: &Text<'_>) {
+    fn format_option(&self, line: &mut Line<'_>) -> Option<char> {
+        let text = line.to_string();
+        let id = self.doc.question.click(&text)?;
+        let label = text.trim_start().get(3..)?.trim_start();
+        let mut prefix = text.len() - label.len();
+        line.spans.retain_mut(|span| {
+            let skip = prefix.min(span.content.len());
+            prefix -= skip;
+            if skip == span.content.len() {
+                return false;
+            }
+            if skip > 0 {
+                span.content = span.content[skip..].to_owned().into();
+            }
+            true
+        });
+        line.spans.insert(0, Span::raw(" "));
+        Some(id)
+    }
+    fn visible_options(
+        &self,
+        rect: Rect,
+        body: &Text<'_>,
+        options: &[Option<char>],
+    ) -> Vec<(Rect, char, bool)> {
         let mut offset = 0u16;
-        for line in &body.lines {
+        let mut visible = Vec::new();
+        for (line, &id) in body.lines.iter().zip(options) {
+            let begins_here = offset >= self.view.scroll;
             let top = offset.saturating_sub(self.view.scroll);
             offset = offset.saturating_add(widgets::height(
                 &widgets::paragraph(line.clone()),
@@ -107,11 +138,21 @@ impl App {
             ));
             let end = offset.saturating_sub(self.view.scroll).min(rect.height);
             if end > top
-                && let Some(id) = self.doc.question.click(&line.to_string())
+                && let Some(id) = id
             {
-                self.view
-                    .hits
-                    .push((Rect::new(rect.x, rect.y + top, rect.width, end - top), id));
+                let hit = Rect::new(rect.x - 1, rect.y + top, rect.width + 1, end - top);
+                visible.push((hit, id, begins_here));
+            }
+        }
+        visible
+    }
+    fn paint_option_markers(&mut self, f: &mut Frame, visible: Vec<(Rect, char, bool)>) {
+        for (hit, id, begins_here) in visible {
+            if begins_here {
+                f.render_widget(Line::from(id.to_string()), Rect { height: 1, ..hit });
+            }
+            if matches!(self.mode, Mode::Browse) {
+                self.view.hits.push((hit, id));
             }
         }
     }
