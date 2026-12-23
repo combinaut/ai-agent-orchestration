@@ -25,7 +25,7 @@ use std::{
     env, io,
     time::{Duration, Instant},
 };
-use subprocess::{Exec, Redirection};
+use subprocess::{Exec, ExitStatus, Job, Redirection};
 
 pub(crate) fn herdr_binary(fallback: impl FnOnce() -> Option<String>) -> String {
     env::var("HERDR_BIN_PATH")
@@ -61,6 +61,19 @@ impl Herdr for Client {
     }
 }
 impl Client {
+    fn run_quiet(&self, args: &[&str]) -> Result<()> {
+        let mut job = Exec::cmd(&self.bin)
+            .args(args.iter().copied())
+            .stdout(Redirection::Null)
+            .stderr(Redirection::Null)
+            .start()?;
+        let status = wait_for(&mut job, remaining(self.deadline))?;
+        if !status.success() {
+            return Err(Error::Message(format!("command failed: {status}")));
+        }
+        Ok(())
+    }
+
     pub(crate) fn query_for(&self, args: &[&str], timeout: Duration) -> Result<Value> {
         let data = read_for(Exec::cmd(&self.bin).args(args.iter().copied()), timeout)?;
         let mut value: Value = serde_json::from_slice(&data)?;
@@ -94,10 +107,7 @@ fn read_for(command: Exec, timeout: Duration) -> Result<Vec<u8>> {
         output?;
         return Err(Error::Invalid("oversized command response"));
     }
-    let Some(status) = job.wait_timeout(end.saturating_duration_since(Instant::now()))? else {
-        let _ = job.kill();
-        return Err(io::Error::from(io::ErrorKind::TimedOut).into());
-    };
+    let status = wait_for(&mut job, end.saturating_duration_since(Instant::now()))?;
     if !status.success() {
         if serde_json::from_slice::<Value>(&output?.0)
             .is_ok_and(|v| v["error"]["code"] == "agent_not_found")
@@ -108,6 +118,15 @@ fn read_for(command: Exec, timeout: Duration) -> Result<Vec<u8>> {
     }
     Ok(output?.0)
 }
+
+fn wait_for(job: &mut Job, timeout: Duration) -> Result<ExitStatus> {
+    let Some(status) = job.wait_timeout(timeout)? else {
+        let _ = job.kill();
+        return Err(io::Error::from(io::ErrorKind::TimedOut).into());
+    };
+    Ok(status)
+}
+
 fn remaining(deadline: Option<Instant>) -> Duration {
     let limit = Duration::from_secs(5);
     deadline.map_or(limit, |end| {

@@ -14,6 +14,7 @@ pub(super) fn start(
     pane: &str,
     session: &Session<'_>,
     prompt: &str,
+    instructions: Option<&str>,
 ) -> Result<()> {
     let mut args = vec![
         "agent",
@@ -33,6 +34,9 @@ pub(super) fn start(
     args.extend(["--name", session.name]);
     if session.remote {
         args.extend(["--remote-control", session.name]);
+    }
+    if let Some(instructions) = instructions {
+        args.extend(["--append-system-prompt", instructions]);
     }
     args.push(prompt);
     client.query_for(&args, Duration::from_secs(35))?;

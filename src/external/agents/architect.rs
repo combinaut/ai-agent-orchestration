@@ -78,12 +78,13 @@ fn launch(
     if let Err(error) = prepare(client, names, &opened, pane, space, placement) {
         return Err(close_failed_pane(client, pane, error));
     }
-    let prompt = format!(
-        "/architect {area}\n\nRun this command as a standalone Bash call from your own environment before reporting ready:\norch bind-self --output ~/.claude/coordinator/watchers/bindings/architect-{space}.json\nConfirm the binding to Coordinator and verify a native round-trip."
+    let prompt = format!("/architect {area}");
+    let binding = format!(
+        "Before reporting ready, run orch bind-self --output ~/.claude/coordinator/watchers/bindings/architect-{space}.json as a standalone Bash command. Confirm the binding to Coordinator and verify a native round-trip."
     );
-    if let Err(error) = claude::start(client, &names.agent, pane, session, &prompt) {
-        return Err(launch_error(client, pane, &error));
-    }
+    let agent = &names.agent;
+    claude::start(client, agent, pane, session, &prompt, Some(&binding))
+        .map_err(|error| launch_error(client, pane, &error))?;
     Ok(pane.into())
 }
 
@@ -186,8 +187,7 @@ fn metadata(client: &Client, pane: &str, space: &str, owner: &str) -> Result<()>
 
 fn step(client: &Client, args: &[&str], label: &str) -> Result<()> {
     client
-        .query(args)
-        .map(|_| ())
+        .run_quiet(args)
         .map_err(|error| Error::Message(format!("{label}: {error}")))
 }
 

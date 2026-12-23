@@ -113,6 +113,7 @@ fn launch(client: &Client, values: &Values) -> Result<()> {
             remote: true,
         },
         "/coordinate",
+        None,
     )
     .map_err(|error| super::claude::launch_error(id, &error))
 }

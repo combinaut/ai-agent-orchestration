@@ -23,7 +23,7 @@ pub(super) fn fake(words: &[&str]) -> serde_json::Value {
             if env::var("FAIL_METADATA").as_deref() == Ok(scope) {
                 std::process::exit(1);
             }
-            json!({})
+            std::process::exit(0);
         }
         ["tab" | "workspace", "rename", ..] | ["pane", "close", "w2:p1" | "w4:p2"] => json!({}),
         ["agent", "start", args @ ..] => {
@@ -38,32 +38,31 @@ pub(super) fn fake(words: &[&str]) -> serde_json::Value {
 }
 
 fn verify_launch(args: &[&str]) {
-    let (prompt, flags) = args.split_last().unwrap();
+    let (flags, [option, instructions, prompt]) = args.split_last_chunk().unwrap();
+    assert_eq!(*option, "--append-system-prompt");
     match args[0] {
         "go" => {
             assert_eq!(
                 flags.join(" "),
                 "go --kind claude --pane w2:p1 -- --model opus --effort high --name Architect::Go --remote-control Architect::Go"
             );
-            verify_prompt(prompt, "go", "w2");
+            verify_prompt(prompt, instructions, "go", "w2");
         }
         "ai-tooling" => {
             assert_eq!(
                 flags.join(" "),
                 "ai-tooling --kind claude --pane w4:p2 -- --model opus --name Architect::AI::Tooling"
             );
-            verify_prompt(prompt, "AI::tooling", "w4");
+            verify_prompt(prompt, instructions, "AI::tooling", "w4");
         }
         _ => panic!("{args:?}"),
     }
 }
 
-fn verify_prompt(prompt: &str, area: &str, workspace: &str) {
-    assert_eq!(
-        prompt.lines().next(),
-        Some(format!("/architect {area}").as_str())
-    );
-    assert!(prompt.lines().any(|line| line == format!(
+fn verify_prompt(prompt: &str, instructions: &str, area: &str, workspace: &str) {
+    assert_eq!(prompt, format!("/architect {area}"));
+    assert!(!instructions.contains('\n'));
+    assert!(instructions.contains(&format!(
         "orch bind-self --output ~/.claude/coordinator/watchers/bindings/architect-{workspace}.json"
     )));
 }
