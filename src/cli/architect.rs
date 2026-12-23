@@ -16,13 +16,21 @@ pub(super) enum Architect {
         workspace: Option<String>,
     },
     /// Print the Herdr agent name and Claude session name for an area.
-    Names { area: String },
+    Names {
+        area: String,
+        /// Preserve this live session name when recycling an architect.
+        #[arg(long)]
+        live_session: Option<String>,
+    },
 }
 
 pub(super) fn run(action: Architect) -> Result<()> {
     match action {
-        Architect::Names { area } => {
-            let names = Names::new(&area)?;
+        Architect::Names { area, live_session } => {
+            let names = match live_session {
+                Some(session) => Names::for_live(&area, session)?,
+                None => Names::new(&area)?,
+            };
             println!("{} {}", names.agent, names.session);
         }
         Architect::Start {

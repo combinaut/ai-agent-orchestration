@@ -131,17 +131,32 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
                 crate::external::setup::radar_choice(&session.facts, true)?;
             }
             if app.start {
-                let steps: Vec<_> = app
-                    .logins
-                    .iter()
-                    .map(|l| (l.label, l.program, l.args))
-                    .collect();
-                crate::external::setup::start::run_logins(&steps)?;
-                crate::external::setup::start::start()?;
+                start_after_setup(&app, &session.facts.layout.home)?;
             }
             Ok(ExitCode::SUCCESS)
         }
     }
+}
+
+fn start_after_setup(app: &App, home: &std::path::Path) -> Result<(), Error> {
+    use crate::external::setup::start;
+    if gemini_enabled(&app.form) {
+        start::gemini_onboarding(home)?;
+    }
+    let steps: Vec<_> = app
+        .logins
+        .iter()
+        .map(|l| (l.label, l.program, l.args))
+        .collect();
+    start::run_logins(&steps)?;
+    start::start()
+}
+
+fn gemini_enabled(form: &Form) -> bool {
+    TOOLS
+        .iter()
+        .zip(form.enabled)
+        .any(|(tool, enabled)| tool.id == "gemini" && enabled)
 }
 
 fn drive(

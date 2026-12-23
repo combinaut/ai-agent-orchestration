@@ -84,7 +84,18 @@ pub(in crate::external::setup) fn rule_entries(layout: &Layout) -> Result<Entrie
             safe.push(path);
         }
     }
-    entries(safe.into_iter().chain(agy).collect(), true)
+    let mut result = entries(safe.into_iter().chain(agy).collect(), true)?;
+    for path in [
+        layout.codex.clone(),
+        layout.codex.join("rules"),
+        layout.codex_rules(),
+    ] {
+        let text = path == layout.codex_rules() && !path.is_symlink();
+        if let Some(item) = super::entry(&path, text)? {
+            result.insert(path, item);
+        }
+    }
+    Ok(result)
 }
 
 fn resolves(path: &Path) -> Result<bool, Error> {

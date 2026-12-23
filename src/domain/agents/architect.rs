@@ -8,6 +8,19 @@ pub(crate) struct Names {
 }
 
 impl Names {
+    pub(crate) fn for_live(area: &str, session: String) -> Result<Self> {
+        let mut names = Self::new(area)?;
+        let matches = session
+            .strip_prefix("Architect::")
+            .and_then(|area| Self::new(area).ok())
+            .is_some_and(|live| live.agent == names.agent);
+        if !matches {
+            return Err(Error::Usage("live architect session does not match area"));
+        }
+        names.session = session;
+        Ok(names)
+    }
+
     pub(crate) fn new(area: &str) -> Result<Self> {
         let invalid = || {
             Error::Usage(
@@ -73,7 +86,10 @@ fn part_name(part: &str) -> Result<String> {
             "area parts must contain only ASCII letters and digits",
         ));
     }
-    let mut name = part.to_ascii_lowercase();
+    if part.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        return Ok(part.into());
+    }
+    let mut name = part.to_owned();
     name[..1].make_ascii_uppercase();
     Ok(name)
 }

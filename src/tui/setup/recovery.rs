@@ -143,6 +143,13 @@ fn finish_done(app: &mut App, facts: &crate::domain::setup::Facts, notes: Vec<St
     app.logins = rows::missing_logins(&app.form, crate::external::setup::start::signed_in, gh_ok);
     app.finish = rows::done_rows(&checks, &app.logins, facts.integration.font.is_some());
     app.finish.splice(1..1, app.backup.clone());
+    if super::gemini_enabled(&app.form)
+        && !crate::external::agents::gemini::onboarding_complete(&facts.layout.home)
+    {
+        app.finish
+            .push("Enter also opens Antigravity's first-run terms and privacy choices.".into());
+        app.logins.retain(|step| step.program != "agy");
+    }
     app.finish.extend(notes);
     app.finish
         .extend(crate::external::setup::chrome::guide(facts));

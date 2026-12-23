@@ -1,5 +1,5 @@
 use super::{Error, Herdr, Result, Values};
-use crate::domain::agents::start::{Prepare, Start};
+use crate::domain::agents::start::{Prepare, Start, codex_trust};
 use std::path::{Path, PathBuf};
 
 pub(crate) fn start(
@@ -11,6 +11,10 @@ pub(crate) fn start(
     let (mut args, prepare) = request.plan(settings)?;
     match prepare {
         Prepare::Ready => (),
+        Prepare::Codex => {
+            let dir = cwd(client, request.pane)?.canonicalize()?;
+            args.extend(["-c".into(), codex_trust(&dir)]);
+        }
         Prepare::Cursor => verify_cursor()?,
         Prepare::Pi { deepseek } => {
             let dir = cwd(client, request.pane)?;

@@ -17,6 +17,7 @@ pub(crate) struct Start<'a> {
 
 pub(crate) enum Prepare<'a> {
     Ready,
+    Codex,
     Cursor,
     Pi { deepseek: bool },
     Gemini(&'a [String]),
@@ -86,6 +87,7 @@ impl<'a> Start<'a> {
                     "-c".into(),
                     format!("{key}={effort}"),
                 ]);
+                return Ok(Prepare::Codex);
             }
             Launch::Trust(flag) if self.extra.is_empty() => {
                 args.push(flag.into());
@@ -125,6 +127,11 @@ impl<'a> Start<'a> {
             },
         ))
     }
+}
+
+pub(crate) fn codex_trust(path: &std::path::Path) -> String {
+    let key = toml_edit::Value::from(path.to_string_lossy().as_ref());
+    format!("projects={{ {key} = {{ trust_level = \"trusted\" }} }}")
 }
 
 fn effort<'a>(values: &'a Values, tier: &str) -> &'a str {

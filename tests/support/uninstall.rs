@@ -70,6 +70,34 @@ fn uninstall_preserves_existing_alias() {
 }
 
 #[test]
+fn codex_worker_rules_are_repeatable_and_uninstalled() {
+    let tmp = home();
+    let root = tmp.path();
+    let rules = root.join(".codex/rules/orch.rules");
+    let personal = "# user rule\n";
+    fs::create_dir_all(rules.parent().unwrap()).unwrap();
+    fs::write(&rules, personal).unwrap();
+    install(root);
+    let installed = fs::read_to_string(&rules).unwrap();
+    for command in ["orch-signal", "github-write", "heavy-slot"] {
+        let path = root.join(".local/bin").join(command);
+        assert!(
+            installed.contains(&format!(r#"pattern=["{command}""#)),
+            "{installed}"
+        );
+        assert!(
+            installed.contains(&format!(r#"pattern=["{}""#, path.display())),
+            "{installed}"
+        );
+    }
+    assert!(!installed.contains(r#"pattern=["sh"]"#));
+    install(root);
+    assert_eq!(fs::read_to_string(&rules).unwrap(), installed);
+    uninstall(root, &["--yes"], "");
+    assert_eq!(fs::read_to_string(&rules).unwrap(), personal);
+}
+
+#[test]
 fn uninstall_keeps_data_edits_and_replaced_links() {
     let tmp = home();
     let root = tmp.path();

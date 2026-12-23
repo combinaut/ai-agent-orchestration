@@ -9,6 +9,14 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
+pub(crate) fn onboarding_complete(home: &Path) -> bool {
+    let path = home.join(".gemini/antigravity-cli/cache/onboarding.json");
+    fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .is_some_and(|record| record["onboardingComplete"] == true)
+}
+
 pub(super) fn prepare(
     args: &mut Vec<String>,
     extra: &[String],
@@ -30,6 +38,11 @@ pub(super) fn prepare(
             return Err(Error::Usage("expected --add-dir <absolute directory>"));
         }
         add_dir(args, Path::new(path))?;
+    }
+    if !onboarding_complete(home) {
+        return Err(Error::Message(
+            "Gemini first-run consent not done: run orch setup".into(),
+        ));
     }
     installed(home)?;
     update(&home.join(".gemini/antigravity-cli/settings.json"), dir)?;

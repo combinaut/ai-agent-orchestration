@@ -87,6 +87,7 @@ fn caller_pane() {
     );
     assert_eq!(f.state(), "done", "{out}");
     let log = f.read("log");
+    assert!(log.contains(r#" = { trust_level = "trusted" } }"#), "{log}");
     assert!(
         log.contains("--model only-smart --cd ")
             && log.contains("/worktrees/rev1 -c project_doc_max_bytes=0")

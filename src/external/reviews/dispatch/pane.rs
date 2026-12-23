@@ -75,6 +75,9 @@ impl Pane {
             .filter(|s| !s.is_empty())
             .map_or("high", String::as_str);
         let flags = format!("model_reasoning_effort={effort}");
+        let trust = crate::domain::agents::start::codex_trust(
+            &checkout.path.canonicalize().map_err(error)?,
+        );
         self.call(
             &[
                 "agent",
@@ -96,6 +99,8 @@ impl Pane {
                 &flags,
                 "-c",
                 "check_for_update_on_startup=false",
+                "-c",
+                &trust,
             ],
             45,
         )?;

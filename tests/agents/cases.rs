@@ -142,14 +142,16 @@ fn codex(home: &Path) -> Result {
         let expected = format!(
             "agent start fix-login-bug --kind codex --pane p -- --no-daemon --dangerously-bypass-hook-trust --model {model} -c allow_login_shell=false -c model_reasoning_effort="
         );
+        let dir = serde_json::json!(home.canonicalize()?);
+        let trust = format!(r#" -c projects={{ {dir} = {{ trust_level = "trusted" }} }}"#);
         if tier == model {
-            assert_eq!(ok(cmd.output()?)?, format!("{expected}medium\n"));
+            assert_eq!(ok(cmd.output()?)?, format!("{expected}medium{trust}\n"));
         }
         cmd.env(
             format!("ORCH_CODEX_{}_REASONING_EFFORT", key.to_uppercase()),
             effort,
         );
-        assert_eq!(ok(cmd.output()?)?, format!("{expected}{effort}\n"));
+        assert_eq!(ok(cmd.output()?)?, format!("{expected}{effort}{trust}\n"));
     }
     invalid_codex(home)
 }

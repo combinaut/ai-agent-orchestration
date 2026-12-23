@@ -1,5 +1,6 @@
 mod branch;
 mod cleanup;
+mod first_run;
 mod idle;
 mod jobs;
 mod signals;
@@ -38,6 +39,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
         signals,
     };
     let (mut state, mut alerts) = step(old, &snap, now);
+    first_run::scan(&snap, old, &mut state, &mut alerts, now);
     jobs::filter(&snap, old, &mut state, &mut alerts)?;
     snapshot::capture(&snap, &mut state);
     if !db.preview {

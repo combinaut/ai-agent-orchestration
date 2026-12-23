@@ -172,3 +172,6 @@ fn malformed_claim_does_not_block_another_question() {
     assert!(events.contains("ANSWER two: yes"));
     assert!(events.contains("ANSWERS READFAIL"));
 }
+
+#[path = "support/watch_first_run.rs"]
+mod first_run;

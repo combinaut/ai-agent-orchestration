@@ -6,6 +6,7 @@ use std::{
 use super::{Action, Entry, Facts};
 
 mod agy;
+mod codex_rules;
 mod notices;
 type Files = std::collections::BTreeMap<PathBuf, String>;
 mod refusal;
@@ -101,6 +102,7 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) -> Files {
     let mut files = Files::new();
     agy::agy(facts, out, &mut files);
     agy::agy_hooks(facts, out, &mut files);
+    codex_rules::sync(facts, out, &mut files);
     let claude = facts.layout.claude().join("CLAUDE.md");
     let mut text = facts.content(&claude).map(String::from);
     if !facts.links_only

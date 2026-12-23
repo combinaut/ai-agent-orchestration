@@ -21,6 +21,12 @@ pub(super) fn checks() -> Result {
     )?;
     let reports = home.join("reports");
     cmd.arg(&reports);
+    refused(
+        &mut cmd,
+        1,
+        "Gemini first-run consent not done: run orch setup",
+    )?;
+    super::super::save_consent(&home)?;
     installation(&home, &mut cmd)?;
     flags(&home)?;
     pane(&home, &mut cmd)?;

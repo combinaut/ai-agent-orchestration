@@ -24,10 +24,9 @@ pub(super) fn checks() -> Result {
     let tmp = tempfile::tempdir()?;
     let home = tmp.path();
     let args = ok(launch(home, &["fix", "p", "smart-reviewer"])?.output()?)?;
-    assert_eq!(
-        args.trim(),
+    assert!(args.starts_with(
         "agent start fix --kind codex --pane p -- --no-daemon --dangerously-bypass-hook-trust --model smart-model -c allow_login_shell=false -c model_reasoning_effort=high"
-    );
+    ));
     let args = ok(launch(
         home,
         &["--provider", "cursor", "fix", "p", "smart", "--no-trust"],
@@ -68,6 +67,7 @@ fn gemini(home: &Path) -> Result {
     let report = home.join("report");
     let mut cmd = launch(home, &["--provider", "gemini", "fix", "p", "worker"])?;
     cmd.arg(&report);
+    super::save_consent(home)?;
     assert_eq!(cmd.output()?.status.code(), Some(1));
     let plugin = home.join(".gemini/config/plugins/ai-agent-orchestration");
     fs::create_dir_all(plugin.join("rules"))?;

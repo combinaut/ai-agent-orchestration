@@ -36,12 +36,12 @@ fn verify_launch(args: &[&str]) {
             );
             verify_prompt(prompt, "go", "w2");
         }
-        "agent-tooling" => {
+        "ai-tooling" => {
             assert_eq!(
                 flags.join(" "),
-                "agent-tooling --kind claude --pane w4:p2 -- --model opus --name Architect::Agent::Tooling"
+                "ai-tooling --kind claude --pane w4:p2 -- --model opus --name Architect::AI::Tooling"
             );
-            verify_prompt(prompt, "agent::tooling", "w4");
+            verify_prompt(prompt, "AI::tooling", "w4");
         }
         _ => panic!("{args:?}"),
     }
@@ -82,17 +82,17 @@ fn check_start(home: &Path) -> Result {
         .output()?)?;
     assert_eq!(output, "PANE w2:p1 SESSION Architect::Go\n");
     let output = ok(cmd(home)?
-        .args(["start", "agent::tooling", "--workspace", "w4", "--cwd"])
+        .args(["start", "AI::tooling", "--workspace", "w4", "--cwd"])
         .arg(home.canonicalize()?)
         .env("ORCH_REMOTE_CONTROL_ARCHITECTS", "0")
         .output()?)?;
-    assert_eq!(output, "PANE w4:p2 SESSION Architect::Agent::Tooling\n");
+    assert_eq!(output, "PANE w4:p2 SESSION Architect::AI::Tooling\n");
     let log = fs::read_to_string(home.join("calls"))?;
     for call in [
         "workspace create --label Go",
         "tab rename w2:t1 Architect::Go",
-        "workspace rename w4 Agent::Tooling",
-        "tab create --workspace w4 --label Architect::Agent::Tooling",
+        "workspace rename w4 AI::Tooling",
+        "tab create --workspace w4 --label Architect::AI::Tooling",
         "pane report-metadata w2:p1 --source orchestrate --token role=architect",
         "pane report-metadata w4:p2 --source orchestrate --token role=architect",
         "workspace report-metadata w2 --source orchestrate --token owner=w1",
@@ -108,11 +108,26 @@ fn check_names(home: &Path) -> Result {
         ("Go", "go Architect::Go\n"),
         ("Go::Test", "go-test Architect::Go::Test\n"),
         ("go-test", "go-test Architect::Go::Test\n"),
-        ("GO_Test", "go-test Architect::Go::Test\n"),
+        ("GO_Test", "go-test Architect::GO::Test\n"),
         ("go Test", "go-test Architect::Go::Test\n"),
+        ("AI::Setup", "ai-setup Architect::AI::Setup\n"),
+        (
+            "QA::Automation",
+            "qa-automation Architect::QA::Automation\n",
+        ),
+        ("OneTrust", "onetrust Architect::OneTrust\n"),
     ] {
         assert_eq!(ok(cmd(home)?.args(["names", input]).output()?)?, expected);
     }
+    let output = cmd(home)?
+        .args([
+            "names",
+            "ai-setup",
+            "--live-session",
+            "Architect::AI::Setup",
+        ])
+        .output()?;
+    assert_eq!(ok(output)?, "ai-setup Architect::AI::Setup\n");
     Ok(())
 }
 

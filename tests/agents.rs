@@ -188,3 +188,13 @@ fn main() -> Result {
     }
     Ok(())
 }
+
+fn save_consent(home: &std::path::Path) -> Result {
+    let cache = home.join(".gemini/antigravity-cli/cache");
+    fs::create_dir_all(&cache)?;
+    fs::write(
+        cache.join("onboarding.json"),
+        r#"{"onboardingComplete":true}"#,
+    )?;
+    Ok(())
+}

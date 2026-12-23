@@ -171,6 +171,7 @@ impl Record {
         if path == settings || settings.is_symlink() && settings.canonicalize()? == file {
             self.hooks(f, file, bytes, !existing)?;
         } else if path == keys
+            || path == l.codex_rules()
             || f.integration.keys.as_ref().is_some_and(|(p, _)| p == path)
             || !path.starts_with(l.plugin()) && path.extension().is_some_and(|e| e == "md")
         {

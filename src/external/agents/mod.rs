@@ -3,7 +3,7 @@ mod caller;
 mod claude;
 pub(crate) mod close;
 pub(crate) mod coordinator;
-mod gemini;
+pub(crate) mod gemini;
 mod git;
 pub(crate) mod initiative;
 mod ledger;
