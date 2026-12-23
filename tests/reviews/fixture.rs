@@ -1,6 +1,6 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use std::{path::PathBuf, process::Output};
+use std::{ffi::OsStr, path::PathBuf, process::Output};
 pub(super) const BASE: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 pub(super) const OFF: &str = "finalize_commands=[]";
 pub(super) const DISPUTE: &str = "Sweep dispute 7/F: unchanged from base";
@@ -94,7 +94,12 @@ pub(super) fn fake() {
             std::thread::park();
         }
     }
-    if args.starts_with("-c ") {
+    let program = env::args_os().next();
+    if program
+        .as_deref()
+        .and_then(|arg| Path::new(arg).file_name())
+        == Some(OsStr::new("git"))
+    {
         return super::approval::git(&args, &d);
     }
     if args.starts_with("agent ") {
