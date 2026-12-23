@@ -21,7 +21,8 @@ impl App {
     pub(super) fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
         if self.confirm == super::Confirmation::Stop {
-            let after_install = self.install_attempted && self.stage != Stage::Install;
+            let after_install = self.install_attempt == super::InstallAttempt::Started
+                && self.stage != Stage::Install;
             f.render_widget(super::lines::stop(after_install), area);
             return;
         }

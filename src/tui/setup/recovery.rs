@@ -51,13 +51,13 @@ fn reload(app: &mut App, session: &mut Session, config: &mut String) -> Result<(
     let fresh = Session::open(session.facts.links_only, Some(adapter.into()))?;
     let first = fresh.facts.manifest.is_none();
     let form = Form::new(&fresh.config, detect(&fresh.facts), first)?;
-    let install_attempted = app.install_attempted;
+    let install_attempt = app.install_attempt;
     *app = App::new(
         form,
         &crate::domain::setup::plan(&fresh.facts),
         super::plan::linked(&fresh.facts),
     );
-    app.install_attempted = install_attempted;
+    app.install_attempt = install_attempt;
     app.configure(&fresh);
     app.ready = true;
     config.clone_from(&fresh.config);

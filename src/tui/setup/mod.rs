@@ -48,6 +48,13 @@ enum Confirmation {
     None,
     Stop,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InstallAttempt {
+    Pending,
+    Started,
+}
+
 struct App {
     stage: Stage,
     form: Form,
@@ -62,7 +69,7 @@ struct App {
     note: &'static str,
     ready: bool,
     start: bool,
-    install_attempted: bool,
+    install_attempt: InstallAttempt,
     error: String,
     logins: Vec<rows::Login>,
     finish: Vec<String>,
@@ -87,7 +94,7 @@ impl App {
             note: "",
             ready: false,
             start: false,
-            install_attempted: false,
+            install_attempt: InstallAttempt::Pending,
             error: String::new(),
             logins: vec![],
             finish: vec![],
