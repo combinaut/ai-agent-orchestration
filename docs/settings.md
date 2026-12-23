@@ -13,7 +13,7 @@ orch popup settings
 
 `orch settings` prints resolved `ORCH_*` values. `orch settings repo .` prints the repository settings for the current checkout. Commit `.orchestration.toml` for shared repository policy. Use an untracked `.orchestration.local.toml` for personal overrides. In a linked worktree, personal settings from the main checkout are applied before personal settings from the worktree. See the [repository example](../config/repo.orchestration.toml.example).
 
-Open the **Models** tab to choose worker families and tiers. The corresponding TOML sections are `[providers]` and `[models]`. See [model selection](models.md) for dispatch, usage balancing and review rules.
+Open the **Models** tab to choose worker families and tiers. Press **Enter** on a model or effort row to open its list, then use the arrow keys and **Enter** to pick a value or **Esc** to cancel. Choose **Other…** to enter a custom model ID. Press **a** to save the change. The corresponding TOML sections are `[providers]` and `[models]`. See [model selection](models.md) for dispatch, usage balancing and review rules.
 
 The **Models**, **Panels**, **Source control** and **Advanced** key bar shows `Enter edit · u default · a Apply · / filter`. Press **a** from any tab to apply pending changes across all tabs. In **Sidebar** and **Status line**, press **r** to discard pending edits on that tab. In **Advanced**, select `[ Open · o ]` or press **o** to open the settings file in your editor.
 

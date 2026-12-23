@@ -1,4 +1,5 @@
 use super::{App, Stage, TOOLS};
+use crate::tui::widgets::picks::{self, Choice};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Question {
@@ -99,54 +100,7 @@ impl App {
         value.clone()
     }
 
-    pub(super) fn model_choices(&self, tool_idx: usize, role: usize) -> Vec<ModelChoice> {
-        let current = self.form.models[tool_idx][role].as_str();
-        let default = TOOLS[tool_idx].defaults[role];
-        let mut out = vec![];
-        if !current.is_empty() {
-            out.push(ModelChoice::id(current, true, current == default));
-        }
-        for &id in TOOLS[tool_idx].known {
-            if id != current {
-                out.push(ModelChoice::id(id, false, id == default));
-            }
-        }
-        if !default.is_empty() && default != current && !TOOLS[tool_idx].known.contains(&default) {
-            out.push(ModelChoice::id(default, false, true));
-        }
-        out.push(ModelChoice::other());
-        out
-    }
-}
-
-pub(super) struct ModelChoice {
-    pub(super) label: String,
-    pub(super) value: Option<String>,
-}
-
-impl ModelChoice {
-    fn id(id: &str, current: bool, default: bool) -> Self {
-        let tag = match (current, default) {
-            (true, true) => "current · default",
-            (true, false) => "current",
-            (false, true) => "default",
-            (false, false) => "",
-        };
-        let label = if tag.is_empty() {
-            id.into()
-        } else {
-            format!("{id:<26} {tag}")
-        };
-        Self {
-            label,
-            value: Some(id.into()),
-        }
-    }
-
-    fn other() -> Self {
-        Self {
-            label: "Other…".into(),
-            value: None,
-        }
+    pub(super) fn model_choices(&self, tool: usize, role: usize) -> Vec<Choice> {
+        picks::model_choices(&TOOLS[tool], role, &self.form.models[tool][role])
     }
 }

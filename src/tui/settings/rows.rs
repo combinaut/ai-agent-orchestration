@@ -1,9 +1,8 @@
-use super::{
-    App, Editor, Focus, Kind, Row,
-    editor::{Entries, label},
-};
+use super::{App, Editor, Focus, Kind, Row, editor::label};
 use crate::{domain::settings::value::separator, tui::theme::clean};
 use ratatui::{style::Stylize, text::Line};
+
+mod entries;
 
 pub(super) struct Item {
     pub line: Line<'static>,
@@ -32,7 +31,11 @@ impl Item {
 impl App {
     pub(super) fn items(&self, width: u16) -> (Vec<Item>, usize) {
         if let Focus::Edit(_, Editor::List(e)) = &self.focus {
-            return (entries(e), e.index);
+            return (entries::entries(e), e.index);
+        }
+        if let Focus::Edit(row, Editor::Pick(picker)) = &self.focus {
+            let items = entries::picks(row.name, &picker.choices, picker.index);
+            return (items, picker.index);
         }
         if self.sidebar_open() {
             return self.sidebar.items();
@@ -131,7 +134,7 @@ impl App {
             return match editor {
                 Editor::Choice(options, i) => format!("‹ {} ›", label(kind, options[*i])),
                 Editor::Text(text) => format!("{text}▏"),
-                Editor::List(_) => String::new(),
+                Editor::List(_) | Editor::Pick(_) => String::new(),
             };
         }
         let value = self.draft.value(s);
@@ -160,33 +163,6 @@ fn count(value: &str, kind: Kind) -> String {
     } else {
         format!("{n} entries >")
     }
-}
-
-fn entries(e: &Entries) -> Vec<Item> {
-    if !e.choices.is_empty() {
-        return e
-            .choices
-            .iter()
-            .enumerate()
-            .map(|(i, v)| {
-                let tick = [' ', 'x'][usize::from(e.items.iter().any(|s| s == v))];
-                Item::entry(i, format!("  [{tick}] {v}"))
-            })
-            .collect();
-    }
-    let mut rows: Vec<_> = e
-        .items
-        .iter()
-        .enumerate()
-        .map(|(i, s)| Item::entry(i, format!("  {s}")))
-        .collect();
-    if let Some(field) = &e.field {
-        if e.index == rows.len() {
-            rows.push(Item::heading(""));
-        }
-        rows[e.index] = Item::entry(e.index, format!("  {field}▏"));
-    }
-    rows
 }
 
 fn read_only(row: Row) -> impl Iterator<Item = Item> {

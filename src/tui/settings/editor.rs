@@ -6,10 +6,13 @@ use crate::{
 use crossterm::event::{KeyCode as Key, KeyEvent};
 use tui_input::Input;
 
+mod pick;
+
 pub(super) enum Editor {
     Text(Input),
     Choice(&'static [&'static str], usize),
     List(Entries),
+    Pick(pick::Picker),
 }
 
 pub(super) struct Entries {
@@ -44,6 +47,9 @@ pub(super) fn label(kind: Kind, value: &str) -> &str {
 
 impl Editor {
     pub(super) fn open(s: &Setting, value: &str) -> Self {
+        if let Some(picker) = pick::Picker::open(s, value) {
+            return Self::Pick(picker);
+        }
         if let Some(sep) = separator(s.kind) {
             let choices = match s.kind {
                 Kind::Providers => PROVIDERS,
@@ -84,6 +90,13 @@ impl Editor {
                 _ => (),
             },
             Self::List(entries) => return entries.key(key),
+            Self::Pick(picker) if key.code == Key::Enter => {
+                if let Some(value) = picker.selected() {
+                    return Ok(Some(value));
+                }
+                *self = Self::Text(Input::default());
+            }
+            Self::Pick(picker) => picker.step(key.code),
         }
         Ok(None)
     }
@@ -91,6 +104,7 @@ impl Editor {
     pub(super) fn footer(&self) -> &'static str {
         match self {
             Self::Choice(..) => "←→ change · Enter confirm · Esc cancel",
+            Self::Pick(_) => "Enter pick · Esc cancel",
             Self::List(e) if e.field.is_none() => e.footer(),
             _ => "Enter confirm · Ctrl-U clear · Esc cancel",
         }

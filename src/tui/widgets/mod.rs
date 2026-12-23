@@ -5,6 +5,8 @@ use ratatui::{
 };
 use tui_input::{Input, InputRequest};
 
+pub(super) mod picks;
+
 pub(super) fn step(index: usize, key: Key, len: usize) -> usize {
     match key {
         Key::Up | Key::Char('K') => index.saturating_sub(1),

@@ -60,6 +60,7 @@ pub(super) fn picture(app: &mut App, w: u16, h: u16) -> String {
         .join("\n")
 }
 
+mod models;
 mod screens;
 #[test]
 fn text_and_enter_stage_new_value() {
