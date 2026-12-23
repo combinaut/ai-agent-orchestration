@@ -1,9 +1,10 @@
 use super::{Alert, Mode, OptionalExtension, Result, Store, params, queue};
+use rusqlite::TransactionBehavior::Immediate;
 impl Store {
     pub(crate) fn outcome(&mut self, mode: Mode, ok: bool, now: i64) -> Result<()> {
         let name = mode.name();
         let mut state = self.load(mode, now)?;
-        let tx = self.conn.transaction()?;
+        let tx = self.conn.transaction_with_behavior(Immediate)?;
         let failures = tx
             .query_row(
                 "SELECT fails FROM health WHERE mode=? AND at>?",
@@ -36,7 +37,7 @@ impl Store {
         Ok(())
     }
     pub(crate) fn stale(&mut self, now: i64) -> Result<()> {
-        let tx = self.conn.transaction()?;
+        let tx = self.conn.transaction_with_behavior(Immediate)?;
         let names = {
             let mut q=tx.prepare("SELECT mode FROM health WHERE stale=0 AND at+CASE WHEN mode='audit' THEN 4500 ELSE 900 END < ?")?;
             q.query_map([now], |r| r.get::<_, String>(0))?
@@ -72,6 +73,35 @@ fn notice(name: &str, failures: i64, next: i64) -> Option<Alert> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::{Connection, TransactionBehavior};
+    use std::cell::Cell;
+
+    thread_local! {
+        static WAITED_FOR_WRITER: Cell<bool> = const { Cell::new(false) };
+    }
+
+    #[test]
+    fn outcome_waits_for_writer_and_recovers() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = Store::open(dir.path()).unwrap();
+        let writer = Connection::open(dir.path().join("state.db")).unwrap();
+        let lock =
+            rusqlite::Transaction::new_unchecked(&writer, TransactionBehavior::Immediate).unwrap();
+        db.conn
+            .busy_handler(Some(|_| {
+                WAITED_FOR_WRITER.set(true);
+                false
+            }))
+            .unwrap();
+
+        let error = db.outcome(Mode::Host, true, 1).unwrap_err();
+        assert!(error.database_busy());
+        assert!(WAITED_FOR_WRITER.get());
+
+        lock.commit().unwrap();
+        db.outcome(Mode::Host, true, 2).unwrap();
+    }
+
     #[test]
     fn failure_streak_and_heartbeat() {
         let dir = tempfile::tempdir().unwrap();

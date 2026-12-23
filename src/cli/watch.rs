@@ -49,6 +49,7 @@ pub(super) fn run(opts: &Options) -> ExitCode {
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
+        Err(err) if opts.scan && err.database_busy() => ExitCode::from(watchers::SCAN_BUSY_EXIT),
         Err(err) => {
             eprintln!("orch watch {}: {err}", opts.mode.name());
             ExitCode::from(err.status())

@@ -1,4 +1,4 @@
-use super::{Error, Mode, Result, watch};
+use super::{Error, Mode, Result, SCAN_BUSY_EXIT, watch};
 use signal_hook::{
     consts::{SIGHUP, SIGINT, SIGKILL, SIGTERM},
     flag,
@@ -33,17 +33,11 @@ pub(crate) fn run(
     let (delay, feed) = cadence(mode, dir, once, interval.unwrap_or(period));
     while !stop.load(Ordering::Relaxed) {
         let result = scan(mode, dir, &stop, Duration::from_secs(budget), scope, false);
-        if !matches!(
-            mode,
-            Mode::Inbox | Mode::Feed | Mode::Focus | Mode::Prs | Mode::Usage
-        ) && !stop.load(Ordering::Relaxed)
-        {
-            watch::Store::open(dir)?.outcome(
-                mode,
-                result.is_ok(),
-                jiff::Timestamp::now().as_second(),
-            )?;
-        }
+        let result = match record_outcome(mode, dir, &stop, &result) {
+            Ok(()) => result,
+            Err(e) if e.database_busy() => Err(e),
+            Err(e) => return Err(e),
+        };
         if once {
             return result;
         }
@@ -54,6 +48,17 @@ pub(crate) fn run(
         while_waiting(until, &stop, feed.as_ref());
     }
     Ok(())
+}
+fn record_outcome(mode: Mode, dir: &Path, stop: &AtomicBool, result: &Result<()>) -> Result<()> {
+    if matches!(
+        mode,
+        Mode::Inbox | Mode::Feed | Mode::Focus | Mode::Prs | Mode::Usage
+    ) || stop.load(Ordering::Relaxed)
+        || result.as_ref().is_err_and(Error::database_busy)
+    {
+        return Ok(());
+    }
+    watch::Store::open(dir)?.outcome(mode, result.is_ok(), jiff::Timestamp::now().as_second())
 }
 fn while_waiting(end: Instant, stop: &AtomicBool, feed: Option<&super::feed::Feed>) {
     while Instant::now() < end && !stop.load(Ordering::Relaxed) {
@@ -96,7 +101,7 @@ fn scan(
     }
     let job = cmd.start()?;
     let result = wait(&job, end, stop);
-    if !matches!(result, Ok(()) | Err(Error::Child(_))) {
+    if !matches!(result, Ok(()) | Err(Error::Child(_) | Error::ScanBusy)) {
         stop_scan(&job);
     }
     result
@@ -108,6 +113,7 @@ fn wait(job: &subprocess::Job, end: Instant, stop: &AtomicBool) -> Result<()> {
         };
         return match status.code() {
             Some(0) => Ok(()),
+            Some(code) if code == u32::from(SCAN_BUSY_EXIT) => Err(Error::ScanBusy),
             code => Err(Error::Child(
                 code.and_then(|v| u8::try_from(v).ok()).unwrap_or(1),
             )),

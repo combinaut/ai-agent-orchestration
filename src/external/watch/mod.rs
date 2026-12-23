@@ -2,19 +2,18 @@ mod batch;
 mod bindings;
 mod cursor;
 mod export;
+mod feed;
 pub(crate) mod log;
+mod native;
 mod policy;
+mod queue;
 pub(crate) mod reader;
 mod routes;
 pub(crate) mod subagents;
-pub(crate) use batch::batch;
-mod feed;
-mod native;
-mod queue;
 use crate::watchers::{Alert, Error, Mode, Result, State};
-pub(crate) use native::send;
-pub(crate) use queue::Pending;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{
+    Connection, OptionalExtension, Transaction, TransactionBehavior::Immediate, params,
+};
 use serde_json::{Value, json};
 use std::{
     fs::{self, File},
@@ -23,6 +22,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+pub(crate) use {batch::batch, feed::append, native::send, queue::Pending};
 
 mod locks;
 pub(crate) use locks::lock;
@@ -82,12 +82,17 @@ impl Store {
             .open(&file)?;
         let conn = Connection::open(file)?;
         conn.busy_timeout(Duration::from_secs(2))?;
-        conn.execute_batch(include_str!("schema.sql"))?;
+        let tx = Transaction::new_unchecked(&conn, Immediate)?;
+        tx.execute_batch(include_str!("schema.sql"))?;
+        tx.commit()?;
         Ok(Self {
             dir: dir.to_owned(),
             preview: std::env::var_os("ORCH_WATCH_PREVIEW").is_some(),
             conn,
         })
+    }
+    fn write_transaction(&self) -> rusqlite::Result<Transaction<'_>> {
+        Transaction::new_unchecked(&self.conn, Immediate)
     }
     pub(crate) fn load(&self, mode: Mode, now: i64) -> Result<State> {
         let row: Option<String> = self
@@ -124,7 +129,7 @@ impl Store {
         now: i64,
     ) -> Result<()> {
         let name = mode.name();
-        let tx = self.conn.transaction()?;
+        let tx = self.conn.transaction_with_behavior(Immediate)?;
         history(&tx, name, &mut state, alerts, now)?;
         cursor::advance(&tx, name, state.seq, now)?;
         if mode != Mode::Prs && !self.preview && !delivery.is_empty() {
@@ -150,11 +155,10 @@ impl Store {
         self.publish(name, &state, 0)
     }
 }
-pub(crate) mod machine;
-pub(crate) use feed::append;
 pub(crate) mod balance;
 pub(crate) mod branch;
 mod health;
+pub(crate) mod machine;
 pub(crate) mod pulls;
 pub(crate) mod quota;
 pub(crate) mod roster;
