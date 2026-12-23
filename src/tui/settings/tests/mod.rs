@@ -3,7 +3,6 @@ use crossterm::event::{
     Event, KeyCode as Key, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use ratatui::{Terminal, backend::TestBackend};
-
 use tempfile::TempDir;
 
 fn status_setup() -> (App, TempDir) {
@@ -67,6 +66,7 @@ pub(super) fn picture(app: &mut App, w: u16, h: u16) -> String {
 
 mod models;
 mod screens;
+mod search;
 #[test]
 fn text_and_enter_stage_new_value() {
     let (mut app, _home) = setup(Page::SourceControl);

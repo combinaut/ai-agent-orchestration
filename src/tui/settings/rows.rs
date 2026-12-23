@@ -4,6 +4,8 @@ use ratatui::{style::Stylize, text::Line};
 use unicode_width::UnicodeWidthStr;
 
 pub(super) mod entries;
+mod search;
+use search::search_line;
 
 pub(super) struct Item {
     pub line: Line<'static>,
@@ -65,7 +67,13 @@ impl App {
         let mut section = "";
         for (i, row) in visible.into_iter().enumerate() {
             self.heading(&mut items, &mut section, row);
-            items.push(Item::entry(i, self.value_line(row, width)));
+            let line = self.value_line(row, width);
+            let line = if self.query.is_some() && !matches!(self.focus, Focus::Edit(..)) {
+                search_line(&line, usize::from(width.saturating_sub(2)))
+            } else {
+                line
+            };
+            items.push(Item::entry(i, line));
             if self.query.is_none() {
                 items.extend(read_only(row));
             }

@@ -59,17 +59,7 @@ impl App {
     }
 
     pub(super) fn leave_search(&mut self) {
-        let selected = self
-            .current()
-            .filter(|_| self.query.as_ref().is_some_and(|q| !q.value().is_empty()));
-        self.visit(selected.map_or(self.page, |r| r.page));
-        if let Some(row) = selected {
-            self.index = self
-                .visible()
-                .iter()
-                .position(|r| r.setting.key == row.setting.key)
-                .unwrap_or_default();
-        }
+        self.visit(self.page);
     }
 
     pub(super) fn update_open(&self) -> bool {
