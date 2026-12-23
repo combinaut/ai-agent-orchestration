@@ -2,15 +2,16 @@
 source: src/tui/settings/tests/mod.rs
 expression: next
 ---
-
  ‹  Source control
 
-  a-long-value-that-wr
-aps
+ a-long-value-that-wra
+ps
 ▸ second
 
-Chooses which
-repositories can be
-opened by pull request
+ Chooses which
+ repositories can be
+ opened by pull
+ request number.
+ Takes effect on the
  Enter edit · a add ·
  x delete · J/K move

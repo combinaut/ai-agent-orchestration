@@ -6,8 +6,8 @@ use ratatui::{
     text::{Line, Span},
 };
 
-pub(in crate::tui) fn content_area(area: Rect) -> Rect {
-    area.inner(Margin::new(0, 1))
+pub(in crate::tui) fn text_area(area: Rect) -> Rect {
+    area.inner(Margin::new(1, 0))
 }
 
 pub(in crate::tui) fn divider(frame: &mut Frame, row: Rect) {

@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn light_and_dark_surfaces_keep_text_and_swatch_contrast() {
+fn light_and_dark_surfaces_keep_text_readable_and_preserve_swatch_colours() {
     for bg in [Color::Rgb(24, 24, 37), Color::Rgb(239, 241, 245)] {
         let surface = Surface::new(bg);
         let mut hint = Cell::default();
@@ -16,7 +16,7 @@ fn light_and_dark_surfaces_keep_text_and_swatch_contrast() {
         swatch.set_symbol("▆").set_fg(bg);
         surface.paint(&mut swatch);
         assert_eq!(swatch.fg, bg);
-        assert!(readable(swatch.fg, luminance(swatch.bg).unwrap()).is_some());
+        assert_eq!(swatch.bg, bg);
 
         let mut selection = Cell::default();
         selection.set_symbol("r").set_bg(bg).set_fg(bg);

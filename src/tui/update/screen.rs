@@ -89,6 +89,11 @@ impl App {
 
     pub(in crate::tui) fn paint(&mut self, f: &mut Frame, mut area: Rect) {
         self.controls(f, &mut area);
+        if area.x == 0 {
+            let pad = u16::from(area.width > 0);
+            area.x += pad;
+            area.width -= pad;
+        }
         if let Picker::Open(Some(entry)) = &self.picker {
             bottom(f, &mut area, &format!("Remind in (30m, 3h): {entry}▏"));
         }

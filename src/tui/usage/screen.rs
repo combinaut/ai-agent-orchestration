@@ -68,17 +68,18 @@ impl App {
     }
 
     pub(super) fn paint(&mut self, f: &mut Frame) {
-        let mut area = window::content_area(f.area());
+        let mut area = f.area();
+        self.close = Default::default();
         if area.height < 4 {
             return;
         }
-        let width = usize::from(area.width);
         f.render_widget(self.tabs(), ratatui::layout::Rect { height: 1, ..area });
         area.y += 1;
         window::divider(f, ratatui::layout::Rect { height: 1, ..area });
         area.y += 1;
         area.height -= 4;
-        let body = self.body(width);
+        let content = window::text_area(area);
+        let body = self.body(usize::from(content.width));
         self.page = usize::from(area.height);
         self.scroll = self.scroll.min(body.len().saturating_sub(self.page));
         f.render_widget(
@@ -88,7 +89,7 @@ impl App {
                     .take(self.page)
                     .collect::<Vec<_>>(),
             ),
-            area,
+            content,
         );
         self.controls(f, area);
     }
@@ -100,7 +101,7 @@ impl App {
         } else {
             "←→ tab  ↑↓ scroll  r refresh"
         };
-        frame.render_widget(Line::from(hint), row);
+        frame.render_widget(Line::from(hint), window::text_area(row));
         row.y += 1;
         let (_, close) = window::buttons(frame, row, None, "[ esc close ]", self.appearance.color);
         self.close = close;

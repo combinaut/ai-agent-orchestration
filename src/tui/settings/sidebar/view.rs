@@ -81,7 +81,7 @@ impl Panel {
     pub(in crate::tui::settings) fn items(&self, page: Page, width: u16) -> (Vec<Item>, usize) {
         let Some(edits) = &self.edits else {
             let rows = if page == Page::Order {
-                vec![Item::heading("  Coordinator")]
+                vec![Item::heading(" Coordinator")]
             } else {
                 vec![Item::heading(super::OFFLINE)]
             };
@@ -160,7 +160,7 @@ impl Panel {
 fn order_row(bands: bool, color: usize, index: Option<usize>, text: String) -> Item {
     let mut line = Line::default();
     if index.is_none() {
-        line.push_span("  ");
+        line.push_span(" ");
     }
     if bands {
         line.push_span(stripe(color, "▆"));

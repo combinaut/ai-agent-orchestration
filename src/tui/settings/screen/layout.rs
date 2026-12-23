@@ -23,7 +23,7 @@ pub(super) fn take(area: &mut Rect, n: u16) -> Rect {
     top
 }
 
-fn inset(mut area: Rect, n: u16) -> Rect {
+pub(super) fn inset(mut area: Rect, n: u16) -> Rect {
     let n = n.min(area.width);
     area.x += n;
     area.width -= n;
@@ -32,10 +32,11 @@ fn inset(mut area: Rect, n: u16) -> Rect {
 
 impl App {
     pub(super) fn header(&mut self, frame: &mut Frame, area: &mut Rect) {
+        let pad = u16::from(area.x == 0);
         if let Some(q) = &self.query {
             frame.render_widget(
                 Line::from(format!("/ filter: {q}▏")).style(HINT),
-                take(area, 1),
+                inset(take(area, 1), pad),
             );
         } else if self.page == Page::Advanced && area.height > 4 {
             self.file_row(frame, area);
@@ -48,34 +49,38 @@ impl App {
             clean(&self.store.path().display().to_string())
         );
         let label = "[ Open · o ]";
-        let room = area.width;
+        let pad = u16::from(area.x == 0);
+        let room = area.width.saturating_sub(pad);
         let width = u16::try_from(path.width()).unwrap_or(u16::MAX);
         let n = u16::try_from(label.width()).unwrap_or_default();
         let p = Paragraph::new(path).wrap(Wrap { trim: false });
         let h = height(&p, room).min(area.height.saturating_sub(4)).max(1);
-        let row = take(area, h);
+        let row = inset(take(area, h), pad);
         frame.render_widget(p, row);
         let mut button = if width.saturating_add(n + 2) <= room {
             inset(row, width + 2)
         } else {
-            take(area, 1)
+            inset(take(area, 1), pad)
         };
         button.width = button.width.min(n);
         frame.render_widget(Line::from(label).style(HINT), button);
         self.hits.push((button, Hit::Open));
     }
 
-    fn content_height(&self, width: u16) -> u16 {
+    fn content_height(&self, area: Rect) -> u16 {
+        let width = area.width;
         if self.doctor_open() {
             return self.doctor.rows(width);
         }
         if self.update_open() {
-            return self.update.rows(width);
+            return self
+                .update
+                .rows(width.saturating_sub(u16::from(area.x == 0)));
         }
         self.items(width)
             .0
             .into_iter()
-            .map(|item| height(&paragraph(item.marked(false)), width))
+            .map(|item| height(&paragraph(item.marked(false, area.x == 0)), width))
             .fold(0, u16::saturating_add)
     }
 
@@ -102,7 +107,8 @@ impl App {
     }
 
     pub(super) fn summary(&self, frame: &mut Frame, area: &mut Rect) {
-        let width = area.width;
+        let pad = u16::from(area.x == 0);
+        let width = area.width.saturating_sub(pad);
         let text = self.details();
         let help = Paragraph::new(text.as_str()).wrap(Wrap { trim: true });
         let gap = u16::from(!text.is_empty() && area.height > 4);
@@ -118,10 +124,10 @@ impl App {
             available.min(15)
         };
         let mut tail = *area;
-        *area = take(&mut tail, room.min(self.content_height(width)));
+        *area = take(&mut tail, room.min(self.content_height(*area)));
         if details > 0 {
             take(&mut tail, gap);
-            frame.render_widget(help, take(&mut tail, details));
+            frame.render_widget(help, inset(take(&mut tail, details), pad));
         }
     }
 

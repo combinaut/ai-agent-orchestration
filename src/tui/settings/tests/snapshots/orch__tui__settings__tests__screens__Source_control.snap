@@ -2,19 +2,18 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 94, 28)"
 ---
-
-   Sidebar            │  Source control
-     Order & colours  │
-     Rows             │  Pull requests
-     Marks & timing   │  ▸ author                    empty                           default
-     Theme & tab bar  │    since                     empty                           default
-   Status line        │    bot_reviewer_login        empty                           default
-   Panels             │
-   Models             │  PR tabs
- ▸ Source control     │    org                       empty                           default
-   Doctor             │    default_repo              empty                           default
-   Update             │    repos                     0 entries >                     default
-   Advanced           │    open_all                  empty                           default
+ Sidebar              │  Source control
+ Order & colours      │
+ Rows                 │  Pull requests
+ Marks & timing       │  ▸ author                    empty                           default
+ Theme & tab bar      │    since                     empty                           default
+ Status line          │    bot_reviewer_login        empty                           default
+ Panels               │
+ Models               │  PR tabs
+▸ Source control      │    org                       empty                           default
+ Doctor               │    default_repo              empty                           default
+ Update               │    repos                     0 entries >                     default
+ Advanced             │    open_all                  empty                           default
                       │    terminal_app              empty                           default
                       │
                       │  Audits
@@ -23,6 +22,8 @@ expression: "picture(&mut app, 94, 28)"
                       │
                       │  Identifies the account used by the audit and acceptance gate.
                       │  Takes effect on the next run and for services after reinstalling.
+                      │
+                      │
                       │
                       │
                       │

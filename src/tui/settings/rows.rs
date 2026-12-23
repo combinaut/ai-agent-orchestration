@@ -11,10 +11,24 @@ pub(super) struct Item {
 }
 
 impl Item {
-    pub(super) fn marked(mut self, selected: bool) -> Line<'static> {
+    pub(super) fn marked(mut self, selected: bool, at_edge: bool) -> Line<'static> {
         if self.index.is_some() {
-            let marker = if selected { "▸ " } else { "  " };
+            let marker = if selected {
+                "▸ "
+            } else if at_edge {
+                " "
+            } else {
+                "  "
+            };
             self.line.spans.insert(0, marker.into());
+        } else if at_edge
+            && self
+                .line
+                .spans
+                .first()
+                .is_some_and(|s| !s.content.starts_with(' '))
+        {
+            self.line.spans.insert(0, " ".into());
         }
         self.line
     }

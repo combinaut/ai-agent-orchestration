@@ -2,19 +2,20 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 94, 28)"
 ---
-
-   Sidebar            │  Status line
-     Order & colours  │
-     Rows             │  ▸ ✓ Model                 Opus 5.5
-     Marks & timing   │    ✓ Context               81% 191k
-     Theme & tab bar  │    ✓ Repo                  my-repo
- ▸ Status line        │    ✓ Worktree              feat-demo
-   Panels             │    ✓ Branch                main (hidden in a worktree)
-   Models             │    ✓ Output style          concise (hidden when default)
-   Source control     │    ✓ AI usage              􂀀 24% · 􂀏 12% · 􂀎 8%
-   Doctor             │
-   Update             │  Preview
-   Advanced           │  Opus 5.5 | 81% 191k | my-repo | 􂀀 24% · 􂀏 12% · 􂀎 8%
+ Sidebar              │  Status line
+ Order & colours      │
+ Rows                 │  ▸ ✓ Model                 Opus 5.5
+ Marks & timing       │    ✓ Context               81% 191k
+ Theme & tab bar      │    ✓ Repo                  my-repo
+▸ Status line         │    ✓ Worktree              feat-demo
+ Panels               │    ✓ Branch                main (hidden in a worktree)
+ Models               │    ✓ Output style          concise (hidden when default)
+ Source control       │    ✓ AI usage              􂀀 24% · 􂀏 12% · 􂀎 8%
+ Doctor               │
+ Update               │  Preview
+ Advanced             │  Opus 5.5 | 81% 191k | my-repo | 􂀀 24% · 􂀏 12% · 􂀎 8%
+                      │
+                      │
                       │
                       │
                       │

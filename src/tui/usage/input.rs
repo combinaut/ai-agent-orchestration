@@ -12,7 +12,7 @@ impl App {
                 {
                     return true;
                 }
-                MouseEventKind::Down(MouseButton::Left) if m.row == 1 => {
+                MouseEventKind::Down(MouseButton::Left) if m.row == 0 && !self.close.is_empty() => {
                     self.click(usize::from(m.column));
                 }
                 _ => {}

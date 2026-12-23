@@ -53,7 +53,7 @@ impl App {
     }
     pub(super) fn draw(&mut self, f: &mut Frame<'_>) {
         self.view.hits.clear();
-        let area = crate::tui::window::content_area(f.area());
+        let area = crate::tui::window::text_area(f.area());
         if area.is_empty() {
             return;
         }

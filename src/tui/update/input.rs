@@ -73,7 +73,7 @@ impl window::Panel for App {
         false
     }
     fn draw(&mut self, f: &mut Frame) {
-        self.paint(f, window::content_area(f.area()));
+        self.paint(f, f.area());
     }
     fn event(&mut self, event: &Event) -> bool {
         let key = match event {

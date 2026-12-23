@@ -19,7 +19,7 @@ fn narrow_list_and_page_take_turns() {
     assert!(page.contains("Architect::Demo"));
     assert!(!page.contains("Theme & tab bar"));
     insta::assert_snapshot!("narrow_page", page);
-    app.event(&click(MouseButton::Left, 2, 1));
+    app.event(&click(MouseButton::Left, 2, 0));
     assert!(picture(&mut app, 44, 28).contains("Theme & tab bar"));
 }
 
@@ -55,10 +55,10 @@ fn click_selects_each_side() {
     app.event(&click(MouseButton::Left, row.x, row.y));
     assert!(app.side == Side::Page && app.index == 1);
     assert!(app.draft.edits.is_empty());
-    app.event(&click(MouseButton::Left, 34, 26));
+    app.event(&click(MouseButton::Left, 34, 27));
     assert_eq!(app.notice, "nothing to apply");
     picture(&mut app, 94, 28);
-    app.event(&click(MouseButton::Left, 47, 26));
+    app.event(&click(MouseButton::Left, 47, 27));
     assert!(app.finished());
 }
 
@@ -92,8 +92,12 @@ fn accent_moves_to_the_focused_side() {
         terminal.draw(|f| app.draw(f)).unwrap();
         let cells = terminal.backend().buffer();
         let accent = crate::tui::theme::accent();
-        assert_eq!(cells[(2, 7)].bg == accent, side == Side::List);
-        assert_eq!(cells[(26, 4)].bg == accent, side == Side::Page);
+        for x in [0, 21] {
+            assert_eq!(cells[(x, 6)].bg == accent, side == Side::List);
+        }
+        for x in [25, 93] {
+            assert_eq!(cells[(x, 3)].bg == accent, side == Side::Page);
+        }
         assert_eq!(cells[(0, 0)].symbol(), " ");
         assert!(picture(&mut app, 94, 28).contains("[ a apply ]  [ esc close ]"));
     }
