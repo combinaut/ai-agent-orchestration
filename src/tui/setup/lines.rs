@@ -49,7 +49,14 @@ pub(super) fn format_line(row: &str, is_selected: bool, width: u16) -> (Paragrap
     let height = widgets::height(&line, width);
     (line, height)
 }
-pub(super) fn stop() -> Paragraph<'static> {
-    Paragraph::new("\n  Stop setup? Nothing will be changed.\n\n  Enter  stop      Esc  go on")
-        .bold()
+pub(super) fn stop(install_attempted: bool) -> Paragraph<'static> {
+    let message = if install_attempted {
+        "Files already installed stay in place."
+    } else {
+        "Nothing will be changed."
+    };
+    Paragraph::new(format!(
+        "\n  Stop setup? {message}\n\n  Enter  stop      Esc  go on"
+    ))
+    .bold()
 }

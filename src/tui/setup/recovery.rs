@@ -51,11 +51,13 @@ fn reload(app: &mut App, session: &mut Session, config: &mut String) -> Result<(
     let fresh = Session::open(session.facts.links_only, Some(adapter.into()))?;
     let first = fresh.facts.manifest.is_none();
     let form = Form::new(&fresh.config, detect(&fresh.facts), first)?;
+    let install_attempted = app.install_attempted;
     *app = App::new(
         form,
         &crate::domain::setup::plan(&fresh.facts),
         super::plan::linked(&fresh.facts),
     );
+    app.install_attempted = install_attempted;
     app.configure(&fresh);
     app.ready = true;
     config.clone_from(&fresh.config);
@@ -100,16 +102,29 @@ fn install(
 ) -> Result<(), Error> {
     term.draw(|f| app.draw(f))?;
     let mut notes = vec![];
-    session.apply(config, |index, _, event| {
+    let result = session.apply(config, |index, _, event| {
         if let crate::external::setup::ApplyEvent::Notice(s) = event {
             notes.push(s.to_owned());
         }
         app.current = index;
         checkpoint(app, term, stop)
-    })?;
+    });
+    let service_errors = match result {
+        Ok(()) => None,
+        Err(Error::Services(text)) => Some(text),
+        Err(error) => return Err(error),
+    };
     app.current = app.groups.iter().map(|g| g.rows.len()).sum();
     term.draw(|f| app.draw(f))?;
     finish_done(app, &session.facts, notes);
+    if let Some(text) = service_errors {
+        app.finish[0] = "Setup finished with watcher service errors".into();
+        app.finish.insert(
+            2,
+            "Set watchers.service = false to run without services.".into(),
+        );
+        app.finish.extend(text.lines().map(str::to_owned));
+    }
     Ok(())
 }
 

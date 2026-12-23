@@ -32,6 +32,7 @@ impl App {
             Stage::Ask(i) if i + 1 < self.questions().len() => Stage::Ask(i + 1),
             Stage::Ask(_) => Stage::Plan,
             Stage::Plan => {
+                self.install_attempted = true;
                 self.stage = Stage::Install;
                 return;
             }

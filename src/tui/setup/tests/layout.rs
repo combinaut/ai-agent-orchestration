@@ -117,12 +117,26 @@ fn plan_has_one_blank_line_before_keys() {
 
 #[test]
 fn escape_confirms_stop_at_each_stage() {
-    for stage in [Stage::Ask(0), Stage::Plan, Stage::Install] {
+    for (stage, attempted) in [
+        (Stage::Ask(0), false),
+        (Stage::Plan, false),
+        (Stage::Install, true),
+        (Stage::Plan, true),
+    ] {
         let mut app = wizard();
         app.ready = true;
+        if attempted {
+            app.visit(Stage::Plan);
+            keys(&mut app, &[Key::Enter]);
+        }
         app.visit(stage);
         keys(&mut app, &[Key::Esc]);
-        assert!(picture_at(&mut app, 80, 24).contains("Stop setup? Nothing will be changed."));
+        let message = if attempted {
+            "Files already installed stay in place."
+        } else {
+            "Nothing will be changed."
+        };
+        assert!(picture_at(&mut app, 80, 24).contains(message));
         keys(&mut app, &[Key::Esc]);
         assert!(app.confirm == Confirmation::None && app.stage == stage);
         keys(&mut app, &[Key::Esc, Key::Enter]);
