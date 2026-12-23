@@ -1,0 +1,64 @@
+use super::{App, Error, Form, TOOLS};
+use crate::external::setup::start;
+use std::path::Path;
+
+type Step = (&'static str, &'static str, &'static [&'static str]);
+
+pub(super) fn run(app: &App, home: &Path) -> Result<(), Error> {
+    start_after_setup(
+        app,
+        || start::gemini_onboarding(home),
+        start::run_logins,
+        start::start,
+    )
+}
+
+fn start_after_setup(
+    app: &App,
+    onboard: impl FnOnce() -> Result<bool, Error>,
+    logins: impl FnOnce(&[Step]) -> Result<(), Error>,
+    launch: impl FnOnce() -> Result<(), Error>,
+) -> Result<(), Error> {
+    let skip_gemini = gemini_enabled(&app.form) && !onboard()?;
+    if skip_gemini {
+        eprintln!("Gemini sign-in skipped. Run orch setup to review Antigravity's terms.");
+    }
+    let steps: Vec<_> = app
+        .logins
+        .iter()
+        .filter(|login| !skip_gemini || login.program != "agy")
+        .map(|login| (login.label, login.program, login.args))
+        .collect();
+    logins(&steps)?;
+    launch()
+}
+
+pub(super) fn gemini_enabled(form: &Form) -> bool {
+    TOOLS
+        .iter()
+        .zip(form.enabled)
+        .any(|(tool, enabled)| tool.id == "gemini" && enabled)
+}
+
+#[cfg(test)]
+#[test]
+fn declined_gemini_consent_still_starts_the_coordinator() {
+    use super::{rows, tests::configured_wizard};
+    let mut app = configured_wizard("providers.enabled=['claude','gemini']", false);
+    app.logins = rows::missing_logins(&app.form, |_| false, true);
+    let started = std::cell::Cell::new(false);
+    start_after_setup(
+        &app,
+        || Ok(false),
+        |logins| {
+            assert_eq!(logins, [("Claude", "claude", &["auth", "login"][..])]);
+            Ok(())
+        },
+        || {
+            started.set(true);
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(started.get());
+}

@@ -6,7 +6,7 @@ fn wizard() -> App {
     configured_wizard("", true)
 }
 
-fn configured_wizard(config: &str, first: bool) -> App {
+pub(super) fn configured_wizard(config: &str, first: bool) -> App {
     let detected = Detection {
         codex_model: String::new(),
         found: [true, true, false, false, false],

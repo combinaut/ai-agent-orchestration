@@ -2,25 +2,20 @@ use super::{Error, child};
 use crate::external::agents::gemini::onboarding_complete;
 use std::{path::Path, process::Command};
 
-pub(crate) fn gemini_onboarding(home: &Path) -> Result<(), Error> {
+pub(crate) fn gemini_onboarding(home: &Path) -> Result<bool, Error> {
     complete_gemini_onboarding(home, &mut Command::new("agy"))
 }
 
-fn complete_gemini_onboarding(home: &Path, command: &mut Command) -> Result<(), Error> {
+fn complete_gemini_onboarding(home: &Path, command: &mut Command) -> Result<bool, Error> {
     if onboarding_complete(home) {
-        return Ok(());
+        return Ok(true);
     }
     println!(
         "Review Antigravity's Terms of Service & Data Use in this terminal. Exit Antigravity when finished."
     );
     let dir = tempfile::tempdir()?;
     let status = command.current_dir(dir.path()).status()?;
-    if !status.success() || !onboarding_complete(home) {
-        return Err(Error::Probe(
-            "Gemini first-run consent not done: run orch setup".into(),
-        ));
-    }
-    Ok(())
+    Ok(status.success() && onboarding_complete(home))
 }
 
 pub(crate) fn signed_in(id: &str) -> bool {
@@ -79,7 +74,7 @@ mod tests {
         let cache = home.path().join(".gemini/antigravity-cli/cache");
         std::fs::create_dir_all(&cache).unwrap();
         let mut leaves_without_consent = Command::new("/usr/bin/true");
-        assert!(complete_gemini_onboarding(home.path(), &mut leaves_without_consent).is_err());
+        assert!(!complete_gemini_onboarding(home.path(), &mut leaves_without_consent).unwrap());
         let mut accepts = Command::new("/bin/sh");
         accepts
             .args([
@@ -88,9 +83,9 @@ mod tests {
                 "fake-agy",
             ])
             .arg(cache.join("onboarding.json"));
-        complete_gemini_onboarding(home.path(), &mut accepts).unwrap();
+        assert!(complete_gemini_onboarding(home.path(), &mut accepts).unwrap());
         let mut unavailable = Command::new(home.path().join("removed-agy"));
-        complete_gemini_onboarding(home.path(), &mut unavailable).unwrap();
+        assert!(complete_gemini_onboarding(home.path(), &mut unavailable).unwrap());
     }
 
     #[test]
