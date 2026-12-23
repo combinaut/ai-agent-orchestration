@@ -2,9 +2,10 @@
 
 `orch watch` runs the background jobs for agent and pane activity, GitHub pull requests, usage, answers and releases. The service templates use launchd on macOS and the systemd user manager on Linux.
 
-Set `watchers.service = true` and configure `herdr.bin` and `herdr.socket` in [settings](settings.md). Re-run `orch setup` to apply the service configuration. Set `watchers.pr_scope` to a GitHub search qualifier such as `org:example` for the PR watcher, and set `pr.author` for the audit watcher.
+Run `orch setup` to install the watcher services. Setup detects the Herdr executable and socket. Use `herdr.bin` and `herdr.socket` in [settings](settings.md) to select another installation. Set `watchers.service = false` and rerun setup to opt out. Set `watchers.pr_scope` to a GitHub search qualifier such as `org:example` for the PR watcher, and set `pr.author` for the audit watcher.
 
 ```sh
+orch doctor --check watchers
 orch watch --help
 orch watch update --once
 ```

@@ -128,7 +128,8 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
             db.bindings(paths, now)?;
             db.release(&values()?, now)?;
             db.stale(now)?;
-            inbox::deliver(&db, paths, now)
+            inbox::deliver(&db, paths, now)?;
+            watch::atomic(&dir.join("inbox.heartbeat"), b"")
         }
         Mode::Prs | Mode::Audit | Mode::Pulls => reviews::scan(mode, &mut db, &old, paths, now),
         Mode::Todo => todo::scan(&mut db, &old, paths, now),

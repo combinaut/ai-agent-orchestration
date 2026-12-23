@@ -17,9 +17,25 @@ pub(super) struct Args {
     /// Run only model and tool upgrade checks.
     #[arg(long)]
     advisor: bool,
+    /// Run a single health check.
+    #[arg(long, value_enum, conflicts_with_all = ["json", "ai", "advisor"])]
+    check: Option<Only>,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Only {
+    /// Check the Coordinator's producer heartbeats.
+    Watchers,
 }
 impl Args {
     pub(super) fn run(&self) -> ExitCode {
+        match self.check {
+            Some(Only::Watchers) => watcher_health(),
+            None => self.diagnostics(),
+        }
+    }
+
+    fn diagnostics(&self) -> ExitCode {
         let mut checks = Vec::new();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut ordered = std::collections::BTreeMap::new();
@@ -55,6 +71,23 @@ impl Args {
         ExitCode::from(code)
     }
 }
+fn watcher_health() -> ExitCode {
+    match crate::external::doctor::watcher_health() {
+        Ok(finding) if finding.ok => {
+            println!("{}", finding.message);
+            ExitCode::SUCCESS
+        }
+        Ok(finding) => {
+            eprintln!(
+                "WARNING: Coordinator watcher events may be missing. {}",
+                finding.message
+            );
+            ExitCode::FAILURE
+        }
+        Err(e) => super::report_error(ExitCode::from(START_FAILED), e),
+    }
+}
+
 fn print(check: &Check) {
     let mut line = check.line();
     if !check.result.command.is_empty() {

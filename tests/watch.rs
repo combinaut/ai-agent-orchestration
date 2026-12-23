@@ -28,6 +28,7 @@ fn setup(root: &Path) {
     run(root, "answers");
     run(root, "answers");
     run(root, "inbox");
+    assert!(root.join("inbox.heartbeat").is_file());
     assert_eq!(
         fs::read_to_string(root.join("coordinator-feed.log"))
             .unwrap()

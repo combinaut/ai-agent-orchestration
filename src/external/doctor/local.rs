@@ -60,25 +60,7 @@ pub(super) const CHECKS: &[Probe] = &[
 ];
 impl Context {
     fn watchers(&self) -> Finding {
-        let author = self
-            .values
-            .get("ORCH_PR_AUTHOR")
-            .is_some_and(|s| !s.is_empty());
-        doctor::watchers(author, |name| {
-            let beat = self.state.join(format!("watchers/{name}.heartbeat"));
-            if !beat.is_file() {
-                return None;
-            }
-            Some(
-                beat.metadata()
-                    .ok()?
-                    .modified()
-                    .ok()?
-                    .elapsed()
-                    .unwrap_or_default()
-                    .as_secs_f64(),
-            )
-        })
+        watcher_health(&self.values, &self.state.join("watchers"))
     }
     pub(super) fn agents(&self) -> Result<Finding> {
         let mut cmd = Exec::cmd(self.herdr()).args(["agent", "list"]);
@@ -170,6 +152,18 @@ impl Context {
         Ok(Finding::good("Codex rules and skills are installed."))
     }
 }
+pub(super) fn watcher_health(values: &crate::domain::settings::Values, dir: &Path) -> Finding {
+    let author = values.get("ORCH_PR_AUTHOR").is_some_and(|s| !s.is_empty());
+    doctor::watchers(author, |name| {
+        let meta = dir.join(format!("{name}.heartbeat")).metadata().ok()?;
+        meta.is_file()
+            .then(|| meta.modified().ok())??
+            .elapsed()
+            .ok()
+            .map(|age| age.as_secs_f64())
+    })
+}
+
 fn same(path: &Path, target: &Path) -> bool {
     let (Ok(a), Ok(b)) = (fs::metadata(path), fs::metadata(target)) else {
         return false;

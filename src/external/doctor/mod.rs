@@ -24,6 +24,15 @@ pub(crate) use done::{DoneCheck, DoneState, verify_done};
 mod install;
 mod local;
 pub(crate) use local::binding;
+
+pub(crate) fn watcher_health() -> std::result::Result<Finding, String> {
+    let paths = crate::paths::Paths::from_env().map_err(|e| e.to_string())?;
+    let values = settings::resolved().map_err(|e| e.to_string())?;
+    Ok(local::watcher_health(
+        &values,
+        &paths.orch.state("watchers"),
+    ))
+}
 mod tools;
 pub(crate) use advice::ask;
 type Result<T> = std::result::Result<T, Error>;

@@ -103,6 +103,7 @@ pub(crate) fn configuration(values: &Values) -> Finding {
 pub(crate) fn watchers(author: bool, age: impl Fn(&str) -> Option<f64>) -> Finding {
     let late = [
         "context", "workers", "hog", "balance", "host", "audit", "pulls", "todo", "answers",
+        "inbox",
     ]
     .into_iter()
     .filter(|s| author || !matches!(*s, "audit" | "pulls"))
