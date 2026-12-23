@@ -1,4 +1,5 @@
 use super::{Error, Herdr, Result, Values, env, gemini, git, pane};
+mod resume;
 use crate::domain::agents::{close, start::valid_pane};
 use std::{
     fs,
@@ -7,14 +8,27 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
-fn lookup(client: &impl Herdr, pane: &str, own: &str, workspace: &str) -> Result<close::Worker> {
+fn lookup(
+    client: &impl Herdr,
+    pane: &str,
+    own: &str,
+    workspace: &str,
+    home: &Path,
+) -> Result<close::Worker> {
     close::check_target(pane, own, workspace)?;
     let caller = client.query(&["agent", "get", own])?;
     let name = close::caller(own, &caller["agent"], workspace)?;
     let agent = &client.query(&["agent", "get", pane])?["agent"];
     let id = close::worker_workspace(pane, agent)?;
     let row = client.query(&["workspace", "get", id])?;
-    close::facts(name, pane, workspace, agent, &row["workspace"])
+    let mut worker = close::facts(name, pane, workspace, agent, &row["workspace"])?;
+    if worker.kind == "agy" && worker.session.is_some() {
+        worker.session =
+            gemini::conversation::resolve(home, Path::new(&worker.tree)).or(worker.session);
+    } else if worker.session.is_none() && agent["pane_id"] == pane {
+        worker.session = resume::mapped(client, pane, &worker.kind, home);
+    }
+    Ok(worker)
 }
 
 pub(crate) fn worker(
@@ -30,13 +44,8 @@ pub(crate) fn worker(
     }
     let own = env::var("HERDR_PANE_ID").unwrap_or_default();
     let workspace = env::var("HERDR_WORKSPACE_ID").unwrap_or_default();
-    let mut facts =
-        lookup(client, id, &own, &workspace).map_err(|e| Error::Refused(e.to_string()))?;
-    if facts.kind == "agy"
-        && let Some(session) = gemini::conversation::resolve(home, Path::new(&facts.tree))
-    {
-        facts.session = session;
-    }
+    let facts =
+        lookup(client, id, &own, &workspace, home).map_err(|e| Error::Refused(e.to_string()))?;
     let stamp = jiff::ZonedDateTime::now()
         .strftime("%F %H:%M %Z")
         .to_string();
@@ -45,6 +54,9 @@ pub(crate) fn worker(
         eprintln!("{e}");
         Error::Message(format!("{id} was not closed; no recovery line written"))
     })?;
+    if facts.session.is_none() {
+        eprintln!("WARNING: {id} closed without a verified resume session ID.");
+    }
     let dir = pane::folder(
         &settings["ORCH_USER_TODO_STATUS_DIR"],
         home.join(".claude/coordinator/status"),

@@ -1,13 +1,20 @@
 use super::{Path, Result, Stdio, cli, files, fs, record};
 use std::os::unix::fs::PermissionsExt;
-pub(super) fn foreground(pane: &str) -> Result<i32> {
-    if std::env::var("CALLER").as_deref().unwrap_or("p") != pane {
-        return Ok(0);
+pub(super) fn foreground(pane: &str) -> Result<Vec<super::Value>> {
+    if let Ok(pids) = std::env::var("LIVE_PIDS") {
+        return pids
+            .split(',')
+            .map(|pid| Ok(super::json!({"pid":pid.parse::<u32>()?})))
+            .collect();
     }
-    Ok(rustix::process::getppid()
+    if std::env::var("CALLER").as_deref().unwrap_or("p") != pane {
+        return Ok(vec![super::json!({"pid":0})]);
+    }
+    let pid = rustix::process::getppid()
         .ok_or("no parent")?
         .as_raw_nonzero()
-        .get())
+        .get();
+    Ok(vec![super::json!({"pid":pid})])
 }
 pub(super) fn checks() -> Result {
     let dir = tempfile::tempdir()?;

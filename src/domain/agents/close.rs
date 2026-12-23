@@ -44,7 +44,7 @@ pub(crate) struct Worker {
     pub(crate) caller: String,
     pub(crate) tree: String,
     pub(crate) kind: String,
-    pub(crate) session: String,
+    pub(crate) session: Option<String>,
     name: String,
     pane: String,
 }
@@ -96,27 +96,35 @@ pub(crate) fn facts(
         tree: tree.into(),
         name: text(&agent["name"], "unnamed").into(),
         kind: text(&session["agent"], text(&agent["agent"], "")).into(),
-        session: text(&session["value"], "unknown").into(),
+        session: session["value"]
+            .as_str()
+            .filter(|s| !matches!(s.trim(), "" | "unknown"))
+            .map(str::to_owned),
     })
 }
 
 impl Worker {
     pub(crate) fn line(&self, stamp: &str, branch: &str, task: &str, report: &str) -> String {
-        let resume = providers::find(&self.kind).map_or("session", |t| t.resume);
+        let resume = self.session.as_ref().map_or_else(
+            || "session ID unavailable".into(),
+            |session| {
+                let command = providers::find(&self.kind).map_or("session", |t| t.resume);
+                format!("{command} {}", cell(session))
+            },
+        );
         let report = if report.trim().is_empty() {
             "none"
         } else {
             report
         };
         format!(
-            "- {stamp} {} ({}): {} | report {} | branch {} | worktree {} | resume: {resume} {}",
+            "- {stamp} {} ({}): {} | report {} | branch {} | worktree {} | resume: {resume}",
             cell(&self.pane),
             cell(&self.name),
             cell(task),
             cell(report),
             cell(branch),
-            cell(&self.tree),
-            cell(&self.session)
+            cell(&self.tree)
         )
     }
 }

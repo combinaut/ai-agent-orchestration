@@ -23,8 +23,8 @@ fn fake() -> Result {
             json!({"panes":[{"pane_id":"p","workspace_id":"w","agent":"codex"},{"pane_id":"q","workspace_id":"a"}]})
         }
         ["pane", "process-info", "--pane", pane] => {
-            let pid = signal::foreground(pane)?;
-            json!({"process_info":{"shell_pid":99_999_999,"pane_id":pane,"foreground_processes":[{"pid":pid}]}})
+            let processes = signal::foreground(pane)?;
+            json!({"process_info":{"shell_pid":99_999_999,"pane_id":pane,"foreground_processes":processes}})
         }
         ["pane", "get", _] => {
             json!({"pane":{"cwd":env::var("PANE_DIR").or_else(|_|env::var("HOME"))?}})

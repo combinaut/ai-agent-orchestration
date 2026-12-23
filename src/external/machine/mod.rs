@@ -69,6 +69,31 @@ impl From<Signal> for process::Signal {
 }
 
 #[cfg(target_os = "macos")]
+pub(crate) fn started_ms(pid: ProcessId) -> Option<u64> {
+    let info = proc_pidinfo::proc_pidinfo::<proc_pidinfo::ProcBSDInfo>(proc_pidinfo::Pid(
+        pid.get().unsigned_abs(),
+    ))
+    .ok()??;
+    info.pbi_start_tvsec
+        .checked_mul(1000)?
+        .checked_add(info.pbi_start_tvusec / 1000)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn started_ms(pid: ProcessId) -> Option<u64> {
+    let ticks = identity(pid)?.start.parse::<u64>().ok()?;
+    let stat = std::fs::read_to_string("/proc/stat").ok()?;
+    let boot = stat
+        .lines()
+        .find_map(|line| line.strip_prefix("btime "))?
+        .parse::<u64>()
+        .ok()?;
+    let hz = rustix::param::clock_ticks_per_second();
+    boot.checked_mul(1000)?
+        .checked_add(ticks.checked_mul(1000)?.checked_div(hz)?)
+}
+
+#[cfg(target_os = "macos")]
 fn identity(pid: ProcessId) -> Option<Identity> {
     use proc_pidinfo::{ProcBSDInfo, proc_pidinfo};
 

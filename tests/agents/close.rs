@@ -11,6 +11,9 @@ pub(super) fn fake(words: &[&str]) -> Result<Value> {
             std::process::exit(1)
         }
         ["agent", "get", "p"] if env::var_os("LOOKUP").is_some() => Err("lookup failed".into()),
+        ["agent", "get", "p"] if env::var_os("MISSING_ID").is_some() => {
+            Ok(json!({"agent":{"name":"job","pane_id":"p","agent":"claude","workspace_id":"w"}}))
+        }
         ["workspace", "get", "w"] if env::var_os("PARTIAL").is_some() => {
             print!("partial\tcell");
             std::process::exit(1)
@@ -57,7 +60,8 @@ pub(super) fn checks() -> Result {
     assert!(fs::read_to_string(&status)?.contains(&s));
     check_ledger(&root)?;
     failure_codes(cmd, &status)?;
-    pane(home)
+    pane(home)?;
+    worker_recovery::mapped_resume_requires_the_current_foreground_session()
 }
 fn check_ledger(root: &Path) -> Result {
     let ledger = fs::read_to_string(root.join("usage-ledger.tsv"))?;
@@ -118,3 +122,6 @@ fn title(home: &Path) -> Result {
     assert_eq!(&bytes, b"\x1b]0;demo\x07");
     Ok(())
 }
+
+#[path = "worker_recovery.rs"]
+mod worker_recovery;
