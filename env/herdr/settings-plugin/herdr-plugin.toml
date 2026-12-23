@@ -10,7 +10,7 @@ id = "view"
 title = "Settings Orchestrator"
 placement = "popup"
 width = 94
-height = 42
+height = 28
 command = ["orch", "popup", "settings"]
 
 [[actions]]

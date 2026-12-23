@@ -14,40 +14,78 @@ fn every_global_setting_has_one_row_and_help() {
 }
 
 #[test]
-fn tab_screens() {
-    let (mut app, _home) = status_setup();
+fn sidebar_options_have_one_page_each() {
+    use crate::domain::agents::{Groups, Options};
+    let defaults = Groups::default();
+    let mut groups = Groups::default();
+    for row in catalog::sidebar::DISPLAY.iter() {
+        row.normalize(&mut groups, "Text");
+    }
+    let expected = [
+        (Page::Order, &["bands"][..]),
+        (
+            Page::Rows,
+            &["label", "icons", "headers", "gap", "trim"][..],
+        ),
+        (
+            Page::Marks,
+            &[
+                "marks",
+                "animate",
+                "hold_done",
+                "hold_question",
+                "grace",
+                "fresh",
+                "stale",
+            ][..],
+        ),
+        (
+            Page::Theme,
+            &["palette", "theme", "path", "branch", "extras"][..],
+        ),
+    ];
+    for (page, keys) in expected {
+        assert_eq!(
+            catalog::sidebar::options(page)
+                .map(|row| row.key)
+                .collect::<Vec<_>>(),
+            keys
+        );
+    }
+    assert_eq!(
+        Options::new(&groups, "Text").choice("icons"),
+        Options::new(&defaults, "Text").choice("icons")
+    );
+    assert_eq!(groups.options.len(), catalog::sidebar::DISPLAY.len());
+}
+
+#[test]
+fn page_screens() {
+    let (mut app, _home) = super::sidebar::popup();
     app.status_values = crate::external::statusline::Preview::sample(true);
     app.store = crate::test_store(std::path::Path::new("~/.claude/orchestration.toml"), true);
-    for (tab, title) in TABS {
-        app.visit(tab);
-        insta::assert_snapshot!(title.replace(' ', "_"), picture(&mut app, 100, 36));
+    let names = [
+        "order",
+        "rows",
+        "marks",
+        "theme",
+        "status",
+        "Panels",
+        "Models",
+        "Source_control",
+        "Doctor",
+        "Update",
+        "Advanced",
+    ];
+    for (page, name) in PAGES.map(|(page, _)| page).into_iter().zip(names) {
+        app.visit(page);
+        insta::assert_snapshot!(name, picture(&mut app, 94, 28));
     }
 }
 
 #[test]
-fn native_tabs_wrap_in_both_directions() {
-    let (mut app, _home) = setup(Tab::Appearance);
-    app.event(&key(Key::Left));
-    assert!(app.tab == Tab::Advanced);
-    app.event(&key(Key::Right));
-    assert!(app.tab == Tab::Appearance);
-    assert_eq!(
-        TABS.map(|(_, name)| name),
-        [
-            "Appearance",
-            "Panels",
-            "Models",
-            "Source control",
-            "Doctor",
-            "Update",
-            "Advanced"
-        ]
-    );
-}
-
-#[test]
 fn notification_retry_is_separate_from_unsaved_edits() {
-    let (mut app, _home) = setup(Tab::Panels);
+    let (mut app, _home) = setup(Page::Panels);
     app.draft.pending.push("herdr.todo_popup");
     assert!(!picture(&mut app, 100, 36).contains("not applied"));
     type_text(&mut app, " ");
@@ -58,7 +96,7 @@ fn notification_retry_is_separate_from_unsaved_edits() {
 
 #[test]
 fn escape_backs_out_of_search_and_q_closes_the_list() {
-    let (mut app, _home) = setup(Tab::Panels);
+    let (mut app, _home) = setup(Page::Panels);
     type_text(&mut app, "/todo");
     burst(&mut app, &[key(Key::Enter), key(Key::Esc)]);
     assert!(app.query.is_none());
@@ -69,7 +107,7 @@ fn escape_backs_out_of_search_and_q_closes_the_list() {
 
 #[test]
 fn escape_leaves_the_field_first_and_closes_the_popup_second() {
-    let (mut app, _home) = setup(Tab::SourceControl);
+    let (mut app, _home) = setup(Page::SourceControl);
     let original = "[pr]\nauthor = 'me'\n";
     std::fs::write(app.store.path(), original).unwrap();
     burst(
@@ -85,10 +123,10 @@ fn escape_leaves_the_field_first_and_closes_the_popup_second() {
 
 #[test]
 fn change_count_tracks_only_distinct_values() {
-    let (mut app, _home) = setup(Tab::Advanced);
+    let (mut app, _home) = setup(Page::Advanced);
     app.stage(app.current().unwrap(), "01800").unwrap();
     assert!(!picture(&mut app, 100, 20).contains("not applied"));
-    app.visit(Tab::Panels);
+    app.visit(Page::Panels);
     type_text(&mut app, " ");
     assert!(picture(&mut app, 100, 20).contains("1 change not applied"));
     app.event(&key(Key::Down));
@@ -101,12 +139,12 @@ fn change_count_tracks_only_distinct_values() {
 }
 
 #[test]
-fn apply_saves_from_every_tab() {
-    for (tab, name) in TABS {
-        let (mut app, _home) = setup(Tab::Panels);
+fn apply_saves_from_every_page() {
+    for (page, name) in PAGES {
+        let (mut app, _home) = setup(Page::Panels);
         let feed = super::writes::monitor(&app);
         type_text(&mut app, " ");
-        app.visit(tab);
+        app.visit(page);
         type_text(&mut app, "a");
         assert!(feed.is_file(), "{name}: {}", app.notice);
         assert!(app.draft.edits.is_empty());

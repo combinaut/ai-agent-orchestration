@@ -50,7 +50,7 @@ fn exercise(action: Action, home: &Path) {
     let first = picture(&mut master, b"\x1b[?2026l");
     assert!(first.contains("Sidebar"));
     match action {
-        Action::Save => master.write_all(b"\t aq").unwrap(),
+        Action::Save => master.write_all(b"\x1b[B\x1b[B\x1b[B\x1b[B\t aq").unwrap(),
         Action::Send(sig) => kill_process(
             Pid::from_raw(child.0.pid().try_into().unwrap()).unwrap(),
             sig,
@@ -95,12 +95,12 @@ fn terminal_restoration_and_pane_loss() {
 }
 
 #[test]
-fn doctor_tab_receives_background_checks() {
+fn named_doctor_page_receives_background_checks() {
     let home = tempfile::tempdir().unwrap();
     let (mut master, slave) = terminal();
     let child = Popup(
         Exec::cmd(env!("CARGO_BIN_EXE_orch"))
-            .args(["popup", "settings"])
+            .args(["popup", "settings", "--tab", "Doctor"])
             .env_clear()
             .env("HOME", home.path())
             .env("PATH", "/usr/bin:/bin")
@@ -111,7 +111,6 @@ fn doctor_tab_receives_background_checks() {
             .unwrap(),
     );
     picture(&mut master, b"\x1b[?2026l");
-    master.write_all(b"\x1b[C\x1b[C\x1b[C\x1b[C").unwrap();
     picture_all(&mut master, &[b"Watchers", b"Settings"]);
     master.write_all(b"q").unwrap();
     picture(&mut master, b"\x1b[?1049l");

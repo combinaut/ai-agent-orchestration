@@ -46,6 +46,13 @@ impl Panel {
         }
     }
 
+    pub(in crate::tui::settings) fn click_colour(&mut self, index: usize) {
+        if let Some(picker) = &mut self.picker {
+            picker.index = index;
+            self.confirm_colour();
+        }
+    }
+
     fn confirm_colour(&mut self) {
         let (Some(picker), Some(edits)) = (self.picker.take(), &mut self.edits) else {
             return;

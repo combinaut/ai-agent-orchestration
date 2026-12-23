@@ -14,10 +14,12 @@ fn settings_status_line_probes_style_on_each_visit() {
             format!(r#"{{"outputStyle":"{style}"}}"#),
         )
         .unwrap();
-        master.write_all(b"\t").unwrap();
+        master.write_all(b"\x1b[B\x1b[B\x1b[B\x1b[B").unwrap();
         picture(&mut master, style.as_bytes());
-        master.write_all(b"\x1b[Z").unwrap();
-        picture(&mut master, b"idebar:");
+        master.write_all(b"\x1b[A").unwrap();
+        picture(&mut master, b"Theme & tab bar");
+        master.write_all(b"\x1b[A\x1b[A\x1b[A").unwrap();
+        picture(&mut master, b"Coordinator");
     }
     master.write_all(b"q").unwrap();
     picture(&mut master, b"\x1b[?1049l");
@@ -60,7 +62,7 @@ fn settings_preview_matches_statusline_usage_with_and_without_font() {
         let (mut master, slave) = terminal();
         let child = launch_with(home.path(), &slave, &[("NO_COLOR", "1")]);
         picture(&mut master, b"\x1b[?2026l");
-        master.write_all(b"\t").unwrap();
+        master.write_all(b"\x1b[B\x1b[B\x1b[B\x1b[B").unwrap();
         assert_preview(&mut master, &escapes, &usage);
         master.write_all(b"q").unwrap();
         picture(&mut master, b"\x1b[?1049l");

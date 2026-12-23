@@ -4,10 +4,21 @@ use ratatui::{
     layout::{Margin, Rect},
     style::Style,
     text::{Line, Span},
+    widgets::{Block, Borders},
 };
 
 pub(in crate::tui) fn content_area(area: Rect) -> Rect {
     area.inner(Margin::new(1, 1))
+}
+
+pub(in crate::tui) fn titled(frame: &mut Frame, area: Rect, title: &'static str) -> Rect {
+    let block = Block::new()
+        .borders(Borders::ALL)
+        .border_style(theme::HINT)
+        .title(Line::styled(format!(" {title} "), theme::BOLD));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    inner
 }
 
 pub(in crate::tui) fn divider(frame: &mut Frame, row: Rect) {

@@ -2,15 +2,16 @@
 source: src/tui/settings/tests/mod.rs
 expression: next
 ---
-
-  source control
- ────────────────────
-   a-long-value-that-
- wraps
- ▸ second
- Chooses which
- repositories can be
- opened by pull
-
- Enter edit · a add ·
- x delete · J/K move
+┌ Settings Orchestrat┐
+│                    │
+│Source control      │
+│                    │
+│  a-long-value-that-│
+│wraps               │
+│▸ second            │
+│Chooses which       │
+│repositories can be │
+│                    │
+│ Enter edit · a add │
+│ · x delete · J/K   │
+└────────────────────┘

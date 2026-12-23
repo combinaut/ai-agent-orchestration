@@ -1,5 +1,7 @@
-use super::{App, Editor, Focus, Result, Row, Tab, editor::choices};
+use super::{App, Editor, Focus, Page, Result, Row, editor::choices};
 use crate::tui::widgets::step;
+
+mod browse;
 use crossterm::event::{
     Event, KeyCode as Key, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
 };
@@ -78,47 +80,6 @@ impl App {
         Ok(())
     }
 
-    pub(super) fn browse(&mut self, key: Key) -> Result<()> {
-        if key == Key::Char('a') {
-            return self.apply();
-        }
-        if self.update_open() && self.update.scroll_key(key) {
-            return Ok(());
-        }
-        if self.update_open() && key == Key::Char('u') {
-            self.update.apply();
-            return Ok(());
-        }
-        if self.doctor_open() && self.doctor_key(key) {
-            return Ok(());
-        }
-        match key {
-            Key::Esc if self.query.is_some() => self.leave_search(),
-            Key::Char('q') | Key::Esc => self.quit(),
-            Key::Left | Key::Right if self.query.is_none() => self.switch(key == Key::Right),
-            Key::Char('/') => {
-                self.focus = Focus::Filter;
-                self.query = Some(tui_input::Input::default());
-                self.index = 0;
-            }
-            Key::Tab | Key::BackTab if self.appearance_open() => self.switch_section(),
-            Key::Char('o') if self.tab == Tab::Advanced && self.query.is_none() => {
-                self.open_editor = true;
-            }
-            _ if self.sidebar_open() => self.sidebar_key(key),
-            _ => return self.selected(key),
-        }
-        Ok(())
-    }
-
-    fn quit(&mut self) {
-        self.focus = if self.changes() == 0 && self.draft.pending.is_empty() {
-            Focus::Exit
-        } else {
-            Focus::Close
-        };
-    }
-
     fn selected(&mut self, key: Key) -> Result<()> {
         let Some(row) = self.current() else {
             return Ok(());
@@ -128,9 +89,8 @@ impl App {
         }
         match key {
             Key::Up | Key::Down => self.index = step(self.index, key, self.visible().len()),
-            Key::Enter if row.tab == Tab::Appearance => {
-                self.visit(row.tab);
-                self.switch_section();
+            Key::Enter if row.page == Page::Status => {
+                self.visit(row.page);
             }
             Key::Enter => self.open(row)?,
             Key::Char('r') => {

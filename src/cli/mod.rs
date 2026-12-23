@@ -144,7 +144,7 @@ enum Popup {
     /// Answer a Markdown question.
     Questions { path: std::path::PathBuf },
     /// Edit global settings.
-    Settings,
+    Settings(settings::PopupArgs),
 }
 mod agy;
 mod entry;

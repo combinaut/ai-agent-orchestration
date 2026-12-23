@@ -1,39 +1,32 @@
 ---
 source: src/tui/settings/tests/screens.rs
-expression: "picture(&mut app, 100, 36)"
+expression: "picture(&mut app, 94, 28)"
 ---
-
-  appearance  panels  models  source control  doctor  update  advanced
- ──────────────────────────────────────────────────────────────────────────────────────────────────
- Checking for updates...
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- / filter
-                                     [ a apply ]  [ esc close ]
+┌ Settings Orchestrator ─────────────────────────────────────────────────────────────────────┐
+│                                                                                            │
+│   Sidebar            │  Update                                                             │
+│     Order & colours  │                                                                     │
+│     Rows             │  Checking for updates...                                            │
+│     Marks & timing   │                                                                     │
+│     Theme & tab bar  │                                                                     │
+│   Status line        │                                                                     │
+│   Panels             │                                                                     │
+│   Models             │                                                                     │
+│   Source control     │                                                                     │
+│   Doctor             │                                                                     │
+│ ▸ Update             │                                                                     │
+│   Advanced           │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│ / filter                                                                                   │
+│                                 [ a apply ]  [ esc close ]                                 │
+└────────────────────────────────────────────────────────────────────────────────────────────┘

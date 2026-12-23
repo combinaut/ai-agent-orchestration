@@ -39,7 +39,8 @@ fn fixture() -> (App, tempfile::TempDir) {
         crate::test_store(&home.path().join("settings.toml"), true),
         super::super::Draft::default(),
     );
-    app.visit(Tab::Doctor);
+    app.visit(Page::Doctor);
+    app.side = super::super::Side::Page;
     app.ready();
     let (send, recv) = sync_channel(3);
     app.doctor.job = Some(recv);
@@ -59,34 +60,45 @@ fn fixture() -> (App, tempfile::TempDir) {
 #[test]
 fn problems_first_and_fix_all_preview() {
     let (mut app, _home) = fixture();
-    insta::assert_snapshot!("problems", picture(&mut app, 96, 12));
+    insta::assert_snapshot!("problems", picture(&mut app, 96, 18));
     app.browse(Key::Char('f')).unwrap();
     app.browse(Key::Enter).unwrap();
     assert!(app.doctor.mode == Mode::Preview);
-    insta::assert_snapshot!("fix_all", picture(&mut app, 96, 12));
+    insta::assert_snapshot!("fix_all", picture(&mut app, 96, 18));
     app.browse(Key::Esc).unwrap();
     assert!(app.doctor.mode == Mode::Overview);
     assert!(!app.store.path().exists());
     assert!(app.doctor.process.is_none());
 }
 
+fn click_action(app: &mut App, mouse: MouseButton, button: Button) {
+    picture(app, 96, 18);
+    let rect = app
+        .hits
+        .iter()
+        .find_map(|&(rect, hit)| match hit {
+            super::super::Hit::Doctor(action) if action == button => Some(rect),
+            _ => None,
+        })
+        .unwrap();
+    app.event(&click(mouse, rect.x, rect.y));
+}
+
 #[test]
 fn mouse_targets_only_the_visible_action() {
     let (mut app, _home) = fixture();
-    picture(&mut app, 96, 12);
-    app.event(&click(MouseButton::Right, 31, 3));
+    click_action(&mut app, MouseButton::Right, Button::Fix(0));
     assert!(app.doctor.mode == Mode::Overview);
-    app.event(&click(MouseButton::Left, 31, 3));
-    let preview = picture(&mut app, 96, 12);
+    click_action(&mut app, MouseButton::Left, Button::Fix(0));
+    let preview = picture(&mut app, 96, 18);
     assert!(preview.contains("watcher services") && preview.contains("models.architect"));
-    app.event(&click(MouseButton::Left, 13, 8));
+    click_action(&mut app, MouseButton::Left, Button::Cancel);
     assert!(app.doctor.mode == Mode::Overview);
-    picture(&mut app, 96, 12);
-    app.event(&click(MouseButton::Left, 31, 4));
-    let single = picture(&mut app, 96, 12);
+    click_action(&mut app, MouseButton::Left, Button::Fix(1));
+    let single = picture(&mut app, 96, 18);
     assert!(!single.contains("watcher services") && single.contains("models.architect"));
     assert!(!app.store.path().exists());
-    app.event(&click(MouseButton::Left, 3, 8));
+    click_action(&mut app, MouseButton::Left, Button::Run);
     assert!(
         fs::read_to_string(app.store.path())
             .unwrap()
@@ -104,10 +116,10 @@ fn stale_change_fails_and_next_model_is_saved() {
     app.doctor.checks.insert(0, stale);
     app.browse(Key::Char('a')).unwrap();
     app.browse(Key::Enter).unwrap();
-    picture(&mut app, 100, 12);
+    picture(&mut app, 100, 18);
     assert!(!app.store.path().exists());
     app.browse(Key::Enter).unwrap();
-    let log = picture(&mut app, 100, 12);
+    let log = picture(&mut app, 100, 18);
     assert!(
         log.contains("changed since diagnosis") && log.contains("Saved models.architect"),
         "{log}"
@@ -137,9 +149,9 @@ fn keyboard_row_cancel_and_confirm_preserves_other_edits() {
 #[test]
 fn doctor_shows_apply_and_saves_on_close() {
     let (mut app, _home) = fixture();
-    app.visit(Tab::Panels);
+    app.visit(Page::Panels);
     app.browse(Key::Char(' ')).unwrap();
-    app.visit(Tab::Doctor);
+    app.visit(Page::Doctor);
     let screen = picture(&mut app, 96, 16);
     assert!(screen.contains("1 change not applied") && screen.contains("[ a apply ]"));
     assert!(screen.contains("Enter fix · f fix all"));

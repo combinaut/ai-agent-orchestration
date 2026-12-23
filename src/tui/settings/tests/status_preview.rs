@@ -88,17 +88,18 @@ fn worktree_hides_branch_and_default_style_and_respects_order() {
 
 #[test]
 fn status_and_panel_edits_apply_from_models() {
-    let (mut app, _home) = super::fixture(Tab::Panels, false);
+    let (mut app, _home) = super::fixture(Page::Panels, false);
     fs::write(app.store.path(), "[pr]\nauthor='x'\n").unwrap();
     type_text(&mut app, " ");
     app.event(&key(Key::Left));
-    app.event(&key(Key::Tab));
+    burst(&mut app, &[key(Key::Up), key(Key::Tab)]);
     type_text(&mut app, "J");
     assert_eq!(
         fs::read_to_string(app.store.path()).unwrap(),
         "[pr]\nauthor='x'\n"
     );
-    app.visit(Tab::Models);
+    burst(&mut app, &[key(Key::Left), key(Key::Down), key(Key::Down)]);
+    assert_eq!(app.page.title(), "Models");
     assert!(picture(&mut app, 100, 26).contains("2 changes not applied"));
     let feed = super::writes::monitor(&app);
     type_text(&mut app, "a");

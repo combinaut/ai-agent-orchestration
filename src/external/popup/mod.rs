@@ -34,7 +34,7 @@ pub(crate) fn edit(path: &Path) -> Result<()> {
 }
 
 mod session;
-pub(crate) use session::{Session, occupied, open};
+pub(crate) use session::{Session, occupied, open, open_with};
 
 pub(crate) fn now() -> f64 {
     jiff::Timestamp::now().as_duration().as_secs_f64()

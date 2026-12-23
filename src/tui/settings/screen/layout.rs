@@ -1,9 +1,10 @@
-use super::{App, Frame, Hit, Line, Rect, Tab, height, paragraph};
+use super::{App, Focus, Frame, Hit, Line, Page, Rect, height, paragraph};
 use crate::tui::{
     theme::{HINT, clean},
     window,
 };
 use ratatui::{
+    layout::Margin,
     style::Stylize,
     widgets::{Paragraph, Wrap},
 };
@@ -29,10 +30,6 @@ fn inset(mut area: Rect, n: u16) -> Rect {
     area
 }
 
-pub(super) fn rule(frame: &mut Frame, area: &mut Rect) {
-    window::divider(frame, take(area, 1));
-}
-
 impl App {
     pub(super) fn header(&mut self, frame: &mut Frame, area: &mut Rect) {
         if let Some(q) = &self.query {
@@ -40,7 +37,7 @@ impl App {
                 Line::from(format!("/ filter: {q}▏")).style(HINT),
                 take(area, 1),
             );
-        } else if self.tab == Tab::Advanced && area.height > 4 {
+        } else if self.page == Page::Advanced && area.height > 4 {
             self.file_row(frame, area);
         }
     }
@@ -84,20 +81,23 @@ impl App {
 
     pub(super) fn footer_rows(&mut self, frame: &mut Frame, area: &mut Rect) {
         self.footer_buttons(frame, area);
-        let width = area.width;
+        let width = area.width.saturating_sub(2);
         let wrap = Wrap { trim: true };
         let keys = Paragraph::new(self.footer()).wrap(wrap).style(HINT);
         let hints = height(&keys, width)
             .min(2)
             .min(area.height.saturating_sub(2));
-        frame.render_widget(keys, bottom(area, hints));
+        frame.render_widget(keys, bottom(area, hints).inner(Margin::new(1, 0)));
         let extra = self.feedback();
         if !extra.lines.is_empty() {
             let feedback = Paragraph::new(extra).wrap(wrap);
             let total = height(&feedback, width);
             let n = total.min(area.height.saturating_sub(1));
             let scroll = total.saturating_sub(n);
-            frame.render_widget(feedback.scroll((scroll, 0)), bottom(area, n));
+            frame.render_widget(
+                feedback.scroll((scroll, 0)),
+                bottom(area, n).inner(Margin::new(1, 0)),
+            );
         }
     }
 
@@ -110,7 +110,12 @@ impl App {
         } else {
             height(&help, width).min(area.height.saturating_sub(4))
         };
-        let room = area.height.saturating_sub(details);
+        let available = area.height.saturating_sub(details);
+        let room = if self.page == Page::Advanced {
+            available
+        } else {
+            available.min(15)
+        };
         let mut tail = *area;
         *area = take(&mut tail, room.min(self.content_height(width)));
         if details > 0 {
@@ -130,7 +135,7 @@ impl App {
             bottom(area, 1),
             Some("[ a apply ]"),
             "[ esc close ]",
-            true,
+            false,
         );
         if let Some(rect) = apply {
             self.hits.push((rect, Hit::Apply));
@@ -153,6 +158,13 @@ impl App {
         if n > 0 {
             let suffix = if n == 1 { "" } else { "s" };
             lines.push(Line::from(format!("{n} change{suffix} not applied")).yellow());
+        }
+        if matches!(self.focus, Focus::Close) {
+            lines.push(Line::from(if n == 0 {
+                "Retry before closing?"
+            } else {
+                "Apply changes before closing?"
+            }));
         }
         lines.into()
     }

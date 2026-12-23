@@ -1,0 +1,32 @@
+---
+source: src/tui/settings/tests/layout.rs
+expression: "picture(&mut app, width, 28)"
+---
+┌ Settings Orchestrator ───────────────────┐
+│                                          │
+│   Sidebar                                │
+│ ▸   Order & colours                      │
+│     Rows                                 │
+│     Marks & timing                       │
+│     Theme & tab bar                      │
+│   Status line                            │
+│   Panels                                 │
+│   Models                                 │
+│   Source control                         │
+│   Doctor                                 │
+│   Update                                 │
+│   Advanced                               │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│ ↵ open  / filter                         │
+│        [ a apply ]  [ esc close ]        │
+└──────────────────────────────────────────┘

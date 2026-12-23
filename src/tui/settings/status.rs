@@ -1,4 +1,4 @@
-use super::{App, Result, Row};
+use super::{App, Result, Row, rows::Item};
 use crate::domain::statusline::Prompt;
 use crate::{domain::settings::BLOCKS, tui::widgets::step};
 use ansi_to_tui::IntoText;
@@ -36,7 +36,23 @@ fn label(name: &str) -> &'static str {
 const MODEL: &str = "Opus 5.5";
 
 impl App {
-    pub(super) fn block_line(&self, name: &str, on: bool) -> String {
+    pub(super) fn status_items(&self) -> (Vec<Item>, usize) {
+        let mut rows: Vec<_> = self
+            .blocks
+            .iter()
+            .enumerate()
+            .map(|(i, &(name, on))| Item::entry(i, self.block_line(name, on)))
+            .collect();
+        rows.extend(
+            self.preview()
+                .lines
+                .into_iter()
+                .map(|line| Item { index: None, line }),
+        );
+        (rows, self.index)
+    }
+
+    fn block_line(&self, name: &str, on: bool) -> String {
         let values = &self.status_values;
         let note = match name {
             "branch" => " (hidden in a worktree)",
@@ -65,7 +81,7 @@ impl App {
                 &usage
             }
         };
-        let mark = super::appearance::state_mark(on);
+        let mark = if on { '✓' } else { '✗' };
         format!("{mark} {:<22}{shown}{note}", label(name))
     }
 

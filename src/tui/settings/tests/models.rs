@@ -11,7 +11,7 @@ fn select(app: &mut App, name: &str) {
 
 #[test]
 fn model_picker_shows_setup_choices_and_marks() {
-    let (mut app, _home) = setup(Tab::Models);
+    let (mut app, _home) = setup(Page::Models);
     select(&mut app, "models.coordinator");
     let current = TOOLS[0].known[0];
     std::fs::write(
@@ -28,7 +28,8 @@ fn model_picker_shows_setup_choices_and_marks() {
         assert!(
             screen
                 .lines()
-                .any(|line| line.contains(model) && line.ends_with(mark)),
+                .any(|line| line.contains(model)
+                    && line.trim_end_matches(['│', ' ']).ends_with(mark)),
             "{screen}"
         );
     }
@@ -39,7 +40,7 @@ fn model_picker_shows_setup_choices_and_marks() {
 
 #[test]
 fn picking_a_model_stages_it_until_apply() {
-    let (mut app, _home) = setup(Tab::Models);
+    let (mut app, _home) = setup(Page::Models);
     super::writes::monitor(&app);
     select(&mut app, "models.coordinator");
     burst(
@@ -65,7 +66,7 @@ fn picking_a_model_stages_it_until_apply() {
 
 #[test]
 fn other_accepts_a_custom_model() {
-    let (mut app, _home) = setup(Tab::Models);
+    let (mut app, _home) = setup(Page::Models);
     select(&mut app, "models.coordinator");
     app.event(&key(Key::Enter));
     for _ in 0..=TOOLS[0].known.len() {
@@ -79,7 +80,7 @@ fn other_accepts_a_custom_model() {
 
 #[test]
 fn effort_picker_shows_configurable_values() {
-    let (mut app, _home) = setup(Tab::Models);
+    let (mut app, _home) = setup(Page::Models);
     for (name, empty) in [
         ("models.coordinator_effort", true),
         ("models.codex_worker_reasoning_effort", false),
@@ -90,7 +91,9 @@ fn effort_picker_shows_configurable_values() {
         let values: Vec<_> = screen
             .lines()
             .filter_map(|line| {
-                line.trim_start_matches([' ', '▸'])
+                line.rsplit('│')
+                    .nth(1)?
+                    .trim_start_matches([' ', '▸'])
                     .split_whitespace()
                     .next()
             })

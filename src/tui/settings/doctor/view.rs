@@ -38,10 +38,11 @@ impl Panel {
         frame: &mut Frame,
         area: Rect,
         hits: &mut Hits,
+        focused: bool,
     ) {
         match self.mode {
             _ if area.is_empty() => (),
-            Mode::Overview => self.overview(frame, area, hits),
+            Mode::Overview => self.overview(frame, area, hits, focused),
             _ => self.detail(frame, area, hits),
         }
     }
@@ -71,7 +72,7 @@ impl Panel {
         let mut bar = Rect::new(area.x, body.bottom(), area.width, 1);
         if self.mode == Mode::Preview && self.plan.runnable() && body.height > 0 {
             self.plan.armed = true;
-            button(frame, bar, hits, "[ Run ]", Button::Run, true);
+            button(frame, bar, hits, "[ Run ]", Button::Run, false);
             bar.width = bar.width.saturating_sub(9);
             bar.x += 9;
             button(frame, bar, hits, "[ Cancel ]", Button::Cancel, false);
@@ -130,7 +131,7 @@ impl Panel {
             .map(|(line, _)| height(&paragraph(line), width))
             .fold(0, u16::saturating_add)
     }
-    fn overview(&self, frame: &mut Frame, area: Rect, hits: &mut Hits) {
+    fn overview(&self, frame: &mut Frame, area: Rect, hits: &mut Hits, focused: bool) {
         let lines = self.lines(area.width);
         let mut rows = vec![];
         let mut top = 0u16;
@@ -154,7 +155,7 @@ impl Panel {
                 area.width,
                 h.min(area.height - (y - offset)),
             );
-            let active = index == Some(self.index);
+            let active = focused && index == Some(self.index);
             frame.render_widget(p, rect);
             let Some(i) = index else {
                 continue;

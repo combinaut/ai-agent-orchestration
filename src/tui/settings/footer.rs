@@ -1,14 +1,8 @@
-use super::{App, Focus, Tab, help::help};
+use super::{App, Focus, Page, Side, help::help};
 
 impl App {
     pub(super) fn details(&self) -> String {
-        if matches!(self.focus, Focus::Close) {
-            if self.changes() == 0 {
-                return "Retry before closing?".into();
-            }
-            return "Apply changes before closing?".into();
-        }
-        if self.appearance_open() {
+        if self.sidebar_open() || self.status_open() || self.side == Side::List {
             return String::new();
         }
         let Some(row) = self.current() else {
@@ -17,7 +11,7 @@ impl App {
         let s = row.setting;
         let (description, effect) = help(s.key);
         let mut lines = Vec::new();
-        if matches!(row.tab, Tab::Models | Tab::Panels)
+        if matches!(row.page, Page::Models | Page::Panels)
             || !s.key.ends_with(&format!(".{}", row.name))
         {
             lines.push(s.key.into());
@@ -37,11 +31,12 @@ impl App {
     pub(super) fn footer(&self) -> String {
         match &self.focus {
             Focus::Edit(_, editor) => editor.footer().into(),
-            Focus::Filter => "Enter matches · Esc back".into(),
-            Focus::Close if self.changes() == 0 => "a retry · s skip · Esc back".into(),
-            Focus::Close => "a Apply · s skip · Esc back".into(),
-            _ if self.sidebar.picking() => "↑↓ preview  ↵ pick  esc cancel".into(),
-            _ if self.sidebar_open() => self.sidebar.hint(),
+            Focus::Filter => "Enter matches".into(),
+            Focus::Close if self.changes() == 0 => "a retry · s skip".into(),
+            Focus::Close => "a Apply · s skip".into(),
+            _ if self.sidebar.picking() => "↵ pick".into(),
+            _ if self.side == Side::List => "↵ open  / filter".into(),
+            _ if self.sidebar_open() => self.sidebar.hint(self.page).into(),
             _ if self.status_open() => self.status_keys().into(),
             _ if self.update_open() => "/ filter".into(),
             _ if self.doctor_open() => self.doctor.hint(),
@@ -54,9 +49,9 @@ impl App {
             .current()
             .is_some_and(|r| self.draft.writable(r.setting).is_err())
         {
-            return "status line: r revert  ⇥ next section";
+            return "r revert  / filter";
         }
-        "status line: space on/off  ⇧↑↓ move  ⇥ next section"
+        "space on/off  ⇧↑↓ move  r revert  / filter"
     }
 
     fn keys(&self) -> String {

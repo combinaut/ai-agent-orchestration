@@ -105,7 +105,7 @@ impl App {
             .ok_or_else(|| Error("Unknown model setting".into()))?
             .setting;
         if self.draft.edits.contains_key(setting.env) {
-            return Err(Error("Unsaved edit on the Models tab.".into()));
+            return Err(Error("Unsaved edit on the Models page.".into()));
         }
         let mut draft = super::super::Draft::default();
         draft.env.clone_from(&self.draft.env);

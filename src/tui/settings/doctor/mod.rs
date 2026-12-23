@@ -4,7 +4,7 @@ mod input;
 #[cfg(test)]
 mod tests;
 mod view;
-use super::{App, Error, Result, Tab};
+use super::{App, Error, Page, Result};
 use crate::{
     domain::doctor::{Change, Check},
     external::doctor::{self, batch},
@@ -112,7 +112,7 @@ impl Panel {
         self.checks.iter().take_while(|c| !c.result.ok).count()
     }
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Button {
     Fix(usize),
     Run,
@@ -121,7 +121,7 @@ pub(super) enum Button {
 
 impl App {
     pub(super) fn doctor_open(&self) -> bool {
-        self.tab == Tab::Doctor && self.query.is_none()
+        self.page == Page::Doctor && self.query.is_none()
     }
     pub(in crate::tui) fn poll_doctor(&mut self) -> bool {
         if !self.doctor.live {

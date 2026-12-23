@@ -68,7 +68,7 @@ descriptions! {
     "user_todo.output" => ("Sets where the to-do list is written.", BOTH),
     "user_todo.state" => ("Sets where the to-do list stores its state.", BOTH),
     "user_questions.dir" => ("Sets the folder where worker questions are stored.", BOTH),
-    "doctor.ai" => ("Offers AI advice in the Doctor tab.", RUN),
+    "doctor.ai" => ("Offers AI advice in the Doctor page.", RUN),
     "doctor.timeout_s" => ("Limits how long Doctor waits for AI advice.", RUN),
     "statusline.blocks" => ("Chooses which blocks the status line shows and in what order.", RUN),
     "pr.author" => ("Identifies the account used by the audit and acceptance gate.", SERVICES),

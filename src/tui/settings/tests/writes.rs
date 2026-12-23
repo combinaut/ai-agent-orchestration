@@ -18,7 +18,7 @@ pub(super) fn monitor(app: &App) -> std::path::PathBuf {
 
 #[test]
 fn apply_changes_only_value_bytes_and_sends_once() {
-    let (mut app, _home) = setup(Tab::Panels);
+    let (mut app, _home) = setup(Page::Panels);
     let original = "# keep\r\n[herdr]\r\ntodo_popup  =  true  # yes\r\n\r\n[pr]\r\nauthor='abc'";
     fs::write(app.store.path(), original).unwrap();
     let feed = monitor(&app);
@@ -35,7 +35,7 @@ fn apply_changes_only_value_bytes_and_sends_once() {
 
 #[test]
 fn conflict_blocks_entire_batch_and_close() {
-    let (mut app, _home) = setup(Tab::Panels);
+    let (mut app, _home) = setup(Page::Panels);
     let feed = monitor(&app);
     type_text(&mut app, " ");
     app.event(&key(Key::Down));
@@ -53,7 +53,7 @@ fn conflict_blocks_entire_batch_and_close() {
 
 #[test]
 fn missing_monitor_blocks_write_and_failed_notification_is_retryable() {
-    let (mut app, _home) = setup(Tab::Panels);
+    let (mut app, _home) = setup(Page::Panels);
     type_text(&mut app, " a");
     assert!(!app.store.path().exists());
     assert!(app.notice.contains("no Coordinator"));
@@ -74,7 +74,7 @@ fn missing_monitor_blocks_write_and_failed_notification_is_retryable() {
 
 #[test]
 fn invalid_number_and_environment_override_cannot_stage() {
-    let (mut app, _home) = setup(Tab::Advanced);
+    let (mut app, _home) = setup(Page::Advanced);
     app.event(&key(Key::Enter));
     type_text(&mut app, "x");
     app.event(&key(Key::Enter));
@@ -88,7 +88,7 @@ fn invalid_number_and_environment_override_cannot_stage() {
 
 #[test]
 fn search_opens_status_without_toggling() {
-    let (mut app, _home) = setup(Tab::Advanced);
+    let (mut app, _home) = setup(Page::Advanced);
     type_text(&mut app, "/statusline");
     burst(
         &mut app,
@@ -106,7 +106,7 @@ fn search_opens_status_without_toggling() {
 
 #[test]
 fn repeating_enter_cannot_override_a_concurrent_edit() {
-    let (mut app, _home) = setup(Tab::SourceControl);
+    let (mut app, _home) = setup(Page::SourceControl);
     app.event(&key(Key::Enter));
     type_text(&mut app, "mine");
     fs::write(app.store.path(), "[pr]\nauthor='another'").unwrap();
@@ -122,7 +122,7 @@ fn applying_preserves_dotted_and_inline_settings() {
         "herdr.todo_popup = true\n",
         "[herdr] # keep\ntodo_popup = true",
     ] {
-        let (mut app, _home) = setup(Tab::Panels);
+        let (mut app, _home) = setup(Page::Panels);
         fs::write(app.store.path(), text).unwrap();
         monitor(&app);
         type_text(&mut app, " a");
@@ -135,7 +135,7 @@ fn applying_preserves_dotted_and_inline_settings() {
 
 #[test]
 fn no_writes_for_missing_override_or_invalid_toml() {
-    let (mut app, _home) = fixture(Tab::Panels, false);
+    let (mut app, _home) = fixture(Page::Panels, false);
     monitor(&app);
     type_text(&mut app, " a");
     assert!(!app.store.path().exists());
@@ -169,7 +169,7 @@ fn missing_key_in_inline_table_keeps_existing_entries() {
         "herdr = { todo_popup = true, }",
         "herdr = { todo_popup = true }",
     ] {
-        let (mut app, _home) = setup(Tab::Panels);
+        let (mut app, _home) = setup(Page::Panels);
         fs::write(app.store.path(), text).unwrap();
         monitor(&app);
         app.event(&key(Key::Down));

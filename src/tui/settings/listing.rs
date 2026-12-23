@@ -1,7 +1,7 @@
-use super::{App, Row, Tab};
+use super::{App, Page, Row};
 impl Row {
     pub(super) fn off(self, enabled: &str) -> bool {
-        self.tab == Tab::Models
+        self.page == Page::Models
             && self.section != "Tools"
             && !enabled
                 .split(',')
@@ -23,9 +23,9 @@ impl App {
             .rows
             .iter()
             .copied()
-            .filter(|r| r.tab == self.tab)
+            .filter(|r| r.page == self.page)
             .collect();
-        if self.tab == Tab::Models {
+        if self.page == Page::Models {
             let enabled = self.draft.enabled();
             rows.sort_by_key(|r| r.off(&enabled));
         }
@@ -35,7 +35,7 @@ impl App {
 
 impl App {
     pub(super) fn title(&self, row: Row, title: &str) -> String {
-        if row.tab != Tab::Models || self.query.is_some() {
+        if row.page != Page::Models || self.query.is_some() {
             return title.into();
         }
         let suffix = if row.off(&self.draft.enabled()) {

@@ -1,39 +1,32 @@
 ---
 source: src/tui/settings/tests/screens.rs
-expression: "picture(&mut app, 100, 36)"
+expression: "picture(&mut app, 94, 28)"
 ---
-
-  appearance  panels  models  source control  doctor  update  advanced
- ──────────────────────────────────────────────────────────────────────────────────────────────────
- To-do list
- ▸ popup (prefix+t)          [x] on                          default
-   pane beside Coordinator   [x] on                          default
-
- AI usage
-   popup (prefix+shift+u)    [x] on                          default
-   auto refresh              [x] on                          default
-   quota warning             [x] on                          default
-
- Other popups
-   new version               [x] on                          default
- herdr.todo_popup
- Enables the keyboard shortcut for opening your to-do list in a popup.
- Takes effect after you rerun the installer.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- ↵ edit  u default  / filter
-                                     [ a apply ]  [ esc close ]
+┌ Settings Orchestrator ─────────────────────────────────────────────────────────────────────┐
+│                                                                                            │
+│   Sidebar            │  Panels                                                             │
+│     Order & colours  │                                                                     │
+│     Rows             │  To-do list                                                         │
+│     Marks & timing   │  ▸ popup (prefix+t)          [x] on                         default │
+│     Theme & tab bar  │    pane beside Coordinator   [x] on                         default │
+│   Status line        │                                                                     │
+│ ▸ Panels             │  AI usage                                                           │
+│   Models             │    popup (prefix+shift+u)    [x] on                         default │
+│   Source control     │    auto refresh              [x] on                         default │
+│   Doctor             │    quota warning             [x] on                         default │
+│   Update             │                                                                     │
+│   Advanced           │  Other popups                                                       │
+│                      │    new version               [x] on                         default │
+│                      │  herdr.todo_popup                                                   │
+│                      │  Enables the keyboard shortcut for opening your to-do list in a     │
+│                      │  popup.                                                             │
+│                      │  Takes effect after you rerun the installer.                        │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│                      │                                                                     │
+│ ↵ edit  u default  / filter                                                                │
+│                                 [ a apply ]  [ esc close ]                                 │
+└────────────────────────────────────────────────────────────────────────────────────────────┘

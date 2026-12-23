@@ -1,4 +1,3 @@
-mod appearance;
 mod apply;
 mod catalog;
 mod doctor;
@@ -9,6 +8,8 @@ mod input;
 mod listing;
 mod mouse;
 mod pages;
+use pages::PAGES;
+pub(crate) use pages::START_PAGE_ENV;
 mod rows;
 mod screen;
 mod sidebar;
@@ -20,8 +21,12 @@ use ratatui::layout::Rect;
 use std::process::ExitCode;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Tab {
-    Appearance,
+pub(crate) enum Page {
+    Order,
+    Rows,
+    Marks,
+    Theme,
+    Status,
     Panels,
     Models,
     SourceControl,
@@ -30,19 +35,9 @@ enum Tab {
     Advanced,
 }
 
-const TABS: [(Tab, &str); 7] = [
-    (Tab::Appearance, "Appearance"),
-    (Tab::Panels, "Panels"),
-    (Tab::Models, "Models"),
-    (Tab::SourceControl, "Source control"),
-    (Tab::Doctor, "Doctor"),
-    (Tab::Update, "Update"),
-    (Tab::Advanced, "Advanced"),
-];
-
 #[derive(Clone, Copy)]
 struct Row {
-    tab: Tab,
+    page: Page,
     section: &'static str,
     setting: &'static Setting,
     name: &'static str,
@@ -55,26 +50,34 @@ enum Focus {
     Close,
     Exit,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    List,
+    Page,
+}
+
 #[derive(Clone, Copy)]
 enum Hit {
     Doctor(doctor::Button),
-    Tab(Tab),
+    Page(Page, bool),
+    PageHeading,
     Row(usize),
+    Swatch(usize),
     Open,
     Apply,
     Close,
 }
 
 pub(super) struct App {
-    tab: Tab,
+    page: Page,
     focus: Focus,
+    side: Side,
     query: Option<tui_input::Input>,
     index: usize,
     rows: Vec<Row>,
     draft: Draft,
     store: Box<dyn Store>,
     blocks: status::Blocks,
-    section: appearance::Section,
     status_values: crate::external::statusline::Preview,
     notice: String,
     error: String,
@@ -86,15 +89,23 @@ pub(super) struct App {
     pub(super) open_editor: bool,
 }
 
-pub(crate) fn run(store: Box<dyn Store>, draft: Draft) -> ExitCode {
+pub(crate) fn run(store: Box<dyn Store>, draft: Draft, page: Option<Page>) -> ExitCode {
     let mut app = App::new(store, draft);
     app.doctor.live = true;
     match crate::external::sidebar::Session::for_popup() {
         Ok(session) => {
             app.sidebar.session = session;
-            app.notice = app.sidebar.open();
+            if page.is_none_or(Page::is_sidebar) {
+                app.notice = app.sidebar.open();
+            }
         }
         Err(e) => app.notice = format!("Sidebar: {e}"),
+    }
+    if let Some(page) = page {
+        if page != Page::Order {
+            app.visit(page);
+        }
+        app.side = Side::Page;
     }
     match window::run(&mut app) {
         Ok(code) => ExitCode::from(code),
@@ -108,16 +119,16 @@ pub(crate) fn run(store: Box<dyn Store>, draft: Draft) -> ExitCode {
 impl App {
     fn new(store: Box<dyn Store>, draft: Draft) -> Self {
         let mut app = Self {
-            tab: Tab::Appearance,
+            page: Page::Order,
             sidebar: sidebar::Panel::default(),
             focus: Focus::Browse,
+            side: Side::List,
             query: None,
             index: 0,
             rows: catalog::rows(),
             draft,
             store,
             blocks: vec![],
-            section: appearance::Section::Sidebar,
             status_values: crate::external::statusline::Preview::default(),
             notice: String::new(),
             error: String::new(),
@@ -127,7 +138,7 @@ impl App {
             ready: false,
             open_editor: false,
         };
-        app.visit(Tab::Appearance);
+        app.visit(Page::Order);
         app
     }
 
@@ -140,7 +151,7 @@ impl App {
             .reload(&mut self.draft)
             .err()
             .map_or_else(String::new, |e| format!("ERROR: {e}"));
-        if let Some(row) = self.rows.iter().find(|r| r.tab == Tab::Appearance) {
+        if let Some(row) = self.rows.iter().find(|r| r.page == Page::Status) {
             let value = self.draft.value(row.setting);
             let active = self.blocks.iter().filter_map(|&(b, on)| on.then_some(b));
             if self.blocks.is_empty() || !active.eq(value.split(',').filter(|s| !s.is_empty())) {
@@ -155,7 +166,7 @@ impl App {
     }
 
     fn status_open(&self) -> bool {
-        self.appearance_open() && self.section == appearance::Section::Status
+        self.page == Page::Status && self.query.is_none()
     }
 
     fn stage(&mut self, row: Row, value: &str) -> Result<()> {
@@ -168,7 +179,7 @@ impl App {
         }
         updated.stage(row.setting, value)?;
         self.draft = updated;
-        if row.tab == Tab::Models {
+        if row.page == Page::Models {
             self.notice = self.draft.missing_models();
         }
         Ok(())

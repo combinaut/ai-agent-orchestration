@@ -1,4 +1,4 @@
-use super::{App, Focus, Hit, Tab};
+use super::{App, Focus, Hit, Page, Side};
 use crate::tui::{
     theme,
     widgets::{height, paragraph},
@@ -9,14 +9,33 @@ use ratatui::{Frame, layout::Rect, text::Line};
 type MeasuredRow = (Line<'static>, Option<usize>, u16, u16);
 
 mod layout;
-use layout::{rule, take};
+mod navigation;
+use layout::take;
+use navigation::split;
+use ratatui::style::Stylize;
 impl App {
     pub(in crate::tui) fn draw(&mut self, frame: &mut Frame) {
-        let mut area = window::content_area(frame.area());
+        let mut area = window::titled(frame, frame.area(), "Settings Orchestrator");
         self.hits.clear();
-        self.tabs(frame, take(&mut area, 1));
-        rule(frame, &mut area);
         self.footer_rows(frame, &mut area);
+        take(&mut area, 1);
+        let (list, page) = split(frame, area, self.side);
+        self.navigation(frame, list);
+        if !page.is_empty() {
+            self.page_view(frame, page);
+        }
+    }
+
+    fn page_view(&mut self, frame: &mut Frame, mut area: Rect) {
+        let title = if self.query.is_some() {
+            "Search results"
+        } else {
+            self.page.title()
+        };
+        let heading = take(&mut area, 1);
+        frame.render_widget(Line::from(title).bold(), heading);
+        self.hits.push((heading, Hit::PageHeading));
+        take(&mut area, 1);
         self.header(frame, &mut area);
         self.summary(frame, &mut area);
         if area.is_empty() {
@@ -25,28 +44,10 @@ impl App {
         if self.update_open() {
             self.update.paint(frame, area);
         } else if self.doctor_open() {
-            self.doctor.draw(frame, area, &mut self.hits);
+            self.doctor
+                .draw(frame, area, &mut self.hits, self.side == Side::Page);
         } else {
             self.body(frame, area);
-        }
-    }
-
-    fn tabs(&mut self, frame: &mut Frame, area: Rect) {
-        let active = if self.query.is_some() {
-            self.current().map_or(self.tab, |r| r.tab)
-        } else {
-            self.tab
-        };
-        let tabs = super::pages::visible_tabs(active, area.width);
-        let mut x = area.x;
-        for (tab, name, width) in tabs {
-            let rect = Rect::new(x, area.y, width, area.height);
-            frame.render_widget(
-                Line::from(window::tab(&name.to_lowercase(), active == tab, true)),
-                rect,
-            );
-            self.hits.push((rect, Hit::Tab(tab)));
-            x += width;
         }
     }
 
@@ -59,18 +60,18 @@ impl App {
         for item in items {
             let index = item.index;
             let active = index == Some(selected);
-            let line = item.marked(active && index != previous);
+            let line = item.marked(active && index != previous && self.side == Side::Page);
             previous = index;
             let h = height(&paragraph(line.clone()), area.width);
             let end = y.saturating_add(h);
             if active {
-                offset = end.saturating_sub(area.height);
+                offset = end.saturating_sub(area.height).min(y);
             }
             lines.push((line, index, y, h));
             y = end;
         }
         if self.status_open() {
-            offset = status_offset(&lines, y, area.height, offset);
+            offset = status_offset(&lines, self.index, y, area.height, offset);
         }
         self.paint(frame, area, lines, offset, selected);
     }
@@ -83,7 +84,6 @@ impl App {
         offset: u16,
         selected: usize,
     ) {
-        let selectable = matches!(self.focus, Focus::Browse) && !self.sidebar.picking();
         for (line, index, start, h) in lines {
             if start.saturating_add(h) <= offset {
                 continue;
@@ -92,19 +92,27 @@ impl App {
             if y >= area.bottom() {
                 break;
             }
-            let rect = Rect::new(area.x, y, area.width, h.min(area.bottom() - y));
-            frame.render_widget(
-                paragraph(line).scroll((offset.saturating_sub(start), 0)),
-                rect,
-            );
-            if index == Some(selected) {
-                highlight(frame, rect);
-            }
-            if let Some(i) = index
-                && selectable
-            {
-                self.hits.push((rect, Hit::Row(i)));
-            }
+            let skip = offset.saturating_sub(start);
+            let rect = Rect::new(area.x, y, area.width, (h - skip).min(area.bottom() - y));
+            frame.render_widget(paragraph(line).scroll((skip, 0)), rect);
+            self.paint_selection(frame, rect, index, selected);
+        }
+    }
+    fn paint_selection(
+        &mut self,
+        frame: &mut Frame,
+        rect: Rect,
+        index: Option<usize>,
+        selected: usize,
+    ) {
+        let Some(index) = index else { return };
+        if index == selected && self.side == Side::Page {
+            highlight(frame, rect);
+        }
+        if self.sidebar.picking() {
+            self.hits.push((rect, Hit::Swatch(index)));
+        } else if matches!(self.focus, Focus::Browse) {
+            self.hits.push((rect, Hit::Row(index)));
         }
     }
 }
@@ -127,10 +135,16 @@ fn select(cell: &mut ratatui::buffer::Cell) {
     cell.set_style(style);
 }
 
-fn status_offset(lines: &[MeasuredRow], end: u16, height: u16, selected_offset: u16) -> u16 {
+fn status_offset(
+    lines: &[MeasuredRow],
+    selected: usize,
+    end: u16,
+    height: u16,
+    selected_offset: u16,
+) -> u16 {
     let start = lines
         .iter()
-        .find(|(line, _, _, _)| line.spans.first().is_some_and(|span| span.content == "▌"))
+        .find(|(_, index, _, _)| *index == Some(selected))
         .map_or(0, |(_, _, start, _)| *start);
     if end.saturating_sub(start) <= height {
         end.saturating_sub(height)

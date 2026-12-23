@@ -1,4 +1,5 @@
-use super::{DISPLAY, Panel};
+use super::{Panel, options};
+use crate::tui::settings::Page;
 use crate::{
     domain::agents::{Groups, Options, SWATCHES},
     tui::{
@@ -77,9 +78,14 @@ fn preview(groups: &Groups, key: &str) -> Line<'static> {
 }
 
 impl Panel {
-    pub(in crate::tui::settings) fn items(&self, active: bool, width: u16) -> (Vec<Item>, usize) {
+    pub(in crate::tui::settings) fn items(&self, page: Page, width: u16) -> (Vec<Item>, usize) {
         let Some(edits) = &self.edits else {
-            return (vec![Item::heading("  Coordinator")], usize::MAX);
+            let rows = if page == Page::Order {
+                vec![Item::heading("  Coordinator")]
+            } else {
+                vec![Item::heading(super::OFFLINE)]
+            };
+            return (rows, usize::MAX);
         };
         let groups = &edits.groups;
         if let Some(item) = self.colour_preview(groups)
@@ -87,10 +93,14 @@ impl Panel {
         {
             return rows;
         }
-        let mut rows = self.architects(groups);
-        rows.push(Item::heading(""));
-        rows.extend(self.display_rows(groups, active, width));
-        (rows, self.index)
+        let mut rows = if page == Page::Order {
+            self.architects(groups)
+        } else {
+            Vec::new()
+        };
+        rows.extend(self.display_rows(groups, page, width));
+        let count = self.architect_count(page) + options(page).count();
+        (rows, self.index.min(count.saturating_sub(1)))
     }
 
     fn colour_preview(&self, groups: &Groups) -> Option<Item> {
@@ -127,14 +137,14 @@ impl Panel {
         rows
     }
 
-    fn display_rows(&self, groups: &Groups, active: bool, width: u16) -> Vec<Item> {
+    fn display_rows(&self, groups: &Groups, page: Page, width: u16) -> Vec<Item> {
         let mut rows = Vec::new();
-        for (i, row) in DISPLAY.iter().enumerate() {
-            let index = groups.order.len() + i;
+        for (i, row) in options(page).enumerate() {
+            let index = self.architect_count(page) + i;
             let value = value(&groups.options[row.key]);
             let text = display_value(row.name, &value, width);
             rows.push(Item::entry(index, text));
-            if active && index == self.index {
+            if index == self.index && page != Page::Order {
                 let mut line = Line::from("    ");
                 line.spans.extend(preview(groups, row.key).spans);
                 rows.push(Item {

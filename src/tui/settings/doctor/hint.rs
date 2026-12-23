@@ -2,10 +2,10 @@ use super::{Mode, Panel};
 impl Panel {
     pub(in crate::tui::settings) fn hint(&self) -> String {
         if self.mode == Mode::Preview && self.plan.runnable() {
-            return "Enter run · Esc cancel".into();
+            return "Enter run".into();
         }
         if self.mode != Mode::Overview {
-            return "Esc back".into();
+            return String::new();
         }
         if self.checks.is_empty() {
             return "/ filter".into();

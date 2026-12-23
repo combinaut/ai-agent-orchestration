@@ -1,41 +1,75 @@
-use super::{App, Focus, Hit, Result};
+use super::{App, Focus, Hit, Result, Side};
 use crossterm::event::KeyCode as Key;
+
 impl App {
     pub(super) fn click(&mut self, x: u16, y: u16) -> Result<()> {
-        if !matches!(self.focus, Focus::Browse) || self.sidebar.picking() {
+        if !matches!(self.focus, Focus::Browse) {
             return Ok(());
         }
-        if self.update_open()
-            && let Some(key) = self.update.click(x, y)
-        {
-            return self.browse(key);
-        }
-        let Some((_, hit)) = self
+        let hit = self
             .hits
             .iter()
             .find(|(rect, _)| rect.contains((x, y).into()))
-            .copied()
-        else {
+            .copied();
+        if self.sidebar.picking() {
+            if let Some((_, Hit::Swatch(index))) = hit {
+                self.sidebar.click_colour(index);
+            }
             return Ok(());
-        };
+        }
         match hit {
-            Hit::Doctor(button) => self.doctor_click(button),
-            Hit::Tab(tab) => self.visit(tab),
-            Hit::Open => self.open_editor = true,
+            Some((rect, action)) => self.click_hit(action, x - rect.x),
+            None => self.click_update(x, y),
+        }
+    }
+
+    fn click_hit(&mut self, hit: Hit, column: u16) -> Result<()> {
+        match hit {
+            Hit::Doctor(button) => {
+                self.side = Side::Page;
+                self.doctor_click(button);
+            }
+            Hit::Page(page, compact) => {
+                if page != self.page || self.query.is_some() {
+                    self.visit(page);
+                }
+                self.side = if compact { Side::Page } else { Side::List };
+            }
+            Hit::PageHeading => self.side = Side::Page,
+            Hit::Open => {
+                self.side = Side::Page;
+                self.open_editor = true;
+            }
             Hit::Apply => return self.browse(Key::Char('a')),
             Hit::Close => return self.browse(Key::Esc),
-            Hit::Row(index) => return self.click_row(x, index),
+            Hit::Row(index) => return self.click_row(column, index),
+            Hit::Swatch(_) => (),
         }
         Ok(())
     }
 
-    fn click_row(&mut self, x: u16, index: usize) -> Result<()> {
-        if self.appearance_open() {
-            self.focus_appearance_row(index);
+    fn click_update(&mut self, x: u16, y: u16) -> Result<()> {
+        if self
+            .hits
+            .iter()
+            .any(|(_, hit)| matches!(hit, Hit::PageHeading))
+            && self.update_open()
+            && let Some(key) = self.update.click(x, y)
+        {
+            self.side = Side::Page;
+            return self.browse(key);
+        }
+        Ok(())
+    }
+
+    fn click_row(&mut self, column: u16, index: usize) -> Result<()> {
+        self.side = Side::Page;
+        if self.sidebar_open() {
+            self.sidebar.select(index);
         } else {
             self.index = index;
         }
-        if x < 30 {
+        if column < 28 {
             return Ok(());
         }
         self.browse(if self.status_open() {

@@ -3,7 +3,7 @@ use crate::domain::agents::{Groups, Snapshot};
 use serde_json::json;
 
 pub(super) fn popup() -> (App, TempDir) {
-    let (mut app, home) = setup(Tab::Appearance);
+    let (mut app, home) = setup(Page::Order);
     let data: Snapshot = serde_json::from_value(json!({
         "workspaces":[{"workspace_id":"a","label":"Demo"},{"workspace_id":"b"},{"workspace_id":"c"},
             {"workspace_id":"one","tokens":{"owner":"a"}},{"workspace_id":"two","tokens":{"owner":"b"}},
@@ -21,23 +21,23 @@ pub(super) fn popup() -> (App, TempDir) {
 }
 
 #[test]
-fn appearance_switches_sections_and_stages_both_edits() {
+fn sidebar_order_survives_navigation_and_marks_its_page() {
     let (mut app, _home) = popup();
     app.event(&key(Key::Down));
     app.event(&Event::Key(KeyEvent::new(Key::Up, KeyModifiers::SHIFT)));
-    app.event(&key(Key::Tab));
+    burst(&mut app, &[key(Key::Tab), key(Key::Down), key(Key::Right)]);
     type_text(&mut app, " ");
     assert_eq!(app.changes(), 2);
-    let screen = picture(&mut app, 100, 39);
-    assert!(screen.contains("▌Status line"));
-    assert!(screen.contains("▸ ✗ Model"));
-    insta::assert_snapshot!("status_focus", screen);
-    app.event(&key(Key::BackTab));
+    let screen = picture(&mut app, 94, 28);
+    assert!(screen.contains("Order & colours •"));
+    assert!(screen.contains("Rows •"));
+    burst(
+        &mut app,
+        &[key(Key::BackTab), key(Key::Up), key(Key::Enter)],
+    );
     assert!(app.sidebar_open());
     assert_eq!(app.changes(), 2);
-    let screen = picture(&mut app, 100, 39);
-    assert!(screen.contains("▌Sidebar"));
-    assert!(screen.contains("▸ ▆ 1. Architect::Custom::Tools"));
+    assert!(picture(&mut app, 94, 28).contains("▸ ▆ 1. Architect::Custom::Tools"));
 }
 
 #[test]
@@ -85,21 +85,26 @@ fn colour_picker_can_use_a_swatch_selected_for_another_architect() {
 }
 
 #[test]
-fn sidebar_display_uses_the_same_cursor_as_architect_order() {
+fn row_options_have_their_own_page_cursor() {
     let (mut app, _home) = popup();
-    for _ in 0..3 {
-        app.event(&key(Key::Down));
-    }
-    app.event(&key(Key::Enter));
+    burst(
+        &mut app,
+        &[
+            key(Key::Left),
+            key(Key::Down),
+            key(Key::Right),
+            key(Key::Enter),
+        ],
+    );
     let screen = picture(&mut app, 100, 30);
     assert!(screen.contains("▸ Row label"));
-    assert!(screen.contains("Index"));
+    assert!(screen.contains("Tab"));
     assert_eq!(app.changes(), 1);
 }
 
 #[test]
 fn advanced_explains_the_retired_interpreter() {
-    let (mut app, _home) = setup(Tab::Advanced);
+    let (mut app, _home) = setup(Page::Advanced);
     app.index = app
         .visible()
         .iter()
@@ -110,7 +115,7 @@ fn advanced_explains_the_retired_interpreter() {
 
 #[test]
 fn display_reads_each_saved_choice_and_hides_disabled_bands() {
-    let (mut app, _home) = setup(Tab::Appearance);
+    let (mut app, _home) = setup(Page::Order);
     let data: Snapshot = serde_json::from_value(json!({
         "workspaces":[{"workspace_id":"a"}],
         "panes":[{"workspace_id":"a","tokens":{"role":"architect"}}]
@@ -125,11 +130,13 @@ fn display_reads_each_saved_choice_and_hides_disabled_bands() {
     .unwrap();
     app.sidebar
         .set(&data, Groups::resolve(&data, saved), "Text");
-    let screen = picture(&mut app, 100, 39);
-    assert!(!screen.contains('▆'));
-    assert!(screen.contains("Vendor icons                        Off"));
-    assert!(screen.contains("Row label                           Both"));
-    assert!(screen.contains("Fade after (minutes)                1440"));
+    assert!(!picture(&mut app, 94, 28).contains('▆'));
+    app.visit(Page::Rows);
+    let rows = picture(&mut app, 94, 28);
+    assert!(rows.contains("Vendor icons                        Off"));
+    assert!(rows.contains("Row label                           Both"));
+    app.visit(Page::Marks);
+    assert!(picture(&mut app, 94, 28).contains("Fade after (minutes)                1440"));
 }
 
 #[test]

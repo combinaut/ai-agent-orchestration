@@ -1,6 +1,7 @@
 use super::{App, Editor, Focus, Kind, Row, editor::label};
 use crate::{domain::settings::value::separator, tui::theme::clean};
 use ratatui::{style::Stylize, text::Line};
+use unicode_width::UnicodeWidthStr;
 
 pub(super) mod entries;
 
@@ -45,8 +46,11 @@ impl App {
             let items = entries::picks(row.name, &picker.choices);
             return (items, picker.index);
         }
-        if self.appearance_open() {
-            return self.appearance_items(width);
+        if self.sidebar_open() {
+            return self.sidebar.items(self.page, width);
+        }
+        if self.status_open() {
+            return self.status_items();
         }
         let visible = self.visible();
         let mut items = Vec::new();
@@ -66,7 +70,7 @@ impl App {
 
     fn heading(&self, items: &mut Vec<Item>, previous: &mut &'static str, row: Row) {
         let title = if self.query.is_some() {
-            super::TABS[row.tab as usize].1
+            row.page.title()
         } else {
             row.section
         };
@@ -103,10 +107,11 @@ impl App {
         let note = self.draft.note(setting);
         let value = self.display(row);
         let line = format!("{name:<26}{value}");
-        if note.is_empty() || line.len() > 57 || usize::from(width) < 58 + note.len() {
+        let column = 58.min(usize::from(width).saturating_sub(note.width() + 2));
+        if note.is_empty() || line.width() >= column {
             return line;
         }
-        format!("{line:<58}{note}")
+        format!("{line}{}{note}", " ".repeat(column - line.width()))
     }
 
     fn display(&self, row: Row) -> String {

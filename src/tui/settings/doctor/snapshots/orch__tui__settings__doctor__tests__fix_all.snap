@@ -1,15 +1,22 @@
 ---
 source: src/tui/settings/doctor/tests.rs
-expression: "picture(&mut app, 96, 12)"
+expression: "picture(&mut app, 96, 18)"
 ---
-
-  appearance  panels  models  source control  doctor  update  advanced
- ──────────────────────────────────────────────────────────────────────────────────────────────
- Save models.architect: claude-opus-5-6 → claude-opus-6 and notify Coordinator.
- Refresh, register and restart configured watcher services (back up conflicting files).
-
-
-
- [ Run ]  [ Cancel ]
- Enter run · Esc cancel
-                                   [ a apply ]  [ esc close ]
+┌ Settings Orchestrator ───────────────────────────────────────────────────────────────────────┐
+│                                                                                              │
+│   Sidebar            │  Doctor                                                               │
+│     Order & colours  │                                                                       │
+│     Rows             │  Save models.architect: claude-opus-5-6 → claude-opus-6 and notify    │
+│     Marks & timing   │  Coordinator.                                                         │
+│     Theme & tab bar  │  Refresh, register and restart configured watcher services (back up   │
+│   Status line        │  conflicting files).                                                  │
+│   Panels             │                                                                       │
+│   Models             │                                                                       │
+│   Source control     │                                                                       │
+│ ▸ Doctor             │                                                                       │
+│   Update             │                                                                       │
+│   Advanced           │                                                                       │
+│                      │  [ Run ]  [ Cancel ]                                                  │
+│ Enter run                                                                                    │
+│                                  [ a apply ]  [ esc close ]                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘

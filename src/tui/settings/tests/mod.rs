@@ -7,20 +7,19 @@ use ratatui::{Terminal, backend::TestBackend};
 use tempfile::TempDir;
 
 fn status_setup() -> (App, TempDir) {
-    let (mut app, home) = setup(Tab::Appearance);
-    app.switch_section();
-    (app, home)
+    setup(Page::Status)
 }
 
-fn setup(tab: Tab) -> (App, TempDir) {
-    fixture(tab, true)
+fn setup(page: Page) -> (App, TempDir) {
+    fixture(page, true)
 }
 
-fn fixture(tab: Tab, default: bool) -> (App, TempDir) {
+fn fixture(page: Page, default: bool) -> (App, TempDir) {
     let home = tempfile::tempdir().unwrap();
     let store = crate::test_store(&home.path().join("settings.toml"), default);
     let mut app = App::new(store, Draft::default());
-    app.visit(tab);
+    app.visit(page);
+    app.side = Side::Page;
     app.ready();
     (app, home)
 }
@@ -70,7 +69,7 @@ mod models;
 mod screens;
 #[test]
 fn text_and_enter_stage_new_value() {
-    let (mut app, _home) = setup(Tab::SourceControl);
+    let (mut app, _home) = setup(Page::SourceControl);
     burst(
         &mut app,
         &[key(Key::Enter), key(Key::Char('x')), key(Key::Enter)],
@@ -81,7 +80,7 @@ fn text_and_enter_stage_new_value() {
 
 #[test]
 fn enter_then_interrupt_keeps_confirmed_edit() {
-    let (mut app, _home) = setup(Tab::SourceControl);
+    let (mut app, _home) = setup(Page::SourceControl);
     burst(
         &mut app,
         &[
@@ -100,7 +99,7 @@ fn enter_then_interrupt_keeps_confirmed_edit() {
 
 #[test]
 fn early_and_late_keys_are_inert() {
-    let (mut app, _home) = setup(Tab::Panels);
+    let (mut app, _home) = setup(Page::Panels);
     app.ready = false;
     type_text(&mut app, " aq");
     assert!(!app.finished());
@@ -112,7 +111,7 @@ fn early_and_late_keys_are_inert() {
 
 #[test]
 fn outside_click_keeps_editor_and_row() {
-    let (mut app, _home) = setup(Tab::SourceControl);
+    let (mut app, _home) = setup(Page::SourceControl);
     picture(&mut app, 100, 24);
     burst(
         &mut app,
@@ -128,21 +127,23 @@ fn outside_click_keeps_editor_and_row() {
 
 #[test]
 fn only_left_click_acts_and_second_click_cannot_redirect_choice() {
-    let (mut app, _home) = setup(Tab::Panels);
+    let (mut app, _home) = setup(Page::Panels);
     picture(&mut app, 100, 24);
+    let first = row_hit(&app, 0);
+    let second = row_hit(&app, 1);
     burst(
         &mut app,
         &[
-            click(MouseButton::Right, 32, 3),
-            click(MouseButton::Middle, 32, 3),
+            click(MouseButton::Right, first.x + 30, first.y),
+            click(MouseButton::Middle, first.x + 30, first.y),
         ],
     );
     assert!(matches!(app.focus, Focus::Browse));
     burst(
         &mut app,
         &[
-            click(MouseButton::Left, 32, 4),
-            click(MouseButton::Left, 32, 5),
+            click(MouseButton::Left, first.x + 30, first.y),
+            click(MouseButton::Left, second.x + 30, second.y),
             key(Key::Right),
             key(Key::Enter),
         ],
@@ -151,9 +152,16 @@ fn only_left_click_acts_and_second_click_cannot_redirect_choice() {
     assert_eq!(app.draft.edits.len(), 1);
 }
 
+fn row_hit(app: &App, index: usize) -> Rect {
+    app.hits
+        .iter()
+        .find_map(|&(rect, hit)| matches!(hit, Hit::Row(i) if i == index).then_some(rect))
+        .unwrap()
+}
+
 #[test]
 fn long_choices_wrap_and_last_is_reachable() {
-    let (mut app, _home) = setup(Tab::SourceControl);
+    let (mut app, _home) = setup(Page::SourceControl);
     app.index = 5;
     app.event(&key(Key::Enter));
     type_text(&mut app, "aa-long-value-that-wraps");
@@ -171,7 +179,7 @@ fn long_choices_wrap_and_last_is_reachable() {
 
 #[test]
 fn backspace_keeps_key_order() {
-    let (mut app, _home) = setup(Tab::SourceControl);
+    let (mut app, _home) = setup(Page::SourceControl);
     burst(
         &mut app,
         &[
@@ -186,6 +194,6 @@ fn backspace_keeps_key_order() {
 }
 
 mod layout;
-mod sidebar_tab;
+mod sidebar;
 mod status_preview;
 mod writes;

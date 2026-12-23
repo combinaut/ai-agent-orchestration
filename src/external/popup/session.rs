@@ -9,7 +9,8 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use subprocess::{Exec, Redirection};
+mod launch;
+use launch::launch;
 
 fn record(name: &str) -> io::Result<PathBuf> {
     let socket = env::var("HERDR_SOCKET_PATH").map_err(io::Error::other)?;
@@ -96,6 +97,10 @@ pub(crate) fn occupied() -> io::Result<bool> {
 }
 
 pub(crate) fn open(name: &str) -> io::Result<()> {
+    open_with(name, None)
+}
+
+pub(crate) fn open_with(name: &str, assignment: Option<&str>) -> io::Result<()> {
     let path = record(name)?;
     let _opening = lock(&path.with_extension("lock"))?;
     if live(&path)? {
@@ -111,14 +116,14 @@ pub(crate) fn open(name: &str) -> io::Result<()> {
             return Err(io::Error::other("earlier popup did not exit"));
         }
     }
-    start(name, &path)
+    start(name, &path, assignment)
 }
-fn start(name: &str, path: &std::path::Path) -> io::Result<()> {
+fn start(name: &str, path: &std::path::Path, assignment: Option<&str>) -> io::Result<()> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).map_err(|e| io::Error::other(e.to_string()))?;
     let token = format!("{:032x}", u128::from_ne_bytes(bytes));
     let started = super::now();
-    launch(name, &token)?;
+    launch(name, &token, assignment)?;
     let start = Instant::now();
     while start.elapsed() < LIMIT {
         let data = read(path);
@@ -134,64 +139,4 @@ fn start(name: &str, path: &std::path::Path) -> io::Result<()> {
     Err(io::Error::other(format!(
         "{name} popup did not register its process"
     )))
-}
-
-fn launch(name: &str, token: &str) -> io::Result<()> {
-    let binary = env::var("HERDR_BIN_PATH").unwrap_or_else(|_| "herdr".into());
-    let plugin = format!("combinaut.{name}");
-    let assignment = format!("ORCH_{}_POPUP_TOKEN={token}", name.to_uppercase());
-    let base = [
-        "plugin",
-        "pane",
-        "open",
-        "--plugin",
-        &plugin,
-        "--entrypoint",
-        "view",
-    ];
-    let mut with_token = base.to_vec();
-    with_token.extend(["--env", &assignment]);
-    let mut args = with_token.as_slice();
-    let start = Instant::now();
-    loop {
-        let (ok, message) = command(&binary, args)?;
-        let data: Value = serde_json::from_str(message.trim()).unwrap_or_default();
-        if ok && data["error"].is_null() {
-            return Ok(());
-        }
-        let lower = message.to_lowercase().replace('_', " ");
-        if args.len() > base.len() && (lower.contains("env") || lower.contains("unknown ")) {
-            args = &base;
-            continue;
-        }
-        if data["error"]["code"] != "ui_busy" || start.elapsed() >= Duration::from_secs(3) {
-            return Err(io::Error::other(message));
-        }
-        thread::sleep(TICK);
-    }
-}
-
-fn command(binary: &str, args: &[&str]) -> io::Result<(bool, String)> {
-    let mut job = Exec::cmd(binary)
-        .args(args.iter().copied())
-        .stdout(Redirection::Pipe)
-        .stderr(Redirection::Merge)
-        .start()
-        .map_err(io::Error::other)?;
-    let deadline = Instant::now() + LIMIT;
-    let result = job
-        .communicate()
-        .map_err(io::Error::other)?
-        .limit_time(LIMIT)
-        .limit_size(1 << 20)
-        .read();
-    if let Ok((out, _)) = result
-        && let Some(status) = job
-            .wait_timeout(deadline.saturating_duration_since(Instant::now()))
-            .map_err(io::Error::other)?
-    {
-        return Ok((status.success(), String::from_utf8_lossy(&out).into_owned()));
-    }
-    let _ = job.kill();
-    Err(io::Error::other("Herdr popup launch timed out"))
 }

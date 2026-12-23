@@ -1,0 +1,32 @@
+---
+source: src/tui/settings/tests/layout.rs
+expression: page
+---
+┌ Settings Orchestrator ───────────────────┐
+│                                          │
+│Order & colours                           │
+│                                          │
+│  ▆ Coordinator                           │
+│▸ ▆ 1. Architect::Demo  1 worker          │
+│  ▆ 2. Architect::Custom::Tools  2 workers│
+│  ▆ 3. PR::Reviewer                       │
+│  Group colours  On                       │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│                                          │
+│ ⇧↑↓ move  c colour  r revert sidebar  /  │
+│ filter                                   │
+│        [ a apply ]  [ esc close ]        │
+└──────────────────────────────────────────┘

@@ -25,6 +25,14 @@ impl Edits {
         options.count() + self.colors.len() + usize::from(self.initial.order != self.groups.order)
     }
 
+    pub(crate) fn option_changed(&self, key: &str) -> bool {
+        self.initial.options.get(key) != self.groups.options.get(key)
+    }
+
+    pub(crate) fn order_changed(&self) -> bool {
+        self.initial.order != self.groups.order || !self.colors.is_empty()
+    }
+
     pub(crate) fn reset(&mut self) {
         self.groups.clone_from(&self.initial);
         self.colors.clear();

@@ -21,9 +21,9 @@ pub(super) fn report_error(code: ExitCode, error: impl Display) -> ExitCode {
     code
 }
 
-pub(super) fn popup() -> ExitCode {
+pub(super) fn popup(page: Option<crate::tui::settings::Page>) -> ExitCode {
     match crate::external::settings::popup::FileStore::open() {
-        Ok((store, draft)) => crate::tui::settings::run(Box::new(store), draft),
+        Ok((store, draft)) => crate::tui::settings::run(Box::new(store), draft, page),
         Err(error) => report_error(ExitCode::from(crate::SettingsError::STATUS), error),
     }
 }
@@ -95,7 +95,7 @@ impl Popup {
         match self {
             Self::Update { demo } => panel(crate::tui::update::run(demo)),
             Self::Questions { path } => crate::tui::questions::run(&path),
-            Self::Settings => popup(),
+            Self::Settings(args) => args.run(),
         }
     }
 }

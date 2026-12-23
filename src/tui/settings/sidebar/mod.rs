@@ -1,6 +1,9 @@
 mod colour;
 mod view;
-use super::{App, Error, Result, catalog::sidebar::DISPLAY};
+use super::{
+    App, Error, Page, Result,
+    catalog::sidebar::{DISPLAY, options},
+};
 use crate::{
     domain::agents::{Groups, Snapshot, sidebar::Edits},
     external::sidebar::Session,
@@ -23,38 +26,39 @@ pub(super) struct Panel {
 
 impl App {
     pub(super) fn sidebar_open(&self) -> bool {
-        self.appearance_open() && self.section == super::appearance::Section::Sidebar
+        self.page.is_sidebar() && self.query.is_none()
     }
     pub(super) fn sidebar_key(&mut self, key: Key) {
         self.notice = self
             .sidebar
-            .handle(key)
+            .handle(self.page, key)
             .unwrap_or_else(|e| format!("Sidebar: {e}"));
     }
 }
 
 impl Panel {
-    pub(super) fn hint(&self) -> String {
-        let action = if self.architect_count() > 0 {
-            "↵ edit  ⇧↑↓ move  c colour  "
-        } else if self.count() > 0 {
-            "↵ edit  "
-        } else {
-            ""
-        };
-        format!("sidebar: {action}⇥ next section")
+    pub(super) fn hint(&self, page: Page) -> &'static str {
+        if self.edits.is_none() {
+            return "/ filter";
+        }
+        if self.index < self.architect_count(page) {
+            return "⇧↑↓ move  c colour  r revert sidebar  / filter";
+        }
+        "↵ change  space toggle  r revert sidebar  / filter"
     }
 
-    fn architect_count(&self) -> usize {
+    fn architect_count(&self, page: Page) -> usize {
         self.edits
             .as_ref()
+            .filter(|_| page == Page::Order)
             .map_or(0, |edits| edits.groups.order.len())
     }
 
-    pub(super) fn count(&self) -> usize {
-        self.edits
-            .as_ref()
-            .map_or(0, |edits| edits.groups.order.len() + DISPLAY.len())
+    pub(super) fn pending(&self, page: Page) -> bool {
+        self.edits.as_ref().is_some_and(|edits| {
+            (page == Page::Order && edits.order_changed())
+                || options(page).any(|row| edits.option_changed(row.key))
+        })
     }
 
     pub(super) fn select(&mut self, index: usize) {
@@ -75,9 +79,6 @@ impl Panel {
         for row in DISPLAY.iter() {
             row.normalize(&mut groups, icons);
         }
-        self.index = self
-            .index
-            .min((groups.order.len() + DISPLAY.len()).saturating_sub(1));
         self.edits = Some(Edits::new(groups));
     }
     pub(super) fn write(&self) -> Result<Option<Saved>> {
@@ -106,22 +107,25 @@ impl Panel {
         self.set(&data, groups, icons);
         Ok(String::new())
     }
-    fn handle(&mut self, key: Key) -> io::Result<String> {
+    fn handle(&mut self, page: Page, key: Key) -> io::Result<String> {
         if key == Key::Char('r') {
             return self.reset();
         }
-        let architects = self.architect_count();
-        let count = self.count();
+        let architects = self.architect_count(page);
+        let count = architects + options(page).count();
+        self.index = self.index.min(count.saturating_sub(1));
         let Some(edits) = &mut self.edits else {
             return Ok(OFFLINE.into());
         };
         match key {
             Key::Up | Key::Down => self.index = step(self.index, key, count),
             Key::Char(' ') | Key::Enter if self.index >= architects => {
-                DISPLAY[self.index - architects].cycle(&mut edits.groups);
+                if let Some(row) = options(page).nth(self.index - architects) {
+                    row.cycle(&mut edits.groups);
+                }
             }
-            Key::Char('c') => self.open_picker(),
-            Key::Char('K' | 'J') => self.order_key(key),
+            Key::Char('c') if page == Page::Order => self.open_picker(),
+            Key::Char('K' | 'J') if page == Page::Order => self.order_key(key),
             _ => (),
         }
         Ok(String::new())

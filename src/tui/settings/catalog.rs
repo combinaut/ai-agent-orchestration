@@ -1,5 +1,5 @@
 pub(super) mod sidebar;
-use super::{Row, Tab};
+use super::{Page, Row};
 use crate::domain::settings::settings;
 
 const STATUSLINE: &[(&str, &str, &str)] = &[("Status line", "statusline.blocks", "blocks")];
@@ -143,18 +143,18 @@ const ADVANCED: &[(&str, &str, &str)] = &[
 ];
 pub(super) fn rows() -> Vec<Row> {
     [
-        (Tab::Appearance, STATUSLINE),
-        (Tab::Panels, PANELS),
-        (Tab::Models, MODELS),
-        (Tab::SourceControl, SOURCECONTROL),
-        (Tab::Advanced, ADVANCED),
+        (Page::Status, STATUSLINE),
+        (Page::Panels, PANELS),
+        (Page::Models, MODELS),
+        (Page::SourceControl, SOURCECONTROL),
+        (Page::Advanced, ADVANCED),
     ]
     .into_iter()
-    .flat_map(|(tab, items)| {
+    .flat_map(|(page, items)| {
         items.iter().filter_map(move |&(section, key, name)| {
             let setting = settings().find(|s| s.key == key)?;
             Some(Row {
-                tab,
+                page,
                 section,
                 setting,
                 name,
