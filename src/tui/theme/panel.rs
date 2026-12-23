@@ -62,7 +62,7 @@ impl Surface {
         } else if cell.symbol() != " " && readable(cell.fg, brightness).is_none() {
             match cell.symbol() {
                 "▆" | "▎" => cell.bg = ink(luminance(cell.fg).unwrap_or_default()),
-                _ => cell.fg = ink(brightness),
+                _ => cell.fg = contrasting_color(cell.fg, brightness),
             }
         }
     }
@@ -72,6 +72,21 @@ fn readable(fg: Color, bg: f64) -> Option<Color> {
     let fg_luminance = luminance(fg)?;
     let contrast = (fg_luminance.max(bg) + 0.05) / (fg_luminance.min(bg) + 0.05);
     (contrast >= 4.5).then_some(fg)
+}
+
+fn contrasting_color(fg: Color, background: f64) -> Color {
+    let target = ink(background);
+    let Some((r, g, b)) = rgb(fg) else {
+        return target;
+    };
+    let endpoint = if target == Color::White { 255 } else { 0 };
+    [1, 2, 3]
+        .into_iter()
+        .find_map(|amount| {
+            let mix = |value| ((u16::from(value) * (4 - amount) + endpoint * amount) / 4) as u8;
+            readable(Color::Rgb(mix(r), mix(g), mix(b)), background)
+        })
+        .unwrap_or(target)
 }
 
 fn ink(background: f64) -> Color {
