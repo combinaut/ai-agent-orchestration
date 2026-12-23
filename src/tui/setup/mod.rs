@@ -75,6 +75,7 @@ struct App {
     error: String,
     logins: Vec<rows::Login>,
     finish: Vec<String>,
+    done_scroll: done::Scroll,
     progress: Vec<String>,
     summary: String,
     refusals: Vec<String>,
@@ -101,6 +102,7 @@ impl App {
             error: String::new(),
             logins: vec![],
             finish: vec![],
+            done_scroll: done::Scroll::default(),
             progress: vec![],
             summary: plan::summary(actions, linked),
             refusals: plan::refusals(actions),
@@ -110,6 +112,7 @@ impl App {
     fn visit(&mut self, stage: Stage) {
         self.stage = stage;
         self.list.select(Some(0));
+        self.done_scroll = done::Scroll::default();
         self.other = None;
         self.initial = match self.active() {
             Some(Question::Setting(i)) => self.form.fields[i].text.clone(),

@@ -1,5 +1,5 @@
 use super::{Command, Path, setup_fixture};
-use std::{env, ffi::OsString, process::ExitCode};
+use std::{env, ffi::OsString, io::IsTerminal, process::ExitCode};
 
 pub(super) fn command(root: &Path, adapter: &str) -> Command {
     let mut command = fixture(root);
@@ -50,6 +50,9 @@ pub(super) fn fixture(root: &Path) -> Command {
 #[test]
 #[ignore = "Run by isolated setup subprocesses"]
 fn service_fixture() {
+    if std::io::stdin().is_terminal() {
+        rustix::process::setsid().expect("isolate the fixture terminal");
+    }
     let mut args = env::args_os().skip(FIXTURE_ARGS.len() + 1);
     let home = args.next().unwrap().into();
     let binary = OsString::from(env!("CARGO_BIN_EXE_orch"));

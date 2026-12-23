@@ -2,6 +2,8 @@ use super::*;
 use crate::domain::setup::tools::Detection;
 use ratatui::{Terminal, backend::TestBackend};
 
+mod overflow;
+
 fn wizard() -> App {
     configured_wizard("", true)
 }

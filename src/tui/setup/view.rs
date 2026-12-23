@@ -84,6 +84,11 @@ impl App {
     }
 
     fn content(&mut self, f: &mut Frame, mut list: Rect, mut bottom: Rect, keys: Paragraph<'_>) {
+        if self.stage == Stage::Done {
+            self.done_scroll.draw(f, list, &self.finish);
+            f.render_widget(self.done_footer(bottom, keys), bottom);
+            return;
+        }
         let plan = self.stage == Stage::Plan && self.error.is_empty();
         if plan && list.height > 1 {
             list.height -= 1;
@@ -93,6 +98,15 @@ impl App {
             bottom.y = bottom.y.min(end.saturating_add(1));
         }
         f.render_widget(keys, bottom);
+    }
+
+    fn done_footer<'a>(&self, area: Rect, keys: Paragraph<'a>) -> Paragraph<'a> {
+        let hint = format!("  {}    ↑↓ scroll", self.keys());
+        if self.done_scroll.overflows() && hint.chars().count() <= usize::from(area.width) {
+            widgets::paragraph(hint.into()).style(theme::HINT)
+        } else {
+            keys
+        }
     }
 
     fn gauge(&self) -> Gauge<'static> {
@@ -111,7 +125,7 @@ impl App {
         let start = rows.len() - options;
         let selected = match self.stage {
             Stage::Install => rows.iter().position(|r| r.starts_with('●')).unwrap_or(0),
-            Stage::Done | Stage::Verify => 0,
+            Stage::Verify => 0,
             _ => start.saturating_sub(1),
         };
         let list_h = u16::try_from(options)

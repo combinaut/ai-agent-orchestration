@@ -1,4 +1,39 @@
-use super::TOOLS;
+use super::{Frame, Key, TOOLS, lines};
+use ratatui::layout::Rect;
+
+#[derive(Default)]
+pub(super) struct Scroll {
+    offset: u16,
+    limit: u16,
+}
+
+impl Scroll {
+    pub(super) fn draw(&mut self, f: &mut Frame, area: Rect, rows: &[String]) {
+        let lines: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .map(|(i, row)| lines::format_line(row, i == 0, area.width))
+            .collect();
+        let height = lines.iter().fold(0u16, |n, (_, h)| n.saturating_add(*h));
+        self.limit = height.saturating_sub(area.height);
+        self.offset = self.offset.min(self.limit);
+        lines::draw_from(f, area, lines, self.offset);
+    }
+
+    pub(super) fn key(&mut self, key: Key) {
+        self.offset = match key {
+            Key::Up => self.offset.saturating_sub(1),
+            Key::Down => self.offset.saturating_add(1).min(self.limit),
+            Key::Home => 0,
+            Key::End => self.limit,
+            _ => self.offset,
+        };
+    }
+
+    pub(super) fn overflows(&self) -> bool {
+        self.limit > 0
+    }
+}
 
 pub(super) struct Login {
     pub label: &'static str,

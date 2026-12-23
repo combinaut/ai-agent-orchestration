@@ -10,11 +10,20 @@ pub(super) fn draw_lines(
     lines: Vec<(Paragraph<'_>, u16)>,
     selected: usize,
 ) -> u16 {
-    let mut skip = lines
+    let skip = lines
         .iter()
         .take(selected + 1)
         .fold(0u16, |n, (_, h)| n.saturating_add(*h))
         .saturating_sub(area.height);
+    draw_from(f, area, lines, skip)
+}
+
+pub(super) fn draw_from(
+    f: &mut Frame,
+    area: Rect,
+    lines: Vec<(Paragraph<'_>, u16)>,
+    mut skip: u16,
+) -> u16 {
     let mut y = area.y;
     for (p, height) in lines {
         if skip >= height {

@@ -69,6 +69,7 @@ impl App {
                 self.confirm = super::Confirmation::Stop;
             }
             Key::Esc => self.visit(Stage::Exit),
+            key if self.stage == Stage::Done => self.done_scroll.key(key),
             _ => self.input(k),
         }
     }

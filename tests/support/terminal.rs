@@ -1,12 +1,13 @@
 use rustix::{
     event::{PollFd, PollFlags, poll},
+    fs::{Mode, OFlags, open},
     io::{FdFlags, fcntl_setfd},
     pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt},
     termios::{LocalModes, Winsize, tcgetattr, tcsetwinsize},
 };
 use std::{
     ffi::OsStr,
-    fs::{File, OpenOptions},
+    fs::File,
     io::Read,
     num::NonZeroU16,
     os::unix::ffi::OsStrExt,
@@ -34,11 +35,12 @@ pub(crate) fn terminal() -> (File, File) {
     grantpt(&master).unwrap();
     unlockpt(&master).unwrap();
     let name = ptsname(&master, Vec::new()).unwrap();
-    let slave = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(OsStr::from_bytes(name.as_bytes()))
-        .unwrap();
+    let slave = open(
+        OsStr::from_bytes(name.as_bytes()),
+        OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .unwrap();
     tcsetwinsize(
         &slave,
         Winsize {
@@ -49,7 +51,7 @@ pub(crate) fn terminal() -> (File, File) {
         },
     )
     .unwrap();
-    (master.into(), slave)
+    (master.into(), slave.into())
 }
 
 #[track_caller]
