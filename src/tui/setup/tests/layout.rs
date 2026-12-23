@@ -131,7 +131,7 @@ fn escape_confirms_stop_at_each_stage() {
         }
         app.visit(stage);
         keys(&mut app, &[Key::Esc]);
-        let message = if attempted {
+        let message = if attempted && stage != Stage::Install {
             "Files already installed stay in place."
         } else {
             "Nothing will be changed."

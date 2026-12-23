@@ -21,7 +21,8 @@ impl App {
     pub(super) fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
         if self.confirm == super::Confirmation::Stop {
-            f.render_widget(super::lines::stop(self.install_attempted), area);
+            let after_install = self.install_attempted && self.stage != Stage::Install;
+            f.render_widget(super::lines::stop(after_install), area);
             return;
         }
         let hint = widgets::paragraph(theme::clean(&self.error).into()).fg(Color::Indexed(147));
