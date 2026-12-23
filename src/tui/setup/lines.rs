@@ -1,4 +1,4 @@
-use super::{Frame, theme, widgets};
+use super::{App, Frame, InstallAttempt, Stage, theme, widgets};
 use ratatui::{
     layout::Rect,
     style::{Color, Stylize},
@@ -49,8 +49,8 @@ pub(super) fn format_line(row: &str, is_selected: bool, width: u16) -> (Paragrap
     let height = widgets::height(&line, width);
     (line, height)
 }
-pub(super) fn stop(install_attempted: bool) -> Paragraph<'static> {
-    let message = if install_attempted {
+pub(super) fn stop(app: &App) -> Paragraph<'static> {
+    let message = if app.install_attempt == InstallAttempt::Started && app.stage != Stage::Install {
         "Files already installed stay in place."
     } else {
         "Nothing will be changed."
