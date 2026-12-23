@@ -9,8 +9,8 @@ platforms = ["linux", "macos"]
 id = "view"
 title = "Settings Orchestrator"
 placement = "popup"
-width = "80%"
-height = "80%"
+width = 94
+height = 42
 command = ["orch", "popup", "settings"]
 
 [[actions]]

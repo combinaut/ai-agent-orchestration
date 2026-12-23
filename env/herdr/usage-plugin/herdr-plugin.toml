@@ -9,8 +9,8 @@ platforms = ["linux", "macos"]
 id = "view"
 title = "AI usage"
 placement = "popup"
-width = "80%"
-height = "80%"
+width = 94
+height = 36
 command = ["orch", "usage", "--popup"]
 
 [[actions]]
