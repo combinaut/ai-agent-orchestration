@@ -10,6 +10,7 @@ mod ledger;
 pub(crate) mod listing;
 pub(crate) mod lock;
 pub(crate) mod pane;
+mod quiet;
 pub(crate) mod recycle;
 pub(crate) mod signals;
 pub(crate) mod start;
@@ -61,19 +62,6 @@ impl Herdr for Client {
     }
 }
 impl Client {
-    fn run_quiet(&self, args: &[&str]) -> Result<()> {
-        let mut job = Exec::cmd(&self.bin)
-            .args(args.iter().copied())
-            .stdout(Redirection::Null)
-            .stderr(Redirection::Null)
-            .start()?;
-        let status = wait_for(&mut job, remaining(self.deadline))?;
-        if !status.success() {
-            return Err(Error::Message(format!("command failed: {status}")));
-        }
-        Ok(())
-    }
-
     pub(crate) fn query_for(&self, args: &[&str], timeout: Duration) -> Result<Value> {
         let data = read_for(Exec::cmd(&self.bin).args(args.iter().copied()), timeout)?;
         let mut value: Value = serde_json::from_slice(&data)?;
