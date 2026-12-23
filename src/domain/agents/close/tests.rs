@@ -1,4 +1,13 @@
 use super::*;
+
+#[test]
+fn close_reuses_case_insensitive_heading() {
+    let text = append("## closed workers\n- Existing recovery\n", "- New recovery");
+    assert_eq!(
+        text,
+        "## closed workers\n- Existing recovery\n- New recovery\n"
+    );
+}
 use serde_json::json;
 
 #[test]

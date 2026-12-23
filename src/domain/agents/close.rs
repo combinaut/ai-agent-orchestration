@@ -132,7 +132,7 @@ impl Worker {
 pub(crate) fn append(text: &str, line: &str) -> String {
     const HEADER: &str = "## Closed workers";
     let mut lines: Vec<_> = text.split('\n').collect();
-    let Some(index) = lines.iter().position(|s| *s == HEADER) else {
+    let Some(index) = lines.iter().position(|s| s.eq_ignore_ascii_case(HEADER)) else {
         let sep = spacing(text);
         return format!("{text}{sep}{HEADER}\n{line}\n");
     };

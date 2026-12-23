@@ -118,10 +118,36 @@ fn add_section(text: &mut String, heading: &str, body: &str) {
     }
     let existing = sections(text).find(|(name, _, _)| name.eq_ignore_ascii_case(heading));
     if let Some((_, end, old)) = existing {
-        if !old.contains(body) {
+        if !contains_lines(old, body) {
             text.insert_str(end, &format!("\n{body}\n"));
         }
     } else {
         let _ = write!(text, "\n\n{heading}\n{body}");
     }
+}
+
+fn contains_lines(text: &str, body: &str) -> bool {
+    let lines: Vec<_> = body.lines().collect();
+    lines.is_empty()
+        || text
+            .lines()
+            .collect::<Vec<_>>()
+            .windows(lines.len())
+            .any(|window| window == lines)
+}
+
+#[cfg(test)]
+#[test]
+fn status_merge_preserves_line_prefixes() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("arch-lead.md");
+    let target = dir.path().join("workspace-a.md");
+    fs::write(&source, "## Waits on the user\n- merge PR 34").unwrap();
+    fs::write(&target, "## Waits on the user\n- merge PR 340\n").unwrap();
+    migrate(&source, &target).unwrap();
+    let merged = fs::read_to_string(target).unwrap();
+    for line in ["- merge PR 340", "- merge PR 34"] {
+        assert!(merged.lines().any(|row| row == line), "{merged}");
+    }
+    assert!(!source.exists());
 }
