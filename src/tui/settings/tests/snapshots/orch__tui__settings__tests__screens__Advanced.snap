@@ -24,7 +24,7 @@ expression: "picture(&mut app, 94, 28)"
                        │  Heavy slots
                        │    max                       4                              default
                        │    dir                       empty                          default
-                       │    kill_grace                10                             default
+                       │
                        │  Sets how long a worker waits for an answer.
                        │  Takes effect on the next run.
   ↵ edit  u default  / filter

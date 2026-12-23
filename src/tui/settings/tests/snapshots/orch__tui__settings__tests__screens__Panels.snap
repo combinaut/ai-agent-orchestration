@@ -17,11 +17,11 @@ expression: "picture(&mut app, 94, 28)"
     Update             │
     Advanced           │  Other popups
                        │    new version               [x] on                         default
+                       │
                        │  herdr.todo_popup
                        │  Enables the keyboard shortcut for opening your to-do list in a
                        │  popup.
                        │  Takes effect after you rerun the installer.
-                       │
                        │
                        │
                        │

@@ -105,12 +105,13 @@ impl App {
         let width = area.width;
         let text = self.details();
         let help = Paragraph::new(text.as_str()).wrap(Wrap { trim: true });
+        let gap = u16::from(!text.is_empty() && area.height > 4);
         let details = if text.is_empty() {
             0
         } else {
             height(&help, width).min(area.height.saturating_sub(4))
         };
-        let available = area.height.saturating_sub(details);
+        let available = area.height.saturating_sub(details + gap);
         let room = if self.page == Page::Advanced {
             available
         } else {
@@ -119,6 +120,7 @@ impl App {
         let mut tail = *area;
         *area = take(&mut tail, room.min(self.content_height(width)));
         if details > 0 {
+            take(&mut tail, gap);
             frame.render_widget(help, take(&mut tail, details));
         }
     }

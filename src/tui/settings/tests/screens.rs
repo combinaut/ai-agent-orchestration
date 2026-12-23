@@ -86,6 +86,28 @@ fn notification_retry_is_separate_from_unsaved_edits() {
 }
 
 #[test]
+fn panel_help_has_a_blank_row_at_popup_height() {
+    let (mut app, _home) = setup(Page::Panels);
+    for width in [94, 44] {
+        let screen = picture(&mut app, width, 28);
+        let mut rows = screen
+            .lines()
+            .skip_while(|row| !row.contains("new version"));
+        assert!(rows.next().is_some(), "{screen}");
+        let blank = rows.next().unwrap().rsplit('│').next().unwrap();
+        assert!(blank.trim().is_empty(), "{screen}");
+        assert!(
+            rows.next().unwrap().contains("herdr.todo_popup"),
+            "{screen}"
+        );
+        assert!(
+            rows.next().unwrap().contains("Enables the keyboard"),
+            "{screen}"
+        );
+    }
+}
+
+#[test]
 fn escape_backs_out_of_search_and_q_closes_the_list() {
     let (mut app, _home) = setup(Page::Panels);
     type_text(&mut app, "/todo");

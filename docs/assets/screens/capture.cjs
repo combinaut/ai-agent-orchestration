@@ -152,7 +152,7 @@ async function main() {
   fixtures()
   const shots = [
     ['setup', 'Setup', 'setup', 22, 'current · default'],
-    ['settings', 'Settings', 'popup settings panels', 28, 'quota warning'],
+    ['settings', 'Settings', 'popup settings panels', 28, 'herdr.todo_popup'],
     ['status-line-settings', 'Status line settings', 'popup settings status-line', 28, 'Preview: Opus 5.5 | 81% 191k | atlas'],
     ['sidebar-settings', 'Sidebar settings', 'popup settings sidebar', 28, 'Architect::Search  3 workers'],
     ['updater', 'Updater', 'popup update --demo', 14, 'Esc Later'],

@@ -21,9 +21,9 @@ expression: "picture(&mut app, 94, 28)"
                        │  Audits
                        │    packs_max                 50                             default
                        │    worktrees_max             40                             default
+                       │
                        │  Identifies the account used by the audit and acceptance gate.
                        │  Takes effect on the next run and for services after reinstalling.
-                       │
                        │
                        │
                        │

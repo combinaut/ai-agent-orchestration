@@ -21,10 +21,10 @@ expression: "picture(&mut app, 94, 28)"
                        │  Codex
                        │    worker                    <codex-worker-model>           default
                        │    worker effort             medium                         default
+                       │
                        │  providers.enabled
                        │  Chooses which agent providers can run workers.
                        │  Takes effect when the session starts or recycles.
-                       │
                        │
                        │
   ↵ edit  u default  / filter
