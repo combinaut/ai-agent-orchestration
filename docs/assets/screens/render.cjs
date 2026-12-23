@@ -70,7 +70,7 @@ function paint(ctx, cell, x, y, background) {
   if (vendors.includes(char)) ctx.font = '36px Vendor'
   if (char === '🬋') ctx.fillRect(x, y + 17, 21, 16)
   else if (char === '─') ctx.fillRect(x, y + 24, 21, 2)
-  else ctx.fillText(char, x + 10.5, y + 37)
+  else ctx.fillText(char === '↵' ? '↩' : char, x + 10.5, y + 37)
   ctx.globalAlpha = 1
 }
 
@@ -78,15 +78,20 @@ function render(term, title, file, centered) {
   const canvas = createCanvas(2400, 1440)
   const ctx = canvas.getContext('2d')
   frame(ctx, title)
+  const terminal = createCanvas(term.cols * 21, term.rows * 50)
+  const cells = terminal.getContext('2d')
   const top = centered ? 770 - term.rows * 25 : 212
+  const scale = Math.min(1, (1328 - top) / terminal.height)
+  const width = terminal.width * scale
   for (let row = 0; row < term.rows; row++) {
     const line = term.buffer.active.getLine(row)
     for (const background of [true, false]) {
       for (let col = 0; col < term.cols; col++) {
-        paint(ctx, line.getCell(col), 150 + col * 21, top + row * 50, background)
+        paint(cells, line.getCell(col), col * 21, row * 50, background)
       }
     }
   }
+  ctx.drawImage(terminal, (2400 - width) / 2, top, width, terminal.height * scale)
   fs.writeFileSync(file, canvas.toBuffer('image/png'))
   const result = spawnSync('oxipng', ['-o', '2', '--threads', '2', '--strip', 'safe', file])
   if (result.status !== 0 && result.error?.code !== 'ENOENT') throw Error(result.stderr)

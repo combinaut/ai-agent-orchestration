@@ -56,7 +56,7 @@ The task builds orch and captures nine 2400 × 1440 PNGs in `docs/assets/screens
 The Herdr sidebar image is a separate capture from an isolated Herdr session with demo agents and a simulated Coordinator composer.
 It runs orch in a temporary home with simulated tools and a local Git source.
 Set `SCREEN_MANIFEST` to the path of the selected checkout’s `Cargo.toml` and `CARGO_TARGET_DIR` to a local build directory when using another checkout.
-Set `SCREEN_ONLY=sidebar-settings` or `SCREEN_ONLY=status-line-settings` to regenerate one image.
+Set `SCREEN_ONLY=settings`, `SCREEN_ONLY=sidebar-settings` or `SCREEN_ONLY=status-line-settings` to regenerate one Settings image.
 Use `SCREEN_ONLY=setup` for the questions, `SCREEN_ONLY=setup-plan` for the plan or `SCREEN_ONLY=setup-done` for the completion screen.
 The setup screen reports the host platform and Git version. Times reflect the capture clock.
 If a screen times out, check its last terminal output against the expected text in [capture.cjs](assets/screens/capture.cjs).

@@ -182,9 +182,11 @@ async function main() {
     const term = name === 'sidebar-settings' ? await withSidebar(socket, capture) : await capture()
     if (usageIcons) {
       const lines = Array.from({ length: term.rows }, (_, i) => term.buffer.active.getLine(i).translateToString())
-      const visible = name === 'status-line-settings' ? lines.filter(line => line.includes('Preview:')) : lines
+      const previewStart = lines.findIndex(line => line.includes('Preview:'))
+      const preview = previewStart === -1 ? [] : lines.slice(previewStart)
+      const visible = name === 'status-line-settings' ? preview : lines
       if (!vendors.every(icon => visible.some(line => line.includes(icon)))) {
-        throw new Error(name + ' is missing vendor icons')
+        throw new Error(name + ' is missing vendor icons\n' + visible.join('\n'))
       }
     }
     render(term, title, path.join(__dirname, name + '.png'), name === 'status-line')

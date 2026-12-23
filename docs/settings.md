@@ -2,7 +2,7 @@
 
 Global settings are TOML in `~/.orch/settings.toml`. `ORCH_HOME` changes the orchestration directory and `ORCH_CONFIG` selects a specific file. An exported setting overrides its TOML value. See the [global example](../config/orchestration.toml.example) for settings and defaults.
 
-Press **prefix+shift+s** in Herdr to open settings. From a terminal, use the following commands.
+Press **prefix+shift+s** in Herdr to open settings. Herdr draws the popup frame and title. From a terminal, use the following commands.
 
 ```sh
 orch settings
