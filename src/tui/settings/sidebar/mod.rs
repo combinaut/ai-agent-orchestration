@@ -1,5 +1,6 @@
+mod colour;
 mod view;
-use super::{App, Error, Result, Tab, catalog::sidebar::DISPLAY};
+use super::{App, Error, Result, catalog::sidebar::DISPLAY};
 use crate::{
     domain::agents::{Groups, Snapshot, sidebar::Edits},
     external::sidebar::Session,
@@ -16,13 +17,13 @@ pub(super) struct Panel {
     pub(super) session: Option<Session>,
     edits: Option<Edits>,
     names: HashMap<String, String>,
-    display: bool,
+    picker: Option<super::editor::pick::Picker>,
     index: usize,
 }
 
 impl App {
     pub(super) fn sidebar_open(&self) -> bool {
-        self.tab == Tab::Sidebar && self.query.is_none()
+        self.appearance_open() && self.section == super::appearance::Section::Sidebar
     }
     pub(super) fn sidebar_key(&mut self, key: Key) {
         self.notice = self
@@ -33,18 +34,38 @@ impl App {
 }
 
 impl Panel {
-    pub(super) fn hint(&self) -> &'static str {
-        if self.display {
-            "Space change · e order · a Apply · r reset"
+    pub(super) fn hint(&self) -> String {
+        let action = if self.architect_count() > 0 {
+            "↵ edit  ⇧↑↓ move  c colour  "
+        } else if self.count() > 0 {
+            "↵ edit  "
         } else {
-            "Shift+↑↓ move · c colour · e display · a Apply · r reset"
-        }
+            ""
+        };
+        format!("sidebar: {action}⇥ next section")
     }
+
+    fn architect_count(&self) -> usize {
+        self.edits
+            .as_ref()
+            .map_or(0, |edits| edits.groups.order.len())
+    }
+
+    pub(super) fn count(&self) -> usize {
+        self.edits
+            .as_ref()
+            .map_or(0, |edits| edits.groups.order.len() + DISPLAY.len())
+    }
+
+    pub(super) fn select(&mut self, index: usize) {
+        self.index = index;
+    }
+
     pub(super) fn changes(&self) -> usize {
         self.edits.as_ref().map_or(0, Edits::changes)
     }
     pub(super) fn open(&mut self) -> String {
-        if self.changes() > 0 {
+        if self.changes() > 0 || (self.session.is_none() && self.edits.is_some()) {
             return String::new();
         }
         self.reset().unwrap_or_else(|e| format!("Sidebar: {e}"))
@@ -54,9 +75,9 @@ impl Panel {
         for row in DISPLAY.iter() {
             row.normalize(&mut groups, icons);
         }
-        if !self.display {
-            self.index = self.index.min(groups.order.len().saturating_sub(1));
-        }
+        self.index = self
+            .index
+            .min((groups.order.len() + DISPLAY.len()).saturating_sub(1));
         self.edits = Some(Edits::new(groups));
     }
     pub(super) fn write(&self) -> Result<Option<Saved>> {
@@ -89,27 +110,18 @@ impl Panel {
         if key == Key::Char('r') {
             return self.reset();
         }
-        if key == Key::Char('s') {
-            return Ok(String::new());
-        }
+        let architects = self.architect_count();
+        let count = self.count();
         let Some(edits) = &mut self.edits else {
             return Ok(OFFLINE.into());
         };
-        let count = if self.display {
-            DISPLAY.len()
-        } else {
-            edits.groups.order.len()
-        };
         match key {
-            Key::Char('e') => {
-                self.display = !self.display;
-                self.index = 0;
-            }
             Key::Up | Key::Down => self.index = step(self.index, key, count),
-            Key::Char(' ') | Key::Enter if self.display => {
-                DISPLAY[self.index].cycle(&mut edits.groups);
+            Key::Char(' ') | Key::Enter if self.index >= architects => {
+                DISPLAY[self.index - architects].cycle(&mut edits.groups);
             }
-            _ if !self.display => self.order_key(key),
+            Key::Char('c') => self.open_picker(),
+            Key::Char('K' | 'J') => self.order_key(key),
             _ => (),
         }
         Ok(String::new())
@@ -117,17 +129,10 @@ impl Panel {
 
     fn order_key(&mut self, key: Key) {
         let Some(edits) = &mut self.edits else { return };
-        let Some(id) = edits.groups.order.get(self.index).cloned() else {
-            return;
-        };
-        match key {
-            Key::Char('c') => edits.cycle_color(&id),
-            Key::Char('K' | 'J') => {
-                let next = step(self.index, key, edits.groups.order.len());
-                edits.groups.order.swap(self.index, next);
-                self.index = next;
-            }
-            _ => (),
+        if self.index < edits.groups.order.len() {
+            let next = step(self.index, key, edits.groups.order.len());
+            edits.groups.order.swap(self.index, next);
+            self.index = next;
         }
     }
 }

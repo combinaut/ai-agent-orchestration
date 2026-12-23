@@ -80,7 +80,7 @@ impl App {
         } else {
             format!("  {raw}")
         };
-        widgets::paragraph(text.into()).style(theme::FOOTER)
+        widgets::paragraph(text.into()).style(theme::HINT)
     }
 
     fn content(&mut self, f: &mut Frame, mut list: Rect, mut bottom: Rect, keys: Paragraph<'_>) {
@@ -100,7 +100,9 @@ impl App {
         let percent = u16::try_from(self.current * 100 / total.max(1))
             .unwrap_or(100)
             .min(100);
-        Gauge::default().gauge_style(theme::ACTIVE).percent(percent)
+        Gauge::default()
+            .gauge_style(theme::active())
+            .percent(percent)
     }
     fn list(&mut self, f: &mut Frame, area: Rect) -> u16 {
         self.hits.clear();
@@ -148,7 +150,7 @@ impl App {
             .map(|r| ListItem::new(format!("{prefix}{}", theme::clean(r))))
             .collect();
         f.render_stateful_widget(
-            List::new(items).highlight_style(theme::SELECTED),
+            List::new(items).highlight_style(theme::active()),
             area,
             &mut self.list,
         );

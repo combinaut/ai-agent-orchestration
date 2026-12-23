@@ -3,7 +3,7 @@ source: src/tui/settings/doctor/tests.rs
 expression: "picture(&mut app, 96, 12)"
 ---
 
- Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+  appearance  panels  models  source control  doctor  update  advanced
  ──────────────────────────────────────────────────────────────────────────────────────────────
  Problems                    [ Fix all ]
    claude models             [ Fix ]  A newer model is available.
@@ -11,5 +11,5 @@ expression: "picture(&mut app, 96, 12)"
  Passed
    Settings                  Settings resolve.
 
- ──────────────────────────────────────────────────────────────────────────────────────────────
- Enter fix · f fix all · r recheck · a Apply · / filter
+ Enter fix · f fix all · r recheck · / filter
+                                   [ a apply ]  [ esc close ]

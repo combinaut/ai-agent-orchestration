@@ -30,9 +30,18 @@ impl Edits {
         self.colors.clear();
     }
 
-    pub(crate) fn cycle_color(&mut self, id: &str) {
-        let next = (self.groups.band(id) + 1) % SWATCHES.len();
-        self.colors.insert(id.into(), SWATCHES[next].0.into());
+    pub(crate) fn set_color(&mut self, id: &str, index: usize) {
+        if self.groups.band(id) == index {
+            return;
+        }
+        if self.initial.band(id) == index {
+            self.colors.remove(id);
+            self.groups.recolor(&self.initial, &self.colors);
+            if self.groups.band(id) == index {
+                return;
+            }
+        }
+        self.colors.insert(id.into(), SWATCHES[index].0.into());
         self.groups.recolor(&self.initial, &self.colors);
     }
 

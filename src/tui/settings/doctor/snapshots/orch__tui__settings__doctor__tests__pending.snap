@@ -3,7 +3,7 @@ source: src/tui/settings/doctor/tests.rs
 expression: screen
 ---
 
- Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+  appearance  panels  models  source control  doctor  update  advanced
  ──────────────────────────────────────────────────────────────────────────────────────────────
  Problems                    [ Fix all ]
    claude models             [ Fix ]  A newer model is available.
@@ -14,6 +14,6 @@ expression: screen
 
 
 
- 1 change not applied · a Apply
- ──────────────────────────────────────────────────────────────────────────────────────────────
- Enter fix · f fix all · r recheck · a Apply · / filter
+ 1 change not applied
+ Enter fix · f fix all · r recheck · / filter
+                                   [ a apply ]  [ esc close ]

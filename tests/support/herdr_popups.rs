@@ -61,9 +61,9 @@ fn exercise(root: &Path, outer: &Path, pane: &str) {
     };
     until(|| read().contains("SmokeTest"));
     for (key, title, name, ready) in [
-        ("t", "Your to-do", "todo", "q close"),
-        ("S", "Settings Orchestrator", "settings", "e display"),
-        ("U", "AI usage", "usage", "q close"),
+        ("t", "Your to-do", "todo", "esc close"),
+        ("S", "Settings Orchestrator", "settings", "next section"),
+        ("U", "AI usage", "usage", "esc close"),
     ] {
         run(outer, "herdr", &["pane", "send-keys", pane, "ctrl+b", key]);
         eprintln!("Opening {title}");

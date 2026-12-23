@@ -143,7 +143,7 @@ const ADVANCED: &[(&str, &str, &str)] = &[
 ];
 pub(super) fn rows() -> Vec<Row> {
     [
-        (Tab::StatusLine, STATUSLINE),
+        (Tab::Appearance, STATUSLINE),
         (Tab::Panels, PANELS),
         (Tab::Models, MODELS),
         (Tab::SourceControl, SOURCECONTROL),

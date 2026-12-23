@@ -10,12 +10,13 @@ impl App {
             self.store.check_save(&self.draft)?;
         }
         let sidebar = self.sidebar.write()?;
-        self.notice = self.store.save(&mut self.draft)?.into();
+        let sidebar_saved = sidebar.is_some();
         if let Some((data, groups, icons)) = sidebar {
             self.sidebar.set(&data, groups, icons);
-            if self.notice == "nothing to apply" {
-                self.notice = "Sidebar saved".into();
-            }
+        }
+        self.notice = self.store.save(&mut self.draft)?.into();
+        if sidebar_saved && self.notice == "nothing to apply" {
+            self.notice = "Sidebar saved".into();
         }
         if matches!(self.focus, Focus::Close) {
             self.focus = Focus::Exit;

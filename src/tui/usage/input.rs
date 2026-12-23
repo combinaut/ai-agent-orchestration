@@ -7,6 +7,11 @@ impl App {
             match m.kind {
                 MouseEventKind::ScrollDown => self.scroll = self.scroll.saturating_add(3),
                 MouseEventKind::ScrollUp => self.scroll = self.scroll.saturating_sub(3),
+                MouseEventKind::Down(MouseButton::Left)
+                    if self.close.contains((m.column, m.row).into()) =>
+                {
+                    return true;
+                }
                 MouseEventKind::Down(MouseButton::Left) if m.row == 1 => {
                     self.click(usize::from(m.column));
                 }
@@ -32,7 +37,7 @@ impl App {
 
     fn click(&mut self, x: usize) {
         let mut start = 1;
-        for (i, label) in self.tabs().spans.iter().skip(1).step_by(2).enumerate() {
+        for (i, label) in self.tabs().spans.iter().step_by(2).enumerate() {
             if (start..start + label.width()).contains(&x) {
                 self.select(i);
                 break;

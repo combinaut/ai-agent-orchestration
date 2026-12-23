@@ -1,5 +1,8 @@
-use super::{App, FOOTER, Frame, Hit, Line, Rect, Tab, height, paragraph};
-use crate::tui::theme::clean;
+use super::{App, Frame, Hit, Line, Rect, Tab, height, paragraph};
+use crate::tui::{
+    theme::{HINT, clean},
+    window,
+};
 use ratatui::{
     style::Stylize,
     widgets::{Paragraph, Wrap},
@@ -27,22 +30,18 @@ fn inset(mut area: Rect, n: u16) -> Rect {
 }
 
 pub(super) fn rule(frame: &mut Frame, area: &mut Rect) {
-    frame.render_widget(
-        Line::from("─".repeat(usize::from(area.width))),
-        take(area, 1),
-    );
+    window::divider(frame, take(area, 1));
 }
 
 impl App {
     pub(super) fn header(&mut self, frame: &mut Frame, area: &mut Rect) {
         if let Some(q) = &self.query {
             frame.render_widget(
-                Line::from(format!("/ filter: {q}▏")).style(FOOTER),
+                Line::from(format!("/ filter: {q}▏")).style(HINT),
                 take(area, 1),
             );
         } else if self.tab == Tab::Advanced && area.height > 4 {
             self.file_row(frame, area);
-            rule(frame, area);
         }
     }
 
@@ -65,7 +64,7 @@ impl App {
             take(area, 1)
         };
         button.width = button.width.min(n);
-        frame.render_widget(Line::from(label).style(FOOTER), button);
+        frame.render_widget(Line::from(label).style(HINT), button);
         self.hits.push((button, Hit::Open));
     }
 
@@ -79,21 +78,19 @@ impl App {
         self.items(width)
             .0
             .into_iter()
-            .map(|item| height(&paragraph(item.line), width))
+            .map(|item| height(&paragraph(item.marked(false)), width))
             .fold(0, u16::saturating_add)
     }
 
-    pub(super) fn footer_rows(&self, frame: &mut Frame, area: &mut Rect) {
+    pub(super) fn footer_rows(&mut self, frame: &mut Frame, area: &mut Rect) {
+        self.footer_buttons(frame, area);
         let width = area.width;
         let wrap = Wrap { trim: true };
-        let keys = Paragraph::new(self.footer()).wrap(wrap).style(FOOTER);
+        let keys = Paragraph::new(self.footer()).wrap(wrap).style(HINT);
         let hints = height(&keys, width)
             .min(2)
             .min(area.height.saturating_sub(2));
         frame.render_widget(keys, bottom(area, hints));
-        if hints > 0 {
-            rule(frame, &mut bottom(area, 1));
-        }
         let extra = self.feedback();
         if !extra.lines.is_empty() {
             let feedback = Paragraph::new(extra).wrap(wrap);
@@ -113,13 +110,32 @@ impl App {
         } else {
             height(&help, width).min(area.height.saturating_sub(4))
         };
-        let room = area.height.saturating_sub(details + u16::from(details > 0));
+        let room = area.height.saturating_sub(details);
         let mut tail = *area;
         *area = take(&mut tail, room.min(self.content_height(width)));
         if details > 0 {
-            rule(frame, &mut tail);
             frame.render_widget(help, take(&mut tail, details));
         }
+    }
+
+    fn footer_buttons(&mut self, frame: &mut Frame, area: &mut Rect) {
+        if area.height < 2
+            || !matches!(self.focus, super::super::Focus::Browse)
+            || self.sidebar.picking()
+        {
+            return;
+        }
+        let (apply, close) = window::buttons(
+            frame,
+            bottom(area, 1),
+            Some("[ a apply ]"),
+            "[ esc close ]",
+            true,
+        );
+        if let Some(rect) = apply {
+            self.hits.push((rect, Hit::Apply));
+        }
+        self.hits.push((close, Hit::Close));
     }
 
     fn feedback(&self) -> ratatui::text::Text<'static> {
@@ -136,7 +152,7 @@ impl App {
         let n = self.changes();
         if n > 0 {
             let suffix = if n == 1 { "" } else { "s" };
-            lines.push(Line::from(format!("{n} change{suffix} not applied · a Apply")).yellow());
+            lines.push(Line::from(format!("{n} change{suffix} not applied")).yellow());
         }
         lines.into()
     }

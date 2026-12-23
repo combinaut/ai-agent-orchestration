@@ -90,7 +90,7 @@ fn effort_picker_shows_configurable_values() {
         let values: Vec<_> = screen
             .lines()
             .filter_map(|line| {
-                line.trim_start_matches([' ', '>'])
+                line.trim_start_matches([' ', '▸'])
                     .split_whitespace()
                     .next()
             })

@@ -15,27 +15,26 @@ fn every_global_setting_has_one_row_and_help() {
 
 #[test]
 fn tab_screens() {
-    let (mut app, _home) = setup(Tab::StatusLine);
+    let (mut app, _home) = status_setup();
     app.status_values = crate::external::statusline::Preview::sample(true);
     app.store = crate::test_store(std::path::Path::new("~/.claude/orchestration.toml"), true);
     for (tab, title) in TABS {
         app.visit(tab);
-        insta::assert_snapshot!(title.replace(' ', "_"), picture(&mut app, 100, 26));
+        insta::assert_snapshot!(title.replace(' ', "_"), picture(&mut app, 100, 36));
     }
 }
 
 #[test]
 fn native_tabs_wrap_in_both_directions() {
-    let (mut app, _home) = setup(Tab::Sidebar);
+    let (mut app, _home) = setup(Tab::Appearance);
     app.event(&key(Key::Left));
     assert!(app.tab == Tab::Advanced);
     app.event(&key(Key::Right));
-    assert!(app.tab == Tab::Sidebar);
+    assert!(app.tab == Tab::Appearance);
     assert_eq!(
         TABS.map(|(_, name)| name),
         [
-            "Sidebar",
-            "Status line",
+            "Appearance",
             "Panels",
             "Models",
             "Source control",
@@ -50,9 +49,9 @@ fn native_tabs_wrap_in_both_directions() {
 fn notification_retry_is_separate_from_unsaved_edits() {
     let (mut app, _home) = setup(Tab::Panels);
     app.draft.pending.push("herdr.todo_popup");
-    assert!(!picture(&mut app, 100, 26).contains("not applied"));
+    assert!(!picture(&mut app, 100, 36).contains("not applied"));
     type_text(&mut app, " ");
-    let screen = picture(&mut app, 100, 26);
+    let screen = picture(&mut app, 100, 36);
     assert!(screen.contains("1 change not applied"));
     assert!(screen.contains("Coordinator notification pending"));
 }
@@ -91,10 +90,10 @@ fn change_count_tracks_only_distinct_values() {
     assert!(!picture(&mut app, 100, 20).contains("not applied"));
     app.visit(Tab::Panels);
     type_text(&mut app, " ");
-    assert!(picture(&mut app, 100, 20).contains("1 change not applied · a Apply"));
+    assert!(picture(&mut app, 100, 20).contains("1 change not applied"));
     app.event(&key(Key::Down));
     type_text(&mut app, " ");
-    assert!(picture(&mut app, 100, 20).contains("2 changes not applied · a Apply"));
+    assert!(picture(&mut app, 100, 20).contains("2 changes not applied"));
     type_text(&mut app, "r");
     app.event(&key(Key::Up));
     type_text(&mut app, " ");

@@ -6,6 +6,12 @@ use ratatui::{Terminal, backend::TestBackend};
 
 use tempfile::TempDir;
 
+fn status_setup() -> (App, TempDir) {
+    let (mut app, home) = setup(Tab::Appearance);
+    app.switch_section();
+    (app, home)
+}
+
 fn setup(tab: Tab) -> (App, TempDir) {
     fixture(tab, true)
 }

@@ -80,7 +80,7 @@ fn settings_sidebar_saves_each_display_option_and_merges_arrivals() {
     let first = picture(&mut master, b"\x1b[?2026l");
     assert!(first.contains("1. a  1 worker"));
     press(&mut master, b"c");
-    press(&mut master, b"r");
+    press(&mut master, b"\x1b");
     assert!(!order(root).exists());
     change_rows(&mut master);
     press(&mut master, b"s");
@@ -105,7 +105,7 @@ fn settings_sidebar_saves_each_display_option_and_merges_arrivals() {
 }
 
 fn stage_status_and_open_models(master: &mut fs::File) {
-    press(master, b"\x1b[C");
+    press(master, b"\t");
     press(master, b" ");
     press(master, b"\x1b[C");
     press(master, b"\x1b[C");
@@ -140,8 +140,10 @@ fn press(master: &mut fs::File, key: &[u8]) {
 
 fn change_rows(master: &mut fs::File) {
     press(master, b"c");
+    press(master, b"\x1b[B");
+    press(master, b"\r");
     press(master, b"\x1b[1;2B");
-    press(master, b"e");
+    press(master, b"\x1b[B");
     press(master, b" ");
     for _ in 0..17 {
         press(master, b"\x1b[B");

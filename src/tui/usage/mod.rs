@@ -43,6 +43,7 @@ struct App {
     first: bool,
     appearance: Appearance,
     page: usize,
+    close: ratatui::layout::Rect,
     error: String,
 }
 
@@ -51,6 +52,7 @@ impl App {
         let snapshot = UsageSnapshot::load(&paths.claude);
         Self {
             page: 0,
+            close: ratatui::layout::Rect::default(),
             error: String::new(),
             appearance: Appearance {
                 icons: usage::icons(&paths),

@@ -1,13 +1,13 @@
 ---
 source: src/tui/settings/tests/sidebar_tab.rs
-expression: "picture(&mut app, 100, 25)"
+expression: screen
 ---
 
- Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+  appearance  panels  models  source control  doctor  update  advanced
  ──────────────────────────────────────────────────────────────────────────────────────────────────
- Sidebar display
- > Row label                           Name
- ▎ · Codex · ✓ Search
+   ▆ 3. PR::Reviewer
+
+   Row label                           Name
    Vendor icons                        Text
    Group colours                       On
    Group headings                      Off
@@ -24,5 +24,19 @@ expression: "picture(&mut app, 100, 25)"
    Appearance                          System
    Tab bar path                        Compact
    Tab bar branch                      On
- ──────────────────────────────────────────────────────────────────────────────────────────────────
- Space change · e order · a Apply · r reset
+   Tab bar to-do and pane tokens       On
+
+ ▌Status line
+ Blocks shown under each Claude session.
+
+ ▸ ✗ Model                 Opus 5.5
+   ✓ Context               81% 191k
+   ✓ Repo                  my-repo
+   ✓ Worktree              feat-demo
+   ✓ Branch                main (hidden in a worktree)
+   ✓ Output style          concise (hidden when default)
+   ✓ AI usage              C 24% · X 12% · G 8%
+ Preview: 81% 191k | my-repo | C 24% · X 12% · G 8%
+ 2 changes not applied
+ status line: space on/off  ⇧↑↓ move  ⇥ next section
+                                     [ a apply ]  [ esc close ]

@@ -36,7 +36,7 @@ impl Picker {
             .then(|| Self::new(effort_choices(setting, current), current))
     }
 
-    fn new(choices: Vec<picks::Choice>, selected: &str) -> Self {
+    pub(in crate::tui::settings) fn new(choices: Vec<picks::Choice>, selected: &str) -> Self {
         let index = choices
             .iter()
             .position(|choice| choice.value.as_deref() == Some(selected))
@@ -48,7 +48,7 @@ impl Picker {
         self.choices[self.index].value.clone()
     }
 
-    pub(super) fn step(&mut self, key: KeyCode) {
+    pub(in crate::tui::settings) fn step(&mut self, key: KeyCode) {
         self.index = step(self.index, key, self.choices.len());
     }
 }

@@ -9,7 +9,7 @@ impl App {
                 MouseEventKind::ScrollUp => self.scroll(-3),
                 MouseEventKind::ScrollDown => self.scroll(3),
                 MouseEventKind::Down(MouseButton::Left) => {
-                    self.click(Position::new(mouse.column, mouse.row))?;
+                    return self.click(Position::new(mouse.column, mouse.row));
                 }
                 _ => {}
             }
@@ -49,9 +49,9 @@ impl App {
         self.top = self.top.saturating_add_signed(by);
     }
 
-    fn click(&mut self, pos: Position) -> Result<(), Error> {
+    fn click(&mut self, pos: Position) -> Result<bool, Error> {
         let Some(&(_, hit)) = self.hits.iter().find(|(r, _)| r.contains(pos)) else {
-            return Ok(());
+            return Ok(false);
         };
         self.track = true;
         self.digits.clear();
@@ -59,7 +59,7 @@ impl App {
             if let Hit::Edit(key) = hit {
                 self.edit(key)?;
             }
-            return Ok(());
+            return Ok(false);
         }
         match hit {
             Hit::Select(index) => self.select(index),
@@ -68,9 +68,10 @@ impl App {
                 self.browse(key)?;
             }
             Hit::Show => self.browse(Key::Char('s'))?,
+            Hit::Close => return Ok(true),
             Hit::Edit(_) => {}
         }
-        Ok(())
+        Ok(false)
     }
 
     fn select(&mut self, index: usize) {

@@ -8,12 +8,12 @@ use crate::{
     tui::{
         readings::{date, name},
         sidebar::icons::provider_glyph,
-        theme,
+        theme, window,
     },
 };
 use ratatui::{
     Frame,
-    style::Color,
+    style::{Color, Stylize},
     text::{Line, Span},
     widgets::Paragraph,
 };
@@ -27,27 +27,16 @@ impl App {
     }
 
     pub(super) fn tabs(&self) -> Line<'static> {
-        let active = if self.appearance.color {
-            theme::ACTIVE
-        } else {
-            ratatui::style::Style::default()
-        };
         let mut tabs = Vec::new();
-        for (index, p) in [
-            None,
-            Some(Provider::Claude),
-            Some(Provider::Codex),
-            Some(Provider::Gemini),
-        ]
-        .into_iter()
-        .enumerate()
+        for (index, p) in std::iter::once(None)
+            .chain(Provider::ALL.map(Some))
+            .enumerate()
         {
             let label = p.map_or_else(|| "Overview".into(), |p| self.label(p));
-            let tab = if index == self.tab {
-                Span::styled(format!("[{label}]"), active)
-            } else {
-                self.styled(format!(" {label} "), p.map_or(Color::DarkGray, shade))
-            };
+            let mut tab = window::tab(&label, index == self.tab, self.appearance.color);
+            if let Some(p) = p.filter(|_| self.appearance.color && index != self.tab) {
+                tab = tab.fg(shade(p));
+            }
             tabs.extend([tab, Span::raw(" ")]);
         }
         tabs.into()
@@ -79,22 +68,44 @@ impl App {
     }
 
     pub(super) fn paint(&mut self, f: &mut Frame) {
-        let area = crate::tui::window::content_area(f.area());
+        let mut area = window::content_area(f.area());
+        if area.height < 4 {
+            return;
+        }
         let width = usize::from(area.width);
-        let divider = Line::from(self.styled("─".repeat(width), Color::DarkGray));
-        let hint = if self.pending.is_some() {
-            "AI usage   ←→/1–4 tab · ↑↓ scroll · q close"
-        } else {
-            "AI usage   ←→/1–4 tab · ↑↓ scroll · r refresh · q close"
-        };
-        let mut lines = vec![Line::from(hint), self.tabs(), divider.clone()];
-        let body = self.body(width, &divider);
-        let room = usize::from(area.height.saturating_sub(3));
-        self.page = room;
-        self.scroll = self.scroll.min(body.len().saturating_sub(room));
-        lines.extend(body.into_iter().skip(self.scroll).take(room));
-        f.render_widget(Paragraph::new(lines), area);
+        f.render_widget(self.tabs(), ratatui::layout::Rect { height: 1, ..area });
+        area.y += 1;
+        window::divider(f, ratatui::layout::Rect { height: 1, ..area });
+        area.y += 1;
+        area.height -= 4;
+        let body = self.body(width);
+        self.page = usize::from(area.height);
+        self.scroll = self.scroll.min(body.len().saturating_sub(self.page));
+        f.render_widget(
+            Paragraph::new(
+                body.into_iter()
+                    .skip(self.scroll)
+                    .take(self.page)
+                    .collect::<Vec<_>>(),
+            ),
+            area,
+        );
+        self.controls(f, area);
     }
+
+    fn controls(&mut self, frame: &mut Frame, body: ratatui::layout::Rect) {
+        let mut row = ratatui::layout::Rect::new(body.x, body.bottom(), body.width, 1);
+        let hint = if self.pending.is_some() {
+            "←→ tab  ↑↓ scroll"
+        } else {
+            "←→ tab  ↑↓ scroll  r refresh"
+        };
+        frame.render_widget(Line::from(hint), row);
+        row.y += 1;
+        let (_, close) = window::buttons(frame, row, None, "[ esc close ]", self.appearance.color);
+        self.close = close;
+    }
+
     fn heading(
         &self,
         p: Provider,
@@ -120,14 +131,17 @@ impl App {
             .flatten()
             .collect::<Vec<_>>()
             .join(" · ");
-        let title = self.styled(format!("{}  ", self.label(p)), shade(p));
-        let mut lines = vec![Line::from(vec![title, self.styled(notes, Color::DarkGray)])];
+        let title = self.styled(self.label(p), shade(p)).bold();
+        let mut lines = vec![Line::from(title)];
+        if !notes.is_empty() {
+            lines.push(Line::from(notes));
+        }
         if !overview && let Some(email) = account.and_then(|a| a.email.as_ref()) {
             lines.push(format!("  Account    {email}").into());
         }
         lines
     }
-    fn body(&self, width: usize, divider: &Line<'static>) -> Vec<Line<'static>> {
+    fn body(&self, width: usize) -> Vec<Line<'static>> {
         let mut body = vec![];
         let time = now();
         if self.tab == 0 {
@@ -143,7 +157,7 @@ impl App {
             }
             for p in Provider::ALL {
                 body.extend(self.section(p, time, width));
-                body.push(divider.clone());
+                body.push(Line::default());
             }
             body.pop();
         } else {

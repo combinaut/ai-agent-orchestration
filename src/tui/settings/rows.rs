@@ -2,7 +2,7 @@ use super::{App, Editor, Focus, Kind, Row, editor::label};
 use crate::{domain::settings::value::separator, tui::theme::clean};
 use ratatui::{style::Stylize, text::Line};
 
-mod entries;
+pub(super) mod entries;
 
 pub(super) struct Item {
     pub line: Line<'static>,
@@ -10,6 +10,14 @@ pub(super) struct Item {
 }
 
 impl Item {
+    pub(super) fn marked(mut self, selected: bool) -> Line<'static> {
+        if self.index.is_some() {
+            let marker = if selected { "▸ " } else { "  " };
+            self.line.spans.insert(0, marker.into());
+        }
+        self.line
+    }
+
     pub(super) fn heading(text: &str) -> Self {
         Self {
             line: Line::from(text.to_owned()).bold(),
@@ -34,22 +42,18 @@ impl App {
             return (entries::entries(e), e.index);
         }
         if let Focus::Edit(row, Editor::Pick(picker)) = &self.focus {
-            let items = entries::picks(row.name, &picker.choices, picker.index);
+            let items = entries::picks(row.name, &picker.choices);
             return (items, picker.index);
         }
-        if self.sidebar_open() {
-            return self.sidebar.items();
-        }
-        if self.status_open() {
-            let rows = self.status_rows();
-            return (rows, self.index);
+        if self.appearance_open() {
+            return self.appearance_items(width);
         }
         let visible = self.visible();
         let mut items = Vec::new();
         let mut section = "";
         for (i, row) in visible.into_iter().enumerate() {
             self.heading(&mut items, &mut section, row);
-            items.push(Item::entry(i, self.value_line(row, width, i == self.index)));
+            items.push(Item::entry(i, self.value_line(row, width)));
             if self.query.is_none() {
                 items.extend(read_only(row));
             }
@@ -60,25 +64,6 @@ impl App {
         (items, self.index)
     }
 
-    fn status_rows(&self) -> Vec<Item> {
-        let mut rows = vec![Item::heading("Status line")];
-        rows.extend(
-            self.blocks
-                .iter()
-                .enumerate()
-                .map(|(i, &(b, on))| Item::entry(i, self.block_line(b, on, i))),
-        );
-        rows.push(Item::heading(""));
-        let mut preview = Line::from("  ");
-        if let Some(line) = self.preview().lines.into_iter().next() {
-            preview.spans.extend(line.spans);
-        }
-        rows.push(Item {
-            line: preview,
-            index: None,
-        });
-        rows
-    }
     fn heading(&self, items: &mut Vec<Item>, previous: &mut &'static str, row: Row) {
         let title = if self.query.is_some() {
             super::TABS[row.tab as usize].1
@@ -108,7 +93,7 @@ impl App {
         *previous = title;
     }
 
-    fn value_line(&self, row: Row, width: u16, picked: bool) -> String {
+    fn value_line(&self, row: Row, width: u16) -> String {
         let setting = row.setting;
         let name = if self.query.is_some() {
             setting.key
@@ -117,8 +102,7 @@ impl App {
         };
         let note = self.draft.note(setting);
         let value = self.display(row);
-        let mark = if picked { "> " } else { "  " };
-        let line = format!("{mark}{name:<26}{value}");
+        let line = format!("{name:<26}{value}");
         if note.is_empty() || line.len() > 57 || usize::from(width) < 58 + note.len() {
             return line;
         }

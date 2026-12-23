@@ -1,0 +1,21 @@
+---
+source: src/tui/settings/tests/layout.rs
+expression: "picture(&mut app, width, 18)"
+---
+
+  appearance  panels  models  source control  doctor  update  advanced
+ ──────────────────────────────────────────────────────────────────────────────
+ To-do list
+ ▸ popup (prefix+t)          [x] on                          default
+   pane beside Coordinator   [x] on                          default
+
+ AI usage
+   popup (prefix+shift+u)    [x] on                          default
+   auto refresh              [x] on                          default
+   quota warning             [x] on                          default
+
+ herdr.todo_popup
+ Enables the keyboard shortcut for opening your to-do list in a popup.
+ Takes effect after you rerun the installer.
+ ↵ edit  u default  / filter
+                           [ a apply ]  [ esc close ]

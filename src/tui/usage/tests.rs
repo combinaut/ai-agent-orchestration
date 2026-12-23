@@ -12,7 +12,7 @@ fn popup_keeps_one_cell_of_padding() {
         Paths::resolve(|key| (key == "HOME").then(|| home.path().as_os_str().into())).unwrap();
     let mut app = App::new(paths, false);
     app.appearance.color = false;
-    for width in [80, 200] {
+    for width in [44, 80, 120, 200] {
         let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
         terminal.draw(|f| app.draw(f)).unwrap();
         let cells = terminal.backend().buffer();
@@ -22,7 +22,7 @@ fn popup_keeps_one_cell_of_padding() {
             .map(|row| row.iter().map(ratatui::buffer::Cell::symbol).collect())
             .collect();
         assert_eq!(
-            lines[3],
+            lines[2],
             format!(" {} ", "─".repeat(usize::from(width - 2)))
         );
         assert!(

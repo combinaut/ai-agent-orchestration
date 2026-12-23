@@ -158,9 +158,9 @@ impl App {
                 Line::styled(
                     label,
                     if action == Response::Apply {
-                        theme::ACTIVE
+                        theme::active()
                     } else {
-                        theme::SELECTED
+                        theme::MUTED
                     },
                 ),
                 rect,

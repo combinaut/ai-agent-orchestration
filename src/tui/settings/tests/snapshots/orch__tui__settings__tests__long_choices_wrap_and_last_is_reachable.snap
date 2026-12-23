@@ -3,14 +3,14 @@ source: src/tui/settings/tests/mod.rs
 expression: next
 ---
 
- Source control
+  source control
  ────────────────────
    a-long-value-that-
  wraps
-   second
- ────────────────────
+ ▸ second
  Chooses which
  repositories can be
- ────────────────────
+ opened by pull
+
  Enter edit · a add ·
  x delete · J/K move

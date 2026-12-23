@@ -1,6 +1,6 @@
 use super::Picker;
 use super::{App, Key, Mode};
-use crate::tui::theme::{ACTIVE, FOOTER, clean};
+use crate::tui::theme::{HINT, MUTED, accent, active, clean};
 use ratatui::{
     Frame,
     layout::Rect,
@@ -78,9 +78,9 @@ impl App {
                 continue;
             }
             let style = if key == Key::Char('u') {
-                ACTIVE
+                active()
             } else {
-                FOOTER
+                MUTED
             };
             f.render_widget(Line::from(label).style(style), rect);
             self.hits.push((rect, key));
@@ -109,7 +109,7 @@ impl App {
             .map(|(i, line)| {
                 let text = Line::from(clean(line));
                 if i == 0 || line.ends_with(':') {
-                    text.bold().light_magenta()
+                    text.bold().fg(accent())
                 } else {
                     text
                 }
@@ -128,7 +128,7 @@ fn bottom(f: &mut Frame, area: &mut Rect, text: &str) {
     }
     area.height -= 1;
     f.render_widget(
-        Line::from(clean(text)).style(FOOTER),
+        Line::from(clean(text)).style(HINT),
         Rect::new(area.x, area.bottom(), area.width, 1),
     );
 }

@@ -38,6 +38,7 @@ enum Hit {
     Act(usize, Key),
     Edit(Key),
     Show,
+    Close,
 }
 
 struct App {

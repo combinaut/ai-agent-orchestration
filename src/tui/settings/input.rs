@@ -1,5 +1,5 @@
 use super::{App, Editor, Focus, Result, Row, Tab, editor::choices};
-use crate::tui::widgets::{field, step};
+use crate::tui::widgets::step;
 use crossterm::event::{
     Event, KeyCode as Key, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
 };
@@ -29,13 +29,11 @@ impl App {
             return Ok(());
         }
         self.notice.clear();
-        if key.modifiers.contains(KeyModifiers::SHIFT) {
-            key.code = match key.code {
-                Key::Up => Key::Char('K'),
-                Key::Down => Key::Char('J'),
-                k => k,
-            };
+        if self.sidebar.picking() {
+            self.sidebar.pick_key(key.code);
+            return Ok(());
         }
+        key.code = shifted(key);
         match &mut self.focus {
             Focus::Close => self.close(key.code),
             Focus::Filter => {
@@ -80,32 +78,6 @@ impl App {
         Ok(())
     }
 
-    fn filter(&mut self, key: KeyEvent) {
-        let Some(query) = &mut self.query else { return };
-        match key.code {
-            Key::Enter if !query.value().is_empty() => self.focus = Focus::Browse,
-            Key::Esc | Key::Enter => self.leave_search(),
-            _ => {
-                field(query, key, 64);
-                self.index = 0;
-            }
-        }
-    }
-
-    fn leave_search(&mut self) {
-        let selected = self
-            .current()
-            .filter(|_| self.query.as_ref().is_some_and(|q| !q.value().is_empty()));
-        self.visit(selected.map_or(self.tab, |r| r.tab));
-        if let Some(row) = selected {
-            self.index = self
-                .visible()
-                .iter()
-                .position(|r| r.setting.key == row.setting.key)
-                .unwrap_or_default();
-        }
-    }
-
     pub(super) fn browse(&mut self, key: Key) -> Result<()> {
         if key == Key::Char('a') {
             return self.apply();
@@ -129,6 +101,7 @@ impl App {
                 self.query = Some(tui_input::Input::default());
                 self.index = 0;
             }
+            Key::Tab | Key::BackTab if self.appearance_open() => self.switch_section(),
             Key::Char('o') if self.tab == Tab::Advanced && self.query.is_none() => {
                 self.open_editor = true;
             }
@@ -155,7 +128,10 @@ impl App {
         }
         match key {
             Key::Up | Key::Down => self.index = step(self.index, key, self.visible().len()),
-            Key::Enter if row.tab == Tab::StatusLine => self.visit(row.tab),
+            Key::Enter if row.tab == Tab::Appearance => {
+                self.visit(row.tab);
+                self.switch_section();
+            }
             Key::Enter => self.open(row)?,
             Key::Char('r') => {
                 self.draft.revert(row.setting);
@@ -187,5 +163,13 @@ impl App {
             self.stage(row, values[next])?;
         }
         Ok(())
+    }
+}
+
+fn shifted(key: KeyEvent) -> Key {
+    match (key.modifiers.contains(KeyModifiers::SHIFT), key.code) {
+        (true, Key::Up) => Key::Char('K'),
+        (true, Key::Down) => Key::Char('J'),
+        (_, code) => code,
     }
 }

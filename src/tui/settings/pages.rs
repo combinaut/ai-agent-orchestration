@@ -1,5 +1,36 @@
 use super::{App, Focus, TABS, Tab};
+use crate::tui::widgets::field;
+use crossterm::event::{KeyCode as Key, KeyEvent};
 impl App {
+    pub(super) fn filter(&mut self, key: KeyEvent) {
+        let Some(query) = &mut self.query else { return };
+        match key.code {
+            Key::Enter if !query.value().is_empty() => self.focus = Focus::Browse,
+            Key::Esc | Key::Enter => self.leave_search(),
+            _ => {
+                field(query, key, 64);
+                self.index = 0;
+            }
+        }
+    }
+
+    pub(super) fn leave_search(&mut self) {
+        let selected = self
+            .current()
+            .filter(|_| self.query.as_ref().is_some_and(|q| !q.value().is_empty()));
+        self.visit(selected.map_or(self.tab, |r| r.tab));
+        if let Some(row) = selected {
+            if row.tab == Tab::Appearance {
+                self.switch_section();
+            }
+            self.index = self
+                .visible()
+                .iter()
+                .position(|r| r.setting.key == row.setting.key)
+                .unwrap_or_default();
+        }
+    }
+
     pub(super) fn update_open(&self) -> bool {
         self.tab == Tab::Update && self.query.is_none()
     }
@@ -8,16 +39,14 @@ impl App {
     }
     pub(super) fn visit(&mut self, tab: Tab) {
         self.tab = tab;
+        self.section = super::appearance::Section::Sidebar;
         self.focus = Focus::Browse;
         self.index = 0;
         self.query = None;
         self.notice.clear();
         self.refresh();
-        if tab == Tab::Sidebar {
+        if tab == Tab::Appearance {
             self.notice = self.sidebar.open();
-        }
-        if tab == Tab::StatusLine && self.doctor.live {
-            self.status_values = crate::external::statusline::Preview::probe();
         }
         if tab == Tab::Update && self.doctor.live {
             self.update.open();

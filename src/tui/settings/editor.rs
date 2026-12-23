@@ -6,7 +6,7 @@ use crate::{
 use crossterm::event::{KeyCode as Key, KeyEvent};
 use tui_input::Input;
 
-mod pick;
+pub(super) mod pick;
 
 pub(super) enum Editor {
     Text(Input),

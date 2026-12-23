@@ -59,7 +59,7 @@ impl App {
         }
         let body = self.render(area.width);
         let controls = self.controls();
-        let footer = block(controls.into()).style(theme::FOOTER);
+        let footer = block(controls.into()).style(theme::HINT);
         let bottom = widgets::height(&footer, area.width);
         let footer_height = bottom.min(area.height.saturating_sub(1).max(1));
         let mut y = area.bottom() - footer_height;

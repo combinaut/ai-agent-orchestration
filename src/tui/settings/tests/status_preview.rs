@@ -40,7 +40,7 @@ fn fixture() -> TempDir {
 
 #[test]
 fn live_values_and_block_colours() {
-    let (mut app, _home) = setup(Tab::StatusLine);
+    let (mut app, _home) = status_setup();
     let root = fixture();
     app.status_values = preview_values(root.path(), "shop", true, true);
     let preview = app.preview();
@@ -56,12 +56,12 @@ fn live_values_and_block_colours() {
         .collect::<Vec<_>>()
         .join("\n");
     insta::assert_snapshot!("block_colours", colours);
-    insta::assert_snapshot!("live_status", picture(&mut app, 100, 18));
+    insta::assert_snapshot!("live_status", picture(&mut app, 100, 24));
 }
 
 #[test]
 fn worktree_hides_branch_and_default_style_and_respects_order() {
-    let (mut app, _home) = setup(Tab::StatusLine);
+    let (mut app, _home) = status_setup();
     let root = fixture();
     let dir = root.path();
     fs::write(
@@ -92,13 +92,14 @@ fn status_and_panel_edits_apply_from_models() {
     fs::write(app.store.path(), "[pr]\nauthor='x'\n").unwrap();
     type_text(&mut app, " ");
     app.event(&key(Key::Left));
-    type_text(&mut app, "Js");
+    app.event(&key(Key::Tab));
+    type_text(&mut app, "J");
     assert_eq!(
         fs::read_to_string(app.store.path()).unwrap(),
         "[pr]\nauthor='x'\n"
     );
     app.visit(Tab::Models);
-    assert!(picture(&mut app, 100, 26).contains("2 changes not applied · a Apply"));
+    assert!(picture(&mut app, 100, 26).contains("2 changes not applied"));
     let feed = super::writes::monitor(&app);
     type_text(&mut app, "a");
     let text = fs::read_to_string(app.store.path()).unwrap();

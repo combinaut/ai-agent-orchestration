@@ -1,3 +1,4 @@
+mod appearance;
 mod apply;
 mod catalog;
 mod doctor;
@@ -20,8 +21,7 @@ use std::process::ExitCode;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
-    Sidebar,
-    StatusLine,
+    Appearance,
     Panels,
     Models,
     SourceControl,
@@ -30,9 +30,8 @@ enum Tab {
     Advanced,
 }
 
-const TABS: [(Tab, &str); 8] = [
-    (Tab::Sidebar, "Sidebar"),
-    (Tab::StatusLine, "Status line"),
+const TABS: [(Tab, &str); 7] = [
+    (Tab::Appearance, "Appearance"),
     (Tab::Panels, "Panels"),
     (Tab::Models, "Models"),
     (Tab::SourceControl, "Source control"),
@@ -62,6 +61,8 @@ enum Hit {
     Tab(Tab),
     Row(usize),
     Open,
+    Apply,
+    Close,
 }
 
 pub(super) struct App {
@@ -73,6 +74,7 @@ pub(super) struct App {
     draft: Draft,
     store: Box<dyn Store>,
     blocks: status::Blocks,
+    section: appearance::Section,
     status_values: crate::external::statusline::Preview,
     notice: String,
     error: String,
@@ -106,7 +108,7 @@ pub(crate) fn run(store: Box<dyn Store>, draft: Draft) -> ExitCode {
 impl App {
     fn new(store: Box<dyn Store>, draft: Draft) -> Self {
         let mut app = Self {
-            tab: Tab::Sidebar,
+            tab: Tab::Appearance,
             sidebar: sidebar::Panel::default(),
             focus: Focus::Browse,
             query: None,
@@ -115,6 +117,7 @@ impl App {
             draft,
             store,
             blocks: vec![],
+            section: appearance::Section::Sidebar,
             status_values: crate::external::statusline::Preview::default(),
             notice: String::new(),
             error: String::new(),
@@ -124,7 +127,7 @@ impl App {
             ready: false,
             open_editor: false,
         };
-        app.visit(Tab::Sidebar);
+        app.visit(Tab::Appearance);
         app
     }
 
@@ -137,7 +140,7 @@ impl App {
             .reload(&mut self.draft)
             .err()
             .map_or_else(String::new, |e| format!("ERROR: {e}"));
-        if let Some(row) = self.rows.iter().find(|r| r.tab == Tab::StatusLine) {
+        if let Some(row) = self.rows.iter().find(|r| r.tab == Tab::Appearance) {
             let value = self.draft.value(row.setting);
             let active = self.blocks.iter().filter_map(|&(b, on)| on.then_some(b));
             if self.blocks.is_empty() || !active.eq(value.split(',').filter(|s| !s.is_empty())) {
@@ -152,7 +155,7 @@ impl App {
     }
 
     fn status_open(&self) -> bool {
-        self.tab == Tab::StatusLine && self.query.is_none()
+        self.appearance_open() && self.section == appearance::Section::Status
     }
 
     fn stage(&mut self, row: Row, value: &str) -> Result<()> {

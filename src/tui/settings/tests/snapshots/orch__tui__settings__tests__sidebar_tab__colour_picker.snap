@@ -1,0 +1,23 @@
+---
+source: src/tui/settings/tests/sidebar_tab.rs
+expression: "picture(&mut app, 100, 20)"
+---
+
+  appearance  panels  models  source control  doctor  update  advanced
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
+ Architect colour
+   ▆ Architect::Demo
+
+   ▆ Blue                       current
+ ▸ ▆ Violet
+   ▆ Ochre
+   ▆ Green
+   ▆ Pink
+   ▆ Indigo
+   ▆ Cyan
+   ▆ Teal
+
+
+
+
+ ↑↓ preview  ↵ pick  esc cancel

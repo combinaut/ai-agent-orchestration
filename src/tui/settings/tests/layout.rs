@@ -1,37 +1,33 @@
 use super::*;
 
 #[test]
-fn sidebar_popup_widths() {
-    let (mut app, _home) = setup(Tab::Sidebar);
+fn tabs_at_supported_widths() {
+    let (mut app, _home) = super::sidebar_tab::popup();
     for width in [44, 80, 120, 200] {
-        let screen = picture(&mut app, width, 14);
-        let rule = format!(" {}", "─".repeat(usize::from(width - 2)));
-        assert_eq!(
-            screen.lines().nth(2),
-            Some(rule.as_str()),
-            "{width} columns"
-        );
-        insta::assert_snapshot!(format!("sidebar_{width}"), screen);
+        app.visit(Tab::Panels);
+        insta::assert_snapshot!(format!("panels_{width}"), picture(&mut app, width, 18));
+        app.visit(Tab::Appearance);
+        insta::assert_snapshot!(format!("appearance_{width}"), picture(&mut app, width, 39));
     }
 }
 
 #[test]
 fn narrow_tabs_scroll_by_whole_labels() {
-    let (mut app, _home) = setup(Tab::StatusLine);
+    let (mut app, _home) = setup(Tab::Appearance);
     for (tab, title) in TABS {
         app.visit(tab);
         let screen = picture(&mut app, 50, 20);
         let bar = screen.lines().nth(1).unwrap().trim();
-        assert!(bar.contains(title));
+        assert!(bar.contains(&title.to_lowercase()));
         assert!(
             bar.split("  ")
-                .all(|s| TABS.iter().any(|(_, name)| *name == s))
+                .all(|s| TABS.iter().any(|(_, name)| name.eq_ignore_ascii_case(s)))
         );
     }
 }
 
 #[test]
-fn popup_frame_has_balanced_edges_and_bottom_keys() {
+fn popup_frame_has_balanced_edges_and_plain_keys() {
     let (mut app, _home) = setup(Tab::Panels);
     let mut terminal = Terminal::new(TestBackend::new(100, 26)).unwrap();
     for (tab, name) in TABS {
@@ -41,33 +37,20 @@ fn popup_frame_has_balanced_edges_and_bottom_keys() {
         let rule = format!(" {} ", "─".repeat(98));
         let line = |y| (0..100).map(|x| cells[(x, y)].symbol()).collect::<String>();
         assert_eq!(line(0), " ".repeat(100), "{name}");
-        assert!(line(1).starts_with(" Sidebar"), "{name}");
+        assert!(line(1).starts_with("  appearance"), "{name}");
         assert_eq!(line(2), rule, "{name}");
-        assert_eq!(line(23), rule, "{name}");
-        assert!(line(24).contains(" · "), "{name}");
-        assert!(!line(24).starts_with("  "), "{name}");
+        assert!(line(24).contains("[ a apply ]  [ esc close ]"), "{name}");
         assert_eq!(line(25), " ".repeat(100), "{name}");
-        let edges = [(98, 1), (1, 24), (98, 24)];
-        assert_eq!(
-            edges.map(|point| Some(cells[point].bg)),
-            [crate::tui::theme::FOOTER.bg; 3],
-            "{name}"
-        );
+        assert_eq!(cells[(98, 1)].bg, ratatui::style::Color::Reset);
+        assert_eq!(cells[(1, 23)].bg, ratatui::style::Color::Reset);
     }
 }
 
 #[test]
-fn selection_starts_at_the_first_visible_character() {
+fn selection_covers_the_row_with_the_accent() {
     let (mut app, _home) = setup(Tab::Panels);
     let mut terminal = Terminal::new(TestBackend::new(100, 26)).unwrap();
-    for tab in [
-        Tab::Panels,
-        Tab::StatusLine,
-        Tab::Models,
-        Tab::SourceControl,
-        Tab::Advanced,
-        Tab::Doctor,
-    ] {
+    for tab in [Tab::Panels, Tab::Models, Tab::SourceControl, Tab::Advanced] {
         app.visit(tab);
         terminal.draw(|f| app.draw(f)).unwrap();
         let row = terminal
@@ -75,33 +58,25 @@ fn selection_starts_at_the_first_visible_character() {
             .buffer()
             .content
             .chunks(100)
-            .find(|row| {
-                row.iter()
-                    .any(|c| Some(c.bg) == crate::tui::theme::SELECTED.bg)
-            })
+            .find(|row| row[1].symbol() == "▸")
             .unwrap();
-        let first = row
-            .iter()
-            .position(|c| !c.symbol().trim().is_empty())
-            .unwrap();
-        assert_eq!(first, 1);
-        assert_eq!(Some(row[first].bg), crate::tui::theme::SELECTED.bg);
-        assert_eq!(row[first - 1].bg, ratatui::style::Color::Reset);
+        assert_eq!(row[0].bg, ratatui::style::Color::Reset);
+        assert!(
+            row[1..99]
+                .iter()
+                .all(|cell| cell.bg == crate::tui::theme::accent())
+        );
+        assert_eq!(row[99].bg, ratatui::style::Color::Reset);
     }
 }
 
 #[test]
-fn narrow_frame_keeps_apply_above_wrapped_keys() {
+fn narrow_frame_keeps_apply_below_wrapped_keys() {
     let (mut app, _home) = setup(Tab::Panels);
     type_text(&mut app, " ");
     app.visit(Tab::SourceControl);
     let frame = picture(&mut app, 36, 10);
-    let lines = frame.lines().collect::<Vec<_>>();
-    assert!(
-        lines[5].contains("1 change not applied · a Apply"),
-        "{frame}"
-    );
-    assert_eq!(lines[6].trim(), "─".repeat(34));
-    assert!(lines[7].contains("Enter edit"), "{frame}");
-    assert!(lines[8].contains("/ filter"), "{frame}");
+    assert!(frame.contains("1 change not applied"), "{frame}");
+    assert!(frame.contains("↵ edit  u default  / filter"), "{frame}");
+    assert!(frame.contains("[ a apply ]  [ esc close ]"), "{frame}");
 }

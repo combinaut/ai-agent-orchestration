@@ -146,7 +146,7 @@ fn no_writes_for_missing_override_or_invalid_toml() {
 
 #[test]
 fn status_conflict_can_be_reverted_and_edited() {
-    let (mut app, _home) = setup(Tab::StatusLine);
+    let (mut app, _home) = status_setup();
     type_text(&mut app, " ");
     fs::write(app.store.path(), "statusline.blocks = [\"repo\"]").unwrap();
     type_text(&mut app, "a");

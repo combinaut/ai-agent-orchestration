@@ -1,14 +1,31 @@
 use ratatui::style::{Color, Modifier, Style};
 
-pub(super) const ACTIVE: Style = Style::new()
-    .bg(Color::Indexed(141))
-    .fg(Color::Black)
-    .add_modifier(Modifier::BOLD);
-pub(super) const SELECTED: Style = Style::new()
-    .bg(Color::Indexed(60))
-    .fg(Color::White)
-    .add_modifier(Modifier::BOLD);
-pub(super) const FOOTER: Style = Style::new().bg(Color::Indexed(236)).fg(Color::White);
+mod herdr;
+
+pub(super) const BOLD: Style = Style::new().add_modifier(Modifier::BOLD);
+pub(super) const HINT: Style = Style::new().add_modifier(Modifier::DIM);
+pub(super) const MUTED: Style = BOLD.add_modifier(Modifier::REVERSED);
+
+pub(super) fn accent() -> Color {
+    herdr::accent().unwrap_or(Color::Blue)
+}
+
+pub(super) fn active() -> Style {
+    let bg = accent();
+    let fg = match bg {
+        Color::Rgb(r, g, b)
+            if u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114 > 145_000 =>
+        {
+            Color::Black
+        }
+        Color::White | Color::Cyan | Color::Yellow | Color::LightCyan | Color::LightYellow => {
+            Color::Black
+        }
+        _ => Color::White,
+    };
+    BOLD.bg(bg).fg(fg)
+}
+
 pub(super) fn clean(text: &str) -> String {
     text.replace(char::is_control, "�")
 }

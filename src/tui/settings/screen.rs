@@ -1,15 +1,18 @@
 use super::{App, Focus, Hit, Tab};
 use crate::tui::{
-    theme::{ACTIVE, FOOTER, SELECTED},
+    theme,
     widgets::{height, paragraph},
+    window,
 };
 use ratatui::{Frame, layout::Rect, text::Line};
+
+type MeasuredRow = (Line<'static>, Option<usize>, u16, u16);
 
 mod layout;
 use layout::{rule, take};
 impl App {
     pub(in crate::tui) fn draw(&mut self, frame: &mut Frame) {
-        let mut area = crate::tui::window::content_area(frame.area());
+        let mut area = window::content_area(frame.area());
         self.hits.clear();
         self.tabs(frame, take(&mut area, 1));
         rule(frame, &mut area);
@@ -36,16 +39,10 @@ impl App {
         };
         let tabs = super::pages::visible_tabs(active, area.width);
         let mut x = area.x;
-        frame.buffer_mut().set_style(area, FOOTER);
         for (tab, name, width) in tabs {
             let rect = Rect::new(x, area.y, width, area.height);
-            let line = Line::from(format!("{name}  "));
             frame.render_widget(
-                if active == tab {
-                    line.style(ACTIVE)
-                } else {
-                    line.style(FOOTER)
-                },
+                Line::from(window::tab(&name.to_lowercase(), active == tab, true)),
                 rect,
             );
             self.hits.push((rect, Hit::Tab(tab)));
@@ -58,16 +55,22 @@ impl App {
         let mut lines = vec![];
         let mut offset = 0u16;
         let mut y = 0u16;
+        let mut previous = None;
         for item in items {
-            let active = item.index == Some(selected);
-            let line = item.line;
+            let index = item.index;
+            let active = index == Some(selected);
+            let line = item.marked(active && index != previous);
+            previous = index;
             let h = height(&paragraph(line.clone()), area.width);
             let end = y.saturating_add(h);
             if active {
                 offset = end.saturating_sub(area.height);
             }
-            lines.push((line, item.index, y, h));
+            lines.push((line, index, y, h));
             y = end;
+        }
+        if self.status_open() {
+            offset = status_offset(&lines, y, area.height, offset);
         }
         self.paint(frame, area, lines, offset, selected);
     }
@@ -76,11 +79,11 @@ impl App {
         &mut self,
         frame: &mut Frame,
         area: Rect,
-        lines: Vec<(Line<'static>, Option<usize>, u16, u16)>,
+        lines: Vec<MeasuredRow>,
         offset: u16,
         selected: usize,
     ) {
-        let selectable = self.current().is_some() && matches!(self.focus, Focus::Browse);
+        let selectable = matches!(self.focus, Focus::Browse) && !self.sidebar.picking();
         for (line, index, start, h) in lines {
             if start.saturating_add(h) <= offset {
                 continue;
@@ -111,17 +114,27 @@ pub(super) fn highlight(frame: &mut Frame, area: Rect) {
     for y in area.top()..area.bottom() {
         let start = buffer.index_of(area.x, y);
         let row = &mut buffer.content[start..start + usize::from(area.width)];
-        row.iter_mut()
-            .skip_while(|cell| cell.symbol().trim().is_empty())
-            .for_each(select);
+        row.iter_mut().for_each(select);
     }
 }
 
 fn select(cell: &mut ratatui::buffer::Cell) {
     let style = if cell.fg == ratatui::style::Color::Reset {
-        SELECTED
+        theme::active()
     } else {
-        SELECTED.fg(cell.fg)
+        theme::active().fg(cell.fg)
     };
     cell.set_style(style);
+}
+
+fn status_offset(lines: &[MeasuredRow], end: u16, height: u16, selected_offset: u16) -> u16 {
+    let start = lines
+        .iter()
+        .find(|(line, _, _, _)| line.spans.first().is_some_and(|span| span.content == "▌"))
+        .map_or(0, |(_, _, start, _)| *start);
+    if end.saturating_sub(start) <= height {
+        end.saturating_sub(height)
+    } else {
+        selected_offset
+    }
 }

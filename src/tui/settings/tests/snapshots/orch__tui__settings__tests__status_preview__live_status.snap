@@ -1,21 +1,27 @@
 ---
 source: src/tui/settings/tests/status_preview.rs
-expression: "picture(&mut app, 100, 18)"
+expression: "picture(&mut app, 100, 24)"
 ---
 
- Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+  appearance  panels  models  source control  doctor  update  advanced
  ──────────────────────────────────────────────────────────────────────────────────────────────────
- Status line
- > [x] Model                 Opus 5.5
-   [x] Context               81% 191k
-   [x] Repo                  shop
-   [x] Worktree              feat-demo
-   [x] Branch                main (hidden in a worktree)
-   [x] Output style          terse (hidden when default)
-   [x] AI usage              􂀀 30% · 􂀏 ? · 􂀎 ?
+  Sidebar
+ Order of architects. Workers sit under their architect.
 
- ──────────────────────────────────────────────────────────────────────────────────────────────────
- Chooses which blocks the status line shows and in what order.
- Takes effect on the next run.
- ──────────────────────────────────────────────────────────────────────────────────────────────────
- Space toggle · Shift+↑↓ move · a Apply · r reset
+   Coordinator
+
+ ▌Status line
+ Blocks shown under each Claude session.
+
+ ▸ ✓ Model                 Opus 5.5
+   ✓ Context               81% 191k
+   ✓ Repo                  shop
+   ✓ Worktree              feat-demo
+   ✓ Branch                main (hidden in a worktree)
+   ✓ Output style          terse (hidden when default)
+   ✓ AI usage              􂀀 30% · 􂀏 ? · 􂀎 ?
+ Preview: Opus 5.5 | 81% 191k | shop |  main | terse | 􂀀 30% · 􂀏 ? · 􂀎 ?
+
+ Open settings in Herdr to edit the sidebar.
+ status line: space on/off  ⇧↑↓ move  ⇥ next section
+                                     [ a apply ]  [ esc close ]

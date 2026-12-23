@@ -1,8 +1,9 @@
 mod buttons;
+mod footer;
 use super::{App, Hit, Item, Key, Mode};
 use crate::{
     todo::follow::{printable, wrap},
-    tui::theme,
+    tui::{theme, window},
 };
 use ratatui::{
     Frame,
@@ -36,9 +37,9 @@ impl Body {
             &format!("{prefix}{owner}"),
             Hit::Act(i, Key::Enter),
             if selected {
-                theme::ACTIVE
+                theme::active()
             } else {
-                Style::new().light_magenta()
+                theme::BOLD
             },
         );
         self.text(
@@ -60,36 +61,9 @@ impl Body {
 }
 
 impl App {
-    fn footer(&self) -> String {
-        let mut hints = vec![];
-        if !matches!(self.mode, Mode::List) {
-            match &self.mode {
-                _ if self.gone => {}
-                Mode::Answer(e) if e.options.is_empty() => hints.push("Enter sends"),
-                Mode::Remind(_, Some(_)) => hints.push("Enter ok"),
-                _ => hints.push("PgUp/PgDn scroll"),
-            }
-            hints.push("Esc cancels");
-            return hints.join(" · ");
-        }
-        if let Some(item) = self.items.get(self.index) {
-            hints.push("↑↓ or 1-9 select");
-            if item.queued {
-                hints.push("c cancel an answer not delivered yet");
-            } else {
-                hints.push("d dismiss");
-                hints.push(["r reminder", "r cancel reminder"][usize::from(item.later)]);
-                hints.push("a answer selected item");
-                hints.push("Enter focus");
-            }
-        }
-        hints.push("Esc/q close");
-        hints.join(" · ")
-    }
-
     pub(super) fn paint(&mut self, f: &mut Frame) {
         self.hits.clear();
-        let area = crate::tui::window::content_area(f.area());
+        let area = window::content_area(f.area());
         if area.is_empty() {
             return;
         }
@@ -153,38 +127,6 @@ impl App {
             );
         }
         (body, range)
-    }
-    fn bottom(&mut self, f: &mut Frame, area: Rect) -> u16 {
-        let mut lines = vec![];
-        let toggle = self.hidden > 0 && matches!(self.mode, Mode::List);
-        if toggle {
-            let verb = if self.show { "hide" } else { "show" };
-            lines.push(Line::styled(
-                format!("[s] {verb} reminders ({})", self.hidden),
-                theme::SELECTED,
-            ));
-        }
-        lines.extend(
-            wrap(&self.footer(), usize::from(area.width))
-                .into_iter()
-                .map(|s| Line::styled(s.to_owned(), theme::FOOTER)),
-        );
-        if !self.status.is_empty() {
-            lines.push(Line::from(theme::clean(&self.status)).yellow());
-        }
-        let height = cell(lines.len()).min(area.height.saturating_sub(3));
-        let y = area.bottom() - height;
-        if toggle {
-            self.hits.push((
-                Rect::new(area.x, y, cell(lines[0].width()).min(area.width), 1),
-                Hit::Show,
-            ));
-        }
-        f.render_widget(
-            Paragraph::new(lines),
-            Rect::new(area.x, y, area.width, height),
-        );
-        y
     }
 }
 

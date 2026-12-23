@@ -1,7 +1,7 @@
 use super::super::Hit;
 use super::{Button, Mode, Panel};
 use crate::tui::{
-    theme::{FOOTER, SELECTED, clean},
+    theme::{HINT, active as accent, clean},
     widgets::{height, paragraph},
 };
 use ratatui::{
@@ -26,7 +26,7 @@ fn button(
     let width = u16::try_from(text.len()).unwrap_or_default();
     rect.width = rect.width.min(width);
     frame.render_widget(
-        Line::from(text).style(if active { SELECTED } else { FOOTER }),
+        Line::from(text).style(if active { accent() } else { HINT }),
         rect,
     );
     hits.push((rect, Hit::Doctor(action)));

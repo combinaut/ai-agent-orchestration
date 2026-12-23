@@ -8,6 +8,9 @@ impl App {
             }
             return "Apply changes before closing?".into();
         }
+        if self.appearance_open() {
+            return String::new();
+        }
         let Some(row) = self.current() else {
             return String::new();
         };
@@ -37,8 +40,10 @@ impl App {
             Focus::Filter => "Enter matches · Esc back".into(),
             Focus::Close if self.changes() == 0 => "a retry · s skip · Esc back".into(),
             Focus::Close => "a Apply · s skip · Esc back".into(),
-            _ if self.sidebar_open() => self.sidebar.hint().into(),
-            _ if self.update_open() => "a Apply · / filter".into(),
+            _ if self.sidebar.picking() => "↑↓ preview  ↵ pick  esc cancel".into(),
+            _ if self.sidebar_open() => self.sidebar.hint(),
+            _ if self.status_open() => self.status_keys().into(),
+            _ if self.update_open() => "/ filter".into(),
             _ if self.doctor_open() => self.doctor.hint(),
             _ => self.keys(),
         }
@@ -49,16 +54,13 @@ impl App {
             .current()
             .is_some_and(|r| self.draft.writable(r.setting).is_err())
         {
-            return "a Apply · r revert";
+            return "status line: r revert  ⇥ next section";
         }
-        "Space toggle · Shift+↑↓ move · a Apply · r reset"
+        "status line: space on/off  ⇧↑↓ move  ⇥ next section"
     }
 
     fn keys(&self) -> String {
-        if self.status_open() {
-            return self.status_keys().into();
-        }
-        let main = "Enter edit · u default · a Apply · / filter";
+        let main = "↵ edit  u default  / filter";
         if self
             .current()
             .is_some_and(|r| self.draft.edits.contains_key(r.setting.env))

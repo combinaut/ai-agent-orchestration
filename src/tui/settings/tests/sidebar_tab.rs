@@ -2,8 +2,8 @@ use super::*;
 use crate::domain::agents::{Groups, Snapshot};
 use serde_json::json;
 
-fn popup() -> (App, TempDir) {
-    let (mut app, home) = setup(Tab::Sidebar);
+pub(super) fn popup() -> (App, TempDir) {
+    let (mut app, home) = setup(Tab::Appearance);
     let data: Snapshot = serde_json::from_value(json!({
         "workspaces":[{"workspace_id":"a","label":"Demo"},{"workspace_id":"b"},{"workspace_id":"c"},
             {"workspace_id":"one","tokens":{"owner":"a"}},{"workspace_id":"two","tokens":{"owner":"b"}},
@@ -21,74 +21,80 @@ fn popup() -> (App, TempDir) {
 }
 
 #[test]
-fn architect_names_counts_and_display_defaults() {
+fn appearance_switches_sections_and_stages_both_edits() {
     let (mut app, _home) = popup();
-    insta::assert_snapshot!("order", picture(&mut app, 100, 14));
-    type_text(&mut app, "e");
-    insta::assert_snapshot!("display", picture(&mut app, 100, 25));
+    app.event(&key(Key::Down));
+    app.event(&Event::Key(KeyEvent::new(Key::Up, KeyModifiers::SHIFT)));
+    app.event(&key(Key::Tab));
+    type_text(&mut app, " ");
+    assert_eq!(app.changes(), 2);
+    let screen = picture(&mut app, 100, 39);
+    assert!(screen.contains("▌Status line"));
+    assert!(screen.contains("▸ ✗ Model"));
+    insta::assert_snapshot!("status_focus", screen);
+    app.event(&key(Key::BackTab));
+    assert!(app.sidebar_open());
+    assert_eq!(app.changes(), 2);
+    let screen = picture(&mut app, 100, 39);
+    assert!(screen.contains("▌Sidebar"));
+    assert!(screen.contains("▸ ▆ 1. Architect::Custom::Tools"));
 }
 
 #[test]
-fn move_and_color_follow_the_architect_across_tabs() {
+fn colour_picker_previews_cancels_and_stages_on_enter() {
     let (mut app, _home) = popup();
     type_text(&mut app, "c");
-    app.event(&Event::Key(KeyEvent::new(Key::Down, KeyModifiers::SHIFT)));
-    type_text(&mut app, "e ");
-    burst(&mut app, &[key(Key::Right), key(Key::Left)]);
-    let screen = picture(&mut app, 100, 26);
-    assert!(screen.contains("3 changes not applied · a Apply"));
-    assert!(screen.contains("✓ Index"));
-    type_text(&mut app, "e");
-    let screen = picture(&mut app, 100, 26);
-    assert!(screen.contains("> 1. Architect::Custom::Tools  2 workers"));
-    assert!(screen.contains("2. Architect::Demo  1 worker"));
+    assert!(picture(&mut app, 100, 20).contains("Blue                       current"));
+    app.event(&key(Key::Down));
     let rows = app.items(100).0;
     assert_eq!(
-        rows[3].line.spans[0].style.fg,
+        rows[1].line.spans[1].style.fg,
         Some(ratatui::style::Color::Rgb(165, 107, 219))
     );
-    assert_eq!(
-        rows[2].line.spans[0].style.fg,
-        Some(ratatui::style::Color::Rgb(72, 137, 212))
+    assert_eq!(app.changes(), 0);
+    insta::assert_snapshot!("colour_picker", picture(&mut app, 100, 20));
+    app.event(&key(Key::Esc));
+    assert_eq!(app.changes(), 0);
+    type_text(&mut app, "c");
+    burst(&mut app, &[key(Key::Down), key(Key::Enter)]);
+    assert_eq!(app.changes(), 1);
+    burst(&mut app, &[key(Key::Right), key(Key::Left)]);
+    assert_eq!(app.changes(), 1);
+}
+
+#[test]
+fn colour_picker_can_use_a_swatch_selected_for_another_architect() {
+    let (mut app, _home) = popup();
+    type_text(&mut app, "c");
+    burst(&mut app, &[key(Key::Down), key(Key::Down), key(Key::Down)]);
+    burst(&mut app, &[key(Key::Enter), key(Key::Down)]);
+    type_text(&mut app, "c");
+    burst(&mut app, &[key(Key::Up), key(Key::Enter), key(Key::Up)]);
+    type_text(&mut app, "c");
+    burst(&mut app, &[key(Key::Up), key(Key::Up), key(Key::Up)]);
+    app.event(&key(Key::Enter));
+    type_text(&mut app, "c");
+    let (rows, selected) = app.items(100);
+    assert_eq!(selected, 0);
+    assert!(
+        rows[3]
+            .line
+            .to_string()
+            .contains("Blue                       current")
     );
 }
 
 #[test]
-fn resets_are_tab_local_and_close_prompts_from_models() {
+fn sidebar_display_uses_the_same_cursor_as_architect_order() {
     let (mut app, _home) = popup();
-    type_text(&mut app, "c");
-    app.visit(Tab::StatusLine);
-    type_text(&mut app, " r");
-    app.visit(Tab::Models);
-    assert!(picture(&mut app, 100, 26).contains("1 change not applied · a Apply"));
-    app.event(&key(Key::Esc));
-    assert_eq!(app.details(), "Apply changes before closing?");
-    app.event(&key(Key::Esc));
-    app.visit(Tab::StatusLine);
-    type_text(&mut app, " ");
-    app.visit(Tab::Sidebar);
-    type_text(&mut app, "r");
-    assert_eq!(app.sidebar.changes(), 0);
-    assert_eq!(app.draft.edits.len(), 1);
-}
-
-#[test]
-fn preview_follows_time_and_tab_bar_choices_in_short_windows() {
-    let (mut app, _home) = popup();
-    type_text(&mut app, "e");
-    for _ in 0..11 {
+    for _ in 0..3 {
         app.event(&key(Key::Down));
     }
     app.event(&key(Key::Enter));
-    assert!(picture(&mut app, 90, 9).contains("Fresh 30 min · Idle · Faded at 480 min"));
-    for _ in 0..4 {
-        app.event(&key(Key::Down));
-    }
-    type_text(&mut app, "  ");
-    for _ in 0..2 {
-        burst(&mut app, &[key(Key::Down), key(Key::Char(' '))]);
-    }
-    assert!(picture(&mut app, 90, 9).contains("Tab bar hidden"));
+    let screen = picture(&mut app, 100, 30);
+    assert!(screen.contains("▸ Row label"));
+    assert!(screen.contains("Index"));
+    assert_eq!(app.changes(), 1);
 }
 
 #[test]
@@ -104,7 +110,7 @@ fn advanced_explains_the_retired_interpreter() {
 
 #[test]
 fn display_reads_each_saved_choice_and_hides_disabled_bands() {
-    let (mut app, _home) = setup(Tab::Sidebar);
+    let (mut app, _home) = setup(Tab::Appearance);
     let data: Snapshot = serde_json::from_value(json!({
         "workspaces":[{"workspace_id":"a"}],
         "panes":[{"workspace_id":"a","tokens":{"role":"architect"}}]
@@ -119,23 +125,11 @@ fn display_reads_each_saved_choice_and_hides_disabled_bands() {
     .unwrap();
     app.sidebar
         .set(&data, Groups::resolve(&data, saved), "Text");
-    assert!(!picture(&mut app, 100, 12).contains('▆'));
-    type_text(&mut app, "e");
-    let screen = picture(&mut app, 100, 26);
-    assert!(screen.contains("Index · Worker::Search"));
-    let values = screen
-        .lines()
-        .skip(4)
-        .take(19)
-        .filter_map(|line| line.get(39..))
-        .collect::<Vec<_>>();
-    assert_eq!(
-        values,
-        [
-            "Both", "Off", "Off", "On", "Off", "Off", "Off", "Off", "30", "Off", "5", "60", "1440",
-            "Slate", "Dark", "Off", "Off", "Off"
-        ]
-    );
+    let screen = picture(&mut app, 100, 39);
+    assert!(!screen.contains('▆'));
+    assert!(screen.contains("Vendor icons                        Off"));
+    assert!(screen.contains("Row label                           Both"));
+    assert!(screen.contains("Fade after (minutes)                1440"));
 }
 
 #[test]

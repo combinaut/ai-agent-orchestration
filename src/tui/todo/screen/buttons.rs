@@ -1,5 +1,4 @@
 use super::{Body, Hit, Item, Key, Line, Mode, Span, Style, printable, theme, wrap};
-use ratatui::style::Color;
 use unicode_width::UnicodeWidthStr;
 
 impl Body {
@@ -62,7 +61,7 @@ impl Body {
         self.text(
             &format!("[{key}] {label}"),
             Hit::Edit(Key::Char(key)),
-            theme::SELECTED,
+            theme::active(),
         );
     }
     fn field(&mut self, label: &str, value: &str) {
@@ -72,7 +71,7 @@ impl Body {
             lines
                 .iter()
                 .skip(lines.len().saturating_sub(4))
-                .map(|s| Line::styled((*s).to_owned(), theme::SELECTED)),
+                .map(|s| Line::styled((*s).to_owned(), theme::active())),
         );
     }
 }
@@ -96,15 +95,10 @@ fn buttons(item: &Item) -> Vec<(char, &'static str)> {
     }
 }
 fn button_style(key: char, selected: bool) -> Style {
-    let color = match key {
-        'a' => 80,
-        'd' => 174,
-        _ => 214,
-    };
-    if selected {
-        Style::new().bg(Color::Indexed(color)).fg(Color::Black)
-    } else {
-        theme::FOOTER
+    match (selected, key) {
+        (true, 'a') => theme::active(),
+        (true, _) => theme::MUTED,
+        (false, _) => theme::HINT,
     }
 }
 

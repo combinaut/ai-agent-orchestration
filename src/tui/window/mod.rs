@@ -5,11 +5,7 @@ use crossterm::{
     execute,
     terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
 };
-use ratatui::{
-    DefaultTerminal, Terminal,
-    backend::CrosstermBackend,
-    layout::{Margin, Rect},
-};
+use ratatui::{DefaultTerminal, Terminal, backend::CrosstermBackend};
 use rustix::termios::{QueueSelector, tcflush};
 use signal_hook::{
     consts::signal::{SIGHUP, SIGINT, SIGTERM},
@@ -36,10 +32,6 @@ pub(super) fn connected() -> bool {
 }
 
 pub(super) struct Screen;
-
-pub(super) fn content_area(area: Rect) -> Rect {
-    area.inner(Margin::new(1, 1))
-}
 
 impl Screen {
     pub(super) fn enter() -> io::Result<(Self, DefaultTerminal)> {
@@ -128,3 +120,6 @@ fn drive(app: &mut App, terminal: &mut DefaultTerminal, stop: &AtomicBool) -> io
 
 mod panel;
 pub(super) use panel::{Panel, key, show};
+
+mod frame;
+pub(super) use frame::{buttons, content_area, divider, tab};

@@ -18,7 +18,7 @@ fn refresh_burst_runs_one_collector_and_hangup_restores_terminal() {
     let child = launch(home.path(), &slave);
     picture(&mut master, b"\x1b[?2026l");
     master.write_all(b"rrrrrrrrrrrrrrrrrr2").unwrap();
-    picture(&mut master, b"Running now");
+    picture(&mut master, b"Running");
     let calls = home.path().join("calls");
     wait_for_probe(&calls);
     let pid = Pid::from_raw(child.0.pid().try_into().unwrap()).unwrap();

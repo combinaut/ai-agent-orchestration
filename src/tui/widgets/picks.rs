@@ -2,6 +2,7 @@ use crate::providers::wizard::Tool;
 
 pub(in crate::tui) struct Choice {
     pub(in crate::tui) label: String,
+    pub(in crate::tui) swatch: Option<ratatui::style::Color>,
     pub(in crate::tui) value: Option<String>,
 }
 
@@ -20,6 +21,7 @@ impl Choice {
         };
         Self {
             label,
+            swatch: None,
             value: Some(value.into()),
         }
     }
@@ -27,6 +29,7 @@ impl Choice {
     pub(in crate::tui) fn other() -> Self {
         Self {
             label: "Other…".into(),
+            swatch: None,
             value: None,
         }
     }

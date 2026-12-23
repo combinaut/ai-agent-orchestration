@@ -8,7 +8,7 @@ impl Panel {
             return "Esc back".into();
         }
         if self.checks.is_empty() {
-            return "a Apply · / filter".into();
+            return "/ filter".into();
         }
         let ai = if self.advice.is_empty() {
             "i ask AI"
@@ -28,7 +28,7 @@ impl Panel {
         if self.has_log() {
             actions.push("l log");
         }
-        actions.extend(["a Apply", "/ filter"]);
+        actions.push("/ filter");
         actions.join(" · ")
     }
 }

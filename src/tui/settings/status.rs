@@ -36,7 +36,7 @@ fn label(name: &str) -> &'static str {
 const MODEL: &str = "Opus 5.5";
 
 impl App {
-    pub(super) fn block_line(&self, name: &str, on: bool, index: usize) -> String {
+    pub(super) fn block_line(&self, name: &str, on: bool) -> String {
         let values = &self.status_values;
         let note = match name {
             "branch" => " (hidden in a worktree)",
@@ -65,9 +65,8 @@ impl App {
                 &usage
             }
         };
-        let mark = if on { 'x' } else { ' ' };
-        let cursor = if self.index == index { '>' } else { ' ' };
-        format!("{cursor} [{mark}] {:<22}{shown}{note}", label(name))
+        let mark = super::appearance::state_mark(on);
+        format!("{mark} {:<22}{shown}{note}", label(name))
     }
 
     pub(super) fn preview(&self) -> Text<'static> {
