@@ -51,7 +51,7 @@ impl App {
         {
             return "r revert  / filter";
         }
-        "Space toggle Shift+↑↓ move r undo / filter"
+        "Space on/off  Shift+↑↓ move  r revert  / filter"
     }
 
     fn keys(&self) -> String {

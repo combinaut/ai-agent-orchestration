@@ -42,7 +42,7 @@ impl Panel {
             return "/ filter";
         }
         if self.index < self.architect_count(page) {
-            return "⇧↑↓ move  c colour  r revert sidebar  / filter";
+            return "Shift+↑↓ move  c colour  r revert sidebar  / filter";
         }
         "Enter change  Space toggle  r revert  / filter"
     }

@@ -27,6 +27,6 @@ expression: page
 
 
 
- ⇧↑↓ move  c colour  r revert sidebar  /
- filter
+ Shift+↑↓ move  c colour  r revert sidebar
+ / filter
             a apply    esc close
