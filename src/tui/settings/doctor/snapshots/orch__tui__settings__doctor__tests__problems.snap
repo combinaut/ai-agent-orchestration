@@ -2,15 +2,14 @@
 source: src/tui/settings/doctor/tests.rs
 expression: "picture(&mut app, 96, 12)"
 ---
-  Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+
+         Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
  ──────────────────────────────────────────────────────────────────────────────────────────────
-  Problems                    [ Fix all ]
-    claude models             [ Fix ]  A newer model is available.
-    Watchers                  [ Fix ]  Missing heartbeat.
-  Passed
-    Settings                  Settings resolve.
-
-
+ Problems                    [ Fix all ]
+   claude models             [ Fix ]  A newer model is available.
+   Watchers                  [ Fix ]  Missing heartbeat.
+ Passed
+   Settings                  Settings resolve.
 
  ──────────────────────────────────────────────────────────────────────────────────────────────
-  ←→ tab · ↑↓ select · Enter fix · f fix all · r recheck · a Apply · / filter · Esc/q close
+    ←→ tab · ↑↓ select · Enter fix · f fix all · r recheck · a Apply · / filter · Esc/q close

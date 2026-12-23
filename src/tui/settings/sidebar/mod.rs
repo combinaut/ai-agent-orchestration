@@ -1,5 +1,5 @@
 mod view;
-use super::{App, Tab, catalog::sidebar::DISPLAY};
+use super::{App, Error, Result, Tab, catalog::sidebar::DISPLAY};
 use crate::{
     domain::agents::{Groups, Snapshot, sidebar::Edits},
     external::sidebar::Session,
@@ -8,8 +8,8 @@ use crate::{
 use crossterm::event::KeyCode as Key;
 use std::{collections::HashMap, io};
 
-const UNSAVED: &str = "Unsaved sidebar changes";
 const OFFLINE: &str = "Open settings in Herdr to edit the sidebar.";
+type Saved = (Snapshot, Groups, &'static str);
 
 #[derive(Default)]
 pub(super) struct Panel {
@@ -35,20 +35,19 @@ impl App {
 impl Panel {
     pub(super) fn hint(&self) -> &'static str {
         if self.display {
-            "←→ tab · ↑↓ select · Space change · e order · s save · r reset · q close"
+            "←→ tab · ↑↓ select · Space change · e order · a Apply · r reset · q close"
         } else {
-            "←→ tab · ↑↓ select · Shift+↑↓ move · c colour · e display · s save · r reset · q close"
+            "←→ tab · ↑↓ select · Shift+↑↓ move · c colour · e display · a Apply · r reset · q close"
         }
     }
-    pub(super) fn dirty(&self) -> bool {
-        self.edits.as_ref().is_some_and(Edits::dirty)
+    pub(super) fn changes(&self) -> usize {
+        self.edits.as_ref().map_or(0, Edits::changes)
     }
     pub(super) fn open(&mut self) -> String {
-        if self.dirty() {
-            return UNSAVED.into();
+        if self.changes() > 0 {
+            return String::new();
         }
-        self.handle(Key::Char('r'))
-            .unwrap_or_else(|e| format!("Sidebar: {e}"))
+        self.reset().unwrap_or_else(|e| format!("Sidebar: {e}"))
     }
     pub(super) fn set(&mut self, data: &Snapshot, mut groups: Groups, icons: &'static str) {
         self.names = labels::order_labels(data);
@@ -60,31 +59,38 @@ impl Panel {
         }
         self.edits = Some(Edits::new(groups));
     }
-    fn sync(&mut self, save: bool) -> io::Result<String> {
+    pub(super) fn write(&self) -> Result<Option<Saved>> {
+        let Some(edits) = self.edits.as_ref().filter(|edits| edits.changes() > 0) else {
+            return Ok(None);
+        };
+        let session = self.session.as_ref().ok_or_else(|| Error(OFFLINE.into()))?;
+        let (data, groups) = session
+            .edit(edits)
+            .map_err(|e| Error(format!("Sidebar: {e}")))?;
+        let icons = session.default_icons(&groups);
+        Ok(Some((data, groups, icons)))
+    }
+    fn reset(&mut self) -> io::Result<String> {
+        if let Some(edits) = self.edits.as_mut().filter(|edits| edits.changes() > 0) {
+            edits.reset();
+            self.index = 0;
+            return Ok(String::new());
+        }
         let Some(session) = &self.session else {
             return Ok(OFFLINE.into());
         };
-        let (data, groups) = if save {
-            let Some(edits) = &self.edits else {
-                return Ok("Press r to reload the sidebar.".into());
-            };
-            session.edit(edits)?
-        } else {
-            let fresh = session.load()?;
-            self.index = 0;
-            fresh
-        };
+        let (data, groups) = session.load()?;
+        self.index = 0;
         let icons = session.default_icons(&groups);
         self.set(&data, groups, icons);
-        Ok(if save {
-            "Order saved".into()
-        } else {
-            String::new()
-        })
+        Ok(String::new())
     }
     fn handle(&mut self, key: Key) -> io::Result<String> {
-        if matches!(key, Key::Char('r' | 's')) {
-            return self.sync(key == Key::Char('s'));
+        if key == Key::Char('r') {
+            return self.reset();
+        }
+        if key == Key::Char('s') {
+            return Ok(String::new());
         }
         let Some(edits) = &mut self.edits else {
             return Ok(OFFLINE.into());
@@ -106,11 +112,7 @@ impl Panel {
             _ if !self.display => self.order_key(key),
             _ => (),
         }
-        Ok(if self.dirty() {
-            UNSAVED.into()
-        } else {
-            String::new()
-        })
+        Ok(String::new())
     }
 
     fn order_key(&mut self, key: Key) {

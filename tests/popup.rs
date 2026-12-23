@@ -50,7 +50,7 @@ fn exercise(action: Action, home: &Path) {
     let first = picture(&mut master, b"\x1b[?2026l");
     assert!(first.contains("Architect order"));
     match action {
-        Action::Save => master.write_all(b"\x1b[C sq").unwrap(),
+        Action::Save => master.write_all(b"\x1b[C aq").unwrap(),
         Action::Send(sig) => kill_process(
             Pid::from_raw(child.0.pid().try_into().unwrap()).unwrap(),
             sig,

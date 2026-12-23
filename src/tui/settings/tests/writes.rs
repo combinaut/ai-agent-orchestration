@@ -73,24 +73,6 @@ fn missing_monitor_blocks_write_and_failed_notification_is_retryable() {
 }
 
 #[test]
-fn status_save_leaves_other_edits_and_alternate_cache_alone() {
-    let (mut app, _home) = fixture(Tab::Panels, false);
-    fs::write(app.store.path(), "[pr]\nauthor='x'\n").unwrap();
-    type_text(&mut app, " ");
-    app.event(&key(Key::Left));
-    type_text(&mut app, "Js");
-    let text = fs::read_to_string(app.store.path()).unwrap();
-    assert!(
-        text.contains("blocks = [\"context\", \"model\""),
-        "{}",
-        app.notice
-    );
-    assert!(!text.contains("herdr"));
-    assert_eq!(app.draft.edits.len(), 1);
-    assert!(!app.store.path().with_file_name("coordinator").exists());
-}
-
-#[test]
 fn invalid_number_and_environment_override_cannot_stage() {
     let (mut app, _home) = setup(Tab::Advanced);
     app.event(&key(Key::Enter));
@@ -167,13 +149,13 @@ fn status_conflict_can_be_reverted_and_edited() {
     let (mut app, _home) = setup(Tab::StatusLine);
     type_text(&mut app, " ");
     fs::write(app.store.path(), "statusline.blocks = [\"repo\"]").unwrap();
-    type_text(&mut app, "s");
+    type_text(&mut app, "a");
     assert!(app.notice.contains("changed"));
     assert!(app.footer().contains("r revert"));
     type_text(&mut app, "r");
     assert!(app.draft.edits.is_empty());
     assert_eq!(app.preview().to_string(), "Preview: my-repo");
-    type_text(&mut app, " s");
+    type_text(&mut app, " a");
     assert_eq!(
         fs::read_to_string(app.store.path()).unwrap(),
         "statusline.blocks = []"

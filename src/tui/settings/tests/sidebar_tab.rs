@@ -36,7 +36,7 @@ fn move_and_color_follow_the_architect_across_tabs() {
     type_text(&mut app, "e ");
     burst(&mut app, &[key(Key::Right), key(Key::Left)]);
     let screen = picture(&mut app, 100, 26);
-    assert!(screen.contains("Unsaved sidebar changes"));
+    assert!(screen.contains("3 changes not applied · a Apply"));
     assert!(screen.contains("✓ Index"));
     type_text(&mut app, "e");
     let screen = picture(&mut app, 100, 26);
@@ -51,6 +51,25 @@ fn move_and_color_follow_the_architect_across_tabs() {
         rows[2].line.spans[0].style.fg,
         Some(ratatui::style::Color::Rgb(72, 137, 212))
     );
+}
+
+#[test]
+fn resets_are_tab_local_and_close_prompts_from_models() {
+    let (mut app, _home) = popup();
+    type_text(&mut app, "c");
+    app.visit(Tab::StatusLine);
+    type_text(&mut app, " r");
+    app.visit(Tab::Models);
+    assert!(picture(&mut app, 100, 26).contains("1 change not applied · a Apply"));
+    app.event(&key(Key::Esc));
+    assert_eq!(app.details(), "Apply changes before closing?");
+    app.event(&key(Key::Esc));
+    app.visit(Tab::StatusLine);
+    type_text(&mut app, " ");
+    app.visit(Tab::Sidebar);
+    type_text(&mut app, "r");
+    assert_eq!(app.sidebar.changes(), 0);
+    assert_eq!(app.draft.edits.len(), 1);
 }
 
 #[test]
@@ -102,13 +121,13 @@ fn display_reads_each_saved_choice_and_hides_disabled_bands() {
         .set(&data, Groups::resolve(&data, saved), "Text");
     assert!(!picture(&mut app, 100, 12).contains('▆'));
     type_text(&mut app, "e");
-    let screen = picture(&mut app, 100, 25);
+    let screen = picture(&mut app, 100, 26);
     assert!(screen.contains("Index · Worker::Search"));
     let values = screen
         .lines()
-        .skip(3)
+        .skip(4)
         .take(19)
-        .filter_map(|line| line.get(40..))
+        .filter_map(|line| line.get(39..))
         .collect::<Vec<_>>();
     assert_eq!(
         values,

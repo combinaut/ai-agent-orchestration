@@ -137,13 +137,22 @@ impl Session {
         &self,
         edits: &crate::domain::agents::sidebar::Edits,
     ) -> io::Result<(Snapshot, Groups)> {
+        let (data, groups) = self
+            .edit_order(edits)
+            .map_err(|e| io::Error::other(format!("{}: {e}", self.path.display())))?;
+        self.write_config(&groups)?;
+        Ok((data, groups))
+    }
+    fn edit_order(
+        &self,
+        edits: &crate::domain::agents::sidebar::Edits,
+    ) -> io::Result<(Snapshot, Groups)> {
         let _lock = self
             .lock("lock", Duration::from_secs(8))?
             .ok_or_else(|| io::Error::other("Agent order lock timed out"))?;
         let (data, mut groups) = self.load()?;
         edits.merge(&mut groups);
         self.commit(&data, &groups)?;
-        self.write_config(&groups)?;
         Ok((data, groups))
     }
     fn commit(&self, data: &Snapshot, groups: &Groups) -> io::Result<()> {

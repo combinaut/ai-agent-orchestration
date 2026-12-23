@@ -100,13 +100,12 @@ impl App {
                 self.index = next;
                 return Ok(());
             }
-            Key::Char('s') => return self.save(true),
-            Key::Char('r') if self.draft.writable(row.setting).is_err() => {
+            Key::Char('r') => {
                 self.draft.revert(row.setting);
                 self.refresh();
                 return Ok(());
             }
-            Key::Char('r' | 'u') => blocks = order(row.setting.default),
+            Key::Char('u') => blocks = order(row.setting.default),
             Key::Char(' ') => blocks[self.index].1 ^= true,
             Key::Char('K' | 'J') => blocks.swap(self.index, next),
             _ => return Ok(()),

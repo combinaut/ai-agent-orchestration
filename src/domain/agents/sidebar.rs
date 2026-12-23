@@ -16,10 +16,18 @@ impl Edits {
         }
     }
 
-    pub(crate) fn dirty(&self) -> bool {
-        self.initial.options != self.groups.options
-            || self.initial.order != self.groups.order
-            || !self.colors.is_empty()
+    pub(crate) fn changes(&self) -> usize {
+        let options = self
+            .groups
+            .options
+            .iter()
+            .filter(|(key, value)| self.initial.options.get(*key) != Some(*value));
+        options.count() + self.colors.len() + usize::from(self.initial.order != self.groups.order)
+    }
+
+    pub(crate) fn reset(&mut self) {
+        self.groups.clone_from(&self.initial);
+        self.colors.clear();
     }
 
     pub(crate) fn cycle_color(&mut self, id: &str) {

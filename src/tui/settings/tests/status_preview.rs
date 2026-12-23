@@ -85,3 +85,40 @@ fn worktree_hides_branch_and_default_style_and_respects_order() {
     app.blocks = status::order("style,branch");
     assert_eq!(app.preview().to_string(), "Preview: (empty)");
 }
+
+#[test]
+fn status_and_panel_edits_apply_from_models() {
+    let (mut app, _home) = super::fixture(Tab::Panels, false);
+    fs::write(app.store.path(), "[pr]\nauthor='x'\n").unwrap();
+    type_text(&mut app, " ");
+    app.event(&key(Key::Left));
+    type_text(&mut app, "Js");
+    assert_eq!(
+        fs::read_to_string(app.store.path()).unwrap(),
+        "[pr]\nauthor='x'\n"
+    );
+    app.visit(Tab::Models);
+    assert!(picture(&mut app, 100, 26).contains("2 changes not applied · a Apply"));
+    let feed = super::writes::monitor(&app);
+    type_text(&mut app, "a");
+    let text = fs::read_to_string(app.store.path()).unwrap();
+    assert!(
+        text.contains("blocks = [\"context\", \"model\""),
+        "{}",
+        app.notice
+    );
+    assert!(text.contains("todo_popup = false"));
+    assert!(app.draft.edits.is_empty());
+    assert!(
+        !fs::read_to_string(feed)
+            .unwrap()
+            .contains("statusline.blocks")
+    );
+    assert!(
+        !app.store
+            .path()
+            .with_file_name("coordinator")
+            .join("usage/statusline-blocks")
+            .exists()
+    );
+}

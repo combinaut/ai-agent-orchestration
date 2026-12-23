@@ -12,10 +12,15 @@ impl Session {
         let root =
             env::var_os("XDG_CONFIG_HOME").map_or_else(|| self.home.join(".config"), PathBuf::from);
         let file = root.join("herdr/config.toml");
+        self.replace_config(&file, groups)
+            .map_err(|e| io::Error::other(format!("{}: {e}", file.display())))
+    }
+
+    fn replace_config(&self, file: &super::Path, groups: &super::Groups) -> io::Result<()> {
         let path = if file.is_symlink() || file.exists() {
             file.canonicalize()?
         } else {
-            file
+            file.to_owned()
         };
         let old = publish::optional(&path)?;
         let new = sidebar::render(&old, &Options::new(groups, "Text"))?;

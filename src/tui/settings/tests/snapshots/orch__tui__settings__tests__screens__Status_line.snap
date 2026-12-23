@@ -2,23 +2,22 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 100, 26)"
 ---
-  Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+
+           Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
  ──────────────────────────────────────────────────────────────────────────────────────────────────
-  Status line
-  > [x] Model                 Opus 5.5
-    [x] Context               81% 191k
-    [x] Repo                  my-repo
-    [x] Worktree              feat-demo
-    [x] Branch                main (hidden in a worktree)
-    [x] Output style          concise (hidden when default)
-    [x] AI usage              􂀀 24% · 􂀏 12% · 􂀎 8%
+ Status line
+ > [x] Model                 Opus 5.5
+   [x] Context               81% 191k
+   [x] Repo                  my-repo
+   [x] Worktree              feat-demo
+   [x] Branch                main (hidden in a worktree)
+   [x] Output style          concise (hidden when default)
+   [x] AI usage              􂀀 24% · 􂀏 12% · 􂀎 8%
 
-    Preview: Opus 5.5 | 81% 191k | my-repo | 􂀀 24% · 􂀏 12% · 􂀎 8%
+   Preview: Opus 5.5 | 81% 191k | my-repo | 􂀀 24% · 􂀏 12% · 􂀎 8%
  ──────────────────────────────────────────────────────────────────────────────────────────────────
-  Chooses which blocks the status line shows and in what order.
-  Takes effect on the next run.
-
-
+ Chooses which blocks the status line shows and in what order.
+ Takes effect on the next run.
 
 
 
@@ -27,4 +26,4 @@ expression: "picture(&mut app, 100, 26)"
 
 
  ──────────────────────────────────────────────────────────────────────────────────────────────────
-  ←→ tab · ↑↓ select · Space toggle · Shift+↑↓ move · s save · r reset · q close
+           ←→ tab · ↑↓ select · Space toggle · Shift+↑↓ move · a Apply · r reset · q close

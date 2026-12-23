@@ -80,27 +80,59 @@ fn settings_sidebar_saves_each_display_option_and_merges_arrivals() {
     let first = picture(&mut master, b"\x1b[?2026l");
     assert!(first.contains("1. a  1 worker"));
     press(&mut master, b"c");
-    master.write_all(b"r").unwrap();
-    snapshot(&listener, false);
-    picture(&mut master, b"\x1b[?25l");
+    press(&mut master, b"r");
     assert!(!order(root).exists());
     change_rows(&mut master);
-    master.write_all(b"s").unwrap();
+    press(&mut master, b"s");
+    assert!(!order(root).exists());
+    stage_status_and_open_models(&mut master);
+    fail_settings_write(&mut master, root);
+    fail_sidebar_write(&mut master, &listener, root);
+    master.write_all(b"a").unwrap();
     check_save(&listener, root);
-    master.write_all(b"r").unwrap();
-    snapshot(&listener, true);
+    picture(&mut master, b"Saved status line");
+    let status = fs::read_to_string(root.join(".orch/settings.toml")).unwrap();
+    assert!(status.contains("blocks = [\"context\""));
     master.write_all(b"q").unwrap();
     picture(&mut master, b"\x1b[?1049l");
-    assert_eq!(
-        child
-            .0
-            .wait_timeout(Duration::from_secs(5))
-            .unwrap()
-            .unwrap()
-            .code(),
-        Some(0)
-    );
+    let exit = child
+        .0
+        .wait_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    assert_eq!(exit.code(), Some(0));
     restored(&slave, &before);
+}
+
+fn stage_status_and_open_models(master: &mut fs::File) {
+    press(master, b"\x1b[C");
+    press(master, b" ");
+    press(master, b"\x1b[C");
+    press(master, b"\x1b[C");
+}
+
+fn fail_sidebar_write(master: &mut fs::File, listener: &UnixListener, root: &Path) {
+    let target = order(root);
+    fs::create_dir(&target).unwrap();
+    master.write_all(b"a").unwrap();
+    snapshot(listener, true);
+    let screen = picture(master, b"\x1b[?25l");
+    assert!(
+        screen.contains(target.file_name().unwrap().to_str().unwrap()),
+        "{screen}"
+    );
+    assert!(!root.join(".orch/settings.toml").exists());
+    fs::remove_dir(target).unwrap();
+}
+
+fn fail_settings_write(master: &mut fs::File, root: &Path) {
+    let target = root.join(".orch/settings.toml");
+    fs::create_dir(&target).unwrap();
+    master.write_all(b"a").unwrap();
+    let screen = picture(master, b"\x1b[?25l");
+    assert!(screen.contains("settings.toml"), "{screen}");
+    assert!(!order(root).exists());
+    fs::remove_dir(target).unwrap();
 }
 
 fn press(master: &mut fs::File, key: &[u8]) {

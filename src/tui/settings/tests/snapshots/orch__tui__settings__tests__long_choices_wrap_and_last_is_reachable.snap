@@ -2,16 +2,15 @@
 source: src/tui/settings/tests/mod.rs
 expression: next
 ---
-  Source control
+
+    Source control
  ────────────────────
-    a-long-value-tha
-  t-wraps
-    second
+   a-long-value-that-
+ wraps
+   second
  ────────────────────
-  Chooses which
-  repositories can
-  be opened by pull
-  request number.
+ Chooses which
+ repositories can be
  ────────────────────
-  ↑↓ select · Enter
-  edit · a add · x
+   ↑↓ select · Enter
+   edit · a add · x

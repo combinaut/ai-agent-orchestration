@@ -98,7 +98,7 @@ Questions for you appear in the [to-do list](docs/todo.md). Press **prefix+t** i
 
 Press **prefix+shift+s** in Herdr. **Sidebar** opens first. Use **←/→** to switch tabs.
 
-In **Sidebar**, reorder architects with **Shift+↑/↓**, change group colours with **c**, open display options with **e** and save with **s**.
+In **Sidebar**, reorder architects with **Shift+↑/↓**, change group colours with **c** and open display options with **e**. Press **a** on any settings tab to apply all pending changes.
 
 ![Herdr sidebar settings for architect order and group colours](docs/assets/screens/sidebar-settings.png)
 
@@ -106,7 +106,7 @@ In **Status line**, press **Space** to toggle a block or **Shift+↑/↓** to mo
 
 ![Status line editor and preview](docs/assets/screens/status-line-settings.png)
 
-In **Panels**, press **Space** to toggle a popup or warning and **a** to apply.
+In **Panels**, press **Space** to toggle a popup or warning.
 
 ![Panel settings for to-do items, usage and updates](docs/assets/screens/settings.png)
 

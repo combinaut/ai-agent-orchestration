@@ -1,3 +1,4 @@
+mod apply;
 mod catalog;
 mod doctor;
 mod editor;
@@ -166,14 +167,6 @@ impl App {
         self.draft = updated;
         if row.tab == Tab::Models {
             self.notice = self.draft.missing_models();
-        }
-        Ok(())
-    }
-
-    fn save(&mut self, status: bool) -> Result<()> {
-        self.notice = self.store.save(&mut self.draft, status)?.into();
-        if matches!(self.focus, Focus::Close) {
-            self.focus = Focus::Exit;
         }
         Ok(())
     }

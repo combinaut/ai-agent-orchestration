@@ -7,6 +7,8 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
+mod apply;
+
 const MAX: u64 = 1 << 20;
 const TEMPLATE: &str = include_str!("../../../config/orchestration.toml.example");
 
@@ -48,56 +50,12 @@ impl FileStore {
         }
     }
 }
-impl super::settings::Store for FileStore {
-    fn path(&self) -> &Path {
-        &self.path
-    }
-    fn edit(&self) -> Result<()> {
-        crate::external::popup::edit(&self.path)
-    }
-    fn reload(&self, draft: &mut Draft) -> Result<()> {
-        let text = read(&self.target()?).map_err(|e| problem(&e))?;
-        draft.load(text.as_deref().unwrap_or_default())
-    }
-
-    fn save(&self, draft: &mut Draft, status_only: bool) -> Result<&'static str> {
-        let changes = draft.changed(status_only);
-        if status_only && changes.is_empty() {
-            return Ok("nothing to save");
-        }
-        if changes.is_empty() && draft.pending.is_empty() {
-            return Ok("nothing to apply");
-        }
-        let dir = self.coordinator.join("watchers");
-        if !status_only {
-            feed::monitor(&dir)?;
-        }
-        if !changes.is_empty() {
-            self.write(draft, status_only)?;
-        }
-        for s in changes {
-            draft.revert(s);
-            if !status_only && !draft.pending.contains(&s.key) {
-                draft.pending.push(s.key);
-            }
-        }
-        if status_only {
-            return Ok("Saved status line");
-        }
-        feed::send(&dir, &draft.pending).map_err(|e| Error(format!("not sent: {e}")))?;
-        draft.pending.clear();
-        Ok("Sent to the Coordinator")
-    }
-}
-
 impl FileStore {
-    fn write(&self, draft: &mut Draft, status_only: bool) -> Result<()> {
+    fn write(&self, draft: &mut Draft, changes: &[&super::settings::Setting]) -> Result<()> {
         let path = self.target()?;
-        let changes = draft.changed(status_only);
         for _ in 0..3 {
             let old = read(&path).map_err(|e| problem(&e))?;
-            draft.load(old.as_deref().unwrap_or_default())?;
-            let text = draft.render(old.as_deref().unwrap_or(TEMPLATE), &changes)?;
+            let text = draft_text(draft, changes, old.as_deref())?;
             if !replace(&path, &text, old.as_deref()).map_err(|e| problem(&e))? {
                 continue;
             }
@@ -129,6 +87,15 @@ impl FileStore {
         tmp.persist(usage.join("statusline-blocks"))?;
         Ok(())
     }
+}
+
+fn draft_text(
+    draft: &mut Draft,
+    changes: &[&super::settings::Setting],
+    old: Option<&str>,
+) -> Result<String> {
+    draft.load(old.unwrap_or_default())?;
+    draft.render(old.unwrap_or(TEMPLATE), changes)
 }
 
 fn problem(e: &io::Error) -> Error {

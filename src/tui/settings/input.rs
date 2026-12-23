@@ -72,8 +72,8 @@ impl App {
     fn close(&mut self, key: Key) -> Result<()> {
         match key {
             Key::Esc => self.focus = Focus::Browse,
-            Key::Char('w') if self.doctor_open() => return self.save(false),
-            Key::Char('a') => return self.save(false),
+            Key::Char('w') if self.doctor_open() => return self.apply(),
+            Key::Char('a') => return self.apply(),
             Key::Char('s') => self.focus = Focus::Exit,
             _ => (),
         }
@@ -108,7 +108,7 @@ impl App {
 
     pub(super) fn browse(&mut self, key: Key) -> Result<()> {
         if key == Key::Char('a') {
-            return self.save(false);
+            return self.apply();
         }
         if self.update_open() && self.update.scroll_key(key) {
             return Ok(());
@@ -139,7 +139,7 @@ impl App {
     }
 
     fn quit(&mut self) {
-        self.focus = if self.draft.edits.is_empty() && self.draft.pending.is_empty() {
+        self.focus = if self.changes() == 0 && self.draft.pending.is_empty() {
             Focus::Exit
         } else {
             Focus::Close

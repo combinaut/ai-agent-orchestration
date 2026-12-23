@@ -15,6 +15,8 @@ orch popup settings
 
 Open the **Models** tab to choose worker families and tiers. The corresponding TOML sections are `[providers]` and `[models]`. See [model selection](models.md) for dispatch, usage balancing and review rules.
 
+The **Models**, **Panels** and **Advanced** key bar shows `Enter edit · u default · a Apply · / filter`. Press **a** from any tab to apply pending changes across all tabs. In **Sidebar** and **Status line**, press **r** to discard pending edits on that tab.
+
 Follow the [independent review policy](models.md#independent-review) for reviewer tiers. For changes to the agy adapter or watchers, follow the [architect’s escalation rules](../skills/architect/SKILL.md).
 
 ## Herdr

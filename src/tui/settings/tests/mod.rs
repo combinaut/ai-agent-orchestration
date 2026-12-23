@@ -134,8 +134,8 @@ fn only_left_click_acts_and_second_click_cannot_redirect_choice() {
     burst(
         &mut app,
         &[
-            click(MouseButton::Left, 32, 3),
             click(MouseButton::Left, 32, 4),
+            click(MouseButton::Left, 32, 5),
             key(Key::Right),
             key(Key::Enter),
         ],
@@ -178,6 +178,7 @@ fn backspace_keeps_key_order() {
     assert_eq!(app.draft.edits["ORCH_PR_AUTHOR"], "b");
 }
 
+mod layout;
 mod sidebar_tab;
 mod status_preview;
 mod writes;

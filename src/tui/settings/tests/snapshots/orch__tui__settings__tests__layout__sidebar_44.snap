@@ -1,0 +1,17 @@
+---
+source: src/tui/settings/tests/layout.rs
+expression: "picture(&mut app, width, 14)"
+---
+
+    Sidebar  Status line  Panels  Models
+ ──────────────────────────────────────────
+ Architect order (Coordinator always first)
+   Coordinator
+
+
+
+ Open settings in Herdr to edit the
+ sidebar.
+ ──────────────────────────────────────────
+   ←→ tab · ↑↓ select · Shift+↑↓ move · c
+ colour · e display · a Apply · r reset · q

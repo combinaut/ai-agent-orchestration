@@ -1,4 +1,4 @@
-use super::{Error, Kind, Layer, Result, Setting, Values, settings, value::typed};
+use super::{Error, Layer, Result, Setting, Values, settings, value::typed};
 use toml_edit::{Document, Value};
 
 #[derive(Clone, Default)]
@@ -75,9 +75,9 @@ impl Draft {
         self.original.remove(s.env);
     }
 
-    pub(crate) fn changed(&self, status_only: bool) -> Vec<&'static Setting> {
+    pub(crate) fn changed(&self) -> Vec<&'static Setting> {
         settings()
-            .filter(|s| self.edits.contains_key(s.env) && (!status_only || s.kind == Kind::Blocks))
+            .filter(|s| self.edits.contains_key(s.env))
             .collect()
     }
 

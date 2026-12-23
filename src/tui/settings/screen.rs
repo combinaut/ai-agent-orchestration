@@ -1,4 +1,4 @@
-use super::{App, Focus, Hit, TABS, Tab};
+use super::{App, Focus, Hit, Tab};
 use crate::tui::{
     theme::{ACTIVE, FOOTER, SELECTED},
     widgets::{height, paragraph},
@@ -34,13 +34,11 @@ impl App {
         } else {
             self.tab
         };
-        let mut x = area.x;
-        for &(tab, name) in &TABS[super::pages::first_tab(active, area.width)..] {
-            let width = u16::try_from(name.len() + 2).unwrap_or_default();
-            if width > area.right() - x && tab != active {
-                break;
-            }
-            let width = width.min(area.right() - x);
+        let tabs = super::pages::visible_tabs(active, area.width);
+        let width: u16 = tabs.iter().map(|(_, _, width)| width).sum();
+        let mut x = area.x + (area.width - width) / 2;
+        frame.buffer_mut().set_style(area, FOOTER);
+        for (tab, name, width) in tabs {
             let rect = Rect::new(x, area.y, width, area.height);
             let line = Line::from(format!(" {name} "));
             frame.render_widget(

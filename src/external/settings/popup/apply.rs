@@ -1,0 +1,75 @@
+use super::{Draft, Error, FileStore, Path, Result, draft_text, feed, problem, read, size};
+use crate::domain::settings::{Setting, Store};
+
+const STATUS_BLOCKS: &str = "statusline.blocks";
+
+impl Store for FileStore {
+    fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn edit(&self) -> Result<()> {
+        crate::external::popup::edit(&self.path)
+    }
+
+    fn reload(&self, draft: &mut Draft) -> Result<()> {
+        let text = read(&self.target()?).map_err(|e| problem(&e))?;
+        draft.load(text.as_deref().unwrap_or_default())
+    }
+
+    fn check_save(&self, draft: &Draft) -> Result<()> {
+        let changes = draft.changed();
+        if needs_notification(draft, &changes) {
+            feed::monitor(&self.coordinator.join("watchers"))?;
+        }
+        if changes.is_empty() {
+            return Ok(());
+        }
+        self.check_text(draft, &changes)
+            .map_err(|e| self.file_error(&e))
+    }
+
+    fn save(&self, draft: &mut Draft) -> Result<&'static str> {
+        let changes = draft.changed();
+        if changes.is_empty() && draft.pending.is_empty() {
+            return Ok("nothing to apply");
+        }
+        let dir = self.coordinator.join("watchers");
+        if needs_notification(draft, &changes) {
+            feed::monitor(&dir)?;
+        }
+        if !changes.is_empty() {
+            self.write(draft, &changes)
+                .map_err(|e| self.file_error(&e))?;
+        }
+        for s in changes {
+            draft.revert(s);
+            if s.key != STATUS_BLOCKS && !draft.pending.contains(&s.key) {
+                draft.pending.push(s.key);
+            }
+        }
+        if draft.pending.is_empty() {
+            return Ok("Saved status line");
+        }
+        feed::send(&dir, &draft.pending)
+            .map_err(|e| Error(format!("{}: not sent: {e}", dir.display())))?;
+        draft.pending.clear();
+        Ok("Sent to the Coordinator")
+    }
+}
+
+impl FileStore {
+    fn check_text(&self, draft: &Draft, changes: &[&Setting]) -> Result<()> {
+        let old = read(&self.target()?).map_err(|e| problem(&e))?;
+        let text = draft_text(&mut draft.clone(), changes, old.as_deref())?;
+        size(&text).map_err(|e| problem(&e))
+    }
+
+    fn file_error(&self, error: &Error) -> Error {
+        Error(format!("{}: {error}", self.path.display()))
+    }
+}
+
+fn needs_notification(draft: &Draft, changes: &[&Setting]) -> bool {
+    !draft.pending.is_empty() || changes.iter().any(|s| s.key != STATUS_BLOCKS)
+}

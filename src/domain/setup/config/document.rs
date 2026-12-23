@@ -34,7 +34,7 @@ pub(crate) fn prepare(config: &Settings, text: &str, old: Option<&str>) -> Resul
         result.push_str(line);
         result.push('\n');
     }
-    result.push_str(&draft.render(&text, &draft.changed(false))?);
+    result.push_str(&draft.render(&text, &draft.changed())?);
     Ok(result)
 }
 fn retire(doc: &mut DocumentMut) {

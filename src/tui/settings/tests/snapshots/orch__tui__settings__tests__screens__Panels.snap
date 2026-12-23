@@ -2,29 +2,28 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 100, 26)"
 ---
-  Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+
+           Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
  ──────────────────────────────────────────────────────────────────────────────────────────────────
-  To-do list
-  > popup (prefix+t)          [x] on                        default
-    pane beside Coordinator   [x] on                        default
+ To-do list
+ > popup (prefix+t)          [x] on                        default
+   pane beside Coordinator   [x] on                        default
 
-  AI usage
-    popup (prefix+shift+u)    [x] on                        default
-    auto refresh              [x] on                        default
-    quota warning             [x] on                        default
+ AI usage
+   popup (prefix+shift+u)    [x] on                        default
+   auto refresh              [x] on                        default
+   quota warning             [x] on                        default
 
-  Other popups
-    new version               [x] on                        default
+ Other popups
+   new version               [x] on                        default
  ──────────────────────────────────────────────────────────────────────────────────────────────────
-  herdr.todo_popup
-  Enables the keyboard shortcut for opening your to-do list in a popup.
-  Takes effect after you rerun the installer.
-
-
+ herdr.todo_popup
+ Enables the keyboard shortcut for opening your to-do list in a popup.
+ Takes effect after you rerun the installer.
 
 
 
 
 
  ──────────────────────────────────────────────────────────────────────────────────────────────────
-  ←→ tab · ↑↓ select · Enter edit · u default · a Apply · / filter · Esc/q close
+                             Enter edit · u default · a Apply · / filter

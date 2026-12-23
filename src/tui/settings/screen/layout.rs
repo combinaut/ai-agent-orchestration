@@ -6,8 +6,10 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
+const PADDING: u16 = 1;
+
 pub(super) fn padded(area: Rect) -> Rect {
-    area.inner(ratatui::layout::Margin::new(1, 0))
+    area.inner(ratatui::layout::Margin::new(PADDING, PADDING))
 }
 
 fn bottom(area: &mut Rect, n: u16) -> Rect {
@@ -42,7 +44,7 @@ impl App {
         if let Some(q) = &self.query {
             frame.render_widget(
                 Line::from(format!("/ filter: {q}▏")).style(FOOTER),
-                padded(take(area, 1)),
+                take(area, 1),
             );
         } else if self.tab == Tab::Advanced && area.height > 4 {
             self.file_row(frame, area);
@@ -56,17 +58,17 @@ impl App {
             clean(&self.store.path().display().to_string())
         );
         let label = "[ Open in editor · o ]";
-        let room = area.width.saturating_sub(2);
+        let room = area.width;
         let width = u16::try_from(path.width()).unwrap_or(u16::MAX);
         let n = u16::try_from(label.width()).unwrap_or_default();
         let p = Paragraph::new(path).wrap(Wrap { trim: false });
         let h = height(&p, room).min(area.height.saturating_sub(4)).max(1);
-        let row = padded(take(area, h));
+        let row = take(area, h);
         frame.render_widget(p, row);
         let mut button = if width.saturating_add(n + 2) <= room {
             inset(row, width + 2)
         } else {
-            padded(take(area, 1))
+            take(area, 1)
         };
         button.width = button.width.min(n);
         frame.render_widget(Line::from(label).style(FOOTER), button);
@@ -88,13 +90,16 @@ impl App {
     }
 
     pub(super) fn footer_rows(&self, frame: &mut Frame, area: &mut Rect) {
-        let width = padded(*area).width;
+        let width = area.width;
         let wrap = Wrap { trim: true };
-        let keys = Paragraph::new(self.footer()).wrap(wrap).style(FOOTER);
+        let keys = Paragraph::new(self.footer())
+            .wrap(wrap)
+            .style(FOOTER)
+            .centered();
         let hints = height(&keys, width)
             .min(2)
             .min(area.height.saturating_sub(2));
-        frame.render_widget(keys, padded(bottom(area, hints)));
+        frame.render_widget(keys, bottom(area, hints));
         if hints > 0 {
             rule(frame, &mut bottom(area, 1));
         }
@@ -104,12 +109,12 @@ impl App {
             let total = height(&feedback, width);
             let n = total.min(area.height.saturating_sub(1));
             let scroll = total.saturating_sub(n);
-            frame.render_widget(feedback.scroll((scroll, 0)), padded(bottom(area, n)));
+            frame.render_widget(feedback.scroll((scroll, 0)), bottom(area, n));
         }
     }
 
     pub(super) fn summary(&self, frame: &mut Frame, area: &mut Rect) {
-        let width = padded(*area).width;
+        let width = area.width;
         let text = self.details();
         let help = Paragraph::new(text.as_str()).wrap(Wrap { trim: true });
         let details = if text.is_empty() {
@@ -119,10 +124,10 @@ impl App {
         };
         let room = area.height.saturating_sub(details + u16::from(details > 0));
         let mut tail = *area;
-        *area = padded(take(&mut tail, room.min(self.content_height(width))));
+        *area = take(&mut tail, room.min(self.content_height(width)));
         if details > 0 {
             rule(frame, &mut tail);
-            frame.render_widget(help, padded(take(&mut tail, details)));
+            frame.render_widget(help, take(&mut tail, details));
         }
     }
 
@@ -137,7 +142,7 @@ impl App {
         if !self.draft.pending.is_empty() {
             lines.push(Line::from("Coordinator notification pending").yellow());
         }
-        let n = self.draft.edits.len();
+        let n = self.changes();
         if n > 0 {
             let suffix = if n == 1 { "" } else { "s" };
             lines.push(Line::from(format!("{n} change{suffix} not applied · a Apply")).yellow());

@@ -43,15 +43,35 @@ impl App {
     }
 }
 
-pub(super) fn first_tab(active: Tab, width: u16) -> usize {
+pub(super) fn visible_tabs(active: Tab, width: u16) -> Vec<(Tab, &'static str, u16)> {
+    let mut remaining = width;
+    TABS[first_tab(active, width)..]
+        .iter()
+        .map_while(|&(tab, name)| {
+            let width = tab_width(name);
+            if width > remaining && tab != active {
+                return None;
+            }
+            let width = width.min(remaining);
+            remaining -= width;
+            Some((tab, name, width))
+        })
+        .collect()
+}
+
+fn tab_width(name: &str) -> u16 {
+    u16::try_from(name.len() + 2).unwrap_or_default()
+}
+
+fn first_tab(active: Tab, width: u16) -> usize {
     let mut start = 0;
     let end = active as usize;
     while start < end
         && TABS[start..=end]
             .iter()
-            .map(|(_, s)| s.len() + 2)
-            .sum::<usize>()
-            > usize::from(width)
+            .map(|(_, name)| tab_width(name))
+            .sum::<u16>()
+            > width
     {
         start += 1;
     }

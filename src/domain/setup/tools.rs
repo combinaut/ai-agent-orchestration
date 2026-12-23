@@ -99,7 +99,7 @@ impl Form {
         for field in &self.fields {
             draft.stage(setting(field.key)?, answer(&field.text))?;
         }
-        Ok(draft.render(&self.original, &draft.changed(false))?)
+        Ok(draft.render(&self.original, &draft.changed())?)
     }
 }
 

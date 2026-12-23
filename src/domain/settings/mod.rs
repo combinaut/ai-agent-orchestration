@@ -140,7 +140,8 @@ pub(crate) trait Store {
     fn path(&self) -> &std::path::Path;
     fn edit(&self) -> Result<()>;
     fn reload(&self, draft: &mut edit::Draft) -> Result<()>;
-    fn save(&self, draft: &mut edit::Draft, status_only: bool) -> Result<&'static str>;
+    fn check_save(&self, draft: &edit::Draft) -> Result<()>;
+    fn save(&self, draft: &mut edit::Draft) -> Result<&'static str>;
 }
 
 fn unknown_key(key: &str) -> String {

@@ -116,7 +116,7 @@ impl App {
             ));
         }
         draft.stage(setting, &c.model)?;
-        let result = self.store.save(&mut draft, false);
+        let result = self.store.save(&mut draft);
         self.draft.pending.extend(draft.pending);
         result.map(drop)
     }

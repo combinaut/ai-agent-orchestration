@@ -3,7 +3,7 @@ use super::{App, Focus, Tab, help::help};
 impl App {
     pub(super) fn details(&self) -> String {
         if matches!(self.focus, Focus::Close) {
-            if self.draft.edits.is_empty() {
+            if self.changes() == 0 {
                 return "Retry before closing?".into();
             }
             return "Apply changes before closing?".into();
@@ -35,7 +35,7 @@ impl App {
         match &self.focus {
             Focus::Edit(_, editor) => editor.footer().into(),
             Focus::Filter => "Enter matches · Esc back".into(),
-            Focus::Close if self.draft.edits.is_empty() => "a retry · s skip · Esc back".into(),
+            Focus::Close if self.changes() == 0 => "a retry · s skip · Esc back".into(),
             Focus::Close => "a Apply · s skip · Esc back".into(),
             _ if self.sidebar_open() => self.sidebar.hint().into(),
             _ if self.update_open() => "←→ tab · a Apply · / filter · Esc/q close".into(),
@@ -49,16 +49,21 @@ impl App {
             .current()
             .is_some_and(|r| self.draft.writable(r.setting).is_err())
         {
-            return "↑↓ select · r revert";
+            return "↑↓ select · a Apply · r revert";
         }
-        "←→ tab · ↑↓ select · Space toggle · Shift+↑↓ move · s save · r reset · q close"
+        "←→ tab · ↑↓ select · Space toggle · Shift+↑↓ move · a Apply · r reset · q close"
     }
 
     fn keys(&self) -> String {
         if self.status_open() {
             return self.status_keys().into();
         }
-        let main = "←→ tab · ↑↓ select · Enter edit · u default · a Apply · / filter · Esc/q close";
+        let main = match self.tab {
+            Tab::Models | Tab::Panels | Tab::Advanced => {
+                "Enter edit · u default · a Apply · / filter"
+            }
+            _ => "←→ tab · ↑↓ select · Enter edit · u default · a Apply · / filter · Esc/q close",
+        };
         if self
             .current()
             .is_some_and(|r| self.draft.edits.contains_key(r.setting.env))
