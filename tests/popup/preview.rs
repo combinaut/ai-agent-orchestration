@@ -75,9 +75,9 @@ fn settings_preview_matches_statusline_usage_with_and_without_font() {
 }
 
 fn assert_preview(master: &mut File, escapes: &regex::Regex, usage: &str) {
-    let screen = picture_all(master, &[b"Preview:", b"\x1b[?25l"]);
+    let screen = picture_all(master, &[b"Preview", b"\x1b[?25l"]);
     let text = escapes.replace_all(&screen, "");
-    let preview = text.split("Preview:").nth(1).unwrap();
+    let preview = text.split_once("Preview").unwrap().1;
     assert!(
         preview
             .split_whitespace()
