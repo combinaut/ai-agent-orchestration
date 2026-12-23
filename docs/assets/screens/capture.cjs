@@ -13,6 +13,7 @@ const socket = home + '/s'
 const env = {
   ORCH_REPO_URL: process.cwd(), GIT_ALLOW_PROTOCOL: 'file', GIT_CONFIG_NOSYSTEM: '1',
   HOME: home, TMPDIR: home, PATH: home + '/bin', HERDR_SOCKET_PATH: socket,
+  ORCH_WATCHERS_SERVICE: '0',
   LANG: 'en_US.UTF-8', TZ: 'UTC', TERM: 'xterm-256color', COLORTERM: 'truecolor',
 }
 
@@ -41,6 +42,7 @@ function fixtures() {
     } },
   })
   save('.claude/orchestration.toml', '[herdr]\ntodo_popup=true\nusage_popup=true\nquota_popup=true\n')
+  save('.config/herdr/config.toml', '[theme]\nname = "tokyo-night"\n')
   save('.claude/settings.json', { outputStyle: 'concise' })
   save('atlas/.git/HEAD', 'ref: refs/heads/feat/search\n')
   fs.mkdirSync(env.PATH)
@@ -87,15 +89,36 @@ async function withSidebar(socket, capture) {
   }
 }
 
+function statusSettingsFixture() {
+  const observed = Math.floor(Date.now() / 1000)
+  const weekly = used => ({ label: 'Weekly', used, observed, duration: 604800, reset: observed + 86400 })
+  const limits = { claude: [weekly(58)], codex: [weekly(28)], gemini: [weekly(8)] }
+  save('status-demo/.claude/coordinator/usage-cache.json', { limits, gemini_probed_at: observed })
+  save('status-demo/.claude/settings.json', { outputStyle: 'trial' })
+  save('status-demo/.claude/orchestration.toml', '[statusline]\nblocks = ["model", "context", "repo", "style", "usage"]\n')
+  const fonts = process.platform === 'darwin' ? 'Library/Fonts' : '.local/share/fonts'
+  save(path.join('status-demo', fonts, path.basename(iconFont)), fs.readFileSync(iconFont))
+  save('1.2.1/.git/HEAD', 'ref: refs/heads/main\n')
+}
+
 const cols = 100
 function panel(args, rows, ready) {
+  const statusSettings = args === 'popup settings status-line'
+  const cols = statusSettings ? 94 : 100
+  if (statusSettings) statusSettingsFixture()
   const term = new Terminal({ allowProposedApi: true, cols, rows, scrollback: 0 })
-  const cwd = args === 'popup settings status-line' ? path.join(home, 'atlas') : home
-  const child = pty.spawn(binary, args.split(' '), { cols, rows, cwd, env })
+  const cwd = statusSettings ? path.join(home, '1.2.1') : home
+  const panelEnv = args === 'setup' ? env : { ...env, HERDR_ENV: '1' }
+  if (statusSettings) {
+    panelEnv.HOME = path.join(home, 'status-demo')
+    panelEnv.HERDR_CONFIG_PATH = path.join(home, '.config/herdr/config.toml')
+  }
+  const child = pty.spawn(binary, args.split(' '), { cols, rows, cwd, env: panelEnv })
   return new Promise((resolve, reject) => {
     let frame = '', raw = '', settle, initialized = false
     const answers = []
     if (args === 'setup') answers.push(['Which AI tools', '\r'])
+    if (args === 'todo --demo') answers.push(['3 open', 'a'])
     if (['Enter  install', 'start now'].includes(ready)) {
       answers.push(['? Coordinator model', '\r'], ['? Architect model', '\r'.repeat(8)])
     }
@@ -149,22 +172,21 @@ async function status() {
 }
 
 async function main() {
+  const only = process.env.SCREEN_ONLY
   fixtures()
   const shots = [
     ['setup', 'Setup', 'setup', 22, 'current · default'],
     ['settings', 'Settings', 'popup settings panels', 28, 'herdr.todo_popup'],
-    ['status-line-settings', 'Status line settings', 'popup settings status-line', 28, 'Preview: Opus 5.5 | 81% 191k | atlas'],
+    ['status-line-settings', 'Status line settings', 'popup settings status-line', 28, 'Opus 5.5 | 81% 191k | 1.2.1 | trial'],
     ['sidebar-settings', 'Sidebar settings', 'popup settings sidebar', 28, 'Architect::Search  3 workers'],
     ['updater', 'Updater', 'popup update --demo', 14, 'Esc Later'],
-    ['todo', 'To-do', 'todo --demo', 20, 'Cancel answer'],
-    ['ai-usage', 'AI usage', 'usage --popup', 19, '1 running'],
-    ['usage-warning', 'Usage warning', 'quota --popup', 7, 'Apply until reset'],
+    ['todo', 'To-do', 'todo --demo', 20, 'Esc cancels'],
+    ['ai-usage', 'AI usage', 'usage --popup', 25, '1 running'],
+    ['usage-warning', 'Usage warning', 'quota --popup', 10, 'Apply until reset'],
     ['status-line', 'Status line', null],
   ]
-  const only = process.env.SCREEN_ONLY
   if (only === 'setup-plan') shots.push(['setup-plan', 'Setup', 'setup', 22, 'Enter  install'])
   if (only === 'setup-done') {
-    env.ORCH_WATCHERS_SERVICE = '0'
     env.PATH += ':' + home + '/.local/bin'
     save('bin/claude', '#!/bin/sh\nif [ "$1" = --version ]; then echo "2.1.295 (Claude Code)"; exit; fi\ntest "$*" = "auth status"\n', 0o700)
     save('bin/gh', '#!/bin/sh\ntest "$*" = "auth status"\n', 0o700)
@@ -182,7 +204,7 @@ async function main() {
     const term = name === 'sidebar-settings' ? await withSidebar(socket, capture) : await capture()
     if (usageIcons) {
       const lines = Array.from({ length: term.rows }, (_, i) => term.buffer.active.getLine(i).translateToString())
-      const previewStart = lines.findIndex(line => line.includes('Preview:'))
+      const previewStart = lines.findIndex(line => line.trim().split('│').pop().trim() === 'Preview')
       const preview = previewStart === -1 ? [] : lines.slice(previewStart)
       const visible = name === 'status-line-settings' ? preview : lines
       if (!vendors.every(icon => visible.some(line => line.includes(icon)))) {
