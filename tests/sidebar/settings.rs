@@ -104,19 +104,19 @@ fn settings_sidebar_saves_each_display_option_and_merges_arrivals() {
 }
 
 fn open_order(master: &mut fs::File) {
-    let first = picture(master, b"\x1b[?2026l");
-    assert!(
-        first.contains("1. a") && first.contains("1 worker"),
-        "{first:?}"
-    );
-    press(master, b"\x1b[C");
+    picture(master, b"\x1b[?2026l");
+    master.write_all(b"\x1b[C").unwrap();
+    let focused = picture(master, b"\x1b[?25l");
+    assert!(focused.contains("1. a  1 worker"), "{focused:?}");
 }
 
 fn stage_status_and_open_models(master: &mut fs::File) {
     next_page(master);
     press(master, b" ");
     press(master, b"\x1b[D");
-    press(master, b"\x1b[B\x1b[B\x1b[C");
+    press(master, b"\x1b[B");
+    press(master, b"\x1b[B");
+    press(master, b"\x1b[C");
 }
 
 fn fail_sidebar_write(master: &mut fs::File, listener: &UnixListener, root: &Path) {
@@ -124,8 +124,7 @@ fn fail_sidebar_write(master: &mut fs::File, listener: &UnixListener, root: &Pat
     fs::create_dir(&target).unwrap();
     master.write_all(b"a").unwrap();
     snapshot(listener, true);
-    let screen = picture(master, b"\x1b[?25l");
-    assert!(screen.contains("expected regular file"), "{screen}");
+    picture(master, b"expected regular file");
     assert!(target.is_dir());
     assert!(!root.join(".orch/settings.toml").exists());
     fs::remove_dir(target).unwrap();
@@ -135,8 +134,7 @@ fn fail_settings_write(master: &mut fs::File, root: &Path) {
     let target = root.join(".orch/settings.toml");
     fs::create_dir(&target).unwrap();
     master.write_all(b"a").unwrap();
-    let screen = picture(master, b"\x1b[?25l");
-    assert!(screen.contains("settings.toml"), "{screen}");
+    picture(master, b"settings.toml");
     assert!(!order(root).exists());
     fs::remove_dir(target).unwrap();
 }

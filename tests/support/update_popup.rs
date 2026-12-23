@@ -1,6 +1,6 @@
 use super::{
     DIRECT, Kit, script,
-    terminal::{Popup, picture, restored, terminal},
+    terminal::{Popup, picture, picture_all, restored, terminal},
 };
 use rustix::termios::tcgetattr;
 use std::{
@@ -16,6 +16,7 @@ fn start(kit: &Kit, page: &str, slave: &fs::File) -> Popup {
     Popup(
         Exec::cmd(&kit.exe)
             .args(["popup", page])
+            .args((page == "settings").then_some("Update"))
             .env_clear()
             .env("HOME", kit.dir.path())
             .env("PATH", kit.dir.path())
@@ -31,11 +32,7 @@ fn interact(kit: &Kit, page: &str, keys: &[u8], wait: Option<&[u8]>) {
     let (mut master, slave) = terminal();
     let before = tcgetattr(&slave).unwrap();
     let child = start(kit, page, &slave);
-    picture(&mut master, b"\x1b[?2026l");
-    if page == "settings" {
-        master.write_all(b"\x1b[D\x1b[D").unwrap();
-    }
-    picture(&mut master, b"Update now");
+    picture_all(&mut master, &[b"\x1b[?2026l", b"Update now"]);
     master.write_all(keys).unwrap();
     if let Some(marker) = wait {
         picture(&mut master, marker);
@@ -54,7 +51,7 @@ fn interact(kit: &Kit, page: &str, keys: &[u8], wait: Option<&[u8]>) {
 }
 
 #[test]
-fn tab_applies_without_notifying() {
+fn settings_update_applies_without_notifying() {
     let kit = Kit::new(DIRECT);
     interact(&kit, "settings", b"u", Some(b"reopen"));
     assert!(kit.calls().ends_with("refreshed\n"));
