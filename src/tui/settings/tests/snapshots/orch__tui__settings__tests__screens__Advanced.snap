@@ -28,5 +28,5 @@ expression: "picture(&mut app, 94, 28)"
                       │
                       │  Sets how long a worker waits for an answer.
                       │  Takes effect on the next run.
- ↵ edit  u default  / filter
+ Enter edit  u default  / filter
                                   [ a apply ]  [ esc close ]

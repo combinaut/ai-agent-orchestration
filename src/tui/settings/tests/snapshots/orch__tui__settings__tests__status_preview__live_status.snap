@@ -28,5 +28,5 @@ expression: screen
                       │
                       │
                       │
- space on/off  ⇧↑↓ move  r revert  / filter
+ Space toggle Shift+↑↓ move r undo / filter
                                   [ a apply ]  [ esc close ]

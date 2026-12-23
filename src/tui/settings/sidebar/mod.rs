@@ -44,7 +44,7 @@ impl Panel {
         if self.index < self.architect_count(page) {
             return "⇧↑↓ move  c colour  r revert sidebar  / filter";
         }
-        "↵ change  space toggle  r revert sidebar  / filter"
+        "Enter change  Space toggle  r revert  / filter"
     }
 
     fn architect_count(&self, page: Page) -> usize {

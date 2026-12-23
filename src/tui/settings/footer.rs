@@ -34,8 +34,8 @@ impl App {
             Focus::Filter => "Enter matches".into(),
             Focus::Close if self.changes() == 0 => "a retry · s skip".into(),
             Focus::Close => "a Apply · s skip".into(),
-            _ if self.sidebar.picking() => "↵ pick".into(),
-            _ if self.side == Side::List => "↵ open  / filter".into(),
+            _ if self.sidebar.picking() => "Enter pick".into(),
+            _ if self.side == Side::List => "Enter open  / filter".into(),
             _ if self.sidebar_open() => self.sidebar.hint(self.page).into(),
             _ if self.status_open() => self.status_keys().into(),
             _ if self.update_open() => "/ filter".into(),
@@ -51,11 +51,11 @@ impl App {
         {
             return "r revert  / filter";
         }
-        "space on/off  ⇧↑↓ move  r revert  / filter"
+        "Space toggle Shift+↑↓ move r undo / filter"
     }
 
     fn keys(&self) -> String {
-        let main = "↵ edit  u default  / filter";
+        let main = "Enter edit  u default  / filter";
         if self
             .current()
             .is_some_and(|r| self.draft.edits.contains_key(r.setting.env))
