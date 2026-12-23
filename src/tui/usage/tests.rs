@@ -3,16 +3,17 @@ use super::{
     limits::{age, pace},
 };
 use crate::{Window, tui::readings::duration};
+use crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::{Terminal, backend::TestBackend};
 
 #[test]
-fn popup_keeps_one_cell_of_padding() {
+fn popup_uses_full_width_between_padding_rows() {
     let home = tempfile::tempdir().unwrap();
     let paths =
         Paths::resolve(|key| (key == "HOME").then(|| home.path().as_os_str().into())).unwrap();
     let mut app = App::new(paths, false);
     app.appearance.color = false;
-    for width in [44, 80, 120, 200] {
+    for width in [44, 80, 94, 120, 200] {
         let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
         terminal.draw(|f| app.draw(f)).unwrap();
         let cells = terminal.backend().buffer();
@@ -21,15 +22,9 @@ fn popup_keeps_one_cell_of_padding() {
             .chunks(usize::from(width))
             .map(|row| row.iter().map(ratatui::buffer::Cell::symbol).collect())
             .collect();
-        assert_eq!(
-            lines[2],
-            format!(" {} ", "─".repeat(usize::from(width - 2)))
-        );
-        assert!(
-            lines
-                .iter()
-                .all(|line| line.starts_with(' ') && line.ends_with(' '))
-        );
+        assert_eq!(lines[2], "─".repeat(usize::from(width)));
+        assert!(lines[0].trim().is_empty());
+        assert!(lines[23].trim().is_empty());
         let screen = lines
             .iter()
             .map(|line| line.trim_end())
@@ -37,6 +32,32 @@ fn popup_keeps_one_cell_of_padding() {
             .join("\n");
         insta::assert_snapshot!(format!("usage_{width}"), screen);
     }
+}
+
+#[test]
+fn tab_clicks_include_the_first_column_of_each_label() {
+    let home = tempfile::tempdir().unwrap();
+    let paths =
+        Paths::resolve(|key| (key == "HOME").then(|| home.path().as_os_str().into())).unwrap();
+    let mut app = App::new(paths, false);
+    let claude = u16::try_from(app.tabs().spans[0].width()).unwrap() + 1;
+    for width in [94, 44] {
+        let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
+        terminal.draw(|f| app.draw(f)).unwrap();
+        app.input(&left_click(claude));
+        assert_eq!(app.tab, 1);
+        app.input(&left_click(0));
+        assert_eq!(app.tab, 0);
+    }
+}
+
+fn left_click(column: u16) -> Event {
+    Event::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column,
+        row: 1,
+        modifiers: KeyModifiers::NONE,
+    })
 }
 
 #[test]

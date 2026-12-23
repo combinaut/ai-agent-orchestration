@@ -36,7 +36,7 @@ impl App {
     }
 
     fn click(&mut self, x: usize) {
-        let mut start = 1;
+        let mut start = 0;
         for (i, label) in self.tabs().spans.iter().step_by(2).enumerate() {
             if (start..start + label.width()).contains(&x) {
                 self.select(i);

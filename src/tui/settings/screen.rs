@@ -18,7 +18,6 @@ impl App {
         let mut area = window::content_area(frame.area());
         self.hits.clear();
         self.footer_rows(frame, &mut area);
-        take(&mut area, 1);
         let (list, page) = split(frame, area, self.side);
         self.navigation(frame, list);
         if !page.is_empty() {
