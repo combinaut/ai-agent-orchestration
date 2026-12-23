@@ -6,6 +6,9 @@ use tempfile::tempdir;
 fn command(home: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
     cmd.env_clear().env("HOME", home).arg("todo");
+    if home.join("herdr").is_file() {
+        cmd.env("HERDR_BIN_PATH", home.join("herdr"));
+    }
     cmd.args(["--status-dir"])
         .arg(home.join("status"))
         .arg("--state")

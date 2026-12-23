@@ -23,7 +23,7 @@ impl Config {
         })
     }
 
-    pub(super) fn herdr(&self) -> String {
+    pub(crate) fn herdr(&self) -> String {
         crate::external::agents::herdr_binary(|| self.values.get("ORCH_HERDR_BIN").cloned())
     }
     pub(crate) fn status_dir(&self) -> PathBuf {

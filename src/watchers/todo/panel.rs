@@ -1,4 +1,5 @@
 use super::{BTreeMap, Path, Result, State, Status, watch};
+use crate::external::todo::Labels;
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs};
 fn age(seconds: i64) -> String {
@@ -15,6 +16,7 @@ pub(super) fn save(
     state: &State,
     rows: &BTreeMap<String, Status>,
     now: i64,
+    labels: &Labels,
 ) -> Result<()> {
     let parent = path.parent().unwrap_or(Path::new("."));
     let _lock = watch::lock(
@@ -29,7 +31,7 @@ pub(super) fn save(
         .map(|(k, _)| k.clone())
         .collect::<BTreeSet<_>>();
     retain_parked(&data, rows, &mut parked);
-    let mut lines = render(&mut data, state, now, &parked, &dismissed);
+    let mut lines = render(&mut data, state, now, &parked, &dismissed, labels);
     sync_links(&mut data, state);
     data["dismissed"] = json!(dismissed);
     data["parked_sources"] = json!(parked);
@@ -52,6 +54,7 @@ fn render(
     now: i64,
     parked: &BTreeSet<String>,
     dismissed: &BTreeSet<String>,
+    labels: &Labels,
 ) -> Vec<String> {
     data["items"] = json!({});
     let generations = data["first_seen"].take();
@@ -76,7 +79,7 @@ fn render(
             continue;
         }
         if source != previous {
-            lines.push(format!("\n## {source}"));
+            lines.push(format!("\n{}", labels.heading(source)));
             previous = source;
         }
         lines.push(format!("- [{}] {text}", age(now - seen)));

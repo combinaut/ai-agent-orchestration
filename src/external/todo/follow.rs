@@ -51,10 +51,10 @@ impl Files {
                 .editor
                 .as_ref()
                 .map_or_else(Vec::new, |e| e.footer(size));
-            let frame =
-                session
-                    .page
-                    .screen(&rows, &text, &self.queued(), size, &session.footer, &answer);
+            let queued = self.queued(&session.herdr);
+            let frame = session
+                .page
+                .screen(&rows, &text, &queued, size, &session.footer, &answer);
             let Some(input) = term.next(&frame)? else {
                 return Ok(());
             };

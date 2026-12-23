@@ -40,13 +40,13 @@ impl Wait<'_> {
 
 /// Reads Markdown rows with prefix or suffix age tags.
 pub fn waits(markdown: &str) -> impl Iterator<Item = Wait<'_>> {
-    entries(markdown).map(|(source, text, _)| Wait {
+    entries(markdown).map(|(source, _, text, _)| Wait {
         owner: source.strip_suffix(".md").unwrap_or(source),
         text,
     })
 }
 
-pub(super) fn entries(markdown: &str) -> impl Iterator<Item = (&str, &str, Option<&str>)> {
+pub(super) fn entries(markdown: &str) -> impl Iterator<Item = (&str, &str, &str, Option<&str>)> {
     let mut owner = "";
     super::status::lines(markdown).filter_map(move |line| {
         if let Some(name) = line.strip_prefix("## ") {
@@ -59,8 +59,24 @@ pub(super) fn entries(markdown: &str) -> impl Iterator<Item = (&str, &str, Optio
             Some(tag) => (&body[..tag.start()], Some(tag.as_str().trim())),
             None => (body, None),
         };
-        (!owner.is_empty()).then_some((owner, text, age))
+        let source = owner
+            .rsplit_once(" <!-- ")
+            .and_then(|(_, marker)| marker.strip_suffix(" -->"))
+            .filter(|name| is_workspace_file(name))
+            .unwrap_or(owner);
+        (!source.is_empty()).then_some((source, owner, text, age))
     })
+}
+
+fn is_workspace_file(name: &str) -> bool {
+    name.strip_prefix("workspace-")
+        .and_then(|id| id.strip_suffix(".md"))
+        .is_some_and(|id| {
+            !id.is_empty()
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        })
 }
 
 /// Persistent view state in user-todo-state.json.

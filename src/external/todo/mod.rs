@@ -1,5 +1,7 @@
 mod follow;
 mod jump;
+mod labels;
+pub(crate) use labels::Labels;
 mod queue;
 mod terminal;
 pub(crate) use follow::Files;
@@ -66,16 +68,31 @@ fn write_file(path: &Path, content: &[u8]) -> std::io::Result<()> {
     super::publish::replace_synced(parent, path, content)
 }
 
-pub(crate) fn merge(status: &Path, state: &Path, output: &Path, queue: &Path) -> Result<(), Error> {
+pub(crate) fn merge(
+    status: &Path,
+    state: &Path,
+    output: &Path,
+    queue: &Path,
+    herdr: &str,
+) -> Result<(), Error> {
     let now = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs_f64();
+    let labels = Labels::read(herdr, filenames(status));
     let _lock = state_lock(state)?;
     let mut saved = load(state)?;
     let markdown = saved.merge(scan(status), pending(queue), now);
     publish(state, &serde_json::to_vec(&saved)?)?;
-    publish(output, markdown.as_bytes())
+    publish(output, labels.markdown(&markdown).as_bytes())
+}
+
+fn filenames(dir: &Path) -> impl Iterator<Item = String> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
 }
 
 pub(crate) fn decode_state(path: &Path, bytes: &[u8]) -> State {
@@ -123,8 +140,15 @@ mod tests {
             Err(std::fs::TryLockError::WouldBlock)
         ));
         std::thread::scope(|scope| {
-            let other =
-                scope.spawn(|| merge(&root.join("missing"), &state, &root.join("output"), root));
+            let other = scope.spawn(|| {
+                merge(
+                    &root.join("missing"),
+                    &state,
+                    &root.join("output"),
+                    root,
+                    "herdr",
+                )
+            });
             fs::write(
                 &state,
                 include_bytes!("../../../tests/fixtures/todo/state.json"),

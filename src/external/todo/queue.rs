@@ -1,4 +1,4 @@
-use super::{Files, load, publish, state_lock};
+use super::{Files, Labels, load, publish, state_lock};
 use crate::domain::todo::{
     Error, Source,
     follow::{Row, printable, remaining},
@@ -24,7 +24,7 @@ fn stamp(at: f64) -> Option<String> {
     )
 }
 
-fn description(record: &Value) -> Option<String> {
+fn description(record: &Value, labels: &Labels) -> Option<String> {
     let stamp = stamp(record["at"].as_f64()?)?;
     let reason = printable(record["failure"].as_str().unwrap_or_default());
     let suffix = if reason.is_empty() {
@@ -35,7 +35,7 @@ fn description(record: &Value) -> Option<String> {
     let field = |key: &str| printable(record[key].as_str().unwrap_or_default());
     Some(format!(
         "Not delivered yet, queued {stamp}{suffix}: {}: {} = {}",
-        field("architect"),
+        printable(labels.name(record["architect"].as_str().unwrap_or_default())),
         field("text"),
         field("answer")
     ))
@@ -59,7 +59,7 @@ impl Files {
             .collect()
     }
 
-    pub(super) fn queued(&self) -> Vec<String> {
+    pub(super) fn queued(&self, herdr: &str) -> Vec<String> {
         let mut records = self.records().unwrap_or_default();
         records.retain(|r| !truthy(&r["delivered_at"]) && !truthy(&r["discarded"]));
         records.sort_by(|a, b| {
@@ -68,7 +68,14 @@ impl Files {
                 .partial_cmp(&b["at"].as_f64())
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        records.iter().filter_map(description).collect()
+        let labels = Labels::read(
+            herdr,
+            records.iter().filter_map(|r| r["architect"].as_str()),
+        );
+        records
+            .iter()
+            .filter_map(|r| description(r, &labels))
+            .collect()
     }
 
     pub(super) fn queue_lock(&self) -> io::Result<fs::File> {

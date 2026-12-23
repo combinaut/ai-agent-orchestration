@@ -26,6 +26,8 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     panel::restore(&data, &mut new);
     alerts.extend(links::refresh(old, &mut new, now, &data, &statuses));
     if !db.preview {
+        let herdr = crate::external::agents::herdr_binary(|| cfg.get("ORCH_HERDR_BIN").cloned());
+        let labels = crate::external::todo::Labels::read(&herdr, statuses.keys());
         let questions = path("ORCH_USER_QUESTIONS_DIR", "questions");
         let _guard = watch::lock(&questions, ".answers")?;
         let data = panel::load(&state)?;
@@ -34,7 +36,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
         )?);
         added(old, &new, &mut alerts);
         db.save(Mode::Todo, new.clone(), &alerts, now)?;
-        panel::save(&state, &output, &new, &statuses, now)?;
+        panel::save(&state, &output, &new, &statuses, now, &labels)?;
         return submissions::prune(&base, &new, now);
     }
     added(old, &new, &mut alerts);

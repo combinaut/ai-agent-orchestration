@@ -5,6 +5,7 @@ use unicode_width::UnicodeWidthChar;
 #[derive(Clone)]
 pub(crate) struct Row {
     pub source: String,
+    pub heading: String,
     pub text: String,
     pub display: String,
     pub id: String,
@@ -23,12 +24,13 @@ impl Row {
 impl State {
     pub(crate) fn rows(&self, markdown: &str) -> Vec<Row> {
         entries(markdown)
-            .filter_map(|(source, text, age)| {
+            .filter_map(|(source, heading, text, age)| {
                 let display = age.map_or_else(|| text.into(), |tag| format!("{tag} {text}"));
                 let id = format!("{source}\0{text}");
                 let generation = self.first_seen.get(&id).cloned();
                 (!self.dismissed.contains(&id)).then(|| Row {
                     source: source.into(),
+                    heading: heading.into(),
                     text: text.into(),
                     display,
                     id,
@@ -50,7 +52,7 @@ pub(crate) fn remaining(rows: &[Row], id: &str) -> String {
     for row in rows.iter().filter(|r| r.id != id) {
         if last != row.source {
             last = &row.source;
-            out.extend(["\n## ", last, "\n"]);
+            out.extend(["\n## ", &row.heading, "\n"]);
         }
         out.extend(["- ", &row.display, "\n"]);
     }
@@ -59,6 +61,17 @@ pub(crate) fn remaining(rows: &[Row], id: &str) -> String {
     } else {
         out
     }
+}
+
+pub(crate) fn labeled_heading(name: &str, source: &str) -> String {
+    format!("{name} <!-- {source} -->")
+}
+
+fn visible_heading<'a>(heading: &'a str, source: &str) -> &'a str {
+    heading
+        .rsplit_once(" <!-- ")
+        .filter(|(_, marker)| marker.strip_suffix(" -->") == Some(source))
+        .map_or(heading, |(name, _)| name)
 }
 
 pub(super) static NONPRINTING: std::sync::LazyLock<Result<regex::Regex, regex::Error>> =
@@ -142,7 +155,8 @@ impl Page {
     fn paginate(&mut self, rows: &[Row], width: usize, room: usize) -> (Vec<String>, usize) {
         let mut pages = vec![(Vec::new(), Vec::new())];
         for (index, row) in rows.iter().enumerate() {
-            let body = printable(&format!("{}: {}", row.source, row.display));
+            let heading = visible_heading(&row.heading, &row.source);
+            let body = printable(&format!("{heading}: {}", row.display));
             let line = format!("{}. {body}", index + 1);
             let parts = wrap(&line, width);
             let count = parts.len().min(room);

@@ -60,7 +60,13 @@ impl Command {
             files.follow(&config, pane)?;
             return Ok(ExitCode::SUCCESS);
         }
-        todo::merge(&files.status, &files.state, &files.output, &files.queue)?;
+        todo::merge(
+            &files.status,
+            &files.state,
+            &files.output,
+            &files.queue,
+            &config.herdr(),
+        )?;
         Ok(ExitCode::SUCCESS)
     }
 }

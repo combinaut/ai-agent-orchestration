@@ -19,6 +19,50 @@ fn follow(home: &Path, keys: &[u8]) -> String {
 }
 
 #[test]
+fn workspace_labels_keep_the_answer_destination() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    let herdr = home.join("herdr");
+    fs::write(&herdr, "#!/bin/sh\nprintf '%s\\n' '{\"result\":{\"agents\":[{\"workspace_id\":\"w4\",\"name\":\"billing\",\"tokens\":{\"role\":\"architect\"}}]}}'\n").unwrap();
+    fs::set_permissions(&herdr, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::create_dir(home.join("status")).unwrap();
+    fs::write(
+        home.join("status/workspace-w4.md"),
+        "## Waits on the user\n- Deploy?\n",
+    )
+    .unwrap();
+    let markdown = super::run(home).0;
+    assert!(markdown.contains("## billing"), "{markdown}");
+    let markdown = watch_markdown(home, &herdr);
+    assert!(markdown.contains("## billing"), "{markdown}");
+    let screen = follow(home, b"aYes\n");
+    assert!(screen.contains("billing: Deploy? = Yes"), "{screen}");
+    let queue = home.join(".claude/coordinator/todo-answers");
+    let record = fs::read_dir(queue).unwrap().next().unwrap().unwrap();
+    let record: Value = serde_json::from_slice(&fs::read(record.path()).unwrap()).unwrap();
+    assert_eq!(record["architect"], "workspace-w4");
+    assert_eq!(record["item_id"], "workspace-w4.md\0Deploy?");
+}
+
+fn watch_markdown(home: &Path, herdr: &Path) -> String {
+    let watcher = std::process::Command::new(env!("CARGO_BIN_EXE_orch"))
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", home)
+        .env("HERDR_BIN_PATH", herdr)
+        .env("ORCH_USER_TODO_STATUS_DIR", home.join("status"))
+        .env("ORCH_USER_TODO_STATE", home.join("state"))
+        .env("ORCH_USER_TODO_OUTPUT", home.join("output"))
+        .args(["watch", "todo", "--once", "--state-dir"])
+        .arg(home.join("watch"))
+        .output()
+        .unwrap();
+    assert!(watcher.status.success(), "{watcher:?}");
+    fs::read_to_string(home.join("output")).unwrap()
+}
+
+#[test]
 fn follow_reads_published_files_without_merging() {
     let dir = tempdir().unwrap();
     let home = dir.path();
