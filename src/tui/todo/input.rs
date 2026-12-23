@@ -28,6 +28,9 @@ impl App {
         if key == Key::Char('\x03') {
             return Ok(true);
         }
+        if matches!(self.mode, Mode::List) && matches!(key, Key::Char('q' | 'Q')) {
+            return Ok(false);
+        }
         if matches!(key, Key::PageUp | Key::PageDown) {
             self.scroll(if key == Key::PageUp { -5 } else { 5 });
             return Ok(false);
@@ -37,7 +40,7 @@ impl App {
             self.edit(key)?;
             return Ok(false);
         }
-        if matches!(key, Key::Esc | Key::Char('q')) {
+        if key == Key::Esc {
             return Ok(true);
         }
         self.browse(key)?;

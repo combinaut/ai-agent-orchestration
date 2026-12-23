@@ -156,7 +156,7 @@ fn doctor_shows_apply_and_saves_on_close() {
     assert!(screen.contains("1 change not applied") && screen.contains("[ a apply ]"));
     assert!(screen.contains("Enter fix · f fix all"));
     insta::assert_snapshot!("pending", screen);
-    app.browse(Key::Char('q')).unwrap();
+    app.browse(Key::Esc).unwrap();
     app.event(&crossterm::event::Event::Key(Key::Char('a').into()));
     assert!(app.finished() && app.store.path().is_file());
 }

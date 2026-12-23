@@ -1,4 +1,4 @@
-use super::{App, Frame, Mode, Rect, Text, reminder, theme, widgets};
+use super::{App, Frame, Mode, Rect, Text, reminder, theme, widgets, window};
 use ansi_to_tui::IntoText;
 use ratatui::{
     style::Color,
@@ -31,7 +31,7 @@ impl App {
     }
     fn controls(&self) -> String {
         match &self.mode {
-            Mode::Browse => format!("{HINT} · q quit"),
+            Mode::Browse => HINT.into(),
             Mode::Picker => {
                 let mut picks = String::from("Remind me in:\n");
                 for (i, label) in reminder::PICKS.iter().enumerate() {
@@ -47,20 +47,23 @@ impl App {
                 "Remind in (30m, 3h): {}▏\nEnter ok · Esc cancels",
                 input.value()
             ),
-            Mode::Sent => "q quit".into(),
-            Mode::Pending(_) | Mode::Exit => String::new(),
+            Mode::Sent | Mode::Pending(_) | Mode::Exit => String::new(),
         }
     }
     pub(super) fn draw(&mut self, f: &mut Frame<'_>) {
         self.view.hits.clear();
-        let area = crate::tui::window::text_area(f.area());
+        let area = self.close_row(f, window::text_area(f.area()));
         if area.is_empty() {
             return;
         }
         let body = self.render(area.width);
         let controls = self.controls();
-        let footer = block(controls.into()).style(theme::HINT);
-        let bottom = widgets::height(&footer, area.width);
+        let footer = block(controls.as_str().into()).style(theme::HINT);
+        let bottom = if controls.is_empty() {
+            0
+        } else {
+            widgets::height(&footer, area.width)
+        };
         let footer_height = bottom.min(area.height.saturating_sub(1).max(1));
         let mut y = area.bottom() - footer_height;
         f.render_widget(
@@ -75,6 +78,15 @@ impl App {
         }
         let rect = Rect::new(area.x, area.y, area.width, y - area.y);
         self.body(f, rect, &body);
+    }
+    fn close_row(&mut self, f: &mut Frame, mut area: Rect) -> Rect {
+        self.view.close = Rect::ZERO;
+        if !area.is_empty() && matches!(self.mode, Mode::Browse | Mode::Sent) {
+            area.height -= 1;
+            let row = Rect::new(area.x, area.bottom(), area.width, 1);
+            self.view.close = window::buttons(f, row, None, "[ esc close ]", true).1;
+        }
+        area
     }
     fn body(&mut self, f: &mut Frame<'_>, rect: Rect, body: &Text<'_>) {
         let p = block(body.clone());

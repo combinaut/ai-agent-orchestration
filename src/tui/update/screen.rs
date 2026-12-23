@@ -44,9 +44,9 @@ impl App {
             Picker::Closed if self.offered() => vec![
                 (" u Update now ", Key::Char('u')),
                 (" r Remind ", Key::Char('r')),
-                (" Esc Later ", Key::Esc),
+                (" [ esc close ] ", Key::Esc),
             ],
-            Picker::Closed => vec![(" Esc/q Close ", Key::Esc)],
+            Picker::Closed => vec![(" [ esc close ] ", Key::Esc)],
         }
     }
 

@@ -25,12 +25,14 @@ fn press(app: &mut App, key: Key) {
 }
 
 #[test]
-fn q_keeps_the_popup_open() {
+fn escape_closes_and_q_keeps_the_popup_open() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("why.md");
     fs::write(&path, "# Why").unwrap();
     let mut app = App::new(&path).unwrap();
-    press(&mut app, Key::Char('q'));
+    for key in ['q', 'Q'] {
+        press(&mut app, Key::Char(key));
+    }
     assert!(matches!(app.mode, Mode::Browse));
     press(&mut app, Key::Char('r'));
     press(&mut app, Key::Char('q'));
@@ -38,6 +40,8 @@ fn q_keeps_the_popup_open() {
     press(&mut app, Key::Esc);
     press(&mut app, Key::Char('1'));
     assert!(matches!(app.mode, Mode::Sent));
+    press(&mut app, Key::Esc);
+    assert!(matches!(app.mode, Mode::Exit));
 }
 
 #[test]

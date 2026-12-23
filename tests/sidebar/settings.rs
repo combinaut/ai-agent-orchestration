@@ -92,7 +92,7 @@ fn settings_sidebar_saves_each_display_option_and_merges_arrivals() {
     picture(&mut master, b"Saved status line");
     let status = fs::read_to_string(root.join(".orch/settings.toml")).unwrap();
     assert!(status.contains("blocks = [\"context\""));
-    master.write_all(b"q").unwrap();
+    master.write_all(b"\x1b").unwrap();
     picture(&mut master, b"\x1b[?1049l");
     let exit = child
         .0

@@ -21,6 +21,12 @@ impl App {
         true
     }
     fn key(&mut self, key: Key) -> bool {
+        if key == Key::Char('\x03') {
+            return true;
+        }
+        if matches!(key, Key::Char('q' | 'Q')) && !matches!(self.picker, Picker::Open(Some(_))) {
+            return false;
+        }
         self.valid();
         self.status.clear();
         if key == Key::Esc && matches!(self.picker, Picker::Open(_)) {
@@ -41,7 +47,7 @@ impl App {
             return self.choice(Some(until));
         }
         match key {
-            Key::Esc | Key::Char('q') => return self.choice(None),
+            Key::Esc => return self.choice(None),
             Key::Char('u') if self.offered() => self.apply(),
             Key::Char('r') if self.offered() => self.picker = Picker::Open(None),
             _ => {}
@@ -86,4 +92,16 @@ impl window::Panel for App {
         };
         key.is_some_and(|k| self.key(k))
     }
+}
+
+#[test]
+fn escape_closes_and_q_keeps_the_popup_open() {
+    use window::Panel;
+
+    let mut app = App::default().standalone(true);
+    app.open();
+    for key in ['q', 'Q'] {
+        assert!(!app.event(&Event::Key(Key::Char(key).into())));
+    }
+    assert!(app.event(&Event::Key(Key::Esc.into())));
 }

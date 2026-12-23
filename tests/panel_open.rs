@@ -62,7 +62,7 @@ fn action_waits_for_the_first_frame_and_keeps_an_existing_usage_view() {
     assert!(
         opens.contains("--plugin combinaut.usage --entrypoint view --env ORCH_USAGE_POPUP_TOKEN=")
     );
-    master.write_all(b"q").unwrap();
+    master.write_all(b"\x1b").unwrap();
     picture(&mut master, b"\x1b[?1049l");
     assert!(
         child

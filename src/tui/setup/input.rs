@@ -126,10 +126,7 @@ impl App {
             }
             _ => (),
         }
-        match k.code {
-            Key::Char('q') if self.stage != Stage::Done => self.visit(Stage::Exit),
-            _ => self.step_list(k.code),
-        }
+        self.step_list(k.code);
     }
 
     fn step_list(&mut self, key: Key) {

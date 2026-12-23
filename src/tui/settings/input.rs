@@ -25,9 +25,12 @@ impl App {
 
     fn key(&mut self, mut key: KeyEvent) -> Result<()> {
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == Key::Char('c') {
-            if matches!(self.focus, Focus::Browse) {
-                self.notice = "Press q to quit the app".into();
-            }
+            self.focus = Focus::Exit;
+            return Ok(());
+        }
+        if matches!(key.code, Key::Char('q' | 'Q'))
+            && matches!(self.focus, Focus::Browse | Focus::Close)
+        {
             return Ok(());
         }
         self.notice.clear();

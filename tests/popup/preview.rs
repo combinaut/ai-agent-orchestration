@@ -21,7 +21,7 @@ fn settings_status_line_probes_style_on_each_visit() {
         master.write_all(b"\x1b[A\x1b[A\x1b[A").unwrap();
         picture(&mut master, b"Coordinator");
     }
-    master.write_all(b"q").unwrap();
+    master.write_all(b"\x1b").unwrap();
     picture(&mut master, b"\x1b[?1049l");
     assert_eq!(
         child.0.wait_timeout(LIMIT).unwrap().unwrap().code(),
@@ -64,7 +64,7 @@ fn settings_preview_matches_statusline_usage_with_and_without_font() {
         picture(&mut master, b"\x1b[?2026l");
         master.write_all(b"\x1b[B\x1b[B\x1b[B\x1b[B").unwrap();
         assert_preview(&mut master, &escapes, &usage);
-        master.write_all(b"q").unwrap();
+        master.write_all(b"\x1b").unwrap();
         picture(&mut master, b"\x1b[?1049l");
         assert_eq!(
             child.0.wait_timeout(LIMIT).unwrap().unwrap().code(),

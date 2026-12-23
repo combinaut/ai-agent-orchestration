@@ -40,6 +40,7 @@ struct Render {
     scroll: u16,
     limit: u16,
     hits: Vec<(Rect, char)>,
+    close: Rect,
 }
 struct App {
     stop: Arc<AtomicBool>,

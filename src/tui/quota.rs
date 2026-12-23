@@ -124,7 +124,7 @@ impl Panel for App {
         let buttons = [
             ("[a] Apply until reset", Response::Apply),
             ("[r] Remind in 1 hour", Response::Remind),
-            ("[i] Ignore", Response::Dismiss),
+            ("[ esc close ]", Response::Dismiss),
         ];
         let controls = &buttons[usize::from(self.suggestion.is_none())..];
         let text = Paragraph::new(self.lines()).wrap(Wrap { trim: false });

@@ -19,7 +19,7 @@ impl App {
             }
         }
         match window::key(event) {
-            Some(Key::Esc | Key::Char('q' | '\x03')) => return true,
+            Some(Key::Esc | Key::Char('\x03')) => return true,
             Some(Key::Char('r')) => self.refresh(true),
             Some(Key::Home) => self.scroll = 0,
             Some(Key::End) => self.scroll = usize::MAX,

@@ -79,7 +79,7 @@ fn text_and_enter_stage_new_value() {
 }
 
 #[test]
-fn enter_then_interrupt_keeps_confirmed_edit() {
+fn interrupt_exits_without_writing_draft() {
     let (mut app, _home) = setup(Page::SourceControl);
     burst(
         &mut app,
@@ -91,10 +91,8 @@ fn enter_then_interrupt_keeps_confirmed_edit() {
         ],
     );
     assert_eq!(app.draft.edits["ORCH_PR_AUTHOR"], "x");
-    assert!(matches!(app.focus, Focus::Browse));
-    assert!(app.notice.contains("Press q"));
-    type_text(&mut app, "q");
-    assert!(matches!(app.focus, Focus::Close));
+    assert!(app.finished());
+    assert!(!app.store.path().exists());
 }
 
 #[test]
@@ -104,7 +102,10 @@ fn early_and_late_keys_are_inert() {
     type_text(&mut app, " aq");
     assert!(!app.finished());
     app.ready();
-    type_text(&mut app, "q a");
+    burst(
+        &mut app,
+        &[key(Key::Esc), key(Key::Char(' ')), key(Key::Char('a'))],
+    );
     assert!(app.finished());
     assert!(app.draft.edits.is_empty());
 }

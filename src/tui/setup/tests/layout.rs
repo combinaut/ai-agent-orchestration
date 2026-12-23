@@ -130,6 +130,8 @@ fn escape_confirms_stop_at_each_stage() {
             keys(&mut app, &[Key::Enter]);
         }
         app.visit(stage);
+        keys(&mut app, &[Key::Char('q'), Key::Char('Q')]);
+        assert!(app.confirm == Confirmation::None && app.stage == stage);
         keys(&mut app, &[Key::Esc]);
         let message = if attempted && stage != Stage::Install {
             "Files already installed stay in place."
