@@ -2,19 +2,20 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 94, 28)"
 ---
-
-   Sidebar            │  Marks & timing
-     Order & colours  │
-     Rows             │  ▸ State marks                         On
- ▸   Marks & timing   │        ▎ · Codex · ✓ Search
-     Theme & tab bar  │    Animate work                        On
-   Status line        │    Done tick                           until seen
-   Panels             │    Keep question until work resumes    On
-   Models             │    Idle grace (seconds)                2.5
-   Source control     │    Fresh for (minutes)                 15
-   Doctor             │    Fade after (minutes)                480
-   Update             │
-   Advanced           │
+  Sidebar             │  Marks & timing
+    Order & colours   │
+    Rows              │  ▸ State marks                         On
+▸   Marks & timing    │        ▎ · Codex · ✓ Search
+    Theme & tab bar   │    Animate work                        On
+  Status line         │    Done tick                           until seen
+  Panels              │    Keep question until work resumes    On
+  Models              │    Idle grace (seconds)                2.5
+  Source control      │    Fresh for (minutes)                 15
+  Doctor              │    Fade after (minutes)                480
+  Update              │
+  Advanced            │
+                      │
+                      │
                       │
                       │
                       │

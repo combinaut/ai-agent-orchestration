@@ -59,11 +59,10 @@ impl Surface {
         }
         if cell.fg == Color::Reset || dim && cell.fg == Color::DarkGray {
             cell.fg = if dim { self.muted } else { self.ink };
-        } else if cell.symbol() != " " && readable(cell.fg, brightness).is_none() {
-            match cell.symbol() {
-                "▆" | "▎" => cell.bg = ink(luminance(cell.fg).unwrap_or_default()),
-                _ => cell.fg = contrasting_color(cell.fg, brightness),
-            }
+        } else if !matches!(cell.symbol(), " " | "▆" | "▎")
+            && readable(cell.fg, brightness).is_none()
+        {
+            cell.fg = contrasting_color(cell.fg, brightness);
         }
     }
 }

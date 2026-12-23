@@ -36,7 +36,7 @@ fn interact(kit: &Kit, page: &str, keys: &[u8], wait: Option<&[u8]>) {
     master.write_all(keys).unwrap();
     if let Some(marker) = wait {
         picture(&mut master, marker);
-        master.write_all(b"q").unwrap();
+        master.write_all(b"\x1b").unwrap();
     }
     picture(&mut master, b"\x1b[?1049l");
     assert!(
@@ -77,7 +77,7 @@ fn typed_reminder_then_dismissal() {
         .unwrap();
     let now = jiff::Timestamp::now().as_duration().as_secs_f64();
     assert!((1750.0..=1800.0).contains(&(due - now)));
-    interact(&kit, "update", b"q", None);
+    interact(&kit, "update", b"\x1b", None);
     assert!(!path.with_extension("remind").exists());
     let data: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(data["dismissed_sha"], "v99.0.0");
@@ -143,7 +143,7 @@ fn popup_waits_for_an_in_flight_hook_check() {
     assert!(hook.wait_with_output().unwrap().status.success());
     let result = picture(&mut master, b"Update now");
     assert!(!result.contains("is up to date"));
-    master.write_all(b"q").unwrap();
+    master.write_all(b"\x1b").unwrap();
     assert!(child.0.wait().unwrap().success());
     assert_eq!(kit.calls().matches("releases/latest").count(), 1);
 }

@@ -108,13 +108,19 @@ fn panel_help_has_a_blank_row_at_popup_height() {
 }
 
 #[test]
-fn escape_backs_out_of_search_and_q_closes_the_list() {
+fn escape_backs_out_of_search_and_closes_the_popup() {
     let (mut app, _home) = setup(Page::Panels);
-    type_text(&mut app, "/todo");
+    type_text(&mut app, "/quota");
+    assert_eq!(app.query.as_ref().unwrap().value(), "quota");
     burst(&mut app, &[key(Key::Enter), key(Key::Esc)]);
     assert!(app.query.is_none());
     assert!(matches!(app.focus, Focus::Browse));
-    type_text(&mut app, "q");
+    for side in [Side::List, Side::Page] {
+        app.side = side;
+        type_text(&mut app, "qQ");
+        assert!(!app.finished());
+    }
+    app.event(&key(Key::Esc));
     assert!(app.finished());
 }
 

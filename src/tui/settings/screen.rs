@@ -2,7 +2,6 @@ use super::{App, Focus, Hit, Page, Side};
 use crate::tui::{
     theme,
     widgets::{height, paragraph},
-    window,
 };
 use ratatui::{Frame, layout::Rect, text::Line};
 
@@ -10,12 +9,12 @@ type MeasuredRow = (Line<'static>, Option<usize>, u16, u16);
 
 mod layout;
 mod navigation;
-use layout::take;
+use layout::{inset, take};
 use navigation::{compact, split};
 use ratatui::style::Stylize;
 impl App {
     pub(in crate::tui) fn draw(&mut self, frame: &mut Frame) {
-        let mut area = window::content_area(frame.area());
+        let mut area = frame.area();
         self.hits.clear();
         self.footer_rows(frame, &mut area);
         let (list, page) = split(frame, area, self.side);
@@ -56,6 +55,7 @@ impl App {
         } else {
             self.page.title()
         };
+        let area = inset(area, u16::from(area.x == 0));
         frame.render_widget(Line::from(title).bold(), area);
         self.hits.push((area, Hit::PageHeading));
     }
@@ -69,7 +69,10 @@ impl App {
         for item in items {
             let index = item.index;
             let active = index == Some(selected);
-            let line = item.marked(active && index != previous && self.side == Side::Page);
+            let line = item.marked(
+                active && index != previous && self.side == Side::Page,
+                area.x == 0,
+            );
             previous = index;
             let h = height(&paragraph(line.clone()), area.width);
             let end = y.saturating_add(h);

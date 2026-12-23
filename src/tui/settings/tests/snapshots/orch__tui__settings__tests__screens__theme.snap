@@ -2,19 +2,20 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 94, 28)"
 ---
-
-   Sidebar            │  Theme & tab bar
-     Order & colours  │
-     Rows             │  ▸ Panel background                    Plum
-     Marks & timing   │        ▎ · Codex · ✓ Search
- ▸   Theme & tab bar  │    Appearance                          System
-   Status line        │    Tab bar path                        Compact
-   Panels             │    Tab bar branch                      On
-   Models             │    Tab bar to-do and pane tokens       On
-   Source control     │
-   Doctor             │
-   Update             │
-   Advanced           │
+  Sidebar             │  Theme & tab bar
+    Order & colours   │
+    Rows              │  ▸ Panel background                    Plum
+    Marks & timing    │        ▎ · Codex · ✓ Search
+▸   Theme & tab bar   │    Appearance                          System
+  Status line         │    Tab bar path                        Compact
+  Panels              │    Tab bar branch                      On
+  Models              │    Tab bar to-do and pane tokens       On
+  Source control      │
+  Doctor              │
+  Update              │
+  Advanced            │
+                      │
+                      │
                       │
                       │
                       │

@@ -19,7 +19,7 @@ fn narrow_list_and_page_take_turns() {
     assert!(page.contains("Architect::Demo"));
     assert!(!page.contains("Theme & tab bar"));
     insta::assert_snapshot!("narrow_page", page);
-    app.event(&click(MouseButton::Left, 2, 1));
+    app.event(&click(MouseButton::Left, 2, 0));
     assert!(picture(&mut app, 44, 28).contains("Theme & tab bar"));
 }
 
@@ -40,6 +40,38 @@ fn navigation_keys_move_only_the_focused_side() {
 }
 
 #[test]
+fn navigation_names_and_hierarchy_stay_in_place_when_the_marker_moves() {
+    let (mut app, _home) = super::sidebar::popup();
+    for width in [44, 94] {
+        app.visit(Page::Order);
+        app.side = Side::List;
+        let mut terminal = Terminal::new(TestBackend::new(width, 28)).unwrap();
+        terminal.draw(|f| app.draw(f)).unwrap();
+        let before = terminal.backend().buffer().clone();
+        app.event(&key(Key::Down));
+        terminal.draw(|f| app.draw(f)).unwrap();
+        assert_name_alignment(&before, terminal.backend().buffer());
+    }
+}
+
+fn assert_name_alignment(before: &ratatui::buffer::Buffer, after: &ratatui::buffer::Buffer) {
+    for (y, x, initial) in [(0, 2, "S"), (1, 4, "O"), (2, 4, "R"), (5, 2, "S")] {
+        assert_eq!(before[(x, y)].symbol(), initial);
+        assert!((1..22).all(|column| before[(column, y)].symbol() == after[(column, y)].symbol()));
+    }
+    assert_eq!(
+        (before[(0, 1)].symbol(), after[(0, 1)].symbol()),
+        ("▸", " ")
+    );
+    assert_eq!(
+        (before[(0, 2)].symbol(), after[(0, 2)].symbol()),
+        (" ", "▸")
+    );
+    assert_ne!(before[(0, 1)].bg, after[(0, 1)].bg);
+    assert_ne!(before[(21, 2)].bg, after[(21, 2)].bg);
+}
+
+#[test]
 fn click_selects_each_side() {
     let (mut app, _home) = super::sidebar::popup();
     picture(&mut app, 94, 28);
@@ -55,10 +87,10 @@ fn click_selects_each_side() {
     app.event(&click(MouseButton::Left, row.x, row.y));
     assert!(app.side == Side::Page && app.index == 1);
     assert!(app.draft.edits.is_empty());
-    app.event(&click(MouseButton::Left, 34, 26));
+    app.event(&click(MouseButton::Left, 34, 27));
     assert_eq!(app.notice, "nothing to apply");
     picture(&mut app, 94, 28);
-    app.event(&click(MouseButton::Left, 47, 26));
+    app.event(&click(MouseButton::Left, 47, 27));
     assert!(app.finished());
 }
 
@@ -92,8 +124,16 @@ fn accent_moves_to_the_focused_side() {
         terminal.draw(|f| app.draw(f)).unwrap();
         let cells = terminal.backend().buffer();
         let accent = crate::tui::theme::accent();
-        assert_eq!(cells[(2, 7)].bg == accent, side == Side::List);
-        assert_eq!(cells[(26, 4)].bg == accent, side == Side::Page);
+        assert!(
+            [0, 21]
+                .into_iter()
+                .all(|x| (cells[(x, 6)].bg == accent) == (side == Side::List))
+        );
+        assert!(
+            [25, 93]
+                .into_iter()
+                .all(|x| (cells[(x, 3)].bg == accent) == (side == Side::Page))
+        );
         assert_eq!(cells[(0, 0)].symbol(), " ");
         assert!(picture(&mut app, 94, 28).contains("[ a apply ]  [ esc close ]"));
     }

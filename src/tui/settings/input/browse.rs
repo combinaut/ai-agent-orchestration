@@ -35,7 +35,7 @@ impl App {
         match key {
             Key::Up | Key::Down => self.move_page(key),
             Key::Right | Key::Enter => self.focus_page(Side::Page),
-            Key::Char('q') | Key::Esc => self.quit(),
+            Key::Esc => self.quit(),
             _ => (),
         }
     }
@@ -53,7 +53,7 @@ impl App {
         }
         match key {
             Key::Esc if self.query.is_some() => self.leave_search(),
-            Key::Char('q') | Key::Esc => self.quit(),
+            Key::Esc => self.quit(),
             Key::Char('/') => self.start_search(),
             Key::Char('o') if self.page == Page::Advanced && self.query.is_none() => {
                 self.open_editor = true;

@@ -2,19 +2,18 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 94, 28)"
 ---
-
-   Sidebar            │  Advanced
-     Order & colours  │
-     Rows             │  Settings file: ~/.claude/orchestration.toml  [ Open · o ]
-     Marks & timing   │  Workers
-     Theme & tab bar  │  ▸ ask_timeout_s             1800                            default
-   Status line        │    wait_s                    600                             default
-   Panels             │    wait_repeat_s             1800                            default
-   Models             │    idle_s                    7200                            default
-   Source control     │
-   Doctor             │  Recycle
-   Update             │    tokens                    300000                          default
- ▸ Advanced           │    worker_soft_tokens        300000                          default
+  Sidebar             │  Advanced
+    Order & colours   │
+    Rows              │  Settings file: ~/.claude/orchestration.toml  [ Open · o ]
+    Marks & timing    │  Workers
+    Theme & tab bar   │  ▸ ask_timeout_s             1800                            default
+  Status line         │    wait_s                    600                             default
+  Panels              │    wait_repeat_s             1800                            default
+  Models              │    idle_s                    7200                            default
+  Source control      │
+  Doctor              │  Recycle
+  Update              │    tokens                    300000                          default
+▸ Advanced            │    worker_soft_tokens        300000                          default
                       │    worker_hard_tokens        450000                          default
                       │    worker_ask_timeout_s      600                             default
                       │    pct                       55                              default
@@ -24,6 +23,8 @@ expression: "picture(&mut app, 94, 28)"
                       │    max                       4                               default
                       │    dir                       empty                           default
                       │    kill_grace                10                              default
+                      │    long_run                  1800                            default
+                      │
                       │
                       │  Sets how long a worker waits for an answer.
                       │  Takes effect on the next run.

@@ -29,7 +29,9 @@ pub(super) fn click_answer(root: &Path) {
     let click = answer_click(&screen);
     run(root, "herdr", &["pane", "send-text", pane, &click]);
     until(|| read().contains("[✔] Codex"));
-    run(root, "herdr", &["pane", "send-keys", pane, "q"]);
+    run(root, "herdr", &["pane", "send-keys", pane, "esc"]);
+    until(|| read().contains("Stop setup?"));
+    run(root, "herdr", &["pane", "send-keys", pane, "enter"]);
     until(|| read().lines().any(|line| line.trim() == "wizard-closed"));
 }
 

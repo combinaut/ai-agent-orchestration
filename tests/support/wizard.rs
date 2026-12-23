@@ -47,7 +47,9 @@ fn wizard(root: &Path, first: bool) {
     } else {
         master.write_all(&[b'\r'; 6]).unwrap();
         picture(&mut master, b"up to date");
-        master.write_all(b"q").unwrap();
+        master.write_all(b"\x1b").unwrap();
+        picture(&mut master, b"Stop setup?");
+        master.write_all(b"\r").unwrap();
         String::new()
     };
     let last = done + &picture(&mut master, b"\x1b[?1049l");
@@ -117,7 +119,9 @@ fn changed_config_with_identical_plan_blocks_apply() {
     master.write_all(b"\r\r\r\r\r\r\r").unwrap();
     let refusal = terminal::picture(&mut master, b"installation changed");
     assert!(!refusal.contains("REFUSED"), "{refusal}");
-    master.write_all(b"q").unwrap();
+    master.write_all(b"\x1b").unwrap();
+    terminal::picture(&mut master, b"Stop setup?");
+    master.write_all(b"\r").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     exit(&child);
     assert_eq!(fs::read_to_string(config).unwrap(), "# changed\n");

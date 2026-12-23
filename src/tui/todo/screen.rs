@@ -27,14 +27,15 @@ impl Body {
         }
     }
     fn item(&mut self, item: &Item, i: usize, selected: bool, mode: &Mode, gone: bool) {
-        let prefix = if gone {
+        let shortcut = if gone {
             String::new()
         } else {
-            format!("{}. ", i + 1)
+            format!("  [{}]", i + 1)
         };
         let owner = printable(item.row.wait().owner);
+        let first = self.lines.len();
         self.text(
-            &format!("{prefix}{owner}"),
+            &format!(" {owner}{shortcut}"),
             Hit::Act(i, Key::Enter),
             if selected {
                 theme::active()
@@ -42,6 +43,9 @@ impl Body {
                 theme::BOLD
             },
         );
+        if selected {
+            self.lines[first].spans.insert(0, Span::raw("▸"));
+        }
         self.text(
             &item.label,
             Hit::Select(i),
@@ -63,14 +67,15 @@ impl Body {
 impl App {
     pub(super) fn paint(&mut self, f: &mut Frame) {
         self.hits.clear();
-        let area = window::content_area(f.area());
-        if area.is_empty() {
+        let area = f.area();
+        let text = window::text_area(area);
+        if text.is_empty() {
             return;
         }
-        let width = usize::from(area.width.max(1));
+        let width = usize::from(text.width);
         let (body, range) = self.body(width);
         let head = format!("{} open · {} on reminder", self.open, self.hidden);
-        f.render_widget(Line::from(head).dim(), area);
+        f.render_widget(Line::from(head).dim(), text);
         let bottom = self.bottom(f, area);
         let body_y = area.y + 2;
         let room = usize::from(bottom.saturating_sub(body_y));
@@ -84,16 +89,26 @@ impl App {
         for (y, x, w, hit) in body.hits {
             if (self.top..self.top + room).contains(&y) {
                 self.hits.push((
-                    Rect::new(area.x + cell(x), body_y + cell(y - self.top), cell(w), 1),
+                    Rect::new(text.x + cell(x), body_y + cell(y - self.top), cell(w), 1),
                     hit,
                 ));
             }
         }
-        let lines: Vec<_> = body.lines.into_iter().skip(self.top).take(room).collect();
-        f.render_widget(
-            Paragraph::new(lines),
-            Rect::new(area.x, body_y, area.width, cell(room)),
-        );
+        for (i, line) in body.lines.into_iter().skip(self.top).take(room).enumerate() {
+            self.paint_line(f, Rect::new(area.x, body_y + cell(i), area.width, 1), line);
+        }
+    }
+
+    fn paint_line(&mut self, f: &mut Frame, row: Rect, mut line: Line<'static>) {
+        if line.spans.first().is_some_and(|span| span.content == "▸") {
+            line.spans.remove(0);
+            f.buffer_mut().set_style(row, theme::active());
+            f.render_widget(Line::from("▸"), row);
+            if let Some((rect, _)) = self.hits.iter_mut().find(|(rect, _)| rect.y == row.y) {
+                *rect = row;
+            }
+        }
+        f.render_widget(line, window::text_area(row));
     }
 
     fn body(&self, width: usize) -> (Body, std::ops::Range<usize>) {

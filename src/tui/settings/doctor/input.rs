@@ -26,13 +26,12 @@ impl App {
                 Key::Enter if d.mode == Mode::Preview && d.plan.armed => self.run_fixes(),
                 Key::Up => d.scroll = d.scroll.saturating_sub(1),
                 Key::Down => d.scroll = d.scroll.saturating_add(1),
-                Key::Char('q') => return false,
                 _ => (),
             }
             return true;
         }
         match key {
-            Key::Left | Key::Right | Key::Esc | Key::Char('q' | '/') => return false,
+            Key::Left | Key::Right | Key::Esc | Key::Char('/') => return false,
             Key::Up | Key::Down => d.index = step(d.index, key, d.checks.len() + 1),
             Key::Char('l') if d.has_log() => {
                 d.enter(Mode::Log);

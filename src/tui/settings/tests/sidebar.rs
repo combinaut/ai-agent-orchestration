@@ -57,7 +57,7 @@ fn colour_picker_previews_cancels_and_stages_on_click() {
     assert_eq!(app.changes(), 0);
     type_text(&mut app, "c");
     picture(&mut app, 100, 20);
-    app.event(&click(MouseButton::Left, 28, 8));
+    app.event(&click(MouseButton::Left, 28, 7));
     assert_eq!(app.changes(), 1);
     burst(&mut app, &[key(Key::Right), key(Key::Left)]);
     assert_eq!(app.changes(), 1);

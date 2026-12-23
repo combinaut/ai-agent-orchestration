@@ -12,14 +12,14 @@ impl App {
                 {
                     return true;
                 }
-                MouseEventKind::Down(MouseButton::Left) if m.row == 1 => {
+                MouseEventKind::Down(MouseButton::Left) if m.row == 0 && !self.close.is_empty() => {
                     self.click(usize::from(m.column));
                 }
                 _ => {}
             }
         }
         match window::key(event) {
-            Some(Key::Esc | Key::Char('q' | '\x03')) => return true,
+            Some(Key::Esc | Key::Char('\x03')) => return true,
             Some(Key::Char('r')) => self.refresh(true),
             Some(Key::Home) => self.scroll = 0,
             Some(Key::End) => self.scroll = usize::MAX,

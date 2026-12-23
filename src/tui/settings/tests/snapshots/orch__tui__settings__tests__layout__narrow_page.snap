@@ -2,7 +2,6 @@
 source: src/tui/settings/tests/layout.rs
 expression: page
 ---
-
  ‹  Order & colours
 
   ▆ Coordinator
@@ -10,6 +9,8 @@ expression: page
   ▆ 2. Architect::Custom::Tools  2 workers
   ▆ 3. PR::Reviewer
   Group colours  On
+
+
 
 
 

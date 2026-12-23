@@ -117,30 +117,25 @@ impl Panel for App {
     }
     fn draw(&mut self, f: &mut Frame) {
         self.hits.clear();
-        let area = window::content_area(f.area());
+        let area = window::text_area(f.area());
         if area.is_empty() {
             return;
         }
         let buttons = [
             ("[a] Apply until reset", Response::Apply),
             ("[r] Remind in 1 hour", Response::Remind),
-            ("[i] Ignore", Response::Dismiss),
+            ("[ esc close ]", Response::Dismiss),
         ];
         let controls = &buttons[usize::from(self.suggestion.is_none())..];
         let text = Paragraph::new(self.lines()).wrap(Wrap { trim: false });
-        let height = u16::try_from(text.line_count(area.width) + 1)
-            .unwrap_or(u16::MAX)
-            .min(
-                area.height
-                    .saturating_sub(u16::try_from(controls.len()).unwrap_or_default()),
-            );
+        let height = self.buttons(f, area, controls);
         f.render_widget(text, Rect { height, ..area });
-        self.buttons(f, area, height, controls);
     }
 }
 impl App {
-    fn buttons(&mut self, f: &mut Frame, area: Rect, height: u16, controls: &[(&str, Response)]) {
-        let (mut x, mut y) = (0, height);
+    fn buttons(&mut self, f: &mut Frame, area: Rect, controls: &[(&str, Response)]) -> u16 {
+        let (mut x, mut y) = (0, 0);
+        let mut buttons = Vec::with_capacity(controls.len());
         for &(label, action) in controls {
             let width = u16::try_from(label.len())
                 .unwrap_or_default()
@@ -149,10 +144,15 @@ impl App {
                 x = 0;
                 y += 1;
             }
-            if y >= area.height {
+            buttons.push((Rect::new(area.x + x, y, width, 1), label, action));
+            x += width + 1;
+        }
+        let height = area.height.saturating_sub(y + 1);
+        for (mut rect, label, action) in buttons {
+            rect.y += area.y + height;
+            if rect.y >= area.bottom() {
                 break;
             }
-            let rect = Rect::new(area.x + x, area.y + y, width, 1);
             self.hits.push((rect, action));
             f.render_widget(
                 Line::styled(
@@ -165,7 +165,7 @@ impl App {
                 ),
                 rect,
             );
-            x += width + 1;
         }
+        height
     }
 }

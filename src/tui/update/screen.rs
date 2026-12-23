@@ -10,16 +10,11 @@ use ratatui::{
 };
 
 impl App {
-    pub(in crate::tui) fn rows(&self, width: u16) -> u16 {
+    pub(in crate::tui) fn rows(&self, width: u16, at_edge: bool) -> u16 {
         if self.advice.is_some() || !self.status.is_empty() {
             return u16::MAX;
         }
-        let text = if self.text.is_empty() {
-            "Checking for updates..."
-        } else {
-            &self.text
-        };
-        let p = Paragraph::new(text).wrap(Wrap { trim: false });
+        let p = self.summary(at_edge);
         crate::tui::widgets::height(&p, width).saturating_add(u16::from(self.offered()))
     }
     fn buttons(&self) -> Vec<(&'static str, Key)> {
@@ -44,9 +39,9 @@ impl App {
             Picker::Closed if self.offered() => vec![
                 (" u Update now ", Key::Char('u')),
                 (" r Remind ", Key::Char('r')),
-                (" Esc Later ", Key::Esc),
+                (" [ esc close ] ", Key::Esc),
             ],
-            Picker::Closed => vec![(" Esc/q Close ", Key::Esc)],
+            Picker::Closed => vec![(" [ esc close ] ", Key::Esc)],
         }
     }
 
@@ -98,6 +93,13 @@ impl App {
         if self.advice.is_some() {
             bottom(f, &mut area, "Checking model and tool updates...");
         }
+        let p = self.summary(area.x == 0);
+        let rows = u16::try_from(p.line_count(area.width)).unwrap_or(u16::MAX);
+        self.scroll = self.scroll.min(rows.saturating_sub(area.height));
+        f.render_widget(p.scroll((self.scroll, 0)), area);
+    }
+
+    fn summary(&self, at_edge: bool) -> Paragraph<'static> {
         let text = if self.text.is_empty() {
             "Checking for updates..."
         } else {
@@ -107,7 +109,10 @@ impl App {
             .lines()
             .enumerate()
             .map(|(i, line)| {
-                let text = Line::from(clean(line));
+                let mut text = Line::from(clean(line));
+                if at_edge && !line.is_empty() && !line.starts_with("- ") {
+                    text.spans.insert(0, " ".into());
+                }
                 if i == 0 || line.ends_with(':') {
                     text.bold().fg(accent())
                 } else {
@@ -115,10 +120,7 @@ impl App {
                 }
             })
             .collect::<Vec<_>>();
-        let p = Paragraph::new(lines).wrap(Wrap { trim: false });
-        let rows = u16::try_from(p.line_count(area.width)).unwrap_or(u16::MAX);
-        self.scroll = self.scroll.min(rows.saturating_sub(area.height));
-        f.render_widget(p.scroll((self.scroll, 0)), area);
+        Paragraph::new(lines).wrap(Wrap { trim: false })
     }
 }
 
@@ -127,8 +129,11 @@ fn bottom(f: &mut Frame, area: &mut Rect, text: &str) {
         return;
     }
     area.height -= 1;
-    f.render_widget(
-        Line::from(clean(text)).style(HINT),
-        Rect::new(area.x, area.bottom(), area.width, 1),
-    );
+    let row = Rect::new(area.x, area.bottom(), area.width, 1);
+    let row = if row.x == 0 {
+        crate::tui::window::text_area(row)
+    } else {
+        row
+    };
+    f.render_widget(Line::from(clean(text)).style(HINT), row);
 }

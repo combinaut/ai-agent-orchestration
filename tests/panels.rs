@@ -83,7 +83,7 @@ fn answer_preserves_order_and_owner_through_click_and_interrupt() {
     let record = read(&answer.path());
     assert_eq!(record["answer"], "hello!");
     assert!(record["text"].as_str().unwrap().starts_with("Read"));
-    run(home.path(), "todo", b"", b"2cq");
+    run(home.path(), "todo", b"", b"2c\x1b");
     assert!(!answer.path().exists());
     assert_eq!(
         read(&root.join("user-todo.state.json"))["dismissed"],
@@ -92,12 +92,12 @@ fn answer_preserves_order_and_owner_through_click_and_interrupt() {
 }
 
 #[test]
-fn right_click_and_keys_after_quit_leave_state_alone() {
+fn todo_q_keeps_it_open_and_escape_ignores_later_keys() {
     let home = tempfile::tempdir().unwrap();
     let root = todo(home.path());
-    run(home.path(), "todo", b"", b"\x1b[<2;4;5Mqd");
+    run(home.path(), "todo", b"", b"\x1b[<2;4;5M\x03d");
     assert!(!root.join("user-todo-state.json").exists());
-    run(home.path(), "todo", b"", b"rt30m\rq");
+    run(home.path(), "todo", b"", b"qQrt30m\r\x1b");
     let state = read(&root.join("user-todo-state.json"));
     assert_eq!(state["later"].as_object().unwrap().len(), 1);
 }
@@ -144,11 +144,21 @@ fn quota_requires_a_picture_to_claim() {
 }
 
 #[test]
-fn saved_usage_shows_plan_reserve_and_detail_tabs() {
+fn quota_q_keeps_it_open_and_escape_dismisses_the_alert() {
+    let home = tempfile::tempdir().unwrap();
+    let path = quota(home.path());
+    run(home.path(), "quota", b"", b"qQ\x1b");
+    let state = read(&path);
+    assert_eq!(state["active"], json!({}));
+    assert!(state["windows"]["window"]["remind_at"].is_null());
+}
+
+#[test]
+fn usage_q_keeps_it_open_and_escape_closes_after_switching_tabs() {
     let home = tempfile::tempdir().unwrap();
     let root = data(home.path());
     saved(home.path(), &root);
-    let (first, next) = run(home.path(), "usage", b"q", b"2q");
+    let (first, next) = run(home.path(), "usage", b"q", b"qQ2\x1b");
     let cursor = regex::Regex::new(r"\x1b\[[0-9]+;[0-9]+H").unwrap();
     let first = cursor.replace_all(&first, " ");
     for expected in [

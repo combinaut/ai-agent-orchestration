@@ -39,7 +39,7 @@ impl App {
     }
 
     pub(super) fn bottom(&mut self, f: &mut Frame, area: Rect) -> u16 {
-        let area = self.close_row(f, area);
+        let area = window::text_area(self.close_row(f, area));
         let mut lines = vec![];
         let toggle = self.hidden > 0 && matches!(self.mode, Mode::List);
         if toggle {

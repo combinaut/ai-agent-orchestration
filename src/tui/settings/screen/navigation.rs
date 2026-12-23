@@ -20,7 +20,7 @@ pub(super) fn split(frame: &mut Frame, area: Rect, side: Side) -> (Rect, Rect) {
     let list = Rect::new(area.x, area.y, LIST_WIDTH, area.height);
     let divider = Rect::new(list.right(), area.y, 1, area.height);
     let x = divider.right() + 2;
-    let page = Rect::new(x, area.y, area.right().saturating_sub(x + 1), area.height);
+    let page = Rect::new(x, area.y, area.right().saturating_sub(x), area.height);
     for y in divider.top()..divider.bottom() {
         frame.render_widget(
             Line::from("│").style(theme::HINT),
@@ -36,7 +36,7 @@ impl App {
             return;
         }
         let compact = compact(frame);
-        let mut list = Rect::new(area.x + 1, area.y, area.width - 1, area.height);
+        let mut list = area;
         let skip = (self.page as u16 + 2).saturating_sub(list.height);
         if skip == 0 {
             frame.render_widget(Line::from("  Sidebar").bold(), take(&mut list, 1));
@@ -58,10 +58,10 @@ impl App {
             return;
         }
         let open = self.page == page;
-        let marker = if open { "▸" } else { " " };
+        let prefix = if open { "▸ " } else { "  " };
         let indent = if page.is_sidebar() { "  " } else { "" };
         let pending = if self.page_changed(page) { " •" } else { "" };
-        frame.render_widget(Line::from(format!("{marker} {indent}{name}{pending}")), row);
+        frame.render_widget(Line::from(format!("{prefix}{indent}{name}{pending}")), row);
         if open && self.side == Side::List {
             highlight(frame, row);
         }

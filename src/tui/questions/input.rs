@@ -38,6 +38,11 @@ impl App {
         let code = match mouse.kind {
             MouseEventKind::ScrollUp => Key::Up,
             MouseEventKind::ScrollDown => Key::Down,
+            MouseEventKind::Down(MouseButton::Left)
+                if self.view.close.contains((mouse.column, mouse.row).into()) =>
+            {
+                Key::Esc
+            }
             MouseEventKind::Down(MouseButton::Left) => {
                 let (_, digit) = self
                     .view
@@ -54,6 +59,7 @@ impl App {
         match key {
             Key::Up => self.view.scroll = self.view.scroll.saturating_sub(1),
             Key::Down => self.view.scroll = self.view.scroll.saturating_add(1).min(self.view.limit),
+            Key::Esc if matches!(self.mode, Mode::Browse | Mode::Sent) => self.mode = Mode::Exit,
             Key::Esc => self.cancel(),
             _ if matches!(self.mode, Mode::Picker) => self.pick(key),
             _ if matches!(self.mode, Mode::Sent) => (),

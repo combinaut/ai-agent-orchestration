@@ -50,7 +50,9 @@ fn exercise(action: Action, home: &Path) {
     let first = picture(&mut master, b"\x1b[?2026l");
     assert!(first.contains("Sidebar"));
     match action {
-        Action::Save => master.write_all(b"\x1b[B\x1b[B\x1b[B\x1b[B\t aq").unwrap(),
+        Action::Save => master
+            .write_all(b"\x1b[B\x1b[B\x1b[B\x1b[B\t a\x1b")
+            .unwrap(),
         Action::Send(sig) => kill_process(
             Pid::from_raw(child.0.pid().try_into().unwrap()).unwrap(),
             sig,
@@ -111,7 +113,7 @@ fn named_doctor_page_receives_background_checks() {
             .unwrap(),
     );
     picture_all(&mut master, &[b"\x1b[?2026l", b"Problems", b"Fix"]);
-    master.write_all(b"q").unwrap();
+    master.write_all(b"\x1b").unwrap();
     picture(&mut master, b"\x1b[?1049l");
     assert_eq!(
         child.0.wait_timeout(LIMIT).unwrap().unwrap().code(),

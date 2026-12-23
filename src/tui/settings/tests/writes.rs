@@ -22,7 +22,9 @@ fn apply_changes_only_value_bytes_and_sends_once() {
     let original = "# keep\r\n[herdr]\r\ntodo_popup  =  true  # yes\r\n\r\n[pr]\r\nauthor='abc'";
     fs::write(app.store.path(), original).unwrap();
     let feed = monitor(&app);
-    type_text(&mut app, " qaa");
+    type_text(&mut app, " ");
+    app.event(&key(Key::Esc));
+    type_text(&mut app, "aa");
     assert!(app.finished(), "{}", app.notice);
     assert_eq!(
         fs::read_to_string(app.store.path()).unwrap(),
@@ -39,7 +41,8 @@ fn conflict_blocks_entire_batch_and_close() {
     let feed = monitor(&app);
     type_text(&mut app, " ");
     app.event(&key(Key::Down));
-    type_text(&mut app, " q");
+    type_text(&mut app, " ");
+    app.event(&key(Key::Esc));
     let conflict = "[herdr]\ntodo_popup=false\n";
     fs::write(app.store.path(), conflict).unwrap();
     type_text(&mut app, "a ");

@@ -7,7 +7,7 @@ use crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventK
 use ratatui::{Terminal, backend::TestBackend};
 
 #[test]
-fn popup_uses_full_width_between_padding_rows() {
+fn popup_tabs_divider_and_close_reach_the_frame() {
     let home = tempfile::tempdir().unwrap();
     let paths =
         Paths::resolve(|key| (key == "HOME").then(|| home.path().as_os_str().into())).unwrap();
@@ -22,9 +22,9 @@ fn popup_uses_full_width_between_padding_rows() {
             .chunks(usize::from(width))
             .map(|row| row.iter().map(ratatui::buffer::Cell::symbol).collect())
             .collect();
-        assert_eq!(lines[2], "─".repeat(usize::from(width)));
-        assert_eq!(lines[0].trim(), "");
-        assert_eq!(lines[23].trim(), "");
+        assert_eq!(lines[1], "─".repeat(usize::from(width)));
+        assert!(lines[0].starts_with(" Overview"));
+        assert_eq!(lines[23].trim(), "[ esc close ]");
         let screen = lines
             .iter()
             .map(|line| line.trim_end())
@@ -55,7 +55,7 @@ fn left_click(column: u16) -> Event {
     Event::Mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column,
-        row: 1,
+        row: 0,
         modifiers: KeyModifiers::NONE,
     })
 }

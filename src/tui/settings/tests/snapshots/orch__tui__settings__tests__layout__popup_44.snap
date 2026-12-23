@@ -2,19 +2,20 @@
 source: src/tui/settings/tests/layout.rs
 expression: "picture(&mut app, width, 28)"
 ---
+  Sidebar
+▸   Order & colours
+    Rows
+    Marks & timing
+    Theme & tab bar
+  Status line
+  Panels
+  Models
+  Source control
+  Doctor
+  Update
+  Advanced
 
-   Sidebar
- ▸   Order & colours
-     Rows
-     Marks & timing
-     Theme & tab bar
-   Status line
-   Panels
-   Models
-   Source control
-   Doctor
-   Update
-   Advanced
+
 
 
 
