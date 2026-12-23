@@ -60,3 +60,45 @@ fn restore_plugin(bin: &std::path::Path, id: &str, f: &Facts) -> Result<(), Erro
     }
     Ok(())
 }
+
+impl Transaction {
+    pub(in crate::external::setup) fn install_herdr_claude(
+        &mut self,
+        facts: &Facts,
+        record: &mut Option<super::uninstall::Record>,
+    ) -> Result<(), Error> {
+        use super::super::herdr_claude;
+        let record = record
+            .as_mut()
+            .ok_or_else(|| Error::Probe("Missing install record".into()))?;
+        let (dir, hook, settings, own) = herdr_claude::target(&facts.layout)?;
+        let mut undo = Self::default();
+        undo.preserve(&hook)?;
+        undo.preserve(&settings)?;
+        let result = herdr_claude::install(&facts.layout.home, &dir).and_then(|()| {
+            if !own || !record.herdr_claude.insert(dir.clone()) {
+                return Ok(());
+            }
+            let result = record.save(facts);
+            if result.is_err() {
+                record.herdr_claude.remove(&dir);
+            }
+            result
+        });
+        if let Err(error) = result {
+            let mut errors = vec![];
+            undo.restore_files(&mut errors);
+            if !errors.is_empty() {
+                return Err(Error::Probe(format!(
+                    "{error}. Incomplete rollback: {}",
+                    errors.join(", ")
+                )));
+            }
+            undo.remove_dirs()?;
+            return Err(error);
+        }
+        self.changes.extend(undo.changes);
+        self.dirs.extend(undo.dirs);
+        Ok(())
+    }
+}

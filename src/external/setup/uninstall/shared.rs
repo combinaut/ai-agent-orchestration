@@ -37,7 +37,7 @@ impl Record {
         bytes: &[u8],
         created: bool,
     ) -> Result<(), Error> {
-        let p = f.layout.claude().join("settings.json");
+        let p = f.layout.claude_settings();
         let before: Value =
             serde_json::from_str(f.content(&p).unwrap_or("{}")).map_err(io::Error::other)?;
         let after: Value = serde_json::from_slice(bytes).map_err(io::Error::other)?;

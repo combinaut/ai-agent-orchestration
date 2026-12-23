@@ -5,6 +5,15 @@ use toml_edit::{Array, ArrayOfTables, DocumentMut, Table, value};
 type Variables = BTreeMap<String, String>;
 type Layers = BTreeMap<String, DocumentMut>;
 
+pub(super) fn legacy_rule(pattern: &str) -> toml_edit::Table {
+    use toml_edit::{Array, Table, value};
+    let mut rule = Table::new();
+    rule.insert("kind", value("LEGACY"));
+    rule.insert("pattern", value(pattern));
+    rule.insert("paths", value(Array::from_iter(["**"])));
+    rule
+}
+
 pub(super) fn rename(vars: &mut Variables) -> Vec<String> {
     let mut messages = vec![];
     for (old, new) in [
@@ -62,7 +71,7 @@ fn legacy(vars: &Variables, doc: &mut DocumentMut) {
     let pattern = get(vars, "ORCH_LEGACY_EXTRA_PATTERN");
     if !pattern.is_empty() {
         let mut rules = ArrayOfTables::new();
-        rules.push(super::legacy_rule(pattern));
+        rules.push(legacy_rule(pattern));
         section(doc, "legacy")["rules"] = toml_edit::Item::ArrayOfTables(rules);
     }
     let paths: Array = get(vars, "ORCH_LEGACY_EXEMPT_PATHS")

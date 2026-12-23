@@ -57,7 +57,12 @@ impl Failures {
 }
 
 fn completion(writer: &apply::Writer<'_>, action: &Action) -> Event<'static> {
-    if writer.notice.is_some() && matches!(action, Action::StartSidebar | Action::RetireRadar) {
+    if writer.notice.is_some()
+        && matches!(
+            action,
+            Action::StartSidebar | Action::RetireRadar | Action::InstallHerdrClaude
+        )
+    {
         Event::Skipped
     } else {
         Event::Done
@@ -154,6 +159,11 @@ impl Session {
             record.track(&self.facts, action)?;
         }
         match action {
+            Action::InstallHerdrClaude => {
+                if let Err(error) = tx.install_herdr_claude(writer.facts, &mut writer.record) {
+                    writer.notice = Some(format!("Herdr Claude integration failed: {error}"));
+                }
+            }
             Action::Clone(path) => {
                 fs::create_dir_all(apply::parent(path)?)?;
                 fs::rename(&source.root, path)?;

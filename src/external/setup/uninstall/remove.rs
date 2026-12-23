@@ -43,6 +43,9 @@ impl Plan {
             "Skills, commands and data links ({} links)",
             r.links.len()
         ));
+        if !r.herdr_claude.is_empty() {
+            items.push("Herdr Claude integration".into());
+        }
         items.extend(r.plugins.keys().map(|id| format!("Herdr plugin {id}")));
         items.extend(
             r.blocks
@@ -70,6 +73,9 @@ impl Plan {
             self.services(&mut kept)?;
         }
         self.plugins(&mut kept)?;
+        for dir in &self.record.herdr_claude {
+            super::super::herdr_claude::uninstall(&self.home, dir)?;
+        }
         if let Some(hooks) = &self.record.hooks {
             hooks.remove(&mut kept)?;
         }

@@ -31,6 +31,8 @@ pub(super) struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     prior_hooks: Option<(String, shared::Hooks)>,
     sidebar: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "super::BTreeSet::is_empty")]
+    pub(super) herdr_claude: super::BTreeSet<PathBuf>,
 }
 
 fn digest(p: &Path) -> io::Result<String> {
@@ -166,7 +168,7 @@ impl Record {
             path.file_name()
                 .ok_or_else(|| Error::Refused("Missing filename".into()))?,
         );
-        let settings = l.claude().join("settings.json");
+        let settings = l.claude_settings();
         let keys = apply::keys::path(&l.home);
         if path == settings || settings.is_symlink() && settings.canonicalize()? == file {
             self.hooks(f, file, bytes, !existing)?;

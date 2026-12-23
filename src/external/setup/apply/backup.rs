@@ -31,7 +31,7 @@ impl Writer<'_> {
     }
 
     pub(super) fn backup(&mut self, path: &Path, writing: bool) -> Result<(), Error> {
-        let settings = path == self.facts.layout.claude().join("settings.json");
+        let settings = path == self.facts.layout.claude_settings();
         let target = if settings && path.is_symlink() {
             path.canonicalize()?
         } else {

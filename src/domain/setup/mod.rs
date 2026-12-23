@@ -75,13 +75,20 @@ fn retry_sidebar(facts: &Facts) -> bool {
                 .any(|(_, dest)| dest.starts_with(&dir)))
 }
 
+fn herdr_runtime(facts: &Facts, actions: &mut Vec<Action>) {
+    if facts.integration.herdr == Herdr::Install {
+        actions.push(Action::Write(facts.layout.home.join(".local/bin/herdr")));
+    }
+    if facts.settings.claude && facts.integration.install_herdr_claude {
+        actions.push(Action::InstallHerdrClaude);
+    }
+}
+
 fn environment(facts: &Facts, actions: &mut Vec<Action>) {
     if !facts.settings.herdr {
         return;
     }
-    if facts.integration.herdr == Herdr::Install {
-        actions.push(Action::Write(facts.layout.home.join(".local/bin/herdr")));
-    }
+    herdr_runtime(facts, actions);
     for name in ["todo", "settings", "usage", "update", "quota", "agents"] {
         if name == "agents" && facts.integration.sidebar == Sidebar::Unavailable {
             continue;

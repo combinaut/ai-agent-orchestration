@@ -17,20 +17,13 @@ const RETIRED: [(&str, &str); 6] = [
     ("install", "radar_path"),
     ("watchers", "python3"),
 ];
-fn legacy_rule(pattern: &str) -> toml_edit::Table {
-    use toml_edit::{Array, Table, value};
-    let mut rule = Table::new();
-    rule.insert("kind", value("LEGACY"));
-    rule.insert("pattern", value(pattern));
-    rule.insert("paths", value(Array::from_iter(["**"])));
-    rule
-}
 
 #[derive(Default)]
 pub(crate) struct Settings {
     pub(crate) path: PathBuf,
     pub(crate) repo: Option<String>,
     pub(crate) herdr: bool,
+    pub(crate) claude: bool,
     pub(crate) disabled: std::collections::BTreeSet<&'static str>,
     pub(crate) services: Option<bool>,
     pub(crate) families: Families,
@@ -81,6 +74,13 @@ impl TomlSettings<'_> {
         };
         v.as_str()
             .ok_or_else(|| self.invalid(&format!("{section}.{key} must be text")))
+    }
+    fn claude(&self) -> bool {
+        self.get("providers", "enabled")
+            .and_then(toml::Value::as_array)
+            .is_none_or(|providers| {
+                providers.is_empty() || providers.iter().any(|p| p.as_str() == Some("claude"))
+            })
     }
     fn disabled_popups(&self) -> Result<std::collections::BTreeSet<&'static str>, Error> {
         let mut disabled = std::collections::BTreeSet::new();
@@ -184,6 +184,7 @@ impl Settings {
             watched: config.watched(),
             disabled: config.disabled_popups()?,
             herdr: herdr(config.string("install", "env")?)?,
+            claude: config.claude(),
             placeholders: config.placeholders(),
             path,
             ..Self::default()

@@ -50,6 +50,7 @@ pub(super) fn settings(
     links_only: bool,
 ) -> Result<Settings, Error> {
     let mut settings = load_settings(home, links_only)?;
+    claude_override(&mut settings);
     popup_overrides(&mut settings, variable)?;
     if !links_only && let Some(name) = adapter.or_else(|| variable("ORCH_ENV")) {
         settings.environment(&name)?;
@@ -67,6 +68,12 @@ pub(super) fn settings(
     placeholder_overrides(&mut settings);
     watcher_defaults(home, &mut settings.placeholders);
     Ok(settings)
+}
+
+pub(super) fn claude_override(settings: &mut Settings) {
+    if let Ok(value) = env::var("ORCH_PROVIDERS") {
+        settings.claude = value.is_empty() || value.split(',').any(|p| p == "claude");
+    }
 }
 
 pub(super) fn placeholder_overrides(settings: &mut Settings) {

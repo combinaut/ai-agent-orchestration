@@ -20,6 +20,7 @@ pub(crate) fn ai_enabled() -> bool {
 }
 mod catalog;
 mod done;
+mod herdr_claude;
 pub(crate) use done::{DoneCheck, DoneState, DoneTask, verify_done};
 mod install;
 mod local;

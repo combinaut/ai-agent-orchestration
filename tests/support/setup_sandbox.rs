@@ -4,6 +4,7 @@ use std::os::unix::fs::PermissionsExt;
 const HERDR: &str = r#"#!/bin/sh
 case "$*" in
  --version) echo "herdr 0.9.5";;
+ integration\ *) exec "$ORCH_FAKE_HERDR_CLAUDE" "$@";;
  'workspace list') echo server_not_running >&2; exit 1;;
  'plugin list') cat "$HOME/plugins" 2>/dev/null || :;;
  'plugin link '*)
@@ -19,12 +20,20 @@ esac
 pub(super) fn tools(root: &Path) {
     let bin = root.join("bin");
     fs::create_dir(&bin).unwrap();
-    for tool in ["gh", "launchctl", "systemctl", "herdr", "fc-cache"] {
+    for tool in [
+        "gh",
+        "launchctl",
+        "systemctl",
+        "herdr",
+        "herdr-claude",
+        "fc-cache",
+    ] {
         let path = bin.join(tool);
         fs::write(
             &path,
             match tool {
                 "herdr" => HERDR,
+                "herdr-claude" => include_str!("../fixtures/herdr-claude.sh"),
                 "fc-cache" => "#!/bin/sh\nexit 0\n",
                 _ => "#!/bin/sh\nexit 1\n",
             },
@@ -41,9 +50,12 @@ pub(super) fn isolated(root: &Path, exe: &Path) -> Command {
         .env_clear()
         .current_dir(root)
         .env("HOME", root.join("home"))
+        .env("CLAUDE_CONFIG_DIR", root.join("home/.claude"))
+        .env("HERDR_SOCKET_PATH", root.join("herdr.sock"))
         .env("TMPDIR", root)
         .env("ORCH_REPO_URL", setup_fixture::origin(root))
         .env("ORCH_WATCHERS_SERVICE", "0")
+        .env("ORCH_FAKE_HERDR_CLAUDE", root.join("bin/herdr-claude"))
         .env(
             "PATH",
             format!(

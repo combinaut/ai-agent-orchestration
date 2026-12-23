@@ -66,6 +66,9 @@ impl App {
         if self.groups.iter().any(|g| g.registers_services) {
             rows.push("Setup installs watcher services by default.".into());
         }
+        if self.groups.iter().any(|g| g.installs_herdr_claude) {
+            rows.push("Install Herdr Claude integration".into());
+        }
         rows.push(self.summary.clone());
         rows.extend(self.refusals.iter().cloned());
     }

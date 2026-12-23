@@ -56,7 +56,7 @@ impl Record {
                 self.sections(path.canonicalize()?, text);
             }
         }
-        let settings = l.claude().join("settings.json");
+        let settings = l.claude_settings();
         if let Some(text) = f.content(&settings)
             && fs::metadata(&settings)?.is_file()
             && let Ok(doc) = serde_json::from_str(text)

@@ -48,7 +48,7 @@ fn append(section: &mut dyn toml_edit::TableLike, pattern: &str) -> Result<(), &
         .get_mut("rules")
         .and_then(Item::as_array_of_tables_mut)
         .ok_or("Expected [[legacy.rules]]")?;
-    rules.push(super::legacy_rule(pattern));
+    rules.push(super::conversion::legacy_rule(pattern));
     Ok(())
 }
 

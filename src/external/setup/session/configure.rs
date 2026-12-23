@@ -15,6 +15,8 @@ pub(super) fn configure(
         &facts.settings.path,
         text,
     )?;
+    facts.settings.claude = parsed.claude;
+    setup::settings::claude_override(&mut facts.settings);
     facts.settings.needs_write = original != Some(text);
     facts.settings.families = parsed.families;
     facts.settings.placeholders = parsed.placeholders;

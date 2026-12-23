@@ -9,6 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "support/herdr_claude.rs"]
+mod herdr_claude;
 #[path = "support/herdr_popups.rs"]
 mod herdr_popups;
 #[path = "support/herdr_selfcheck.rs"]
@@ -21,19 +23,18 @@ mod herdr_wizard;
 mod setup_fixture;
 #[path = "support/setup_tree.rs"]
 mod setup_tree;
-
 struct Server<'a> {
     root: &'a Path,
     child: Child,
     _state: tempfile::TempDir,
 }
-
 fn command(root: &Path, name: &str) -> Command {
     let config = root.join(".config/herdr");
     let mut cmd = Command::new(root.join("bin").join(name));
     cmd.current_dir(root)
         .env_clear()
         .env("HOME", root)
+        .env("CLAUDE_CONFIG_DIR", root.join(".claude"))
         .env("USER", "tester")
         .env("SHELL", "/bin/sh")
         .env("TERM", "xterm-256color")
@@ -48,7 +49,6 @@ fn command(root: &Path, name: &str) -> Command {
         .stdin(Stdio::null());
     cmd
 }
-
 #[track_caller]
 fn until(mut ready: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);

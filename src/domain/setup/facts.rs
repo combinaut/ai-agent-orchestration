@@ -1,10 +1,8 @@
+use super::{Action, WatcherHome, config};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
-
-use super::{Action, WatcherHome, config};
-
 #[derive(Default, Debug, PartialEq, Eq)]
 pub(crate) enum Checkout {
     #[default]
@@ -67,6 +65,7 @@ pub(crate) struct Layout {
     pub(crate) home: PathBuf,
     pub(crate) repo: PathBuf,
     pub(crate) codex: PathBuf,
+    pub(crate) claude_config: Option<PathBuf>,
     pub(crate) system: System,
 }
 
@@ -90,6 +89,7 @@ pub(crate) struct Integration {
     pub(crate) claude_version: Option<semver::Version>,
     pub(crate) keys: Option<(PathBuf, String)>,
     pub(crate) herdr: Herdr,
+    pub(crate) install_herdr_claude: bool,
     pub(crate) plugins: BTreeMap<String, String>,
     pub(crate) sidebar: Sidebar,
     pub(crate) retry_sidebar: bool,
@@ -168,6 +168,12 @@ impl Layout {
         self.home.join(".claude")
     }
 
+    pub(crate) fn claude_settings(&self) -> PathBuf {
+        self.claude_config
+            .clone()
+            .unwrap_or_else(|| self.claude())
+            .join("settings.json")
+    }
     pub(crate) fn plugin(&self) -> PathBuf {
         self.home
             .join(".gemini/config/plugins/ai-agent-orchestration")

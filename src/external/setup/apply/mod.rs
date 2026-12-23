@@ -33,7 +33,7 @@ pub(super) fn run(name: &Path, args: &[&str]) -> Result<String, Error> {
 }
 
 pub(super) struct Writer<'a> {
-    facts: &'a Facts,
+    pub(super) facts: &'a Facts,
     pub(super) record: Option<super::uninstall::Record>,
     files: BTreeMap<PathBuf, String>,
     pub(super) backup: PathBuf,
@@ -96,7 +96,11 @@ impl<'a> Writer<'a> {
             Action::StartSidebar => self.start_sidebar(false)?,
             Action::RetireRadar => self.start_sidebar(true)?,
             Action::Refuse(reason) => return Err(Error::Refused(reason.clone())),
-            Action::Remove(_) | Action::Clone(_) | Action::Update(_) | Action::Merge(..) => (),
+            Action::InstallHerdrClaude
+            | Action::Remove(_)
+            | Action::Clone(_)
+            | Action::Update(_)
+            | Action::Merge(..) => (),
         }
         Ok(())
     }

@@ -20,6 +20,7 @@ pub(crate) enum Action {
     UnlinkPlugin(String),
     RetireRadar,
     StartSidebar,
+    InstallHerdrClaude,
     Register(PathBuf),
     Restart(PathBuf),
     Stop(PathBuf),
@@ -39,6 +40,7 @@ impl fmt::Display for Action {
             Self::Write(p) => ("write", p),
             Self::UnlinkPlugin(id) => return write!(f, "unlink-plugin\t{id}"),
             Self::Plugin(p) => ("link-plugin", p),
+            Self::InstallHerdrClaude => return f.write_str("install\tHerdr Claude integration"),
             Self::StartSidebar => return f.write_str("start-plugin\tcombinaut.agents"),
             Self::RetireRadar => {
                 return f.write_str("unlink-plugin-after-sidebar-start\thhdebb.herdr-radar");

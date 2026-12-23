@@ -87,7 +87,7 @@ pub(crate) fn documents(
         let _ = writeln!(manifest, "{}", path.display());
     }
     files.insert(facts.layout.manifest(), manifest);
-    let path = facts.layout.claude().join("settings.json");
+    let path = facts.layout.claude_settings();
     if !actions.iter().any(|a| matches!(a, Action::Merge(..))) {
         return Ok(files);
     }

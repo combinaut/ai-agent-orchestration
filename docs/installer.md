@@ -42,6 +42,8 @@ Use Tab to select a tool and Space to toggle it, or click its checkbox. Press En
 | `orch uninstall --yes` | Remove recorded integrations and the directly installed binary without prompting. Add `--delete-data` to delete `~/.orch` and its backups. |
 | `orch doctor --json` | Print installation checks as JSON. |
 
+When Herdr and Claude are selected, setup lists and installs Herdr’s Claude hook so architects can hand over when their context fills.
+
 For a Homebrew installation, remove the binary with `brew uninstall orch` after running `orch uninstall`.
 
 See [settings](settings.md) for the configuration file and [the updater](updater.md) for later releases.

@@ -146,11 +146,7 @@ impl Transaction {
 
     pub(super) fn rollback(self, f: &Facts, backup: &Path) -> Result<(), Error> {
         let mut errors = self.revert_integrations(f);
-        for change in self.changes.iter().rev() {
-            if let Err(e) = change.revert() {
-                errors.push(format!("{change:?}: {e}"));
-            }
-        }
+        self.restore_files(&mut errors);
         self.resume_services(f, &mut errors);
         if !errors.is_empty() {
             return Err(Error::Probe(format!(
@@ -162,6 +158,18 @@ impl Transaction {
         if backup.exists() {
             fs::remove_dir_all(backup)?;
         }
+        self.remove_dirs()
+    }
+
+    fn restore_files(&self, errors: &mut Vec<String>) {
+        for change in self.changes.iter().rev() {
+            if let Err(e) = change.revert() {
+                errors.push(format!("{change:?}: {e}"));
+            }
+        }
+    }
+
+    fn remove_dirs(&self) -> Result<(), Error> {
         for dir in self.dirs.iter().rev() {
             match fs::remove_dir(dir) {
                 Ok(()) => (),

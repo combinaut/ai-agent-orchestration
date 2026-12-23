@@ -33,6 +33,11 @@ pub(super) const CHECKS: &[Probe] = &[
         Context::agents,
     ),
     (
+        "Herdr Claude integration",
+        "Install Herdr’s Claude integration.",
+        |ctx| Ok(ctx.herdr_claude()),
+    ),
+    (
         "Gemini rules",
         "Run orch setup to restore the Gemini plugin.",
         |ctx| Ok(ctx.gemini()),

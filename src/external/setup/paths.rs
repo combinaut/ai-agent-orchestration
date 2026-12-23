@@ -39,6 +39,7 @@ pub(super) fn layout(home: PathBuf, settings: &Settings) -> Result<Layout, Error
     Ok(Layout {
         executable: super::service_home::executable()?,
         orch: orch(&home)?,
+        claude_config: super::herdr_claude::claude_config()?,
         home,
         repo,
         codex,

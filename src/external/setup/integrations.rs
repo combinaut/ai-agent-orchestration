@@ -15,6 +15,8 @@ pub(super) fn inspect(
         integration.claude_version = claude_version();
     }
     if settings.herdr && !links_only {
+        integration.install_herdr_claude =
+            super::herdr_claude::needs_install(layout, &integration.herdr);
         integration.keys = apply::keys::changes(layout, settings)?;
     }
     registration::inspect(&mut integration, layout, settings)?;

@@ -1,6 +1,7 @@
 use super::super::{integrations::DEFAULT_MANAGER, runtime::run, services::CONFIG};
 use super::*;
 use serde_json::Value;
+use std::os::unix::fs::PermissionsExt;
 
 pub(super) fn merged(path: &Path, change: &str) {
     let settings: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
@@ -59,6 +60,7 @@ fn migration_and_service_preview() {
 const HERDR: &str = r#"#!/bin/sh
 case "$*" in
  --version) echo herdr 0.9.5;;
+ integration\ *) exec "$HOME/bin/herdr-claude" "$@";;
  'workspace list') echo server_not_running >&2; exit 1;;
  'plugin list') cat "$HOME/bin/links" 2>/dev/null || :;;
  'plugin link '*)
@@ -69,6 +71,9 @@ exit 0
 "#;
 fn configured(root: &Path) {
     fs::write(root.join("bin/herdr"), HERDR).unwrap();
+    let hook = root.join("bin/herdr-claude");
+    fs::write(&hook, include_str!("../../fixtures/herdr-claude.sh")).unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
     for manager in ["launchctl", "systemctl"] {
         fs::write(root.join("bin").join(manager), DEFAULT_MANAGER).unwrap();
     }

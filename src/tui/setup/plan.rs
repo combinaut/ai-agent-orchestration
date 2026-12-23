@@ -5,6 +5,7 @@ pub(super) struct Group {
     pub title: &'static str,
     pub rows: Vec<(usize, String)>,
     pub registers_services: bool,
+    pub installs_herdr_claude: bool,
 }
 
 fn file(p: &Path) -> &'static str {
@@ -41,7 +42,8 @@ fn group(a: &Action) -> &'static str {
         Action::Plugin(_)
         | Action::UnlinkPlugin(_)
         | Action::RetireRadar
-        | Action::StartSidebar => "Herdr",
+        | Action::StartSidebar
+        | Action::InstallHerdrClaude => "Herdr",
         Action::Write(p) | Action::Backup(p) | Action::Remove(p) => file(p),
         _ => "Skills and files",
     }
@@ -53,14 +55,17 @@ pub(super) fn groups(actions: &[Action]) -> Vec<Group> {
         let title = group(a);
         let row = (i, a.to_string().replace('\t', "  "));
         let registers_services = matches!(a, Action::Register(_));
+        let installs_herdr_claude = matches!(a, Action::InstallHerdrClaude);
         if let Some(g) = result.iter_mut().find(|g| g.title == title) {
             g.rows.push(row);
             g.registers_services |= registers_services;
+            g.installs_herdr_claude |= installs_herdr_claude;
         } else {
             result.push(Group {
                 title,
                 rows: vec![row],
                 registers_services,
+                installs_herdr_claude,
             });
         }
     }
