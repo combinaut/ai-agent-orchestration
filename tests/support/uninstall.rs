@@ -95,6 +95,11 @@ fn codex_worker_rules_are_repeatable_and_uninstalled() {
     assert_eq!(fs::read_to_string(&rules).unwrap(), installed);
     uninstall(root, &["--yes"], "");
     assert_eq!(fs::read_to_string(&rules).unwrap(), personal);
+    fs::remove_file(&rules).unwrap();
+    install(root);
+    assert!(rules.is_file());
+    uninstall(root, &["--yes"], "");
+    assert!(!rules.exists());
 }
 
 #[test]

@@ -52,7 +52,9 @@ fn remove_file_blocks(
     if herdr {
         text = remove_sidebar(path, text, kept);
     }
-    if text != original {
+    if text != original && text.is_empty() && path.ends_with("rules/orch.rules") {
+        fs::remove_file(path)?;
+    } else if text != original {
         shared::replace(path, &text)?;
     }
     Ok(())
