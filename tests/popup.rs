@@ -110,8 +110,7 @@ fn named_doctor_page_receives_background_checks() {
             .start()
             .unwrap(),
     );
-    picture(&mut master, b"\x1b[?2026l");
-    picture_all(&mut master, &[b"Watchers", b"Settings"]);
+    picture_all(&mut master, &[b"\x1b[?2026l", b"Problems", b"Fix"]);
     master.write_all(b"q").unwrap();
     picture(&mut master, b"\x1b[?1049l");
     assert_eq!(
