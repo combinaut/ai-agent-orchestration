@@ -62,7 +62,7 @@ pub(super) fn settings(
     }
     settings.placeholders.insert(
         "ORCH_EXECUTABLE".into(),
-        env::current_exe()?.display().to_string(),
+        super::service_home::executable()?.display().to_string(),
     );
     placeholder_overrides(&mut settings);
     watcher_defaults(home, &mut settings.placeholders);

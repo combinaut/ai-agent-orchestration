@@ -42,6 +42,7 @@ ratatui = { version = "=0.30.2", default-features = false, features = ["crosster
 tui-input = { version = "=0.15.6", default-features = false }
 crossterm = { version = "=0.29.0", default-features = false, features = ["events", "use-dev-tty", "bracketed-paste"] }
 rustix = { version = "=1.1.6", features = ["param", "process", "termios","time","event","stdio","pty","fs","net","rand"] }
+nix = { version = "=0.31.4", default-features = false, features = ["user"] }
 signal-hook = "=0.4.6"
 toml_edit = { version = "=0.25.22", default-features = false, features = ["parse", "display"] }
 hex = "=0.4.3"

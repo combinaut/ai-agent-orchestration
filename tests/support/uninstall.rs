@@ -35,7 +35,7 @@ fn direct_install_removes_its_binary() {
 }
 
 fn uninstall(root: &Path, args: &[&str], input: &str) -> String {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_orch"))
+    let mut child = crate::setup_command::fixture(root)
         .env_clear()
         .env("HOME", root)
         .env("PATH", root.join("bin"))
@@ -54,7 +54,8 @@ fn uninstall(root: &Path, args: &[&str], input: &str) -> String {
         .unwrap();
     let out = child.wait_with_output().unwrap();
     assert!(out.status.success(), "{out:?}");
-    String::from_utf8(out.stdout).unwrap()
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    crate::setup_command::cli_stdout(&stdout).to_owned()
 }
 
 #[test]

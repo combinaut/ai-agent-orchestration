@@ -5,6 +5,8 @@ mod render;
 pub(crate) use render::documents;
 pub(crate) mod config;
 mod facts;
+pub(crate) const WATCHER_HOME_NOTICE: &str =
+    "Background watchers were not registered because the home folder is not the account's own.";
 mod hook_failure;
 mod hooks;
 pub(crate) use hook_failure::guard_failure_notices;
@@ -20,6 +22,13 @@ pub(crate) use facts::{
     Checkout, Destination, Entry, Facts, Herdr, Instructions, Integration, Inventory, Layout,
     Sidebar, System, Units,
 };
+
+#[derive(Default, PartialEq, Eq)]
+pub(crate) enum WatcherHome {
+    #[default]
+    Account,
+    Foreign,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {

@@ -55,9 +55,12 @@ impl App {
     }
 
     fn plan_rows(&self, rows: &mut Vec<String>) {
-        if !self.note.is_empty() {
-            rows.push(self.note.into());
-        }
+        rows.extend(
+            self.notes
+                .iter()
+                .filter(|note| !note.is_empty())
+                .map(ToString::to_string),
+        );
         rows.extend(self.backup.clone());
         if self.groups.iter().any(|g| g.registers_services) {
             rows.push("Setup installs watcher services by default.".into());

@@ -8,7 +8,8 @@ fn start(root: &Path) -> Command {
 fn succeeds(cmd: &mut Command) -> String {
     let out = cmd.output().unwrap();
     assert!(out.status.success(), "{out:?}");
-    String::from_utf8(out.stdout).unwrap()
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    super::setup_command::cli_stdout(&stdout).to_owned()
 }
 
 fn rejects(out: &Output, msg: &str) {

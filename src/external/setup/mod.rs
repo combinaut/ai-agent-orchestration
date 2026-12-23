@@ -34,6 +34,7 @@ pub(crate) mod start;
 pub(crate) use detect::detect;
 mod machine;
 mod migration;
+pub(crate) mod service_home;
 mod settings;
 
 use checkout::{Source, checkout, git};

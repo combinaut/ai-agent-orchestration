@@ -5,6 +5,20 @@ mod domain;
 mod external;
 
 pub use cli::run;
+
+/// Runs the CLI with account and executable paths supplied by a test harness.
+#[doc(hidden)]
+pub fn run_setup_fixture(
+    account_home: std::path::PathBuf,
+    executable: std::path::PathBuf,
+    args: impl IntoIterator<Item = std::ffi::OsString>,
+) -> std::process::ExitCode {
+    external::setup::service_home::inject(external::setup::service_home::Fixture {
+        home: account_home,
+        executable,
+    });
+    cli::dispatch(args)
+}
 pub use domain::agents::providers;
 pub use domain::settings::Error as SettingsError;
 pub use domain::todo;

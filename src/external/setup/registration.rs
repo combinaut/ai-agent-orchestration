@@ -57,7 +57,7 @@ pub(super) fn configure(
         Registration::plan(
             profile,
             launcher,
-            &std::env::current_exe()?,
+            &super::service_home::executable()?,
             &values["ORCH_PATH"],
             Some(config),
         )

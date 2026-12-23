@@ -1,7 +1,5 @@
 mod agents;
 mod architect;
-mod slot;
-use std::ffi::OsString;
 mod gate;
 mod github;
 mod guard;
@@ -10,14 +8,14 @@ mod pane;
 mod pr_tabs;
 mod reviews;
 mod sidebar;
+mod slot;
 mod statusline;
 mod sweep;
 mod todo;
 mod watch;
 mod worker;
 use clap::{CommandFactory, Parser, Subcommand};
-use std::fmt::Display;
-use std::process::ExitCode;
+use std::{ffi::OsString, fmt::Display, process::ExitCode};
 mod doctor;
 mod legacy;
 mod setup;
@@ -151,6 +149,7 @@ mod entry;
 mod settings;
 mod signal;
 mod usage;
+pub(crate) use entry::dispatch;
 pub use entry::run;
 fn execute(command: Command) -> ExitCode {
     output::fence(&command).unwrap_or_else(|| route(command))

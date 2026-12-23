@@ -36,11 +36,14 @@ fn summary(facts: &Facts, out: &mut impl Write) -> io::Result<(usize, usize)> {
 }
 fn notes(facts: &Facts, out: &mut impl Write) -> io::Result<usize> {
     let mut skipped = services::guidance(facts, out)?;
+    if facts.units.home_mismatch() {
+        skipped += 1;
+    }
     if !facts.settings.herdr {
         writeln!(out, "{:<15} env step (available: herdr)", "skipped")?;
         skipped += 1;
     }
-    if !facts.settings.services_enabled() {
+    if !facts.units.home_mismatch() && !facts.settings.services_enabled() {
         writeln!(
             out,
             "{:<15} watcher services (set watchers.service = true in {} to install them)",

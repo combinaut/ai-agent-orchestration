@@ -50,6 +50,9 @@ impl Uninstall {
         }
         let delete =
             self.delete_data || (!self.yes && confirm("Also delete your data (~/.orch)?")?);
+        if plan.skips_services() {
+            println!("{}", crate::domain::setup::WATCHER_HOME_NOTICE);
+        }
         let kept = plan.remove(delete)?;
         if kept.is_empty() {
             println!("Uninstalled orch.");

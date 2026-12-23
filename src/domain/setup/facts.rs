@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::{Action, config};
+use super::{Action, WatcherHome, config};
 
 #[derive(Default, Debug, PartialEq, Eq)]
 pub(crate) enum Checkout {
@@ -101,6 +101,7 @@ pub(crate) struct Integration {
 
 #[derive(Default)]
 pub(crate) struct Units {
+    pub(crate) watcher_home: WatcherHome,
     pub(crate) herdr_missing: bool,
     pub(crate) service_dir: PathBuf,
     pub(crate) templates: BTreeMap<PathBuf, String>,
@@ -110,6 +111,12 @@ pub(crate) struct Units {
     pub(crate) legacy_jobs: Vec<String>,
     pub(crate) copy_state: bool,
     pub(crate) legacy_repo: Option<PathBuf>,
+}
+
+impl Units {
+    pub(crate) fn home_mismatch(&self) -> bool {
+        self.watcher_home == WatcherHome::Foreign
+    }
 }
 
 #[derive(Debug)]

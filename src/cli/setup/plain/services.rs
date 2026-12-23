@@ -3,6 +3,10 @@ use crate::domain::setup::{System, plan, quote};
 use std::path::Path;
 
 pub(super) fn installation_notice(facts: &Facts, out: &mut impl Write) -> io::Result<()> {
+    if facts.units.home_mismatch() {
+        writeln!(out, "{}", crate::domain::setup::WATCHER_HOME_NOTICE)?;
+        return Ok(());
+    }
     if !facts.links_only && facts.settings.services_enabled() && !facts.units.migration_pending {
         writeln!(
             out,
@@ -13,7 +17,7 @@ pub(super) fn installation_notice(facts: &Facts, out: &mut impl Write) -> io::Re
 }
 
 pub(super) fn guidance(f: &Facts, out: &mut impl Write) -> io::Result<usize> {
-    if !f.settings.services_enabled() {
+    if f.units.home_mismatch() || !f.settings.services_enabled() {
         return Ok(0);
     }
     let mut skipped = 0;
@@ -60,7 +64,7 @@ fn commands(f: &Facts, path: &Path, out: &mut impl Write) -> io::Result<()> {
     };
     let (start, stop) = match f.layout.system {
         System::Mac => {
-            let domain = format!("gui/{}", rustix::process::getuid().as_raw());
+            let domain = format!("gui/{}", rustix::process::geteuid().as_raw());
             let file = quote(&f.units.service_dir.join(name));
             let label = quote(&Path::new(name).with_extension(""));
             (

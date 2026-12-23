@@ -1,8 +1,5 @@
 use super::{fs, home};
-use std::{
-    io::{Seek, Write},
-    process::Command,
-};
+use std::io::{Seek, Write};
 
 #[test]
 fn doctor_repairs_missing_files_and_watchers() {
@@ -38,7 +35,7 @@ fn run(root: &std::path::Path) {
         .unwrap();
     plan.rewind().unwrap();
     let template = super::command(root, "none");
-    let out = Command::new(env!("CARGO_BIN_EXE_orch"))
+    let out = crate::setup_command::fixture(root)
         .env_clear()
         .envs(template.get_envs().filter_map(|(k, v)| Some((k, v?))))
         .arg("doctor-batch")

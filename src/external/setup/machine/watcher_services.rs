@@ -3,6 +3,7 @@ use super::super::{
     child, git, herdr_binary, list, variable,
 };
 use super::{open_work::selected_repo, tools::succeeds};
+use crate::{domain::setup::WatcherHome, external::setup::service_home};
 
 fn active(system: &System, path: &Path, uid: &str) -> Result<bool, Error> {
     let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
@@ -84,15 +85,19 @@ pub(in crate::external::setup) fn services(
     herdr: &Herdr,
 ) -> Result<Units, Error> {
     let mut units = installed(layout)?;
-    units.herdr_missing = herdr_missing(layout, settings, herdr);
-    units.migration_pending =
-        !units.legacy_jobs.is_empty() || layout.orch.join("setup/journal/restart").try_exists()?;
+    units.migration_pending = !units.home_mismatch()
+        && (!units.legacy_jobs.is_empty()
+            || layout.orch.join("setup/journal/restart").try_exists()?);
     let coord = layout.claude().join("coordinator");
     units.copy_state = !units.migration_pending
         && coord.join("v2").is_dir()
         && !coord
             .join("watchers/.migration-state-copied")
             .try_exists()?;
+    if units.home_mismatch() {
+        return Ok(units);
+    }
+    units.herdr_missing = herdr_missing(layout, settings, herdr);
     let templates = if settings.services_enabled() {
         templates(layout, source, inventory)?
     } else {
@@ -123,8 +128,14 @@ pub(in crate::external::setup) fn herdr_missing(
 }
 
 pub(in crate::external::setup) fn installed(layout: &Layout) -> Result<Units, Error> {
+    if !service_home::allows(&layout.home) {
+        return Ok(Units {
+            watcher_home: WatcherHome::Foreign,
+            ..Units::default()
+        });
+    }
     let service_dir = service_dir(layout);
-    let uid = rustix::process::getuid().as_raw().to_string();
+    let uid = rustix::process::geteuid().as_raw().to_string();
     let mut services = BTreeMap::new();
     for path in list(&service_dir)? {
         if managed_unit(&layout.system, &path) {

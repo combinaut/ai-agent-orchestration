@@ -29,26 +29,6 @@ fn home() -> setup_fixture::Home {
 fn install(root: &Path) {
     install_env(root, "none");
 }
-fn command(root: &Path, adapter: &str) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_orch"));
-    command
-        .arg("setup")
-        .env_clear()
-        .env("HOME", root)
-        .env("CI", "true")
-        .env("ORCH_INSTALL_PROGRESS", "1")
-        .env("ORCH_ENV", adapter)
-        .env(
-            "PATH",
-            format!(
-                "{}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-                root.display()
-            ),
-        )
-        .env("ORCH_REPO_URL", setup_fixture::origin(root))
-        .env("GIT_CONFIG_GLOBAL", "/dev/null");
-    command
-}
 fn install_env(root: &Path, adapter: &str) -> String {
     let result = command(root, adapter).output().unwrap();
     assert!(
@@ -195,3 +175,10 @@ mod update;
 mod wizard;
 #[path = "support/wording.rs"]
 mod wording;
+
+#[path = "support/setup_command.rs"]
+mod setup_command;
+use setup_command::command;
+
+#[path = "support/service_home.rs"]
+mod service_home;

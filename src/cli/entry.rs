@@ -28,7 +28,7 @@ pub fn run() -> ExitCode {
     if name.is_some_and(|n| n == "orch-sweep-record") {
         return record_alias();
     }
-    dispatch()
+    dispatch(std::env::args_os())
 }
 
 fn internal(mut args: std::env::ArgsOs) -> Option<ExitCode> {
@@ -43,9 +43,9 @@ fn internal(mut args: std::env::ArgsOs) -> Option<ExitCode> {
     }
 }
 
-fn dispatch() -> ExitCode {
+pub(crate) fn dispatch(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
     use clap::Parser;
-    match super::Cli::try_parse() {
+    match super::Cli::try_parse_from(args) {
         Ok(cli) => super::execute(cli.command),
         Err(error) => super::parse_error(&error),
     }

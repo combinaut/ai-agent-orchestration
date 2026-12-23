@@ -68,7 +68,10 @@ fn reload(app: &mut App, session: &mut Session, config: &mut String) -> Result<(
 impl App {
     pub(super) fn configure(&mut self, session: &Session) {
         let layout = &session.facts.layout;
-        self.note = crate::external::setup::session_note(layout);
+        self.notes = vec![crate::external::setup::session_note(layout)];
+        if session.facts.units.home_mismatch() {
+            self.notes.push(crate::domain::setup::WATCHER_HOME_NOTICE);
+        }
         self.backup = (crate::external::setup::relocating(&session.facts))
             .then(|| format!("Backup: {}", session.backup.display()));
     }

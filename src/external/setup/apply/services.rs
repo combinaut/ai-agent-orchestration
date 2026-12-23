@@ -1,4 +1,4 @@
-use super::super::{Source, machine};
+use super::super::{Source, machine, service_home};
 use super::{Action, BTreeMap, Error, Facts, Path, PathBuf, System, read, run, variable};
 use crate::domain::{
     settings::{self, Layer},
@@ -12,7 +12,7 @@ fn tool_values(facts: &Facts, text: &str) -> Result<settings::Values, Error> {
     let mut values = settings::resolve(home, &settings::exports(variable), &layer);
     values.insert(
         "ORCH_EXECUTABLE",
-        std::env::current_exe()?.display().to_string(),
+        service_home::executable()?.display().to_string(),
     );
     if let Some(p) = &facts.units.legacy_repo {
         values.insert("ORCH_LEGACY_MAP_REPO", p.display().to_string());
@@ -48,7 +48,7 @@ pub(super) fn render(
         return Ok(());
     }
     render_host(facts, files)?;
-    if !facts.settings.services_enabled() {
+    if facts.units.home_mismatch() || !facts.settings.services_enabled() {
         return Ok(());
     }
     let values = tool_values(facts, config)?;
@@ -119,17 +119,26 @@ pub(in crate::external::setup) fn manage(
     path: &Path,
     mode: Mode,
 ) -> Result<(), Error> {
-    control(&facts.layout.system, &facts.units.service_dir, path, mode)
+    control(
+        &facts.layout.home,
+        &facts.layout.system,
+        &facts.units.service_dir,
+        path,
+        mode,
+    )
 }
-pub(in crate::external::setup) fn unregister(path: &Path) -> Result<(), Error> {
+pub(in crate::external::setup) fn unregister(home: &Path, path: &Path) -> Result<(), Error> {
     let system = if cfg!(target_os = "macos") {
         System::Mac
     } else {
         System::Linux
     };
-    control(&system, super::parent(path)?, path, Mode::Stop)
+    control(home, &system, super::parent(path)?, path, Mode::Stop)
 }
-fn control(system: &System, dir: &Path, path: &Path, mode: Mode) -> Result<(), Error> {
+fn control(home: &Path, system: &System, dir: &Path, path: &Path, mode: Mode) -> Result<(), Error> {
+    if !service_home::allows(home) {
+        return Ok(());
+    }
     let name = path
         .file_name()
         .and_then(|s| s.to_str())
@@ -139,25 +148,7 @@ fn control(system: &System, dir: &Path, path: &Path, mode: Mode) -> Result<(), E
             run(Path::new("systemctl"), args).map(drop)
         });
     }
-    let domain = format!("gui/{}", rustix::process::getuid().as_raw());
-    let label = format!("{domain}/{}", name.trim_end_matches(".plist"));
-    let ctl = |args: &[&str]| run(Path::new("launchctl"), args);
-    if mode == Mode::Restart {
-        return ctl(&["kickstart", "-k", &label]).map(drop);
-    }
-    if ctl(&["print", &label]).is_ok() {
-        ctl(&["bootout", &label]).map_err(|e| {
-            Error::Probe(format!(
-                "{e}. Run launchctl bootout {label} then run orch setup again"
-            ))
-        })?;
-        launch::wait_unloaded(&label)?;
-    }
-    if mode == Mode::Register {
-        let file = dir.join(name);
-        launch::start(&domain, &label, &file)?;
-    }
-    Ok(())
+    launch::control(dir, name, mode)
 }
 
 fn systemd(

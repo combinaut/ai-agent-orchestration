@@ -88,6 +88,9 @@ impl Preview {
         if !note.is_empty() {
             writeln!(out, "note\t{note}")?;
         }
+        if facts.units.home_mismatch() {
+            writeln!(out, "{}", crate::domain::setup::WATCHER_HOME_NOTICE)?;
+        }
         if crate::external::setup::relocating(&facts) {
             writeln!(
                 out,

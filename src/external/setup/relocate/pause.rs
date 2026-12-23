@@ -123,7 +123,7 @@ pub(super) fn stop(facts: &Facts) -> Result<(), Error> {
     super::monitor::stop(layout)
 }
 
-pub(super) fn restart(facts: &Facts, record: &Path) -> Result<(), Error> {
+fn restart(facts: &Facts, record: &Path) -> Result<(), Error> {
     let running: Vec<std::path::PathBuf> =
         serde_json::from_slice(&fs::read(record)?).map_err(|_| conflict(record))?;
     let mut errors = vec![];
@@ -165,7 +165,9 @@ pub(in crate::external::setup) fn resume(facts: &Facts) -> Result<(), Error> {
     let monitor = super::monitor::resume(layout);
     let marker = layout.orch.join("setup/journal/restart");
     if complete(&layout.orch)? && marker.try_exists()? {
-        restart(facts, &layout.orch.join("setup/journal/services"))?;
+        if super::super::service_home::allows(&layout.home) {
+            restart(facts, &layout.orch.join("setup/journal/services"))?;
+        }
         fs::remove_file(marker)?;
     }
     monitor

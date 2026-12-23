@@ -1,4 +1,4 @@
-use super::{Error, Lock, apply, inspect_locked, read, required_home};
+use super::{Error, Facts, Lock, apply, inspect_locked, read, required_home};
 use crate::domain::setup::{Action, Repair};
 
 pub(crate) fn repair(step: Repair) -> Result<(), Error> {
@@ -10,15 +10,23 @@ pub(crate) fn repair(step: Repair) -> Result<(), Error> {
         return Err(Error::Refused("Run orch setup before repairs".into()));
     }
     let _new = Lock::acquire(facts.layout.orch.join("setup/install.lock"))?;
+    if facts.units.home_mismatch() {
+        println!("{}", crate::domain::setup::WATCHER_HOME_NOTICE);
+        return Ok(());
+    }
     let actions = step.plan(&mut facts)?;
     let config = if step == Repair::Watchers {
         read(&facts.settings.path)?
     } else {
         String::new()
     };
-    let mut writer = apply::Writer::new(&facts, &actions, &config)?;
+    execute(&facts, &actions, &config)
+}
+
+fn execute(facts: &Facts, actions: &[Action], config: &str) -> Result<(), Error> {
+    let mut writer = apply::Writer::new(facts, actions, config)?;
     let mut failures = vec![];
-    for action in &actions {
+    for action in actions {
         println!("{action}");
         let Err(error) = writer.execute(action) else {
             continue;

@@ -74,7 +74,7 @@ fn dirty(root: &Path, skill: &Path) {
     assert_eq!(fs::read_to_string(skill).unwrap(), "mine");
 }
 
-fn advance(root: &Path, repo: &Path) {
+pub(super) fn advance(root: &Path, repo: &Path) {
     git(
         root,
         &[

@@ -1,4 +1,4 @@
-use super::{Error, Path, run};
+use super::{Error, Mode, Path, run};
 use std::time::Duration;
 
 fn pause() {
@@ -83,6 +83,28 @@ fn bootstrap(
         pause();
     }
     unreachable!()
+}
+
+pub(super) fn control(dir: &Path, name: &str, mode: Mode) -> Result<(), Error> {
+    let domain = format!("gui/{}", rustix::process::geteuid().as_raw());
+    let label = format!("{domain}/{}", name.trim_end_matches(".plist"));
+    let ctl = |args: &[&str]| run(Path::new("launchctl"), args);
+    if mode == Mode::Restart {
+        return ctl(&["kickstart", "-k", &label]).map(drop);
+    }
+    if ctl(&["print", &label]).is_ok() {
+        ctl(&["bootout", &label]).map_err(|e| {
+            Error::Probe(format!(
+                "{e}. Run launchctl bootout {label} then run orch setup again"
+            ))
+        })?;
+        wait_unloaded(&label)?;
+    }
+    if mode == Mode::Register {
+        let file = dir.join(name);
+        start(&domain, &label, &file)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

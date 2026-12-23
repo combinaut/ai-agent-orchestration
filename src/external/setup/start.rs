@@ -50,7 +50,7 @@ pub(crate) fn run_logins(logins: &[(&str, &str, &[&str])]) -> Result<(), Error> 
 }
 
 pub(crate) fn start() -> Result<(), Error> {
-    let status = Command::new(std::env::current_exe()?)
+    let status = Command::new(super::service_home::executable()?)
         .arg("start")
         .status()
         .map_err(|_| {

@@ -3,7 +3,9 @@ use super::{Path, fs, home};
 
 fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
     terminal::Popup(
-        subprocess::Exec::cmd(env!("CARGO_BIN_EXE_orch"))
+        subprocess::Exec::cmd(std::env::current_exe().unwrap())
+            .args(crate::setup_command::FIXTURE_ARGS.iter().copied())
+            .arg(root)
             .arg("setup")
             .env_clear()
             .env("HOME", root)

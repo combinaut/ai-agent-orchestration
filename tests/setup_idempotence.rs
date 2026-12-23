@@ -32,7 +32,10 @@ fn repeated_setup_leaves_the_install_untouched() {
     setup(&root, &["--env", "herdr"]);
     let before = setup_tree::Tree::capture(&home, true, &[]);
     for _ in 2..=3 {
-        assert_eq!(setup(&root, &["plan"]), "");
+        assert_eq!(
+            setup(&root, &["plan"]),
+            "Background watchers were not registered because the home folder is not the account's own.\n"
+        );
         setup(&root, &["--env", "herdr"]);
         before.compare(&setup_tree::Tree::capture(&home, true, &[]));
     }

@@ -20,7 +20,7 @@ pub(super) fn configure(
     facts.settings.placeholders = parsed.placeholders;
     setup::settings::placeholder_overrides(&mut facts.settings);
     setup::settings::watcher_defaults(&facts.layout.home, &mut facts.settings.placeholders);
-    facts.units.herdr_missing =
-        setup::machine::herdr_missing(&facts.layout, &facts.settings, &facts.integration.herdr);
+    facts.units.herdr_missing = !facts.units.home_mismatch()
+        && setup::machine::herdr_missing(&facts.layout, &facts.settings, &facts.integration.herdr);
     Ok(())
 }

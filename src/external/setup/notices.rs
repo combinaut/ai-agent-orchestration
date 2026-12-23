@@ -57,7 +57,7 @@ impl Session {
         let event = json!({"cwd":cwd,"tool_input":{"command":command},
             "toolCall":{"name":"run_command","args":{"CommandLine":command}}});
         for agy in [false, true] {
-            let mut probe = subprocess::Exec::cmd(env::current_exe()?)
+            let mut probe = subprocess::Exec::cmd(super::service_home::executable()?)
                 .arg("guard")
                 .env("ORCH_CONFIG", &self.facts.settings.path)
                 .stdin(event.to_string());

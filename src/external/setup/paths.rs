@@ -37,7 +37,7 @@ pub(super) fn layout(home: PathBuf, settings: &Settings) -> Result<Layout, Error
     let system = platform(env::consts::OS)?;
     let codex = variable("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from);
     Ok(Layout {
-        executable: env::current_exe()?,
+        executable: super::service_home::executable()?,
         orch: orch(&home)?,
         home,
         repo,

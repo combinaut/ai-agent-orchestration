@@ -34,7 +34,8 @@ pub(super) fn preview(root: &Path, adapter: &str, args: &[&str], expected: i32) 
         String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(before, snapshot(root));
-    String::from_utf8(out.stdout).unwrap()
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    super::setup_command::cli_stdout(&stdout).to_owned()
 }
 
 #[test]

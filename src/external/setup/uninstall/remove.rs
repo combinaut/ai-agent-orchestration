@@ -1,4 +1,4 @@
-use super::super::{herdr_binary, machine, paths, session::Lock};
+use super::super::{herdr_binary, machine, paths, service_home, session::Lock};
 use super::{Error, Herdr, Path, PathBuf, Record, apply, digest, fs, path, required_home, shared};
 
 pub(crate) struct Plan {
@@ -9,6 +9,10 @@ pub(crate) struct Plan {
 }
 
 impl Plan {
+    pub(crate) fn skips_services(&self) -> bool {
+        !service_home::allows(&self.home)
+    }
+
     pub(crate) fn load() -> Result<Option<Self>, Error> {
         let home = required_home()?;
         let root = paths::orch(&home)?;
@@ -61,14 +65,30 @@ impl Plan {
             ));
         }
         let mut kept = vec![];
-        self.services(&mut kept)?;
+        let skip_services = self.skips_services();
+        if !skip_services {
+            self.services(&mut kept)?;
+        }
         self.plugins(&mut kept)?;
         if let Some(hooks) = &self.record.hooks {
             hooks.remove(&mut kept)?;
         }
         self.record.remove_blocks(&mut kept)?;
         self.links(&mut kept)?;
+        self.remove_files(skip_services, &mut kept)?;
+        if delete {
+            fs::remove_dir_all(&self.root)?;
+        } else {
+            fs::remove_file(path(&self.root))?;
+        }
+        Ok(kept)
+    }
+
+    fn remove_files(&self, skip_services: bool, kept: &mut Vec<String>) -> Result<(), Error> {
         for (p, hash) in &self.record.files {
+            if skip_services && self.record.services.contains(p) {
+                continue;
+            }
             if shared::regular(p) && digest(p)? == *hash {
                 fs::remove_file(p)?;
             } else if p.is_symlink() || p.try_exists()? {
@@ -78,12 +98,7 @@ impl Plan {
                 ));
             }
         }
-        if delete {
-            fs::remove_dir_all(&self.root)?;
-        } else {
-            fs::remove_file(path(&self.root))?;
-        }
-        Ok(kept)
+        Ok(())
     }
 
     fn links(&self, kept: &mut Vec<String>) -> Result<(), Error> {
@@ -116,7 +131,7 @@ impl Plan {
     fn services(&self, kept: &mut Vec<String>) -> Result<(), Error> {
         for p in &self.record.services {
             if shared::regular(p) && self.record.files.get(p) == Some(&digest(p)?) {
-                apply::services::unregister(p)?;
+                apply::services::unregister(&self.home, p)?;
             } else {
                 kept.push(format!(
                     "service {} because its installed file is missing or changed.",
