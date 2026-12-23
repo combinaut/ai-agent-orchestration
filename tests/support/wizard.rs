@@ -1,6 +1,8 @@
 use super::terminal;
 use super::{Path, fs, home};
 
+const DONE: &str = "Change settings any time: orch setup";
+
 fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
     terminal::Popup(
         subprocess::Exec::cmd(std::env::current_exe().unwrap())
@@ -34,32 +36,26 @@ fn wizard(root: &Path, first: bool) {
     let (mut master, slave) = terminal();
     let before = rustix::termios::tcgetattr(&slave).unwrap();
     let child = launch(root, &slave);
-    let screen = picture(&mut master, b"\x1b[?2026l");
-    assert!(
-        screen.contains("Which") && screen.contains("Codex"),
-        "{screen}"
-    );
-    let done = if first {
+    let mut screen = terminal::Screen::ready(&mut master);
+    let tools = screen.wait_for(&mut master, "Which AI tools should the kit use?");
+    assert!(tools.contains("Codex"), "{tools}");
+    if first {
         master.write_all(b"\r\r\rtester\r\r\r\r").unwrap();
-        let done = picture(&mut master, b"Coordinator.");
+        let done = screen.wait_for(&mut master, DONE);
+        assert!(
+            done.contains("installed") && done.contains("GitHub"),
+            "{done}"
+        );
+        assert!(!done.contains("Restart Herdr"), "{done}");
         master.write_all(b"\r").unwrap();
-        done
     } else {
         master.write_all(&[b'\r'; 6]).unwrap();
         picture(&mut master, b"up to date");
         master.write_all(b"\x1b").unwrap();
         picture(&mut master, b"Stop setup?");
         master.write_all(b"\r").unwrap();
-        String::new()
-    };
-    let last = done + &picture(&mut master, b"\x1b[?1049l");
-    if first {
-        assert!(
-            last.contains("installed") && last.contains("GitHub"),
-            "{last}"
-        );
-        assert!(!last.contains("Restart Herdr"));
     }
+    picture(&mut master, b"\x1b[?1049l");
     assert_eq!(exit(&child).code(), Some(0));
     restored(&slave, &before);
 }

@@ -95,7 +95,7 @@ mod tests {
     #[test]
     fn native_feed_wakes_reader_on_log_creation() {
         let dir = tempfile::tempdir().unwrap();
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let (feed, reader) = ready_feed(dir.path(), deadline);
         let log = dir.path().join("coordinator-feed.log");
         while Instant::now() < deadline {

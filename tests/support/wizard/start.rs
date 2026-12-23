@@ -14,11 +14,11 @@ fn double_enter_on_plan_does_not_start_coordinator() {
     providers(root);
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
-    terminal::picture(&mut master, b"\x1b[?2026l");
+    let mut screen = terminal::Screen::ready(&mut master);
     master.write_all(&[b'\r'; 6]).unwrap();
-    terminal::picture(&mut master, b"Plan:");
+    screen.wait_for(&mut master, "Plan:");
     master.write_all(b"\r\r").unwrap();
-    terminal::picture(&mut master, b"Coordinator.");
+    screen.wait_for(&mut master, DONE);
     master.write_all(b"\x1b").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success());
@@ -34,10 +34,13 @@ fn escape_skips_start_after_sign_in_checks() {
     fake(root, "agy", "test \"$*\" = 'usage --json'");
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
-    terminal::picture(&mut master, b"\x1b[?2026l");
+    let mut screen = terminal::Screen::ready(&mut master);
     master.write_all(&[b'\r'; 11]).unwrap();
-    let done = terminal::picture(&mut master, b"Coordinator.");
-    assert!(done.contains("signed") && done.contains("Codex"), "{done}");
+    let done = screen.wait_for(&mut master, DONE);
+    assert!(
+        done.contains("Codex: not signed in yet. Enter signs you in"),
+        "{done}"
+    );
     master.write_all(b"\x1b").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success());
@@ -51,9 +54,9 @@ fn failed_start_reports_failure_after_setup() {
     fake(root, "claude", "exit 1");
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
-    terminal::picture(&mut master, b"\x1b[?2026l");
+    let mut screen = terminal::Screen::ready(&mut master);
     master.write_all(&[b'\r'; 7]).unwrap();
-    terminal::picture(&mut master, b"Coordinator.");
+    screen.wait_for(&mut master, DONE);
     master.write_all(b"\r").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(!exit(&child).success());
@@ -82,12 +85,19 @@ fn failed_watcher_registration_allows_sign_in_and_start() {
     failing_watcher_fixture(root);
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
-    terminal::picture(&mut master, b"\x1b[?2026l");
+    let mut screen = terminal::Screen::ready(&mut master);
     master
         .write_all(b"\r\r\r\r/answer/herdr\r/answer/socket\r\r")
         .unwrap();
-    let done = terminal::picture(&mut master, b"Coordinator.");
-    assert!(done.contains("false") && done.contains("signed"), "{done}");
+    let done = screen.wait_for(&mut master, DONE);
+    assert!(
+        done.contains("Set watchers.service = false to run without services."),
+        "{done}"
+    );
+    assert!(
+        done.contains("Claude: not signed in yet. Enter signs you in"),
+        "{done}"
+    );
     master.write_all(b"\r").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success());

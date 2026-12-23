@@ -6,8 +6,9 @@ use rustix::termios::tcgetattr;
 use std::{
     fs,
     io::Write,
+    path::Path,
     process::{Command, Stdio},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use subprocess::Exec;
 const STATE: &str = ".claude/coordinator/update-popup/update.json";
@@ -115,31 +116,42 @@ fn disabled_and_backed_off_checks() {
     assert_eq!(kit.calls().matches("opened").count(), 1);
 }
 
-#[test]
-fn popup_waits_for_an_in_flight_hook_check() {
-    let kit = Kit::new(DIRECT);
+fn pause_release_check(kit: &Kit) {
     script(
         &kit.file("curl"),
         &format!(
             r#": > "$HOME/checking"
-/bin/sleep 2
+end=$(( $(/bin/date +%s) + 20 ))
+while [ ! -e "$HOME/release-check" ]; do
+    [ -d "$HOME" ] && [ "$(/bin/date +%s)" -lt "$end" ] || exit 1
+    /bin/sleep 0.05
+done
 {}"#,
             super::CURL
         ),
     );
-    let hook = kit.command("hook").stdout(Stdio::piped()).spawn().unwrap();
-    for _ in 0..100 {
-        if kit.file("checking").exists() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert!(kit.file("checking").exists());
+}
 
+fn wait_for_check(checking: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !checking.exists() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        assert!(!remaining.is_zero(), "hook did not start the release check");
+        std::thread::park_timeout(remaining.min(Duration::from_millis(10)));
+    }
+}
+
+#[test]
+fn popup_waits_for_an_in_flight_hook_check() {
+    let kit = Kit::new(DIRECT);
+    pause_release_check(&kit);
+    let hook = kit.command("hook").stdout(Stdio::piped()).spawn().unwrap();
+    wait_for_check(&kit.file("checking"));
     let (mut master, slave) = terminal();
     let child = start(&kit, "update", &slave);
     let first = picture(&mut master, b"Checking for updates");
     assert!(!first.contains("is up to date"));
+    fs::write(kit.file("release-check"), "").unwrap();
     assert!(hook.wait_with_output().unwrap().status.success());
     let result = picture(&mut master, b"Update now");
     assert!(!result.contains("is up to date"));

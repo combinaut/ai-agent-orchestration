@@ -56,6 +56,7 @@ tempfile = "=3.27.0"
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 rustix = { version = "=1.1.6", features = ["pty", "event"] }
 insta = { version = "=1.49.0", default-features = false }
+vt100 = "=0.18.1"
 
 [lints.rust]
 unsafe_code = "forbid"
