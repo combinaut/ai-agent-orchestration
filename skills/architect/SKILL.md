@@ -102,6 +102,8 @@ Check `test "${HERDR_ENV:-}" = 1` first. Inside Herdr, load the `herdr` skill an
 
 Before opening or creating a worker worktree, starting an agent, sending a brief, checking progress, or re-homing a Claude worker, read [references/dispatch.md](references/dispatch.md) and follow its complete command walkthrough. Always pass `--workspace`, check for an already-open path, choose the model explicitly, name the report path in every brief, and verify that a dispatch landed: after an allowed `herdr agent prompt` or a native dispatch, read the pane. Before you write a brief, read [references/brief.md](references/brief.md): the guardrails, machine rules and review-cycle duties every brief passes on. When the watcher reports `WORKER BLOCKED <pane> first-run`, inspect your worker’s screen and handle the prompt. Ask the user in your architect pane for any decision only they can make. Gemini terms and privacy choices are made in `orch setup`.
 
+`orch worker start --provider codex` trusts the worktree for that launch. Keep all user interaction in the Coordinator or an architect session. Never send the user to a worker window or a Codex trust prompt.
+
 **The layout is one Herdr workspace per initiative, with one worktree under it per agent** (illustration: [references/background.md](references/background.md)).
 
 Never move a worker's pane into another workspace as a tab. `pane move` closes the worker's own worktree workspace.
