@@ -3,9 +3,9 @@ use super::{Path, Result, Value, env, fs, json, ok, start::worker};
 pub(super) fn fake(words: &[&str]) -> Result<Value> {
     let home = env::var("HOME")?;
     match words {
-        ["agent", "get", "q"] => {
-            Ok(json!({"agent":{"tokens":{"role":"architect"},"name":"lead","workspace_id":"a"}}))
-        }
+        ["agent", "get", "q"] => Ok(
+            json!({"agent":{"tokens":{"role":"architect"},"name":env::var("LEAD").unwrap_or_else(|_|"lead".into()),"workspace_id":"a"}}),
+        ),
         ["agent", "get", "p"] if env::var_os("EMPTY").is_some() => {
             println!("{}", json!({"error":{"code":"agent_not_found"}}));
             std::process::exit(1)
@@ -44,7 +44,7 @@ pub(super) fn checks() -> Result {
     cmd.args(["worker", "close", "p", "--task", "one\ntwo"]);
     let root = home.join(".claude/coordinator");
     let marker = root.join("watchers/prod-context/closed/p");
-    let status = root.join("status/lead.md");
+    let status = root.join("status/workspace-a.md");
     let failed = cmd.env("FAIL", "1").output()?;
     assert_eq!(failed.status.code(), Some(1));
     assert!(
@@ -61,7 +61,8 @@ pub(super) fn checks() -> Result {
     check_ledger(&root)?;
     failure_codes(cmd, &status)?;
     pane(home)?;
-    worker_recovery::mapped_resume_requires_the_current_foreground_session()
+    worker_recovery::mapped_resume_requires_the_current_foreground_session()?;
+    worker_recovery::renamed_architect_uses_the_migrated_status_file()
 }
 fn check_ledger(root: &Path) -> Result {
     let ledger = fs::read_to_string(root.join("usage-ledger.tsv"))?;

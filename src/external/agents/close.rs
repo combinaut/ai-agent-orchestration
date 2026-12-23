@@ -1,12 +1,10 @@
 use super::{Error, Herdr, Result, Values, env, gemini, git, pane};
 mod resume;
-use crate::domain::agents::{close, start::valid_pane};
-use std::{
-    fs,
-    io::{self, Write},
-    path::Path,
+use crate::{
+    domain::agents::{close, start::valid_pane},
+    external::{publish, status_file},
 };
-use tempfile::NamedTempFile;
+use std::path::Path;
 
 fn lookup(
     client: &impl Herdr,
@@ -57,29 +55,20 @@ pub(crate) fn worker(
     if facts.session.is_none() {
         eprintln!("WARNING: {id} closed without a verified resume session ID.");
     }
-    let dir = pane::folder(
+    let dir = status_file::directory(
+        &home.join(".claude"),
         &settings["ORCH_USER_TODO_STATUS_DIR"],
-        home.join(".claude/coordinator/status"),
     );
-    save(&dir, &facts.caller, &line).map_err(|e| {
+    let legacy = [facts.caller];
+    status_file::update(&dir, &workspace, &legacy, |path| {
+        let old = publish::optional(path)?;
+        publish::write(path, &close::append(&old, &line))
+    })
+    .map_err(|e| {
         Error::Recovery(format!(
             "{id} closed, but the status file is unwritable ({e}); recovery line:\n{line}"
         ))
     })?;
     println!("{line}");
-    Ok(())
-}
-
-fn save(dir: &Path, caller: &str, line: &str) -> io::Result<()> {
-    fs::create_dir_all(dir)?;
-    let path = dir.join(format!("{caller}.md"));
-    let old = match fs::read_to_string(&path) {
-        Ok(s) => s,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e),
-    };
-    let mut temp = NamedTempFile::new_in(dir)?;
-    temp.write_all(close::append(&old, line).as_bytes())?;
-    temp.persist(path)?;
     Ok(())
 }

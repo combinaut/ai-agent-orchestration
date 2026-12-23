@@ -149,7 +149,7 @@ Use `gh` and `gh api` for GitHub actions and queries.
 
 **GitHub duty.** A worker that asks twice to perform an authorized GitHub action loses its GitHub duty; the architect does that GitHub action itself with `gh`.
 
-**Message discipline.** A `SendMessage` or pane prompt carries a question, an order, or an action event only. An FYI ("no reply needed") goes into your status file instead; do not send it, and do not reply to one. Answer only questions and orders. A Monitor or background watch prints only lines that need an action: no "started", no heartbeat, no repeat of a known state. Rewrite `~/.claude/coordinator/status/<architect-name>.md` on every state change; read [references/status-file.md](references/status-file.md) for its sections (open PRs, waits on the user, closed workers). Read `~/.claude/coordinator/notes.md` at the start of each real turn and on recycle; it carries broadcast rules while idle architects stay unmessaged.
+**Message discipline.** A `SendMessage` or pane prompt carries a question, an order, or an action event only. An FYI ("no reply needed") goes into your status file instead; do not send it, and do not reply to one. Answer only questions and orders. A Monitor or background watch prints only lines that need an action: no "started", no heartbeat, no repeat of a known state. Rewrite the file printed by `orch architect status-path` on every state change; read [references/status-file.md](references/status-file.md) for its sections (open PRs, waits on the user, closed workers). Read `~/.claude/coordinator/notes.md` at the start of each real turn and on recycle; it carries broadcast rules while idle architects stay unmessaged.
 
 Do **not** ask whether to start work already implied by the task. Dispatch it when dependencies permit: create and manage worktrees and branches, edit, test, format, commit, push, create and update PRs, and fix CI caused by the work.
 
@@ -228,7 +228,7 @@ Treat smart-model quota as scarce. Prefer worker → worker → smart escalation
 
 ## Messages
 
-**Coordinator startup status.** Read `~/.claude/coordinator/status/<architect>.md` files first. Ask only architects whose file is missing, older than their last state change, or older than 2 hours. Build the initial overview from those files and any necessary replies.
+**Coordinator startup status.** Read each workspace’s file from `orch architect status-path <workspace-id>` first. Ask only architects whose file is missing, older than their last state change, or older than 2 hours. Build the initial overview from those files and any necessary replies.
 
 Use `herdr agent prompt` only for a brand-new worker's first brief or for follow-up prompts to a worker pane you own that nobody types into. Every message to the Coordinator, an architect, or another live user-facing session uses the native channel: `SendMessage` for Claude and `codex queue --thread <session-UUID-or-exact-Codex-name> --message <text>` for Codex. Never type into a composer a person may be using.
 

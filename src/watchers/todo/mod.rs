@@ -14,7 +14,10 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
             .claude
             .runtime_file(submissions::directory(&base, &cfg, key, name))
     };
-    let dir = path("ORCH_USER_TODO_STATUS_DIR", "status");
+    let dir = crate::external::status_file::directory(
+        paths.claude.root(),
+        &cfg["ORCH_USER_TODO_STATUS_DIR"],
+    );
     let output = path("ORCH_USER_TODO_OUTPUT", "user-todo.md");
     let state = path("ORCH_USER_TODO_STATE", "user-todo.state.json");
     let statuses = collect(&dir)?;

@@ -102,6 +102,8 @@ fn live(home: &Path, root: &Path) {
     )
     .unwrap();
     assert_eq!(run("owners"), "{\"person/app#7\":\"a\"}\n");
+    fs::rename(dir.join("Design.md"), dir.join("workspace-a.md")).unwrap();
+    assert_eq!(run("owners"), "{\"person/app#7\":\"a\"}\n");
 }
 fn fallback(home: &Path, root: &Path) {
     let path = home.join(".claude/coordinator/open-work.json");

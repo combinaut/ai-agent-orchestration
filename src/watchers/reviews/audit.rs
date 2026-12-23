@@ -26,10 +26,10 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
         s => s.into(),
     };
     sources.insert("slots".into(), read_slots(&slots));
-    let status = match cfg["ORCH_USER_TODO_STATUS_DIR"].as_str() {
-        "" => paths.claude.root().join("coordinator/status"),
-        s => s.into(),
-    };
+    let status = crate::external::status_file::directory(
+        paths.claude.root(),
+        &cfg["ORCH_USER_TODO_STATUS_DIR"],
+    );
     let scope = pulls::scope(&cfg, &status);
     if let Ok(work) = &scope {
         for root in &work.clones {

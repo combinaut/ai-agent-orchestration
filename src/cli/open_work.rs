@@ -61,12 +61,11 @@ fn execute(action: Action) -> Result<String> {
         if matches!(action, Action::Architects) {
             return Ok(serde_json::to_string(&architects)?);
         }
-        let dir = std::env::var_os("ORCH_USER_TODO_STATUS_DIR")
-            .filter(|s| !s.is_empty())
-            .map_or_else(
-                || paths.claude.root().join("coordinator/status"),
-                std::path::PathBuf::from,
-            );
+        let cfg = settings::values()?;
+        let dir = crate::external::status_file::directory(
+            paths.claude.root(),
+            &cfg["ORCH_USER_TODO_STATUS_DIR"],
+        );
         return Ok(serde_json::to_string(&statuses(&dir, &architects)?.names)?);
     }
     let work = adapter(end).and_then(|client| open_work::load(&client, &git));

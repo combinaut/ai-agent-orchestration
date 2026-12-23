@@ -91,7 +91,8 @@ fn recovery(home: &Path) -> Result {
         let line = ok(cmd.env("KIND", kind).output()?)?;
         assert!(line.trim_end().ends_with(resume), "{line}");
         assert!(
-            fs::read_to_string(home.join(".claude/coordinator/status/lead.md"))?.contains(&line)
+            fs::read_to_string(home.join(".claude/coordinator/status/workspace-a.md"))?
+                .contains(&line)
         );
     }
     Ok(())

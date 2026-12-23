@@ -1,6 +1,10 @@
 use crate::{
     domain::agents::{Error, Result, architect::Names},
-    external::{agents::architect, settings},
+    domain::open_work::owners,
+    external::{
+        agents::{Client, architect},
+        settings, status_file,
+    },
     paths::Paths,
 };
 use std::path::PathBuf;
@@ -15,6 +19,14 @@ pub(super) enum Architect {
         #[arg(long)]
         workspace: Option<String>,
     },
+    /// Print the workspace's status file and migrate its existing name-based files.
+    StatusPath {
+        /// Architect workspace ID. Defaults to `HERDR_WORKSPACE_ID`.
+        workspace: Option<String>,
+        /// Additional legacy filename stem to migrate.
+        #[arg(long = "from")]
+        legacy: Vec<String>,
+    },
     /// Print the Herdr agent name and Claude session name for an area.
     Names {
         area: String,
@@ -26,6 +38,7 @@ pub(super) enum Architect {
 
 pub(super) fn run(action: Architect) -> Result<()> {
     match action {
+        Architect::StatusPath { workspace, legacy } => status_path(workspace, legacy)?,
         Architect::Names { area, live_session } => {
             let names = match live_session {
                 Some(session) => Names::for_live(&area, session)?,
@@ -55,5 +68,34 @@ pub(super) fn run(action: Architect) -> Result<()> {
             println!("PANE {pane} SESSION {}", names.session);
         }
     }
+    Ok(())
+}
+
+fn status_path(workspace: Option<String>, mut legacy: Vec<String>) -> Result<()> {
+    let workspace = workspace
+        .or_else(|| std::env::var("HERDR_WORKSPACE_ID").ok())
+        .ok_or(Error::Usage("specify an architect workspace ID"))?;
+    let paths = Paths::from_env().map_err(|e| Error::Message(e.to_string()))?;
+    let values = settings::values()?;
+    let dir = status_file::directory(paths.claude.root(), &values["ORCH_USER_TODO_STATUS_DIR"]);
+    let client = Client::new(&values, None);
+    if let Ok(architects) = owners::architects(&client) {
+        legacy.extend(
+            architects
+                .names
+                .iter()
+                .filter(|(_, id)| *id == &workspace)
+                .flat_map(|(name, _)| status_file::aliases(name))
+                .filter(|alias| {
+                    architects
+                        .names
+                        .get(alias)
+                        .is_none_or(|owner| owner == &workspace)
+                }),
+        );
+    }
+    legacy.extend([format!("architect-{workspace}"), workspace.clone()]);
+    let path = status_file::update(&dir, &workspace, &legacy, |path| Ok(path.to_path_buf()))?;
+    println!("{}", path.display());
     Ok(())
 }

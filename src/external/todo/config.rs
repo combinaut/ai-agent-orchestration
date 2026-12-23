@@ -26,6 +26,12 @@ impl Config {
     pub(super) fn herdr(&self) -> String {
         crate::external::agents::herdr_binary(|| self.values.get("ORCH_HERDR_BIN").cloned())
     }
+    pub(crate) fn status_dir(&self) -> PathBuf {
+        crate::external::status_file::directory(
+            self.paths.claude.root(),
+            &self.values["ORCH_USER_TODO_STATUS_DIR"],
+        )
+    }
     pub(crate) fn path(&self, key: &str, default: &str) -> PathBuf {
         self.values
             .get(key)

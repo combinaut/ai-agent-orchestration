@@ -75,3 +75,38 @@ fn close_command(home: &Path) -> Result<std::process::Command> {
         .args(["worker", "close", "p", "--task", "job"]);
     Ok(cmd)
 }
+
+pub(super) fn renamed_architect_uses_the_migrated_status_file() -> Result {
+    let tmp = tempfile::tempdir()?;
+    let home = tmp.path();
+    let dir = home.join("custom status");
+    fs::create_dir(&dir)?;
+    let first = dir.join("arch-lead.md");
+    let second = dir.join("architect-lead.md");
+    fs::write(&first, "## Waits on the user\n- Decide\n")?;
+    fs::write(&second, "## Closed workers\n- Existing recovery\n")?;
+    let out = worker(home)?
+        .env("ORCH_USER_TODO_STATUS_DIR", &dir)
+        .args([
+            "architect",
+            "status-path",
+            "a",
+            "--from",
+            "arch-lead",
+            "--from",
+            "architect-lead",
+        ])
+        .output()?;
+    let path = dir.join("workspace-a.md");
+    assert_eq!(ok(out)?.trim(), path.to_str().ok_or("status path")?);
+    assert!(!first.exists() && !second.exists());
+    let line = ok(close_command(home)?
+        .env("LEAD", "new-lead")
+        .env("ORCH_USER_TODO_STATUS_DIR", &dir)
+        .output()?)?;
+    let content = fs::read_to_string(path)?;
+    assert!(content.contains("- Decide"));
+    assert!(content.contains("- Existing recovery"));
+    assert!(content.contains(&line));
+    Ok(())
+}

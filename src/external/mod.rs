@@ -19,6 +19,7 @@ pub(crate) mod reviews;
 pub(crate) mod settings;
 pub(crate) mod setup;
 pub(crate) mod sidebar;
+pub(crate) mod status_file;
 pub(crate) mod statusline;
 pub(crate) mod todo;
 pub(crate) mod transcripts;

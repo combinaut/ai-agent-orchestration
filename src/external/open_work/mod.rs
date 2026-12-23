@@ -76,7 +76,10 @@ pub(crate) fn statuses(dir: &Path, architects: &Owners) -> Result<Owners> {
         else {
             continue;
         };
-        let Some(id) = architects.names.get(name) else {
+        let id = crate::external::status_file::workspace(name)
+            .filter(|id| architects.names.values().any(|known| known == id))
+            .or_else(|| architects.names.get(name).map(String::as_str));
+        let Some(id) = id else {
             continue;
         };
         if let Some(text) = status(&path) {

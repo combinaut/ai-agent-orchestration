@@ -50,10 +50,10 @@ pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, paths: &Paths, now: 
 fn collect(mode: Mode, old: &State, paths: &Paths) -> Result<Snapshot> {
     let end = github::now().after(580.);
     let cfg = values()?;
-    let status = match cfg["ORCH_USER_TODO_STATUS_DIR"].as_str() {
-        "" => paths.claude.root().join("coordinator/status"),
-        path => path.into(),
-    };
+    let status = crate::external::status_file::directory(
+        paths.claude.root(),
+        &cfg["ORCH_USER_TODO_STATUS_DIR"],
+    );
     let scope = if mode == Mode::Prs {
         pulls::reviewer()?
     } else {

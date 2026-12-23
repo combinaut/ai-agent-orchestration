@@ -21,10 +21,10 @@ pub(super) fn scan(paths: &Paths) -> Result<()> {
     let end = Instant::now() + Duration::from_secs(25);
     let client = agents::Client::new(&cfg, Some(end));
     let work = open_work::load(&client, &Local(end));
-    let dir = match cfg["ORCH_USER_TODO_STATUS_DIR"].as_str() {
-        "" => paths.claude.root().join("coordinator/status"),
-        s => s.into(),
-    };
+    let dir = crate::external::status_file::directory(
+        paths.claude.root(),
+        &cfg["ORCH_USER_TODO_STATUS_DIR"],
+    );
     let slots = match cfg["ORCH_HEAVY_SLOTS_DIR"].as_str() {
         "" => paths.claude.root().join("heavy-slots"),
         s => s.into(),
@@ -115,8 +115,16 @@ fn summary(work: &Work, dir: &Path, slots: &Path) -> Result<String> {
         list(missing)
     ))
 }
-fn waiting(dir: &Path, records: &BTreeMap<String, Status>, name: &str) -> Result<Option<bool>> {
-    for file in [format!("Architect::{name}.md"), format!("{name}.md")] {
+fn waiting(
+    dir: &Path,
+    records: &BTreeMap<String, Status>,
+    id: &str,
+    name: &str,
+) -> Result<Option<bool>> {
+    let names = crate::external::status_file::filename(id)
+        .into_iter()
+        .chain([format!("Architect::{name}.md"), format!("{name}.md")]);
+    for file in names {
         let Some(status) = records.get(&file) else {
             continue;
         };
@@ -151,7 +159,7 @@ fn architects<'a>(
         let (Some(id), Some(name)) = (&p.workspace, p.title.strip_prefix("Architect::")) else {
             continue;
         };
-        let Some(wait) = waiting(dir, statuses, name)? else {
+        let Some(wait) = waiting(dir, statuses, id, name)? else {
             continue;
         };
         let g = &groups[id];

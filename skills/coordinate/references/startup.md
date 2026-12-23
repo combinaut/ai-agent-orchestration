@@ -2,7 +2,7 @@
 
 Read this file before the action named by its SKILL.md link. All source command requirements and caveats below remain in force.
 
-1. Read `~/.claude/coordinator/status/<architect>.md` files first for open PRs, waits-on, and next step.
+1. For each architect, read the file printed by `orch architect status-path <workspace-id>` for open PRs, waits-on, and next step. Run that command before renaming an architect with a legacy status file.
 2. `ListAgents`. When you need Herdr pane, status, workspace or owner data, run `orch-agents` (one line per agent), never the raw `herdr agent list` JSON (about 10k tokens); it is not a startup read. Every interactive session named `Architect::…` is yours; so are any named helper sessions the user points out, for reading only. Announce your Coordinator session name once through the native channel as an FYI ending with "no reply needed"; do not request a status acknowledgement from every architect. When the user gives an architect an instruction that touches others, the architect tells you.
 3. Ask only architects whose status file is missing, older than their last state change, or older than 2 hours. Build the initial overview from status files and necessary replies.
 4. Tag your own pane: `herdr pane report-metadata "$HERDR_PANE_ID" --source orchestrate --token role=coordinator`.

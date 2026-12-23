@@ -10,13 +10,7 @@ use crate::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{self, Write};
-use std::{
-    env, fs,
-    fs::File,
-    io::Read,
-    path::{Path, PathBuf},
-    time::SystemTime,
-};
+use std::{env, fs, fs::File, io::Read, path::Path, time::SystemTime};
 
 const CACHE_TTL: f64 = 30.;
 const CACHE_BYTES: u64 = 1024 * 1024;
@@ -168,12 +162,10 @@ fn discover_owners(values: &Values) -> Option<Value> {
         .map(|row| (&row.id, &row.label))
         .collect::<std::collections::HashMap<_, _>>();
     architects.names.retain(|_, id| labels.contains_key(id));
-    let dir = &values["ORCH_USER_TODO_STATUS_DIR"];
-    let dir = if dir.is_empty() {
-        paths.claude.root().join("coordinator/status")
-    } else {
-        PathBuf::from(dir)
-    };
+    let dir = crate::external::status_file::directory(
+        paths.claude.root(),
+        &values["ORCH_USER_TODO_STATUS_DIR"],
+    );
     let statuses = statuses(&dir, &architects).ok()?;
     let mut merged = statuses
         .names

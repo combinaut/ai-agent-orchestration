@@ -14,13 +14,13 @@ fn run(root: &Path, mode: &str) {
             .success()
     );
 }
-fn setup(root: &Path) -> std::path::PathBuf {
+fn setup(root: &Path, architect: &str) -> std::path::PathBuf {
     let coord = root.join(".claude/coordinator");
     for name in ["todo-answers", "watchers/bindings", "status"] {
         fs::create_dir_all(coord.join(name)).unwrap();
     }
     fs::write(
-        coord.join("status/Kit.md"),
+        coord.join(format!("status/{architect}.md")),
         "## Waits on the user\n- Deploy?",
     )
     .unwrap();
@@ -35,9 +35,9 @@ fn setup(root: &Path) -> std::path::PathBuf {
     run(root, "todo");
     let data: Value =
         serde_json::from_slice(&fs::read(coord.join("user-todo.state.json")).unwrap()).unwrap();
-    let id = "Kit.md\0Deploy?";
+    let id = format!("{architect}.md\0Deploy?");
     let path = coord.join("todo-answers/key.json");
-    let row = json!({"id":"todo-abc","key":"key","item_id":id,"architect":"Kit","text":"Deploy?","answer":"Yes","generation":data["first_seen"][id]});
+    let row = json!({"id":"todo-abc","key":"key","item_id":id,"architect":architect,"text":"Deploy?","answer":"Yes","generation":data["first_seen"][&id]});
     fs::write(&path, row.to_string()).unwrap();
     run(root, "todo");
     path
@@ -46,7 +46,7 @@ fn setup(root: &Path) -> std::path::PathBuf {
 fn cancel_before_delivery() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    fs::remove_file(setup(root)).unwrap();
+    fs::remove_file(setup(root, "Kit")).unwrap();
     run(root, "inbox");
     assert!(!root.join("messages").exists());
 }
@@ -54,7 +54,7 @@ fn cancel_before_delivery() {
 fn stale_generation() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let path = setup(root);
+    let path = setup(root, "Kit");
     let mut data: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     data["generation"] = 1.into();
     fs::write(&path, data.to_string()).unwrap();
@@ -64,13 +64,15 @@ fn stale_generation() {
     assert!(!path.exists());
 }
 #[test]
-fn receipt_after_send() {
+fn workspace_status_routes_answer_to_its_architect() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let path = setup(root);
+    let path = setup(root, "workspace-w1");
     run(root, "inbox");
     let text = fs::read_to_string(root.join("messages")).unwrap();
-    assert!(text.contains("TODO ANSWER owner=w1 id=todo-abc architect=Kit: Deploy? = Yes"));
+    assert!(
+        text.contains("TODO ANSWER owner=w1 id=todo-abc architect=workspace-w1: Deploy? = Yes")
+    );
     assert!(fs::read_to_string(path).unwrap().contains("delivered_at"));
 }
 fn peers(root: &Path) {
@@ -90,7 +92,7 @@ fn peers(root: &Path) {
 fn unbound_panel_answer_goes_to_coordinator() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let path = setup(root);
+    let path = setup(root, "Kit");
     let bindings = root.join(".claude/coordinator/watchers/bindings");
     fs::rename(
         bindings.join("architect-w1.json"),
@@ -158,7 +160,7 @@ fn coordinator(root: &Path) {
 fn corrupt_state_discards_unverifiable_delivery() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let path = setup(root);
+    let path = setup(root, "Kit");
     fs::write(root.join(".claude/coordinator/user-todo.state.json"), "{").unwrap();
     run(root, "inbox");
     assert!(!root.join("messages").exists());

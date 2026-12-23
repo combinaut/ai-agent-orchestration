@@ -76,7 +76,7 @@ fn files(
     state: Option<PathBuf>,
     output: Option<PathBuf>,
 ) -> todo::Files {
-    let status = status_dir.unwrap_or_else(|| config.path("ORCH_USER_TODO_STATUS_DIR", "status"));
+    let status = status_dir.unwrap_or_else(|| config.status_dir());
     let state =
         state.unwrap_or_else(|| config.path("ORCH_USER_TODO_STATE", "user-todo.state.json"));
     let output = output.unwrap_or_else(|| config.path("ORCH_USER_TODO_OUTPUT", "user-todo.md"));

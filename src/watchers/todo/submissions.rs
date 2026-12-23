@@ -155,7 +155,7 @@ pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Resu
         {
             return Ok(true);
         }
-        if !present(&directory("ORCH_USER_TODO_STATUS_DIR", "status"), &row)? {
+        if !present(paths.claude.root(), &cfg, &row)? {
             return Ok(false);
         }
         watch::send(paths, a, message)?;
