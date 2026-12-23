@@ -27,6 +27,6 @@ expression: "picture(&mut app, 94, 28)"
                       │
                       │
                       │
-                      │
+
  Enter change  Space toggle  r revert  / filter
-                                  [ a apply ]  [ esc close ]
+                                     a apply    esc close

@@ -1,6 +1,9 @@
 use super::Picker;
 use super::{App, Key, Mode};
-use crate::tui::theme::{HINT, MUTED, accent, active, clean};
+use crate::tui::{
+    theme::{HINT, accent, clean},
+    window,
+};
 use ratatui::{
     Frame,
     layout::Rect,
@@ -39,9 +42,9 @@ impl App {
             Picker::Closed if self.offered() => vec![
                 (" u Update now ", Key::Char('u')),
                 (" r Remind ", Key::Char('r')),
-                (" [ esc close ] ", Key::Esc),
+                ("esc close", Key::Esc),
             ],
-            Picker::Closed => vec![(" [ esc close ] ", Key::Esc)],
+            Picker::Closed => vec![("esc close", Key::Esc)],
         }
     }
 
@@ -52,32 +55,28 @@ impl App {
         let mut row = 0;
         let mut buttons = vec![];
         for (label, key) in self.buttons() {
-            let width = u16::try_from(label.len())
+            let line = window::button(label.trim(), key == Key::Char('u'), true);
+            let width = u16::try_from(line.width())
                 .unwrap_or_default()
                 .min(area.width);
             if x + width > area.width {
                 row += 1;
                 x = 0;
             }
-            buttons.push((Rect::new(x, row, width, 1), label, key));
-            x += width + 1;
+            buttons.push((Rect::new(x, row, width, 1), line, key));
+            x += width + 2;
         }
         if buttons.is_empty() || area.is_empty() {
             return;
         }
         area.height = area.height.saturating_sub(row + 1);
-        for (mut rect, label, key) in buttons {
+        for (mut rect, line, key) in buttons {
             rect.y += area.bottom();
             rect.x += area.x;
             if rect.bottom() > bottom {
                 continue;
             }
-            let style = if key == Key::Char('u') {
-                active()
-            } else {
-                MUTED
-            };
-            f.render_widget(Line::from(label).style(style), rect);
+            f.render_widget(line, rect);
             self.hits.push((rect, key));
         }
     }

@@ -17,6 +17,6 @@ expression: "picture(&mut app, 96, 18)"
                       │
                       │
                       │
-                      │
+
  Enter fix · f fix all · r recheck · / filter
-                                   [ a apply ]  [ esc close ]
+                                      a apply    esc close

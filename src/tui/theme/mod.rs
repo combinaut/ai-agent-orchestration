@@ -28,6 +28,15 @@ pub(super) fn active() -> Style {
     BOLD.bg(bg).fg(fg)
 }
 
+pub(super) fn button_style(primary: bool) -> Style {
+    let background = if primary {
+        accent()
+    } else {
+        herdr::palette().map_or(Color::Rgb(49, 50, 68), |palette| palette.surface0)
+    };
+    panel::ink_for(background).map_or(MUTED, |ink| BOLD.bg(background).fg(ink))
+}
+
 pub(super) fn clean(text: &str) -> String {
     text.replace(char::is_control, "�")
 }

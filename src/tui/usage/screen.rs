@@ -103,7 +103,7 @@ impl App {
         };
         frame.render_widget(Line::from(hint), window::text_area(row));
         row.y += 1;
-        let (_, close) = window::buttons(frame, row, None, "[ esc close ]", self.appearance.color);
+        let (_, close) = window::buttons(frame, row, None, "esc close", self.appearance.color);
         self.close = close;
     }
 

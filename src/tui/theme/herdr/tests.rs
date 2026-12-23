@@ -74,3 +74,30 @@ fn reset_and_unknown_panel_backgrounds_leave_the_terminal_default() {
         assert_eq!(configured(Some(&config), Some("light")).panel_bg, None);
     }
 }
+
+#[test]
+fn button_background_uses_the_herdr_surface_for_each_mode() {
+    let config = toml::from_str(
+        r##"
+        [theme]
+        name = "tokyo-night"
+        auto_switch = true
+        light_name = "catppuccin-latte"
+        [theme.custom.dark]
+        surface0 = "#123456"
+        "##,
+    )
+    .unwrap();
+    assert_eq!(
+        configured(Some(&config), None).surface0,
+        Color::Rgb(36, 40, 59)
+    );
+    assert_eq!(
+        configured(Some(&config), Some("light")).surface0,
+        Color::Rgb(204, 208, 218)
+    );
+    assert_eq!(
+        configured(Some(&config), Some("dark")).surface0,
+        Color::Rgb(18, 52, 86)
+    );
+}

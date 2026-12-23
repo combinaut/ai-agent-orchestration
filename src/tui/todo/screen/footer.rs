@@ -32,7 +32,7 @@ impl App {
         if matches!(self.mode, Mode::List) && area.height > 1 {
             area.height -= 1;
             let row = Rect::new(area.x, area.bottom(), area.width, 1);
-            let (_, close) = window::buttons(f, row, None, "[ esc close ]", true);
+            let (_, close) = window::buttons(f, row, None, "esc close", true);
             self.hits.push((close, Hit::Close));
         }
         area

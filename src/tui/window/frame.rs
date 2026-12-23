@@ -26,6 +26,14 @@ pub(in crate::tui) fn tab(label: &str, active: bool, color: bool) -> Span<'stati
     Span::styled(format!(" {label} "), style)
 }
 
+pub(in crate::tui) fn button(label: &str, primary: bool, color: bool) -> Line<'static> {
+    if color && (cfg!(test) || std::env::var_os("NO_COLOR").is_none()) {
+        Line::styled(format!(" {label} "), theme::button_style(primary))
+    } else {
+        Line::styled(format!("[ {label} ]"), theme::BOLD)
+    }
+}
+
 pub(in crate::tui) fn buttons(
     frame: &mut Frame,
     area: Rect,
@@ -33,25 +41,27 @@ pub(in crate::tui) fn buttons(
     close: &str,
     color: bool,
 ) -> (Option<Rect>, Rect) {
-    let first = primary.unwrap_or_default();
+    let primary = primary.map(|label| button(label, true, color));
+    let close = button(close, false, color);
+    let width = |line: &Line<'_>| u16::try_from(line.width()).unwrap_or(u16::MAX);
+    let first_width = primary.as_ref().map_or(0, width);
     let gap = u16::from(primary.is_some()) * 2;
-    let size =
-        |s: &str| u16::try_from(unicode_width::UnicodeWidthStr::width(s)).unwrap_or(u16::MAX);
-    let total = size(first).saturating_add(gap).saturating_add(size(close));
+    let total = first_width
+        .saturating_add(gap)
+        .saturating_add(width(&close));
     let x = area.x + area.width.saturating_sub(total) / 2;
-    let first_area = Rect::new(x, area.y, size(first).min(area.width), area.height);
+    let first_area = Rect::new(x, area.y, first_width.min(area.width), area.height);
     let close_x = first_area.right().saturating_add(gap).min(area.right());
     let close_area = Rect::new(
         close_x,
         area.y,
-        size(close).min(area.right() - close_x),
+        width(&close).min(area.right() - close_x),
         area.height,
     );
-    if let Some(label) = primary {
-        let style = if color { theme::active() } else { theme::BOLD };
-        frame.render_widget(Line::styled(label, style), first_area);
-    }
-    let style = if color { theme::MUTED } else { theme::BOLD };
-    frame.render_widget(Line::styled(close, style), close_area);
-    (primary.map(|_| first_area), close_area)
+    let first = primary.map(|line| {
+        frame.render_widget(line, first_area);
+        first_area
+    });
+    frame.render_widget(close, close_area);
+    (first, close_area)
 }

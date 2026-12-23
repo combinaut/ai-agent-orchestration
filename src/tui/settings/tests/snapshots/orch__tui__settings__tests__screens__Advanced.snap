@@ -25,8 +25,8 @@ expression: "picture(&mut app, 94, 28)"
                       │    kill_grace                10                              default
                       │    long_run                  1800                            default
                       │
-                      │
                       │  Sets how long a worker waits for an answer.
                       │  Takes effect on the next run.
+
  Enter edit  u default  / filter
-                                  [ a apply ]  [ esc close ]
+                                     a apply    esc close

@@ -133,4 +133,4 @@ mod panel;
 pub(super) use panel::{Panel, key, show};
 
 mod frame;
-pub(super) use frame::{buttons, divider, tab, text_area};
+pub(super) use frame::{button, buttons, divider, tab, text_area};

@@ -122,9 +122,9 @@ impl Panel for App {
             return;
         }
         let buttons = [
-            ("[a] Apply until reset", Response::Apply),
-            ("[r] Remind in 1 hour", Response::Remind),
-            ("[ esc close ]", Response::Dismiss),
+            ("a Apply until reset", Response::Apply),
+            ("r Remind in 1 hour", Response::Remind),
+            ("esc close", Response::Dismiss),
         ];
         let controls = &buttons[usize::from(self.suggestion.is_none())..];
         let text = Paragraph::new(self.lines()).wrap(Wrap { trim: false });
@@ -137,34 +137,25 @@ impl App {
         let (mut x, mut y) = (0, 0);
         let mut buttons = Vec::with_capacity(controls.len());
         for &(label, action) in controls {
-            let width = u16::try_from(label.len())
+            let line = window::button(label, action == Response::Apply, true);
+            let width = u16::try_from(line.width())
                 .unwrap_or_default()
                 .min(area.width);
             if x + width > area.width {
                 x = 0;
                 y += 1;
             }
-            buttons.push((Rect::new(area.x + x, y, width, 1), label, action));
-            x += width + 1;
+            buttons.push((Rect::new(area.x + x, y, width, 1), line, action));
+            x += width + 2;
         }
         let height = area.height.saturating_sub(y + 1);
-        for (mut rect, label, action) in buttons {
+        for (mut rect, line, action) in buttons {
             rect.y += area.y + height;
             if rect.y >= area.bottom() {
                 break;
             }
             self.hits.push((rect, action));
-            f.render_widget(
-                Line::styled(
-                    label,
-                    if action == Response::Apply {
-                        theme::active()
-                    } else {
-                        theme::MUTED
-                    },
-                ),
-                rect,
-            );
+            f.render_widget(line, rect);
         }
         height
     }

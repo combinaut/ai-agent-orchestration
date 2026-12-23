@@ -153,7 +153,7 @@ fn doctor_shows_apply_and_saves_on_close() {
     app.browse(Key::Char(' ')).unwrap();
     app.visit(Page::Doctor);
     let screen = picture(&mut app, 96, 16);
-    assert!(screen.contains("1 change not applied") && screen.contains("[ a apply ]"));
+    assert!(screen.contains("1 change not applied") && screen.contains("a apply"));
     assert!(screen.contains("Enter fix · f fix all"));
     insta::assert_snapshot!("pending", screen);
     app.browse(Key::Esc).unwrap();

@@ -14,7 +14,7 @@ expression: screen
 ▸ Doctor              │
   Update              │
   Advanced            │
-                      │
  1 change not applied
+
  Enter fix · f fix all · r recheck · / filter
-                                   [ a apply ]  [ esc close ]
+                                      a apply    esc close

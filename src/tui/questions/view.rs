@@ -85,7 +85,7 @@ impl App {
         if !area.is_empty() && matches!(self.mode, Mode::Browse | Mode::Sent) {
             area.height -= 1;
             let row = Rect::new(area.x, area.bottom(), area.width, 1);
-            self.view.close = window::buttons(f, row, None, "[ esc close ]", true).1;
+            self.view.close = window::buttons(f, row, None, "esc close", true).1;
         }
         area
     }

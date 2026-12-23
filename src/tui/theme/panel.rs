@@ -91,6 +91,10 @@ fn contrasting_color(fg: Color, background: f64) -> Color {
         .unwrap_or(target)
 }
 
+pub(super) fn ink_for(background: Color) -> Option<Color> {
+    luminance(background).map(ink)
+}
+
 fn ink(background: f64) -> Color {
     if background > 0.179 {
         Color::Black

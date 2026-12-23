@@ -87,10 +87,10 @@ fn click_selects_each_side() {
     app.event(&click(MouseButton::Left, row.x, row.y));
     assert!(app.side == Side::Page && app.index == 1);
     assert!(app.draft.edits.is_empty());
-    app.event(&click(MouseButton::Left, 34, 27));
+    click_footer(&mut app, Hit::Apply);
     assert_eq!(app.notice, "nothing to apply");
     picture(&mut app, 94, 28);
-    app.event(&click(MouseButton::Left, 47, 27));
+    click_footer(&mut app, Hit::Close);
     assert!(app.finished());
 }
 
@@ -135,7 +135,7 @@ fn accent_moves_to_the_focused_side() {
                 .all(|x| (cells[(x, 3)].bg == accent) == (side == Side::Page))
         );
         assert_eq!(cells[(0, 0)].symbol(), " ");
-        assert!(picture(&mut app, 94, 28).contains("[ a apply ]  [ esc close ]"));
+        assert!(picture(&mut app, 94, 28).contains("a apply    esc close"));
     }
 }
 
@@ -158,4 +158,36 @@ fn longest_pages_scroll_without_losing_settings() {
 fn row_hit_after_draw(app: &mut App) -> Rect {
     picture(app, 94, 28);
     row_hit(app, app.index)
+}
+
+fn click_footer(app: &mut App, action: Hit) {
+    let rect = app
+        .hits
+        .iter()
+        .find_map(|&(rect, hit)| match (action, hit) {
+            (Hit::Apply, Hit::Apply) | (Hit::Close, Hit::Close) => Some(rect),
+            _ => None,
+        })
+        .unwrap();
+    app.event(&click(MouseButton::Left, rect.x, rect.y));
+}
+
+#[test]
+fn blank_row_separates_the_split_from_key_hints() {
+    let (mut app, _home) = setup(Page::Models);
+    let screen = picture(&mut app, 94, 28);
+    let lines: Vec<_> = screen.lines().collect();
+    let hints = lines
+        .iter()
+        .position(|line| line.contains("Enter edit"))
+        .unwrap();
+    assert!(lines[hints - 2].contains('│'));
+    assert_eq!(lines[hints - 1], "");
+    let short = picture(&mut app, 94, 6);
+    let lines: Vec<_> = short.lines().collect();
+    let hints = lines
+        .iter()
+        .position(|line| line.contains("Enter edit"))
+        .unwrap();
+    assert!(lines[hints - 1].contains('│'));
 }

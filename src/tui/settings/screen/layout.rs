@@ -91,6 +91,8 @@ impl App {
             .min(2)
             .min(area.height.saturating_sub(2));
         frame.render_widget(keys, bottom(area, hints).inner(Margin::new(1, 0)));
+        let gap = u16::from(hints > 0 && area.height >= 5);
+        bottom(area, gap);
         let extra = self.feedback();
         if !extra.lines.is_empty() {
             let feedback = Paragraph::new(extra).wrap(wrap);
@@ -136,13 +138,8 @@ impl App {
         {
             return;
         }
-        let (apply, close) = window::buttons(
-            frame,
-            bottom(area, 1),
-            Some("[ a apply ]"),
-            "[ esc close ]",
-            false,
-        );
+        let (apply, close) =
+            window::buttons(frame, bottom(area, 1), Some("a apply"), "esc close", true);
         if let Some(rect) = apply {
             self.hits.push((rect, Hit::Apply));
         }
