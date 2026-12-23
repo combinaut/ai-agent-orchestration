@@ -38,7 +38,7 @@ impl App {
             Focus::Close if self.changes() == 0 => "a retry · s skip · Esc back".into(),
             Focus::Close => "a Apply · s skip · Esc back".into(),
             _ if self.sidebar_open() => self.sidebar.hint().into(),
-            _ if self.update_open() => "←→ tab · a Apply · / filter · Esc/q close".into(),
+            _ if self.update_open() => "a Apply · / filter".into(),
             _ if self.doctor_open() => self.doctor.hint(),
             _ => self.keys(),
         }
@@ -49,21 +49,16 @@ impl App {
             .current()
             .is_some_and(|r| self.draft.writable(r.setting).is_err())
         {
-            return "↑↓ select · a Apply · r revert";
+            return "a Apply · r revert";
         }
-        "←→ tab · ↑↓ select · Space toggle · Shift+↑↓ move · a Apply · r reset · q close"
+        "Space toggle · Shift+↑↓ move · a Apply · r reset"
     }
 
     fn keys(&self) -> String {
         if self.status_open() {
             return self.status_keys().into();
         }
-        let main = match self.tab {
-            Tab::Models | Tab::Panels | Tab::Advanced => {
-                "Enter edit · u default · a Apply · / filter"
-            }
-            _ => "←→ tab · ↑↓ select · Enter edit · u default · a Apply · / filter · Esc/q close",
-        };
+        let main = "Enter edit · u default · a Apply · / filter";
         if self
             .current()
             .is_some_and(|r| self.draft.edits.contains_key(r.setting.env))

@@ -57,7 +57,7 @@ impl App {
             "Settings file: {}",
             clean(&self.store.path().display().to_string())
         );
-        let label = "[ Open in editor · o ]";
+        let label = "[ Open · o ]";
         let room = area.width;
         let width = u16::try_from(path.width()).unwrap_or(u16::MAX);
         let n = u16::try_from(label.width()).unwrap_or_default();
@@ -92,10 +92,7 @@ impl App {
     pub(super) fn footer_rows(&self, frame: &mut Frame, area: &mut Rect) {
         let width = area.width;
         let wrap = Wrap { trim: true };
-        let keys = Paragraph::new(self.footer())
-            .wrap(wrap)
-            .style(FOOTER)
-            .centered();
+        let keys = Paragraph::new(self.footer()).wrap(wrap).style(FOOTER);
         let hints = height(&keys, width)
             .min(2)
             .min(area.height.saturating_sub(2));

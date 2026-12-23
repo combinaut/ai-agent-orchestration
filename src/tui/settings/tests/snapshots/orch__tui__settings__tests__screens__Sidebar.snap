@@ -3,7 +3,7 @@ source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 100, 26)"
 ---
 
-           Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+ Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
  ──────────────────────────────────────────────────────────────────────────────────────────────────
  Architect order (Coordinator always first)
    Coordinator
@@ -26,4 +26,4 @@ expression: "picture(&mut app, 100, 26)"
 
  Open settings in Herdr to edit the sidebar.
  ──────────────────────────────────────────────────────────────────────────────────────────────────
-       ←→ tab · ↑↓ select · Shift+↑↓ move · c colour · e display · a Apply · r reset · q close
+ Shift+↑↓ move · c colour · e display · a Apply · r reset

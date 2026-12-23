@@ -35,12 +35,11 @@ impl App {
             self.tab
         };
         let tabs = super::pages::visible_tabs(active, area.width);
-        let width: u16 = tabs.iter().map(|(_, _, width)| width).sum();
-        let mut x = area.x + (area.width - width) / 2;
+        let mut x = area.x;
         frame.buffer_mut().set_style(area, FOOTER);
         for (tab, name, width) in tabs {
             let rect = Rect::new(x, area.y, width, area.height);
-            let line = Line::from(format!(" {name} "));
+            let line = Line::from(format!("{name}  "));
             frame.render_widget(
                 if active == tab {
                     line.style(ACTIVE)

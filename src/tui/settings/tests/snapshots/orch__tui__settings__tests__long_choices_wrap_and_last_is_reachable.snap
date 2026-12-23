@@ -3,7 +3,7 @@ source: src/tui/settings/tests/mod.rs
 expression: next
 ---
 
-    Source control
+ Source control
  ────────────────────
    a-long-value-that-
  wraps
@@ -12,5 +12,5 @@ expression: next
  Chooses which
  repositories can be
  ────────────────────
-   ↑↓ select · Enter
-   edit · a add · x
+ Enter edit · a add ·
+ x delete · J/K move

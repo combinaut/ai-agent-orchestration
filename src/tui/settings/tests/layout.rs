@@ -4,7 +4,14 @@ use super::*;
 fn sidebar_popup_widths() {
     let (mut app, _home) = setup(Tab::Sidebar);
     for width in [44, 80, 120, 200] {
-        insta::assert_snapshot!(format!("sidebar_{width}"), picture(&mut app, width, 14));
+        let screen = picture(&mut app, width, 14);
+        let rule = format!(" {}", "─".repeat(usize::from(width - 2)));
+        assert_eq!(
+            screen.lines().nth(2),
+            Some(rule.as_str()),
+            "{width} columns"
+        );
+        insta::assert_snapshot!(format!("sidebar_{width}"), screen);
     }
 }
 
@@ -34,14 +41,16 @@ fn popup_frame_has_balanced_edges_and_bottom_keys() {
         let rule = format!(" {} ", "─".repeat(98));
         let line = |y| (0..100).map(|x| cells[(x, y)].symbol()).collect::<String>();
         assert_eq!(line(0), " ".repeat(100), "{name}");
+        assert!(line(1).starts_with(" Sidebar"), "{name}");
         assert_eq!(line(2), rule, "{name}");
         assert_eq!(line(23), rule, "{name}");
         assert!(line(24).contains(" · "), "{name}");
+        assert!(!line(24).starts_with("  "), "{name}");
         assert_eq!(line(25), " ".repeat(100), "{name}");
-        let edges = [(1, 1), (98, 1), (1, 24), (98, 24)];
+        let edges = [(98, 1), (1, 24), (98, 24)];
         assert_eq!(
             edges.map(|point| Some(cells[point].bg)),
-            [crate::tui::theme::FOOTER.bg; 4],
+            [crate::tui::theme::FOOTER.bg; 3],
             "{name}"
         );
     }
@@ -93,6 +102,6 @@ fn narrow_frame_keeps_apply_above_wrapped_keys() {
         "{frame}"
     );
     assert_eq!(lines[6].trim(), "─".repeat(34));
-    assert!(lines[7].contains("←→ tab"));
-    assert_ne!(lines[8], "");
+    assert!(lines[7].contains("Enter edit"), "{frame}");
+    assert!(lines[8].contains("/ filter"), "{frame}");
 }

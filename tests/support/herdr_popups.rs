@@ -60,16 +60,16 @@ fn exercise(root: &Path, outer: &Path, pane: &str) {
         )
     };
     until(|| read().contains("SmokeTest"));
-    for (key, title, name) in [
-        ("t", "Your to-do", "todo"),
-        ("S", "Settings Orchestrator", "settings"),
-        ("U", "AI usage", "usage"),
+    for (key, title, name, ready) in [
+        ("t", "Your to-do", "todo", "q close"),
+        ("S", "Settings Orchestrator", "settings", "e display"),
+        ("U", "AI usage", "usage", "q close"),
     ] {
         run(outer, "herdr", &["pane", "send-keys", pane, "ctrl+b", key]);
         eprintln!("Opening {title}");
         until(|| {
             let frame = read();
-            frame.contains(title) && frame.to_ascii_lowercase().contains("q close")
+            frame.contains(title) && frame.to_ascii_lowercase().contains(ready)
         });
         run(outer, "herdr", &["pane", "send-keys", pane, "esc"]);
         let exit = root.join(format!("{name}.exit"));

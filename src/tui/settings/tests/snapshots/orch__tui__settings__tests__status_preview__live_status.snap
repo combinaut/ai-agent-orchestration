@@ -3,7 +3,7 @@ source: src/tui/settings/tests/status_preview.rs
 expression: "picture(&mut app, 100, 18)"
 ---
 
-           Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+ Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
  ──────────────────────────────────────────────────────────────────────────────────────────────────
  Status line
  > [x] Model                 Opus 5.5
@@ -18,4 +18,4 @@ expression: "picture(&mut app, 100, 18)"
  Chooses which blocks the status line shows and in what order.
  Takes effect on the next run.
  ──────────────────────────────────────────────────────────────────────────────────────────────────
-           ←→ tab · ↑↓ select · Space toggle · Shift+↑↓ move · a Apply · r reset · q close
+ Space toggle · Shift+↑↓ move · a Apply · r reset

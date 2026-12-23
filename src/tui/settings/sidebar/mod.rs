@@ -35,9 +35,9 @@ impl App {
 impl Panel {
     pub(super) fn hint(&self) -> &'static str {
         if self.display {
-            "←→ tab · ↑↓ select · Space change · e order · a Apply · r reset · q close"
+            "Space change · e order · a Apply · r reset"
         } else {
-            "←→ tab · ↑↓ select · Shift+↑↓ move · c colour · e display · a Apply · r reset · q close"
+            "Shift+↑↓ move · c colour · e display · a Apply · r reset"
         }
     }
     pub(super) fn changes(&self) -> usize {

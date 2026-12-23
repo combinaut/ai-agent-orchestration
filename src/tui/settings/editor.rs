@@ -100,13 +100,13 @@ impl Editor {
 impl Entries {
     fn footer(&self) -> &'static str {
         if !self.choices.is_empty() {
-            return "↑↓ select · Space tick · s confirm · Esc discard";
+            return "Space tick · s confirm · Esc discard";
         }
         match self.items.len() {
             0 => "a add · s confirm · Esc discard",
             1 => "Enter edit · a add · x delete · s confirm · Esc discard",
-            200.. => "↑↓ select · Enter edit · x delete · J/K move · s confirm · Esc discard",
-            _ => "↑↓ select · Enter edit · a add · x delete · J/K move · s confirm · Esc discard",
+            200.. => "Enter edit · x delete · J/K move · s confirm · Esc discard",
+            _ => "Enter edit · a add · x delete · J/K move · s confirm · Esc discard",
         }
     }
 

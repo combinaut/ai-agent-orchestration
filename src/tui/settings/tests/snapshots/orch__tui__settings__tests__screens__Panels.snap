@@ -3,7 +3,7 @@ source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 100, 26)"
 ---
 
-           Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+ Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
  ──────────────────────────────────────────────────────────────────────────────────────────────────
  To-do list
  > popup (prefix+t)          [x] on                        default
@@ -26,4 +26,4 @@ expression: "picture(&mut app, 100, 26)"
 
 
  ──────────────────────────────────────────────────────────────────────────────────────────────────
-                             Enter edit · u default · a Apply · / filter
+ Enter edit · u default · a Apply · / filter

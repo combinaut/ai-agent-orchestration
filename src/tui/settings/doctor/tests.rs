@@ -142,7 +142,7 @@ fn doctor_shows_apply_and_saves_on_close() {
     app.visit(Tab::Doctor);
     let screen = picture(&mut app, 96, 16);
     assert!(screen.contains("1 change not applied · a Apply"));
-    assert!(screen.contains("←→ tab · ↑↓ select · Enter fix · f fix all"));
+    assert!(screen.contains("Enter fix · f fix all"));
     insta::assert_snapshot!("pending", screen);
     app.browse(Key::Char('q')).unwrap();
     app.event(&crossterm::event::Event::Key(Key::Char('a').into()));

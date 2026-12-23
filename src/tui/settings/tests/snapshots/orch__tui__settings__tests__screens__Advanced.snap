@@ -3,9 +3,9 @@ source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 100, 26)"
 ---
 
-           Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
+ Sidebar  Status line  Panels  Models  Source control  Doctor  Update  Advanced
  ──────────────────────────────────────────────────────────────────────────────────────────────────
- Settings file: ~/.claude/orchestration.toml  [ Open in editor · o ]
+ Settings file: ~/.claude/orchestration.toml  [ Open · o ]
  ──────────────────────────────────────────────────────────────────────────────────────────────────
  Workers
  > ask_timeout_s             1800                          default
@@ -26,4 +26,4 @@ expression: "picture(&mut app, 100, 26)"
  Sets how long a worker waits for an answer.
  Takes effect on the next run.
  ──────────────────────────────────────────────────────────────────────────────────────────────────
-                             Enter edit · u default · a Apply · / filter
+ Enter edit · u default · a Apply · / filter
