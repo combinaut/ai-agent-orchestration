@@ -79,6 +79,23 @@ esac"#,
 fn failed_watcher_registration_allows_sign_in_and_start() {
     let tmp = home();
     let root = tmp.path();
+    failing_watcher_fixture(root);
+    let (mut master, slave) = terminal::terminal();
+    let child = launch(root, &slave);
+    terminal::picture(&mut master, b"\x1b[?2026l");
+    master
+        .write_all(b"\r\r\r\r/answer/herdr\r/answer/socket\r\r")
+        .unwrap();
+    let done = terminal::picture(&mut master, b"Coordinator.");
+    assert!(done.contains("false") && done.contains("signed"), "{done}");
+    master.write_all(b"\r").unwrap();
+    terminal::picture(&mut master, b"\x1b[?1049l");
+    assert!(exit(&child).success());
+    assert!(root.join("signed-in").is_file());
+    assert!(root.join("focused").is_file());
+}
+
+fn failing_watcher_fixture(root: &Path) {
     providers(root);
     fake(
         root,
@@ -104,17 +121,4 @@ esac"#,
         "watchers.service=true\npr.author='me'\nmodels.coordinator='c'\nmodels.architect='a'\n",
     )
     .unwrap();
-    let (mut master, slave) = terminal::terminal();
-    let child = launch(root, &slave);
-    terminal::picture(&mut master, b"\x1b[?2026l");
-    master
-        .write_all(b"\r\r\r\r/answer/herdr\r/answer/socket\r\r")
-        .unwrap();
-    let done = terminal::picture(&mut master, b"Coordinator.");
-    assert!(done.contains("false") && done.contains("signed"), "{done}");
-    master.write_all(b"\r").unwrap();
-    terminal::picture(&mut master, b"\x1b[?1049l");
-    assert!(exit(&child).success());
-    assert!(root.join("signed-in").is_file());
-    assert!(root.join("focused").is_file());
 }
