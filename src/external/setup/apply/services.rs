@@ -62,6 +62,10 @@ pub(super) fn render(
     };
     context.settings.path.clone_from(&facts.settings.path);
     context.settings.placeholders = values.into_iter().map(|(k, v)| (k.into(), v)).collect();
+    super::super::settings::watcher_defaults(
+        &facts.layout.home,
+        &mut context.settings.placeholders,
+    );
     for action in actions {
         let Action::Write(path) = action else {
             continue;

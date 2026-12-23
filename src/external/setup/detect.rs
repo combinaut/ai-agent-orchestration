@@ -30,9 +30,7 @@ fn checks(facts: &Facts, version: &str) -> Vec<String> {
 pub(crate) fn detect(facts: &Facts) -> Detection {
     let home = &facts.layout.home;
     let herdr = absolute(super::herdr_binary(home));
-    let socket = variable("XDG_CONFIG_HOME")
-        .map_or_else(|| home.join(".config"), PathBuf::from)
-        .join("herdr/herdr.sock");
+    let socket = herdr_socket(home);
     let version = output(&herdr, &["--version"]);
     let checks = checks(facts, &version);
     let author = if facts.settings.families.author {
@@ -49,6 +47,17 @@ pub(crate) fn detect(facts: &Facts) -> Detection {
         bin: herdr.display().to_string(),
         socket: socket.display().to_string(),
     }
+}
+
+pub(super) fn herdr_socket(home: &Path) -> PathBuf {
+    variable("HERDR_SOCKET_PATH").map_or_else(
+        || {
+            variable("XDG_CONFIG_HOME")
+                .map_or_else(|| home.join(".config"), PathBuf::from)
+                .join("herdr/herdr.sock")
+        },
+        PathBuf::from,
+    )
 }
 
 fn absolute(bin: PathBuf) -> PathBuf {

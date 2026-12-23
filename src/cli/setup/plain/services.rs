@@ -2,6 +2,16 @@ use super::{Action, Facts, Write, io};
 use crate::domain::setup::{System, plan, quote};
 use std::path::Path;
 
+pub(super) fn installation_notice(facts: &Facts, out: &mut impl Write) -> io::Result<()> {
+    if !facts.links_only && facts.settings.services_enabled() && !facts.units.migration_pending {
+        writeln!(
+            out,
+            "Setup installs watcher services by default. Set watchers.service = false to opt out."
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) fn guidance(f: &Facts, out: &mut impl Write) -> io::Result<usize> {
     if !f.settings.services_enabled() {
         return Ok(0);

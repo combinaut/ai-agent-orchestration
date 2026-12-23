@@ -31,6 +31,7 @@ pub(super) fn matches(root: &Path, plan: &str) {
                     .join(".orch/setup/backups/DATE");
                 expected.insert((dir.join(path.file_name().unwrap()), None));
             }
+            "register" if cfg!(target_os = "linux") => systemd_link(&mut expected, root, path),
             "activate" => aliases(root, &mut expected),
             _ => (),
         }
@@ -38,6 +39,15 @@ pub(super) fn matches(root: &Path, plan: &str) {
     let actual = installed(root);
     let differences: Vec<_> = actual.symmetric_difference(&expected).collect();
     assert!(differences.is_empty(), "{differences:#?}");
+}
+
+fn systemd_link(expected: &mut Paths, root: &Path, path: &Path) {
+    let unit = root
+        .canonicalize()
+        .unwrap()
+        .join(".config/systemd/user")
+        .join(path.file_name().unwrap());
+    expected.insert((unit, Some(path.into())));
 }
 
 fn aliases(root: &Path, expected: &mut Paths) {

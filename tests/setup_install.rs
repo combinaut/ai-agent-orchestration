@@ -7,7 +7,11 @@ fn home() -> setup_fixture::Home {
     fs::create_dir(root.join("bin")).unwrap();
     for name in ["launchctl", "systemctl", "herdr", "gh"] {
         let stub = root.join("bin").join(name);
-        fs::write(&stub, "#!/bin/sh\nexit 1\n").unwrap();
+        let fixture = match name {
+            "launchctl" | "systemctl" => integrations::DEFAULT_MANAGER,
+            _ => "#!/bin/sh\nexit 1\n",
+        };
+        fs::write(&stub, fixture).unwrap();
         fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
     }
     fs::create_dir(root.join(".claude")).unwrap();
@@ -61,11 +65,7 @@ fn install_env(root: &Path, adapter: &str) -> String {
     assert!(output.contains("Done:"));
     assert_eq!(output.matches("@step done ").count(), 5);
     assert!(!output.contains("@step failed"));
-    output
-        .lines()
-        .find(|line| line.starts_with("Done:"))
-        .unwrap()
-        .to_owned()
+    output.into_owned()
 }
 
 fn contents(path: &Path, home: &Path) -> String {

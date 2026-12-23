@@ -4,6 +4,7 @@ use std::path::Path;
 pub(super) struct Group {
     pub title: &'static str,
     pub rows: Vec<(usize, String)>,
+    pub registers_services: bool,
 }
 
 fn file(p: &Path) -> &'static str {
@@ -51,12 +52,15 @@ pub(super) fn groups(actions: &[Action]) -> Vec<Group> {
     for (i, a) in actions.iter().enumerate() {
         let title = group(a);
         let row = (i, a.to_string().replace('\t', "  "));
+        let registers_services = matches!(a, Action::Register(_));
         if let Some(g) = result.iter_mut().find(|g| g.title == title) {
             g.rows.push(row);
+            g.registers_services |= registers_services;
         } else {
             result.push(Group {
                 title,
                 rows: vec![row],
+                registers_services,
             });
         }
     }

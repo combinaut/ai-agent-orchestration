@@ -59,6 +59,9 @@ impl App {
             rows.push(self.note.into());
         }
         rows.extend(self.backup.clone());
+        if self.groups.iter().any(|g| g.registers_services) {
+            rows.push("Setup installs watcher services by default.".into());
+        }
         rows.push(self.summary.clone());
         rows.extend(self.refusals.iter().cloned());
     }

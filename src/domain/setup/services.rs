@@ -137,9 +137,6 @@ pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
         .content(&marker)
         .is_none_or(|s| s.trim() != facts.units.revision)
         || facts.settings.needs_write;
-    if facts.settings.services.is_none() && facts.switching {
-        return;
-    }
     let stale = facts
         .units
         .services

@@ -1,4 +1,4 @@
-use super::super::{runtime::run, services::CONFIG};
+use super::super::{integrations::DEFAULT_MANAGER, runtime::run, services::CONFIG};
 use super::*;
 use serde_json::Value;
 
@@ -67,21 +67,10 @@ case "$*" in
 esac
 exit 0
 "#;
-const MANAGER: &str = r#"#!/bin/sh
-case "$1" in
- print) test -f "$HOME/bin/${2##*/}";;
- bootstrap) file=${3##*/}; touch "$HOME/bin/${file%.plist}";;
- --user) case "$2" in
-    is-active) test -e "$HOME/.config/systemd/user/$4";;
-    enable|link) mkdir -p "$HOME/.config/systemd/user"; ln -sf "${4:-$3}" "$HOME/.config/systemd/user/";;
- esac;;
-esac
-"#;
-
 fn configured(root: &Path) {
     fs::write(root.join("bin/herdr"), HERDR).unwrap();
     for manager in ["launchctl", "systemctl"] {
-        fs::write(root.join("bin").join(manager), MANAGER).unwrap();
+        fs::write(root.join("bin").join(manager), DEFAULT_MANAGER).unwrap();
     }
     fs::write(root.join(".orch/settings.toml"), CONFIG).unwrap();
 }

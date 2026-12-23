@@ -155,7 +155,7 @@ impl TomlSettings<'_> {
 }
 impl Settings {
     pub(crate) fn services_enabled(&self) -> bool {
-        self.services == Some(true)
+        self.services.unwrap_or(true)
     }
     pub(crate) fn parse(path: PathBuf, text: &str) -> Result<Self, Error> {
         let table = text

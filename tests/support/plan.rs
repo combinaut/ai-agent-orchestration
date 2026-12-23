@@ -134,7 +134,7 @@ fn verify_actions(root: &Path, plan: &str) {
                     .join(env!("CARGO_PKG_VERSION"))
             ),
             "merge" => parity::merged(path, fields[2]),
-            "write" => assert!(path.is_file(), "{row}"),
+            "write" | "register" => assert!(path.is_file(), "{row}"),
             "backup" | "relocate" | "note" => (),
             _ => panic!("{row}"),
         }

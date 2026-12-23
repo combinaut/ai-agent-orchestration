@@ -27,7 +27,11 @@ esac
 fn migrate_repair_and_disable() {
     let tmp = home();
     let root = tmp.path();
-    install(root);
+    let initial = command(root, "none")
+        .env("ORCH_WATCHERS_SERVICE", "0")
+        .output()
+        .unwrap();
+    assert!(initial.status.success(), "{initial:?}");
     let dir = root.join("Library/LaunchAgents");
     let names = legacy_jobs(root, &dir);
     let mut cmd = command(root, "none");

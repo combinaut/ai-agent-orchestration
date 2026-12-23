@@ -184,3 +184,11 @@ fn upgrade_stops_old_generation_before_registration() {
         .collect();
     assert_eq!(registered, ["context.service", "map.timer"]);
 }
+
+#[test]
+fn explicit_watcher_opt_out_overrides_the_default() {
+    for (config, enabled) in [("", true), ("watchers.service = false", false)] {
+        let settings = Settings::parse("settings.toml".into(), config).unwrap();
+        assert_eq!(settings.services_enabled(), enabled);
+    }
+}

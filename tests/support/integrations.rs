@@ -17,6 +17,21 @@ esac
 exit 0
 "#;
 
+pub(super) const DEFAULT_MANAGER: &str = r#"#!/bin/sh
+case "$1" in
+    print) test -f "$HOME/bin/${2##*/}";;
+    bootstrap) file=${3##*/}; /usr/bin/touch "$HOME/bin/${file%.plist}";;
+    bootout) /bin/rm -f "$HOME/bin/${2##*/}";;
+    --user)
+        units="$HOME/.config/systemd/user"
+        case "$2" in
+            is-active) test -e "$units/$4";;
+            enable|link) /bin/mkdir -p "$units"; /bin/ln -sf "${4:-$3}" "$units/";;
+            disable) /bin/rm -f "$units/$4";;
+        esac;;
+esac
+"#;
+
 #[test]
 fn offline_plugins_font_keys_and_services() {
     let temp = home();
@@ -27,11 +42,12 @@ fn offline_plugins_font_keys_and_services() {
     }
     fs::write(
         root.join(".claude/orchestration.toml"),
-        "[watchers]\nservice=true\n[herdr]\nbin='/bin/herdr'\nsocket='/a&b'\n[pr]\nauthor='me'\n",
+        "[herdr]\nbin='/bin/herdr'\nsocket='/a&b'\n[pr]\nauthor='me'\n",
     )
     .unwrap();
     let output = install_env(root, "herdr");
     assert!(!output.contains("Run herdr server reload-config"));
+    assert!(output.contains("Setup installs watcher services by default"));
     check_integrations(root);
 }
 

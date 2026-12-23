@@ -119,8 +119,8 @@ repo_path = ""
 env = ""
 
 [watchers]
-# Register the watchers as launchd or systemd user services; needs herdr.bin and herdr.socket
-service = false
+# Register watcher services with launchd or systemd. Set false to opt out.
+service = true
 # GitHub search scope for the PR watchers, for example "org:acme"
 pr_scope = ""
 # Model label in dispatch records; empty leaves it out

@@ -11,7 +11,6 @@ expression: "picture_at(&mut app, 84, 26)"
 
   one Coordinator · many architects · workers in panes you can watch
 
-  ✔ macOS · arm64
   ✔ git version 2
   ✔ herdr 0.9.5
   ○ Sidebar icon font  will install
@@ -25,6 +24,7 @@ expression: "picture_at(&mut app, 84, 26)"
   ✔ Herdr executable: ~/.local/bin/herdr
   ✔ Herdr socket: /tmp/herdr.sock
 
+  Setup installs watcher services by default.
   Plan: 1 folder, 1 link, 3 other changes, 64 already linked
 
   Enter  install      Esc  quit

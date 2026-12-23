@@ -65,6 +65,7 @@ pub(super) fn settings(
         env::current_exe()?.display().to_string(),
     );
     placeholder_overrides(&mut settings);
+    watcher_defaults(home, &mut settings.placeholders);
     Ok(settings)
 }
 
@@ -78,6 +79,21 @@ pub(super) fn placeholder_overrides(settings: &mut Settings) {
     ] {
         if let Some(value) = variable(key) {
             settings.placeholders.insert(key.into(), value);
+        }
+    }
+}
+
+pub(super) fn watcher_defaults(
+    home: &Path,
+    values: &mut std::collections::BTreeMap<String, String>,
+) {
+    for (key, path) in [
+        ("ORCH_HERDR_BIN", super::herdr_binary(home)),
+        ("ORCH_HERDR_SOCKET", super::detect::herdr_socket(home)),
+    ] {
+        let value = values.entry(key.into()).or_default();
+        if value.is_empty() {
+            *value = path.display().to_string();
         }
     }
 }

@@ -43,7 +43,7 @@ fn notes(facts: &Facts, out: &mut impl Write) -> io::Result<usize> {
     if !facts.settings.services_enabled() {
         writeln!(
             out,
-            "{:<15} watcher services (set ORCH_WATCHERS_SERVICE=\"1\" in {} to render them)",
+            "{:<15} watcher services (set watchers.service = true in {} to install them)",
             "skipped",
             facts.settings.path.display()
         )?;
@@ -86,6 +86,7 @@ pub(super) fn run(session: &Session) -> Result<(), Error> {
     if crate::external::setup::relocating(facts) {
         writeln!(out, "Backup: {}", session.backup.display())?;
     }
+    services::installation_notice(facts, &mut out)?;
     let mut progress = Progress::begin(facts, &mut out)?;
     let mut linked = 0;
     let mut backups = 0;

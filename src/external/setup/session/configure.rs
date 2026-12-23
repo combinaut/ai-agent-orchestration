@@ -19,5 +19,6 @@ pub(super) fn configure(
     facts.settings.families = parsed.families;
     facts.settings.placeholders = parsed.placeholders;
     setup::settings::placeholder_overrides(&mut facts.settings);
+    setup::settings::watcher_defaults(&facts.layout.home, &mut facts.settings.placeholders);
     Ok(())
 }
