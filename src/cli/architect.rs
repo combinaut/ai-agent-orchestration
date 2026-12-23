@@ -62,7 +62,7 @@ pub(super) fn run(action: Architect) -> Result<()> {
                 &area,
                 &cwd,
                 workspace.as_deref(),
-                &paths.orch.state("start"),
+                &paths,
                 &settings::values()?,
             )?;
             println!("PANE {pane} SESSION {}", names.session);
@@ -94,6 +94,7 @@ fn status_path(workspace: Option<String>, mut legacy: Vec<String>) -> Result<()>
                 }),
         );
     }
+    legacy.extend(status_file::parked_aliases(&dir, &workspace)?);
     legacy.extend([format!("architect-{workspace}"), workspace.clone()]);
     let path = status_file::update(&dir, &workspace, &legacy, |path| Ok(path.to_path_buf()))?;
     println!("{}", path.display());

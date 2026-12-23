@@ -1,5 +1,8 @@
 use super::{Command, Path, Result, env, fs, json, ok, start::worker};
 
+#[path = "architect/status.rs"]
+mod status;
+
 pub(super) fn fake(words: &[&str]) -> serde_json::Value {
     match words {
         ["agent", "list"] => json!({"agents":[
@@ -16,11 +19,13 @@ pub(super) fn fake(words: &[&str]) -> serde_json::Value {
         ["tab", "create", ..] => json!({
             "tab":{"tab_id":"w4:t2"},"root_pane":{"pane_id":"w4:p2"}
         }),
-        ["tab" | "workspace", "rename", ..]
-        | ["pane" | "workspace", "report-metadata", ..]
-        | ["pane", "close", "w2:p1"] => {
+        [scope @ ("pane" | "workspace"), "report-metadata", ..] => {
+            if env::var("FAIL_METADATA").as_deref() == Ok(scope) {
+                std::process::exit(1);
+            }
             json!({})
         }
+        ["tab" | "workspace", "rename", ..] | ["pane", "close", "w2:p1" | "w4:p2"] => json!({}),
         ["agent", "start", args @ ..] => {
             if env::var_os("FAIL_START").is_some() {
                 std::process::exit(1);
@@ -80,7 +85,8 @@ pub(super) fn checks() -> Result {
     check_names(home)?;
     duplicate(home)?;
     occupied_workspace(home)?;
-    failed_start(home)
+    failed_start(home)?;
+    status::checks()
 }
 
 fn occupied_workspace(home: &Path) -> Result {

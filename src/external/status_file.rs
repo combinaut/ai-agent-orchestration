@@ -7,6 +7,7 @@ use std::{
 };
 
 const PREFIX: &str = "workspace-";
+const PARKED: &str = "Paused: parked workspace=";
 
 pub(crate) fn directory(claude: &Path, configured: &str) -> PathBuf {
     if configured.is_empty() {
@@ -44,6 +45,41 @@ pub(crate) fn aliases(name: &str) -> [String; 3] {
     ]
 }
 
+pub(crate) fn parked_aliases(dir: &Path, id: &str) -> io::Result<Vec<String>> {
+    let marker = format!("{PARKED}{id}");
+    let paths = super::watch::batch(dir, "md").map_err(io::Error::other)?;
+    Ok(paths
+        .iter()
+        .filter_map(|path| parked_alias(path, &marker))
+        .collect())
+}
+
+fn parked_alias(path: &Path, marker: &str) -> Option<String> {
+    let name = path.file_stem()?.to_str()?;
+    if !safe(name) || workspace(name).is_some() {
+        return None;
+    }
+    let text = publish::read(path).ok()?;
+    text.lines()
+        .any(|line| line.trim_end() == marker)
+        .then(|| name.to_owned())
+}
+
+pub(crate) fn archive(dir: &Path, id: &str) -> io::Result<()> {
+    if !dir.try_exists()? {
+        return Ok(());
+    }
+    update(dir, id, &[], |path| {
+        if !path.try_exists()? {
+            return Ok(());
+        }
+        let date = jiff::Timestamp::now().strftime("%Y%m%dT%H%M%S%.fZ");
+        let archived = path.with_extension(format!("md.{date}"));
+        fs::hard_link(path, archived)?;
+        fs::remove_file(path)
+    })
+}
+
 pub(crate) fn update<T>(
     dir: &Path,
     id: &str,
@@ -72,7 +108,11 @@ fn migrate(source: &Path, target: &Path) -> io::Result<()> {
         return fs::rename(source, target);
     }
     let mut current = publish::read(target)?;
-    for (heading, _, body) in sections(&original) {
+    let active = original
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with(PARKED))
+        .collect::<String>();
+    for (heading, _, body) in sections(&active) {
         add_section(&mut current, heading, body);
     }
     publish::write(target, &current)?;
@@ -142,10 +182,15 @@ fn status_merge_preserves_line_prefixes() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("arch-lead.md");
     let target = dir.path().join("workspace-a.md");
-    fs::write(&source, "## Waits on the user\n- merge PR 34").unwrap();
+    fs::write(
+        &source,
+        "Paused: parked workspace=a\n## Waits on the user\n- merge PR 34",
+    )
+    .unwrap();
     fs::write(&target, "## Waits on the user\n- merge PR 340\n").unwrap();
     migrate(&source, &target).unwrap();
     let merged = fs::read_to_string(target).unwrap();
+    assert!(!merged.contains("Paused: parked workspace="), "{merged}");
     for line in ["- merge PR 340", "- merge PR 34"] {
         assert!(merged.lines().any(|row| row == line), "{merged}");
     }

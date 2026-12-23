@@ -1,18 +1,31 @@
 use super::{Client, Error, Herdr, Result, Values, claude, lock};
-use crate::domain::agents::{
-    architect::{Names, check_workspace},
-    start::valid_pane,
-    text,
+use crate::{
+    domain::agents::{
+        architect::{Names, check_workspace},
+        start::valid_pane,
+        text,
+    },
+    external::status_file,
+    paths::Paths,
 };
 use serde_json::Value;
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+struct Placement<'a> {
+    workspace: Option<&'a str>,
+    owner: &'a str,
+    status_dir: PathBuf,
+}
 
 pub(crate) fn start(
     names: &Names,
     area: &str,
     cwd: &Path,
     workspace: Option<&str>,
-    state: &Path,
+    paths: &Paths,
     values: &Values,
 ) -> Result<String> {
     let model = values["ORCH_ARCHITECT_MODEL"].trim();
@@ -26,7 +39,8 @@ pub(crate) fn start(
         remote: values["ORCH_REMOTE_CONTROL_ARCHITECTS"] == "1",
     };
     let cwd = cwd.to_str().ok_or(Error::Usage("cwd must be UTF-8"))?;
-    fs::create_dir_all(state)?;
+    let state = paths.orch.state("start");
+    fs::create_dir_all(&state)?;
     let _guard = lock::shared(&state.join("architect.lock"))?;
     let client = Client::new(values, None);
     let listing = client.query(&["agent", "list"])?;
@@ -37,7 +51,15 @@ pub(crate) fn start(
     if let Some(space) = workspace {
         check_workspace(&listing, space)?;
     }
-    launch(&client, names, area, cwd, workspace, owner, &session)
+    let placement = Placement {
+        workspace,
+        owner,
+        status_dir: status_file::directory(
+            paths.claude.root(),
+            &values["ORCH_USER_TODO_STATUS_DIR"],
+        ),
+    };
+    launch(&client, names, area, cwd, &placement, &session)
 }
 
 fn launch(
@@ -45,22 +67,15 @@ fn launch(
     names: &Names,
     area: &str,
     cwd: &str,
-    workspace: Option<&str>,
-    owner: &str,
+    placement: &Placement<'_>,
     session: &claude::Session<'_>,
 ) -> Result<String> {
-    let opened = open(client, names, cwd, workspace)?;
+    let opened = open(client, names, cwd, placement.workspace)?;
     let pane = id(&opened["root_pane"], "pane_id")?;
-    let space = workspace.unwrap_or(text(&opened["workspace"], "workspace_id"));
-    if let Err(error) = prepare(
-        client,
-        names,
-        &opened,
-        pane,
-        space,
-        owner,
-        workspace.is_some(),
-    ) {
+    let space = placement
+        .workspace
+        .unwrap_or(text(&opened["workspace"], "workspace_id"));
+    if let Err(error) = prepare(client, names, &opened, pane, space, placement) {
         return Err(close_failed_pane(client, pane, error));
     }
     let prompt = format!(
@@ -115,37 +130,65 @@ fn prepare(
     opened: &Value,
     pane: &str,
     space: &str,
-    owner: &str,
-    existing: bool,
+    placement: &Placement<'_>,
 ) -> Result<()> {
     if !valid_pane(space) {
         return Err(Error::Invalid("missing Herdr workspace id"));
     }
-    if existing {
-        client.query(&["workspace", "rename", space, &names.area])?;
-    } else {
+    if placement.workspace.is_none() {
         let tab = id(&opened["tab"], "tab_id")?;
-        client.query(&["tab", "rename", tab, &names.session])?;
+        step(
+            client,
+            &["tab", "rename", tab, &names.session],
+            "tab rename",
+        )?;
     }
-    client.query(&[
-        "pane",
-        "report-metadata",
-        pane,
-        "--source",
-        "orchestrate",
-        "--token",
-        "role=architect",
-    ])?;
-    client.query(&[
-        "workspace",
-        "report-metadata",
-        space,
-        "--source",
-        "orchestrate",
-        "--token",
-        &format!("owner={owner}"),
-    ])?;
-    Ok(())
+    metadata(client, pane, space, placement.owner)?;
+    if placement.workspace.is_some() {
+        return step(
+            client,
+            &["workspace", "rename", space, &names.area],
+            "workspace rename",
+        );
+    }
+    status_file::archive(&placement.status_dir, space)
+        .map_err(|error| Error::Message(format!("archive status for {space}: {error}")))
+}
+
+fn metadata(client: &Client, pane: &str, space: &str, owner: &str) -> Result<()> {
+    step(
+        client,
+        &[
+            "pane",
+            "report-metadata",
+            pane,
+            "--source",
+            "orchestrate",
+            "--token",
+            "role=architect",
+        ],
+        "pane metadata",
+    )?;
+    step(
+        client,
+        &[
+            "workspace",
+            "report-metadata",
+            space,
+            "--source",
+            "orchestrate",
+            "--token",
+            &format!("owner={owner}"),
+        ],
+        "workspace metadata",
+    )
+}
+
+fn step(client: &Client, args: &[&str], label: &str) -> Result<()> {
+    client
+        .query(args)
+        .map(|_| ())
+        .map_err(|error| Error::Message(format!("{label}: {error}")))
 }
 
 fn id<'a>(row: &'a Value, key: &str) -> Result<&'a str> {
