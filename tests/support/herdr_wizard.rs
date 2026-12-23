@@ -54,7 +54,10 @@ pub(super) fn repeat(root: &Path) {
     let capture = || setup_tree::Tree::capture(root, true, &runtime);
     let before = capture();
     let plan = run(root, "orch", &["setup", "plan"]);
-    assert_eq!(plan, "");
+    assert_eq!(
+        plan,
+        "Background watchers were not registered because the home folder is not the account's own.\n"
+    );
     run(root, "orch", &["setup"]);
     before.compare(&capture());
 }
