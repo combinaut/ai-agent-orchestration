@@ -22,16 +22,16 @@ class BindSelfTests(IsolatedTestCase):
         sessions = self.home / ".claude/sessions"
         sessions.mkdir()
         self.socket = str(self.home / "4242.sock")
-        (sessions / "4242.json").write_text(
+        self.session_file = sessions / "4242.json"
+        self.write_session(procStart="start", startedAt=1760000000000)
+        self.outside = self.home / "outside.json"
+
+    def write_session(self, **marks):
+        self.session_file.write_text(
             json.dumps(
-                {
-                    "messagingSocketPath": self.socket,
-                    "sessionId": "sess",
-                    "procStart": "start",
-                }
+                dict(pid=4242, messagingSocketPath=self.socket, sessionId="sess", **marks)
             )
         )
-        self.outside = self.home / "outside.json"
 
     def run_bind(self, *outputs):
         env = dict(
@@ -58,6 +58,25 @@ class BindSelfTests(IsolatedTestCase):
             self.assertEqual(
                 json.loads((self.bindings / name).read_text())["token"], "secret"
             )
+
+    def test_binding_records_the_session_process_mark(self):
+        output = self.bindings / "coordinator.json"
+        for marks, expected in (
+            (dict(procStart="start", startedAt=1760000000000), "start"),
+            (dict(startedAt=1760000000000), 1760000000000),
+        ):
+            with self.subTest(marks=marks):
+                self.write_session(**marks)
+                result = self.run_bind(output)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(output.read_text())["proc_start"], expected)
+
+    def test_session_without_a_process_mark_is_refused(self):
+        self.write_session()
+        result = self.run_bind(self.bindings / "coordinator.json")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no process start mark", result.stderr)
+        self.assertEqual(list(self.bindings.iterdir()), [])
 
     def test_dot_dot_path_that_ends_outside_is_refused(self):
         result = self.run_bind(f"{self.bindings}/../../../../outside.json")

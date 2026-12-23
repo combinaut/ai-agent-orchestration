@@ -12,6 +12,10 @@ from status_file import unfenced_lines
 PARKED_WORKSPACE = re.compile(r"Paused: parked workspace=([A-Za-z0-9_-]+)[ \t]*")
 
 
+def session_process_mark(session):
+    return session.get("procStart", session.get("startedAt"))
+
+
 def parked_workspaces(status_dir):
     workspaces = set()
     for path in status_dir.glob("*.md"):
@@ -52,9 +56,11 @@ def owns_session(value):
     )
     if not isinstance(session, dict):
         raise ValueError("session file is not an object")
+    process_mark = session_process_mark(session)
     if (
-        value["session_id"] != session.get("sessionId")
-        or value["proc_start"] != session.get("procStart")
+        process_mark is None
+        or value["session_id"] != session.get("sessionId")
+        or value["proc_start"] != process_mark
         or value["socket"] != session.get("messagingSocketPath")
     ):
         raise ValueError("session binding changed; owner must rebind")

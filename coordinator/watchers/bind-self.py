@@ -12,6 +12,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from peer_binding import session_process_mark
+
 BINDINGS = Path.home() / ".claude/coordinator/watchers/bindings"
 NAME = re.compile(r"(coordinator|architect-[A-Za-z0-9_-]+)\.json")
 
@@ -38,12 +40,15 @@ pid = int(Path(path).stem)
 record = json.loads((Path.home() / ".claude/sessions" / f"{pid}.json").read_text())
 if record["messagingSocketPath"] != path:
     raise ValueError("recipient registry mismatch")
+process_mark = session_process_mark(record)
+if process_mark is None:
+    sys.exit("bind-self: session record has no process start mark")
 value = {
     "pid": pid,
     "socket": path,
     "token": token,
     "session_id": record["sessionId"],
-    "proc_start": record["procStart"],
+    "proc_start": process_mark,
 }
 try:
     info = args.output.lstat()

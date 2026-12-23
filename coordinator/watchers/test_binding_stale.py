@@ -164,7 +164,7 @@ class ReusedPidTests(IsolatedTestCase):
         self.alive = False
         self.write_binding("architect-session")
 
-    def write_binding(self, session, pid=1234):
+    def write_binding(self, session, pid=1234, proc_start="start"):
         self.path.write_text(
             json.dumps(
                 dict(
@@ -172,18 +172,20 @@ class ReusedPidTests(IsolatedTestCase):
                     session_id=session,
                     token="t",
                     socket=f"/tmp/cc-socks/{pid}.sock",
-                    proc_start="start",
+                    proc_start=proc_start,
                 )
             )
         )
         self.path.chmod(0o600)
 
-    def write_session(self, **override):
+    def write_session(self, *, legacy=True, **override):
         data = dict(
+            pid=1234,
             sessionId="architect-session",
-            procStart="start",
             messagingSocketPath="/tmp/cc-socks/1234.sock",
         )
+        if legacy:
+            data.update(procStart="start", startedAt=1760000000000)
         data.update(override)
         (self.sessions / "1234.json").write_text(json.dumps(data))
 
@@ -213,6 +215,22 @@ class ReusedPidTests(IsolatedTestCase):
         self.alive = True
         self.assertEqual(self.lines(), [])
         self.assertNotIn("stale_bindings", self.cursor)
+
+    def test_started_at_matches_until_the_same_pid_gets_another_start_time(self):
+        self.alive = True
+        self.write_binding("architect-session", proc_start=1760000000000)
+        self.write_session(legacy=False, startedAt=1760000000000)
+        self.assertEqual(self.lines(), [])
+        self.write_session(legacy=False, startedAt=1760000000001)
+        self.assertEqual(len(self.lines()), 1)
+        self.assertEqual(self.lines(), [])
+
+    def test_missing_process_mark_is_stale_even_with_a_null_binding_mark(self):
+        self.alive = True
+        self.write_binding("architect-session", proc_start=None)
+        self.write_session(legacy=False)
+        self.assertEqual(len(self.lines()), 1)
+        self.assertEqual(self.lines(), [])
 
     def test_live_pid_with_other_session_alerts_once(self):
         self.alive = True
