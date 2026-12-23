@@ -117,10 +117,8 @@ fn fail_sidebar_write(master: &mut fs::File, listener: &UnixListener, root: &Pat
     master.write_all(b"a").unwrap();
     snapshot(listener, true);
     let screen = picture(master, b"\x1b[?25l");
-    assert!(
-        screen.contains(target.file_name().unwrap().to_str().unwrap()),
-        "{screen}"
-    );
+    assert!(screen.contains("expected regular file"), "{screen}");
+    assert!(target.is_dir());
     assert!(!root.join(".orch/settings.toml").exists());
     fs::remove_dir(target).unwrap();
 }
