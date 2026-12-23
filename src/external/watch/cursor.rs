@@ -30,6 +30,10 @@ impl Store {
             json!({})
         };
         pending::restore(self, &mut data, now)?;
+        self.sync_modes(&mut data, now, configured)?;
+        atomic(&path, &serde_json::to_vec(&data)?)
+    }
+    fn sync_modes(&self, data: &mut Value, now: i64, configured: bool) -> Result<()> {
         for mode in [
             Mode::Context,
             Mode::Workers,
@@ -47,15 +51,19 @@ impl Store {
                 continue;
             }
             let name = mode.name();
-            if let Err(e) = self.replay(name, &data[name], now) {
-                eprintln!("watch: reading {name}: {e}");
-                continue;
+            match self.replay(name, &data[name], now) {
+                Err(e) if e.database_busy() => return Err(e),
+                Err(e) => {
+                    eprintln!("watch: reading {name}: {e}");
+                    continue;
+                }
+                Ok(()) => {}
             }
             self.heartbeat(name, now)?;
             let (seq,since,stale):(i64,i64,bool)=self.conn.query_row("SELECT seq,since,coalesce(stale,0) FROM cursors LEFT JOIN health USING(mode) WHERE mode=?",[name],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
             data[name] = json!({"seq":seq,"since":since,"stale":stale});
         }
-        atomic(&path, &serde_json::to_vec(&data)?)
+        Ok(())
     }
     fn cursor_name(&self) -> &'static str {
         if self.preview {
@@ -106,7 +114,7 @@ impl Store {
         } else {
             Value::Null
         };
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.write_transaction()?;
         let seen: Option<i64> = tx
             .query_row("SELECT seq FROM cursors WHERE mode=?", [name], |r| r.get(0))
             .optional()?;

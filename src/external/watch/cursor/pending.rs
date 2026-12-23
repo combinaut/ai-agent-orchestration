@@ -12,7 +12,7 @@ pub(super) fn restore(db: &Store, data: &mut Value, now: i64) -> Result<()> {
     let feed = map.remove("pending_feed").unwrap_or_default();
     let outbox = map.remove("outbox").unwrap_or_default();
     let fingerprint = Sha256::digest(serde_json::to_vec(&(&feed, &outbox))?);
-    let tx = db.conn.unchecked_transaction()?;
+    let tx = db.write_transaction()?;
     let fresh=tx.execute("INSERT INTO migration VALUES('cursor',?) ON CONFLICT(source) DO UPDATE SET fingerprint=excluded.fingerprint WHERE fingerprint!=excluded.fingerprint",[&fingerprint[..]])?;
     if fresh == 0 {
         return Ok(());

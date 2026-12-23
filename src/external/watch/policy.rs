@@ -77,7 +77,9 @@ fn held(tx: &Transaction<'_>, k: &str, mode: &str, a: &Alert, now: i64) -> Resul
 impl Store {
     pub(crate) fn release(&mut self, cfg: &Values, now: i64) -> Result<()> {
         let seconds = |name: &str| cfg[name].parse::<i64>().unwrap_or(1800).clamp(0, 86400);
-        let tx = self.conn.transaction()?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         tx.execute("DELETE FROM quiet WHERE at<=?", [now - 86400])?;
         tx.execute("DELETE FROM folded WHERE at<=?", [now - 86400])?;
         let due = now - seconds("ORCH_ALERT_QUIET_S");
@@ -122,7 +124,10 @@ mod tests {
             ("ORCH_ALERT_QUIET_S", "20".into()),
             ("ORCH_ALERT_DIGEST_S", "30".into()),
         ]);
-        let tx = db.conn.transaction().unwrap();
+        let tx = db
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .unwrap();
         apply(&tx, "host", &[Alert::clear("HOST LOAD 41")], 1).unwrap();
         apply(&tx, "host", &[Alert::start("HOST LOAD 40")], 2).unwrap();
         apply(&tx, "workers", &[Alert::clear("WORKER p1 closed")], 2).unwrap();

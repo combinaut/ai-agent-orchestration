@@ -29,7 +29,9 @@ impl Store {
         self.binding_events(stale, now)
     }
     fn binding_events(&mut self, stale: Vec<(String, String, String)>, now: i64) -> Result<()> {
-        let tx = self.conn.transaction()?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let mut events = vec![];
         let start: i64 = tx.query_row(
             "SELECT coalesce(max(rowid),0) FROM stale_bindings",

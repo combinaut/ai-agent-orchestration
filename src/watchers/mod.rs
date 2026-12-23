@@ -93,8 +93,23 @@ pub(crate) enum Error {
     Invalid(String),
     #[error("scan failed (exit {0})")]
     Child(u8),
+    #[error("database is locked")]
+    ScanBusy,
 }
+pub(crate) const SCAN_BUSY_EXIT: u8 = 75;
+
 impl Error {
+    pub(crate) fn database_busy(&self) -> bool {
+        use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};
+        match self {
+            Self::Sql(rusqlite::Error::SqliteFailure(error, _)) => {
+                matches!(error.code, DatabaseBusy | DatabaseLocked)
+            }
+            Self::ScanBusy => true,
+            _ => false,
+        }
+    }
+
     pub(crate) fn status(&self) -> u8 {
         match self {
             Self::Io(e)

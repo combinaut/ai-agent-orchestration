@@ -7,7 +7,7 @@ impl Store {
         due: i64,
         action: bool,
     ) -> Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.write_transaction()?;
         let updated = tx.execute(
             "UPDATE outbox SET inode=?,end=?,due=? WHERE id=?",
             params![pos.0.cast_signed(), pos.1.cast_signed(), due, item.id],
@@ -30,7 +30,7 @@ impl Store {
         Ok(self.conn.execute(sql, params![now + 60, id.abs(), now])? == 1)
     }
     pub(crate) fn sent(&self, id: i64) -> Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.write_transaction()?;
         if id < 0 {
             tx.execute("UPDATE routes SET fallback_due=NULL WHERE id=?", [-id])?;
         } else {

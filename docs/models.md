@@ -1,6 +1,6 @@
 # How the architect chooses a model
 
-The [architect](../skills/architect/SKILL.md) picks the best model for each task from the families and tiers you enable. When two families are equally or nearly equally suited, the architect checks weekly usage on the status line and picks the family that has used less of its allowance.
+The [architect](../skills/architect/SKILL.md) picks the tier for the task first. For normal implementation, investigation and routine review, eligible worker models are equally suited. The architect picks the family with the lowest weekly use unless a specific reason makes another family a better fit. Each dispatch note records the model, the reason and each enabled family’s weekly use at dispatch time.
 
 For example, if Claude has used 60% and Codex has used 25%, Codex gets a task either can handle equally well. If Claude is a better fit, Claude gets the task.
 
@@ -13,7 +13,7 @@ Setup suggests `gpt-6.2-sol` for Codex workers and `gpt-6.3-astra` for Codex sma
 | Task | Typical choice |
 | --- | --- |
 | A lookup or a well-defined, low-risk edit | Haiku if enabled |
-| Implementation, investigation or routine review | A worker model such as Sonnet |
+| Implementation, investigation or routine review | A worker model from an eligible family |
 | Ambiguous requirements, cross-system design or a costly failure risk | A smart model such as Opus |
 | The hardest diagnosis or high-risk review | Fable if enabled |
 
