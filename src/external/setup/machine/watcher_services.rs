@@ -1,6 +1,6 @@
 use super::super::{
-    BTreeMap, Error, Inventory, Layout, Path, PathBuf, Settings, Source, System, Units, child, git,
-    list, variable,
+    BTreeMap, Error, Herdr, Inventory, Layout, Path, PathBuf, Settings, Source, System, Units,
+    child, git, herdr_binary, list, variable,
 };
 use super::{open_work::selected_repo, tools::succeeds};
 
@@ -81,8 +81,10 @@ pub(in crate::external::setup) fn services(
     source: &Source,
     settings: &Settings,
     inventory: &Inventory,
+    herdr: &Herdr,
 ) -> Result<Units, Error> {
     let mut units = installed(layout)?;
+    units.herdr_missing = herdr_missing(layout, settings, herdr);
     units.migration_pending =
         !units.legacy_jobs.is_empty() || layout.orch.join("setup/journal/restart").try_exists()?;
     let coord = layout.claude().join("coordinator");
@@ -100,6 +102,24 @@ pub(in crate::external::setup) fn services(
     units.legacy_repo = selected_repo(layout, settings)?;
     units.revision = revision(source, settings)?;
     Ok(units)
+}
+
+pub(in crate::external::setup) fn herdr_missing(
+    layout: &Layout,
+    settings: &Settings,
+    herdr: &Herdr,
+) -> bool {
+    settings.services_enabled()
+        && !matches!(herdr, Herdr::Install)
+        && which::which(herdr_binary(&layout.home)).is_err()
+        && !settings
+            .placeholders
+            .get("ORCH_HERDR_BIN")
+            .is_some_and(|bin| {
+                let home = layout.home.to_string_lossy();
+                let bin = bin.replace("${HOME}", &home).replace("$HOME", &home);
+                which::which(bin).is_ok()
+            })
 }
 
 pub(in crate::external::setup) fn installed(layout: &Layout) -> Result<Units, Error> {

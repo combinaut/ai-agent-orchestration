@@ -101,6 +101,7 @@ pub(crate) struct Integration {
 
 #[derive(Default)]
 pub(crate) struct Units {
+    pub(crate) herdr_missing: bool,
     pub(crate) service_dir: PathBuf,
     pub(crate) templates: BTreeMap<PathBuf, String>,
     pub(crate) services: BTreeMap<PathBuf, bool>,

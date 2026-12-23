@@ -125,6 +125,13 @@ impl Session {
                 progress(0, first, Event::Notice(note))?;
             }
         }
+        if facts.units.herdr_missing {
+            progress(
+                actions.len(),
+                &Action::Write(facts.settings.path.clone()),
+                Event::Notice("Watcher services skipped because Herdr is unavailable."),
+            )?;
+        }
         if !facts.links_only {
             for note in self.config_notices(config) {
                 progress(

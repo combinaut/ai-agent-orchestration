@@ -22,6 +22,27 @@ case "$1" in
 esac
 "#;
 
+#[test]
+fn missing_herdr_skips_watcher_services() {
+    let tmp = home();
+    let root = tmp.path();
+    fs::remove_file(root.join("bin/herdr")).unwrap();
+    let out = command(root, "none")
+        .env("PATH", format!("{}/bin:/usr/bin:/bin", root.display()))
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout)
+            .contains("Watcher services skipped because Herdr is unavailable.")
+    );
+    let calls = fs::read_to_string(root.join("bin/services")).unwrap_or_default();
+    assert!(
+        !calls.contains("bootstrap") && !calls.contains("enable"),
+        "{calls}"
+    );
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn migrate_repair_and_disable() {

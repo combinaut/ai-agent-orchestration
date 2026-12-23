@@ -95,7 +95,7 @@ fn gather(
     let units = if links_only {
         Units::default()
     } else {
-        machine::services(layout, source, settings, &inventory)?
+        machine::services(layout, source, settings, &inventory, &integration.herdr)?
     };
     let mut entries = files::links(layout, &inventory, manifest)?;
     entries.extend(files::rule_entries(layout)?);

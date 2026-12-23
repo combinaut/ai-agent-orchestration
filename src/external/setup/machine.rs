@@ -16,4 +16,4 @@ pub(super) use preflight::preflight;
 pub(super) use sidebar::sidebar;
 #[cfg(test)]
 pub(super) use watcher_services::paths;
-pub(super) use watcher_services::{installed, revision, services};
+pub(super) use watcher_services::{herdr_missing, installed, revision, services};
