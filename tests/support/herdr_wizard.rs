@@ -48,6 +48,7 @@ pub(super) fn repeat(root: &Path) {
     let runtime = [
         ".config/herdr/herdr-server.log",
         ".config/herdr/session.json",
+        ".config/herdr/session.json.tmp",
         ".config/herdr/session-snapshots",
     ];
     let capture = || setup_tree::Tree::capture(root, true, &runtime);
