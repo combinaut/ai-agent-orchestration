@@ -12,7 +12,8 @@ pub(super) fn fake(words: &[&str]) -> Result<Value> {
         }
         ["agent", "get", "p"] if env::var_os("LOOKUP").is_some() => Err("lookup failed".into()),
         ["agent", "get", "p"] if env::var_os("MISSING_ID").is_some() => {
-            Ok(json!({"agent":{"name":"job","pane_id":"p","agent":"claude","workspace_id":"w"}}))
+            let kind = env::var("KIND").unwrap_or_else(|_| "claude".into());
+            Ok(json!({"agent":{"name":"job","pane_id":"p","agent":kind,"workspace_id":"w"}}))
         }
         ["workspace", "get", "w"] if env::var_os("PARTIAL").is_some() => {
             print!("partial\tcell");
@@ -62,7 +63,8 @@ pub(super) fn checks() -> Result {
     failure_codes(cmd, &status)?;
     pane(home)?;
     worker_recovery::mapped_resume_requires_the_current_foreground_session()?;
-    worker_recovery::renamed_architect_uses_the_migrated_status_file()
+    worker_recovery::renamed_architect_uses_the_migrated_status_file()?;
+    worker_recovery::agy_recovers_resume_id_without_herdr_session()
 }
 fn check_ledger(root: &Path) -> Result {
     let ledger = fs::read_to_string(root.join("usage-ledger.tsv"))?;

@@ -20,7 +20,7 @@ fn lookup(
     let id = close::worker_workspace(pane, agent)?;
     let row = client.query(&["workspace", "get", id])?;
     let mut worker = close::facts(name, pane, workspace, agent, &row["workspace"])?;
-    if worker.kind == "agy" && worker.session.is_some() {
+    if worker.kind == "agy" {
         worker.session =
             gemini::conversation::resolve(home, Path::new(&worker.tree)).or(worker.session);
     } else if worker.session.is_none() && agent["pane_id"] == pane {

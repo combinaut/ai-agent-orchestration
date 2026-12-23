@@ -76,6 +76,33 @@ fn close_command(home: &Path) -> Result<std::process::Command> {
     Ok(cmd)
 }
 
+pub(super) fn agy_recovers_resume_id_without_herdr_session() -> Result {
+    let tmp = tempfile::tempdir()?;
+    let home = tmp.path();
+    let store = home.join(".gemini/antigravity-cli/conversations");
+    fs::create_dir_all(&store)?;
+    let db = rusqlite::Connection::open(store.join(format!("{ID}.db")))?;
+    db.execute_batch("CREATE TABLE trajectory_metadata_blob(data BLOB)")?;
+    let uri = format!("file://{}", home.display());
+    let mut metadata = Vec::new();
+    prost::encoding::encode_key(1, prost::encoding::WireType::LengthDelimited, &mut metadata);
+    prost::encoding::encode_varint(uri.len() as u64, &mut metadata);
+    metadata.extend_from_slice(uri.as_bytes());
+    db.execute(
+        "INSERT INTO trajectory_metadata_blob VALUES (?)",
+        [metadata],
+    )?;
+    let line = ok(close_command(home)?
+        .env("MISSING_ID", "1")
+        .env("KIND", "agy")
+        .output()?)?;
+    assert!(
+        line.ends_with(&format!("agy --conversation {ID}\n")),
+        "{line}"
+    );
+    Ok(())
+}
+
 pub(super) fn renamed_architect_uses_the_migrated_status_file() -> Result {
     let tmp = tempfile::tempdir()?;
     let home = tmp.path();
