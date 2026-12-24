@@ -46,11 +46,11 @@ fn approve(root: &Path) {
             .start()
             .unwrap(),
     );
-    terminal::picture(&mut master, b"\x1b[?2026l");
+    let mut screen = terminal::Screen::ready(&mut master);
     master.write_all(&[b'\r'; 7]).unwrap();
-    terminal::picture(&mut master, b"Coordinator.");
+    screen.wait_for(&mut master, "Coordinator.");
     master.write_all(b"\x1b").unwrap();
-    let output = terminal::picture(&mut master, b"Remove Radar now?");
+    let output = screen.wait_for(&mut master, "Remove Radar now?");
     assert_eq!(output.matches("Remove Radar now?").count(), 1);
     master.write_all(b"Yes\n").unwrap();
     assert!(
