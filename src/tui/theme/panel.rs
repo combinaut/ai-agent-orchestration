@@ -21,6 +21,8 @@ pub(in crate::tui) fn paint_popup(frame: &mut Frame) {
     }
 }
 
+const LATTE: Color = Color::Rgb(239, 241, 245);
+
 struct Surface {
     bg: Color,
     brightness: f64,
@@ -31,7 +33,7 @@ struct Surface {
 impl Surface {
     fn new(bg: Color) -> Self {
         let brightness = luminance(bg).unwrap_or_default();
-        let ink = if bg == Color::Rgb(239, 241, 245) {
+        let ink = if bg == LATTE {
             Color::Rgb(76, 79, 105)
         } else {
             ink(brightness)
@@ -57,20 +59,16 @@ impl Surface {
         } else {
             luminance(cell.bg).unwrap_or(self.brightness)
         };
-        if self.bg == Color::Rgb(239, 241, 245) {
-            match cell.bg {
-                Color::Rgb(30, 102, 245) if cell.fg == Color::White => {
-                    cell.fg = self.bg;
-                    return;
-                }
-                Color::Rgb(204, 208, 218) if cell.fg == Color::Black => cell.fg = self.ink,
-                _ => (),
+        match (self.bg, cell.bg, cell.fg) {
+            (LATTE, Color::Rgb(30, 102, 245), Color::White) => {
+                cell.fg = LATTE;
+                return;
             }
+            (LATTE, Color::Rgb(204, 208, 218), Color::Black) => cell.fg = self.ink,
+            _ => (),
         }
         let dim = cell.modifier.contains(Modifier::DIM);
-        if dim {
-            cell.modifier.remove(Modifier::DIM);
-        }
+        cell.modifier.remove(Modifier::DIM);
         if cell.fg == Color::Reset || dim && cell.fg == Color::DarkGray {
             cell.fg = if dim { self.muted } else { self.ink };
         } else if !matches!(cell.symbol(), " " | "▆" | "▎")
