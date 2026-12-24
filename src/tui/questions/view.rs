@@ -106,12 +106,13 @@ impl App {
         let mut wrapped = Vec::new();
         let mut visible = Vec::new();
         let mut offset = 0u16;
+        let mut active = None;
         for line in &mut body.lines {
-            let id = self.format_option(line);
+            let (id, is_first) = self.option_line(line, &mut active);
             let indent = if id.is_some() { 2 } else { 0 };
             let lines = widgets::wrap::wrap_after_prefix(line.clone(), indent, rect.width);
             let h = u16::try_from(lines.len()).unwrap_or(u16::MAX).max(1);
-            let begins_here = offset >= self.view.scroll;
+            let begins_here = is_first && offset >= self.view.scroll;
             let top = offset.saturating_sub(self.view.scroll);
             offset = offset.saturating_add(h);
             let end = offset.saturating_sub(self.view.scroll).min(rect.height);
@@ -128,22 +129,30 @@ impl App {
         f.render_widget(Paragraph::new(wrapped).scroll((self.view.scroll, 0)), rect);
         self.paint_option_markers(f, visible);
     }
+    fn option_line(&self, line: &mut Line<'_>, active: &mut Option<char>) -> (Option<char>, bool) {
+        if let Some(id) = self.format_option(line) {
+            *active = Some(id);
+            return (Some(id), true);
+        }
+        let text = line.to_string();
+        let trimmed = text.trim();
+        if active.is_some()
+            && !trimmed.is_empty()
+            && !trimmed.starts_with('━')
+            && !trimmed.starts_with('#')
+        {
+            strip_prefix(line, text.len() - text.trim_start().len());
+            line.spans.insert(0, Span::raw("  "));
+            return (*active, false);
+        }
+        *active = None;
+        (None, false)
+    }
     fn format_option(&self, line: &mut Line<'_>) -> Option<char> {
         let text = line.to_string();
         let id = self.doc.question.click(&text)?;
         let label = text.trim_start().get(3..)?.trim_start();
-        let mut prefix = text.len() - label.len();
-        line.spans.retain_mut(|span| {
-            let skip = prefix.min(span.content.len());
-            prefix -= skip;
-            if skip == span.content.len() {
-                return false;
-            }
-            if skip > 0 {
-                span.content = span.content[skip..].to_owned().into();
-            }
-            true
-        });
+        strip_prefix(line, text.len() - label.len());
         line.spans.insert(0, Span::raw("  "));
         Some(id)
     }
@@ -157,4 +166,18 @@ impl App {
             }
         }
     }
+}
+
+fn strip_prefix(line: &mut Line<'_>, mut prefix: usize) {
+    line.spans.retain_mut(|span| {
+        let skip = prefix.min(span.content.len());
+        prefix -= skip;
+        if skip == span.content.len() {
+            return false;
+        }
+        if skip > 0 {
+            span.content = span.content[skip..].to_owned().into();
+        }
+        true
+    });
 }

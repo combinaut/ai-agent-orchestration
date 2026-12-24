@@ -78,11 +78,11 @@ fn follow_reads_published_files_without_merging() {
     fs::write(home.join("state"), r#"{"dismissed":["Kit.md\u0000Third"]}"#).unwrap();
     assert_eq!(
         follow(home, b""),
-        "\x1b[2J\x1b[H1. Kit.md: [5m] First\n2. Kit.md: [now] Second\n\nkeyboard: number then Enter to jump · a answer selected item\n"
+        "\x1b[2J\x1b[H1. Kit.md: [5m] First\n2. Kit.md: [now] Second\n\nkeyboard: number then Enter to jump · a answer\n"
     );
     assert!(!home.join("state.lock").exists());
-    assert!(follow(home, b"2\n").ends_with("no target · a answer selected item\n"));
-    assert!(follow(home, b"\x1b[<0;3;2M").ends_with("no target · a answer selected item\n"));
+    assert!(follow(home, b"2\n").ends_with("no target · a answer\n"));
+    assert!(follow(home, b"\x1b[<0;3;2M").ends_with("no target · a answer\n"));
     assert!(follow(home, b"a").ends_with("Answer: ▏ (Enter sends; Esc cancels)\n"));
 }
 

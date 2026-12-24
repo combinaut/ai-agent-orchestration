@@ -107,10 +107,13 @@ impl App {
         lines
     }
     fn costs(&self, p: Provider, width: usize) -> Vec<Line<'static>> {
-        let mut lines = vec![
-            Line::default(),
-            " Cumulative costs of sessions closed this week".into(),
-        ];
+        let mut lines = vec![Line::default()];
+        lines.extend(crate::tui::widgets::wrap::wrap_indented(
+            &Line::from(" "),
+            "Cumulative costs of sessions closed this week".into(),
+            1,
+            u16::try_from(width).unwrap_or(u16::MAX),
+        ));
         match self
             .data
             .snapshot

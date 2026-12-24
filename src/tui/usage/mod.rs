@@ -1,6 +1,7 @@
 mod details;
 mod input;
 mod limits;
+mod pace;
 mod screen;
 use super::window::{self, Panel};
 use crate::{

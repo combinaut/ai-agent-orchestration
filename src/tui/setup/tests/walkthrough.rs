@@ -30,6 +30,28 @@ fn first_run_stops_for_every_detected_answer() {
 }
 
 #[test]
+fn model_note_fits_at_44_columns_and_click_picks_choice() {
+    let mut app = wizard();
+    app.visit(Stage::Ask(1));
+    assert!(matches!(app.active(), Some(Question::Model(0, 0))));
+    let frame = picture_at(&mut app, 44, 24);
+    assert!(frame.contains("current · default"), "{frame}");
+    let hit = app.hits[1].0;
+    app.event(&crossterm::event::Event::Mouse(
+        crossterm::event::MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: hit.x + 1,
+            row: hit.y,
+            modifiers: crossterm::event::KeyModifiers::NONE,
+        },
+    ));
+    assert_eq!(app.selected(), 1);
+    keys(&mut app, &[Key::Enter]);
+    assert_eq!(app.value(Question::Model(0, 0)), "claude-fable-5-2");
+    assert!(matches!(app.active(), Some(Question::Model(0, 1))));
+}
+
+#[test]
 fn rerun_stops_for_every_saved_answer() {
     let mut app = configured_wizard(SAVED, false);
     assert_eq!(app.value(Question::Setting(0)), "current-author");

@@ -1,5 +1,9 @@
 pub(crate) use super::follow_wrap::wrap;
-use super::{State, Wait, follow_wrap::wrap_indented, view::entries};
+use super::{
+    State, Wait,
+    follow_wrap::{footer_lines, wrap_indented},
+    view::entries,
+};
 use serde_json::Number;
 
 #[derive(Clone)]
@@ -109,34 +113,48 @@ impl Page {
         let short = width.saturating_sub(1).max(1);
         let queue = queued
             .iter()
+            .flat_map(|s| wrap(s, short))
             .take(height.saturating_sub(6))
-            .map(|s| wrap(s, short)[0].to_owned())
+            .map(str::to_owned)
             .collect::<Vec<_>>();
-        let room = height
+        let base_room = height
             .saturating_sub(3 + queue.len() + answer.len().saturating_sub(1))
             .max(1);
-        let (mut lines, total) = self.paginate(rows, width, room);
+        let (mut lines, status_lines) = if answer.is_empty() {
+            footer_lines(self, rows, width, base_room, footer)
+        } else {
+            (self.paginate(rows, width, base_room).0, Vec::new())
+        };
         if rows.is_empty() {
             lines.push(empty.trim_end().into());
         }
         lines.extend(queue);
         lines.push(String::new());
-        let mut status = String::new();
-        if total > 1 {
-            status = format!("page {}/{total}: n next, p prev | ", self.index + 1);
-        }
-        status.push_str(footer);
-        if self.selected < rows.len() {
-            status.push_str(" · a answer selected item");
-        }
         if answer.is_empty() {
-            lines.push(wrap(&status, short)[0].into());
+            lines.extend(status_lines);
         } else {
             lines.extend_from_slice(answer);
         }
         format!("\x1b[2J\x1b[H{}\n", lines.join("\n"))
     }
-    fn paginate(&mut self, rows: &[Row], width: usize, room: usize) -> (Vec<String>, usize) {
+    pub(super) fn status_text(&self, total: usize, count: usize, footer: &str) -> String {
+        let mut status = if total > 1 {
+            format!("page {}/{total}: n next, p prev | ", self.index + 1)
+        } else {
+            String::new()
+        };
+        status.push_str(footer);
+        if self.selected < count {
+            status.push_str(" · a answer");
+        }
+        status
+    }
+    pub(super) fn paginate(
+        &mut self,
+        rows: &[Row],
+        width: usize,
+        room: usize,
+    ) -> (Vec<String>, usize) {
         let mut pages = vec![(Vec::new(), Vec::new())];
         for (index, row) in rows.iter().enumerate() {
             let heading = visible_heading(&row.heading, &row.source);

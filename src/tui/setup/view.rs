@@ -159,23 +159,27 @@ impl App {
             area.height,
         );
         let prefix = if pad { "  " } else { "" };
+        let width = usize::from(area.width);
         let items: Vec<ListItem<'_>> = options
             .iter()
-            .map(|r| ListItem::new(format!("{prefix}{}", theme::clean(r))))
+            .map(|r| fit_choice(&format!("{prefix}{}", theme::clean(r)), width))
             .collect();
+        let heights: Vec<usize> = items.iter().map(ListItem::height).collect();
         f.render_stateful_widget(
             List::new(items).highlight_style(theme::active()),
             area,
             &mut self.list,
         );
-        for (row, idx) in (self.list.offset()..options.len())
-            .take(usize::from(area.height))
-            .enumerate()
-        {
-            let y = area.y + u16::try_from(row).unwrap_or(0);
-            self.hits.push((Rect::new(area.x, y, area.width, 1), idx));
+        let mut y = area.y;
+        for (idx, h) in heights.into_iter().enumerate().skip(self.list.offset()) {
+            let h = u16::try_from(h).unwrap_or(1);
+            if y.saturating_add(h) > area.bottom() {
+                break;
+            }
+            self.hits.push((Rect::new(area.x, y, area.width, h), idx));
+            y += h;
         }
     }
 }
 
-use super::lines::{draw_lines, format_line};
+use super::lines::{draw_lines, fit_choice, format_line};

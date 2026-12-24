@@ -1,6 +1,6 @@
 use super::{
     App,
-    limits::{age, shade},
+    pace::{age, shade},
 };
 use crate::{
     Provider,
@@ -53,13 +53,13 @@ impl App {
         let loading = self.first && stamp.is_none();
         let mut lines = self.heading(p, now, stamp, loading, width);
         for row in rows {
-            lines.extend(self.limit(p, &row, now, loading, false));
+            lines.extend(self.limit(p, &row, now, loading, false, width));
             if p == Provider::Claude && row.label == crate::domain::usage::WEEKLY {
                 lines.extend(
                     snapshot
                         .scoped
                         .iter()
-                        .flat_map(|w| self.limit(p, w, now, false, true)),
+                        .flat_map(|w| self.limit(p, w, now, false, true, width)),
                 );
             }
         }

@@ -4,6 +4,24 @@ use ratatui::{
     style::{Color, Stylize},
     widgets::Paragraph,
 };
+pub(super) fn fit_choice(text: &str, width: usize) -> ratatui::widgets::ListItem<'static> {
+    use unicode_width::UnicodeWidthStr;
+    if text.width() <= width {
+        return ratatui::widgets::ListItem::new(text.to_owned());
+    }
+    let Some((left, right)) = text.rsplit_once("  ") else {
+        return ratatui::widgets::ListItem::new(text.to_owned());
+    };
+    let (left, right) = (left.trim_end(), right.trim_start());
+    if left.width() + 2 + right.width() <= width {
+        return ratatui::widgets::ListItem::new(format!("{left}  {right}"));
+    }
+    ratatui::widgets::ListItem::new(vec![
+        ratatui::text::Line::from(left.to_owned()),
+        ratatui::text::Line::from(format!("  {right}")),
+    ])
+}
+
 pub(super) fn draw_lines(
     f: &mut Frame,
     area: Rect,
