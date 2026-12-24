@@ -21,8 +21,10 @@ pub(crate) struct Session {
 mod stage;
 use stage::stage;
 fn check_plan(facts: &Facts) -> Result<(), Error> {
-    if let [Action::Refuse(reason)] = plan(facts).as_slice() {
-        return Err(Error::Refused(reason.clone()));
+    for action in plan(facts) {
+        if let Action::Refuse(reason) = action {
+            return Err(Error::Refused(reason));
+        }
     }
     Ok(())
 }
@@ -111,6 +113,7 @@ impl Session {
             self.install(&facts, &source, config, progress, &mut tx)?;
             return Ok(None);
         }
+        check_plan(&self.facts)?;
         let layout = &self.facts.layout;
         let absent = [
             layout.orch.join("setup"),

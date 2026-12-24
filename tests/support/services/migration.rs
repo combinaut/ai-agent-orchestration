@@ -23,7 +23,7 @@ fn legacy_state_waits_for_unload() {
     let mut cmd = command(root, "none");
     let first = runtime::run(&mut cmd, true);
     assert!(
-        first.contains("renamed ORCH_V2_PR_SCOPE") && first.contains("set ORCH_WATCHERS_SERVICE=1")
+        first.contains("renamed ORCH_V2_PR_SCOPE") && first.contains("set watchers.service = true")
     );
     let config = fs::read_to_string(root.join(".orch/settings.toml")).unwrap();
     assert!(config.contains("org:example") && config.contains("owner/repo"));

@@ -152,6 +152,7 @@ impl Settings {
         self.families.usage = vars
             .get("ORCH_HERDR_USAGE_AUTO_REFRESH")
             .is_none_or(|v| v != "0");
+        self.overrides(|key| vars.get(key).cloned())?;
         self.migration = Some(path.into());
         self.needs_write = true;
         self.snippets = snippets;

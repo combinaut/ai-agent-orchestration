@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Write;
 mod blocks;
+mod codex;
 mod herdr_hooks;
 mod legacy;
 mod services;
@@ -29,6 +30,8 @@ pub(super) struct Record {
     plugins: BTreeMap<String, PathBuf>,
     blocks: BTreeMap<PathBuf, Vec<String>>,
     hooks: Option<shared::Hooks>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    codex_guards: BTreeMap<PathBuf, bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     prior_hooks: Option<(String, shared::Hooks)>,
     sidebar: Option<PathBuf>,
@@ -172,10 +175,11 @@ impl Record {
                 .ok_or_else(|| Error::Refused("Missing filename".into()))?,
         );
         let settings = l.claude_settings();
-        let keys = apply::keys::path(&l.home);
         if path == settings || settings.is_symlink() && settings.canonicalize()? == file {
             self.hooks(f, file, bytes, !existing)?;
-        } else if path == keys
+        } else if path == l.codex.join("hooks.json") {
+            self.codex_guards.entry(file).or_insert(!existing);
+        } else if path == apply::keys::path(&l.home)
             || path == l.codex_rules()
             || f.integration.keys.as_ref().is_some_and(|(p, _)| p == path)
             || !path.starts_with(l.plugin()) && path.extension().is_some_and(|e| e == "md")

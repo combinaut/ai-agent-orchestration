@@ -37,7 +37,7 @@ fn failure_policies(facts: &Facts) -> FailurePolicies {
     if facts.links_only {
         return policies;
     }
-    let path = facts.layout.claude().join("settings.json");
+    let path = facts.layout.claude_settings();
     let Some(settings) = facts
         .content(&path)
         .and_then(|body| serde_json::from_str::<Value>(body).ok())

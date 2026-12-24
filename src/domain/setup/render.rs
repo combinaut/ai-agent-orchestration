@@ -92,6 +92,9 @@ pub(crate) fn documents(
     actions: &[Action],
 ) -> Result<BTreeMap<PathBuf, String>, Error> {
     let mut files = rules::sync(facts, &mut vec![]);
+    if let Some(body) = super::hooks::codex::guard(facts).map_err(Error::Refused)? {
+        files.insert(facts.layout.codex.join("hooks.json"), body);
+    }
     let mut manifest = String::new();
     for path in links::managed(facts) {
         let _ = writeln!(manifest, "{}", path.display());

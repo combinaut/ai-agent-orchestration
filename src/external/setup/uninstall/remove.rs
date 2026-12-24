@@ -40,6 +40,9 @@ impl Plan {
         if r.hooks.is_some() {
             items.push("Claude hooks, permissions and status line".into());
         }
+        if !r.codex_guards.is_empty() {
+            items.push("Codex guard".into());
+        }
         items.push(format!(
             "Skills, commands and data links ({} links)",
             r.links.len()
@@ -87,9 +90,7 @@ impl Plan {
                 kept.push(format!("{} because {reason}.", hook.label()));
             }
         }
-        if let Some(hooks) = &self.record.hooks {
-            hooks.remove(&mut kept)?;
-        }
+        self.record.remove_hooks(&mut kept)?;
         self.record.remove_blocks(&mut kept)?;
         self.links(&mut kept)?;
         self.remove_files(skip_services, &mut kept)?;

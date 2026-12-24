@@ -27,6 +27,7 @@ case "$CASE" in
 esac
 cat > "$4" <<'INSTALL'
 #!/bin/sh
+test "$CASE" != slow || sleep 11
 cp "$HOME/candidate" "$HERDR_INSTALL_DIR/herdr"
 INSTALL
 "#,
@@ -184,4 +185,13 @@ fn commit_fixture(root: &Path, dir: &Path) {
                 .success()
         );
     }
+}
+
+#[test]
+fn slow_herdr_download_finishes() {
+    let tmp = home();
+    let root = tmp.path();
+    fixture(root);
+    candidate(root, "0.9.5");
+    run(setup(root).env("CASE", "slow"), true);
 }

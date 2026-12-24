@@ -88,7 +88,7 @@ fn direct_refreshes_after_verified_swap() {
         old
     );
     let calls = kit.calls();
-    assert!(calls.contains("--max-time 60 --max-filesize 16777216"));
+    assert!(calls.contains("--max-time 300 --max-filesize 16777216"));
     assert!(calls.ends_with("refreshed\n"));
 }
 

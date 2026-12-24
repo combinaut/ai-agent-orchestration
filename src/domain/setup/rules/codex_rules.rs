@@ -19,36 +19,38 @@ impl super::super::Layout {
     }
 }
 
-pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>, files: &mut Files) {
+pub(super) fn refusal(facts: &Facts) -> Option<String> {
     let path = facts.layout.codex_rules();
     if [facts.layout.codex.clone(), facts.layout.codex.join("rules")]
         .iter()
         .any(|dir| !matches!(facts.entries.get(dir), None | Some(Entry::Directory)))
     {
-        out.push(Action::Refuse(format!(
+        return Some(format!(
             "Check the Codex rules directory for {}",
             path.display()
-        )));
-        return;
+        ));
     }
     let old = match facts.entries.get(&path) {
         Some(Entry::File(text)) => text,
         None => "",
         _ => {
-            out.push(Action::Refuse(format!(
-                "Check the Codex rules file {}",
-                path.display()
-            )));
-            return;
+            return Some(format!("Check the Codex rules file {}", path.display()));
         }
     };
     let block = Block::parse(old, START, END);
     if matches!(block, Block::Invalid) {
-        out.push(Action::Refuse(format!(
+        return Some(format!(
             "Check the Codex rules markers in {}",
             path.display()
-        )));
-    } else if let Some(text) = block.patch(old, &render(facts), false) {
+        ));
+    }
+    None
+}
+
+pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>, files: &mut Files) {
+    let path = facts.layout.codex_rules();
+    let old = facts.content(&path).unwrap_or_default();
+    if let Some(text) = Block::parse(old, START, END).patch(old, &render(facts), false) {
         facts.write_with_backup(path.clone(), out);
         files.insert(path, text);
     }
