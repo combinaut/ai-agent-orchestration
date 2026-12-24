@@ -103,7 +103,6 @@ impl Page {
     pub(crate) fn screen(
         &mut self,
         rows: &[Row],
-        empty: &str,
         queued: &[String],
         size: (usize, usize),
         footer: &str,
@@ -126,7 +125,7 @@ impl Page {
             (self.paginate(rows, width, base_room).0, Vec::new())
         };
         if rows.is_empty() {
-            lines.push(empty.trim_end().into());
+            lines.push("Nothing waits on you.".into());
         }
         lines.extend(queue);
         lines.push(String::new());

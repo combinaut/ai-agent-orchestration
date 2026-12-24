@@ -1,3 +1,5 @@
+mod pair;
+pub(in crate::tui) use pair::{wrap_pair, wrap_pair_rect};
 use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -35,42 +37,6 @@ pub(in crate::tui) fn wrap_after_prefix(
     }
     let (prefix, body) = split_at_width(line, indent);
     wrap_indented(&prefix, body, indent, width)
-}
-
-pub(in crate::tui) fn wrap_pair(
-    prefix: &str,
-    name: Line<'static>,
-    value_col: usize,
-    value: Line<'static>,
-    width: u16,
-) -> Vec<Line<'static>> {
-    let w = usize::from(width).max(1);
-    let name_col = prefix.width();
-    let name_w = name.width();
-    let gap = value_col.saturating_sub(name_col + name_w);
-    if name_col + name_w + gap + value.width() <= w {
-        return vec![joined(prefix, name, gap, value)];
-    }
-    if w.saturating_sub(value_col) >= 20 && name_col + name_w <= value_col {
-        let head = joined(prefix, name, gap, Line::default());
-        return wrap_indented(&head, value, value_col, width);
-    }
-    let mut lines = wrap_indented(&Line::from(prefix.to_owned()), name, name_col, width);
-    if value.width() > 0 {
-        let pad = Line::from(" ".repeat(name_col));
-        lines.extend(wrap_indented(&pad, value, name_col, width));
-    }
-    lines
-}
-
-fn joined(prefix: &str, name: Line<'static>, gap: usize, value: Line<'static>) -> Line<'static> {
-    let mut line = Line::from(prefix.to_owned());
-    line.spans.extend(name.spans);
-    if gap > 0 {
-        line.spans.push(" ".repeat(gap).into());
-    }
-    line.spans.extend(value.spans);
-    line
 }
 
 fn split_span(
@@ -136,6 +102,7 @@ fn tokenize_span(span: &Span<'static>, tokens: &mut Vec<(bool, Vec<Span<'static>
     }
 }
 
+#[derive(Default)]
 struct Wrapper {
     max_width: usize,
     lines: Vec<Vec<Span<'static>>>,
@@ -145,6 +112,11 @@ struct Wrapper {
 }
 
 impl Wrapper {
+    fn flush(&mut self) {
+        self.lines.push(std::mem::take(&mut self.cur));
+        self.cur_w = 0;
+    }
+
     fn push(&mut self, is_space: bool, tok: Vec<Span<'static>>) {
         let w: usize = tok.iter().map(Span::width).sum();
         if is_space {
@@ -161,17 +133,49 @@ impl Wrapper {
         }
         self.space = None;
         if self.cur_w > 0 {
-            self.lines.push(std::mem::take(&mut self.cur));
+            self.flush();
         }
-        let mut rem = Line::from(tok);
-        while rem.width() > self.max_width {
-            let (head, tail) = split_at_width(rem, self.max_width);
-            self.lines.push(head.spans);
-            rem = tail;
+        if w <= self.max_width {
+            self.cur = tok;
+            self.cur_w = w;
+            return;
         }
-        self.cur_w = rem.width();
-        self.cur = rem.spans;
+        for span in &tok {
+            self.push_span(span);
+        }
     }
+
+    fn push_span(&mut self, span: &Span<'static>) {
+        let mut rest = span.content.as_ref();
+        while !rest.is_empty() {
+            if self.cur_w >= self.max_width {
+                self.flush();
+            }
+            let (cut, used) = take_prefix(rest, self.max_width - self.cur_w, self.cur_w == 0);
+            if cut == 0 {
+                self.flush();
+                continue;
+            }
+            self.cur
+                .push(Span::styled(rest[..cut].to_owned(), span.style));
+            self.cur_w += used;
+            rest = &rest[cut..];
+        }
+    }
+}
+
+fn take_prefix(s: &str, room: usize, at_start: bool) -> (usize, usize) {
+    let mut used = 0;
+    let mut cut = 0;
+    for (idx, ch) in s.char_indices() {
+        let cw = ch.width().unwrap_or(0);
+        if used + cw > room && !(at_start && cut == 0) {
+            break;
+        }
+        used += cw;
+        cut = idx + ch.len_utf8();
+    }
+    (cut, used)
 }
 
 fn wrap_spans(spans: Vec<Span<'static>>, max_width: usize) -> Vec<Vec<Span<'static>>> {
@@ -184,10 +188,7 @@ fn wrap_spans(spans: Vec<Span<'static>>, max_width: usize) -> Vec<Vec<Span<'stat
     }
     let mut w = Wrapper {
         max_width,
-        lines: Vec::new(),
-        cur: Vec::new(),
-        cur_w: 0,
-        space: None,
+        ..Wrapper::default()
     };
     for (is_space, tok) in tokens {
         w.push(is_space, tok);

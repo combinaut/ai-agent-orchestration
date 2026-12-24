@@ -101,14 +101,7 @@ mod tests {
 
     fn check_page(row: &Row, text: &str, width: usize) {
         let mut page = Page::default();
-        let screen = page.screen(
-            std::slice::from_ref(row),
-            "empty",
-            &[],
-            (width, 20),
-            "footer",
-            &[],
-        );
+        let screen = page.screen(std::slice::from_ref(row), &[], (width, 20), "footer", &[]);
         assert!(
             text.split_whitespace().all(|w| screen.contains(w)),
             "width {width}: word cut in:\n{screen}"
@@ -160,7 +153,6 @@ mod tests {
         let mut page = Page::default();
         let narrow = page.screen(
             std::slice::from_ref(&row),
-            "empty",
             &[],
             (44, 20),
             "keyboard: number then Enter to jump",
@@ -184,7 +176,6 @@ mod tests {
         for width in 1..=8 {
             let screen = page.screen(
                 &[row.clone(), row.clone()],
-                "empty",
                 &[],
                 (width, 20),
                 "keyboard: number then Enter to jump",

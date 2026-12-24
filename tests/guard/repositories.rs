@@ -1,14 +1,21 @@
 use super::{Command, Home, Path, fs};
 
-pub(super) fn repositories(home: &mut Home, repo: &Path) {
+fn init_repo(repo: &Path) {
     assert!(
         Command::new("git")
+            .env_clear()
+            .env("HOME", repo)
+            .env("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
             .args(["init", "-q", "-b", "main"])
             .arg(repo)
             .status()
             .unwrap()
             .success()
     );
+}
+
+pub(super) fn repositories(home: &mut Home, repo: &Path) {
+    init_repo(repo);
     fs::create_dir(repo.join("app")).unwrap();
     home.check(repo, "git push");
     home.check(repo, "git grep needle");

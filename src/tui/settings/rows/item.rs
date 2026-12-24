@@ -1,5 +1,5 @@
 use crate::tui::{theme::clean, widgets::wrap};
-use ratatui::{style::Stylize, text::Line};
+use ratatui::{layout::Rect, style::Stylize, text::Line};
 use unicode_width::UnicodeWidthStr;
 
 pub(in crate::tui::settings) struct Item {
@@ -14,18 +14,21 @@ impl Item {
         mut self,
         selected: bool,
         width: u16,
-    ) -> Vec<Line<'static>> {
+    ) -> (Vec<Line<'static>>, Option<Rect>) {
         let prefix = if self.index.is_some() {
             if selected { " ▸ " } else { "   " }
         } else {
             " "
         };
         if let Some((name, value_col, value)) = self.pair {
-            return wrap::wrap_pair(prefix, name, value_col, value, width);
+            return wrap::wrap_pair_rect(prefix, name, value_col, value, width);
         }
         self.line.spans.insert(0, prefix.into());
         let indent = self.indent + prefix.width();
-        wrap::wrap_after_prefix(self.line, indent, width)
+        let lines = wrap::wrap_after_prefix(self.line, indent, width);
+        let h = u16::try_from(lines.len()).unwrap_or(u16::MAX).max(1);
+        let value = Some(Rect::new(29, 0, width.saturating_sub(29), h));
+        (lines, value)
     }
 
     pub(in crate::tui::settings) fn heading(text: &str) -> Self {

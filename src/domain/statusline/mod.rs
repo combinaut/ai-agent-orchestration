@@ -51,7 +51,8 @@ impl Prompt {
             "usage" => return usage.map(str::to_owned),
             "model" => {
                 let name = self.0["model"]["display_name"].as_str()?;
-                return (!name.is_empty()).then(|| super::agents::family::paint("claude", name));
+                return (!name.is_empty())
+                    .then(|| super::agents::family::paint("claude", &links::clean(name)));
             }
             "style" => (
                 "35",
@@ -61,7 +62,7 @@ impl Prompt {
             ),
             _ => return repo.segment(block),
         };
-        (!label.is_empty()).then(|| paint(color, label))
+        (!label.is_empty()).then(|| paint(color, &links::clean(label)))
     }
     pub(crate) fn render(&self, blocks: &str, repo: &Repository, usage: Option<&str>) -> String {
         let mut seen = std::collections::HashSet::new();

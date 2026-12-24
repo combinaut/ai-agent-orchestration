@@ -82,3 +82,17 @@ fn settings_name(global: bool) -> &'static str {
         ".orchestration.toml"
     }
 }
+
+#[test]
+fn ignored_key_warns_once() {
+    let home = tempfile::tempdir().unwrap();
+    let cfg = home.path().join("settings.toml");
+    fs::write(&cfg, "watchers.python3 = 'python3'\n").unwrap();
+    let out = settings(home.path())
+        .env("ORCH_CONFIG", &cfg)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(err.lines().count(), 1, "{err:?}");
+}

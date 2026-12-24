@@ -182,3 +182,17 @@ fn missing_key_in_inline_table_keeps_existing_entries() {
         assert!(saved.contains("todo_pane = "), "{saved}");
     }
 }
+
+#[test]
+fn clicking_wrapped_value_opens_editor() {
+    let (mut app, _home) = setup(Page::SourceControl);
+    let author = app.visible()[0].setting;
+    app.draft.stage(author, "long-author-login-value").unwrap();
+    picture(&mut app, 44, 24);
+    let first = row_hit(&app, 0);
+    assert!(first.height >= 2, "{first:?}");
+    app.event(&click(MouseButton::Left, first.x + 5, first.y));
+    assert!(matches!(app.focus, Focus::Browse));
+    app.event(&click(MouseButton::Left, first.x + 5, first.y + 1));
+    assert!(matches!(app.focus, Focus::Edit(..)));
+}

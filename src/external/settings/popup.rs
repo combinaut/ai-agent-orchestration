@@ -55,6 +55,7 @@ impl FileStore {
 impl FileStore {
     fn write(&self, draft: &mut Draft, changes: &[&super::settings::Setting]) -> Result<()> {
         let path = self.target()?;
+        let _guard = lock_target(&path).map_err(|e| problem(&e))?;
         for _ in 0..3 {
             let old = read(&path).map_err(|e| problem(&e))?;
             let text = draft_text(draft, changes, old.as_deref())?;
@@ -152,14 +153,20 @@ fn replace(path: &Path, text: &str, old: Option<&str>) -> io::Result<bool> {
     Ok(true)
 }
 
-#[cfg(test)]
-#[test]
-fn replacement_rejects_concurrent_creation_and_edits() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("settings.toml");
-    fs::write(&path, "other").unwrap();
-    for expected in [None, Some("original")] {
-        assert!(!replace(&path, "mine", expected).unwrap());
-        assert_eq!(fs::read_to_string(&path).unwrap(), "other");
-    }
+fn lock_target(path: &Path) -> io::Result<fs::File> {
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(dir)?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::other("missing settings filename"))?;
+    let mut lock = std::ffi::OsString::from(".");
+    lock.push(name);
+    lock.push(".lock");
+    crate::external::agents::lock::shared(&dir.join(lock))
 }
+
+#[cfg(test)]
+mod tests;

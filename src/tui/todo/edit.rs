@@ -37,14 +37,18 @@ pub(in crate::tui) fn reminder(entry: &mut Option<String>, key: Key) -> Option<S
 }
 
 impl App {
-    pub(super) fn paste(&mut self, text: &str) -> Result<(), Error> {
-        if !matches!(&self.mode, Mode::Answer(e) if e.options.is_empty()) {
-            return Ok(());
+    pub(super) fn paste(&mut self, text: &str) {
+        if self.gone {
+            return;
         }
-        for c in text.chars().take(513) {
-            self.edit(Key::Char(if c.is_control() { ' ' } else { c }))?;
+        let Mode::Answer(e) = &mut self.mode else {
+            return;
+        };
+        if !e.options.is_empty() {
+            return;
         }
-        Ok(())
+        e.paste(text);
+        self.status.clone_from(&e.error);
     }
 
     pub(super) fn edit(&mut self, key: Key) -> Result<(), Error> {

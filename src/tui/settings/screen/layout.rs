@@ -81,7 +81,7 @@ impl App {
             .0
             .into_iter()
             .map(|item| {
-                u16::try_from(item.marked_lines(false, width).len())
+                u16::try_from(item.marked_lines(false, width).0.len())
                     .unwrap_or(u16::MAX)
                     .max(1)
             })

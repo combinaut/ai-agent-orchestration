@@ -161,3 +161,28 @@ fn popup_waits_for_an_in_flight_hook_check() {
     assert!(child.0.wait().unwrap().success());
     assert_eq!(kit.calls().matches("releases/latest").count(), 1);
 }
+
+#[test]
+fn escape_while_waiting_for_advice_does_not_dismiss() {
+    let kit = Kit::new(DIRECT);
+    script(&kit.file("claude"), "/bin/sleep 5\n");
+    let (mut master, slave) = terminal();
+    let child = start(&kit, "update", &slave);
+    let mut screen = Screen::ready(&mut master);
+    screen.wait_for(&mut master, "Checking model and tool updates");
+    master.write_all(b"u\x1b").unwrap();
+    picture(&mut master, b"\x1b[?1049l");
+    assert!(
+        child
+            .0
+            .wait_timeout(Duration::from_secs(5))
+            .unwrap()
+            .unwrap()
+            .success()
+    );
+    let path = kit.file(STATE);
+    if path.exists() {
+        let data: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert!(data["dismissed_sha"].is_null(), "{data}");
+    }
+}

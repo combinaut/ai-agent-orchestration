@@ -95,6 +95,7 @@ fn reminders_and_dismiss() {
     interact(d, b"rd2d", "close");
     assert!(!d.join("why.remind").exists());
     assert!(d.join("why.md").exists());
+    assert_failed_close_silent(d, &feed);
     interact(d, b"rt0m\r\x7f\x7f3h\r1", "");
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -171,4 +172,12 @@ fn option_answers() {
     fs::write(d.join("why.md"), "Why?").unwrap();
     interact(d, b"7\x03", "");
     assert_eq!(read(d, "why.answer"), "7\n");
+}
+
+fn assert_failed_close_silent(d: &Path, feed: &Path) {
+    interact(d, b"d", "close");
+    assert!(d.join("why.md").exists());
+    let log = feed.join("coordinator-feed.log");
+    let content = fs::read_to_string(&log).unwrap_or_default();
+    assert!(content.is_empty(), "failed close wrote feed: {content:?}");
 }

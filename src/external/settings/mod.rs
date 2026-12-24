@@ -118,7 +118,6 @@ pub(crate) fn global(args: &[String], warnings: &mut Vec<String>) -> Result<Stri
     let env = exports();
     settings::check_exports(&env)?;
     let file = files.global(warnings)?;
-    warnings.extend(file.warnings.clone());
     let state = fs::read_to_string(files.quota).unwrap_or_default();
     let now = SystemTime::UNIX_EPOCH
         .elapsed()

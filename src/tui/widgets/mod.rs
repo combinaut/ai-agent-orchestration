@@ -90,3 +90,17 @@ fn wrap_pair_keeps_short_and_wraps_wide_or_narrow() {
         vec!["   key", "   alpha beta gamma"]
     );
 }
+
+#[cfg(test)]
+#[test]
+fn wrap_long_unbroken_token_is_linear_and_exact() {
+    let long = "a".repeat(65_536);
+    let start = std::time::Instant::now();
+    let lines = wrap::wrap_indented(&Line::from("   "), long.into(), 3, 44);
+    let elapsed = start.elapsed();
+    assert_eq!(lines.len(), 65_536_usize.div_ceil(41));
+    assert!(
+        elapsed < std::time::Duration::from_millis(250),
+        "wrapping 64 KiB took {elapsed:?}"
+    );
+}

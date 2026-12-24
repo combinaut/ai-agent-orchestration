@@ -41,6 +41,21 @@ impl Editor {
         self.key(c)
     }
 
+    pub(crate) fn paste(&mut self, text: &str) {
+        self.error.clear();
+        if !self.options.is_empty() || self.gone {
+            return;
+        }
+        let existing = self.entry.chars().count();
+        let incoming = text.chars().take(MAX_ANSWER_CHARS + 1).count();
+        if existing + incoming > MAX_ANSWER_CHARS {
+            self.error = format!("Answer limit: {MAX_ANSWER_CHARS} characters");
+            return;
+        }
+        self.entry
+            .extend(text.chars().map(|c| if c.is_control() { ' ' } else { c }));
+    }
+
     pub(crate) fn key(&mut self, c: char) -> Action {
         self.error.clear();
         if !self.options.is_empty() {

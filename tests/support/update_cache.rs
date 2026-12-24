@@ -60,25 +60,78 @@ fn apply_waits_for_a_check() {
     script(
         &kit.file("curl"),
         &format!(
-            r#"if [ ! -f "$HOME/checking" ]; then
-    lock="$HOME/.orch/state/update.lock"
-    /bin/mv "$lock" "$HOME/checking" || exit 1
-    while [ ! -f "$lock" ]; do /bin/sleep 0.02; done
+            r#"echo start >> "$HOME/curl-started"
+if [ ! -f "$HOME/checking" ]; then
+    : > "$HOME/checking"
+    while [ ! -f "$HOME/release-check" ]; do /bin/sleep 0.02; done
 fi
 {CURL}"#
         ),
     );
     let mut check = kit.command("check").stdout(Stdio::null()).spawn().unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !kit.file("checking").try_exists().unwrap() {
-        assert!(check.try_wait().unwrap().is_none(), "check exited early");
-        assert!(Instant::now() < deadline, "check did not start");
-        thread::sleep(Duration::from_millis(10));
-    }
-    let applied = kit.command("apply").output().unwrap();
+    wait_until(&kit.file("checking"), &mut check, "check did not start");
+    let mut apply = kit
+        .command("apply")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    wait_for_lock(&kit.file(".orch/state/update.lock"), &mut apply);
+    assert_waiting_for_check(&kit, &mut apply);
+    fs::write(kit.file("release-check"), "").unwrap();
+    let applied = apply.wait_with_output().unwrap();
     assert!(check.wait_with_output().unwrap().status.success());
     assert!(applied.status.success(), "{applied:?}");
     assert!(kit.calls().ends_with("refreshed\n"));
+}
+
+fn assert_waiting_for_check(kit: &Kit, apply: &mut std::process::Child) {
+    let settle = Instant::now() + Duration::from_millis(150);
+    while Instant::now() < settle {
+        assert!(
+            apply.try_wait().unwrap().is_none(),
+            "apply exited before check finished"
+        );
+        let started = fs::read_to_string(kit.file("curl-started")).unwrap();
+        assert_eq!(
+            started.lines().count(),
+            1,
+            "apply started fetching before check released lock"
+        );
+        thread::park_timeout(Duration::from_millis(20));
+    }
+}
+
+fn wait_until(path: &std::path::Path, child: &mut std::process::Child, message: &str) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !path.try_exists().unwrap() {
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "{message}: exited early"
+        );
+        assert!(Instant::now() < deadline, "{message}");
+        thread::park_timeout(Duration::from_millis(10));
+    }
+}
+
+fn wait_for_lock(path: &std::path::Path, child: &mut std::process::Child) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Ok(file) = fs::File::open(path)
+            && matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock))
+        {
+            return;
+        }
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "apply exited before locking"
+        );
+        assert!(
+            Instant::now() < deadline,
+            "apply did not acquire update.lock"
+        );
+        thread::park_timeout(Duration::from_millis(10));
+    }
 }
 
 #[test]

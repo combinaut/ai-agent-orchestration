@@ -53,6 +53,7 @@ enum Confirmation {
 enum InstallAttempt {
     Pending,
     Started,
+    Applied,
 }
 
 struct App {
@@ -142,7 +143,7 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
         result => {
             result?;
             drop((term, screen));
-            if !app.finish.is_empty() {
+            if app.install_attempt == InstallAttempt::Applied {
                 crate::external::setup::radar_choice(&session.facts, true)?;
             }
             if app.start {

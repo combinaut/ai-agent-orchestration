@@ -3,7 +3,7 @@ use serde_json::Value;
 use std::{fs, io::Write, path::Path, process::Stdio};
 use tempfile::tempdir;
 
-fn follow(home: &Path, keys: &[u8]) -> String {
+pub(super) fn follow(home: &Path, keys: &[u8]) -> String {
     let mut child = command(home)
         .arg("--follow")
         .stdin(Stdio::piped())
@@ -81,8 +81,8 @@ fn follow_reads_published_files_without_merging() {
         "\x1b[2J\x1b[H1. Kit.md: [5m] First\n2. Kit.md: [now] Second\n\nkeyboard: number then Enter to jump · a answer\n"
     );
     assert!(!home.join("state.lock").exists());
-    assert!(follow(home, b"2\n").ends_with("no target · a answer\n"));
-    assert!(follow(home, b"\x1b[<0;3;2M").ends_with("no target · a answer\n"));
+    assert!(follow(home, b"2\n").ends_with("agent list failed · a answer\n"));
+    assert!(follow(home, b"\x1b[<0;3;2M").ends_with("agent list failed · a answer\n"));
     assert!(follow(home, b"a").ends_with("Answer: ▏ (Enter sends; Esc cancels)\n"));
 }
 

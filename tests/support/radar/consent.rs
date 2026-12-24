@@ -31,9 +31,8 @@ fn approved_removal_after_sidebar_start() {
     }
 }
 
-fn approve(root: &Path) {
-    let (mut master, slave) = terminal::terminal();
-    let child = terminal::Popup(
+fn spawn_wizard(root: &Path, slave: &fs::File) -> terminal::Popup {
+    terminal::Popup(
         subprocess::Exec::cmd(env!("CARGO_BIN_EXE_orch"))
             .arg("setup")
             .env_clear()
@@ -45,7 +44,12 @@ fn approve(root: &Path) {
             .stdout(slave.try_clone().unwrap())
             .start()
             .unwrap(),
-    );
+    )
+}
+
+fn approve(root: &Path) {
+    let (mut master, slave) = terminal::terminal();
+    let child = spawn_wizard(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
     master.write_all(&[b'\r'; 7]).unwrap();
     screen.wait_for(&mut master, "Coordinator.");
@@ -53,6 +57,36 @@ fn approve(root: &Path) {
     let output = screen.wait_for(&mut master, "Remove Radar now?");
     assert_eq!(output.matches("Remove Radar now?").count(), 1);
     master.write_all(b"Yes\n").unwrap();
+    assert!(
+        child
+            .0
+            .wait_timeout(Duration::from_secs(10))
+            .unwrap()
+            .unwrap()
+            .success()
+    );
+}
+
+#[test]
+fn escape_on_verify_still_asks_to_remove_radar() {
+    let tmp = home();
+    let root = tmp.path();
+    fs::write(
+        root.join(".claude/orchestration.toml"),
+        "providers.enabled=['claude']\n",
+    )
+    .unwrap();
+    run(&mut prepare(root, "local", false), true);
+    file(&root.join("bin/gh"), "#!/bin/sh\n/bin/sleep 5\n");
+    let (mut master, slave) = terminal::terminal();
+    let child = spawn_wizard(root, &slave);
+    let mut screen = terminal::Screen::ready(&mut master);
+    master.write_all(&[b'\r'; 7]).unwrap();
+    screen.wait_for(&mut master, "Checking");
+    master.write_all(b"\x1b").unwrap();
+    let output = screen.wait_for(&mut master, "Remove Radar now?");
+    assert!(output.contains("Remove Radar now?"), "{output}");
+    master.write_all(b"No\n").unwrap();
     assert!(
         child
             .0
