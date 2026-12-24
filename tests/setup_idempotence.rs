@@ -7,6 +7,8 @@ mod setup_fixture;
 mod setup_sandbox;
 #[path = "support/setup_tree.rs"]
 mod setup_tree;
+#[path = "support/uninstall_herdr.rs"]
+mod uninstall_herdr;
 
 fn setup(root: &Path, args: &[&str]) -> String {
     let output = setup_sandbox::isolated(root, Path::new(env!("CARGO_BIN_EXE_orch")))
@@ -140,12 +142,13 @@ fn uninstall_recognizes_both_status_forms_and_keeps_custom_commands() {
         let root = temp.path();
         setup(root, &[]);
         let path = root.join(SETTINGS);
+        let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         if let Some(name) = command_name {
-            let mut doc: serde_json::Value =
-                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
             doc["statusLine"] = serde_json::json!({"type":"command","command":name});
-            fs::write(&path, doc.to_string()).unwrap();
+        } else {
+            doc["statusLine"]["refreshInterval"] = 30.into();
         }
+        fs::write(&path, doc.to_string()).unwrap();
         output(command(root, &["uninstall", "--yes"]));
         let remaining = fs::read_to_string(path).unwrap_or_default();
         assert_eq!(

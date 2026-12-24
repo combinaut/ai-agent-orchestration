@@ -61,8 +61,17 @@ pub(super) fn validate(dir: &Path, hook: HerdrHook) -> Result<(), Error> {
 }
 
 fn check(path: &Path) -> Result<(), Error> {
-    if path.is_symlink() || path.try_exists()? && !path.is_file() {
-        return Err(Error::Refused(format!("Check {}", path.display())));
+    if path.is_symlink() {
+        return Err(Error::Refused(format!(
+            "{} is a symbolic link",
+            path.display()
+        )));
+    }
+    if path.try_exists()? && !path.is_file() {
+        return Err(Error::Refused(format!(
+            "{} is not a regular file",
+            path.display()
+        )));
     }
     Ok(())
 }

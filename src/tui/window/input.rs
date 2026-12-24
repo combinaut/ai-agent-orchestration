@@ -12,6 +12,8 @@ use std::{
 };
 
 const LIMIT: usize = 4096;
+const PASTE_START: &[u8] = b"\x1b[200~";
+const PASTE_END: &[u8] = b"\x1b[201~";
 const LIGHT: &[u8] = b"\x1b[?997;2n";
 const DARK: &[u8] = b"\x1b[?997;1n";
 
@@ -19,6 +21,7 @@ const DARK: &[u8] = b"\x1b[?997;1n";
 pub(in crate::tui) struct Input {
     bytes: Vec<u8>,
     pending: bool,
+    pasting: bool,
     size: Option<(u16, u16)>,
 }
 
@@ -39,8 +42,15 @@ impl Input {
     }
 
     fn reply(&mut self) -> Option<&'static str> {
-        let pos = self
+        if self.pasting {
+            return None;
+        }
+        let boundary = self
             .bytes
+            .windows(PASTE_START.len())
+            .position(|s| s == PASTE_START)
+            .unwrap_or(self.bytes.len());
+        let pos = self.bytes[..boundary]
             .windows(LIGHT.len())
             .position(|s| s == LIGHT || s == DARK)?;
         let mode = if self.bytes[pos..].starts_with(LIGHT) {
@@ -97,6 +107,13 @@ impl Input {
     }
 
     fn buffered(&mut self, timeout: bool) -> Option<Event> {
+        if self.bytes.starts_with(PASTE_START) && !self.pasting {
+            self.bytes.drain(..PASTE_START.len());
+            self.pasting = true;
+        }
+        if self.pasting {
+            return self.paste();
+        }
         if self.bytes.len() > 1 && (LIGHT.starts_with(&self.bytes) || DARK.starts_with(&self.bytes))
         {
             return None;
@@ -121,4 +138,58 @@ impl Input {
         }
         None
     }
+
+    fn paste(&mut self) -> Option<Event> {
+        let end = self
+            .bytes
+            .windows(PASTE_END.len())
+            .position(|s| s == PASTE_END);
+        let (length, consumed) = if let Some(end) = end {
+            self.pasting = false;
+            (end, end + PASTE_END.len())
+        } else {
+            if self.bytes.len() < LIMIT {
+                return None;
+            }
+            let mut cut = LIMIT - PASTE_END.len() + 1;
+            while cut > LIMIT - PASTE_END.len() - 2 && self.bytes[cut] & 0xc0 == 0x80 {
+                cut -= 1;
+            }
+            (cut, cut)
+        };
+        let text = String::from_utf8_lossy(&self.bytes[..length]).into_owned();
+        self.bytes.drain(..consumed);
+        Some(Event::Paste(text))
+    }
+}
+
+#[test]
+fn paste_chunks_preserve_utf8_and_embedded_colour_bytes() {
+    let text = format!(
+        "{}界{}{}",
+        "x".repeat(LIMIT - 6),
+        "\x1b[?997;2n",
+        "y".repeat(LIMIT)
+    );
+    let stream = format!("\x1b[200~{text}\x1b[201~");
+    let mut input = Input {
+        pending: true,
+        ..Input::default()
+    };
+    let mut result = String::new();
+    let mut rest = stream.as_bytes();
+    while !rest.is_empty() {
+        let count = rest.len().min(LIMIT - input.bytes.len());
+        input.bytes.extend_from_slice(&rest[..count]);
+        rest = &rest[count..];
+        assert_eq!(input.reply(), None);
+        if let Some(Event::Paste(part)) = input.buffered(false) {
+            result.push_str(&part);
+        } else {
+            assert!(input.bytes.len() < LIMIT);
+        }
+    }
+    assert_eq!(result, text);
+    assert_eq!(input.bytes, Vec::<u8>::new());
+    assert!(!input.pasting);
 }

@@ -67,6 +67,17 @@ fn keys_around_the_reply_reach_settings() {
 }
 
 #[test]
+fn unanswered_query_accepts_large_paste_and_next_key() {
+    let (_home, child, mut master) = launch_settings(true);
+    let mut screen = Screen::ready(&mut master);
+    master.write_all(b"\x1b[200~").unwrap();
+    master.write_all(&vec![b'x'; 4097]).unwrap();
+    master.write_all(b"\x1b[201~\x1b[B").unwrap();
+    screen.wait_for(&mut master, "▸   Rows");
+    assert!(child.0.poll().is_none());
+}
+
+#[test]
 fn late_reply_does_not_intercept_the_next_key() {
     let (_home, _child, mut master) = launch_settings(true);
     let mut screen = Screen::ready(&mut master);
