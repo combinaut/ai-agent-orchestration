@@ -60,7 +60,7 @@ pub(super) const CHECKS: &[Probe] = &[
     (
         "Heavy slots",
         "Run heavy-slot list and inspect its error.",
-        Context::slots,
+        |_| Context::slots(),
     ),
     (
         "Bindings",

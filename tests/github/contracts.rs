@@ -103,3 +103,30 @@ pub(super) fn alias() {
     assert_eq!(result.status.code(), Some(23), "{result:?}");
     assert_eq!(result.stdout, b"pr|create|--title|two words\n");
 }
+
+pub(super) fn lock_stays_with_poller() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let mut cmd = sandbox(root.path());
+    let gh = root.path().join("gh");
+    fs::remove_file(&gh).unwrap();
+    fs::write(
+        &gh,
+        r#"#!/bin/sh
+if [ -d /proc/$$/fd ]; then
+    for fd in /proc/$$/fd/*; do
+        if [ "$fd" -ef "$HOME/github.lock" ]; then echo inherited; fi
+    done
+else
+    /usr/sbin/lsof -a -p $$ -Fn "$HOME/github.lock" 2>/dev/null || :
+fi
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(gh, fs::Permissions::from_mode(0o700)).unwrap();
+    let result = cmd.args(["poll", "api", "test"]).output().unwrap();
+    assert!(
+        result.status.success() && result.stdout.is_empty(),
+        "{result:?}"
+    );
+}

@@ -64,7 +64,8 @@ mod tests {
         time::{Duration, Instant},
     };
 
-    fn ready_feed(dir: &Path, deadline: Instant) -> (Feed, mpsc::Receiver<()>) {
+    fn ready_feed(dir: &Path) -> (Feed, mpsc::Receiver<()>) {
+        let deadline = Instant::now() + Duration::from_secs(30);
         let (signal, ready) = mpsc::sync_channel(1);
         let accepts = move |result: &notify::Result<Event>| {
             let Ok(event) = result else {
@@ -95,22 +96,12 @@ mod tests {
     #[test]
     fn native_feed_wakes_reader_on_log_creation() {
         let dir = tempfile::tempdir().unwrap();
-        let deadline = Instant::now() + Duration::from_secs(30);
-        let (feed, reader) = ready_feed(dir.path(), deadline);
-        let log = dir.path().join("coordinator-feed.log");
-        while Instant::now() < deadline {
-            std::fs::write(&log, "action").unwrap();
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if reader
-                .recv_timeout(remaining.min(Duration::from_secs(1)))
-                .is_ok()
-            {
-                assert!(feed.changed());
-                return;
-            }
-            std::fs::remove_file(&log).unwrap();
-        }
-        panic!("native feed did not signal log creation");
+        let (feed, reader) = ready_feed(dir.path());
+        std::fs::write(dir.path().join("coordinator-feed.log"), "action").unwrap();
+        reader
+            .recv_timeout(Duration::from_secs(30))
+            .expect("native feed did not signal log creation");
+        assert!(feed.changed());
     }
 
     #[test]

@@ -5,7 +5,7 @@ fn usage_handles_large_directories_and_retains_fractional_readings() {
     let root = dir.path();
     let samples = root.join(".claude/context-usage");
     fs::create_dir_all(&samples).unwrap();
-    for n in 0..15000 {
+    for n in 0..15_000 {
         fs::write(
             samples.join(format!("{n}.usage")),
             r#"{"seven_day_pct":42}"#,
@@ -14,8 +14,8 @@ fn usage_handles_large_directories_and_retains_fractional_readings() {
     }
     let cache = root.join(".claude/coordinator/usage-cache.json");
     fs::create_dir_all(cache.parent().unwrap()).unwrap();
-    let now = jiff::Timestamp::now().as_second() as f64 + 0.25;
-    let reading = serde_json::json!([{"label":"Weekly","used":13,"reset":now+300000.,"duration":604800,"observed":now-1.}]);
+    let now = jiff::Timestamp::now().as_duration().as_secs_f64() + 0.25;
+    let reading = serde_json::json!([{"label":"Weekly","used":13,"reset":now+300_000.,"duration":604_800,"observed":now-1.}]);
     fs::write(
         &cache,
         serde_json::json!({"gemini_probed_at":now-1.,"limits":{"codex":reading,"gemini":reading}})
@@ -46,36 +46,39 @@ fn usage_failure_is_reported() {
 }
 #[test]
 fn answers_polls_quota_only_when_enabled() {
-    for enabled in [false, true] {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        let samples = root.join(".claude/context-usage");
-        fs::create_dir_all(&samples).unwrap();
-        let reset = jiff::Timestamp::now().as_second() + 300000;
-        fs::write(
-            samples.join("test.usage"),
-            format!(r#"{{"seven_day_pct":90,"seven_day_resets_at":{reset}}}"#),
-        )
-        .unwrap();
-        let script = root.join("herdr");
-        fs::write(&script, "#!/bin/sh\necho \"$*\" >> \"$HOME/calls\"\nexit 1").unwrap();
-        fs::set_permissions(script, fs::Permissions::from_mode(0o700)).unwrap();
-        for _ in 0..2 {
-            let result = watch(root, "answers")
-                .env("HERDR_ENV", "1")
-                .env("HERDR_SOCKET_PATH", root.join("socket"))
-                .env("ORCH_HERDR_QUOTA_POPUP", if enabled { "1" } else { "0" })
-                .output()
-                .unwrap();
-            assert!(result.status.success(), "{result:?}");
-        }
-        let calls = fs::read_to_string(root.join("calls")).unwrap_or_default();
-        assert_eq!(
-            calls.matches("combinaut.quota").count(),
-            usize::from(enabled),
-            "{calls}"
-        );
+    check_quota(false);
+    check_quota(true);
+}
+
+fn check_quota(enabled: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let samples = root.join(".claude/context-usage");
+    fs::create_dir_all(&samples).unwrap();
+    let reset = jiff::Timestamp::now().as_second() + 300_000;
+    fs::write(
+        samples.join("test.usage"),
+        format!(r#"{{"seven_day_pct":90,"seven_day_resets_at":{reset}}}"#),
+    )
+    .unwrap();
+    let script = root.join("herdr");
+    fs::write(&script, "#!/bin/sh\necho \"$*\" >> \"$HOME/calls\"\nexit 1").unwrap();
+    fs::set_permissions(script, fs::Permissions::from_mode(0o700)).unwrap();
+    for _ in 0..2 {
+        let result = watch(root, "answers")
+            .env("HERDR_ENV", "1")
+            .env("HERDR_SOCKET_PATH", root.join("socket"))
+            .env("ORCH_HERDR_QUOTA_POPUP", if enabled { "1" } else { "0" })
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
     }
+    let calls = fs::read_to_string(root.join("calls")).unwrap_or_default();
+    assert_eq!(
+        calls.matches("combinaut.quota").count(),
+        usize::from(enabled),
+        "{calls}"
+    );
 }
 
 #[test]
@@ -89,20 +92,7 @@ fn looping_service_caps_stderr_between_passes() {
         .append(true)
         .open(&log)
         .unwrap();
-    let script = root.join("ps");
-    fs::write(
-        &script,
-        r#"#!/bin/sh
-if [ -f "$HOME/first" ]; then
-  /usr/bin/wc -c < "$HOME/.orch/logs/watchers/hog.stderr" > "$HOME/size"
-  kill -TERM "$ORCH_WATCH_PID"
-else
-  echo first > "$HOME/first"
-fi
-exit 1"#,
-    )
-    .unwrap();
-    fs::set_permissions(script, fs::Permissions::from_mode(0o700)).unwrap();
+    fake_hog(root);
     let result = Command::new(env!("CARGO_BIN_EXE_orch"))
         .env_clear()
         .env("HOME", root)
@@ -118,29 +108,28 @@ exit 1"#,
     assert_eq!(fs::read_to_string(root.join("size")).unwrap().trim(), "0");
 }
 
+fn fake_hog(root: &Path) {
+    let script = root.join("ps");
+    fs::write(
+        &script,
+        r#"#!/bin/sh
+if [ -f "$HOME/first" ]; then
+  /usr/bin/wc -c < "$HOME/.orch/logs/watchers/hog.stderr" > "$HOME/size"
+  kill -TERM "$ORCH_WATCH_PID"
+else
+  echo first > "$HOME/first"
+fi
+exit 1"#,
+    )
+    .unwrap();
+    fs::set_permissions(script, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
 #[test]
 fn pulls_survive_missing_agent_list() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    for (name, body) in [
-        (
-            "herdr",
-            r#"case "$1" in
-workspace) echo '{"result":{"workspaces":[{"workspace_id":"w","worktree":{"repo_root":"/fake"}}]}}';;
-pane) echo '{"result":{"panes":[]}}';;
-*) echo '{"result":{}}';;
-esac"#,
-        ),
-        ("git", "echo git@github.com:acme/app.git"),
-        (
-            "gh",
-            r#"echo '{"data":{"viewer":{"login":"me"},"search":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}'"#,
-        ),
-    ] {
-        let path = root.join(name);
-        fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
-    }
+    fake_pulls(root);
     let db = Connection::open(root.join("state.db")).unwrap();
     db.execute_batch(include_str!("../../src/external/watch/schema.sql"))
         .unwrap();
@@ -166,4 +155,26 @@ esac"#,
     let data: serde_json::Value = serde_json::from_str(&state).unwrap();
     assert_eq!(data["before"]["owners"]["branch"], "w");
     assert_eq!(data["before"]["reported_unreadable"][0], "owners");
+}
+
+fn fake_pulls(root: &Path) {
+    for (name, body) in [
+        (
+            "herdr",
+            r#"case "$1" in
+workspace) echo '{"result":{"workspaces":[{"workspace_id":"w","worktree":{"repo_root":"/fake"}}]}}';;
+pane) echo '{"result":{"panes":[]}}';;
+*) echo '{"result":{}}';;
+esac"#,
+        ),
+        ("git", "echo git@github.com:acme/app.git"),
+        (
+            "gh",
+            r#"echo '{"data":{"viewer":{"login":"me"},"search":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}'"#,
+        ),
+    ] {
+        let path = root.join(name);
+        fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
 }

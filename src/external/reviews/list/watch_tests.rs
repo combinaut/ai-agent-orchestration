@@ -118,21 +118,24 @@ fn failed_output_replays_from_first_unprinted_event() {
 
 #[test]
 fn five_search_misses_keep_confirmed_requests() {
-    for who in [json!({"login":"me"}), json!({"slug":"team"})] {
-        let pr = json!({"state":"OPEN","reviewRequests":{"nodes":[{"requestedReviewer":who}]}});
-        let mut before = json!({"u":{"title":"T","requested":true}});
-        let mut lines = vec![];
-        for _ in 0..5 {
-            let mut after = json!({});
-            departures(
-                |_| Ok(watch::departure(&pr, "me", &Value::Null)),
-                &before,
-                &mut after,
-                &mut lines,
-            );
-            before = after;
-        }
-        assert!(lines.is_empty(), "{lines:?}");
-        assert_eq!(before["u"]["requested"], true);
+    check_request(&json!({"login":"me"}));
+    check_request(&json!({"slug":"team"}));
+}
+
+fn check_request(who: &Value) {
+    let pr = json!({"state":"OPEN","reviewRequests":{"nodes":[{"requestedReviewer":who}]}});
+    let mut before = json!({"u":{"title":"T","requested":true}});
+    let mut lines = vec![];
+    for _ in 0..5 {
+        let mut after = json!({});
+        departures(
+            |_| Ok(watch::departure(&pr, "me", &Value::Null)),
+            &before,
+            &mut after,
+            &mut lines,
+        );
+        before = after;
     }
+    assert!(lines.is_empty(), "{lines:?}");
+    assert_eq!(before["u"]["requested"], true);
 }

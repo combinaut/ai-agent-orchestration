@@ -38,6 +38,10 @@ pub(super) fn poll(paths: &Paths) -> Result<()> {
     if socket.is_empty() || super::values()?["ORCH_HERDR_QUOTA_POPUP"] == "0" {
         return Ok(());
     }
+    poll_socket(paths, &socket)
+}
+
+fn poll_socket(paths: &Paths, socket: &str) -> Result<()> {
     let path = paths.quota();
     std::fs::create_dir_all(
         path.parent()
@@ -53,7 +57,7 @@ pub(super) fn poll(paths: &Paths) -> Result<()> {
     else {
         return Ok(());
     };
-    stage(&path, &socket, &quota)
+    stage(&path, socket, &quota)
 }
 
 fn stage(path: &Path, socket: &str, quota: &Quota) -> Result<()> {

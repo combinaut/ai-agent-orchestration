@@ -136,3 +136,20 @@ fn orch_home_controls_admission() {
         "{result:?}"
     );
 }
+
+#[test]
+fn default_slot_directory_tracks_data_move() {
+    for folder in [".claude/heavy-slots", ".orch/state/slots"] {
+        let s = Sandbox::new();
+        let dir = s.0.path().join(folder);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("a-held"), std::process::id().to_string()).unwrap();
+        let result = output(
+            s.command(Tool::New)
+                .env_remove("ORCH_HEAVY_SLOTS_DIR")
+                .env_remove("CLAUDE_CONFIG_DIR")
+                .arg("count"),
+        );
+        assert_eq!(result.stdout, b"1\n", "{folder}: {result:?}");
+    }
+}

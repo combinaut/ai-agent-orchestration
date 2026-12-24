@@ -56,7 +56,7 @@ fn large_completions_fit_the_worker_reader() {
     let id = serde_json::json!({"pane":"p","owner":"a","workspace":"w"});
     for n in 0..10 {
         let fields =
-            serde_json::json!({"kind":"done","summary":format!("{n}{}", "x".repeat(100000))});
+            serde_json::json!({"kind":"done","summary":format!("{n}{}", "x".repeat(100_000))});
         store.record(id.clone(), &fields, false).unwrap();
     }
     let path = store.dir.join(format!("pane-{}.json", digest("p")));
@@ -65,7 +65,7 @@ fn large_completions_fit_the_worker_reader() {
     let events = row["done_events"].as_array().unwrap();
     assert!(events.len() < 10);
     assert_eq!(events.last().unwrap()["summary"], row["summary"]);
-    let big = serde_json::json!({"kind":"done","summary":"x".repeat(600000)});
+    let big = serde_json::json!({"kind":"done","summary":"x".repeat(600_000)});
     assert!(store.record(id, &big, false).is_err());
     assert_eq!(fs::read_to_string(path).unwrap(), saved);
 }

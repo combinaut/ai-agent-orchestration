@@ -79,7 +79,7 @@ impl Store {
         }
     }
     fn heartbeat(&self, name: &str, now: i64) -> Result<()> {
-        let at = self
+        let stamp = self
             .dir
             .join(format!("{name}.heartbeat"))
             .metadata()
@@ -87,19 +87,8 @@ impl Store {
             .and_then(|m| m.modified().ok())
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .and_then(|d| i64::try_from(d.as_secs()).ok())
-            .unwrap_or(now)
-            .min(now);
-        self.conn.execute(
-            "INSERT OR IGNORE INTO health VALUES(?,0,?,0)",
-            params![name, at],
-        )?;
-        if at < now {
-            self.conn.execute(
-                "UPDATE health SET at=?, stale=0 WHERE mode=? AND at<?",
-                params![at, name, at],
-            )?;
-        }
-        Ok(())
+            .map(|at| at.min(now));
+        self.file_heartbeat(name, stamp, now)
     }
     fn replay(&self, name: &str, prior: &Value, now: i64) -> Result<()> {
         let managed: bool = self.conn.query_row(
@@ -149,11 +138,16 @@ impl Store {
     }
     pub(super) fn seed(&self, name: &str, now: i64) -> Result<State> {
         let path = self.dir.join(format!("{name}.json"));
-        if self.preview || !path.try_exists()? {
+        if self.preview {
             return Ok(State::default());
         }
-        let mut data: Value = serde_json::from_str(&read(&path, MAX_CURSOR_BYTES)?)?;
-        if name != "prs" {
+        let exists = path.try_exists()?;
+        let mut data: Value = if exists {
+            serde_json::from_str(&read(&path, MAX_CURSOR_BYTES)?)?
+        } else {
+            Value::Null
+        };
+        if exists && name != "prs" {
             self.bootstrap(name, now)?;
         }
         let saved: i64 = self
@@ -166,11 +160,12 @@ impl Store {
             seq,
             ..State::default()
         };
-        if path
-            .metadata()?
-            .modified()?
-            .elapsed()
-            .is_ok_and(|age| age.as_secs() >= 86400)
+        if !exists
+            || path
+                .metadata()?
+                .modified()?
+                .elapsed()
+                .is_ok_and(|age| age.as_secs() >= 86400)
         {
             return Ok(state);
         }

@@ -12,6 +12,10 @@ fn changes(out: &mut Facts, reviews: &[Value], pr: &Value, label: &str) {
         ));
     }
 }
+fn valid_ci(ci: &str) -> bool {
+    matches!(ci, "FAILURE" | "ERROR" | "SUCCESS" | "EXPECTED" | "PENDING")
+}
+
 pub(super) fn reviewer(
     pr: &Value,
     head: &str,
@@ -22,13 +26,7 @@ pub(super) fn reviewer(
     let label = format!("{} ({})", field(pr, "title"), field(pr, "url"));
     let state = field(pr, "state");
     let ci = field(rollup, "state");
-    if state == "OPEN"
-        && !rollup.is_null()
-        && !matches!(
-            ci.as_str(),
-            "FAILURE" | "ERROR" | "SUCCESS" | "EXPECTED" | "PENDING"
-        )
-    {
+    if state == "OPEN" && !rollup.is_null() && !valid_ci(&ci) {
         return Err(invalid());
     }
     let mut out = threads

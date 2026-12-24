@@ -79,3 +79,13 @@ fn open_departures_leave_the_probe_set_after_a_complete_search() {
     assert!(next.before["prs"]["a/b#7"].is_null());
     assert!(alerts.iter().all(|a| a.reason == "clear"));
 }
+
+#[test]
+fn first_owner_failure_is_reported() {
+    let mut snap = fixture(Mode::Pulls);
+    snap.local
+        .insert("failed:owners".into(), "missing agent list".into());
+    let (state, alerts) = step(&State::default(), &snap, 1).unwrap();
+    assert!(alerts.iter().any(|a| a.text == "PULLS READFAIL owners"));
+    assert_eq!(step(&state, &snap, 2).unwrap().1, Vec::new());
+}

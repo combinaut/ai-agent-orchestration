@@ -179,3 +179,6 @@ mod first_run;
 
 #[path = "support/watch_services.rs"]
 mod services;
+
+#[path = "support/watch_quota.rs"]
+mod quota;

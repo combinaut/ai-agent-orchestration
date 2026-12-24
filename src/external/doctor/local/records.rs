@@ -31,7 +31,7 @@ fn stale(path: &Path) -> bool {
         && !group.is_some_and(|p| test_kill_process_group(p) != gone)
 }
 impl Context {
-    pub(super) fn slots(&self) -> Result<Finding> {
+    pub(super) fn slots() -> Result<Finding> {
         let dir = match crate::external::files::slot_settings::load() {
             Ok((settings, _)) => settings.dir,
             Err(err) => return Ok(Finding::bad(err.to_string())),

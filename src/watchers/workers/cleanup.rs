@@ -33,10 +33,7 @@ pub(super) fn after_save(
     let _guard = watch::lock(&panel, ".answers")?;
     let signals = Signals { dir, panel };
     for path in watch::batch(&signals.dir, "json")? {
-        let row: Value = serde_json::from_str(&watch::read(
-            &path,
-            crate::domain::agents::signals::RECORD_BYTES,
-        )?)?;
+        let row = read_signal(&path)?;
         clean(
             &signals,
             &path,
@@ -47,6 +44,11 @@ pub(super) fn after_save(
     }
     Ok(())
 }
+fn read_signal(path: &Path) -> Result<Value> {
+    let text = watch::read(path, crate::domain::agents::signals::RECORD_BYTES)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
 fn remove(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),

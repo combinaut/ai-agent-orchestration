@@ -15,14 +15,7 @@ impl Store {
         if ok {
             recovered(&tx, name, now)?;
         }
-        let failures = tx
-            .query_row(
-                "SELECT fails FROM health WHERE mode=? AND at>?",
-                params![name, now - 86400],
-                |r| r.get::<_, i64>(0),
-            )
-            .optional()?
-            .unwrap_or_default();
+        let failures = failures(&tx, name, now)?;
         let next = if ok { 0 } else { (failures + 1).min(3) };
         let event = notice(name, failures, next);
         tx.execute(
@@ -44,6 +37,26 @@ impl Store {
         if !ok || failures >= 3 {
             self.publish(name, &state, next)?;
         }
+        Ok(())
+    }
+    pub(super) fn file_heartbeat(&self, name: &str, stamp: Option<i64>, now: i64) -> Result<()> {
+        let tx = self.write_transaction()?;
+        let at = stamp.unwrap_or(now);
+        tx.execute(
+            "INSERT OR IGNORE INTO health VALUES(?,0,?,0)",
+            params![name, at],
+        )?;
+        if stamp.is_some() {
+            let changed = tx.execute(
+                "UPDATE health SET at=? WHERE mode=? AND at<?",
+                params![at, name, at],
+            )?;
+            if changed == 1 {
+                recovered(&tx, name, now)?;
+                tx.execute("UPDATE health SET stale=0 WHERE mode=?", [name])?;
+            }
+        }
+        tx.commit()?;
         Ok(())
     }
     pub(crate) fn startup_grace(&self, now: i64) -> Result<()> {
@@ -81,6 +94,17 @@ impl Store {
         Ok(())
     }
 }
+fn failures(tx: &rusqlite::Transaction<'_>, name: &str, now: i64) -> Result<i64> {
+    Ok(tx
+        .query_row(
+            "SELECT fails FROM health WHERE mode=? AND at>?",
+            params![name, now - 86400],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or_default())
+}
+
 fn recovered(tx: &rusqlite::Transaction<'_>, name: &str, now: i64) -> Result<()> {
     let stale: bool = tx
         .query_row("SELECT stale FROM health WHERE mode=?", [name], |r| {
