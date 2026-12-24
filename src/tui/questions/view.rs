@@ -102,17 +102,30 @@ impl App {
         }
         area
     }
-    fn body(&mut self, f: &mut Frame<'_>, rect: Rect, mut body: Text<'_>) {
-        let options: Vec<_> = body
-            .lines
-            .iter_mut()
-            .map(|line| self.format_option(line))
-            .collect();
-        let p = block(body.clone());
-        self.view.limit = widgets::height(&p, rect.width).saturating_sub(rect.height);
+    fn body(&mut self, f: &mut Frame<'_>, rect: Rect, mut body: Text<'static>) {
+        let mut wrapped = Vec::new();
+        let mut visible = Vec::new();
+        let mut offset = 0u16;
+        for line in &mut body.lines {
+            let id = self.format_option(line);
+            let indent = if id.is_some() { 2 } else { 0 };
+            let lines = widgets::wrap::wrap_after_prefix(line.clone(), indent, rect.width);
+            let h = u16::try_from(lines.len()).unwrap_or(u16::MAX).max(1);
+            let begins_here = offset >= self.view.scroll;
+            let top = offset.saturating_sub(self.view.scroll);
+            offset = offset.saturating_add(h);
+            let end = offset.saturating_sub(self.view.scroll).min(rect.height);
+            if end > top
+                && let Some(id) = id
+            {
+                let hit = Rect::new(rect.x - 1, rect.y + top, rect.width + 1, end - top);
+                visible.push((hit, id, begins_here));
+            }
+            wrapped.extend(lines);
+        }
+        self.view.limit = offset.saturating_sub(rect.height);
         self.view.scroll = self.view.scroll.min(self.view.limit);
-        let visible = self.visible_options(rect, &body, &options);
-        f.render_widget(p.scroll((self.view.scroll, 0)), rect);
+        f.render_widget(Paragraph::new(wrapped).scroll((self.view.scroll, 0)), rect);
         self.paint_option_markers(f, visible);
     }
     fn format_option(&self, line: &mut Line<'_>) -> Option<char> {
@@ -133,31 +146,6 @@ impl App {
         });
         line.spans.insert(0, Span::raw("  "));
         Some(id)
-    }
-    fn visible_options(
-        &self,
-        rect: Rect,
-        body: &Text<'_>,
-        options: &[Option<char>],
-    ) -> Vec<(Rect, char, bool)> {
-        let mut offset = 0u16;
-        let mut visible = Vec::new();
-        for (line, &id) in body.lines.iter().zip(options) {
-            let begins_here = offset >= self.view.scroll;
-            let top = offset.saturating_sub(self.view.scroll);
-            offset = offset.saturating_add(widgets::height(
-                &widgets::paragraph(line.clone()),
-                rect.width,
-            ));
-            let end = offset.saturating_sub(self.view.scroll).min(rect.height);
-            if end > top
-                && let Some(id) = id
-            {
-                let hit = Rect::new(rect.x - 1, rect.y + top, rect.width + 1, end - top);
-                visible.push((hit, id, begins_here));
-            }
-        }
-        visible
     }
     fn paint_option_markers(&mut self, f: &mut Frame, visible: Vec<(Rect, char, bool)>) {
         for (hit, id, begins_here) in visible {

@@ -87,7 +87,7 @@ impl App {
             "unknown"
         };
         if self.tab == 0 {
-            return vec![self.counts(&workers, missing)];
+            return self.counts(&workers, missing, width);
         }
         let mut lines = self.costs(p, width);
         if workers.is_empty() {
@@ -98,7 +98,12 @@ impl App {
             };
             lines.push(format!("   {label}").into());
         }
-        lines.extend(workers.into_iter().map(worker_line));
+        let w = u16::try_from(width).unwrap_or(u16::MAX);
+        lines.extend(
+            workers
+                .into_iter()
+                .flat_map(|worker| worker_lines(worker, w)),
+        );
         lines
     }
     fn costs(&self, p: Provider, width: usize) -> Vec<Line<'static>> {
@@ -120,7 +125,12 @@ impl App {
         lines.extend([Line::default(), " Running now".into()]);
         lines
     }
-    fn counts(&self, workers: &[&super::Worker], missing: &str) -> Line<'static> {
+    fn counts(
+        &self,
+        workers: &[&super::Worker],
+        missing: &str,
+        width: usize,
+    ) -> Vec<Line<'static>> {
         let mut counts = BTreeMap::new();
         for w in workers {
             *counts.entry(clean(&w.model)).or_insert(0) += 1;
@@ -135,22 +145,32 @@ impl App {
         } else {
             format!("{} running", workers.len())
         };
-        format!("  Workers    {count}  {models}").into()
+        let value = if models.is_empty() {
+            count
+        } else {
+            format!("{count}  {models}")
+        };
+        crate::tui::widgets::wrap::wrap_pair(
+            "  ",
+            "Workers".into(),
+            13,
+            value.into(),
+            u16::try_from(width).unwrap_or(u16::MAX),
+        )
     }
 }
 
-fn worker_line(w: &super::Worker) -> Line<'static> {
+fn worker_lines(w: &super::Worker, width: u16) -> Vec<Line<'static>> {
     let tokens = w
         .tokens
         .map_or_else(|| "unknown".into(), |n| grouped(&n.to_string()));
-
-    format!(
-        "   {}  {}  {}  {tokens} tokens",
+    let text = format!(
+        "{}  {}  {}  {tokens} tokens",
         clean(&w.workspace),
         clean(&w.name),
         clean(&w.model)
-    )
-    .into()
+    );
+    crate::tui::widgets::wrap::wrap_indented(&"   ".into(), text.into(), 3, width)
 }
 
 #[test]

@@ -46,8 +46,8 @@ pub(super) fn draw_from(
     y
 }
 
-pub(super) fn format_line(row: &str, is_selected: bool, width: u16) -> (Paragraph<'_>, u16) {
-    let mut line = widgets::paragraph(format!("  {}", theme::clean(row)).into());
+pub(super) fn format_line(row: &str, is_selected: bool, width: u16) -> (Paragraph<'static>, u16) {
+    let mut line = ratatui::text::Line::from(theme::clean(row));
     if row.starts_with("? ") {
         line = line.bold();
     } else if row.starts_with("  ") {
@@ -55,8 +55,9 @@ pub(super) fn format_line(row: &str, is_selected: bool, width: u16) -> (Paragrap
     } else if is_selected {
         line = line.bold();
     }
-    let height = widgets::height(&line, width);
-    (line, height)
+    let wrapped = widgets::wrap::wrap_indented(&"  ".into(), line, 2, width);
+    let height = u16::try_from(wrapped.len()).unwrap_or(u16::MAX).max(1);
+    (Paragraph::new(wrapped), height)
 }
 pub(super) fn stop(app: &App) -> Paragraph<'static> {
     let message = if app.install_attempt == InstallAttempt::Started && app.stage != Stage::Install {

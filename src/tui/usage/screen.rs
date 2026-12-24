@@ -15,7 +15,7 @@ use ratatui::{
     Frame,
     style::{Color, Stylize},
     text::{Line, Span},
-    widgets::{Paragraph, Wrap},
+    widgets::Paragraph,
 };
 
 impl App {
@@ -51,7 +51,7 @@ impl App {
             .filter_map(|w| w.observed)
             .max_by(f64::total_cmp);
         let loading = self.first && stamp.is_none();
-        let mut lines = self.heading(p, now, stamp, loading);
+        let mut lines = self.heading(p, now, stamp, loading, width);
         for row in rows {
             lines.extend(self.limit(p, &row, now, loading, false));
             if p == Provider::Claude && row.label == crate::domain::usage::WEEKLY {
@@ -79,13 +79,11 @@ impl App {
         area.y += 1;
         area.height -= 4;
         let content = window::text_area(area);
-        let body = Paragraph::new(self.body(usize::from(content.width))).wrap(Wrap { trim: false });
+        let lines = self.body(usize::from(content.width));
         self.page = usize::from(area.height);
-        self.scroll = self
-            .scroll
-            .min(body.line_count(content.width).saturating_sub(self.page));
+        self.scroll = self.scroll.min(lines.len().saturating_sub(self.page));
         let offset = u16::try_from(self.scroll).unwrap_or(u16::MAX);
-        f.render_widget(body.scroll((offset, 0)), content);
+        f.render_widget(Paragraph::new(lines).scroll((offset, 0)), content);
         self.controls(f, area);
     }
 
@@ -108,6 +106,7 @@ impl App {
         now: f64,
         stamp: Option<f64>,
         loading: bool,
+        width: usize,
     ) -> Vec<Line<'static>> {
         let snapshot = &self.data.snapshot;
         let overview = self.tab == 0;
@@ -133,23 +132,32 @@ impl App {
             lines.push(Line::from(notes));
         }
         if !overview && let Some(email) = account.and_then(|a| a.email.as_ref()) {
-            lines.push(format!("  Account    {email}").into());
+            lines.extend(crate::tui::widgets::wrap::wrap_pair(
+                "  ",
+                "Account".into(),
+                13,
+                email.clone().into(),
+                u16::try_from(width).unwrap_or(u16::MAX),
+            ));
         }
         lines
     }
     fn body(&self, width: usize) -> Vec<Line<'static>> {
+        let w = u16::try_from(width).unwrap_or(u16::MAX);
         let mut body = vec![];
         let time = now();
         if self.tab == 0 {
             for (p, until) in avoided(&self.paths.quota()) {
-                body.push(
+                body.extend(crate::tui::widgets::wrap::wrap_after_prefix(
                     format!(
                         "New workers avoid {} until {}",
                         name(p),
                         date(until, "%a %H:%M")
                     )
                     .into(),
-                );
+                    0,
+                    w,
+                ));
             }
             for p in Provider::ALL {
                 body.extend(self.section(p, time, width));

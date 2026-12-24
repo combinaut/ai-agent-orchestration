@@ -26,6 +26,19 @@ impl Body {
             self.lines.push(Line::styled(part.to_owned(), style));
         }
     }
+    fn indented(&mut self, text: &str, indent: usize, hit: Hit, style: Style) {
+        let width = u16::try_from(self.width).unwrap_or(u16::MAX);
+        let lines = crate::tui::widgets::wrap::wrap_indented(
+            &" ".repeat(indent).into(),
+            Line::styled(text.to_owned(), style),
+            indent,
+            width,
+        );
+        for line in lines {
+            self.hits.push((self.lines.len(), 0, self.width, hit));
+            self.lines.push(line);
+        }
+    }
     fn item(&mut self, item: &Item, i: usize, selected: bool, mode: &Mode, gone: bool) {
         let shortcut = if gone {
             String::new()
@@ -34,27 +47,26 @@ impl Body {
         };
         let owner = printable(item.row.wait().owner);
         let first = self.lines.len();
-        self.text(
-            &format!("  {owner}{shortcut}"),
+        let style = if selected {
+            theme::active()
+        } else {
+            theme::BOLD
+        };
+        self.indented(
+            &format!("{owner}{shortcut}"),
+            2,
             Hit::Act(i, Key::Enter),
-            if selected {
-                theme::active()
-            } else {
-                theme::BOLD
-            },
+            style,
         );
         if selected {
             self.lines[first].spans.insert(0, Span::raw("▸"));
         }
-        self.text(
-            &item.label,
-            Hit::Select(i),
-            if selected {
-                Style::new().bold()
-            } else {
-                Style::new()
-            },
-        );
+        let label_style = if selected {
+            Style::new().bold()
+        } else {
+            Style::new()
+        };
+        self.text(&item.label, Hit::Select(i), label_style);
         if selected && !matches!(mode, Mode::List) {
             self.editor(mode);
         } else if matches!(mode, Mode::List) {

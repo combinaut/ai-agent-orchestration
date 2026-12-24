@@ -2,23 +2,19 @@ use super::Picker;
 use super::{App, Key, Mode};
 use crate::tui::{
     theme::{HINT, accent, clean},
+    widgets::wrap,
     window,
 };
-use ratatui::{
-    Frame,
-    layout::Rect,
-    style::Stylize,
-    text::Line,
-    widgets::{Paragraph, Wrap},
-};
+use ratatui::{Frame, layout::Rect, style::Stylize, text::Line, widgets::Paragraph};
 
 impl App {
     pub(in crate::tui) fn rows(&self, width: u16) -> u16 {
         if self.advice.is_some() || !self.status.is_empty() {
             return u16::MAX;
         }
-        let p = self.summary();
-        crate::tui::widgets::height(&p, width).saturating_add(u16::from(self.offered()))
+        u16::try_from(self.summary(width).len())
+            .unwrap_or(u16::MAX)
+            .saturating_add(u16::from(self.offered()))
     }
     fn buttons(&self) -> Vec<(&'static str, Key)> {
         if self.mode == Mode::Tab {
@@ -92,34 +88,32 @@ impl App {
         if self.advice.is_some() {
             bottom(f, &mut area, "Checking model and tool updates...");
         }
-        let p = self.summary();
-        let rows = u16::try_from(p.line_count(area.width)).unwrap_or(u16::MAX);
+        let lines = self.summary(area.width);
+        let rows = u16::try_from(lines.len()).unwrap_or(u16::MAX);
         self.scroll = self.scroll.min(rows.saturating_sub(area.height));
-        f.render_widget(p.scroll((self.scroll, 0)), area);
+        f.render_widget(Paragraph::new(lines).scroll((self.scroll, 0)), area);
     }
 
-    fn summary(&self) -> Paragraph<'static> {
+    fn summary(&self, width: u16) -> Vec<Line<'static>> {
         let text = if self.text.is_empty() {
             "Checking for updates..."
         } else {
             &self.text
         };
-        let lines = text
-            .lines()
-            .enumerate()
-            .map(|(i, line)| {
-                let mut text = Line::from(clean(line));
-                if !line.is_empty() {
-                    text.spans.insert(0, " ".into());
-                }
-                if i == 0 || line.ends_with(':') {
-                    text.bold().fg(accent())
-                } else {
-                    text
-                }
-            })
-            .collect::<Vec<_>>();
-        Paragraph::new(lines).wrap(Wrap { trim: false })
+        let mut lines = Vec::new();
+        for (i, line) in text.lines().enumerate() {
+            if line.is_empty() {
+                lines.push(Line::default());
+                continue;
+            }
+            let styled = if i == 0 || line.ends_with(':') {
+                Line::from(clean(line)).bold().fg(accent())
+            } else {
+                Line::from(clean(line))
+            };
+            lines.extend(wrap::wrap_indented(&" ".into(), styled, 1, width));
+        }
+        lines
     }
 }
 
