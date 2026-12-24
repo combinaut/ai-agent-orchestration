@@ -30,6 +30,10 @@ fn watcher_help_and_flags() {
     assert!(help.contains("--once"), "{help}");
     assert!(help.contains("--interval"), "{help}");
     assert!(
+        help.contains("Cycle and check always run one batch"),
+        "{help}"
+    );
+    assert!(
         run(home.path(), &["--interval", "3", "--once"])
             .status
             .success()
@@ -97,11 +101,25 @@ fn assert_loops(home: &Path, args: &[&str]) {
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
     let count = wait_for_passes(&passes, &mut child, deadline, args);
+    let blocked = args.contains(&"--state-dir").then(|| {
+        run(
+            home,
+            &[
+                "--once",
+                "--state-dir",
+                home.join("wstate").to_str().unwrap(),
+            ],
+        )
+    });
     let _ = rustix::process::kill_process(
         rustix::process::Pid::from_child(&child),
         rustix::process::Signal::TERM,
     );
     let _ = child.wait();
+    if let Some(output) = blocked {
+        assert!(!output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("usage lock"));
+    }
     assert!(count >= 2, "expected loop for {args:?}, got {count} passes");
 }
 

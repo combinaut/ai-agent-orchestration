@@ -154,7 +154,7 @@ pub(super) fn poll_help_and_empty() {
         .unwrap();
     assert_eq!(empty.status.code(), Some(2), "{empty:?}");
     assert_eq!(empty.stdout, b"");
-    assert_ne!(empty.stderr, b"");
+    assert!(String::from_utf8_lossy(&empty.stderr).starts_with("usage: orch github poll"));
     assert!(!state.exists(), "empty poll mutated state");
 }
 pub(super) fn write_separator() {

@@ -46,9 +46,8 @@ fn poll(args: &[String]) -> Result<u8> {
         return Ok(0);
     }
     if args.is_empty() {
-        return Err(Error::Usage(
-            "pass gh arguments, for example: api repos/owner/repo".into(),
-        ));
+        eprintln!("{POLL_HELP}\norch github poll: missing gh arguments");
+        return Ok(2);
     }
     let reply = Client::new()?.invoke(&Request {
         args,

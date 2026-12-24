@@ -7,6 +7,60 @@ main() {
     test -s "$2"
   }
 
+  fingerprint() {
+    local id hash
+    if [ "$(uname -s)" = Darwin ]; then
+      id=$(stat -f '%d:%i' "$1")
+    else
+      id=$(stat -c '%d:%i' "$1")
+    fi
+    if command -v sha256sum > /dev/null; then
+      hash=$(sha256sum "$1")
+    else
+      hash=$(shasum -a 256 "$1")
+    fi
+    printf '%s:%s\n' "$id" "${hash%% *}"
+  }
+
+  reserve() {
+    local name=orch.previous n=0 free= owned= marker
+    while [ "$n" -lt 1000 ]; do
+      marker="$bin/.$name.owner"
+      if [ -f "$marker" ] && [ ! -L "$marker" ] && [ -f "$bin/$name" ] && [ ! -L "$bin/$name" ]; then
+        if fingerprint "$bin/$name" | cmp -s - "$marker"; then
+          owned=$name
+          break
+        fi
+      elif [ -z "$free" ] && [ ! -e "$bin/$name" ] && [ ! -L "$bin/$name" ] && [ ! -e "$marker" ] && [ ! -L "$marker" ]; then
+        free=$name
+      fi
+      n=$((n + 1))
+      name=orch.previous.$n
+    done
+    name=${owned:-$free}
+    if [ -z "$name" ]; then
+      echo 'Could not reserve backup path for existing orch' >&2
+      exit 1
+    fi
+    backup="$bin/$name"
+    marker="$bin/.$name.owner"
+    if [ -L "$bin/orch" ]; then
+      cp -P "$bin/orch" "$stage/previous"
+      mv -f "$stage/previous" "$backup"
+      if [ -n "$owned" ]; then rm "$marker"; fi
+      return
+    fi
+    fingerprint "$bin/orch" > "$stage/owner"
+    if [ -n "$owned" ]; then
+      ln "$bin/orch" "$stage/previous"
+      mv -f "$stage/previous" "$backup"
+      mv -f "$stage/owner" "$marker"
+    else
+      ln "$bin/orch" "$backup"
+      ln "$stage/owner" "$marker"
+    fi
+  }
+
   case "$(uname -s)-$(uname -m)" in
     Darwin-arm64) target=aarch64-apple-darwin ;;
     Darwin-x86_64) target=x86_64-apple-darwin ;;
@@ -20,7 +74,7 @@ main() {
   url="https://github.com/combinaut/ai-agent-orchestration/releases/latest/download/orch-$target"
   mkdir -p "$bin"
   stage=$(mktemp -d "$bin/.orch-get.XXXXXXXX")
-  trap 'rm -f "$stage/orch" "$stage/checksum"; rmdir "$stage"' EXIT
+  trap 'rm -f "$stage/orch" "$stage/checksum" "$stage/previous" "$stage/owner"; rmdir "$stage"' EXIT
   download "$url.sha256" "$stage/checksum" 4096
   download "$url" "$stage/orch" 16777216
   if command -v sha256sum > /dev/null; then
@@ -35,26 +89,15 @@ main() {
   fi
   chmod 755 "$stage/orch"
   test ! -d "$bin/orch"
-  if [ -e "$bin/orch" ] || [ -L "$bin/orch" ]; then
-    backup="$bin/orch.previous"
-    n=1
-    while [ -e "$backup" ] || [ -L "$backup" ] || ! {
-      if [ -L "$bin/orch" ]; then
-        cp -P "$bin/orch" "$backup"
-      else
-        ln "$bin/orch" "$backup" 2> /dev/null
-      fi
-    }; do
-      backup="$bin/orch.previous.$n"
-      n=$((n + 1))
-      if [ "$n" -gt 1000 ]; then
-        echo 'Could not reserve backup path for existing orch' >&2
-        exit 1
-      fi
-    done
+  if [ -f "$bin/orch" ] && [ ! -L "$bin/orch" ] && cmp -s "$stage/orch" "$bin/orch"; then
+    chmod 755 "$bin/orch"
+  elif [ -e "$bin/orch" ] || [ -L "$bin/orch" ]; then
+    reserve
     printf 'Backed up existing %s to %s\n' "$bin/orch" "$backup"
+    mv -f "$stage/orch" "$bin/orch"
+  else
+    mv -f "$stage/orch" "$bin/orch"
   fi
-  mv -f "$stage/orch" "$bin/orch"
   printf 'Installed %s\n' "$bin/orch"
   if [[ $(command -v orch) != "$bin/orch" ]]; then
     echo 'Add ~/.local/bin to the front of your PATH.'

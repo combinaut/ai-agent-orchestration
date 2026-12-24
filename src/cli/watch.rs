@@ -14,10 +14,10 @@ pub(super) struct Options {
     /// Directory for watcher state and heartbeats.
     #[arg(long)]
     state_dir: Option<PathBuf>,
-    /// Run one pass and exit (default for update when --interval is omitted).
+    /// Run one pass and exit (default for update without --interval). Cycle and check run one batch.
     #[arg(long)]
     once: bool,
-    /// Repeat on an interval (default for all watchers except update without --interval).
+    /// Repeat on an interval by default. Cycle and check always run one batch.
     #[arg(long = "loop", conflicts_with = "once")]
     repeat: bool,
     /// Seconds between passes (1..=86400).
@@ -50,6 +50,13 @@ pub(super) fn run(opts: &Options) -> ExitCode {
 }
 
 fn run_usage(opts: &Options) -> ExitCode {
+    let _lock = match opts.state_dir.as_deref() {
+        Some(dir) => match crate::external::watch::lock(dir, "usage") {
+            Ok(lock) => Some(lock),
+            Err(err) => return finish(opts, Err(err)),
+        },
+        None => None,
+    };
     let interval = std::time::Duration::from_secs(opts.interval.unwrap_or(60));
     match crate::external::usage::watch(!opts.once, interval) {
         Ok(code) => ExitCode::from(code),
