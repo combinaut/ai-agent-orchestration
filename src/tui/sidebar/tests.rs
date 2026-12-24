@@ -1,6 +1,32 @@
 use super::*;
 const COLUMNS: &str =
     "band icon fresh_icon idle_icon stale_icon working done blocked fresh idle stale unknown";
+
+#[test]
+fn worker_labels_keep_state_marks_and_explicit_titles() {
+    let terminal = "[ ! ] Action Required | Implement hello CLI | feat-hello";
+    let mut data = fixture();
+    let groups = Groups::resolve(&data, Groups::default());
+    let options = Options::new(&groups, "Text");
+    for (agent, name, title, expected) in [
+        ("codex", "hello-codex", "", "hello-codex"),
+        ("codex", "", "", terminal),
+        ("codex", "hello-codex", "Review", "Review"),
+        ("claude", "hello-claude", "", terminal),
+    ] {
+        let row = &mut data.agents[1];
+        row["agent"] = agent.into();
+        row["name"] = name.into();
+        row["title"] = title.into();
+        row["terminal_title"] = terminal.into();
+        row["terminal_title_stripped"] = Value::Null;
+        let rows = Renderer::default().paint(&data, &groups, &options, 0.);
+        assert_eq!(
+            rows[1].params["tokens"]["side_blocked"],
+            format!("? {expected}")
+        );
+    }
+}
 fn fixture() -> Snapshot {
     serde_json::from_str(include_str!("../../../tests/fixtures/sidebar.json")).unwrap()
 }

@@ -28,6 +28,9 @@ impl Label<'_> {
             self.tab
         };
         let name = text(a, "name");
+        if self.worker && text(a, "agent") == "codex" && !name.is_empty() {
+            return first(&[text(a, "title"), name]);
+        }
         let parts = [terminal, tab, self.pane, name, self.workspace];
         if !self.worker {
             if let Some(s) = parts.iter().find(|s| {
