@@ -1,4 +1,5 @@
 mod input;
+mod options;
 mod view;
 use super::{theme, widgets, window};
 use crate::{
@@ -151,5 +152,7 @@ pub(crate) fn run(path: &Path) -> ExitCode {
     }
 }
 
+#[cfg(test)]
+mod click_tests;
 #[cfg(test)]
 mod tests;

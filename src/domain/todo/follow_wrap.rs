@@ -79,10 +79,12 @@ pub(super) fn footer_lines(
     let room = base_room.saturating_sub(wrapped.len() - 1).max(1);
     let (lines, total) = page.paginate(rows, width, room);
     let status = page.status_text(total, rows.len(), footer);
+    let space = (base_room + 1).saturating_sub(lines.len().max(usize::from(rows.is_empty())));
     (
         lines,
         wrap(&status, short)
             .into_iter()
+            .take(space)
             .map(str::to_owned)
             .collect(),
     )
@@ -166,5 +168,33 @@ mod tests {
         );
         let collapsed = narrow.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(collapsed.contains("a answer"), "{narrow}");
+    }
+
+    #[test]
+    fn footer_caps_at_available_rows_on_narrow_widths() {
+        let row = Row {
+            source: "billing.md".into(),
+            heading: "Architect::Billing".into(),
+            text: "Ship".into(),
+            display: "Ship".into(),
+            id: "billing.md\0text".into(),
+            generation: None,
+        };
+        let mut page = Page::default();
+        for width in 1..=8 {
+            let screen = page.screen(
+                &[row.clone(), row.clone()],
+                "empty",
+                &[],
+                (width, 20),
+                "keyboard: number then Enter to jump",
+                &[],
+            );
+            assert!(
+                screen.lines().count() < 20,
+                "width {width} overflowed 20 rows ({}):\n{screen}",
+                screen.lines().count()
+            );
+        }
     }
 }

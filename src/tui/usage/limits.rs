@@ -16,7 +16,7 @@ use ratatui::{
 use unicode_width::UnicodeWidthStr;
 
 const INDENT: &str = "             ";
-const BAR: u16 = 20;
+pub(super) const BAR: u16 = 20;
 
 impl App {
     pub(super) fn styled(&self, s: impl Into<String>, color: Color) -> Span<'static> {

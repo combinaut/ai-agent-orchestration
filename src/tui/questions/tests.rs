@@ -2,7 +2,7 @@ use super::*;
 use ratatui::{Terminal, backend::TestBackend};
 use std::fs;
 
-fn draw(app: &mut App, width: u16, height: u16) -> String {
+pub(super) fn draw(app: &mut App, width: u16, height: u16) -> String {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|f| app.draw(f)).unwrap();
     terminal
@@ -117,49 +117,4 @@ fn edited_question_cannot_receive_stale_input() {
         fs::read_to_string(path.with_extension("answer")).unwrap(),
         "1 \"changed\"\n"
     );
-}
-
-fn click_line_two_answers(app: &mut App, path: &Path, width: u16) {
-    let frame = draw(app, width, 18);
-    let hits: Vec<_> = app
-        .view
-        .hits
-        .iter()
-        .filter_map(|(r, id)| (*id == '1').then_some(*r))
-        .collect();
-    assert!(
-        hits.iter().map(|r| r.height).sum::<u16>() >= 2,
-        "expected wrapped hit:\n{frame}\nhits={hits:?}"
-    );
-    let target = hits.last().unwrap();
-    let y = target.y + target.height - 1;
-    app.event(&Event::Mouse(crossterm::event::MouseEvent {
-        kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
-        column: target.x + 2,
-        row: y,
-        modifiers: crossterm::event::KeyModifiers::NONE,
-    }));
-    assert!(path.with_extension("answer").exists());
-}
-
-#[test]
-fn wrapped_answer_click_hits_second_line_with_and_without_mdcat() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("why.md");
-    fs::write(
-        &path,
-        "## Options\n1. confirm everything twice in a narrow popup",
-    )
-    .unwrap();
-    let mut plain = App::new(&path).unwrap();
-    plain.view.failed = true;
-    click_line_two_answers(&mut plain, &path, 30);
-
-    fs::remove_file(path.with_extension("answer")).unwrap();
-    let mut mdcat = App::new(&path).unwrap();
-    mdcat.view.cache.push((
-        28,
-        ratatui::text::Text::from("1. confirm everything\n   twice in a narrow popup"),
-    ));
-    click_line_two_answers(&mut mdcat, &path, 30);
 }

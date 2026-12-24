@@ -1,7 +1,6 @@
+use super::limits::BAR;
 use crate::{Pace, Provider, Window, tui::readings::duration};
 use ratatui::style::Color;
-
-const BAR: u16 = 20;
 
 pub(in crate::tui::usage) fn age(stamp: f64, now: f64) -> String {
     if now - stamp < 60. {

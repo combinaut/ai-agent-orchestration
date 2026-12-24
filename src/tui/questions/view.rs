@@ -129,33 +129,6 @@ impl App {
         f.render_widget(Paragraph::new(wrapped).scroll((self.view.scroll, 0)), rect);
         self.paint_option_markers(f, visible);
     }
-    fn option_line(&self, line: &mut Line<'_>, active: &mut Option<char>) -> (Option<char>, bool) {
-        if let Some(id) = self.format_option(line) {
-            *active = Some(id);
-            return (Some(id), true);
-        }
-        let text = line.to_string();
-        let trimmed = text.trim();
-        if active.is_some()
-            && !trimmed.is_empty()
-            && !trimmed.starts_with('━')
-            && !trimmed.starts_with('#')
-        {
-            strip_prefix(line, text.len() - text.trim_start().len());
-            line.spans.insert(0, Span::raw("  "));
-            return (*active, false);
-        }
-        *active = None;
-        (None, false)
-    }
-    fn format_option(&self, line: &mut Line<'_>) -> Option<char> {
-        let text = line.to_string();
-        let id = self.doc.question.click(&text)?;
-        let label = text.trim_start().get(3..)?.trim_start();
-        strip_prefix(line, text.len() - label.len());
-        line.spans.insert(0, Span::raw("  "));
-        Some(id)
-    }
     fn paint_option_markers(&mut self, f: &mut Frame, visible: Vec<(Rect, char, bool)>) {
         for (hit, id, begins_here) in visible {
             if begins_here {
@@ -166,18 +139,4 @@ impl App {
             }
         }
     }
-}
-
-fn strip_prefix(line: &mut Line<'_>, mut prefix: usize) {
-    line.spans.retain_mut(|span| {
-        let skip = prefix.min(span.content.len());
-        prefix -= skip;
-        if skip == span.content.len() {
-            return false;
-        }
-        if skip > 0 {
-            span.content = span.content[skip..].to_owned().into();
-        }
-        true
-    });
 }

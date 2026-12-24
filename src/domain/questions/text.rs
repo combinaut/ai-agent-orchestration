@@ -25,10 +25,7 @@ impl Question {
                 && let Some((digit, label)) = option(line)
                 && let Some(map) = options.as_mut()
             {
-                map.insert(
-                    digit,
-                    label.split_whitespace().collect::<Vec<_>>().join(" "),
-                );
+                map.insert(digit, normalize_spaces(label));
                 lines.push(format!("{digit}\\. {label}  "));
                 continue;
             }
@@ -41,10 +38,13 @@ impl Question {
             options,
         }
     }
+    pub(crate) fn option_label(&self, id: char) -> Option<&str> {
+        self.options.as_ref()?.get(&id).map(String::as_str)
+    }
     pub(crate) fn click(&self, line: &str) -> Option<char> {
         let (digit, label) = option(line.trim_start())?;
-        let original = self.options.as_ref()?.get(&digit)?;
-        let shown = label.split_whitespace().collect::<Vec<_>>().join(" ");
+        let original = self.option_label(digit)?;
+        let shown = normalize_spaces(label);
         (original.starts_with(&shown) && !shown.is_empty()).then_some(digit)
     }
     pub(crate) fn answer(&self, id: char) -> Option<String> {
@@ -54,6 +54,10 @@ impl Question {
         }
     }
 }
+pub(crate) fn normalize_spaces(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn option(line: &str) -> Option<(char, &str)> {
     let mut chars = line.chars();
     let digit = chars.next().filter(|d| matches!(d, '1'..='9'))?;
