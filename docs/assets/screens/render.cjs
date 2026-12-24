@@ -11,6 +11,8 @@ for (const weight of ['Regular', 'Bold']) {
 const iconFont = 'env/herdr/agents-plugin/font/HerdrSidebarIcons-Regular.ttf'
 const vendors = ['\u{102000}', '\u{10200f}', '\u{10200e}']
 if (!GlobalFonts.registerFromPath(iconFont, 'Vendor')) throw new Error('Missing ' + iconFont)
+const fallback = fs.existsSync('/System/Library/Fonts/Apple Symbols.ttf') &&
+  GlobalFonts.registerFromPath('/System/Library/Fonts/Apple Symbols.ttf', 'Fallback')
 
 const palette = [
   '#111423', '#ff8596', '#90dfa6', '#ffd181', '#85afff', '#c4a5ff', '#7fdce4', '#dbe1ef',
@@ -65,7 +67,8 @@ function paint(ctx, cell, x, y, background) {
   if (!char || char === ' ') return
   ctx.fillStyle = fg
   ctx.globalAlpha = cell.isDim() ? 0.6 : 1
-  ctx.font = cell.isBold() ? '35px Bold' : '35px Regular'
+  const fam = (cell.isBold() ? '35px Bold' : '35px Regular') + (fallback ? ', Fallback' : '')
+  ctx.font = fam
   if (char === '✔') { ctx.font = '35px Bold'; ctx.fillText('✓', x + 10.5, y + 37); return }
   if (vendors.includes(char)) ctx.font = '36px Vendor'
   if (char === '🬋') ctx.fillRect(x, y + 17, 21, 16)
