@@ -27,7 +27,26 @@ impl PopupArgs {
     }
 }
 
+const HELP: &str = "\
+usage: orch settings [-h] [--open-popup [PAGE]] [FILE]
+       orch settings repo <DIR>
+
+Print resolved global settings or repository settings.
+
+options:
+  -h, --help            show this help message and exit
+  --open-popup [PAGE]   open the settings popup, optionally on PAGE";
+
+const REPO_HELP: &str = "\
+usage: orch settings repo [-h] <DIR>
+
+Print resolved repository settings for DIR.";
+
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if matches!(args, [flag] if matches!(flag.as_str(), "-h" | "--help")) {
+        println!("{HELP}");
+        return ExitCode::SUCCESS;
+    }
     if args == ["--open-popup"] {
         return super::open("settings");
     }
@@ -36,13 +55,30 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     {
         return open_page(page);
     }
+    if args.first().map(String::as_str) == Some("repo") {
+        return run_repo(&args[1..]);
+    }
     let mut warnings = Vec::new();
-    let result = match args {
-        [verb, dir] if verb == "repo" => {
-            settings::repository(std::path::Path::new(dir), &mut warnings)
-        }
-        _ => settings::global(args, &mut warnings),
+    finish(settings::global(args, &mut warnings), warnings)
+}
+
+fn run_repo(args: &[String]) -> ExitCode {
+    if matches!(args, [flag] if matches!(flag.as_str(), "-h" | "--help")) {
+        println!("{REPO_HELP}");
+        return ExitCode::SUCCESS;
+    }
+    let [dir] = args else {
+        eprintln!("ERROR: usage: orch settings repo <DIR>");
+        return ExitCode::from(SettingsError::STATUS);
     };
+    let mut warnings = Vec::new();
+    finish(
+        settings::repository(std::path::Path::new(dir), &mut warnings),
+        warnings,
+    )
+}
+
+fn finish(result: crate::domain::settings::Result<String>, warnings: Vec<String>) -> ExitCode {
     for warning in warnings {
         eprintln!("WARNING: {}", settings::one_line(&warning));
     }

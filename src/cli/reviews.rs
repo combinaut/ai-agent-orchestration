@@ -1,3 +1,4 @@
+mod args;
 use crate::{
     domain::reviews::{
         gate::field,
@@ -9,71 +10,29 @@ use crate::{
         reviews::{Read, approval::rows, error, list},
     },
 };
+use args::{Mark, Mode, Scope, WatchScope};
 use serde_json::{Value, json};
-use std::{io::Read as _, path::PathBuf, process::ExitCode};
+use std::{io::Read as _, process::ExitCode};
+
 #[derive(clap::Args)]
 pub(super) struct Reviews {
     #[command(subcommand)]
     mode: Option<Mode>,
-    #[arg(long, global = true)]
+    /// Repository in owner/repo form.
+    #[arg(long)]
     repo: Option<String>,
-    #[arg(long, global = true)]
+    /// GitHub organization name.
+    #[arg(long)]
     org: Option<String>,
-    #[arg(long, global = true)]
+    /// Include all repositories in scope.
+    #[arg(long)]
     all: bool,
-    #[arg(long, global = true)]
+    /// Show only actionable pull requests.
+    #[arg(long)]
     actionable: bool,
-    #[arg(long, global = true, default_value_t = 120)]
-    interval: u64,
-}
-#[derive(clap::Subcommand)]
-enum Mode {
-    Dispatch {
-        #[arg(num_args=9..=10,allow_hyphen_values=true)]
-        args: Vec<String>,
-    },
-    List,
-    Watch,
-    DispatchQueue,
-    ClaimDispatched(Mark),
-    MarkDispatched(Mark),
-    ReleaseDispatched(Mark),
-    Remote {
-        #[arg(long)]
-        cwd: String,
-    },
-    ReviewIds {
-        #[arg(long)]
-        login: String,
-    },
-    LastReview {
-        #[arg(long)]
-        login: String,
-        #[arg(long)]
-        sha: String,
-        #[arg(long, default_value = "")]
-        seen: String,
-    },
-    WatchEvents {
-        log: PathBuf,
-    },
-}
-#[derive(clap::Args)]
-struct Mark {
-    #[arg(long)]
-    url: String,
-    #[arg(long)]
-    sha: String,
-    #[arg(long)]
-    agent: Option<String>,
-    #[arg(long)]
-    pane: Option<String>,
-    #[arg(long,default_value="done",value_parser=["pending","done","retry","blocked"])]
-    state: String,
-    #[arg(long)]
-    reason: Option<String>,
-    #[arg(long)]
-    retake: bool,
+    /// Polling interval in seconds for watch.
+    #[arg(long, hide = true)]
+    interval: Option<u64>,
 }
 impl Mark {
     fn apply(&self, change: &Change) -> Result<u8> {
@@ -120,42 +79,53 @@ fn submitted(login: &str, latest: Option<(&str, &str)>) -> Result<u8> {
 }
 impl Reviews {
     fn execute(&self) -> Result<u8> {
-        match self.mode.as_ref().unwrap_or(&Mode::List) {
-            Mode::Dispatch { args } => crate::external::reviews::dispatch::run(args),
+        let default = Mode::List(Scope::default());
+        match self.mode.as_ref().unwrap_or(&default) {
+            Mode::Dispatch(task) => crate::external::reviews::dispatch::run(&task.values()),
             Mode::ReviewIds { login } => submitted(login, None),
             Mode::LastReview { login, sha, seen } => submitted(login, Some((sha, seen))),
             Mode::WatchEvents { log } => list::watch::events(log).map(|()| 0),
-            Mode::Remote { cwd } => {
-                println!(
-                    "{}",
-                    list::clones::remote(cwd, self.repo.as_deref().unwrap_or_default())?
-                );
+            Mode::Remote { cwd, repo } => {
+                let target = repo.as_deref().or(self.repo.as_deref()).unwrap_or_default();
+                println!("{}", list::clones::remote(cwd, target)?);
                 Ok(0)
             }
             Mode::ClaimDispatched(m) => m.apply(&Change::Claim(m.retake)),
             Mode::MarkDispatched(m) => m.apply(&Change::Mark),
             Mode::ReleaseDispatched(m) => m.apply(&Change::Release),
-            mode => self.show(mode),
+            Mode::List(scope) => self.show(scope, false),
+            Mode::DispatchQueue(scope) => self.show(scope, true),
+            Mode::Watch(watch) => self.watch(watch),
         }
     }
-    fn show(&self, mode: &Mode) -> Result<u8> {
+    fn watch(&self, watch: &WatchScope) -> Result<u8> {
         let client = Client::new()?;
         let api = Read {
             client: &client,
             deadline: Some(now().after(45.)),
         };
-        let scope = api.scope(self.all, self.repo.as_deref(), self.org.as_deref())?;
-        if let Mode::Watch = mode {
-            return list::watch::run(&client, &scope, self.interval).map(|()| 0);
-        }
+        let scope = api.scope(
+            watch.all || self.all,
+            watch.repo.as_deref().or(self.repo.as_deref()),
+            watch.org.as_deref().or(self.org.as_deref()),
+        )?;
+        let interval = watch.interval.or(self.interval).unwrap_or(120);
+        list::watch::run(&client, &scope, interval).map(|()| 0)
+    }
+    fn show(&self, sub: &Scope, queue: bool) -> Result<u8> {
+        let client = Client::new()?;
+        let api = Read {
+            client: &client,
+            deadline: Some(now().after(45.)),
+        };
+        let scope = api.scope(
+            sub.all || self.all,
+            sub.repo.as_deref().or(self.repo.as_deref()),
+            sub.org.as_deref().or(self.org.as_deref()),
+        )?;
         println!(
             "{}",
-            list::show(
-                &client,
-                &scope,
-                matches!(mode, Mode::DispatchQueue),
-                self.actionable
-            )?
+            list::show(&client, &scope, queue, sub.actionable || self.actionable)?
         );
         Ok(0)
     }

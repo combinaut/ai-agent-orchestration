@@ -34,10 +34,12 @@ struct Cli {
 enum Command {
     #[command(flatten)]
     Session(agents::Session),
+    /// Check for or install orch releases.
     Update {
         #[command(subcommand)]
         action: Option<update::Action>,
     },
+    /// Evaluate shell commands against the Bash guard.
     Guard(guard::Options),
     /// List agents with workspace owners and roles.
     Agents,
@@ -48,9 +50,7 @@ enum Command {
         args: Vec<OsString>,
     },
     /// Control the Herdr Agents panel.
-    Sidebar {
-        action: sidebar::Action,
-    },
+    Sidebar { action: sidebar::Action },
     /// Render Claude prompt metadata from stdin.
     Statusline,
     /// Open, hide or close a user question.
@@ -62,8 +62,7 @@ enum Command {
     },
     /// Respond to the current Herdr quota alert.
     Quota {
-        /// Display the alert on this terminal.
-        #[arg(long)]
+        #[arg(long, hide = true)]
         popup: bool,
     },
     /// Open AI usage or print weekly usage and closed session costs.
@@ -100,9 +99,12 @@ enum Command {
     },
     /// Run a background watcher.
     Watch(watch::Options),
+    /// List, watch or dispatch pull request reviews.
     Reviews(reviews::Reviews),
+    /// Check or record pull request review gate evidence.
     #[command(subcommand)]
     Gate(gate::Gate),
+    /// Run or verify pull request code sweeps.
     #[command(subcommand)]
     Sweep(sweep::Sweep),
     /// Inspect open workspaces and repositories.
@@ -133,19 +135,9 @@ enum Command {
         files: Vec<String>,
     },
 }
-#[derive(Subcommand)]
-enum Popup {
-    Update {
-        #[arg(long)]
-        demo: bool,
-    },
-    /// Answer a Markdown question.
-    Questions { path: std::path::PathBuf },
-    /// Edit global settings.
-    Settings(settings::PopupArgs),
-}
 mod agy;
 mod entry;
+mod output;
 mod settings;
 mod signal;
 mod usage;
@@ -191,8 +183,7 @@ fn route(command: Command) -> ExitCode {
     }
 }
 
-use output::slot_status;
-mod output;
 use output::{
-    ask, interactive, one_line, open, panel, parse_error, report_error, status, trailing,
+    Popup, ask, interactive, one_line, open, panel, parse_error, report_error, slot_status, status,
+    trailing,
 };

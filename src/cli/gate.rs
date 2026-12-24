@@ -8,16 +8,24 @@ use crate::{
 use std::process::ExitCode;
 #[derive(clap::Subcommand)]
 pub(super) enum Gate {
+    /// Check whether a pull request has valid independent review evidence.
     Check {
+        /// Pull request URL.
         pr_url: String,
     },
+    /// Record the author commit SHA for a pull request head.
     RecordAuthor {
+        /// Pull request URL.
         pr_url: String,
+        /// Head commit SHA.
         #[arg(long)]
         head: String,
     },
+    /// Record that a pull request head was defended.
     RecordDefend {
+        /// Pull request URL.
         pr_url: String,
+        /// Head commit SHA.
         #[arg(long)]
         head: String,
     },

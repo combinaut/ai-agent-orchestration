@@ -154,7 +154,7 @@ fn invalid_inputs() {
 fn explicit_file() {
     let h = tempfile::tempdir().unwrap();
     fs::write(h.path().join("-x"), "pr.author='explicit'").unwrap();
-    for arg in ["--help", "-x", "absent"] {
+    for arg in ["--bad", "-x", "absent"] {
         rejects(
             &command(&h, "orch-settings").arg(arg).output().unwrap(),
             "ERROR: ",

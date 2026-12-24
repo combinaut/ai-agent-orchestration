@@ -13,33 +13,48 @@ use serde_json::json;
 
 #[derive(clap::Subcommand)]
 pub(super) enum Signal {
+    /// Record a worker heartbeat for the current pane.
     Heartbeat {
+        /// Mark the start of a new job for this worker.
         #[arg(long)]
         new_job: bool,
     },
+    /// Record job completion for the current worker pane.
     Done {
+        /// Final outcome of the job.
         #[arg(long,value_parser=["succeeded","failed"])]
         outcome: String,
+        /// Path to the worker report file.
         #[arg(long)]
         report: String,
+        /// Short summary of the job result.
         #[arg(long)]
         summary: String,
     },
+    /// Ask the architect a question and wait for an answer.
     Ask {
+        /// Question text to send.
         #[arg(long)]
         question: String,
+        /// Comma-separated answer choices.
         #[arg(long, default_value = "")]
         options: String,
+        /// Seconds to wait before timing out.
         #[arg(long)]
         timeout: Option<f64>,
     },
+    /// Answer a pending worker question.
     Answer {
+        /// Question ID to answer.
         id: String,
+        /// Answer text.
         #[arg(default_value = "")]
         text: String,
+        /// Escalate the question to the user panel.
         #[arg(long)]
         to_user: bool,
     },
+    /// List open worker signals for this workspace.
     List,
 }
 
