@@ -18,6 +18,8 @@ Use **↑/↓** to select a page. Press **→** or **Enter** to focus the page a
 
 In **Models**, **Panels**, **Source control** and **Advanced**, press **Enter** to edit a setting, **u** to stage its default or **/** to filter. In model and effort lists, press **Enter** to pick a value or **Esc** to cancel. Choose **Other…** to enter a custom model ID. In **Advanced**, **o** opens the settings file in your editor.
 
+In **Doctor**, press **Enter** on a check to preview its fix (or **f** for the first available fix), **r** to rerun checks, **i** for AI advice when `doctor.ai` is enabled, and **l** to view the fix log. In a preview or log, press **Esc** to return.
+
 Press **a** to apply changes across all pages. A dot marks each page with changes waiting to be applied. **Esc** cancels the active editor or picker. When the list or a page has focus, **Esc** closes settings and asks what to do with any pending changes.
 
 The **Models** page edits the `[providers]` and `[models]` sections. See [model selection](models.md) for dispatch, usage balancing and review rules.
@@ -26,6 +28,6 @@ Follow the [independent review policy](models.md#independent-review) for reviewe
 
 ## Herdr
 
-Open **Panels** to configure to-do, usage, quota and update popups. Under **Sidebar**, open **Order & colours** to arrange architects and set group colours. **Rows**, **Marks & timing**, and **Theme & tab bar** control the sidebar display. In **Status line**, press **Space** to toggle a block or **Shift+↑/↓** to move it. Press **r** to revert pending edits on the selected setting or in the sidebar editor.
+Open **Panels** to configure to-do, usage, quota and update popups. Under **Sidebar**, open **Order & colours** to arrange architects and choose from 16 group colours with **c**. **Rows**, **Marks & timing**, and **Theme & tab bar** control the sidebar display. In **Status line**, press **Space** to toggle a block or **Shift+↑/↓** to move it. Press **r** to revert pending edits on the selected setting or in the sidebar editor.
 
 See [watchers](watchers.md) for service settings and the [Bash guard](bash-guard.md) for repository guard policy.

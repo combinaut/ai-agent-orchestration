@@ -42,7 +42,7 @@ Use Tab to select a tool and Space to toggle it, or click its checkbox. Press En
 | `orch uninstall --yes` | Remove recorded integrations and the directly installed binary without prompting. Add `--delete-data` to delete `~/.orch` and its backups. |
 | `orch doctor --json` | Print installation checks as JSON. |
 
-When you select Herdr, setup lists and installs its hooks for the tools you choose so Claude architects can hand over and Codex workers can get a warning when their context fills.
+For Claude Code, setup registers the `SessionStart` update check, the `PreToolUse` `Bash` guard hook, and the status line in `~/.claude/settings.json`. For Codex, it registers `orch guard --codex` in `~/.codex/hooks.json` and enables hooks in `~/.codex/config.toml`. When you select Herdr, setup also installs its hooks for the tools you choose so Claude architects can hand over and Codex workers can get a warning when their context fills.
 
 For a Homebrew installation, remove the binary with `brew uninstall orch` after running `orch uninstall`.
 

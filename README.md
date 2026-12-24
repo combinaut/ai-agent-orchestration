@@ -98,7 +98,7 @@ Questions for you appear in the [to-do list](docs/todo.md). Press **prefix+t** i
 
 Press **prefix+shift+s** in Herdr to open settings. Use **↑/↓** to select a page, **→** or **Enter** to focus it, and **←** to return to the list. **Tab** switches focus between the list and the page. Press **a** to apply all pending changes.
 
-Under **Sidebar**, open **Order & colours** to move an architect with **Shift+↑/↓** or choose its colour with **c**. Use **Rows**, **Marks & timing**, and **Theme & tab bar** for the rest of the sidebar display options.
+Under **Sidebar**, open **Order & colours** to move an architect with **Shift+↑/↓** or choose from 16 colours with **c**. Use **Rows**, **Marks & timing**, and **Theme & tab bar** for the rest of the sidebar display options.
 
 ![Herdr sidebar settings for architect order and group colours](docs/assets/screens/sidebar-settings.png)
 
@@ -109,6 +109,8 @@ In **Status line**, press **Space** to toggle a block or **Shift+↑/↓** to mo
 In **Panels**, press **Space** to toggle a popup or warning.
 
 ![Panel settings for to-do items, usage and updates](docs/assets/screens/settings.png)
+
+In **Doctor**, inspect health checks, preview fixes with **Enter**, and request AI advice with **i**.
 
 The status line’s context indicator changes colour as the window fills.
 
