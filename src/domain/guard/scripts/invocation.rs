@@ -28,6 +28,17 @@ impl<'a> Invocation<'a> {
         result.positional = s.args.len() - words.len();
         result
     }
+    fn dynamic_program(&self, stage: &Stage) -> bool {
+        if stage.xargs_prefix.is_some_and(|len| self.positional > len) {
+            return true;
+        }
+        self.operand.is_none_or(|code| {
+            stage
+                .replacement
+                .as_ref()
+                .is_some_and(|marker| code.contains(marker))
+        })
+    }
     fn flags(&mut self, name: &str, flag: &str, next: Option<&str>) -> usize {
         let special = matches!(name, "ksh" | "zsh");
         if !special && matches!(flag, "--rcfile" | "--init-file" | "-rcfile" | "-init-file") {
@@ -101,7 +112,7 @@ impl Stage {
             name if shell(name) => {
                 let inv = Invocation::parse(self);
                 inv.command
-                    && (self.xargs
+                    && (self.xargs && inv.dynamic_program(self)
                         || inv
                             .operand
                             .is_some_and(|cmd| shell(crate::domain::guard::base(cmd.trim()))))
@@ -130,7 +141,7 @@ impl Stage {
             return inv.operand.map(str::to_owned);
         }
         if inv.stdin || inv.operand.is_none() {
-            return self.doc.clone();
+            return self.doc.as_ref().map(|doc| doc.body.clone());
         }
         None
     }
@@ -139,7 +150,7 @@ impl Stage {
             return false;
         }
         let inv = Invocation::parse(self);
-        !inv.command && (inv.stdin || inv.operand.is_none())
+        !inv.command && !inv.syntax && (inv.stdin || inv.operand.is_none())
     }
     pub(in crate::domain::guard) fn script(&self) -> Option<(&str, bool)> {
         match self.name() {

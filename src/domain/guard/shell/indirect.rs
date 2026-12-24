@@ -115,7 +115,9 @@ pub(super) fn substitution(parts: &[WordPieceWithSource], parent: &mut Stage) ->
         _ => return None,
     };
     let Ok(args) = shell_words::split(code) else {
-        parent.unreadable();
+        if !has_document(code) {
+            parent.unreadable();
+        }
         return None;
     };
     let stage = Stage {
@@ -123,6 +125,12 @@ pub(super) fn substitution(parts: &[WordPieceWithSource], parent: &mut Stage) ->
         ..Stage::default()
     };
     Some(output(&stage)?.trim_end_matches('\n').to_owned())
+}
+
+fn has_document(code: &str) -> bool {
+    code.contains("<<") && super::tokenize_str(code).is_ok_and(|tokens| {
+        tokens.iter().any(|t| matches!(t, brush_parser::Token::Operator(op, _) if matches!(op.as_str(), "<<" | "<<-")))
+    })
 }
 
 #[cfg(test)]

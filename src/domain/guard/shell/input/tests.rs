@@ -96,3 +96,49 @@ fn indirect_commands() {
         .collect();
     assert!(allowed.is_empty(), "{allowed:#?}");
 }
+
+#[test]
+fn message_documents() {
+    for command in [
+        "git commit -m",
+        "gh pr create --body",
+        "gh pr comment 1 --body",
+        "orch-signal done --summary",
+    ] {
+        let cmd = format!("{command} \"$(cat <<'EOF'\nfix: don't crash\nEOF\n)\"");
+        assert_eq!(denial(&FIXTURE, &cmd, Path::new("/")), None, "{cmd}");
+    }
+    let cmd = "git commit -m \"$(cat <<'EOF'\ndon't\nEOF\ngit push origin main\n)\"";
+    assert!(denial(&FIXTURE, cmd, Path::new("/")).is_some());
+}
+
+#[test]
+fn quoted_documents_are_programs() {
+    for shell in ["bash", "bash -s"] {
+        let cmd = format!("{shell} <<'EOF'\necho \"$HOME\"\necho `date`\nEOF");
+        assert_eq!(denial(&FIXTURE, &cmd, Path::new("/")), None, "{cmd}");
+        let bad = cmd.replace("date", "git push origin main");
+        assert!(denial(&FIXTURE, &bad, Path::new("/")).is_some());
+    }
+    let dynamic = "bash <<EOF\necho $HOME\nEOF";
+    assert!(denial(&FIXTURE, dynamic, Path::new("/")).is_some());
+}
+
+#[test]
+fn fixed_xargs_program() {
+    let cmd = r#"git ls-files | xargs -n1 bash -c 'wc -l "$0"'"#;
+    assert_eq!(denial(&FIXTURE, cmd, Path::new("/")), None);
+    for cmd in [
+        "date | xargs -I{} sh -c 'echo {}'",
+        "date | xargs sh -c 'git push origin main'",
+    ] {
+        assert!(denial(&FIXTURE, cmd, Path::new("/")).is_some());
+    }
+}
+
+#[test]
+fn syntax_only_input() {
+    for cmd in ["bash -n < ok.sh", "cat ok.sh | bash -n"] {
+        assert_eq!(denial(&FIXTURE, cmd, Path::new("/")), None, "{cmd}");
+    }
+}

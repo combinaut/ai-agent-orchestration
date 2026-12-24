@@ -52,13 +52,17 @@ fn accepts(stage: &Stage) -> bool {
         )
 }
 
+fn literal_program(stage: &Stage) -> bool {
+    stage.input() && stage.doc.as_ref().is_some_and(|doc| doc.quoted)
+}
+
 fn interpreter(stage: &mut Stage) {
     if stage.name() == "busybox"
         && matches!(stage.args.get(1).map(String::as_str), Some("sh" | "ash"))
     {
         stage.args.remove(0);
     }
-    if stage.opaque_program() {
+    if stage.opaque_program() && !(literal_program(stage)) {
         stage.download = stage
             .program()
             .and_then(|code| download::substitution(stage, &code));
@@ -71,6 +75,9 @@ fn interpreter(stage: &mut Stage) {
 }
 
 fn attach(stage: &mut Stage, input: Input) {
+    if literal_program(stage) && matches!(input, Input::Literal(_)) {
+        return;
+    }
     stage.stdin_script = match input {
         Input::Literal(text) => vec![text],
         Input::Printed(lines) => lines,
@@ -99,7 +106,10 @@ fn redirected(stage: &Stage, pipe: Input) -> Input {
     }
     let mut redirects = stage.redirects.iter().filter(|(op, _)| op.starts_with('<'));
     let Some((op, value)) = redirects.next() else {
-        return stage.doc.clone().map_or(pipe, Input::Literal);
+        return stage
+            .doc
+            .as_ref()
+            .map_or(pipe, |doc| Input::Literal(doc.body.clone()));
     };
     if op != "<<<" || redirects.next().is_some() || stage.doc.is_some() {
         return Input::Unknown;

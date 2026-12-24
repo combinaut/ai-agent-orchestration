@@ -68,7 +68,10 @@ fn direct_substitutions_and_control_flow() {
 #[test]
 fn document_and_descriptor() {
     let parsed = shell::parse("cat 3<side <<-EOF\n\tbody\n\tEOF").unwrap();
-    assert_eq!(parsed[0].doc.as_deref(), Some("body\n"));
+    assert_eq!(
+        parsed[0].doc.as_ref().map(|doc| doc.body.as_str()),
+        Some("body\n")
+    );
     assert_eq!(parsed[0].redirects, [("fd".into(), "side".into())]);
     assert_eq!(parsed[0].words(), ["cat"]);
 }
@@ -141,7 +144,10 @@ fn recovered_tail() {
     let backtick = shell::command("echo `date");
     assert_eq!(backtick[0].subs, ["date"]);
     let document = shell::command("bash <<EOF\nkill -9 -1");
-    assert_eq!(document[0].doc.as_deref(), Some("kill -9 -1\n"));
+    assert_eq!(
+        document[0].doc.as_ref().map(|doc| doc.body.as_str()),
+        Some("kill -9 -1\n")
+    );
     let malformed = shell::command("pgrep -f vite | xargs kill; echo ${");
     assert_eq!(malformed[0].name(), "pgrep");
     assert_eq!(malformed[1].name(), "kill");

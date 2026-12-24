@@ -14,7 +14,10 @@ pub(super) fn files(s: &Stage) -> &[String] {
     args
 }
 pub(super) fn output(s: &Stage) -> Option<Vec<String>> {
-    s.doc.clone().map(|v| vec![v]).or_else(|| printed(s))
+    s.doc
+        .as_ref()
+        .map(|doc| vec![doc.body.clone()])
+        .or_else(|| printed(s))
 }
 pub(super) fn targets(s: &Stage) -> Vec<(&String, bool)> {
     let mut targets: Vec<_> = s

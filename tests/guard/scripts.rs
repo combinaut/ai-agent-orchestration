@@ -40,7 +40,6 @@ fn commands(home: &Home, scripts: &Path) {
 fn run(home: &Home, scripts: &Path, bulk: &[String]) {
     let harmless = format!("echo -e '{}'", r"echo \x41\x42 ".repeat(4000));
     for command in [
-        "bash big.sh",
         "bash many.sh",
         &format!("cat {}| bash", "big.sh ".repeat(100)),
     ] {
@@ -49,6 +48,7 @@ fn run(home: &Home, scripts: &Path, bulk: &[String]) {
             super::Mode::UnreadableScript,
         );
     }
+    home.check(scripts, "bash big.sh");
     for command in [
         "bash fan.sh",
         "cat a40.sh b40.sh | sh",

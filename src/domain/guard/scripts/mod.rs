@@ -16,7 +16,8 @@ use std::{
     path::{Path, PathBuf},
 };
 use storage::Storage;
-const LIMIT: usize = 65536;
+const LIMIT: usize = 512 * 1024;
+const PRINT_LIMIT: usize = 65536;
 const BUDGET: &str = "script scan budget exhausted with shell code left unchecked; split the command into smaller scripts.";
 
 enum Source {
@@ -111,9 +112,7 @@ impl Scan<'_> {
             if !seen.insert(code) {
                 continue;
             }
-            if let Some(reason) = p.overflow
-                && code.len() > LIMIT
-            {
+            if let Some(reason) = p.overflow.filter(|reason| code.len() > size_limit(reason)) {
                 return Some(reason.into());
             }
             if self.left < code.len() || self.facts.expired() {
@@ -155,6 +154,14 @@ impl Scan<'_> {
                 .or_else(|| script_failure(&stages, 3))
                 .or_else(|| self.scripts(&mut stages, dir, depth + 1, visited, None))
         })
+    }
+}
+
+fn size_limit(reason: &str) -> usize {
+    if reason == PRINTF_TOO_LARGE {
+        PRINT_LIMIT
+    } else {
+        LIMIT
     }
 }
 

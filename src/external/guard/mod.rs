@@ -70,7 +70,16 @@ impl Facts for System {
         if bytes.contains(&0) && !bytes.starts_with(b"#!") {
             return Content::Special;
         }
-        String::from_utf8(bytes).map_or_else(|_| self.unreadable(), Content::Text)
+        match String::from_utf8(bytes) {
+            Ok(text) => Content::Text(text),
+            Err(error) if meta.len() > limit && error.utf8_error().error_len().is_none() => {
+                let end = error.utf8_error().valid_up_to();
+                let mut bytes = error.into_bytes();
+                bytes.truncate(end);
+                String::from_utf8(bytes).map_or_else(|_| self.unreadable(), Content::Text)
+            }
+            Err(_) => self.unreadable(),
+        }
     }
     fn git(&self, cwd: &Path, opts: &[&str], args: &[&str]) -> String {
         read_git(cwd, opts, args).unwrap_or_else(|_| {

@@ -89,11 +89,20 @@ fn descriptor_redirect(
     }
 }
 
+pub(in crate::domain::guard) struct Document {
+    pub body: String,
+    pub quoted: bool,
+}
+
 fn document(stage: &mut Stage, stdin: bool, tag: &str, body: &str) {
+    let quoted = brush_parser::unquote_str(tag) != tag;
     if stdin {
-        stage.doc = Some(body.into());
+        stage.doc = Some(Document {
+            body: body.into(),
+            quoted,
+        });
     }
-    if brush_parser::unquote_str(tag) != tag {
+    if quoted {
         return;
     }
     match brush_parser::word::parse_heredoc(body, &brush_parser::ParserOptions::default()) {

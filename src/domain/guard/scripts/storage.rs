@@ -62,7 +62,12 @@ impl Storage {
         if let Some(text) = self.written.get(key).and_then(|w| w.text.as_ref()) {
             return Some(text.clone());
         }
-        match f.file(key, 65537) {
+        let file = if direct {
+            direct_file(f, key)
+        } else {
+            f.file(key, LIMIT as u64 + 4)
+        };
+        match file {
             Content::Text(s) if !s.contains('\0') => Some(vec![s]),
             Content::Missing => None,
             Content::Special if direct => None,
@@ -101,12 +106,18 @@ impl Storage {
         }
         if s.input() {
             let readings = self.stdin(f, cwd, s, previous)?;
+            let formatted = previous.is_some_and(|p| {
+                p.name() == "cat"
+                    && files(p)
+                        .iter()
+                        .any(|arg| self.formatted.contains(&self.key(f, cwd, arg)))
+            });
             return Some(Program {
                 source: Source::Stdin,
                 readings,
                 overflow: match previous.map(Stage::name) {
-                    Some("cat") => Some(SCRIPT_TOO_LARGE),
-                    Some("printf") => Some(PRINTF_TOO_LARGE),
+                    Some("cat") if !formatted => Some(SCRIPT_TOO_LARGE),
+                    Some("cat" | "printf") => Some(PRINTF_TOO_LARGE),
                     _ => None,
                 },
             });
@@ -166,5 +177,16 @@ impl Storage {
             }
         }
         Some(parts)
+    }
+}
+
+fn direct_file(f: &dyn Facts, key: &Path) -> Content {
+    const PREFIX: u64 = 65537;
+    let file = f.file(key, PREFIX);
+    match &file {
+        Content::Text(text) if text.len() as u64 >= PREFIX - 3 && executable(text) => {
+            f.file(key, LIMIT as u64 + 4)
+        }
+        _ => file,
     }
 }

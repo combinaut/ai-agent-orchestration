@@ -46,3 +46,50 @@ fn broken_settings(home: &Home, repo: &Path) {
         home.check(repo, command);
     }
 }
+
+#[test]
+fn nested_upstream_branch() {
+    let home = Home::new();
+    let repo = &home.root;
+    git(repo, &["init", "-q", "-b", "feature/main"]);
+    git(repo, &["remote", "add", "origin", "."]);
+    git(repo, &["config", "branch.feature/main.remote", "origin"]);
+    git(
+        repo,
+        &[
+            "config",
+            "branch.feature/main.merge",
+            "refs/heads/feature/main",
+        ],
+    );
+    let tree = git(repo, &["mktree"]);
+    let id = git(repo, &["commit-tree", &tree, "-m", "fixture"]);
+    git(repo, &["update-ref", "HEAD", &id]);
+    git(
+        repo,
+        &["update-ref", "refs/remotes/origin/feature/main", &id],
+    );
+    assert!(super::guard(&home, repo, "git push").success());
+    git(
+        repo,
+        &["config", "branch.feature/main.merge", "refs/heads/main"],
+    );
+    super::approved_denial(&super::guard(&home, repo, "git push"));
+}
+
+fn git(repo: &Path, args: &[&str]) -> String {
+    let result = Command::new("git")
+        .args(args)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", repo)
+        .env("GIT_AUTHOR_NAME", "Test")
+        .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+        .env("GIT_COMMITTER_NAME", "Test")
+        .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+        .current_dir(repo)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{args:?}");
+    String::from_utf8(result.stdout).unwrap().trim().into()
+}

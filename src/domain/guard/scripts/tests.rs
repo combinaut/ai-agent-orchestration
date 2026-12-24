@@ -1,5 +1,5 @@
 use super::{
-    LIMIT, bounded,
+    LIMIT, PRINT_LIMIT, bounded,
     output::{render, unescape},
 };
 #[test]
@@ -26,14 +26,14 @@ fn echo_and_printf_escapes() {
 }
 #[test]
 fn printf_bounds() {
-    assert!(render(&"x".repeat(LIMIT), &[], true).1);
+    assert!(render(&"x".repeat(PRINT_LIMIT), &[], true).1);
     assert_eq!(render("%%", &[], true), ("%".into(), true));
     assert_eq!(
         render("%2$s%1$s", &["a".into(), "b".into()], true).0,
         "baba"
     );
     let text = render(&"%1$s".repeat(10000), &["x".repeat(60000)], true).0;
-    assert!(text.len() > LIMIT && text.len() <= 120_000);
+    assert!(text.len() > PRINT_LIMIT && text.len() <= 120_000);
 }
 #[test]
 fn printf_flags_and_integer_formats() {
@@ -48,7 +48,7 @@ fn printf_flags_and_integer_formats() {
 
 #[test]
 fn formatting_boundaries() {
-    let full = "a".repeat(LIMIT);
+    let full = "a".repeat(PRINT_LIMIT);
     assert_eq!(
         render("%s!", std::slice::from_ref(&full), true).0,
         format!("{full}!")
@@ -170,12 +170,12 @@ fn script_size_boundary() {
 }
 
 #[test]
-fn cat_stops_at_the_first_oversized_file() {
+fn cat_checks_the_tail_of_large_files() {
     use crate::domain::guard::tests::{FIXTURE, denial};
     let dir = std::path::Path::new("/fixture/scripts");
     assert_eq!(
         denial(&FIXTURE, "cat late.sh bin.sh | sh", dir).as_deref(),
-        Some(super::SCRIPT_TOO_LARGE)
+        Some("Cannot read the shell script safely.")
     );
 }
 

@@ -4,7 +4,6 @@ use super::{
 };
 use crate::domain::guard::patterns;
 use std::path::Path;
-
 fn bad(text: &str) -> bool {
     patterns::ATTRIBUTION.is_match(text)
 }
@@ -30,7 +29,7 @@ pub(super) fn github(f: &dyn Facts, cwd: &Path, w: &[&str], raw: &str) -> Denial
     while let Some((flag, tail)) = args.split_first().filter(|(s, _)| s.starts_with('-')) {
         let name = flag.split('=').next()?;
         if wrapper && name != "--timeout" {
-            return Some(GITHUB_WRITE_OPTION.into());
+            return github_option(exe, args);
         }
         args = if matches!(*flag, "-R" | "--repo" | "--hostname" | "--timeout") {
             tail.get(1..)?
@@ -39,6 +38,10 @@ pub(super) fn github(f: &dyn Facts, cwd: &Path, w: &[&str], raw: &str) -> Denial
         };
     }
     message(f, cwd, args, raw)
+}
+fn github_option(exe: &str, args: &[&str]) -> Denial {
+    let help = matches!(base(exe), "orch" | "github-write") && matches!(args, ["-h" | "--help"]);
+    (!help).then(|| GITHUB_WRITE_OPTION.into())
 }
 fn python<'a>(args: &'a [&str]) -> Result<&'a [&'a str], bool> {
     let mut words = args.iter().copied();
@@ -181,7 +184,7 @@ fn suspicious(s: &super::shell::Stage) -> bool {
         return false;
     }
     bad(&args.join(" "))
-        || s.doc.as_deref().is_some_and(bad)
+        || s.doc.as_ref().is_some_and(|doc| bad(&doc.body))
         || s.redirects.iter().any(|(_, v)| bad(v))
 }
 fn read(f: &dyn Facts, cwd: &Path, name: &str) -> Result<String, &'static str> {
