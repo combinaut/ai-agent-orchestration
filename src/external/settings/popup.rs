@@ -13,6 +13,7 @@ const MAX: u64 = 1 << 20;
 const TEMPLATE: &str = include_str!("../../../config/orchestration.toml.example");
 
 pub(crate) struct FileStore {
+    pub claude_settings: PathBuf,
     pub path: PathBuf,
     pub coordinator: PathBuf,
     pub default: bool,
@@ -24,6 +25,7 @@ impl FileStore {
         let default = env::var_os("ORCH_CONFIG").is_none_or(|v| v.is_empty());
         let path = paths.config();
         let store = Self {
+            claude_settings: paths.claude.settings(),
             path,
             default,
             coordinator: paths.orch.root().join("state"),

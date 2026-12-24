@@ -43,6 +43,32 @@ fn missing_empty_or_user_supplied_rules() {
 }
 
 #[test]
+fn status_refresh_preserves_installed_choices() {
+    let mut f = fixture();
+    let mut doc = merged(&mut f, None);
+    assert_eq!(doc["statusLine"]["refreshInterval"], 5);
+    doc["statusLine"] = json!({"type":"command","command":"orch statusline","padding":2});
+    let path = f.layout.claude_settings();
+    f.entries.insert(path.clone(), Entry::File(doc.to_string()));
+    let actions = plan(&f);
+    assert!(
+        actions
+            .iter()
+            .any(|a| matches!(a, Action::Merge(_, Change::RefreshStatus)))
+    );
+    doc["statusLine"]["refreshInterval"] = json!(5);
+    let files = documents(&f, &actions).unwrap();
+    let updated: Value = serde_json::from_str(&files[&path]).unwrap();
+    assert_eq!(updated["statusLine"], doc["statusLine"]);
+    f.entries
+        .insert(path.clone(), Entry::File(updated.to_string()));
+    assert!(!plan(&f).iter().any(|a| matches!(a, Action::Merge(..))));
+    doc["statusLine"]["refreshInterval"] = json!(12);
+    f.entries.insert(path, Entry::File(doc.to_string()));
+    assert!(!plan(&f).iter().any(|a| matches!(a, Action::Merge(..))));
+}
+
+#[test]
 fn personal_settings_and_one_backup() {
     let mut f = fixture();
     let input = json!({"statusLine":{"command":"mine"},"hooks":{"Stop":[{"hooks":[{"command":"stop"}]}]},

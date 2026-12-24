@@ -143,7 +143,7 @@ impl Hooks {
         {
             entries.retain(|v| !self.allow.contains(v));
         }
-        if self.status.as_ref() == doc.get("statusLine")
+        if self.owns_status(doc)
             && let Some(obj) = doc.as_object_mut()
         {
             obj.remove("statusLine");

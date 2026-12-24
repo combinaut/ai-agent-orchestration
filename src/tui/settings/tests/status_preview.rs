@@ -124,6 +124,25 @@ fn worktree_hides_branch_and_default_style_and_respects_order() {
 }
 
 #[test]
+fn status_notice_uses_installed_interval() {
+    for (interval, expected) in [
+        ("{}", "after the next message"),
+        (r#"{"refreshInterval":12}"#, "within 12s"),
+    ] {
+        let (mut app, home) = status_setup();
+        let mut status: serde_json::Value = serde_json::from_str(interval).unwrap();
+        status["command"] = serde_json::json!("orch statusline");
+        fs::write(
+            home.path().join("settings.json"),
+            serde_json::json!({"statusLine":status}).to_string(),
+        )
+        .unwrap();
+        type_text(&mut app, "Ja");
+        assert!(app.notice.contains(expected), "{}", app.notice);
+    }
+}
+
+#[test]
 fn status_and_panel_edits_apply_from_models() {
     let (mut app, _home) = super::fixture(Page::Panels, false);
     fs::write(app.store.path(), "[pr]\nauthor='x'\n").unwrap();

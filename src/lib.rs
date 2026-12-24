@@ -29,6 +29,7 @@ mod tui;
 #[cfg(test)]
 fn test_store(path: &std::path::Path, default: bool) -> Box<dyn domain::settings::Store> {
     Box::new(external::settings::popup::FileStore {
+        claude_settings: path.with_file_name("settings.json"),
         path: path.into(),
         coordinator: path.with_file_name("coordinator"),
         default,

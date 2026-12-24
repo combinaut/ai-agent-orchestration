@@ -4,6 +4,16 @@ use crate::domain::settings::{Setting, Store};
 const STATUS_BLOCKS: &str = "statusline.blocks";
 
 impl Store for FileStore {
+    fn status_interval(&self) -> Option<u64> {
+        let text = crate::external::publish::read(&self.claude_settings).ok()?;
+        let doc: serde_json::Value = serde_json::from_str(&text).ok()?;
+        let status = &doc["statusLine"];
+        if status["command"] != crate::domain::statusline::COMMAND {
+            return None;
+        }
+        status["refreshInterval"].as_u64().filter(|n| *n > 0)
+    }
+
     fn path(&self) -> &Path {
         &self.path
     }

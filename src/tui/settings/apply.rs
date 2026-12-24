@@ -14,7 +14,16 @@ impl App {
         if let Some((data, groups, icons)) = sidebar {
             self.sidebar.set(&data, groups, icons);
         }
+        let status = self.draft.edits.contains_key("ORCH_STATUSLINE_BLOCKS");
         self.notice = self.store.save(&mut self.draft)?.into();
+        if status {
+            self.notice = match self.store.status_interval() {
+                Some(seconds) => {
+                    format!("Saved status line. Open chats refresh within {seconds}s.")
+                }
+                None => "Saved status line. Chats update after the next message.".into(),
+            };
+        }
         if sidebar_saved && self.notice == "nothing to apply" {
             self.notice = "Sidebar saved".into();
         }

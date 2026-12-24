@@ -3,6 +3,7 @@ use super::{
     hooks::{Change, SESSION, bash, outdated},
     links, rules,
 };
+use crate::domain::statusline::{COMMAND, REFRESH_SECONDS};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fmt::Write, path::PathBuf};
 
@@ -70,8 +71,17 @@ fn edit(doc: &mut Value, change: &Change, block: bool) -> Result<(), Error> {
             }
         }
         Change::Status => {
-            doc["statusLine"] = json!({"type":"command","command":"orch statusline"});
+            let status = &mut doc["statusLine"];
+            if !status.is_object() {
+                *status = json!({});
+            }
+            status["type"] = json!("command");
+            status["command"] = json!(COMMAND);
+            if status.get("refreshInterval").is_none() {
+                status["refreshInterval"] = json!(REFRESH_SECONDS);
+            }
         }
+        Change::RefreshStatus => doc["statusLine"]["refreshInterval"] = json!(REFRESH_SECONDS),
         Change::Allow(rule) => array(&mut doc["permissions"]["allow"])?.push(json!(rule)),
     }
     Ok(())
