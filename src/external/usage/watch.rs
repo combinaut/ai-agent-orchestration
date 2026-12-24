@@ -6,6 +6,7 @@ use signal_hook::{
 };
 use std::{
     io,
+    path::Path,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -34,19 +35,38 @@ fn pass(signal: &AtomicUsize) -> io::Result<()> {
     collect::refresh(&paths.claude, &stop, false, None)
 }
 
-pub(crate) fn watch(repeat: bool, interval: Duration) -> io::Result<u8> {
+pub(crate) fn watch(repeat: bool, interval: Duration, dir: Option<&Path>) -> io::Result<u8> {
     let signal = Arc::new(AtomicUsize::new(0));
     let term = flag::register_usize(SIGTERM, signal.clone(), 143)?;
     let interrupt = flag::register_usize(SIGINT, signal.clone(), 130)?;
-    let result = run(repeat, interval, &signal);
+    let result = run(repeat, interval, &signal, dir);
     signal_hook::low_level::unregister(term);
     signal_hook::low_level::unregister(interrupt);
     result
 }
 
-fn run(repeat: bool, interval: Duration, signal: &AtomicUsize) -> io::Result<u8> {
+fn run(
+    repeat: bool,
+    interval: Duration,
+    signal: &AtomicUsize,
+    dir: Option<&Path>,
+) -> io::Result<u8> {
     loop {
-        pass(signal)?;
+        let result = pass(signal);
+        if let Some(dir) = dir
+            && signal.load(Ordering::Relaxed) == 0
+        {
+            crate::external::watch::Store::open(dir)
+                .and_then(|mut db| {
+                    db.outcome(
+                        crate::watchers::Mode::Usage,
+                        result.is_ok(),
+                        jiff::Timestamp::now().as_second(),
+                    )
+                })
+                .map_err(io::Error::other)?;
+        }
+        result?;
         if !repeat {
             break;
         }

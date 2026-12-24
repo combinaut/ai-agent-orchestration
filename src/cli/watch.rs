@@ -58,7 +58,7 @@ fn run_usage(opts: &Options) -> ExitCode {
         None => None,
     };
     let interval = std::time::Duration::from_secs(opts.interval.unwrap_or(60));
-    match crate::external::usage::watch(!opts.once, interval) {
+    match crate::external::usage::watch(!opts.once, interval, opts.state_dir.as_deref()) {
         Ok(code) => ExitCode::from(code),
         Err(err) => super::report_error(ExitCode::from(super::CANNOT_CREATE), err),
     }

@@ -51,5 +51,5 @@ fn recent(path: &Path) -> bool {
 
 pub(crate) fn run() -> io::Result<u8> {
     rustix::process::setsid()?;
-    watch::watch(false, Duration::ZERO)
+    watch::watch(false, Duration::ZERO, None)
 }
