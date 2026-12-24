@@ -66,6 +66,14 @@ fn field_limits_characters_and_allows_clear_at_capacity() {
 
 #[cfg(test)]
 #[test]
+fn wide_character_fits_on_its_own_line() {
+    let (head, tail) = wrap::split_at_width("界a".into(), 1);
+    assert_eq!(head.to_string(), "界");
+    assert_eq!(tail.to_string(), "a");
+}
+
+#[cfg(test)]
+#[test]
 fn wrap_pair_keeps_short_and_wraps_wide_or_narrow() {
     assert_eq!(
         wrap::wrap_pair("   ", "key".into(), 10, "val".into(), 20)[0].to_string(),

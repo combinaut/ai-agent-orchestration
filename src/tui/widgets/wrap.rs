@@ -96,7 +96,7 @@ fn split_span(
     (left, right)
 }
 
-fn split_at_width(line: Line<'static>, target: usize) -> (Line<'static>, Line<'static>) {
+pub(super) fn split_at_width(line: Line<'static>, target: usize) -> (Line<'static>, Line<'static>) {
     let (mut left, mut right) = (Vec::new(), Vec::new());
     let mut used = 0;
     for span in line.spans {
@@ -110,7 +110,8 @@ fn split_at_width(line: Line<'static>, target: usize) -> (Line<'static>, Line<'s
             left.push(span);
             continue;
         }
-        let mut budget = target - used;
+        let first = span.content.chars().next().filter(|_| used == 0);
+        let mut budget = (target - used).max(first.and_then(UnicodeWidthChar::width).unwrap_or(0));
         let (l, r) = split_span(&span, &mut budget);
         used = target;
         left.extend(l);
