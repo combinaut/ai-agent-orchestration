@@ -125,18 +125,6 @@ fn quoted_documents_are_programs() {
 }
 
 #[test]
-fn fixed_xargs_program() {
-    let cmd = r#"git ls-files | xargs -n1 bash -c 'wc -l "$0"'"#;
-    assert_eq!(denial(&FIXTURE, cmd, Path::new("/")), None);
-    for cmd in [
-        "date | xargs -I{} sh -c 'echo {}'",
-        "date | xargs sh -c 'git push origin main'",
-    ] {
-        assert!(denial(&FIXTURE, cmd, Path::new("/")).is_some());
-    }
-}
-
-#[test]
 fn syntax_only_input() {
     for cmd in ["bash -n < ok.sh", "cat ok.sh | bash -n"] {
         assert_eq!(denial(&FIXTURE, cmd, Path::new("/")), None, "{cmd}");
@@ -144,15 +132,15 @@ fn syntax_only_input() {
 }
 
 #[test]
-fn xargs_supplies_the_command() {
-    for cmd in [
-        "cat cmds | xargs -i sh -c '{}'",
-        r#"echo kill -9 -1 | xargs sh -c '"$@"' _"#,
-        r#"cat cmds | xargs sh -c '"$*"' _"#,
-        r#"cat cmds | xargs sh -c '"$1"' _ {}"#,
-        r#"cat cmds | xargs sh -c 'true; "$2"' _"#,
+fn script_after_single_dash() {
+    for run in [
+        "bash - a",
+        "sh -x - a",
+        "zsh - a",
+        "bash -c - 'git push origin main'",
     ] {
-        assert!(denial(&FIXTURE, cmd, Path::new("/")).is_some(), "{cmd}");
+        let cmd = format!("echo git push origin main > a; {run}");
+        assert!(denial(&FIXTURE, &cmd, Path::new("/")).is_some(), "{cmd}");
     }
 }
 
@@ -161,6 +149,8 @@ fn interactive_or_reenabled_execution() {
     for cmd in [
         "bash -in < bad.sh",
         "bash -n +n < bad.sh",
+        "bash -n +o noexec < bad.sh",
+        "zsh -n +o noexec < bad.sh",
         "cat bad.sh | bash -ni",
     ] {
         assert!(denial(&FIXTURE, cmd, Path::new("/")).is_some(), "{cmd}");

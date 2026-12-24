@@ -1,20 +1,12 @@
 use super::{End, Stage, indirect, recovery::Recovery};
 use brush_parser::Token;
 pub(in crate::domain::guard) fn positional_command(code: &str) -> bool {
-    let Ok(tokens) = super::tokenize_str(code) else {
-        return true;
-    };
-    let mut start = true;
-    for token in tokens {
-        match token {
-            Token::Operator(_, _) => start = true,
-            Token::Word(word, _) if start && positional(&brush_parser::unquote_str(&word)) => {
-                return true;
-            }
-            Token::Word(..) => start = false,
-        }
-    }
-    false
+    super::parse(code).is_none_or(|stages| {
+        stages
+            .iter()
+            .filter_map(|s| s.args.first())
+            .any(|word| positional(word))
+    })
 }
 
 fn positional(word: &str) -> bool {

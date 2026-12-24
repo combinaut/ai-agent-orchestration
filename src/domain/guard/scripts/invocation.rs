@@ -30,11 +30,11 @@ impl<'a> Invocation<'a> {
         let mut result = Self::default();
         let mut words = s.args.iter().skip(1).map(String::as_str).peekable();
         while let Some(flag) = words.next() {
-            if flag == "--" {
+            if matches!(flag, "--" | "-") {
                 result.operand = words.next();
                 break;
             }
-            if !flag.starts_with(['-', '+']) || flag.len() == 1 {
+            if !flag.starts_with(['-', '+']) || flag == "+" {
                 result.operand = Some(flag);
                 break;
             }
@@ -47,7 +47,7 @@ impl<'a> Invocation<'a> {
         result
     }
     fn reads_stdin(&self) -> bool {
-        self.stdin || matches!(self.operand, None | Some("-"))
+        self.stdin || self.operand.is_none()
     }
     fn dynamic_program(&self, stage: &Stage) -> bool {
         if stage.xargs_prefix.is_some_and(|len| self.positional > len) {
@@ -92,6 +92,8 @@ impl<'a> Invocation<'a> {
         }
         self.command |= letters.contains('c');
         self.stdin |= letters.contains('s');
+        let resumed = flag.starts_with('+') && flag.ends_with('o') && next == Some("noexec");
+        let letters = if resumed { "n" } else { letters };
         self.syntax = self.syntax.update(flag, letters);
         skip
     }
