@@ -183,3 +183,17 @@ fn scripts_and_pipes_only_install_the_binary() {
     }
     Home::new().success("cat get.sh | /bin/bash -s", true);
 }
+
+#[test]
+fn preserves_existing_file_at_install_path() {
+    let home = Home::new();
+    let bin = home.0.path().join(".local/bin");
+    fs::create_dir_all(&bin).unwrap();
+    let original = b"#!/bin/sh\necho user-tool\n";
+    fs::write(bin.join("orch"), original).unwrap();
+    home.success("bash get.sh", false);
+    assert_eq!(fs::read(bin.join("orch.previous")).unwrap(), original);
+    home.success("bash get.sh", false);
+    assert_eq!(fs::read(bin.join("orch.previous")).unwrap(), original);
+    assert!(bin.join("orch.previous.1").is_file());
+}

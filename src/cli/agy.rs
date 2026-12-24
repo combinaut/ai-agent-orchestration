@@ -7,6 +7,9 @@ use std::{
 
 fn valid(args: &[&str]) -> bool {
     let text = |s: &str| !s.starts_with('-');
+    let timeout = |t: &str| {
+        !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) && t.parse::<u64>().is_ok()
+    };
     match args {
         ["heartbeat"] | ["heartbeat", "--new-job"] => true,
         [
@@ -18,13 +21,11 @@ fn valid(args: &[&str]) -> bool {
             "--summary",
             summary,
         ] => text(report) && text(summary),
+        ["ask", "--question", q] => text(q),
+        ["ask", "--question", q, "--timeout", t] => text(q) && timeout(t),
         ["ask", "--question", q, "--options", o] => text(q) && text(o),
         ["ask", "--question", q, "--options", o, "--timeout", t] => {
-            text(q)
-                && text(o)
-                && !t.is_empty()
-                && t.bytes().all(|b| b.is_ascii_digit())
-                && t.parse::<u64>().is_ok()
+            text(q) && text(o) && timeout(t)
         }
         _ => false,
     }
@@ -90,6 +91,8 @@ mod tests {
         for raw in [
             "heartbeat",
             "heartbeat --new-job",
+            "ask --question q",
+            "ask --question q --timeout 600",
             "ask --question q --options a,b",
             "ask --question q --options a,b --timeout 600",
             "done --outcome succeeded --report /r --summary passed",
@@ -136,7 +139,9 @@ mod tests {
             "list",
             "heartbeat --bad",
             "heartbeat --new-job --bad",
-            "ask --question q",
+            "ask --question -a",
+            "ask --question q --timeout",
+            "ask --question q --timeout 5 more",
             "ask --options a --question q",
             "ask --question q --options a --timeout",
             "ask --question q --options a --timeout 5 more",

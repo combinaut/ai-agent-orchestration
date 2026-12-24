@@ -97,18 +97,23 @@ impl Context {
         let home = PathBuf::from(variable("HOME").unwrap_or_default());
         let root = variable("ORCH_HOME").map_or_else(|| home.join(".orch"), PathBuf::from);
         let values = settings::resolved().unwrap_or_default();
-        let clone = values
-            .get("ORCH_REPO_PATH")
-            .filter(|s| !s.is_empty())
-            .cloned()
-            .or_else(|| variable("ORCH_REPO_PATH"))
-            .map_or_else(
-                || root.join("releases").join(env!("CARGO_PKG_VERSION")),
-                |s| {
-                    s.strip_prefix("~/")
-                        .map_or_else(|| PathBuf::from(&s), |p| home.join(p))
-                },
-            );
+        let clone = crate::external::setup::repo_path().unwrap_or_else(|_| {
+            variable("ORCH_INSTALL_DIR")
+                .or_else(|| {
+                    values
+                        .get("ORCH_REPO_PATH")
+                        .filter(|s| !s.is_empty())
+                        .cloned()
+                })
+                .or_else(|| variable("ORCH_REPO_PATH"))
+                .map_or_else(
+                    || root.join("releases").join(env!("CARGO_PKG_VERSION")),
+                    |s| {
+                        s.strip_prefix("~/")
+                            .map_or_else(|| PathBuf::from(&s), |p| home.join(p))
+                    },
+                )
+        });
         Self {
             probes,
             state: root.join("state"),

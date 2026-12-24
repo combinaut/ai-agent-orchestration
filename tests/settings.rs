@@ -121,5 +121,35 @@ fn empty_home_uses_root() {
     let invoke = |old| command(old).env("HOME", "").output().unwrap();
     assert_eq!(invoke(false), invoke(true));
 }
+
+fn check_help(old: bool) {
+    for flag in ["--help", "-h"] {
+        let out = run(old, &[flag]);
+        assert!(out.status.success(), "{old} {flag}: {out:?}");
+        assert_eq!(out.stderr, b"");
+        assert!(String::from_utf8_lossy(&out.stdout).contains("orch settings"));
+        let repo = run(old, &["repo", flag]);
+        assert!(repo.status.success(), "{old} repo {flag}: {repo:?}");
+        assert_eq!(repo.stderr, b"");
+        assert!(String::from_utf8_lossy(&repo.stdout).contains("orch settings repo"));
+    }
+}
+
+#[test]
+fn help_and_repo_usage() {
+    check_help(false);
+    check_help(true);
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::write(temp.path().join("repo"), "[").unwrap();
+    let out = command(false)
+        .current_dir(temp.path())
+        .arg("repo")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("orch settings repo"), "{err}");
+    assert!(!err.contains("invalid TOML"), "{err}");
+}
 #[path = "settings/layers.rs"]
 mod layers;

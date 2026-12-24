@@ -163,6 +163,12 @@ impl Context {
     }
 }
 pub(super) fn watcher_health(values: &crate::domain::settings::Values, dir: &Path) -> Finding {
+    if values
+        .get("ORCH_WATCHERS_SERVICE")
+        .is_some_and(|v| v == "0")
+    {
+        return Finding::good("Watcher services are disabled (watchers.service = false).");
+    }
     let author = values.get("ORCH_PR_AUTHOR").is_some_and(|s| !s.is_empty());
     doctor::watchers(author, |name| {
         let meta = dir.join(format!("{name}.heartbeat")).metadata().ok()?;

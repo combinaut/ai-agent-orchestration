@@ -22,11 +22,13 @@ fn main() -> ExitCode {
     }
     contracts::chained_alias();
     contracts::writes();
+    contracts::poll_help_and_empty();
     poll();
     contracts::lock_stays_with_poller();
     corrupt();
     writes();
     contracts::alias();
+    contracts::write_separator();
     timeout();
     contention();
     cancel();
@@ -86,7 +88,7 @@ fn poll() {
 fn corrupt() {
     let root = tempfile::tempdir().unwrap();
     fs::write(root.path().join("github.json"), "[").unwrap();
-    let result = sandbox(root.path()).arg("poll").output().unwrap();
+    let result = sandbox(root.path()).args(["poll", "api"]).output().unwrap();
     assert_eq!(result.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&result.stderr).contains("cooldown 60s"));
 }

@@ -10,7 +10,7 @@ orch watch --help
 orch watch update --once
 ```
 
-`--once` runs one pass. `--state-dir` selects the watcher's state directory and `--interval` specifies seconds between passes. Run a separate test pass with its own state directory when the service is already enabled. See [GitHub polling](github-polling.md) and [updating](updater.md).
+`--once` runs one pass. `--loop` repeats on an interval (the default for all watchers except `update`, which runs one pass when `--interval` is omitted; installed update services pass `--interval 900`). `--state-dir` selects the watcher's state directory and `--interval` specifies seconds between passes. Run a separate test pass with its own state directory when the service is already enabled. See [GitHub polling](github-polling.md) and [updating](updater.md).
 
 The host watcher reports `HOST READFAIL` and `HOST RECOVERED` when metric collection fails and resumes. If the feed shows `host HEARTBEAT STALE`, check the host watcher. On a confirmed resource alert, stop heavy jobs you own as needed and tell architects whose jobs are affected.
 

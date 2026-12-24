@@ -20,7 +20,7 @@ fn tool(home: &Path, name: &str, body: &str) {
 
 fn command(home: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
-    cmd.args(["watch", "usage"]);
+    cmd.args(["watch", "usage", "--once"]);
     let paths = std::env::var_os("PATH").unwrap();
     let dirs = std::env::split_paths(&paths).filter(|p| !p.ends_with("mise/shims"));
     let path = std::env::join_paths(std::iter::once(home.to_path_buf()).chain(dirs)).unwrap();

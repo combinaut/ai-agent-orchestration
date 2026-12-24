@@ -23,21 +23,42 @@ pub(super) enum Github {
         args: Vec<String>,
     },
 }
+const POLL_HELP: &str = "\
+usage: orch github poll [-h] ...
+
+Read through shared GitHub admission.
+
+positional arguments:
+  gh          arguments passed to gh
+
+options:
+  -h, --help  show this help message and exit";
+
 pub(super) fn run(action: Github) -> ExitCode {
     match action {
         Github::Write { args } => finish(write(&args)),
-        Github::Poll { args } => finish(poll(&args).and_then(|reply| output(&reply))),
+        Github::Poll { args } => finish(poll(&args)),
     }
 }
-fn poll(args: &[String]) -> Result<Reply> {
-    Client::new()?.invoke(&Request {
+fn poll(args: &[String]) -> Result<u8> {
+    if matches!(args.first().map(String::as_str), Some("-h" | "--help")) {
+        println!("{POLL_HELP}");
+        return Ok(0);
+    }
+    if args.is_empty() {
+        return Err(Error::Usage(
+            "pass gh arguments, for example: api repos/owner/repo".into(),
+        ));
+    }
+    let reply = Client::new()?.invoke(&Request {
         args,
         input: None,
         caller: "github_poll.py",
         base: 60.,
         jitter: github::jitter(1., 5.),
         deadline: github::now().after(45.),
-    })
+    })?;
+    output(&reply)
 }
 fn output(reply: &Reply) -> Result<u8> {
     io::stdout().write_all(&reply.stdout)?;
@@ -69,7 +90,10 @@ pub(super) fn entry() -> Option<ExitCode> {
             .file_name()
             .is_some_and(|n| n == "github-write")
     }) {
-        return Some(finish(write(&env::args().skip(1).collect::<Vec<_>>())));
+        return Some(match super::entry::utf8_args(1) {
+            Ok(args) => finish(write(&args)),
+            Err(code) => code,
+        });
     }
     if env::args_os()
         .nth(1)
@@ -85,6 +109,10 @@ fn write(mut args: &[String]) -> Result<u8> {
         if matches!(arg.as_str(), "-h" | "--help") {
             print!("{}", include_str!("github-write-help.txt"));
             return Ok(0);
+        }
+        if arg == "--" {
+            args = rest;
+            break;
         }
         if arg == "--timeout" {
             let (value, tail) = rest

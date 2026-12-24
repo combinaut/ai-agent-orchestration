@@ -130,3 +130,53 @@ fi
         "{result:?}"
     );
 }
+
+pub(super) fn poll_help_and_empty() {
+    for args in [&["poll", "--help"][..], &["poll", "-h"]] {
+        let root = tempfile::tempdir().unwrap();
+        let state = root.path().join("state");
+        let out = sandbox(root.path())
+            .env("GITHUB_POLL_STATE_DIR", &state)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        assert_eq!(out.stderr, b"");
+        assert!(String::from_utf8_lossy(&out.stdout).contains("orch github poll"));
+        assert!(!state.exists(), "{args:?} mutated state");
+    }
+    let root = tempfile::tempdir().unwrap();
+    let state = root.path().join("state");
+    let empty = sandbox(root.path())
+        .env("GITHUB_POLL_STATE_DIR", &state)
+        .arg("poll")
+        .output()
+        .unwrap();
+    assert_eq!(empty.status.code(), Some(2), "{empty:?}");
+    assert_eq!(empty.stdout, b"");
+    assert_ne!(empty.stderr, b"");
+    assert!(!state.exists(), "empty poll mutated state");
+}
+pub(super) fn write_separator() {
+    let root = tempfile::tempdir().unwrap();
+    let out = sandbox(root.path())
+        .env("FAKE_GH", "echo")
+        .args(["write", "--timeout", "10", "--", "api"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(23), "{out:?}");
+    assert_eq!(out.stdout, b"api\n");
+    let alias = root.path().join("github-write");
+    symlink(env!("CARGO_BIN_EXE_orch"), &alias).unwrap();
+    let alias_out = Command::new(alias)
+        .env_clear()
+        .env("PATH", root.path())
+        .env("HOME", root.path())
+        .env("GITHUB_POLL_STATE_DIR", root.path())
+        .env("FAKE_GH", "echo")
+        .args(["--", "api"])
+        .output()
+        .unwrap();
+    assert_eq!(alias_out.status.code(), Some(23), "{alias_out:?}");
+    assert_eq!(alias_out.stdout, b"api\n");
+}

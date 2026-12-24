@@ -4,9 +4,15 @@ use std::process::ExitCode;
 #[derive(clap::Subcommand)]
 pub(super) enum Action {
     /// Classify added lines against the PR base.
-    Scan { args: Vec<String> },
+    Scan {
+        /// Pull request number and optional owner/repo.
+        args: Vec<String>,
+    },
     /// Index matching files on origin/main.
-    Map { repo: Option<String> },
+    Map {
+        /// Repository in owner/repo form (defaults to `ORCH_LEGACY_MAP_REPO`).
+        repo: Option<String>,
+    },
 }
 impl Action {
     pub(super) fn run(self) -> ExitCode {

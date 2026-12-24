@@ -11,7 +11,10 @@ pub(super) fn status(name: &str, result: crate::domain::agents::Result<()>) -> E
 pub(super) fn trailing(args: &[String], run: fn(&[String]) -> ExitCode) -> ExitCode {
     // Clap consumes a leading separator even for trailing arguments.
     if std::env::args_os().nth(2).is_some_and(|arg| arg == "--") {
-        return run(&std::env::args().skip(2).collect::<Vec<_>>());
+        return match super::entry::utf8_args(2) {
+            Ok(raw) => run(&raw),
+            Err(code) => code,
+        };
     }
     run(args)
 }
@@ -28,6 +31,10 @@ pub(super) fn popup(page: Option<crate::tui::settings::Page>) -> ExitCode {
     }
 }
 pub(super) fn ask(args: &[String]) -> ExitCode {
+    if matches!(args, [flag] if matches!(flag.as_str(), "-h" | "--help")) {
+        println!("{}", crate::external::questions::Error::Usage);
+        return ExitCode::SUCCESS;
+    }
     if let Some(status) = moving() {
         return status;
     }
@@ -61,13 +68,19 @@ pub(super) fn one_line(value: &str) -> String {
         })
         .collect()
 }
+fn is_sweep() -> bool {
+    std::env::args_os().next().is_some_and(|program| {
+        std::path::Path::new(&program)
+            .file_name()
+            .is_some_and(|name| name == "orch-sweep")
+    }) || Cli::command()
+        .ignore_errors(true)
+        .try_get_matches()
+        .is_ok_and(|m| m.subcommand_name() == Some("sweep"))
+}
+
 pub(super) fn parse_error(error: &clap::Error) -> ExitCode {
-    if error.use_stderr()
-        && Cli::command()
-            .ignore_errors(true)
-            .try_get_matches()
-            .is_ok_and(|m| m.subcommand_name() == Some("sweep"))
-    {
+    if error.use_stderr() && is_sweep() {
         let usage = error
             .to_string()
             .split_whitespace()
@@ -80,7 +93,20 @@ pub(super) fn parse_error(error: &clap::Error) -> ExitCode {
     }
     ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1))
 }
-use super::{OsString, Popup, slot};
+use super::{OsString, slot};
+#[derive(clap::Subcommand)]
+pub(super) enum Popup {
+    /// Check for or install an orch release.
+    Update {
+        /// Preview the update screen with sample data.
+        #[arg(long)]
+        demo: bool,
+    },
+    /// Answer a Markdown question.
+    Questions { path: std::path::PathBuf },
+    /// Edit global settings.
+    Settings(super::settings::PopupArgs),
+}
 pub(super) fn slot_status(args: Vec<OsString>) -> ExitCode {
     match slot::run(args) {
         Ok(code) => ExitCode::from(code),

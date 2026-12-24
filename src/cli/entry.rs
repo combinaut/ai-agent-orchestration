@@ -20,15 +20,33 @@ pub fn run() -> ExitCode {
         return status;
     }
     if name.is_some_and(|n| n == "ask-user-question") {
-        return ask(&std::env::args().skip(1).collect::<Vec<_>>());
-    }
-    if collector() {
-        return usage::watch(&std::env::args().skip(3).collect::<Vec<_>>());
+        return with_utf8_args(1, ask);
     }
     if name.is_some_and(|n| n == "orch-sweep-record") {
         return record_alias();
     }
     dispatch(std::env::args_os())
+}
+
+pub(super) fn utf8_args(skip: usize) -> Result<Vec<String>, ExitCode> {
+    std::env::args_os()
+        .skip(skip)
+        .map(|arg| {
+            arg.into_string().map_err(|_| {
+                super::report_error(
+                    ExitCode::from(super::USAGE_ERROR),
+                    "arguments must be UTF-8",
+                )
+            })
+        })
+        .collect()
+}
+
+fn with_utf8_args(skip: usize, f: fn(&[String]) -> ExitCode) -> ExitCode {
+    match utf8_args(skip) {
+        Ok(args) => f(&args),
+        Err(code) => code,
+    }
 }
 
 fn internal(mut args: std::env::ArgsOs) -> Option<ExitCode> {
@@ -51,19 +69,6 @@ pub(crate) fn dispatch(args: impl IntoIterator<Item = std::ffi::OsString>) -> Ex
     }
 }
 
-fn collector() -> bool {
-    let mut args = std::env::args_os().skip(1);
-    args.by_ref().take(2).eq(["watch", "usage"])
-        && !args.any(|arg| {
-            arg.to_str().is_some_and(|s| {
-                matches!(
-                    s.split('=').next(),
-                    Some("--once" | "--state-dir" | "--scope" | "--scan")
-                )
-            })
-        })
-}
-
 fn record_alias() -> ExitCode {
     use clap::Parser;
     let args = ["orch", "sweep", "record"]
@@ -80,14 +85,10 @@ fn record_alias() -> ExitCode {
 fn alias(name: Option<&str>) -> Option<ExitCode> {
     use clap::Parser;
     let prefix: &[&str] = match name? {
-        "orch-agents" => return Some(super::agents::run()),
-        "orch-settings" => {
-            return Some(super::settings::run(
-                &std::env::args().skip(1).collect::<Vec<_>>(),
-            ));
-        }
+        "orch-agents" => &["orch", "agents"],
+        "orch-settings" => return Some(with_utf8_args(1, super::settings::run)),
         "orch-signal" => &["orch", "signal"],
-        "orch-usage" => return Some(usage::run(&std::env::args().skip(1).collect::<Vec<_>>())),
+        "orch-usage" => return Some(with_utf8_args(1, usage::run)),
         "orch-pane-title" => &["orch", "pane", "title"],
         "orch-gate" => &["orch", "gate"],
         "orch-doctor" => &["orch", "doctor"],

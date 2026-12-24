@@ -8,6 +8,7 @@ mod offer;
 mod progress;
 mod release;
 pub(crate) mod state;
+mod swap;
 mod tap;
 use crate::{
     domain::update::{Method, Release, method},
@@ -15,13 +16,13 @@ use crate::{
     paths::Paths,
 };
 use std::{
-    env, fs,
-    io::{self, Write},
-    os::unix::fs::{MetadataExt, PermissionsExt},
+    env, fs, io,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     time::Duration,
 };
 use subprocess::{Exec, Redirection};
+use swap::{swap, verify};
 
 pub(crate) const CURRENT: &str = "Orchestrator is up to date.";
 const UNKNOWN: &str = "Unknown orch installation. Use Homebrew or get.sh. Nothing changed.";
@@ -104,37 +105,22 @@ pub(crate) fn check() -> io::Result<Offer> {
     installation()?.offer(CHECK_SECONDS, false)
 }
 
-fn swap(exe: &Path, release: &Release, original: &str) -> io::Result<()> {
-    let bytes = release::verified(release)?;
-    let parent = exe.parent().ok_or_else(|| io::Error::other(UNKNOWN))?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    temp.write_all(&bytes)?;
-    temp.as_file()
-        .set_permissions(fs::Permissions::from_mode(0o755))?;
-    temp.as_file().sync_all()?;
-    if identity()? != original {
-        return Err(io::Error::other("Installation changed while downloading."));
-    }
-    let backup = exe.with_extension("previous");
-    let stage = tempfile::tempdir_in(parent)?;
-    let link = stage.path().join("previous");
-    fs::hard_link(exe, &link)?;
-    fs::rename(link, &backup)?;
-    drop(temp.persist(exe)?);
-    if let Err(e) = verify(exe, release) {
-        fs::rename(&backup, exe)
-            .map_err(|rollback| io::Error::other(format!("{e}. Rollback failed: {rollback}")))?;
-        return Err(io::Error::other(format!("{e}. Restored previous orch.")));
-    }
-    Ok(())
+pub(crate) fn doctor_offer() -> Option<io::Result<Offer>> {
+    let install = installation().ok()?;
+    let offer = locks::folder()
+        .and_then(|dir| locks::check(&dir).map_err(locks::busy))
+        .and_then(|_lock| install.offer(CHECK_SECONDS, false));
+    Some(offer)
 }
 
-fn verify(exe: &Path, release: &Release) -> io::Result<()> {
-    let version = run(Exec::cmd(exe).arg("--version"), 5, "orch --version")?;
-    if String::from_utf8_lossy(&version).trim() != format!("orch {}", release.version()) {
-        return Err(io::Error::other("Installed version differs from release"));
-    }
-    Ok(())
+fn finish_refresh(binary: &Path, tag: &str, progress: impl Fn(&str)) -> io::Result<()> {
+    progress("Refreshing skills and hooks...");
+    progress::refresh(binary, progress).map_err(|err| {
+        io::Error::new(
+            err.kind(),
+            format!("Updated binary to {tag}, but {err}. Run orch setup to finish."),
+        )
+    })
 }
 
 pub(crate) fn apply(
@@ -160,18 +146,26 @@ pub(crate) fn apply(
             "Installation or release changed. Reopen and check again.",
         ));
     }
-    let binary = match install.kind {
+    let binary = install_release(install, &release, &original, &progress)?;
+    finish_refresh(&binary, &release.tag_name, progress)?;
+    Ok(Some((release, binary)))
+}
+
+fn install_release(
+    install: Installation,
+    release: &Release,
+    original: &str,
+    progress: &impl Fn(&str),
+) -> io::Result<PathBuf> {
+    match install.kind {
         Method::Direct => {
             progress("Getting and verifying the release...");
-            swap(&install.exe, &release, &original)?;
-            install.exe
+            swap(&install.exe, release, original)?;
+            Ok(install.exe)
         }
         Method::Brew => {
             progress("Running brew upgrade orch...");
-            brew::upgrade(&install, &release)?
+            brew::upgrade(&install, release)
         }
-    };
-    progress("Refreshing skills and hooks...");
-    progress::refresh(&binary, progress)?;
-    Ok(Some((release, binary)))
+    }
 }

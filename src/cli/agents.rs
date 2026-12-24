@@ -24,31 +24,42 @@ pub(super) enum Session {
     Start,
     /// Read watcher alerts with a private persistent cursor.
     ReadAlerts {
+        /// Directory containing watcher state and alert history.
         #[arg(long)]
         state_dir: std::path::PathBuf,
+        /// Path to the persistent cursor file.
         #[arg(long)]
         cursor: std::path::PathBuf,
+        /// Seconds before a producer heartbeat is treated as stale.
         #[arg(long, default_value_t = 900)]
         stale_after: u64,
+        /// Read available alerts once and exit.
         #[arg(long)]
         once: bool,
+        /// Watcher modes to read alerts from.
         #[arg(long,num_args=1..,value_parser=crate::external::watch::reader::MODES)]
         modes: Vec<String>,
     },
     /// Validate the handoff against a live session and its initiative page.
     InitiativeCheck {
+        /// Path to the handoff file.
         #[arg(long)]
         handoff: std::path::PathBuf,
+        /// Architect name to validate.
         #[arg(long)]
         architect: String,
     },
     /// Bind the current Claude session to its watcher destination.
     BindSelf {
+        /// Path to write the binding JSON file.
         #[arg(long)]
         output: std::path::PathBuf,
     },
     /// Inspect a Claude pane for unfinished input.
-    ComposerState { pane: String },
+    ComposerState {
+        /// Target pane ID.
+        pane: String,
+    },
 }
 
 impl Session {
