@@ -57,7 +57,7 @@ impl App {
             error: String::new(),
             appearance: Appearance {
                 icons: usage::icons(&paths),
-                color: std::env::var_os("NO_COLOR").is_none(),
+                color: std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty()),
             },
             paths: Arc::new(paths),
             data: Update {
@@ -143,7 +143,10 @@ impl Panel for App {
 
 pub(crate) fn run() -> io::Result<ExitCode> {
     let paths = Paths::from_env().map_err(io::Error::other)?;
-    window::show("usage", &mut App::new(paths, usage::auto_refresh()))
+    let mut app = App::new(paths, usage::auto_refresh());
+    let deadline = Instant::now() + Duration::from_millis(500);
+    app.data.workers = usage::workers(&app.paths.claude, &|| Instant::now() >= deadline);
+    window::show("usage", &mut app)
 }
 
 #[cfg(test)]

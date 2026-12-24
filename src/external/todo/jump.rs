@@ -54,6 +54,16 @@ pub(super) fn report(herdr: &str, pane: &str, count: usize) {
     );
 }
 
+fn matches_owner(row: &Value, target: &str) -> bool {
+    row["name"] == target
+        || row["terminal_title_stripped"] == target
+        || row["tokens"]["session"] == target
+        || (target == "Coordinator" && row["tokens"]["role"] == "coordinator")
+        || crate::external::status_file::workspace(target).is_some_and(|space| {
+            row["workspace_id"] == space && crate::domain::agents::architect::live_architect(row)
+        })
+}
+
 fn agent<'a>(rows: &'a Value, target: &str) -> Option<&'a str> {
     let rows = rows["result"]["agents"].as_array()?;
     let direct = rows.iter().find(|r| {
@@ -65,25 +75,26 @@ fn agent<'a>(rows: &'a Value, target: &str) -> Option<&'a str> {
     });
     direct.or_else(|| {
         rows.iter()
-            .filter(|r| {
-                r["name"] == target
-                    || r["terminal_title_stripped"] == target
-                    || r["tokens"]["session"] == target
-                    || (target == "Coordinator" && r["tokens"]["role"] == "coordinator")
-            })
+            .filter(|r| matches_owner(r, target))
             .max_by_key(|r| r["revision"].as_u64().unwrap_or(0))
     })?["name"]
         .as_str()
 }
 
-pub(super) fn jump(herdr: &str, text: &str) -> Result<String, String> {
-    let Some(target) = text
+pub(super) fn jump(herdr: &str, text: &str, owner: &str) -> Result<String, String> {
+    let dest = text
         .rsplit_once(" -> ")
         .map(|(_, t)| t.trim())
         .filter(|s| !s.is_empty())
-    else {
+        .unwrap_or_else(|| owner.trim());
+    target(herdr, dest)
+}
+
+pub(super) fn target(herdr: &str, dest: &str) -> Result<String, String> {
+    let target = dest.trim();
+    if target.is_empty() {
         return Err("no target".into());
-    };
+    }
     if target.starts_with("https://") || target.starts_with("http://") {
         let opened = if cfg!(target_os = "macos") {
             run("open", &["-a", "Google Chrome", target])
@@ -100,4 +111,18 @@ pub(super) fn jump(herdr: &str, text: &str) -> Result<String, String> {
     run(herdr, &["agent", "focus", name])
         .map(|_| format!("focused {name}"))
         .ok_or_else(|| format!("focus failed: {name}"))
+}
+
+#[cfg(test)]
+#[test]
+fn workspace_stem_focuses_live_architect_in_that_workspace() {
+    let list = serde_json::json!({
+        "result": {
+            "agents": [
+                {"workspace_id": "w4", "name": "worker-1", "tokens": {"role": "worker"}},
+                {"workspace_id": "w4", "name": "billing", "tokens": {"role": "architect"}}
+            ]
+        }
+    });
+    assert_eq!(agent(&list, "workspace-w4"), Some("billing"));
 }

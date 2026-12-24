@@ -5,7 +5,6 @@ use toml::de::{DeTable, DeValue};
 pub(crate) struct Layer {
     pub(super) label: String,
     pub(super) values: Values,
-    pub(crate) warnings: Vec<String>,
 }
 
 impl Layer {
@@ -25,7 +24,6 @@ impl Layer {
         let mut layer = Self {
             label,
             values: Values::new(),
-            warnings: vec![],
         };
         for (table, entries) in data.into_inner() {
             let table = table.into_inner();
@@ -51,8 +49,7 @@ impl Layer {
             let key = format!("{table}.{name}");
             let label = format!("{}: {key}", self.label);
             if let Some(message) = ignored(&key, &label) {
-                warnings.push(message.clone());
-                self.warnings.push(message);
+                warnings.push(message);
                 continue;
             }
             if key == "herdr.settings_popup" {

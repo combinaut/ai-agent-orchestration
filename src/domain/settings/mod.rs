@@ -117,9 +117,6 @@ pub(crate) fn print(
     warnings: &mut Vec<String>,
 ) -> Result<String> {
     let values = normalized(home, env, file, warnings)?;
-    if !env.contains_key("ORCH_REVIEW_FINALIZE_COMMANDS") {
-        warnings.extend(file.warnings.iter().cloned());
-    }
     warn_finalize(&values, env, file, warnings);
     let mut output = String::new();
     for s in settings().filter(|s| s.global()) {

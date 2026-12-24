@@ -110,6 +110,8 @@ fn unreadable_state_preserves_output() {
 
 #[path = "todo/follow.rs"]
 mod follow;
+#[path = "todo/jump.rs"]
+mod jump;
 
 #[test]
 fn corrupt_state_is_rebuilt_from_current_waits() {

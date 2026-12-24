@@ -16,7 +16,7 @@ impl App {
             return Ok(false);
         }
         if let Event::Paste(text) = event {
-            self.paste(text)?;
+            self.paste(text);
             return Ok(false);
         }
         let Some(key) = window::key(event) else {

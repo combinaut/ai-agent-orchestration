@@ -117,6 +117,7 @@ fn install(
         Err(Error::Services(text)) => Some(text),
         Err(error) => return Err(error),
     };
+    app.install_attempt = super::InstallAttempt::Applied;
     discard_input()?;
     super::verify::finish(app, &session.facts, notes, service_errors, term, stop)
 }

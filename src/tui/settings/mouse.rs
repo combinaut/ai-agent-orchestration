@@ -18,12 +18,12 @@ impl App {
             return Ok(());
         }
         match hit {
-            Some((rect, action)) => self.click_hit(action, x - rect.x),
+            Some((_, action)) => self.click_hit(action),
             None => self.click_update(x, y),
         }
     }
 
-    fn click_hit(&mut self, hit: Hit, column: u16) -> Result<()> {
+    fn click_hit(&mut self, hit: Hit) -> Result<()> {
         match hit {
             Hit::Doctor(button) => {
                 self.side = Side::Page;
@@ -43,7 +43,8 @@ impl App {
             }
             Hit::Apply => return self.browse(Key::Char('a')),
             Hit::Close => return self.browse(Key::Esc),
-            Hit::Row(index) => return self.click_row(column, index),
+            Hit::Row(index) => return self.click_row(index, false),
+            Hit::Value(index) => return self.click_row(index, true),
             Hit::Swatch(_) => (),
         }
         Ok(())
@@ -63,14 +64,14 @@ impl App {
         Ok(())
     }
 
-    fn click_row(&mut self, column: u16, index: usize) -> Result<()> {
+    fn click_row(&mut self, index: usize, open: bool) -> Result<()> {
         self.side = Side::Page;
         if self.sidebar_open() {
             self.sidebar.select(index);
         } else {
             self.index = index;
         }
-        if column < 29 {
+        if !open {
             return Ok(());
         }
         self.browse(if self.status_open() {

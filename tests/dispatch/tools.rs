@@ -25,12 +25,17 @@ esac
 "#;
 const GH: &str = r#"
 if [ "$2" = graphql ]; then
-    for attempt in 1 2 3 4 5; do
-        if /usr/bin/grep -q gh_pid "$GITHUB_POLL_HOLDER"; then
+    end=$(( $(/bin/date +%s) + 5 ))
+    found=0
+    while [ "$(/bin/date +%s)" -lt "$end" ]; do
+        if /usr/bin/grep -q gh_pid "$GITHUB_POLL_HOLDER" 2>/dev/null; then
             echo '{"since":0,"monotonic":0}' > "$GITHUB_POLL_HOLDER"
+            found=1
             break
         fi
+        /bin/sleep 0.02
     done
+    [ "$found" = 1 ] || { echo "gh_pid missing from $GITHUB_POLL_HOLDER" >&2; exit 1; }
 fi
 case "$*" in
  *".data.viewer.login"*) echo me ;;

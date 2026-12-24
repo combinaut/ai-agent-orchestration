@@ -2,7 +2,13 @@ use super::{App, Focus, Hit, Page, Side};
 use crate::tui::theme;
 use ratatui::{Frame, layout::Rect, text::Line, widgets::Paragraph};
 
-type MeasuredRow = (Vec<Line<'static>>, Option<usize>, u16, u16);
+struct MeasuredRow {
+    lines: Vec<Line<'static>>,
+    index: Option<usize>,
+    value: Option<Rect>,
+    start: u16,
+    height: u16,
+}
 
 mod layout;
 mod navigation;
@@ -65,17 +71,23 @@ impl App {
         for item in items {
             let index = item.index;
             let active = index == Some(selected);
-            let wrapped = item.marked_lines(
+            let (wrapped, value) = item.marked_lines(
                 active && index != previous && self.side == Side::Page,
                 area.width,
             );
             previous = index;
-            let h = u16::try_from(wrapped.len()).unwrap_or(u16::MAX).max(1);
-            let end = y.saturating_add(h);
+            let height = u16::try_from(wrapped.len()).unwrap_or(u16::MAX).max(1);
+            let end = y.saturating_add(height);
             if active {
                 offset = end.saturating_sub(area.height).min(y);
             }
-            lines.push((wrapped, index, y, h));
+            lines.push(MeasuredRow {
+                lines: wrapped,
+                index,
+                value,
+                start: y,
+                height,
+            });
             y = end;
         }
         if self.status_open() {
@@ -92,18 +104,23 @@ impl App {
         offset: u16,
         selected: usize,
     ) {
-        for (wrapped, index, start, h) in lines {
-            if start.saturating_add(h) <= offset {
+        for row in lines {
+            if row.start.saturating_add(row.height) <= offset {
                 continue;
             }
-            let y = area.y.saturating_add(start.saturating_sub(offset));
+            let y = area.y.saturating_add(row.start.saturating_sub(offset));
             if y >= area.bottom() {
                 break;
             }
-            let skip = offset.saturating_sub(start);
-            let rect = Rect::new(area.x, y, area.width, (h - skip).min(area.bottom() - y));
-            frame.render_widget(Paragraph::new(wrapped).scroll((skip, 0)), rect);
-            self.paint_selection(frame, rect, index, selected);
+            let skip = offset.saturating_sub(row.start);
+            let rect = Rect::new(
+                area.x,
+                y,
+                area.width,
+                (row.height - skip).min(area.bottom() - y),
+            );
+            frame.render_widget(Paragraph::new(row.lines).scroll((skip, 0)), rect);
+            self.paint_selection(frame, rect, row.index, row.value, skip, selected);
         }
     }
     fn paint_selection(
@@ -111,6 +128,8 @@ impl App {
         frame: &mut Frame,
         rect: Rect,
         index: Option<usize>,
+        value: Option<Rect>,
+        skip: u16,
         selected: usize,
     ) {
         let Some(index) = index else { return };
@@ -120,9 +139,25 @@ impl App {
         if self.sidebar.picking() {
             self.hits.push((rect, Hit::Swatch(index)));
         } else if matches!(self.focus, Focus::Browse) {
+            if let Some(area) = value.and_then(|v| visible_value(rect, v, skip)) {
+                self.hits.push((area, Hit::Value(index)));
+            }
             self.hits.push((rect, Hit::Row(index)));
         }
     }
+}
+
+fn visible_value(rect: Rect, value: Rect, skip: u16) -> Option<Rect> {
+    let top = value.y.max(skip);
+    let bottom = value.bottom().min(skip.saturating_add(rect.height));
+    (top < bottom && value.x < rect.width).then(|| {
+        Rect::new(
+            rect.x.saturating_add(value.x),
+            rect.y.saturating_add(top - skip),
+            value.width.min(rect.width - value.x),
+            bottom - top,
+        )
+    })
 }
 
 pub(super) fn highlight(frame: &mut Frame, area: Rect) {
@@ -152,8 +187,8 @@ fn status_offset(
 ) -> u16 {
     let start = lines
         .iter()
-        .find(|(_, index, _, _)| *index == Some(selected))
-        .map_or(0, |(_, _, start, _)| *start);
+        .find(|row| row.index == Some(selected))
+        .map_or(0, |row| row.start);
     if end.saturating_sub(start) <= height {
         end.saturating_sub(height)
     } else {

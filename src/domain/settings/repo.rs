@@ -67,7 +67,6 @@ pub(crate) fn resolved_repo(
     let mut source = super::Layer {
         label: String::new(),
         values: Values::new(),
-        warnings: vec![],
     };
     for (label, layer) in layers {
         if layer.contains_key("ORCH_REVIEW_FINALIZE_COMMANDS") {

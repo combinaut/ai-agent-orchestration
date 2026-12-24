@@ -7,6 +7,17 @@ use jiff::ZonedDateTime;
 use std::{fs::File, io::Write, os::unix::fs::OpenOptionsExt, process::ExitCode};
 
 pub(crate) const FEED_ERROR: u8 = 74;
+fn check_feed(root: &Path) -> io::Result<()> {
+    let dir = root.join("coordinator/watchers/prod-context");
+    let _guard = shared(&dir.join("coordinator-feed.lock"))?;
+    File::options()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(dir.join("coordinator-feed.log"))?;
+    Ok(())
+}
+
 fn record(root: &Path, line: &str) -> io::Result<()> {
     let dir = root.join("coordinator/watchers/prod-context");
     let _guard = shared(&dir.join("coordinator-feed.lock"))?;
@@ -38,6 +49,15 @@ fn apply(path: &Path, digest: &str, when: Option<&ZonedDateTime>) -> Result<Exit
         .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
     let _guard = lock(dir)?;
     Document::check(path, digest)?;
+    if check_feed(paths.claude.root()).is_err() {
+        return Ok(ExitCode::from(FEED_ERROR));
+    }
+    Session::new(
+        &values,
+        paths.claude.home(),
+        Instant::now() + Duration::from_secs(30),
+    )
+    .and_then(|session| session.close(slug))?;
     let reminder = path.with_extension("remind");
     let line = message(&reminder, slug, when)?;
     if record(paths.claude.root(), &line).is_err() {
@@ -46,16 +66,6 @@ fn apply(path: &Path, digest: &str, when: Option<&ZonedDateTime>) -> Result<Exit
         }
         return Ok(ExitCode::from(FEED_ERROR));
     }
-    let close = Session::new(
-        &values,
-        paths.claude.home(),
-        Instant::now() + Duration::from_secs(30),
-    )
-    .and_then(|session| session.close(slug));
-    if close.is_err() && when.is_some() {
-        remove(&reminder)?;
-    }
-    close?;
     if when.is_none() {
         cancel(path, slug)?;
     }

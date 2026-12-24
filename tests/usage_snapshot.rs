@@ -58,3 +58,19 @@ fn missing_windows_and_idle_groups() {
     assert_eq!(rows[0].label, "5-hour");
     assert_eq!(rows[0].used, None);
 }
+
+#[test]
+fn saved_hides_idle_agy_groups() {
+    let now = Timestamp::from_second(10_000).unwrap();
+    let cache = json!({"limits":{"gemini":[
+        {"label":"other","used":0,"quota_group":"other","observed":10_000},
+        {"label":"5-hour","used":10,"reset":19_000,"duration":18_000,"observed":10_000,"quota_group":"main"}
+    ]}});
+    let s = UsageSnapshot::saved(&cache, &Value::Null, None, now, TimeZone::UTC);
+    let labels: Vec<_> = s
+        .rows(Provider::Gemini, false)
+        .into_iter()
+        .map(|w| w.label)
+        .collect();
+    assert_eq!(labels, ["5-hour", "Weekly"]);
+}

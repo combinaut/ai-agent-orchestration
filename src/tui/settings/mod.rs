@@ -63,6 +63,7 @@ enum Hit {
     PageHeading,
     BackToList,
     Row(usize),
+    Value(usize),
     Swatch(usize),
     Open,
     Apply,

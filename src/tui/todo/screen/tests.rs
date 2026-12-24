@@ -82,3 +82,30 @@ fn long_todo_wraps_between_words_at_94_80_and_44_cols_and_clicks_hit_second_line
         check_width(files, &config, label, width);
     }
 }
+
+#[test]
+fn oversized_paste_is_rejected_as_a_unit_with_error_visible() {
+    let tmp = tempfile::tempdir().unwrap();
+    let config = Config::load().unwrap();
+    let files = Files {
+        status: tmp.path().into(),
+        output: tmp.path().into(),
+        state: tmp.path().into(),
+        queue: tmp.path().into(),
+        questions: tmp.path().into(),
+    };
+    let mut app = make_app(files, &config, "Ship?");
+    app.items[0].queued = false;
+    app.mode = Mode::Answer(crate::todo::editor::Editor::new(&app.items[0].row));
+    let oversized = format!("{}Z", "A".repeat(512));
+    app.paste(&oversized);
+    assert!(app.status.contains("512"), "{}", app.status);
+    let Mode::Answer(ref editor) = app.mode else {
+        panic!("expected answer mode");
+    };
+    assert!(
+        editor.entry.is_empty(),
+        "entry was truncated: {}",
+        editor.entry.len()
+    );
+}

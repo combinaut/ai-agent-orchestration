@@ -39,8 +39,7 @@ impl Files {
             .filter(|s| !s.is_empty());
         let mut count = None;
         loop {
-            let text =
-                fs::read_to_string(&self.output).unwrap_or_else(|_| "Nothing waits on you.".into());
+            let text = fs::read_to_string(&self.output).unwrap_or_default();
             let rows = load(&self.state).unwrap_or_default().rows(&text);
             if let Some(id) = pane.as_ref().filter(|_| count != Some(rows.len())) {
                 jump::report(&session.herdr, id, rows.len());
@@ -54,7 +53,7 @@ impl Files {
             let queued = self.queued(&session.herdr);
             let frame = session
                 .page
-                .screen(&rows, &text, &queued, size, &session.footer, &answer);
+                .screen(&rows, &queued, size, &session.footer, &answer);
             let Some(input) = term.next(&frame)? else {
                 return Ok(());
             };
@@ -112,7 +111,7 @@ impl Session {
 
     fn jump(&mut self, files: &Files, row: &Row, index: usize) {
         self.page.selected = index;
-        self.footer = match jump::jump(&self.herdr, &row.text) {
+        self.footer = match jump::jump(&self.herdr, &row.text, row.wait().owner) {
             Ok(message) => files
                 .remove(row, None)
                 .map_or_else(|e| e.to_string(), |()| format!("{message} (removed)")),

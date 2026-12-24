@@ -62,12 +62,15 @@ impl UsageSnapshot {
         let limits = Provider::ALL
             .into_iter()
             .map(|p| {
-                let items = cache
+                let mut items = cache
                     .limits(p)
                     .iter()
                     .filter(|w| w.current(at))
                     .cloned()
                     .collect();
+                if p == Provider::Gemini {
+                    hide_idle(&mut items);
+                }
                 (p, items)
             })
             .collect();

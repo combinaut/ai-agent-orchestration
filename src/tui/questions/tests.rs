@@ -61,7 +61,7 @@ fn sent_answer_disables_dismiss_and_remind() {
     );
     assert!(
         include_str!("../../../docs/questions.md")
-            .contains("After an answer, `d` and `r` do nothing (first answer wins).")
+            .contains("After an answer in a popup session, `d`, `r`, and further answer keys do nothing (first answer wins within the session).")
     );
 }
 #[test]

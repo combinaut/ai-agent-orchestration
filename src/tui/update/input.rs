@@ -47,6 +47,7 @@ impl App {
             return self.choice(Some(until));
         }
         match key {
+            Key::Esc if self.pending => return true,
             Key::Esc => return self.choice(None),
             Key::Char('u') if self.offered() => self.apply(),
             Key::Char('r') if self.offered() => self.picker = Picker::Open(None),

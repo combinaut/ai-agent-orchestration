@@ -44,10 +44,14 @@ fn same_files_as_settings_alias() {
         &["--"],
         &["--", CUSTOM],
         &[ERROR, CUSTOM],
-        &[],
     ] {
         assert_eq!(run(false, args), run(true, args), "{args:?}");
     }
+    let fresh = tempfile::tempdir().unwrap();
+    let default = |old| command(old).env("HOME", fresh.path()).output().unwrap();
+    let new = default(false);
+    assert!(new.status.success(), "{new:?}");
+    assert_eq!(new, default(true));
 }
 
 fn seed(home: &std::path::Path) {

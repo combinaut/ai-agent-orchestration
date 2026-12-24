@@ -63,11 +63,16 @@ fn branch(url: &str, name: &str) -> Option<String> {
     );
     Some(format!("{url}/{route}/{encoded}"))
 }
+pub(super) fn clean(text: &str) -> String {
+    text.replace(char::is_control, "\u{fffd}")
+}
+
 fn link(label: &str, url: Option<&str>) -> String {
-    url.map_or_else(
-        || label.to_owned(),
-        |u| format!("\x1b]8;;{u}\x07{label}\x1b]8;;\x07"),
-    )
+    let label = clean(label);
+    match url {
+        None => label,
+        Some(u) => format!("\x1b]8;;{u}\x07{label}\x1b]8;;\x07"),
+    }
 }
 impl Repository {
     pub(super) fn segment(&self, block: &str) -> Option<String> {
@@ -172,4 +177,21 @@ fn visible_worktree() {
     let plain = p.render(blocks, &repo, None);
     let escape = regex::Regex::new("\x1b]8;;[^\x07]*\x07").unwrap();
     assert_eq!(escape.replace_all(&linked, ""), plain);
+}
+
+#[test]
+fn control_bytes_are_filtered_from_live_labels() {
+    let repo = Repository {
+        name: "demo\x1b[2J".into(),
+        tree: "wt\x1b[31m".into(),
+        branch: "main\x07".into(),
+        ..Repository::default()
+    };
+    let p = super::Prompt(serde_json::json!({}));
+    let out = p.render("repo,worktree,branch", &repo, None);
+    assert!(
+        !out.contains("\x1b[2J") && !out.contains("\x1b[31m") && !out.contains('\x07'),
+        "{out:?}"
+    );
+    assert!(out.contains("demo\u{fffd}[2J"), "{out:?}");
 }
