@@ -64,13 +64,18 @@ fn stage(path: &Path, socket: &str, quota: &Quota) -> Result<()> {
     let guard = popup::lock(&path.with_extension("lock"))?;
     let mut state = read(path)?;
     let prior = state.clone();
-    let Some(alert) = quota.stage(&mut state, socket, popup::now()) else {
+    let now = popup::now();
+    let Some(alert) = quota.stage(&mut state, socket, now) else {
         return Ok(());
     };
-    if prior["active"]
-        .as_object()
-        .is_some_and(|active| active.values().any(|a| a["key"] == alert["key"]))
-        || popup::occupied()?
+    if prior["active"].as_object().is_some_and(|active| {
+        active.values().any(|a| {
+            a["key"] == alert["key"]
+                && a["at"].as_f64().is_some_and(|at| {
+                    (0.0..crate::domain::usage::POLL_SECONDS).contains(&(now - at))
+                })
+        })
+    }) || popup::occupied()?
     {
         return Ok(());
     }

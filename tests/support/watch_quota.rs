@@ -1,13 +1,46 @@
 use super::*;
 #[test]
-fn quota_retries_failed_open_and_deduplicates_success() {
-    use sha2::{Digest, Sha256};
+fn quota_reopens_after_unclaimed_popup_exits() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     setup_quota(root);
+    fs::write(root.join("retry"), "").unwrap();
+    let record = quota_record(root);
+    let path = root.join(".orch/state/quota/quota-popup.json");
+    for _ in 0..2 {
+        let lease = fs::File::create(root.join("lease")).unwrap();
+        lease.lock().unwrap();
+        let out = poll_quota(root, &record);
+        assert!(out.status.success(), "{out:?}");
+        drop(lease);
+        let mut state: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        state["checked_at"] = 0.into();
+        state["active"]["socket"]["at"] = 0.into();
+        fs::write(&path, state.to_string()).unwrap();
+    }
+    assert_eq!(
+        fs::read_to_string(root.join("calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        2
+    );
+}
+
+fn quota_record(root: &Path) -> std::path::PathBuf {
+    use sha2::{Digest, Sha256};
     let hash = Sha256::digest(b"socket");
     let key = u64::from_be_bytes(hash[..8].try_into().unwrap());
-    let record = root.join(format!("quota-popup-{key:016x}.json"));
+    root.join(format!("quota-popup-{key:016x}.json"))
+}
+
+#[test]
+fn quota_retries_failed_open_and_deduplicates_success() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    setup_quota(root);
+    let record = quota_record(root);
     let live = fs::File::create(root.join("lease")).unwrap();
     live.lock().unwrap();
     let path = root.join(".orch/state/quota/quota-popup.json");

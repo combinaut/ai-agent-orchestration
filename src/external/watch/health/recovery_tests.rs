@@ -1,5 +1,17 @@
 use super::*;
 #[test]
+fn failed_pass_recovers_stale_heartbeat_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = Store::open(dir.path()).unwrap();
+    db.outcome(Mode::Workers, true, 1).unwrap();
+    db.stale(1000).unwrap();
+    db.outcome(Mode::Workers, false, 1001).unwrap();
+    db.outcome(Mode::Workers, true, 1002).unwrap();
+    let pending = db.ready(1002).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].alert.reason, "clear");
+}
+#[test]
 fn update_has_time_to_finish_after_its_interval() {
     let dir = tempfile::tempdir().unwrap();
     let mut db = Store::open(dir.path()).unwrap();

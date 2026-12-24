@@ -2,6 +2,8 @@ use super::{Cache, Provider, alerts::ready};
 use crate::domain::settings::{Values, avoidance};
 use serde_json::{Value, json};
 
+pub(crate) const POLL_SECONDS: f64 = 120.;
+
 /// Quota policy for a collected set of provider readings.
 pub struct Quota {
     pub(super) cache: Cache,
@@ -57,7 +59,7 @@ impl Quota {
         if !state.is_object()
             || state["checked_at"]
                 .as_f64()
-                .is_some_and(|t| (0.0..120.).contains(&(now - t)))
+                .is_some_and(|t| (0.0..POLL_SECONDS).contains(&(now - t)))
         {
             return false;
         }

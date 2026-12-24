@@ -12,9 +12,7 @@ impl Store {
         let name = mode.name();
         let mut state = self.load(mode, now)?;
         let tx = self.conn.transaction_with_behavior(Immediate)?;
-        if ok {
-            recovered(&tx, name, now)?;
-        }
+        recovered(&tx, name, now)?;
         let failures = failures(&tx, name, now)?;
         let next = if ok { 0 } else { (failures + 1).min(3) };
         let event = notice(name, failures, next);

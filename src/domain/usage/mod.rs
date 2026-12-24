@@ -17,6 +17,7 @@ pub(crate) use cache::Cache;
 pub(crate) use codex::Rollouts;
 pub use ledger::Cost;
 pub(crate) use ledger::ledger;
+pub(crate) use quota::POLL_SECONDS;
 pub use quota::{Quota, Response};
 pub(crate) use samples::Samples;
 pub use snapshot::UsageSnapshot;
