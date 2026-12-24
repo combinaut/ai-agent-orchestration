@@ -1,7 +1,11 @@
 use super::{Checkout, Error, Layout, Path, PathBuf, child, env, read};
 
 pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, Error> {
-    let result = child::run("git", |command| {
+    git_with_limit(root, args, child::LIMIT)
+}
+
+fn git_with_limit(root: &Path, args: &[&str], limit: std::time::Duration) -> Result<String, Error> {
+    let result = child::timed("git", limit, |command| {
         command
             .args(["--no-optional-locks", "-c", "core.fsmonitor=false", "-C"])
             .arg(root)
@@ -124,19 +128,16 @@ fn same_origin(found: &str, expected: &str) -> bool {
 
 pub(super) fn fetch(repo: &Path, url: &str) -> Result<(), Error> {
     validate_origin(repo, url)?;
-    git(
-        repo,
-        &[
-            "-c",
-            "remote.origin.followRemoteHEAD=never",
-            "fetch",
-            "-q",
-            "--no-write-fetch-head",
-            "--no-auto-gc",
-            "origin",
-        ],
-    )?;
-    Ok(())
+    let args = &[
+        "-c",
+        "remote.origin.followRemoteHEAD=never",
+        "fetch",
+        "-q",
+        "--no-write-fetch-head",
+        "--no-auto-gc",
+        "origin",
+    ];
+    git_with_limit(repo, args, child::DOWNLOAD).map(drop)
 }
 
 pub(super) fn validate_origin(repo: &Path, expected: &str) -> Result<(), Error> {

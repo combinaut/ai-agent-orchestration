@@ -43,6 +43,11 @@ pub(super) const CHECKS: &[Probe] = &[
         |ctx| Ok(ctx.herdr_hook(HerdrHook::Codex)),
     ),
     (
+        "Guard hooks",
+        "Run orch setup to restore guard hooks.",
+        |ctx| Ok(ctx.guards()),
+    ),
+    (
         "Gemini rules",
         "Run orch setup to restore the Gemini plugin.",
         |ctx| Ok(ctx.gemini()),

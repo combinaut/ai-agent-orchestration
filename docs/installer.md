@@ -42,7 +42,15 @@ Use Tab to select a tool and Space to toggle it, or click its checkbox. Press En
 | `orch uninstall --yes` | Remove recorded integrations and the directly installed binary without prompting. Add `--delete-data` to delete `~/.orch` and its backups. |
 | `orch doctor --json` | Print installation checks as JSON. |
 
-For Claude Code, setup registers the `SessionStart` update check, the `PreToolUse` `Bash` guard hook, and the status line in `~/.claude/settings.json`. For Codex, it registers `orch guard --codex` in `~/.codex/hooks.json` and enables hooks in `~/.codex/config.toml`. When you select Herdr, setup also installs its hooks for the tools you choose so Claude architects can hand over and Codex workers can get a warning when their context fills.
+For Claude Code, setup registers the `SessionStart` update check, the `PreToolUse` `Bash` guard hook, and the status line in `~/.claude/settings.json`. If Claude settings or the managed Codex rules markers are invalid, setup stops before installing anything. Fix the named file and rerun setup.
+
+When Codex is selected, setup adds `orch guard --codex` to `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). Open `/hooks` in Codex, review the Bash guard and trust it. Codex skips new or changed hooks until you trust them. Hooks are enabled by default. If you disabled them, set `features.hooks = true` in the Codex configuration to use the guard.
+
+When you select Herdr, setup also installs its hooks for the tools you choose so Claude architects can hand over and Codex workers can get a warning when their context fills.
+
+Setup supports a symlinked `~/.claude` directory. If setup stops during a move, keep the backup and run `orch setup` again to continue. If you edit a shared file during setup, check the reported path before retrying. Cancellation stops rollback if it would overwrite your edit.
+
+Uninstall removes recorded hooks from each Claude profile you configured. It keeps your settings and personal instructions, including symlink targets. If Herdr is closed, uninstall lists any plugins it could not unlink and continues with the other items.
 
 For a Homebrew installation, remove the binary with `brew uninstall orch` after running `orch uninstall`.
 

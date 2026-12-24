@@ -87,12 +87,12 @@ fn fail(mode: &str) {
         }
         Err(Error::Probe("fixture error".into()))
     });
-    assert!(matches!(result, Err(Error::Probe(ref msg)) if msg == "fixture error"));
+    assert!(matches!(result, Err(Error::Probe(ref msg)) if msg.starts_with("fixture error")));
 }
 
 fn seed(home: &Path) {
     let claude = home.join(".claude");
-    let repo = home.join("checkout");
+    let repo = claude.join("ai-agent-orchestration");
     fs::create_dir_all(claude.join("hooks")).unwrap();
     fs::create_dir_all(repo.join("hooks")).unwrap();
     let mut manifest = String::new();

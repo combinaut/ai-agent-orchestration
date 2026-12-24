@@ -5,9 +5,9 @@ use rustix::fs::{CWD, RenameFlags, renameat_with};
 use std::os::unix::fs::{MetadataExt, symlink};
 mod monitor;
 mod pause;
-pub(super) use pause::resume;
 pub(crate) use pause::session_note;
 pub(super) use pause::{owner, pause, plan};
+pub(super) use pause::{recover, resume};
 mod aliases;
 
 mod journal;
@@ -101,19 +101,21 @@ fn check_parent(layout: &Layout, dest: &Path) -> Result<(), Error> {
 fn pending(layout: &Layout, old: &Path, dest: &Path, done: bool) -> Result<bool, Error> {
     check_parent(layout, dest)?;
     if old.is_symlink() {
-        if fs::read_link(old)? != dest
-            || dest.is_symlink()
-            || !dest.try_exists()? && !aliases::optional(layout, dest)
-        {
-            return Err(conflict(old));
-        }
+        aliases::check_link(layout, old, dest, done)?;
         return Ok(false);
     }
     if !old.try_exists()? {
         aliases::check_target(layout, old, dest, done)?;
         return Ok(false);
     }
-    if done || parent(old)?.is_symlink() || old.starts_with(dest) || dest.starts_with(old) {
+    if done {
+        return Err(Error::Refused(format!(
+            "Compare the old path {} with {}. Save any edits from the old path, move it aside and run orch setup again.",
+            old.display(),
+            dest.display()
+        )));
+    }
+    if aliases::linked_parent(layout, old)? || old.starts_with(dest) || dest.starts_with(old) {
         return Err(conflict(old));
     }
     if staged(dest) {

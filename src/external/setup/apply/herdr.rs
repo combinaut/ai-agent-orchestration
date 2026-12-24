@@ -69,20 +69,21 @@ impl Writer<'_> {
         fs::create_dir_all(parent(p)?)?;
         let dir = tempfile::tempdir()?;
         let script = dir.path().join("install");
-        run(
-            Path::new("curl"),
-            &[
+        child::timed("curl", child::DOWNLOAD, |cmd| {
+            cmd.args([
                 "-fsSL",
                 "https://herdr.dev/install.sh",
                 "-o",
                 &script.to_string_lossy(),
-            ],
-        )
+            ])
+        })
+        .map_err(Error::from)
+        .and_then(|output| check("curl", &output))
         .map_err(|e| Error::Probe(format!("cannot download Herdr installer. {e}")))?;
         if script.metadata()?.len() == 0 {
             return Err(Error::Probe("empty installer".into()));
         }
-        let result = child::run("/bin/sh", |c| {
+        let result = child::timed("/bin/sh", child::DOWNLOAD, |c| {
             c.arg(&script).env("HERDR_INSTALL_DIR", dir.path())
         })?;
         check("Herdr installer", &result)?;
@@ -102,8 +103,11 @@ impl Writer<'_> {
         self.replace(p, &fs::read(src)?, 0o644)?;
         if self.facts.layout.system == System::Linux
             && let Ok(cache) = which::which("fc-cache")
+            && let Err(error) = run(&cache, &["-f", &parent(p)?.to_string_lossy()])
         {
-            run(&cache, &["-f", &parent(p)?.to_string_lossy()])?;
+            self.notice = Some(format!(
+                "Font installed. Run fc-cache -f to refresh the cache ({error})"
+            ));
         }
         Ok(())
     }
@@ -180,3 +184,6 @@ fn ask_once_and_default_to_keep() {
         );
     }
 }
+
+#[cfg(test)]
+mod font_test;

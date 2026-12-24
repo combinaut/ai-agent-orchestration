@@ -79,7 +79,7 @@ fn upgrade_adopts_legacy_installation() {
 
 fn seed_legacy(claude: &std::path::Path) {
     let link = claude.join("old-tool");
-    let target = claude.join("old-kit/tool");
+    let target = claude.join("ai-agent-orchestration/old-tool");
     std::os::unix::fs::symlink(target, &link).unwrap();
     fs::write(claude.join(".orch-links"), format!("{}\n", link.display())).unwrap();
     let permissions = serde_json::json!({"permissions":{"allow":["Read(mine)","Bash(heavy-slot stop *)","Bash(python3 ~/.claude/coordinator/watchers/bind-self.py --output ~/.claude/coordinator/watchers/bindings/*)"]}});

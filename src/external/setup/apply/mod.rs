@@ -6,6 +6,8 @@ use std::{
     process::Output,
 };
 mod backup;
+mod inputs;
+pub(super) use inputs::instruction;
 mod herdr;
 pub(crate) use herdr::radar_choice;
 pub(super) mod keys;
@@ -32,15 +34,24 @@ pub(super) fn run(name: &Path, args: &[&str]) -> Result<String, Error> {
     Ok(String::from_utf8_lossy(&result.stdout).into_owned())
 }
 
+#[derive(Debug)]
+pub(super) struct Published {
+    pub(super) path: PathBuf,
+    pub(super) backup: Option<PathBuf>,
+    pub(super) hash: String,
+}
+
 pub(super) struct Writer<'a> {
     pub(super) facts: &'a Facts,
+    pub(super) original: Option<&'a str>,
+    pub(super) published: Option<Published>,
     pub(super) record: Option<super::uninstall::Record>,
     files: BTreeMap<PathBuf, String>,
     pub(super) backup: PathBuf,
     pub(super) saved: Vec<(PathBuf, PathBuf)>,
     merged: bool,
     pub(super) notice: Option<String>,
-    copies: BTreeMap<PathBuf, PathBuf>,
+    pub(super) copies: BTreeMap<PathBuf, PathBuf>,
     modes: BTreeMap<PathBuf, u32>,
 }
 
@@ -57,6 +68,8 @@ impl<'a> Writer<'a> {
         services::render(facts, actions, config, &mut files)?;
         Ok(Self {
             facts,
+            original: None,
+            published: None,
             files,
             backup,
             saved: vec![],
@@ -150,19 +163,20 @@ impl<'a> Writer<'a> {
         if let Some(change) = self.facts.settings.conversions.get(p) {
             return self.convert(p, change);
         }
-        let dest =
-            if p.is_symlink() && (p == self.facts.settings.path || p.ends_with("settings.json")) {
-                p.canonicalize()?
-            } else {
-                p.into()
-            };
+        let dest = if p.is_symlink()
+            && (p == self.facts.settings.path || self.facts.layout.hook_file(p))
+        {
+            p.canonicalize()?
+        } else {
+            p.into()
+        };
         let body = self
             .files
             .remove(p)
             .ok_or_else(|| Error::Probe(format!("no content for {}", p.display())))?;
 
-        let mode = backup::mode_for(p);
-        self.replace(&dest, body.as_bytes(), mode)
+        let mode = backup::mode_for(self.facts, p);
+        self.write_document(p, &dest, body.as_bytes(), mode)
     }
 }
 mod replace;

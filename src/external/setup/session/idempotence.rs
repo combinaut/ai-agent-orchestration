@@ -171,5 +171,6 @@ fn interrupt(first: &Session, step: usize) {
 }
 
 mod legacy;
+mod move_edits;
 mod recovery;
 mod update;

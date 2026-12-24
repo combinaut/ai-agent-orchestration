@@ -94,3 +94,15 @@ fn independent_popups() {
     f.settings = Settings::parse("test".into(), "herdr.todo_popup=true").unwrap();
     assert!(!plan(&f).contains(&Action::Plugin(path("todo"))));
 }
+
+#[test]
+fn move_plugin_relinks_without_unlink() {
+    let mut f = fixture();
+    f.integration.plugins.insert(
+        "combinaut.todo".into(),
+        "local:/old/env/herdr/todo-plugin".into(),
+    );
+    let actions = plan(&f);
+    assert!(actions.contains(&Action::Plugin(f.layout.repo.join("env/herdr/todo-plugin"))));
+    assert!(!actions.contains(&Action::UnlinkPlugin("combinaut.todo".into())));
+}

@@ -41,12 +41,39 @@ impl super::Record {
     pub(in crate::external::setup::uninstall) fn recover_hooks(
         &mut self,
     ) -> Result<(), super::Error> {
+        if let Some(hooks) = self.hooks.take() {
+            self.profiles.insert(hooks.path.clone(), hooks);
+        }
         if let Some((hash, prior)) = self.prior_hooks.take()
             && super::regular(&prior.path)
             && super::super::digest(&prior.path)? == hash
         {
-            self.hooks = Some(prior);
+            self.profiles.insert(prior.path.clone(), prior);
         }
         Ok(())
     }
+}
+
+pub(super) fn generated_only(doc: &Value) -> bool {
+    let mut rest = doc.clone();
+    for key in ["SessionStart", "PreToolUse"] {
+        if rest["hooks"][key] == serde_json::json!([])
+            && let Some(hooks) = rest["hooks"].as_object_mut()
+        {
+            hooks.remove(key);
+        }
+    }
+    if rest["permissions"]["allow"] == serde_json::json!([])
+        && let Some(obj) = rest["permissions"].as_object_mut()
+    {
+        obj.remove("allow");
+    }
+    for key in ["hooks", "permissions"] {
+        if rest[key] == serde_json::json!({})
+            && let Some(obj) = rest.as_object_mut()
+        {
+            obj.remove(key);
+        }
+    }
+    rest == serde_json::json!({})
 }

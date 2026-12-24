@@ -1,9 +1,10 @@
 use super::{BTreeMap, Error, Facts, Path, PathBuf, apply, fs, io, relocate, required_home};
-use crate::domain::setup::{Action, Herdr};
+use crate::domain::setup::Action;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Write;
 mod blocks;
+mod codex;
 mod herdr_hooks;
 mod legacy;
 mod services;
@@ -28,7 +29,13 @@ pub(super) struct Record {
     pub(super) prior_keys: String,
     plugins: BTreeMap<String, PathBuf>,
     blocks: BTreeMap<PathBuf, Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     hooks: Option<shared::Hooks>,
+
+    #[serde(default)]
+    profiles: BTreeMap<PathBuf, shared::Hooks>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    codex_guards: BTreeMap<PathBuf, bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     prior_hooks: Option<(String, shared::Hooks)>,
     sidebar: Option<PathBuf>,
@@ -38,7 +45,7 @@ pub(super) struct Record {
     pub(super) herdr_codex: super::BTreeSet<PathBuf>,
 }
 
-fn digest(p: &Path) -> io::Result<String> {
+pub(super) fn digest(p: &Path) -> io::Result<String> {
     use std::io::{BufRead, BufReader};
     let mut reader = BufReader::new(fs::File::open(p)?);
     let mut hasher = Sha256::new();
@@ -150,46 +157,4 @@ impl Record {
     }
 }
 
-impl Record {
-    pub(super) fn writing(
-        &mut self,
-        f: &Facts,
-        path: &Path,
-        bytes: &[u8],
-        existing: bool,
-    ) -> Result<(), Error> {
-        let l = &f.layout;
-        if path.starts_with(&l.orch)
-            || path == f.settings.path
-            || path == l.home.join(".local/bin/herdr")
-            || f.settings.conversions.contains_key(path)
-            || f.settings.originals.contains_key(path)
-        {
-            return Ok(());
-        }
-        let file = apply::parent(path)?.canonicalize()?.join(
-            path.file_name()
-                .ok_or_else(|| Error::Refused("Missing filename".into()))?,
-        );
-        let settings = l.claude_settings();
-        let keys = apply::keys::path(&l.home);
-        if path == settings || settings.is_symlink() && settings.canonicalize()? == file {
-            self.hooks(f, file, bytes, !existing)?;
-        } else if path == keys
-            || path == l.codex_rules()
-            || f.integration.keys.as_ref().is_some_and(|(p, _)| p == path)
-            || !path.starts_with(l.plugin()) && path.extension().is_some_and(|e| e == "md")
-        {
-            self.sections(file, std::str::from_utf8(bytes).map_err(io::Error::other)?);
-        } else {
-            self.replacing = self
-                .files
-                .insert(file.clone(), hex::encode(Sha256::digest(bytes)))
-                .map(|hash| (file, hash));
-        }
-        self.save(f)?;
-        self.replacing = None;
-        self.prior_hooks = None;
-        Ok(())
-    }
-}
+mod writing;

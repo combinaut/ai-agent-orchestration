@@ -47,7 +47,11 @@ pub(super) fn verified(release: &Release) -> io::Result<Vec<u8>> {
         release.tag_name
     );
     let checksum = download(&format!("{url}.sha256"), 10, 4096)?;
-    let bytes = download(&url, 60, MAX_BINARY)?;
+    let bytes = download(
+        &url,
+        crate::external::setup::child::DOWNLOAD.as_secs(),
+        MAX_BINARY,
+    )?;
     let hash = hex::encode(Sha256::digest(&bytes));
     if !String::from_utf8_lossy(&checksum)
         .split_whitespace()

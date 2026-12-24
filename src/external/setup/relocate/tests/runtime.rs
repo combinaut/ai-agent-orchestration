@@ -47,3 +47,39 @@ fn newest_sidebar_file_wins_and_the_other_survives() {
         assert_eq!(inspect(&layout).unwrap(), paths::Pairs::new());
     }
 }
+#[test]
+fn statusline_cache_recovers_after_replacement() {
+    let tmp = tempfile::tempdir().unwrap();
+    let l = fixture(tmp.path());
+    let old = l.claude().join("coordinator/statusline-blocks");
+    let new = l.orch.join("state/usage/statusline-blocks");
+    seed(&old);
+    journal::record(&l, &old, &new).unwrap();
+    for done in [false, true] {
+        if done {
+            journal::save(&l.orch.join("setup/journal/complete"), b"1").unwrap();
+        }
+        fs::remove_file(&old).unwrap();
+        seed(&old);
+        resume(&l);
+        assert_eq!(fs::read_link(&old).unwrap(), new);
+    }
+}
+
+#[test]
+fn staged_statusline_cache_accepts_a_new_inode() {
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = fixture(tmp.path());
+    let old = layout.claude().join("coordinator/statusline-blocks");
+    let dest = layout.orch.join("state/usage/statusline-blocks");
+    seed(&old);
+    journal::record(&layout, &old, &dest).unwrap();
+    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    symlink(&dest, &dest).unwrap();
+    let fresh = tmp.path().join("new");
+    fs::write(&fresh, "fresh").unwrap();
+    fs::rename(fresh, &old).unwrap();
+    resume(&layout);
+    assert_eq!(fs::read_link(old).unwrap(), dest);
+    assert_eq!(read(&dest).unwrap(), "fresh");
+}

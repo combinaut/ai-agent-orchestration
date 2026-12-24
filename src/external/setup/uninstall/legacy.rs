@@ -11,8 +11,19 @@ impl Record {
         if relocate::complete(&l.orch)? || super::path(&l.orch).try_exists()? {
             return Ok(());
         }
+        let targets = crate::domain::setup::targets(l, &f.inventory);
+        let legacy = l.claude().join("ai-agent-orchestration");
         for path in manifest {
-            if let Some(Entry::Link { target, .. }) = f.entries.get(path) {
+            if let Some(Entry::Link { target, .. }) = f.entries.get(path)
+                && (targets.get(path) == Some(target)
+                    || target.starts_with(&legacy)
+                        && !target
+                            .components()
+                            .any(|c| c == std::path::Component::ParentDir)
+                    || path.strip_prefix(l.claude()).is_ok_and(|rel| {
+                        legacy.join(rel) == *target || l.repo.join(rel) == *target
+                    }))
+            {
                 self.links.insert(path.clone(), target.clone());
             }
         }
@@ -80,7 +91,7 @@ impl Record {
 
     fn adopt_files(&mut self, f: &Facts) -> Result<(), Error> {
         let claude = f.layout.claude();
-        self.adopt_file(&machine::font_path(&f.layout))?;
+        self.adopt_font(f)?;
         for rule in f.installed_agy_rules() {
             self.adopt_file(&rule)?;
         }
@@ -103,6 +114,22 @@ impl Record {
             if path.is_file() && self.files.contains_key(&path.canonicalize()?) {
                 self.services.insert(path.canonicalize()?);
             }
+        }
+        Ok(())
+    }
+}
+
+impl Record {
+    fn adopt_font(&mut self, f: &Facts) -> Result<(), Error> {
+        let font = machine::font_path(&f.layout);
+        if font.is_file()
+            && !font.is_symlink()
+            && fs::read(&font)?
+                == include_bytes!(
+                    "../../../../env/herdr/agents-plugin/font/HerdrSidebarIcons-Regular.ttf"
+                )
+        {
+            self.adopt_file(&font)?;
         }
         Ok(())
     }

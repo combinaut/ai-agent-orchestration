@@ -14,7 +14,7 @@ mod links;
 mod rules;
 mod services;
 pub(crate) mod tools;
-pub(crate) use hooks::quote;
+pub(crate) use hooks::{agy::prune_agy, quote, scripts};
 pub(crate) use services::substitute;
 
 pub(crate) use action::{Action, HerdrHook};
@@ -57,7 +57,7 @@ fn plugin(facts: &Facts, name: &str, actions: &mut Vec<Action>) {
         }
         return;
     }
-    if source.is_some() {
+    if !enabled && source.is_some() {
         actions.push(Action::UnlinkPlugin(id));
     }
     if enabled {
@@ -146,6 +146,7 @@ pub(crate) fn stages(facts: &Facts) -> [Vec<Action>; 5] {
             steps[1].push(Action::Activate(facts.layout.orch.clone()));
         }
         hooks::merge(facts, &mut steps[1]);
+        hooks::codex::sync(facts, &mut steps[1]);
         environment(facts, &mut steps[2]);
         services::sync(facts, &mut steps[3]);
     }

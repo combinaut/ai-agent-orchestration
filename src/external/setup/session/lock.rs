@@ -1,5 +1,5 @@
 use super::{Error, apply, fs, machine};
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{DirBuilderExt, symlink};
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -14,7 +14,10 @@ pub(super) fn pending(layout: &super::super::Layout) -> Result<bool, Error> {
 pub(in crate::external::setup) struct Lock(PathBuf);
 impl Lock {
     pub(in crate::external::setup) fn acquire(path: PathBuf) -> Result<Self, Error> {
-        fs::create_dir_all(apply::parent(&path)?)?;
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(apply::parent(&path)?)?;
         let owner = std::process::id().to_string();
         match symlink(&owner, &path) {
             Ok(()) => return Ok(Self(path)),

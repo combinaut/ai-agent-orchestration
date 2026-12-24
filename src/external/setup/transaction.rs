@@ -1,14 +1,17 @@
 use super::{BTreeSet, Error, Facts, Layout, Path, PathBuf, apply, fs, relocate, uninstall};
 use crate::domain::setup::Action;
 use std::io;
+mod failure;
 mod files;
 mod integrations;
 use files::Change;
-use files::copy_tree;
+mod backup;
+use backup::copy_tree;
 
 #[derive(Default)]
 pub(super) struct Transaction {
     changes: Vec<Change>,
+    last: Option<String>,
     dirs: BTreeSet<PathBuf>,
     plugins: Vec<String>,
     services: BTreeSet<PathBuf>,
@@ -43,7 +46,7 @@ impl Transaction {
                 .chain(&facts.settings.migration)
             {
                 let rel = old.strip_prefix(l.claude()).map_err(io::Error::other)?;
-                copy_tree(old, &backup.join(rel))?;
+                copy_tree(old, &backup.join(rel), true)?;
             }
         }
         tx.record.prepare(facts)?;
@@ -113,16 +116,10 @@ impl Transaction {
         &mut self,
         a: &Action,
         source: &Path,
-        saved: &[(PathBuf, PathBuf)],
+        writer: &mut apply::Writer<'_>,
     ) -> Result<(), Error> {
-        for (path, backup) in saved {
-            let dest = if path.is_symlink() && path.ends_with("settings.json") {
-                path.canonicalize()?
-            } else {
-                path.clone()
-            };
-            self.changes.push(Change::Restore(dest, backup.clone()));
-        }
+        self.last = Some(a.to_string().replace('\t', " "));
+        self.writes(writer);
         match a {
             Action::Clone(p) => self.changes.push(Change::Move(p.clone(), source.into())),
             Action::Move(p, d) => self.changes.push(Change::Move(d.clone(), p.clone())),
@@ -130,9 +127,6 @@ impl Transaction {
                 self.changes.push(Change::Move(d.clone(), p.clone()));
             }
             Action::Link(p, _) => self.changes.push(Change::Created(p.clone())),
-            Action::Write(p) | Action::Merge(p, _) if saved.is_empty() && !self.has_backup(p) => {
-                self.changes.push(Change::Created(p.clone()));
-            }
             Action::Plugin(p) => self.plugins.push(uninstall::id(p)?),
             Action::RetireRadar => self.plugins.push("hhdebb.herdr-radar".into()),
             Action::UnlinkPlugin(id) => self.plugins.push(id.clone()),
@@ -163,9 +157,14 @@ impl Transaction {
 
     fn restore_files(&self, errors: &mut Vec<String>) {
         for change in self.changes.iter().rev() {
-            if let Err(e) = change.revert() {
-                errors.push(format!("{change:?}: {e}"));
+            let Err(e) = change.revert() else {
+                continue;
+            };
+            if matches!(change, Change::Published(_)) {
+                errors.push(e.to_string());
+                return;
             }
+            errors.push(format!("{change:?}: {e}"));
         }
     }
 
@@ -183,4 +182,12 @@ impl Transaction {
         }
         Ok(())
     }
+}
+
+#[test]
+fn backup_skips_vanished_source() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dest = tmp.path().join("backup");
+    copy_tree(&tmp.path().join("gone"), &dest, true).unwrap();
+    assert!(!dest.exists());
 }

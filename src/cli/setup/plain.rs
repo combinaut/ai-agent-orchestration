@@ -71,7 +71,8 @@ fn migration(facts: &Facts, out: &mut impl Write) -> io::Result<()> {
     for label in &facts.units.legacy_jobs {
         writeln!(
             out,
-            "Run launchctl bootout {label}, set ORCH_WATCHERS_SERVICE=1 and rerun orch setup"
+            "Run launchctl bootout {label}, set watchers.service = true in {} and rerun orch setup",
+            facts.settings.path.display()
         )?;
     }
     writeln!(
@@ -148,7 +149,7 @@ fn finish(
 ) -> Result<(), Error> {
     let facts = &session.facts;
     if !facts.links_only {
-        notices(session, out)?;
+        notices(session, out, result.is_ok())?;
         if result.is_ok()
             && let Some(hint) = crate::external::setup::chrome::guide(facts)
         {

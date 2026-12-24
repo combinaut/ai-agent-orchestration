@@ -28,19 +28,36 @@ impl Writer<'_> {
         } else {
             self.modes.get(path).copied().unwrap_or(default_mode)
         };
-        tmp.as_file()
-            .set_permissions(fs::Permissions::from_mode(mode & 0o777))?;
         if let Some(before) = expected
             && !self.unchanged(path, before)?
         {
             self.copies.remove(path);
             return Ok(false);
         }
+        self.commit(path, bytes, mode, tmp)?;
+        Ok(true)
+    }
+    pub(super) fn commit(
+        &mut self,
+        path: &Path,
+        bytes: &[u8],
+        mode: u32,
+        tmp: tempfile::NamedTempFile,
+    ) -> Result<(), Error> {
+        use sha2::{Digest, Sha256};
+        tmp.as_file()
+            .set_permissions(fs::Permissions::from_mode(mode & 0o777))?;
         if let Some(record) = &mut self.record {
             record.writing(self.facts, path, bytes, self.copies.contains_key(path))?;
         }
+        let backup = self.copies.get(path).cloned();
         self.publish(path, tmp)?;
-        Ok(true)
+        self.published = Some(super::Published {
+            path: path.into(),
+            backup,
+            hash: hex::encode(Sha256::digest(bytes)),
+        });
+        Ok(())
     }
     pub(super) fn stage(
         path: &Path,
@@ -87,7 +104,7 @@ impl Writer<'_> {
             .ok_or_else(|| Error::Probe(format!("no content for {}", path.display())))?;
         let changed = || Error::Refused(format!("{} changed during migration", path.display()));
         if let Some(old) = original {
-            if self.checked(path, body.as_bytes(), 0o644, Some(old))? {
+            if self.checked(path, body.as_bytes(), 0o600, Some(old))? {
                 return Ok(());
             }
             return Err(changed());
@@ -99,7 +116,6 @@ impl Writer<'_> {
             return Err(changed());
         }
 
-        tmp.persist_noclobber(path).map_err(|e| e.error)?;
-        Ok(())
+        self.commit(path, body.as_bytes(), 0o600, tmp)
     }
 }

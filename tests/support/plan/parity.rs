@@ -120,7 +120,7 @@ fn invalid_open_work_does_not_change_plan_or_apply() {
     for data in ["{", "{}"] {
         fs::write(&file, data).unwrap();
         let text = run(&mut command(root, "herdr"), true);
-        assert!(text.contains("daily legacy map job (set ORCH_LEGACY_MAP_REPO"));
+        assert!(text.contains("daily legacy map job (set legacy.map_repo"));
         assert!(!text.contains("open-work.json"));
         assert_eq!(fs::read_to_string(&file).unwrap(), data);
     }

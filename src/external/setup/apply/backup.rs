@@ -31,7 +31,7 @@ impl Writer<'_> {
     }
 
     pub(super) fn backup(&mut self, path: &Path, writing: bool) -> Result<(), Error> {
-        let settings = path == self.facts.layout.claude_settings();
+        let settings = self.facts.layout.hook_file(path);
         let target = if settings && path.is_symlink() {
             path.canonicalize()?
         } else {
@@ -83,9 +83,15 @@ impl Writer<'_> {
         self.replace(p, change.updated.as_bytes(), 0o600)
     }
 }
-pub(super) fn mode_for(path: &Path) -> u32 {
+pub(super) fn mode_for(f: &super::Facts, path: &Path) -> u32 {
     if path.ends_with("pr-tabs-host") {
         0o755
+    } else if path == f.settings.path
+        || path
+            .strip_prefix(&f.layout.orch)
+            .is_ok_and(|p| f.settings.snippets.contains_key(p))
+    {
+        0o600
     } else {
         0o644
     }

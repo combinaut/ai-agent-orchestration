@@ -1,0 +1,39 @@
+use super::{Error, Facts, Path, Transaction, relocate};
+
+impl Transaction {
+    pub(in crate::external::setup) fn failure(
+        &self,
+        facts: &Facts,
+        backup: &Path,
+        error: Error,
+        resumed: Result<(), Error>,
+    ) -> Error {
+        let mut details = vec![];
+        if let Err(e) = resumed {
+            details.push(e.to_string());
+        }
+        if let Err(e) = relocate::recover(facts) {
+            details.push(format!("Watcher recovery: {e}"));
+        }
+        if matches!(error, Error::Services(_)) && details.is_empty() {
+            return error;
+        }
+        let state = if facts.switching && facts.layout.orch.join("setup/journal/complete").exists()
+        {
+            "Data migration is complete."
+        } else {
+            "Completed changes remain in place."
+        };
+        if let Some(last) = &self.last {
+            details.push(format!("Last completed action: {last}."));
+        }
+        if facts.switching && facts.units.services.values().any(|active| *active) {
+            details.push("Check watchers with orch doctor.".into());
+        }
+        Error::Probe(format!(
+            "{error} {state} {} Run orch setup again to continue. Backup location: {}",
+            details.join(" "),
+            backup.display()
+        ))
+    }
+}

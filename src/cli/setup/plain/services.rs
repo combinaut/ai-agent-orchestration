@@ -25,7 +25,7 @@ pub(super) fn guidance(f: &Facts, out: &mut impl Write) -> io::Result<usize> {
         for mode in ["audit", "pulls"] {
             writeln!(
                 out,
-                "skipped         orch.coord-watcher-{mode} watcher (set ORCH_PR_AUTHOR in {})",
+                "skipped         orch.coord-watcher-{mode} watcher (set pr.author in {})",
                 f.settings.path.display()
             )?;
             skipped += 1;
@@ -41,7 +41,7 @@ pub(super) fn guidance(f: &Facts, out: &mut impl Write) -> io::Result<usize> {
     if !f.settings.families.legacy && f.units.legacy_repo.is_none() {
         writeln!(
             out,
-            "skipped         daily legacy map job (set ORCH_LEGACY_MAP_REPO in {})",
+            "skipped         daily legacy map job (set legacy.map_repo in {})",
             f.settings.path.display()
         )?;
         skipped += 1;
@@ -132,9 +132,9 @@ mod tests {
         for name in [
             "audit",
             "pulls",
-            "ORCH_PR_AUTHOR",
+            "pr.author",
             "usage_auto_refresh",
-            "ORCH_LEGACY_MAP_REPO",
+            "legacy.map_repo",
         ] {
             assert!(text.contains(name));
         }

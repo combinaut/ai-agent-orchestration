@@ -48,9 +48,13 @@ fn sidebar(name: &str) -> bool {
 }
 
 pub(super) fn usage_cache(layout: &Layout, old: &Path, dest: &Path) -> bool {
-    old == layout.claude().join("coordinator/usage-cache.json")
+    ["usage-cache.json", "statusline-blocks"]
+        .iter()
+        .any(|name| {
+            old == layout.claude().join("coordinator").join(name)
+                && dest == layout.orch.join("state/usage").join(name)
+        })
         && old.is_file()
-        && dest == layout.orch.join("state/usage/usage-cache.json")
         && !dest.is_symlink()
         && (!dest.exists() || dest.is_file())
 }

@@ -27,7 +27,7 @@ pub(super) fn stage(repo: &Path) -> Result<Option<tempfile::TempDir>, Error> {
     let dir = tempfile::Builder::new()
         .prefix("orch-setup-")
         .tempdir_in(stage)?;
-    let result = child::run("git", |c| {
+    let result = child::timed("git", child::DOWNLOAD, |c| {
         c.args(["clone", "-q", "--", &url]).arg(dir.path())
     })?;
     apply::check("git clone", &result)?;
@@ -54,10 +54,14 @@ pub(super) fn root(stage: Option<&tempfile::TempDir>) -> Option<std::path::PathB
 
 fn current(repo: &Path) -> Result<bool, Error> {
     use super::git;
-    let upstream = git(
+    let upstream = match git(
         repo,
         &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
-    )?;
+    ) {
+        Ok(value) => value,
+        Err(Error::Probe(_)) => return Ok(true),
+        Err(error) => return Err(error),
+    };
     let Some(branch) = upstream.trim().strip_prefix("origin/") else {
         return Ok(true);
     };

@@ -29,8 +29,10 @@ fn save(f: &Facts, path: &Path) {
 fn apply_changes(f: &mut Facts) {
     conversions::collect(&f.layout, &mut f.settings).unwrap();
     let actions = plan(f);
-    let text = prepare(&f.settings, &read(&f.settings.path).unwrap(), None).unwrap();
+    let original = read(&f.settings.path).unwrap();
+    let text = prepare(&f.settings, &original, None).unwrap();
     let mut writer = apply::Writer::new(f, &actions, &text).unwrap();
+    writer.original = Some(&original);
     for action in &actions {
         if let Action::Write(path) = action
             && (path == &f.settings.path || f.settings.conversions.contains_key(path))

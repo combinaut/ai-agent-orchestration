@@ -18,14 +18,7 @@ pub(super) fn collect(layout: &Layout, settings: &mut Settings) -> Result<(), Er
         .filter(|p| p.is_absolute() && p.join(".git").exists())
     {
         paths.insert(repo.join(".orchestration.local.toml"));
-        if repo.join(".git").is_file() {
-            let common = git(
-                repo,
-                &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-            )?;
-            let root = Path::new(common.trim())
-                .parent()
-                .ok_or_else(|| Error::Refused("Invalid Git directory".into()))?;
+        if let Some(root) = main_checkout(repo)? {
             paths.insert(root.join(".orchestration.local.toml"));
         }
     }
@@ -33,6 +26,24 @@ pub(super) fn collect(layout: &Layout, settings: &mut Settings) -> Result<(), Er
         inspect(settings, &path, &path)?;
     }
     snippets(layout, settings)
+}
+
+fn main_checkout(repo: &Path) -> Result<Option<PathBuf>, Error> {
+    if !repo.join(".git").is_file() {
+        return Ok(None);
+    }
+    let common = match git(
+        repo,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    ) {
+        Ok(value) => value,
+        Err(Error::Probe(_)) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let root = Path::new(common.trim())
+        .parent()
+        .ok_or_else(|| Error::Refused("Invalid Git directory".into()))?;
+    Ok(Some(root.to_owned()))
 }
 
 fn snippets(layout: &Layout, settings: &mut Settings) -> Result<(), Error> {
