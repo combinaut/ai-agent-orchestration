@@ -9,11 +9,7 @@ impl Hooks {
         if recorded == current {
             return true;
         }
-        let old =
-            serde_json::json!({"type":"command","command":crate::domain::statusline::COMMAND});
-        let mut timed = old.clone();
-        timed["refreshInterval"] = serde_json::json!(crate::domain::statusline::REFRESH_SECONDS);
-        (recorded == &old && current == &timed) || (recorded == &timed && current == &old)
+        recorded["command"].is_string() && recorded["command"] == current["command"]
     }
 
     pub(super) fn report_changes(&self, doc: &Value, kept: &mut Vec<String>) {
