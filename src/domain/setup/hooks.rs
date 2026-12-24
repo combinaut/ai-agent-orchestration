@@ -4,6 +4,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::{Action, Facts, hook_failure::supports_block};
+mod status;
 
 pub(super) const SESSION: &str = "orch update hook";
 const GUARD: &str = "orch guard";
@@ -14,6 +15,7 @@ pub(crate) enum Change {
     Guard(String),
     RefreshGuard(String),
     Status,
+    RefreshStatus,
     Allow(String),
 }
 
@@ -23,7 +25,12 @@ impl fmt::Display for Change {
             Self::Session => write!(f, "SessionStart {SESSION}"),
             Self::Guard(cmd) => write!(f, "PreToolUse Bash {cmd}"),
             Self::RefreshGuard(cmd) => write!(f, "replace PreToolUse Bash {cmd}"),
-            Self::Status => f.write_str("statusLine orch statusline"),
+            Self::Status => write!(f, "statusLine {}", crate::domain::statusline::COMMAND),
+            Self::RefreshStatus => write!(
+                f,
+                "statusLine refreshInterval {}",
+                crate::domain::statusline::REFRESH_SECONDS
+            ),
             Self::Allow(rule) => write!(f, "permissions.allow {rule}"),
         }
     }
@@ -163,12 +170,7 @@ fn permissions(value: &Value, claude: &Path) -> Vec<Change> {
 fn changes(settings: &Value, facts: &Facts) -> Option<Vec<Change>> {
     settings.as_object()?;
     let mut edits = hook_changes(&settings["hooks"], facts)?;
-    if settings["statusLine"]["command"]
-        .as_str()
-        .is_none_or(|s| s.is_empty() || s == "bash ~/.claude/statusline-command.sh")
-    {
-        edits.push(Change::Status);
-    }
+    edits.extend(status::change(&settings["statusLine"]));
     edits.extend(permissions(
         &settings["permissions"],
         &facts.layout.claude(),

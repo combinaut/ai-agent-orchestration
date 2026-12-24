@@ -2,6 +2,9 @@ mod links;
 pub(crate) use links::{Repository, web};
 use serde_json::Value;
 
+pub(crate) const COMMAND: &str = "orch statusline";
+pub(crate) const REFRESH_SECONDS: u64 = 5;
+
 pub(crate) struct Prompt(pub Value);
 impl Prompt {
     pub(crate) fn tokens(&self) -> Option<u64> {

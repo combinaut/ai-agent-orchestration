@@ -134,6 +134,28 @@ fn herdr_hook_failure_is_reported_and_rolled_back() {
 }
 
 #[test]
+fn uninstall_recognizes_both_status_forms_and_keeps_custom_commands() {
+    for command_name in [None, Some("orch statusline"), Some("personal")] {
+        let temp = fixture();
+        let root = temp.path();
+        setup(root, &[]);
+        let path = root.join(SETTINGS);
+        if let Some(name) = command_name {
+            let mut doc: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            doc["statusLine"] = serde_json::json!({"type":"command","command":name});
+            fs::write(&path, doc.to_string()).unwrap();
+        }
+        output(command(root, &["uninstall", "--yes"]));
+        let remaining = fs::read_to_string(path).unwrap_or_default();
+        assert_eq!(
+            remaining.contains("statusLine"),
+            command_name == Some("personal")
+        );
+    }
+}
+
+#[test]
 fn uninstall_removes_only_the_integration_that_setup_installed() {
     for (preexisting, outdated) in [(false, false), (true, false), (true, true)] {
         let temp = fixture();

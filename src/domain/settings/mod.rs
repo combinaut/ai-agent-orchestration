@@ -137,6 +137,7 @@ pub(crate) fn print(
 mod tests;
 
 pub(crate) trait Store {
+    fn status_interval(&self) -> Option<u64>;
     fn path(&self) -> &std::path::Path;
     fn edit(&self) -> Result<()>;
     fn reload(&self, draft: &mut edit::Draft) -> Result<()>;
