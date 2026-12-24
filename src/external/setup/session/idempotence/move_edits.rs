@@ -1,9 +1,21 @@
 use super::{Error, Event, Session, env, fs, run_isolated};
 use crate::domain::setup::Action;
 
+fn save_blocks(path: &std::path::Path) {
+    use crate::{
+        domain::settings::{Store, settings},
+        external::settings::popup::FileStore,
+    };
+    let (store, mut draft) = FileStore::open().unwrap();
+    assert_eq!(store.path(), path);
+    store.reload(&mut draft).unwrap();
+    let blocks = settings().find(|s| s.key == "statusline.blocks").unwrap();
+    draft.stage(blocks, "context").unwrap();
+    store.save(&mut draft).unwrap();
+}
+
 #[test]
 fn setup_preserves_popup_edit_at_settings_write() {
-    use crate::{domain::settings::{Store, settings}, external::settings::popup::FileStore};
     let key = "ORCH_TEST_POPUP_EDIT";
     if env::var_os(key).is_none() {
         return run_isolated("setup_preserves_popup_edit_at_settings_write", key, "1");
@@ -16,12 +28,7 @@ fn setup_preserves_popup_edit_at_settings_write() {
     let mut saved = false;
     let result = session.apply(&session.config, |_, action, event| {
         if matches!(event, Event::Start) && matches!(action, Action::Write(p) if p == path) {
-            let (store, mut draft) = FileStore::open().unwrap();
-            assert_eq!(store.path(), path);
-            store.reload(&mut draft).unwrap();
-            let blocks = settings().find(|s| s.key == "statusline.blocks").unwrap();
-            draft.stage(blocks, "context").unwrap();
-            store.save(&mut draft).unwrap();
+            save_blocks(path);
             saved = true;
         }
         Ok(())
@@ -29,7 +36,10 @@ fn setup_preserves_popup_edit_at_settings_write() {
     assert!(saved);
     assert!(fs::read_to_string(path).unwrap().contains("[\"context\"]"));
     if let Err(error) = result {
-        assert!(error.to_string().contains("changed during setup"), "{error}");
+        assert!(
+            error.to_string().contains("changed during setup"),
+            "{error}"
+        );
         super::install(&Session::open(false, Some("none".into())).unwrap());
     }
     assert!(fs::read_to_string(path).unwrap().contains("[\"context\"]"));

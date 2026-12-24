@@ -23,7 +23,7 @@ main() {
   }
 
   reserve() {
-    local name=orch.previous n=0 free= owned= marker
+    local name=orch.previous n=0 free='' owned='' marker
     while [ "$n" -lt 1000 ]; do
       marker="$bin/.$name.owner"
       if [ -f "$marker" ] && [ ! -L "$marker" ] && [ -f "$bin/$name" ] && [ ! -L "$bin/$name" ]; then
