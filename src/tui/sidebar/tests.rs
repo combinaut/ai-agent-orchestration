@@ -121,10 +121,11 @@ fn new_architect_label() {
             "panes":[{"workspace_id":"w","tab_id":"t","pane_id":"p","tokens":{"role":"architect"}}]
         }))
         .unwrap();
-        assert_eq!(labels::order_labels(&data)["w"], names.session);
+        let groups = Groups::resolve(&data, Groups::default());
+        assert!(labels::order_labels(&data, &groups).is_empty());
         data.agents.push(json!({
             "name":names.agent,"agent":"claude","workspace_id":"w","tab_id":"t","pane_id":"p"
         }));
-        assert_eq!(labels::order_labels(&data)["w"], names.session);
+        assert_eq!(labels::order_labels(&data, &groups)["w"], names.session);
     }
 }

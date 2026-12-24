@@ -1,7 +1,7 @@
 use super::{Panel, options};
 use crate::tui::settings::Page;
 use crate::{
-    domain::agents::{Groups, Options, SWATCHES},
+    domain::agents::{Groups, Options, SWATCHES, sidebar::Edits},
     tui::{
         settings::rows::Item,
         sidebar::{icons, labels},
@@ -88,13 +88,13 @@ impl Panel {
             return (rows, usize::MAX);
         };
         let groups = &edits.groups;
-        if let Some(item) = self.colour_preview(groups)
+        if let Some(item) = self.colour_preview(edits)
             && let Some(rows) = self.picker_items(item)
         {
             return rows;
         }
         let mut rows = if page == Page::Order {
-            self.architects(groups)
+            Self::architects(edits)
         } else {
             Vec::new()
         };
@@ -106,35 +106,32 @@ impl Panel {
         (rows, self.index.min(count.saturating_sub(1)))
     }
 
-    fn colour_preview(&self, groups: &Groups) -> Option<Item> {
+    fn colour_preview(&self, edits: &Edits) -> Option<Item> {
         let color = self.preview_colour()?;
-        let id = groups.order.get(self.index)?;
-        let name = self.name(id);
+        let (_, name) = edits.architects().nth(self.index)?;
+        let name = name.replace(char::is_control, "");
         let line = Line::from(vec!["  ".into(), Span::raw("▆ ").fg(color), name.into()]);
         Some(Item { index: None, line })
     }
 
-    fn name(&self, id: &str) -> String {
-        self.names
-            .get(id)
-            .map_or(id, String::as_str)
-            .replace(char::is_control, "")
-    }
-
-    fn architects(&self, groups: &Groups) -> Vec<Item> {
+    fn architects(edits: &Edits) -> Vec<Item> {
+        let groups = &edits.groups;
+        if edits.count() == 0 {
+            return vec![Item::heading("No active architects")];
+        }
         let mut counts = HashMap::new();
         for owner in groups.owners.values() {
-            *counts.entry(owner).or_insert(0usize) += 1;
+            *counts.entry(owner.as_str()).or_insert(0usize) += 1;
         }
         let bands = Options::new(groups, "Text").on("bands");
         let mut rows = vec![order_row(bands, 7, None, "Coordinator".into())];
-        for (i, id) in groups.order.iter().enumerate() {
+        for (i, (id, name)) in edits.architects().enumerate() {
             let suffix = match counts.get(id) {
                 None => String::new(),
                 Some(1) => "  1 worker".into(),
                 Some(n) => format!("  {n} workers"),
             };
-            let text = format!("{}. {}{suffix}", i + 1, self.name(id));
+            let text = format!("{}. {}{suffix}", i + 1, name.replace(char::is_control, ""));
             rows.push(order_row(bands, groups.band(id), Some(i), text));
         }
         rows

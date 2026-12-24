@@ -20,6 +20,7 @@ impl Groups {
         &mut self,
         initial: &Self,
         edits: &std::collections::BTreeMap<String, String>,
+        visible: impl Fn(&str) -> bool,
     ) {
         let mut saved = Self {
             colors: initial.colors.clone(),
@@ -27,9 +28,9 @@ impl Groups {
             ..Self::default()
         };
         let chosen = saved.chosen_colors.get_or_insert_default();
-        saved
-            .colors
-            .retain(|key, color| chosen.contains(key) || !edits.values().any(|v| v == color));
+        saved.colors.retain(|key, color| {
+            !visible(key) || chosen.contains(key) || !edits.values().any(|v| v == color)
+        });
         saved.colors.extend(edits.clone());
         chosen.extend(edits.keys().cloned());
         self.colors.clear();

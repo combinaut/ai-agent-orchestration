@@ -10,7 +10,7 @@ use crate::{
     tui::{sidebar::labels, widgets::step},
 };
 use crossterm::event::KeyCode as Key;
-use std::{collections::HashMap, io};
+use std::io;
 
 const OFFLINE: &str = "Open settings in Herdr to edit the sidebar.";
 type Saved = (Snapshot, Groups, &'static str);
@@ -19,7 +19,6 @@ type Saved = (Snapshot, Groups, &'static str);
 pub(super) struct Panel {
     pub(super) session: Option<Session>,
     edits: Option<Edits>,
-    names: HashMap<String, String>,
     picker: Option<super::editor::pick::Picker>,
     index: usize,
 }
@@ -51,7 +50,7 @@ impl Panel {
         self.edits
             .as_ref()
             .filter(|_| page == Page::Order)
-            .map_or(0, |edits| edits.groups.order.len())
+            .map_or(0, Edits::count)
     }
 
     pub(super) fn pending(&self, page: Page) -> bool {
@@ -75,11 +74,11 @@ impl Panel {
         self.reset().unwrap_or_else(|e| format!("Sidebar: {e}"))
     }
     pub(super) fn set(&mut self, data: &Snapshot, mut groups: Groups, icons: &'static str) {
-        self.names = labels::order_labels(data);
+        let names = labels::order_labels(data, &groups);
         for row in DISPLAY.iter() {
             row.normalize(&mut groups, icons);
         }
-        self.edits = Some(Edits::new(groups));
+        self.edits = Some(Edits::new(groups, names));
     }
     pub(super) fn write(&self) -> Result<Option<Saved>> {
         let Some(edits) = self.edits.as_ref().filter(|edits| edits.changes() > 0) else {
@@ -133,10 +132,13 @@ impl Panel {
 
     fn order_key(&mut self, key: Key) {
         let Some(edits) = &mut self.edits else { return };
-        if self.index < edits.groups.order.len() {
-            let next = step(self.index, key, edits.groups.order.len());
-            edits.groups.order.swap(self.index, next);
+        if self.index < edits.count() {
+            let next = step(self.index, key, edits.count());
+            edits.move_architect(self.index, next);
             self.index = next;
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -10,9 +10,10 @@ pub(super) fn popup() -> (App, TempDir) {
             {"workspace_id":"three","tokens":{"owner":"b"}}],
         "panes":[{"workspace_id":"a","pane_id":"1","tokens":{"role":"architect"}},
             {"workspace_id":"b","pane_id":"2","tab_id":"tab","tokens":{"role":"architect"}},
-            {"workspace_id":"c","label":"PR::Reviewer","tokens":{"role":"architect"}}],
+            {"workspace_id":"c","pane_id":"3","label":"PR::Reviewer","tokens":{"role":"architect"}}],
         "tabs":[{"tab_id":"tab","label":"Architect::Custom::Tools"}],
-        "agents":[{"pane_id":"1","name":"demo","terminal_title_stripped":"Architect::Demo"}]
+        "agents":[{"workspace_id":"a","pane_id":"1","name":"demo","terminal_title_stripped":"Architect::Demo"},
+            {"workspace_id":"b","pane_id":"2","tab_id":"tab"},{"workspace_id":"c","pane_id":"3"}]
     })).unwrap();
     app.sidebar
         .set(&data, Groups::resolve(&data, Groups::default()), "Text");
@@ -141,17 +142,16 @@ fn display_reads_each_saved_choice_and_hides_disabled_bands() {
 }
 
 #[test]
-fn order_labels_merge_pane_fields_and_keep_the_workspace_fallback() {
-    let data: Snapshot = serde_json::from_value(json!({
+fn order_uses_the_sidebar_label_and_excludes_workers() {
+    let data:Snapshot=serde_json::from_value(json!({
         "workspaces":[{"workspace_id":"a","label":"Project"},{"workspace_id":"b","label":"Tools"}],
-        "panes":[
-            {"workspace_id":"a","pane_id":"1","tokens":{"role":"architect"},"terminal_title":"Architect::Project"},
-            {"workspace_id":"b","pane_id":"2","tokens":{"role":"architect"},"name":"First"},
-            {"workspace_id":"b","pane_id":"3","tokens":{"role":"architect"}}
-        ],
-        "agents":[{"pane_id":"1","name":"demo"},{"pane_id":"2","name":"Second"}]
+        "panes":[{"workspace_id":"a","pane_id":"1","tokens":{"role":"architect"}},{"workspace_id":"b","pane_id":"2","tokens":{"role":"architect"}}],
+        "tabs":[{"tab_id":"t","label":"Active"}],
+        "agents":[{"workspace_id":"a","pane_id":"1","tab_id":"t","name":"Architect::Project"},{"workspace_id":"b","pane_id":"2","tokens":{"role":"worker"}}]
     })).unwrap();
-    let names = crate::tui::sidebar::labels::order_labels(&data);
-    assert_eq!(names["a"], "Architect::Project");
-    assert_eq!(names["b"], "Tools");
+    let mut groups = Groups::resolve(&data, Groups::default());
+    groups.options.insert("label".into(), json!("Both"));
+    let names = crate::tui::sidebar::labels::order_labels(&data, &groups);
+    assert_eq!(names["a"], "Active · Architect::Project");
+    assert!(!names.contains_key("b"));
 }

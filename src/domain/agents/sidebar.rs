@@ -3,16 +3,44 @@ use std::collections::{BTreeMap, HashMap};
 
 pub(crate) struct Edits {
     initial: Groups,
+    names: HashMap<String, String>,
     pub groups: Groups,
     colors: BTreeMap<String, String>,
 }
 
 impl Edits {
-    pub(crate) fn new(groups: Groups) -> Self {
+    pub(crate) fn new(groups: Groups, mut names: HashMap<String, String>) -> Self {
+        names.retain(|id, _| groups.colors.contains_key(id));
         Self {
+            names,
             initial: groups.clone(),
             groups,
             colors: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn architects(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.groups
+            .order
+            .iter()
+            .filter_map(|id| self.names.get(id).map(|name| (id.as_str(), name.as_str())))
+    }
+    pub(crate) fn count(&self) -> usize {
+        self.names.len()
+    }
+
+    pub(crate) fn move_architect(&mut self, from: usize, to: usize) {
+        let slot = |i| {
+            self.groups
+                .order
+                .iter()
+                .enumerate()
+                .filter(|(_, id)| self.names.contains_key(*id))
+                .nth(i)
+                .map(|(slot, _)| slot)
+        };
+        if let (Some(a), Some(b)) = (slot(from), slot(to)) {
+            self.groups.order.swap(a, b);
         }
     }
 
@@ -44,13 +72,17 @@ impl Edits {
         }
         if self.initial.band(id) == index {
             self.colors.remove(id);
-            self.groups.recolor(&self.initial, &self.colors);
+            self.groups.recolor(&self.initial, &self.colors, |key| {
+                self.names.contains_key(key)
+            });
             if self.groups.band(id) == index {
                 return;
             }
         }
         self.colors.insert(id.into(), SWATCHES[index].0.into());
-        self.groups.recolor(&self.initial, &self.colors);
+        self.groups.recolor(&self.initial, &self.colors, |key| {
+            self.names.contains_key(key)
+        });
     }
 
     pub(crate) fn merge(&self, live: &mut Groups) {
@@ -60,20 +92,22 @@ impl Edits {
             }
         }
         if self.groups.order != self.initial.order {
-            let positions: HashMap<_, _> = self
-                .groups
+            let ids = self
+                .architects()
+                .map(|(id, _)| id)
+                .filter(|id| live.colors.contains_key(*id));
+            let slots = live
                 .order
-                .iter()
-                .enumerate()
-                .map(|(i, k)| (k, i))
-                .collect();
-            live.order
-                .sort_by_key(|id| positions.get(id).copied().unwrap_or(usize::MAX));
+                .iter_mut()
+                .filter(|id| self.names.contains_key(*id));
+            for (slot, id) in slots.zip(ids) {
+                id.clone_into(slot);
+            }
         }
         if !self.colors.is_empty() {
             let mut edits = self.colors.clone();
             edits.retain(|id, _| live.colors.contains_key(id));
-            live.recolor(&live.clone(), &edits);
+            live.recolor(&live.clone(), &edits, |key| self.names.contains_key(key));
         }
     }
 }

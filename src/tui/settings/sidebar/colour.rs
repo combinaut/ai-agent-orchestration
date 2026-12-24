@@ -19,7 +19,7 @@ impl Panel {
 
     pub(super) fn open_picker(&mut self) {
         let Some(edits) = &self.edits else { return };
-        let Some(id) = edits.groups.order.get(self.index) else {
+        let Some((id, _)) = edits.architects().nth(self.index) else {
             return;
         };
         let current = SWATCHES[edits.groups.band(id)].0;
@@ -57,7 +57,11 @@ impl Panel {
         let (Some(picker), Some(edits)) = (self.picker.take(), &mut self.edits) else {
             return;
         };
-        if let Some(id) = edits.groups.order.get(self.index).cloned() {
+        let id = edits
+            .architects()
+            .nth(self.index)
+            .map(|(id, _)| id.to_owned());
+        if let Some(id) = id {
             edits.set_color(&id, picker.index);
         }
     }

@@ -39,20 +39,34 @@ pub(super) fn mark(status: &str, now: f64, o: &Options) -> String {
     .into()
 }
 impl Info<'_> {
-    fn title(&self, workspace: &str, worker: bool, o: &Options) -> String {
-        let label = Label {
+    pub(super) fn worker(&self) -> bool {
+        self.owner != text(self.a, "workspace_id") || text(&self.a["tokens"], "role") == "worker"
+    }
+    pub(super) fn label(&self, names: &HashMap<&str, &str>, o: &Options) -> String {
+        let id = text(self.a, "workspace_id");
+        let vendor = text(self.a, "agent");
+        let fallback = icons::title(if vendor.is_empty() { "Agent" } else { vendor });
+        let workspace = names
+            .get(id)
+            .copied()
+            .filter(|v| *v != id)
+            .unwrap_or(&fallback);
+        Label {
             agent: self.a,
             tab: self.tab,
             pane: self.pane,
             workspace,
-            worker,
+            worker: self.worker(),
         }
-        .render(o);
+        .render(o)
+    }
+    fn title(&self, label: &str, o: &Options) -> String {
+        let worker = self.worker();
         let prefix = if worker { "" } else { "\u{200b}" };
         let mark = mark(self.status, self.now, o);
         let full = format!(
             "{prefix}{}",
-            [mark, label]
+            [mark.as_str(), label]
                 .into_iter()
                 .filter(|s| !s.is_empty())
                 .collect::<Vec<_>>()
@@ -64,16 +78,9 @@ impl Info<'_> {
         full
     }
     pub(super) fn tokens(&self, g: &Groups, o: &Options, names: &HashMap<&str, &str>) -> Value {
-        let id = text(self.a, "workspace_id");
         let vendor = text(self.a, "agent");
-        let worker = self.owner != id || text(&self.a["tokens"], "role") == "worker";
-        let fallback = icons::title(if vendor.is_empty() { "Agent" } else { vendor });
-        let workspace = names
-            .get(id)
-            .copied()
-            .filter(|v| *v != id)
-            .unwrap_or(&fallback);
-        let title = self.title(workspace, worker, o);
+        let worker = self.worker();
+        let title = self.title(&self.label(names, o), o);
         let faded = worker && matches!(self.status, "fresh" | "idle" | "stale");
         let key = if faded {
             format!("side_{}_icon", self.status)

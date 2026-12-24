@@ -9,7 +9,7 @@ fn status_setup() -> (App, TempDir) {
     setup(Page::Status)
 }
 
-fn setup(page: Page) -> (App, TempDir) {
+pub(super) fn setup(page: Page) -> (App, TempDir) {
     fixture(page, true)
 }
 

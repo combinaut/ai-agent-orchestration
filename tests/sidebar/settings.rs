@@ -25,8 +25,9 @@ fn popup(home: &Path, slave: &fs::File) -> Popup {
 
 fn snapshot(listener: &UnixListener, arrival: bool) {
     let mut data = json!({
-        "workspaces":[{"workspace_id":"a"},{"workspace_id":"b"},{"workspace_id":"one","tokens":{"owner":"a"}}],
-        "panes":[{"workspace_id":"a","tokens":{"role":"architect"}},{"workspace_id":"b","tokens":{"role":"architect"}}]
+        "workspaces":[{"workspace_id":"a"},{"workspace_id":"hidden"},{"workspace_id":"b"},{"workspace_id":"one","tokens":{"owner":"a"}}],
+        "agents":[{"workspace_id":"a","name":"Architect::A"},{"workspace_id":"b","name":"Architect::B"}],
+        "panes":[{"workspace_id":"hidden","tokens":{"role":"architect"}},{"workspace_id":"a","tokens":{"role":"architect"}},{"workspace_id":"b","tokens":{"role":"architect"}}]
     });
     if arrival {
         data["workspaces"]
@@ -45,14 +46,17 @@ fn check_save(listener: &UnixListener, root: &Path) {
     snapshot(listener, true);
     call(listener, "agent.view.set", &json!({}));
     let moved = call(listener, "workspace.move_block", &json!({}));
-    assert_eq!(moved["workspace_ids"], json!(["b", "a", "one", "c"]));
+    assert_eq!(
+        moved["workspace_ids"],
+        json!(["b", "hidden", "a", "one", "c"])
+    );
     call(listener, "server.reload_config", &json!({}));
     let saved: Value = serde_json::from_slice(&fs::read(order(root)).unwrap()).unwrap();
-    assert_eq!(saved["order"], json!(["b", "a", "c"]));
+    assert_eq!(saved["order"], json!(["b", "hidden", "a", "c"]));
     assert_eq!(saved["chosen_colors"], json!(["a"]));
     assert_eq!(
         saved["colors"],
-        json!({"a":"Violet","b":"Blue","c":"Ochre"})
+        json!({"a":"Violet","hidden":"Violet","b":"Ochre","c":"Green"})
     );
     assert_eq!(
         saved["options"],
@@ -107,7 +111,7 @@ fn open_order(master: &mut fs::File) {
     picture(master, b"\x1b[?2026l");
     master.write_all(b"\x1b[C").unwrap();
     let focused = picture(master, b"\x1b[?25l");
-    assert!(focused.contains("1. a  1 worker"), "{focused:?}");
+    assert!(focused.contains("1. Architect::A  1 worker"), "{focused:?}");
 }
 
 fn stage_status_and_open_models(master: &mut fs::File) {
