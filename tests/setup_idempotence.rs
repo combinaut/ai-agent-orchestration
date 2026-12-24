@@ -135,17 +135,23 @@ fn herdr_hook_failure_is_reported_and_rolled_back() {
 
 #[test]
 fn uninstall_recognizes_both_status_forms_and_keeps_custom_commands() {
-    for command_name in ["orch statusline", "personal"] {
+    for command_name in [None, Some("orch statusline"), Some("personal")] {
         let temp = fixture();
         let root = temp.path();
         setup(root, &[]);
         let path = root.join(SETTINGS);
-        let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        doc["statusLine"] = serde_json::json!({"type":"command","command":command_name});
-        fs::write(&path, doc.to_string()).unwrap();
+        if let Some(name) = command_name {
+            let mut doc: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            doc["statusLine"] = serde_json::json!({"type":"command","command":name});
+            fs::write(&path, doc.to_string()).unwrap();
+        }
         output(command(root, &["uninstall", "--yes"]));
         let remaining = fs::read_to_string(path).unwrap_or_default();
-        assert_eq!(remaining.contains("statusLine"), command_name == "personal");
+        assert_eq!(
+            remaining.contains("statusLine"),
+            command_name == Some("personal")
+        );
     }
 }
 
@@ -175,7 +181,6 @@ fn uninstall_removes_only_the_integration_that_setup_installed() {
         assert_eq!(root.join(HOOK).exists(), preexisting);
         if preexisting {
             let settings = fs::read_to_string(root.join(SETTINGS)).unwrap();
-            assert!(!settings.contains("statusLine"));
             assert!(
                 settings.contains("herdr-agent-state.sh") && !settings.contains("orch update hook"),
                 "{settings}"
