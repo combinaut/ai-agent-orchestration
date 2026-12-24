@@ -1,4 +1,5 @@
 use super::{Home, approved_denial, fs, guard};
+use std::fmt::Write;
 
 #[test]
 fn large_shell_files() {
@@ -52,4 +53,65 @@ fn standalone_advice() {
         approved_denial(&result);
         assert!(!result.stderr_str().contains(".ai/"));
     }
+}
+
+#[test]
+fn configure_with_many_documents() {
+    let home = Home::new();
+    let file = home.root.join("configure");
+    let mut script = String::from("#!/bin/sh\n");
+    for index in 0..429 {
+        writeln!(script, "cat <<EOF >> config.log\nchecking {index}\nEOF").unwrap();
+    }
+    script.push('#');
+    script.push_str(&"a".repeat(673_781 - script.len()));
+    script.push('\n');
+    fs::write(&file, &script).unwrap();
+    assert!(guard(&home, &home.root, "./configure").success());
+    fs::write(file, format!("{script}kill -9 -1\n")).unwrap();
+    assert!(
+        guard(&home, &home.root, "./configure")
+            .stderr_str()
+            .contains("Found inside script")
+    );
+}
+
+#[test]
+fn piped_printf_keeps_its_limit() {
+    let home = Home::new();
+    for sink in ["tee z.sh", "cat > z.sh"] {
+        let command = format!(
+            "printf '{}\\n%s -9 -1\\n' kill | {sink}; sh z.sh",
+            "a".repeat(66_000)
+        );
+        approved_denial(&guard(&home, &home.root, &command));
+    }
+}
+
+#[test]
+fn nul_after_shell_prefix() {
+    let home = Home::new();
+    let file = home.root.join("nulltail.sh");
+    fs::write(file, format!("#{}\n\0\nkill -9 -1\n", "a".repeat(66_000))).unwrap();
+    approved_denial(&guard(&home, &home.root, "./nulltail.sh"));
+}
+
+#[test]
+fn shell_prefix_ends_inside_utf8() {
+    let home = Home::new();
+    let file = home.root.join("x.sh");
+    let header = "#!/bin/sh\n#";
+    fs::write(
+        file,
+        format!(
+            "{header}{}é\nkill -9 -1\n",
+            "a".repeat(65536 - header.len())
+        ),
+    )
+    .unwrap();
+    assert!(
+        guard(&home, &home.root, "./x.sh")
+            .stderr_str()
+            .contains("Found inside script")
+    );
 }

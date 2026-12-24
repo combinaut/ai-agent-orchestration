@@ -16,7 +16,8 @@ use std::{
     path::{Path, PathBuf},
 };
 use storage::Storage;
-const LIMIT: usize = 512 * 1024;
+pub(super) const LIMIT: usize = 1024 * 1024;
+const MAX_HEREDOCS: usize = 512;
 const PRINT_LIMIT: usize = 65536;
 const BUDGET: &str = "script scan budget exhausted with shell code left unchecked; split the command into smaller scripts.";
 
@@ -189,7 +190,7 @@ fn bounded(code: &str) -> &str {
         .windows(2)
         .enumerate()
         .filter(|(_, pair)| *pair == b"<<")
-        .nth(64);
+        .nth(MAX_HEREDOCS);
     cut.map_or(code, |(i, _)| &code[..i])
 }
 

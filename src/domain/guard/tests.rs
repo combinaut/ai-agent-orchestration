@@ -189,7 +189,6 @@ fn unreadable_script(name: &Value) -> Option<&'static str> {
         | "cat of standard input"
         | "cat of a file of 64 KB or more"
         | "written clean script read by cat" => Some(UNKNOWN_INPUT),
-        "kill after many heredocs" => Some("Here document exceeds the shell scan limit."),
         "binary file holding the words" | "FIFO as the script" => {
             Some("Cannot read the shell script safely.")
         }

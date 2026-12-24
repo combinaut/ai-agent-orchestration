@@ -171,9 +171,11 @@ fn agent_names_after_keywords() {
 
 fn replacement(flag: &str, words: &mut Words) -> Option<String> {
     match flag {
+        "-i" => Some("{}".into()),
         "-I" | "-J" | "--replace" => words.next(),
         _ => flag
-            .strip_prefix("-I")
+            .strip_prefix("-i")
+            .or_else(|| flag.strip_prefix("-I"))
             .or_else(|| flag.strip_prefix("--replace="))
             .map(str::to_owned),
     }

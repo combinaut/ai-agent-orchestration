@@ -4,8 +4,26 @@ pub(super) struct Invocation<'a> {
     positional: usize,
     pub command: bool,
     pub stdin: bool,
-    pub syntax: bool,
+    syntax: Syntax,
     pub operand: Option<&'a str>,
+}
+#[derive(Default, PartialEq, Clone, Copy)]
+enum Syntax {
+    #[default]
+    Run,
+    Check,
+    Interactive,
+}
+impl Syntax {
+    fn update(self, flag: &str, letters: &str) -> Self {
+        match (self, flag.starts_with('-')) {
+            (_, true) if letters.contains('i') => Self::Interactive,
+            (Self::Interactive, _) => Self::Interactive,
+            (_, true) if letters.contains('n') => Self::Check,
+            (_, false) if letters.contains('n') => Self::Run,
+            (state, _) => state,
+        }
+    }
 }
 impl<'a> Invocation<'a> {
     fn parse(s: &'a Stage) -> Self {
@@ -28,15 +46,19 @@ impl<'a> Invocation<'a> {
         result.positional = s.args.len() - words.len();
         result
     }
+    fn reads_stdin(&self) -> bool {
+        self.stdin || matches!(self.operand, None | Some("-"))
+    }
     fn dynamic_program(&self, stage: &Stage) -> bool {
         if stage.xargs_prefix.is_some_and(|len| self.positional > len) {
             return true;
         }
         self.operand.is_none_or(|code| {
-            stage
-                .replacement
-                .as_ref()
-                .is_some_and(|marker| code.contains(marker))
+            super::shell::positional_command(code)
+                || stage
+                    .replacement
+                    .as_ref()
+                    .is_some_and(|marker| code.contains(marker))
         })
     }
     fn flags(&mut self, name: &str, flag: &str, next: Option<&str>) -> usize {
@@ -70,7 +92,7 @@ impl<'a> Invocation<'a> {
         }
         self.command |= letters.contains('c');
         self.stdin |= letters.contains('s');
-        self.syntax |= flag.starts_with('-') && letters.contains('n');
+        self.syntax = self.syntax.update(flag, letters);
         skip
     }
 }
@@ -140,7 +162,7 @@ impl Stage {
         if inv.command || self.name() == "ksh" && !inv.stdin && inv.operand.is_some() {
             return inv.operand.map(str::to_owned);
         }
-        if inv.stdin || inv.operand.is_none() {
+        if inv.reads_stdin() {
             return self.doc.as_ref().map(|doc| doc.body.clone());
         }
         None
@@ -150,14 +172,15 @@ impl Stage {
             return false;
         }
         let inv = Invocation::parse(self);
-        !inv.command && !inv.syntax && (inv.stdin || inv.operand.is_none())
+        !inv.command && inv.syntax != Syntax::Check && inv.reads_stdin()
     }
     pub(in crate::domain::guard) fn script(&self) -> Option<(&str, bool)> {
         match self.name() {
             "source" | "." => Some((self.args.iter().skip(1).find(|a| *a != "--")?, false)),
             name if shell(name) => {
                 let inv = Invocation::parse(self);
-                (!inv.command && !inv.stdin && !inv.syntax).then_some((inv.operand?, false))
+                (!inv.command && !inv.reads_stdin() && inv.syntax != Syntax::Check)
+                    .then_some((inv.operand?, false))
             }
             _ => self
                 .args

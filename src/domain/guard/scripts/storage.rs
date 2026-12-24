@@ -63,7 +63,7 @@ impl Storage {
             return Some(text.clone());
         }
         let file = if direct {
-            direct_file(f, key)
+            self.direct_file(f, key)
         } else {
             f.file(key, LIMIT as u64 + 4)
         };
@@ -178,15 +178,16 @@ impl Storage {
         }
         Some(parts)
     }
-}
-
-fn direct_file(f: &dyn Facts, key: &Path) -> Content {
-    const PREFIX: u64 = 65537;
-    let file = f.file(key, PREFIX);
-    match &file {
-        Content::Text(text) if text.len() as u64 >= PREFIX - 3 && executable(text) => {
-            f.file(key, LIMIT as u64 + 4)
+    fn direct_file(&mut self, f: &dyn Facts, key: &Path) -> Content {
+        const PREFIX: u64 = 65537;
+        let file = f.file(key, PREFIX);
+        match &file {
+            Content::Text(text) if text.len() as u64 >= PREFIX - 3 && executable(text) => {
+                let full = f.file(key, LIMIT as u64 + 4);
+                self.unreadable |= matches!(full, Content::Special);
+                full
+            }
+            _ => file,
         }
-        _ => file,
     }
 }

@@ -1,5 +1,30 @@
 use super::{End, Stage, indirect, recovery::Recovery};
 use brush_parser::Token;
+pub(in crate::domain::guard) fn positional_command(code: &str) -> bool {
+    let Ok(tokens) = super::tokenize_str(code) else {
+        return true;
+    };
+    let mut start = true;
+    for token in tokens {
+        match token {
+            Token::Operator(_, _) => start = true,
+            Token::Word(word, _) if start && positional(&brush_parser::unquote_str(&word)) => {
+                return true;
+            }
+            Token::Word(..) => start = false,
+        }
+    }
+    false
+}
+
+fn positional(word: &str) -> bool {
+    let Some(var) = word.strip_prefix('$') else {
+        return false;
+    };
+    let var = var.strip_prefix('{').unwrap_or(var);
+    var.starts_with(['@', '*']) || var.starts_with(|c: char| c.is_ascii_digit())
+}
+
 pub(super) fn stages(tokens: Vec<Token>) -> Vec<Stage> {
     let mut tokens = tokens.into_iter().peekable();
     let mut out = vec![];

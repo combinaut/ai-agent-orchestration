@@ -6,6 +6,7 @@ pub(super) enum Input {
     Unknown,
     Download(String),
     Literal(String),
+    Quoted(String),
     Printed(Vec<String>),
 }
 
@@ -26,7 +27,7 @@ pub(super) fn connect(stages: &mut [Stage]) {
             attach(stage, input);
             stage.stdin_script.extend(stage.arguments());
         } else if stage.name() == "eval"
-            && let Input::Literal(text) = input
+            && let Input::Literal(text) | Input::Quoted(text) = input
         {
             stage.stdin_script.push(text);
         } else if piped {
@@ -62,7 +63,7 @@ fn interpreter(stage: &mut Stage) {
     {
         stage.args.remove(0);
     }
-    if stage.opaque_program() && !(literal_program(stage)) {
+    if stage.opaque_program() && !literal_program(stage) {
         stage.download = stage
             .program()
             .and_then(|code| download::substitution(stage, &code));
@@ -75,11 +76,13 @@ fn interpreter(stage: &mut Stage) {
 }
 
 fn attach(stage: &mut Stage, input: Input) {
-    if literal_program(stage) && matches!(input, Input::Literal(_)) {
-        return;
-    }
     stage.stdin_script = match input {
-        Input::Literal(text) => vec![text],
+        Input::Quoted(_) if literal_program(stage) => return,
+        Input::Quoted(text) if stage.input() => {
+            stage.stdin_script.push(text);
+            return;
+        }
+        Input::Literal(text) | Input::Quoted(text) => vec![text],
         Input::Printed(lines) => lines,
         Input::Download(url) if !stage.xargs => {
             stage.download = Some(url);
@@ -106,10 +109,11 @@ fn redirected(stage: &Stage, pipe: Input) -> Input {
     }
     let mut redirects = stage.redirects.iter().filter(|(op, _)| op.starts_with('<'));
     let Some((op, value)) = redirects.next() else {
-        return stage
-            .doc
-            .as_ref()
-            .map_or(pipe, |doc| Input::Literal(doc.body.clone()));
+        return match &stage.doc {
+            Some(doc) if doc.quoted => Input::Quoted(doc.body.clone()),
+            Some(doc) => Input::Literal(doc.body.clone()),
+            None => pipe,
+        };
     };
     if op != "<<<" || redirects.next().is_some() || stage.doc.is_some() {
         return Input::Unknown;

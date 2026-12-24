@@ -142,3 +142,37 @@ fn syntax_only_input() {
         assert_eq!(denial(&FIXTURE, cmd, Path::new("/")), None, "{cmd}");
     }
 }
+
+#[test]
+fn xargs_supplies_the_command() {
+    for cmd in [
+        "cat cmds | xargs -i sh -c '{}'",
+        r#"echo kill -9 -1 | xargs sh -c '"$@"' _"#,
+        r#"cat cmds | xargs sh -c '"$*"' _"#,
+        r#"cat cmds | xargs sh -c '"$1"' _ {}"#,
+        r#"cat cmds | xargs sh -c 'true; "$2"' _"#,
+    ] {
+        assert!(denial(&FIXTURE, cmd, Path::new("/")).is_some(), "{cmd}");
+    }
+}
+
+#[test]
+fn interactive_or_reenabled_execution() {
+    for cmd in [
+        "bash -in < bad.sh",
+        "bash -n +n < bad.sh",
+        "cat bad.sh | bash -ni",
+    ] {
+        assert!(denial(&FIXTURE, cmd, Path::new("/")).is_some(), "{cmd}");
+    }
+}
+
+#[test]
+fn quoted_stdin_variants() {
+    for header in ["bash - <<'EOF'", "cat <<'EOF' | bash"] {
+        let cmd = format!("{header}\necho $HOME\nEOF");
+        assert_eq!(denial(&FIXTURE, &cmd, Path::new("/")), None, "{cmd}");
+        let bad = format!("{header}\necho $HOME\ngit push origin main\nEOF");
+        assert!(denial(&FIXTURE, &bad, Path::new("/")).is_some());
+    }
+}

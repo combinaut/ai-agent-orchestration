@@ -162,8 +162,8 @@ pub(super) use recovery::failure;
 use recovery::recover;
 mod tokens;
 mod transfer;
-pub(super) use tokens::readings;
 use tokens::stages;
+pub(super) use tokens::{positional_command, readings};
 fn tokenize_str(raw: &str) -> Result<Vec<brush_parser::Token>, TokenizerError> {
     let options = TokenizerOptions {
         enable_extended_globbing: false,

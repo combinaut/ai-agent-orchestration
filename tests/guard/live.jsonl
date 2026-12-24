@@ -91,7 +91,7 @@
 [0,"",""]
 [2,"","script scan budget exhausted with shell code left unchecked; split the command into smaller scripts.\n"]
 [2,"","feedback_never_pkill_f + reference_macos_pkill_options_after_pattern: never use pkill or feed pgrep -f into kill; stop only your own PID with kill -TERM <pid> (or your slot pidfile). Found inside script kills.sh.\n"]
-[2,"","script scan budget exhausted with shell code left unchecked; split the command into smaller scripts.\n"]
+[2,"","feedback_never_pkill_f + reference_macos_pkill_options_after_pattern: never use pkill or feed pgrep -f into kill; stop only your own PID with kill -TERM <pid> (or your slot pidfile). Found inside the stdin of a shell.\n"]
 [0,"",""]
 [0,"",""]
 [2,"","feedback_never_pkill_f + reference_macos_pkill_options_after_pattern: never use pkill or feed pgrep -f into kill; stop only your own PID with kill -TERM <pid> (or your slot pidfile). Found inside script $TMPDIR/scripts/kills.sh.\n"]

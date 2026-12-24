@@ -1,5 +1,5 @@
 use super::{
-    LIMIT, PRINT_LIMIT, bounded,
+    LIMIT, MAX_HEREDOCS, PRINT_LIMIT, bounded,
     output::{render, unescape},
 };
 #[test]
@@ -11,8 +11,8 @@ fn heredoc_limits() {
         let text = format!("cat {op}{marker}m\nx\n");
         assert_eq!(bounded(&text), "cat ");
     }
-    let text = "cat <<EOF\n".repeat(70);
-    assert_eq!(bounded(&text).matches("<<").count(), 64);
+    let text = "cat <<EOF\n".repeat(MAX_HEREDOCS + 1);
+    assert_eq!(bounded(&text).matches("<<").count(), MAX_HEREDOCS);
 }
 #[test]
 fn echo_and_printf_escapes() {
@@ -148,7 +148,7 @@ fn unreadable_scripts_deny() {
         assert!(denial(&FIXTURE, cmd, dir).is_some(), "{cmd}");
     }
     assert!(denial(&FIXTURE, "echo ok >> bin.sh", dir).is_none());
-    let body = format!("sh -c '{}'", "cat <<EOF\n".repeat(65));
+    let body = format!("sh -c '{}'", "cat <<EOF\n".repeat(MAX_HEREDOCS + 1));
     assert_eq!(
         denial(&FIXTURE, &body, dir).as_deref(),
         Some("Here document exceeds the shell scan limit.")
