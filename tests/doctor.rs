@@ -1,4 +1,6 @@
 //! Isolated Doctor CLI contracts.
+#[path = "support/doctor/install.rs"]
+mod install;
 #[path = "support/doctor/layouts.rs"]
 mod layouts;
 use serde_json::Value;
