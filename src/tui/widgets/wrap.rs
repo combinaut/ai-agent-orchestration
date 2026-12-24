@@ -8,6 +8,7 @@ pub(in crate::tui) fn wrap_indented(
     width: u16,
 ) -> Vec<Line<'static>> {
     let max_width = usize::from(width).saturating_sub(indent).max(1);
+    let style = body.style;
     wrap_spans(body.spans, max_width)
         .into_iter()
         .enumerate()
@@ -17,6 +18,7 @@ pub(in crate::tui) fn wrap_indented(
             } else {
                 Line::from(" ".repeat(indent))
             };
+            line.style = style;
             line.spans.extend(spans);
             line
         })
@@ -55,12 +57,8 @@ pub(in crate::tui) fn wrap_pair(
     }
     let mut lines = wrap_indented(&Line::from(prefix.to_owned()), name, name_col, width);
     if value.width() > 0 {
-        lines.extend(wrap_indented(
-            &Line::from(" ".repeat(name_col)),
-            value,
-            name_col,
-            width,
-        ));
+        let pad = Line::from(" ".repeat(name_col));
+        lines.extend(wrap_indented(&pad, value, name_col, width));
     }
     lines
 }
