@@ -12,6 +12,7 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 
+mod blocks;
 mod overview;
 
 type Hits = Vec<(Rect, Hit)>;
@@ -60,25 +61,27 @@ impl Panel {
     }
 
     fn detail_lines(&self) -> Vec<Line<'static>> {
-        if self.mode == Mode::Preview {
-            let mut lines = Vec::new();
-            for (i, (name, text)) in self.plan.entries.iter().enumerate() {
-                if i > 0 {
-                    lines.push(Line::default());
-                }
-                lines.push(Line::from(clean(name)).bold());
-                lines.extend(text.lines().map(|line| Line::from(clean(line))));
-            }
-            return lines;
-        }
-        if self.mode == Mode::Advice {
-            return self
+        match self.mode {
+            Mode::Preview => self.preview_lines(),
+            Mode::Advice => self
                 .advice
                 .lines()
                 .map(|line| Line::from(clean(line)))
-                .collect();
+                .collect(),
+            _ => self.log_lines(),
         }
-        self.log_lines()
+    }
+
+    fn preview_lines(&self) -> Vec<Line<'static>> {
+        let mut lines = Vec::new();
+        for (i, (name, text)) in self.plan.entries.iter().enumerate() {
+            if i > 0 {
+                lines.push(Line::default());
+            }
+            lines.push(Line::from(clean(name)).bold());
+            lines.extend(text.lines().map(|line| Line::from(clean(line))));
+        }
+        lines
     }
 
     fn log_lines(&self) -> Vec<Line<'static>> {

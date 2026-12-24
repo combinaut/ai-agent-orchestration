@@ -1,13 +1,6 @@
-use super::{Button, Hits, Mode, Panel, button, clean, height};
-use crate::tui::widgets::paragraph;
+use super::blocks::{Block, blank, entry, heading, text_width};
+use super::{Button, Hits, Mode, Panel, button};
 use ratatui::{Frame, layout::Rect, style::Stylize, text::Line};
-
-struct Block<'a> {
-    name: Line<'a>,
-    message: Option<(ratatui::widgets::Paragraph<'a>, u16)>,
-    index: Option<usize>,
-    height: u16,
-}
 
 impl Panel {
     fn title(&self) -> &'static str {
@@ -191,48 +184,5 @@ impl Panel {
             Button::Fix(i),
             active,
         );
-    }
-}
-
-fn text_width(width: u16) -> u16 {
-    width.saturating_sub(4).max(1)
-}
-
-fn blank() -> Block<'static> {
-    Block {
-        name: Line::default(),
-        message: None,
-        index: None,
-        height: 1,
-    }
-}
-
-fn heading(text: &'static str) -> Block<'static> {
-    Block {
-        name: Line::from(text).bold(),
-        message: None,
-        index: None,
-        height: 1,
-    }
-}
-
-fn entry(index: usize, name: &str, message: &str, width: u16) -> Block<'static> {
-    let name = Line::from(vec!["   ".into(), clean(name).bold()]);
-    let clean_msg = clean(message);
-    if clean_msg.is_empty() {
-        return Block {
-            name,
-            message: None,
-            index: Some(index),
-            height: 1,
-        };
-    }
-    let p = paragraph(Line::from(clean_msg));
-    let msg_h = height(&p, width);
-    Block {
-        name,
-        message: Some((p, msg_h)),
-        index: Some(index),
-        height: 1 + msg_h,
     }
 }

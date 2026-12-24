@@ -18,18 +18,10 @@ impl App {
         self.doctor_key(key);
     }
     pub(in crate::tui::settings) fn doctor_key(&mut self, key: Key) -> bool {
-        let d = &mut self.doctor;
-        if d.mode != Mode::Overview {
-            match key {
-                Key::Esc if d.mode == Mode::Log && d.checks.is_empty() => d.open(),
-                Key::Esc => d.enter(Mode::Overview),
-                Key::Enter if d.mode == Mode::Preview && d.plan.armed => self.run_fixes(),
-                Key::Up => d.scroll = d.scroll.saturating_sub(1),
-                Key::Down => d.scroll = d.scroll.saturating_add(1),
-                _ => (),
-            }
-            return true;
+        if self.doctor.mode != Mode::Overview {
+            return self.detail_key(key);
         }
+        let d = &mut self.doctor;
         match key {
             Key::Left | Key::Right | Key::Esc | Key::Char('/') => return false,
             Key::Up | Key::Down => d.index = step(d.index, key, d.checks.len() + 1),
@@ -42,6 +34,18 @@ impl App {
             Key::Char('r') => d.open(),
             Key::Char('f') if d.fix_available(0) => d.preview(0),
             Key::Enter if d.fix_available(d.index) => d.preview(d.index),
+            _ => (),
+        }
+        true
+    }
+    fn detail_key(&mut self, key: Key) -> bool {
+        let d = &mut self.doctor;
+        match key {
+            Key::Esc if d.mode == Mode::Log && d.checks.is_empty() => d.open(),
+            Key::Esc => d.enter(Mode::Overview),
+            Key::Enter if d.mode == Mode::Preview && d.plan.armed => self.run_fixes(),
+            Key::Up => d.scroll = d.scroll.saturating_sub(1),
+            Key::Down => d.scroll = d.scroll.saturating_add(1),
             _ => (),
         }
         true

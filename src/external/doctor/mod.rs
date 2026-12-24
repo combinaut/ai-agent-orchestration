@@ -158,8 +158,14 @@ mod tests {
             (Error::Invalid, "unexpected value"),
             (Error::Json(json_err), "invalid JSON"),
             (Error::Timeout, "timed out"),
-            (Error::Io(io::Error::from(io::ErrorKind::NotFound)), "not found"),
-            (Error::Io(io::Error::from(io::ErrorKind::TimedOut)), "timed out"),
+            (
+                Error::Io(io::Error::from(io::ErrorKind::NotFound)),
+                "not found",
+            ),
+            (
+                Error::Io(io::Error::from(io::ErrorKind::TimedOut)),
+                "timed out",
+            ),
             (
                 Error::Io(io::Error::from(io::ErrorKind::PermissionDenied)),
                 "permission denied",
