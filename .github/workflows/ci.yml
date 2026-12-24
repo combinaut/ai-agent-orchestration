@@ -1,0 +1,306 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Lint (${{ matrix.label }})
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            label: Linux
+          - os: macos-latest
+            label: macOS
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.6.2
+        id: tools
+        with:
+          version: 2026.12.0
+          mise_env: rust
+          install_args: rust ast-grep cargo-deny shellcheck shfmt github:rvben/rumdl lychee
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: validate-${{ matrix.os }}
+          cache-workspace-crates: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Check shell, Markdown and Homebrew formula
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: .github/scripts/lint.sh ${{ runner.os == 'macOS' && '--require-brew' || '' }}
+      - name: Check Rust lint rules
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: |
+          sh .cargo/filelint.sh
+          ast-grep scan --rule .cargo/flatlint.yml src tests
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+      - name: Check dependencies
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: cargo deny --locked check advisories licenses
+      - name: Stop the run on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }}
+
+  linux-tests:
+    name: Linux tests
+    permissions:
+      contents: read
+      actions: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.6.2
+        id: tools
+        with:
+          version: 2026.12.0
+          mise_env: rust
+          install_args: rust
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.154
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: linux-tests
+          cache-workspace-crates: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Run Rust tests
+        run: cargo nextest run --locked --no-fail-fast
+      - name: Run doctests
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: cargo test --locked --doc
+      - name: Stop the run on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }}
+
+  macos-tests:
+    name: macOS tests (${{ matrix.part }}/3)
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: true
+      matrix:
+        part: [1, 2, 3]
+    runs-on: macos-latest
+    timeout-minutes: 10
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.6.2
+        id: tools
+        with:
+          version: 2026.12.0
+          mise_env: rust
+          install_args: rust
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.154
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: macos-${{ matrix.part }}
+          cache-workspace-crates: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Run Rust tests
+        run: cargo nextest run --locked --no-fail-fast --partition hash:${{ matrix.part }}/3
+      - name: Stop the run on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }}
+
+  herdr:
+    name: Live Herdr (${{ matrix.label }})
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            label: Linux
+            asset: herdr-linux-x86_64
+            sha256: 14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+          - os: macos-latest
+            label: macOS
+            asset: herdr-macos-aarch64
+            sha256: fb77c2232a05a8035421382c894392f4174e4e38a18e48af3dd0290157c3a7e2
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.6.2
+        with:
+          version: 2026.12.0
+          mise_env: rust
+          install_args: rust
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          shared-key: herdr-${{ matrix.os }}
+          cache-workspace-crates: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Verify Herdr 0.9.5
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 2 --max-time 30 -o herdr \
+            "https://github.com/herdrdev/herdr/releases/download/v0.9.5/${{ matrix.asset }}"
+          echo "${{ matrix.sha256 }}  herdr" | shasum -a 256 -c -
+          chmod +x herdr
+      - name: Test live setup, popups and retry
+        env:
+          TMPDIR: /tmp
+          ORCH_E2E_HERDR: ${{ runner.temp }}/herdr
+        run: cargo test --locked --test setup_herdr -- --ignored
+      - name: Stop the run on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }}
+
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    outputs:
+      pr_tabs: ${{ steps.paths.outputs.pr_tabs }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name != 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dorny/paths-filter@v4
+        id: paths
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          filters: |
+            pr_tabs:
+              - 'chrome/pr-tabs/**'
+              - '.github/scripts/pr-tabs.sh'
+              - '.github/workflows/ci.yml'
+              - 'src/**'
+              - 'Cargo.*'
+              - '.cargo/**'
+              - 'mise.rust.toml'
+      - name: Stop the run on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }}
+
+  pr-tabs:
+    name: Chromium Extension
+    permissions:
+      contents: read
+      actions: write
+    needs: changes
+    if: >-
+      !cancelled() && (needs.changes.result == 'failure' ||
+      github.event_name == 'workflow_dispatch' || needs.changes.outputs.pr_tabs == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.6.2
+        with:
+          version: 2026.12.0
+          mise_env: rust
+          install_args: rust
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          shared-key: validate-${{ runner.os }}-pr-tabs
+          cache-workspace-crates: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: chrome/pr-tabs/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: chrome/pr-tabs/pnpm-lock.yaml
+      - name: Build native host
+        run: cargo build --locked --bin orch
+      - name: Check extension lint, types, tests and committed build
+        run: .github/scripts/pr-tabs.sh
+      - name: Stop the run on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }}
+
+  merge-gate:
+    name: Merge Gate
+    needs: [rust, linux-tests, macos-tests, herdr, changes, pr-tabs]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check required jobs
+        env:
+          PR_TABS_RESULT: ${{ needs.pr-tabs.result }}
+        run: |
+          for r in "${{ needs.rust.result }}" "${{ needs.linux-tests.result }}" "${{ needs.macos-tests.result }}" "${{ needs.herdr.result }}" "${{ needs.changes.result }}"; do
+            [ "$r" = "success" ] || { echo "job failed: $r"; exit 1; }
+          done
+          case "$PR_TABS_RESULT" in
+            success|skipped) ;;
+            *) echo "pr-tabs failed: $PR_TABS_RESULT"; exit 1 ;;
+          esac

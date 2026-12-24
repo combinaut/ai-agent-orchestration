@@ -1,0 +1,31 @@
+---
+source: src/tui/setup/tests.rs
+assertion_line: 94
+expression: "picture_at(&mut app, 84, 26)"
+---
+
+  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
+  █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
+
+  █▀█ █▀█ █▀▀ █ █ █▀▀ █▀ ▀█▀ █▀█ ▄▀█ ▀█▀ █ █▀█ █▄ █
+  █▄█ █▀▄ █▄▄ █▀█ ██▄ ▄█  █  █▀▄ █▀█  █  █ █▄█ █ ▀█
+
+  one Coordinator · many architects · workers in panes you can watch
+
+  Installing
+  ✔ Get the kit
+  ✔ Folders
+  ● Skills and files   link  /skills/demo  /kit/demo
+  ○ Herdr
+  ○ Watchers
+
+
+
+
+
+
+
+
+
+██████████████████████████████████      40%
+  Esc  stop

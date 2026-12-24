@@ -1,0 +1,52 @@
+use super::{follow::follow, run};
+use std::{fs, os::unix::fs::PermissionsExt};
+use tempfile::tempdir;
+
+#[test]
+fn plain_waits_jump_to_owner() {
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    let herdr = home.join("herdr");
+    fs::write(
+        &herdr,
+        "#!/bin/sh\necho \"$*\" >> \"$HOME/calls\"\n[ \"$2\" != list ] || printf '%s\\n' '{\"result\":{\"agents\":[{\"workspace_id\":\"w1\",\"name\":\"Kit\",\"tokens\":{\"role\":\"architect\"}},{\"workspace_id\":\"w4\",\"name\":\"billing\",\"tokens\":{\"role\":\"architect\"}}]}}'\n",
+    )
+    .unwrap();
+    fs::set_permissions(&herdr, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::create_dir(home.join("status")).unwrap();
+    fs::write(
+        home.join("status/Kit.md"),
+        "## Waits on the user\n- Deploy?\n",
+    )
+    .unwrap();
+    fs::write(
+        home.join("status/workspace-w4.md"),
+        "## Waits on the user\n- Ship?\n",
+    )
+    .unwrap();
+    run(home);
+    assert!(follow(home, b"1\n").contains("focused Kit (removed)"));
+    assert!(follow(home, b"1\n").contains("focused billing (removed)"));
+    let calls = fs::read_to_string(home.join("calls")).unwrap();
+    assert!(
+        calls.contains("agent focus Kit") && calls.contains("agent focus billing"),
+        "{calls}"
+    );
+}
+
+#[test]
+fn dismissed_output_hides_escapes() {
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    fs::write(home.join("output"), "## Kit.md\n- Bad \x1b[2K?\n").unwrap();
+    fs::write(
+        home.join("state"),
+        r#"{"dismissed":["Kit.md\u0000Bad \u001b[2K?"]}"#,
+    )
+    .unwrap();
+    let empty = follow(home, b"");
+    assert!(
+        !empty.contains("\x1b[2K") && empty.contains("Nothing waits on you."),
+        "{empty:?}"
+    );
+}

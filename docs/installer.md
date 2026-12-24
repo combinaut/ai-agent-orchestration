@@ -1,137 +1,67 @@
-# Installer details
+# Install and set up orch
 
-How `install.sh` works, what it refuses to do, and how to fix its errors. The short version is in the [README](../README.md#-1-install).
+The release provides native binaries for macOS and Linux on ARM64 and x86_64. The Linux binaries use GNU libc and system SQLite. Setup needs Git, `curl` and `jq`. GitHub features also need an authenticated GitHub CLI. For Herdr integration, use Herdr 0.9 or newer. The Herdr sidebar needs 0.9.5 or newer.
 
-## 🛑 Local edits and "REFUSED"
+## 1. Install
 
-The clone is never updated over local work. With uncommitted edits or commits that are not on origin, the installer prints `REFUSED: … has local changes`, lists them, and stops. It never stashes or resets.
+```sh
+brew install combinaut/tap/orch
+```
 
-> ⚠️ Changes go through a PR: commit them to a branch and open a PR against `main`. After it merges, run the install command again.
+No Homebrew? Install from [GitHub Pages](https://orch.combinaut.com/install).
 
-## ✅ Requirements
+```sh
+curl -fsSL https://orch.combinaut.com/install | bash
+```
 
-macOS or Linux, Bash 3.2 or newer; `git`, `jq`, `python3`, `curl`; `gh` for the PR watchers; `rg` (ripgrep) for the legacy scan and map. Optional: Codex CLI (architects pick Claude or Codex per task).
+If the Pages URL is unavailable, use the raw installer from GitHub.
 
-## 🚀 The one-line entry: get.sh
+```sh
+/bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
+```
 
-`get.sh` asks `install.sh --print-repo-path` for the clone folder (`ORCH_INSTALL_DIR` overrides it), clones the repo if the folder is missing, then runs that clone's `install.sh` with your arguments, which fast-forwards the clone. It stops with a message for an unsupported OS, Bash older than 3.2, missing `git` or `curl`, a folder that is not a git clone, a clone whose `origin` is another repo, and a clone with uncommitted edits. It never uses `sudo`. Run it as `curl -fsSL <raw get.sh URL> | bash`, with options as `... | bash -s -- --env herdr`. The script's last line is an unclosed brace until it is complete, so a cut-off download runs nothing. When the script arrives on stdin and `/dev/tty` can be opened, `install.sh` reads its answers from the terminal; a redirected stdin (`bash get.sh < answers`) or no terminal keeps stdin as it is.
+[`get.sh`](../get.sh) verifies the release binary against its SHA-256 file and installs it at `~/.local/bin/orch`. If another program already uses that path, the installer saves it and prints the backup path. Later upgrades keep that copy. The installer rotates one backup for binaries it can identify as kit installs. It uses `~/.local/bin/orch.previous` or a numbered name when that path is occupied. Reinstalling the same binary leaves existing backups alone. If the installer prints an `export PATH` command, run it in your terminal and add it to your shell profile for future sessions.
 
-## 🔧 What the installer does
+## 2. Set up
 
-1. Checks `git` and `jq` (prints the fix and stops when missing). A missing or logged-out `gh` only prints a note: the PR watchers need it.
-2. Clones this repo over https into `ORCH_REPO_PATH` (default `~/.claude/ai-agent-orchestration`), or fast-forwards it. A clone with uncommitted edits or commits that are not on origin is never updated: it prints them and stops. Changes go through a PR. It never stashes or resets.
-3. Runs the `install.sh` of that clone, which symlinks the files in the [file table](#-files-linked-into-claude) into `~/.claude`. Each line says what happened: `linked`, `already linked`, `backed up` (a real file in the way moves to `~/.claude/backups/<timestamp>/` under its path relative to `~/.claude` (a file elsewhere in your home under `home/`), with `.1`, `.2` … when that name is taken; nothing is deleted), `moved backup` (a `<name>.bak.<timestamp>` an earlier installer left in `~/.claude/skills`, where Claude would load it as a second skill, moves to the backups directory), `skipped`, `wrote` (an agy rule include, see the file table, or the Codex rules block), `warning` (an agy rule file or the agy rules in all over agy's size limits, or an `AGENTS.override.md` that hides the Codex rules), `removed stale` (a link this installer made, listed in `~/.claude/.orch-links`, whose file left the repo, a previously managed coordinator link excluded by the install manifest, or an agy rule include whose source is gone). One run at a time: `~/.claude/.orch-install.lock` is a symlink to the running installer's pid; a second run stops while that pid is alive, and a lock whose process is gone is taken over. The installer links Git-tracked coordinator runtime files, including service templates, one at a time. The watcher README, test runner, tests and fixtures stay in the clone. The watchers write state in real directories beside their links, so a symlinked directory there (or any directory link below `~/.claude` into the clone) is backed up and replaced by a real one. The watchers state directories `~/.claude/coordinator/watchers/bindings/` and `prod-context/` are created empty; state never lands in the clone. The legacy `~/.claude/commands/{architect,coordinate}.md` move to a backup. A missing `~/.agents/skills/<name>` gets the same directory link, and a skill there that this installer owns (it resolves into the clone, or `~/.claude/skills/<name>` linked to it) is backed up and replaced by it; any other entry there stays as it is and prints a `collision` line.
-4. Creates `~/.claude/orchestration.toml` from the example on the first run only, or converts an existing `~/.claude/orchestration.env` (see [settings](settings.md#-moving-from-orchestrationenv)); drops `pr.repos`, `audit.git_watch_repos` and `focus.skip_architects` from it with one `dropped` line (the watchers find repos and architects from the open work); then checks the file and lists the keys still to fill and keys new in the example. It stops when no Python 3.11 or newer is found.
-5. Adds to `~/.claude/settings.json` (backup first): the SessionStart hook, the PreToolUse Bash guard, and the status line when you have none. An existing guard entry counts only when it runs the guard through `python3`; a bare path to `guard-bash.py` gets a working `python3` entry added. It also appends three `permissions.allow` rules, after the entries you have. Two let a session in auto mode run `bind-self.py` itself: `Bash(python3 ~/.claude/coordinator/watchers/bind-self.py --output ~/.claude/coordinator/watchers/bindings/*)` and the same rule with the absolute `~/.claude` path of this install. A third rule, `Bash(heavy-slot stop *)`, lets any session in auto mode [stop a slot job](heavy-slot.md#stopping-a-job). A rule already in the list is not added again. The installer does not write the rules for `codex-start.sh`; add `Bash(~/.claude/coordinator/codex-start.sh *)` and the same rule with the absolute `~/.claude` path of this install yourself, or auto mode denies every bypassed Codex start. Nothing else in the file changes; a second run adds nothing. Then it feeds the linked guard and the agy adapter a forbidden command and stops with an error unless both deny it (the guard: exit 2 with the attribution reason on stderr; the adapter: a deny decision with that reason). When the guard fails open, it appends a line with the time, the error and the first 200 characters of the command to `~/.claude/hooks/guard-bash.log`.
+After either installation, start the wizard.
 
-   The Gemini plugin runs the shared Bash guard and leaves Antigravity permissions unchanged.
+```sh
+orch setup
+```
 
-6. Runs the env adapter (`--env <name>`, else `install.env` from the config, else herdr; `"none"` skips it), then asks on a terminal for the empty keys (see [Set it up](../README.md#-2-set-it-up)). See [`env/README.md`](../env/README.md).
-7. With `watchers.service = true`: renders the current platform service templates beside their links (macOS plist or Linux systemd user unit) and registers every watcher so it runs now and starts at login. The daily legacy map job is rendered only when `legacy.map_repo` names a clone, or a clone of an open workspace (asked from the env adapter, else its last saved set) has `legacy.scan = true` in its repo settings; a broken repo file there stops the installer. On macOS it runs at load; on Linux its timer fires daily at 06:00 and catches up a missed run; the audit and pulls watchers only once `pr.author` is set. macOS: the plist is copied (not linked) into `~/Library/LaunchAgents`, where launchd reads it at login, then booted out and bootstrapped when the copy changed or the job is not loaded. Linux: `systemctl --user enable --now` for each unit (the legacy map's service is linked and its timer enabled). Our LaunchAgents or user units that this run did not render, such as services under a previous label prefix or a legacy map without a repo, are stopped and deleted. When the checkout's revision or the config file differs from the last registration (`coordinator/watchers/.registered-revision`), every running watcher restarts onto the new code (`launchctl kickstart -k` or `systemctl --user restart`); the revision is recorded only when every service registered or restarted, so a failure is retried on the next run. A re-run without changes touches nothing, except that a stopped watcher is started again. A changed macOS plist replaces the installed copy only after the old job is unloaded. Turning `ORCH_WATCHERS_SERVICE` off stops and removes our registered services. While old macOS watcher jobs still need the printed migration commands, nothing is registered. Off by default.
-8. In the herdr env (the default): a Herdr 0.9 or newer that is already installed is kept as it is. The Herdr on your `PATH` is the one used, even when an old copy sits in `~/.local/bin`. Without Herdr, it installs it using its [official installer](https://herdr.dev/docs/install/) into `~/.local/bin`, and upgrades an old one there; an old Herdr installed elsewhere, or one whose version cannot be read, stops the run with a fix. The [Sidebar](settings.md#sidebar) needs Herdr 0.9.5 or newer and Python 3.11 or newer as `python3` in Herdr’s environment. The renderer reads TOML with `tomllib`. The installer prints a fix for each missing prerequisite. If the server is offline, start Herdr and rerun the installer in another terminal. Upgrades keep the kit’s Radar plugin until the new renderer draws its first frame. The installer then removes the kit-managed Radar link automatically. For a copy you installed yourself, it asks first. Enter keeps it. Noninteractive installs also keep it and print the commands for later removal. Removing a local link leaves the source directory intact.
+Use Tab to select a tool and Space to toggle it, or click its checkbox. Press Enter to accept each answer. At the plan, press Enter to install. Before or during installation, press Esc and then Enter to stop and roll back. Press Esc again to continue. When moving data from `~/.claude`, setup shows the dated backup folder in the plan and on the completion screen. After installation, Enter runs `orch start`. Esc exits so you can sign in and [start working](#3-start-working).
 
-   More about step 3:
-   - One run at a time: `~/.claude/.orch-install.lock` is a symlink to the running installer's pid. A second run stops while that pid is alive. A lock whose process is gone is taken over.
-   - The installer links Git-tracked coordinator runtime files one at a time into real directories, including platform service templates. The watcher README, test runner, tests and fixtures stay in the clone. A symlinked directory there (or any directory link below `~/.claude` into the clone) is backed up and replaced by a real one.
-   - The watcher state directories `~/.claude/coordinator/watchers/bindings/` and `prod-context/` are created empty. State never lands in the clone.
-   - The legacy `~/.claude/commands/{architect,coordinate}.md` move to a backup.
-   - A missing `~/.agents/skills/<name>` gets the same directory link. A skill there that this installer owns (it resolves into the clone, or `~/.claude/skills/<name>` links to it) is backed up and replaced by it. Any other entry there stays as it is and prints a `collision` line.
-4. Creates `~/.claude/orchestration.toml` from the example on the first run only, or converts an existing `~/.claude/orchestration.env` (see [settings](settings.md#-moving-from-orchestrationenv)); drops `pr.repos`, `audit.git_watch_repos` and `focus.skip_architects` from it with one `dropped` line (the watchers find repos and architects from the open work); then checks the file and lists the keys still to fill and keys new in the example. It stops when no Python 3.11 or newer is found.
-5. Adds to `~/.claude/settings.json` (backup first): the SessionStart hook, the PreToolUse Bash guard, and the status line when you have none. An existing guard entry counts only when it runs the guard through `python3`; a bare path to `guard-bash.py` gets a working `python3` entry added. Nothing else in the file changes; a second run adds nothing. Then it feeds the linked guard and the agy adapter a forbidden command and stops with an error unless both deny it (the guard: exit 2 with the attribution reason on stderr; the adapter: a deny decision with that reason). When the guard fails open, it appends a line with the time, the error and the first 200 characters of the command to `~/.claude/hooks/guard-bash.log`.
-6. Runs the env adapter (`--env <name>`, else `install.env` from the config, else herdr; `"none"` skips it), then asks on a terminal for the empty keys (see [Set it up](../README.md#-2-set-it-up)). See [`env/README.md`](../env/README.md).
-7. With `watchers.service = true`: renders the current platform's service templates beside their links (macOS plist or Linux systemd user unit) and registers every watcher, so each runs now and starts at login. Off by default.
-   - The audit and pulls watchers register only once `pr.author` is set.
-   - The daily legacy map job is rendered only when `legacy.map_repo` names a clone, or when a clone of an open workspace (asked from the env adapter, else its last saved set) has `legacy.scan = true` in its repo settings. A broken repo file there stops the installer. On macOS the job runs at load. On Linux its timer fires daily at 06:00 and catches up a missed run.
-   - macOS: the plist is copied (not linked) into `~/Library/LaunchAgents`, where launchd reads it at login. It is then booted out and bootstrapped when the copy changed or the job is not loaded. A changed plist replaces the installed copy only after the old job is unloaded.
-   - Linux: `systemctl --user enable --now` for each unit (the legacy map's service is linked and its timer enabled).
-   - Our LaunchAgents or user units that this run did not render are stopped and deleted. Examples: services under a previous label prefix, or a legacy map without a repo.
-   - When the checkout's revision or the config file differs from the last registration (`coordinator/watchers/.registered-revision`), every running watcher restarts onto the new code (`launchctl kickstart -k` or `systemctl --user restart`). The revision is recorded only when every service registered or restarted, so a failure is retried on the next run.
-   - A re-run without changes touches nothing, except that a stopped watcher is started again.
-   - Turning `ORCH_WATCHERS_SERVICE` off stops and removes our registered services.
-   - While old macOS watcher jobs still need the printed migration commands, nothing is registered.
-8. In the herdr env (the default):
-   - A Herdr 0.9 or newer that is already installed is kept as it is. The Herdr on your `PATH` is the one used, even when an old copy sits in `~/.local/bin`.
-   - Without Herdr, the installer runs Herdr's [official installer](https://herdr.dev/docs/install/) into `~/.local/bin`, and upgrades an old copy there. An old Herdr installed elsewhere, or one whose version cannot be read, stops the run with a fix.
-9. Adds the marked orchestration block from `snippets/CLAUDE.md.snippet` to `~/.claude/CLAUDE.md`, or atomically replaces the text between those markers on later runs (backing up the old file first). An older unmarked orchestration section is left unchanged and the installer tells you to add the two markers once; custom text inside them is replaced on the next run.
-10. Writes your global Claude rules into a marked block in `$CODEX_HOME/AGENTS.md`, default `~/.codex/AGENTS.md` ([details](workers.md#codex-global-rules-and-skills)). This step also runs with `--links-only`.
+| Command | Use |
+| --- | --- |
+| `orch setup` | Configure the kit, install shared skills and hooks, and apply the selected integrations. |
+| `orch setup plan --source .` | Preview using the current checkout as the source for first-install files. |
+| `orch setup --print-repo-path` | Show where the kit checkout will live. |
+| `orch setup --links-only` | Synchronize links and shared rules. |
+| `orch uninstall` | Review installed items and confirm removal. Your data stays in `~/.orch` unless you choose to delete it. |
+| `orch uninstall --yes` | Remove recorded integrations and the directly installed binary without prompting. Add `--delete-data` to delete `~/.orch` and its backups. |
+| `orch doctor --json` | Print installation checks as JSON. |
 
-## 🔗 Files linked into `~/.claude`
+For Claude Code, setup registers the `SessionStart` update check, the `PreToolUse` `Bash` guard hook, and the status line in `~/.claude/settings.json`. If Claude settings or the managed Codex rules markers are invalid, setup stops before installing anything. Fix the named file and rerun setup.
 
-| File | Linked to | What it does |
-|---|---|---|
-| `skills/coordinate/` | `~/.claude/skills/coordinate` (directory link) | `/coordinate`: the Coordinator's operating model |
-| `skills/architect/` | `~/.claude/skills/architect` (directory link) | `/architect`: the architect's operating model |
-| `skills/review-prs/` | `~/.claude/skills/review-prs` (directory link) | `/review-prs`: the PRs that request your review, and Codex reviews of the ready ones |
-| `skills/finalize-sweep/` | `~/.claude/skills/finalize-sweep` (directory link) | `/finalize-sweep`: the PR diff split into slices of at most 400 changed lines, swept by both skills below per slice, the PR title and body checked against the code, and the findings validated against the PR's context |
-| `skills/finalize-change-footprint/` | `~/.claude/skills/finalize-change-footprint` (directory link) | `/finalize-change-footprint`: the PR diff swept for duplicated tests, leftovers and dead code |
-| `skills/finalize-code-comments/` | `~/.claude/skills/finalize-code-comments` (directory link) | `/finalize-code-comments`: the PR diff's comments swept for narration and noise |
-| `skills/pr-defend/` | `~/.claude/skills/pr-defend` (directory link) | `/pr-defend`: a PR explained from its code, with each soundness claim checked on the current head or listed as a gap |
-| `skills/todo-panel/` | `~/.claude/skills/todo-panel` (directory link) | `/todo-panel`: the to-do list published as a private claude.ai Artifact panel, the submitted answers queued through the same path as the terminal view, and the panel republished |
-| `coordinator/watchers/coord-audit-watch.sh` | `~/.claude/coordinator/watchers/` | PR problems, blocked workers, stale heavy slots, git pile-ups |
-| `coordinator/watchers/context-watch.sh` | `~/.claude/coordinator/watchers/` | Writes context alerts for the inbox notifier |
-| `coordinator/watchers/coord-host-watch.sh` | `~/.claude/coordinator/watchers/` | Host pressure: memory, swap, processes, open files, load (macOS and Linux) |
-| `coordinator/watchers/coord-hog-watch.sh` | `~/.claude/coordinator/watchers/` | Logs big processes and long or big `git` processes (macOS and Linux) |
-| `coordinator/watchers/coord-usage-watch.sh` | `~/.claude/coordinator/watchers/` | Refreshes `~/.claude/coordinator/usage-cache.json` when `herdr.usage_auto_refresh` is enabled. Waits 60 seconds after each pass and uses cached Gemini readings for five minutes after a recorded attempt |
-| `coordinator/watchers/coord-lib.sh` | `~/.claude/coordinator/watchers/` | Config loading and loud failures, sourced by the watchers |
-| `statusline-command.sh` | `~/.claude/` | Status line; the repo name and the branch are OSC 8 links to the web page of the remote the branch tracks (`origin` for the repo name when there is no upstream). The branch link exists only for GitHub (`/tree/`), GitLab (`/-/tree/`) and `bitbucket.org` (`/src/`) hosts; any other host keeps the repo link and shows the branch as plain text. In a linked worktree the link is on the worktree name. A remote the script cannot map to a web URL stays plain text. Claude Code may need `FORCE_HYPERLINK=1` to keep the links; also writes tokens used to `~/.claude/context-usage/<session-id>.tokens` and remaining context percentage to `<session-id>`, and `<session-id>.usage` (one JSON object with only the fields the input has: `model` from `model.id`, `cost_usd`, `seven_day_pct`, `seven_day_resets_at`, `five_hour_pct`, `five_hour_resets_at`, `spend_limit_pct`, `spend_limit_resets_at`) |
-| `heavy-slot` | `~/.local/bin/heavy-slot` | Atomic shared cap for heavy jobs: `heavy-slot take <architect>-<job> [--note <text>] -- <command>`. `count` and `prune` remove dead records, and `list` shows slot details. |
-| `github-write` | `~/.local/bin/github-write` | Serialized, retry-safe admission for GitHub writes and Actions dispatches: `github-write --timeout <seconds> <gh arguments>` |
-| `orch-gate` | `~/.local/bin/orch-gate` | Check exact-head evidence before marking a pull request ready or merging |
-| `orch-signal-agy` | `~/.local/bin/orch-signal-agy` | The `heartbeat`, `ask` and `done` calls of a gemini worker ([details](workers.md#orch-signal-agy)) |
-| `orch-agents` | `~/.local/bin/orch-agents` | One line per Herdr agent (name, pane, kind, status, workspace, owner, role, cwd); a session that needs Herdr agent data runs it instead of reading the ~10k-token `herdr agent list` JSON |
-| `orch-doctor` | `~/.local/bin/orch-doctor` | Runs the diagnostics shown in the Doctor tab. Supports JSON and optional Claude advice. |
-| `orch-pane-title` | `~/.local/bin/orch-pane-title` | `orch-pane-title <pane-id> <title>` sets the terminal title Herdr shows during architect and Coordinator starts and recycles. |
-| `orch-settings` | `~/.local/bin/orch-settings` | Prints every resolved global setting as one `ORCH_NAME=value` line; sessions run it at startup instead of reading the commented `~/.claude/orchestration.toml` |
-| `orch-sweep` | `~/.local/bin/orch-sweep` | Runs a headless finalize sweep, writes a checked record and posts the findings; see [the sweep script](sweep-script.md) for `run`, `plan` and `tree` |
-| `orch-sweep-record` | `~/.local/bin/orch-sweep-record` | `check --record <path> --head <sha> [--base <sha>] [--exact] --session <worker-session-id>`, run inside the PR's repo, checks validator transcripts for the swept head and, for script records, every persisted sweep-agent transcript, even with zero findings; `--no-transcripts` is CI attestation only; exits 0 on success, else 1 with one `ERROR:` line on stderr (2 when no Python 3.11 or newer is found) |
-| `orch-usage` | `~/.local/bin/orch-usage` | Prints the weekly limit % (the highest % in the latest window among `.usage` files under 6 hours old; `weekly: unknown` when there is none, it has no `seven_day_pct`, or the window has reset) and, per workspace label, the sessions and summed cost from `~/.claude/coordinator/usage-ledger.tsv` |
-| `worker-reports/machine-rules.md` | `~/.claude/worker-reports/` | Template of machine rules to paste into every worker brief |
-| `hooks/orch-update-check.sh` | `~/.claude/hooks/` | SessionStart hook: says when this setup is out of date |
-| `hooks/guard-bash.py` | `~/.claude/hooks/` | PreToolUse Bash guard: blocks unsafe Git commands, including every `git grep` (even path-scoped) in configured big repos |
-| `hooks/guard-bash-agy.py` | `~/.claude/hooks/` | Runs the Bash guard for agy workers (see [bash-guard.md](bash-guard.md)) |
-| `coordinator/codex-start.sh` | `~/.claude/coordinator/` | Starts a Codex worker in a Herdr pane from `models.codex_worker` or `models.codex_smart`, with hook trust bypassed; takes no extra arguments |
-| `coordinator/pi-start.sh` | `~/.claude/coordinator/` | Starts a pi worker in a Herdr pane from `models.pi_worker`, `models.pi_smart` or one entry of `models.pi_models`; refuses DeepSeek unless the repo's `.orchestration.local.toml` sets `pi.deepseek = true` |
-| `coordinator/cursor-start.sh` | `~/.claude/coordinator/` | Starts a Cursor CLI worker (Grok and other Cursor models) in a Herdr pane from `models.cursor_worker` or `models.cursor_smart`; passes `--trust` unless `--no-trust` is requested for a foreign PR review |
-| `coordinator/gemini-start.sh` | `~/.claude/coordinator/` | Starts agy in a Herdr pane with the configured model and `--mode accept-edits`. Checks the plugin, guard hook and signal wrapper, then trusts the pane directory. See [Gemini workers](workers.md#gemini-workers-agy). |
-| `coordinator/settings-view.py` | `~/.claude/coordinator/` | The editor for `~/.claude/orchestration.toml`, opened by the `prefix+shift+s` popup ([settings](settings.md#-edit-in-a-popup)) |
-| `coordinator/usage-view.py` | `~/.claude/coordinator/` | The AI usage popup, opened by `prefix+shift+u` |
-| `coordinator/composer-state.py` | `~/.claude/coordinator/` | Prints `empty`, `typed: <text>` or `unknown` for a Claude composer in a Herdr pane; a dim prompt suggestion is not typed |
-| `coordinator/legacy-map.sh` | `~/.claude/coordinator/` | Writes `legacy-map.tsv` (files on the configured project's `origin/main` its legacy rules count); architects run it per task for the legacy check |
-| `coordinator/service/<platform>/*.template` | linked like the rest of `coordinator/`; with `watchers.service = true` and a repo to map also rendered beside the link | daily legacy map job (launchd plist, or systemd service and timer), registered for login by the installer; the repo is `legacy.map_repo`, else the first clone of an open workspace, at install time, whose repo settings set `legacy.scan = true` |
-| `coordinator/watchers/` | `~/.claude/coordinator/watchers/` (file by file; `bindings/` and `prod-context/` created empty) | Coordinator watchers, see [`coordinator/watchers/README.md`](../coordinator/watchers/README.md) |
-| `coordinator/watchers/service/<platform>/*.template` | linked like the rest of `coordinator/`; with `watchers.service = true` also rendered to a `.plist` or `.service` beside the link | platform watcher services, registered by the installer to run now and at login |
-| `env/<name>/install.sh` | not linked | Env adapters, see [`env/README.md`](../env/README.md) |
-| `config/orchestration.toml.example` | `~/.claude/orchestration.toml` (copied once) | The global settings file |
-| `config/repo.orchestration.toml.example` | not installed | Repo settings to commit as `.orchestration.toml` |
-| `snippets/CLAUDE.md.snippet` | managed in `~/.claude/CLAUDE.md` | Marked orchestration block the installer adds and refreshes |
-| `snippets/agy-plugin.json` | `~/.gemini/config/plugins/ai-agent-orchestration/plugin.json` | Manifest of the agy plugin that gives gemini workers the skills and rules below; agy reads global skills and rules only from `~/.gemini/config/` |
-| `skills/<name>/` | `~/.gemini/config/plugins/ai-agent-orchestration/skills/<name>` (directory link) | The same skills for agy |
-| (generated) | `~/.gemini/config/plugins/ai-agent-orchestration/hooks.json` (written) | The `ai-agent-orchestration-guard-bash` PreToolUse hook for `run_command` and `manage_task`: `ORCH_CONFIG=<config> python3 -I -S ~/.claude/hooks/guard-bash-agy.py`; a different file is backed up and rewritten |
-| your `~/.claude/CLAUDE.md` | `~/.gemini/config/plugins/ai-agent-orchestration/rules/AGENTS.md` (link) | Your global rules, always on for agy; a warning line when the file is over agy's 24,000-byte rule cap |
-| your `~/.claude/rules/<name>.md` | `~/.gemini/config/plugins/ai-agent-orchestration/rules/claude-<name>.md` (written) | `trigger: always_on` and an `@[<name>.md](<path>)` include of the file, so edits reach agy without a new install; a rule with `paths:` frontmatter is skipped, a file whose source is gone is removed, and a warning line names a file over 24,000 bytes or rules over about 20,000 tokens in all (agy then gives workers file paths instead of the text) |
-| your `~/.claude/CLAUDE.md` and `~/.claude/rules/<name>.md` | `$CODEX_HOME/AGENTS.md` (marked block, written) | Your global rules for Codex; a rule with `paths:` frontmatter is skipped, and text outside the block stays ([details](workers.md#codex-global-rules-and-skills)) |
-| `chrome/pr-tabs/host/pr_tabs_host.py` | `~/.claude/chrome-pr-tabs/pr-tabs-host` (rendered launcher) and Chrome's `NativeMessagingHosts/orch.pr_tabs.json`, only when a Chrome profile exists | Native messaging host for the [Chrome PR tabs](pr-tabs.md) extension |
+When Codex is selected, setup adds `orch guard --codex` to `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). Open `/hooks` in Codex, review the Bash guard and trust it. Codex skips new or changed hooks until you trust them. Hooks are enabled by default. If you disabled them, set `features.hooks = true` in the Codex configuration to use the guard. Setup also replaces obsolete Python guard hooks (`guard-bash.py` and `guard-bash-agy.py`) in Claude, Codex, and Gemini hook files with `orch guard`.
 
-## 🩺 Troubleshooting
+When you select Herdr, setup also installs its hooks for the tools you choose so Claude architects can hand over and Codex workers can get a warning when their context fills.
 
-The installer prints the fix with each error.
+When moving existing data from `~/.claude` to `~/.orch`, Herdr and live Claude sessions can stay open. Setup pauses active watcher services, waits up to three seconds for an active heavy-slot writer to finish before asking you to pause it, leaves compatibility symlinks at the old paths, and keeps or merges newer live runtime files (such as usage cache, panel state, and sidebar order) while archiving displaced copies in the dated backup folder.
 
-| Message | Fix |
-|---|---|
-| `curl: (22) …` and nothing installs | The download failed. Check the network and run the command again. |
-| `curl: (22)` or another curl error, nothing else | The download failed, so nothing ran. The pipeline still exits 0 (use `set -o pipefail` in scripts); run it again. |
-| `git not found. Fix: …` | macOS: `xcode-select --install`. Debian/Ubuntu: `sudo apt-get install git`. |
-| `jq not found. Fix: …` | macOS: `brew install jq`. Debian/Ubuntu: `sudo apt-get install jq`. |
-| `curl not found. Fix: …` | macOS: `brew install curl`. Debian/Ubuntu: `sudo apt-get install curl`. |
-| `python3 not found. The sidebar needs Python 3.11 or newer. Fix: …` | macOS: `brew install python3`. Debian/Ubuntu: `sudo apt-get install python3`. |
-| `cannot download …` | Check network access to [Herdr](https://herdr.dev/install.sh), then run again. |
-| `Herdr install failed` | Check the official installer output and run again. Herdr must report 0.9 or newer. |
-| `REFUSED: … has local changes` | Commit to a branch and open a PR, then run again. See above. |
-| `… exists but is not a git clone. Move it away or set ORCH_REPO_PATH.` | Move the folder aside, or point `ORCH_REPO_PATH` elsewhere. |
-| `… has no upstream branch. Fix: git -C <dir> switch main` | Run the printed command. |
-| `… follows <x>, not a branch on origin. Fix: git -C <dir> branch -u origin/main` | Run the printed command. |
-| `another install.sh is running (pid …)` | Wait for it to end, then run again. |
-| `cannot take …lock` | If no install is running, remove the lock file it names. |
-| `pinned commit … not found … Fix: git -C <dir> remote set-url origin …` | Run the printed command. |
-| `ERROR: …` from a watcher, exit status 2 | A setting or command is missing; fill the key in `~/.claude/orchestration.toml`. |
-| `setup out of date, run install.sh` at session start | Run the install command again. |
+Setup supports a symlinked `~/.claude` directory. If setup stops during a move, it reports whether data migration finished, tries to restart paused watchers when migration did not finish, and keeps the backup so you can run `orch setup` again to continue (and check watchers with `orch doctor`). If you edit a shared file during setup, setup keeps your edit and stops; check the reported path before retrying. Cancellation also stops rollback if it would overwrite your edit.
+
+Uninstall removes recorded hooks from each Claude profile you configured, removes `orch guard --codex` from `$CODEX_HOME/hooks.json`, and prunes the managed guard entry from Gemini’s `hooks.json` without dropping unrelated hooks. It keeps your settings and personal instructions, including symlink targets, and skips modified files or replaced links. If Herdr is closed, uninstall lists any plugins it could not unlink and continues with the other items. If some kit links remain because a parent path changed, uninstall keeps the installation record and data so you can restore the path and rerun `orch uninstall`. `--delete-data` only deletes `~/.orch` and refuses a custom `ORCH_HOME` directory.
+
+For a Homebrew installation, remove the binary with `brew uninstall orch` after running `orch uninstall`.
+
+See [settings](settings.md) for the configuration file and [the updater](updater.md) for later releases.
+
+## 3. Start working
+
+```sh
+orch start
+```
+
+This opens Herdr and focuses the Coordinator. If Claude Code needs a login, run `claude auth login` and retry. To start manually, open `herdr`, run `claude` in a pane and type `/coordinate`. Then [give the Coordinator a goal](../README.md#3-start-working).

@@ -1,0 +1,32 @@
+---
+source: src/tui/settings/tests/screens.rs
+expression: "picture(&mut app, 94, 28)"
+---
+ Sidebar              │ Advanced
+     Order & colours  │
+     Rows             │ Settings file: ~/.claude/orchestration.toml  [ Open · o ]
+     Marks & timing   │
+     Theme & tab bar  │ Workers
+   Status line        │ ▸ ask_timeout_s             1800                            default
+   Panels             │   wait_s                    600                             default
+   Models             │   wait_repeat_s             1800                            default
+   Source control     │   idle_s                    7200                            default
+   Doctor             │
+   Update             │ Recycle
+ ▸ Advanced           │   tokens                    300000                          default
+                      │   worker_soft_tokens        300000                          default
+                      │   worker_hard_tokens        450000                          default
+                      │   worker_ask_timeout_s      600                             default
+                      │   pct                       55                              default
+                      │   park_idle                 [ ] off                         default
+                      │
+                      │ Heavy slots
+                      │   max                       4                               default
+                      │   dir                       empty                           default
+                      │   kill_grace                10                              default
+                      │
+                      │ Sets how long a worker waits for an answer.
+                      │ Takes effect on the next run.
+
+ Enter edit  u default  / filter
+                                     a apply    esc close

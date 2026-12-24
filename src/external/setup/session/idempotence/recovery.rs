@@ -1,0 +1,88 @@
+use super::{Command, Event, ExitStatusExt, Session, env, fs, install, run_isolated};
+use crate::{domain::setup::Action, external::setup::uninstall::Plan};
+use rustix::process::{Signal, getpid, kill_process};
+
+fn crash() {
+    let session = Session::open(false, Some("herdr".into())).unwrap();
+    session
+        .apply(&session.config, |_, action, event| {
+            if matches!(event, Event::Done) && matches!(action, Action::Plugin(_)) {
+                kill_process(getpid(), Signal::KILL).unwrap();
+            }
+            Ok(())
+        })
+        .unwrap();
+    panic!("plugin not installed");
+}
+
+#[test]
+fn interrupted_install_remains_uninstallable() {
+    let test = "interrupted_install_remains_uninstallable";
+    let key = "ORCH_TEST_CRASH";
+    match env::var(key).as_deref() {
+        Ok("kill") => return crash(),
+        Ok("recover") => (),
+        _ => return run_isolated(test, key, "recover"),
+    }
+    let home = env::current_dir().unwrap().join("home");
+    fs::create_dir(&home).unwrap();
+    let status = Command::new(env::current_exe().unwrap())
+        .arg(test)
+        .env(key, "kill")
+        .status()
+        .unwrap();
+    assert_eq!(status.signal(), Some(Signal::KILL.as_raw()));
+    assert!(home.join(".claude/settings.json").exists());
+    install(&Session::open(false, Some("herdr".into())).unwrap());
+    Plan::load().unwrap().unwrap().remove(false).unwrap();
+    assert!(!home.join(".claude/settings.json").exists());
+    assert!(!home.join(".local/bin/orch-signal").is_symlink());
+    assert!(!home.join("plugins").exists());
+}
+
+#[test]
+fn upgrade_adopts_legacy_installation() {
+    if env::var_os("ORCH_TEST_UPGRADE").is_none() {
+        return run_isolated(
+            "upgrade_adopts_legacy_installation",
+            "ORCH_TEST_UPGRADE",
+            "1",
+        );
+    }
+    let home = env::current_dir().unwrap().join("home");
+    let claude = home.join(".claude");
+    fs::create_dir_all(&claude).unwrap();
+    let first = Session::open(false, Some("herdr".into())).unwrap();
+    let (config, keys) = first.facts.integration.keys.as_ref().unwrap();
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    fs::write(config, keys).unwrap();
+    let rules = claude.join("CLAUDE.md");
+    fs::write(
+        &rules,
+        format!("personal\n{}", first.facts.instructions.snippet),
+    )
+    .unwrap();
+    seed_legacy(&claude);
+    let link = claude.join("old-tool");
+    let settings = claude.join("settings.json");
+    install(&Session::open(false, Some("herdr".into())).unwrap());
+    Plan::load().unwrap().unwrap().remove(false).unwrap();
+    assert!(!link.is_symlink());
+    assert_eq!(fs::read_to_string(rules).unwrap(), "personal\n");
+    assert_eq!(fs::read_to_string(config).unwrap().trim(), "");
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(settings).unwrap()).unwrap();
+    assert_eq!(
+        json["permissions"]["allow"],
+        serde_json::json!(["Read(mine)"])
+    );
+}
+
+fn seed_legacy(claude: &std::path::Path) {
+    let link = claude.join("old-tool");
+    let target = claude.join("ai-agent-orchestration/old-tool");
+    std::os::unix::fs::symlink(target, &link).unwrap();
+    fs::write(claude.join(".orch-links"), format!("{}\n", link.display())).unwrap();
+    let permissions = serde_json::json!({"permissions":{"allow":["Read(mine)","Bash(heavy-slot stop *)","Bash(python3 ~/.claude/coordinator/watchers/bind-self.py --output ~/.claude/coordinator/watchers/bindings/*)"]}});
+    let settings = claude.join("settings.json");
+    fs::write(&settings, permissions.to_string()).unwrap();
+}

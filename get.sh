@@ -1,89 +1,122 @@
-#!/usr/bin/env bash
-# One-line installer: clones the repo if missing, then runs its install.sh, which updates the clone.
-#   curl -fsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh | bash
-# Installer arguments:  ... | bash -s -- --env herdr
-# A cut-off download ends in an unclosed brace, so it runs nothing.
-# When the script itself arrives on stdin, install.sh reads its answers from /dev/tty if one can be opened.
-# ORCH_INSTALL_DIR sets the clone folder; otherwise install.sh decides (ORCH_REPO_PATH, the config's repo_path, ~/.claude/ai-agent-orchestration).
-set -euo pipefail
-
-REPO_SLUG="combinaut/ai-agent-orchestration"
-# Both are read at top level: inside a function Bash 5.3 reports the shell name as the script.
-# Empty SCRIPT_FILE without the c flag means the script is read from stdin; Bash 3.2 sets no s flag there.
-SCRIPT_FILE=${BASH_SOURCE[0]:-}
-SHELL_FLAGS=$-
-
-die() {
-  echo "ERROR: $*" >&2
-  exit 1
-}
-
-# same_origin <url>: true when <url> names this repo, as the HTTPS URL, the SSH URL or ORCH_REPO_URL.
-same_origin() {
-  local want got
-  want=${ORCH_REPO_URL:-https://github.com/$REPO_SLUG.git}
-  want=${want%/}
-  got=${1%/}
-  [ "${got%.git}" = "${want%.git}" ] && return 0
-  case "${got%.git}" in
-    "https://github.com/$REPO_SLUG" | "git@github.com:$REPO_SLUG" | "ssh://git@github.com/$REPO_SLUG") return 0 ;;
-  esac
-  return 1
-}
-
+#!/bin/bash
+# /bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
 main() {
-  local dir url origin dirty tmp=""
+  set -eu
+  download() {
+    curl -qfsSL --proto '=https' --max-redirs 5 --max-time 90 --max-filesize "$3" -o "$2" "$1"
+    test -s "$2"
+  }
 
-  [ "${BASH_VERSINFO[0]}" -gt 3 ] || { [ "${BASH_VERSINFO[0]}" -eq 3 ] && [ "${BASH_VERSINFO[1]}" -ge 2 ]; } ||
-    die "bash 3.2 or newer is required (this is $BASH_VERSION)"
-  case "$(uname -s)" in
-    Darwin | Linux) ;;
-    *) die "unsupported platform: $(uname -s). The installer supports macOS and Linux" ;;
-  esac
-  command -v git >/dev/null 2>&1 || die "git not found. Install git, then run this again"
-  [ -n "${HOME:-}" ] || die "HOME is not set"
+  fingerprint() {
+    local id hash
+    if [ "$(uname -s)" = Darwin ]; then
+      id=$(stat -f '%d:%i' "$1")
+    else
+      id=$(stat -c '%d:%i' "$1")
+    fi
+    if command -v sha256sum > /dev/null; then
+      hash=$(sha256sum "$1")
+    else
+      hash=$(shasum -a 256 "$1")
+    fi
+    printf 'orch-v2:%s:%s\n' "$id" "${hash%% *}"
+  }
 
-  url=${ORCH_REPO_URL:-https://github.com/$REPO_SLUG.git}
-  dir=${ORCH_INSTALL_DIR:-}
-  case "$dir" in \~/*) dir="$HOME/${dir#\~/}" ;; esac
-  if [ -z "$dir" ]; then
-    command -v curl >/dev/null 2>&1 || die "curl not found. Install curl, then run this again"
-    tmp=$(mktemp "${TMPDIR:-/tmp}/ao-install.XXXXXX")
-    curl -fsSL "${ORCH_INSTALLER_URL:-https://raw.githubusercontent.com/$REPO_SLUG/main/install.sh}" -o "$tmp" || {
-      rm -f "$tmp"
-      die "cannot download install.sh. Check the network and run this again"
-    }
-    dir=$(/bin/bash "$tmp" --print-repo-path) || dir=""
-    rm -f "$tmp"
-    [ -n "$dir" ] || die "cannot resolve the clone folder from install.sh"
-  fi
-
-  if [ ! -e "$dir" ]; then
-    mkdir -p "$(dirname "$dir")"
-    git clone -q "$url" "$dir"
-    echo "cloned          $dir"
-  else
-    [ -e "$dir/.git" ] || die "$dir exists but is not a git clone. Move it away or set ORCH_INSTALL_DIR"
-    origin=$(git -C "$dir" remote get-url origin 2>/dev/null || true)
-    same_origin "$origin" || die "$dir has origin '${origin:-none}', not $REPO_SLUG. Move it away or set ORCH_INSTALL_DIR"
-    dirty=$(git -C "$dir" status --porcelain)
-    if [ -n "$dirty" ]; then
-      {
-        echo "REFUSED: $dir has uncommitted changes:"
-        printf '%s\n' "$dirty" | sed 's/^/  /'
-        echo "Nothing was updated. Commit or discard them, then run this again."
-      } >&2
+  reserve() {
+    local name=orch.previous n=0 free='' owned='' marker managed=''
+    if [ -f "$bin/orch" ] && [ ! -L "$bin/orch" ] && [ -f "$installed" ] && [ ! -L "$installed" ]; then
+      if fingerprint "$bin/orch" | cmp -s - "$installed"; then managed=yes; fi
+    fi
+    while [ "$n" -lt 1000 ]; do
+      marker="$bin/.$name.owner"
+      if [ -n "$managed" ] && [ -f "$marker" ] && [ ! -L "$marker" ] && [ -f "$bin/$name" ] && [ ! -L "$bin/$name" ]; then
+        if fingerprint "$bin/$name" | cmp -s - "$marker"; then
+          owned=$name
+          break
+        fi
+      elif [ -z "$free" ] && [ ! -e "$bin/$name" ] && [ ! -L "$bin/$name" ] && [ ! -e "$marker" ] && [ ! -L "$marker" ]; then
+        free=$name
+      fi
+      n=$((n + 1))
+      name=orch.previous.$n
+    done
+    name=${owned:-$free}
+    if [ -z "$name" ]; then
+      echo 'Could not reserve backup path for existing orch' >&2
       exit 1
     fi
-  fi
+    backup="$bin/$name"
+    marker="$bin/.$name.owner"
+    if [ -L "$bin/orch" ]; then
+      cp -P "$bin/orch" "$stage/previous"
+      mv -f "$stage/previous" "$backup"
+      return
+    fi
+    if [ -z "$managed" ]; then
+      ln "$bin/orch" "$backup"
+      return
+    fi
+    fingerprint "$bin/orch" > "$stage/owner"
+    if [ -n "$owned" ]; then
+      ln "$bin/orch" "$stage/previous"
+      mv -f "$stage/previous" "$backup"
+      mv -f "$stage/owner" "$marker"
+    else
+      ln "$bin/orch" "$backup"
+      ln "$stage/owner" "$marker"
+    fi
+  }
 
-  [ -f "$dir/install.sh" ] || die "$dir has no install.sh"
-  export ORCH_REPO_PATH="$dir"
-  # The clone's install.sh fast-forwards the clone, refusing local commits and upstreams outside origin.
-  if [ -z "$SCRIPT_FILE" ] && [[ $SHELL_FLAGS != *c* ]] && { : </dev/tty; } 2>/dev/null; then
-    exec /bin/bash "$dir/install.sh" "$@" </dev/tty
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) target=aarch64-apple-darwin ;;
+    Darwin-x86_64) target=x86_64-apple-darwin ;;
+    Linux-aarch64 | Linux-arm64) target=aarch64-unknown-linux-gnu ;;
+    Linux-x86_64) target=x86_64-unknown-linux-gnu ;;
+    *)
+      echo 'orch supports macOS and Linux on x86_64 or ARM64' >&2; exit 1
+      ;;
+  esac
+  bin="${HOME:?}/.local/bin"
+  installed="$bin/.orch.installed"
+  url="https://github.com/combinaut/ai-agent-orchestration/releases/latest/download/orch-$target"
+  mkdir -p "$bin"
+  stage=$(mktemp -d "$bin/.orch-get.XXXXXXXX")
+  trap 'rm -f "$stage/orch" "$stage/checksum" "$stage/previous" "$stage/owner" "$stage/installed"; rmdir "$stage"' EXIT
+  download "$url.sha256" "$stage/checksum" 4096
+  download "$url" "$stage/orch" 16777216
+  if command -v sha256sum > /dev/null; then
+    digest=$(sha256sum "$stage/orch")
+  else
+    digest=$(shasum -a 256 "$stage/orch")
   fi
-  exec /bin/bash "$dir/install.sh" "$@"
+  expected=$(awk 'NR==1 {print $1}' "$stage/checksum")
+  if [ "${digest%% *}" != "$expected" ]; then
+    echo 'orch release checksum mismatch' >&2
+    exit 1
+  fi
+  chmod 755 "$stage/orch"
+  test ! -d "$bin/orch"
+  if [ -f "$bin/orch" ] && [ ! -L "$bin/orch" ] && cmp -s "$stage/orch" "$bin/orch"; then
+    chmod 755 "$bin/orch"
+  else
+    if [ -e "$bin/orch" ] || [ -L "$bin/orch" ]; then
+      reserve
+      printf 'Backed up existing %s to %s\n' "$bin/orch" "$backup"
+    fi
+    fingerprint "$stage/orch" > "$stage/installed"
+    mv -f "$stage/orch" "$bin/orch"
+    if [ ! -e "$installed" ] && [ ! -L "$installed" ]; then
+      ln "$stage/installed" "$installed"
+    elif [ -f "$installed" ] && [ ! -L "$installed" ] && grep -q '^orch-v2:' "$installed"; then
+      mv -f "$stage/installed" "$installed"
+    fi
+  fi
+  printf 'Installed %s\n' "$bin/orch"
+  if [[ $(command -v orch) != "$bin/orch" ]]; then
+    echo 'Add ~/.local/bin to the front of your PATH.'
+    echo "export PATH=\"\$HOME/.local/bin:\$PATH\""
+  fi
+  echo 'Run orch setup'
 }
 
-{ main "$@"; }
+{ main; }

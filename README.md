@@ -12,184 +12,131 @@
                   └─ Architect ─── worker  (Claude)
 ```
 
-[![Validate](https://github.com/combinaut/ai-agent-orchestration/actions/workflows/validate.yml/badge.svg)](https://github.com/combinaut/ai-agent-orchestration/actions/workflows/validate.yml)
-![AI Tooling](https://img.shields.io/badge/AI-Tooling-blueviolet)
-![Claude Code · Codex](https://img.shields.io/badge/Claude_Code_·_Codex-orange)
-![macOS · Linux](https://img.shields.io/badge/macOS_·_Linux-lightgrey)
+# Agent Orchestration Kit
 
-Run a team of Claude Code and Codex agents you can watch: one **Coordinator**, **architects** that plan, and **workers** in visible terminal panes. You talk to the Coordinator; it relays your orders to the architects, who split the work and start workers (Claude Code or Codex) in their own git worktrees. On Herdr 0.9.5 and newer, the Agents panel groups each worker under its architect from the worker's `owner` tag. One-line install for macOS and Linux.
+Website: [orch.combinaut.com](https://orch.combinaut.com)
 
-The installer puts the skills, watchers, hooks and status line into `~/.claude`. It starts no agent; you open those sessions yourself. The panes come from an env adapter ([`env/README.md`](env/README.md) shows how to add one). [Herdr](https://herdr.dev) is the one shipped, so the installer also sets up Herdr.
+Run a whole team of AI coding agents from one terminal. You give the Coordinator a goal, and follow the work in Herdr.
 
-## 📦 1. Install
+- Work on several changes at once. Each worker gets its own pane and Git worktree.
+- See who needs an answer and respond from one to-do list.
+- Follow pull requests and CI results without polling GitHub.
+- Set limits on risky shell commands with the [Bash guard](docs/bash-guard.md).
 
-You need macOS or Linux, [Claude Code](https://claude.com/claude-code) with the `ListAgents`, `SendMessage` and `Monitor` tools, `git`, `jq`, Python 3.11 or newer and `curl`. `gh` (logged in with `gh auth login`) is needed for the PR watchers. Codex CLI is optional.
+<!-- rumdl-disable MD033 -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/organigram-dark.svg">
+  <img src="docs/assets/organigram-light.svg" alt="You direct the Coordinator, who routes work to one architect per initiative. Architects dispatch Claude, Codex, or Gemini workers, each in its own Herdr pane and worktree. The guard checks every shell command sent by agent hooks. Watchers report pull request updates, CI results, and worker events to the architect.">
+</picture>
+<!-- rumdl-enable MD033 -->
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh | bash
-```
+Which model gets the next task? The architect picks the best fit. Haiku is a Claude tier for well-defined, low-risk tasks. When two families are equally suited, the one with less weekly usage gets the work. [See how model selection works](docs/models.md).
 
-Installer options go after `bash -s --`, for example `... | bash -s -- --env herdr`. A cut-off or failed download runs nothing, but the pipeline exits 0 (use `set -o pipefail` in scripts for a non-zero status). The installer asks its questions on your terminal. It clones the repo if it is missing and runs its `install.sh`, which fast-forwards an existing clone (and refuses one with local edits). `ORCH_INSTALL_DIR` picks the clone folder; otherwise the folder is the config's `repo_path` or the default. To run the installer without `get.sh`, use `s=$(curl -fsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/install.sh) && bash -c "${s:?empty download}" _`; a plain `| bash` of `install.sh` has no terminal handoff and no cut-off guard.
+## Quick start
 
-It clones this repo to `~/.claude/ai-agent-orchestration`, links the files into `~/.claude`, adds the hooks and status line to `~/.claude/settings.json`, and runs the env adapter, which for `herdr` installs [Herdr](https://herdr.dev) 0.9 or newer. Pick another env with `--env <name>` after `bash -s --`, or skip the env step with `env = "none"` under `[install]` in `~/.claude/orchestration.toml`. If it prints `PATH setup`, add the line it shows to your shell startup file and open a new shell.
-
-The installer adds a marked orchestration block to `~/.claude/CLAUDE.md`. Later runs replace the text between those markers. If you already pasted the older unmarked sections, it leaves them alone and tells you how to wrap them once with the markers from [`snippets/CLAUDE.md.snippet`](snippets/CLAUDE.md.snippet); any custom text inside the markers will be replaced on the next run.
-
-## 🔩 2. Set it up
-
-The first run copies [`config/orchestration.toml.example`](config/orchestration.toml.example) to `~/.claude/orchestration.toml`, or converts an existing `~/.claude/orchestration.env`. On a terminal it asks for the keys below while they are empty or a `<…>` placeholder, offering a default it found; Enter takes it, `-` leaves the key empty. Without a terminal it lists the keys to fill. Set at least:
-
-| Key (prompt) | Set it to |
-|---|---|
-| `[pr] author` (`ORCH_PR_AUTHOR`) | your GitHub login (`"@me"` works); the watchers find the repos from the open workspaces |
-| `[models] codex_worker`, `codex_smart` (`ORCH_CODEX_WORKER_MODEL`, `ORCH_CODEX_SMART_MODEL`) | a Codex model name; one is enough, it then serves both tiers. `/coordinate` and `/architect` stop while both are empty or a placeholder. No Codex? Answer `-` to both questions and the installer writes `[providers] enabled = ["claude"]` (plus `"pi"` / `"cursor"` / `"gemini"` when a model of that family is set) when the list is empty, or set it yourself; it then stops asking |
-| `[models] cursor_worker`, `cursor_smart` (`ORCH_CURSOR_WORKER_MODEL`, `ORCH_CURSOR_SMART_MODEL`) | optional Cursor CLI models (for example `grok-4.7-medium` / `grok-4.7-high`); one is enough. Empty means the cursor family is off. List ids with `cursor-agent --list-models` |
-| `[models] gemini_worker`, `gemini_smart` (`ORCH_GEMINI_WORKER_MODEL`, `ORCH_GEMINI_SMART_MODEL`) | optional Gemini models through the `agy` CLI (for example `gemini-4-neon-medium` / `gemini-4-neon-high`); one is enough. Empty means the gemini family is off. List ids with `agy models`. Like Claude and Codex, agy runs only the shared [Bash guard](docs/bash-guard.md) |
-| `[herdr] bin`, `socket` (`ORCH_HERDR_BIN`, `ORCH_HERDR_SOCKET`) | Herdr's executable and socket; needed for the watcher services |
-
-Settings for one repo (big-repo guard, legacy scan and its rules, focus) go in that repo's `.orchestration.toml` (committed, shared), or `.orchestration.local.toml` for your own (keep it out of git). An exported `ORCH_*` variable beats both files. Restart Claude Code afterwards so it loads the hooks and skills. Every key: [`docs/settings.md`](docs/settings.md). Watcher services: [`docs/watchers.md`](docs/watchers.md).
-
-To update, run the install command again. At session start a hook prints `ai-agent-orchestration setup out of date, run install.sh` when you are behind. Nothing updates on its own. The clone is never updated over local work: with uncommitted edits or commits that are not on origin the installer prints `REFUSED: … has local changes` and stops. It never stashes or resets. Put your changes in a PR, then run it again.
-
-To sync and link newly shared files without changing `settings.json`, starting services, or running an env adapter, run `install.sh --links-only` after a full install. If it updates the clone, it tells you to later run `install.sh` without the flag to apply settings and service changes.
-
-## 🚀 3. Use it
-
-### 🧭 Start the Coordinator
-
-There is one Coordinator per machine. Start it in its own Herdr pane:
+### 1. Install
 
 ```sh
-orch-pane-title "$HERDR_PANE_ID" Coordinator &&
-  CLAUDE_CODE_SESSION_NAME=Coordinator CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1 claude --remote-control Coordinator
+brew install combinaut/tap/orch
 ```
 
-In Claude Code, run:
-
-```text
-/coordinate
-```
-
-It lists the `Architect::<area>` sessions, introduces itself, tags its pane `role=coordinator`, binds itself as the inbox target (`bind-self.py`, again after every recycle) and arms one Monitor on `~/.claude/coordinator/watchers/feed-monitor.sh`. You talk to the Coordinator. It relays your orders to architects and gives you one overview. It never merges, undrafts, assigns reviewers, deploys or pushes. Details: [`skills/coordinate/SKILL.md`](skills/coordinate/SKILL.md).
-
-### 📐 Start an architect
-
-In the architect's Herdr pane, substitute the area and start Claude Code:
+No Homebrew?
 
 ```sh
-title='Architect::<area>'
-orch-pane-title "$HERDR_PANE_ID" "$title" &&
-  CLAUDE_CODE_SESSION_NAME="$title" CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1 claude --remote-control "$title"
+curl -fsSL https://orch.combinaut.com/install | bash
 ```
 
-Omit `--remote-control "$title"` when `remote_control.architects` is off. The startup commands set the name Herdr shows and preserve its blocked question indicator. `--name` and `/rename` add a divider that can hide the indicator.
+### 2. Set up
 
-Run `/architect` and give it the initiative:
+Open the [setup wizard](docs/installer.md#2-set-up), select your AI tools, review the plan and apply it. Restart your terminal and Herdr if prompted. The [installation guide](docs/installer.md) covers setup checks.
+
+![Setup model picker with Claude Opus 5.6 selected as the default](docs/assets/screens/setup.png)
+
+### 3. Start working
+
+Run this from your terminal or a Herdr pane.
+
+```sh
+orch start
+```
+
+Herdr opens with Claude Code running `/coordinate`. If the Coordinator is already running, Herdr focuses it. If asked to sign in, run `claude auth login` and retry.
+
+To start manually, run `herdr`, launch `claude` in a pane and enter `/coordinate` at the Claude Code prompt.
+
+Tell the [Coordinator](skills/coordinate/SKILL.md) what you want to accomplish. For example:
 
 ```text
-/architect Move the acme/webapp billing page to the new API
+Find out why the checkout test fails and have a second agent review the fix.
 ```
 
-The architect splits the work into tasks. It does not edit code. For each task it opens a Herdr workspace with its own git worktree, starts a worker (Claude, Codex, pi, cursor or gemini, picked per task on the lightest allowed tier; Haiku is a Claude tier; cursor is typically Grok via the Cursor CLI; gemini runs through the `agy` CLI), tags the worker with `owner`, and pastes `~/.claude/worker-reports/machine-rules.md` into the brief. Edit the project-specific list at the end of that file first. Every worker runs `/finalize-sweep` over its complete PR diff before the PR is done: the comment and footprint sweeps per slice of at most 400 changed lines, a check of the PR title and body against the code, then validation of the findings against the PR's context. It runs again after every merge or rebase of the base into the PR branch. It posts the findings as one PR comment (`review.finalize_commands`, `review.finalize_comment`; a repo file overrides, `[]` opts out). The architect verifies every report, runs `/pr-defend` on the PR's current head before calling it ready (it explains the PR from its code and lists each soundness claim without evidence as a gap), and merges only a PR you name. Details: [`skills/architect/SKILL.md`](skills/architect/SKILL.md).
+The Coordinator hands each new goal to an architect. The architect opens in its own Herdr workspace
+and starts workers that appear under it in the sidebar.
 
-Workers get a soft recycle ask and a hard limit capped at 60% of their known model window; live heavy jobs finish before handoff. Workers, recycles and handoffs: [`docs/workers.md`](docs/workers.md).
+**?** waiting for you · spinner: working · **✓** done
 
-## Features
+![Herdr sidebar with groups of agents beside the Coordinator’s checkout test prompt](docs/assets/screens/herdr-sidebar.png)
 
-### Sidebar
+## Working with architects
 
-On Herdr 0.9.5 and newer, the bundled sidebar plugin keeps the Agents panel in a fixed order. The Coordinator stays first. Each architect has a solid colour block and a matching line beside its workers. Vendor icons identify the agent tools. State marks show who’s working, waiting for input or done. Idle workers fade to grey.
+- Talk only to the Coordinator or an architect. You can watch worker panes while their architect starts, briefs and answers the workers.
+- Each goal has an architect in its own Herdr workspace. Talk to it directly in its pane or through the Coordinator.
+- The architect plans the work, starts workers, arranges an independent review by another AI family when available, and opens pull requests as needed.
+- The architect asks before expanding scope or merging a named PR. Pushes and PRs can proceed when your request already authorizes them.
+- Questions from architects also appear in the to-do list. Press **prefix+t** in Herdr to open it.
+- The architect keeps an initiative page and writes a handoff so a fresh session can pick up where it left off.
 
-After the sidebar starts, the installer offers to remove Herdr Radar if you installed it yourself. Press Enter to keep it. Noninteractive installs keep it too.
+See the [architecture guide](docs/architecture.md) for more on architect roles and handoffs.
 
-<a href="docs/assets/agents.png"><img src="docs/assets/readme/agents.png" alt="Agents panel with the Coordinator and three colour-coded groups of Claude, Codex and Antigravity agents" width="490"></a>
+## To-do list
 
-### Settings popup
+Questions for you appear in the [to-do list](docs/todo.md). Press **prefix+t** in Herdr to open it, select a question and press **a** to answer.
 
-Press `prefix+shift+s` in Herdr to open **Sidebar**. Select an architect with ↑ or ↓, move the group with Shift+↑ or Shift+↓, and press `s` to save the order in Agents and Spaces. Press `e` to customise the panel and the tab bar, including the to-do count. [See the Sidebar controls](docs/settings.md#sidebar).
+![To-do list with a queued answer](docs/assets/screens/todo.png)
 
-<a href="docs/assets/settings-popup.png"><img src="docs/assets/readme/settings-popup.png" alt="Sidebar tab showing architect order, group colours and worker counts" width="800"></a>
+## Settings
 
-Use ← and → to move between **Sidebar**, **Status line**, **Panels**, **Models**, **Source control**, **Doctor**, **Update** and **Advanced**. Pull requests and audits live under **Source control**. The status line editor has its own **Status line** tab. Worker and watcher settings live under **Advanced**. [Browse all settings](docs/settings.md#-edit-in-a-popup).
+Press **prefix+shift+s** in Herdr to open settings. Use **↑/↓** to select a page, **→** or **Enter** to focus it, and **←** to return to the list. **Tab** switches focus between the list and the page. Press **a** to apply all pending changes.
 
-### To-do popup
+Under **Sidebar**, open **Order & colours** to move an architect with **Shift+↑/↓** or choose from 16 colours with **c**. Use **Rows**, **Marks & timing**, and **Theme & tab bar** for the rest of the sidebar display options.
 
-In Herdr, press `prefix+t` to answer, dismiss, or snooze to-do items. [Read more](docs/todo.md).
+![Herdr sidebar settings for architect order and group colours](docs/assets/screens/sidebar-settings.png)
 
-<a href="docs/assets/todo-popup.png"><img src="docs/assets/readme/todo-popup.png" alt="To-do popup with sample decisions and action keys" width="800"></a>
+In **Status line**, press **Space** to toggle a block or **Shift+↑/↓** to move it in the preview.
 
-### To-do web panel
+![Status line editor and preview](docs/assets/screens/status-line-settings.png)
 
-Open the private Claude panel published by the Coordinator with `/todo-panel` to submit answers to to-do items. [Read more](docs/todo.md#answering-from-a-claudeai-panel).
+In **Panels**, press **Space** to toggle a popup or warning.
 
-<a href="docs/assets/todo-web-panel.png"><img src="docs/assets/readme/todo-web-panel.png" alt="Web panel with a selected answer and a text box" width="800"></a>
+![Panel settings for to-do items, usage and updates](docs/assets/screens/settings.png)
 
-### AI usage popup
+In **Doctor**, inspect health checks, preview fixes with **Enter**, and request AI advice with **i**.
 
-Press `prefix+shift+u` in Herdr to check AI quotas, reset times, and active worker counts. [Read more](docs/usage.md).
+The status line sits below the Claude Code composer and its context indicator changes colour as the window fills.
 
-<a href="docs/assets/ai-usage.png"><img src="docs/assets/readme/ai-usage.png" alt="AI usage overview with demo quotas and worker counts" width="800"></a>
+![Claude Code session with the orch status line below the composer](docs/assets/screens/status-line.png)
 
-### Update popup
+See [settings](docs/settings.md) for named pages and editing keys.
 
-When enabled, the popup opens automatically in Herdr when an update is available and no other popup is open. Review the changes, then update or set a reminder. [Read more](docs/settings.md#standalone-update-popup).
+## Track AI usage
 
-<a href="docs/assets/update-popup.png"><img src="docs/assets/readme/update-popup.png" alt="Update popup with sample changes and update controls" width="800"></a>
+Press **prefix+shift+u** in Herdr to compare [remaining quotas and reset times](docs/usage.md) across providers.
 
-### Doctor
+![AI usage by provider](docs/assets/screens/ai-usage.png)
 
-Open the Doctor tab in the Settings popup or run `orch-doctor` to check the installation, watchers, and agent tools. [Read more](docs/settings.md#doctor).
+If a provider is likely to run out, the quota warning offers to switch new workers to another provider until the reset.
 
-<a href="docs/assets/doctor.png"><img src="docs/assets/readme/doctor.png" alt="Doctor tab with sample check results" width="800"></a>
+![Quota warning with a suggested provider switch](docs/assets/screens/usage-warning.png)
 
-### Q panel
+## Update orch
 
-When an architect asks a question, open its `Q:` pane in Herdr to answer, dismiss it, or set a reminder. [Read more](docs/questions.md).
+In [Settings](#settings), open **Update** to check for a release and read its notes. Press **u** to install an available update. When the update popup opens automatically, press **r** to set a reminder.
 
-<a href="docs/assets/question-reminders.png"><img src="docs/assets/readme/question-reminders.png" alt="Question pane with the reminder picker open" width="800"></a>
+![Updater with release notes and reminder options](docs/assets/screens/updater.png)
 
-### Claude Code status line
+## Guides
 
-Look at the bottom of a Claude Code session to see the model, remaining context, and current branch or worktree. [Read more](docs/status-line.md).
-
-<a href="docs/assets/status-line.png"><img src="docs/assets/readme/status-line.png" alt="Claude Code status line for an example checkout" width="800"></a>
-
-### Orch Tabs
-
-Click the Orch Tabs button on the Chrome toolbar to browse grouped PRs and jump to the matching Herdr pane. [Read more](docs/pr-tabs.md).
-
-<a href="docs/assets/orch-tabs.png"><img src="docs/assets/readme/orch-tabs.png" alt="Orch Tabs popup with three demo pull requests" width="800"></a>
-
-### How it works
-
-- [Coordinator and architects](docs/architecture.md#-roles). Talk to the Coordinator while architects split and track work.
-- [Workers](docs/workers.md). Follow agents in their own panes and worktrees as they report progress or hand off work.
-- [PR reviews](docs/pr-reviews.md). Find PRs waiting for your review, dispatch reviews, and check the evidence behind a PR.
-- [Finalize sweep](docs/sweep-script.md). Check a PR’s diff and description, validate findings, and record the reviewed head.
-- [Heavy slots](docs/heavy-slot.md). Share a cap on concurrent test runs, browsers, and builds with automatic cleanup of dead slot records.
-- [Watchers](docs/watchers.md). Get updates when PRs change, workers need attention, or the machine is under pressure.
-- [Bash guard](docs/bash-guard.md). Block risky shell commands in agent sessions.
-- [Installer](docs/installer.md). Set up or update the skills, hooks, services, and Herdr integration.
-
-## 🏷️ Releases
-
-Releases are cut by [release-please](https://github.com/googleapis/release-please). Merging to `main` keeps a release PR open that bumps `version.txt` and `CHANGELOG.md` from the Conventional Commits since the last release. Merge that PR to tag the version and publish the GitHub release. The first release is 1.0.0. PR titles must be Conventional Commits (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`, `perf`, `build`, `revert`; optional scope; `!` for breaking).
-
-PRs opened with the default `GITHUB_TOKEN` trigger no checks, so the workflow dispatches Validate on the release PR branch. Closing and reopening the PR also works.
-
-## 📚 Docs
-
-- [`docs/architecture.md`](docs/architecture.md): how the Coordinator, architects, workers and watchers fit together.
-- [`docs/installer.md`](docs/installer.md): every installer step, the file table and a troubleshooting table.
-- [`docs/settings.md`](docs/settings.md): every setting in `~/.claude/orchestration.toml` and in the repo files.
-- [`docs/questions.md`](docs/questions.md): the question pane, its keys, Dismiss and Remind.
-- [`docs/watchers.md`](docs/watchers.md): the watchers, running them with or without services, and the host-pressure response.
-- [`docs/todo.md`](docs/todo.md): the to-do pane and the `prefix+t` popup.
-- [`docs/workers.md`](docs/workers.md): workers, recycles, handoffs and owner tags.
-- [`docs/heavy-slot.md`](docs/heavy-slot.md): the shared cap on heavy jobs and how slots work.
-- [`docs/bash-guard.md`](docs/bash-guard.md): what the Bash guard denies and where it logs.
-- [`docs/pr-tabs.md`](docs/pr-tabs.md): Orch Tabs, the Chrome extension for PR tabs (en, es, de, fr, pt): automatic architect groups (repo fallback), a repo picker for bare numbers (`pr_tabs.repos`, or `repo#123`), install, use and troubleshooting.
-- [`env/README.md`](env/README.md): the env adapters (`herdr` and how to add one).
-- [`docs/contributing.md`](docs/contributing.md): running the tests and sending changes.
-
-Explicit completion, heartbeat and question commands: [worker signals](docs/workers.md#explicit-worker-signals).
+- [Installation and setup](docs/installer.md), [AI usage](docs/usage.md) and [the screen gallery](docs/screens.md)
+- [Settings](docs/settings.md), [Bash guard](docs/bash-guard.md) and [watchers](docs/watchers.md)
+- [Updating](docs/updater.md), [CI and releases](docs/ci.md) and [contributing](docs/contributing.md)
+- [Architecture and component guides](docs/architecture.md)

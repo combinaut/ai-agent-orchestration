@@ -11,10 +11,10 @@ title = "Your to-do"
 placement = "popup"
 width = "80%"
 height = "80%"
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/user-todo-view.py\" --popup"]
+command = ["orch", "todo", "--popup"]
 
 [[actions]]
 id = "open"
 title = "To-do: open the popup"
 description = "Open the to-do view in a popup."
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/user-todo-view.py\" --open-popup"]
+command = ["orch", "todo", "--open-popup"]

@@ -6,8 +6,6 @@
 	<dict>
 		<key>ORCH_CONFIG</key>
 		<string>@ORCH_CONFIG@</string>
-		<key>ORCH_PYTHON3</key>
-		<string>@ORCH_SERVICE_PYTHON@</string>
 		<key>HERDR_BIN_PATH</key>
 		<string>@ORCH_HERDR_BIN@</string>
 		<key>HERDR_ENV</key>
@@ -23,12 +21,11 @@
 	<string>orch.coord-watcher-balance</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/watcher-log-exec.sh</string>
-		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/prod-context/balance.stderr</string>
-		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/coord-balance-watch.sh</string>
+		<string>@ORCH_EXECUTABLE@</string>
+		<string>watch</string>
+		<string>balance</string>
 		<string>--state-dir</string>
-		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/prod-context</string>
-		<string>--loop</string>
+		<string>@ORCH_HOME@/state/watchers</string>
 		<string>--interval</string>
 		<string>60</string>
 	</array>

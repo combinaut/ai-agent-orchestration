@@ -1,0 +1,32 @@
+---
+source: src/tui/settings/tests/screens.rs
+expression: "picture(&mut app, 94, 28)"
+---
+ Sidebar              │ Rows
+     Order & colours  │
+ ▸   Rows             │ ▸ Row label                           Name
+     Marks & timing   │       ▎ · Codex · ✓ Search
+     Theme & tab bar  │   Vendor icons                        Text
+   Status line        │
+   Panels             │   Group headings                      Off
+   Models             │   Group spacing                       On
+   Source control     │   Short names                         On
+   Doctor             │
+   Update             │
+   Advanced           │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+
+ Enter change  Space toggle  r revert  / filter
+                                     a apply    esc close

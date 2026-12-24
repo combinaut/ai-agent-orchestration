@@ -1,0 +1,32 @@
+---
+source: src/tui/settings/tests/screens.rs
+expression: "picture(&mut app, 94, 28)"
+---
+ Sidebar              │ Theme & tab bar
+     Order & colours  │
+     Rows             │ ▸ Panel background                    Plum
+     Marks & timing   │       ▎ · Codex · ✓ Search
+ ▸   Theme & tab bar  │   Appearance                          System
+   Status line        │
+   Panels             │   Tab bar path                        Compact
+   Models             │   Tab bar branch                      On
+   Source control     │   Tab bar to-do and pane tokens       On
+   Doctor             │
+   Update             │
+   Advanced           │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+
+ Enter change  Space toggle  r revert  / filter
+                                     a apply    esc close

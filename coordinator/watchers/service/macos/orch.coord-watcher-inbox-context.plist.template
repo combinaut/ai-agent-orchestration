@@ -6,8 +6,6 @@
 	<dict>
 		<key>ORCH_CONFIG</key>
 		<string>@ORCH_CONFIG@</string>
-		<key>ORCH_PYTHON3</key>
-		<string>@ORCH_SERVICE_PYTHON@</string>
 		<key>HERDR_BIN_PATH</key>
 		<string>@ORCH_HERDR_BIN@</string>
 		<key>HERDR_ENV</key>
@@ -23,29 +21,11 @@
 	<string>orch.coord-watcher-inbox-context</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/watcher-log-exec.sh</string>
-		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/prod-context/notifier.stderr</string>
-		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/notify-inbox.sh</string>
+		<string>@ORCH_EXECUTABLE@</string>
+		<string>watch</string>
+		<string>inbox-context</string>
 		<string>--state-dir</string>
-		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/prod-context</string>
-		<string>--cursor</string>
-		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/prod-context/coordinator-deliver.cursor</string>
-		<string>--binding</string>
-		<string>@ORCH_CLAUDE_DIR@/coordinator/watchers/bindings/coordinator.json</string>
-		<string>--deliver</string>
-		<string>file</string>
-		<string>--loop</string>
-		<string>--configured-only</string>
-		<string>--modes</string>
-		<string>context</string>
-		<string>host</string>
-		<string>hog</string>
-		<string>balance</string>
-		<string>workers</string>
-		<string>audit</string>
-		<string>pulls</string>
-		<string>todo</string>
-		<string>answers</string>
+		<string>@ORCH_HOME@/state/watchers</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>

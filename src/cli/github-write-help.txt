@@ -1,0 +1,13 @@
+usage: github-write [-h] [--timeout TIMEOUT] ...
+
+Serialized, retry-safe GitHub CLI writes and Actions dispatches. Only an
+explicit secondary-limit/abuse response is retried. Any transport failure is
+intentionally terminal: the server may already have applied a write, so
+replaying it could duplicate comments, reviews, or dispatches.
+
+positional arguments:
+  gh                 arguments passed to gh
+
+options:
+  -h, --help         show this help message and exit
+  --timeout TIMEOUT

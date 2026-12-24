@@ -1,0 +1,17 @@
+---
+source: src/tui/settings/tests/mod.rs
+expression: next
+---
+ Source control    ‹
+
+   a-long-value-that-w
+   raps
+ ▸ second
+
+ Chooses which
+ repositories can be
+ opened by pull
+ request number.
+ Takes effect on the
+
+ s confirm  Esc back

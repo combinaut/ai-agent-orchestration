@@ -9,12 +9,12 @@ platforms = ["linux", "macos"]
 id = "view"
 title = "Settings Orchestrator"
 placement = "popup"
-width = "80%"
-height = "80%"
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/settings-view.py\" --popup"]
+width = 94
+height = 28
+command = ["orch", "popup", "settings"]
 
 [[actions]]
 id = "open"
 title = "Settings Orchestrator: open the popup"
 description = "Open the settings editor in a popup."
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/settings-view.py\" --open-popup"]
+command = ["orch", "settings", "--open-popup"]

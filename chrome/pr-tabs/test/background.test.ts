@@ -853,6 +853,30 @@ test("closePr uses pending URLs for loading tabs and pending navigation away", a
   assert.deepEqual(ids(), [2]);
 });
 
+test("automatic closure keeps a background tab navigating away before the URL event fires", async () => {
+  const worker = await freshWorker("close-pending-navigation");
+
+  world.tabs = [{ id: 7, url: `${PR}/1`, active: false, windowId: 1, groupId: -1 }];
+  world.store = {};
+  world.nativeHandler = async (message) => {
+    if (message.type === "states") {
+      tabWithId(7).pendingUrl = "https://example.org/";
+
+      return {
+        ok: true,
+        prs: { "acme/webapp#1": { state: "MERGED", closedAt: "2026-01-01T00:00:01Z" } },
+      };
+    }
+
+    return { ok: true };
+  };
+
+  const reply = await worker.checkNow();
+
+  assert.deepEqual(reply, { tabs: 1, prs: 1, checked: 1, closed: [], inView: [] });
+  assert.deepEqual(ids(), [7]);
+});
+
 test("goTo opens every item of a pasted list in order, each once, in the one picked repo", async () => {
   const multi = await multiRepoWorker("list-open");
 
