@@ -29,6 +29,6 @@ impl Facts {
                 return Some(format!("font is a symlink: {}", p.display()));
             }
         }
-        None
+        super::codex_rules::refusal(self).or_else(|| super::super::hooks::refusal(self))
     }
 }

@@ -41,6 +41,9 @@ impl Plan {
         if !r.profiles.is_empty() {
             items.push("Claude hooks, permissions and status line".into());
         }
+        if !r.codex_guards.is_empty() {
+            items.push("Codex guard".into());
+        }
         items.push(format!(
             "Skills, commands and data links ({} links)",
             r.links.len()
@@ -88,9 +91,7 @@ impl Plan {
                 kept.push(format!("{} because {reason}.", hook.label()));
             }
         }
-        for hooks in self.record.profiles.values() {
-            hooks.remove(&mut kept)?;
-        }
+        self.record.remove_hooks(&mut kept)?;
         self.record.remove_blocks(&mut kept)?;
         self.links(&mut kept)?;
         self.remove_files(skip_services, &mut kept)?;

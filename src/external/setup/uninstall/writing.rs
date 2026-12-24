@@ -20,6 +20,8 @@ impl Record {
         let keys = apply::keys::path(&l.home);
         if path == settings || settings.is_symlink() && settings.canonicalize()? == file {
             self.hooks(f, file, bytes, !existing)?;
+        } else if path == l.codex.join("hooks.json") {
+            self.codex_guards.entry(file).or_insert(!existing);
         } else if path == keys
             || path == l.codex_rules()
             || apply::instruction(f, path).is_some()

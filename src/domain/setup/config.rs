@@ -3,6 +3,7 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
+mod integrations;
 mod repo;
 pub(crate) use repo::{Conversion, convert};
 mod document;
@@ -75,13 +76,6 @@ impl TomlSettings<'_> {
         v.as_str()
             .ok_or_else(|| self.invalid(&format!("{section}.{key} must be text")))
     }
-    fn enabled(&self, provider: &str) -> bool {
-        self.get("providers", "enabled")
-            .and_then(toml::Value::as_array)
-            .is_none_or(|providers| {
-                providers.is_empty() || providers.iter().any(|p| p.as_str() == Some(provider))
-            })
-    }
     fn disabled_popups(&self) -> Result<std::collections::BTreeSet<&'static str>, Error> {
         let mut disabled = std::collections::BTreeSet::new();
         for name in ["todo", "usage", "quota", "update"] {
@@ -137,27 +131,16 @@ impl TomlSettings<'_> {
         self.get("statusline", "blocks").is_none()
             || RETIRED.iter().any(|(s, k)| self.get(s, k).is_some())
     }
-    fn placeholders(&self) -> BTreeMap<String, String> {
-        let keys = [
-            ("herdr", "bin", "ORCH_HERDR_BIN"),
-            ("herdr", "socket", "ORCH_HERDR_SOCKET"),
-            ("watchers", "path", "ORCH_PATH"),
-            ("legacy", "map_repo", "ORCH_LEGACY_MAP_REPO"),
-            ("pr", "author", "ORCH_PR_AUTHOR"),
-        ];
-        keys.into_iter()
-            .filter_map(|(section, key, name)| {
-                let value = self.get(section, key)?.as_str()?;
-                (!value.is_empty()).then(|| (name.into(), value.into()))
-            })
-            .collect()
-    }
 }
 impl Settings {
     pub(crate) fn services_enabled(&self) -> bool {
         self.services.unwrap_or(true)
     }
+    #[cfg(test)]
     pub(crate) fn parse(path: PathBuf, text: &str) -> Result<Self, Error> {
+        Self::parse_at(path, text, Path::new("~"))
+    }
+    pub(crate) fn parse_at(path: PathBuf, text: &str, home: &Path) -> Result<Self, Error> {
         let table = text
             .parse::<toml::Table>()
             .map_err(|e| Error::Refused(format!("{}: {}", path.display(), e.message())))?;
@@ -188,7 +171,7 @@ impl Settings {
                 .into_iter()
                 .filter(|h| config.enabled(h.provider()))
                 .collect(),
-            placeholders: config.placeholders(),
+            placeholders: integrations::placeholders(&config, text, home)?,
             path,
             ..Self::default()
         })

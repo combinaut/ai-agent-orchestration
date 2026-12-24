@@ -25,7 +25,11 @@ pub(super) fn completed(out: &mut impl Write, a: &Action) -> io::Result<()> {
     writeln!(out, "{verb:<15} {}", path.replace('\t', " -> "))
 }
 
-pub(super) fn notices(session: &Session, out: &mut impl Write) -> Result<(), Error> {
+pub(super) fn notices(
+    session: &Session,
+    out: &mut impl Write,
+    verified: bool,
+) -> Result<(), Error> {
     let facts = &session.facts;
     if facts.integration.font.is_some() {
         writeln!(
@@ -52,8 +56,10 @@ pub(super) fn notices(session: &Session, out: &mut impl Write) -> Result<(), Err
         "repo settings",
         facts.layout.repo.display()
     )?;
-    for name in ["orch guard", "orch guard --agy"] {
-        writeln!(out, "{name} denies a forbidden command")?;
+    if verified {
+        for name in ["orch guard", "orch guard --agy"] {
+            writeln!(out, "{name} denies a forbidden command")?;
+        }
     }
     Ok(())
 }

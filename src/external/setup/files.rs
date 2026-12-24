@@ -128,7 +128,7 @@ pub(super) fn personal_entries(
     integration: &Integration,
 ) -> Result<Entries, Error> {
     let claude = layout.claude();
-    let mut paths = BTreeSet::from([layout.claude_settings()]);
+    let mut paths = BTreeSet::from([layout.claude_settings(), layout.codex.join("hooks.json")]);
     paths.extend(units.services.keys().cloned());
     paths.extend(units.templates.keys().cloned());
     paths.insert(claude.join("coordinator/watchers/.registered-revision"));

@@ -131,3 +131,62 @@ fn add_skill(fixture: &Path) {
         ],
     );
 }
+
+#[test]
+fn detached_checkout_names_the_required_upstream() {
+    let tmp = home();
+    let root = tmp.path();
+    install(root);
+    git(
+        &root.join(".orch/releases").join(env!("CARGO_PKG_VERSION")),
+        &["switch", "--detach"],
+    );
+    let text = super::runtime::run(&mut super::command(root, "none"), false);
+    assert!(text.contains("upstream on origin"), "{text}");
+}
+
+#[test]
+fn missing_worktree_metadata_skips_main_checkout() {
+    let tmp = home();
+    let root = tmp.path();
+    let stale = root.join("stale");
+    fs::create_dir(&stale).unwrap();
+    fs::write(stale.join(".git"), "gitdir: /no-such-repo").unwrap();
+    super::runtime::file(
+        &root.join(".claude/coordinator/open-work.json"),
+        &serde_json::json!({"repos":[],"clones":[stale]}).to_string(),
+    );
+    install(root);
+}
+
+fn slow_git(root: &Path, verb: &str) {
+    super::runtime::file(
+        &root.join("bin/git"),
+        &format!(
+            "#!/bin/sh\ncase \" $* \" in *' {verb} '*) sleep 11;; esac\nexec /usr/bin/git \"$@\"\n"
+        ),
+    );
+}
+
+#[test]
+fn slow_clone_finishes() {
+    let tmp = home();
+    slow_git(tmp.path(), "clone");
+    install(tmp.path());
+}
+
+#[test]
+fn slow_fetch_finishes() {
+    let tmp = home();
+    let root = tmp.path();
+    install(root);
+    advance(
+        root,
+        &root.join(".orch/releases").join(env!("CARGO_PKG_VERSION")),
+    );
+    slow_git(root, "fetch");
+    super::runtime::run(
+        super::command(root, "none").env("ORCH_REPO_URL", root.join("fixture")),
+        true,
+    );
+}

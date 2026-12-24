@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Write;
 mod blocks;
+mod codex;
 mod herdr_hooks;
 mod legacy;
 mod services;
@@ -30,8 +31,11 @@ pub(super) struct Record {
     blocks: BTreeMap<PathBuf, Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hooks: Option<shared::Hooks>,
+
     #[serde(default)]
     profiles: BTreeMap<PathBuf, shared::Hooks>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    codex_guards: BTreeMap<PathBuf, bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     prior_hooks: Option<(String, shared::Hooks)>,
     sidebar: Option<PathBuf>,

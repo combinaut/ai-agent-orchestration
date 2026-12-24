@@ -146,6 +146,7 @@ pub(crate) fn stages(facts: &Facts) -> [Vec<Action>; 5] {
             steps[1].push(Action::Activate(facts.layout.orch.clone()));
         }
         hooks::merge(facts, &mut steps[1]);
+        hooks::codex::sync(facts, &mut steps[1]);
         environment(facts, &mut steps[2]);
         services::sync(facts, &mut steps[3]);
     }

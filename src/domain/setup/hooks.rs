@@ -4,7 +4,11 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::{Action, Facts, hook_failure::supports_block};
+pub(super) mod codex;
 mod status;
+mod validation;
+pub(super) use validation::refusal;
+use validation::settings;
 
 pub(super) const SESSION: &str = "orch update hook";
 const GUARD: &str = "orch guard";
@@ -100,14 +104,13 @@ fn event_commands(hooks: &Value, event: Event) -> Option<Vec<&str>> {
 
 pub(super) fn outdated(cmd: &str, guard: &str) -> bool {
     const OLD: &str = "python3 ~/.claude/hooks/guard-bash.py";
-    cmd == OLD
-        || cmd == GUARD
-        || (cmd != guard
-            && cmd.starts_with("ORCH_CONFIG=")
-            && [OLD, GUARD].iter().any(|end| {
-                cmd.strip_suffix(end)
-                    .is_some_and(|prefix| prefix.ends_with(' '))
-            }))
+    if !cmd.starts_with("ORCH_CONFIG=") {
+        return matches!(cmd, OLD | GUARD);
+    }
+    cmd != guard && shlex::split(cmd).is_some_and(|args| {
+        matches!(args.as_slice(), [_, exe, arg]
+            if exe == "orch" && arg == "guard" || exe == "python3" && arg == "~/.claude/hooks/guard-bash.py")
+    })
 }
 
 pub(super) fn guard_command(facts: &Facts) -> String {
@@ -140,7 +143,7 @@ fn hook_changes(hooks: &Value, facts: &Facts) -> Option<Vec<Change>> {
         || supports_block(facts) && needs_defaults(list(&hooks["PreToolUse"])?, &guard)
     {
         edits.push(Change::RefreshGuard(guard));
-    } else if !guards.contains(&guard.as_str()) {
+    } else if !guards.iter().any(|cmd| validation::has_guard(cmd, &guard)) {
         edits.push(Change::Guard(guard));
     }
     Some(edits)
