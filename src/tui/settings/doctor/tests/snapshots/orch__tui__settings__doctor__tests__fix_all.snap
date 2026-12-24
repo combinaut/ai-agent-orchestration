@@ -1,5 +1,5 @@
 ---
-source: src/tui/settings/doctor/tests.rs
+source: src/tui/settings/doctor/tests/mod.rs
 expression: "picture(&mut app, 96, 18)"
 ---
  Sidebar              │ Doctor
@@ -18,5 +18,5 @@ expression: "picture(&mut app, 96, 18)"
                       │
                       │   [ Run ]  [ Cancel ]
 
- Enter run
+ Enter run  Esc back
                                       a apply    esc close

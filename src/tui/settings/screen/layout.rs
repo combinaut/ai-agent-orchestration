@@ -92,7 +92,9 @@ impl App {
         self.footer_buttons(frame, area);
         let width = area.width.saturating_sub(2);
         let wrap = Wrap { trim: true };
-        let keys = Paragraph::new(self.footer()).wrap(wrap).style(HINT);
+        let keys = Paragraph::new(self.footer(usize::from(width)))
+            .wrap(wrap)
+            .style(HINT);
         let hints = height(&keys, width)
             .min(2)
             .min(area.height.saturating_sub(2));
@@ -124,7 +126,7 @@ impl App {
             height(&help, width).min(area.height.saturating_sub(4))
         };
         let available = area.height.saturating_sub(details + gap);
-        let room = if self.page == Page::Advanced {
+        let room = if self.page == Page::Advanced || self.sidebar.picking() {
             available
         } else {
             available.min(15)

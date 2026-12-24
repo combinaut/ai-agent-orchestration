@@ -15,7 +15,7 @@
       "tokens": {
         "side_blocked": "? Search",
         "side_icon": "􂀏",
-        "side_band": "▎"
+        "side_band_worker": "▎"
       }
     },
     {
@@ -24,7 +24,7 @@
       "tokens": {
         "side_fresh_icon": "􂀎",
         "side_fresh": "Docs",
-        "side_band": "▎"
+        "side_band_worker": "▎"
       }
     },
     {

@@ -33,14 +33,20 @@ fn brand() -> String {
         .join(", ");
     format!("{{token = \"$side_icon\", rules = [{rules}]}}")
 }
-fn band() -> String {
-    let rules = SWATCHES
+fn band_rules(worker: bool) -> String {
+    SWATCHES
         .iter()
         .enumerate()
-        .flat_map(|(i, (_, fg))| [rule(&stripe(i, false), fg), rule(&stripe(i, true), fg)])
+        .map(|(i, (_, fg))| rule(&stripe(i, worker), fg))
         .collect::<Vec<_>>()
-        .join(", ");
-    format!("{{token = \"$side_band\", rules = [{rules}]}}")
+        .join(", ")
+}
+fn band() -> String {
+    let arch = band_rules(false);
+    let worker = band_rules(true);
+    format!(
+        "{{token = \"$side_band\", rules = [{arch}]}}, {{token = \"$side_band_worker\", rules = [{worker}]}}"
+    )
 }
 fn layout() -> String {
     let mut icons = vec![brand()];

@@ -1,6 +1,5 @@
 use super::*;
-const COLUMNS: &str =
-    "band icon fresh_icon idle_icon stale_icon working done blocked fresh idle stale unknown";
+const COLUMNS: &str = "band band_worker icon fresh_icon idle_icon stale_icon working done blocked fresh idle stale unknown";
 
 #[test]
 fn worker_labels_keep_state_marks_and_explicit_titles() {
@@ -154,4 +153,34 @@ fn new_architect_label() {
         }));
         assert_eq!(labels::order_labels(&data, &groups)["w"], names.session);
     }
+}
+
+#[test]
+fn band_token_migration_clears_stale_side_band() {
+    let mut data = fixture();
+    data.agents[1]["tokens"] = json!({"side_band": "▎"});
+    let g = Groups::resolve(&data, Groups::default());
+    let o = Options::new(&g, "Text");
+    let updates = Renderer::default().paint(&data, &g, &o, 0.);
+    let worker_patch = updates
+        .iter()
+        .find(|u| u.params["pane_id"] == data.agents[1]["pane_id"])
+        .unwrap();
+    assert_eq!(worker_patch.params["tokens"]["side_band"], Value::Null);
+    assert_eq!(worker_patch.params["tokens"]["side_band_worker"], "▎");
+
+    data.agents[1]["tokens"] = json!({"side_band_worker": "▎"});
+    data.panes.push(json!({
+        "workspace_id": data.agents[1]["workspace_id"],
+        "pane_id": data.agents[1]["pane_id"],
+        "tokens": {"role": "architect"},
+    }));
+    let g = Groups::resolve(&data, Groups::default());
+    let updates = Renderer::default().paint(&data, &g, &o, 0.);
+    let arch_patch = updates
+        .iter()
+        .find(|u| u.params["pane_id"] == data.agents[1]["pane_id"])
+        .unwrap();
+    assert_eq!(arch_patch.params["tokens"]["side_band_worker"], Value::Null);
+    assert_eq!(arch_patch.params["tokens"]["side_band"], "▆\u{200b}");
 }

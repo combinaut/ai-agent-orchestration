@@ -1,4 +1,5 @@
 use super::{App, Focus, Page, Side, help::help};
+use unicode_width::UnicodeWidthStr;
 
 impl App {
     pub(super) fn details(&self) -> String {
@@ -28,20 +29,21 @@ impl App {
         lines.join("\n")
     }
 
-    pub(super) fn footer(&self) -> String {
-        match &self.focus {
+    pub(super) fn footer(&self, max_width: usize) -> String {
+        let text = match &self.focus {
             Focus::Edit(_, editor) => editor.footer().into(),
-            Focus::Filter => "Enter matches".into(),
-            Focus::Close if self.changes() == 0 => "a retry · s skip".into(),
-            Focus::Close => "a Apply · s skip".into(),
-            _ if self.sidebar.picking() => "Enter pick".into(),
+            Focus::Filter => "Enter matches  Esc back".into(),
+            Focus::Close if self.changes() == 0 => "a retry · s skip  Esc back".into(),
+            Focus::Close => "a Apply · s skip  Esc back".into(),
+            _ if self.sidebar.picking() => "Enter pick  Esc back".into(),
             _ if self.side == Side::List => "Enter open  / filter".into(),
             _ if self.sidebar_open() => self.sidebar.hint(self.page).into(),
             _ if self.status_open() => self.status_keys().into(),
             _ if self.update_open() => "/ filter".into(),
             _ if self.doctor_open() => self.doctor.hint(),
             _ => self.keys(),
-        }
+        };
+        fit_esc_back(&text, max_width)
     }
 
     fn status_keys(&self) -> &'static str {
@@ -64,4 +66,31 @@ impl App {
         }
         main.into()
     }
+}
+
+fn fit_esc_back(text: &str, max_width: usize) -> String {
+    let Some(prefix) = text.strip_suffix("  Esc back") else {
+        return text.to_owned();
+    };
+    let mut parts: Vec<&str> = prefix.split(" · ").collect();
+    loop {
+        let candidate = format!("{}  Esc back", parts.join(" · "));
+        if candidate.width() <= max_width || parts.len() <= 1 {
+            return candidate;
+        }
+        parts.remove(parts.len() - 2);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn fit_esc_back_drops_middle_hints_to_fit_44_columns() {
+    let full = "Enter edit · a add · x delete · J/K move · s confirm  Esc back";
+    let fitted = fit_esc_back(full, 42);
+    assert!(fitted.ends_with("s confirm  Esc back"), "{fitted}");
+    assert!(fitted.width() <= 42, "{fitted}");
+    assert_eq!(fit_esc_back(full, 100), full);
+
+    let two = "Enter edit · s confirm  Esc back";
+    assert_eq!(fit_esc_back(two, 20), "s confirm  Esc back");
 }

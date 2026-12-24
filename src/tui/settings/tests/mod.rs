@@ -174,7 +174,7 @@ fn long_choices_wrap_and_last_is_reachable() {
     app.event(&key(Key::Down));
     let next = picture(&mut app, 22, 13);
     assert!(next.contains("second"));
-    assert!(!app.footer().contains("Apply"));
+    assert!(!app.footer(usize::MAX).contains("Apply"));
     insta::assert_snapshot!(next);
 }
 
