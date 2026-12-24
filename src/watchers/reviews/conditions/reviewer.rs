@@ -23,6 +23,7 @@ pub(super) fn reviewer(
     let state = field(pr, "state");
     let ci = field(rollup, "state");
     if state == "OPEN"
+        && !rollup.is_null()
         && !matches!(
             ci.as_str(),
             "FAILURE" | "ERROR" | "SUCCESS" | "EXPECTED" | "PENDING"
@@ -53,4 +54,12 @@ pub(super) fn reviewer(
         out.push((state.clone(), format!("{label}: {state}")));
     }
     Ok(out)
+}
+
+#[test]
+fn open_without_checks_keeps_threads() {
+    let pr = serde_json::json!({"state":"OPEN","title":"T","url":"u"});
+    let facts = reviewer(&pr, "abc", &Value::Null, &[], &["t1".into()]).unwrap();
+    assert_eq!(facts[0].0, "thread:t1");
+    assert!(reviewer(&pr, "abc", &serde_json::json!({}), &[], &[]).is_err());
 }

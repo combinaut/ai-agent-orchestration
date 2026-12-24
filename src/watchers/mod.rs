@@ -6,6 +6,7 @@ mod focus;
 mod hog;
 mod inbox;
 mod pressure;
+mod quota;
 mod reviews;
 mod runner;
 mod todo;
@@ -137,7 +138,15 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
         Mode::Hog => hog::scan(&mut db, &old, now),
         Mode::Workers => workers::scan(&mut db, &old, paths, now),
         Mode::Context => context::scan(&mut db, &old, paths, now),
-        Mode::Answers => answers::scan(&mut db, &old, paths, now),
+        Mode::Answers => {
+            answers::scan(&mut db, &old, paths, now)?;
+            if !db.preview
+                && let Err(e) = quota::poll(paths)
+            {
+                eprintln!("quota popup: {e}");
+            }
+            Ok(())
+        }
         Mode::Inbox => {
             db.sync_cursor(now, !values()?["ORCH_PR_AUTHOR"].is_empty())?;
             db.bindings(paths, now)?;
@@ -150,7 +159,7 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
         Mode::Todo => todo::scan(&mut db, &old, paths, now),
         Mode::Focus => focus::scan(paths),
         Mode::Update => Ok(crate::external::update::state::watch()?),
-        Mode::Usage => usage::scan(paths, now),
+        Mode::Usage => usage::scan(paths),
         Mode::Cycle | Mode::Check => Err(Error::Invalid("batch requires supervisor".into())),
         Mode::Feed => inbox::follow(&db),
     }

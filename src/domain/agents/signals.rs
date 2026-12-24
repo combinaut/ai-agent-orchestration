@@ -26,6 +26,38 @@ pub(crate) fn validate(id: &str) -> Result<&str> {
     }
 }
 
+pub(crate) const RECORD_BYTES: u64 = 1024 * 1024;
+
+pub(crate) fn encode(mut record: Value) -> Result<String> {
+    let mut text = record.to_string();
+    if text.len() as u64 <= RECORD_BYTES {
+        return Ok(text);
+    }
+    let events = record["done_events"]
+        .as_array_mut()
+        .ok_or(Error::Invalid("invalid completion history"))?;
+    let mut excess = text.len() as u64 - RECORD_BYTES;
+    let mut discard = 0;
+    for event in events.iter() {
+        if excess == 0 {
+            break;
+        }
+        excess = excess.saturating_sub(event.to_string().len() as u64 + 1);
+        discard += 1;
+    }
+    if record["kind"] == "done" && discard == record["done_events"].as_array().map_or(0, Vec::len) {
+        return Err(Error::Invalid("completion exceeds 1 MiB"));
+    }
+    if let Some(events) = record["done_events"].as_array_mut() {
+        events.drain(..discard);
+    }
+    text = record.to_string();
+    if text.len() as u64 > RECORD_BYTES {
+        return Err(Error::Invalid("signal exceeds 1 MiB"));
+    }
+    Ok(text)
+}
+
 pub(crate) enum Update {
     Keep,
     Duplicate,

@@ -176,3 +176,6 @@ fn malformed_claim_does_not_block_another_question() {
 
 #[path = "support/watch_first_run.rs"]
 mod first_run;
+
+#[path = "support/watch_services.rs"]
+mod services;

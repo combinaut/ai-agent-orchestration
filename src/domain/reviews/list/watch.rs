@@ -98,14 +98,14 @@ pub(crate) fn departure(pr: &Value, me: &str, ledger: &Value) -> Option<&'static
         "CLOSED" => Some("closed"),
         "MERGED" => Some("merged"),
         "OPEN"
-            if !requested(pr, me)
-                && !nodes(pr, "reviewRequests")
+            if requested(pr, me)
+                || nodes(pr, "reviewRequests")
                     .iter()
-                    .any(|n| n["requestedReviewer"]["slug"].is_string())
-                && !tracked(pr, ledger) =>
+                    .any(|n| n["requestedReviewer"]["slug"].is_string()) =>
         {
-            Some("cleared")
+            Some("requested")
         }
+        "OPEN" if !tracked(pr, ledger) => Some("cleared"),
         _ => None,
     }
 }

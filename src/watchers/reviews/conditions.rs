@@ -30,7 +30,9 @@ pub(super) fn facts(pr: &Value, mode: Mode, bot: &str) -> Result<Facts> {
         .map(|r| field(r, "id"))
         .collect::<Vec<_>>();
     let reviews = nodes(&pr["latestReviews"])?;
-    let rollup = &pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"];
+    let rollup = pr["commits"]["nodes"][0]["commit"]
+        .get("statusCheckRollup")
+        .ok_or_else(invalid)?;
     if mode == Mode::Prs {
         return reviewer(pr, head, rollup, reviews, &threads);
     }

@@ -8,7 +8,7 @@ fn save(dir: &Path, path: &Path, cache: &Cache) -> io::Result<()> {
     crate::external::publish::replace_synced(dir, path, format!("{}\n", cache.encode()).as_bytes())
 }
 
-pub(super) fn refresh(
+pub(crate) fn refresh(
     paths: &ClaudePaths,
     stop: &dyn Fn() -> bool,
     force: bool,

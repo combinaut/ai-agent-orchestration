@@ -19,3 +19,5 @@ orch signal done --outcome succeeded --report "$report_path" --summary "Implemen
 ```
 
 The architect can list pending questions with `orch signal list` and answer with `orch signal answer`. For PR work, see [review sweeps](sweep-script.md) and [the acceptance gate](orch-gate.md).
+
+Reserve `coordinator` for the Coordinator. Worker completion records have a 1 MiB limit including history. The kit drops the oldest completions to fit the new record and rejects a completion that cannot fit on its own.

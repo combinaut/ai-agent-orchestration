@@ -109,3 +109,22 @@ fn clones(f: &Case, root: &std::path::Path, fork: &std::path::Path, sub: &std::p
     );
     f.put("search",&json!([{"url":URL,"number":1,"headRefOid":HEAD,"repository":{"nameWithOwner":"acme/app"}}]).to_string());
 }
+
+#[test]
+fn existing_path_has_cleanup_instructions() {
+    let f = Case::new();
+    fs::create_dir_all(f.path(".cache/review-prs/worktrees/rev1")).unwrap();
+    let out = run(&mut f.dispatch(), false);
+    assert!(out.contains("git worktree remove"), "{out}");
+}
+#[test]
+fn dirty_worktree_is_left_open_after_review() {
+    let f = Case::new();
+    f.proof(false);
+    f.put("dirty", "");
+    let out = run(&mut f.dispatch(), true);
+    assert!(
+        out.contains("LEFT OPEN") && out.contains("worktrees/rev1"),
+        "{out}"
+    );
+}

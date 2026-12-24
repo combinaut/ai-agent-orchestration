@@ -34,10 +34,11 @@ pub(crate) fn pane(row: &Value) -> Result<&str> {
 
 pub(super) fn coordinator(agent: &Value) -> bool {
     agent["tokens"]["role"] == "coordinator"
-        || matches!(text(agent, "name"), "coordinator" | "Coordinator")
-        || ["terminal_title_stripped", "terminal_title"]
-            .iter()
-            .any(|key| text(agent, key) == "Coordinator")
+        || (matches!(text(agent, "agent"), "" | "claude")
+            && (matches!(text(agent, "name"), "coordinator" | "Coordinator")
+                || ["terminal_title_stripped", "terminal_title"]
+                    .iter()
+                    .any(|key| text(agent, key) == "Coordinator")))
 }
 
 #[cfg(test)]
@@ -72,4 +73,15 @@ mod tests {
             );
         }
     }
+}
+
+#[test]
+fn codex_worker_cannot_claim_coordinator() {
+    assert!(!super::start::valid_name("coordinator"));
+}
+#[test]
+fn codex_worker_is_not_the_coordinator() {
+    assert!(!coordinator(
+        &serde_json::json!({"name":"coordinator","agent":"codex"})
+    ));
 }

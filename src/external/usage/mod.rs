@@ -72,6 +72,7 @@ impl usage::Quota {
 }
 pub(crate) mod alert;
 mod collect;
+pub(crate) use collect::refresh;
 mod workers;
 pub(crate) use icons::enabled as icons;
 pub(crate) use watch::enabled as auto_refresh;

@@ -1,10 +1,20 @@
 use super::{Alert, Mode, OptionalExtension, Result, Store, params, queue};
 use rusqlite::TransactionBehavior::Immediate;
+pub(super) fn grace(name: &str) -> u64 {
+    match name {
+        "audit" => 4500,
+        "update" => 1020,
+        _ => 900,
+    }
+}
 impl Store {
     pub(crate) fn outcome(&mut self, mode: Mode, ok: bool, now: i64) -> Result<()> {
         let name = mode.name();
         let mut state = self.load(mode, now)?;
         let tx = self.conn.transaction_with_behavior(Immediate)?;
+        if ok {
+            recovered(&tx, name, now)?;
+        }
         let failures = tx
             .query_row(
                 "SELECT fails FROM health WHERE mode=? AND at>?",
@@ -36,14 +46,24 @@ impl Store {
         }
         Ok(())
     }
+    pub(crate) fn startup_grace(&self, now: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE health SET at=? WHERE stale=0 AND at<?",
+            params![now, now - 900],
+        )?;
+        Ok(())
+    }
     pub(crate) fn stale(&mut self, now: i64) -> Result<()> {
         let tx = self.conn.transaction_with_behavior(Immediate)?;
         let names = {
-            let mut q=tx.prepare("SELECT mode FROM health WHERE stale=0 AND at+CASE WHEN mode='audit' THEN 4500 ELSE 900 END < ?")?;
-            q.query_map([now], |r| r.get::<_, String>(0))?
+            let mut q = tx.prepare("SELECT mode,at FROM health WHERE stale=0 AND at+900 < ?")?;
+            q.query_map([now], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
                 .collect::<rusqlite::Result<Vec<_>>>()?
         };
-        for name in names {
+        for (name, at) in names {
+            if now.saturating_sub(at).unsigned_abs() <= grace(&name) {
+                continue;
+            }
             let changed = tx.execute(
                 "UPDATE health SET stale=1 WHERE mode=? AND stale=0",
                 [&name],
@@ -61,6 +81,29 @@ impl Store {
         Ok(())
     }
 }
+fn recovered(tx: &rusqlite::Transaction<'_>, name: &str, now: i64) -> Result<()> {
+    let stale: bool = tx
+        .query_row("SELECT stale FROM health WHERE mode=?", [name], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .unwrap_or(false);
+    if !stale {
+        return Ok(());
+    }
+    let start = serde_json::to_string(&Alert::start(&format!("{name} HEARTBEAT STALE")))?;
+    tx.execute(
+        "DELETE FROM outbox WHERE mode=? AND alert=?",
+        params![name, start],
+    )?;
+    queue::enqueue(
+        tx,
+        name,
+        &[Alert::clear(&format!("{name} HEARTBEAT RECOVERED"))],
+        now,
+    )
+}
+
 fn notice(name: &str, failures: i64, next: i64) -> Option<Alert> {
     match (failures, next) {
         (2, 3) => Some(Alert::start(&format!(
@@ -118,3 +161,6 @@ mod tests {
         assert_eq!(db.ready(907).unwrap().len(), 3);
     }
 }
+
+#[cfg(test)]
+mod recovery_tests;

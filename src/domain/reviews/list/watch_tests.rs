@@ -126,7 +126,7 @@ fn departures_preserve_personal_team_and_tracked_reviews() {
     for reviewer in [json!({"login":"ME"}), json!({"slug":"team"})] {
         let pr =
             json!({"state":"OPEN","reviewRequests":{"nodes":[{"requestedReviewer":reviewer}]}});
-        assert_eq!(departure(&pr, "me", &empty), None);
+        assert_eq!(departure(&pr, "me", &empty), Some("requested"));
     }
     let pr = json!({"state":"OPEN","url":"u","headRefOid":"sha"});
     assert_eq!(departure(&pr, "me", &json!({"u":{"sha":"other"}})), None);

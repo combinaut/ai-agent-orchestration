@@ -79,7 +79,7 @@ fn step(
     if !old.is_object() {
         return Err(malformed());
     }
-    let grace = limit.max(if name == "audit" { 4500 } else { 900 });
+    let grace = limit.max(super::health::grace(name));
     let data = history(&dir.join(format!("{name}.json")))?;
     let beat = dir.join(format!("{name}.heartbeat"));
     if let Some(value) = &data {

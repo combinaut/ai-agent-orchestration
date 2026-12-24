@@ -13,3 +13,9 @@ orch watch update --once
 `--once` runs one pass. `--state-dir` selects the watcher's state directory and `--interval` specifies seconds between passes. Run a separate test pass with its own state directory when the service is already enabled. See [GitHub polling](github-polling.md) and [updating](updater.md).
 
 The host watcher reports `HOST READFAIL` and `HOST RECOVERED` when metric collection fails and resumes. If the feed shows `host HEARTBEAT STALE`, check the host watcher. On a confirmed resource alert, stop heavy jobs you own as needed and tell architects whose jobs are affected.
+
+The inbox reports three consecutive usage scan failures and announces recovery. A recovered heartbeat cancels pending stale alerts. The update watcher has 1,020 seconds between successful passes before a stale alert. The hog watcher records executable names for the process and its parents.
+
+If the feed reports `STATE RESET`, the watcher has started a fresh database. The alert gives the location of the archived database. Check the path in any cursor error and restore a JSON object from a valid backup.
+
+The PR watcher reports unresolved threads even when a pull request has no checks. If owner lookup fails, the authored PR watcher keeps the last known owners and reports `PULLS READFAIL owners`.

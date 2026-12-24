@@ -106,7 +106,7 @@ fn detail(kind: &str, p: &Process<'_>, rows: &Rows<'_>) -> String {
         p.rss / 1_048_576.,
         p.age,
         short(p.name, 60),
-        short(p.command, 300)
+        short(p.name, 60)
     );
     for _ in 0..5 {
         if matches!(parent, "0" | "1") || !seen.insert(parent) {
@@ -118,7 +118,7 @@ fn detail(kind: &str, p: &Process<'_>, rows: &Rows<'_>) -> String {
         text.push_str(" <- ");
         text.push_str(parent);
         text.push(' ');
-        text.push_str(&short(row.command, 90));
+        text.push_str(&short(row.name, 90));
         parent = row.parent;
     }
     text
@@ -172,4 +172,22 @@ mod tests {
             "GITBIG pid=12 comm=[git] cleared"
         );
     }
+}
+
+#[test]
+fn records_exclude_child_and_parent_arguments() {
+    let args = BTreeMap::from([("12", "git child-secret"), ("11", "sh parent-secret")]);
+    let rows = Rows::from([
+        (
+            "12",
+            process("12 11 2097152 03:00 Sun Dec 20 00:00:00 2026 git", &args).unwrap(),
+        ),
+        (
+            "11",
+            process("11 1 1 03:00 Sun Dec 20 00:00:00 2026 sh", &args).unwrap(),
+        ),
+    ]);
+    let text = detail("HOG", &rows["12"], &rows);
+    assert!(!text.contains("secret"), "{text}");
+    assert!(text.contains("git") && text.contains("sh"));
 }

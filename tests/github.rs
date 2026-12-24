@@ -23,6 +23,7 @@ fn main() -> ExitCode {
     contracts::chained_alias();
     contracts::writes();
     poll();
+    lock_stays_with_poller();
     corrupt();
     writes();
     contracts::alias();
@@ -192,4 +193,25 @@ fn cancel() {
     assert_eq!(std::io::Read::read(&mut &socket, &mut [0]).unwrap(), 0);
     lock.try_lock().unwrap();
     assert!(!root.path().join("github-write-holder.json").exists());
+}
+
+fn lock_stays_with_poller() {
+    let root = tempfile::tempdir().unwrap();
+    let mut cmd = sandbox(root.path());
+    let gh = root.path().join("gh");
+    fs::remove_file(&gh).unwrap();
+    fs::write(
+        &gh,
+        r#"#!/bin/sh
+/usr/sbin/lsof -a -p $$ -Fn "$HOME/github.lock" 2>/dev/null || :
+"#,
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(gh, fs::Permissions::from_mode(0o700)).unwrap();
+    let result = cmd.args(["poll", "api", "test"]).output().unwrap();
+    assert!(
+        result.status.success() && result.stdout.is_empty(),
+        "{result:?}"
+    );
 }

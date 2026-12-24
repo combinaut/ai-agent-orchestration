@@ -7,6 +7,7 @@ pub(super) fn fixture(mode: Mode) -> Snapshot {
         scope: Scope {
             queries: vec![],
             owners: BTreeMap::new(),
+            owner_error: None,
             clones: vec![],
         },
         rows: BTreeMap::from([("pr".into(), pr)]),

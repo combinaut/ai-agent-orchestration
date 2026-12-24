@@ -10,7 +10,7 @@ use signal_hook::{
     flag,
 };
 use std::{
-    env, fs, io,
+    env, fs,
     path::PathBuf,
     sync::{
         Arc,
@@ -123,11 +123,10 @@ impl Client {
 }
 impl Gh for Client {
     fn invoke(&self, request: &Request<'_>) -> Result<Reply> {
-        let lock = self.lock(request.deadline, false)?;
+        let _lock = self.lock(request.deadline, false)?;
         let holder = self.dir.join("holder.json");
         files::record(&holder)?;
         let mut state = self.admit(request.deadline, request.caller)?;
-        rustix::io::fcntl_setfd(&lock, rustix::io::FdFlags::empty()).map_err(io::Error::from)?;
         let mut reply = self.capture(request, &holder)?;
         if let Err(source) = self.finish(request, &holder, &mut state, &mut reply) {
             return Err(Error::Completed {

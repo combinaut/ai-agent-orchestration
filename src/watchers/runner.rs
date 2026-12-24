@@ -29,6 +29,9 @@ pub(crate) fn run(
     if matches!(mode, Mode::Cycle | Mode::Check) {
         return batch::run(mode, dir, &stop);
     }
+    if mode == Mode::Inbox && !once {
+        watch::Store::open(dir)?.startup_grace(jiff::Timestamp::now().as_second())?;
+    }
     let (period, budget) = mode.timing();
     let (delay, feed) = cadence(mode, dir, once, interval.unwrap_or(period));
     while !stop.load(Ordering::Relaxed) {
@@ -44,16 +47,16 @@ pub(crate) fn run(
         if let Err(e) = result {
             eprintln!("{}: {e}", mode.name());
         }
+        let paths = crate::paths::Paths::from_env().map_err(|e| Error::Invalid(e.to_string()))?;
+        watch::log::cap(&paths.orch.logs("watchers"), mode)?;
         let until = Instant::now() + delay;
         while_waiting(until, &stop, feed.as_ref());
     }
     Ok(())
 }
 fn record_outcome(mode: Mode, dir: &Path, stop: &AtomicBool, result: &Result<()>) -> Result<()> {
-    if matches!(
-        mode,
-        Mode::Inbox | Mode::Feed | Mode::Focus | Mode::Prs | Mode::Usage
-    ) || stop.load(Ordering::Relaxed)
+    if matches!(mode, Mode::Inbox | Mode::Feed | Mode::Focus | Mode::Prs)
+        || stop.load(Ordering::Relaxed)
         || result.as_ref().is_err_and(Error::database_busy)
     {
         return Ok(());

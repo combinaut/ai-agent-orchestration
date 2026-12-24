@@ -21,7 +21,11 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
-    pub(crate) fn resolve(exported: Values, file: Values, home: &Path) -> Result<Self, SlotError> {
+    pub(crate) fn resolve(
+        exported: Values,
+        file: Values,
+        default_dir: &Path,
+    ) -> Result<Self, SlotError> {
         let pick = |exported: Option<String>, file: Option<String>| {
             exported.or(file).filter(|value| !value.is_empty())
         };
@@ -29,8 +33,7 @@ impl Settings {
         let grace = pick(exported.kill_grace, file.kill_grace);
         let long_run = pick(exported.long_run, file.long_run);
         Ok(Self {
-            dir: pick(exported.dir, file.dir)
-                .map_or_else(|| home.join(".claude/heavy-slots"), PathBuf::from),
+            dir: pick(exported.dir, file.dir).map_or_else(|| default_dir.to_owned(), PathBuf::from),
             max: max
                 .filter(|max| *max > 0)
                 .and_then(|max| usize::try_from(max).ok())
@@ -64,7 +67,7 @@ mod tests {
     use super::*;
 
     fn resolve(exported: Values, file: Values) -> Result<Settings, SlotError> {
-        Settings::resolve(exported, file, Path::new("/home/me"))
+        Settings::resolve(exported, file, Path::new("/home/me/.orch/state/slots"))
     }
 
     fn max(text: &str) -> Values {
@@ -79,7 +82,7 @@ mod tests {
         assert_eq!(
             resolve(Values::default(), Values::default()),
             Ok(Settings {
-                dir: "/home/me/.claude/heavy-slots".into(),
+                dir: "/home/me/.orch/state/slots".into(),
                 max: 4,
                 kill_grace: Duration::from_secs(10),
                 long_run: Some(Duration::from_mins(30)),

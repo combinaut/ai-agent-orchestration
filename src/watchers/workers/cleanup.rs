@@ -33,7 +33,10 @@ pub(super) fn after_save(
     let _guard = watch::lock(&panel, ".answers")?;
     let signals = Signals { dir, panel };
     for path in watch::batch(&signals.dir, "json")? {
-        let row: Value = serde_json::from_str(&watch::read(&path, 1024 * 1024)?)?;
+        let row: Value = serde_json::from_str(&watch::read(
+            &path,
+            crate::domain::agents::signals::RECORD_BYTES,
+        )?)?;
         clean(
             &signals,
             &path,

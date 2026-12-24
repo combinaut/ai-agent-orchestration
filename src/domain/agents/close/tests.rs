@@ -72,3 +72,15 @@ fn history() {
     assert!(text.ends_with("- 11\n\n## Next\n- keep\n"));
     assert_eq!(append("x\n", "- a"), "x\n\n## Closed workers\n- a\n");
 }
+
+#[test]
+fn mismatched_panes_are_refused() {
+    let agent =
+        json!({"pane_id":"other","workspace_id":"w","name":"lead","tokens":{"role":"architect"}});
+    assert!(caller("p", &agent, "w").is_err());
+    assert!(worker_workspace("p", &agent).is_err());
+}
+#[test]
+fn name_only_coordinator_is_protected() {
+    assert!(worker_workspace("p", &json!({"name":"coordinator","workspace_id":"w"})).is_err());
+}

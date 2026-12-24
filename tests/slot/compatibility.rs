@@ -111,3 +111,28 @@ fn check_unreadable_name(sandbox: &Sandbox, tool: Tool) {
     assert_eq!(stop.status.code(), Some(65), "{tool:?}: {stop:?}");
     assert!(String::from_utf8_lossy(&stop.stderr).contains("pid missing is not running"));
 }
+
+#[test]
+fn orch_home_controls_admission() {
+    let s = Sandbox::new();
+    let root = s.0.path().join("orch");
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir_all(s.slot_file("")).unwrap();
+    fs::write(s.slot_file("a-held"), std::process::id().to_string()).unwrap();
+    fs::write(
+        root.join("settings.toml"),
+        "[heavy_slots]\nmax=1\ndir='~/slots'",
+    )
+    .unwrap();
+    let result = output(
+        s.command(Tool::New)
+            .env("ORCH_HOME", root)
+            .env_remove("ORCH_HEAVY_SLOTS_DIR")
+            .env_remove("ORCH_HEAVY_SLOTS_MAX")
+            .args(["take", "a-second", "--wait-max", "0", "--", "true"]),
+    );
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("NEED SLOT"),
+        "{result:?}"
+    );
+}

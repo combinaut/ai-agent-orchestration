@@ -108,7 +108,7 @@ impl Store {
         match signals::record(id, &json(&path)?, fields, new_job, now(), &nonce()?) {
             Update::Keep => (),
             Update::Duplicate => eprintln!("orch-signal: done unchanged; no new completion"),
-            Update::Save(value) => self.save(&path, &value.to_string())?,
+            Update::Save(value) => self.save(&path, &signals::encode(value)?)?,
         }
         Ok(())
     }

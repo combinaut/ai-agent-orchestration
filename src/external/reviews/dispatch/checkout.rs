@@ -101,7 +101,7 @@ fn add(task: &Task<'_>, remote: &'static str, base: String) -> Result<Checkout> 
     let path = root.canonicalize()?.join(task.agent);
     if path.try_exists()? {
         return Err(error(format!(
-            "WORKTREE FAILED existing path {}",
+            "WORKTREE FAILED existing path {}. Inspect it and use git worktree remove on the path when clean.",
             path.display()
         )));
     }
@@ -129,7 +129,7 @@ fn rules(task: &Task<'_>, base: &str) -> Result<String> {
 }
 impl Checkout {
     pub(super) fn remove(&self, task: &Task<'_>) -> Result<()> {
-        git(
+        let result = git(
             task,
             &[
                 "worktree",
@@ -138,7 +138,11 @@ impl Checkout {
                     .to_str()
                     .ok_or_else(|| error("invalid worktree path"))?,
             ],
-        )?;
+        );
+        if let Err(e) = result {
+            println!("LEFT OPEN {}: {e}", self.path.display());
+            return Ok(());
+        }
         println!("REMOVED {}", self.path.display());
         Ok(())
     }

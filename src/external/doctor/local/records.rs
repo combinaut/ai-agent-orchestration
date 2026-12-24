@@ -1,7 +1,7 @@
-use super::{Context, Finding, MetadataExt, Path, Result, Value, files, read, variable};
+use super::{Context, Finding, MetadataExt, Path, Result, Value, files, read};
 use crate::external::claude_session::process_mark;
 use rustix::process::{Pid, getuid, test_kill_process, test_kill_process_group};
-use std::path::PathBuf;
+
 fn pid(raw: &str) -> Option<Pid> {
     if raw.starts_with('0') || !raw.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -32,8 +32,10 @@ fn stale(path: &Path) -> bool {
 }
 impl Context {
     pub(super) fn slots(&self) -> Result<Finding> {
-        let dir = variable("ORCH_HEAVY_SLOTS_DIR")
-            .map_or_else(|| self.state.join("slots"), PathBuf::from);
+        let dir = match crate::external::files::slot_settings::load() {
+            Ok((settings, _)) => settings.dir,
+            Err(err) => return Ok(Finding::bad(err.to_string())),
+        };
         let count = files(&dir)?.iter().filter(|p| stale(p)).count();
         if count > 0 {
             return Ok(Finding::bad(format!(

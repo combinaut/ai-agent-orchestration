@@ -195,3 +195,6 @@ fn inherited_tier_stays_unset() {
     assert_eq!(changes[0]["key"], "models.codex_worker");
     assert_eq!(changes[0]["model"], "gpt-2-small");
 }
+
+#[path = "support/doctor/slots.rs"]
+mod slots;

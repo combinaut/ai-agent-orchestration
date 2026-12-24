@@ -93,7 +93,10 @@ fn retries() {
         assert_eq!(f.calls().matches("POST").count(), 1);
     }
     f.data["failure"] = json!("gh: Cannot approve your own pull request (HTTP 422)");
-    post(&f, "APPROVE", &json!({"body":"ok"}), 0);
+    assert_eq!(
+        post(&f, "APPROVE", &json!({"body":"ok"}), 0),
+        "REVIEW COMMENT posted\n"
+    );
     assert_eq!(f.calls().matches("POST").count(), 2);
     let data = sent(&f);
     assert_eq!(data["event"], "COMMENT");

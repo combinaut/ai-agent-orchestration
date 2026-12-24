@@ -20,7 +20,7 @@ fn partial_search_preserves_requested_and_moved_heads() {
     );
     assert_eq!(lines, Vec::<String>::new());
     for url in ["a", "b", "c"] {
-        assert_eq!(after[url]["misses"], 1);
+        assert_eq!(after[url]["misses"], u8::from(url != "a"));
         assert_eq!(after[url]["title"], before[url]["title"]);
         assert!(watch::event(url, &after[url], &mut before[url].clone()).is_none());
     }
@@ -114,4 +114,25 @@ fn failed_output_replays_from_first_unprinted_event() {
     forward(File::open(&path).unwrap(), 0, &mut saved, &pos, &mut out).unwrap();
     assert_eq!(out, b"changed: B\nnow: 2 actionable\n");
     assert_eq!(saved, 4);
+}
+
+#[test]
+fn five_search_misses_keep_confirmed_requests() {
+    for who in [json!({"login":"me"}), json!({"slug":"team"})] {
+        let pr = json!({"state":"OPEN","reviewRequests":{"nodes":[{"requestedReviewer":who}]}});
+        let mut before = json!({"u":{"title":"T","requested":true}});
+        let mut lines = vec![];
+        for _ in 0..5 {
+            let mut after = json!({});
+            departures(
+                |_| Ok(watch::departure(&pr, "me", &Value::Null)),
+                &before,
+                &mut after,
+                &mut lines,
+            );
+            before = after;
+        }
+        assert!(lines.is_empty(), "{lines:?}");
+        assert_eq!(before["u"]["requested"], true);
+    }
 }

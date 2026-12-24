@@ -26,7 +26,7 @@ pub(super) fn scan(paths: &Paths) -> Result<()> {
         &cfg["ORCH_USER_TODO_STATUS_DIR"],
     );
     let slots = match cfg["ORCH_HEAVY_SLOTS_DIR"].as_str() {
-        "" => paths.claude.root().join("heavy-slots"),
+        "" => paths.slot_dir(),
         s => s.into(),
     };
     let result = work

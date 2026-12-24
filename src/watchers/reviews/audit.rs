@@ -22,7 +22,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     let mut sources = Sources::new();
     sources.insert("herdr".into(), workspaces(&cfg));
     let slots = match cfg["ORCH_HEAVY_SLOTS_DIR"].as_str() {
-        "" => paths.claude.root().join("heavy-slots"),
+        "" => paths.slot_dir(),
         s => s.into(),
     };
     sources.insert("slots".into(), read_slots(&slots));
@@ -31,6 +31,11 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
         &cfg["ORCH_USER_TODO_STATUS_DIR"],
     );
     let scope = pulls::scope(&cfg, &status);
+    if let Ok(work) = &scope
+        && let Some(error) = &work.owner_error
+    {
+        sources.insert("owners".into(), Err(Error::Invalid(error.clone())));
+    }
     if let Ok(work) = &scope {
         for root in &work.clones {
             let mut lines = Lines::new();

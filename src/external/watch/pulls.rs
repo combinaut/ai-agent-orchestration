@@ -1,5 +1,6 @@
 mod departure;
 mod gates;
+mod owner_lookup;
 mod page;
 use super::{Error, Path, Result, Value, json};
 use crate::{
@@ -14,6 +15,7 @@ use crate::{
         open_work::{Local, statuses},
     },
 };
+use owner_lookup::resolve_owners;
 use std::{
     collections::BTreeMap,
     time::{Duration, Instant},
@@ -26,6 +28,7 @@ fn invalid(e: impl std::fmt::Display) -> Error {
 pub(crate) struct Scope {
     pub queries: Vec<String>,
     pub owners: BTreeMap<String, String>,
+    pub owner_error: Option<String>,
     pub clones: Vec<String>,
 }
 pub(crate) fn scope(cfg: &Values, status: &Path) -> Result<Scope> {
@@ -41,16 +44,14 @@ pub(crate) fn scope(cfg: &Values, status: &Path) -> Result<Scope> {
     if !found.failed.is_empty() {
         return Err(invalid(found.failed.join(", ")));
     }
-    let architects = owners::architects(&client).map_err(invalid)?;
-    let mut owners = statuses(status, &architects).map_err(invalid)?.names;
-    for (key, label) in owners::branches(&work, &git).map_err(invalid)? {
-        if let Some(id) = architects.names.get(&label) {
-            owners.insert(key, id.clone());
-        }
-    }
+    let (owners, owner_error) = match resolve_owners(&client, &work, &git, status) {
+        Ok(map) => (map, None),
+        Err(e) => (BTreeMap::new(), Some(e.to_string())),
+    };
     Ok(Scope {
         queries: queries(&found.found.repos, author, &cfg["ORCH_PR_SINCE"]),
         owners,
+        owner_error,
         clones: found.found.clones,
     })
 }
@@ -84,6 +85,7 @@ pub(crate) fn reviewer() -> Result<Scope> {
     Ok(Scope {
         queries,
         owners: BTreeMap::new(),
+        owner_error: None,
         clones: vec![],
     })
 }

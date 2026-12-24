@@ -28,7 +28,13 @@ impl Home {
             max: max.map(Into::into),
             ..Values::default()
         };
-        resolve(self.0.path(), None, exported)
+        resolve(
+            self.0.path(),
+            &self.file(),
+            false,
+            &self.0.path().join(".orch/state/slots"),
+            exported,
+        )
     }
 
     fn assert_refused(&self, problem: &str) {
@@ -41,7 +47,7 @@ impl Home {
         assert!(error.to_string().starts_with(&message), "{error}");
         let (settings, warning) = self.load(Some("8")).unwrap();
         assert_eq!(settings.max, 8);
-        assert_eq!(settings.dir, self.0.path().join(".claude/heavy-slots"));
+        assert_eq!(settings.dir, self.0.path().join(".orch/state/slots"));
         let warning = warning.unwrap();
         assert!(warning.starts_with(&message), "{warning}");
         assert!(warning.ends_with("; using defaults"), "{warning}");
@@ -108,7 +114,7 @@ fn chosen_file_must_exist_even_with_an_exported_cap() {
         ..Values::default()
     };
     let chosen = home.0.path().join("absent.toml");
-    let error = resolve(home.0.path(), Some(&chosen), exported).unwrap_err();
+    let error = resolve(home.0.path(), &chosen, true, home.0.path(), exported).unwrap_err();
     assert_eq!(error.exit_code(), 78);
     assert!(
         error

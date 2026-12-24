@@ -76,6 +76,7 @@ impl Sandbox {
     pub(super) fn configure(&self, mut command: Command) -> Command {
         command
             .env("HOME", self.0.path())
+            .env_remove("ORCH_HOME")
             .env("ORCH_HEAVY_SLOTS_DIR", self.0.path().join("slots"))
             .env("ORCH_HEAVY_SLOTS_MAX", "4")
             .env_remove("ORCH_CONFIG")

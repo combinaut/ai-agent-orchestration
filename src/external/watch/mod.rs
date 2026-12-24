@@ -25,6 +25,7 @@ use std::{
 pub(crate) use {batch::batch, feed::append, native::send, queue::Pending};
 
 mod locks;
+mod recovery;
 pub(crate) use locks::lock;
 fn owner_chars(owner: &str) -> bool {
     owner
@@ -74,17 +75,7 @@ pub(crate) struct Store {
 }
 impl Store {
     pub(crate) fn open(dir: &Path) -> Result<Self> {
-        let file = dir.join("state.db");
-        File::options()
-            .create(true)
-            .append(true)
-            .mode(0o600)
-            .open(&file)?;
-        let conn = Connection::open(file)?;
-        conn.busy_timeout(Duration::from_secs(2))?;
-        let tx = Transaction::new_unchecked(&conn, Immediate)?;
-        tx.execute_batch(include_str!("schema.sql"))?;
-        tx.commit()?;
+        let conn = recovery::open(dir)?;
         Ok(Self {
             dir: dir.to_owned(),
             preview: std::env::var_os("ORCH_WATCH_PREVIEW").is_some(),
@@ -106,7 +97,7 @@ impl Store {
         if let Some(s) = row {
             return Ok(serde_json::from_str(&s)?);
         }
-        if matches!(mode, Mode::Feed | Mode::Inbox | Mode::Focus | Mode::Usage) {
+        if matches!(mode, Mode::Feed | Mode::Inbox | Mode::Focus) {
             return Ok(State::default());
         }
         self.seed(mode.name(), now)
@@ -160,7 +151,6 @@ pub(crate) mod branch;
 mod health;
 pub(crate) mod machine;
 pub(crate) mod pulls;
-pub(crate) mod quota;
 pub(crate) mod roster;
 pub(crate) mod sensors;
 pub(crate) mod wake;

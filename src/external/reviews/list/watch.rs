@@ -56,6 +56,10 @@ fn departures(
                 after[url] = old.clone();
                 lines.push(format!("READFAIL departure {url} — {title}: {e}"));
             }
+            Ok(Some("requested")) => {
+                after[url] = old.clone();
+                after[url]["misses"] = json!(0);
+            }
             Ok(None) if misses < 5 => {
                 after[url] = old.clone();
                 after[url]["misses"] = json!(misses);

@@ -11,7 +11,10 @@ use crate::domain::slots::{Settings, SlotError, Values};
 
 /// Returns the settings and the warning about a file that was not used.
 pub(crate) fn load() -> Result<(Settings, Option<String>), SlotError> {
-    let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
+    let paths = crate::paths::Paths::from_env().map_err(|err| SlotError::Settings {
+        path: PathBuf::from("HOME"),
+        problem: err.to_string(),
+    })?;
     let chosen = env::var_os("ORCH_CONFIG")
         .filter(|path| !path.is_empty())
         .map(PathBuf::from);
@@ -21,7 +24,13 @@ pub(crate) fn load() -> Result<(Settings, Option<String>), SlotError> {
         kill_grace: exported("ORCH_HEAVY_SLOTS_KILL_GRACE"),
         long_run: exported("ORCH_HEAVY_SLOTS_LONG_RUN"),
     };
-    resolve(&home, chosen.as_deref(), exported)
+    resolve(
+        paths.claude.home(),
+        &paths.config(),
+        chosen.is_some(),
+        &paths.slot_dir(),
+        exported,
+    )
 }
 
 fn exported(name: &str) -> Option<String> {
@@ -30,16 +39,16 @@ fn exported(name: &str) -> Option<String> {
 
 fn resolve(
     home: &Path,
-    chosen: Option<&Path>,
+    path: &Path,
+    explicit: bool,
+    default_dir: &Path,
     exported: Values,
 ) -> Result<(Settings, Option<String>), SlotError> {
-    let default = home.join(".claude/orchestration.toml");
-    let path = chosen.unwrap_or(&default);
     let failed = |problem| SlotError::Settings {
         path: path.to_owned(),
         problem,
     };
-    if chosen.is_some() && !path.is_file() {
+    if explicit && !path.is_file() {
         return Err(failed("not a regular file".into()));
     }
     let (file, warning) = match read(path, home) {
@@ -50,7 +59,7 @@ fn resolve(
         }
         Err(problem) => return Err(failed(problem)),
     };
-    Ok((Settings::resolve(exported, file, home)?, warning))
+    Ok((Settings::resolve(exported, file, default_dir)?, warning))
 }
 
 fn read(path: &Path, home: &Path) -> Result<Values, String> {

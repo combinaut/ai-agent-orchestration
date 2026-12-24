@@ -30,10 +30,10 @@ fn due(old: &State, row: &Agent, now: i64, limit: i64) -> Option<i64> {
         .since
         .get(&format!("checked:{id}"))
         .copied()
-        .unwrap_or(now - 600);
+        .unwrap_or(i64::MIN);
     let overdue =
         old.since.get(&id).is_some_and(|at| now - at > limit) && !old.active.contains_key(&id);
-    (now - last >= 600 && (overdue || row.status == "done")).then_some(last)
+    (now.saturating_sub(last) >= 600 && (overdue || row.status == "done")).then_some(last)
 }
 pub(super) fn collect(old: &State, roster: &Roster, cfg: &Values, now: i64) -> Result<Checks> {
     let mut due = roster
@@ -156,4 +156,18 @@ fn retain(row: &Agent, old: &State, next: &mut State) {
             next.active.insert(key.clone(), line.clone());
         }
     }
+}
+
+#[test]
+fn unchecked_workers_precede_due_rechecks() {
+    let row = Agent {
+        pane: "p".into(),
+        owner: Some("a".into()),
+        status: "done".into(),
+        ..Default::default()
+    };
+    let mut old = State::default();
+    let first = due(&old, &row, 1000, 7200).unwrap();
+    old.since.insert(format!("checked:{}", key(&row)), 300);
+    assert!(first < due(&old, &row, 1000, 7200).unwrap());
 }

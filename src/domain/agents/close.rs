@@ -15,14 +15,21 @@ fn architect(value: &Value) -> bool {
 }
 
 fn protected(agent: &Value) -> bool {
-    matches!(
-        agent["tokens"]["role"].as_str(),
-        Some("architect" | "coordinator")
-    ) || architect(&agent["name"])
+    super::coordinator::coordinator(agent)
+        || agent["tokens"]["role"] == "architect"
+        || architect(&agent["name"])
         || architect(&agent["terminal_title_stripped"])
 }
 
+fn verify_pane(pane: &str, agent: &Value) -> Result<()> {
+    if agent.get("pane_id").is_some_and(|id| id != pane) {
+        return Err(Error::Invalid("agent pane mismatch"));
+    }
+    Ok(())
+}
+
 pub(crate) fn caller(pane: &str, agent: &Value, workspace: &str) -> Result<String> {
+    verify_pane(pane, agent)?;
     let name = agent["name"].as_str().unwrap_or_default();
     if agent["tokens"]["role"] != "architect"
         || name.is_empty()
@@ -63,6 +70,7 @@ pub(crate) fn check_target(pane: &str, own: &str, workspace: &str) -> Result<()>
 }
 
 pub(crate) fn worker_workspace<'a>(pane: &str, agent: &'a Value) -> Result<&'a str> {
+    verify_pane(pane, agent)?;
     if protected(agent) {
         let role = text(&agent["tokens"]["role"], "an architect");
         return Err(Error::Message(format!("{pane} is {role}, not a worker")));

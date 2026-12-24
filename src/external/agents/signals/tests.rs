@@ -45,3 +45,27 @@ fn denied_cleanup() {
     assert_eq!(error.status(), 73);
     assert!(matches!(error,Error::Denied(p) if p==store.dir));
 }
+
+#[test]
+fn large_completions_fit_the_worker_reader() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store {
+        dir: tmp.path().join("signals"),
+        panel: tmp.path().join("panel"),
+    };
+    let id = serde_json::json!({"pane":"p","owner":"a","workspace":"w"});
+    for n in 0..10 {
+        let fields =
+            serde_json::json!({"kind":"done","summary":format!("{n}{}", "x".repeat(100000))});
+        store.record(id.clone(), &fields, false).unwrap();
+    }
+    let path = store.dir.join(format!("pane-{}.json", digest("p")));
+    let saved = crate::external::watch::read(&path, 1024 * 1024).unwrap();
+    let row: Value = serde_json::from_str(&saved).unwrap();
+    let events = row["done_events"].as_array().unwrap();
+    assert!(events.len() < 10);
+    assert_eq!(events.last().unwrap()["summary"], row["summary"]);
+    let big = serde_json::json!({"kind":"done","summary":"x".repeat(600000)});
+    assert!(store.record(id, &big, false).is_err());
+    assert_eq!(fs::read_to_string(path).unwrap(), saved);
+}

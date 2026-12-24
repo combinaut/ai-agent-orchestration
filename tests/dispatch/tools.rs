@@ -17,6 +17,7 @@ case "$*" in
  *"fetch -q -- https:"*) [ -f "$HOME/fail-fork" ] || : > "$HOME/fetched" ;;
  *"fetch -q -- "*) [ ! -f "$HOME/fail-base" ] ;;
  *"cat-file -e"*) [ ! -f "$HOME/missing" ] || [ -f "$HOME/fetched" ] ;;
+ *"worktree remove"*) [ ! -e "$HOME/dirty" ] ;;
  *"worktree add"*) for arg do case "$arg" in */worktrees/rev1) /bin/mkdir "$arg";; esac; done ;;
  *"ls-tree"*) [ ! -s "$HOME/policy" ] || echo .orchestration.toml ;;
  *"show "*) /bin/cat "$HOME/policy" ;;

@@ -29,6 +29,12 @@ impl Store {
         } else {
             json!({})
         };
+        if !data.is_object() {
+            return Err(super::Error::Invalid(format!(
+                "{}: expected a JSON object",
+                path.display()
+            )));
+        }
         pending::restore(self, &mut data, now)?;
         self.sync_modes(&mut data, now, configured)?;
         atomic(&path, &serde_json::to_vec(&data)?)
@@ -133,6 +139,12 @@ impl Store {
         } else {
             Value::Null
         };
+        if !prior.is_null() && !prior.is_object() {
+            return Err(super::Error::Invalid(format!(
+                "{}: expected a JSON object",
+                path.display()
+            )));
+        }
         self.replay(name, &prior[name], now)
     }
     pub(super) fn seed(&self, name: &str, now: i64) -> Result<State> {
@@ -144,7 +156,12 @@ impl Store {
         if name != "prs" {
             self.bootstrap(name, now)?;
         }
-        let seq = last_seq(&data);
+        let saved: i64 = self
+            .conn
+            .query_row("SELECT seq FROM cursors WHERE mode=?", [name], |r| r.get(0))
+            .optional()?
+            .unwrap_or_default();
+        let seq = last_seq(&data).max(saved);
         let mut state = State {
             seq,
             ..State::default()

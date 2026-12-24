@@ -67,6 +67,11 @@ fn collect(mode: Mode, old: &State, paths: &Paths) -> Result<Snapshot> {
         bot: cfg["ORCH_BOT_REVIEWER_LOGIN"].clone(),
         local: BTreeMap::new(),
     };
+    if let Some(error) = snap.scope.owner_error.take() {
+        snap.local.insert("failed:owners".into(), error);
+        snap.scope.owners =
+            serde_json::from_value(old.before["owners"].clone()).unwrap_or_default();
+    }
     failures::search(&mut poll, &mut snap)?;
     if !snap.local.keys().any(|k| k.starts_with("failed:github")) {
         departures::collect(&mut poll, &mut snap, old);
@@ -126,6 +131,7 @@ fn step(old: &State, s: &Snapshot, now: i64) -> Result<(State, Vec<Alert>)> {
     if s.mode == Mode::Pulls {
         departures::apply(s, &mut state, &mut alerts);
         authored::finish(&mut state, old, &mut alerts);
+        state.before["owners"] = serde_json::to_value(&s.scope.owners)?;
         failures::report(&failed, &mut state, old, &mut alerts);
     }
     if s.mode == Mode::Prs {
@@ -149,6 +155,7 @@ mod tests {
             scope: Scope {
                 queries: vec![],
                 owners: BTreeMap::new(),
+                owner_error: None,
                 clones: vec![],
             },
             rows: BTreeMap::from([("id".into(), node)]),

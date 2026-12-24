@@ -76,6 +76,23 @@ impl Paths {
         )
     }
 
+    pub(crate) fn slot_dir(&self) -> PathBuf {
+        let current = self.orch.heavy_slots();
+        let old = self.claude.root().join("heavy-slots");
+        let explicit = ["ORCH_HOME", "ORCH_HEAVY_SLOTS_DIR"]
+            .iter()
+            .any(|k| env::var_os(k).is_some_and(|v| !v.is_empty()));
+        if !explicit
+            && !current.exists()
+            && !self.orch.setup().join("journal/complete").exists()
+            && old.is_dir()
+            && !old.is_symlink()
+        {
+            return old;
+        }
+        current.to_owned()
+    }
+
     pub(crate) fn config(&self) -> PathBuf {
         let current = self.orch.settings().to_owned();
         if env::var_os("ORCH_CONFIG").is_some_and(|v| !v.is_empty()) {

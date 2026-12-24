@@ -102,7 +102,7 @@ pub(crate) fn run(url: &str, head: &str, event: &str, input: &[u8]) -> Outcome<S
         save(&pr, head, &id, &response, review["event"] == "COMMENT")
             .map_err(|e| (2, format!("review posted at {link}; cannot record it: {e}")))?;
     }
-    Ok(format!("REVIEW {event} {link}"))
+    Ok(format!("REVIEW {} {link}", field(&review, "event")))
 }
 fn posted(reply: &Reply) -> Outcome<Value> {
     if reply.code != 0 {
