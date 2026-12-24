@@ -21,4 +21,4 @@ expression: "picture(&mut app, 100, 20)"
                       │   ▆ Mint
                       │   ▆ Sky
 
- Enter pick
+ Enter pick  Esc back
