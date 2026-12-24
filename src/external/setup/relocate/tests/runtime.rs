@@ -1,6 +1,28 @@
 use super::*;
 use std::time::UNIX_EPOCH;
 
+#[test]
+fn sidebar_rewritten_between_transfer_and_activation() {
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = fixture(tmp.path());
+    let old = layout.claude().join("sidebar.txt");
+    let dest = layout.orch.join("state/sidebar/sidebar.txt");
+    fs::create_dir_all(layout.claude()).unwrap();
+    fs::write(&old, "older").unwrap();
+    resume(&layout);
+    fs::File::open(&dest)
+        .unwrap()
+        .set_modified(UNIX_EPOCH)
+        .unwrap();
+    let frame = tmp.path().join("frame");
+    fs::write(&frame, "newer").unwrap();
+    fs::rename(frame, &old).unwrap();
+    aliases::install(&layout, &layout.orch.join("setup/backups/test")).unwrap();
+    assert_eq!(fs::read_link(&old).unwrap(), dest);
+    assert_eq!(read(&dest).unwrap(), "newer");
+    check_backups(&layout, "sidebar.txt");
+}
+
 fn check_backups(layout: &Layout, name: &str) {
     let dir = layout.orch.join("setup/backups/test/sidebar");
 

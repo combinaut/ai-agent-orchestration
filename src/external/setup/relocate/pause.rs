@@ -5,6 +5,7 @@ use super::super::{
 use super::{
     Error, Facts, Layout, Path, complete, conflict, fs, inspect, journal, paths, validate,
 };
+mod slot;
 use rustix::process::{Pid, test_kill_process};
 
 pub(in crate::external::setup) fn owner(
@@ -37,26 +38,6 @@ pub(in crate::external::setup) fn plan(
         !complete(&layout.orch)? || super::aliases::missing(layout)?,
         moves,
     ))
-}
-
-fn idle(path: &Path, index: usize) -> Result<(), Error> {
-    if !path.try_exists()? {
-        return Ok(());
-    }
-    let text = fs::read_to_string(path)?;
-    let pid = text
-        .split_whitespace()
-        .nth(index)
-        .and_then(|s| s.parse().ok())
-        .filter(|&p| p > 0)
-        .and_then(Pid::from_raw);
-    if pid.is_some_and(|p| test_kill_process(p) != Err(rustix::io::Errno::SRCH)) {
-        return Err(Error::Refused(format!(
-            "pause the writer at {} and rerun setup",
-            path.display()
-        )));
-    }
-    Ok(())
 }
 
 pub(crate) fn session_note(layout: &Layout) -> &'static str {
@@ -115,7 +96,7 @@ pub(super) fn stop(facts: &Facts) -> Result<(), Error> {
         .iter()
         .filter_map(|(p, active)| active.then_some(p))
         .collect();
-    idle(&layout.claude().join("heavy-slots/.lock/pid"), 0)?;
+    slot::idle(&layout.claude().join("heavy-slots/.lock/pid"))?;
     let record = layout.orch.join("setup/journal/services");
     if !record.try_exists()? {
         journal::save(&record, serde_json::json!(running).to_string().as_bytes())?;

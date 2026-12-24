@@ -183,12 +183,12 @@ pub(super) fn transfer(
     Ok(())
 }
 
-pub(super) fn finish(facts: &Facts) -> Result<(), Error> {
+pub(super) fn finish(facts: &Facts, backup: &Path) -> Result<(), Error> {
     let layout = &facts.layout;
     if facts.links_only {
         return Ok(());
     }
-    aliases::install(layout)?;
+    aliases::install(layout, backup)?;
     if complete(&layout.orch)? {
         return Ok(());
     }
