@@ -186,8 +186,8 @@ For repos whose repo settings turn `legacy.scan` on, no code starts until the Co
 CI state changes and writes to its report file, as well as completion. Reuse the shared
 workers/PR watchers and native owner binding for pushed events; watch the local report
 file in that same worker watch. Rebind and verify delivery after a recycle. On each
-change, answer or escalate a question when needed, notify the worker of required action,
-and tell the user one short line unasked, with current facts only. A completed worker
+change, answer or escalate a question when needed, and notify the worker of required action.
+Handle watcher notices silently unless the user must act or is waiting for the result. A completed worker
 awaiting requested human review is waiting on review; keep its watch armed.
 
 **The watching is yours; the reacting is theirs.** A pane agent processes a prompt and returns to
