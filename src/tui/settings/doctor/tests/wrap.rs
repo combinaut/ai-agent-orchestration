@@ -9,7 +9,7 @@ fn wrapped_entries_scroll_highlight_click_and_filter() {
         ("Herdr Codex integration", "Herdr's Codex integration is missing. Codex workers get no warning when their memory is full."),
         ("Install", "This copy is on branch trial, not main, so it cannot be updated here."),
         ("codex models", "models.codex_worker → gpt-6.1-terra (the CLI names this successor). models.codex_smart → gpt-6.2-sol (newer listed generation in the tier)."),
-        ("claude version", "Verify the claude installation, updater and release source. (ValueError)"),
+        ("claude version", "Verify the claude installation, updater and release source. (unexpected value)"),
     ];
     app.doctor.checks = checks
         .into_iter()
@@ -38,7 +38,7 @@ fn wrapped_entries_scroll_highlight_click_and_filter() {
     }
     let scrolled = picture(&mut app, 80, 14);
     assert!(
-        scrolled.contains("▸ claude version") && scrolled.contains("(ValueError)"),
+        scrolled.contains("▸ claude version") && scrolled.contains("(unexpected value)"),
         "{scrolled}"
     );
     click_action(&mut app, MouseButton::Left, Button::Fix(6));

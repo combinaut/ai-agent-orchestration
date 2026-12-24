@@ -102,11 +102,16 @@ impl Context {
             .ok_or(Error::Invalid)?;
         Ok(Path::new(path).canonicalize()?)
     }
-    fn native_claude(&self, path: &Path) -> bool {
+    pub(super) fn native_claude(&self, path: &Path) -> bool {
         self.home
             .join(".local/share/claude/versions")
             .canonicalize()
             .is_ok_and(|dir| path.starts_with(dir))
+            || path
+                .iter()
+                .collect::<Vec<_>>()
+                .windows(4)
+                .any(|w| w == [".local", "share", "claude", "versions"])
     }
     fn distribution(&self, tool: &str, binary: &Path) -> Result<Update> {
         let path = self.resolved(tool, binary)?;

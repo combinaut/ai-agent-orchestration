@@ -39,21 +39,23 @@ pub(crate) use advice::ask;
 type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]
 enum Error {
-    #[error("ValueError")]
+    #[error("unexpected value")]
     Invalid,
-    #[error("JSONDecodeError")]
+    #[error("invalid JSON")]
     Json(#[from] serde_json::Error),
-    #[error("OSError")]
+    #[error("command or I/O failed")]
     Io(#[from] io::Error),
-    #[error("TimeoutExpired")]
+    #[error("timed out")]
     Timeout,
 }
 impl Error {
     fn label(&self) -> String {
         match self {
-            Self::Io(e) if e.kind() == io::ErrorKind::NotFound => "FileNotFoundError".into(),
-            Self::Io(e) if e.kind() == io::ErrorKind::TimedOut => "TimeoutExpired".into(),
-            Self::Io(e) if e.kind() == io::ErrorKind::PermissionDenied => "PermissionError".into(),
+            Self::Io(e) if e.kind() == io::ErrorKind::NotFound => "not found".into(),
+            Self::Io(e) if e.kind() == io::ErrorKind::TimedOut => "timed out".into(),
+            Self::Io(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+                "permission denied".into()
+            }
             _ => self.to_string(),
         }
     }
@@ -144,3 +146,40 @@ fn checked(name: &str, hint: &str, result: Result<Finding>) -> Check {
 }
 mod pool;
 pub(crate) use pool::inspect;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn error_labels_use_plain_words() {
+        let json_err = serde_json::from_str::<Value>("{").unwrap_err();
+        let cases = [
+            (Error::Invalid, "unexpected value"),
+            (Error::Json(json_err), "invalid JSON"),
+            (Error::Timeout, "timed out"),
+            (Error::Io(io::Error::from(io::ErrorKind::NotFound)), "not found"),
+            (Error::Io(io::Error::from(io::ErrorKind::TimedOut)), "timed out"),
+            (
+                Error::Io(io::Error::from(io::ErrorKind::PermissionDenied)),
+                "permission denied",
+            ),
+            (Error::Io(io::Error::other("x")), "command or I/O failed"),
+        ];
+        for (err, expected) in cases {
+            assert_eq!(err.label(), expected);
+        }
+    }
+
+    #[test]
+    fn native_claude_matches_across_sandboxed_home() {
+        let home = tempfile::tempdir().unwrap();
+        let mut ctx = Context::new(Probes::default());
+        ctx.home = home.path().to_path_buf();
+        let native = Path::new(
+            "/Users/someone/.local/share/claude/versions/bundles/2.1.358/claude.app/Contents/MacOS/claude",
+        );
+        assert!(ctx.native_claude(native));
+        assert!(!ctx.native_claude(Path::new("/usr/local/bin/claude")));
+    }
+}
