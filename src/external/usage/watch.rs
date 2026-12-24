@@ -45,6 +45,13 @@ pub(crate) fn watch(repeat: bool, interval: Duration, dir: Option<&Path>) -> io:
     result
 }
 
+fn record(dir: &Path, ok: bool) -> io::Result<()> {
+    use crate::{external::watch::Store, watchers::Mode};
+    let mut db = Store::open(dir).map_err(io::Error::other)?;
+    db.outcome(Mode::Usage, ok, jiff::Timestamp::now().as_second())
+        .map_err(io::Error::other)
+}
+
 fn run(
     repeat: bool,
     interval: Duration,
@@ -56,15 +63,7 @@ fn run(
         if let Some(dir) = dir
             && signal.load(Ordering::Relaxed) == 0
         {
-            crate::external::watch::Store::open(dir)
-                .and_then(|mut db| {
-                    db.outcome(
-                        crate::watchers::Mode::Usage,
-                        result.is_ok(),
-                        jiff::Timestamp::now().as_second(),
-                    )
-                })
-                .map_err(io::Error::other)?;
+            record(dir, result.is_ok())?;
         }
         result?;
         if !repeat {
