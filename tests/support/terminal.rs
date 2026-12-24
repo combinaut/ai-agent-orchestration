@@ -56,31 +56,20 @@ pub(crate) fn terminal() -> (File, File) {
 
 #[track_caller]
 pub(crate) fn picture(master: &mut File, marker: &[u8]) -> String {
-    picture_all(master, &[marker])
+    String::from_utf8_lossy(&read_output(master, marker)).into_owned()
 }
 
 #[track_caller]
-pub(crate) fn picture_all(master: &mut File, markers: &[&[u8]]) -> String {
-    String::from_utf8_lossy(&read_output(master, markers)).into_owned()
-}
-
-#[track_caller]
-fn read_output(master: &mut File, markers: &[&[u8]]) -> Vec<u8> {
+fn read_output(master: &mut File, marker: &[u8]) -> Vec<u8> {
     let deadline = Instant::now() + LIMIT;
     let mut screen = Vec::new();
-    while !markers
-        .iter()
-        .all(|marker| screen.windows(marker.len()).any(|w| w == *marker))
-    {
+    while !screen.windows(marker.len()).any(|w| w == marker) {
         let mut buf = [0; 8192];
         let n = read_chunk(master, deadline, &mut buf);
         assert!(
             n > 0 && screen.len() < 1 << 20,
             "waiting for {:?} in {:?}",
-            markers
-                .iter()
-                .map(|marker| String::from_utf8_lossy(marker))
-                .collect::<Vec<_>>(),
+            String::from_utf8_lossy(marker),
             String::from_utf8_lossy(&screen[screen.len().saturating_sub(900)..])
         );
         screen.extend_from_slice(&buf[..n]);
@@ -107,8 +96,14 @@ impl Screen {
     #[track_caller]
     pub(crate) fn ready(master: &mut File) -> Self {
         let mut parser = vt100::Parser::new(ROWS, COLS, 0);
-        parser.process(&read_output(master, &[b"\x1b[?2026l"]));
+        parser.process(&read_output(master, b"\x1b[?2026l"));
         Self(parser)
+    }
+
+    #[track_caller]
+    pub(crate) fn frame(&mut self, master: &mut File) -> String {
+        self.0.process(&read_output(master, b"\x1b[?25l"));
+        self.0.screen().contents()
     }
 
     #[track_caller]

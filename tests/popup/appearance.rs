@@ -61,15 +61,16 @@ fn keys_around_the_reply_reach_settings() {
     let (_home, _child, mut master) = launch_settings(true);
     picture(&mut master, b"\x1b[?996n");
     master.write_all(b"\x1b[B\x1b[?997;2n\x1b[B").unwrap();
-    let output = picture(&mut master, "▸   Marks & timing".as_bytes());
+    let mut screen = Screen::ready(&mut master);
+    let output = screen.wait_for(&mut master, "▸   Marks & timing");
     assert!(!output.contains("997;2n"));
 }
 
 #[test]
 fn late_reply_does_not_intercept_the_next_key() {
     let (_home, _child, mut master) = launch_settings(true);
-    picture(&mut master, b"\x1b[?2026l");
+    let mut screen = Screen::ready(&mut master);
     master.write_all(b"\x1b[?997;1n\x1b[B").unwrap();
-    let output = picture(&mut master, "▸   Rows".as_bytes());
+    let output = screen.wait_for(&mut master, "▸   Rows");
     assert!(!output.contains("997;1n"));
 }

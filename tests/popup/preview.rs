@@ -7,7 +7,7 @@ fn settings_status_line_probes_style_on_each_visit() {
     std::fs::create_dir(&root).unwrap();
     let (mut master, slave) = terminal();
     let child = launch(home.path(), &slave);
-    picture(&mut master, b"\x1b[?2026l");
+    let mut screen = Screen::ready(&mut master);
     for style in ["brief", "detailed"] {
         std::fs::write(
             root.join("settings.json"),
@@ -15,11 +15,11 @@ fn settings_status_line_probes_style_on_each_visit() {
         )
         .unwrap();
         master.write_all(b"\x1b[B\x1b[B\x1b[B\x1b[B").unwrap();
-        picture(&mut master, style.as_bytes());
+        screen.wait_for(&mut master, style);
         master.write_all(b"\x1b[A").unwrap();
-        picture(&mut master, b"Theme & tab bar");
+        screen.wait_for(&mut master, "Theme & tab bar");
         master.write_all(b"\x1b[A\x1b[A\x1b[A").unwrap();
-        picture(&mut master, b"Coordinator");
+        screen.wait_for(&mut master, "Coordinator");
     }
     master.write_all(b"\x1b").unwrap();
     picture(&mut master, b"\x1b[?1049l");
@@ -55,15 +55,14 @@ fn settings_preview_matches_statusline_usage_with_and_without_font() {
         ".local/share/fonts"
     });
     std::fs::create_dir_all(&fonts).unwrap();
-    let escapes = regex::Regex::new(r"\x1b\[[0-?]*[ -/]*[@-~]").unwrap();
     for tag in ['C', '\u{102000}'] {
         let usage = usage_block(home.path());
         assert!(usage.starts_with(tag), "{usage:?}");
         let (mut master, slave) = terminal();
         let child = launch_with(home.path(), &slave, &[("NO_COLOR", "1")]);
-        picture(&mut master, b"\x1b[?2026l");
+        let mut screen = Screen::ready(&mut master);
         master.write_all(b"\x1b[B\x1b[B\x1b[B\x1b[B").unwrap();
-        assert_preview(&mut master, &escapes, &usage);
+        assert_preview(&screen.wait_for(&mut master, "Preview"), &usage);
         master.write_all(b"\x1b").unwrap();
         picture(&mut master, b"\x1b[?1049l");
         assert_eq!(
@@ -74,9 +73,7 @@ fn settings_preview_matches_statusline_usage_with_and_without_font() {
     }
 }
 
-fn assert_preview(master: &mut File, escapes: &regex::Regex, usage: &str) {
-    let screen = picture_all(master, &[b"Preview", b"\x1b[?25l"]);
-    let text = escapes.replace_all(&screen, "");
+fn assert_preview(text: &str, usage: &str) {
     let preview = text.split_once("Preview").unwrap().1;
     assert!(
         preview

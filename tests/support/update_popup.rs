@@ -1,6 +1,6 @@
 use super::{
     DIRECT, Kit, script,
-    terminal::{Popup, picture, picture_all, restored, terminal},
+    terminal::{Popup, Screen, picture, restored, terminal},
 };
 use rustix::termios::tcgetattr;
 use std::{
@@ -29,14 +29,15 @@ fn start(kit: &Kit, page: &str, slave: &fs::File) -> Popup {
     )
 }
 
-fn interact(kit: &Kit, page: &str, keys: &[u8], wait: Option<&[u8]>) {
+fn interact(kit: &Kit, page: &str, keys: &[u8], wait: Option<&str>) {
     let (mut master, slave) = terminal();
     let before = tcgetattr(&slave).unwrap();
     let child = start(kit, page, &slave);
-    picture_all(&mut master, &[b"\x1b[?2026l", b"Update now"]);
+    let mut screen = Screen::ready(&mut master);
+    screen.wait_for(&mut master, "Update now");
     master.write_all(keys).unwrap();
     if let Some(marker) = wait {
-        picture(&mut master, marker);
+        screen.wait_for(&mut master, marker);
         master.write_all(b"\x1b").unwrap();
     }
     picture(&mut master, b"\x1b[?1049l");
@@ -54,7 +55,7 @@ fn interact(kit: &Kit, page: &str, keys: &[u8], wait: Option<&[u8]>) {
 #[test]
 fn settings_update_applies_without_notifying() {
     let kit = Kit::new(DIRECT);
-    interact(&kit, "settings", b"u", Some(b"reopen"));
+    interact(&kit, "settings", b"u", Some("reopen"));
     assert!(kit.calls().ends_with("refreshed\n"));
     assert!(!kit.file(".claude/coordinator/notes.md").exists());
 }
@@ -62,7 +63,7 @@ fn settings_update_applies_without_notifying() {
 #[test]
 fn popup_records_completion() {
     let kit = Kit::new(DIRECT);
-    interact(&kit, "update", b"u", Some(b"reopen"));
+    interact(&kit, "update", b"u", Some("reopen"));
     let notes = fs::read_to_string(kit.file(".claude/coordinator/notes.md")).unwrap();
     assert!(notes.contains("orch updated to v99.0.0: 2 changes"));
 }
@@ -149,11 +150,12 @@ fn popup_waits_for_an_in_flight_hook_check() {
     wait_for_check(&kit.file("checking"));
     let (mut master, slave) = terminal();
     let child = start(&kit, "update", &slave);
-    let first = picture(&mut master, b"Checking for updates");
+    let mut screen = Screen::ready(&mut master);
+    let first = screen.wait_for(&mut master, "Checking for updates");
     assert!(!first.contains("is up to date"));
     fs::write(kit.file("release-check"), "").unwrap();
     assert!(hook.wait_with_output().unwrap().status.success());
-    let result = picture(&mut master, b"Update now");
+    let result = screen.wait_for(&mut master, "Update now");
     assert!(!result.contains("is up to date"));
     master.write_all(b"\x1b").unwrap();
     assert!(child.0.wait().unwrap().success());
