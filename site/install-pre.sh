@@ -11,7 +11,9 @@ install_pre() {
   local api="https://api.github.com/repos/$repo/releases"
   local tag=${1-} page=1 installer latest="" result
 
-  { exec 3< /dev/tty; } 2> /dev/null && [[ -t 3 ]] || fail "Run this installer in a terminal."
+  if ! { exec 3< /dev/tty; } 2> /dev/null || [[ ! -t 3 ]]; then
+    fail "Run this installer in a terminal."
+  fi
   if (($#)); then
     [[ $# == 1 && $tag =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || fail "Use a valid test release tag."
   fi
@@ -37,8 +39,9 @@ install_pre() {
   [[ -n $latest ]] || fail "No matching test release is available."
   tag=${latest#* }
 
-  installer=$(curl -fsL "https://github.com/$repo/releases/download/$tag/install.sh") &&
-    [[ -n $installer ]] || fail "Could not download the installer for $tag."
+  if ! installer=$(curl -fsL "https://github.com/$repo/releases/download/$tag/install.sh") || [[ -z $installer ]]; then
+    fail "Could not download the installer for $tag."
+  fi
   echo "Installing test release $tag."
   /bin/bash -c "$installer" <&3
 }
