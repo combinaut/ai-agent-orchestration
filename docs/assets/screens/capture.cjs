@@ -58,17 +58,18 @@ function fixtures() {
 }
 
 function sidebarSnapshot() {
-  const workspaces = [], panes = []
+  const workspaces = [], panes = [], agents = []
   for (const [name, count] of Object.entries({
     Search: 3, Billing: 2, Frontend: 4, Docs: 1, Tooling: 2, Setup: 1,
   })) {
     workspaces.push({ workspace_id: name, label: name })
-    panes.push({ workspace_id: name, label: 'Architect::' + name, tokens: { role: 'architect' } })
+    panes.push({ workspace_id: name, pane_id: name + '-p', label: 'Architect::' + name, tokens: { role: 'architect' } })
+    agents.push({ workspace_id: name, pane_id: name + '-p', name: 'Architect::' + name })
     for (let i = 0; i < count; i++) {
       workspaces.push({ workspace_id: name + i, tokens: { owner: name } })
     }
   }
-  return { workspaces, panes }
+  return { workspaces, panes, agents }
 }
 
 async function withSidebar(socket, capture) {
@@ -179,7 +180,7 @@ async function main() {
     ['settings', 'Settings', 'popup settings panels', 28, 'herdr.todo_popup'],
     ['status-line-settings', 'Status line settings', 'popup settings status-line', 28, 'Opus 5.5 | 81% 191k | 1.2.1 | trial'],
     ['sidebar-settings', 'Sidebar settings', 'popup settings sidebar', 28, 'Architect::Search  3 workers'],
-    ['updater', 'Updater', 'popup update --demo', 14, 'Esc Later'],
+    ['updater', 'Updater', 'popup update --demo', 14, 'u Update now'],
     ['todo', 'To-do', 'todo --demo', 20, 'Esc cancels'],
     ['ai-usage', 'AI usage', 'usage --popup', 25, '1 running'],
     ['usage-warning', 'Usage warning', 'quota --popup', 10, 'Apply until reset'],
