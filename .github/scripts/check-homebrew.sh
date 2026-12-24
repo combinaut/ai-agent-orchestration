@@ -33,14 +33,14 @@ fixture() {
   printf 'url "%s/releases/download/v1.2.3/%s"\nsha256 "%s"\n' "$homepage" "$asset" "$checksum" >> expected
 }
 fixture aarch64-apple-darwin 1
-fixture x86_64-apple-darwin 2
-fixture aarch64-unknown-linux-gnu 3
-fixture x86_64-unknown-linux-gnu 4
+fixture aarch64-unknown-linux-gnu 2
+fixture x86_64-unknown-linux-gnu 3
 
 generate
 formula=tap/Formula/orch.rb
 sed -En 's/^ +((homepage|version|url|sha256) .*)$/\1/p' "$formula" > actual
 diff -u expected actual
+grep -Fxq "    depends_on arch: :arm64" "$formula"
 printf 'add Formula/orch.rb\ndiff --cached --quiet\n' | diff -u - git.log
 
 cp "$formula" original

@@ -1,6 +1,6 @@
 # Install and set up orch
 
-The release provides native binaries for macOS and Linux on ARM64 and x86_64. The Linux binaries use GNU libc and system SQLite. Setup needs Git, `curl` and `jq`. GitHub features also need an authenticated GitHub CLI. For Herdr integration, use Herdr 0.9 or newer. The Herdr sidebar needs 0.9.5 or newer.
+The release provides native binaries for Macs with Apple silicon and Linux on ARM64 or x86_64. The Linux binaries use GNU libc and system SQLite. Setup needs Git, `curl` and `jq`. GitHub features also need an authenticated GitHub CLI. For Herdr integration, use Herdr 0.9 or newer. The Herdr sidebar needs 0.9.5 or newer.
 
 ## 1. Install
 

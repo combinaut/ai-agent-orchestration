@@ -5,13 +5,10 @@ class Orch < Formula
   license "MIT"
 
   on_macos do
+    depends_on arch: :arm64
     on_arm do
       url "@MACOS_ARM64_URL@"
       sha256 "@MACOS_ARM64_SHA256@"
-    end
-    on_intel do
-      url "@MACOS_X86_64_URL@"
-      sha256 "@MACOS_X86_64_SHA256@"
     end
   end
 

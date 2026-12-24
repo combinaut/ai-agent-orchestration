@@ -11,7 +11,7 @@ pub(crate) mod state;
 mod swap;
 mod tap;
 use crate::{
-    domain::update::{Method, Release, method},
+    domain::update::{Method, Release, asset, method},
     external::{settings, setup::child::capture_command},
     paths::Paths,
 };
@@ -101,6 +101,7 @@ fn installation() -> io::Result<Installation> {
 }
 
 pub(crate) fn check() -> io::Result<Offer> {
+    asset(env::consts::OS, env::consts::ARCH)?;
     let _lock = locks::check(&locks::folder()?).map_err(locks::busy)?;
     installation()?.offer(CHECK_SECONDS, false)
 }
@@ -127,6 +128,7 @@ pub(crate) fn apply(
     expected: Option<(&str, &str)>,
     progress: impl Fn(&str),
 ) -> io::Result<Option<(Release, PathBuf)>> {
+    asset(env::consts::OS, env::consts::ARCH)?;
     let install = installation()?;
     let locks = locks::folder()?;
     let _apply = locks::apply(&locks)?;

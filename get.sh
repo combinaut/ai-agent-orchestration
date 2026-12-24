@@ -69,11 +69,10 @@ main() {
 
   case "$(uname -s)-$(uname -m)" in
     Darwin-arm64) target=aarch64-apple-darwin ;;
-    Darwin-x86_64) target=x86_64-apple-darwin ;;
     Linux-aarch64 | Linux-arm64) target=aarch64-unknown-linux-gnu ;;
     Linux-x86_64) target=x86_64-unknown-linux-gnu ;;
     *)
-      echo 'orch supports macOS and Linux on x86_64 or ARM64' >&2; exit 1
+      echo 'orch supports Macs with Apple silicon and Linux on ARM64 or x86_64.' >&2; exit 1
       ;;
   esac
   bin="${HOME:?}/.local/bin"

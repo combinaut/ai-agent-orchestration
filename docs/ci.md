@@ -2,7 +2,7 @@
 
 CI runs on macOS and Linux for pull requests, main-branch pushes and manual dispatches. Lint jobs on both platforms check formatting, Rust lint rules, Clippy with warnings denied, dependency advisories and licenses, and run [lint.sh](../.github/scripts/lint.sh) for ShellCheck, shfmt, rumdl, offline link checks with Lychee and a test render of the Homebrew formula (macOS also requires `brew style`). Test jobs run `cargo-nextest` (one Linux job with doctests, and three hash-partitioned macOS jobs), plus live Herdr integration tests on both platforms and Chromium extension checks when extension or host inputs change. Merge Gate requires every active job to succeed. The workflow caches Cargo downloads and compiled targets.
 
-Release Please opens a release PR that updates the Cargo version, lockfile and changelog. Merging the release PR creates a draft. The build matrix runs on native ARM64 and x86_64 hosts for macOS and Linux. Each build runs `orch --version` against the release tag before staging the asset. Publishing waits for all four verified binaries and checksums.
+Release Please opens a release PR that updates the Cargo version, lockfile and changelog. Merging the release PR creates a draft. The build matrix runs on Apple silicon Macs and native ARM64 and x86_64 Linux hosts. Each build runs `orch --version` against the release tag before staging the asset. Publishing waits for all three verified binaries and checksums.
 
 Each binary is named `orch-<Rust target>`. Each checksum file is named `orch-<Rust target>.sha256` and contains the lowercase SHA-256 hex digest, two spaces and the binary filename. The direct installer and updater read the first field.
 

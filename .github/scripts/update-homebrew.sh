@@ -26,7 +26,6 @@ fill_download() {
 }
 
 fill_download MACOS_ARM64 aarch64-apple-darwin
-fill_download MACOS_X86_64 x86_64-apple-darwin
 fill_download LINUX_ARM64 aarch64-unknown-linux-gnu
 fill_download LINUX_X86_64 x86_64-unknown-linux-gnu
 
