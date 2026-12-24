@@ -9,7 +9,7 @@ orch update check
 orch update apply
 ```
 
-`check` looks for a newer release. `apply` updates the binary and refreshes the kit assets, including skills and hooks. Homebrew installs are upgraded through the tap. A direct install at `~/.local/bin/orch` downloads the release binary and its adjacent `.sha256` file, checks the digest, keeps one owned backup at `~/.local/bin/orch.previous` (reusing it on later updates and picking a numbered name when an unowned file is already there), swaps the binary, and verifies `orch --version`. If verification fails, it restores the previous binary. If refreshing assets fails after the binary swap, run `orch setup` to finish.
+`check` looks for a newer release. `apply` updates the binary and refreshes the kit assets, including skills and hooks. Homebrew installs are upgraded through the tap. For a direct install at `~/.local/bin/orch`, the updater checks the release against its adjacent `.sha256` file, backs up the executable, swaps the binary and verifies `orch --version`. It rotates one backup for verified kit installs. It keeps backups of other programs and unrecognized installs, using a numbered name when `~/.local/bin/orch.previous` is occupied. If verification fails, it restores the previous binary. If refreshing assets fails after the binary swap, run `orch setup` to finish.
 
 Use `orch update open-popup` to open the update popup from a Herdr terminal. The session-start hook can report an available update when a new session opens.
 

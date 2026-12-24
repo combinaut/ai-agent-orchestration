@@ -20,7 +20,7 @@ If the Pages URL is unavailable, use the raw installer from GitHub.
 /bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
 ```
 
-[`get.sh`](../get.sh) verifies the release binary against its SHA-256 file and installs it at `~/.local/bin/orch`. When replacing a different binary or symlink, it keeps one owned backup at `~/.local/bin/orch.previous`, reusing that backup on later upgrades and picking a numbered name when an unowned file is already there. Reinstalling the same binary leaves existing backups alone. If the installer prints an `export PATH` command, run it in your terminal and add it to your shell profile for future sessions.
+[`get.sh`](../get.sh) verifies the release binary against its SHA-256 file and installs it at `~/.local/bin/orch`. If another program already uses that path, the installer saves it and prints the backup path. Later upgrades keep that copy. The installer rotates one backup for binaries it can identify as kit installs. It uses `~/.local/bin/orch.previous` or a numbered name when that path is occupied. Reinstalling the same binary leaves existing backups alone. If the installer prints an `export PATH` command, run it in your terminal and add it to your shell profile for future sessions.
 
 ## 2. Set up
 
