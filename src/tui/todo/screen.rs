@@ -1,8 +1,10 @@
 mod buttons;
 mod footer;
+#[cfg(test)]
+mod tests;
 use super::{App, Hit, Item, Key, Mode};
 use crate::{
-    todo::follow::{printable, wrap},
+    todo::follow::printable,
     tui::{theme, window},
 };
 use ratatui::{
@@ -21,15 +23,22 @@ struct Body {
 
 impl Body {
     fn text(&mut self, text: &str, hit: Hit, style: Style) {
-        for part in wrap(text, self.width) {
-            self.hits.push((self.lines.len(), 0, self.width, hit));
-            self.lines.push(Line::styled(part.to_owned(), style));
-        }
+        self.push_wrapped(&Line::default(), text, 0, hit, style);
     }
     fn indented(&mut self, text: &str, indent: usize, hit: Hit, style: Style) {
+        self.push_wrapped(&" ".repeat(indent).into(), text, indent, hit, style);
+    }
+    fn push_wrapped(
+        &mut self,
+        prefix: &Line<'static>,
+        text: &str,
+        indent: usize,
+        hit: Hit,
+        style: Style,
+    ) {
         let width = u16::try_from(self.width).unwrap_or(u16::MAX);
         let lines = crate::tui::widgets::wrap::wrap_indented(
-            &" ".repeat(indent).into(),
+            prefix,
             Line::styled(text.to_owned(), style),
             indent,
             width,

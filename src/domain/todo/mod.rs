@@ -3,6 +3,7 @@
 mod answers;
 pub(crate) mod editor;
 pub(crate) mod follow;
+mod follow_wrap;
 mod links;
 mod merge;
 mod question;

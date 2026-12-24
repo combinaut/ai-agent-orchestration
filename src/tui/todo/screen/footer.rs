@@ -1,4 +1,4 @@
-use super::{App, Frame, Hit, Line, Mode, Paragraph, Rect, cell, theme, window, wrap};
+use super::{App, Frame, Hit, Line, Mode, Paragraph, Rect, cell, theme, window};
 use ratatui::style::Stylize;
 
 impl App {
@@ -49,11 +49,12 @@ impl App {
                 theme::active(),
             ));
         }
-        lines.extend(
-            wrap(&self.footer(), usize::from(area.width))
-                .into_iter()
-                .map(|s| Line::styled(s.to_owned(), theme::HINT)),
-        );
+        lines.extend(crate::tui::widgets::wrap::wrap_indented(
+            &Line::default(),
+            Line::styled(self.footer(), theme::HINT),
+            0,
+            area.width,
+        ));
         if !self.status.is_empty() {
             lines.push(Line::from(theme::clean(&self.status)).yellow());
         }

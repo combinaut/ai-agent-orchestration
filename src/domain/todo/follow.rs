@@ -1,6 +1,6 @@
-use super::{State, Wait, view::entries};
+pub(crate) use super::follow_wrap::wrap;
+use super::{State, Wait, follow_wrap::wrap_indented, view::entries};
 use serde_json::Number;
-use unicode_width::UnicodeWidthChar;
 
 #[derive(Clone)]
 pub(crate) struct Row {
@@ -88,22 +88,6 @@ pub(crate) fn printable(text: &str) -> String {
         .join(" ")
 }
 
-pub(crate) fn wrap(line: &str, width: usize) -> Vec<&str> {
-    let (mut start, mut column) = (0, 0);
-    let mut result = Vec::new();
-    for (pos, c) in line.char_indices() {
-        let cells = c.width().unwrap_or(0);
-        if column + cells > width.max(1) {
-            result.push(&line[start..pos]);
-            start = pos;
-            column = 0;
-        }
-        column += cells;
-    }
-    result.push(&line[start..]);
-    result
-}
-
 #[derive(Default)]
 pub(crate) struct Page {
     pub index: usize,
@@ -157,8 +141,8 @@ impl Page {
         for (index, row) in rows.iter().enumerate() {
             let heading = visible_heading(&row.heading, &row.source);
             let body = printable(&format!("{heading}: {}", row.display));
-            let line = format!("{}. {body}", index + 1);
-            let parts = wrap(&line, width);
+            let prefix = format!("{}. ", index + 1);
+            let parts = wrap_indented(&prefix, &body, width);
             let count = parts.len().min(room);
             if pages
                 .last()
@@ -167,7 +151,7 @@ impl Page {
                 pages.push((Vec::new(), Vec::new()));
             }
             if let Some((lines, hits)) = pages.last_mut() {
-                lines.push(parts[..count].concat());
+                lines.extend(parts.into_iter().take(count));
                 hits.extend(std::iter::repeat_n(index, count));
             }
         }

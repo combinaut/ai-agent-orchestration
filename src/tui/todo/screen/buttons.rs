@@ -1,4 +1,4 @@
-use super::{Body, Hit, Item, Key, Line, Mode, Span, Style, printable, theme, wrap};
+use super::{Body, Hit, Item, Key, Line, Mode, Span, Style, printable, theme};
 use unicode_width::UnicodeWidthStr;
 
 impl Body {
@@ -58,21 +58,31 @@ impl Body {
         }
     }
     fn choice(&mut self, key: char, label: &str) {
-        self.text(
-            &format!("[{key}] {label}"),
+        let prefix = Line::styled(format!("[{key}] "), theme::active());
+        let indent = if self.width > 4 { 4 } else { 0 };
+        self.push_wrapped(
+            &prefix,
+            label,
+            indent,
             Hit::Edit(Key::Char(key)),
             theme::active(),
         );
     }
     fn field(&mut self, label: &str, value: &str) {
-        let text = format!("{label}: {value}▏");
-        let lines = wrap(&text, self.width);
-        self.lines.extend(
-            lines
-                .iter()
-                .skip(lines.len().saturating_sub(4))
-                .map(|s| Line::styled((*s).to_owned(), theme::active())),
+        let prefix = Line::styled(format!("{label}: "), theme::active());
+        let indent = if label.width() + 6 < self.width {
+            label.width() + 2
+        } else {
+            0
+        };
+        let width = u16::try_from(self.width).unwrap_or(u16::MAX);
+        let lines = crate::tui::widgets::wrap::wrap_indented(
+            &prefix,
+            Line::styled(format!("{value}▏"), theme::active()),
+            indent,
+            width,
         );
+        self.lines.extend(lines.into_iter().rev().take(4).rev());
     }
 }
 
