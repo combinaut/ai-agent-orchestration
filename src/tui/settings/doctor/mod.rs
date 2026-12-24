@@ -111,6 +111,17 @@ impl Panel {
     fn problems(&self) -> usize {
         self.checks.iter().take_while(|c| !c.result.ok).count()
     }
+    pub(super) fn fix_available(&self, i: usize) -> bool {
+        if !self.idle() {
+            return false;
+        }
+        let count = self.problems();
+        if i == 0 {
+            self.checks.iter().take(count).any(fixes::Plan::can_fix)
+        } else {
+            i <= count && self.checks.get(i - 1).is_some_and(fixes::Plan::can_fix)
+        }
+    }
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Button {

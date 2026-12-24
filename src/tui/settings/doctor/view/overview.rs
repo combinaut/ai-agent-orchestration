@@ -154,11 +154,6 @@ impl Panel {
         crate::tui::settings::screen::highlight(frame, rect);
     }
 
-    fn fix_available(&self, i: usize) -> bool {
-        let count = self.problems();
-        count > 0 && i <= count && self.idle()
-    }
-
     fn line_width(&self, width: u16, index: Option<usize>) -> u16 {
         if width < 46 && index.is_some_and(|i| self.fix_available(i)) && width > 13 {
             return width - 12;

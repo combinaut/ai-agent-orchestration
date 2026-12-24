@@ -9,6 +9,10 @@ pub(super) struct Plan {
     commands: Vec<Vec<String>>,
 }
 impl Plan {
+    pub(super) fn can_fix(check: &Check) -> bool {
+        let f = &check.result;
+        f.repair.is_some() || !f.command.is_empty() || !f.changes.is_empty()
+    }
     pub(super) fn runnable(&self) -> bool {
         !self.changes.is_empty() || !self.commands.is_empty()
     }

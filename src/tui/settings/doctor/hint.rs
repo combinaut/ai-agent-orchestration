@@ -17,8 +17,11 @@ impl Panel {
         };
         let mut actions = Vec::new();
         if self.idle() {
-            if self.problems() > 0 {
-                actions.extend(["Enter fix", "f fix all"]);
+            if self.fix_available(self.index) {
+                actions.push("Enter fix");
+            }
+            if self.fix_available(0) {
+                actions.push("f fix all");
             }
             if self.ai {
                 actions.push(ai);

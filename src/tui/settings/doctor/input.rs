@@ -40,8 +40,8 @@ impl App {
             _ if !d.idle() => (),
             Key::Char('i') if d.ai => d.start(true),
             Key::Char('r') => d.open(),
-            Key::Char('f') => d.preview(0),
-            Key::Enter => d.preview(d.index),
+            Key::Char('f') if d.fix_available(0) => d.preview(0),
+            Key::Enter if d.fix_available(d.index) => d.preview(d.index),
             _ => (),
         }
         true
