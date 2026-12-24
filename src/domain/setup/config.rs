@@ -23,7 +23,7 @@ pub(crate) struct Settings {
     pub(crate) path: PathBuf,
     pub(crate) repo: Option<String>,
     pub(crate) herdr: bool,
-    pub(crate) claude: bool,
+    pub(crate) hooks: Vec<super::HerdrHook>,
     pub(crate) disabled: std::collections::BTreeSet<&'static str>,
     pub(crate) services: Option<bool>,
     pub(crate) families: Families,
@@ -75,11 +75,11 @@ impl TomlSettings<'_> {
         v.as_str()
             .ok_or_else(|| self.invalid(&format!("{section}.{key} must be text")))
     }
-    fn claude(&self) -> bool {
+    fn enabled(&self, provider: &str) -> bool {
         self.get("providers", "enabled")
             .and_then(toml::Value::as_array)
             .is_none_or(|providers| {
-                providers.is_empty() || providers.iter().any(|p| p.as_str() == Some("claude"))
+                providers.is_empty() || providers.iter().any(|p| p.as_str() == Some(provider))
             })
     }
     fn disabled_popups(&self) -> Result<std::collections::BTreeSet<&'static str>, Error> {
@@ -184,7 +184,10 @@ impl Settings {
             watched: config.watched(),
             disabled: config.disabled_popups()?,
             herdr: herdr(config.string("install", "env")?)?,
-            claude: config.claude(),
+            hooks: super::HerdrHook::ALL
+                .into_iter()
+                .filter(|h| config.enabled(h.provider()))
+                .collect(),
             placeholders: config.placeholders(),
             path,
             ..Self::default()

@@ -66,8 +66,8 @@ impl App {
         if self.groups.iter().any(|g| g.registers_services) {
             rows.push("Setup installs watcher services by default.".into());
         }
-        if self.groups.iter().any(|g| g.installs_herdr_claude) {
-            rows.push("Install Herdr Claude integration".into());
+        for hook in self.groups.iter().flat_map(|g| &g.hooks) {
+            rows.push(format!("Install {hook}"));
         }
         rows.push(self.summary.clone());
         rows.extend(self.refusals.iter().cloned());

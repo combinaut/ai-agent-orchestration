@@ -35,11 +35,12 @@ fn clone_path(home: &Path, settings: &Settings) -> Result<PathBuf, Error> {
 pub(super) fn layout(home: PathBuf, settings: &Settings) -> Result<Layout, Error> {
     let repo = clone_path(&home, settings)?;
     let system = platform(env::consts::OS)?;
-    let codex = variable("CODEX_HOME").map_or_else(|| home.join(".codex"), PathBuf::from);
+    let codex =
+        variable("CODEX_HOME").map_or_else(|| Ok(home.join(".codex")), std::path::absolute)?;
     Ok(Layout {
         executable: super::service_home::executable()?,
         orch: orch(&home)?,
-        claude_config: super::herdr_claude::claude_config()?,
+        claude_config: super::herdr_hook::claude_config()?,
         home,
         repo,
         codex,

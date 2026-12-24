@@ -4,8 +4,12 @@ use crate::domain::setup::{Action, Repair};
 pub(crate) fn repair(step: Repair) -> Result<(), Error> {
     let home = required_home()?;
     let _lock = Lock::acquire(home.join(".claude/.orch-install.lock"))?;
-    if step == Repair::HerdrClaude {
-        return super::super::herdr_claude::repair(&home);
+    if let Some(hook) = match step {
+        Repair::HerdrClaude => Some(crate::domain::setup::HerdrHook::Claude),
+        Repair::HerdrCodex => Some(crate::domain::setup::HerdrHook::Codex),
+        _ => None,
+    } {
+        return super::super::herdr_hook::repair(&home, hook);
     }
     let links = step != Repair::Watchers;
     let mut facts = inspect_locked(None, links, Some("none".into()), true, false)?;

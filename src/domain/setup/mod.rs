@@ -17,7 +17,7 @@ pub(crate) mod tools;
 pub(crate) use hooks::quote;
 pub(crate) use services::substitute;
 
-pub(crate) use action::Action;
+pub(crate) use action::{Action, HerdrHook};
 pub(crate) use facts::{
     Checkout, Destination, Entry, Facts, Herdr, Instructions, Integration, Inventory, Layout,
     Sidebar, System, Units,
@@ -79,8 +79,10 @@ fn herdr_runtime(facts: &Facts, actions: &mut Vec<Action>) {
     if facts.integration.herdr == Herdr::Install {
         actions.push(Action::Write(facts.layout.home.join(".local/bin/herdr")));
     }
-    if facts.settings.claude && facts.integration.install_herdr_claude {
-        actions.push(Action::InstallHerdrClaude);
+    for &hook in &facts.integration.herdr_hooks {
+        if hook.enabled(&facts.settings) {
+            actions.push(Action::InstallHerdrHook(hook));
+        }
     }
 }
 

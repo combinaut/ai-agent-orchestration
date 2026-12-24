@@ -1,5 +1,6 @@
 use super::super::{herdr_binary, machine, paths, service_home, session::Lock};
 use super::{Error, Herdr, Path, PathBuf, Record, apply, digest, fs, path, required_home, shared};
+use crate::domain::setup::HerdrHook;
 
 pub(crate) struct Plan {
     root: PathBuf,
@@ -43,8 +44,10 @@ impl Plan {
             "Skills, commands and data links ({} links)",
             r.links.len()
         ));
-        if !r.herdr_claude.is_empty() {
-            items.push("Herdr Claude integration".into());
+        for hook in HerdrHook::ALL {
+            if !r.owned_hooks(hook).is_empty() {
+                items.push(hook.label().into());
+            }
         }
         items.extend(r.plugins.keys().map(|id| format!("Herdr plugin {id}")));
         items.extend(
@@ -73,8 +76,14 @@ impl Plan {
             self.services(&mut kept)?;
         }
         self.plugins(&mut kept)?;
-        for dir in &self.record.herdr_claude {
-            super::super::herdr_claude::uninstall(&self.home, dir)?;
+        let hooks = HerdrHook::ALL.into_iter().flat_map(|hook| {
+            self.record
+                .owned_hooks(hook)
+                .iter()
+                .map(move |dir| (hook, dir))
+        });
+        for (hook, dir) in hooks {
+            super::super::herdr_hook::uninstall(&self.home, dir, hook)?;
         }
         if let Some(hooks) = &self.record.hooks {
             hooks.remove(&mut kept)?;

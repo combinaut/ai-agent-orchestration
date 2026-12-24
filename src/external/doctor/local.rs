@@ -1,7 +1,7 @@
 use super::{
     Context, Exec, Finding, Path, Result, Value, doctor, enabled, files, fs, read, variable,
 };
-use crate::domain::setup::Repair;
+use crate::domain::setup::{HerdrHook, Repair};
 use std::os::unix::fs::MetadataExt;
 mod records;
 pub(crate) use records::binding;
@@ -35,7 +35,12 @@ pub(super) const CHECKS: &[Probe] = &[
     (
         "Herdr Claude integration",
         "Install Herdr’s Claude integration.",
-        |ctx| Ok(ctx.herdr_claude()),
+        |ctx| Ok(ctx.herdr_hook(HerdrHook::Claude)),
+    ),
+    (
+        "Herdr Codex integration",
+        "Install Herdr’s Codex integration.",
+        |ctx| Ok(ctx.herdr_hook(HerdrHook::Codex)),
     ),
     (
         "Gemini rules",

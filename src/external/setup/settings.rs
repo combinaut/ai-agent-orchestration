@@ -50,7 +50,7 @@ pub(super) fn settings(
     links_only: bool,
 ) -> Result<Settings, Error> {
     let mut settings = load_settings(home, links_only)?;
-    claude_override(&mut settings);
+    provider_overrides(&mut settings);
     popup_overrides(&mut settings, variable)?;
     if !links_only && let Some(name) = adapter.or_else(|| variable("ORCH_ENV")) {
         settings.environment(&name)?;
@@ -70,9 +70,13 @@ pub(super) fn settings(
     Ok(settings)
 }
 
-pub(super) fn claude_override(settings: &mut Settings) {
+pub(super) fn provider_overrides(settings: &mut Settings) {
     if let Ok(value) = env::var("ORCH_PROVIDERS") {
-        settings.claude = value.is_empty() || value.split(',').any(|p| p == "claude");
+        let enabled = |name| value.is_empty() || value.split(',').any(|p| p == name);
+        settings.hooks = crate::domain::setup::HerdrHook::ALL
+            .into_iter()
+            .filter(|h| enabled(h.provider()))
+            .collect();
     }
 }
 
