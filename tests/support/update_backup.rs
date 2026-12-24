@@ -1,14 +1,55 @@
 use super::*;
+
+fn install(kit: &Kit, release: &Path) {
+    script(
+        &kit.file("curl"),
+        r#"
+while [ "$1" != -o ]; do shift; done
+case "$3" in
+  *.sha256) shasum -a 256 "$RELEASE" > "$2" || sha256sum "$RELEASE" > "$2";;
+  *) cp "$RELEASE" "$2";;
+esac"#,
+    );
+    let output = Command::new("/bin/bash")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/get.sh"))
+        .env_clear()
+        .env("HOME", kit.dir.path())
+        .env(
+            "PATH",
+            format!("{}:/usr/bin:/bin", kit.dir.path().display()),
+        )
+        .env("RELEASE", release)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    script(&kit.file("curl"), CURL);
+}
+
+#[test]
+fn foreign_program_survives_installs_and_update() {
+    let kit = Kit::new(DIRECT);
+    script(&kit.exe, "echo user-tool");
+    let original = fs::read(&kit.exe).unwrap();
+    install(&kit, &kit.file("download"));
+    install(&kit, Path::new(env!("CARGO_BIN_EXE_orch")));
+    kit.run("apply", true);
+    assert_eq!(
+        fs::read(kit.exe.with_extension("previous")).unwrap(),
+        original
+    );
+    assert!(!kit.exe.with_file_name(".orch.previous.owner").exists());
+    assert!(kit.exe.with_file_name(".orch.previous.1.owner").exists());
+}
+
 #[test]
 fn five_updates_rotate_only_owned_backups() {
     let kit = Kit::new(DIRECT);
     let foreign = kit.exe.with_extension("previous");
     fs::write(&foreign, b"sentinel").unwrap();
     let backup = kit.exe.with_file_name("orch.previous.1");
+    fs::remove_file(&kit.exe).unwrap();
     for version in 1..=5 {
-        if version > 1 {
-            copy_executable(Path::new(env!("CARGO_BIN_EXE_orch")), &kit.exe);
-        }
+        install(&kit, Path::new(env!("CARGO_BIN_EXE_orch")));
         script(&kit.file("download"), &format!("{NEW}\n# {version}"));
         kit.run("apply", true);
         assert_eq!(fs::read(&foreign).unwrap(), b"sentinel");
@@ -20,6 +61,7 @@ fn five_updates_rotate_only_owned_backups() {
                 .len()
         );
         assert!(!kit.exe.with_file_name("orch.previous.2").exists());
+        assert!(kit.exe.with_file_name(".orch.previous.1.owner").exists());
     }
 }
 

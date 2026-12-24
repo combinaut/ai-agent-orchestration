@@ -8,7 +8,7 @@ use std::{
 
 pub(super) struct Backup {
     pub(super) path: PathBuf,
-    pub(super) marker: PathBuf,
+    marker: PathBuf,
 }
 
 fn fingerprint(path: &Path) -> io::Result<String> {
@@ -24,7 +24,7 @@ fn fingerprint(path: &Path) -> io::Result<String> {
         digest.update(&buffer[..count]);
     }
     Ok(format!(
-        "{}:{}:{}\n",
+        "orch-v2:{}:{}:{}\n",
         metadata.dev(),
         metadata.ino(),
         hex::encode(digest.finalize())
@@ -32,6 +32,15 @@ fn fingerprint(path: &Path) -> io::Result<String> {
 }
 
 impl Backup {
+    pub(super) fn restore(self, exe: &Path) -> io::Result<()> {
+        let owned = self.owned();
+        fs::rename(&self.path, exe)?;
+        if owned {
+            fs::remove_file(self.marker)?;
+        }
+        Ok(())
+    }
+
     fn owned(&self) -> bool {
         let regular = |path: &Path| path.symlink_metadata().is_ok_and(|m| m.is_file());
         if !regular(&self.path) || !regular(&self.marker) {
@@ -45,7 +54,7 @@ impl Backup {
     }
 }
 
-fn slot(exe: &Path) -> io::Result<(Backup, bool)> {
+fn slot(exe: &Path, managed: bool) -> io::Result<(Backup, bool)> {
     let mut free = None;
     for index in 0..1000 {
         let name = if index == 0 {
@@ -57,7 +66,7 @@ fn slot(exe: &Path) -> io::Result<(Backup, bool)> {
             path: exe.with_file_name(&name),
             marker: exe.with_file_name(format!(".{name}.owner")),
         };
-        if entry.owned() {
+        if managed && entry.owned() {
             return Ok((entry, true));
         }
         if free.is_none() && absent(&entry.path) && absent(&entry.marker) {
@@ -74,7 +83,16 @@ fn absent(path: &Path) -> bool {
 }
 
 pub(super) fn reserve(exe: &Path) -> io::Result<Backup> {
-    let (entry, owned) = slot(exe)?;
+    let install = Backup {
+        path: exe.to_owned(),
+        marker: exe.with_file_name(".orch.installed"),
+    };
+    let managed = install.owned();
+    let (entry, owned) = slot(exe, managed)?;
+    if !managed {
+        fs::hard_link(exe, &entry.path)?;
+        return Ok(entry);
+    }
     let record = fingerprint(exe)?;
     let marker = crate::external::publish::stage(&entry.marker, &record)?;
     if owned {
@@ -91,4 +109,18 @@ pub(super) fn reserve(exe: &Path) -> io::Result<Backup> {
         marker.persist_noclobber(&entry.marker)?;
     }
     Ok(entry)
+}
+
+pub(super) fn mark_installed(exe: &Path) -> io::Result<()> {
+    let path = exe.with_file_name(".orch.installed");
+    let marker = crate::external::publish::stage(&path, &fingerprint(exe)?)?;
+    if absent(&path) {
+        marker.persist_noclobber(path)?;
+    } else if path.symlink_metadata()?.is_file() {
+        let mut prefix = [0; 8];
+        if File::open(&path)?.read_exact(&mut prefix).is_ok() && &prefix == b"orch-v2:" {
+            marker.persist(path)?;
+        }
+    }
+    Ok(())
 }

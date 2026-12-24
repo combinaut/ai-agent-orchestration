@@ -87,6 +87,7 @@ fn direct_refreshes_after_verified_swap() {
         kit.exe.with_extension("previous").metadata().unwrap().len(),
         old
     );
+    assert!(!kit.exe.with_file_name(".orch.previous.owner").exists());
     let calls = kit.calls();
     assert!(calls.contains("--max-time 300 --max-filesize 16777216"));
     assert!(calls.ends_with("refreshed\n"));

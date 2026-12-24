@@ -19,11 +19,14 @@ main() {
     else
       hash=$(shasum -a 256 "$1")
     fi
-    printf '%s:%s\n' "$id" "${hash%% *}"
+    printf 'orch-v2:%s:%s\n' "$id" "${hash%% *}"
   }
 
   reserve() {
-    local name=orch.previous n=0 free='' owned='' marker
+    local name=orch.previous n=0 free='' owned='' marker managed=''
+    if [ -f "$bin/orch" ] && [ ! -L "$bin/orch" ] && [ -f "$installed" ] && [ ! -L "$installed" ]; then
+      if fingerprint "$bin/orch" | cmp -s - "$installed"; then managed=yes; fi
+    fi
     while [ "$n" -lt 1000 ]; do
       marker="$bin/.$name.owner"
       if [ -f "$marker" ] && [ ! -L "$marker" ] && [ -f "$bin/$name" ] && [ ! -L "$bin/$name" ]; then
@@ -37,6 +40,7 @@ main() {
       n=$((n + 1))
       name=orch.previous.$n
     done
+    if [ -z "$managed" ]; then owned=''; fi
     name=${owned:-$free}
     if [ -z "$name" ]; then
       echo 'Could not reserve backup path for existing orch' >&2
@@ -47,7 +51,10 @@ main() {
     if [ -L "$bin/orch" ]; then
       cp -P "$bin/orch" "$stage/previous"
       mv -f "$stage/previous" "$backup"
-      if [ -n "$owned" ]; then rm "$marker"; fi
+      return
+    fi
+    if [ -z "$managed" ]; then
+      ln "$bin/orch" "$backup"
       return
     fi
     fingerprint "$bin/orch" > "$stage/owner"
@@ -71,10 +78,11 @@ main() {
       ;;
   esac
   bin="${HOME:?}/.local/bin"
+  installed="$bin/.orch.installed"
   url="https://github.com/combinaut/ai-agent-orchestration/releases/latest/download/orch-$target"
   mkdir -p "$bin"
   stage=$(mktemp -d "$bin/.orch-get.XXXXXXXX")
-  trap 'rm -f "$stage/orch" "$stage/checksum" "$stage/previous" "$stage/owner"; rmdir "$stage"' EXIT
+  trap 'rm -f "$stage/orch" "$stage/checksum" "$stage/previous" "$stage/owner" "$stage/installed"; rmdir "$stage"' EXIT
   download "$url.sha256" "$stage/checksum" 4096
   download "$url" "$stage/orch" 16777216
   if command -v sha256sum > /dev/null; then
@@ -91,12 +99,18 @@ main() {
   test ! -d "$bin/orch"
   if [ -f "$bin/orch" ] && [ ! -L "$bin/orch" ] && cmp -s "$stage/orch" "$bin/orch"; then
     chmod 755 "$bin/orch"
-  elif [ -e "$bin/orch" ] || [ -L "$bin/orch" ]; then
-    reserve
-    printf 'Backed up existing %s to %s\n' "$bin/orch" "$backup"
-    mv -f "$stage/orch" "$bin/orch"
   else
+    if [ -e "$bin/orch" ] || [ -L "$bin/orch" ]; then
+      reserve
+      printf 'Backed up existing %s to %s\n' "$bin/orch" "$backup"
+    fi
+    fingerprint "$stage/orch" > "$stage/installed"
     mv -f "$stage/orch" "$bin/orch"
+    if [ ! -e "$installed" ] && [ ! -L "$installed" ]; then
+      ln "$stage/installed" "$installed"
+    elif [ -f "$installed" ] && [ ! -L "$installed" ] && grep -q '^orch-v2:' "$installed"; then
+      mv -f "$stage/installed" "$installed"
+    fi
   fi
   printf 'Installed %s\n' "$bin/orch"
   if [[ $(command -v orch) != "$bin/orch" ]]; then

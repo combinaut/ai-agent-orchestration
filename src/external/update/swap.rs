@@ -26,12 +26,12 @@ pub(super) fn swap(exe: &Path, release: &Release, original: &str) -> io::Result<
     let backup = backup::reserve(exe)?;
     drop(temp.persist(exe)?);
     if let Err(e) = verify(exe, release) {
-        fs::rename(&backup.path, exe)
+        backup
+            .restore(exe)
             .map_err(|rollback| io::Error::other(format!("{e}. Rollback failed: {rollback}")))?;
-        fs::remove_file(backup.marker)?;
         return Err(io::Error::other(format!("{e}. Restored previous orch.")));
     }
-    Ok(())
+    backup::mark_installed(exe)
 }
 
 pub(super) fn verify(exe: &Path, release: &Release) -> io::Result<()> {
