@@ -7,6 +7,7 @@ use crate::tui::{
 use ratatui::{
     Frame,
     layout::Rect,
+    style::Stylize,
     text::Line,
     widgets::{Paragraph, Wrap},
 };
@@ -48,30 +49,58 @@ impl Panel {
         }
     }
     fn detail(&mut self, frame: &mut Frame, area: Rect, hits: &mut Hits) {
-        let log = self.log.as_deref().unwrap_or_default();
-        let mut text = match self.mode {
-            Mode::Preview => self.plan.lines.clone(),
-            Mode::Advice => self.advice.lines().map(str::to_owned).collect(),
-            _ => self
-                .report
-                .iter()
-                .cloned()
-                .chain(log.lines().map(str::to_owned))
-                .collect(),
-        };
-        if self.mode == Mode::Log && self.process.is_some() {
-            text.push("Running fixes…".into());
-        }
-        let p = Paragraph::new(text.iter().map(|s| clean(s)).collect::<Vec<_>>().join("\n"))
-            .wrap(Wrap { trim: false });
-        let mut body = area;
-        body.height = area.height.saturating_sub(1);
-        body = crate::tui::window::text_area(body);
+        let lines = self.detail_lines();
+        let p = Paragraph::new(lines).wrap(Wrap { trim: false });
+        let body = detail_area(area);
         self.scroll = self
             .scroll
             .min(height(&p, body.width).saturating_sub(body.height));
         frame.render_widget(p.scroll((self.scroll, 0)), body);
         self.detail_controls(frame, body, hits);
+    }
+
+    fn detail_lines(&self) -> Vec<Line<'static>> {
+        if self.mode == Mode::Preview {
+            let mut lines = Vec::new();
+            for (i, (name, text)) in self.plan.entries.iter().enumerate() {
+                if i > 0 {
+                    lines.push(Line::default());
+                }
+                lines.push(Line::from(clean(name)).bold());
+                lines.extend(text.lines().map(|line| Line::from(clean(line))));
+            }
+            return lines;
+        }
+        if self.mode == Mode::Advice {
+            return self
+                .advice
+                .lines()
+                .map(|line| Line::from(clean(line)))
+                .collect();
+        }
+        self.log_lines()
+    }
+
+    fn log_lines(&self) -> Vec<Line<'static>> {
+        let mut lines: Vec<Line<'static>> = self
+            .report
+            .iter()
+            .map(|line| Line::from(clean(line)))
+            .collect();
+        let log = self.log.as_deref().unwrap_or_default();
+        if !log.is_empty() {
+            if !lines.is_empty() {
+                lines.push(Line::default());
+            }
+            lines.extend(log.lines().map(|line| Line::from(clean(line))));
+        }
+        if self.process.is_some() {
+            if !lines.is_empty() {
+                lines.push(Line::default());
+            }
+            lines.push(Line::from("Running fixes…"));
+        }
+        lines
     }
 
     fn detail_controls(&mut self, frame: &mut Frame, body: Rect, hits: &mut Hits) {
@@ -86,4 +115,10 @@ impl Panel {
             button(frame, bar, hits, "[ Back ]", Button::Cancel, false);
         }
     }
+}
+
+fn detail_area(area: Rect) -> Rect {
+    let inset = 3.min(area.width.saturating_sub(1));
+    let width = area.width.saturating_sub(inset + 1).max(1);
+    Rect::new(area.x + inset, area.y, width, area.height.saturating_sub(1))
 }

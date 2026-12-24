@@ -5,16 +5,16 @@ expression: "picture(&mut app, 96, 18)"
  Sidebar              │ Doctor
      Order & colours  │
      Rows             │ ▸ Problems                  [ Fix all ]
-     Marks & timing   │   claude models             [ Fix ]  A newer model is available.
-     Theme & tab bar  │   Watchers                  [ Fix ]  Missing heartbeat.
-   Status line        │
-   Panels             │ Passed
-   Models             │   Settings                  Settings resolve.
-   Source control     │
+     Marks & timing   │
+     Theme & tab bar  │   claude models             [ Fix ]
+   Status line        │   A newer model is available.
+   Panels             │
+   Models             │   Watchers                  [ Fix ]
+   Source control     │   Missing heartbeat.
  ▸ Doctor             │
-   Update             │
-   Advanced           │
-                      │
+   Update             │ Passed
+   Advanced           │   Settings
+                      │   Settings resolve.
                       │
                       │
 

@@ -4,7 +4,7 @@ use crate::domain::doctor::command;
 #[derive(Default)]
 pub(super) struct Plan {
     pub(super) armed: bool,
-    pub(super) lines: Vec<String>,
+    pub(super) entries: Vec<(String, String)>,
     changes: Vec<Change>,
     commands: Vec<Vec<String>>,
 }
@@ -14,30 +14,29 @@ impl Plan {
     }
     fn add(&mut self, check: &Check) {
         let finding = &check.result;
+        let mut details = Vec::new();
         if let Some(step) = finding.repair {
-            self.lines.push(format!(
+            details.push(format!(
                 "{} (back up conflicting files).",
                 step.description()
             ));
             self.commands.push(vec!["setup".into(), step.id().into()]);
         }
         if !finding.command.is_empty() {
-            self.lines.push(format!("$ {}", command(&finding.command)));
+            details.push(format!("$ {}", command(&finding.command)));
             self.commands.push(finding.command.clone());
         }
         for change in &finding.changes {
-            self.lines.push(format!(
+            details.push(format!(
                 "Save {}: {} → {} and notify Coordinator.",
                 change.key, change.current, change.model
             ));
             self.changes.push(change.clone());
         }
-        if finding.command.is_empty() && finding.changes.is_empty() && finding.repair.is_none() {
-            self.lines.push(format!(
-                "Manual · {}: {} {}",
-                check.name, finding.message, check.hint
-            ));
+        if details.is_empty() {
+            details.push(format!("Manual: {} {}", finding.message, check.hint));
         }
+        self.entries.push((check.name.clone(), details.join("\n")));
     }
 }
 impl Panel {
@@ -61,8 +60,10 @@ impl Panel {
                 .iter()
                 .find(|c| c.name == "Herdr" && c.result.ok)
                 .map_or("Agents may be live.", |c| &c.result.message);
-            plan.lines
-                .push(format!("Herdr will hand off the running session. {status}"));
+            plan.entries.push((
+                "Session handoff".into(),
+                format!("Herdr will hand off the running session. {status}"),
+            ));
         }
         self.plan = plan;
         self.enter(Mode::Preview);

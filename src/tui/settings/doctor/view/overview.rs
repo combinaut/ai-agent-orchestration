@@ -2,6 +2,13 @@ use super::{Button, Hits, Mode, Panel, button, clean, height};
 use crate::tui::widgets::paragraph;
 use ratatui::{Frame, layout::Rect, style::Stylize, text::Line};
 
+struct Block<'a> {
+    name: Line<'a>,
+    message: Option<(ratatui::widgets::Paragraph<'a>, u16)>,
+    index: Option<usize>,
+    height: u16,
+}
+
 impl Panel {
     fn title(&self) -> &'static str {
         let count = self.problems();
@@ -21,68 +28,111 @@ impl Panel {
             "Problems"
         }
     }
-    fn lines(&self, width: u16) -> Vec<(Line<'static>, Option<usize>)> {
-        let count = self.problems();
-        let mut lines = vec![(Line::from(format!("   {}", self.title())).bold(), Some(0))];
 
+    fn blocks(&self, width: u16) -> Vec<Block<'static>> {
+        let count = self.problems();
+        let text_width = text_width(width);
+        let mut blocks = vec![Block {
+            name: Line::from(vec!["   ".into(), self.title().bold()]),
+            message: None,
+            index: Some(0),
+            height: 1,
+        }];
         for (i, c) in self.checks.iter().enumerate() {
             if i == count {
-                lines.push((Line::default(), None));
-                lines.push((Line::from(" Passed").bold(), None));
+                blocks.push(blank());
+                blocks.push(heading(" Passed"));
+            } else if i > 0 || count > 0 {
+                blocks.push(blank());
             }
-            let name = clean(&c.name);
-            let message = clean(&c.result.message);
-            let line = if width < 46 {
-                format!("   {name} · {message}")
-            } else {
-                let gap = gap(c.result.ok);
-                format!("   {name:<26}{gap}{message}")
-            };
-            lines.push((Line::from(line), Some(i + 1)));
+            blocks.push(entry(i + 1, &c.name, &c.result.message, text_width));
         }
-        lines
+        blocks
     }
+
     pub(in crate::tui::settings) fn rows(&self, width: u16) -> u16 {
         if self.mode != Mode::Overview {
             return u16::MAX;
         }
-        self.lines(width)
+        self.blocks(width)
             .into_iter()
-            .map(|(line, index)| height(&paragraph(line), self.line_width(width, index)))
+            .map(|b| b.height)
             .fold(0, u16::saturating_add)
     }
+
     pub(super) fn overview(&self, frame: &mut Frame, area: Rect, hits: &mut Hits, focused: bool) {
-        let lines = self.lines(area.width);
-        let mut rows = vec![];
+        let blocks = self.blocks(area.width);
+        let mut rows = Vec::with_capacity(blocks.len());
         let mut top = 0u16;
         let mut offset = 0;
-        for (line, i) in lines {
-            let p = paragraph(line);
-            let h = height(&p, self.line_width(area.width, i));
-            rows.push((p, i, top, h));
-            if i == Some(self.index) {
+        for block in blocks {
+            let h = block.height;
+            if block.index == Some(self.index) {
                 offset = top.saturating_add(h).saturating_sub(area.height).min(top);
             }
+            rows.push((block, top));
             top = top.saturating_add(h);
         }
-        for (p, index, y, h) in rows {
-            if y < offset || y - offset >= area.height {
+        for (block, start) in rows {
+            if start.saturating_add(block.height) <= offset {
                 continue;
             }
+            let y = area.y + start.saturating_sub(offset);
+            if y >= area.bottom() {
+                break;
+            }
+            let skip = offset.saturating_sub(start);
             let rect = Rect::new(
                 area.x,
-                area.y + (y - offset),
+                y,
                 area.width,
-                h.min(area.height - (y - offset)),
+                (block.height - skip).min(area.bottom() - y),
             );
-            let active = focused && index == Some(self.index);
-            let width = self.line_width(rect.width, index);
-            frame.render_widget(p, Rect { width, ..rect });
-            if let Some(i) = index {
-                self.paint_selection(frame, rect, hits, i, active);
-            }
+            self.render_block(frame, rect, hits, block, skip, focused);
         }
     }
+
+    fn render_block(
+        &self,
+        frame: &mut Frame,
+        rect: Rect,
+        hits: &mut Hits,
+        block: Block<'_>,
+        skip: u16,
+        focused: bool,
+    ) {
+        if skip == 0 {
+            let width = self.line_width(rect.width, block.index);
+            frame.render_widget(
+                block.name,
+                Rect {
+                    width,
+                    height: 1,
+                    ..rect
+                },
+            );
+        }
+        if let Some((msg, msg_h)) = block.message {
+            let msg_skip = skip.saturating_sub(1);
+            let msg_y = rect.y + u16::from(skip == 0);
+            let avail = rect.bottom().saturating_sub(msg_y);
+            if avail > 0 && msg_h > msg_skip {
+                let inset = 3.min(rect.width.saturating_sub(1));
+                let msg_rect = Rect::new(
+                    rect.x + inset,
+                    msg_y,
+                    text_width(rect.width),
+                    avail.min(msg_h - msg_skip),
+                );
+                frame.render_widget(msg.scroll((msg_skip, 0)), msg_rect);
+            }
+        }
+        if let Some(i) = block.index {
+            let active = focused && i == self.index;
+            self.paint_selection(frame, rect, hits, i, active, skip == 0);
+        }
+    }
+
     fn paint_selection(
         &self,
         frame: &mut Frame,
@@ -90,26 +140,32 @@ impl Panel {
         hits: &mut Hits,
         i: usize,
         active: bool,
+        top_visible: bool,
     ) {
-        self.fix_button(frame, rect, hits, i, active);
+        if top_visible {
+            self.fix_button(frame, rect, hits, i, active);
+        }
         if !active {
             return;
         }
-        if rect.width > 1 {
+        if top_visible && rect.width > 1 {
             frame.render_widget(Line::from("▸"), Rect::new(rect.x + 1, rect.y, 1, 1));
         }
         crate::tui::settings::screen::highlight(frame, rect);
     }
+
     fn fix_available(&self, i: usize) -> bool {
         let count = self.problems();
         count > 0 && i <= count && self.idle()
     }
+
     fn line_width(&self, width: u16, index: Option<usize>) -> u16 {
         if width < 46 && index.is_some_and(|i| self.fix_available(i)) && width > 13 {
             return width - 12;
         }
         width
     }
+
     fn fix_button(
         &self,
         frame: &mut Frame,
@@ -142,6 +198,46 @@ impl Panel {
         );
     }
 }
-fn gap(ok: bool) -> &'static str {
-    if ok { "" } else { "         " }
+
+fn text_width(width: u16) -> u16 {
+    width.saturating_sub(4).max(1)
+}
+
+fn blank() -> Block<'static> {
+    Block {
+        name: Line::default(),
+        message: None,
+        index: None,
+        height: 1,
+    }
+}
+
+fn heading(text: &'static str) -> Block<'static> {
+    Block {
+        name: Line::from(text).bold(),
+        message: None,
+        index: None,
+        height: 1,
+    }
+}
+
+fn entry(index: usize, name: &str, message: &str, width: u16) -> Block<'static> {
+    let name = Line::from(vec!["   ".into(), clean(name).bold()]);
+    let clean_msg = clean(message);
+    if clean_msg.is_empty() {
+        return Block {
+            name,
+            message: None,
+            index: Some(index),
+            height: 1,
+        };
+    }
+    let p = paragraph(Line::from(clean_msg));
+    let msg_h = height(&p, width);
+    Block {
+        name,
+        message: Some((p, msg_h)),
+        index: Some(index),
+        height: 1 + msg_h,
+    }
 }
