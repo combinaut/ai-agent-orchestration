@@ -13,6 +13,28 @@ fn missing_herdr_keeps_integrations() {
 }
 
 #[test]
+fn failed_herdr_removal_keeps_only_the_failed_integration() {
+    let temp = fixture();
+    let root = temp.path();
+    setup(root, &[]);
+    let bin = root.join("bin/herdr");
+    let script = fs::read_to_string(&bin).unwrap();
+    let failure = " 'integration uninstall claude') echo 'hook is busy' >&2; exit 1;;";
+    fs::write(
+        bin,
+        script.replace("case \"$*\" in", &format!("case \"$*\" in\n{failure}")),
+    )
+    .unwrap();
+    let summary = finish(root);
+    assert!(
+        summary.contains("Herdr Claude integration because") && summary.contains("hook is busy"),
+        "{summary}"
+    );
+    assert!(root.join(HOOK).exists());
+    assert!(!root.join(CODEX_HOOK).exists());
+}
+
+#[test]
 fn linked_config_keeps_codex_integration() {
     let temp = fixture();
     let root = temp.path();

@@ -117,23 +117,26 @@ pub(super) fn install(home: &Path, dir: &Path, hook: HerdrHook) -> Result<(), Er
     Ok(())
 }
 
-pub(super) fn uninstall(home: &Path, dir: &Path, hook: HerdrHook) -> Result<Option<String>, Error> {
+pub(super) fn uninstall(home: &Path, dir: &Path, hook: HerdrHook) -> Result<(), Error> {
     let bin = super::herdr_binary(home);
     if !bin.is_file() {
-        return Ok(Some("Herdr was not found".into()));
-    }
-    let config = dir.join("config.toml");
-    if hook == HerdrHook::Codex && config.is_symlink() {
-        return Ok(Some(format!("{} is a symbolic link", config.display())));
+        return Err(Error::Refused("Herdr was not found".into()));
     }
     target::validate(dir, hook)?;
-    run(
-        &bin,
-        &["integration", "uninstall", hook.provider()],
-        dir,
-        hook,
-    )?;
-    Ok(None)
+    let args = ["integration", "uninstall", hook.provider()];
+    let output = child::run(&bin, |_| command(&bin, &args, dir, hook))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let detail = stderr.trim();
+    let status = output.status;
+    let mut reason = format!("Herdr could not remove the hook ({status})");
+    if !detail.is_empty() {
+        reason.push_str(": ");
+        reason.push_str(detail);
+    }
+    Err(Error::Probe(reason))
 }
 
 pub(super) fn repair(home: &Path, hook: HerdrHook) -> Result<(), Error> {

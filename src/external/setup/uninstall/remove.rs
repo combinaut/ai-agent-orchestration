@@ -83,7 +83,7 @@ impl Plan {
                 .map(move |dir| (hook, dir))
         });
         for (hook, dir) in hooks {
-            if let Some(reason) = super::super::herdr_hook::uninstall(&self.home, dir, hook)? {
+            if let Err(reason) = super::super::herdr_hook::uninstall(&self.home, dir, hook) {
                 kept.push(format!("{} because {reason}.", hook.label()));
             }
         }
