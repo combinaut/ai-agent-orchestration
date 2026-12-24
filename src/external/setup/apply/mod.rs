@@ -83,7 +83,7 @@ impl<'a> Writer<'a> {
 
     pub(super) fn execute(&mut self, a: &Action) -> Result<(), Error> {
         match a {
-            Action::Activate(_) => super::relocate::finish(self.facts)?,
+            Action::Activate(_) => super::relocate::finish(self.facts, &self.backup)?,
             Action::CopyState(_) => super::relocate::migrate(&self.facts.layout)?,
             Action::Directory(p) => fs::create_dir_all(p)?,
             Action::Link(p, target) => Self::link(p, target)?,

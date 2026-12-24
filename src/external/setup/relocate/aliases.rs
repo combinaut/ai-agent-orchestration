@@ -111,7 +111,7 @@ pub(in crate::external::setup) fn available(layout: &Layout, dest: &Path) -> Res
     Ok(!dest.is_symlink() && (created || dest.try_exists()? || optional(layout, dest)))
 }
 
-pub(super) fn install(layout: &Layout) -> Result<(), Error> {
+pub(super) fn install(layout: &Layout, backup: &Path) -> Result<(), Error> {
     preflight(layout)?;
     for dir in DIRS {
         fs::create_dir_all(layout.orch.join(dir))?;
@@ -128,9 +128,22 @@ pub(super) fn install(layout: &Layout) -> Result<(), Error> {
         }
         fs::create_dir_all(parent(&old)?)?;
         fs::create_dir_all(parent(&dest)?)?;
-        create(layout, &old, &dest)?;
+        activate(layout, &old, &dest, backup)?;
     }
     Ok(())
+}
+
+fn activate(layout: &Layout, old: &Path, dest: &Path, backup: &Path) -> Result<(), Error> {
+    match create(layout, old, dest) {
+        Err(Error::Io(e))
+            if e.kind() == std::io::ErrorKind::AlreadyExists
+                && !old.is_symlink()
+                && super::runtime::pair(layout, old, dest) =>
+        {
+            super::runtime::merge(layout, old, dest, backup)
+        }
+        result => result,
+    }
 }
 
 pub(super) fn create(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
