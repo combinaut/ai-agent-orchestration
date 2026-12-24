@@ -44,6 +44,10 @@ Use Tab to select a tool and Space to toggle it, or click its checkbox. Press En
 
 For Claude Code, setup registers the `SessionStart` update check, the `PreToolUse` `Bash` guard hook, and the status line in `~/.claude/settings.json`. For Codex, it registers `orch guard --codex` in `~/.codex/hooks.json` and enables hooks in `~/.codex/config.toml`. When you select Herdr, setup also installs its hooks for the tools you choose so Claude architects can hand over and Codex workers can get a warning when their context fills.
 
+Setup supports a symlinked `~/.claude` directory. If setup stops during a move, keep the backup and run `orch setup` again to continue. If you edit a shared file during setup, check the reported path before retrying. Cancellation stops rollback if it would overwrite your edit.
+
+Uninstall removes recorded hooks from each Claude profile you configured. It keeps your settings and personal instructions, including symlink targets. If Herdr is closed, uninstall lists any plugins it could not unlink and continues with the other items.
+
 For a Homebrew installation, remove the binary with `brew uninstall orch` after running `orch uninstall`.
 
 See [settings](settings.md) for the configuration file and [the updater](updater.md) for later releases.

@@ -67,6 +67,9 @@ pub(super) fn compatible(l: &Layout, old: &Path, dest: &Path) -> Result<bool, Er
     if old.is_file() && dest.is_file() && fs::read(old)? == fs::read(dest)? {
         return Ok(true);
     }
+    if dest == l.orch.join("state/slots") {
+        return Ok(false);
+    }
     let config = l.claude().join("orchestration.toml");
     let links = l.claude().join(".orch-links");
     Ok(!super::complete(&l.orch)?

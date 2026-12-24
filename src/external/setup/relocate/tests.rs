@@ -178,3 +178,5 @@ fn refuses_linked_destination_ancestors_and_broken_slot_aliases() {
 }
 
 mod runtime;
+
+mod targets;

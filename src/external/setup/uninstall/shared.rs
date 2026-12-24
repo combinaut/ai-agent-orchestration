@@ -41,10 +41,10 @@ impl Record {
         let before: Value =
             serde_json::from_str(f.content(&p).unwrap_or("{}")).map_err(io::Error::other)?;
         let after: Value = serde_json::from_slice(bytes).map_err(io::Error::other)?;
-        if !created && let Some(prior) = &self.hooks {
+        if !created && let Some(prior) = self.profiles.get(&file) {
             self.prior_hooks = Some((super::digest(&file)?, prior.clone()));
         }
-        let entry = self.hooks.get_or_insert_with(|| Hooks {
+        let entry = self.profiles.entry(file.clone()).or_insert_with(|| Hooks {
             path: file,
             commands: vec![],
             allow: vec![],

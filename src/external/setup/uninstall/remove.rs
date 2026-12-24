@@ -1,6 +1,7 @@
-use super::super::{herdr_binary, machine, paths, service_home, session::Lock};
-use super::{Error, Herdr, Path, PathBuf, Record, apply, digest, fs, path, required_home, shared};
+use super::super::{paths, service_home, session::Lock};
+use super::{Error, Path, PathBuf, Record, apply, digest, fs, path, required_home, shared};
 use crate::domain::setup::HerdrHook;
+mod plugins;
 
 pub(crate) struct Plan {
     root: PathBuf,
@@ -37,7 +38,7 @@ impl Plan {
         if r.files.keys().any(|p| p.ends_with(".local/bin/orch")) {
             items.push("orch binary (~/.local/bin/orch)".into());
         }
-        if r.hooks.is_some() {
+        if !r.profiles.is_empty() {
             items.push("Claude hooks, permissions and status line".into());
         }
         items.push(format!(
@@ -75,7 +76,7 @@ impl Plan {
         if !skip_services {
             self.services(&mut kept)?;
         }
-        self.plugins(&mut kept)?;
+        self.plugins(&mut kept);
         let hooks = HerdrHook::ALL.into_iter().flat_map(|hook| {
             self.record
                 .owned_hooks(hook)
@@ -87,7 +88,7 @@ impl Plan {
                 kept.push(format!("{} because {reason}.", hook.label()));
             }
         }
-        if let Some(hooks) = &self.record.hooks {
+        for hooks in self.record.profiles.values() {
             hooks.remove(&mut kept)?;
         }
         self.record.remove_blocks(&mut kept)?;
@@ -154,31 +155,6 @@ impl Plan {
                     "service {} because its installed file is missing or changed.",
                     p.display()
                 ));
-            }
-        }
-        Ok(())
-    }
-
-    fn plugins(&self, kept: &mut Vec<String>) -> Result<(), Error> {
-        if self.record.plugins.is_empty() {
-            return Ok(());
-        }
-        let bin = herdr_binary(&self.home);
-        if !bin.is_file() {
-            kept.extend(
-                self.record
-                    .plugins
-                    .keys()
-                    .map(|id| format!("plugin {id} because Herdr was not found.")),
-            );
-            return Ok(());
-        }
-        let current = machine::plugins(&bin, &Herdr::Current)?;
-        for (id, src) in &self.record.plugins {
-            if current.get(id) == Some(&format!("local:{}", src.display())) {
-                apply::run(&bin, &["plugin", "unlink", id])?;
-            } else if current.contains_key(id) {
-                kept.push(format!("plugin {id} because it points to another source."));
             }
         }
         Ok(())

@@ -43,13 +43,17 @@ impl Record {
             .filter(|v| v["command"] == "bash ~/.claude/statusline-command.sh")
             .cloned();
         if !commands.is_empty() || !allow.is_empty() || status.is_some() {
-            self.hooks = Some(Hooks {
-                path: settings.canonicalize()?,
-                commands,
-                allow,
-                status,
-                created: false,
-            });
+            let path = settings.canonicalize()?;
+            self.profiles.insert(
+                path.clone(),
+                Hooks {
+                    path,
+                    commands,
+                    allow,
+                    status,
+                    created: false,
+                },
+            );
         }
         Ok(())
     }

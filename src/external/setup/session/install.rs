@@ -96,6 +96,7 @@ impl Session {
         let actions = super::plan(facts);
         let mut writer = apply::Writer::new(facts, &actions, config)?;
         writer.backup.clone_from(&self.backup);
+        writer.original = self.original.as_deref();
         writer.record = Some(std::mem::take(&mut tx.record));
         let mut failures = Failures::default();
         for (index, action) in actions.iter().enumerate() {
@@ -106,7 +107,7 @@ impl Session {
             } else if let Err(e) = self.execute(source, &mut writer, action, tx) {
                 failures.record(action, &e)?
             } else {
-                tx.applied(action, &source.root, &writer.saved)?;
+                tx.applied(action, &source.root, &mut writer)?;
                 completion(&writer, action)
             };
             report_changes(&mut writer, index, action, progress)?;

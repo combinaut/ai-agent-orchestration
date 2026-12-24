@@ -5,6 +5,7 @@ use walkdir::WalkDir;
 
 #[derive(Debug)]
 pub(super) enum Change {
+    Published(apply::Published),
     Created(PathBuf),
     Restore(PathBuf, PathBuf),
     Move(PathBuf, PathBuf),
@@ -23,6 +24,7 @@ impl Change {
     pub(super) fn revert(&self) -> Result<(), Error> {
         match self {
             Self::Update(p, branch, old, new) => restore(p, branch, old, new)?,
+            Self::Published(write) => undo_write(write)?,
             Self::Created(p) => remove(p)?,
             Self::Restore(p, saved) | Self::Move(saved, p) => {
                 if p.is_dir() && !p.is_symlink() {
@@ -96,6 +98,21 @@ pub(in crate::external::setup) fn copy_tree(src: &Path, dest: &Path) -> Result<(
 }
 
 impl Transaction {
+    pub(super) fn writes(&mut self, writer: &mut apply::Writer<'_>) {
+        let published = writer.published.take();
+        for (path, backup) in &writer.saved {
+            if writer.copies.values().any(|p| p == backup)
+                || published.as_ref().and_then(|w| w.backup.as_ref()) == Some(backup)
+            {
+                continue;
+            }
+            self.changes
+                .push(Change::Restore(path.clone(), backup.clone()));
+        }
+        if let Some(write) = published {
+            self.changes.push(Change::Published(write));
+        }
+    }
     pub(super) fn snapshot(&mut self, p: &Path) -> Result<(), Error> {
         let tmp = tempfile::tempdir()?;
         copy_tree(p, &tmp.path().join("original"))?;
@@ -110,11 +127,6 @@ impl Transaction {
         self.changes
             .iter()
             .any(|c| matches!(c,Change::Snapshot(q,_) if q==p))
-    }
-    pub(super) fn has_backup(&self, p: &Path) -> bool {
-        self.changes.iter().any(
-            |c| matches!(c,Change::Restore(q,_) if q==p || p.canonicalize().as_ref().ok()==Some(q)),
-        )
     }
     pub(super) fn copy_state(&mut self, l: &Layout, p: &Path) -> Result<(), Error> {
         self.missing(
@@ -140,4 +152,20 @@ impl Transaction {
         }
         Ok(())
     }
+}
+
+fn undo_write(write: &apply::Published) -> Result<(), Error> {
+    let path = &write.path;
+    if path.is_symlink() || super::uninstall::digest(path).as_ref().ok() != Some(&write.hash) {
+        return Err(Error::Refused(format!(
+            "{} changed during setup. Kept your edit.",
+            path.display()
+        )));
+    }
+    if let Some(saved) = &write.backup {
+        fs::rename(saved, path)?;
+    } else {
+        fs::remove_file(path)?;
+    }
+    Ok(())
 }

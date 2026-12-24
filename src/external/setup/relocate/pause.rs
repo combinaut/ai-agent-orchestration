@@ -89,6 +89,9 @@ fn reports(layout: &Layout) -> Result<(), Error> {
         return Err(conflict(&dest));
     }
     fs::create_dir_all(&dest)?;
+    if fs::read_link(&old).is_ok_and(|p| p == dest) {
+        return Ok(());
+    }
     super::aliases::create(layout, &old, &dest)?;
     Ok(())
 }
@@ -121,6 +124,27 @@ pub(super) fn stop(facts: &Facts) -> Result<(), Error> {
         manage(facts, service, Mode::Pause)?;
     }
     super::monitor::stop(layout)
+}
+
+pub(in crate::external::setup) fn recover(facts: &Facts) -> Result<(), Error> {
+    let root = &facts.layout.orch;
+    let record = root.join("setup/journal/services");
+    if !facts.switching || !record.try_exists()? || facts.units.home_mismatch() {
+        return Ok(());
+    }
+    if complete(root)? {
+        let current = machine::installed(&facts.layout)?;
+        let off = facts
+            .units
+            .services
+            .iter()
+            .any(|(p, active)| *active && current.services.get(p) != Some(&true));
+        if off {
+            return Err(Error::Probe("Some paused watchers are off.".into()));
+        }
+        return Ok(());
+    }
+    restart(facts, &record)
 }
 
 fn restart(facts: &Facts, record: &Path) -> Result<(), Error> {

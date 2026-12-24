@@ -67,7 +67,7 @@ pub(super) fn check_target(
         }
         return Err(conflict(dest));
     }
-    if done
+    if !done
         && !dest.try_exists()?
         && super::journal::recorded(layout, old)?
         && !optional(layout, dest)
@@ -77,12 +77,26 @@ pub(super) fn check_target(
     Ok(())
 }
 
+pub(super) fn linked_parent(layout: &Layout, old: &Path) -> Result<bool, Error> {
+    let dir = parent(old)?;
+    Ok(dir != layout.claude() && dir.is_symlink())
+}
+
 pub(super) fn missing(layout: &Layout) -> Result<bool, Error> {
+    for name in DIRS.iter().copied().chain(["reports"]) {
+        if !layout.orch.join(name).try_exists()? {
+            return Ok(true);
+        }
+    }
     for (old, dest) in paths::candidates(layout)? {
         if !old.is_symlink()
             && !old.try_exists()?
             && !dest.is_symlink()
-            && (dest.try_exists()? || optional(layout, &dest))
+            && (dest.try_exists()?
+                || optional(layout, &dest)
+                || layout.runtime_dirs().contains(&dest)
+                || dest == layout.orch.join("settings.toml")
+                    && super::variable("ORCH_CONFIG").is_none())
         {
             return Ok(true);
         }
@@ -109,7 +123,7 @@ pub(super) fn install(layout: &Layout) -> Result<(), Error> {
         if old.is_symlink() && fs::read_link(&old)? == dest {
             continue;
         }
-        if parent(&old)?.is_symlink() {
+        if linked_parent(layout, &old)? {
             return Err(conflict(&old));
         }
         fs::create_dir_all(parent(&old)?)?;
@@ -122,5 +136,20 @@ pub(super) fn install(layout: &Layout) -> Result<(), Error> {
 pub(super) fn create(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
     super::journal::alias(layout, old, dest)?;
     symlink(dest, old)?;
+    Ok(())
+}
+
+pub(super) fn check_link(
+    layout: &Layout,
+    old: &Path,
+    dest: &Path,
+    done: bool,
+) -> Result<(), Error> {
+    if fs::read_link(old)? != dest
+        || dest.is_symlink()
+        || !done && !dest.try_exists()? && !optional(layout, dest)
+    {
+        return Err(conflict(old));
+    }
     Ok(())
 }

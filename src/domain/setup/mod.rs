@@ -57,7 +57,7 @@ fn plugin(facts: &Facts, name: &str, actions: &mut Vec<Action>) {
         }
         return;
     }
-    if source.is_some() {
+    if !enabled && source.is_some() {
         actions.push(Action::UnlinkPlugin(id));
     }
     if enabled {

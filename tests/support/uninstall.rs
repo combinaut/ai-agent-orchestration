@@ -192,6 +192,8 @@ fn rerun_recovers_usage_cache() {
     }
 }
 
+#[path = "move_setup.rs"]
+mod move_setup;
 #[path = "runtime_files.rs"]
 mod runtime_files;
 #[path = "upgrade.rs"]

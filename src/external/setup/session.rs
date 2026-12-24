@@ -148,6 +148,8 @@ impl Session {
         if matches!(&installed,Err(Error::Io(err)) if err.kind()==std::io::ErrorKind::Interrupted || err.raw_os_error()==Some(5))
         {
             tx.rollback(facts, &self.backup)?;
+        } else if let Err(error) = installed {
+            return Err(tx.failure(facts, &self.backup, error, resumed));
         }
         installed.and(resumed)
     }
