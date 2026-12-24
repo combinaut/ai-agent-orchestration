@@ -31,8 +31,12 @@ struct Surface {
 impl Surface {
     fn new(bg: Color) -> Self {
         let brightness = luminance(bg).unwrap_or_default();
-        let ink = ink(brightness);
-        let muted = if ink == Color::Black {
+        let ink = if bg == Color::Rgb(239, 241, 245) {
+            Color::Rgb(76, 79, 105)
+        } else {
+            ink(brightness)
+        };
+        let muted = if brightness > 0.179 {
             Color::Rgb(64, 64, 64)
         } else {
             Color::Rgb(208, 208, 208)
@@ -53,6 +57,16 @@ impl Surface {
         } else {
             luminance(cell.bg).unwrap_or(self.brightness)
         };
+        if self.bg == Color::Rgb(239, 241, 245) {
+            match cell.bg {
+                Color::Rgb(30, 102, 245) if cell.fg == Color::White => {
+                    cell.fg = self.bg;
+                    return;
+                }
+                Color::Rgb(204, 208, 218) if cell.fg == Color::Black => cell.fg = self.ink,
+                _ => (),
+            }
+        }
         let dim = cell.modifier.contains(Modifier::DIM);
         if dim {
             cell.modifier.remove(Modifier::DIM);

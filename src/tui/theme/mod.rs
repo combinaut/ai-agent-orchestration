@@ -1,6 +1,7 @@
 use ratatui::style::{Color, Modifier, Style};
 
 mod herdr;
+pub(super) use herdr::initialize;
 mod panel;
 pub(super) use panel::paint_popup;
 
@@ -15,6 +16,7 @@ pub(super) fn accent() -> Color {
 pub(super) fn active() -> Style {
     let bg = accent();
     let fg = match bg {
+        Color::Reset => return MUTED,
         Color::Rgb(r, g, b)
             if u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114 > 145_000 =>
         {

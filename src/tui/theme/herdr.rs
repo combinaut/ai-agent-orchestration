@@ -1,5 +1,5 @@
 use ratatui::style::Color;
-use std::{env, fs, path::PathBuf, sync::LazyLock};
+use std::{env, fs, path::PathBuf, sync::OnceLock};
 use toml::{Table, Value};
 
 #[derive(Clone, Copy)]
@@ -9,17 +9,25 @@ pub(super) struct Palette {
     pub surface0: Color,
 }
 
+static PALETTE: OnceLock<Option<Palette>> = OnceLock::new();
 pub(super) fn palette() -> Option<Palette> {
-    static PALETTE: LazyLock<Option<Palette>> = LazyLock::new(|| {
+    PALETTE.get().copied().flatten()
+}
+
+pub(in crate::tui) fn initialize(input: &mut crate::tui::window::Input) {
+    PALETTE.get_or_init(|| {
         if cfg!(test) || env::var_os("HERDR_SOCKET_PATH").is_none() {
             return None;
         }
-        let config = config_path()
+        let config: Option<Table> = config_path()
             .and_then(|path| fs::read_to_string(path).ok())
             .and_then(|text| toml::from_str(&text).ok());
-        Some(configured(config.as_ref(), terminal_mode()))
+        let mode = config
+            .as_ref()
+            .filter(|c| auto_switch(c.get("theme")))
+            .and_then(|_| input.scheme());
+        Some(configured(config.as_ref(), mode))
     });
-    *PALETTE
 }
 
 fn config_path() -> Option<PathBuf> {
@@ -36,23 +44,24 @@ fn config_path() -> Option<PathBuf> {
     Some(root.join("herdr/config.toml"))
 }
 
-fn terminal_mode() -> Option<&'static str> {
-    let colors = env::var("COLORFGBG").ok()?;
-    let bg = colors.rsplit(';').next()?.parse::<u8>().ok()?;
-    match bg {
-        0..=6 | 8 => Some("dark"),
-        7 | 9..=15 => Some("light"),
-        _ => None,
-    }
+fn auto_switch(theme: Option<&Value>) -> bool {
+    theme
+        .and_then(|t| t.get("auto_switch"))
+        .and_then(Value::as_bool)
+        == Some(true)
 }
 
 fn configured(config: Option<&Table>, mode: Option<&str>) -> Palette {
     let theme = config.and_then(|c| c.get("theme"));
     let custom = theme.and_then(|t| t.get("custom"));
-    let auto = theme
-        .and_then(|t| t.get("auto_switch"))
-        .and_then(Value::as_bool)
-        == Some(true);
+    let auto = auto_switch(theme);
+    if auto && mode.is_none() {
+        return Palette {
+            accent: Color::Reset,
+            panel_bg: None,
+            surface0: Color::Reset,
+        };
+    }
     let mode = mode.filter(|_| auto);
     let overrides = |key| {
         mode.and_then(|mode| custom?.get(mode)?.get(key)?.as_str())

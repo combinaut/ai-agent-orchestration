@@ -13,10 +13,7 @@ fn theme_accent_uses_current_mode_and_overrides() {
     "#,
     )
     .unwrap();
-    assert_eq!(
-        configured(Some(&config), None).accent,
-        Color::Rgb(215, 153, 33)
-    );
+    assert_eq!(configured(Some(&config), None).accent, Color::Reset);
     assert_eq!(
         configured(Some(&config), Some("light")).accent,
         Color::Rgb(7, 102, 120)
@@ -39,10 +36,7 @@ fn panel_background_uses_the_selected_theme_and_mode_override() {
         "##,
     )
     .unwrap();
-    assert_eq!(
-        configured(Some(&config), None).panel_bg,
-        Some(Color::Rgb(26, 27, 38))
-    );
+    assert_eq!(configured(Some(&config), None).panel_bg, None);
     assert_eq!(
         configured(Some(&config), Some("light")).panel_bg,
         Some(Color::Rgb(239, 241, 245))
@@ -88,10 +82,7 @@ fn button_background_uses_the_herdr_surface_for_each_mode() {
         "##,
     )
     .unwrap();
-    assert_eq!(
-        configured(Some(&config), None).surface0,
-        Color::Rgb(36, 40, 59)
-    );
+    assert_eq!(configured(Some(&config), None).surface0, Color::Reset);
     assert_eq!(
         configured(Some(&config), Some("light")).surface0,
         Color::Rgb(204, 208, 218)

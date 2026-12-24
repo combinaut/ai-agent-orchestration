@@ -1,7 +1,7 @@
 use super::settings::App;
 use crossterm::{
     cursor::Show,
-    event::{self, DisableMouseCapture, EnableMouseCapture},
+    event::{DisableMouseCapture, EnableMouseCapture},
     execute,
     terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -31,12 +31,16 @@ pub(super) fn connected() -> bool {
     ) && rustix::termios::tcgetattr(stdin).is_ok()
 }
 
-pub(super) struct Screen;
+mod input;
+pub(super) use input::Input;
+pub(super) struct Screen(pub(super) Input);
 
 impl Screen {
     pub(super) fn enter() -> io::Result<(Self, DefaultTerminal)> {
         terminal::enable_raw_mode()?;
-        let guard = Self;
+        let mut guard = Self(Input::default());
+        tcflush(io::stdin(), QueueSelector::IFlush)?;
+        super::theme::initialize(&mut guard.0);
         execute!(io::stdout(), EnterAlternateScreen, EnableMouseCapture)?;
         let terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
         Ok((guard, terminal))
@@ -85,8 +89,8 @@ pub(super) fn signals() -> io::Result<Arc<AtomicBool>> {
 }
 fn drive_popup(app: &mut App, stop: &AtomicBool) -> io::Result<u8> {
     while !stop.load(Ordering::Relaxed) {
-        let (guard, mut terminal) = Screen::enter()?;
-        if drive(app, &mut terminal, stop).is_err() {
+        let (mut guard, mut terminal) = Screen::enter()?;
+        if drive(app, &mut terminal, stop, &mut guard.0).is_err() {
             return Ok(143);
         }
         drop(guard);
@@ -100,12 +104,16 @@ fn drive_popup(app: &mut App, stop: &AtomicBool) -> io::Result<u8> {
     Ok(143)
 }
 
-fn drive(app: &mut App, terminal: &mut DefaultTerminal, stop: &AtomicBool) -> io::Result<()> {
+fn drive(
+    app: &mut App,
+    terminal: &mut DefaultTerminal,
+    stop: &AtomicBool,
+    input: &mut Input,
+) -> io::Result<()> {
     let parent = rustix::process::getppid();
     let mut last = Instant::now();
     execute!(io::stdout(), terminal::BeginSynchronizedUpdate)?;
     draw(terminal, |f| app.draw(f))?;
-    tcflush(io::stdin(), QueueSelector::IFlush)?;
     execute!(io::stdout(), terminal::EndSynchronizedUpdate)?;
     app.ready();
     while !stop.load(Ordering::Relaxed) && !app.finished() && !app.open_editor {
@@ -117,8 +125,8 @@ fn drive(app: &mut App, terminal: &mut DefaultTerminal, stop: &AtomicBool) -> io
             app.refresh();
             last = Instant::now();
         }
-        if event::poll(Duration::from_millis(100))? {
-            app.event(&event::read()?);
+        if let Some(event) = input.next()? {
+            app.event(&event);
         } else if !refresh && !app.poll_doctor() && !app.poll_update() {
             continue;
         }

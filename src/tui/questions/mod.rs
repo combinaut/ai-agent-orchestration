@@ -6,11 +6,10 @@ use crate::{
     external::questions::{Document, FEED_ERROR},
 };
 use crossterm::{
-    event::{self, Event, KeyCode as Key, KeyEvent, KeyModifiers},
+    event::{Event, KeyCode as Key, KeyEvent, KeyModifiers},
     execute, terminal,
 };
 use ratatui::{Frame, layout::Rect, text::Text};
-use rustix::termios::{QueueSelector, tcflush};
 use std::{
     io::{self, IsTerminal},
     path::Path,
@@ -105,26 +104,25 @@ impl App {
     fn drive(&mut self) -> io::Result<ExitCode> {
         self.stop = window::signals()?;
         let parent = rustix::process::getppid();
-        let (_guard, mut term) = window::Screen::enter()?;
+        let (mut guard, mut term) = window::Screen::enter()?;
         execute!(io::stdout(), terminal::BeginSynchronizedUpdate)?;
         window::draw(&mut term, |f| self.draw(f))?;
-        tcflush(io::stdin(), QueueSelector::IFlush)?;
         execute!(io::stdout(), terminal::EndSynchronizedUpdate)?;
         let mut last = std::time::Instant::now();
         while !self.stop.load(Ordering::Relaxed) {
             if parent != rustix::process::getppid() || !window::connected() {
                 break;
             }
-            let ready = event::poll(Duration::from_millis(100))?;
-            if ready {
-                self.event(&event::read()?);
+            let input = guard.0.next()?;
+            if let Some(event) = &input {
+                self.event(event);
             }
             let mut changed = self.poll()?;
             if last.elapsed() >= Duration::from_secs(1) {
                 changed |= self.refresh();
                 last = std::time::Instant::now();
             }
-            if !changed && !ready {
+            if !changed && input.is_none() {
                 continue;
             }
             if matches!(self.mode, Mode::Exit) {

@@ -21,17 +21,15 @@ use crate::{
     external::setup::{Session, detect},
 };
 use crossterm::{
-    event::{self, Event, KeyCode as Key, KeyEvent, KeyModifiers},
+    event::{Event, KeyCode as Key, KeyEvent, KeyModifiers},
     execute, terminal,
 };
 use plan::Group;
 use ratatui::{DefaultTerminal, Frame, widgets::ListState};
-use rustix::termios::{QueueSelector, tcflush};
 use std::{
     io,
     process::ExitCode,
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
 };
 use tui_input::Input;
 
@@ -134,8 +132,8 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
     );
     app.configure(session);
     let stop = window::signals()?;
-    let (screen, mut term) = window::Screen::enter()?;
-    match drive(&mut app, session, &mut term, &stop) {
+    let (mut screen, mut term) = window::Screen::enter()?;
+    match drive(&mut app, session, &mut term, &stop, &mut screen.0) {
         Err(Error::Io(e))
             if e.kind() == io::ErrorKind::Interrupted || e.raw_os_error() == Some(5) =>
         {
@@ -160,11 +158,11 @@ fn drive(
     session: &mut Session,
     term: &mut DefaultTerminal,
     stop: &AtomicBool,
+    input: &mut window::Input,
 ) -> Result<(), Error> {
     let parent = rustix::process::getppid();
     execute!(io::stdout(), terminal::BeginSynchronizedUpdate)?;
     term.draw(|f| app.draw(f))?;
-    tcflush(io::stdin(), QueueSelector::IFlush).map_err(io::Error::from)?;
     execute!(io::stdout(), terminal::EndSynchronizedUpdate)?;
     app.ready = true;
     let mut config = session.config.clone();
@@ -175,11 +173,9 @@ fn drive(
         {
             return Err(io::Error::from(io::ErrorKind::Interrupted).into());
         }
-        if !event::poll(Duration::from_millis(100))? {
-            continue;
-        }
+        let Some(event) = input.next()? else { continue };
         let previous = app.stage;
-        app.event(&event::read()?);
+        app.event(&event);
         if app.stage == Stage::Plan && previous != Stage::Plan {
             recovery::preview(app, session, &mut config);
         }

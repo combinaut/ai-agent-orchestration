@@ -2,14 +2,13 @@ use super::{Screen, signals};
 use crate::external::popup::Session;
 use crossterm::{
     event::{
-        self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode as Key, KeyEventKind,
+        DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode as Key, KeyEventKind,
         KeyModifiers,
     },
     execute,
     terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate},
 };
 use ratatui::{DefaultTerminal, Frame};
-use rustix::termios::{QueueSelector, tcflush};
 use std::{
     io::{self, IsTerminal},
     process::ExitCode,
@@ -50,7 +49,7 @@ pub(in crate::tui) fn show(name: &str, app: &mut impl Panel) -> io::Result<ExitC
         return Err(io::Error::other("popup requires a terminal"));
     }
     let stop = signals()?;
-    let (_guard, mut terminal) = Screen::enter()?;
+    let (mut guard, mut terminal) = Screen::enter()?;
     let _paste = Paste;
     execute!(io::stdout(), EnableBracketedPaste, BeginSynchronizedUpdate)?;
     super::draw(&mut terminal, |f| app.draw(f))?;
@@ -58,9 +57,8 @@ pub(in crate::tui) fn show(name: &str, app: &mut impl Panel) -> io::Result<ExitC
     if !app.ready()? {
         return Ok(ExitCode::SUCCESS);
     }
-    tcflush(io::stdin(), QueueSelector::IFlush)?;
     execute!(io::stdout(), EndSynchronizedUpdate)?;
-    let closed = drive(app, &mut terminal, || {
+    let closed = drive(app, &mut terminal, &mut guard.0, || {
         stop.load(Ordering::Relaxed) || session.as_ref().is_some_and(Session::replaced)
     });
     Ok(if closed.is_ok() {
@@ -73,6 +71,7 @@ pub(in crate::tui) fn show(name: &str, app: &mut impl Panel) -> io::Result<ExitC
 fn drive(
     app: &mut impl Panel,
     terminal: &mut DefaultTerminal,
+    input: &mut super::Input,
     stop: impl Fn() -> bool,
 ) -> io::Result<()> {
     let parent = rustix::process::getppid();
@@ -86,12 +85,12 @@ fn drive(
         {
             return Err(io::Error::other("terminal closed"));
         }
-        let input = event::poll(Duration::from_millis(100))?;
-        if input && app.event(&event::read()?) {
+        let event = input.next()?;
+        if event.as_ref().is_some_and(|e| app.event(e)) {
             return Ok(());
         }
         let tick = last.elapsed() >= Duration::from_millis(200);
-        if !input && !tick {
+        if event.is_none() && !tick {
             continue;
         }
         if tick && app.tick() {

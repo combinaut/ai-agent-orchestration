@@ -127,3 +127,6 @@ fn named_doctor_page_receives_background_checks() {
 
 #[path = "popup/preview.rs"]
 mod preview;
+
+#[path = "popup/appearance.rs"]
+mod appearance;
