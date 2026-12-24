@@ -60,6 +60,19 @@ fn poll_socket(paths: &Paths, socket: &str) -> Result<()> {
     stage(&path, socket, &quota)
 }
 
+fn reserved(state: &Value, alert: &Value, now: f64) -> bool {
+    let Some(active) = state["active"].as_object() else {
+        return false;
+    };
+    active.values().any(|entry| {
+        let Some(at) = entry["at"].as_f64() else {
+            return false;
+        };
+        entry["key"] == alert["key"]
+            && (0.0..crate::domain::usage::POLL_SECONDS).contains(&(now - at))
+    })
+}
+
 fn stage(path: &Path, socket: &str, quota: &Quota) -> Result<()> {
     let guard = popup::lock(&path.with_extension("lock"))?;
     let mut state = read(path)?;
@@ -68,15 +81,7 @@ fn stage(path: &Path, socket: &str, quota: &Quota) -> Result<()> {
     let Some(alert) = quota.stage(&mut state, socket, now) else {
         return Ok(());
     };
-    if prior["active"].as_object().is_some_and(|active| {
-        active.values().any(|a| {
-            a["key"] == alert["key"]
-                && a["at"].as_f64().is_some_and(|at| {
-                    (0.0..crate::domain::usage::POLL_SECONDS).contains(&(now - at))
-                })
-        })
-    }) || popup::occupied()?
-    {
+    if reserved(&prior, &alert, now) || popup::occupied()? {
         return Ok(());
     }
     save(path, &state)?;
