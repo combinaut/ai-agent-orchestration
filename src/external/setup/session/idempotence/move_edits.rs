@@ -2,6 +2,40 @@ use super::{Error, Event, Session, env, fs, run_isolated};
 use crate::domain::setup::Action;
 
 #[test]
+fn setup_preserves_popup_edit_at_settings_write() {
+    use crate::{domain::settings::{Store, settings}, external::settings::popup::FileStore};
+    let key = "ORCH_TEST_POPUP_EDIT";
+    if env::var_os(key).is_none() {
+        return run_isolated("setup_preserves_popup_edit_at_settings_write", key, "1");
+    }
+    let home = env::current_dir().unwrap().join("home");
+    assert_eq!(env::var_os("HOME").unwrap(), home);
+    fs::create_dir(&home).unwrap();
+    let session = Session::open(false, Some("none".into())).unwrap();
+    let path = &session.facts.settings.path;
+    let mut saved = false;
+    let result = session.apply(&session.config, |_, action, event| {
+        if matches!(event, Event::Start) && matches!(action, Action::Write(p) if p == path) {
+            let (store, mut draft) = FileStore::open().unwrap();
+            assert_eq!(store.path(), path);
+            store.reload(&mut draft).unwrap();
+            let blocks = settings().find(|s| s.key == "statusline.blocks").unwrap();
+            draft.stage(blocks, "context").unwrap();
+            store.save(&mut draft).unwrap();
+            saved = true;
+        }
+        Ok(())
+    });
+    assert!(saved);
+    assert!(fs::read_to_string(path).unwrap().contains("[\"context\"]"));
+    if let Err(error) = result {
+        assert!(error.to_string().contains("changed during setup"), "{error}");
+        super::install(&Session::open(false, Some("none".into())).unwrap());
+    }
+    assert!(fs::read_to_string(path).unwrap().contains("[\"context\"]"));
+}
+
+#[test]
 fn refuses_live_input_changes() {
     check("refuses_live_input_changes", false);
 }

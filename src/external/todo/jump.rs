@@ -59,9 +59,20 @@ fn matches_owner(row: &Value, target: &str) -> bool {
         || row["terminal_title_stripped"] == target
         || row["tokens"]["session"] == target
         || (target == "Coordinator" && row["tokens"]["role"] == "coordinator")
-        || crate::external::status_file::workspace(target).is_some_and(|space| {
-            row["workspace_id"] == space && crate::domain::agents::architect::live_architect(row)
-        })
+        || matches_architect(row, target)
+}
+
+fn matches_architect(row: &Value, target: &str) -> bool {
+    use crate::external::status_file::{aliases, workspace};
+    if !crate::domain::agents::architect::live_architect(row) {
+        return false;
+    }
+    workspace(target).is_some_and(|space| row["workspace_id"] == space)
+        || ["terminal_title_stripped", "terminal_title", "name"]
+            .into_iter()
+            .filter_map(|key| row[key].as_str())
+            .chain(row["tokens"]["session"].as_str())
+            .any(|name| aliases(name).iter().any(|alias| alias == target))
 }
 
 fn agent<'a>(rows: &'a Value, target: &str) -> Option<&'a str> {
@@ -125,4 +136,15 @@ fn workspace_stem_focuses_live_architect_in_that_workspace() {
         }
     });
     assert_eq!(agent(&list, "workspace-w4"), Some("billing"));
+}
+
+#[test]
+fn legacy_status_names_focus_live_architect() {
+    let list = serde_json::json!({"result":{"agents":[
+        {"name":"billing","terminal_title_stripped":"Architect::Billing"},
+        {"name":"worker","tokens":{"role":"worker","session":"Billing"}}
+    ]}});
+    for target in ["architect-Billing", "arch-Billing"] {
+        assert_eq!(agent(&list, target), Some("billing"));
+    }
 }
