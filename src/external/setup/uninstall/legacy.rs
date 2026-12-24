@@ -16,6 +16,10 @@ impl Record {
         for path in manifest {
             if let Some(Entry::Link { target, .. }) = f.entries.get(path)
                 && (targets.get(path) == Some(target)
+                    || target.starts_with(&legacy)
+                        && !target
+                            .components()
+                            .any(|c| c == std::path::Component::ParentDir)
                     || path.strip_prefix(l.claude()).is_ok_and(|rel| {
                         legacy.join(rel) == *target || l.repo.join(rel) == *target
                     }))

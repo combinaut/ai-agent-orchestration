@@ -66,7 +66,9 @@ fn edit(doc: &mut Value, change: &Change, block: bool) -> Result<(), Error> {
             array(&mut doc["hooks"]["PreToolUse"])?.push(json!({"matcher":"Bash","hooks":[hook]}));
         }
         Change::RefreshGuard(cmd) => {
-            for group in array(&mut doc["hooks"]["PreToolUse"])? {
+            let groups = array(&mut doc["hooks"]["PreToolUse"])?;
+            super::hooks::legacy::prune(groups, Some(cmd));
+            for group in groups {
                 refresh(group, cmd, block);
             }
         }
@@ -104,8 +106,7 @@ pub(crate) fn documents(
     if !actions.iter().any(|a| matches!(a, Action::Merge(..))) {
         return Ok(files);
     }
-    let mut doc = serde_json::from_str(facts.content(&path).unwrap_or("{}"))
-        .map_err(|e| Error::Refused(e.to_string()))?;
+    let mut doc = super::hooks::settings(facts, &path).map_err(Error::Refused)?;
     for action in actions {
         if let Action::Merge(_, edit_hook) = action {
             edit(

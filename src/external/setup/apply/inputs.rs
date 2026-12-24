@@ -28,7 +28,7 @@ impl Writer<'_> {
         let f = self.facts;
         let original = if p == f.settings.path {
             self.original
-        } else if p == f.layout.claude_settings() || p == f.layout.codex_rules() {
+        } else if f.layout.hook_file(p) || p == f.layout.codex_rules() {
             f.content(p)
         } else if let Some(logical) = instruction(f, p) {
             f.content(&logical)

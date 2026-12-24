@@ -39,7 +39,8 @@ impl Record {
     ) -> Result<(), Error> {
         let p = f.layout.claude_settings();
         let before: Value =
-            serde_json::from_str(f.content(&p).unwrap_or("{}")).map_err(io::Error::other)?;
+            serde_json::from_str(f.content(&p).filter(|s| !s.is_empty()).unwrap_or("{}"))
+                .map_err(io::Error::other)?;
         let after: Value = serde_json::from_slice(bytes).map_err(io::Error::other)?;
         if !created && let Some(prior) = self.profiles.get(&file) {
             self.prior_hooks = Some((super::digest(&file)?, prior.clone()));
@@ -108,15 +109,16 @@ impl Hooks {
             }
             return Ok(());
         }
-        let mut doc: Value =
-            serde_json::from_slice(&fs::read(&self.path)?).map_err(io::Error::other)?;
+        let Some(mut doc) = read_hooks(&self.path, kept)? else {
+            return Ok(());
+        };
         self.report_changes(&doc, kept);
         let before = doc.clone();
         self.prune(&mut doc);
         if before == doc {
             return Ok(());
         }
-        if self.created && generated_only(&doc) {
+        if self.created && changes::generated_only(&doc) {
             fs::remove_file(&self.path)?;
             return Ok(());
         }
@@ -159,29 +161,6 @@ impl Hooks {
     }
 }
 
-fn generated_only(doc: &Value) -> bool {
-    let mut rest = doc.clone();
-    for key in ["SessionStart", "PreToolUse"] {
-        if rest["hooks"][key] == serde_json::json!([])
-            && let Some(hooks) = rest["hooks"].as_object_mut()
-        {
-            hooks.remove(key);
-        }
-    }
-    if rest["permissions"]["allow"] == serde_json::json!([])
-        && let Some(obj) = rest["permissions"].as_object_mut()
-    {
-        obj.remove("allow");
-    }
-    for key in ["hooks", "permissions"] {
-        if rest[key] == serde_json::json!({})
-            && let Some(obj) = rest.as_object_mut()
-        {
-            obj.remove(key);
-        }
-    }
-    rest == serde_json::json!({})
-}
 pub(super) fn regular(p: &Path) -> bool {
     p.is_file() && !p.is_symlink() && p.canonicalize().is_ok_and(|q| q == p)
 }
@@ -197,3 +176,16 @@ pub(super) fn replace(path: &Path, text: &str) -> Result<(), Error> {
 
 mod changes;
 mod legacy;
+
+pub(super) fn read_hooks(path: &Path, kept: &mut Vec<String>) -> Result<Option<Value>, Error> {
+    match serde_json::from_slice(&fs::read(path)?) {
+        Ok(doc) => Ok(Some(doc)),
+        Err(error) => {
+            kept.push(format!(
+                "{} because its JSON is invalid ({error}).",
+                path.display()
+            ));
+            Ok(None)
+        }
+    }
+}

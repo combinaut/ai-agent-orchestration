@@ -137,3 +137,16 @@ fn closing_probes_stops_the_group_and_refuses_more() {
     });
     assert!(probes.run(Exec::cmd("true"), TEST_DEADLINE).is_err());
 }
+
+#[test]
+fn probe_limit_rejects_overflow_and_close_stops_all_groups() {
+    let probes = Probes::default();
+    let mut jobs: Vec<_> = (0..PROBE_LIMIT)
+        .map(|_| probes.start(Exec::cmd("sleep").arg("10")).unwrap())
+        .collect();
+    assert!(probes.start(Exec::cmd("true")).is_err());
+    probes.close();
+    for (job, _) in &mut jobs {
+        assert!(!job.wait().unwrap().success());
+    }
+}

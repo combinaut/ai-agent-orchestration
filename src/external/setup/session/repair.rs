@@ -11,13 +11,13 @@ pub(crate) fn repair(step: Repair) -> Result<(), Error> {
     } {
         return super::super::herdr_hook::repair(&home, hook);
     }
-    let links = step != Repair::Watchers;
+    let links = !matches!(step, Repair::Watchers | Repair::Guards);
     let mut facts = inspect_locked(None, links, Some("none".into()), true, false)?;
     if !super::super::relocate::complete(&facts.layout.orch)? {
         return Err(Error::Refused("Run orch setup before repairs".into()));
     }
     let _new = Lock::acquire(facts.layout.orch.join("setup/install.lock"))?;
-    if facts.units.home_mismatch() {
+    if step != Repair::Guards && facts.units.home_mismatch() {
         println!("{}", crate::domain::setup::WATCHER_HOME_NOTICE);
         return Ok(());
     }
@@ -27,11 +27,14 @@ pub(crate) fn repair(step: Repair) -> Result<(), Error> {
     } else {
         String::new()
     };
-    execute(&facts, &actions, &config)
+    execute(&facts, &actions, &config, step)
 }
 
-fn execute(facts: &Facts, actions: &[Action], config: &str) -> Result<(), Error> {
+fn execute(facts: &Facts, actions: &[Action], config: &str, step: Repair) -> Result<(), Error> {
     let mut writer = apply::Writer::new(facts, actions, config)?;
+    if step == Repair::Guards {
+        writer.record = Some(super::super::uninstall::Record::load(&facts.layout.orch)?);
+    }
     let mut failures = vec![];
     for action in actions {
         println!("{action}");

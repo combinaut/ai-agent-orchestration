@@ -26,7 +26,19 @@ fn record_data(old: &Path, dest: &Path) -> Result<String, Error> {
 
 pub(super) fn verify(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
     let entry = path(layout, old)?;
-    if entry.is_symlink() || fs::read_to_string(&entry)? != record_data(old, dest)? {
+    if entry.is_symlink() {
+        return Err(conflict(&entry));
+    }
+    let saved = fs::read_to_string(&entry)?;
+    if old == layout.claude().join("coordinator/statusline-blocks")
+        && old.is_file()
+        && let Ok(doc) = serde_json::from_str::<serde_json::Value>(&saved)
+        && doc["from"] == serde_json::json!(old)
+        && doc["to"] == serde_json::json!(dest)
+    {
+        return Ok(());
+    }
+    if saved != record_data(old, dest)? {
         return Err(conflict(&entry));
     }
     Ok(())

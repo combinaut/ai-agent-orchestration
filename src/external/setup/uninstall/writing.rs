@@ -16,11 +16,12 @@ impl Record {
             path.file_name()
                 .ok_or_else(|| Error::Refused("Missing filename".into()))?,
         );
-        let settings = l.claude_settings();
+        let matches =
+            |p: &Path| path == p || p.is_symlink() && p.canonicalize().is_ok_and(|q| q == file);
         let keys = apply::keys::path(&l.home);
-        if path == settings || settings.is_symlink() && settings.canonicalize()? == file {
+        if matches(&l.claude_settings()) {
             self.hooks(f, file, bytes, !existing)?;
-        } else if path == l.codex.join("hooks.json") {
+        } else if matches(&l.codex.join("hooks.json")) {
             self.codex_guards.entry(file).or_insert(!existing);
         } else if path == keys
             || path == l.codex_rules()

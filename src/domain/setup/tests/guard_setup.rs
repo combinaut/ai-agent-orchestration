@@ -76,3 +76,22 @@ fn empty_codex_models_disable_inferred_hooks() {
     .unwrap();
     assert!(!HerdrHook::Codex.enabled(&settings));
 }
+
+#[test]
+fn agy_upgrade_keeps_personal_hooks() {
+    let mut f = fixture();
+    let path = f.layout.plugin().join("hooks.json");
+    let cmd = "ORCH_CONFIG=/config python3 -I -S ~/.claude/hooks/guard-bash-agy.py";
+    let hooks =
+        json!([{"type":"command","command":cmd,"timeout":10},{"type":"command","command":"mine"}]);
+    let group = json!({"matcher":"run_command|manage_task","hooks":hooks});
+    let old = json!({"ai-agent-orchestration-guard-bash":{"PreToolUse":[group]},"personal":{}});
+    f.entries.insert(path.clone(), Entry::File(old.to_string()));
+    let files = documents(&f, &plan(&f)).unwrap();
+    assert!(
+        files[&path].contains("mine")
+            && files[&path].contains("personal")
+            && files[&path].contains("orch guard --agy")
+            && !files[&path].contains("guard-bash-agy.py")
+    );
+}

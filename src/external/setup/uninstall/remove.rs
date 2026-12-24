@@ -80,6 +80,24 @@ impl Plan {
             self.services(&mut kept)?;
         }
         self.plugins(&mut kept);
+        self.remove_integrations(&mut kept);
+        self.record.remove_hooks(&mut kept)?;
+        self.record.remove_blocks(&mut kept)?;
+        let remaining = self.links(&mut kept)?;
+        self.remove_files(skip_services, &mut kept)?;
+        if remaining {
+            kept.push("Installation record and data because some kit links remain. Restore their parent paths and rerun uninstall.".into());
+            return Ok(kept);
+        }
+        if delete {
+            fs::remove_dir_all(&self.root)?;
+        } else {
+            fs::remove_file(path(&self.root))?;
+        }
+        Ok(kept)
+    }
+
+    fn remove_integrations(&self, kept: &mut Vec<String>) {
         let hooks = HerdrHook::ALL.into_iter().flat_map(|hook| {
             self.record
                 .owned_hooks(hook)
@@ -91,16 +109,6 @@ impl Plan {
                 kept.push(format!("{} because {reason}.", hook.label()));
             }
         }
-        self.record.remove_hooks(&mut kept)?;
-        self.record.remove_blocks(&mut kept)?;
-        self.links(&mut kept)?;
-        self.remove_files(skip_services, &mut kept)?;
-        if delete {
-            fs::remove_dir_all(&self.root)?;
-        } else {
-            fs::remove_file(path(&self.root))?;
-        }
-        Ok(kept)
     }
 
     fn remove_files(&self, skip_services: bool, kept: &mut Vec<String>) -> Result<(), Error> {
@@ -109,7 +117,7 @@ impl Plan {
                 continue;
             }
             if shared::regular(p) && digest(p)? == *hash {
-                fs::remove_file(p)?;
+                remove_managed_file(p, kept)?;
             } else if p.is_symlink() || p.try_exists()? {
                 kept.push(format!(
                     "{} because the file or its path changed.",
@@ -120,12 +128,14 @@ impl Plan {
         Ok(())
     }
 
-    fn links(&self, kept: &mut Vec<String>) -> Result<(), Error> {
+    fn links(&self, kept: &mut Vec<String>) -> Result<bool, Error> {
+        let mut remaining = false;
         for (p, target) in self.record.links.iter().rev() {
             if !p.is_symlink() && !p.try_exists()? {
                 continue;
             }
             if !self.safe_parent(p) {
+                remaining |= fs::read_link(p).ok().as_ref() == Some(target);
                 kept.push(format!("{} because its parent path changed.", p.display()));
             } else if fs::read_link(p).ok().as_ref() != Some(target) {
                 kept.push(format!("{} because the link was replaced.", p.display()));
@@ -133,7 +143,7 @@ impl Plan {
                 fs::remove_file(p)?;
             }
         }
-        Ok(())
+        Ok(remaining)
     }
 
     fn safe_parent(&self, p: &Path) -> bool {
@@ -168,5 +178,20 @@ fn parent_unchanged(p: &Path, home: &Path) -> bool {
             .ancestors()
             .skip(1)
             .take_while(|d| *d != home)
-            .any(Path::is_symlink)
+            .any(|dir| dir != home.join(".claude") && dir.is_symlink())
+}
+
+fn remove_managed_file(path: &Path, kept: &mut Vec<String>) -> Result<(), Error> {
+    if !path.ends_with(".gemini/config/plugins/ai-agent-orchestration/hooks.json") {
+        return Ok(fs::remove_file(path)?);
+    }
+    let Some(mut doc) = shared::read_hooks(path, kept)? else {
+        return Ok(());
+    };
+    crate::domain::setup::prune_agy(&mut doc);
+    if doc == serde_json::json!({}) {
+        return Ok(fs::remove_file(path)?);
+    }
+    let text = serde_json::to_string_pretty(&doc).map_err(std::io::Error::other)?;
+    shared::replace(path, &format!("{text}\n"))
 }

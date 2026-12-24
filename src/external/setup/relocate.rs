@@ -108,11 +108,14 @@ fn pending(layout: &Layout, old: &Path, dest: &Path, done: bool) -> Result<bool,
         aliases::check_target(layout, old, dest, done)?;
         return Ok(false);
     }
-    if done
-        || aliases::linked_parent(layout, old)?
-        || old.starts_with(dest)
-        || dest.starts_with(old)
-    {
+    if done {
+        return Err(Error::Refused(format!(
+            "Compare the old path {} with {}. Save any edits from the old path, move it aside and run orch setup again.",
+            old.display(),
+            dest.display()
+        )));
+    }
+    if aliases::linked_parent(layout, old)? || old.starts_with(dest) || dest.starts_with(old) {
         return Err(conflict(old));
     }
     if staged(dest) {

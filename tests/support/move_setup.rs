@@ -164,3 +164,24 @@ fn private_legacy_data() {
 
 #[path = "move_recovery.rs"]
 mod recovery;
+
+#[path = "setup_repairs.rs"]
+mod repairs;
+
+#[test]
+fn retained_links_keep_the_uninstall_record() {
+    let tmp = home();
+    let root = tmp.path();
+    install(root);
+    let dir = root.join(".local/bin");
+    let saved = root.join("saved");
+    fs::rename(&dir, &saved).unwrap();
+    symlink(&saved, &dir).unwrap();
+    let summary = run(command(root, "uninstall").args(["--yes", "--delete-data"]));
+    assert!(summary.contains("kit links remain"));
+    assert!(root.join(".orch/setup/install.json").is_file());
+    fs::remove_file(&dir).unwrap();
+    fs::rename(saved, &dir).unwrap();
+    remove(root);
+    assert!(!dir.join("orch-signal").is_symlink());
+}

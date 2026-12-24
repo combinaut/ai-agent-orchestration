@@ -163,12 +163,13 @@ impl<'a> Writer<'a> {
         if let Some(change) = self.facts.settings.conversions.get(p) {
             return self.convert(p, change);
         }
-        let dest =
-            if p.is_symlink() && (p == self.facts.settings.path || p.ends_with("settings.json")) {
-                p.canonicalize()?
-            } else {
-                p.into()
-            };
+        let dest = if p.is_symlink()
+            && (p == self.facts.settings.path || self.facts.layout.hook_file(p))
+        {
+            p.canonicalize()?
+        } else {
+            p.into()
+        };
         let body = self
             .files
             .remove(p)

@@ -1,12 +1,15 @@
 use super::{Facts, Path, Value, changes};
 
-pub(super) fn settings(facts: &Facts, path: &Path) -> Result<Value, String> {
+pub(in crate::domain::setup) fn settings(facts: &Facts, path: &Path) -> Result<Value, String> {
     if !facts.entries.contains_key(path) {
         return Ok(serde_json::json!({}));
     }
     let text = facts
         .content(path)
         .ok_or_else(|| format!("{}: expected a readable settings file", path.display()))?;
+    if text.is_empty() && path == facts.layout.claude_settings() {
+        return Ok(serde_json::json!({}));
+    }
     let doc: Value =
         serde_json::from_str(text).map_err(|err| format!("{}: {err}", path.display()))?;
     if !doc.is_object() || doc.get("hooks").is_some_and(|v| !v.is_object()) {
@@ -44,4 +47,9 @@ pub(super) fn has_guard(cmd: &str, guard: &str) -> bool {
         return false;
     };
     exe == "orch" && arg == "guard" && env.iter().all(|s| s.contains('='))
+}
+impl crate::domain::setup::Layout {
+    pub(crate) fn hook_file(&self, path: &Path) -> bool {
+        path == self.claude_settings() || path == self.codex.join("hooks.json")
+    }
 }

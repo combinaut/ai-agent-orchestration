@@ -8,6 +8,8 @@ use std::{
 };
 use subprocess::{Exec, ExecExt, Job, Redirection, unix::ExitStatusExt as _};
 
+mod signals;
+pub(crate) use signals::watch_downloads;
 pub(crate) const PROBE_LIMIT: usize = 8;
 pub(crate) const LIMIT: Duration = Duration::from_secs(10);
 pub(crate) const DOWNLOAD: Duration = Duration::from_secs(300);
@@ -34,6 +36,11 @@ fn execute(command: Exec, limit: Duration) -> io::Result<Output> {
     capture_command(command.stdin(Redirection::Null), limit)
 }
 pub(crate) fn capture_command(command: Exec, limit: Duration) -> io::Result<Output> {
+    if limit == DOWNLOAD
+        && let Some(probes) = signals::DOWNLOADS.get()
+    {
+        return probes.run(command, limit);
+    }
     Probes::default().run(command, limit)
 }
 #[derive(Default, Clone)]

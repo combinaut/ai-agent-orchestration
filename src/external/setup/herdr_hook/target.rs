@@ -15,6 +15,9 @@ fn settings(path: &Path) -> Result<Value, Error> {
         Err(e) if e.kind() == io::ErrorKind::NotFound && !path.is_symlink() => {
             return Ok(serde_json::json!({}));
         }
+        Ok(meta) if meta.is_file() && meta.len() == 0 && path.ends_with("settings.json") => {
+            return Ok(serde_json::json!({}));
+        }
         Ok(meta) if meta.is_file() && meta.len() <= 16 * 1024 * 1024 => {
             serde_json::from_slice(&fs::read(path)?).map_err(io::Error::other)?
         }

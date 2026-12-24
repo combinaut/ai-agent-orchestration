@@ -193,3 +193,6 @@ fn migration_skips_disabled_plugins_keys_and_hooks() {
             .contains("todo-plugin")
     );
 }
+
+#[path = "guard_repair.rs"]
+mod guard_repair;

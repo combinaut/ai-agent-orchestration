@@ -14,7 +14,7 @@ mod links;
 mod rules;
 mod services;
 pub(crate) mod tools;
-pub(crate) use hooks::quote;
+pub(crate) use hooks::{agy::prune_agy, quote, scripts};
 pub(crate) use services::substitute;
 
 pub(crate) use action::{Action, HerdrHook};

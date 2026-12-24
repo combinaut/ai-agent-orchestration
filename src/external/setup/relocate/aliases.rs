@@ -135,8 +135,16 @@ pub(super) fn install(layout: &Layout) -> Result<(), Error> {
 
 pub(super) fn create(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Error> {
     super::journal::alias(layout, old, dest)?;
-    symlink(dest, old)?;
-    Ok(())
+    match symlink(dest, old) {
+        Err(e)
+            if e.kind() == std::io::ErrorKind::AlreadyExists
+                && !old.is_symlink()
+                && paths::usage_cache(layout, old, dest) =>
+        {
+            super::runtime::cache(layout, old, dest)
+        }
+        result => Ok(result?),
+    }
 }
 
 pub(super) fn check_link(

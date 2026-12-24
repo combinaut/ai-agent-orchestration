@@ -5,7 +5,8 @@ mod failure;
 mod files;
 mod integrations;
 use files::Change;
-use files::copy_tree;
+mod backup;
+use backup::copy_tree;
 
 #[derive(Default)]
 pub(super) struct Transaction {
@@ -45,7 +46,7 @@ impl Transaction {
                 .chain(&facts.settings.migration)
             {
                 let rel = old.strip_prefix(l.claude()).map_err(io::Error::other)?;
-                copy_tree(old, &backup.join(rel))?;
+                copy_tree(old, &backup.join(rel), true)?;
             }
         }
         tx.record.prepare(facts)?;
@@ -181,4 +182,12 @@ impl Transaction {
         }
         Ok(())
     }
+}
+
+#[test]
+fn backup_skips_vanished_source() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dest = tmp.path().join("backup");
+    copy_tree(&tmp.path().join("gone"), &dest, true).unwrap();
+    assert!(!dest.exists());
 }

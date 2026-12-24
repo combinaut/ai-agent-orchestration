@@ -1,4 +1,5 @@
 use super::super::git;
+use super::backup::copy_tree;
 use super::{Error, Layout, Path, PathBuf, Transaction, apply, fs, io};
 use tempfile::TempDir;
 use walkdir::WalkDir;
@@ -37,7 +38,7 @@ impl Change {
             }
             Self::Snapshot(p, tmp) => {
                 remove(p)?;
-                copy_tree(&tmp.path().join("original"), p)?;
+                copy_tree(&tmp.path().join("original"), p, false)?;
             }
         }
         Ok(())
@@ -73,30 +74,6 @@ fn restore(repo: &Path, branch: &str, old: &str, new: &str) -> Result<(), Error>
     Ok(())
 }
 
-pub(in crate::external::setup) fn copy_tree(src: &Path, dest: &Path) -> Result<(), Error> {
-    fs::create_dir_all(apply::parent(dest)?)?;
-    for entry in WalkDir::new(src).follow_root_links(false) {
-        let entry = entry.map_err(io::Error::other)?;
-        let path = entry.path();
-        let target = if path == src {
-            dest.into()
-        } else {
-            dest.join(path.strip_prefix(src).map_err(io::Error::other)?)
-        };
-        if path.is_symlink() {
-            std::os::unix::fs::symlink(fs::read_link(path)?, target)?;
-        } else if path.is_dir() {
-            fs::create_dir(&target)?;
-            fs::set_permissions(target, path.metadata()?.permissions())?;
-        } else if path.is_file() {
-            fs::copy(path, target)?;
-        } else {
-            return Err(Error::Refused(format!("Cannot back up {}", path.display())));
-        }
-    }
-    Ok(())
-}
-
 impl Transaction {
     pub(super) fn writes(&mut self, writer: &mut apply::Writer<'_>) {
         let published = writer.published.take();
@@ -115,7 +92,7 @@ impl Transaction {
     }
     pub(super) fn snapshot(&mut self, p: &Path) -> Result<(), Error> {
         let tmp = tempfile::tempdir()?;
-        copy_tree(p, &tmp.path().join("original"))?;
+        copy_tree(p, &tmp.path().join("original"), false)?;
         self.changes.push(Change::Snapshot(p.into(), tmp));
         Ok(())
     }

@@ -52,3 +52,35 @@ impl Context {
             .map_or(Status::Unavailable, |text| status(&text, &dir, hook))
     }
 }
+
+impl Context {
+    pub(super) fn guards(&self) -> Finding {
+        let claude =
+            variable("CLAUDE_CONFIG_DIR").map_or_else(|| self.home.join(".claude"), PathBuf::from);
+        let mut missing = vec![];
+        for path in [
+            claude.join("settings.json"),
+            self.codex.join("hooks.json"),
+            self.home
+                .join(".gemini/config/plugins/ai-agent-orchestration/hooks.json"),
+        ] {
+            let Some(doc) = std::fs::read(&path)
+                .ok()
+                .and_then(|data| serde_json::from_slice(&data).ok())
+            else {
+                continue;
+            };
+            missing.extend(
+                crate::domain::setup::scripts(&doc, &self.home)
+                    .filter(|script| matches!(script.try_exists(), Ok(false)))
+                    .map(|script| {
+                        format!("{} references missing {}", path.display(), script.display())
+                    }),
+            );
+        }
+        if missing.is_empty() {
+            return Finding::good("No missing guard scripts found.");
+        }
+        Finding::bad(missing.join(". ")).with_repair(Repair::Guards)
+    }
+}

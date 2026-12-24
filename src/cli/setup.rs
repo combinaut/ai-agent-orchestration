@@ -60,8 +60,10 @@ impl Setup {
             println!("{}", crate::external::setup::repo_path()?.display());
             return Ok(ExitCode::SUCCESS);
         }
+        let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
+        crate::external::setup::child::watch_downloads(interactive)?;
         let mut session = Session::open(self.links_only, self.env)?;
-        if io::stdin().is_terminal() && io::stdout().is_terminal() {
+        if interactive {
             return crate::tui::setup::run(&mut session);
         }
         plain::run(&session)?;

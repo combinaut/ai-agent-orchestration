@@ -79,3 +79,10 @@ mod tests {
         ));
     }
 }
+
+#[test]
+fn configure_disables_todo_popup() {
+    let mut facts = Facts::default();
+    configure(&mut facts, "herdr.todo_popup=false", None).unwrap();
+    assert!(facts.settings.disabled.contains("todo"));
+}

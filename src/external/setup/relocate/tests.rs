@@ -135,7 +135,12 @@ fn completed_migration_refuses_split_state_and_replaced_parents() {
     journal::save(&layout.orch.join("setup/journal/complete"), b"1\n").unwrap();
     fs::remove_file(&old).unwrap();
     seed(&old.join("answer"));
-    assert!(inspect(&layout).is_err());
+    assert!(
+        inspect(&layout)
+            .unwrap_err()
+            .to_string()
+            .contains("move it aside")
+    );
     assert_eq!(
         read(&layout.orch.join("state/signals/question")).unwrap(),
         "held"

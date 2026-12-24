@@ -17,8 +17,9 @@ impl Record {
                 ));
                 continue;
             }
-            let mut doc: Value =
-                serde_json::from_slice(&fs::read(path)?).map_err(io::Error::other)?;
+            let Some(mut doc) = shared::read_hooks(path, kept)? else {
+                continue;
+            };
             if !remove_guard(&mut doc) {
                 kept.push(format!(
                     "{} because the Codex guard changed or was removed.",
