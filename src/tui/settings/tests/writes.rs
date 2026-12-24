@@ -154,7 +154,7 @@ fn status_conflict_can_be_reverted_and_edited() {
     fs::write(app.store.path(), "statusline.blocks = [\"repo\"]").unwrap();
     type_text(&mut app, "a");
     assert!(app.notice.contains("changed"));
-    assert!(app.footer().contains("r revert"));
+    assert!(app.footer(usize::MAX).contains("r revert"));
     type_text(&mut app, "r");
     assert!(app.draft.edits.is_empty());
     assert_eq!(app.preview().to_string(), "my-repo");

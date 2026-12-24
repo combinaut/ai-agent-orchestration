@@ -73,20 +73,10 @@ impl Groups {
         self.fill(usage);
     }
     fn fill(&mut self, mut usage: [usize; SWATCHES.len()]) {
-        let mut pending = Vec::new();
-        for (i, key) in self.order.iter().enumerate() {
+        for key in &self.order {
             if self.colors.contains_key(key) {
                 continue;
             }
-            let n = i % SWATCHES.len();
-            if usage[n] > 0 {
-                pending.push(key);
-                continue;
-            }
-            usage[n] += 1;
-            self.colors.insert(key.clone(), SWATCHES[n].0.into());
-        }
-        for key in pending {
             let n = (0..SWATCHES.len())
                 .min_by_key(|n| usage[*n])
                 .unwrap_or_default();
@@ -153,5 +143,40 @@ mod tests {
         let resolved = Groups::resolve(&data, saved);
         assert_eq!(resolved.colors["a00"], "Red");
         assert_eq!(resolved.colors["a15"], "Blue");
+    }
+
+    #[test]
+    fn fill_picks_first_free_old_colour_and_skips_coordinator_teal() {
+        let workspaces: Vec<_> = (0..10)
+            .map(|i| json!({"workspace_id": format!("a{i:02}")}))
+            .collect();
+        let panes: Vec<_> = (0..10)
+            .map(|i| json!({"workspace_id": format!("a{i:02}"), "tokens": {"role": "architect"}}))
+            .collect();
+        let data: Snapshot = serde_json::from_value(json!({
+            "workspaces": workspaces,
+            "panes": panes,
+        }))
+        .unwrap();
+        let mut saved = Groups::default();
+        let used = [
+            "Blue", "Ochre", "Green", "Pink", "Indigo", "Cyan", "Teal", "Orange", "Yellow",
+        ];
+        for (i, name) in used.iter().enumerate() {
+            saved.colors.insert(format!("a{i:02}"), (*name).into());
+        }
+        let resolved = Groups::resolve(&data, saved);
+        assert_eq!(resolved.colors["a09"], "Violet");
+
+        let mut ws = vec![json!({"workspace_id": "coord"})];
+        let mut ps = vec![json!({"workspace_id": "coord", "tokens": {"role": "coordinator"}})];
+        for i in 0..8 {
+            ws.push(json!({"workspace_id": format!("n{i:02}")}));
+            ps.push(json!({"workspace_id": format!("n{i:02}"), "tokens": {"role": "architect"}}));
+        }
+        let coord_data: Snapshot =
+            serde_json::from_value(json!({"workspaces": ws, "panes": ps})).unwrap();
+        let coord_groups = Groups::resolve(&coord_data, Groups::default());
+        assert_eq!(coord_groups.colors["n07"], "Orange");
     }
 }

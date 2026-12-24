@@ -29,12 +29,7 @@ impl App {
         lines.join("\n")
     }
 
-    #[cfg(test)]
-    pub(super) fn footer(&self) -> String {
-        self.footer_for(usize::MAX)
-    }
-
-    pub(super) fn footer_for(&self, max_width: usize) -> String {
+    pub(super) fn footer(&self, max_width: usize) -> String {
         let text = match &self.focus {
             Focus::Edit(_, editor) => editor.footer().into(),
             Focus::Filter => "Enter matches  Esc back".into(),
@@ -78,14 +73,13 @@ fn fit_esc_back(text: &str, max_width: usize) -> String {
         return text.to_owned();
     };
     let mut parts: Vec<&str> = prefix.split(" · ").collect();
-    while parts.len() > 1 {
+    loop {
         let candidate = format!("{}  Esc back", parts.join(" · "));
-        if candidate.width() <= max_width {
+        if candidate.width() <= max_width || parts.len() <= 1 {
             return candidate;
         }
         parts.remove(parts.len() - 2);
     }
-    text.to_owned()
 }
 
 #[cfg(test)]
@@ -96,4 +90,7 @@ fn fit_esc_back_drops_middle_hints_to_fit_44_columns() {
     assert!(fitted.ends_with("s confirm  Esc back"), "{fitted}");
     assert!(fitted.width() <= 42, "{fitted}");
     assert_eq!(fit_esc_back(full, 100), full);
+
+    let two = "Enter edit · s confirm  Esc back";
+    assert_eq!(fit_esc_back(two, 20), "s confirm  Esc back");
 }

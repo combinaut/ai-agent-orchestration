@@ -92,7 +92,7 @@ impl App {
         self.footer_buttons(frame, area);
         let width = area.width.saturating_sub(2);
         let wrap = Wrap { trim: true };
-        let keys = Paragraph::new(self.footer_for(usize::from(width)))
+        let keys = Paragraph::new(self.footer(usize::from(width)))
             .wrap(wrap)
             .style(HINT);
         let hints = height(&keys, width)
