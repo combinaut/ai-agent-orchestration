@@ -58,6 +58,38 @@ fn watcher_errors() {
 }
 
 #[test]
+fn failed_usage_pass_retries_only_in_loop() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    fs::create_dir_all(home.join(".claude/coordinator/usage-cache.json")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_orch"));
+    command
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", home)
+        .env("ORCH_WATCHERS_SERVICE", "0")
+        .args(["watch", "usage"]);
+    let once = command.arg("--once").output().unwrap();
+    assert_eq!(once.status.code(), Some(73), "{once:?}");
+    let log = home.join("errors");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_orch"))
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", home)
+        .env("ORCH_WATCHERS_SERVICE", "0")
+        .args(["watch", "usage", "--interval", "1"])
+        .stderr(fs::File::create(&log).unwrap())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let count = wait_for_passes(&log, &mut child, deadline, &["watch", "usage"]);
+    let _ = child.kill();
+    child.wait().unwrap();
+    assert!(count >= 2);
+    assert!(fs::read_to_string(log).unwrap().contains("usage:"));
+}
+
+#[test]
 fn usage_watch_loops_by_default_and_accepts_loop_with_state_dir() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();

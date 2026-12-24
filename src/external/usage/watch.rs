@@ -25,14 +25,24 @@ pub(crate) fn enabled() -> bool {
 }
 
 fn pass(signal: &AtomicUsize) -> io::Result<()> {
-    let started = Instant::now();
-    let stop =
-        || signal.load(Ordering::Relaxed) != 0 || started.elapsed() >= Duration::from_secs(30);
-    if !enabled() || stop() {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    if !enabled() {
         return Ok(());
     }
     let paths = Paths::for_settings().map_err(io::Error::other)?;
-    collect::refresh(&paths.claude, &stop, false, None)
+    refresh(&paths, signal, deadline)
+}
+
+fn refresh(paths: &Paths, signal: &AtomicUsize, deadline: Instant) -> io::Result<()> {
+    let stop = || signal.load(Ordering::Relaxed) != 0 || Instant::now() >= deadline;
+    collect::refresh(&paths.claude, &stop, false, None)?;
+    if stop() && signal.load(Ordering::Relaxed) == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "usage refresh deadline exceeded",
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn watch(repeat: bool, interval: Duration, dir: Option<&Path>) -> io::Result<u8> {
@@ -65,9 +75,12 @@ fn run(
         {
             record(dir, result.is_ok())?;
         }
-        result?;
         if !repeat {
+            result?;
             break;
+        }
+        if let Err(error) = result {
+            eprintln!("usage: {error}");
         }
         pause(interval, signal);
         if signal.load(Ordering::Relaxed) != 0 {
@@ -86,4 +99,16 @@ fn pause(interval: Duration, signal: &AtomicUsize) {
                 .min(Duration::from_millis(100)),
         );
     }
+}
+
+#[test]
+fn expired_refresh_fails_and_shutdown_succeeds() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::resolve(|key| (key == "HOME").then(|| home.path().into())).unwrap();
+    let signal = AtomicUsize::new(0);
+    let deadline = Instant::now();
+    let error = refresh(&paths, &signal, deadline).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    signal.store(143, Ordering::Relaxed);
+    refresh(&paths, &signal, deadline).unwrap();
 }
