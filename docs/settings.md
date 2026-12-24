@@ -18,7 +18,7 @@ Use **↑/↓** to select a page. Press **→** or **Enter** to focus the page a
 
 In **Models**, **Panels**, **Source control** and **Advanced**, press **Enter** to edit a setting, **u** to stage its default or **/** to filter. In model and effort lists, press **Enter** to pick a value or **Esc** to cancel. Choose **Other…** to enter a custom model ID. In **Advanced**, **o** opens the settings file in your editor.
 
-In **Doctor**, press **Enter** on a check to preview its fix (or **f** to fix all), **r** to rerun checks, **i** for AI advice when `doctor.ai` is enabled, and **l** to view the fix log. In a preview or log, press **Esc** to return.
+In **Doctor**, press **Enter** on a check to preview its fix (or **f** to fix all), **r** to rerun checks, **i** for AI advice when `doctor.ai` is enabled, and **l** to view the fix log. In a preview or log, press **Esc** to return. Doctor checks settings, watcher heartbeats (passing when `watchers.service = false`), published releases and clone state, Herdr and its Claude and Codex hooks, obsolete guard script references (**Guard hooks**), Gemini and Codex rules, worktrees, heavy slots, bindings, and tool versions. From a terminal, run `orch doctor` (with optional `--json`, `--ai`, `--advisor`, or `--check watchers`).
 
 Press **a** to apply changes across all pages. A dot marks each page with changes waiting to be applied. **Esc** cancels the active editor or picker. When the list or a page has focus, **Esc** closes settings and asks what to do with any pending changes.
 

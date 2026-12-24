@@ -20,7 +20,7 @@ If the Pages URL is unavailable, use the raw installer from GitHub.
 /bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
 ```
 
-[`get.sh`](../get.sh) verifies the release binary against its SHA-256 file and installs it at `~/.local/bin/orch`. If the installer prints an `export PATH` command, run it in your terminal and add it to your shell profile for future sessions.
+[`get.sh`](../get.sh) verifies the release binary against its SHA-256 file and installs it at `~/.local/bin/orch`. When replacing a different binary or symlink, it keeps one owned backup at `~/.local/bin/orch.previous`, reusing that backup on later upgrades and picking a numbered name when an unowned file is already there. Reinstalling the same binary leaves existing backups alone. If the installer prints an `export PATH` command, run it in your terminal and add it to your shell profile for future sessions.
 
 ## 2. Set up
 
@@ -44,13 +44,15 @@ Use Tab to select a tool and Space to toggle it, or click its checkbox. Press En
 
 For Claude Code, setup registers the `SessionStart` update check, the `PreToolUse` `Bash` guard hook, and the status line in `~/.claude/settings.json`. If Claude settings or the managed Codex rules markers are invalid, setup stops before installing anything. Fix the named file and rerun setup.
 
-When Codex is selected, setup adds `orch guard --codex` to `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). Open `/hooks` in Codex, review the Bash guard and trust it. Codex skips new or changed hooks until you trust them. Hooks are enabled by default. If you disabled them, set `features.hooks = true` in the Codex configuration to use the guard.
+When Codex is selected, setup adds `orch guard --codex` to `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). Open `/hooks` in Codex, review the Bash guard and trust it. Codex skips new or changed hooks until you trust them. Hooks are enabled by default. If you disabled them, set `features.hooks = true` in the Codex configuration to use the guard. Setup also replaces obsolete Python guard hooks (`guard-bash.py` and `guard-bash-agy.py`) in Claude, Codex, and Gemini hook files with `orch guard`.
 
 When you select Herdr, setup also installs its hooks for the tools you choose so Claude architects can hand over and Codex workers can get a warning when their context fills.
 
-Setup supports a symlinked `~/.claude` directory. If setup stops during a move, keep the backup and run `orch setup` again to continue. If you edit a shared file during setup, check the reported path before retrying. Cancellation stops rollback if it would overwrite your edit.
+When moving existing data from `~/.claude` to `~/.orch`, Herdr and live Claude sessions can stay open. Setup pauses active watcher services, waits up to three seconds for an active heavy-slot writer to finish before asking you to pause it, leaves compatibility symlinks at the old paths, and keeps or merges newer live runtime files (such as usage cache, panel state, and sidebar order) while archiving displaced copies in the dated backup folder.
 
-Uninstall removes recorded hooks from each Claude profile you configured. It keeps your settings and personal instructions, including symlink targets. If Herdr is closed, uninstall lists any plugins it could not unlink and continues with the other items.
+Setup supports a symlinked `~/.claude` directory. If setup stops during a move, it reports whether data migration finished, tries to restart paused watchers when migration did not finish, and keeps the backup so you can run `orch setup` again to continue (and check watchers with `orch doctor`). If you edit a shared file during setup, setup keeps your edit and stops; check the reported path before retrying. Cancellation also stops rollback if it would overwrite your edit.
+
+Uninstall removes recorded hooks from each Claude profile you configured, removes `orch guard --codex` from `$CODEX_HOME/hooks.json`, and prunes the managed guard entry from Gemini’s `hooks.json` without dropping unrelated hooks. It keeps your settings and personal instructions, including symlink targets, and skips modified files or replaced links. If Herdr is closed, uninstall lists any plugins it could not unlink and continues with the other items. If some kit links remain because a parent path changed, uninstall keeps the installation record and data so you can restore the path and rerun `orch uninstall`. `--delete-data` only deletes `~/.orch` and refuses a custom `ORCH_HOME` directory.
 
 For a Homebrew installation, remove the binary with `brew uninstall orch` after running `orch uninstall`.
 
