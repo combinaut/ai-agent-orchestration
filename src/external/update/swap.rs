@@ -9,7 +9,12 @@ use subprocess::Exec;
 
 mod backup;
 
-pub(super) fn swap(exe: &Path, release: &Release, original: &str) -> io::Result<()> {
+pub(super) fn swap(
+    exe: &Path,
+    release: &Release,
+    original: &str,
+    progress: &impl Fn(&str),
+) -> io::Result<()> {
     let bytes = release::verified(release)?;
     if exe.metadata()?.len() == bytes.len() as u64 && fs::read(exe)? == bytes {
         return Ok(());
@@ -23,13 +28,20 @@ pub(super) fn swap(exe: &Path, release: &Release, original: &str) -> io::Result<
     if identity()? != original {
         return Err(io::Error::other("Installation changed while downloading."));
     }
-    let backup = backup::reserve(exe)?;
+    let (backup, managed) = backup::reserve(exe)?;
     drop(temp.persist(exe)?);
     if let Err(e) = verify(exe, release) {
         backup
             .restore(exe)
             .map_err(|rollback| io::Error::other(format!("{e}. Rollback failed: {rollback}")))?;
         return Err(io::Error::other(format!("{e}. Restored previous orch.")));
+    }
+    if !managed {
+        progress(&format!(
+            "Backed up existing {} to {}",
+            exe.display(),
+            backup.path.display()
+        ));
     }
     backup::mark_installed(exe)
 }

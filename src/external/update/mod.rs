@@ -160,7 +160,7 @@ fn install_release(
     match install.kind {
         Method::Direct => {
             progress("Getting and verifying the release...");
-            swap(&install.exe, release, original)?;
+            swap(&install.exe, release, original, progress)?;
             Ok(install.exe)
         }
         Method::Brew => {

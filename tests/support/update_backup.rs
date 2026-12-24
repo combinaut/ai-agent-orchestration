@@ -42,6 +42,30 @@ fn foreign_program_survives_installs_and_update() {
 }
 
 #[test]
+fn local_build_keeps_owned_backup_and_reports_new_path() {
+    let kit = Kit::new(DIRECT);
+    fs::remove_file(&kit.exe).unwrap();
+    install(&kit, &kit.file("download"));
+    let binary = Path::new(env!("CARGO_BIN_EXE_orch"));
+    install(&kit, binary);
+    let owned = kit.exe.with_extension("previous");
+    let original = fs::read(&owned).unwrap();
+    fs::remove_file(&kit.exe).unwrap();
+    copy_executable(binary, &kit.exe);
+    let local = fs::read(&kit.exe).unwrap();
+    let output = kit.run("apply", true);
+    let backup = kit.exe.with_file_name("orch.previous.1");
+    assert_eq!(fs::read(owned).unwrap(), original);
+    assert_eq!(fs::read(&backup).unwrap(), local);
+    assert!(!kit.exe.with_file_name(".orch.previous.1.owner").exists());
+    assert!(String::from_utf8_lossy(&output.stdout).contains(&backup.display().to_string()));
+    assert_eq!(
+        fs::read(&kit.exe).unwrap(),
+        fs::read(kit.file("download")).unwrap()
+    );
+}
+
+#[test]
 fn five_updates_rotate_only_owned_backups() {
     let kit = Kit::new(DIRECT);
     let foreign = kit.exe.with_extension("previous");

@@ -29,7 +29,7 @@ main() {
     fi
     while [ "$n" -lt 1000 ]; do
       marker="$bin/.$name.owner"
-      if [ -f "$marker" ] && [ ! -L "$marker" ] && [ -f "$bin/$name" ] && [ ! -L "$bin/$name" ]; then
+      if [ -n "$managed" ] && [ -f "$marker" ] && [ ! -L "$marker" ] && [ -f "$bin/$name" ] && [ ! -L "$bin/$name" ]; then
         if fingerprint "$bin/$name" | cmp -s - "$marker"; then
           owned=$name
           break
@@ -40,7 +40,6 @@ main() {
       n=$((n + 1))
       name=orch.previous.$n
     done
-    if [ -z "$managed" ]; then owned=''; fi
     name=${owned:-$free}
     if [ -z "$name" ]; then
       echo 'Could not reserve backup path for existing orch' >&2

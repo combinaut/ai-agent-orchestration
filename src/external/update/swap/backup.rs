@@ -82,7 +82,7 @@ fn absent(path: &Path) -> bool {
         .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
 }
 
-pub(super) fn reserve(exe: &Path) -> io::Result<Backup> {
+pub(super) fn reserve(exe: &Path) -> io::Result<(Backup, bool)> {
     let install = Backup {
         path: exe.to_owned(),
         marker: exe.with_file_name(".orch.installed"),
@@ -91,7 +91,7 @@ pub(super) fn reserve(exe: &Path) -> io::Result<Backup> {
     let (entry, owned) = slot(exe, managed)?;
     if !managed {
         fs::hard_link(exe, &entry.path)?;
-        return Ok(entry);
+        return Ok((entry, false));
     }
     let record = fingerprint(exe)?;
     let marker = crate::external::publish::stage(&entry.marker, &record)?;
@@ -108,7 +108,7 @@ pub(super) fn reserve(exe: &Path) -> io::Result<Backup> {
         fs::hard_link(exe, &entry.path)?;
         marker.persist_noclobber(&entry.marker)?;
     }
-    Ok(entry)
+    Ok((entry, true))
 }
 
 pub(super) fn mark_installed(exe: &Path) -> io::Result<()> {
