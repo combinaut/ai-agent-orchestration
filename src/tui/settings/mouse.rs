@@ -70,7 +70,7 @@ impl App {
         } else {
             self.index = index;
         }
-        if column < 28 {
+        if column < 29 {
             return Ok(());
         }
         self.browse(if self.status_open() {

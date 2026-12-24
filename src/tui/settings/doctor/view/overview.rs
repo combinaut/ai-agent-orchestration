@@ -21,54 +21,44 @@ impl Panel {
             "Problems"
         }
     }
-    fn lines(&self, width: u16, at_edge: bool) -> Vec<(Line<'static>, Option<usize>)> {
+    fn lines(&self, width: u16) -> Vec<(Line<'static>, Option<usize>)> {
         let count = self.problems();
-        let indent = if at_edge {
-            "  "
-        } else if width < 46 {
-            "            "
-        } else {
-            ""
-        };
-        let mut lines = vec![(
-            Line::from(format!("{indent}{}", self.title())).bold(),
-            Some(0),
-        )];
-        let passed = if at_edge { " Passed" } else { "Passed" };
+        let mut lines = vec![(Line::from(format!("   {}", self.title())).bold(), Some(0))];
+
         for (i, c) in self.checks.iter().enumerate() {
             if i == count {
-                lines.push((Line::from(passed).bold(), None));
+                lines.push((Line::default(), None));
+                lines.push((Line::from(" Passed").bold(), None));
             }
             let name = clean(&c.name);
             let message = clean(&c.result.message);
-            let line = if at_edge || width < 46 {
-                format!("{indent}{name} · {message}")
+            let line = if width < 46 {
+                format!("   {name} · {message}")
             } else {
                 let gap = gap(c.result.ok);
-                format!("  {name:<26}{gap}{message}")
+                format!("   {name:<26}{gap}{message}")
             };
             lines.push((Line::from(line), Some(i + 1)));
         }
         lines
     }
-    pub(in crate::tui::settings) fn rows(&self, width: u16, at_edge: bool) -> u16 {
+    pub(in crate::tui::settings) fn rows(&self, width: u16) -> u16 {
         if self.mode != Mode::Overview {
             return u16::MAX;
         }
-        self.lines(width, at_edge)
+        self.lines(width)
             .into_iter()
-            .map(|(line, index)| height(&paragraph(line), self.line_width(width, index, at_edge)))
+            .map(|(line, index)| height(&paragraph(line), self.line_width(width, index)))
             .fold(0, u16::saturating_add)
     }
     pub(super) fn overview(&self, frame: &mut Frame, area: Rect, hits: &mut Hits, focused: bool) {
-        let at_edge = area.x == 0;
-        let lines = self.lines(area.width, at_edge);
+        let lines = self.lines(area.width);
         let mut rows = vec![];
         let mut top = 0u16;
         let mut offset = 0;
         for (line, i) in lines {
             let p = paragraph(line);
-            let h = height(&p, self.line_width(area.width, i, at_edge));
+            let h = height(&p, self.line_width(area.width, i));
             rows.push((p, i, top, h));
             if i == Some(self.index) {
                 offset = top.saturating_add(h).saturating_sub(area.height).min(top);
@@ -86,7 +76,7 @@ impl Panel {
                 h.min(area.height - (y - offset)),
             );
             let active = focused && index == Some(self.index);
-            let width = self.line_width(rect.width, index, at_edge);
+            let width = self.line_width(rect.width, index);
             frame.render_widget(p, Rect { width, ..rect });
             if let Some(i) = index {
                 self.paint_selection(frame, rect, hits, i, active);
@@ -105,8 +95,8 @@ impl Panel {
         if !active {
             return;
         }
-        if rect.x == 0 {
-            frame.render_widget(Line::from("▸"), Rect::new(rect.x, rect.y, 1, 1));
+        if rect.width > 1 {
+            frame.render_widget(Line::from("▸"), Rect::new(rect.x + 1, rect.y, 1, 1));
         }
         crate::tui::settings::screen::highlight(frame, rect);
     }
@@ -114,8 +104,8 @@ impl Panel {
         let count = self.problems();
         count > 0 && i <= count && self.idle()
     }
-    fn line_width(&self, width: u16, index: Option<usize>, at_edge: bool) -> u16 {
-        if at_edge && index.is_some_and(|i| self.fix_available(i)) && width > 13 {
+    fn line_width(&self, width: u16, index: Option<usize>) -> u16 {
+        if width < 46 && index.is_some_and(|i| self.fix_available(i)) && width > 13 {
             return width - 12;
         }
         width
@@ -131,12 +121,10 @@ impl Panel {
         if !self.fix_available(i) {
             return;
         }
-        let column = if rect.x == 0 {
-            self.line_width(rect.width, Some(i), true)
-        } else if rect.width < 46 {
-            0
+        let column = if rect.width < 46 {
+            self.line_width(rect.width, Some(i))
         } else {
-            28
+            29
         };
         if column == rect.width {
             return;

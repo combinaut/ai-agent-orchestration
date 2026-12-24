@@ -19,7 +19,7 @@ pub(super) fn split(frame: &mut Frame, area: Rect, side: Side) -> (Rect, Rect) {
     }
     let list = Rect::new(area.x, area.y, LIST_WIDTH, area.height);
     let divider = Rect::new(list.right(), area.y, 1, area.height);
-    let x = divider.right() + 2;
+    let x = divider.right();
     let page = Rect::new(x, area.y, area.right().saturating_sub(x), area.height);
     for y in divider.top()..divider.bottom() {
         frame.render_widget(
@@ -44,7 +44,7 @@ impl App {
         };
         let skip = selected.map_or(0, |page| (page as u16 + 2).saturating_sub(list.height));
         if skip == 0 {
-            frame.render_widget(Line::from("  Sidebar").bold(), take(&mut list, 1));
+            frame.render_widget(Line::from(" Sidebar").bold(), take(&mut list, 1));
         }
         for (page, name) in PAGES.into_iter().skip(usize::from(skip.saturating_sub(1))) {
             self.navigation_row(
@@ -73,7 +73,7 @@ impl App {
         let prefix = if open { "▸ " } else { "  " };
         let indent = if page.is_sidebar() { "  " } else { "" };
         let pending = if self.page_changed(page) { " •" } else { "" };
-        frame.render_widget(Line::from(format!("{prefix}{indent}{name}{pending}")), row);
+        frame.render_widget(Line::from(format!(" {prefix}{indent}{name}{pending}")), row);
         if open && self.side == Side::List {
             highlight(frame, row);
         }

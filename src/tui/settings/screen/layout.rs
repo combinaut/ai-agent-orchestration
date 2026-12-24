@@ -32,7 +32,7 @@ pub(super) fn inset(mut area: Rect, n: u16) -> Rect {
 
 impl App {
     pub(super) fn header(&mut self, frame: &mut Frame, area: &mut Rect) {
-        let pad = u16::from(area.x == 0);
+        let pad = 1;
         if let Some(q) = &self.query {
             frame.render_widget(
                 Line::from(format!("/ filter: {q}▏")).style(HINT),
@@ -40,6 +40,7 @@ impl App {
             );
         } else if self.page == Page::Advanced && area.height > 4 {
             self.file_row(frame, area);
+            take(area, 1);
         }
     }
 
@@ -49,7 +50,7 @@ impl App {
             clean(&self.store.path().display().to_string())
         );
         let label = "[ Open · o ]";
-        let pad = u16::from(area.x == 0);
+        let pad = 1;
         let room = area.width.saturating_sub(pad);
         let width = u16::try_from(path.width()).unwrap_or(u16::MAX);
         let n = u16::try_from(label.width()).unwrap_or_default();
@@ -70,15 +71,15 @@ impl App {
     fn content_height(&self, area: Rect) -> u16 {
         let width = area.width;
         if self.doctor_open() {
-            return self.doctor.rows(width, area.x == 0);
+            return self.doctor.rows(width);
         }
         if self.update_open() {
-            return self.update.rows(width, area.x == 0);
+            return self.update.rows(width);
         }
         self.items(width)
             .0
             .into_iter()
-            .map(|item| height(&paragraph(item.marked(false, area.x == 0)), width))
+            .map(|item| height(&paragraph(item.marked(false)), width))
             .fold(0, u16::saturating_add)
     }
 
@@ -107,7 +108,7 @@ impl App {
     }
 
     pub(super) fn summary(&self, frame: &mut Frame, area: &mut Rect) {
-        let pad = u16::from(area.x == 0);
+        let pad = 1;
         let width = area.width.saturating_sub(pad);
         let text = self.details();
         let help = Paragraph::new(text.as_str()).wrap(Wrap { trim: true });

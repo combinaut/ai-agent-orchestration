@@ -32,7 +32,7 @@ fn marker(app: &mut App) -> Option<String> {
     picture(app, 94, 28)
         .lines()
         .filter_map(|line| line.split_once('│'))
-        .find_map(|(nav, _)| nav.starts_with('▸').then(|| nav.trim_end().into()))
+        .find_map(|(nav, _)| nav.starts_with(" ▸").then(|| nav.trim().into()))
 }
 
 #[test]

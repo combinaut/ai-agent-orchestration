@@ -2,11 +2,11 @@
 source: src/tui/settings/tests/mod.rs
 expression: next
 ---
- ‹  Source control
+ Source control    ‹
 
-  a-long-value-that-wr
-aps
-▸ second
+   a-long-value-that-w
+raps
+ ▸ second
 
  Chooses which
  repositories can be

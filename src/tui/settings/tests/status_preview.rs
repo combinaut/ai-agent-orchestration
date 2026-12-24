@@ -67,7 +67,7 @@ fn live_values_and_block_colours() {
     assert!(
         screen
             .lines()
-            .skip_while(|line| !line.ends_with("  Preview"))
+            .skip_while(|line| !line.ends_with(" Preview"))
             .skip(1)
             .any(|line| line.contains("\u{10200e}")),
         "{screen}"
@@ -88,11 +88,11 @@ fn preview_with_three_vendor_icons_fits_at_94_columns() {
         .lines()
         .filter_map(|line| line.split_once('│').map(|(_, body)| body))
         .collect();
-    let label = page.iter().position(|line| *line == "  Preview").unwrap();
+    let label = page.iter().position(|line| *line == " Preview").unwrap();
     assert_eq!(page[label - 1].trim(), "");
     assert_eq!(
         page[label + 1],
-        "  Opus 5.5 | 81% 191k | 1.2.1 | trial | \u{102000} 58% · \u{10200f} 28% · \u{10200e} 8%"
+        " Opus 5.5 | 81% 191k | 1.2.1 | trial | \u{102000} 58% · \u{10200f} 28% · \u{10200e} 8%"
     );
 }
 

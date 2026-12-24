@@ -35,7 +35,7 @@ impl Body {
         let owner = printable(item.row.wait().owner);
         let first = self.lines.len();
         self.text(
-            &format!(" {owner}{shortcut}"),
+            &format!("  {owner}{shortcut}"),
             Hit::Act(i, Key::Enter),
             if selected {
                 theme::active()
@@ -100,15 +100,18 @@ impl App {
     }
 
     fn paint_line(&mut self, f: &mut Frame, row: Rect, mut line: Line<'static>) {
-        if line.spans.first().is_some_and(|span| span.content == "▸") {
+        let selected = line.spans.first().is_some_and(|span| span.content == "▸");
+        if selected {
             line.spans.remove(0);
             f.buffer_mut().set_style(row, theme::active());
-            f.render_widget(Line::from("▸"), row);
             if let Some((rect, _)) = self.hits.iter_mut().find(|(rect, _)| rect.y == row.y) {
                 *rect = row;
             }
         }
         f.render_widget(line, window::text_area(row));
+        if selected {
+            f.render_widget(Line::from(" ▸"), row);
+        }
     }
 
     fn body(&self, width: usize) -> (Body, std::ops::Range<usize>) {

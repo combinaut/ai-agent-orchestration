@@ -13,19 +13,12 @@ pub(super) struct Item {
 }
 
 impl Item {
-    pub(super) fn marked(mut self, selected: bool, at_edge: bool) -> Line<'static> {
+    pub(super) fn marked(mut self, selected: bool) -> Line<'static> {
         if self.index.is_some() {
             let marker = if selected { "▸ " } else { "  " };
             self.line.spans.insert(0, marker.into());
-        } else if at_edge
-            && self
-                .line
-                .spans
-                .first()
-                .is_some_and(|s| !s.content.starts_with(' '))
-        {
-            self.line.spans.insert(0, " ".into());
         }
+        self.line.spans.insert(0, " ".into());
         self.line
     }
 
@@ -69,7 +62,7 @@ impl App {
             self.heading(&mut items, &mut section, row);
             let line = self.value_line(row, width);
             let line = if self.query.is_some() && !matches!(self.focus, Focus::Edit(..)) {
-                search_line(&line, usize::from(width.saturating_sub(2)))
+                search_line(&line, usize::from(width.saturating_sub(3)))
             } else {
                 line
             };
@@ -123,7 +116,7 @@ impl App {
         let note = self.draft.note(setting);
         let value = self.display(row);
         let line = format!("{name:<26}{value}");
-        let column = 58.min(usize::from(width).saturating_sub(note.width() + 2));
+        let column = 58.min(usize::from(width).saturating_sub(note.width() + 3));
         if note.is_empty() || line.width() >= column {
             return line;
         }

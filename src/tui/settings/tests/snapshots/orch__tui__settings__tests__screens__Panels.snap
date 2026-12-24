@@ -2,23 +2,23 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 94, 28)"
 ---
-  Sidebar             │  Panels
-    Order & colours   │
-    Rows              │  To-do list
-    Marks & timing    │  ▸ popup (prefix+t)          [x] on                          default
-    Theme & tab bar   │    pane beside Coordinator   [x] on                          default
-  Status line         │
-▸ Panels              │  AI usage
-  Models              │    popup (prefix+shift+u)    [x] on                          default
-  Source control      │    auto refresh              [x] on                          default
-  Doctor              │    quota warning             [x] on                          default
-  Update              │
-  Advanced            │  Other popups
-                      │    new version               [x] on                          default
+ Sidebar              │ Panels
+     Order & colours  │
+     Rows             │ To-do list
+     Marks & timing   │ ▸ popup (prefix+t)          [x] on                          default
+     Theme & tab bar  │   pane beside Coordinator   [x] on                          default
+   Status line        │
+ ▸ Panels             │ AI usage
+   Models             │   popup (prefix+shift+u)    [x] on                          default
+   Source control     │   auto refresh              [x] on                          default
+   Doctor             │   quota warning             [x] on                          default
+   Update             │
+   Advanced           │ Other popups
+                      │   new version               [x] on                          default
                       │
-                      │  herdr.todo_popup
-                      │  Enables the keyboard shortcut for opening your to-do list in a popup.
-                      │  Takes effect after you rerun the installer.
+                      │ herdr.todo_popup
+                      │ Enables the keyboard shortcut for opening your to-do list in a popup.
+                      │ Takes effect after you rerun the installer.
                       │
                       │
                       │

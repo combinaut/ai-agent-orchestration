@@ -15,7 +15,7 @@ use ratatui::{
     Frame,
     style::{Color, Stylize},
     text::{Line, Span},
-    widgets::Paragraph,
+    widgets::{Paragraph, Wrap},
 };
 
 impl App {
@@ -79,18 +79,13 @@ impl App {
         area.y += 1;
         area.height -= 4;
         let content = window::text_area(area);
-        let body = self.body(usize::from(content.width));
+        let body = Paragraph::new(self.body(usize::from(content.width))).wrap(Wrap { trim: false });
         self.page = usize::from(area.height);
-        self.scroll = self.scroll.min(body.len().saturating_sub(self.page));
-        f.render_widget(
-            Paragraph::new(
-                body.into_iter()
-                    .skip(self.scroll)
-                    .take(self.page)
-                    .collect::<Vec<_>>(),
-            ),
-            content,
-        );
+        self.scroll = self
+            .scroll
+            .min(body.line_count(content.width).saturating_sub(self.page));
+        let offset = u16::try_from(self.scroll).unwrap_or(u16::MAX);
+        f.render_widget(body.scroll((offset, 0)), content);
         self.controls(f, area);
     }
 

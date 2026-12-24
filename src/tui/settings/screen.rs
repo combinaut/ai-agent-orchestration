@@ -44,10 +44,9 @@ impl App {
 
     fn page_heading(&mut self, frame: &mut Frame, mut area: Rect) {
         if compact(frame) && area.width >= 4 {
-            let back = Rect::new(area.x, area.y, 4, area.height);
+            let back = Rect::new(area.right() - 4, area.y, 4, area.height);
             frame.render_widget(Line::from(" ‹  ").style(theme::HINT), back);
             self.hits.push((back, Hit::BackToList));
-            area.x += back.width;
             area.width -= back.width;
         }
         let title = if self.query.is_some() {
@@ -55,7 +54,7 @@ impl App {
         } else {
             self.page.title()
         };
-        let area = inset(area, u16::from(area.x == 0));
+        let area = inset(area, 1);
         frame.render_widget(Line::from(title).bold(), area);
         self.hits.push((area, Hit::PageHeading));
     }
@@ -69,10 +68,7 @@ impl App {
         for item in items {
             let index = item.index;
             let active = index == Some(selected);
-            let line = item.marked(
-                active && index != previous && self.side == Side::Page,
-                area.x == 0,
-            );
+            let line = item.marked(active && index != previous && self.side == Side::Page);
             previous = index;
             let h = height(&paragraph(line.clone()), area.width);
             let end = y.saturating_add(h);

@@ -11,6 +11,18 @@ const HINT: &str = "1-9 answer · t type an answer · d dismiss · r remind me l
 fn block(text: Text<'_>) -> Paragraph<'_> {
     Paragraph::new(text).wrap(Wrap { trim: false })
 }
+fn format_title(line: &mut Line<'_>) {
+    if let [left, .., right] = line.spans.as_slice()
+        && title_padding(left)
+        && title_padding(right)
+    {
+        *line = Line::styled(line.to_string().trim().to_owned(), theme::BOLD);
+    }
+}
+
+fn title_padding(span: &Span<'_>) -> bool {
+    span.content == " " && span.style.bg.is_some() && span.style.fg == span.style.bg
+}
 impl App {
     fn render(&mut self, width: u16) -> Text<'static> {
         if self.view.failed {
@@ -19,7 +31,8 @@ impl App {
         if let Some((_, text)) = self.view.cache.iter().find(|(w, _)| *w == width) {
             return text.clone();
         }
-        if let Some(text) = self.doc.render(width).and_then(|raw| raw.into_text().ok()) {
+        if let Some(mut text) = self.doc.render(width).and_then(|raw| raw.into_text().ok()) {
+            text.lines.iter_mut().for_each(format_title);
             if self.view.cache.len() >= 4 {
                 self.view.cache.remove(0);
             }
@@ -118,7 +131,7 @@ impl App {
             }
             true
         });
-        line.spans.insert(0, Span::raw(" "));
+        line.spans.insert(0, Span::raw("  "));
         Some(id)
     }
     fn visible_options(
@@ -149,7 +162,7 @@ impl App {
     fn paint_option_markers(&mut self, f: &mut Frame, visible: Vec<(Rect, char, bool)>) {
         for (hit, id, begins_here) in visible {
             if begins_here {
-                f.render_widget(Line::from(id.to_string()), Rect { height: 1, ..hit });
+                f.render_widget(Line::from(format!(" {id}")), Rect { height: 1, ..hit });
             }
             if matches!(self.mode, Mode::Browse) {
                 self.view.hits.push((hit, id));

@@ -19,7 +19,7 @@ fn narrow_list_and_page_take_turns() {
     assert!(page.contains("Architect::Demo"));
     assert!(!page.contains("Theme & tab bar"));
     insta::assert_snapshot!("narrow_page", page);
-    app.event(&click(MouseButton::Left, 2, 0));
+    app.event(&click(MouseButton::Left, 41, 0));
     assert!(picture(&mut app, 44, 28).contains("Theme & tab bar"));
 }
 
@@ -55,16 +55,16 @@ fn navigation_names_and_hierarchy_stay_in_place_when_the_marker_moves() {
 }
 
 fn assert_name_alignment(before: &ratatui::buffer::Buffer, after: &ratatui::buffer::Buffer) {
-    for (y, x, initial) in [(0, 2, "S"), (1, 4, "O"), (2, 4, "R"), (5, 2, "S")] {
+    for (y, x, initial) in [(0, 1, "S"), (1, 5, "O"), (2, 5, "R"), (5, 3, "S")] {
         assert_eq!(before[(x, y)].symbol(), initial);
-        assert!((1..22).all(|column| before[(column, y)].symbol() == after[(column, y)].symbol()));
+        assert!((2..22).all(|column| before[(column, y)].symbol() == after[(column, y)].symbol()));
     }
     assert_eq!(
-        (before[(0, 1)].symbol(), after[(0, 1)].symbol()),
+        (before[(1, 1)].symbol(), after[(1, 1)].symbol()),
         ("▸", " ")
     );
     assert_eq!(
-        (before[(0, 2)].symbol(), after[(0, 2)].symbol()),
+        (before[(1, 2)].symbol(), after[(1, 2)].symbol()),
         (" ", "▸")
     );
     assert_ne!(before[(0, 1)].bg, after[(0, 1)].bg);
@@ -130,7 +130,7 @@ fn accent_moves_to_the_focused_side() {
                 .all(|x| (cells[(x, 6)].bg == accent) == (side == Side::List))
         );
         assert!(
-            [25, 93]
+            [23, 93]
                 .into_iter()
                 .all(|x| (cells[(x, 3)].bg == accent) == (side == Side::Page))
         );

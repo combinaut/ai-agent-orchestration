@@ -98,6 +98,9 @@ impl Panel {
         } else {
             Vec::new()
         };
+        if page == Page::Order {
+            rows.push(Item::heading(""));
+        }
         rows.extend(self.display_rows(groups, page, width));
         let count = self.architect_count(page) + options(page).count();
         (rows, self.index.min(count.saturating_sub(1)))
@@ -140,6 +143,9 @@ impl Panel {
     fn display_rows(&self, groups: &Groups, page: Page, width: u16) -> Vec<Item> {
         let mut rows = Vec::new();
         for (i, row) in options(page).enumerate() {
+            if matches!(row.key, "path" | "grace" | "headers") {
+                rows.push(Item::heading(""));
+            }
             let index = self.architect_count(page) + i;
             let value = value(&groups.options[row.key]);
             let text = display_value(row.name, &value, width);

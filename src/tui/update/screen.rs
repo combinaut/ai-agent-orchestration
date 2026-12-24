@@ -13,11 +13,11 @@ use ratatui::{
 };
 
 impl App {
-    pub(in crate::tui) fn rows(&self, width: u16, at_edge: bool) -> u16 {
+    pub(in crate::tui) fn rows(&self, width: u16) -> u16 {
         if self.advice.is_some() || !self.status.is_empty() {
             return u16::MAX;
         }
-        let p = self.summary(at_edge);
+        let p = self.summary();
         crate::tui::widgets::height(&p, width).saturating_add(u16::from(self.offered()))
     }
     fn buttons(&self) -> Vec<(&'static str, Key)> {
@@ -92,13 +92,13 @@ impl App {
         if self.advice.is_some() {
             bottom(f, &mut area, "Checking model and tool updates...");
         }
-        let p = self.summary(area.x == 0);
+        let p = self.summary();
         let rows = u16::try_from(p.line_count(area.width)).unwrap_or(u16::MAX);
         self.scroll = self.scroll.min(rows.saturating_sub(area.height));
         f.render_widget(p.scroll((self.scroll, 0)), area);
     }
 
-    fn summary(&self, at_edge: bool) -> Paragraph<'static> {
+    fn summary(&self) -> Paragraph<'static> {
         let text = if self.text.is_empty() {
             "Checking for updates..."
         } else {
@@ -109,7 +109,7 @@ impl App {
             .enumerate()
             .map(|(i, line)| {
                 let mut text = Line::from(clean(line));
-                if at_edge && !line.is_empty() && !line.starts_with("- ") {
+                if !line.is_empty() {
                     text.spans.insert(0, " ".into());
                 }
                 if i == 0 || line.ends_with(':') {
@@ -129,10 +129,6 @@ fn bottom(f: &mut Frame, area: &mut Rect, text: &str) {
     }
     area.height -= 1;
     let row = Rect::new(area.x, area.bottom(), area.width, 1);
-    let row = if row.x == 0 {
-        crate::tui::window::text_area(row)
-    } else {
-        row
-    };
+    let row = crate::tui::window::text_area(row);
     f.render_widget(Line::from(clean(text)).style(HINT), row);
 }

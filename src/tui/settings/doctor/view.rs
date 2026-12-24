@@ -66,9 +66,7 @@ impl Panel {
             .wrap(Wrap { trim: false });
         let mut body = area;
         body.height = area.height.saturating_sub(1);
-        if area.x == 0 {
-            body = crate::tui::window::text_area(body);
-        }
+        body = crate::tui::window::text_area(body);
         self.scroll = self
             .scroll
             .min(height(&p, body.width).saturating_sub(body.height));
