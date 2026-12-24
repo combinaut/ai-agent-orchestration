@@ -71,9 +71,9 @@ impl Storage {
             if std::mem::take(&mut self.unreadable) {
                 continue;
             }
-            if s.name() == "printf" && !append {
+            if s.name() == "printf" || previous.is_some_and(|p| p.name() == "printf") {
                 self.formatted.insert(key.clone());
-            } else {
+            } else if !append {
                 self.formatted.remove(&key);
             }
             self.written.entry(key).or_default().text = Some(join(&before, &text));

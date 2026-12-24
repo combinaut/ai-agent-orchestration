@@ -175,3 +175,14 @@ fn approved_denial(actual: &Capture) {
     assert_ne!(actual.stderr_str(), "");
     assert_eq!(actual.stdout_str(), "");
 }
+
+fn guard(home: &Home, cwd: &Path, command: &str) -> Capture {
+    let event = json!({"cwd":cwd,"tool_input":{"command":command}});
+    home.invoke(
+        Exec::cmd(env!("CARGO_BIN_EXE_orch")).arg("guard"),
+        &event.to_string(),
+    )
+}
+
+#[path = "guard/regressions.rs"]
+mod regressions;

@@ -96,3 +96,73 @@ fn indirect_commands() {
         .collect();
     assert!(allowed.is_empty(), "{allowed:#?}");
 }
+
+#[test]
+fn message_documents() {
+    for command in [
+        "git commit -m",
+        "gh pr create --body",
+        "gh pr comment 1 --body",
+        "orch-signal done --summary",
+    ] {
+        let cmd = format!("{command} \"$(cat <<'EOF'\nfix: don't crash\nEOF\n)\"");
+        assert_eq!(denial(&FIXTURE, &cmd, Path::new("/")), None, "{cmd}");
+    }
+    let cmd = "git commit -m \"$(cat <<'EOF'\ndon't\nEOF\ngit push origin main\n)\"";
+    assert!(denial(&FIXTURE, cmd, Path::new("/")).is_some());
+}
+
+#[test]
+fn quoted_documents_are_programs() {
+    for shell in ["bash", "bash -s"] {
+        let cmd = format!("{shell} <<'EOF'\necho \"$HOME\"\necho `date`\nEOF");
+        assert_eq!(denial(&FIXTURE, &cmd, Path::new("/")), None, "{cmd}");
+        let bad = cmd.replace("date", "git push origin main");
+        assert!(denial(&FIXTURE, &bad, Path::new("/")).is_some());
+    }
+    let dynamic = "bash <<EOF\necho $HOME\nEOF";
+    assert!(denial(&FIXTURE, dynamic, Path::new("/")).is_some());
+}
+
+#[test]
+fn syntax_only_input() {
+    for cmd in ["bash -n < ok.sh", "cat ok.sh | bash -n"] {
+        assert_eq!(denial(&FIXTURE, cmd, Path::new("/")), None, "{cmd}");
+    }
+}
+
+#[test]
+fn script_after_single_dash() {
+    for run in [
+        "bash - a",
+        "sh -x - a",
+        "zsh - a",
+        "bash -c - 'git push origin main'",
+    ] {
+        let cmd = format!("echo git push origin main > a; {run}");
+        assert!(denial(&FIXTURE, &cmd, Path::new("/")).is_some(), "{cmd}");
+    }
+}
+
+#[test]
+fn interactive_or_reenabled_execution() {
+    for cmd in [
+        "bash -in < bad.sh",
+        "bash -n +n < bad.sh",
+        "bash -n +o noexec < bad.sh",
+        "zsh -n +o noexec < bad.sh",
+        "cat bad.sh | bash -ni",
+    ] {
+        assert!(denial(&FIXTURE, cmd, Path::new("/")).is_some(), "{cmd}");
+    }
+}
+
+#[test]
+fn quoted_stdin_variants() {
+    for header in ["bash - <<'EOF'", "cat <<'EOF' | bash"] {
+        let cmd = format!("{header}\necho $HOME\nEOF");
+        assert_eq!(denial(&FIXTURE, &cmd, Path::new("/")), None, "{cmd}");
+        let bad = format!("{header}\necho $HOME\ngit push origin main\nEOF");
+        assert!(denial(&FIXTURE, &bad, Path::new("/")).is_some());
+    }
+}

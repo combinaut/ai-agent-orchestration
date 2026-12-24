@@ -145,7 +145,11 @@ impl<'a> Repo<'a> {
         let merge = self.read(&["config", "--get", &format!("branch.{branch}.merge")]);
         let configured = self.read(&["config", "--get-all", &format!("remote.{remote}.push")]);
         protected(&branch)
-            || protected(super::base(&upstream))
+            || protected(
+                upstream
+                    .split_once('/')
+                    .map_or(upstream.as_str(), |(_, branch)| branch),
+            )
             || protected(&merge)
             || configured.lines().any(protected)
             || configured.is_empty()

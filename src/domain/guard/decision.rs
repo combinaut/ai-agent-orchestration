@@ -28,7 +28,7 @@ pub(crate) fn decide(f: &dyn Facts, raw: &str, cwd: &Path) -> Decision {
 }
 
 pub(crate) fn evaluate(f: &dyn Facts, raw: &str, cwd: &Path) -> Result<Option<String>, GuardError> {
-    let mut scan = Scan::new(f, 512 * 1024);
+    let mut scan = Scan::new(f, super::scripts::LIMIT);
     let reason = scan.check(raw, cwd, 0, false);
     patterns::validate(patterns::ALL)?;
     if let Some(reason) = reason.or_else(|| f.input_error().map(str::to_owned)) {

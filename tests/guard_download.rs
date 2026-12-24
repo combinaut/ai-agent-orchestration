@@ -133,3 +133,14 @@ fn remote_filenames() {
         "https://example.org/a.sh",
     );
 }
+
+#[test]
+fn script_source_excludes_referrer() {
+    let url = "https://example.invalid/script";
+    for option in [
+        "--referer https://docs.example.invalid/",
+        "-H 'Referer: https://docs.example.invalid/'",
+    ] {
+        ask(&format!("curl {option} {url} | sh"), url);
+    }
+}

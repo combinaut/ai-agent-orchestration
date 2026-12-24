@@ -31,6 +31,10 @@ fn transfer(stage: &Stage) -> Option<(Vec<&str>, &str)> {
     let mut args = stage.args.iter().skip(1).map(String::as_str);
     let mut address: Option<&str> = None;
     while let Some(arg) = args.next() {
+        if stage.name() == "curl" && matches!(arg, "--referer" | "-e" | "--header" | "-H") {
+            args.next();
+            continue;
+        }
         if let Some(value) = destination(arg, short, long) {
             paths.push(output_path(value, &mut args)?);
             continue;

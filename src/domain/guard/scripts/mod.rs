@@ -16,7 +16,9 @@ use std::{
     path::{Path, PathBuf},
 };
 use storage::Storage;
-const LIMIT: usize = 65536;
+pub(super) const LIMIT: usize = 1024 * 1024;
+const MAX_HEREDOCS: usize = 512;
+const PRINT_LIMIT: usize = 65536;
 const BUDGET: &str = "script scan budget exhausted with shell code left unchecked; split the command into smaller scripts.";
 
 enum Source {
@@ -111,9 +113,7 @@ impl Scan<'_> {
             if !seen.insert(code) {
                 continue;
             }
-            if let Some(reason) = p.overflow
-                && code.len() > LIMIT
-            {
+            if let Some(reason) = p.overflow.filter(|reason| code.len() > size_limit(reason)) {
                 return Some(reason.into());
             }
             if self.left < code.len() || self.facts.expired() {
@@ -158,6 +158,14 @@ impl Scan<'_> {
     }
 }
 
+fn size_limit(reason: &str) -> usize {
+    if reason == PRINTF_TOO_LARGE {
+        PRINT_LIMIT
+    } else {
+        LIMIT
+    }
+}
+
 fn script_failure(stages: &[Stage], remaining: u8) -> Denial {
     if let Some(reason) = shell::failure(stages) {
         return Some(reason);
@@ -182,7 +190,7 @@ fn bounded(code: &str) -> &str {
         .windows(2)
         .enumerate()
         .filter(|(_, pair)| *pair == b"<<")
-        .nth(64);
+        .nth(MAX_HEREDOCS);
     cut.map_or(code, |(i, _)| &code[..i])
 }
 

@@ -1,4 +1,4 @@
-use super::{LIMIT, Stage};
+use super::{PRINT_LIMIT, Stage};
 use crate::domain::guard::patterns;
 use regex::Captures;
 
@@ -90,7 +90,7 @@ pub(super) fn render(format: &str, args: &[String], quotes: bool) -> (String, bo
     for _ in 0..=args.len() {
         let before = state.used;
         state.pass(format, args, quotes);
-        if state.used >= args.len() || state.used <= before || state.out.len() > LIMIT {
+        if state.used >= args.len() || state.used <= before || state.out.len() > PRINT_LIMIT {
             break;
         }
     }
@@ -104,7 +104,7 @@ impl Format {
             self.literal(&format[pos..full.start()], quotes);
             self.conversion(&m, args);
             pos = full.end();
-            if self.out.len() > LIMIT {
+            if self.out.len() > PRINT_LIMIT {
                 return;
             }
         }

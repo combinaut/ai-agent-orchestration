@@ -1,5 +1,5 @@
 use super::{
-    LIMIT, bounded,
+    LIMIT, MAX_HEREDOCS, PRINT_LIMIT, bounded,
     output::{render, unescape},
 };
 #[test]
@@ -11,8 +11,8 @@ fn heredoc_limits() {
         let text = format!("cat {op}{marker}m\nx\n");
         assert_eq!(bounded(&text), "cat ");
     }
-    let text = "cat <<EOF\n".repeat(70);
-    assert_eq!(bounded(&text).matches("<<").count(), 64);
+    let text = "cat <<EOF\n".repeat(MAX_HEREDOCS + 1);
+    assert_eq!(bounded(&text).matches("<<").count(), MAX_HEREDOCS);
 }
 #[test]
 fn echo_and_printf_escapes() {
@@ -26,14 +26,14 @@ fn echo_and_printf_escapes() {
 }
 #[test]
 fn printf_bounds() {
-    assert!(render(&"x".repeat(LIMIT), &[], true).1);
+    assert!(render(&"x".repeat(PRINT_LIMIT), &[], true).1);
     assert_eq!(render("%%", &[], true), ("%".into(), true));
     assert_eq!(
         render("%2$s%1$s", &["a".into(), "b".into()], true).0,
         "baba"
     );
     let text = render(&"%1$s".repeat(10000), &["x".repeat(60000)], true).0;
-    assert!(text.len() > LIMIT && text.len() <= 120_000);
+    assert!(text.len() > PRINT_LIMIT && text.len() <= 120_000);
 }
 #[test]
 fn printf_flags_and_integer_formats() {
@@ -48,7 +48,7 @@ fn printf_flags_and_integer_formats() {
 
 #[test]
 fn formatting_boundaries() {
-    let full = "a".repeat(LIMIT);
+    let full = "a".repeat(PRINT_LIMIT);
     assert_eq!(
         render("%s!", std::slice::from_ref(&full), true).0,
         format!("{full}!")
@@ -148,7 +148,7 @@ fn unreadable_scripts_deny() {
         assert!(denial(&FIXTURE, cmd, dir).is_some(), "{cmd}");
     }
     assert!(denial(&FIXTURE, "echo ok >> bin.sh", dir).is_none());
-    let body = format!("sh -c '{}'", "cat <<EOF\n".repeat(65));
+    let body = format!("sh -c '{}'", "cat <<EOF\n".repeat(MAX_HEREDOCS + 1));
     assert_eq!(
         denial(&FIXTURE, &body, dir).as_deref(),
         Some("Here document exceeds the shell scan limit.")
@@ -170,12 +170,12 @@ fn script_size_boundary() {
 }
 
 #[test]
-fn cat_stops_at_the_first_oversized_file() {
+fn cat_checks_the_tail_of_large_files() {
     use crate::domain::guard::tests::{FIXTURE, denial};
     let dir = std::path::Path::new("/fixture/scripts");
     assert_eq!(
         denial(&FIXTURE, "cat late.sh bin.sh | sh", dir).as_deref(),
-        Some(super::SCRIPT_TOO_LARGE)
+        Some("Cannot read the shell script safely.")
     );
 }
 

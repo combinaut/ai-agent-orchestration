@@ -1,5 +1,22 @@
 use super::{End, Stage, indirect, recovery::Recovery};
 use brush_parser::Token;
+pub(in crate::domain::guard) fn positional_command(code: &str) -> bool {
+    super::parse(code).is_none_or(|stages| {
+        stages
+            .iter()
+            .filter_map(|s| s.args.first())
+            .any(|word| positional(word))
+    })
+}
+
+fn positional(word: &str) -> bool {
+    let Some(var) = word.strip_prefix('$') else {
+        return false;
+    };
+    let var = var.strip_prefix('{').unwrap_or(var);
+    var.starts_with(['@', '*']) || var.starts_with(|c: char| c.is_ascii_digit())
+}
+
 pub(super) fn stages(tokens: Vec<Token>) -> Vec<Stage> {
     let mut tokens = tokens.into_iter().peekable();
     let mut out = vec![];
@@ -89,11 +106,20 @@ fn descriptor_redirect(
     }
 }
 
+pub(in crate::domain::guard) struct Document {
+    pub body: String,
+    pub quoted: bool,
+}
+
 fn document(stage: &mut Stage, stdin: bool, tag: &str, body: &str) {
+    let quoted = brush_parser::unquote_str(tag) != tag;
     if stdin {
-        stage.doc = Some(body.into());
+        stage.doc = Some(Document {
+            body: body.into(),
+            quoted,
+        });
     }
-    if brush_parser::unquote_str(tag) != tag {
+    if quoted {
         return;
     }
     match brush_parser::word::parse_heredoc(body, &brush_parser::ParserOptions::default()) {

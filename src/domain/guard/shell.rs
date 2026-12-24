@@ -11,9 +11,9 @@ pub(super) struct Stage {
     pub output_url: Option<String>,
     pub download: Option<String>,
     pub input_error: Option<&'static str>,
-    xargs_prefix: Option<usize>,
+    pub xargs_prefix: Option<usize>,
     pub printed_input: Option<String>,
-    pub doc: Option<String>,
+    pub doc: Option<tokens::Document>,
     pub block: bool,
     pub wrapper: Option<String>,
     pub xargs: bool,
@@ -112,7 +112,6 @@ fn parameter(raw: &str, quotes: Option<Quotes>, out: &mut Stage) {
         expression(body, quotes, out);
     }
 }
-
 fn expression(body: &str, quotes: Option<Quotes>, out: &mut Stage) {
     let options = ParserOptions::default();
     let parsed = match quotes {
@@ -163,8 +162,8 @@ pub(super) use recovery::failure;
 use recovery::recover;
 mod tokens;
 mod transfer;
-pub(super) use tokens::readings;
 use tokens::stages;
+pub(super) use tokens::{positional_command, readings};
 fn tokenize_str(raw: &str) -> Result<Vec<brush_parser::Token>, TokenizerError> {
     let options = TokenizerOptions {
         enable_extended_globbing: false,

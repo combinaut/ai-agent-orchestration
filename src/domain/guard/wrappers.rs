@@ -1,5 +1,7 @@
 use super::{base, shell::Stage};
 use crate::domain::guard::patterns;
+mod xargs;
+use xargs::replacement;
 fn options(wrapper: &str) -> Option<&'static str> {
     match wrapper {
         "env" => Some(" -u --unset -C --chdir -S --split-string -P -a --argv0 --env0-from "),
@@ -13,7 +15,7 @@ fn options(wrapper: &str) -> Option<&'static str> {
             " -u --user -g --group -C --close-from -D --chdir -R --chroot -h --host -p --prompt -r --role -t --type -T --command-timeout -U --other-user ",
         ),
         "xargs" => Some(
-            " -a --arg-file -d --delimiter -E --eof -I --replace -J -L --max-lines -n --max-args -P --max-procs -R -S -s --max-chars --process-slot-var ",
+            " -a --arg-file -d --delimiter -E --eof -I -i -J -L --max-lines -n --max-args -P --max-procs -R -S -s --max-chars --process-slot-var ",
         ),
         _ => None,
     }
@@ -167,16 +169,6 @@ fn agent_names_after_keywords() {
         candidates(&args, true).collect::<Vec<_>>(),
         [&args[..], &args[3..]]
     );
-}
-
-fn replacement(flag: &str, words: &mut Words) -> Option<String> {
-    match flag {
-        "-I" | "-J" | "--replace" => words.next(),
-        _ => flag
-            .strip_prefix("-I")
-            .or_else(|| flag.strip_prefix("--replace="))
-            .map(str::to_owned),
-    }
 }
 
 fn coproc(words: &mut Words) {
