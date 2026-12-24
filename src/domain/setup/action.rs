@@ -20,7 +20,7 @@ pub(crate) enum Action {
     UnlinkPlugin(String),
     RetireRadar,
     StartSidebar,
-    InstallHerdrClaude,
+    InstallHerdrHook(HerdrHook),
     Register(PathBuf),
     Restart(PathBuf),
     Stop(PathBuf),
@@ -40,7 +40,7 @@ impl fmt::Display for Action {
             Self::Write(p) => ("write", p),
             Self::UnlinkPlugin(id) => return write!(f, "unlink-plugin\t{id}"),
             Self::Plugin(p) => ("link-plugin", p),
-            Self::InstallHerdrClaude => return f.write_str("install\tHerdr Claude integration"),
+            Self::InstallHerdrHook(hook) => return write!(f, "install\t{}", hook.label()),
             Self::StartSidebar => return f.write_str("start-plugin\tcombinaut.agents"),
             Self::RetireRadar => {
                 return f.write_str("unlink-plugin-after-sidebar-start\thhdebb.herdr-radar");
@@ -57,5 +57,33 @@ impl fmt::Display for Action {
             Self::Refuse(reason) => return write!(f, "refuse\t{reason}"),
         };
         write!(f, "{name}\t{}", path.display())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HerdrHook {
+    Claude,
+    Codex,
+}
+
+impl HerdrHook {
+    pub(crate) const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+
+    pub(crate) fn enabled(self, settings: &super::config::Settings) -> bool {
+        settings.hooks.contains(&self)
+    }
+
+    pub(crate) fn provider(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Claude => "Herdr Claude integration",
+            Self::Codex => "Herdr Codex integration",
+        }
     }
 }

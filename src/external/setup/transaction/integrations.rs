@@ -1,4 +1,5 @@
 use super::{Error, Facts, Layout, Transaction, apply};
+use crate::domain::setup::HerdrHook;
 use apply::services::{Mode, manage};
 
 impl Transaction {
@@ -62,29 +63,23 @@ fn restore_plugin(bin: &std::path::Path, id: &str, f: &Facts) -> Result<(), Erro
 }
 
 impl Transaction {
-    pub(in crate::external::setup) fn install_herdr_claude(
+    pub(in crate::external::setup) fn install_herdr_hook(
         &mut self,
         facts: &Facts,
         record: &mut Option<super::uninstall::Record>,
+        hook: HerdrHook,
     ) -> Result<(), Error> {
-        use super::super::herdr_claude;
+        use super::super::herdr_hook;
         let record = record
             .as_mut()
             .ok_or_else(|| Error::Probe("Missing install record".into()))?;
-        let (dir, hook, settings, own) = herdr_claude::target(&facts.layout)?;
+        let target = herdr_hook::target(&facts.layout, hook)?;
         let mut undo = Self::default();
-        undo.preserve(&hook)?;
-        undo.preserve(&settings)?;
-        let result = herdr_claude::install(&facts.layout.home, &dir).and_then(|()| {
-            if !own || !record.herdr_claude.insert(dir.clone()) {
-                return Ok(());
-            }
-            let result = record.save(facts);
-            if result.is_err() {
-                record.herdr_claude.remove(&dir);
-            }
-            result
-        });
+        for file in &target.files {
+            undo.preserve(file)?;
+        }
+        let result = herdr_hook::install(&facts.layout.home, &target.dir, hook)
+            .and_then(|()| record.claim(facts, hook, &target.dir, target.own));
         if let Err(error) = result {
             let mut errors = vec![];
             undo.restore_files(&mut errors);

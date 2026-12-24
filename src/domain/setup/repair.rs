@@ -7,6 +7,7 @@ pub(crate) enum Repair {
     Codex,
     Watchers,
     HerdrClaude,
+    HerdrCodex,
 }
 impl Repair {
     pub(crate) fn id(self) -> &'static str {
@@ -15,14 +16,21 @@ impl Repair {
             Self::Gemini => "gemini",
             Self::Watchers => "watchers",
             Self::HerdrClaude => "herdr-claude",
+            Self::HerdrCodex => "herdr-codex",
         }
     }
-    pub(crate) const ALL: [Self; 4] =
-        [Self::Gemini, Self::Codex, Self::Watchers, Self::HerdrClaude];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Gemini,
+        Self::Codex,
+        Self::Watchers,
+        Self::HerdrClaude,
+        Self::HerdrCodex,
+    ];
     pub(crate) fn description(self) -> &'static str {
         match self {
             Self::Gemini => "Restore the Gemini plugin, guard, hooks and rule links",
             Self::Codex => "Restore Codex AGENTS.md and shared skill links",
+            Self::HerdrCodex => "Install Herdr’s Codex integration",
             Self::HerdrClaude => "Install Herdr’s Claude integration",
             Self::Watchers => "Refresh, register and restart configured watcher services",
         }
@@ -79,7 +87,7 @@ impl Repair {
                 path.starts_with(layout.plugin())
                     && !path.starts_with(layout.plugin().join("skills"))
             }
-            Self::HerdrClaude => false,
+            Self::HerdrClaude | Self::HerdrCodex => false,
             Self::Watchers => {
                 watcher(path)
                     && (path.starts_with(layout.claude().join("coordinator/watchers/service"))

@@ -60,7 +60,8 @@ fn migration_and_service_preview() {
 const HERDR: &str = r#"#!/bin/sh
 case "$*" in
  --version) echo herdr 0.9.5;;
- integration\ *) exec "$HOME/bin/herdr-claude" "$@";;
+ integration\ *) export CODEX_HOME="${CODEX_HOME:-$HOME/.codex}" CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+   exec "$HOME/bin/herdr-claude" "$@";;
  'workspace list') echo server_not_running >&2; exit 1;;
  'plugin list') cat "$HOME/bin/links" 2>/dev/null || :;;
  'plugin link '*)

@@ -60,7 +60,7 @@ fn completion(writer: &apply::Writer<'_>, action: &Action) -> Event<'static> {
     if writer.notice.is_some()
         && matches!(
             action,
-            Action::StartSidebar | Action::RetireRadar | Action::InstallHerdrClaude
+            Action::StartSidebar | Action::RetireRadar | Action::InstallHerdrHook(_)
         )
     {
         Event::Skipped
@@ -159,9 +159,9 @@ impl Session {
             record.track(&self.facts, action)?;
         }
         match action {
-            Action::InstallHerdrClaude => {
-                if let Err(error) = tx.install_herdr_claude(writer.facts, &mut writer.record) {
-                    writer.notice = Some(format!("Herdr Claude integration failed: {error}"));
+            Action::InstallHerdrHook(hook) => {
+                if let Err(error) = tx.install_herdr_hook(writer.facts, &mut writer.record, *hook) {
+                    writer.notice = Some(format!("{} failed: {error}", hook.label()));
                 }
             }
             Action::Clone(path) => {

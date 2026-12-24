@@ -51,6 +51,8 @@ pub(super) fn isolated(root: &Path, exe: &Path) -> Command {
         .current_dir(root)
         .env("HOME", root.join("home"))
         .env("CLAUDE_CONFIG_DIR", root.join("home/.claude"))
+        .env("CODEX_HOME", root.join("home/.codex"))
+        .env("XDG_CONFIG_HOME", root.join("home/.config"))
         .env("HERDR_SOCKET_PATH", root.join("herdr.sock"))
         .env("TMPDIR", root)
         .env("ORCH_REPO_URL", setup_fixture::origin(root))

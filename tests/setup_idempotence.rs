@@ -1,10 +1,5 @@
 //! Full setup with isolated tool adapters.
-use std::{
-    fs,
-    io::{Seek, Write},
-    path::Path,
-    process::Command,
-};
+use std::{fs, io::Seek, path::Path, process::Command};
 
 #[path = "support/setup_fixture.rs"]
 mod setup_fixture;
@@ -48,6 +43,8 @@ fn repeated_setup_leaves_the_install_untouched() {
 
 const HOOK: &str = "home/.claude/hooks/herdr-agent-state.sh";
 const SETTINGS: &str = "home/.claude/settings.json";
+const CODEX_HOOK: &str = "home/.codex/herdr-agent-state.sh";
+const CODEX_PLAN: &str = "install\tHerdr Codex integration";
 const PLAN: &str = "install\tHerdr Claude integration";
 
 fn fixture() -> setup_fixture::Home {
@@ -71,7 +68,7 @@ fn output(mut cmd: Command) -> String {
 }
 
 #[test]
-fn herdr_claude_is_previewed_without_installing() {
+fn herdr_hooks_are_previewed_without_installing() {
     let temp = fixture();
     let root = temp.path();
     let plan = output(command(
@@ -79,13 +76,19 @@ fn herdr_claude_is_previewed_without_installing() {
         &["setup", "plan", "--source", env!("CARGO_MANIFEST_DIR")],
     ));
     assert!(plan.lines().any(|line| line == PLAN), "{plan}");
+    assert!(plan.lines().any(|line| line == CODEX_PLAN), "{plan}");
+    assert!(!root.join(CODEX_HOOK).exists());
     assert!(!root.join(HOOK).exists());
     assert!(!root.join(SETTINGS).exists());
 }
 
 #[test]
-fn setup_skips_the_hook_without_herdr_or_claude() {
-    for (var, value) in [("ORCH_ENV", "none"), ("ORCH_PROVIDERS", "codex")] {
+fn setup_installs_only_selected_herdr_integrations() {
+    for (var, value) in [
+        ("ORCH_ENV", "none"),
+        ("ORCH_PROVIDERS", "codex"),
+        ("ORCH_PROVIDERS", "claude"),
+    ] {
         let temp = fixture();
         let root = temp.path();
         let mut cmd = command(
@@ -93,11 +96,19 @@ fn setup_skips_the_hook_without_herdr_or_claude() {
             &["setup", "plan", "--source", env!("CARGO_MANIFEST_DIR")],
         );
         cmd.env(var, value);
-        assert!(!output(cmd).contains(PLAN));
+        let plan = output(cmd);
+        assert_eq!(plan.contains(PLAN), value == "claude");
+        assert_eq!(plan.contains(CODEX_PLAN), value == "codex");
         let mut cmd = command(root, &["setup"]);
         cmd.env(var, value);
-        assert!(!output(cmd).contains("Herdr Claude integration"));
-        assert!(!root.join(HOOK).exists());
+        let result = output(cmd);
+        assert_eq!(
+            result.contains("Herdr Claude integration"),
+            value == "claude"
+        );
+        assert_eq!(result.contains("Herdr Codex integration"), value == "codex");
+        assert_eq!(root.join(HOOK).exists(), value == "claude");
+        assert_eq!(root.join(CODEX_HOOK).exists(), value == "codex");
     }
 }
 
@@ -106,7 +117,7 @@ fn herdr_hook_failure_is_reported_and_rolled_back() {
     let temp = fixture();
     let root = temp.path();
     let mut cmd = command(root, &["setup"]);
-    cmd.env("FAIL_HOOK", "1");
+    cmd.env("FAIL_HOOK", "claude");
     let text = output(cmd);
     assert!(
         text.contains("Herdr Claude integration failed") && text.contains("could not install hook"),
@@ -156,41 +167,5 @@ fn uninstall_removes_only_the_integration_that_setup_installed() {
     }
 }
 
-fn check_hook(root: &Path) -> serde_json::Value {
-    let out = command(root, &["doctor", "--json"]).output().unwrap();
-    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert!(
-        doc["checks"]["Herdr Claude integration"]["ok"].is_boolean(),
-        "{doc}"
-    );
-    doc["checks"]["Herdr Claude integration"].clone()
-}
-
-#[test]
-fn doctor_warns_about_missing_and_outdated_hooks_and_repairs_them() {
-    let temp = fixture();
-    let root = temp.path();
-    setup(root, &[]);
-    for issue in ["missing", "outdated", "missing registration"] {
-        match issue {
-            "missing" => fs::remove_file(root.join(HOOK)).unwrap(),
-            "outdated" => fs::write(root.join(HOOK), "old").unwrap(),
-            _ => fs::write(root.join(SETTINGS), "{}").unwrap(),
-        }
-        let check = check_hook(root);
-        assert_eq!(check["ok"], false);
-        let message = check["message"].as_str().unwrap();
-        assert!(
-            message.contains(issue.split_whitespace().next().unwrap())
-                && message.contains("Architects cannot hand over"),
-            "{message}"
-        );
-        let mut plan = tempfile::tempfile().unwrap();
-        plan.write_all(br#"[["setup","herdr-claude"]]"#).unwrap();
-        plan.rewind().unwrap();
-        let mut cmd = command(root, &["doctor-batch"]);
-        cmd.stdin(plan).stderr(tempfile::tempfile().unwrap());
-        output(cmd);
-        assert_eq!(check_hook(root)["ok"], true);
-    }
-}
+#[path = "support/codex_hook.rs"]
+mod codex_hook;
