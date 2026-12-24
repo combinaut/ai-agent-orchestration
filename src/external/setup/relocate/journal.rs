@@ -30,8 +30,8 @@ pub(super) fn verify(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Err
         return Err(conflict(&entry));
     }
     let saved = fs::read_to_string(&entry)?;
-    if old == layout.claude().join("coordinator/statusline-blocks")
-        && old.is_file()
+    if super::paths::runtime(layout, old, dest)
+        && !old.is_symlink()
         && let Ok(doc) = serde_json::from_str::<serde_json::Value>(&saved)
         && doc["from"] == serde_json::json!(old)
         && doc["to"] == serde_json::json!(dest)
@@ -39,7 +39,7 @@ pub(super) fn verify(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Err
         return Ok(());
     }
     if saved != record_data(old, dest)? {
-        return Err(conflict(&entry));
+        return Err(conflict(old));
     }
     Ok(())
 }

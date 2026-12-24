@@ -23,9 +23,22 @@ fn exchange(a: &Path, b: &Path) -> Result<(), Error> {
         .map_err(|e| Error::Read(a.into(), e.into()))
 }
 
+fn append(old: &Path, dest: &Path, backup: &Path, archive: tempfile::TempDir) -> Result<(), Error> {
+    use std::os::unix::fs::MetadataExt;
+    let mut target = fs::OpenOptions::new().append(true).open(dest)?;
+    exchange(old, backup)?;
+    let _ = archive.keep();
+    let mut source = fs::File::open(backup)?;
+    let (a, b) = (source.metadata()?, target.metadata()?);
+    if a.dev() != b.dev() || a.ino() != b.ino() {
+        std::io::copy(&mut source, &mut target)?;
+    }
+    Ok(())
+}
+
 pub(super) fn merge(layout: &Layout, old: &Path, dest: &Path, backup: &Path) -> Result<(), Error> {
     let name = old.file_name().ok_or_else(|| conflict(old))?;
-    let group = if paths::panel_file(layout, old, dest) {
+    let group = if super::aliases::optional(layout, dest) {
         "runtime"
     } else {
         "sidebar"
@@ -39,6 +52,10 @@ pub(super) fn merge(layout: &Layout, old: &Path, dest: &Path, backup: &Path) -> 
     let backup = archive.path().join(name);
     symlink(dest, &backup)?;
     journal::alias(layout, old, dest)?;
+    if dest.ends_with("logs/guard/guard-bash.log") || dest.ends_with("state/usage/usage-ledger.tsv")
+    {
+        return append(old, dest, &backup, archive);
+    }
     if old.metadata()?.modified()? > dest.metadata()?.modified()? {
         exchange(old, dest)?;
     }

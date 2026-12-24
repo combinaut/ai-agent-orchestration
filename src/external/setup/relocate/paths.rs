@@ -78,7 +78,7 @@ pub(super) fn panel_file(layout: &Layout, old: &Path, dest: &Path) -> bool {
 }
 
 pub(super) fn runtime(layout: &Layout, old: &Path, dest: &Path) -> bool {
-    if usage_cache(layout, old, dest) || panel_file(layout, old, dest) {
+    if super::aliases::optional(layout, dest) && old.is_file() {
         return true;
     }
     if dest.parent() != Some(layout.orch.join("state/sidebar").as_path()) || !old.is_file() {

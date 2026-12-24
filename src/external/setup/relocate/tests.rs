@@ -182,6 +182,6 @@ fn refuses_linked_destination_ancestors_and_broken_slot_aliases() {
     assert!(inspect(&layout).is_err());
 }
 
+mod activation;
 mod runtime;
-
 mod targets;
