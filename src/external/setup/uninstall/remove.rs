@@ -83,7 +83,9 @@ impl Plan {
                 .map(move |dir| (hook, dir))
         });
         for (hook, dir) in hooks {
-            super::super::herdr_hook::uninstall(&self.home, dir, hook)?;
+            if let Some(reason) = super::super::herdr_hook::uninstall(&self.home, dir, hook)? {
+                kept.push(format!("{} because {reason}.", hook.label()));
+            }
         }
         if let Some(hooks) = &self.record.hooks {
             hooks.remove(&mut kept)?;

@@ -7,6 +7,8 @@ mod setup_fixture;
 mod setup_sandbox;
 #[path = "support/setup_tree.rs"]
 mod setup_tree;
+#[path = "support/uninstall_herdr.rs"]
+mod uninstall_herdr;
 
 fn setup(root: &Path, args: &[&str]) -> String {
     let output = setup_sandbox::isolated(root, Path::new(env!("CARGO_BIN_EXE_orch")))

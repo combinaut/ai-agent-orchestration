@@ -117,15 +117,23 @@ pub(super) fn install(home: &Path, dir: &Path, hook: HerdrHook) -> Result<(), Er
     Ok(())
 }
 
-pub(super) fn uninstall(home: &Path, dir: &Path, hook: HerdrHook) -> Result<(), Error> {
+pub(super) fn uninstall(home: &Path, dir: &Path, hook: HerdrHook) -> Result<Option<String>, Error> {
+    let bin = super::herdr_binary(home);
+    if !bin.is_file() {
+        return Ok(Some("Herdr was not found".into()));
+    }
+    let config = dir.join("config.toml");
+    if hook == HerdrHook::Codex && config.is_symlink() {
+        return Ok(Some(format!("{} is a symbolic link", config.display())));
+    }
     target::validate(dir, hook)?;
     run(
-        &super::herdr_binary(home),
+        &bin,
         &["integration", "uninstall", hook.provider()],
         dir,
         hook,
     )?;
-    Ok(())
+    Ok(None)
 }
 
 pub(super) fn repair(home: &Path, hook: HerdrHook) -> Result<(), Error> {
