@@ -16,9 +16,9 @@ fn refresh_burst_runs_one_collector_and_hangup_restores_terminal() {
     let (mut master, slave) = terminal();
     let before = tcgetattr(&slave).unwrap();
     let child = launch(home.path(), &slave);
-    picture(&mut master, b"\x1b[?2026l");
+    let mut screen = terminal::Screen::ready(&mut master);
     master.write_all(b"rrrrrrrrrrrrrrrrrr2").unwrap();
-    picture(&mut master, b"Running");
+    screen.wait_for(&mut master, "Running");
     let calls = home.path().join("calls");
     wait_for_probe(&calls);
     let pid = Pid::from_raw(child.0.pid().try_into().unwrap()).unwrap();

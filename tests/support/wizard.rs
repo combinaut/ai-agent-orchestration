@@ -50,9 +50,9 @@ fn wizard(root: &Path, first: bool) {
         master.write_all(b"\r").unwrap();
     } else {
         master.write_all(&[b'\r'; 6]).unwrap();
-        picture(&mut master, b"up to date");
+        screen.wait_for(&mut master, "up to date");
         master.write_all(b"\x1b").unwrap();
-        picture(&mut master, b"Stop setup?");
+        screen.wait_for(&mut master, "Stop setup?");
         master.write_all(b"\r").unwrap();
     }
     picture(&mut master, b"\x1b[?1049l");
@@ -110,13 +110,13 @@ fn changed_config_with_identical_plan_blocks_apply() {
     fs::write(&config, "# reviewed\n").unwrap();
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
-    terminal::picture(&mut master, b"\x1b[?2026l");
+    let mut screen = terminal::Screen::ready(&mut master);
     fs::write(&config, "# changed\n").unwrap();
     master.write_all(b"\r\r\r\r\r\r\r").unwrap();
-    let refusal = terminal::picture(&mut master, b"installation changed");
+    let refusal = screen.wait_for(&mut master, "installation changed");
     assert!(!refusal.contains("REFUSED"), "{refusal}");
     master.write_all(b"\x1b").unwrap();
-    terminal::picture(&mut master, b"Stop setup?");
+    screen.wait_for(&mut master, "Stop setup?");
     master.write_all(b"\r").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     exit(&child);
@@ -138,11 +138,11 @@ fn wizard_confirms_stop_and_shows_live_sessions() {
     fs::write(sessions.join(format!("{}.json", std::process::id())), "{}").unwrap();
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
-    terminal::picture(&mut master, b"\x1b[?2026l");
+    let mut screen = terminal::Screen::ready(&mut master);
     master.write_all(&[b'\r'; 6]).unwrap();
-    terminal::picture(&mut master, b"sessions");
+    screen.wait_for(&mut master, "sessions");
     master.write_all(b"\x1b").unwrap();
-    terminal::picture(&mut master, b"Stop");
+    screen.wait_for(&mut master, "Stop");
     master.write_all(b"\r").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success());
@@ -159,11 +159,11 @@ fn interactive_service_answers_override_empty_exports() {
         "watchers.service=true\npr.author='me'\nmodels.coordinator='c'\nmodels.architect='a'\nherdr.bin=''\nherdr.socket=''\n").unwrap();
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
-    terminal::picture(&mut master, b"\x1b[?2026l");
+    let mut screen = terminal::Screen::ready(&mut master);
     master
         .write_all(b"\r\r\r\r/answer/herdr\r/answer/socket\r\r")
         .unwrap();
-    terminal::picture(&mut master, b"Coordinator.");
+    screen.wait_for(&mut master, "Coordinator.");
     master.write_all(b"\x1b").unwrap();
     let screen = terminal::picture(&mut master, b"\x1b[?1049l");
     assert!(exit(&child).success(), "{screen}");

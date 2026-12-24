@@ -1,6 +1,6 @@
 use super::{
     call, order,
-    terminal::{Popup, picture, restored, terminal},
+    terminal::{Popup, Screen, picture, restored, terminal},
 };
 use rustix::termios::tcgetattr;
 use serde_json::{Value, json};
@@ -81,19 +81,22 @@ fn settings_sidebar_saves_each_display_option_and_merges_arrivals() {
     let before = tcgetattr(&slave).unwrap();
     let child = popup(root, &slave);
     snapshot(&listener, false);
-    open_order(&mut master);
-    press(&mut master, b"c");
-    press(&mut master, b"\x1b");
+    let mut screen = Screen::ready(&mut master);
+    master.write_all(b"\x1b[C").unwrap();
+    let focused = screen.frame(&mut master);
+    assert!(focused.contains("1. Architect::A  1 worker"), "{focused:?}");
+    press(&mut screen, &mut master, b"c");
+    press(&mut screen, &mut master, b"\x1b");
     assert!(!order(root).exists());
-    change_rows(&mut master);
-    press(&mut master, b"s");
+    change_rows(&mut screen, &mut master);
+    press(&mut screen, &mut master, b"s");
     assert!(!order(root).exists());
-    stage_status_and_open_models(&mut master);
-    fail_settings_write(&mut master, root);
-    fail_sidebar_write(&mut master, &listener, root);
+    stage_status_and_open_models(&mut screen, &mut master);
+    fail_settings_write(&mut screen, &mut master, root);
+    fail_sidebar_write(&mut screen, &mut master, &listener, root);
     master.write_all(b"a").unwrap();
     check_save(&listener, root);
-    picture(&mut master, b"Saved status line");
+    screen.wait_for(&mut master, "Saved status line");
     let status = fs::read_to_string(root.join(".orch/settings.toml")).unwrap();
     assert!(status.contains("blocks = [\"context\""));
     master.write_all(b"\x1b").unwrap();
@@ -107,69 +110,67 @@ fn settings_sidebar_saves_each_display_option_and_merges_arrivals() {
     restored(&slave, &before);
 }
 
-fn open_order(master: &mut fs::File) {
-    picture(master, b"\x1b[?2026l");
-    master.write_all(b"\x1b[C").unwrap();
-    let focused = picture(master, b"\x1b[?25l");
-    assert!(focused.contains("1. Architect::A  1 worker"), "{focused:?}");
+fn stage_status_and_open_models(screen: &mut Screen, master: &mut fs::File) {
+    next_page(screen, master);
+    press(screen, master, b" ");
+    press(screen, master, b"\x1b[D");
+    press(screen, master, b"\x1b[B");
+    press(screen, master, b"\x1b[B");
+    press(screen, master, b"\x1b[C");
 }
 
-fn stage_status_and_open_models(master: &mut fs::File) {
-    next_page(master);
-    press(master, b" ");
-    press(master, b"\x1b[D");
-    press(master, b"\x1b[B");
-    press(master, b"\x1b[B");
-    press(master, b"\x1b[C");
-}
-
-fn fail_sidebar_write(master: &mut fs::File, listener: &UnixListener, root: &Path) {
+fn fail_sidebar_write(
+    screen: &mut Screen,
+    master: &mut fs::File,
+    listener: &UnixListener,
+    root: &Path,
+) {
     let target = order(root);
     fs::create_dir(&target).unwrap();
     master.write_all(b"a").unwrap();
     snapshot(listener, true);
-    picture(master, b"expected regular file");
+    screen.wait_for(master, "expected regular file");
     assert!(target.is_dir());
     assert!(!root.join(".orch/settings.toml").exists());
     fs::remove_dir(target).unwrap();
 }
 
-fn fail_settings_write(master: &mut fs::File, root: &Path) {
+fn fail_settings_write(screen: &mut Screen, master: &mut fs::File, root: &Path) {
     let target = root.join(".orch/settings.toml");
     fs::create_dir(&target).unwrap();
     master.write_all(b"a").unwrap();
-    picture(master, b"settings.toml");
+    screen.wait_for(master, "settings.toml");
     assert!(!order(root).exists());
     fs::remove_dir(target).unwrap();
 }
 
-fn press(master: &mut fs::File, key: &[u8]) {
+fn press(screen: &mut Screen, master: &mut fs::File, key: &[u8]) {
     master.write_all(key).unwrap();
-    picture(master, b"\x1b[?25l");
+    screen.frame(master);
 }
 
-fn change_rows(master: &mut fs::File) {
-    press(master, b"c");
-    press(master, b"\x1b[B");
-    press(master, b"\r");
-    press(master, b"\x1b[1;2B");
-    press(master, b"\x1b[B");
-    press(master, b" ");
+fn change_rows(screen: &mut Screen, master: &mut fs::File) {
+    press(screen, master, b"c");
+    press(screen, master, b"\x1b[B");
+    press(screen, master, b"\r");
+    press(screen, master, b"\x1b[1;2B");
+    press(screen, master, b"\x1b[B");
+    press(screen, master, b" ");
     for count in [5, 7, 5] {
-        next_page(master);
-        change_options(master, count);
+        next_page(screen, master);
+        change_options(screen, master, count);
     }
 }
 
-fn next_page(master: &mut fs::File) {
-    press(master, b"\x1b[D");
-    press(master, b"\x1b[B");
-    press(master, b"\x1b[C");
+fn next_page(screen: &mut Screen, master: &mut fs::File) {
+    press(screen, master, b"\x1b[D");
+    press(screen, master, b"\x1b[B");
+    press(screen, master, b"\x1b[C");
 }
 
-fn change_options(master: &mut fs::File, count: usize) {
+fn change_options(screen: &mut Screen, master: &mut fs::File, count: usize) {
     for _ in 0..count {
-        press(master, b" ");
-        press(master, b"\x1b[B");
+        press(screen, master, b" ");
+        press(screen, master, b"\x1b[B");
     }
 }

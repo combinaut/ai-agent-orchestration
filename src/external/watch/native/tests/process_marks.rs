@@ -38,7 +38,10 @@ fn receive(listener: &UnixListener) {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
     assert_eq!(frames[0], json!({"type":"auth","token":"test-token"}));
-    assert_eq!(frames[1]["message"]["content"], "test message");
+    assert_eq!(
+        frames[1]["message"]["content"],
+        "<cross-session-message from-name=\"orch\">\ntest message\n</cross-session-message>"
+    );
 }
 
 #[test]

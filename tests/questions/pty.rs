@@ -1,6 +1,6 @@
 use super::{
     OPEN, ORCH, Path, fixture, fs, read,
-    terminal::{Popup, picture, restored, terminal},
+    terminal::{Popup, Screen, picture, restored, terminal},
 };
 use rustix::{
     process::{Pid, Signal, kill_process},
@@ -56,16 +56,12 @@ fn interact(d: &Path, keys: &[u8], fail: &str) {
     let before = tcgetattr(&slave).unwrap();
     master.write_all(b"1q").unwrap();
     let child = start(d, &slave, fail);
-    let first = picture(&mut master, b"\x1b[?2026l");
-    assert!(first.contains("answer"), "{first:?}");
+    let mut screen = Screen::ready(&mut master);
+    screen.wait_for(&mut master, "answer");
     master.write_all(keys).unwrap();
     if !fail.is_empty() {
-        let marker = if fail == "feed" {
-            b"changed.".as_slice()
-        } else {
-            b"open."
-        };
-        picture(&mut master, marker);
+        let marker = if fail == "feed" { "changed." } else { "open." };
+        screen.wait_for(&mut master, marker);
         master.write_all(b"\x03").unwrap();
     }
     picture(&mut master, b"\x1b[?1049l");
