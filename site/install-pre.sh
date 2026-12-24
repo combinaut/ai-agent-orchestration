@@ -11,9 +11,7 @@ install_pre() {
   local api="https://api.github.com/repos/$repo/releases"
   local tag=${1-} page=1 installer latest="" result
 
-  if ! { exec 3< /dev/tty; } 2> /dev/null || [[ ! -t 3 ]]; then
-    fail "Run this installer in a terminal."
-  fi
+  [[ -t 2 ]] || fail "Run this installer in a terminal."
   if (($#)); then
     [[ $# == 1 && $tag =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || fail "Use a valid test release tag."
   fi
@@ -21,7 +19,14 @@ install_pre() {
   while :; do
     local url="$api?per_page=100&page=$page"
     if [[ -n $tag ]]; then url="$api/tags/$tag"; fi
-    result=$(curl -fsL "$url" | /usr/bin/perl -MJSON::PP -0777 -e '
+    local response
+    response=$(curl -sL -w '%{http_code}' "$url") || fail "Could not check GitHub for the test release."
+    case ${response: -3} in
+      200) ;;
+      404) fail "No matching test release is available." ;;
+      *) fail "Could not check GitHub for the test release." ;;
+    esac
+    result=$(printf '%s' "${response%???}" | /usr/bin/perl -MJSON::PP -0777 -e '
       my $data = decode_json(<>);
       my @releases = ref($data) eq "ARRAY" ? @$data : ($data);
       my ($newest) = sort { $b->{published_at} cmp $a->{published_at} }
@@ -43,7 +48,7 @@ install_pre() {
     fail "Could not download the installer for $tag."
   fi
   echo "Installing test release $tag."
-  /bin/bash -c "$installer" <&3
+  /bin/bash -c "$installer" <&2
 }
 
-install_pre "$@"
+{ install_pre "$@"; }
