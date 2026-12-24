@@ -1,6 +1,7 @@
-use super::{App, Focus, Frame, Hit, Line, Page, Rect, height, paragraph};
+use super::{App, Focus, Frame, Hit, Line, Page, Rect};
 use crate::tui::{
     theme::{HINT, clean},
+    widgets::height,
     window,
 };
 use ratatui::{
@@ -79,7 +80,11 @@ impl App {
         self.items(width)
             .0
             .into_iter()
-            .map(|item| height(&paragraph(item.marked(false)), width))
+            .map(|item| {
+                u16::try_from(item.marked_lines(false, width).len())
+                    .unwrap_or(u16::MAX)
+                    .max(1)
+            })
             .fold(0, u16::saturating_add)
     }
 

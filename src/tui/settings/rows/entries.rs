@@ -4,10 +4,11 @@ use crate::tui::widgets::picks::Choice;
 pub(in crate::tui::settings) fn picks(name: &str, choices: &[Choice]) -> Vec<Item> {
     std::iter::once(Item::heading(name))
         .chain(choices.iter().enumerate().map(|(index, choice)| {
-            let mut row = Item::entry(index, choice.label.clone());
+            let mut row = Item::entry(index, &choice.label);
             if let Some(color) = choice.swatch {
                 let swatch = ratatui::text::Span::styled("▆ ", color);
                 row.line.spans.insert(0, swatch);
+                row.indent = 2;
             }
             row
         }))
@@ -22,7 +23,9 @@ pub(super) fn entries(e: &Entries) -> Vec<Item> {
             .enumerate()
             .map(|(i, v)| {
                 let tick = [' ', 'x'][usize::from(e.items.iter().any(|s| s == v))];
-                Item::entry(i, format!("[{tick}] {v}"))
+                let mut row = Item::entry(i, &format!("[{tick}] {v}"));
+                row.indent = 4;
+                row
             })
             .collect();
     }
@@ -30,13 +33,13 @@ pub(super) fn entries(e: &Entries) -> Vec<Item> {
         .items
         .iter()
         .enumerate()
-        .map(|(i, s)| Item::entry(i, s.clone()))
+        .map(|(i, s)| Item::entry(i, s))
         .collect();
     if let Some(field) = &e.field {
         if e.index == rows.len() {
             rows.push(Item::heading(""));
         }
-        rows[e.index] = Item::entry(e.index, format!("{field}▏"));
+        rows[e.index] = Item::entry(e.index, &format!("{field}▏"));
     }
     rows
 }

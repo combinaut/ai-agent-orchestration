@@ -1,11 +1,8 @@
 use super::{App, Focus, Hit, Page, Side};
-use crate::tui::{
-    theme,
-    widgets::{height, paragraph},
-};
-use ratatui::{Frame, layout::Rect, text::Line};
+use crate::tui::theme;
+use ratatui::{Frame, layout::Rect, text::Line, widgets::Paragraph};
 
-type MeasuredRow = (Line<'static>, Option<usize>, u16, u16);
+type MeasuredRow = (Vec<Line<'static>>, Option<usize>, u16, u16);
 
 mod layout;
 mod navigation;
@@ -68,14 +65,17 @@ impl App {
         for item in items {
             let index = item.index;
             let active = index == Some(selected);
-            let line = item.marked(active && index != previous && self.side == Side::Page);
+            let wrapped = item.marked_lines(
+                active && index != previous && self.side == Side::Page,
+                area.width,
+            );
             previous = index;
-            let h = height(&paragraph(line.clone()), area.width);
+            let h = u16::try_from(wrapped.len()).unwrap_or(u16::MAX).max(1);
             let end = y.saturating_add(h);
             if active {
                 offset = end.saturating_sub(area.height).min(y);
             }
-            lines.push((line, index, y, h));
+            lines.push((wrapped, index, y, h));
             y = end;
         }
         if self.status_open() {
@@ -92,7 +92,7 @@ impl App {
         offset: u16,
         selected: usize,
     ) {
-        for (line, index, start, h) in lines {
+        for (wrapped, index, start, h) in lines {
             if start.saturating_add(h) <= offset {
                 continue;
             }
@@ -102,7 +102,7 @@ impl App {
             }
             let skip = offset.saturating_sub(start);
             let rect = Rect::new(area.x, y, area.width, (h - skip).min(area.bottom() - y));
-            frame.render_widget(paragraph(line).scroll((skip, 0)), rect);
+            frame.render_widget(Paragraph::new(wrapped).scroll((skip, 0)), rect);
             self.paint_selection(frame, rect, index, selected);
         }
     }

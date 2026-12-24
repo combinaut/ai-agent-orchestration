@@ -111,7 +111,7 @@ impl Panel {
         let (_, name) = edits.architects().nth(self.index)?;
         let name = name.replace(char::is_control, "");
         let line = Line::from(vec!["  ".into(), Span::raw("▆ ").fg(color), name.into()]);
-        Some(Item { index: None, line })
+        Some(Item::raw(None, line, 4))
     }
 
     fn architects(edits: &Edits) -> Vec<Item> {
@@ -145,15 +145,16 @@ impl Panel {
             }
             let index = self.architect_count(page) + i;
             let value = value(&groups.options[row.key]);
-            let text = display_value(row.name, &value, width);
-            rows.push(Item::entry(index, text));
+            let col = if width < 50 {
+                3 + row.name.len() + 2
+            } else {
+                39
+            };
+            rows.push(Item::pair(Some(index), row.name.to_owned(), col, value));
             if index == self.index && page != Page::Order {
                 let mut line = Line::from("    ");
                 line.spans.extend(preview(groups, row.key).spans);
-                rows.push(Item {
-                    index: Some(index),
-                    line,
-                });
+                rows.push(Item::raw(Some(index), line, 4));
             }
         }
         rows
@@ -170,13 +171,5 @@ fn order_row(bands: bool, color: usize, index: Option<usize>, text: String) -> I
         line.push_span(" ");
     }
     line.push_span(text);
-    Item { line, index }
-}
-
-fn display_value(name: &str, value: &str, width: u16) -> String {
-    if width < 50 {
-        format!("{name}  {value}")
-    } else {
-        format!("{name:<35} {value}")
-    }
+    Item::raw(index, line, usize::from(bands) * 2)
 }

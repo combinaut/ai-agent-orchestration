@@ -4,41 +4,10 @@ use ratatui::{style::Stylize, text::Line};
 use unicode_width::UnicodeWidthStr;
 
 pub(super) mod entries;
+mod item;
 mod search;
+pub(super) use item::Item;
 use search::search_line;
-
-pub(super) struct Item {
-    pub line: Line<'static>,
-    pub index: Option<usize>,
-}
-
-impl Item {
-    pub(super) fn marked(mut self, selected: bool) -> Line<'static> {
-        if self.index.is_some() {
-            let marker = if selected { "▸ " } else { "  " };
-            self.line.spans.insert(0, marker.into());
-        }
-        self.line.spans.insert(0, " ".into());
-        self.line
-    }
-
-    pub(super) fn heading(text: &str) -> Self {
-        Self {
-            line: Line::from(text.to_owned()).bold(),
-            index: None,
-        }
-    }
-    pub(super) fn entry(index: usize, text: String) -> Self {
-        Self {
-            line: Line::from(if text.chars().any(char::is_control) {
-                clean(&text)
-            } else {
-                text
-            }),
-            index: Some(index),
-        }
-    }
-}
 
 impl App {
     pub(super) fn items(&self, width: u16) -> (Vec<Item>, usize) {
@@ -60,14 +29,14 @@ impl App {
         let mut section = "";
         for (i, row) in visible.into_iter().enumerate() {
             self.heading(&mut items, &mut section, row);
-            let line = self.value_line(row, width);
-            let line = if self.query.is_some() && !matches!(self.focus, Focus::Edit(..)) {
-                search_line(&line, usize::from(width.saturating_sub(3)))
+            if self.query.is_some() && !matches!(self.focus, Focus::Edit(..)) {
+                let line = search_line(
+                    &self.value_line(row, width),
+                    usize::from(width.saturating_sub(3)),
+                );
+                items.push(Item::entry(i, &line));
             } else {
-                line
-            };
-            items.push(Item::entry(i, line));
-            if self.query.is_none() {
+                items.push(self.row_item(i, row, width));
                 items.extend(read_only(row));
             }
         }
@@ -104,6 +73,20 @@ impl App {
         }
         items.push(Item::heading(&self.title(row, title)));
         *previous = title;
+    }
+
+    fn row_item(&self, index: usize, row: Row, width: u16) -> Item {
+        let setting = row.setting;
+        let note = self.draft.note(setting);
+        let value = clean(&self.display(row));
+        let line = format!("{:<26}{value}", row.name);
+        let column = 58.min(usize::from(width).saturating_sub(note.width() + 3));
+        let right = if note.is_empty() || line.width() >= column {
+            value
+        } else {
+            format!("{value}{}{note}", " ".repeat(column - line.width()))
+        };
+        Item::pair(Some(index), row.name.to_owned(), 29, right)
     }
 
     fn value_line(&self, row: Row, width: u16) -> String {
@@ -167,5 +150,12 @@ fn read_only(row: Row) -> impl Iterator<Item = Item> {
     super::catalog::READ_ONLY
         .iter()
         .filter(move |entry| entry.after == row.setting.key)
-        .map(|entry| Item::heading(&format!("  {:<26}{}", entry.name, entry.value)))
+        .map(|entry| {
+            Item::pair(
+                None,
+                Line::from(format!("  {}", entry.name)).bold(),
+                29,
+                Line::from(entry.value).bold(),
+            )
+        })
 }

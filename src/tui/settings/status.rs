@@ -41,7 +41,7 @@ impl App {
             .blocks
             .iter()
             .enumerate()
-            .map(|(i, &(name, on))| Item::entry(i, self.block_line(name, on)))
+            .map(|(i, &(name, on))| self.block_item(i, name, on))
             .collect();
         rows.push(Item::heading(""));
         rows.push(Item::heading("Preview"));
@@ -49,12 +49,12 @@ impl App {
             self.preview()
                 .lines
                 .into_iter()
-                .map(|line| Item { index: None, line }),
+                .map(|line| Item::raw(None, line, 0)),
         );
         (rows, self.index)
     }
 
-    fn block_line(&self, name: &str, on: bool) -> String {
+    fn block_item(&self, index: usize, name: &str, on: bool) -> Item {
         let values = &self.status_values;
         let note = match name {
             "branch" => " (hidden in a worktree)",
@@ -83,8 +83,9 @@ impl App {
                 &usage
             }
         };
-        let mark = if on { '✓' } else { '✗' };
-        format!("{mark} {:<22}{shown}{note}", label(name))
+        let mark = ['✗', '✓'][usize::from(on)];
+        let name = format!("{mark} {}", label(name));
+        Item::pair(Some(index), name, 27, format!("{shown}{note}"))
     }
 
     pub(super) fn preview(&self) -> Text<'static> {

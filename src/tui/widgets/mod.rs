@@ -6,6 +6,7 @@ use ratatui::{
 use tui_input::{Input, InputRequest};
 
 pub(super) mod picks;
+pub(in crate::tui) mod wrap;
 
 pub(super) fn step(index: usize, key: Key, len: usize) -> usize {
     match key {
@@ -61,4 +62,23 @@ fn field_limits_characters_and_allows_clear_at_capacity() {
         2,
     );
     assert_eq!(text.value(), "");
+}
+
+#[cfg(test)]
+#[test]
+fn wrap_pair_keeps_short_and_wraps_wide_or_narrow() {
+    assert_eq!(
+        wrap::wrap_pair("   ", "key".into(), 10, "val".into(), 20)[0].to_string(),
+        "   key    val"
+    );
+    let wrapped = wrap::wrap_pair("   ", "key".into(), 10, "alpha beta gamma delta".into(), 30);
+    assert_eq!(
+        wrapped.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        vec!["   key    alpha beta gamma", "          delta"]
+    );
+    let narrow = wrap::wrap_pair("   ", "key".into(), 29, "alpha beta gamma".into(), 44);
+    assert_eq!(
+        narrow.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        vec!["   key", "   alpha beta gamma"]
+    );
 }
