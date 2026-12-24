@@ -135,12 +135,17 @@ pub(super) fn install(layout: &Layout, backup: &Path) -> Result<(), Error> {
 
 fn activate(layout: &Layout, old: &Path, dest: &Path, backup: &Path) -> Result<(), Error> {
     match create(layout, old, dest) {
-        Err(Error::Io(e))
-            if e.kind() == std::io::ErrorKind::AlreadyExists
-                && !old.is_symlink()
-                && super::runtime::pair(layout, old, dest) =>
-        {
-            super::runtime::merge(layout, old, dest, backup)
+        Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            if old.is_symlink() || !old.is_file() {
+                return Err(conflict(old));
+            }
+            if super::runtime::pair(layout, old, dest) {
+                return super::runtime::merge(layout, old, dest, backup);
+            }
+            if optional(layout, dest) && !dest.is_symlink() && !dest.try_exists()? {
+                return super::transfer(layout, old, dest, backup);
+            }
+            Err(conflict(old))
         }
         result => result,
     }
