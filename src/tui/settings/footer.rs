@@ -29,6 +29,7 @@ impl App {
         lines.join("\n")
     }
 
+    #[cfg(test)]
     pub(super) fn footer(&self) -> String {
         self.footer_for(usize::MAX)
     }

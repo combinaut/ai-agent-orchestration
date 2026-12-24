@@ -95,7 +95,9 @@ impl Info<'_> {
             .chars()
             .take(80)
             .collect::<String>();
-        let band = o.on("bands").then(|| icons::stripe(g.band(self.owner), worker));
+        let band = o
+            .on("bands")
+            .then(|| icons::stripe(g.band(self.owner), worker));
         let band_key = if worker {
             "side_band_worker"
         } else {

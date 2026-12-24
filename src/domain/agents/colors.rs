@@ -122,7 +122,9 @@ mod tests {
         let names: Vec<_> = SWATCHES[8..].iter().map(|(n, _)| *n).collect();
         assert_eq!(
             names,
-            ["Orange", "Yellow", "Lime", "Mint", "Sky", "Rose", "Grey", "Red"]
+            [
+                "Orange", "Yellow", "Lime", "Mint", "Sky", "Rose", "Grey", "Red"
+            ]
         );
     }
 

@@ -124,7 +124,12 @@ impl Panel {
             *counts.entry(owner.as_str()).or_insert(0usize) += 1;
         }
         let bands = Options::new(groups, "Text").on("bands");
-        let mut rows = vec![order_row(bands, COORDINATOR_BAND, None, "Coordinator".into())];
+        let mut rows = vec![order_row(
+            bands,
+            COORDINATOR_BAND,
+            None,
+            "Coordinator".into(),
+        )];
         for (i, (id, name)) in edits.architects().enumerate() {
             let suffix = match counts.get(id) {
                 None => String::new(),
