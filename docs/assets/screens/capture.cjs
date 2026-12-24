@@ -178,7 +178,7 @@ async function main() {
   const shots = [
     ['setup', 'Setup', 'setup', 22, 'current · default'],
     ['settings', 'Settings', 'popup settings panels', 28, 'herdr.todo_popup'],
-    ['status-line-settings', 'Status line settings', 'popup settings status-line', 28, 'Opus 5.5 | 81% 191k | 1.2.1 | trial'],
+    ['status-line-settings', 'Status line settings', 'popup settings status-line', 28, 'Opus 5.6 | 81% 191k | 1.2.1 | trial'],
     ['sidebar-settings', 'Sidebar settings', 'popup settings sidebar', 28, 'Architect::Search  3 workers'],
     ['updater', 'Updater', 'popup update --demo', 14, 'u Update now'],
     ['todo', 'To-do', 'todo --demo', 20, 'Esc cancels'],

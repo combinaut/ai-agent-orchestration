@@ -18,7 +18,7 @@ expression: "picture(&mut app, 94, 28)"
                       │
                       │ herdr.todo_popup
                       │ Enables the keyboard shortcut for opening your to-do list in a popup.
-                      │ Takes effect after you rerun the installer.
+                      │ Takes effect after you run orch setup again.
                       │
                       │
                       │

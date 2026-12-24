@@ -33,7 +33,7 @@ fn label(name: &str) -> &'static str {
     }
 }
 
-const MODEL: &str = "Opus 5.5";
+const MODEL: &str = "Opus 5.6";
 
 impl App {
     pub(super) fn status_items(&self) -> (Vec<Item>, usize) {

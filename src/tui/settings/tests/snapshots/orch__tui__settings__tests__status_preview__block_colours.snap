@@ -2,7 +2,7 @@
 source: src/tui/settings/tests/status_preview.rs
 expression: colours
 ---
-Opus 5.5 Some(Rgb(217, 119, 87))
+Opus 5.6 Some(Rgb(217, 119, 87))
 | None
 81% Some(Gray)
 191k Some(Gray)

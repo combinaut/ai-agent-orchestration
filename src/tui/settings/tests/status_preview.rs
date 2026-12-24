@@ -46,7 +46,7 @@ fn live_values_and_block_colours() {
     let preview = app.preview();
     assert_eq!(
         preview.to_string(),
-        "Opus 5.5 | 81% 191k | shop |  main | terse | \u{102000} 30% · \u{10200f} ? · \u{10200e} ?"
+        "Opus 5.6 | 81% 191k | shop |  main | terse | \u{102000} 30% · \u{10200f} ? · \u{10200e} ?"
     );
     let colours = preview.lines[0]
         .spans
@@ -63,7 +63,7 @@ fn live_values_and_block_colours() {
     page.find(|line| line.contains("AI usage")).unwrap();
     assert_eq!(page.next().unwrap().trim(), "");
     assert_eq!(page.next().unwrap().trim(), "Preview");
-    assert!(page.next().unwrap().contains("Opus 5.5"));
+    assert!(page.next().unwrap().contains("Opus 5.6"));
     assert!(
         screen
             .lines()
@@ -92,7 +92,7 @@ fn preview_with_three_vendor_icons_fits_at_94_columns() {
     assert_eq!(page[label - 1].trim(), "");
     assert_eq!(
         page[label + 1],
-        " Opus 5.5 | 81% 191k | 1.2.1 | trial | \u{102000} 58% · \u{10200f} 28% · \u{10200e} 8%"
+        " Opus 5.6 | 81% 191k | 1.2.1 | trial | \u{102000} 58% · \u{10200f} 28% · \u{10200e} 8%"
     );
 }
 
@@ -115,7 +115,7 @@ fn worktree_hides_branch_and_default_style_and_respects_order() {
     type_text(&mut app, "J");
     assert_eq!(
         app.preview().to_string(),
-        "81% 191k | Opus 5.5 | shop |  demo | C 30% · X ? · G ?"
+        "81% 191k | Opus 5.6 | shop |  demo | C 30% · X ? · G ?"
     );
     type_text(&mut app, " ");
     assert!(!app.preview().to_string().contains("Opus"));

@@ -167,7 +167,7 @@ const RUN: &str = "Takes effect on the next run.";
 const SESSION: &str = "Takes effect when the session starts or recycles.";
 const WATCHER: &str = "Takes effect after the watchers restart.";
 const BOTH: &str = "Takes effect on the next run and after the watchers restart.";
-const INSTALL: &str = "Takes effect after you rerun the installer.";
+const INSTALL: &str = "Takes effect after you run orch setup again.";
 const WATCHER_POPUP: &str =
     "Takes effect after the watchers restart. Enabling may need the installer.";
 const SERVICES: &str = "Takes effect on the next run and for services after reinstalling.";
