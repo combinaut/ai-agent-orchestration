@@ -1,6 +1,7 @@
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
-    path::Path,
+    cell::Cell,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -8,8 +9,12 @@ use std::{
     thread,
 };
 
+const LOG: &str = "coordinator-feed.log";
+
 pub(super) struct Feed<W = RecommendedWatcher> {
     watcher: W,
+    log: PathBuf,
+    present: Cell<bool>,
     pending: Arc<AtomicBool>,
 }
 impl Feed {
@@ -32,7 +37,10 @@ impl<W: Watcher> Feed<W> {
                 wake();
             }
         };
+        let log = dir.join(LOG);
         let mut feed = Self {
+            present: Cell::new(log.exists()),
+            log,
             watcher: W::new(handler, config)?,
             pending,
         };
@@ -40,7 +48,10 @@ impl<W: Watcher> Feed<W> {
         Ok(feed)
     }
     pub(super) fn changed(&self) -> bool {
-        self.pending.swap(false, Ordering::Acquire)
+        let present = self.log.exists();
+        let was_present = self.present.replace(present);
+        let created = present && !was_present;
+        self.pending.swap(false, Ordering::Acquire) || created
     }
 }
 fn should_wake(event: &notify::Result<Event>) -> bool {
@@ -50,64 +61,49 @@ fn should_wake(event: &notify::Result<Event>) -> bool {
 fn relevant(event: &Event) -> bool {
     event.need_rescan()
         || (!matches!(event.kind, EventKind::Access(_))
-            && event
-                .paths
-                .iter()
-                .any(|path| path.ends_with("coordinator-feed.log")))
+            && event.paths.iter().any(|path| path.ends_with(LOG)))
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     use notify::PollWatcher;
     use std::{
-        sync::{atomic::AtomicUsize, mpsc},
+        sync::atomic::AtomicUsize,
         time::{Duration, Instant},
     };
-
-    fn ready_feed(dir: &Path) -> (Feed, mpsc::Receiver<()>) {
-        let deadline = Instant::now() + Duration::from_secs(30);
-        let (signal, ready) = mpsc::sync_channel(1);
-        let accepts = move |result: &notify::Result<Event>| {
-            let Ok(event) = result else {
-                return false;
-            };
-            if event.paths.iter().any(|path| path.ends_with("probe")) {
-                let _ = signal.try_send(());
-            }
-            relevant(event) && !event.need_rescan() && !matches!(event.kind, EventKind::Remove(_))
-        };
-        let (wake, reader) = mpsc::sync_channel(1);
-        let feed = Feed::watch(dir, Config::default(), accepts, move || {
-            let _ = wake.try_send(());
-        })
-        .unwrap();
-        loop {
-            assert!(
-                Instant::now() < deadline,
-                "native feed did not become ready"
-            );
-            std::fs::write(dir.join("probe"), "ready").unwrap();
-            if ready.recv_timeout(Duration::from_millis(100)).is_ok() {
-                return (feed, reader);
-            }
-        }
-    }
 
     #[test]
     fn native_feed_wakes_reader_on_log_creation() {
         let dir = tempfile::tempdir().unwrap();
-        let (feed, reader) = ready_feed(dir.path());
-        std::fs::write(dir.path().join("coordinator-feed.log"), "action").unwrap();
-        reader
-            .recv_timeout(Duration::from_secs(30))
-            .expect("native feed did not signal log creation");
+        let feed = Feed::attach(dir.path()).unwrap();
+        std::fs::write(dir.path().join(LOG), "action").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !feed.changed() {
+            assert!(Instant::now() < deadline, "reader missed log creation");
+            thread::park_timeout(Duration::from_millis(200));
+        }
+    }
+
+    #[test]
+    fn creation_without_callback_signals_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join(LOG);
+        let config = Config::default().with_manual_polling();
+        let feed = Feed::<PollWatcher>::watch(dir.path(), config, should_wake, || {}).unwrap();
+        assert!(!feed.changed());
+        std::fs::write(&log, "action").unwrap();
+        assert!(feed.changed());
+        assert!(!feed.changed());
+        std::fs::remove_file(&log).unwrap();
+        assert!(!feed.changed());
+        std::fs::write(&log, "next").unwrap();
         assert!(feed.changed());
     }
 
     #[test]
     fn events_wake_reader_before_fallback() {
         let dir = tempfile::tempdir().unwrap();
-        let log = dir.path().join("coordinator-feed.log");
+        let log = dir.path().join(LOG);
         let wakes = Arc::new(AtomicUsize::new(0));
         let count = wakes.clone();
         let config = Config::default().with_manual_polling();
@@ -134,6 +130,6 @@ mod tests {
     fn monitor_updates_do_not_wake_reader() {
         let event = Event::new(EventKind::Any).add_path("coordinator-feed.monitor".into());
         assert!(!relevant(&event));
-        assert!(relevant(&event.add_path("coordinator-feed.log".into())));
+        assert!(relevant(&event.add_path(LOG.into())));
     }
 }
