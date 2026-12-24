@@ -73,6 +73,14 @@ fn reserved(state: &Value, alert: &Value, now: f64) -> bool {
     })
 }
 
+#[test]
+fn unclaimed_reservation_expires_at_two_minutes() {
+    let alert = json!({"key": "window", "at": 1000});
+    let state = json!({"active": {"socket": alert}});
+    assert!(reserved(&state, &alert, 1119.9));
+    assert!(!reserved(&state, &alert, 1120.0));
+}
+
 fn stage(path: &Path, socket: &str, quota: &Quota) -> Result<()> {
     let guard = popup::lock(&path.with_extension("lock"))?;
     let mut state = read(path)?;
