@@ -1,3 +1,4 @@
+const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
@@ -5,7 +6,7 @@ const { Terminal } = require('@xterm/headless')
 const pty = require('node-pty')
 const { createServer } = require('node:net')
 const { once } = require('node:events')
-const { render, iconFont, vendors } = require('./render.cjs')
+const { render, iconFont, vendors, GRID_COLS, GRID_ROWS } = require('./render.cjs')
 
 const home = fs.mkdtempSync(path.join(process.argv[2], 'home-'))
 const binary = path.resolve(process.env.CARGO_TARGET_DIR || 'target', 'debug/orch')
@@ -41,6 +42,23 @@ function fixtures() {
       left: 8, at: observed, reset: claude.reset, remaining: 45090,
     } },
   })
+  save('.claude/coordinator/user-todo.md', [
+    '## Architect::Billing.md',
+    '- [1h] Merge approved for 128 after reviews -> https://github.com/example/shop/pull/128',
+    '## Architect::Catalog.md',
+    '- [2h] Include seasonal filter tags in the search index or ship in a follow-up PR? -> https://github.com/example/shop/pull/134',
+    '## Architect::Tooling.md',
+    '- [3h] Which PR to open first (131 or 120) -> Architect::Frontend',
+    '## Architect::Delivery.md',
+    '- [45m] Keep retry backoff at 30s for webhook callbacks or cap at 10s?',
+    '## Architect::Setup.md',
+    '- [now] Audit done: 12 fixes ranked; say which to start',
+  ].join('\n') + '\n')
+  save('.claude/coordinator/todo-answers/demo.json', {
+    id: 'todo-demo', key: 'demo', architect: 'Architect::Billing',
+    text: 'Ship the invoice fix now or after the audit?',
+    answer: 'after the audit', failure: 'cannot reach Herdr', at: observed - 300,
+  })
   save('.claude/orchestration.toml', '[herdr]\ntodo_popup=true\nusage_popup=true\nquota_popup=true\n')
   save('.config/herdr/config.toml', '[theme]\nname = "tokyo-night"\n')
   save('.claude/settings.json', { outputStyle: 'concise' })
@@ -55,6 +73,58 @@ function fixtures() {
   for (const name of ['gh', 'launchctl', 'systemctl', 'curl', 'codex', 'agy', 'claude', 'jq']) {
     save('bin/' + name, '#!/bin/sh\nexit 1\n', 0o700)
   }
+}
+
+function updaterFixture() {
+  const localBin = path.join(home, '.local/bin/orch')
+  fs.mkdirSync(path.dirname(localBin), { recursive: true })
+  fs.copyFileSync(binary, localBin)
+  fs.chmodSync(localBin, 0o755)
+  const realBin = fs.realpathSync(localBin)
+  const stat = fs.statSync(realBin)
+  const id = `${stat.dev}:${stat.ino}:${realBin}:`
+  const key = crypto.createHash('sha256').update(id).digest('base64url')
+  const now = Math.floor(Date.now() / 1000)
+  save('.claude/coordinator/update-popup/update-check.json', {
+    checked_at: now,
+    latest: {
+      Ok: {
+        tag_name: 'v1.3.0',
+        body: [
+          '- Keep one owned binary backup on direct upgrades',
+          '- Preserve live edits while moving data to ~/.orch',
+          '- Check obsolete guard script paths in Doctor',
+          '- Retry unclaimed quota alerts across Herdr sockets',
+          '- Focus live architects by workspace status files',
+        ].join('\n'),
+      },
+    },
+    offers: {
+      [key]: { Ok: { tag: 'v1.3.0', notice: null } },
+    },
+  })
+  save('.claude/coordinator/update-popup/update.json', {
+    advisor: {
+      at: now,
+      identity: id,
+      sha: 'v1.3.0',
+      advice: {
+        models: [
+          '- models.codex_worker: gpt-6.1-sol → gpt-6.2-sol',
+          '- models.codex_smart: gpt-6.2-astra → gpt-6.3-astra',
+        ],
+        tools: [
+          '- codex version: 0.178.0 → 0.180.0\n    $ brew upgrade --cask codex',
+          '- herdr version: 0.9.4 → 0.9.5\n    $ brew upgrade herdr',
+        ],
+        commands: [
+          ['brew', 'upgrade', '--cask', 'codex'],
+          ['brew', 'upgrade', 'herdr'],
+        ],
+      },
+    },
+  })
+  return localBin
 }
 
 function sidebarSnapshot() {
@@ -72,7 +142,7 @@ function sidebarSnapshot() {
   return { workspaces, panes, agents }
 }
 
-async function withSidebar(socket, capture) {
+async function withSidebar(sock, capture) {
   const reply = JSON.stringify({ id: 'todo-popup', result: { snapshot: sidebarSnapshot() } }) + '\n'
   const server = createServer({ highWaterMark: 1024 }, client => {
     server.close()
@@ -81,7 +151,7 @@ async function withSidebar(socket, capture) {
     client.once('data', () => client.end(reply))
   })
   server.maxConnections = 1
-  server.listen({ path: socket, backlog: 1 })
+  server.listen({ path: sock, backlog: 1 })
   await once(server, 'listening')
   try {
     return await capture()
@@ -102,11 +172,12 @@ function statusSettingsFixture() {
   save('1.2.1/.git/HEAD', 'ref: refs/heads/main\n')
 }
 
-const cols = 100
-function panel(args, rows, ready) {
+function panel(args, ready, opts = {}) {
+  const cols = opts.cols || GRID_COLS
+  const rows = opts.rows || GRID_ROWS
   const statusSettings = args === 'popup settings status-line'
-  const cols = statusSettings ? 94 : 100
   if (statusSettings) statusSettingsFixture()
+  const exe = opts.exe || binary
   const term = new Terminal({ allowProposedApi: true, cols, rows, scrollback: 0 })
   const cwd = statusSettings ? path.join(home, '1.2.1') : home
   const panelEnv = args === 'setup' ? env : { ...env, HERDR_ENV: '1' }
@@ -114,12 +185,12 @@ function panel(args, rows, ready) {
     panelEnv.HOME = path.join(home, 'status-demo')
     panelEnv.HERDR_CONFIG_PATH = path.join(home, '.config/herdr/config.toml')
   }
-  const child = pty.spawn(binary, args.split(' '), { cols, rows, cwd, env: panelEnv })
+  const child = pty.spawn(exe, args.split(' '), { cols, rows, cwd, env: panelEnv })
   return new Promise((resolve, reject) => {
     let frame = '', raw = '', settle, initialized = false
     const answers = []
     if (args === 'setup') answers.push(['Which AI tools', '\r'])
-    if (args === 'todo --demo') answers.push(['3 open', 'a'])
+    if (args === 'todo --popup') answers.push(['5 open', 'a'])
     if (['Enter  install', 'start now'].includes(ready)) {
       answers.push(['? Coordinator model', '\r'], ['? Architect model', '\r'.repeat(8)])
     }
@@ -155,20 +226,54 @@ function panel(args, rows, ready) {
   }).finally(() => child.kill('SIGTERM'))
 }
 
-async function status() {
-  const term = new Terminal({ allowProposedApi: true, cols, rows: 8, convertEol: true })
-  const lines = [81, 29, 9].map(percent => {
-    const input = JSON.stringify({
-      model: { display_name: 'Sonnet' }, workspace: { current_dir: home + '/atlas' },
-      context_window: {
-        remaining_percentage: percent, current_usage: { input_tokens: (100 - percent) * 2000 },
-      },
-    })
-    const line = execFileSync(binary, ['statusline'], { cwd: home, env, timeout: 5000, input, encoding: 'utf8' })
-    if (!line.includes(percent + '%')) throw new Error(line)
-    return line.trimEnd()
+function statusLineText(percent) {
+  const input = JSON.stringify({
+    model: { display_name: 'Sonnet' }, workspace: { current_dir: home + '/atlas' },
+    context_window: {
+      remaining_percentage: percent, current_usage: { input_tokens: (100 - percent) * 2000 },
+    },
   })
-  await new Promise(done => term.write(lines.join('\n\n\n'), done))
+  const line = execFileSync(binary, ['statusline'], { cwd: home, env, timeout: 5000, input, encoding: 'utf8' })
+  if (!line.includes(percent + '%')) throw new Error(line)
+  return line.trimEnd()
+}
+
+async function claudeSession(percent = 81) {
+  const term = new Terminal({ allowProposedApi: true, cols: GRID_COLS, rows: GRID_ROWS, convertEol: true })
+  const rule = '\x1b[38;2;59;66;97m' + '─'.repeat(GRID_COLS) + '\x1b[0m'
+  const dim = s => `\x1b[38;2;148;161;187m${s}\x1b[0m`
+  const bold = s => `\x1b[1;38;2;219;225;239m${s}\x1b[0m`
+  const accent = s => `\x1b[38;2;122;162;247m${s}\x1b[0m`
+  const green = s => `\x1b[38;2;144;223;166m${s}\x1b[0m`
+  const userBg = s => `\x1b[48;2;36;40;59m\x1b[38;2;219;225;239m${s}\x1b[0m`
+  const status = statusLineText(percent)
+  const lines = [
+    '',
+    userBg(' ❯ Find out why the seasonal filter test fails on empty tags and fix it.                            '),
+    '',
+    `${accent('●')} ${bold('Read')}(src/search/filters.rs)`,
+    `  ${dim('⎿  Read 64 lines')}`,
+    '',
+    `${accent('●')} ${bold('Edit')}(src/search/filters.rs)`,
+    `  ${dim('⎿  Skip empty tag tokens before building the facet query')}`,
+    '',
+    `${accent('●')} ${bold('Bash')}(cargo test search::filters)`,
+    `  ${dim('⎿  running 6 tests')}`,
+    `  ${dim('   test result: ')}${green('ok')}${dim('. 6 passed; 0 failed')}`,
+    '',
+    `${accent('●')} Fixed the empty-tag guard in ${bold('src/search/filters.rs')} so blank filter inputs`,
+    '  return all matching products instead of an empty facet clause. All 6 filter',
+    '  tests now pass.',
+    '',
+    '',
+    '',
+    rule,
+    `${accent('❯')} ${bold('Add a regression test for whitespace-only tags and open a draft PR.')}\x1b[7m \x1b[0m`,
+    rule,
+    `  ${status}`,
+    `  ${dim('? for shortcuts')}`,
+  ]
+  await new Promise(done => term.write(lines.join('\n'), done))
   return term
 }
 
@@ -176,34 +281,43 @@ async function main() {
   const only = process.env.SCREEN_ONLY
   fixtures()
   const shots = [
-    ['setup', 'Setup', 'setup', 22, 'current · default'],
-    ['settings', 'Settings', 'popup settings panels', 28, 'herdr.todo_popup'],
-    ['status-line-settings', 'Status line settings', 'popup settings status-line', 28, 'Opus 5.6 | 81% 191k | 1.2.1 | trial'],
-    ['sidebar-settings', 'Sidebar settings', 'popup settings sidebar', 28, 'Architect::Search  3 workers'],
-    ['updater', 'Updater', 'popup update --demo', 14, 'u Update now'],
-    ['todo', 'To-do', 'todo --demo', 20, 'Esc cancels'],
-    ['ai-usage', 'AI usage', 'usage --popup', 25, '1 running'],
-    ['usage-warning', 'Usage warning', 'quota --popup', 10, 'Apply until reset'],
+    ['setup', 'Setup', 'setup', 'current · default'],
+    ['settings', 'Settings', 'popup settings panels', 'herdr.todo_popup'],
+    ['status-line-settings', 'Status line settings', 'popup settings status-line', 'Opus 5.6 | 81% 191k | 1.2.1 | trial'],
+    ['sidebar-settings', 'Sidebar settings', 'popup settings sidebar', 'Architect::Search  3 workers'],
+    ['updater', 'Updater', 'popup update', 'herdr version'],
+    ['todo', 'To-do', 'todo --popup', 'Esc cancels'],
+    ['ai-usage', 'AI usage', 'usage --popup', '1 running'],
+    ['usage-warning', 'Usage warning', 'quota --popup', 'Apply until reset'],
     ['status-line', 'Status line', null],
   ]
-  if (only === 'setup-plan') shots.push(['setup-plan', 'Setup', 'setup', 22, 'Enter  install'])
+  if (only === 'setup-plan') shots.push(['setup-plan', 'Setup', 'setup', 'Enter  install'])
   if (only === 'setup-done') {
     env.PATH += ':' + home + '/.local/bin'
     save('bin/claude', '#!/bin/sh\nif [ "$1" = --version ]; then echo "2.1.295 (Claude Code)"; exit; fi\ntest "$*" = "auth status"\n', 0o700)
     save('bin/gh', '#!/bin/sh\ntest "$*" = "auth status"\n', 0o700)
-    shots.push(['setup-done', 'Setup', 'setup', 22, 'start now'])
+    shots.push(['setup-done', 'Setup', 'setup', 'start now'])
   }
   if (only && !shots.some(([name]) => name === only)) throw new Error('Unknown screen: ' + only)
-  for (const [name, title, args, ...options] of shots) {
+  for (const [name, title, args, ready] of shots) {
     if (only && name !== only) continue
-    const usageIcons = ['ai-usage', 'status-line', 'status-line-settings'].includes(name)
+    const usageIcons = ['ai-usage', 'status-line', 'status-line-settings', 'usage-warning'].includes(name)
     if (usageIcons) {
       const fonts = process.platform === 'darwin' ? 'Library/Fonts' : '.local/share/fonts'
       save(path.join(fonts, path.basename(iconFont)), fs.readFileSync(iconFont))
     }
-    const capture = () => args ? panel(args, ...options) : status()
+    if (name === 'usage-warning') {
+      const backdrop = await claudeSession(29)
+      const term = await panel(args, ready, { cols: 88, rows: 8 })
+      render(term, title, path.join(__dirname, name + '.png'), { backdrop, popupTitle: 'AI quota alert' })
+      term.dispose()
+      backdrop.dispose()
+      continue
+    }
+    const exe = name === 'updater' ? updaterFixture() : binary
+    const capture = () => args ? panel(args, ready, { exe }) : claudeSession(81)
     const term = name === 'sidebar-settings' ? await withSidebar(socket, capture) : await capture()
-    if (usageIcons) {
+    if (['ai-usage', 'status-line', 'status-line-settings'].includes(name)) {
       const lines = Array.from({ length: term.rows }, (_, i) => term.buffer.active.getLine(i).translateToString())
       const previewStart = lines.findIndex(line => line.trim().split('│').pop().trim() === 'Preview')
       const preview = previewStart === -1 ? [] : lines.slice(previewStart)
@@ -212,7 +326,7 @@ async function main() {
         throw new Error(name + ' is missing vendor icons\n' + visible.join('\n'))
       }
     }
-    render(term, title, path.join(__dirname, name + '.png'), name === 'status-line')
+    render(term, title, path.join(__dirname, name + '.png'))
     term.dispose()
   }
 }

@@ -20,7 +20,7 @@ Answer questions from architects or set reminders. The updater lists available c
 
 ![To-do list with questions and a queued answer](assets/screens/todo.png)
 
-![Updater showing sample changes and reminder controls](assets/screens/updater.png)
+![Updater showing release changes, model and tool updates, and reminder controls](assets/screens/updater.png)
 
 ## Track AI usage
 
@@ -36,9 +36,9 @@ Select **Status line** in the settings list and press **Enter**. Press **Space**
 
 ![Status line editor with block choices, ordering controls and a coloured preview](assets/screens/status-line-settings.png)
 
-The context indicator changes colour as the window fills. These examples show 81%, 29% and 9% remaining.
+The status line sits below the Claude Code composer, showing the model, remaining context, repository, branch, and provider usage. The context indicator changes colour as the window fills.
 
-![Three stacked status lines with Claude, Codex and Gemini usage](assets/screens/status-line.png)
+![Claude Code chat and composer with the orch status line below it](assets/screens/status-line.png)
 
 ## Regenerate the gallery
 

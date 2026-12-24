@@ -112,9 +112,9 @@ In **Panels**, press **Space** to toggle a popup or warning.
 
 In **Doctor**, inspect health checks, preview fixes with **Enter**, and request AI advice with **i**.
 
-The status line’s context indicator changes colour as the window fills.
+The status line sits below the Claude Code composer and its context indicator changes colour as the window fills.
 
-![Status lines with 81%, 29% and 9% of context remaining](docs/assets/screens/status-line.png)
+![Claude Code session with the orch status line below the composer](docs/assets/screens/status-line.png)
 
 See [settings](docs/settings.md) for named pages and editing keys.
 
