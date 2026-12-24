@@ -63,3 +63,37 @@ pub(super) fn repeat(root: &Path) {
     run(root, "orch", &["setup"]);
     before.compare(&capture());
 }
+
+use super::{Server, assert_plugin_start, fail_start, order, prepare, setup_fixture};
+use std::fs;
+fn installed(root: &Path) {
+    assert_plugin_start(root);
+    assert!(!root.join(".orch/setup/journal/pending-sidebar").exists());
+    assert!(order(root).with_extension("json").is_file());
+    let renderer = order(root).with_extension("renderer");
+    fs::write(&renderer, "").unwrap();
+    let lease = fs::File::open(renderer).unwrap();
+    until(|| lease.try_lock().is_ok());
+}
+
+#[test]
+#[ignore = "requires the checksum-verified Herdr release"]
+fn live_setup_and_retry() {
+    for interrupt in [false, true] {
+        let home = setup_fixture::Home::new();
+        let root = home.path();
+        prepare(root);
+        let _server = Server::start(root);
+        if interrupt {
+            fail_start(root);
+        } else {
+            click_answer(root);
+        }
+        run(root, "orch", &["setup"]);
+        if !interrupt {
+            repeat(root);
+            super::herdr_popups::check(root);
+        }
+        installed(root);
+    }
+}

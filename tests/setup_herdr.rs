@@ -11,6 +11,8 @@ use std::{
 
 #[path = "support/herdr_claude.rs"]
 mod herdr_claude;
+#[path = "support/herdr_codex.rs"]
+mod herdr_codex;
 #[path = "support/herdr_popups.rs"]
 mod herdr_popups;
 #[path = "support/herdr_selfcheck.rs"]
@@ -35,6 +37,7 @@ fn command(root: &Path, name: &str) -> Command {
         .env_clear()
         .env("HOME", root)
         .env("CLAUDE_CONFIG_DIR", root.join(".claude"))
+        .env("CODEX_HOME", root.join(".codex"))
         .env("USER", "tester")
         .env("SHELL", "/bin/sh")
         .env("TERM", "xterm-256color")
@@ -165,36 +168,4 @@ fn assert_plugin_start(root: &Path) {
             .any(|l| l["action_id"] == "start" && l["status"] == "succeeded"),
         "{logs}"
     );
-}
-
-fn installed(root: &Path) {
-    assert_plugin_start(root);
-    assert!(!root.join(".orch/setup/journal/pending-sidebar").exists());
-    assert!(order(root).with_extension("json").is_file());
-    let renderer = order(root).with_extension("renderer");
-    fs::write(&renderer, "").unwrap();
-    let lease = fs::File::open(renderer).unwrap();
-    until(|| lease.try_lock().is_ok());
-}
-
-#[test]
-#[ignore = "requires the checksum-verified Herdr release"]
-fn live_setup_and_retry() {
-    for interrupt in [false, true] {
-        let home = setup_fixture::Home::new();
-        let root = home.path();
-        prepare(root);
-        let _server = Server::start(root);
-        if interrupt {
-            fail_start(root);
-        } else {
-            herdr_wizard::click_answer(root);
-        }
-        run(root, "orch", &["setup"]);
-        if !interrupt {
-            herdr_wizard::repeat(root);
-            herdr_popups::check(root);
-        }
-        installed(root);
-    }
 }

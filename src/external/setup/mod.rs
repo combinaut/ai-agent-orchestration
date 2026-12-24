@@ -29,7 +29,7 @@ mod checkout;
 pub(crate) mod child;
 mod detect;
 mod files;
-pub(crate) mod herdr_claude;
+pub(crate) mod herdr_hook;
 mod integrations;
 pub(crate) mod start;
 pub(crate) use detect::detect;

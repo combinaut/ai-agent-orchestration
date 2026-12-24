@@ -96,7 +96,7 @@ impl<'a> Writer<'a> {
             Action::StartSidebar => self.start_sidebar(false)?,
             Action::RetireRadar => self.start_sidebar(true)?,
             Action::Refuse(reason) => return Err(Error::Refused(reason.clone())),
-            Action::InstallHerdrClaude
+            Action::InstallHerdrHook(_)
             | Action::Remove(_)
             | Action::Clone(_)
             | Action::Update(_)

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Write;
 mod blocks;
+mod herdr_hooks;
 mod legacy;
 mod services;
 
@@ -33,6 +34,8 @@ pub(super) struct Record {
     sidebar: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "super::BTreeSet::is_empty")]
     pub(super) herdr_claude: super::BTreeSet<PathBuf>,
+    #[serde(default, skip_serializing_if = "super::BTreeSet::is_empty")]
+    pub(super) herdr_codex: super::BTreeSet<PathBuf>,
 }
 
 fn digest(p: &Path) -> io::Result<String> {

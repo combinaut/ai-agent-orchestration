@@ -89,7 +89,7 @@ pub(crate) struct Integration {
     pub(crate) claude_version: Option<semver::Version>,
     pub(crate) keys: Option<(PathBuf, String)>,
     pub(crate) herdr: Herdr,
-    pub(crate) install_herdr_claude: bool,
+    pub(crate) herdr_hooks: Vec<super::HerdrHook>,
     pub(crate) plugins: BTreeMap<String, String>,
     pub(crate) sidebar: Sidebar,
     pub(crate) retry_sidebar: bool,
