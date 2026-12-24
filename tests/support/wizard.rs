@@ -50,9 +50,9 @@ fn wizard(root: &Path, first: bool) {
         master.write_all(b"\r").unwrap();
     } else {
         master.write_all(&[b'\r'; 6]).unwrap();
-        picture(&mut master, b"up to date");
+        screen.wait_for(&mut master, "up to date");
         master.write_all(b"\x1b").unwrap();
-        picture(&mut master, b"Stop setup?");
+        screen.wait_for(&mut master, "Stop setup?");
         master.write_all(b"\r").unwrap();
     }
     picture(&mut master, b"\x1b[?1049l");
