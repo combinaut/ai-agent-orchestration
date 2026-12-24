@@ -1,6 +1,6 @@
 use super::*;
 const COLUMNS: &str =
-    "band icon fresh_icon idle_icon stale_icon working done blocked fresh idle stale unknown";
+    "band band_worker icon fresh_icon idle_icon stale_icon working done blocked fresh idle stale unknown";
 
 #[test]
 fn worker_labels_keep_state_marks_and_explicit_titles() {

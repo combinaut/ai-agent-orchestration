@@ -15,10 +15,10 @@ expression: "picture(&mut app, 100, 20)"
    Update             │   ▆ Indigo
    Advanced           │   ▆ Cyan
                       │   ▆ Teal
-                      │
-                      │
-                      │
-                      │
-                      │
+                      │   ▆ Orange
+                      │   ▆ Yellow
+                      │   ▆ Lime
+                      │   ▆ Mint
+                      │   ▆ Sky
 
  Enter pick

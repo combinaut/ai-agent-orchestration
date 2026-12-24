@@ -155,3 +155,20 @@ fn order_uses_the_sidebar_label_and_excludes_workers() {
     assert_eq!(names["a"], "Active · Architect::Project");
     assert!(!names.contains_key("b"));
 }
+
+#[test]
+fn colour_picker_fits_all_16_at_94x28_and_scrolls_when_small() {
+    let (mut app, _home) = popup();
+    type_text(&mut app, "c");
+    let wide = picture(&mut app, 94, 28);
+    for (name, _) in crate::domain::agents::SWATCHES {
+        assert!(wide.contains(name), "missing {name} in 94x28:\n{wide}");
+    }
+    for _ in 0..15 {
+        app.event(&key(Key::Down));
+    }
+    let small = picture(&mut app, 80, 24);
+    assert!(small.contains("▸ ▆ Red"), "80x24:\n{small}");
+    let narrow = picture(&mut app, 44, 16);
+    assert!(narrow.contains("▸ ▆ Red"), "44x16:\n{narrow}");
+}

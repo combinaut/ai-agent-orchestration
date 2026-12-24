@@ -1,7 +1,7 @@
 use super::{Panel, options};
 use crate::tui::settings::Page;
 use crate::{
-    domain::agents::{Groups, Options, SWATCHES, sidebar::Edits},
+    domain::agents::{COORDINATOR_BAND, Groups, Options, SWATCHES, sidebar::Edits},
     tui::{
         settings::rows::Item,
         sidebar::{icons, labels},
@@ -124,7 +124,7 @@ impl Panel {
             *counts.entry(owner.as_str()).or_insert(0usize) += 1;
         }
         let bands = Options::new(groups, "Text").on("bands");
-        let mut rows = vec![order_row(bands, 7, None, "Coordinator".into())];
+        let mut rows = vec![order_row(bands, COORDINATOR_BAND, None, "Coordinator".into())];
         for (i, (id, name)) in edits.architects().enumerate() {
             let suffix = match counts.get(id) {
                 None => String::new(),

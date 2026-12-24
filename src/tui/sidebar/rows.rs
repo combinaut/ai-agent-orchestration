@@ -95,10 +95,16 @@ impl Info<'_> {
             .chars()
             .take(80)
             .collect::<String>();
+        let band = o.on("bands").then(|| icons::stripe(g.band(self.owner), worker));
+        let band_key = if worker {
+            "side_band_worker"
+        } else {
+            "side_band"
+        };
         json!({
         "side_gap":(self.gap&&o.on("gap")).then_some("⠀"),
         "side_group":(self.first&&o.on("headers")).then_some(header),
-        "side_band":o.on("bands").then(||icons::stripe(g.band(self.owner),worker)),
+        (band_key):band,
         (key):(!icon.is_empty()).then_some(icon),
         (format!("side_{}",self.status)):title
         })

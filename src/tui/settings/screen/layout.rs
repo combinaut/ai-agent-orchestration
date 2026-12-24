@@ -124,7 +124,7 @@ impl App {
             height(&help, width).min(area.height.saturating_sub(4))
         };
         let available = area.height.saturating_sub(details + gap);
-        let room = if self.page == Page::Advanced {
+        let room = if self.page == Page::Advanced || self.sidebar.picking() {
             available
         } else {
             available.min(15)
