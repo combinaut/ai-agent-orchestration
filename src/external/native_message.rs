@@ -5,9 +5,12 @@ use std::io::{self, Write};
 use std::sync::LazyLock;
 
 fn watcher_message(text: &str) -> String {
-    static TAG: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)<(/?cross-session-message)").expect("valid message tag"));
-    let body = TAG.replace_all(text, "‹$1");
+    static TAG: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"(?i)<(/?cross-session-message)").ok());
+    let Some(tag) = TAG.as_ref() else {
+        return text.to_owned();
+    };
+    let body = tag.replace_all(text, "‹$1");
     let count = body.lines().count();
     let preview = if count > 1 {
         format!("{count} watcher notices\n")
