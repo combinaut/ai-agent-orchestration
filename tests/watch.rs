@@ -86,7 +86,13 @@ fn missing_coordinator_is_reported_once_per_outage() {
 fn duplicate_watcher_names_the_running_job() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    for (name, article) in [("feed", "a"), ("inbox", "an")] {
+    for (name, article) in [
+        ("feed", "a"),
+        ("inbox", "an"),
+        ("answers", "an"),
+        ("audit", "an"),
+        ("update", "an"),
+    ] {
         let lock = fs::File::create(root.join(format!("{name}.lock"))).unwrap();
         lock.lock().unwrap();
         let result = watch(root, name).output().unwrap();
