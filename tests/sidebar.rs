@@ -177,11 +177,7 @@ fn uninstall_removes_late_sidebar_configuration() {
     );
     let out = orch().args(["uninstall", "--yes"]).output().unwrap();
     assert!(out.status.success(), "{out:?}");
-    assert!(
-        !fs::read_to_string(config)
-            .unwrap()
-            .contains("combinaut.agents")
-    );
+    assert!(!config.try_exists().unwrap());
 }
 
 fn configure_sidebar(mut orch: Command) {
