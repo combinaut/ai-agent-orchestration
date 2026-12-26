@@ -160,3 +160,32 @@ echo '{"result":{"agents":[{"agent":"claude","name":"Kit","workspace_id":"w1","p
 "#).unwrap();
     record
 }
+
+#[test]
+fn parked_wait_accepts_an_answer_and_drops_it_when_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let coord = root.join(".claude/coordinator");
+    fs::create_dir_all(coord.join("status")).unwrap();
+    fs::create_dir_all(coord.join("todo-answers")).unwrap();
+    let status = coord.join("status/workspace-w1.md");
+    let parked = "Paused: parked workspace=w1\n## Waits on the user";
+    fs::write(&status, format!("{parked}\n- Deploy?")).unwrap();
+    fs::write(
+        root.join("herdr"),
+        "#!/bin/sh\necho '{\"result\":{\"agents\":[]}}'",
+    )
+    .unwrap();
+    fs::set_permissions(root.join("herdr"), fs::Permissions::from_mode(0o700)).unwrap();
+    run(root, "todo");
+    assert!(
+        fs::read_to_string(coord.join("user-todo.md"))
+            .unwrap()
+            .contains("Deploy?")
+    );
+    let path = queue(root, "workspace-w1", "key", "todo-abc");
+    assert_missing_chat(&path);
+    fs::write(status, format!("{parked}\n- (none)")).unwrap();
+    run(root, "todo");
+    assert!(!path.exists());
+}

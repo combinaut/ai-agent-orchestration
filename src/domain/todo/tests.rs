@@ -55,6 +55,7 @@ fn only_matching_queue_entries_hide_a_wait() {
 fn parking_survives_outage_and_deletion_resets_age() {
     let mut state = saved();
     let text = include_str!("../../../tests/fixtures/todo/status.md");
+    let text = &format!("{text}\nPaused: parked workspace=x");
     let empty = "Nothing waits on you.\n";
     for sources in [scan(Some("Paused: parked workspace=x")), scan(None)] {
         assert_eq!(state.merge(sources, std::iter::empty(), 300.0), empty);

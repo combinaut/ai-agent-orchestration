@@ -5,45 +5,7 @@ pub(crate) enum Status {
     Active(Vec<String>),
 }
 pub(super) fn parse(text: &str) -> Status {
-    let mut fenced = false;
-    let mut section = false;
-    let mut items = vec![];
-    for line in text.lines() {
-        if line.trim().starts_with("```") {
-            fenced = !fenced;
-            continue;
-        }
-        if fenced {
-            continue;
-        }
-        if line.starts_with("Paused: parked workspace=") {
-            return Status::Parked;
-        }
-        if line.starts_with('#') {
-            section = line.trim_end().eq_ignore_ascii_case("## Waits on the user");
-            continue;
-        }
-        if section && let Some(text) = item(line) {
-            items.push(text);
-        }
-    }
-    Status::Active(items)
-}
-fn item(line: &str) -> Option<String> {
-    let text = line
-        .strip_prefix("- ")
-        .or_else(|| line.strip_prefix("* "))?
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let trimmed = text
-        .trim_matches(|c| " ()[]{}.,;:!".contains(c))
-        .to_lowercase();
-    (!matches!(
-        trimmed.as_str(),
-        "" | "none" | "none yet" | "nothing" | "nothing yet" | "n/a" | "-"
-    ))
-    .then_some(text)
+    crate::domain::todo::Source::waits(text).map_or(Status::Parked, Status::Active)
 }
 #[cfg(test)]
 mod tests {
@@ -58,7 +20,7 @@ mod tests {
         );
         assert_eq!(
             parse("Paused: parked workspace=w2\n## Waits on the user\n- item"),
-            Status::Parked
+            Status::Active(vec!["item".into()])
         );
     }
 }

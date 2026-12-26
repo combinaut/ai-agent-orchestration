@@ -34,26 +34,38 @@ pub(crate) enum Source {
 
 impl Source {
     pub(crate) fn parse(name: &str, content: &str) -> Self {
-        let mut fenced = false;
-        let lines = lines(content)
-            .filter(|line| {
-                if line.trim_matches(space).starts_with("```") {
-                    fenced = !fenced;
-                    return false;
-                }
-                !fenced
-            })
-            .collect::<Vec<_>>();
-        if lines.iter().any(|line| parked(line)) {
+        let Some(items) = Self::waits(content) else {
             return Self::Parked;
-        }
+        };
+        Self::Read(
+            items
+                .into_iter()
+                .map(|text| Item::new(name, text))
+                .collect(),
+        )
+    }
+
+    pub(crate) fn waits(content: &str) -> Option<Vec<String>> {
+        let mut fenced = false;
+        let mut parking = false;
         let mut waits = false;
-        let items = lines
-            .into_iter()
-            .filter_map(|line| bullet(line, &mut waits))
-            .map(|text| Item::new(name, text))
-            .collect();
-        Self::Read(items)
+        let mut section_seen = false;
+        let mut items = Vec::new();
+        for line in lines(content) {
+            if line.trim_matches(space).starts_with("```") {
+                fenced = !fenced;
+                continue;
+            }
+            if fenced {
+                continue;
+            }
+            parking |= parked(line);
+            if let Some(text) = bullet(line, &mut waits) {
+                items.push(text);
+            }
+            section_seen |= waits;
+        }
+        (!parking || section_seen).then_some(items)
     }
 }
 
