@@ -36,15 +36,7 @@ fn claude(facts: &Facts, checks: &mut Vec<Check>) {
         };
         let (name, reason) = match change {
             Change::ClaudeEvent(event, matcher) => {
-                let scope = if matcher.is_empty() { "event" } else { matcher };
-                let name = format!("Claude {event} {scope}");
-                checks.push(problem(
-                    &name,
-                    &format!(
-                        "Claude is missing the {} hook",
-                        change.to_string().trim_end_matches(" || true")
-                    ),
-                ));
+                checks.push(event_problem(event, matcher, &change));
                 continue;
             }
             Change::Guard(_) | Change::RefreshGuard(_) => {
@@ -119,27 +111,30 @@ impl Facts {
                     .push(name);
                 continue;
             }
-            let mut check = problem(&name, &format!("The link for {name} is missing or changed"));
-            if path.starts_with(self.layout.home.join(".agents/skills")) {
-                check.result = check.result.with_repair(Repair::Codex);
-            }
-            checks.push(check);
+            checks.push(problem(
+                &name,
+                &format!("The link for {name} is missing or changed"),
+            ));
         }
         for (parent, names) in skills {
-            let name = parent
-                .strip_prefix(&self.layout.home)
-                .unwrap_or(&parent)
-                .display()
-                .to_string();
-            let mut check = problem(
-                &name,
-                &format!("Missing or changed skill links: {}", names.join(", ")),
-            );
-            if parent.starts_with(self.layout.home.join(".agents/skills")) {
-                check.result = check.result.with_repair(Repair::Codex);
-            }
-            checks.push(check);
+            checks.push(self.skill_problem(&parent, &names));
         }
+    }
+
+    fn skill_problem(&self, parent: &Path, names: &[String]) -> Check {
+        let name = parent
+            .strip_prefix(&self.layout.home)
+            .unwrap_or(parent)
+            .display()
+            .to_string();
+        let mut check = problem(
+            &name,
+            &format!("Missing or changed skill links: {}", names.join(", ")),
+        );
+        if parent.starts_with(self.layout.home.join(".agents/skills")) {
+            check.result = check.result.with_repair(Repair::Codex);
+        }
+        check
     }
 
     fn link_name(&self, path: &Path, gemini: bool) -> Option<String> {
@@ -155,4 +150,16 @@ impl Facts {
         }
         None
     }
+}
+
+fn event_problem(event: &str, matcher: &str, change: &Change) -> Check {
+    let scope = if matcher.is_empty() { "event" } else { matcher };
+    let name = format!("Claude {event} {scope}");
+    problem(
+        &name,
+        &format!(
+            "Claude is missing the {} hook",
+            change.to_string().trim_end_matches(" || true")
+        ),
+    )
 }
