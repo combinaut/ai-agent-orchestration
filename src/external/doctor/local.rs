@@ -130,8 +130,10 @@ impl Context {
             return Ok(Finding::good("Codex is disabled."));
         }
         let path = self.codex.join("AGENTS.md");
-        if !planned && (!path.is_file()
-            || !same(&path, &self.home.join(".claude/CLAUDE.md")) && !doctor::markers(&read(&path)?))
+        if !planned
+            && (!path.is_file()
+                || !same(&path, &self.home.join(".claude/CLAUDE.md"))
+                    && !doctor::markers(&read(&path)?))
         {
             return Ok(
                 Finding::bad("Run orch setup and fix any Codex marker problem it reports.")

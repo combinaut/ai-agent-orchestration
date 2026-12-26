@@ -10,9 +10,9 @@ pub(crate) fn kit_checks(values: &Values) -> Vec<Check> {
     if let Err(error) = inspect(values, &mut checks) {
         checks.push(Check {
             name: "Kit files".into(),
-            hint: "Run orch setup.".into(),
+            hint: "Fix the file, then run orch setup.".into(),
             result: Finding::bad(format!(
-                "Could not check the kit files. {error}. Run orch setup."
+                "Could not check the kit files. {error}. Fix the file, then run orch setup."
             )),
         });
     }
@@ -39,7 +39,6 @@ fn inspect_hooks(values: &Values, checks: &mut Vec<Check>) -> Result<Facts, Erro
         settings,
         ..Facts::default()
     };
-    facts.entries.extend(files::rule_entries(&facts.layout)?);
     if HerdrHook::Claude.enabled(&facts.settings) {
         facts.integration.claude_version = super::integrations::claude_version();
     }
@@ -49,6 +48,7 @@ fn inspect_hooks(values: &Values, checks: &mut Vec<Check>) -> Result<Facts, Erro
 
 fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
     let mut facts = inspect_hooks(values, checks)?;
+    facts.entries.extend(files::rule_entries(&facts.layout)?);
     if !facts.layout.repo.try_exists()? {
         crate::domain::setup::check_command_rules(&facts, checks);
         return Ok(());

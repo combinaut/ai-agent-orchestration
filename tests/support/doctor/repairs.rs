@@ -18,7 +18,21 @@ fn setup(root: &Path, exe: &Path) {
 }
 
 fn checks(root: &Path) -> serde_json::Value {
-    for name in ["curl", "codex", "brew"] {
+    provider_checks(root, "claude,codex")
+}
+
+fn provider_checks(root: &Path, providers: &str) -> serde_json::Value {
+    let curl = root.join("bin/curl");
+    fs::write(
+        &curl,
+        format!(
+            "#!/bin/sh\necho '{{\"tag_name\":\"v{}\"}}'\n",
+            env!("CARGO_PKG_VERSION")
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(curl, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    for name in ["codex", "brew"] {
         let stub = root.join("bin").join(name);
         if !stub.exists() {
             std::os::unix::fs::symlink("/usr/bin/false", stub).unwrap();
@@ -27,6 +41,7 @@ fn checks(root: &Path) -> serde_json::Value {
     let mut cmd = Command::new(root.join(".local/bin/orch-doctor"));
     let out = setup_command::configure(&mut cmd, root, "none")
         .env("ORCH_WATCHERS_SERVICE", "0")
+        .env("ORCH_PROVIDERS", providers)
         .arg("--json")
         .output()
         .unwrap();

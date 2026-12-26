@@ -15,6 +15,12 @@ pub(crate) fn check_rules(facts: &Facts, checks: &mut Vec<Check>, gemini: bool) 
         .filter(|p| !skipped.contains_key(*p))
         .chain(skipped.keys())
     {
+        if path == &facts.layout.codex_rules()
+            && let Some(reason) = skipped.get(path)
+        {
+            checks.push(invalid("Codex command rules", reason));
+            continue;
+        }
         let logical = facts.instruction(path);
         let Some((name, repair)) = rule_check(facts, logical.as_deref().unwrap_or(path), gemini)
         else {

@@ -1,5 +1,44 @@
-use super::{checks, fs, home, install};
+use super::{checks, fs, home, install, provider_checks};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::fs::symlink;
+
+#[test]
+fn unreadable_rules_do_not_block_update_checks() {
+    let temp = home();
+    let root = temp.path();
+    install(root);
+    let path = root.join(".codex/AGENTS.md");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    let data = checks(root);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(
+        !data["Install"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Could not check for updates"),
+        "{}",
+        data["Install"]
+    );
+    assert!(
+        data["Kit files"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Fix the file, then run orch setup."),
+        "{data}"
+    );
+}
+
+#[test]
+fn claude_only_reports_refused_command_rules() {
+    let temp = home();
+    let root = temp.path();
+    install(root);
+    let path = root.join(".codex/rules/orch.rules");
+    let rules = fs::read_to_string(&path).unwrap();
+    fs::write(&path, rules.trim_end().rsplit_once('\n').unwrap().0).unwrap();
+    let data = provider_checks(root, "claude");
+    assert_eq!(data["Codex command rules"]["ok"], false, "{data}");
+}
 
 #[test]
 fn doctor_accepts_shared_instructions() {

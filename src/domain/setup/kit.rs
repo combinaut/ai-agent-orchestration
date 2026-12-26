@@ -104,11 +104,11 @@ fn codex(facts: &Facts, checks: &mut Vec<Check>) {
 }
 
 pub(crate) fn check_command_rules(facts: &Facts, checks: &mut Vec<Check>) {
-    if !HerdrHook::Codex.enabled(&facts.settings) {
-        return;
-    }
     if let Some(reason) = rules::codex_rules::refusal(facts) {
         checks.push(invalid("Codex command rules", &reason));
+        return;
+    }
+    if !HerdrHook::Codex.enabled(&facts.settings) {
         return;
     }
     let mut actions = Vec::new();

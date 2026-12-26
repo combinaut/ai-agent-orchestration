@@ -33,10 +33,9 @@ fn account_home() -> Option<PathBuf> {
 
 pub(super) fn executable() -> io::Result<PathBuf> {
     FIXTURE.with(|fixture| {
-        fixture.get().map_or_else(
-            installed_executable,
-            |f| Ok(f.executable.clone()),
-        )
+        fixture
+            .get()
+            .map_or_else(installed_executable, |f| Ok(f.executable.clone()))
     })
 }
 

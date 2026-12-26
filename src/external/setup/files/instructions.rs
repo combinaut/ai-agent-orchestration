@@ -24,10 +24,7 @@ pub(in crate::external::setup) fn rules(
     let mut unsafe_rules = BTreeSet::new();
     let shared_claude = same(&codex, &claude);
     let shared_personal = personal.iter().any(|p| same(&codex, p));
-    if shared_claude
-        || shared_personal
-        || (codex.is_symlink() && !resolves(&codex)?)
-    {
+    if shared_claude || shared_personal || (codex.is_symlink() && !resolves(&codex)?) {
         unsafe_rules.insert(codex);
     }
     if claude.is_symlink() && !resolves(&claude)? && !missing_target(&claude) {
