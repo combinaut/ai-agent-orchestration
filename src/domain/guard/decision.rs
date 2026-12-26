@@ -148,6 +148,25 @@ fn check_wrapper(prefix: &str) {
 }
 
 #[test]
+fn kit_wrapper_arguments_are_not_commands() {
+    use super::tests::FIXTURE;
+    for command in [
+        "heavy-slot take a-b -- mise exec -- cargo test agy",
+        "MISE_ENV=rust heavy-slot take a-b -- mise exec -- cargo test --lib pkill",
+        "heavy-slot take a-b -- npx vitest run agy",
+        "heavy-slot take a -- npm test -- pi",
+        "heavy-slot take a -- rg pkill src",
+        "heavy-slot take a -- grep -rn pkill src",
+        "mise exec -- rg agy src",
+        "rtk ls agy",
+        "rtk find . -name pi",
+        "direnv exec . make agy",
+    ] {
+        assert!(matches!(decide(&FIXTURE, command, Path::new("/")), Decision::Allow), "{command}");
+    }
+}
+
+#[test]
 fn github_poll_rejects_writes() {
     use super::tests::FIXTURE;
     for command in [

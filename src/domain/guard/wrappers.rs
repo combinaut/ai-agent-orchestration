@@ -31,8 +31,7 @@ pub(super) fn unwrap(stage: &mut Stage) {
             prefix.push(var);
             continue;
         }
-        if let Some(wrapper) = kit::unwrap(&mut words) {
-            stage.wrapper.get_or_insert_with(|| wrapper.into());
+        if kit::unwrap(&mut words).is_some() {
             continue;
         }
         let Some(opts) = words.peek().and_then(|s| options(base(s))) else {
