@@ -12,7 +12,7 @@ pub(super) fn inspect(
         machine::integration(layout, source, settings.herdr)?
     };
     if !links_only {
-        integration.claude_version = claude_version();
+        integration.claude_version = claude_version(layout);
     }
     if settings.herdr && !links_only {
         integration.herdr_hooks = super::herdr_hook::pending(layout, &integration.herdr);
@@ -22,8 +22,17 @@ pub(super) fn inspect(
     Ok(integration)
 }
 
-pub(super) fn claude_version() -> Option<semver::Version> {
-    let bin = which::which("claude").ok()?;
+pub(super) fn configured_herdr(home: &super::Path) -> Option<super::PathBuf> {
+    let settings = super::settings::load_settings(home, false).ok()?;
+    let bin = super::Path::new(settings.placeholders.get("ORCH_HERDR_BIN")?);
+    if !bin.is_absolute() {
+        return None;
+    }
+    which::which(bin).ok()
+}
+
+pub(super) fn claude_version(layout: &Layout) -> Option<semver::Version> {
+    let bin = super::uninstall::tool(&layout.orch, "claude")?;
     let output = child::run(bin, |cmd| cmd.arg("--version")).ok()?;
     if !output.status.success() {
         return None;

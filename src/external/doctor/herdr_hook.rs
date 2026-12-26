@@ -89,7 +89,7 @@ impl Context {
                 .and_then(|p| std::path::absolute(p).ok())
                 .unwrap_or_else(|| self.home.join(".claude")),
         };
-        let bin = PathBuf::from(self.herdr());
+        let bin = crate::external::setup::herdr_binary(&self.home);
         self.run(command(&bin, &STATUS, &dir, hook))
             .map_or(Status::Unavailable, |text| status(&text, &dir, hook))
     }

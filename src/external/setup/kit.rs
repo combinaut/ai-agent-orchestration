@@ -34,7 +34,7 @@ fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
         ..Facts::default()
     };
     if HerdrHook::Claude.enabled(&facts.settings) {
-        facts.integration.claude_version = super::integrations::claude_version();
+        facts.integration.claude_version = super::integrations::claude_version(&facts.layout);
     }
     check(&facts, checks);
 

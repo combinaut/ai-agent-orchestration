@@ -22,6 +22,8 @@ pub(super) struct Record {
     pub(super) existing_links: super::BTreeSet<PathBuf>,
     links: BTreeMap<PathBuf, PathBuf>,
     files: BTreeMap<PathBuf, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    tools: BTreeMap<String, PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     replacing: Option<(PathBuf, String)>,
     services: super::BTreeSet<PathBuf>,
@@ -136,6 +138,15 @@ impl Record {
     pub(super) fn prepare(&mut self, f: &Facts) -> Result<(), Error> {
         self.adopt(f)?;
         let l = &f.layout;
+        if !f.links_only {
+            if let Some(bin) = tool(&l.orch, "claude") {
+                self.tools.insert("claude".into(), bin);
+            }
+            if f.settings.herdr && super::integrations::configured_herdr(&l.home).is_none() {
+                self.tools
+                    .insert("herdr".into(), super::herdr_binary(&l.home));
+            }
+        }
         if let Some(bin) = direct_binary(l)? {
             self.files.insert(bin.clone(), digest(&bin)?);
         }
@@ -167,3 +178,12 @@ impl Record {
 }
 
 mod writing;
+
+pub(super) fn tool(root: &Path, name: &str) -> Option<PathBuf> {
+    Record::load(root)
+        .ok()
+        .and_then(|mut record| record.tools.remove(name))
+        .filter(|path| path.is_absolute())
+        .and_then(|path| which::which(path).ok())
+        .or_else(|| which::which(name).ok())
+}

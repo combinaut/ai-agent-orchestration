@@ -49,6 +49,26 @@ pub(crate) fn host_path(path: &str) -> String {
     format!("{dir}:{path}")
 }
 
+fn installed_path(launcher: &Path, path: &str) -> Option<String> {
+    let script = super::read(launcher).ok()?;
+    let line = script
+        .lines()
+        .find_map(|line| line.strip_prefix("export PATH="))?;
+    let words = shell_words::split(line).ok()?;
+    let [installed] = words.as_slice() else {
+        return None;
+    };
+    if installed == path {
+        return Some(installed.clone());
+    }
+    let (dir, rest) = installed.split_once(':')?;
+    if rest != path || !Path::new(dir).is_absolute() {
+        return None;
+    }
+    which::which(Path::new(dir).join("gh")).ok()?;
+    Some(installed.clone())
+}
+
 pub(super) fn configure(
     integration: &mut super::Integration,
     layout: &super::Layout,
@@ -63,6 +83,8 @@ pub(super) fn configure(
     let layer = Layer::parse("settings".into(), text, &home, &mut vec![])?;
     let values = resolve(&home, &exports(super::variable), &layer);
     let launcher = layout.orch.join("state/pr-tabs/pr-tabs-host");
+    let path = &values["ORCH_PATH"];
+    let host_path = installed_path(&launcher, path).unwrap_or_else(|| host_path(path));
     integration.host_needs_mode = launcher
         .symlink_metadata()
         .is_ok_and(|meta| meta.permissions().mode() & 0o100 == 0);
@@ -71,7 +93,7 @@ pub(super) fn configure(
             profile,
             launcher,
             &super::service_home::executable()?,
-            &host_path(&values["ORCH_PATH"]),
+            &host_path,
             Some(config),
         )
         .and_then(|plan| plan.with_home(&layout.orch))

@@ -89,3 +89,51 @@ fn update_explains_an_unwritable_herdr_hook() {
         );
     }
 }
+
+#[test]
+fn chrome_uses_installed_gh_directory() {
+    let temp = fixture();
+    let root = temp.path();
+    let profile = if cfg!(target_os = "macos") {
+        "home/Library/Application Support/Google/Chrome"
+    } else {
+        "home/.config/google-chrome"
+    };
+    fs::create_dir_all(root.join(profile)).unwrap();
+    let claude = root.join("bin/claude");
+    fs::write(&claude, "#!/bin/sh\necho 2.1.100\n").unwrap();
+    fs::set_permissions(&claude, fs::Permissions::from_mode(0o755)).unwrap();
+    install(root);
+    let alternate = root.join("other");
+    fs::create_dir(&alternate).unwrap();
+    let gh = root.join("bin/gh");
+    fs::copy(&gh, alternate.join("gh")).unwrap();
+    for (name, version) in [("claude", "2.1.295"), ("herdr", "0.8.0")] {
+        let file = alternate.join(name);
+        fs::write(&file, format!("#!/bin/sh\necho {version}\n")).unwrap();
+        fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let launcher = root.join("home/.orch/state/pr-tabs/pr-tabs-host");
+    let original = fs::read(&launcher).unwrap();
+    let alternate_path = |args: &[&str]| {
+        let mut cmd = setup_sandbox::isolated(root, &root.join("home/.local/bin/orch"));
+        cmd.env(
+            "PATH",
+            format!(
+                "{}/other:{}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+                root.display(),
+                root.display()
+            ),
+        )
+        .args(args);
+        output(cmd)
+    };
+    let text = alternate_path(&["update", "check"]);
+    assert!(text.contains("up to date"), "{text}");
+    alternate_path(&["setup", "--env", "herdr"]);
+    assert_eq!(fs::read(&launcher).unwrap(), original);
+    fs::set_permissions(gh, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(alternate_path(&["update", "check"]).contains("need a refresh"));
+    alternate_path(&["update", "apply"]);
+    assert!(alternate_path(&["update", "check"]).contains("up to date"));
+}
