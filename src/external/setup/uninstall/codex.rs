@@ -1,4 +1,5 @@
 use super::{Error, Record, fs, io, shared};
+use crate::domain::setup::hooks::codex_command;
 use serde_json::{Value, json};
 
 impl Record {
@@ -6,8 +7,7 @@ impl Record {
         for hooks in self.profiles.values() {
             hooks.remove(kept)?;
         }
-        let exe = super::super::service_home::executable()?;
-        let command = crate::domain::setup::hooks::codex_command(&exe);
+        let command = codex_command(&super::super::service_home::executable()?);
         for (path, created) in &self.codex_guards {
             if !path.exists() && !path.is_symlink() {
                 continue;
