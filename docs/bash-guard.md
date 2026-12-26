@@ -4,6 +4,10 @@
 
 The guard scans up to 1 MiB per shell script and shares that budget across scripts in one command. Each script can contain up to 512 `<<` sequences, including here documents. It checks the five-second deadline before scanning each script. Split large scripts or run them separately if the guard reports a size or budget error.
 
+## tmux
+
+The guard checks text in a single tmux send-keys call and skips commands passed to new-session, new-window, split-window or run-shell, chains separated by \; and text split across calls.
+
 ## Push after switching branches
 
 The guard blocks a bare push or a push of `HEAD` or `@` when the last `git checkout` or `git switch` in the same command names only `main` or `master`, optionally with `-q` or `--quiet`. A directory change ends this check, and the guard does not follow other ways to change branches within a command.
