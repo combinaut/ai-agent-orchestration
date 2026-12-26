@@ -142,7 +142,7 @@ REFUSAL
   printf '\n# bridge fixture setting\n' >> .claude/orchestration.toml
   cp .claude/settings.json original-settings
   if [ "$#" = 2 ]; then
-    custom_checkout "$2"
+    custom_checkout "$2" "$repo" "$event"
     return
   fi
   for scenario in missing cut refuse rollback kill intel links recover success; do
@@ -235,10 +235,10 @@ print(next(h["command"] for g in groups for h in g["hooks"] if "orch guard" in h
   done
 )
 custom_checkout() {
-  local guard=0
+  local guard=0 repo=$2 event=$3
   echo "custom $1"
   git -C "$repo" branch personal
-  git -C "$repo" worktree add -q -b topic "$HOME/topic"
+  git -C "$repo" worktree add -q -b topic "$PWD/topic"
   echo work >> topic/README.md
   git -C "$repo" worktree list --porcelain > worktrees
   git -C "$repo" branch -v --no-abbrev > branches
@@ -263,6 +263,7 @@ custom_checkout() {
   git -C "$repo" branch -v --no-abbrev | diff branches -
   test "$(tail -1 topic/README.md)" = work
 }
+
 run_revision 321e7be7 popup
 run_revision 321e7be7 manual
 for rev in 321e7be7 v1.2.1; do
