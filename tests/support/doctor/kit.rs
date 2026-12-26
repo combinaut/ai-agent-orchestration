@@ -101,15 +101,41 @@ esac"#,
 }
 
 #[test]
+fn missing_permissions_have_one_diagnostic() {
+    let root = tempfile::tempdir().unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
+    let output = cmd
+        .env_clear()
+        .env("HOME", root.path())
+        .env("PATH", root.path())
+        .arg("doctor")
+        .output()
+        .unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(text.matches("Claude permissions").count(), 1, "{text}");
+}
+
+#[test]
 fn broken_claude_settings_are_reported() {
     let root = tempfile::tempdir().unwrap();
     let home = root.path();
     fs::create_dir(home.join(".claude")).unwrap();
-    for invalid in ["{ broken", r#"{"hooks":{"PreToolUse":{}}}"#] {
+    for (invalid, expected) in [
+        ("{ broken", "settings.json"),
+        (r#"{"hooks":{"PreToolUse":{}}}"#, "PreToolUse"),
+        (r#"{"hooks":{"Stop":"x"}}"#, "Stop"),
+    ] {
         fs::write(home.join(".claude/settings.json"), invalid).unwrap();
         let output = doctor(home).output().unwrap();
         let data: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(data["checks"]["Claude Bash guard"]["ok"], false);
+        let message = data["checks"]["Claude Bash guard"]["message"]
+            .as_str()
+            .unwrap();
+        assert!(
+            message.contains(expected) && message.contains("Fix the file, then run orch setup."),
+            "{message}"
+        );
     }
 }
 

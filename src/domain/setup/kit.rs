@@ -51,7 +51,7 @@ pub(crate) fn kit_checks(facts: &Facts, checks: &mut Vec<Check>) {
 
 fn claude(facts: &Facts, checks: &mut Vec<Check>) {
     if let Some(reason) = hooks::claude_refusal(facts) {
-        checks.push(problem("Claude Bash guard", &reason));
+        checks.push(invalid("Claude Bash guard", &reason));
         return;
     }
     let mut actions = Vec::new();
@@ -77,7 +77,9 @@ fn claude(facts: &Facts, checks: &mut Vec<Check>) {
             }
             Change::Allow(_) => ("Claude permissions", "Claude is missing a kit permission"),
         };
-        checks.push(problem(name, reason));
+        if !checks.iter().any(|check| check.name == name) {
+            checks.push(problem(name, reason));
+        }
     }
 }
 

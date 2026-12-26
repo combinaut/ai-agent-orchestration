@@ -32,12 +32,24 @@ pub(in crate::domain::setup) fn claude_refusal(facts: &Facts) -> Option<String> 
     let path = facts.layout.claude_settings();
     match settings(facts, &path) {
         Err(reason) => Some(reason),
-        Ok(doc) if changes(&doc, facts).is_none() => Some(format!(
-            "{}: invalid SessionStart or PreToolUse hook groups",
-            path.display()
-        )),
+        Ok(doc) if changes(&doc, facts).is_none() => {
+            let event = invalid_event(&doc["hooks"]).unwrap_or("Claude");
+            Some(format!("{}: invalid {event} hook groups", path.display()))
+        }
         Ok(_) => None,
     }
+}
+
+fn invalid_event(hooks: &Value) -> Option<&'static str> {
+    for event in [super::Event::Session, super::Event::Bash] {
+        if super::event_commands(hooks, event).is_none() {
+            return Some(event.key());
+        }
+    }
+    super::EVENTS
+        .into_iter()
+        .map(|(event, _)| event)
+        .find(|event| super::list(&hooks[*event]).is_none())
 }
 
 pub(super) fn has_guard(cmd: &str, guard: &str) -> bool {
