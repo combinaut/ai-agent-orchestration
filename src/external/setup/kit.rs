@@ -50,6 +50,7 @@ fn inspect_hooks(values: &Values, checks: &mut Vec<Check>) -> Result<Facts, Erro
 fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
     let mut facts = inspect_hooks(values, checks)?;
     if !facts.layout.repo.try_exists()? {
+        crate::domain::setup::check_command_rules(&facts, checks);
         return Ok(());
     }
     let source = Source {

@@ -1,4 +1,5 @@
 use super::{Block, END, Facts, START, scoped};
+use std::{collections::BTreeMap, path::PathBuf};
 const FILE_BYTES: usize = 24_000;
 const TOKENS: usize = 20_000;
 
@@ -9,8 +10,8 @@ pub(crate) struct Notices {
 }
 
 impl Facts {
-    pub(crate) fn rule_notices(&self) -> Notices {
-        let mut notes = Notices::default();
+    pub(in crate::domain::setup) fn skipped_rules(&self) -> BTreeMap<PathBuf, String> {
+        let mut skipped = BTreeMap::new();
         let claude = self.layout.claude().join("CLAUDE.md");
         let text = self.content(&claude).unwrap_or_default();
         for path in &self.instructions.unsafe_rules {
@@ -21,43 +22,61 @@ impl Facts {
             } else {
                 "cannot resolve symlink"
             };
-            notes.skipped.push(format!("{} {reason}", path.display()));
+            skipped.insert(path.clone(), format!("{} {reason}", path.display()));
         }
+        let snippet = &self.instructions.snippet;
         if !self.links_only
+            && let (Some(start), Some(end)) = (snippet.lines().next(), snippet.lines().next_back())
+            && matches!(Block::parse(text, start, end), Block::Invalid)
+        {
+            skipped.insert(
+                claude.clone(),
+                format!(
+                    "{}: orchestration markers are incomplete or ambiguous",
+                    claude.display()
+                ),
+            );
+        } else if !self.links_only
             && text.contains("Agent orchestration: architect, never worker")
             && !text.contains("<!-- orchestration:start")
         {
-            notes.skipped.push(format!(
-                "{} wrap once with orchestration:start and orchestration:end markers",
-                claude.display()
-            ));
+            skipped.insert(
+                claude.clone(),
+                format!(
+                    "{} wrap once with orchestration:start and orchestration:end markers",
+                    claude.display()
+                ),
+            );
         }
-        let codex = notes.skipped.len();
-        self.codex_notices(&mut notes);
-        let include_codex = codex == notes.skipped.len()
-            && !self
-                .instructions
-                .unsafe_rules
-                .contains(&self.layout.codex.join("AGENTS.md"));
-        self.rule_sizes(&mut notes, text, include_codex);
-        notes
-    }
-
-    fn codex_notices(&self, notes: &mut Notices) {
         let path = self.layout.codex.join("AGENTS.md");
         let old = self.content(&path).unwrap_or_default();
         if matches!(Block::parse(old, START, END), Block::Invalid) {
-            notes.skipped.push(format!(
-                "{}: orchestration-rules markers are incomplete or ambiguous",
-                path.display()
-            ));
+            skipped.entry(path.clone()).or_insert_with(|| {
+                format!(
+                    "{}: orchestration-rules markers are incomplete or ambiguous",
+                    path.display()
+                )
+            });
         }
+        skipped
+    }
+
+    pub(crate) fn rule_notices(&self) -> Notices {
+        let mut notes = Notices::default();
+        let skipped = self.skipped_rules();
+        let include_codex = !skipped.contains_key(&self.layout.codex.join("AGENTS.md"));
+        notes.skipped.extend(skipped.into_values());
         let file = self.layout.codex.join("AGENTS.override.md");
         if self.content(&file).is_some_and(|s| !s.trim().is_empty()) {
             notes
                 .warnings
                 .push(format!("{} makes Codex ignore AGENTS.md", file.display()));
         }
+        let text = self
+            .content(&self.layout.claude().join("CLAUDE.md"))
+            .unwrap_or_default();
+        self.rule_sizes(&mut notes, text, include_codex);
+        notes
     }
 
     fn rule_sizes(&self, notes: &mut Notices, claude: &str, include_codex: bool) {

@@ -36,6 +36,40 @@ fn doctor_alias_checks_the_installed_executable() {
 }
 
 #[test]
+fn doctor_reports_rules_that_setup_writes_or_skips() {
+    let temp = home();
+    let root = temp.path();
+    install(root);
+    let claude = root.join(".claude/CLAUDE.md");
+    let codex = root.join(".codex/AGENTS.md");
+    let commands = root.join(".codex/rules/orch.rules");
+    let original = fs::read_to_string(&claude).unwrap();
+    fs::write(&claude, original.replace("<!-- orchestration:end -->", "")).unwrap();
+    let text = fs::read_to_string(&codex).unwrap();
+    fs::write(&codex, text.replace("Copied from", "Edited from")).unwrap();
+    let data = checks(root);
+    for name in ["Claude rules", "Codex AGENTS.md"] {
+        assert_eq!(data[name]["ok"], false, "{name}: {}", data[name]);
+    }
+    let out = super::command(root, "none").output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        stdout.contains("CLAUDE.md") && stdout.contains("markers"),
+        "{stdout}"
+    );
+    assert!(fs::read_to_string(&codex).unwrap().contains("Copied from"));
+    fs::remove_file(&claude).unwrap();
+    std::os::unix::fs::symlink("missing/CLAUDE.md", &claude).unwrap();
+    let rules = fs::read_to_string(&commands).unwrap();
+    fs::write(&commands, rules.trim_end().rsplit_once('\n').unwrap().0).unwrap();
+    let data = checks(root);
+    for name in ["Claude rules", "Codex command rules"] {
+        assert_eq!(data[name]["ok"], false, "{name}: {}", data[name]);
+    }
+}
+
+#[test]
 fn doctor_repairs_missing_files_and_watchers() {
     let temp = home();
     let root = temp.path();

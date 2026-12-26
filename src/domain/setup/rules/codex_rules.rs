@@ -19,7 +19,7 @@ impl super::super::Layout {
     }
 }
 
-pub(super) fn refusal(facts: &Facts) -> Option<String> {
+pub(in crate::domain::setup) fn refusal(facts: &Facts) -> Option<String> {
     let path = facts.layout.codex_rules();
     if [facts.layout.codex.clone(), facts.layout.codex.join("rules")]
         .iter()

@@ -11,7 +11,7 @@ mod hook_failure;
 pub(crate) mod hooks;
 mod kit;
 pub(crate) use hook_failure::guard_failure_notices;
-pub(crate) use kit::{check_rules, kit_checks};
+pub(crate) use kit::{check_command_rules, check_rules, kit_checks};
 mod links;
 mod rules;
 mod services;

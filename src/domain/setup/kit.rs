@@ -55,21 +55,14 @@ fn claude(facts: &Facts, checks: &mut Vec<Check>) {
     }
 }
 
-pub(crate) fn check_rules(facts: &Facts, checks: &mut Vec<Check>, gemini: bool) {
-    let mut actions = Vec::new();
-    rules::sync(facts, &mut actions);
-    let claude = facts.layout.claude().join("CLAUDE.md");
-    let plugin = facts.layout.plugin();
-    if HerdrHook::Claude.enabled(&facts.settings) && actions.contains(&Action::Write(claude)) {
-        checks.push(problem(
-            "Claude rules",
-            "Claude needs the kit rules in CLAUDE.md",
-        ));
-    }
-    if gemini && actions.contains(&Action::Write(plugin.join("hooks.json"))) {
-        let mut check = problem("Gemini guard", "Gemini needs its guard hook in hooks.json");
-        check.result = check.result.with_repair(Repair::Gemini);
-        checks.push(check);
+mod rules_check;
+pub(crate) use rules_check::check_rules;
+
+fn invalid(name: &str, reason: &str) -> Check {
+    Check {
+        name: name.into(),
+        hint: String::new(),
+        result: Finding::bad(format!("{reason}. Fix the file, then run orch setup.")),
     }
 }
 
@@ -79,6 +72,16 @@ fn codex(facts: &Facts, checks: &mut Vec<Check>) {
             "Codex Bash guard",
             "The Bash guard is off for Codex",
         ));
+    }
+}
+
+pub(crate) fn check_command_rules(facts: &Facts, checks: &mut Vec<Check>) {
+    if !HerdrHook::Codex.enabled(&facts.settings) {
+        return;
+    }
+    if let Some(reason) = rules::codex_rules::refusal(facts) {
+        checks.push(invalid("Codex command rules", &reason));
+        return;
     }
     let mut actions = Vec::new();
     rules::codex_rules::sync(facts, &mut actions, &mut BTreeMap::new());

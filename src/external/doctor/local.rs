@@ -146,7 +146,7 @@ impl Context {
                 "Empty or remove AGENTS.override.md; it hides the Codex rules.",
             ));
         }
-        Ok(Finding::good("Codex rules are installed."))
+        Ok(Finding::good("Codex rule markers are present."))
     }
 }
 pub(super) fn watcher_health(values: &crate::domain::settings::Values, dir: &Path) -> Finding {

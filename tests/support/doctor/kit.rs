@@ -94,6 +94,8 @@ fn doctor_checks_planned_rules_and_gemini_guard() {
     let plugin = home.join(".gemini/config/plugins/ai-agent-orchestration");
     fs::create_dir_all(&plugin).unwrap();
     fs::write(plugin.join("hooks.json"), "{}").unwrap();
+    fs::create_dir_all(home.join(".claude/rules")).unwrap();
+    fs::write(home.join(".claude/rules/personal.md"), "personal").unwrap();
     let output = doctor(home)
         .env("ORCH_INSTALL_DIR", env!("CARGO_MANIFEST_DIR"))
         .env("ORCH_PROVIDERS", "claude,gemini")
@@ -103,4 +105,6 @@ fn doctor_checks_planned_rules_and_gemini_guard() {
     for name in ["Claude rules", "Gemini guard"] {
         assert_eq!(data["checks"][name]["ok"], false, "{name}");
     }
+    let rule = plugin.join("rules/claude-personal.md");
+    assert_eq!(data["checks"][rule.to_str().unwrap()]["ok"], false);
 }
