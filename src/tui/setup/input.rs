@@ -13,7 +13,13 @@ impl App {
             self.visit(Stage::Exit);
             return;
         }
-        if self.confirm == super::Confirmation::Stop || self.stage == Stage::Install {
+        if self.stage == Stage::Install {
+            if matches!(event, Event::Key(k) if k.code == Key::Esc) {
+                self.visit(Stage::Exit);
+            }
+            return;
+        }
+        if self.confirm == super::Confirmation::Stop {
             if let Event::Key(k) = event
                 && k.kind == KeyEventKind::Press
             {

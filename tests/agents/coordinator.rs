@@ -7,21 +7,17 @@ pub(super) fn fake(words: &[&str]) -> Result {
     let data = match words {
         ["agent", "list"] => fake_listing(&home, &case),
         ["server"] => return fs::write(home.join("ready"), "").map_err(Into::into),
+        ["workspace", "list"] => workspaces(&case),
+        ["pane", "list"] => {
+            json!({"panes":[{"workspace_id":"w1","pane_id":"p","agent_status":"unknown","cwd":home}]})
+        }
         ["workspace", "create", "--label", "Coordinator", "--focus"] => {
             json!({"root_pane":{"pane_id":"p","cwd":home}})
         }
         ["agent", "focus", "p"] => json!({"agent":{"pane_id":"p"}}),
         ["agent", "start", args @ ..] => fake_start(args, &case),
-        [
-            "pane",
-            "read",
-            "p",
-            "--source",
-            "visible",
-            "--format",
-            "text",
-        ] if case == "trust" => {
-            println!("Trust this folder?");
+        ["pane", "read", "p", ..] => {
+            println!("{}", prompt(&case));
             return Ok(());
         }
         [] => return fs::write(home.join("attached"), "").map_err(Into::into),
@@ -31,6 +27,21 @@ pub(super) fn fake(words: &[&str]) -> Result {
     Ok(())
 }
 
+fn prompt(case: &str) -> &'static str {
+    match case {
+        "trust" => "Trust this folder?",
+        "typed" => "user@host ~ % draft",
+        _ => "user@host ~ %",
+    }
+}
+
+fn workspaces(case: &str) -> serde_json::Value {
+    if matches!(case, "restored" | "typed" | "occupied") {
+        return json!({"workspaces":[{"label":"Coordinator","workspace_id":"w1","pane_count":1,"tab_count":1}]});
+    }
+    json!({"workspaces":[]})
+}
+
 fn fake_listing(home: &Path, case: &str) -> serde_json::Value {
     if case == "cold" && !home.join("ready").exists() {
         eprintln!("{}", json!({"error":{"code":"server_not_running"}}));
@@ -38,6 +49,9 @@ fn fake_listing(home: &Path, case: &str) -> serde_json::Value {
     }
     if case == "running" {
         return json!({"agents":[{"pane_id":"p","tokens":{"role":"coordinator"}}]});
+    }
+    if case == "occupied" {
+        return json!({"agents":[{"pane_id":"p","name":"worker"}]});
     }
     json!({"agents":[]})
 }
@@ -60,6 +74,9 @@ pub(super) fn checks() -> Result {
         ("cold", false),
         ("warm", false),
         ("warm", true),
+        ("restored", true),
+        ("typed", true),
+        ("occupied", true),
         ("trust", true),
         ("running", true),
         ("running", false),
@@ -142,7 +159,10 @@ fn verify(case: &str, home: &Path, output: &str, calls: &str) {
     assert_eq!(output.contains("already running"), existing);
     assert_eq!(calls.contains("agent focus p"), existing);
     assert_eq!(calls.matches("agent start").count(), usize::from(!existing));
-    assert_eq!(calls.contains("workspace create"), !existing);
+    assert_eq!(
+        calls.contains("workspace create"),
+        !existing && case != "restored"
+    );
     assert_eq!(
         calls.contains("server\n"),
         case == "cold",

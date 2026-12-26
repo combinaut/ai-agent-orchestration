@@ -37,6 +37,7 @@ pub(crate) fn start(
         model,
         effort: &values["ORCH_ARCHITECT_EFFORT"],
         remote: values["ORCH_REMOTE_CONTROL_ARCHITECTS"] == "1",
+        close_on_failure: true,
     };
     let cwd = cwd.to_str().ok_or(Error::Usage("cwd must be UTF-8"))?;
     let state = paths.orch.state("start");

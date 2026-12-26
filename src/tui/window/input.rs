@@ -85,7 +85,10 @@ impl Input {
     }
 
     pub(in crate::tui) fn next(&mut self) -> io::Result<Option<Event>> {
-        let wait = Duration::from_millis(100);
+        self.next_for(Duration::from_millis(100))
+    }
+
+    pub(in crate::tui) fn next_for(&mut self, wait: Duration) -> io::Result<Option<Event>> {
         if !self.pending && self.bytes.is_empty() {
             return event::poll(wait)?.then(event::read).transpose();
         }

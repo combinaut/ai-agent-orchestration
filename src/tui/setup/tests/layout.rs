@@ -109,7 +109,6 @@ fn escape_confirms_stop_at_each_stage() {
     for (stage, attempted) in [
         (Stage::Ask(0), false),
         (Stage::Plan, false),
-        (Stage::Install, true),
         (Stage::Plan, true),
     ] {
         let mut app = wizard();
@@ -132,6 +131,16 @@ fn escape_confirms_stop_at_each_stage() {
         assert!(app.stage == Stage::Exit);
         assert_eq!(app.outcome, startup::Outcome::Stopped);
     }
+}
+
+#[test]
+fn escape_stops_install_at_checkpoint() {
+    let mut app = wizard();
+    app.ready = true;
+    app.visit(Stage::Install);
+    keys(&mut app, &[Key::Esc]);
+    assert!(app.stage == Stage::Exit);
+    assert_eq!(app.outcome, startup::Outcome::Stopped);
 }
 
 #[test]

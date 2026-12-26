@@ -187,7 +187,7 @@ fn drive(
             recovery::preview(app, session, &mut config);
         }
         if app.stage == Stage::Install {
-            recovery::apply(app, session, &mut config, term, stop)?;
+            recovery::apply(app, session, &mut config, term, stop, input)?;
             recovery::discard_input()?;
         }
         if app.stage != Stage::Exit {

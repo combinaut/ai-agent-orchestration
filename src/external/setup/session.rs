@@ -68,7 +68,7 @@ impl Session {
             String::new()
         } else {
             let text = match &original {
-                Some(s) => s.clone(),
+                Some(s) => settings::migrated(layout, s)?,
                 None => source.text(Path::new("config/orchestration.toml.example"))?,
             };
             prepare(&facts.settings, &text, legacy.as_deref())?

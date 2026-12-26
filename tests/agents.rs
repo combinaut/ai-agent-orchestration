@@ -174,6 +174,9 @@ fn main() -> Result {
         }
         return Ok(());
     }
+    if env::args().any(|arg| arg == "--coordinator") {
+        return coordinator::checks();
+    }
     coordinator::checks()?;
     architect::checks()?;
     cases::run()?;

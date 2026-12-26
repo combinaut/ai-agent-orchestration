@@ -8,6 +8,7 @@ pub(super) struct Session<'a> {
     pub model: &'a str,
     pub effort: &'a str,
     pub remote: bool,
+    pub close_on_failure: bool,
 }
 
 pub(crate) enum Readiness {
@@ -58,7 +59,10 @@ pub(super) fn start(
         Err(error) if error.herdr_code("agent_not_ready") && asks_trust(client, pane) => {
             Ok(Readiness::NeedsTrust)
         }
-        Err(error) => Err(launch_error(client, pane, &error)),
+        Err(error) if session.close_on_failure => Err(launch_error(client, pane, &error)),
+        Err(error) => Err(Error::Message(format!(
+            "cannot start Claude in {pane}: {error}"
+        ))),
     }
 }
 
