@@ -26,7 +26,7 @@ check_checkout() {
 }
 
 trial() (
-  local rev=$1 mode=$2 guard=0
+  local rev=$1 mode=$2 guard=0 instructions=.claude
   export HOME="$tmp/$rev-$mode"
   mkdir -p "$HOME/bin" "$HOME/.local/bin"
   cd "$HOME"
@@ -40,12 +40,14 @@ trial() (
     ORCH_WATCHERS_SERVICE=0 ORCH_ENV=none TMPDIR="$HOME")
   if [ "$mode" = linked ]; then
     mkdir dotc
+    instructions=dotc
     ln -s "$HOME/dotc" .claude
   fi
   repo="$HOME/.claude/ai-agent-orchestration"
   git clone -q "$tmp/origin" "$repo"
   git -C "$repo" checkout -q -B main "$rev"
-  "${isolated[@]}" bash "$repo/install.sh" --stage=link < /dev/null > install.log
+  echo "# Personal instructions" > .claude/CLAUDE.md
+  "${isolated[@]}" /bin/bash "$repo/install.sh" --stage=link < /dev/null > install.log
   mkdir -p .claude/coordinator/questions
   echo old > .claude/coordinator/questions/old
   echo old > .claude/coordinator/user-todo.md
@@ -53,6 +55,7 @@ trial() (
     mv .claude/settings.json "$tmp/external"
     ln -s "$tmp/external" .claude/settings.json
   fi
+  cp .claude/CLAUDE.md original-claude
   cp .claude/settings.json before
   cp "$binary" .local/bin/orch
   if [ "$mode" = interrupt ]; then
@@ -95,6 +98,7 @@ trial() (
   if [ "$rev-$mode" = 321e7be7-normal ]; then check_checkout; fi
   echo new > .orch/state/todo/user-todo.md
   echo new > .orch/state/questions/new
+  echo "# newer instructions" >> .claude/CLAUDE.md
   echo "# new" >> .codex/AGENTS.md
   if [ "$mode" = interrupt ]; then
     printf 'yes\nyes\n' | "${isolated[@]}" orch uninstall > out
@@ -112,6 +116,8 @@ trial() (
     grep -q 'Current work saved in' out
   fi
   cmp .claude/settings.json before
+  cmp .claude/CLAUDE.md original-claude
+  grep -q "newer instructions" orch-after-*/files/"$instructions"/CLAUDE.md
   grep -q old .claude/coordinator/user-todo.md
   grep -q old .claude/coordinator/questions/old
   grep -q new orch-after-*/orch/state/todo/user-todo.md
