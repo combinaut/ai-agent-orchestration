@@ -2,6 +2,22 @@ use super::{Context, Duration, Exec, Finding, Path, fs};
 use crate::{domain::update::CURRENT, external::update};
 use std::os::unix::fs::PermissionsExt;
 
+fn branch_finding(branch: &str) -> Finding {
+    if branch.starts_with("heads/trial-") || branch.starts_with("trial-") {
+        return Finding::bad(format!(
+            "This copy is on {branch}. Run the same install line again to update the trial."
+        ));
+    }
+    let label = if branch == "HEAD" {
+        "no branch".into()
+    } else {
+        format!("branch {branch}")
+    };
+    Finding::bad(format!(
+        "This copy is on {label}, not main, so it cannot be updated here."
+    ))
+}
+
 impl Context {
     pub(super) fn install(&self) -> Finding {
         if let Some(result) = update::doctor_offer() {
@@ -93,14 +109,7 @@ impl Context {
         }
         let branch = self.git(&["rev-parse", "--abbrev-ref", "HEAD"])?;
         if branch != "main" {
-            let label = if branch == "HEAD" {
-                "no branch".into()
-            } else {
-                format!("branch {branch}")
-            };
-            return Ok(Finding::bad(format!(
-                "This copy is on {label}, not main, so it cannot be updated here."
-            )));
+            return Ok(branch_finding(&branch));
         }
         if !self.git(&["status", "--porcelain"])?.is_empty() {
             return Ok(Finding::bad(

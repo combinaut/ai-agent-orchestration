@@ -59,7 +59,7 @@ fn missing_monitor_blocks_write_and_failed_notification_is_retryable() {
     let (mut app, _home) = setup(Page::Panels);
     type_text(&mut app, " a");
     assert!(!app.store.path().exists());
-    assert!(app.notice.contains("no Coordinator"));
+    assert!(app.notice.contains("not saved") && app.notice.contains("Start the Coordinator"));
     let feed = monitor(&app);
     fs::create_dir(&feed).unwrap();
     type_text(&mut app, "a");

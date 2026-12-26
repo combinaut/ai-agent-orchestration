@@ -26,7 +26,7 @@ pub(super) fn monitor(dir: &Path) -> Result<()> {
         return Ok(());
     }
     Err(Error(
-        "not sent: no Coordinator Feed Monitor is running".into(),
+        "Changes not saved. Start the Coordinator, then press a.".into(),
     ))
 }
 

@@ -70,16 +70,12 @@ fn wrapped_options_and_esc() {
     let path = dir.path().join("why.md");
     fs::write(
         &path,
-        format!("## Options\n1. {}\n9. last choice", "long ".repeat(45)),
+        format!("## Options\n1. {}\n9. last choice", "long ".repeat(400)),
     )
     .unwrap();
     let mut app = App::new(&path).unwrap();
     app.view.failed = true;
-    assert!(!draw(&mut app, 24, 8).contains("last choice"));
-    for _ in 0..app.view.limit {
-        press(&mut app, Key::Down);
-    }
-    assert!(draw(&mut app, 24, 8).contains("last choice"));
+    check_scrolling(&mut app);
     press(&mut app, Key::Char('r'));
     let picker = draw(&mut app, 80, 8);
     assert!(picker.contains("[5] tomorrow 9:00"));
@@ -91,6 +87,17 @@ fn wrapped_options_and_esc() {
     press(&mut app, Key::Esc);
     assert!(matches!(app.mode, Mode::Browse));
     assert!(!path.with_extension("answer").exists());
+}
+
+fn check_scrolling(app: &mut App) {
+    assert!(draw(app, 80, 24).contains("more below"));
+    assert!(!draw(app, 24, 8).contains("last choice"));
+    assert!(draw(app, 24, 8).contains("↓"));
+    for _ in 0..app.view.limit {
+        press(app, Key::Down);
+    }
+    let end = draw(app, 24, 8);
+    assert!(end.contains("last choice") && !end.contains("more below"));
 }
 #[test]
 fn edited_question_cannot_receive_stale_input() {

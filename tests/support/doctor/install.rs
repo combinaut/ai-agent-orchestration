@@ -35,22 +35,28 @@ fn install_check_uses_orch_install_dir() {
         "git",
         r#"case "$*" in
  *"rev-parse --absolute-git-dir"*) echo "$ORCH_INSTALL_DIR/.git";;
- *"rev-parse --abbrev-ref HEAD"*) echo main;;
+ *"rev-parse --abbrev-ref HEAD"*) echo "${BRANCH:-main}";;
  *"status --porcelain"*) ;;
  *"fetch --quiet"*) ;;
  *"rev-parse HEAD @{u}"*) printf 'aaa\naaa\n';;
  *) exit 0;;
 esac"#,
     );
-    let out = doctor(home)
-        .env("ORCH_INSTALL_DIR", &custom)
-        .output()
-        .unwrap();
-    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(
-        data["checks"]["Install"]["ok"], true,
-        "{}",
-        data["checks"]["Install"]
+    let install = |branch: &str| {
+        let out = doctor(home)
+            .env("ORCH_INSTALL_DIR", &custom)
+            .env("BRANCH", branch)
+            .output()
+            .unwrap();
+        let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+        data["checks"]["Install"].clone()
+    };
+    assert_eq!(install("main")["ok"], true);
+    assert!(
+        install("heads/trial-340")["message"]
+            .as_str()
+            .unwrap()
+            .contains("install line")
     );
 }
 
@@ -69,7 +75,7 @@ fn seed_direct_install(home: &Path) -> (std::path::PathBuf, std::path::PathBuf) 
         "git",
         r#"case "$*" in
  *"rev-parse --absolute-git-dir"*) echo "$CLONE/.git";;
- *"rev-parse --abbrev-ref HEAD"*) echo main;;
+ *"rev-parse --abbrev-ref HEAD"*) echo "${BRANCH:-main}";;
  *"status --porcelain"*) ;;
  *"fetch --quiet"*) ;;
  *"rev-parse HEAD @{u}"*) printf '%s\n%s\n' "$HEAD_REF" "$TIP_REF";;

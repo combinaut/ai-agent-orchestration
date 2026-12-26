@@ -70,6 +70,8 @@ pub(crate) trait JobRunner {
     fn permit(&self, gate: Self::Gate) -> io::Result<()>;
     fn next(&self, limit: Duration) -> Option<Happening>;
 
+    fn waiting(&self) {}
+
     fn pause(&self, time: Duration) -> Result<(), SlotError> {
         match self.next(time) {
             Some(Happening::Interrupted(interrupt)) => Err(SlotError::Interrupted(interrupt)),

@@ -44,7 +44,7 @@ impl Store {
             return Ok("demo: the answer is not sent");
         }
         self.files.remove(row, Some(text))?;
-        Ok("answer queued (removed)")
+        Ok("answer queued")
     }
     pub(crate) fn focus(&self, row: &Row) -> String {
         if self.demo.is_some() {

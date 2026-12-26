@@ -28,6 +28,9 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
                 return Ok(job);
             }
             drop(lock);
+            if !announced && matches!(decision, Admission::RetryIn(_)) {
+                runner.waiting();
+            }
             if decision != Admission::Run && !announced {
                 self.emit(request, self.processes.own_id(), Event::Wait { used, max });
                 announced = true;

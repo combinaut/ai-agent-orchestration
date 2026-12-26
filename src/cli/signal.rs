@@ -50,7 +50,7 @@ pub(super) enum Signal {
         /// Answer text.
         #[arg(default_value = "")]
         text: String,
-        /// Escalate the question to the user panel.
+        /// Reserved. Ask the user in the architect's pane, then answer with the text.
         #[arg(long)]
         to_user: bool,
     },

@@ -171,6 +171,7 @@ fn question_subcommand_opens_pane() {
         .unwrap();
     assert!(result.status.success());
     assert_eq!(read(dir, "why.asker-pane"), "caller\n");
+    assert!(read(dir, "calls").contains("pane run q exec "));
 }
 #[path = "questions/lifecycle.rs"]
 mod lifecycle;

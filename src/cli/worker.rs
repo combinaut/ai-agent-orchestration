@@ -26,6 +26,7 @@ pub(super) enum Worker {
         #[arg(allow_hyphen_values = true)]
         name: String,
         pane: String,
+        /// Codex: worker, smart, reviewer or smart-reviewer. Claude: enabled tiers (haiku, sonnet, opus, fable). Other providers: worker or smart. Pi also accepts configured models.
         tier: String,
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         extra: Vec<String>,

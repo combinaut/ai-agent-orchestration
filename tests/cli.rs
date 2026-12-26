@@ -174,6 +174,8 @@ fn subcommand_help_lists_options_and_defaults() {
     for (args, needle) in [
         (&["gate", "--help"][..], "check"),
         (&["signal", "--help"], "heartbeat"),
+        (&["signal", "answer", "--help"], "architect"),
+        (&["worker", "start", "--help"], "smart-reviewer"),
         (&["read-alerts", "--help"], "--state-dir"),
         (&["legacy", "scan", "--help"], "pull request"),
         (&["usage", "--help"], "--popup"),

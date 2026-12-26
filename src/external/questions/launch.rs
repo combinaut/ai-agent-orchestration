@@ -85,7 +85,7 @@ impl<'a> Session<'a> {
             panes.fallback().ok_or(Error::Anchor)?
         };
         let exe = orch_executable()?;
-        let command = shlex::try_join([utf8(&exe)?, "popup", "questions", utf8(path)?])
+        let command = shlex::try_join(["exec", utf8(&exe)?, "popup", "questions", utf8(path)?])
             .map_err(io::Error::other)?;
         let result =
             self.client

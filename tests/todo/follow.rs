@@ -113,7 +113,8 @@ fn choices_and_free_text_dismiss_only_the_answered_generation() {
     let home = dir.path();
     let before = prepare(home);
     assert!(follow(home, b"1a").ends_with("1: Yes · 2: No · t type · Esc cancels\n"));
-    assert!(follow(home, b"1a2").contains("answer queued (removed)"));
+    let frame = follow(home, b"1a2");
+    assert!(frame.contains("answer queued") && !frame.contains("(removed)"));
     let queue = home.join(".claude/coordinator/todo-answers");
     let file = fs::read_dir(&queue)
         .unwrap()

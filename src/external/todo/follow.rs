@@ -127,7 +127,7 @@ impl Session {
             Action::Cancel => self.footer = "answer cancelled".into(),
             Action::Edit => return,
             Action::Send(answer) => match files.remove(&editor.row, Some(&answer)) {
-                Ok(()) => self.footer = "answer queued (removed)".into(),
+                Ok(()) => self.footer = "answer queued".into(),
                 Err(error) => {
                     editor.error = error.to_string();
                     return;

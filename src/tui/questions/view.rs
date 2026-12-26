@@ -92,13 +92,30 @@ impl App {
         }
         let rect = Rect::new(area.x, area.y, area.width, y - area.y);
         self.body(f, rect, body);
+        self.scroll_hint(f, area);
+    }
+    fn scroll_hint(&self, f: &mut Frame, area: Rect) {
+        let close = self.view.close;
+        if self.view.scroll < self.view.limit && !close.is_empty() {
+            let width = close.x.saturating_sub(area.x);
+            let hint = if width >= 12 { "↓ more below" } else { "↓" };
+            f.render_widget(
+                Line::styled(hint, theme::HINT),
+                Rect::new(area.x, close.y, width, 1),
+            );
+        }
     }
     fn close_row(&mut self, f: &mut Frame, mut area: Rect) -> Rect {
         self.view.close = Rect::ZERO;
         if !area.is_empty() && matches!(self.mode, Mode::Browse | Mode::Sent) {
             area.height -= 1;
             let row = Rect::new(area.x, area.bottom(), area.width, 1);
-            self.view.close = window::buttons(f, row, None, "esc close", true).1;
+            let button = window::button("esc close", false, true);
+            let width = u16::try_from(button.width())
+                .unwrap_or(u16::MAX)
+                .min(row.width);
+            self.view.close = Rect::new(row.right() - width, row.y, width, 1);
+            f.render_widget(button, self.view.close);
         }
         area
     }

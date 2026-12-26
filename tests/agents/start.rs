@@ -147,6 +147,10 @@ fn messages(home: &Path) -> Result {
             config.display()
         )
     );
+    for (provider, tier) in [("codex", "smart-reviewer"), ("claude", "sonnet")] {
+        let out = launch(home, &["--provider", provider, "fix", "p", "low"])?.output()?;
+        assert!(String::from_utf8(out.stderr)?.contains(tier));
+    }
     let out = launch(home, &["--provider", "pi", "fix", "p", "oops"])?.output()?;
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8(out.stderr)?.contains("models.pi_models (ORCH_PI_MODELS) in "));

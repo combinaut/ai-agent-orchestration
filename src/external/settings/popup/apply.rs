@@ -46,7 +46,7 @@ impl Store for FileStore {
         }
         let dir = self.coordinator.join("watchers");
         if needs_notification(draft, &changes) {
-            feed::monitor(&dir)?;
+            feed::monitor(&dir).map_err(|error| monitor_error(error, changes.is_empty()))?;
         }
         if !changes.is_empty() {
             self.write(draft, &changes)
@@ -66,6 +66,13 @@ impl Store for FileStore {
         draft.pending.clear();
         Ok("Sent to the Coordinator")
     }
+}
+
+fn monitor_error(error: Error, saved: bool) -> Error {
+    if saved {
+        return Error("Changes saved but not sent. Start the Coordinator, then press a.".into());
+    }
+    error
 }
 
 impl FileStore {

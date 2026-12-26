@@ -139,6 +139,10 @@ impl JobRunner for Jobs {
         send_stdin(&socket)
     }
 
+    fn waiting(&self) {
+        eprintln!("heavy-slot: waiting for a slot");
+    }
+
     fn next(&self, limit: Duration) -> Option<Happening> {
         self.happenings.recv_timeout(limit).ok()
     }

@@ -20,12 +20,10 @@ impl Start<'_> {
     pub(super) fn model<'b>(&'b self, values: &'b Values) -> Result<&'b str> {
         let Some(models) = &self.tool.models else {
             self.enabled(values)?;
-            return values
-                .get("ORCH_CLAUDE_TIERS")
-                .map_or("", String::as_str)
-                .split(',')
-                .find(|s| *s == self.tier)
-                .ok_or(Error::Usage("expected enabled Claude tier"));
+            let tiers = values.get("ORCH_CLAUDE_TIERS").map_or("", String::as_str);
+            return tiers.split(',').find(|s| *s == self.tier).ok_or_else(|| {
+                Error::Argument(format!("expected an enabled Claude tier: {tiers}"))
+            });
         };
         let keys = models.pair.each_ref();
         let review = matches!(self.tool.launch, Launch::Reasoning(_));
@@ -40,7 +38,11 @@ impl Start<'_> {
                     "tier must be worker or smart, not '{tier}'"
                 )));
             }
-            _ => return Err(Error::Usage("invalid worker tier or unlisted model")),
+            _ => {
+                return Err(Error::Usage(
+                    "expected tier worker, smart, reviewer or smart-reviewer",
+                ));
+            }
         };
         self.enabled(values)?;
         self.configured(values, key, keys)

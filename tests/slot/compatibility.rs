@@ -129,11 +129,18 @@ fn orch_home_controls_admission() {
             .env("ORCH_HOME", root)
             .env_remove("ORCH_HEAVY_SLOTS_DIR")
             .env_remove("ORCH_HEAVY_SLOTS_MAX")
-            .args(["take", "a-second", "--wait-max", "0", "--", "true"]),
+            .args(["take", "a-second", "--wait-max", "1", "--", "true"]),
     );
     assert!(
         String::from_utf8_lossy(&result.stderr).contains("NEED SLOT"),
         "{result:?}"
+    );
+    assert_eq!(result.stdout, b"");
+    assert_eq!(
+        String::from_utf8_lossy(&result.stderr)
+            .matches("waiting for a slot")
+            .count(),
+        1
     );
 }
 
