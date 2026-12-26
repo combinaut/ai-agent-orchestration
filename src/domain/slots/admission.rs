@@ -46,6 +46,7 @@ pub(crate) fn lock_is_abandoned(
 /// Returns whether a link must be removed before the name can be used.
 pub(crate) fn claim(
     name: &SlotName,
+    dir: &std::path::Path,
     occupant: Occupant,
     processes: &impl Processes,
 ) -> Result<bool, SlotError> {
@@ -62,7 +63,10 @@ pub(crate) fn claim(
             record,
             is_link: true,
         }) if record.has_valid_ids() => Ok(true),
-        Occupant::Slot(_) | Occupant::Unknown => Err(SlotError::AlreadyExists(name.clone())),
+        Occupant::Slot(_) | Occupant::Unknown => Err(SlotError::AlreadyExists {
+            name: name.clone(),
+            path: dir.join(name.as_ref()),
+        }),
     }
 }
 

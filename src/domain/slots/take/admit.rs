@@ -53,7 +53,12 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
 
     fn check_capacity(&self, name: &SlotName) -> Result<usize, SlotError> {
         let used = self.sweep()?;
-        if admission::claim(name, self.files.occupant(name), self.processes)? {
+        if admission::claim(
+            name,
+            &self.settings.dir,
+            self.files.occupant(name),
+            self.processes,
+        )? {
             self.files.remove(name.as_ref())?;
         }
         Ok(used)

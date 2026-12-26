@@ -12,7 +12,9 @@ const USAGE: &str = "usage: heavy-slot {count|list|prune|stop <name>|take <archi
 pub(crate) enum SlotError {
     #[error("{USAGE}")]
     Usage,
-    #[error("heavy-slot: name must be <architect>-<job> and contain no spaces or /")]
+    #[error(
+        "heavy-slot: name must be <architect>-<job> using ASCII letters, digits, _, . and - only. No leading dot or hyphen, no trailing hyphen."
+    )]
     InvalidName,
     #[error("heavy-slot: --wait-max must be a non-negative number of seconds")]
     InvalidWait,
@@ -38,8 +40,8 @@ pub(crate) enum SlotError {
     },
     #[error("heavy-slot: slot {name} is already live (pid {pid})")]
     AlreadyLive { name: SlotName, pid: String },
-    #[error("heavy-slot: slot {0} already exists")]
-    AlreadyExists(SlotName),
+    #[error("heavy-slot: slot {name} already exists at {}", path.display())]
+    AlreadyExists { name: SlotName, path: PathBuf },
     #[error("heavy-slot: cannot write {}", .0.display())]
     CannotPublish(PathBuf),
     #[error("heavy-slot: cannot run {command}: {problem}")]
@@ -75,7 +77,7 @@ impl SlotError {
             | Self::CannotPublish(_)
             | Self::NoSuchSlot(_) => 64,
             Self::AlreadyLive { .. }
-            | Self::AlreadyExists(_)
+            | Self::AlreadyExists { .. }
             | Self::StopRefused { .. }
             | Self::KillWithheld { .. } => 65,
             Self::UnsupportedRename(_)

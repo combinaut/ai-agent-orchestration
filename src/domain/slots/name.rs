@@ -72,6 +72,16 @@ mod tests {
     }
 
     #[test]
+    fn invalid_name_lists_allowed_characters() {
+        let error = "ü-1".parse::<SlotName>().unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("ASCII letters, digits, _, . and -")
+        );
+    }
+
+    #[test]
     fn note_is_one_short_printable_line() {
         let long = "y".repeat(100);
         for (text, note) in [

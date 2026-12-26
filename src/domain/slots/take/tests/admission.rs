@@ -73,7 +73,7 @@ fn wait_limit_bounds_a_held_lock() {
 fn used_name_is_refused() {
     for (content, message) in [
         ("12", "heavy-slot: slot a-job is already live (pid 12)"),
-        ("rubbish", "heavy-slot: slot a-job already exists"),
+        ("rubbish", "heavy-slot: slot a-job already exists at {path}"),
     ] {
         let world = World::new();
         world.add_process(12);
@@ -81,7 +81,13 @@ fn used_name_is_refused() {
         let error = take(&world, 0).unwrap_err();
         assert_eq!(
             (error.exit_code(), error.to_string()),
-            (65, message.to_owned())
+            (
+                65,
+                message.replace(
+                    "{path}",
+                    &world.settings.dir.join("a-job").display().to_string()
+                )
+            )
         );
         assert_eq!(world.slot("a-job").unwrap(), content);
     }
