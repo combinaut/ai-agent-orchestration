@@ -1,16 +1,24 @@
 use super::*;
 
 pub(super) fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
-    launch_with(root, slave, "none")
+    let fixture = subprocess::Exec::cmd(std::env::current_exe().unwrap())
+        .env_clear()
+        .args(crate::setup_command::FIXTURE_ARGS.iter().copied())
+        .arg(root);
+    run(fixture, root, slave, "none")
 }
 
-pub(super) fn launch_with(root: &Path, slave: &fs::File, adapter: &str) -> terminal::Popup {
+pub(super) fn launch_rollback(root: &Path, slave: &fs::File) -> terminal::Popup {
+    let orch = subprocess::Exec::cmd(env!("CARGO_BIN_EXE_orch"))
+        .env_clear()
+        .env("ORCH_WATCHERS_SERVICE", "0");
+    run(orch, root, slave, "herdr")
+}
+
+fn run(command: subprocess::Exec, root: &Path, slave: &fs::File, adapter: &str) -> terminal::Popup {
     terminal::Popup(
-        subprocess::Exec::cmd(std::env::current_exe().unwrap())
-            .args(crate::setup_command::FIXTURE_ARGS.iter().copied())
-            .arg(root)
+        command
             .arg("setup")
-            .env_clear()
             .env("HOME", root)
             .env("TMPDIR", root.join("bin"))
             .env("TERM", "xterm-256color")
@@ -19,7 +27,6 @@ pub(super) fn launch_with(root: &Path, slave: &fs::File, adapter: &str) -> termi
                 format!("{}/bin:/usr/bin:/bin:/usr/sbin:/sbin", root.display()),
             )
             .env("ORCH_ENV", adapter)
-            .env("ORCH_WATCHERS_SERVICE", "0")
             .env("ORCH_HOME", root.join(".orch"))
             .env("CLAUDE_CONFIG_DIR", root.join(".claude"))
             .env("CODEX_HOME", root.join(".codex"))

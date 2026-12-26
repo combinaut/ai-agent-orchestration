@@ -5,7 +5,7 @@ const DONE: &str = "Change settings any time: orch setup";
 
 #[path = "wizard/terminal.rs"]
 mod driver;
-use driver::{exit, launch, launch_with, stopped};
+use driver::{exit, launch, launch_rollback, stopped};
 
 fn wizard(root: &Path, first: bool) {
     use std::io::Write;

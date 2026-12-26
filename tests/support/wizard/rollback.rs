@@ -47,7 +47,7 @@ fn stop(key: &[u8], old: bool) {
         fs::write(&linked, original).unwrap();
     }
     let (mut master, slave) = terminal::terminal();
-    let child = launch_with(root, &slave, "herdr");
+    let child = launch_rollback(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
     master.write_all(&[b'\r'; 6]).unwrap();
     screen.wait_for(&mut master, "Plan:");
