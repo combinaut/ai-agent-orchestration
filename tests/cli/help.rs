@@ -61,6 +61,8 @@ fn subcommand_help_lists_options_and_defaults() {
         (&["usage", "--help"], "--popup"),
         (&["usage", "--help"], "--open-popup"),
         (&["watch", "--help"], "update"),
+        (&["todo", "--help"], "open the to-do popup in herdr"),
+        (&["uninstall", "--help"], "--restore-legacy"),
     ] {
         let text = help_text(args);
         assert!(

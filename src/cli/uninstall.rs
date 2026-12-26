@@ -10,7 +10,7 @@ pub(super) struct Uninstall {
     #[arg(long)]
     yes: bool,
     /// Restore the shell and Python kit and save current work separately.
-    #[arg(long, hide = true, conflicts_with = "delete_data")]
+    #[arg(long, conflicts_with = "delete_data")]
     restore_legacy: bool,
     /// Also remove the data directory at ~/.orch.
     #[arg(long)]

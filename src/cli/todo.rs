@@ -12,7 +12,7 @@ pub(super) enum Command {
         /// Display the list on this terminal.
         #[arg(long)]
         popup: bool,
-        /// Open the to-do pane in Herdr.
+        /// Open the to-do popup in Herdr.
         #[arg(long)]
         open_popup: bool,
         /// Show sample items in an isolated directory.
