@@ -54,6 +54,8 @@ Setup supports a symlinked `~/.claude` directory. If setup stops during a move, 
 
 Uninstall removes recorded hooks from each Claude profile you configured, removes `orch guard --codex` from `$CODEX_HOME/hooks.json`, and prunes the managed guard entry from Gemini’s `hooks.json` without dropping unrelated hooks. It keeps your settings and personal instructions, including symlink targets, and skips modified files or replaced links. If Herdr cannot unlink the kit plugins, uninstall prints a command to run after starting Herdr. If some kit links remain because a parent path changed, uninstall keeps the installation record and data so you can restore the path and rerun `orch uninstall`. `--delete-data` only deletes `~/.orch` and refuses a custom `ORCH_HOME` directory.
 
+Uninstall restores the original Claude settings formatting when the remaining settings match the setup backup and may reformat JSON when you have edited those settings.
+
 For a Homebrew installation, remove the binary with `brew uninstall orch` after running `orch uninstall`.
 
 See [settings](settings.md) for the configuration file and [the updater](updater.md) for later releases.

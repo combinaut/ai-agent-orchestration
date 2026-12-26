@@ -6,8 +6,9 @@ impl Record {
         f: &Facts,
         path: &Path,
         bytes: &[u8],
-        existing: bool,
+        backup: Option<&std::path::PathBuf>,
     ) -> Result<(), Error> {
+        let existing = backup.is_some();
         let l = &f.layout;
         if personal(f, path) {
             return Ok(());
@@ -20,7 +21,7 @@ impl Record {
             |p: &Path| path == p || p.is_symlink() && p.canonicalize().is_ok_and(|q| q == file);
         let keys = apply::keys::path(&l.home);
         if matches(&l.claude_settings()) {
-            self.hooks(f, file, bytes, !existing)?;
+            self.hooks(f, file, bytes, backup)?;
         } else if matches(&l.codex.join("hooks.json")) {
             self.codex_guards.entry(file).or_insert(!existing);
         } else if path == keys
@@ -29,6 +30,9 @@ impl Record {
             || f.integration.keys.as_ref().is_some_and(|(p, _)| p == path)
             || !path.starts_with(l.plugin()) && path.extension().is_some_and(|e| e == "md")
         {
+            if !existing {
+                self.created_blocks.insert(file.clone());
+            }
             self.sections(file, std::str::from_utf8(bytes).map_err(io::Error::other)?);
         } else {
             self.replacing = self

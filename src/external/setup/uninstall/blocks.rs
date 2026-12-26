@@ -12,52 +12,64 @@ impl Record {
         if let Some(p) = &self.sidebar
             && p.is_file()
         {
-            self.blocks.entry(p.clone()).or_default();
+            if p.is_symlink() {
+                return Ok(());
+            }
+            let path = p.canonicalize()?;
+            self.blocks.entry(path.clone()).or_default();
+            self.sidebar = Some(path);
         }
         Ok(())
     }
 
     pub(super) fn remove_blocks(&self, kept: &mut Vec<String>) -> Result<(), Error> {
         for (path, blocks) in &self.blocks {
-            remove_file_blocks(path, blocks, self.sidebar.as_ref() == Some(path), kept)?;
+            self.remove_file_blocks(path, blocks, kept)?;
         }
         Ok(())
     }
-}
 
-fn remove_file_blocks(
-    path: &Path,
-    blocks: &[String],
-    herdr: bool,
-    kept: &mut Vec<String>,
-) -> Result<(), Error> {
-    if !shared::regular(path) {
-        if path.is_symlink() || path.try_exists()? {
-            kept.push(format!(
-                "settings in {} because the file path changed.",
-                path.display()
-            ));
+    fn remove_file_blocks(
+        &self,
+        path: &Path,
+        blocks: &[String],
+        kept: &mut Vec<String>,
+    ) -> Result<(), Error> {
+        if !shared::regular(path) {
+            if path.is_symlink() || path.try_exists()? {
+                kept.push(format!(
+                    "settings in {} because the file path changed.",
+                    path.display()
+                ));
+            }
+            return Ok(());
         }
-        return Ok(());
-    }
-    let original = fs::read_to_string(path)?;
-    let mut text = original.clone();
+        let herdr = self.sidebar.as_deref() == Some(path);
+        let original = fs::read_to_string(path)?;
+        let mut text = original.clone();
 
-    for block in blocks
-        .iter()
-        .filter(|b| !herdr || !b.starts_with("# >>> combinaut.agents "))
-    {
-        remove_saved(path, &mut text, block, kept);
+        for block in blocks
+            .iter()
+            .filter(|b| !herdr || !b.starts_with("# >>> combinaut.agents "))
+        {
+            remove_saved(path, &mut text, block, kept);
+        }
+        if herdr {
+            text = remove_sidebar(path, text, kept);
+            if let Some(tables) = &self.sidebar_tables {
+                text = prune_tables(text, tables);
+            }
+        }
+        if text != original
+            && (text.is_empty() && path.ends_with("rules/orch.rules")
+                || text.trim().is_empty() && self.created_blocks.contains(path))
+        {
+            fs::remove_file(path)?;
+        } else if text != original {
+            shared::replace(path, &text)?;
+        }
+        Ok(())
     }
-    if herdr {
-        text = remove_sidebar(path, text, kept);
-    }
-    if text != original && text.is_empty() && path.ends_with("rules/orch.rules") {
-        fs::remove_file(path)?;
-    } else if text != original {
-        shared::replace(path, &text)?;
-    }
-    Ok(())
 }
 fn remove_saved(path: &Path, text: &mut String, block: &str, kept: &mut Vec<String>) {
     if text.matches(block).count() == 1 {
@@ -79,6 +91,29 @@ fn remove_sidebar(path: &Path, mut text: String, kept: &mut Vec<String>) -> Stri
                 path.display()
             )),
             Ok(body) => text = body,
+        }
+    }
+    text
+}
+
+fn prune_tables(mut text: String, tables: &[String]) -> String {
+    let Ok(doc) = text.parse::<toml::Table>() else {
+        return text;
+    };
+    for name in tables {
+        if !doc
+            .get(name)
+            .and_then(toml::Value::as_table)
+            .is_some_and(toml::Table::is_empty)
+        {
+            continue;
+        }
+        let header = format!("[{name}]");
+        if let Some(line) = text
+            .split_inclusive('\n')
+            .find(|line| line.trim() == header)
+        {
+            text = text.replacen(line, "", 1);
         }
     }
     text

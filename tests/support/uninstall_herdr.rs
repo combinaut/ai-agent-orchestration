@@ -4,12 +4,21 @@ use super::*;
 fn uninstall_prunes_empty_codex_hook_groups() {
     let temp = fixture();
     let root = temp.path();
-    setup(root, &[]);
+    setup(root, &["--env", "herdr"]);
+    let config = root.join("home/.config/herdr/config.toml");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str("[ui]\n# >>> combinaut.agents tabs\ntab_bar_right = []\n# <<< combinaut.agents tabs\n[theme]\n# >>> combinaut.agents theme\nname = 'dark'\n# <<< combinaut.agents theme\n");
+    fs::write(&config, text).unwrap();
     let path = root.join("home/.codex/hooks.json");
     let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     doc["personal"] = serde_json::json!(true);
     fs::write(&path, doc.to_string()).unwrap();
     output(command(root, &["uninstall", "--yes"]));
+    let text = fs::read_to_string(config).unwrap_or_default();
+    assert!(
+        !text.contains("[ui]") && !text.contains("[theme]"),
+        "{text}"
+    );
     let remaining: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(remaining["personal"], true);
     for event in ["SessionStart", "PreToolUse"] {
