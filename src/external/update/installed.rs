@@ -25,6 +25,10 @@ pub(super) fn refresh() -> io::Result<Option<Release>> {
         let Ok(target) = fs::read_link(link) else {
             continue;
         };
+        let target = Path::new(link)
+            .parent()
+            .unwrap_or_else(|| Path::new(""))
+            .join(target);
         let Some(version) = release_path(&target, root) else {
             continue;
         };
@@ -40,12 +44,17 @@ pub(super) fn refresh() -> io::Result<Option<Release>> {
         }
     }
     let values = crate::external::settings::resolved().map_err(io::Error::other)?;
-    let needs_refresh =
-        crate::external::setup::hooks_need_refresh(&values).map_err(io::Error::other)?;
-    Ok(needs_refresh.then_some(current))
+    let mut checks = Vec::new();
+    crate::external::setup::inspect_kit(&values, &mut checks).map_err(io::Error::other)?;
+    Ok(checks
+        .iter()
+        .any(|check| !check.result.ok)
+        .then_some(current))
 }
 
-fn release_path<'a>(target: &'a Path, root: &Path) -> Option<&'a str> {
+fn release_path(target: &Path, root: &Path) -> Option<String> {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
+    let target = target.canonicalize().unwrap_or_else(|_| target.to_owned());
     target
         .strip_prefix(root.join("releases"))
         .ok()?
@@ -53,6 +62,7 @@ fn release_path<'a>(target: &'a Path, root: &Path) -> Option<&'a str> {
         .next()?
         .as_os_str()
         .to_str()
+        .map(str::to_owned)
 }
 
 fn checkout_version(repo: &Path) -> Option<semver::Version> {
@@ -65,5 +75,15 @@ fn checkout_version(repo: &Path) -> Option<semver::Version> {
 fn release_link_identifies_old_install_without_pending_record() {
     let root = Path::new("/kit");
     let target = root.join("releases/1.0.0/skills/sample");
-    assert_eq!(release_path(&target, root), Some("1.0.0"));
+    assert_eq!(release_path(&target, root).as_deref(), Some("1.0.0"));
+}
+
+#[test]
+fn release_link_resolves_aliased_root() {
+    let tmp = tempfile::tempdir().unwrap();
+    let alias = tmp.path().join("alias");
+    std::os::unix::fs::symlink(tmp.path(), &alias).unwrap();
+    let target = tmp.path().join("releases/1.0.0/skills/sample");
+    fs::create_dir_all(&target).unwrap();
+    assert_eq!(release_path(&target, &alias).as_deref(), Some("1.0.0"));
 }

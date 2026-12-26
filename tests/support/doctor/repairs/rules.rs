@@ -68,7 +68,8 @@ fn doctor_checks_shared_instructions() {
             assert_eq!(check["ok"], false, "{data}");
             let message = check["message"].as_str().unwrap();
             assert!(
-                message.contains("no kit rules") && message.contains("Replace the link"),
+                message.contains("without the current kit rules")
+                    && message.contains("Replace the link"),
                 "{message}"
             );
             continue;
@@ -94,5 +95,53 @@ fn doctor_reports_invalid_agents_once() {
         let data = checks(root);
         assert_eq!(data["Codex AGENTS.md"]["ok"], false, "{data}");
         assert!(data["Codex rules"].is_null(), "{data}");
+    }
+}
+
+#[test]
+fn update_checks_enabled_gemini_guard() {
+    let temp = home();
+    let root = temp.path();
+    install(root);
+    let hooks = root.join(".gemini/config/plugins/ai-agent-orchestration/hooks.json");
+    fs::create_dir_all(hooks.parent().unwrap()).unwrap();
+    fs::write(&hooks, "{}").unwrap();
+    let data = provider_checks(root, "claude,codex,gemini");
+    assert_eq!(data["Gemini guard"]["ok"], false, "{data}");
+    let mut cmd = super::Command::new(root.join(".local/bin/orch"));
+    let out = super::setup_command::configure(&mut cmd, root, "none")
+        .env("ORCH_PROVIDERS", "claude,codex,gemini")
+        .args(["update", "check"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        !String::from_utf8_lossy(&out.stdout).contains("up to date"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn chrome_host_is_registered_on_first_setup() {
+    let temp = home();
+    let root = temp.path();
+    let profile = if cfg!(target_os = "macos") {
+        root.join("Library/Application Support/Google/Chrome")
+    } else {
+        root.join(".config/google-chrome")
+    };
+    fs::create_dir_all(&profile).unwrap();
+    install(root);
+    let launcher = root.join(".orch/state/pr-tabs/pr-tabs-host");
+    let manifest = profile.join("NativeMessagingHosts/orch.pr_tabs.json");
+    assert!(
+        root.join(".claude/chrome-pr-tabs/pr-tabs-host")
+            .is_symlink()
+    );
+    for file in [launcher, manifest] {
+        fs::remove_file(&file).unwrap();
+        let data = checks(root);
+        assert_eq!(data["Chrome PR tabs host"]["ok"], false, "{data}");
+        install(root);
     }
 }

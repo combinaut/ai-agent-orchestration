@@ -19,13 +19,7 @@ pub(crate) fn kit_checks(values: &Values) -> Vec<Check> {
     checks
 }
 
-pub(crate) fn hooks_need_refresh(values: &Values) -> Result<bool, Error> {
-    let mut checks = Vec::new();
-    inspect_hooks(values, &mut checks)?;
-    Ok(!checks.is_empty())
-}
-
-fn inspect_hooks(values: &Values, checks: &mut Vec<Check>) -> Result<Facts, Error> {
+pub(crate) fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
     let home = required_home()?;
     let mut settings = settings(&home, None, false)?;
     settings.hooks = HerdrHook::ALL
@@ -43,11 +37,7 @@ fn inspect_hooks(values: &Values, checks: &mut Vec<Check>) -> Result<Facts, Erro
         facts.integration.claude_version = super::integrations::claude_version();
     }
     check(&facts, checks);
-    Ok(facts)
-}
 
-fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
-    let mut facts = inspect_hooks(values, checks)?;
     facts.entries.extend(files::rule_entries(&facts.layout)?);
     if !facts.layout.repo.try_exists()? {
         crate::domain::setup::check_command_rules(&facts, checks);
@@ -65,6 +55,20 @@ fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
         .extend(files::links(&facts.layout, &facts.inventory, None)?);
     facts.shared_skills_alias = files::shared_skills_alias(&facts.layout);
     facts.check_links(checks, enabled(values, "gemini"));
+    if let Some(profile) = super::machine::chrome_profile(&facts.layout) {
+        for path in [
+            facts.layout.orch.join("state/pr-tabs/pr-tabs-host"),
+            profile.join("NativeMessagingHosts/orch.pr_tabs.json"),
+        ] {
+            if !path.is_file() {
+                checks.push(Check {
+                    name: "Chrome PR tabs host".into(),
+                    hint: String::new(),
+                    result: Finding::bad(format!("Missing {}. Run orch setup.", path.display())),
+                });
+            }
+        }
+    }
     if facts.settings.herdr {
         facts.integration = super::machine::plugin_state(&facts.layout)?;
         facts.integration.keys = super::apply::keys::changes(&facts.layout, &facts.settings)?;

@@ -14,7 +14,7 @@ fn skipped_rules(facts: &Facts) -> BTreeMap<PathBuf, String> {
     if facts.instructions.shared_claude || personal_with_rules {
         skipped.remove(&agents);
     } else if facts.instructions.shared_personal {
-        let reason = "AGENTS.md points to a personal Claude rule with no kit rules. Replace the link with a regular file";
+        let reason = "AGENTS.md points to a personal Claude rule without the current kit rules. Replace the link with a regular file";
         skipped.insert(agents, reason.into());
     }
     if let Some(reason) = rules::codex_rules::refusal(facts) {

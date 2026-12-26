@@ -117,7 +117,7 @@ impl Context {
             return Finding::bad("Run orch setup to restore the Gemini plugin, guard and rules.")
                 .with_repair(Repair::Gemini);
         }
-        Finding::good("Gemini rules and guard are installed.")
+        Finding::good("Gemini plugin files are present.")
     }
     pub(super) fn codex(&self) -> Result<Finding> {
         self.codex_rules(false)
@@ -150,9 +150,10 @@ impl Context {
     }
 }
 pub(super) fn watcher_health(values: &crate::domain::settings::Values, dir: &Path) -> Finding {
-    if values
-        .get("ORCH_WATCHERS_SERVICE")
-        .is_some_and(|v| v == "0")
+    if variable("ORCH_WATCHERS_SERVICE").as_deref() == Some("0")
+        || values
+            .get("ORCH_WATCHERS_SERVICE")
+            .is_some_and(|v| v == "0")
     {
         return Finding::good("Watcher services are disabled (watchers.service = false).");
     }

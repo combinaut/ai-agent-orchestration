@@ -93,7 +93,7 @@ pub(in crate::external::setup) fn plugins(
         .collect())
 }
 
-fn chrome_profile(layout: &Layout) -> Option<PathBuf> {
+pub(in crate::external::setup) fn chrome_profile(layout: &Layout) -> Option<PathBuf> {
     let chrome = match layout.system {
         System::Mac => layout
             .home
