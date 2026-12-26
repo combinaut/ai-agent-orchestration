@@ -5,7 +5,15 @@ fn home() -> setup_fixture::Home {
     let temp = setup_fixture::Home::new();
     let root = temp.path();
     fs::create_dir(root.join("bin")).unwrap();
-    for name in ["launchctl", "systemctl", "herdr", "gh", "claude"] {
+    fs::create_dir(root.join("bin/plain")).unwrap();
+    for name in [
+        "launchctl",
+        "systemctl",
+        "herdr",
+        "gh",
+        "claude",
+        "plain/codex",
+    ] {
         let stub = root.join("bin").join(name);
         let fixture = match name {
             "launchctl" | "systemctl" => integrations::DEFAULT_MANAGER,

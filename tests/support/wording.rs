@@ -9,6 +9,14 @@ fn contains(path: &str, words: &[&str]) {
 fn checkout_wording() {
     handoff_headings();
     contains(
+        "skills/coordinate/SKILL.md",
+        &[
+            "orch repair-remote-control <pane>",
+            "empty composer",
+            "no open question",
+        ],
+    );
+    contains(
         "skills/coordinate/references/recycle.md",
         &["orch initiative-check --handoff <path>"],
     );
@@ -25,7 +33,6 @@ fn checkout_wording() {
     for path in [
         "skills/architect/references/worker-close.md",
         "skills/architect/SKILL.md",
-        "skills/coordinate/SKILL.md",
         "docs/architecture.md",
     ] {
         contains(path, &["orch composer-state"]);

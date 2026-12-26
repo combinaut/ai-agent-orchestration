@@ -21,7 +21,7 @@ pub(super) fn configure<'a>(
         .env(
             "PATH",
             format!(
-                "{}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+                "{0}/bin:{0}/bin/plain:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
                 root.display()
             ),
         )
