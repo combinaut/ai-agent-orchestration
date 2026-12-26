@@ -1,9 +1,8 @@
 mod done;
 mod input;
 mod lines;
-mod questions;
-use questions::Question;
 mod plan;
+mod questions;
 mod recovery;
 mod rows;
 mod startup;
@@ -11,7 +10,6 @@ mod startup;
 mod tests;
 mod verify;
 mod view;
-
 use super::{theme, widgets, window};
 use crate::{
     domain::setup::{
@@ -25,6 +23,7 @@ use crossterm::{
     execute, terminal,
 };
 use plan::Group;
+use questions::Question;
 use ratatui::{DefaultTerminal, Frame, widgets::ListState};
 use std::{
     io,
@@ -69,7 +68,7 @@ struct App {
     backup: Option<String>,
     notes: Vec<&'static str>,
     ready: bool,
-    start: bool,
+    outcome: startup::Outcome,
     install_attempt: InstallAttempt,
     error: String,
     logins: Vec<rows::Login>,
@@ -96,7 +95,7 @@ impl App {
             backup: None,
             notes: vec![],
             ready: false,
-            start: false,
+            outcome: startup::Outcome::Stopped,
             install_attempt: InstallAttempt::Pending,
             error: String::new(),
             logins: vec![],
@@ -109,6 +108,9 @@ impl App {
         }
     }
     fn visit(&mut self, stage: Stage) {
+        if stage == Stage::Done {
+            self.outcome = startup::Outcome::Finished;
+        }
         self.stage = stage;
         self.list.select(Some(0));
         self.done_scroll = done::Scroll::default();
@@ -134,19 +136,23 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
     app.configure(session);
     let stop = window::signals()?;
     let (mut screen, mut term) = window::Screen::enter()?;
-    match drive(&mut app, session, &mut term, &stop, &mut screen.0) {
+    let result = drive(&mut app, session, &mut term, &stop, &mut screen.0);
+    drop((term, screen));
+    match result {
         Err(Error::Io(e))
             if e.kind() == io::ErrorKind::Interrupted || e.raw_os_error() == Some(5) =>
         {
-            Ok(ExitCode::from(143))
+            Ok(startup::stopped())
         }
         result => {
             result?;
-            drop((term, screen));
+            if app.outcome == startup::Outcome::Stopped {
+                return Ok(startup::stopped());
+            }
             if app.install_attempt == InstallAttempt::Applied {
                 crate::external::setup::radar_choice(&session.facts, true)?;
             }
-            if app.start {
+            if app.outcome == startup::Outcome::Start {
                 startup::run(&app, &session.facts.layout.home)?;
             }
             Ok(ExitCode::SUCCESS)
@@ -181,7 +187,7 @@ fn drive(
             recovery::preview(app, session, &mut config);
         }
         if app.stage == Stage::Install {
-            recovery::apply(app, session, &mut config, term, stop)?;
+            recovery::apply(app, session, &mut config, term, stop, input)?;
             recovery::discard_input()?;
         }
         if app.stage != Stage::Exit {

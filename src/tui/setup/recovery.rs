@@ -18,9 +18,10 @@ pub(super) fn apply(
     config: &mut String,
     term: &mut DefaultTerminal,
     stop: &AtomicBool,
+    input: &mut super::window::Input,
 ) -> Result<(), Error> {
     let result = if app.error.is_empty() {
-        install(app, session, config, term, stop)
+        install(app, session, config, term, stop, input)
     } else {
         reload(app, session, config)
     };
@@ -102,6 +103,7 @@ fn install(
     config: &str,
     term: &mut DefaultTerminal,
     stop: &AtomicBool,
+    input: &mut super::window::Input,
 ) -> Result<(), Error> {
     term.draw(|f| app.draw(f))?;
     let mut notes = vec![];
@@ -110,7 +112,7 @@ fn install(
             notes.push(s.to_owned());
         }
         app.current = index;
-        checkpoint(app, term, stop)
+        checkpoint(app, term, stop, input)
     });
     let service_errors = match result {
         Ok(()) => None,
@@ -119,24 +121,32 @@ fn install(
     };
     app.install_attempt = super::InstallAttempt::Applied;
     discard_input()?;
-    super::verify::finish(app, &session.facts, notes, service_errors, term, stop)
+    super::verify::finish(
+        app,
+        &session.facts,
+        notes,
+        service_errors,
+        term,
+        stop,
+        input,
+    )
 }
 
-fn checkpoint(app: &mut App, term: &mut DefaultTerminal, stop: &AtomicBool) -> Result<(), Error> {
-    loop {
-        if stop.load(Ordering::Relaxed) || app.stage == Stage::Exit {
-            return Err(io::Error::from(io::ErrorKind::Interrupted).into());
-        }
-        term.draw(|f| app.draw(f))?;
-        let wait = if app.confirm == super::Confirmation::Stop {
-            100
-        } else {
-            0
-        };
-        if event::poll(Duration::from_millis(wait))? {
-            app.event(&event::read()?);
-        } else if app.confirm != super::Confirmation::Stop {
-            return Ok(());
+fn checkpoint(
+    app: &mut App,
+    term: &mut DefaultTerminal,
+    stop: &AtomicBool,
+    input: &mut super::window::Input,
+) -> Result<(), Error> {
+    term.draw(|f| app.draw(f))?;
+    while let Some(event) = input.next_for(Duration::from_millis(1))? {
+        app.event(&event);
+        if app.stage == Stage::Exit {
+            break;
         }
     }
+    if stop.load(Ordering::Relaxed) || app.stage == Stage::Exit {
+        return Err(io::Error::from(io::ErrorKind::Interrupted).into());
+    }
+    Ok(())
 }

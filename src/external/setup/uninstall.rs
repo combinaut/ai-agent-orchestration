@@ -10,8 +10,8 @@ mod legacy;
 mod services;
 
 mod binary;
-pub(super) use binary::binary_current;
 use binary::direct_binary;
+pub(super) use binary::record_current;
 mod remove;
 mod shared;
 pub(crate) use remove::Plan;
@@ -74,6 +74,17 @@ pub(super) fn path(root: &Path) -> PathBuf {
     root.join("setup/install.json")
 }
 
+fn kit_plugins(f: &Facts) -> impl Iterator<Item = (String, PathBuf)> {
+    crate::domain::setup::PLUGINS
+        .into_iter()
+        .filter_map(|name| {
+            let id = format!("combinaut.{name}");
+            let path = f.layout.repo.join(format!("env/herdr/{name}-plugin"));
+            (f.integration.plugins.get(&id) == Some(&format!("local:{}", path.display())))
+                .then_some((id, path))
+        })
+}
+
 impl Record {
     pub(super) fn load(root: &Path) -> Result<Self, Error> {
         let p = path(root);
@@ -131,6 +142,7 @@ impl Record {
             }
         }
         if f.settings.herdr && !f.links_only {
+            self.plugins.extend(kit_plugins(f));
             let config = apply::keys::path(&l.home);
             self.sidebar = Some(if config.is_file() {
                 config.canonicalize()?

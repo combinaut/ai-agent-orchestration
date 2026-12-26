@@ -1,3 +1,27 @@
+pub(super) fn agent_error(out: &std::process::Output) -> super::Error {
+    for bytes in [&out.stdout, &out.stderr] {
+        if serde_json::from_slice::<serde_json::Value>(bytes)
+            .is_ok_and(|v| v["error"]["code"] == "server_not_running")
+        {
+            return super::Error::Offline;
+        }
+    }
+    std::io::Error::other("agent list failed").into()
+}
+
+#[test]
+fn stopped_server_is_distinct_from_other_herdr_errors() {
+    use std::os::unix::process::ExitStatusExt;
+    let mut out = std::process::Output {
+        status: std::process::ExitStatus::from_raw(256),
+        stdout: Vec::new(),
+        stderr: br#"{"error":{"code":"server_not_running"}}"#.to_vec(),
+    };
+    assert!(matches!(agent_error(&out), super::Error::Offline));
+    out.stderr = b"permission denied".to_vec();
+    assert!(matches!(agent_error(&out), super::Error::Io(_)));
+}
+
 use super::{Context, Finding, PathBuf, variable};
 use crate::{
     domain::{

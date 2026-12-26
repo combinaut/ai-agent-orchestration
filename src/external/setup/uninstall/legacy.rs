@@ -35,7 +35,7 @@ impl Record {
     }
 
     fn adopt_plugins(&mut self, f: &Facts) {
-        for name in ["agents", "todo", "settings", "usage", "quota", "update"] {
+        for name in crate::domain::setup::PLUGINS {
             let id = format!("combinaut.{name}");
             let Some(source) = f
                 .integration

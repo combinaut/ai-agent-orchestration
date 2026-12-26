@@ -43,9 +43,7 @@ impl Context {
                     "Gemini is disabled and agy is not installed.",
                 ));
             }
-            return Ok(Finding::bad(format!(
-                "{tool} is absent from PATH. Check its installation."
-            )));
+            return Ok(super::pool::missing(tool));
         };
         let current = self.run(
             Exec::cmd(&binary)

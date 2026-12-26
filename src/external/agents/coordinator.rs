@@ -1,6 +1,6 @@
 use super::{Client, Error, Herdr, Result, Value, Values, claude, lock};
 use crate::{
-    domain::agents::coordinator::{Action, decide, pane},
+    domain::agents::coordinator::{Action, decide, empty_prompt, pane, restored},
     external::{settings, setup::child},
     paths::Paths,
 };
@@ -43,7 +43,7 @@ fn open(client: &Client, values: &Values, inside: bool) -> Result<()> {
         match decide(inside, listing.as_ref())? {
             Action::Boot => listing = Some(boot(client)?),
             Action::Focus(id) => return focus(client, id),
-            Action::Launch => return launch(client, values),
+            Action::Launch => return launch(client, values, listing.as_ref()),
         }
     }
 }
@@ -88,10 +88,27 @@ fn boot(client: &Client) -> Result<Value> {
     }
 }
 
-fn launch(client: &Client, values: &Values) -> Result<()> {
-    let created = client.query(&["workspace", "create", "--label", "Coordinator", "--focus"])?;
-    let root = &created["root_pane"];
-    let id = pane(root)?;
+fn reusable(client: &Client, listing: &Value) -> Option<Value> {
+    let workspaces = client.query(&["workspace", "list"]).ok()?;
+    let panes = client.query(&["pane", "list"]).ok()?;
+    let row = restored(&workspaces, &panes, listing)?;
+    let id = pane(row).ok()?;
+    let read = subprocess::Exec::cmd(&client.bin).args([
+        "pane", "read", id, "--source", "visible", "--format", "text",
+    ]);
+    let frame = super::command::read(read, Duration::from_secs(5)).ok()?;
+    empty_prompt(std::str::from_utf8(&frame).ok()?).then(|| row.clone())
+}
+
+fn launch(client: &Client, values: &Values, listing: Option<&Value>) -> Result<()> {
+    let (root, created) = if let Some(row) = listing.and_then(|list| reusable(client, list)) {
+        (row, false)
+    } else {
+        let response =
+            client.query(&["workspace", "create", "--label", "Coordinator", "--focus"])?;
+        (response["root_pane"].clone(), true)
+    };
+    let id = pane(&root)?;
     let readiness = claude::start(
         client,
         "coordinator",
@@ -101,6 +118,7 @@ fn launch(client: &Client, values: &Values) -> Result<()> {
             model: &values["ORCH_COORDINATOR_MODEL"],
             effort: &values["ORCH_COORDINATOR_EFFORT"],
             remote: true,
+            close_on_failure: created,
         },
         "/coordinate",
         None,

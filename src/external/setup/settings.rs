@@ -129,6 +129,42 @@ fn popup_exports() {
     assert!(settings.disabled.contains("todo"));
     assert!(!settings.disabled.contains("settings"));
 }
+pub(super) fn migrated(layout: &super::Layout, text: &str) -> Result<String, Error> {
+    let old = layout.claude().join("orchestration.toml");
+    let dest = layout.orch.join("settings.toml");
+    if super::relocate::input(&old, &dest, &layout.orch)? != old {
+        return Ok(text.into());
+    }
+    let mut updated = text
+        .replace(
+            "install.sh copies this file to",
+            "orch setup copies this file to",
+        )
+        .replace(
+            "# ~/.claude/orchestration.toml on the first run",
+            "# ~/.orch/settings.toml on the first run",
+        );
+    for (source, target) in [
+        ("heavy-slots", "state/slots"),
+        ("coordinator/status", "status"),
+        ("coordinator/user-todo", "state/todo/user-todo"),
+        ("coordinator/questions", "state/questions"),
+        (
+            "coordinator/watchers/prod-context/closed",
+            "state/watchers/closed",
+        ),
+    ] {
+        updated = updated.replace(
+            &format!("empty means ~/.claude/{source}"),
+            &format!("empty means ~/.orch/{target}"),
+        );
+    }
+    if updated.parse::<toml::Value>().ok() != text.parse::<toml::Value>().ok() {
+        return Ok(text.into());
+    }
+    Ok(updated)
+}
+
 fn migration_variable(key: &str) -> Option<String> {
     if key.starts_with("ORCH_") {
         None

@@ -68,7 +68,7 @@ impl Session {
             String::new()
         } else {
             let text = match &original {
-                Some(s) => s.clone(),
+                Some(s) => settings::migrated(layout, s)?,
                 None => source.text(Path::new("config/orchestration.toml.example"))?,
             };
             prepare(&facts.settings, &text, legacy.as_deref())?
@@ -106,7 +106,7 @@ impl Session {
     ) -> Result<Option<(Lock, Lock)>, Error> {
         if plan(&self.facts).is_empty()
             && !lock::pending(&self.facts.layout)?
-            && super::uninstall::binary_current(&self.facts.layout)?
+            && super::uninstall::record_current(&self.facts)?
         {
             let (facts, source) = self.recheck(config)?;
             let mut tx = Transaction::default();

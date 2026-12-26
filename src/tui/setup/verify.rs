@@ -6,7 +6,6 @@ use crate::{
         setup::chrome,
     },
 };
-use crossterm::event;
 use std::{
     io,
     sync::{
@@ -15,7 +14,7 @@ use std::{
     },
     task::Poll,
     thread,
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 enum Update {
@@ -31,8 +30,7 @@ struct Verification {
 
 impl Verification {
     fn new(app: &App, facts: &Facts) -> Self {
-        let tasks =
-            DoneTask::for_setup(facts.settings.herdr && !facts.links_only, &app.form.enabled);
+        let tasks = DoneTask::for_setup(facts.settings.herdr && !facts.links_only, &app.form);
         Self {
             results: vec![None; tasks.len()],
             tasks,
@@ -75,7 +73,7 @@ impl Verification {
         let gh_ok = self
             .completed()
             .any(|(task, check)| task == DoneTask::Github && check.state != DoneState::Pending);
-        let mut checks = vec![DoneCheck::installed()];
+        let mut checks = app.form.install_checks();
         checks.extend(
             self.completed()
                 .filter(|(task, check)| {
@@ -105,12 +103,13 @@ pub(super) fn finish(
     service_errors: Option<String>,
     term: &mut DefaultTerminal,
     stop: &AtomicBool,
+    input: &mut window::Input,
 ) -> Result<(), Error> {
     app.visit(Stage::Verify);
     let mut checks = Verification::new(app, facts);
     app.progress = checks.rows();
     term.draw(|f| app.draw(f))?;
-    let chrome = run_checks(app, &mut checks, facts, term, stop)?;
+    let chrome = run_checks(app, &mut checks, facts, term, stop, input)?;
     if app.stage == Stage::Exit {
         return Ok(());
     }
@@ -133,6 +132,7 @@ fn run_checks(
     facts: &Facts,
     term: &mut DefaultTerminal,
     stop: &AtomicBool,
+    input: &mut window::Input,
 ) -> Result<Option<String>, Error> {
     let probes = Probes::default();
     let tasks = checks.tasks.clone();
@@ -140,7 +140,7 @@ fn run_checks(
     thread::scope(|scope| {
         let active = probes.clone();
         scope.spawn(move || publish(facts, &tasks, &active, &send));
-        let result = wait(app, checks, &recv, term, stop);
+        let result = wait(app, checks, &recv, term, stop, input);
         probes.close();
         result
     })
@@ -159,6 +159,7 @@ fn wait(
     recv: &Receiver<Update>,
     term: &mut DefaultTerminal,
     stop: &AtomicBool,
+    input: &mut window::Input,
 ) -> Result<Option<String>, Error> {
     let parent = rustix::process::getppid();
     loop {
@@ -168,8 +169,8 @@ fn wait(
         {
             return Err(io::Error::from(io::ErrorKind::Interrupted).into());
         }
-        if event::poll(Duration::from_millis(100))? {
-            app.event(&event::read()?);
+        if let Some(event) = input.next()? {
+            app.event(&event);
         }
         if app.stage == Stage::Exit {
             return Ok(None);

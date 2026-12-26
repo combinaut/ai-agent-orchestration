@@ -1,6 +1,22 @@
 use super::{Frame, Key, TOOLS, lines};
 use ratatui::layout::Rect;
 
+impl super::Form {
+    pub(super) fn install_checks(&self) -> Vec<crate::external::doctor::DoneCheck> {
+        use crate::external::doctor::DoneCheck;
+        let mut checks = vec![DoneCheck::installed()];
+        for (i, tool) in TOOLS.iter().enumerate() {
+            if self.enabled[i] && !self.detected.found[i] {
+                checks.push(DoneCheck::bad(
+                    format!("{} is not installed", tool.name),
+                    tool.install(),
+                ));
+            }
+        }
+        checks
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Scroll {
     offset: u16,
@@ -47,8 +63,8 @@ pub(super) fn missing_logins(
     gh_signed_in: bool,
 ) -> Vec<Login> {
     let mut out = vec![];
-    for (tool, enabled) in TOOLS.iter().zip(form.enabled) {
-        if !enabled || signed_in(tool.id) {
+    for (_, tool) in form.available() {
+        if signed_in(tool.id) {
             continue;
         }
         let step = match tool.id {

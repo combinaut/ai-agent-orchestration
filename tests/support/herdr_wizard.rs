@@ -20,7 +20,7 @@ pub(super) fn click_answer(root: &Path) {
             "pane",
             "run",
             pane,
-            "$HOME/bin/orch setup; echo wizard-closed",
+            "$HOME/bin/orch setup; echo wizard-closed-$?",
         ],
     );
     until(|| read().contains("Codex"));
@@ -32,7 +32,7 @@ pub(super) fn click_answer(root: &Path) {
     run(root, "herdr", &["pane", "send-keys", pane, "esc"]);
     until(|| read().contains("Stop setup?"));
     run(root, "herdr", &["pane", "send-keys", pane, "enter"]);
-    until(|| read().lines().any(|line| line.trim() == "wizard-closed"));
+    until(|| read().lines().any(|line| line.trim() == "wizard-closed-1"));
 }
 
 fn answer_click(screen: &str) -> String {

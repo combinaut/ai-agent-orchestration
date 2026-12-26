@@ -43,7 +43,7 @@ map_repo = ""
 [heavy_slots]
 # Most heavy jobs at once on the machine
 max = 4
-# Slot directory; empty means ~/.claude/heavy-slots
+# Slot directory; empty means ~/.orch/state/slots
 dir = ""
 # Seconds a stopped job gets before it is killed
 kill_grace = 10
@@ -137,7 +137,7 @@ path = [
   "/usr/sbin",
   "/sbin",
 ]
-# Where orch pane close marks a pane as closed on purpose; empty means ~/.claude/coordinator/watchers/prod-context/closed. The workers watcher reads <state-dir>/closed, so a custom folder needs that --state-dir
+# Where orch pane close marks a pane as closed on purpose; empty means ~/.orch/state/watchers/closed. The workers watcher reads <state-dir>/closed, so a custom folder needs that --state-dir
 closed_dir = ""
 
 [herdr]
@@ -159,15 +159,15 @@ update_popup = true
 quota_popup = true
 
 [user_todo]
-# To-do status directory; empty means ~/.claude/coordinator/status
+# To-do status directory; empty means ~/.orch/status
 status_dir = ""
-# To-do output file; empty means ~/.claude/coordinator/user-todo.md
+# To-do output file; empty means ~/.orch/state/todo/user-todo.md
 output = ""
-# To-do state file; empty means ~/.claude/coordinator/user-todo.state.json
+# To-do state file; empty means ~/.orch/state/todo/user-todo.state.json
 state = ""
 
 [user_questions]
-# Question directory; empty means ~/.claude/coordinator/questions
+# Question directory; empty means ~/.orch/state/questions
 dir = ""
 
 [host]

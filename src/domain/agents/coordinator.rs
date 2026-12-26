@@ -24,6 +24,52 @@ pub(crate) fn decide(inside: bool, listing: Option<&Value>) -> Result<Action<'_>
     pane(agent).map(Action::Focus)
 }
 
+pub(crate) fn restored<'a>(
+    workspaces: &Value,
+    panes: &'a Value,
+    listing: &Value,
+) -> Option<&'a Value> {
+    let agents = listing["agents"].as_array()?;
+    let panes = panes["panes"].as_array()?;
+    let mut candidates = workspaces["workspaces"]
+        .as_array()?
+        .iter()
+        .filter_map(|workspace| {
+            if workspace["label"] != "Coordinator"
+                || workspace["pane_count"] != 1
+                || workspace["tab_count"] != 1
+            {
+                return None;
+            }
+            let id = workspace["workspace_id"].as_str()?;
+            let row = panes.iter().find(|row| row["workspace_id"] == id)?;
+            let pane_id = pane(row).ok()?;
+            if row["agent_status"] != "unknown"
+                || agents.iter().any(|agent| agent["pane_id"] == pane_id)
+            {
+                return None;
+            }
+            Some(row)
+        });
+    let first = candidates.next()?;
+    candidates.next().is_none().then_some(first)
+}
+
+pub(crate) fn empty_prompt(frame: &str) -> bool {
+    let Some(host) = frame.trim_end().strip_suffix(" ~ %") else {
+        return false;
+    };
+    let Some((user, machine)) = host.split_once('@') else {
+        return false;
+    };
+    [user, machine].iter().all(|part| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    })
+}
+
 pub(crate) fn pane(row: &Value) -> Result<&str> {
     let id = text(row, "pane_id");
     if !valid_pane(id) {

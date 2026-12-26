@@ -165,6 +165,9 @@ impl App {
             .map(|r| fit_choice(&format!("{prefix}{}", theme::clean(r)), width))
             .collect();
         let heights: Vec<usize> = items.iter().map(ListItem::height).collect();
+        if heights.iter().sum::<usize>() <= usize::from(area.height) {
+            *self.list.offset_mut() = 0;
+        }
         f.render_stateful_widget(
             List::new(items).highlight_style(theme::active()),
             area,

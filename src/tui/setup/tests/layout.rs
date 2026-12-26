@@ -28,17 +28,6 @@ fn assert_top_row(app: &mut App, width: u16, show_logo: bool) {
 }
 
 #[test]
-fn escape_closes_done() {
-    let mut app = wizard();
-    app.visit(Stage::Done);
-
-    app.ready = true;
-    keys(&mut app, &[Key::Esc, Key::Enter]);
-    assert!(app.stage == Stage::Exit);
-    assert!(!app.start);
-}
-
-#[test]
 fn done_fits_at_eighty_columns_and_twenty_four_rows() {
     let mut app = wizard();
     app.logins = rows::missing_logins(&app.form, |id| id == "claude", false);
@@ -120,7 +109,6 @@ fn escape_confirms_stop_at_each_stage() {
     for (stage, attempted) in [
         (Stage::Ask(0), false),
         (Stage::Plan, false),
-        (Stage::Install, true),
         (Stage::Plan, true),
     ] {
         let mut app = wizard();
@@ -141,7 +129,18 @@ fn escape_confirms_stop_at_each_stage() {
         assert!(app.confirm == Confirmation::None && app.stage == stage);
         keys(&mut app, &[Key::Esc, Key::Enter]);
         assert!(app.stage == Stage::Exit);
+        assert_eq!(app.outcome, startup::Outcome::Stopped);
     }
+}
+
+#[test]
+fn escape_stops_install_at_checkpoint() {
+    let mut app = wizard();
+    app.ready = true;
+    app.visit(Stage::Install);
+    keys(&mut app, &[Key::Esc]);
+    assert!(app.stage == Stage::Exit);
+    assert_eq!(app.outcome, startup::Outcome::Stopped);
 }
 
 #[test]
@@ -149,6 +148,7 @@ fn missing_logins_and_done_snapshots() {
     use crate::external::doctor::DoneCheck;
     let mut app = wizard();
     app.form.enabled[2] = true;
+    app.form.detected.found[2] = true;
     let logins = rows::missing_logins(&app.form, |id| id == "codex", false);
     let labels: Vec<_> = logins.iter().map(|l| l.label).collect();
     assert_eq!(labels, ["Claude", "Gemini", "GitHub"]);

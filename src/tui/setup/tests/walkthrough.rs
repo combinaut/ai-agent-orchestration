@@ -54,10 +54,24 @@ fn model_note_fits_at_44_columns_and_click_picks_choice() {
 #[test]
 fn rerun_stops_for_every_saved_answer() {
     let mut app = configured_wizard(SAVED, false);
+    app.form.detected.found[2] = true;
     assert_eq!(app.value(Question::Setting(0)), "current-author");
     assert_eq!(app.value(Question::Model(0, 0)), "claude-opus-5-5");
     accept_each_answer(&mut app, true);
     assert_eq!(app.form.render().unwrap(), SAVED);
+}
+
+#[test]
+fn missing_tools_keep_their_selection_without_model_questions() {
+    let mut app = wizard();
+    app.ready = true;
+    keys(&mut app, &[Key::Down; 2]);
+    keys(
+        &mut app,
+        &[Key::Char(' '), Key::Down, Key::Down, Key::Char(' ')],
+    );
+    assert!(app.form.enabled[2] && app.form.enabled[4]);
+    accept_each_answer(&mut app, false);
 }
 
 fn accept_each_answer(app: &mut App, gemini: bool) {
@@ -103,4 +117,46 @@ fn assert_prompt(app: &mut App, question: Question) {
         frame.contains(&format!("{prompt}\n    {}", app.help(question))),
         "{frame}"
     );
+}
+
+#[test]
+fn only_other_allows_skipping_an_empty_answer() {
+    let mut app = wizard();
+    app.form.enabled[4] = true;
+    app.form.detected.found[4] = true;
+    app.visit(Stage::Ask(5));
+    app.ready = true;
+    keys(&mut app, &[Key::Enter]);
+    assert!(picture_at(&mut app, 84, 26).contains("Enter empty to skip"));
+    keys(&mut app, &[Key::Enter]);
+    assert!(app.active() == Some(Question::Model(4, 1)));
+}
+
+#[test]
+fn control_c_stops_before_completion() {
+    for stage in [Stage::Ask(0), Stage::Plan, Stage::Install, Stage::Verify] {
+        let mut app = wizard();
+        app.visit(stage);
+        app.ready = true;
+        app.event(&Event::Key(KeyEvent::new(
+            Key::Char('c'),
+            KeyModifiers::CONTROL,
+        )));
+        assert!(app.stage == Stage::Exit);
+        assert_eq!(app.outcome, startup::Outcome::Stopped);
+    }
+}
+
+#[test]
+fn escape_closes_done() {
+    let mut app = wizard();
+    app.visit(Stage::Done);
+
+    app.ready = true;
+    keys(&mut app, &[Key::Esc, Key::Enter]);
+    assert!(app.stage == Stage::Exit);
+    assert_eq!(app.outcome, startup::Outcome::Finished);
+    app.visit(Stage::Done);
+    keys(&mut app, &[Key::Enter]);
+    assert_eq!(app.outcome, startup::Outcome::Start);
 }
