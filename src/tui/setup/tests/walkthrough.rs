@@ -134,7 +134,7 @@ fn only_other_allows_skipping_an_empty_answer() {
 
 #[test]
 fn control_c_stops_before_completion() {
-    for stage in [Stage::Ask(0), Stage::Plan, Stage::Install, Stage::Verify] {
+    for stage in [Stage::Ask(0), Stage::Plan, Stage::Install] {
         let mut app = wizard();
         app.visit(stage);
         app.ready = true;
@@ -182,13 +182,15 @@ fn invalid_answers_keep_the_current_question() {
 
 #[test]
 fn ctrl_c_finishes_verification() {
-    let mut app = wizard();
-    app.visit(Stage::Verify);
-    app.ready = true;
-    app.event(&Event::Key(KeyEvent::new(
-        Key::Char('c'),
-        KeyModifiers::CONTROL,
-    )));
-    assert!(app.stage == Stage::Exit);
-    assert!(app.outcome == super::super::startup::Outcome::Finished);
+    for stage in [Stage::Verify, Stage::Done] {
+        let mut app = wizard();
+        app.visit(stage);
+        app.ready = true;
+        app.event(&Event::Key(KeyEvent::new(
+            Key::Char('c'),
+            KeyModifiers::CONTROL,
+        )));
+        assert!(app.stage == Stage::Exit);
+        assert_eq!(app.outcome, startup::Outcome::Finished);
+    }
 }

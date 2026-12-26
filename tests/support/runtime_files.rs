@@ -119,3 +119,30 @@ fn uninstall_restores_personal_settings_and_removes_generated_instructions() {
         assert!(!root.join(name).exists(), "{name}");
     }
 }
+
+#[test]
+fn setup_converts_global_legacy_keys() {
+    let temp = home();
+    let root = temp.path();
+    let path = root.join(".orch/settings.toml");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(
+        &path,
+        "legacy.extra_pattern='TODO|FIXME'\nlegacy.exempt_paths=['a.js']\npr.author='mine'",
+    )
+    .unwrap();
+    let notes = crate::install_env(root, "none");
+    let text = fs::read_to_string(path).unwrap();
+    assert!(text.contains("TODO|FIXME") && text.contains("exempt") && text.contains("mine"));
+    assert!(text.contains("# legacy.extra_pattern") && text.contains("# legacy.exempt_paths"));
+    assert_eq!(
+        notes.matches(".orchestration.local.toml").count(),
+        1,
+        "{notes}"
+    );
+    assert!(
+        notes.contains("[[legacy.rules]]") && notes.contains("exempt ="),
+        "{notes}"
+    );
+    assert!(!crate::install_env(root, "none").contains("[[legacy.rules]]"));
+}
