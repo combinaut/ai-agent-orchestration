@@ -7,6 +7,8 @@ tmp=$(mktemp -d)
 tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
 git clone -q --bare --shared . "$tmp/origin"
+git -C "$tmp/origin" branch -f main HEAD
+git -C "$tmp/origin" symbolic-ref HEAD refs/heads/main
 
 check_checkout() {
   local commit
