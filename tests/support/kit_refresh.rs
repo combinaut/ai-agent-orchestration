@@ -158,3 +158,18 @@ fn update_reports_unsupported_herdr_as_manual() {
         }
     }
 }
+
+#[test]
+fn setup_preserves_crlf_in_settings() {
+    let temp = fixture();
+    let root = temp.path();
+    let path = root.join("home/.orch/settings.toml");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "# mine\r\n[legacy]\r\nexempt_paths = ['a']\r\n").unwrap();
+    install(root);
+    let text = fs::read_to_string(path).unwrap();
+    assert!(
+        text.starts_with("# mine\r\n") && !text.replace("\r\n", "").contains('\n'),
+        "{text:?}"
+    );
+}
