@@ -96,6 +96,7 @@ fn direct_update_preserves_existing_previous_file() {
     let previous = kit.exe.with_extension("previous");
     fs::write(&previous, b"sentinel").unwrap();
     kit.run("apply", true);
+    assert!(!kit.file(".orch/state/update.refresh").exists());
     assert_eq!(fs::read(&previous).unwrap(), b"sentinel");
     let unique = kit.exe.with_file_name("orch.previous.1");
     assert_eq!(unique.metadata().unwrap().len(), old);
@@ -113,7 +114,76 @@ fn setup_failure_after_swap_tells_user_to_run_setup() {
 esac"#,
     );
     let out = kit.run("apply", false);
+    assert_eq!(
+        fs::read_to_string(kit.file(".orch/state/update.refresh")).unwrap(),
+        "v99.0.0"
+    );
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("v99.0.0"), "{err}");
     assert!(err.contains("orch setup"), "{err}");
+}
+
+#[test]
+fn retry_finishes_pending_refresh() {
+    let kit = Kit::new(DIRECT);
+    let state = kit.file(".orch/state");
+    fs::create_dir_all(&state).unwrap();
+    fs::write(
+        state.join("update.refresh"),
+        format!("v{}", env!("CARGO_PKG_VERSION")),
+    )
+    .unwrap();
+    script(
+        &kit.file("curl"),
+        &CURL.replace("99.0.0", env!("CARGO_PKG_VERSION")),
+    );
+    script(&kit.file("git"), "exit 1");
+    let out = kit.run("apply", false);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Run orch setup to finish."));
+}
+
+#[test]
+fn interrupted_refresh_reports_recovery() {
+    use rustix::event::{PollFd, PollFlags, poll};
+    use rustix::process::{Pid, Signal, kill_process};
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    let kit = Kit::new(DIRECT);
+    script(
+        &kit.file("download"),
+        &NEW.replace("echo refreshed >> \"$HOME/calls\"", "exec /bin/sleep 10"),
+    );
+    let mut child = kit
+        .command("apply")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !line.contains("Refreshing skills and hooks") {
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        let mut fd = [PollFd::new(output.get_ref(), PollFlags::IN)];
+        if output.buffer().is_empty() {
+            assert_ne!(
+                poll(&mut fd, Some(&remaining.try_into().unwrap())).unwrap(),
+                0
+            );
+        }
+        line.clear();
+        assert_ne!(output.read_line(&mut line).unwrap(), 0);
+    }
+    kill_process(
+        Pid::from_raw(child.id().try_into().unwrap()).unwrap(),
+        Signal::INT,
+    )
+    .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("Run orch setup to finish."),
+        "{out:?}"
+    );
+    assert!(kit.file(".orch/state/update.refresh").exists());
 }
