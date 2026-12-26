@@ -9,7 +9,10 @@ pub(crate) fn filled(text: &str) -> bool {
         .filter_map(|s| s.split_once(':'))
         .any(|(key, value)| {
             let value = value.trim_matches(markup);
-            key.trim_matches(markup).trim_start_matches("- ") == label
+            key.trim_start()
+                .trim_start_matches("- ")
+                .trim_matches(markup)
+                == label
                 && !value.is_empty()
                 && value != placeholder
         })
@@ -108,6 +111,8 @@ fn marked_steps_and_freshness() {
 
 #[test]
 fn handoff_template() {
+    assert!(filled("- **Big picture changes since last handoff:** none"));
+    assert!(filled("- **Big picture changes since last handoff**: none"));
     let template = include_str!("../../../skills/architect/references/handoff.md");
     assert!(!filled(template));
     assert!(filled(&template.replace(
