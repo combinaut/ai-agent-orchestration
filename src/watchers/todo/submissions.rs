@@ -47,6 +47,17 @@ impl Submission {
             && (self.generation.is_null()
                 || self.generation.as_f64() == generation.as_f64() && generation.is_number())
     }
+    fn stale(&self, data: &Value, next: &State, status: Option<&Status>) -> bool {
+        !self.current(&data["first_seen"][&self.item_id])
+            || !next.active.contains_key(&self.item_id)
+            || matches!(status, Some(Status::Parked))
+    }
+    fn discarded_alert(&self) -> Alert {
+        Alert::start(&format!(
+            "TODO READFAIL answer discarded: {}: {} = {} (status item changed before delivery)",
+            self.architect, self.text, self.answer
+        ))
+    }
     fn event(&self, owner: &str) -> Alert {
         let mut a = Alert::start(&format!(
             "TODO ANSWER owner={owner} id={} architect={}: {} = {}",
@@ -86,16 +97,14 @@ pub(super) fn collect(
             continue;
         }
         let id = &row.item_id;
-        if !row.current(&data["first_seen"][id]) || !next.active.contains_key(id) {
-            alerts.push(Alert::start(&format!(
-                "TODO READFAIL answer discarded: {}: {} = {} (status item changed before delivery)",
-                row.architect, row.text, row.answer
-            )));
+        let status = snapshot.statuses.get(&format!("{}.md", row.architect));
+        if row.stale(&data, next, status) {
+            alerts.push(row.discarded_alert());
             next.since.insert(format!("discard:{id}"), now);
             continue;
         }
         next.since.insert(format!("pending:{id}"), now);
-        if !active(&snapshot.statuses, &row) {
+        if !matches!(status, Some(Status::Active(_))) {
             row.failure(&path, Some("status item is unavailable"))?;
             continue;
         }
@@ -108,12 +117,6 @@ pub(super) fn collect(
     }
     failures::recovered(old, next, &mut alerts);
     Ok(alerts)
-}
-fn active(rows: &BTreeMap<String, Status>, row: &Submission) -> bool {
-    matches!(
-        rows.get(&format!("{}.md", row.architect)),
-        Some(Status::Active(_))
-    )
 }
 fn route(
     row: &Submission,

@@ -163,6 +163,12 @@ echo '{"result":{"agents":[{"agent":"claude","name":"Kit","workspace_id":"w1","p
 
 #[test]
 fn parked_wait_accepts_an_answer_and_drops_it_when_removed() {
+    for remaining in ["", "\n## Waits on the user\n- (none)"] {
+        check_parked_wait(remaining);
+    }
+}
+
+fn check_parked_wait(remaining: &str) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let coord = root.join(".claude/coordinator");
@@ -185,7 +191,7 @@ fn parked_wait_accepts_an_answer_and_drops_it_when_removed() {
     );
     let path = queue(root, "workspace-w1", "key", "todo-abc");
     assert_missing_chat(&path);
-    fs::write(status, format!("{parked}\n- (none)")).unwrap();
+    fs::write(status, format!("Paused: parked workspace=w1{remaining}")).unwrap();
     run(root, "todo");
     assert!(!path.exists());
 }
