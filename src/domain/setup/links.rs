@@ -80,6 +80,17 @@ fn shared_owned(facts: &Facts, path: &Path, entry: &Entry) -> bool {
 }
 
 impl Facts {
+    pub(crate) fn linked_checkout(&self) -> Option<PathBuf> {
+        let Entry::Link {
+            resolved: Some(dir),
+            ..
+        } = self.entries.get(&self.layout.claude())?
+        else {
+            return None;
+        };
+        Some(dir.join("ai-agent-orchestration"))
+    }
+
     pub(crate) fn skill_collision(&self, path: &Path) -> bool {
         !self.shared_skills_alias
             && path.starts_with(self.layout.home.join(".agents/skills"))
@@ -97,11 +108,12 @@ fn stale(facts: &Facts, path: &Path) -> bool {
     else {
         return false;
     };
-    if *target
-        == facts
-            .layout
-            .claude()
-            .join("ai-agent-orchestration/skills/todo-panel")
+    let retired = Path::new("skills/todo-panel");
+    let old = facts.layout.claude().join("ai-agent-orchestration");
+    if (*target == old.join(retired)
+        || facts
+            .linked_checkout()
+            .is_some_and(|repo| repo.join(retired) == *target))
         && skill_links(&facts.layout, "todo-panel")
             .iter()
             .any(|(p, _)| p == path)

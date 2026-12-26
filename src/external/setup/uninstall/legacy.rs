@@ -29,7 +29,7 @@ impl Record {
         let l = &f.layout;
         let targets = crate::domain::setup::targets(l, &f.inventory);
 
-        let real = legacy.canonicalize().ok();
+        let real = f.linked_checkout();
         let in_clone = |p: &Path| {
             p.starts_with(legacy) || real.as_ref().is_some_and(|root| p.starts_with(root))
         };
