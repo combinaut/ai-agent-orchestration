@@ -71,10 +71,14 @@ bridge() {
     exit 1
   fi 3>&1
   if [ -n "$reason" ]; then echo "$reason" >&2; fi
-  if [ "${ORCH_INSTALL_PROGRESS:-}" = 1 ]; then
-    echo '@step done Restart Herdr and sign in. Run orch setup for remaining choices.'
+  local next='Restart Herdr and sign in. Run orch setup for remaining choices.'
+  if [[ $(command -v orch) != "$bin/orch" ]]; then
+    next='Add ~/.local/bin to the front of PATH. '"$next"
   fi
-  echo 'Installed orch. Restart Herdr and sign in. Run orch setup for remaining choices.'
+  if [ "${ORCH_INSTALL_PROGRESS:-}" = 1 ]; then
+    echo "@step done $next"
+  fi
+  echo "Installed orch. $next"
 }
 
 bridge "$@"

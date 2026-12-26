@@ -80,7 +80,8 @@ fn legacy_guard_refreshes_only_for_bash() {
         };
         let hooks = bash_group["hooks"].as_array().unwrap();
         assert_eq!(hooks.len(), 1, "{matcher}: expected one managed guard hook");
-        assert_eq!(hooks[0]["command"], MANAGED);
+        let expected = "ORCH_CONFIG='/custom guard.toml' /home/me/.local/bin/orch guard";
+        assert_eq!(hooks[0]["command"], expected);
     }
 }
 

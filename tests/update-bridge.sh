@@ -120,12 +120,14 @@ REFUSAL
   chmod +x bin/*
   git clone -q "$tmp/origin" "$repo"
   git -C "$repo" checkout -q -B main "$1"
+  exec < /dev/null
   isolated() {
     env -i HOME="$HOME" PATH="$HOME/bin:$PATH" ORCH_HOME="$HOME/.orch" CODEX_HOME="$HOME/.codex" \
       CLAUDE_CONFIG_DIR="$HOME/.claude" XDG_CONFIG_HOME="$HOME/.config" HERDR_SOCKET_PATH="$HOME/socket" \
       ORCH_REPO_URL="$tmp/origin" ORCH_WATCHERS_SERVICE=0 ORCH_ENV=none TMPDIR="$HOME" \
-      CASE="$scenario" BINARY="$root/target/release/orch" "$@" < /dev/null
+      CASE="$scenario" BINARY="$root/target/release/orch" "$@"
   }
+  event='{"cwd":"/","tool_name":"Bash","tool_input":{"command":"git push origin main"}}'
   scenario=install
   isolated /bin/bash "$repo/install.sh" --stage=link > install.log || {
     tail install.log; exit 1
@@ -164,11 +166,16 @@ UNAME
       rollback)
         grep -m1 -E '^(error:|fatal:|ERROR:|REFUSED:)' update.log | grep -q 'plugin failed. Incomplete rollback. Backups at /fixture/backups'
         ;;
-      success) grep -q '@step done Restart Herdr' update.log ;;
+      success) grep '^@step done ' update.log | tail -1 | grep -q 'Add ~/.local/bin.*PATH.*Restart Herdr' ;;
     esac
     if [ "$scenario" = success ]; then
       test "$code" = 0
-      grep -q 'orch.*guard' .claude/settings.json
+      hook=$(python3 -c 'import json
+groups = json.load(open(".claude/settings.json"))["hooks"]["PreToolUse"]
+print(next(h["command"] for g in groups for h in g["hooks"] if "orch guard" in h["command"]))')
+      guard=0
+      isolated bash -c "$hook" <<< "$event" || guard=$?
+      test "$guard" = 2
       grep -q 'bridge fixture setting' .orch/settings.toml
     else
       test "$code" != 0
@@ -176,7 +183,7 @@ UNAME
       snapshot > after
       diff -u before after
       guard=0
-      echo '{"cwd":"/","tool_name":"Bash","tool_input":{"command":"git push origin main"}}' | env -i HOME="$HOME" PATH="$HOME/bin:$PATH" python3 .claude/hooks/guard-bash.py || guard=$?
+      echo "$event" | env -i HOME="$HOME" PATH="$HOME/bin:$PATH" python3 .claude/hooks/guard-bash.py || guard=$?
       test "$guard" = 2
     fi
     if [ "$scenario" = intel ]; then unlink bin/uname; fi

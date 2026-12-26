@@ -46,6 +46,10 @@ fn installed_executable() -> io::Result<PathBuf> {
         if stable.canonicalize().is_ok_and(|target| target == exe) {
             return Ok(stable);
         }
+        return Err(io::Error::other(format!(
+            "Homebrew launcher {} does not point to this installation. Check brew link orch.",
+            stable.display()
+        )));
     }
     Ok(exe)
 }

@@ -101,7 +101,7 @@ fn reformatted_agy_hook_is_replaced() {
     let path = f.layout.plugin().join("hooks.json");
     let text = include_str!("../agy-hooks.json").replace(
         "@COMMAND@",
-        "ORCH_CONFIG=/home/me/.claude/orchestration.toml orch guard --agy",
+        "ORCH_CONFIG=/home/me/.claude/orchestration.toml /home/me/.local/bin/orch guard --agy",
     );
     f.entries.insert(path.clone(), Entry::File(text.clone()));
     assert!(!plan(&f).contains(&Action::Write(path.clone())));

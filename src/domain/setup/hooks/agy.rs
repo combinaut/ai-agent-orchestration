@@ -39,7 +39,7 @@ fn managed(cmd: &str) -> bool {
         return false;
     };
     matches!(args.as_slice(), [config,exe,guard,agy]
-        if config.starts_with("ORCH_CONFIG=") && exe=="orch" && guard=="guard" && agy=="--agy")
+        if config.starts_with("ORCH_CONFIG=") && super::legacy::launcher(exe) && guard=="guard" && agy=="--agy")
 }
 
 pub(crate) fn prune_agy(doc: &mut Value) {
