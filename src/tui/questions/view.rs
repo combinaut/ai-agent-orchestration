@@ -127,6 +127,7 @@ impl App {
         area
     }
     fn body(&mut self, f: &mut Frame<'_>, rect: Rect, mut body: Text<'static>) {
+        compact(&mut body, rect.height, &self.doc.question.plain);
         let mut wrapped = Vec::new();
         let mut visible = Vec::new();
         let mut offset = 0u16;
@@ -162,5 +163,26 @@ impl App {
                 self.view.hits.push((hit, id));
             }
         }
+    }
+}
+
+fn compact(body: &mut Text<'_>, height: u16, source: &str) {
+    let mut lines = body.lines.iter().enumerate().filter(|(_, line)| {
+        line.spans
+            .iter()
+            .any(|span| !span.content.trim().is_empty())
+    });
+    let Some((first, _)) = lines.next() else {
+        return;
+    };
+    let title = source.trim_start().starts_with("# ");
+    if height <= 2
+        && title
+        && let Some((next, _)) = lines.next()
+    {
+        body.lines.drain(first + 1..next);
+        body.lines.drain(..first + usize::from(height == 1));
+    } else {
+        body.lines.drain(..first);
     }
 }

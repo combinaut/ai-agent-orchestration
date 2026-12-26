@@ -153,9 +153,9 @@ fn full_answer_keeps_validation_visible() {
 fn short_panes_show_the_question() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("why.md");
-    fs::write(&path, "Why?").unwrap();
+    fs::write(&path, "# Title\n\nWhy?").unwrap();
     let mut app = App::new(&path).unwrap();
-    app.view.failed = true;
+    app.view.cache.push((28, "\n   \nTitle\n\nWhy?".into()));
     for height in 1..=4 {
         assert!(draw(&mut app, 30, height).contains("Why?"));
     }
