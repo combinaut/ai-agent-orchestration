@@ -98,6 +98,7 @@ pub(super) fn links(
             .map(|s| claude.join(format!("commands/{s}.md"))),
     );
     paths.extend(list(&claude.join("skills"))?);
+    paths.insert(claude.clone());
     paths.insert(layout.manifest());
     paths.extend(layout.runtime_dirs());
     let parents = paths

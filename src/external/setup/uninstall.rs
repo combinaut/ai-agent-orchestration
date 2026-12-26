@@ -3,14 +3,14 @@ use crate::domain::setup::Action;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Write;
+mod binary;
 mod blocks;
+mod checkout;
 mod codex;
 mod herdr_hooks;
 mod legacy;
 mod originals;
 mod services;
-
-mod binary;
 use binary::direct_binary;
 pub(super) use binary::record_current;
 mod remove;
@@ -23,6 +23,8 @@ pub(super) struct Record {
     pub(super) existing_links: super::BTreeSet<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     legacy: Option<originals::Legacy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    saved: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "super::BTreeSet::is_empty")]
     releases: super::BTreeSet<PathBuf>,
     links: BTreeMap<PathBuf, PathBuf>,
@@ -177,7 +179,10 @@ impl Record {
     }
 
     pub(super) fn save(&self, f: &Facts) -> Result<(), Error> {
-        let p = path(&f.layout.orch);
+        self.save_at(&f.layout.orch)
+    }
+    fn save_at(&self, root: &Path) -> Result<(), Error> {
+        let p = path(root);
         let bytes = serde_json::to_vec(&self).map_err(io::Error::other)?;
         if fs::read(&p).ok() == Some(bytes.clone()) {
             return Ok(());
@@ -189,7 +194,6 @@ impl Record {
     }
 }
 
-mod writing;
-
 mod tools;
+mod writing;
 pub(super) use tools::tool;

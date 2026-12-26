@@ -113,7 +113,7 @@ impl Session {
             report_changes(&mut writer, index, action, progress)?;
             progress(index, action, event)?;
         }
-        self.notices(facts, config, &actions, progress)?;
+        self.notices(facts, config, &actions, writer.record.as_ref(), progress)?;
         if failures.errors.is_empty() {
             return Ok(());
         }
@@ -124,6 +124,7 @@ impl Session {
         facts: &Facts,
         config: &str,
         actions: &[Action],
+        record: Option<&super::super::uninstall::Record>,
         progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
     ) -> Result<(), Error> {
         if let Some(first) = actions.first() {
@@ -139,7 +140,7 @@ impl Session {
             )?;
         }
         if !facts.links_only {
-            for note in self.config_notices(config) {
+            for note in self.config_notices(config, record) {
                 progress(
                     actions.len(),
                     &Action::Write(facts.settings.path.clone()),

@@ -7,35 +7,39 @@ impl Plan {
         self.record.legacy.is_some()
     }
 
-    pub(crate) fn restore(&self) -> Result<(PathBuf, Vec<String>), Error> {
-        let legacy = self
-            .record
-            .legacy
-            .as_ref()
-            .ok_or_else(|| Error::Refused("No previous kit was recorded.".into()))?;
+    pub(crate) fn restore(mut self) -> Result<(PathBuf, Vec<String>), Error> {
         if self.root != self.home.join(".orch") {
             return Err(Error::Refused(
                 "Cannot move a custom data directory.".into(),
             ));
         }
-        legacy.check(self)?;
-        let saved = tempfile::Builder::new()
-            .prefix("orch-after-")
-            .tempdir_in(&self.home)?;
-        legacy.save_current(self, saved.path())?;
-        let saved = saved.keep();
-        let result = self.restore_files(legacy, &saved);
+        self.legacy()?.check(&self)?;
+        let saved = self.archive()?;
+        let result = self.restore_files(&saved);
         result.map(|kept| (saved.clone(), kept)).map_err(|error| {
             Error::Probe(format!(
-                "{error}. Current files saved in {}. Retry orch uninstall --restore-legacy.",
+                "{error}. Archive at {}. Retry orch uninstall --restore-legacy.",
                 saved.display()
             ))
         })
     }
 
-    fn restore_files(&self, legacy: &Legacy, saved: &Path) -> Result<Vec<String>, Error> {
+    fn legacy(&self) -> Result<&Legacy, Error> {
+        self.record
+            .legacy
+            .as_ref()
+            .ok_or_else(|| Error::Refused("No previous kit was recorded.".into()))
+    }
+
+    fn restore_files(&self, saved: &Path) -> Result<Vec<String>, Error> {
+        let legacy = self.legacy()?;
+        if !saved.join("files").is_dir() {
+            let pending = saved.join("pending");
+            legacy.save_current(self, &pending)?;
+            fs::rename(pending, saved.join("files"))?;
+        }
         let mut kept = Vec::new();
-        if self.clean(&mut kept)? {
+        if self.clean(&mut kept, true)? {
             return Err(Error::Refused(kept.join(" ")));
         }
         for (path, source) in &legacy.originals {
@@ -49,8 +53,8 @@ impl Plan {
         }
         legacy.activate(&self.home)?;
         fs::rename(&self.root, saved.join("orch"))?;
-        fs::remove_file(saved.join("orch/setup/install.lock"))?;
         self.remove_binary(&mut kept)?;
+        fs::remove_file(saved.join("orch/setup/install.lock"))?;
         Ok(kept)
     }
 }
@@ -67,10 +71,12 @@ fn publish(path: &Path, write: impl FnOnce(&Path) -> Result<(), Error>) -> Resul
 impl Legacy {
     fn check(&self, plan: &Plan) -> Result<(), Error> {
         let clone = plan.home.join(".claude/ai-agent-orchestration");
-        if !clone.join("hooks/guard-bash.py").is_file() {
+        self.check_checkout(&clone)?;
+        if let Some((path, backup)) = self.outside(&plan.home) {
             return Err(Error::Refused(format!(
-                "Restore the old checkout at {} first.",
-                clone.display()
+                "{} is outside HOME. Save your edits and copy the original from {} by hand. Keep ~/.orch for the other backups.",
+                path.display(),
+                backup.display()
             )));
         }
         for source in self.originals.values() {
@@ -96,6 +102,7 @@ impl Legacy {
     }
 
     fn save_current(&self, plan: &Plan, saved: &Path) -> Result<(), Error> {
+        fs::create_dir_all(saved)?;
         let record = &plan.record;
         let files: BTreeSet<_> = self
             .originals
@@ -109,10 +116,15 @@ impl Legacy {
             if path.is_symlink() && fs::read_link(path)?.starts_with(&plan.root) {
                 continue;
             }
-            if path.is_symlink() || path.is_file() {
-                let relative = path.strip_prefix(&plan.home).map_err(io::Error::other)?;
-                copy_tree(path, &saved.join("files").join(relative), false)?;
+            if !path.is_symlink() && !path.is_file() {
+                continue;
             }
+            let relative = path.strip_prefix(&plan.home).map_err(io::Error::other)?;
+            let dest = saved.join(relative);
+            if dest.is_symlink() || dest.try_exists()? {
+                continue;
+            }
+            publish(&dest, |stage| copy_tree(path, stage, false))?;
         }
         Ok(())
     }
@@ -120,7 +132,9 @@ impl Legacy {
     fn activate(&self, home: &Path) -> Result<(), Error> {
         let bin = herdr_binary(home);
         for plugin in self.plugins.values() {
-            apply::run(&bin, &["plugin", "link", &plugin.to_string_lossy()])?;
+            apply::run(&bin, &["plugin", "link", &plugin.to_string_lossy()]).map_err(|_| {
+                Error::Probe(format!("Could not link the Herdr plugin at {}. Start Herdr and run the same command again to continue", plugin.display()))
+            })?;
         }
         for service in &self.running {
             apply::services::installed(home, service, apply::services::Mode::Register)?;

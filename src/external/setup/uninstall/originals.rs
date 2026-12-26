@@ -6,6 +6,8 @@ use std::{collections::BTreeSet, os::unix::fs::PermissionsExt};
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Legacy {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) commit: Option<String>,
     pub(super) originals: BTreeMap<PathBuf, PathBuf>,
     pub(super) links: BTreeMap<PathBuf, PathBuf>,
     pub(super) plugins: BTreeMap<String, PathBuf>,
@@ -13,6 +15,10 @@ pub(super) struct Legacy {
 }
 
 impl Legacy {
+    pub(super) fn outside(&self, home: &Path) -> Option<(&PathBuf, &PathBuf)> {
+        self.originals.iter().find(|(p, _)| !p.starts_with(home))
+    }
+
     pub(super) fn capture(record: &Record, f: &Facts, backup: &Path) -> Result<Self, Error> {
         fs::create_dir_all(backup)?;
         fs::set_permissions(backup, fs::Permissions::from_mode(0o700))?;
@@ -30,7 +36,9 @@ impl Legacy {
             copy_tree(&file, &saved, false)?;
             originals.insert(file, saved);
         }
+        let clone = f.layout.claude().join("ai-agent-orchestration");
         Ok(Self {
+            commit: Self::revision(&clone)?,
             originals,
             links: record.links.clone(),
             plugins: record.plugins.clone(),
@@ -91,6 +99,27 @@ fn files(record: &Record, f: &Facts) -> Result<BTreeSet<PathBuf>, Error> {
 }
 
 impl Record {
+    pub(in crate::external::setup) fn restore_notice(
+        &self,
+        home: &Path,
+        notes: &mut Vec<String>,
+    ) -> &'static str {
+        let Some(old) = &self.legacy else {
+            return "";
+        };
+        if let Some((path, _)) = old.outside(home) {
+            notes.push(format!(
+                "Uninstall cannot restore {} outside HOME. Keep the backup for manual recovery.",
+                path.display()
+            ));
+            return "";
+        }
+        if old.originals.is_empty() || !old.originals.values().all(|p| p.exists()) {
+            return "";
+        }
+        " and restoration"
+    }
+
     pub(in crate::external::setup) fn original(
         &self,
         path: &Path,

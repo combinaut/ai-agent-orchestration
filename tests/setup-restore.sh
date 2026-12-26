@@ -8,8 +8,25 @@ tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
 git clone -q --bare --shared . "$tmp/origin"
 
+check_checkout() {
+  local commit
+  commit=$(git -C "$repo" rev-parse HEAD)
+  git -C "$repo" checkout -q v1.2.1
+  if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
+  grep -Fq "git -C $repo checkout $commit" out
+  mv "$repo" moved
+  if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
+  grep -Fq "git clone $tmp/origin $repo" out
+  mv moved "$repo"
+  git -C "$repo" checkout -q "$commit"
+  mv "$repo/statusline-command.sh" script
+  if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
+  grep -Fq 'statusline-command.sh' out
+  mv script "$repo/statusline-command.sh"
+}
+
 trial() (
-  local rev=$1 mode=$2 guard=0
+  local rev=$1 mode=$2 guard=0 instructions=.claude
   export HOME="$tmp/$rev-$mode"
   mkdir -p "$HOME/bin" "$HOME/.local/bin"
   cd "$HOME"
@@ -21,13 +38,24 @@ trial() (
     ORCH_HOME="$HOME/.orch" CODEX_HOME="$HOME/.codex" CLAUDE_CONFIG_DIR="$HOME/.claude"
     XDG_CONFIG_HOME="$HOME/.config" HERDR_SOCKET_PATH="$HOME/socket" ORCH_REPO_URL="$tmp/origin"
     ORCH_WATCHERS_SERVICE=0 ORCH_ENV=none TMPDIR="$HOME")
+  if [ "$mode" = linked ]; then
+    mkdir dotc
+    instructions=dotc
+    ln -s "$HOME/dotc" .claude
+  fi
   repo="$HOME/.claude/ai-agent-orchestration"
   git clone -q "$tmp/origin" "$repo"
   git -C "$repo" checkout -q -B main "$rev"
-  "${isolated[@]}" bash "$repo/install.sh" --stage=link < /dev/null > install.log
+  echo "# Personal instructions" > .claude/CLAUDE.md
+  "${isolated[@]}" /bin/bash "$repo/install.sh" --stage=link < /dev/null > install.log
   mkdir -p .claude/coordinator/questions
   echo old > .claude/coordinator/questions/old
   echo old > .claude/coordinator/user-todo.md
+  if [ "$mode" = outside ]; then
+    mv .claude/settings.json "$tmp/external"
+    ln -s "$tmp/external" .claude/settings.json
+  fi
+  cp .claude/CLAUDE.md original-claude
   cp .claude/settings.json before
   cp "$binary" .local/bin/orch
   if [ "$mode" = interrupt ]; then
@@ -45,12 +73,32 @@ trial() (
     if wait "$pid"; then exit 1; fi
   fi
   "${isolated[@]}" orch setup < /dev/null > setup.log
+  if [ "$mode" = outside ]; then
+    grep -Fq "cannot restore $tmp/external" setup.log
+    if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
+    grep -Fq "outside HOME" out
+    test -f .orch/setup/install.json
+    echo "$rev $mode passed"
+    return
+  fi
+  if [ "$mode" = trial ]; then
+    jq 'del(.legacy)' .orch/setup/install.json > record
+    mv record .orch/setup/install.json
+    "${isolated[@]}" orch setup < /dev/null > retry.log
+    grep -q 'for existing sessions' retry.log
+    if grep -q 'and restoration' retry.log; then exit 1; fi
+    echo "$rev $mode passed"
+    return
+  fi
+  grep -q 'and restoration' setup.log
   for path in .agents .claude .gemini/config/plugins/ai-agent-orchestration; do
     test ! -L "$path/skills/todo-panel"
   done
   "${isolated[@]}" orch setup < /dev/null > retry.log
+  if [ "$rev-$mode" = 321e7be7-normal ]; then check_checkout; fi
   echo new > .orch/state/todo/user-todo.md
   echo new > .orch/state/questions/new
+  echo "# newer instructions" >> .claude/CLAUDE.md
   echo "# new" >> .codex/AGENTS.md
   if [ "$mode" = interrupt ]; then
     printf 'yes\nyes\n' | "${isolated[@]}" orch uninstall > out
@@ -58,7 +106,18 @@ trial() (
   else
     "${isolated[@]}" orch uninstall --yes --restore-legacy < /dev/null > out
   fi
+  if [ "$rev-$mode" = 321e7be7-normal ]; then
+    cp "$binary" .local/bin/orch
+    local archives=(orch-after-*)
+    test "${#archives[@]}" = 1
+    ln -s 0 "${archives[0]}/orch/setup/install.lock"
+    "${isolated[@]}" orch uninstall --yes --restore-legacy < /dev/null > out
+    test ! -e .local/bin/orch
+    grep -q 'Current work saved in' out
+  fi
   cmp .claude/settings.json before
+  cmp .claude/CLAUDE.md original-claude
+  grep -q "newer instructions" orch-after-*/files/"$instructions"/CLAUDE.md
   grep -q old .claude/coordinator/user-todo.md
   grep -q old .claude/coordinator/questions/old
   grep -q new orch-after-*/orch/state/todo/user-todo.md
@@ -81,3 +140,6 @@ for revision in 321e7be7 v1.2.1; do
   trial "$revision" normal
   trial "$revision" interrupt
 done
+trial 321e7be7 linked
+trial 321e7be7 outside
+trial 321e7be7 trial

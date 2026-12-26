@@ -1,7 +1,7 @@
 #!/bin/bash
-# Run from the repository root with both historical revisions and a release build.
+# Run from the repository root with both historical revisions and a local orch build.
 set -euo pipefail
-root=$PWD
+binary=${1:-"$PWD/target/release/orch"}
 tmp=$(mktemp -d)
 tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
@@ -128,7 +128,7 @@ REFUSAL
     env -i HOME="$HOME" PATH="$HOME/bin:$PATH" ORCH_HOME="$HOME/.orch" CODEX_HOME="$HOME/.codex" \
       CLAUDE_CONFIG_DIR="$HOME/.claude" XDG_CONFIG_HOME="$HOME/.config" HERDR_SOCKET_PATH="$HOME/socket" \
       ORCH_REPO_URL="$tmp/origin" ORCH_WATCHERS_SERVICE=0 ORCH_ENV=none TMPDIR="$HOME" \
-      CASE="$scenario" BINARY="$root/target/release/orch" "$@"
+      CASE="$scenario" BINARY="$binary" "$@"
   }
   event='{"cwd":"/","tool_name":"Bash","tool_input":{"command":"git push origin main"}}'
   scenario=install

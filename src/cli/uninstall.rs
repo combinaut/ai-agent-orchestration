@@ -38,7 +38,14 @@ impl Uninstall {
 
     fn execute(self) -> Result<(), Error> {
         let Some(plan) = Plan::load()? else {
-            println!("Nothing to uninstall.");
+            if let Some(saved) = Plan::finish_archive()? {
+                println!(
+                    "Restored the old kit. Current work saved in {}.",
+                    saved.display()
+                );
+            } else {
+                println!("Nothing to uninstall.");
+            }
             return Ok(());
         };
         if self.restore_legacy && !plan.has_legacy() {
@@ -54,10 +61,10 @@ impl Uninstall {
         if !self.yes && !confirm("Uninstall orch?")? {
             return Ok(());
         }
-        self.finish(&plan)
+        self.finish(plan)
     }
 
-    fn finish(&self, plan: &Plan) -> Result<(), Error> {
+    fn finish(&self, plan: Plan) -> Result<(), Error> {
         let restore = self.restore_legacy
             || (!self.yes
                 && !self.delete_data
