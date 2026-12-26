@@ -134,14 +134,8 @@ fn assert_loops(home: &Path, args: &[&str]) {
     let deadline = Instant::now() + Duration::from_secs(5);
     let count = wait_for_passes(&passes, &mut child, deadline, args);
     let blocked = args.contains(&"--state-dir").then(|| {
-        run(
-            home,
-            &[
-                "--once",
-                "--state-dir",
-                home.join("wstate").to_str().unwrap(),
-            ],
-        )
+        let state = home.join("wstate");
+        run(home, &["--once", "--state-dir", state.to_str().unwrap()])
     });
     let _ = rustix::process::kill_process(
         rustix::process::Pid::from_child(&child),
