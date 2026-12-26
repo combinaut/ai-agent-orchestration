@@ -187,19 +187,9 @@ fn stale_open_and_inherited_lock() {
 #[path = "questions/process.rs"]
 mod process;
 
-#[test]
-fn question_subcommand_opens_pane() {
-    let root = fixture();
-    let dir = root.path();
-    let result = command(dir, false)
-        .args(["ask-user-question", "why", "why.md"])
-        .output()
-        .unwrap();
-    assert!(result.status.success());
-    assert_eq!(read(dir, "why.asker-pane"), "caller\n");
-    assert!(read(dir, "calls").contains("pane run q exec "));
-}
 #[path = "questions/lifecycle.rs"]
 mod lifecycle;
+#[path = "questions/pane.rs"]
+mod pane;
 #[path = "questions/todo.rs"]
 mod todo;

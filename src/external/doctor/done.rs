@@ -1,7 +1,8 @@
 use super::{Context, Duration, Exec, Finding, Instant, Probes, Value, doctor, variable};
 use crate::domain::agents::providers::wizard::TOOLS;
 use std::thread;
-use subprocess::Redirection;
+mod login;
+use login::{check_gh, check_one_tool};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DoneState {
@@ -170,37 +171,5 @@ fn check_hooks(ctx: &Context) -> DoneCheck {
             .find(|f| !f.ok)
             .map_or_else(|| "Run `orch doctor`.".into(), |f| f.message.clone());
         DoneCheck::bad("Hooks and skills need attention", fix)
-    }
-}
-
-fn check_gh(ctx: &Context) -> DoneCheck {
-    if which::which("gh").is_err() {
-        return DoneCheck::bad(
-            "Watchers cannot reach GitHub",
-            "Install GitHub CLI (`gh`) and run `gh auth login`.",
-        );
-    }
-    if ctx.run(Exec::cmd("gh").args(["auth", "status"])).is_ok() {
-        DoneCheck::good("Watchers can reach GitHub")
-    } else {
-        DoneCheck::pending("GitHub: not signed in yet, the PR watchers need it. Enter signs you in")
-    }
-}
-
-fn check_one_tool(ctx: &Context, id: &str, name: &str) -> DoneCheck {
-    let (program, args): (&str, &[&str]) = match id {
-        "claude" => ("claude", &["auth", "status"]),
-        "codex" => ("codex", &["login", "status"]),
-        _ => ("agy", &["usage", "--json"]),
-    };
-    let command = Exec::cmd(program).args(args).stdin(Redirection::Null);
-    if ctx
-        .probes
-        .run(command, super::super::setup::child::LIMIT)
-        .is_ok_and(|output| output.status.success())
-    {
-        DoneCheck::good(format!("{name} signed in"))
-    } else {
-        DoneCheck::pending(format!("{name}: sign-in needed"))
     }
 }
