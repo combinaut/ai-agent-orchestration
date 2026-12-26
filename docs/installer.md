@@ -12,7 +12,13 @@ Run the same line to update or resume setup. To remove the kit, run `orch uninst
 
 ## 2. Set up
 
-The [installer](../get.sh) verifies the release checksum, installs `~/.local/bin/orch` and opens the wizard. Setup shows commands for missing tools and sign-ins. Without a terminal the installer prints how to start setup later. Use `--no-setup` for a download only. If you use Homebrew, `brew install combinaut/tap/orch` installs the binary and `orch setup` opens the wizard.
+The [installer](../get.sh) verifies the release checksum, installs `~/.local/bin/orch` and opens the wizard. Setup shows commands for missing tools and sign-ins. Without a terminal the installer prints how to start setup later. If you use Homebrew, `brew install combinaut/tap/orch` installs the binary and `orch setup` opens the wizard.
+
+To install the binary without opening the wizard, run
+
+```sh
+curl -fsSL https://orch.combinaut.com/install | bash -s -- --no-setup
+```
 
 Use Tab to select a tool and Space to toggle it, or click its checkbox. Setup skips model questions for missing tools and shows their install commands at the end. Press Enter to accept each answer. At the plan, press Enter to install. Before installation, press Esc and then Enter to stop, or press Esc again to continue. During installation, Esc stops setup immediately. Ctrl+C stops setup at either stage. A cancelled setup exits with a nonzero status. When moving data from `~/.claude`, setup shows the dated backup folder in the plan and on the completion screen. After installation, press Enter to start Herdr and your Coordinator. Press Esc to quit and [start working](#3-start-working) later.
 

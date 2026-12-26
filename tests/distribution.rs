@@ -123,7 +123,9 @@ fn documented_download() {
         .find(|row| matches!(*row, INSTALL | FALLBACK))
         .unwrap();
     assert!(guide.lines().any(|row| row == line));
-    Home::new().success("bash get.sh --no-setup", true);
+    let skip = format!("{INSTALL} -s -- --no-setup");
+    assert!(guide.lines().any(|row| row == skip));
+    Home::new().success(&skip, true);
     Home::new().success(FALLBACK, false);
     let message = Home::new().success(INSTALL, true);
     assert!(message.contains(r#"export PATH="$HOME/.local/bin:$PATH""#));

@@ -117,7 +117,7 @@ main() {
   fi
   if [ "${1:-}" = --no-setup ]; then return; fi
   if [ -t 1 ] && (: < /dev/tty) 2> /dev/null; then
-    PATH="$bin:$PATH" "$bin/orch" setup < /dev/tty
+    PATH="$bin:$PATH" "$bin/orch" setup <&1
   else
     echo 'Run orch setup'
   fi
