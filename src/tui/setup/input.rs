@@ -77,7 +77,10 @@ impl App {
             Key::Esc if !matches!(self.stage, Stage::Done | Stage::Verify) => {
                 self.confirm = super::Confirmation::Stop;
             }
-            Key::Esc => self.visit(Stage::Exit),
+            Key::Esc => {
+                self.outcome = super::startup::Outcome::Finished;
+                self.visit(Stage::Exit);
+            }
             key if self.stage == Stage::Done => self.done_scroll.key(key),
             _ => self.input(k),
         }
