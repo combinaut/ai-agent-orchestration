@@ -145,6 +145,15 @@ fn concurrent_start() -> Result {
     let home = temp.path();
     symlink("/usr/bin/false", home.join("launchctl"))?;
     symlink("/usr/bin/true", home.join("claude"))?;
+    let missing = worker(home)?
+        .arg("start")
+        .env("PATH", home)
+        .env("HERDR_BIN_PATH", "/nope/herdr")
+        .output()?;
+    assert_eq!(
+        String::from_utf8(missing.stderr)?,
+        "orch start: Herdr not found at /nope/herdr. Run orch setup.\n"
+    );
     let dir = home.join(".orch/state/start");
     fs::create_dir_all(&dir)?;
     let lock = fs::File::create(dir.join("coordinator.lock"))?;
