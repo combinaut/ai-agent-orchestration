@@ -83,7 +83,16 @@ fn stale_binding_is_reported_once() {
         r#"{"session_id":"old","pid":2147483647,"socket":"x","proc_start":"then"}"#,
     )
     .unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::copy(&path, bindings.join("architect-w2.json")).unwrap();
+    let herdr = root.join("herdr");
+    fs::write(
+        &herdr,
+        r#"#!/bin/sh
+echo '{"result":{"workspaces":[{"workspace_id":"w1"}]}}'"#,
+    )
+    .unwrap();
+    fs::set_permissions(herdr, fs::Permissions::from_mode(0o700)).unwrap();
     run(root, "inbox");
     run(root, "inbox");
     let lines = fs::read_to_string(root.join("coordinator-feed.log")).unwrap();

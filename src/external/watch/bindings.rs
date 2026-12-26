@@ -1,13 +1,13 @@
 use super::{Alert, OptionalExtension, Result, Store, Value, batch, params, queue, read};
 use crate::external::claude_session::process_mark;
-use crate::paths::Paths;
+use crate::{domain::settings::Values, external::agents::Client, paths::Paths};
 use rustix::process::{Pid, getuid, test_kill_process};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 impl Store {
-    pub(crate) fn bindings(&mut self, paths: &Paths, now: i64) -> Result<()> {
+    pub(crate) fn bindings(&mut self, paths: &Paths, cfg: &Values, now: i64) -> Result<()> {
         let dir = paths.claude.root().join("coordinator");
         let parked = parked(&dir.join("status"))?;
         let mut stale = vec![];
@@ -25,6 +25,11 @@ impl Store {
             if let Some(row) = inspect(paths, &path, id) {
                 stale.push(row);
             }
+        }
+        if !stale.is_empty()
+            && let Some(live) = workspaces(cfg)
+        {
+            stale.retain(|(id, _, _)| live.contains(id));
         }
         self.binding_events(stale, now)
     }
@@ -60,6 +65,19 @@ impl Store {
         tx.commit()?;
         Ok(())
     }
+}
+fn workspaces(cfg: &Values) -> Option<BTreeSet<String>> {
+    let data = Client::new(cfg, None)
+        .query_for(
+            &["workspace", "list"],
+            std::time::Duration::from_millis(500),
+        )
+        .ok()?;
+    data["workspaces"]
+        .as_array()?
+        .iter()
+        .map(|row| row["workspace_id"].as_str().map(str::to_owned))
+        .collect()
 }
 fn inspect(paths: &Paths, path: &Path, id: &str) -> Option<(String, String, String)> {
     let meta = path.symlink_metadata().ok()?;
