@@ -138,14 +138,14 @@ impl Hooks {
         )
     }
     fn prune(&self, doc: &mut Value) {
-        for key in crate::domain::setup::hooks::EVENTS.map(|(event, _)| event) {
-            changes::prune_list(&mut doc["hooks"], key, |groups| {
-                groups.retain_mut(|g| self.keep(g));
+        if let Some(hooks) = doc.get_mut("hooks") {
+            self.prune_hooks(hooks);
+        }
+        if let Some(permissions) = doc.get_mut("permissions") {
+            changes::prune_list(permissions, "allow", |entries| {
+                entries.retain(|v| !self.allow.contains(v));
             });
         }
-        changes::prune_list(&mut doc["permissions"], "allow", |entries| {
-            entries.retain(|v| !self.allow.contains(v));
-        });
         for key in &self.added_keys {
             if doc[key] == serde_json::json!({})
                 && let Some(obj) = doc.as_object_mut()
@@ -157,6 +157,13 @@ impl Hooks {
             && let Some(obj) = doc.as_object_mut()
         {
             obj.remove("statusLine");
+        }
+    }
+    fn prune_hooks(&self, hooks: &mut Value) {
+        for (key, _) in crate::domain::setup::hooks::EVENTS {
+            changes::prune_list(hooks, key, |groups| {
+                groups.retain_mut(|g| self.keep(g));
+            });
         }
     }
     fn keep(&self, g: &mut Value) -> bool {

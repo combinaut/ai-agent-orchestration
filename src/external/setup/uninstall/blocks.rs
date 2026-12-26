@@ -72,8 +72,17 @@ impl Record {
     }
 }
 fn remove_saved(path: &Path, text: &mut String, block: &str, kept: &mut Vec<String>) {
-    if text.matches(block).count() == 1 {
-        *text = text.replacen(block, "", 1);
+    let mut matches = text.match_indices(block);
+    if let Some((start, _)) = matches.next()
+        && matches.next().is_none()
+    {
+        let from = if block.starts_with("# >>> ai-agent-orchestration ") {
+            let nl = if block.contains("\r\n") { "\r\n" } else { "\n" };
+            apply::keys::block_start(&text[..start], nl)
+        } else {
+            start
+        };
+        text.replace_range(from..start + block.len(), "");
         return;
     }
     let label = block.lines().next().unwrap_or("managed block");

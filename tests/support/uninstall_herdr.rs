@@ -133,3 +133,24 @@ fn finish(root: &Path) -> String {
     );
     summary
 }
+
+#[test]
+fn uninstall_preserves_spacing_and_deleted_sections() {
+    let temp = fixture();
+    let root = temp.path();
+    let config = root.join("home/.config/herdr/config.toml");
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let original = "# personal\r\n\r\n";
+    fs::write(&config, original).unwrap();
+    setup(root, &["--env", "herdr"]);
+    let settings = root.join(SETTINGS);
+    let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&settings).unwrap()).unwrap();
+    doc.as_object_mut().unwrap().remove("permissions");
+    doc["personal"] = true.into();
+    fs::write(&settings, doc.to_string()).unwrap();
+    output(command(root, &["uninstall", "--yes"]));
+    assert_eq!(fs::read_to_string(config).unwrap(), original);
+    let remaining: serde_json::Value =
+        serde_json::from_slice(&fs::read(settings).unwrap()).unwrap();
+    assert!(remaining.get("permissions").is_none(), "{remaining}");
+}
