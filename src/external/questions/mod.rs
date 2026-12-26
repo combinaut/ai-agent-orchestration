@@ -132,6 +132,9 @@ fn cancel(path: &Path, slug: &str) -> io::Result<()> {
     for suffix in ["md", "remind", "asker-pane"] {
         remove(&path.with_extension(suffix))?;
     }
+    clear_seen(path, slug)
+}
+fn clear_seen(path: &Path, slug: &str) -> io::Result<()> {
     let prefix = format!("{slug}.");
     for entry in fs::read_dir(path.parent().ok_or(io::ErrorKind::InvalidInput)?)? {
         let entry = entry?;
@@ -179,5 +182,7 @@ pub(crate) fn ask(args: &[String]) -> Result<()> {
         return Ok(());
     }
     let caller = env::var("HERDR_PANE_ID").unwrap_or_default();
-    session.open(&question, slug, input, &caller)
+    session.open(&question, slug, input, &caller)?;
+    clear_seen(&question, slug)?;
+    Ok(())
 }

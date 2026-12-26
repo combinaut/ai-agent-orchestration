@@ -64,3 +64,29 @@ fn watcher_restores_only_an_unanswered_shell_with_a_free_lease() {
     assert_eq!(calls.matches("pane close q").count(), 1);
     assert_eq!(calls.matches("pane run q exec ").count(), 1);
 }
+
+#[test]
+fn watcher_restores_a_new_question_under_an_answered_name() {
+    let root = fixture();
+    let d = root.path();
+    fs::write(d.join("why.12.answer.seen"), "yes").unwrap();
+    fs::write(d.join("why.md"), "Another question?").unwrap();
+    fs::write(d.join("why.live"), "").unwrap();
+    assert!(
+        command(d, false)
+            .args(["ask", "why", "why.md"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let rows = r#"[{"pane_id":"todo","label":"To-do"},{"pane_id":"q","label":"Q: why"}]"#;
+    assert!(
+        command(d, false)
+            .args(["watch", "answers", "--once", "--state-dir", "state"])
+            .env("ROWS", rows)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(read(d, "calls").matches("pane run q exec ").count(), 2);
+}
