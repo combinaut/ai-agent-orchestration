@@ -3,7 +3,7 @@ use crate::external::setup::uninstall::Record;
 impl Session {
     pub(super) fn config_notices(&self, config: &str, record: Option<&Record>) -> Vec<String> {
         let mut notes = vec![];
-        let legacy = self.facts.layout.claude().join("ai-agent-orchestration");
+        let legacy = self.facts.legacy_checkout();
         if legacy.join("hooks/guard-bash.py").is_file() {
             let suffix = record.map_or("", |r| {
                 r.restore_notice(&self.facts.layout.home, &mut notes)

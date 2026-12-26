@@ -7,6 +7,8 @@ use std::{collections::BTreeSet, os::unix::fs::PermissionsExt};
 #[derive(Serialize, Deserialize)]
 pub(super) struct Legacy {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) checkout: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) commit: Option<String>,
     pub(super) originals: BTreeMap<PathBuf, PathBuf>,
     pub(super) links: BTreeMap<PathBuf, PathBuf>,
@@ -19,7 +21,12 @@ impl Legacy {
         self.originals.iter().find(|(p, _)| !p.starts_with(home))
     }
 
-    pub(super) fn capture(record: &Record, f: &Facts, backup: &Path) -> Result<Self, Error> {
+    pub(super) fn capture(
+        record: &Record,
+        f: &Facts,
+        backup: &Path,
+        checkout: PathBuf,
+    ) -> Result<Self, Error> {
         fs::create_dir_all(backup)?;
         fs::set_permissions(backup, fs::Permissions::from_mode(0o700))?;
         let mut originals = migrated(f, backup)?;
@@ -36,9 +43,9 @@ impl Legacy {
             copy_tree(&file, &saved, false)?;
             originals.insert(file, saved);
         }
-        let clone = f.layout.claude().join("ai-agent-orchestration");
         Ok(Self {
-            commit: Self::revision(&clone)?,
+            commit: Self::revision(&checkout)?,
+            checkout: Some(checkout),
             originals,
             links: record.links.clone(),
             plugins: record.plugins.clone(),

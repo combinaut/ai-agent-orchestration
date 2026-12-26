@@ -66,6 +66,11 @@ trial() (
     ln -s "$HOME/dotc" .claude
   fi
   repo="$HOME/.claude/ai-agent-orchestration"
+  if [ "$mode" = alias ]; then
+    mkdir .claude
+    ln -s "$HOME/kit" "$repo"
+    repo="$HOME/kit"
+  fi
   git clone -q "$tmp/origin" "$repo"
   git -C "$repo" checkout -q -B main "$rev"
   echo "# Personal instructions" > .claude/CLAUDE.md
@@ -160,6 +165,7 @@ trial() (
   test "$guard" = 2
   echo "$rev $mode passed"
 )
+trial 321e7be7 alias
 for revision in 321e7be7 v1.2.1; do
   trial "$revision" normal
   trial "$revision" interrupt

@@ -12,7 +12,7 @@ impl Record {
         if relocate::complete(&l.orch)? || super::path(&l.orch).try_exists()? {
             return Ok(());
         }
-        let legacy = l.claude().join("ai-agent-orchestration");
+        let legacy = f.legacy_checkout();
         let linked = self.adopt_links(f, manifest, &legacy);
         self.adopt_file(&l.claude().join(".orch-links"))?;
         self.prior_keys.clear();
@@ -20,7 +20,7 @@ impl Record {
         self.adopt_files(f)?;
         self.adopt_documents(f)?;
         if linked && legacy.join("hooks/guard-bash.py").is_file() {
-            self.legacy = Some(super::originals::Legacy::capture(self, f, backup)?);
+            self.legacy = Some(super::originals::Legacy::capture(self, f, backup, legacy)?);
         }
         Ok(())
     }
@@ -29,10 +29,8 @@ impl Record {
         let l = &f.layout;
         let targets = crate::domain::setup::targets(l, &f.inventory);
 
-        let real = f.linked_checkout();
-        let in_clone = |p: &Path| {
-            p.starts_with(legacy) || real.as_ref().is_some_and(|root| p.starts_with(root))
-        };
+        let default = l.claude().join("ai-agent-orchestration");
+        let in_clone = |p: &Path| p.starts_with(legacy) || p.starts_with(&default);
         for path in manifest {
             if let Some(Entry::Link { target, .. }) = f.entries.get(path)
                 && (targets.get(path) == Some(target)

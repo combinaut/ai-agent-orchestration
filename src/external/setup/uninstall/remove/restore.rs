@@ -70,8 +70,8 @@ fn publish(path: &Path, write: impl FnOnce(&Path) -> Result<(), Error>) -> Resul
 
 impl Legacy {
     fn check(&self, plan: &Plan) -> Result<(), Error> {
-        let clone = plan.home.join(".claude/ai-agent-orchestration");
-        self.check_checkout(&clone)?;
+        let default = plan.home.join(".claude/ai-agent-orchestration");
+        self.check_checkout(self.checkout.as_deref().unwrap_or(&default))?;
         if let Some((path, backup)) = self.outside(&plan.home) {
             return Err(Error::Refused(format!(
                 "{} is outside HOME. Save your edits and copy the original from {} by hand. Keep ~/.orch for the other backups.",
