@@ -4,7 +4,7 @@ set -eu
 
 guide() {
   cat >&2 << 'USAGE'
-Install with /bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
+Install with curl -fsSL https://orch.combinaut.com/install | bash
 USAGE
   echo 'Without a terminal, run ~/.local/bin/orch setup later. Use orch setup --help for current options.' >&2
   exit 1

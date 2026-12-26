@@ -2,7 +2,7 @@ id = "combinaut.settings"
 name = "Settings popup"
 version = "1.0.0"
 min_herdr_version = "0.9.0"
-description = "Edits ~/.claude/orchestration.toml in a popup titled 'Settings Orchestrator'."
+description = "Edits ~/.orch/settings.toml in a popup titled 'Settings Orchestrator'."
 platforms = ["linux", "macos"]
 
 [[panes]]

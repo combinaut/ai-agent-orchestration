@@ -1,5 +1,5 @@
 #!/bin/bash
-# /bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
+# curl -fsSL https://orch.combinaut.com/install | bash
 main() {
   set -eu
   download() {

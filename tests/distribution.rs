@@ -115,7 +115,7 @@ fn terminal(command: &str) -> Command {
 }
 #[test]
 fn documented_download() {
-    assert_eq!(SCRIPT.lines().nth(1).unwrap(), format!("# {FALLBACK}"));
+    assert_eq!(SCRIPT.lines().nth(1).unwrap(), format!("# {INSTALL}"));
     let readme = include_str!("../README.md");
     let guide = include_str!("../docs/installer.md");
     let line = readme
