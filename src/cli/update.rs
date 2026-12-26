@@ -38,6 +38,7 @@ fn hook() {
     let Ok(update::Offer {
         release: Some(release),
         notice,
+        ..
     }) = update::state::hook()
     else {
         return;

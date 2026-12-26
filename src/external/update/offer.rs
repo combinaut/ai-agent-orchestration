@@ -4,6 +4,7 @@ use std::io;
 #[derive(Default)]
 pub(crate) struct Offer {
     pub(crate) release: Option<Release>,
+    pub(crate) manual: bool,
     pub(crate) notice: Option<String>,
 }
 
@@ -11,6 +12,7 @@ impl Offer {
     pub(super) fn refresh(release: Release) -> Self {
         Self {
             release: Some(release),
+            manual: false,
             notice: Some("Skills and hooks need a refresh. Run orch update apply.".into()),
         }
     }
@@ -28,6 +30,7 @@ impl Offer {
             }
         }
         if !manual.is_empty() {
+            self.manual = true;
             manual.extend(self.notice);
             self.notice = Some(manual.join("\n"));
         }
@@ -75,6 +78,7 @@ impl Installation {
             ),
             Method::Direct => Ok(Offer {
                 release: latest?,
+                manual: false,
                 notice: None,
             }),
         }

@@ -48,6 +48,7 @@ fn formula_offer(info: &Value, latest: Option<Release>) -> io::Result<Offer> {
         .unwrap_or(formula);
     Ok(Offer {
         release: newer.then_some(release),
+        manual: false,
         notice,
     })
 }

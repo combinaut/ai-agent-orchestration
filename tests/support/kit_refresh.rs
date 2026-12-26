@@ -162,6 +162,13 @@ fn update_reports_unsupported_herdr_as_manual() {
         )
         .unwrap();
         assert_manual_update(root);
+        let result = setup_sandbox::isolated(root, &root.join("home/.local/bin/orch"))
+            .args(["doctor", "--json"])
+            .output()
+            .unwrap();
+        let data: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(data["checks"]["Install"]["ok"], false);
+        assert_eq!(data["checks"]["Herdr version"]["ok"], false);
     }
 }
 

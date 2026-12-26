@@ -55,6 +55,9 @@ impl Context {
             return Finding::bad(message);
         }
         let base = offer.notice.as_deref().unwrap_or(update::CURRENT);
+        if offer.manual {
+            return Finding::bad(base);
+        }
         self.inspect_clone(Some(base))
             .unwrap_or_else(|e| Finding::bad(format!("{base} Clone check failed: {e}")))
     }

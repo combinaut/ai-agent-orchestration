@@ -35,6 +35,8 @@ struct Snapshot {
 #[derive(Deserialize, Serialize)]
 struct CachedOffer {
     tag: Option<String>,
+    #[serde(default)]
+    manual: bool,
     notice: Option<String>,
 }
 
@@ -45,6 +47,7 @@ impl CachedOffer {
                 .release
                 .as_ref()
                 .map(|release| release.tag_name.clone()),
+            manual: offer.manual,
             notice: offer.notice.clone(),
         }
     }
@@ -58,6 +61,7 @@ impl CachedOffer {
         });
         Offer {
             release,
+            manual: self.manual,
             notice: self.notice.clone(),
         }
     }
