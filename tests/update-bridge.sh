@@ -199,12 +199,19 @@ print(next(h["command"] for g in groups for h in g["hooks"] if "orch guard" in h
       isolated bash -c "$hook" <<< "$event" || guard=$?
       test "$guard" = 2
       grep -q 'bridge fixture setting' .orch/settings.toml
+      git -C "$repo" checkout -q -B main origin/main
+      if isolated .local/bin/orch uninstall --yes --restore-legacy > recovery.log 2>&1; then exit 1; fi
+      grep '^git -C ' recovery.log | isolated bash -e
+      test "$(git -C "$repo" branch --show-current)" = main
+      test "$(git -C "$repo" rev-parse HEAD)" = "$(git -C "$repo" rev-parse "$1^{commit}")"
       isolated .local/bin/orch uninstall --yes --restore-legacy > uninstall.log
       cmp original-settings .claude/settings.json
       test ! -e .local/bin/orch
       guard=0
       isolated python3 .claude/hooks/guard-bash.py <<< "$event" || guard=$?
       test "$guard" = 2
+      isolated python3 "$tmp/update_check.py" "$repo" > repeat.log 2>&1
+      grep -q '^Done: .* linked,' repeat.log
     else
       test "$code" != 0
       test ! -e .orch/setup/install.json

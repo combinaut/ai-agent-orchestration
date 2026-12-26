@@ -11,16 +11,27 @@ git -C "$tmp/origin" branch -f main HEAD
 git -C "$tmp/origin" symbolic-ref HEAD refs/heads/main
 
 check_checkout() {
-  local commit
+  local commit local_tip
   commit=$(git -C "$repo" rev-parse HEAD)
   git -C "$repo" checkout -q v1.2.1
   if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
+  grep -Fq "git -C $repo checkout --no-overwrite-ignore -B main $commit" out
+  grep "^git " out | "${isolated[@]}" bash -e
+  test "$(git -C "$repo" branch --show-current)" = main
+  git -C "$repo" -c user.name=test -c user.email=test@example.org commit --allow-empty -qm personal
+  local_tip=$(git -C "$repo" rev-parse HEAD)
+  if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
   grep -Fq "git -C $repo checkout $commit" out
+  grep -Fq "on no branch" out
+  grep "^git " out | "${isolated[@]}" bash -e
+  test "$(git -C "$repo" rev-parse main)" = "$local_tip"
+  test -z "$(git -C "$repo" branch --show-current)"
   mv "$repo" moved
   if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
   grep -Fq "git clone $tmp/origin $repo" out
-  mv moved "$repo"
-  git -C "$repo" checkout -q "$commit"
+  grep "^git " out | "${isolated[@]}" bash -e
+  test "$(git -C "$repo" branch --show-current)" = main
+  test "$(git -C "$repo" rev-parse HEAD)" = "$commit"
   mv "$repo/statusline-command.sh" script
   if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
   grep -Fq 'statusline-command.sh' out

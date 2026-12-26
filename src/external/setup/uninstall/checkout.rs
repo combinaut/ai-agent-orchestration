@@ -37,13 +37,28 @@ impl Legacy {
             format!("\ngit clone {} {dir}", quote(&checkout::url()))
         };
         let checkout = self.commit.as_ref().map_or_else(String::new, |commit| {
-            format!("\ngit -C {dir} checkout {}", quote(commit))
+            let commit = quote(commit);
+            if !clone.exists() || can_reset_main(clone, &commit) {
+                return format!("\ngit -C {dir} checkout --no-overwrite-ignore -B main {commit}");
+            }
+            format!("\ngit -C {dir} checkout {commit}\nThe clone will be on no branch.")
         });
         Error::Refused(format!(
             "Restore the original checkout at {} and run uninstall again.{create}{checkout}",
             clone.display()
         ))
     }
+}
+
+fn can_reset_main(clone: &Path, commit: &str) -> bool {
+    let Ok(main) = git(clone, &["rev-parse", "--verify", "refs/heads/main"]) else {
+        return false;
+    };
+    if main.trim() == commit {
+        return true;
+    }
+    git(clone, &["rev-parse", "--verify", "main@{upstream}"]).is_ok_and(|tip| tip == main)
+        && git(clone, &["merge-base", "--is-ancestor", commit, "refs/heads/main"]).is_ok()
 }
 
 fn missing_target(path: &Path) -> Error {
