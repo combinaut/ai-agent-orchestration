@@ -25,12 +25,22 @@ fn press(app: &mut App, key: Key) {
 }
 
 #[test]
+fn digit_hint_requires_options() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("why.md");
+    for (text, shown) in [("# Why", false), ("# Why\n## Options\n1. Yes", true)] {
+        fs::write(&path, text).unwrap();
+        let mut app = App::new(&path).unwrap();
+        assert_eq!(draw(&mut app, 100, 20).contains("1-9 answer"), shown);
+    }
+}
+
+#[test]
 fn escape_closes_and_q_keeps_the_popup_open() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("why.md");
     fs::write(&path, "# Why").unwrap();
     let mut app = App::new(&path).unwrap();
-    assert!(!draw(&mut app, 100, 20).contains("1-9 answer"));
     for key in ['q', 'Q'] {
         press(&mut app, Key::Char(key));
     }
