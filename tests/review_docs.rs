@@ -30,6 +30,7 @@ fn settings() {
         .0;
     assert!(
         section.contains("orch-settings")
+            && section.contains("~/.orch/settings.toml")
             && section.lines().any(|s| s.contains("models.codex_worker")
                 && s.contains("only when `codex` is in `ORCH_PROVIDERS`"))
     );
