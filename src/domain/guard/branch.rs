@@ -3,7 +3,7 @@ use super::{
     git::Repo,
     shell::{End, Stage},
 };
-use std::path::{Path, PathBuf};
+use std::{collections::HashMap, path::Path};
 
 impl Scan<'_> {
     pub(super) fn stages(
@@ -14,7 +14,10 @@ impl Scan<'_> {
         depth: u8,
         strict: bool,
     ) -> Denial {
-        let previous = std::mem::take(&mut self.branch);
+        let previous = self.branch.clone();
+        for tree in self.branch.trees.values_mut() {
+            tree.certain = None;
+        }
         let result = self.sequence(stages, raw, depth, strict, cwd);
         self.branch = previous;
         result
@@ -34,6 +37,7 @@ impl Scan<'_> {
                 self.download.get_or_insert_with(|| url.clone());
             }
             let words = stage.words();
+            self.branch.direct = dirs.chain && stage.direct_git() && dirs.current.len() == 1;
             let parent = std::mem::replace(&mut self.job, stage.job);
             let verdict = dirs
                 .current
@@ -43,7 +47,6 @@ impl Scan<'_> {
             if verdict.is_some() {
                 return verdict;
             }
-            self.branch.advance(stage, &dirs.current);
             dirs.advance(self.facts, stage);
             if stage.end == End::Pipe {
                 pipe.push(words);
@@ -57,86 +60,99 @@ impl Scan<'_> {
     }
 }
 
-fn is_switch(mut args: &[&str]) -> bool {
-    while let Some((flag, rest)) = args.split_first() {
-        if !flag.starts_with('-') {
-            return matches!(*flag, "checkout" | "switch");
-        }
-        args = if matches!(*flag, "-C" | "-c" | "--git-dir" | "--work-tree") {
-            rest.get(1..).unwrap_or_default()
-        } else {
-            rest
-        };
+impl Stage {
+    fn direct_git(&self) -> bool {
+        self.name() == "git"
+            && self.prefix.is_none()
+            && self.wrapper.is_none()
+            && self.assign.is_empty()
+            && self.subs.is_empty()
     }
-    false
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Change {
-    target: Option<String>,
-    certain: Option<PathBuf>,
-    uncertain: bool,
-    started: bool,
+    trees: HashMap<String, Selection>,
+    direct: bool,
+}
+
+#[derive(Clone, Default)]
+struct Selection {
+    certain: Option<(String, bool)>,
+    protected: bool,
 }
 
 impl Change {
-    pub(super) fn advance(&mut self, stage: &Stage, dirs: &[PathBuf]) {
-        self.certain = None;
-        let first = !self.started;
-        self.started = true;
-        let words = stage.words();
-        if stage.name() != "git" || !is_switch(&words[1..]) {
-            return;
-        }
-        let [_, _, target] = words.as_slice() else {
-            self.uncertain = true;
-            return;
+    pub(super) fn record(&mut self, repo: &Repo<'_>, verb: &str, args: &[&str]) {
+        let args = match args {
+            ["-q" | "--quiet", rest @ ..] => rest,
+            _ => args,
         };
-        if target.starts_with('-') || target.contains(['$', '`', '*', '?', '[']) {
-            self.uncertain = true;
+        let (target, create) = match args {
+            ["--", _, ..] | [_, "--", _, ..] if verb == "checkout" => return,
+            ["-b" | "-B" | "-c" | "-C", name, ..] => (*name, true),
+            [name] => (*name, false),
+            _ => ("", false),
+        };
+        let tree = self.trees.entry(repo.tree()).or_default();
+        tree.certain = None;
+        if target.is_empty()
+            || target.starts_with('-')
+            || target.contains(['$', '`', '*', '?', '['])
+        {
+            tree.protected |= args.contains(&"-")
+                || args
+                    .iter()
+                    .any(|a| super::git::protected(a) || a.contains(['$', '`']));
             return;
         }
-        self.uncertain |= self.target.as_deref().is_some_and(super::git::protected);
-        self.target = Some((*target).into());
-        if first
-            && stage.end == End::And
-            && stage.wrapper.is_none()
-            && stage.assign.is_empty()
-            && stage.subs.is_empty()
-            && let [dir] = dirs
-        {
-            self.certain = Some(dir.clone());
+        tree.protected |= super::git::protected(target) || repo.tracks_protected(target);
+        if self.direct && repo.identity.is_empty() && (create || repo.local(target)) {
+            let upstream = create
+                && args.get(2).is_some_and(|start| {
+                    start
+                        .split_once('/')
+                        .is_some_and(|(_, name)| super::git::protected(name))
+                });
+            tree.certain = Some((target.into(), upstream));
+            tree.protected |= upstream;
         }
     }
 
-    pub(super) fn branch(&self, repo: &Repo<'_>) -> (String, bool, bool) {
-        let Some(target) = &self.target else {
-            return (repo.branch(), self.uncertain, false);
-        };
-        if self.certain.as_deref() == Some(repo.cwd.as_path())
-            && repo.identity.is_empty()
-            && repo
-                .read(&[
-                    "show-ref",
-                    "--verify",
-                    "--hash",
-                    &format!("refs/heads/{target}"),
-                ])
-                .len()
-                >= 40
-        {
-            return (target.clone(), self.uncertain, true);
+    pub(super) fn branch(&self, repo: &Repo<'_>, implicit: bool) -> (String, bool, bool) {
+        if self.trees.is_empty() {
+            return (repo.branch(), false, false);
         }
-        (
-            repo.branch(),
-            self.uncertain
-                || super::git::protected(target)
-                || super::git::protected(&repo.read(&[
-                    "config",
-                    "--get",
-                    &format!("branch.{target}.merge"),
-                ])),
-            false,
-        )
+        let Some(tree) = self.trees.get(&repo.tree()) else {
+            return (repo.branch(), false, false);
+        };
+        if self.direct
+            && repo.identity.is_empty()
+            && let Some((target, upstream)) = &tree.certain
+        {
+            return (target.clone(), implicit && *upstream, true);
+        }
+        (repo.branch(), tree.protected, false)
+    }
+}
+
+impl Repo<'_> {
+    fn tree(&self) -> String {
+        self.read(&["rev-parse", "--absolute-git-dir"])
+    }
+
+    fn local(&self, target: &str) -> bool {
+        self.read(&[
+            "show-ref",
+            "--verify",
+            "--hash",
+            &format!("refs/heads/{target}"),
+        ])
+        .len()
+            >= 40
+    }
+
+    fn tracks_protected(&self, target: &str) -> bool {
+        super::git::protected(&self.read(&["config", "--get", &format!("branch.{target}.merge")]))
     }
 }

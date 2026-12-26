@@ -17,7 +17,7 @@ pub(super) fn check(
     args: &[&str],
     raw: &str,
     pipe: &[Vec<&str>],
-    change: &super::branch::Change,
+    change: &mut super::branch::Change,
 ) -> Denial {
     let mut r = Repo {
         f,
@@ -31,6 +31,10 @@ pub(super) fn check(
     }
     let args: Vec<_> = words.collect();
     match args.as_slice() {
+        [verb @ ("checkout" | "switch"), rest @ ..] => {
+            change.record(&r, verb, rest);
+            None
+        }
         ["push", rest @ ..] => r.push(rest, change).then(|| PUSH.into()),
         ["commit", ..] => attribution::message(f, &r.cwd, &args, raw),
         ["stash", rest @ ..] if !matches!(rest.first(), Some(&"list" | &"show")) && r.shared() => {
@@ -92,7 +96,6 @@ impl<'a> Repo<'a> {
                 || self.f.directory(&common.join("worktrees")).is_some())
     }
     fn push(&self, args: &[&str], change: &super::branch::Change) -> bool {
-        let (branch, uncertain, switched) = change.branch(self);
         let mut words = args.iter().copied();
         let mut remote = String::new();
         let mut specs = vec![];
@@ -112,6 +115,7 @@ impl<'a> Repo<'a> {
         if remote.is_empty() && !specs.is_empty() {
             remote = specs.remove(0).into();
         }
+        let (branch, uncertain, switched) = change.branch(self, specs.is_empty());
         if remote.is_empty() {
             remote = self.default_remote(&branch);
         }

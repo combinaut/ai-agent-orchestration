@@ -118,7 +118,7 @@ impl Scan<'_> {
         let direct = s.candidates(&words).find_map(|w| {
             let (exe, args) = w.split_first()?;
             match base(exe) {
-                "git" => git::check(self.facts, cwd, args, raw, pipe, &self.branch),
+                "git" => git::check(self.facts, cwd, args, raw, pipe, &mut self.branch),
                 "pkill" | "killall" => processes::direct(w),
                 "rg" | "fd" | "find" => search::check(self.facts, cwd, base(exe), args),
                 "herdr" | "pi" | "agy" | "agent" | "cursor" | "cursor-agent" => {
