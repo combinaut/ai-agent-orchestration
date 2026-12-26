@@ -26,10 +26,10 @@ pub(super) enum Github {
 const POLL_HELP: &str = "\
 usage: orch github poll [-h] ...
 
-Read through shared GitHub admission.
+Read through shared GitHub admission. Use orch github write for writes.
 
 positional arguments:
-  gh          arguments passed to gh
+  gh          read arguments, including API GET requests and GraphQL queries
 
 options:
   -h, --help  show this help message and exit";
@@ -71,6 +71,9 @@ fn output(reply: &Reply) -> Result<u8> {
     }
     Ok(reply.code)
 }
+fn write_name() -> &'static str {
+    super::entry::command_name("github-write", "orch github write")
+}
 fn finish(result: Result<u8>) -> ExitCode {
     match result {
         Ok(code) => ExitCode::from(code),
@@ -79,6 +82,10 @@ fn finish(result: Result<u8>) -> ExitCode {
                 eprintln!("{error}");
             }
             finish(Err(*source))
+        }
+        Err(e @ Error::Usage(_)) => {
+            eprintln!("{}", e.to_string().replace("github-write", write_name()));
+            ExitCode::from(e.status())
         }
         Err(e) => {
             if !matches!(e, Error::Signal(_)) {
@@ -111,7 +118,10 @@ fn write(mut args: &[String]) -> Result<u8> {
     let mut timeout = 300.;
     while let Some((arg, rest)) = args.split_first() {
         if matches!(arg.as_str(), "-h" | "--help") {
-            print!("{}", include_str!("github-write-help.txt"));
+            print!(
+                "{}",
+                include_str!("github-write-help.txt").replace("github-write", write_name())
+            );
             return Ok(0);
         }
         if arg == "--" {

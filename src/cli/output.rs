@@ -31,8 +31,16 @@ pub(super) fn popup(page: Option<crate::tui::settings::Page>) -> ExitCode {
     }
 }
 pub(super) fn ask(args: &[String]) -> ExitCode {
+    let usage = || {
+        crate::external::questions::Error::Usage
+            .to_string()
+            .replace(
+                "ask-user-question",
+                super::entry::command_name("ask-user-question", "orch ask"),
+            )
+    };
     if matches!(args, [flag] if matches!(flag.as_str(), "-h" | "--help")) {
-        println!("{}", crate::external::questions::Error::Usage);
+        println!("{}", usage());
         return ExitCode::SUCCESS;
     }
     if let Some(status) = moving() {
@@ -41,7 +49,11 @@ pub(super) fn ask(args: &[String]) -> ExitCode {
     match crate::external::questions::ask(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("{err}");
+            if matches!(err, crate::external::questions::Error::Usage) {
+                eprintln!("{}", usage());
+            } else {
+                eprintln!("{err}");
+            }
             ExitCode::from(err.status())
         }
     }
@@ -103,7 +115,10 @@ pub(super) enum Popup {
         demo: bool,
     },
     /// Answer a Markdown question.
-    Questions { path: std::path::PathBuf },
+    Questions {
+        /// Path to the Markdown question.
+        path: std::path::PathBuf,
+    },
     /// Edit global settings.
     Settings(super::settings::PopupArgs),
 }
@@ -111,7 +126,13 @@ pub(super) fn slot_status(args: Vec<OsString>) -> ExitCode {
     match slot::run(args) {
         Ok(code) => ExitCode::from(code),
         Err(error) => {
-            eprintln!("{error}");
+            let command = super::entry::command_name("heavy-slot", "orch slot");
+            eprintln!(
+                "{}",
+                error
+                    .to_string()
+                    .replacen("usage: heavy-slot", &format!("usage: {command}"), 1)
+            );
             ExitCode::from(error.exit_code())
         }
     }

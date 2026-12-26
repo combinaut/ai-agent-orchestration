@@ -1,28 +1,40 @@
 use crate::external::reviews::sweep::Options;
 #[derive(clap::Args)]
 pub(crate) struct Run {
+    /// Pull request URL.
     #[arg(long)]
     pr: String,
+    /// Head commit SHA.
     #[arg(long)]
     head: String,
+    /// Base branch ref.
     #[arg(long)]
     base_ref: String,
+    /// Reviewer runtime.
     #[arg(long,value_parser=["codex","claude"])]
     runtime: Option<String>,
+    /// Reviewer model override.
     #[arg(long)]
     model: Option<String>,
+    /// Maximum simultaneous reviewers.
     #[arg(long, default_value_t = 4)]
     concurrency: usize,
+    /// Timeout per reviewer in seconds.
     #[arg(long, default_value_t = 900)]
     agent_timeout: u64,
+    /// Overall timeout in seconds.
     #[arg(long, default_value_t = 3600)]
     timeout: u64,
+    /// Maximum number of review slices.
     #[arg(long, default_value_t = 25)]
     max_slices: usize,
+    /// Output path for the sweep record.
     #[arg(long)]
     record: Option<std::path::PathBuf>,
+    /// Skip publishing the record as a comment.
     #[arg(long)]
     no_comment: bool,
+    /// Skip local transcript verification.
     #[arg(long)]
     no_transcripts: bool,
 }

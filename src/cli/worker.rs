@@ -13,21 +13,28 @@ pub(super) enum Worker {
     Recycle,
     /// Close an owned worker and save its recovery line.
     Close {
+        /// Herdr pane ID.
         pane: String,
+        /// Worker task description.
         #[arg(long)]
         task: String,
+        /// Path to the worker report.
         #[arg(long, default_value = "")]
         report: String,
     },
     /// Launch a worker in an existing pane.
     Start {
+        /// Agent provider.
         #[arg(long, default_value = "codex")]
         provider: String,
+        /// Worker name.
         #[arg(allow_hyphen_values = true)]
         name: String,
+        /// Herdr pane ID.
         pane: String,
         /// Codex: worker, smart, reviewer or smart-reviewer. Claude: enabled tiers (haiku, sonnet, opus, fable). Other providers: worker or smart. Pi also accepts configured models.
         tier: String,
+        /// Additional agent arguments.
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         extra: Vec<String>,
     },

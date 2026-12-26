@@ -13,7 +13,7 @@ pub(super) enum Gate {
         /// Pull request URL.
         pr_url: String,
     },
-    /// Record the author commit SHA for a pull request head.
+    /// Record this Herdr session as an author of the pull request head.
     RecordAuthor {
         /// Pull request URL.
         pr_url: String,

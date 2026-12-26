@@ -28,6 +28,18 @@ pub fn run() -> ExitCode {
     dispatch(std::env::args_os())
 }
 
+pub(super) fn command_name(alias: &'static str, command: &'static str) -> &'static str {
+    let program = std::env::args_os().next().unwrap_or_default();
+    if std::path::Path::new(&program)
+        .file_name()
+        .is_some_and(|name| name == alias)
+        || std::env::args_os().nth(1).is_some_and(|name| name == alias)
+    {
+        return alias;
+    }
+    command
+}
+
 pub(super) fn utf8_args(skip: usize) -> Result<Vec<String>, ExitCode> {
     std::env::args_os()
         .skip(skip)

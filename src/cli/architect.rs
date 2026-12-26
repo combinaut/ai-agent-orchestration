@@ -13,9 +13,12 @@ use std::path::PathBuf;
 pub(super) enum Architect {
     /// Launch a new Claude architect.
     Start {
+        /// Architect area name.
         area: String,
+        /// Working directory for the architect.
         #[arg(long)]
         cwd: Option<PathBuf>,
+        /// Herdr workspace ID.
         #[arg(long)]
         workspace: Option<String>,
     },
@@ -29,6 +32,7 @@ pub(super) enum Architect {
     },
     /// Print the Herdr agent name and Claude session name for an area.
     Names {
+        /// Architect area name.
         area: String,
         /// Preserve this live session name when recycling an architect.
         #[arg(long)]

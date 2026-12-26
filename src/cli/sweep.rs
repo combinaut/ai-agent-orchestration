@@ -5,23 +5,34 @@ use std::path::PathBuf;
 
 #[derive(clap::Subcommand)]
 pub(super) enum Sweep {
+    /// Review changed files with parallel reviewers.
     Run(run::Run),
+    /// Show review slices for a range of commits.
     Plan {
+        /// Base commit or ref.
         #[arg(long)]
         base: String,
+        /// Head commit or ref.
         #[arg(long, default_value = "HEAD")]
         head: String,
     },
+    /// Show the repository file tree.
     Tree,
+    /// Verify local or published sweep evidence.
     #[command(subcommand)]
     Record(RecordAction),
+    /// Submit a review from JSON on standard input.
     PostReview {
+        /// Pull request URL.
         #[arg(long)]
         pr: String,
+        /// Head commit SHA.
         #[arg(long)]
         head: String,
+        /// Review verdict.
         #[arg(long,value_parser=["APPROVE","REQUEST_CHANGES","COMMENT"])]
         event: String,
+        /// Read review JSON from standard input.
         #[arg(long,value_parser=["-"])]
         input: String,
     },
@@ -31,14 +42,19 @@ pub(super) enum Sweep {
 
 #[derive(clap::Args)]
 pub(super) struct Check {
+    /// Path to the sweep record.
     #[arg(long)]
     record: PathBuf,
+    /// Head commit SHA.
     #[arg(long)]
     head: String,
+    /// Base commit SHA.
     #[arg(long)]
     base: Option<String>,
+    /// Require the specified reviewer session.
     #[arg(long)]
     session: Option<String>,
+    /// Require an exact match for the head.
     #[arg(long)]
     exact: bool,
     /// Accept attestation without verifying local transcripts.
@@ -104,10 +120,14 @@ use crate::external::{
 use std::process::ExitCode;
 #[derive(clap::Subcommand)]
 pub(super) enum RecordAction {
+    /// Verify a local sweep record.
     Check(Check),
+    /// Check the published sweep for approval.
     Gate {
+        /// Pull request URL.
         #[arg(long)]
         pr: String,
+        /// Head commit SHA.
         #[arg(long)]
         head: String,
     },

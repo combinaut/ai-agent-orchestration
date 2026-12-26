@@ -139,7 +139,8 @@ fn ask_help_prints_to_stdout_and_exits_zero() {
         assert!(out.status.success(), "{alias:?} {args:?}: {out:?}");
         assert_eq!(out.stderr, b"");
         assert!(
-            String::from_utf8_lossy(&out.stdout).contains("usage: ask-user-question"),
+            String::from_utf8_lossy(&out.stdout)
+                .contains(&format!("usage: {}", alias.unwrap_or("orch ask"))),
             "{out:?}"
         );
     }
@@ -173,6 +174,23 @@ fn help_includes_descriptions_and_scoped_flags() {
 fn subcommand_help_lists_options_and_defaults() {
     for (args, needle) in [
         (&["gate", "--help"][..], "check"),
+        (&["gate", "record-author", "--help"], "herdr session"),
+        (&["legacy", "map", "--help"], "local git clone directory"),
+        (
+            &["sweep", "run", "--help"],
+            "maximum simultaneous reviewers",
+        ),
+        (&["sweep", "record", "gate", "--help"], "published sweep"),
+        (&["worker", "close", "--help"], "worker report"),
+        (&["architect", "start", "--help"], "working directory"),
+        (&["pane", "title", "--help"], "new terminal title"),
+        (
+            &["setup", "register-pr-tabs-host", "--help"],
+            "native host launcher",
+        ),
+        (&["usage", "--help"], "usage: orch usage"),
+        (&["github", "write", "--help"], "usage: orch github write"),
+        (&["github", "poll", "--help"], "graphql queries"),
         (&["signal", "--help"], "heartbeat"),
         (&["signal", "answer", "--help"], "architect"),
         (&["worker", "start", "--help"], "smart-reviewer"),

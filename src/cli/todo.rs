@@ -18,12 +18,16 @@ pub(super) enum Command {
         /// Show sample items in an isolated directory.
         #[arg(long)]
         demo: bool,
+        /// Directory of architect status files.
         #[arg(long)]
         status_dir: Option<PathBuf>,
+        /// Path to the to-do state file.
         #[arg(long)]
         state: Option<PathBuf>,
+        /// Path to the published list.
         #[arg(long)]
         output: Option<PathBuf>,
+        /// Herdr pane ID for the list.
         #[arg(long)]
         pane: Option<String>,
         /// Watch the published list in the terminal.
