@@ -179,3 +179,16 @@ fn invalid_answers_keep_the_current_question() {
         assert_eq!(app.error, "");
     }
 }
+
+#[test]
+fn ctrl_c_finishes_verification() {
+    let mut app = wizard();
+    app.visit(Stage::Verify);
+    app.ready = true;
+    app.event(&Event::Key(KeyEvent::new(
+        Key::Char('c'),
+        KeyModifiers::CONTROL,
+    )));
+    assert!(app.stage == Stage::Exit);
+    assert!(app.outcome == super::super::startup::Outcome::Finished);
+}

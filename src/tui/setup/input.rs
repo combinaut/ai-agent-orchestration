@@ -6,10 +6,11 @@ impl App {
         if !self.ready || self.stage == Stage::Exit {
             return;
         }
-        if let Event::Key(k) = event
-            && k.code == Key::Char('c')
-            && k.modifiers.contains(KeyModifiers::CONTROL)
+        if matches!(event, Event::Key(k) if k.code == Key::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL))
         {
+            if matches!(self.stage, Stage::Verify | Stage::Done) {
+                self.outcome = super::startup::Outcome::Finished;
+            }
             self.visit(Stage::Exit);
             return;
         }
