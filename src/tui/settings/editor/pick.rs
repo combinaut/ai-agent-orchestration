@@ -12,7 +12,10 @@ pub(in crate::tui::settings) struct Picker {
 }
 
 pub(in crate::tui::settings) fn default_value(setting: &Setting) -> &str {
-    model(setting).map_or(setting.default, |(tool, role)| tool.defaults[role])
+    model(setting)
+        .map(|(tool, role)| tool.defaults[role])
+        .filter(|default| !default.is_empty())
+        .unwrap_or(setting.default)
 }
 
 fn model(setting: &Setting) -> Option<(&'static crate::providers::wizard::Tool, usize)> {
