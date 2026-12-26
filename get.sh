@@ -115,7 +115,12 @@ main() {
     echo 'Add ~/.local/bin to the front of your PATH.'
     echo "export PATH=\"\$HOME/.local/bin:\$PATH\""
   fi
-  echo 'Run orch setup'
+  if [ "${1:-}" = --no-setup ]; then return; fi
+  if [ -t 1 ] && (: < /dev/tty) 2> /dev/null; then
+    "$bin/orch" setup < /dev/tty
+  else
+    echo 'Run orch setup'
+  fi
 }
 
-{ main; }
+{ main "$@"; }

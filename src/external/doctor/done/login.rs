@@ -5,7 +5,11 @@ pub(super) fn check_gh(ctx: &Context) -> DoneCheck {
     if which::which("gh").is_err() {
         return DoneCheck::bad(
             "Watchers cannot reach GitHub",
-            "Install GitHub CLI (`gh`) and run `gh auth login`.",
+            if cfg!(target_os = "macos") {
+                "Run `brew install gh` and `gh auth login`."
+            } else {
+                "Run `sudo apt-get install gh` and `gh auth login`."
+            },
         );
     }
     if ctx.run(Exec::cmd("gh").args(["auth", "status"])).is_ok() {

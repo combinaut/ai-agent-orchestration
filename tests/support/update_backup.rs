@@ -12,6 +12,7 @@ esac"#,
     );
     let output = Command::new("/bin/bash")
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/get.sh"))
+        .arg("--no-setup")
         .env_clear()
         .env("HOME", kit.dir.path())
         .env(
