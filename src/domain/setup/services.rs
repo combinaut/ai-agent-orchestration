@@ -95,7 +95,7 @@ fn matches_template(facts: &Facts, template: &str, text: &str) -> bool {
     Regex::new(&pattern).is_ok_and(|re| re.is_match(text))
 }
 
-pub(super) fn chrome(facts: &Facts, out: &mut Vec<Action>) {
+pub(crate) fn chrome(facts: &Facts, out: &mut Vec<Action>) {
     let Some(profile) = &facts.integration.chrome else {
         return;
     };

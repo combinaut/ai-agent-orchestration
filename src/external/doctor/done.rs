@@ -157,7 +157,7 @@ fn check_hooks(ctx: &Context) -> DoneCheck {
             |e| Finding::bad(format!("Codex rules check failed: {e}")),
             |finding| {
                 if finding.ok {
-                    crate::external::setup::kit_checks(&ctx.values)
+                    ctx.kit_checks()
                         .into_iter()
                         .map(|check| check.result)
                         .find(|item| !item.ok)

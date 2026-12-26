@@ -22,7 +22,7 @@ impl Facts {
             {
                 "is a personal Claude rule"
             } else {
-                "cannot resolve symlink"
+                "cannot resolve symlink. Repair the link or replace it with a regular file"
             };
             skipped.insert(path.clone(), format!("{} {reason}", path.display()));
         }
@@ -32,7 +32,7 @@ impl Facts {
         if matches!(Block::parse(old, START, END), Block::Invalid) {
             skipped.entry(path.clone()).or_insert_with(|| {
                 format!(
-                    "{}: orchestration-rules markers are incomplete or ambiguous",
+                    "{}: orchestration-rules markers are incomplete or ambiguous. Restore one matching start and end pair",
                     path.display()
                 )
             });
@@ -51,7 +51,7 @@ impl Facts {
             skipped.insert(
                 claude.clone(),
                 format!(
-                    "{}: orchestration markers are incomplete or ambiguous",
+                    "{}: orchestration markers are incomplete or ambiguous. Restore one matching start and end pair",
                     claude.display()
                 ),
             );

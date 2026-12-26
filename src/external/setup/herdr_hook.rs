@@ -13,6 +13,7 @@ pub(crate) enum Status {
     Missing,
     Outdated,
     Unavailable,
+    Invalid(String),
 }
 
 pub(super) fn claude_config() -> io::Result<Option<PathBuf>> {
@@ -46,19 +47,22 @@ pub(crate) fn status(text: &str, dir: &Path, hook: HerdrHook) -> Status {
     }) else {
         return Status::Unavailable;
     };
-    if line.starts_with("outdated ") {
-        return Status::Outdated;
-    }
-    if line.starts_with("not installed ") {
-        return Status::Missing;
-    }
-    if !line.starts_with("current ") {
+    let pending = if line.starts_with("outdated ") {
+        Status::Outdated
+    } else if line.starts_with("not installed ") {
+        Status::Missing
+    } else if line.starts_with("current ") {
+        match target::registered_hook(dir, hook) {
+            Ok(true) => return Status::Current,
+            Ok(false) => Status::Missing,
+            Err(error) => return Status::Invalid(error.to_string()),
+        }
+    } else {
         return Status::Unavailable;
-    }
-    match target::registered_hook(dir, hook) {
-        Ok(true) => Status::Current,
-        Ok(false) => Status::Missing,
-        Err(_) => Status::Unavailable,
+    };
+    match target::validate(dir, hook) {
+        Ok(()) => pending,
+        Err(error) => Status::Invalid(error.to_string()),
     }
 }
 

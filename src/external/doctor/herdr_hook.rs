@@ -49,18 +49,39 @@ impl Context {
             }
             Status::Missing => "missing",
             Status::Outdated => "outdated",
-            Status::Unavailable => "unverified",
+            Status::Invalid(reason) => {
+                return Finding::bad(format!(
+                    "Herdr’s {name} integration needs attention. {reason}. Fix the file, then run orch setup."
+                ));
+            }
+            Status::Unavailable => {
+                return Finding::bad(format!(
+                    "Herdr’s {name} integration is unverified. {consequence} Check herdr integration status and the {name} hook settings."
+                ));
+            }
         };
-        let advice = if problem == "unverified" {
-            ""
-        } else {
-            " Run orch setup."
-        };
-        Finding::bad(format!(
-            "Herdr’s {name} integration is {problem}. {consequence}{advice}"
+        Finding::refresh(format!(
+            "Herdr’s {name} integration is {problem}. {consequence} Run orch setup."
         ))
         .with_repair(repair)
     }
+
+    pub(super) fn kit_checks(&self) -> Vec<super::Check> {
+        let mut checks = if self.values.is_empty() {
+            Vec::new()
+        } else {
+            crate::external::setup::kit_checks(&self.values)
+        };
+        for hook in HerdrHook::ALL {
+            checks.push(super::checked(
+                hook.label(),
+                "Check herdr integration status.",
+                Ok(self.herdr_hook(hook)),
+            ));
+        }
+        checks
+    }
+
     fn hook_status(&self, hook: HerdrHook) -> Status {
         let dir = match hook {
             HerdrHook::Codex => self.codex.clone(),

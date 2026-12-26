@@ -32,6 +32,8 @@ mod files;
 pub(crate) mod herdr_hook;
 mod integrations;
 mod kit;
+mod release;
+pub(crate) use kit::installed;
 pub(crate) use kit::kit_checks;
 pub(crate) mod start;
 pub(crate) use detect::detect;

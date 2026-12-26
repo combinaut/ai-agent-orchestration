@@ -104,7 +104,7 @@ fn popup_offer(id: &str) -> io::Result<Offer> {
     let cached = cache::offer(id, super::CHECK_SECONDS, Fetch::Wait);
     let _check = super::locks::check(&super::locks::folder()?).map_err(super::locks::busy)?;
     if let Some(release) = super::installed::pending()? {
-        return Ok(Offer::refresh(release));
+        return Offer::refresh(release).with_refresh();
     }
     cached?
         .ok_or_else(|| io::Error::other("The update check did not complete."))?

@@ -11,13 +11,13 @@ mod hook_failure;
 pub(crate) mod hooks;
 mod kit;
 pub(crate) use hook_failure::guard_failure_notices;
-pub(crate) use kit::{check_command_rules, check_rules, kit_checks};
+pub(crate) use kit::{check_command_rules, check_rules, kit_checks, problem};
 mod links;
 mod rules;
 mod services;
 pub(crate) mod tools;
 pub(crate) use hooks::{agy::prune_agy, quote, scripts};
-pub(crate) use services::substitute;
+pub(crate) use services::{chrome, substitute};
 
 pub(crate) use action::{Action, HerdrHook};
 pub(crate) use facts::{

@@ -138,12 +138,13 @@ pub(crate) fn apply(
     let pending = locks.join("update.refresh");
     let original = identity()?;
     let offer = install.offer(CHECK_SECONDS, true)?;
+    let Some(release) = offer.release else {
+        progress(offer.notice.as_deref().unwrap_or(CURRENT));
+        return Ok(None);
+    };
     if let Some(notice) = offer.notice {
         progress(&notice);
     }
-    let Some(release) = offer.release else {
-        return Ok(None);
-    };
     if identity()? != original
         || expected.is_some_and(|(tag, id)| tag != release.tag_name || id != original)
     {
