@@ -38,8 +38,9 @@ impl Context {
         };
         let count = files(&dir)?.iter().filter(|p| stale(p)).count();
         if count > 0 {
+            let noun = if count == 1 { "record" } else { "records" };
             return Ok(Finding::bad(format!(
-                "{count} stale records. Inspect heavy-slot list before clearing them."
+                "{count} stale {noun}. Inspect heavy-slot list before clearing them."
             )));
         }
         Ok(Finding::good("No stale heavy-slot records."))

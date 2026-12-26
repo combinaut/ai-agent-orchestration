@@ -55,7 +55,7 @@ fn entry(path: &Path, text: bool) -> Result<Option<Entry>, Error> {
     Ok(Some(entry))
 }
 
-fn entries(paths: BTreeSet<PathBuf>, text: bool) -> Result<Entries, Error> {
+pub(super) fn entries(paths: BTreeSet<PathBuf>, text: bool) -> Result<Entries, Error> {
     paths
         .into_iter()
         .filter_map(|path| {

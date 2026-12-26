@@ -20,10 +20,11 @@ pub(super) fn run(action: Option<Action>) -> io::Result<ExitCode> {
     settings::resolved().map_err(io::Error::other)?;
     match action.unwrap_or(Action::Check) {
         Action::Check => println!("{}", update::check()?.summary(8)),
-        Action::Apply => match update::apply(None, |s| println!("{s}"))? {
-            Some((release, _)) => println!("Updated to {}.", release.tag_name),
-            None => println!("{}", update::CURRENT),
-        },
+        Action::Apply => {
+            if let Some((release, _)) = update::apply(None, |s| println!("{s}"))? {
+                println!("Updated to {}.", release.tag_name);
+            }
+        }
         Action::RunPopup => update::job::run()?,
         Action::OpenPopup => return Ok(super::open("update")),
         Action::Hook => {

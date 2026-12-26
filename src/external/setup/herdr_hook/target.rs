@@ -19,7 +19,8 @@ fn settings(path: &Path) -> Result<Value, Error> {
             return Ok(serde_json::json!({}));
         }
         Ok(meta) if meta.is_file() && meta.len() <= 16 * 1024 * 1024 => {
-            serde_json::from_slice(&fs::read(path)?).map_err(io::Error::other)?
+            serde_json::from_slice(&fs::read(path)?)
+                .map_err(|error| Error::Refused(format!("{}: {error}", path.display())))?
         }
         _ => return Err(Error::Refused(format!("Check {}", path.display()))),
     };
@@ -34,7 +35,7 @@ fn settings(path: &Path) -> Result<Value, Error> {
 
 pub(super) fn registered_hook(dir: &Path, hook: HerdrHook) -> Result<bool, Error> {
     let (script, file) = paths(dir, hook);
-    if !registered(&settings(&file)?, &script) {
+    if !script.is_file() || !registered(&settings(&file)?, &script) {
         return Ok(false);
     }
     if hook == HerdrHook::Claude {
@@ -44,7 +45,13 @@ pub(super) fn registered_hook(dir: &Path, hook: HerdrHook) -> Result<bool, Error
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
         result => result?,
     };
-    let table = config.parse::<toml::Table>().map_err(io::Error::other)?;
+    let table = config.parse::<toml::Table>().map_err(|error| {
+        Error::Refused(format!(
+            "{}: {}",
+            dir.join("config.toml").display(),
+            error.message()
+        ))
+    })?;
     Ok(table
         .get("features")
         .and_then(|f| f.get("hooks"))

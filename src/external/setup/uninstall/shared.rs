@@ -10,6 +10,10 @@ pub(super) struct Hooks {
     allow: Vec<Value>,
     status: Option<Value>,
     created: bool,
+    #[serde(default)]
+    original: Option<(PathBuf, String)>,
+    #[serde(default)]
+    added_keys: Vec<String>,
 }
 
 fn array(value: &Value) -> impl Iterator<Item = &Value> {
@@ -36,23 +40,22 @@ impl Record {
         f: &Facts,
         file: PathBuf,
         bytes: &[u8],
-        created: bool,
+        backup: Option<&PathBuf>,
     ) -> Result<(), Error> {
         let p = f.layout.claude_settings();
         let before: Value =
             serde_json::from_str(f.content(&p).filter(|s| !s.is_empty()).unwrap_or("{}"))
                 .map_err(io::Error::other)?;
         let after: Value = serde_json::from_slice(bytes).map_err(io::Error::other)?;
-        if !created && let Some(prior) = self.profiles.get(&file) {
+        if backup.is_some()
+            && let Some(prior) = self.profiles.get(&file)
+        {
             self.prior_hooks = Some((super::digest(&file)?, prior.clone()));
         }
-        let entry = self.profiles.entry(file.clone()).or_insert_with(|| Hooks {
-            path: file,
-            commands: vec![],
-            allow: vec![],
-            status: None,
-            created,
-        });
+        let entry = self
+            .profiles
+            .entry(file.clone())
+            .or_insert_with(|| Hooks::new(file, backup, &before));
         entry
             .commands
             .retain(|cmd| commands(&after).any(|v| v == cmd));
@@ -119,9 +122,12 @@ impl Hooks {
         if before == doc {
             return Ok(());
         }
-        if self.created && changes::generated_only(&doc) {
+        if self.created && doc == serde_json::json!({}) {
             fs::remove_file(&self.path)?;
             return Ok(());
+        }
+        if let Some(text) = self.original_text(&doc) {
+            return replace(&self.path, &text);
         }
         replace(
             &self.path,
@@ -132,18 +138,32 @@ impl Hooks {
         )
     }
     fn prune(&self, doc: &mut Value) {
-        for key in crate::domain::setup::hooks::EVENTS.map(|(event, _)| event) {
-            changes::prune_list(&mut doc["hooks"], key, |groups| {
-                groups.retain_mut(|g| self.keep(g));
+        if let Some(hooks) = doc.get_mut("hooks") {
+            self.prune_hooks(hooks);
+        }
+        if let Some(permissions) = doc.get_mut("permissions") {
+            changes::prune_list(permissions, "allow", |entries| {
+                entries.retain(|v| !self.allow.contains(v));
             });
         }
-        changes::prune_list(&mut doc["permissions"], "allow", |entries| {
-            entries.retain(|v| !self.allow.contains(v));
-        });
+        for key in &self.added_keys {
+            if doc[key] == serde_json::json!({})
+                && let Some(obj) = doc.as_object_mut()
+            {
+                obj.remove(key);
+            }
+        }
         if self.owns_status(doc)
             && let Some(obj) = doc.as_object_mut()
         {
             obj.remove("statusLine");
+        }
+    }
+    fn prune_hooks(&self, hooks: &mut Value) {
+        for (key, _) in crate::domain::setup::hooks::EVENTS {
+            changes::prune_list(hooks, key, |groups| {
+                groups.retain_mut(|g| self.keep(g));
+            });
         }
     }
     fn keep(&self, g: &mut Value) -> bool {
@@ -172,15 +192,4 @@ pub(super) fn replace(path: &Path, text: &str) -> Result<(), Error> {
 mod changes;
 mod legacy;
 
-pub(super) fn read_hooks(path: &Path, kept: &mut Vec<String>) -> Result<Option<Value>, Error> {
-    match serde_json::from_slice(&fs::read(path)?) {
-        Ok(doc) => Ok(Some(doc)),
-        Err(error) => {
-            kept.push(format!(
-                "{} because its JSON is invalid ({error}).",
-                path.display()
-            ));
-            Ok(None)
-        }
-    }
-}
+pub(super) use changes::read_hooks;

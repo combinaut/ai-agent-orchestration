@@ -61,11 +61,7 @@ impl Task {
 }
 
 fn kit(ctx: &Context) -> Vec<Check> {
-    let mut checks = if ctx.values.is_empty() {
-        Vec::new()
-    } else {
-        crate::external::setup::kit_checks(&ctx.values)
-    };
+    let mut checks = ctx.kit_checks();
     let planned = ctx.clone.is_dir() && !checks.iter().any(|c| c.name == "Kit files");
     let result = ctx.codex_rules(planned);
     if result.is_err()
@@ -192,4 +188,8 @@ fn bounded_workers() {
     received.sort_unstable();
     assert_eq!(received, (0..2 * PROBE_LIMIT).collect::<Vec<_>>());
     assert_eq!(threads.into_inner().unwrap().len(), PROBE_LIMIT);
+}
+
+pub(crate) fn kit_checks() -> Vec<Check> {
+    Context::new(Probes::default()).kit_checks()
 }

@@ -36,7 +36,7 @@ const INVALID: &[(&str, &str)] = &[
     ),
     (
         "legacy.extra_pattern='x'",
-        "legacy.extra_pattern: was removed; run orch setup to convert it to [[legacy.rules]]",
+        "legacy.extra_pattern: was removed; run orch setup to comment it out and print [[legacy.rules]] for .orchestration.local.toml",
     ),
     (
         "[pr\n",
@@ -167,4 +167,21 @@ fn missing_model_settings() {
     models::inherit(&mut values);
     assert_eq!(values["ORCH_CURSOR_WORKER_MODEL"], "active");
     assert!(values["ORCH_PROVIDERS"].contains("cursor"));
+}
+
+#[test]
+fn committed_legacy_keys_require_manual_edits() {
+    for (key, replacement) in [
+        ("extra_pattern", "[[legacy.rules]]"),
+        ("exempt_paths", "legacy.exempt"),
+    ] {
+        let text = format!("legacy.{key}='old'");
+        let error = repo(".orchestration.toml", &text, false)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains(replacement) && !error.contains("orch setup"),
+            "{error}"
+        );
+    }
 }

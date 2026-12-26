@@ -1,15 +1,55 @@
 use super::*;
 
 #[test]
+fn uninstall_keeps_personal_empty_lists() {
+    for edited in [false, true] {
+        let temp = fixture();
+        let root = temp.path();
+        let mut install = command(root, &["setup"]);
+        install.env("ORCH_ENV", "none");
+        output(install);
+        let path = root.join(SETTINGS);
+        let personal = "{ \"hooks\": {\"Stop\": []}, \"permissions\": {\"allow\": []} }";
+        let mut doc: serde_json::Value = serde_json::from_str(personal).unwrap();
+        if edited {
+            let installed: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            doc["statusLine"] = installed["statusLine"].clone();
+            fs::write(&path, doc.to_string()).unwrap();
+        } else {
+            fs::write(&path, personal).unwrap();
+        }
+        output(command(root, &["uninstall", "--yes"]));
+        let text = fs::read_to_string(path).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&text).unwrap(),
+            serde_json::from_str::<serde_json::Value>(personal).unwrap()
+        );
+        if !edited {
+            assert_eq!(text, personal);
+        }
+    }
+}
+
+#[test]
 fn uninstall_prunes_empty_codex_hook_groups() {
     let temp = fixture();
     let root = temp.path();
-    setup(root, &[]);
+    setup(root, &["--env", "herdr"]);
+    let config = root.join("home/.config/herdr/config.toml");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str("[ui]\n# >>> combinaut.agents tabs\ntab_bar_right = []\n# <<< combinaut.agents tabs\n[theme]\n# >>> combinaut.agents theme\nname = 'dark'\n# <<< combinaut.agents theme\n");
+    fs::write(&config, text).unwrap();
     let path = root.join("home/.codex/hooks.json");
     let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     doc["personal"] = serde_json::json!(true);
     fs::write(&path, doc.to_string()).unwrap();
     output(command(root, &["uninstall", "--yes"]));
+    let text = fs::read_to_string(config).unwrap_or_default();
+    assert!(
+        !text.contains("[ui]") && !text.contains("[theme]"),
+        "{text}"
+    );
     let remaining: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(remaining["personal"], true);
     for event in ["SessionStart", "PreToolUse"] {
@@ -123,4 +163,25 @@ fn finish(root: &Path) -> String {
         "Nothing to uninstall.\n"
     );
     summary
+}
+
+#[test]
+fn uninstall_preserves_spacing_and_deleted_sections() {
+    let temp = fixture();
+    let root = temp.path();
+    let config = root.join("home/.config/herdr/config.toml");
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let original = "# personal\r\n\r\n";
+    fs::write(&config, original).unwrap();
+    setup(root, &["--env", "herdr"]);
+    let settings = root.join(SETTINGS);
+    let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&settings).unwrap()).unwrap();
+    doc.as_object_mut().unwrap().remove("permissions");
+    doc["personal"] = true.into();
+    fs::write(&settings, doc.to_string()).unwrap();
+    output(command(root, &["uninstall", "--yes"]));
+    assert_eq!(fs::read_to_string(config).unwrap(), original);
+    let remaining: serde_json::Value =
+        serde_json::from_slice(&fs::read(settings).unwrap()).unwrap();
+    assert!(remaining.get("permissions").is_none(), "{remaining}");
 }

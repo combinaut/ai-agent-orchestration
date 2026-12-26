@@ -14,7 +14,8 @@ pub(crate) fn lock(dir: &Path, name: &str) -> Result<File> {
         .open(path)?;
     file.try_lock().map_err(|e| match e {
         fs::TryLockError::WouldBlock => {
-            Error::Invalid(format!("a {name} watcher is already running"))
+            let article = if name == "inbox" { "an" } else { "a" };
+            Error::Invalid(format!("{article} {name} watcher is already running"))
         }
         fs::TryLockError::Error(e) => Error::Invalid(format!("{name} lock: {e}")),
     })?;

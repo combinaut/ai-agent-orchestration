@@ -48,7 +48,7 @@ impl Writer<'_> {
         tmp.as_file()
             .set_permissions(fs::Permissions::from_mode(mode & 0o777))?;
         if let Some(record) = &mut self.record {
-            record.writing(self.facts, path, bytes, self.copies.contains_key(path))?;
+            record.writing(self.facts, path, bytes, self.copies.get(path))?;
         }
         let backup = self.copies.get(path).cloned();
         self.publish(path, tmp)?;

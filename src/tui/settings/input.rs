@@ -101,7 +101,7 @@ impl App {
                 self.refresh();
             }
             Key::Char('u') => {
-                self.stage(row, row.setting.default)?;
+                self.stage(row, super::editor::pick::default_value(row.setting))?;
                 self.refresh();
             }
             Key::Char(' ') => self.toggle(row)?,

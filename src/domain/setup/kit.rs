@@ -6,16 +6,24 @@ use super::{
 use crate::domain::doctor::{Check, Finding};
 use std::{collections::BTreeMap, path::Path};
 
-fn problem(name: &str, reason: &str) -> Check {
+pub(crate) fn problem(name: &str, reason: &str) -> Check {
     Check {
         name: name.into(),
         hint: String::new(),
-        result: Finding::bad(format!("{reason}. Run orch setup.")),
+        result: Finding::refresh(format!("{reason}. Run orch setup.")),
     }
 }
 
 impl Facts {
     pub(crate) fn check_herdr(&self, checks: &mut Vec<Check>) {
+        if let Some(reason) = self.herdr_refusal() {
+            checks.push(Check {
+                name: "Herdr version".into(),
+                hint: String::new(),
+                result: Finding::bad(reason),
+            });
+            return;
+        }
         if let Some((path, _)) = &self.integration.keys {
             checks.push(problem(
                 "Herdr settings",
@@ -95,11 +103,11 @@ fn invalid(name: &str, reason: &str) -> Check {
 }
 
 fn codex(facts: &Facts, checks: &mut Vec<Check>) {
-    if !matches!(hooks::codex::guard(facts), Ok(None)) {
-        checks.push(problem(
-            "Codex Bash guard",
-            "The Bash guard is off for Codex",
-        ));
+    let name = "Codex Bash guard";
+    match hooks::codex::guard(facts) {
+        Ok(None) => (),
+        Ok(Some(_)) => checks.push(problem(name, "The Bash guard is off for Codex")),
+        Err(reason) => checks.push(invalid(name, &reason)),
     }
 }
 

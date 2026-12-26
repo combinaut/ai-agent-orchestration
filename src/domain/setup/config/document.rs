@@ -3,6 +3,18 @@ use crate::domain::settings::{edit::Draft, settings};
 use toml_edit::DocumentMut;
 
 pub(crate) fn prepare(config: &Settings, text: &str, old: Option<&str>) -> Result<String, Error> {
+    let crlf = text
+        .split_once('\n')
+        .is_some_and(|(line, _)| line.ends_with('\r'));
+    let result = render(config, text, old)?;
+    if crlf {
+        return Ok(result.replace("\r\n", "\n").replace('\n', "\r\n"));
+    }
+    Ok(result)
+}
+
+fn render(config: &Settings, text: &str, old: Option<&str>) -> Result<String, Error> {
+    let text = super::global(&config.path, text)?;
     let mut doc = text
         .parse::<DocumentMut>()
         .map_err(|e| Error::Refused(e.to_string()))?;
@@ -37,6 +49,7 @@ pub(crate) fn prepare(config: &Settings, text: &str, old: Option<&str>) -> Resul
     result.push_str(&draft.render(&text, &draft.changed())?);
     Ok(result)
 }
+
 fn retire(doc: &mut DocumentMut) {
     for (section, key) in super::RETIRED {
         if matches!(section, "pr" | "focus" | "audit")

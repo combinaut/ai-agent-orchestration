@@ -54,30 +54,6 @@ impl super::Record {
     }
 }
 
-pub(super) fn generated_only(doc: &Value) -> bool {
-    let mut rest = doc.clone();
-    for key in crate::domain::setup::hooks::EVENTS.map(|(event, _)| event) {
-        if rest["hooks"][key] == serde_json::json!([])
-            && let Some(hooks) = rest["hooks"].as_object_mut()
-        {
-            hooks.remove(key);
-        }
-    }
-    if rest["permissions"]["allow"] == serde_json::json!([])
-        && let Some(obj) = rest["permissions"].as_object_mut()
-    {
-        obj.remove("allow");
-    }
-    for key in ["hooks", "permissions"] {
-        if rest[key] == serde_json::json!({})
-            && let Some(obj) = rest.as_object_mut()
-        {
-            obj.remove(key);
-        }
-    }
-    rest == serde_json::json!({})
-}
-
 pub(super) fn prune_list(parent: &mut Value, key: &str, prune: impl FnOnce(&mut Vec<Value>)) {
     let Some(map) = parent.as_object_mut() else {
         return;
@@ -89,6 +65,59 @@ pub(super) fn prune_list(parent: &mut Value, key: &str, prune: impl FnOnce(&mut 
         prune(list);
         if list.is_empty() {
             map.remove(key);
+        }
+    }
+}
+
+impl Hooks {
+    pub(super) fn original_text(&self, doc: &Value) -> Option<String> {
+        let (path, hash) = self.original.as_ref()?;
+        if !super::regular(path) || super::super::digest(path).ok().as_ref() != Some(hash) {
+            return None;
+        }
+        let text = std::fs::read_to_string(path).ok()?;
+        let original: Value = serde_json::from_str(&text).ok()?;
+        (original == *doc).then_some(text)
+    }
+}
+
+pub(in crate::external::setup::uninstall) fn read_hooks(
+    path: &std::path::Path,
+    kept: &mut Vec<String>,
+) -> Result<Option<Value>, super::Error> {
+    match serde_json::from_slice(&std::fs::read(path)?) {
+        Ok(doc) => Ok(Some(doc)),
+        Err(error) => {
+            kept.push(format!(
+                "{} because its JSON is invalid ({error}).",
+                path.display()
+            ));
+            Ok(None)
+        }
+    }
+}
+
+impl Hooks {
+    pub(super) fn new(
+        file: std::path::PathBuf,
+        backup: Option<&std::path::PathBuf>,
+        before: &Value,
+    ) -> Self {
+        Self {
+            path: file,
+            commands: vec![],
+            allow: vec![],
+            status: None,
+            created: backup.is_none(),
+            original: backup.and_then(|p| {
+                let path = p.canonicalize().ok()?;
+                Some((path, super::super::digest(p).ok()?))
+            }),
+            added_keys: ["hooks", "permissions"]
+                .into_iter()
+                .filter(|key| before.get(*key).is_none())
+                .map(str::to_owned)
+                .collect(),
         }
     }
 }

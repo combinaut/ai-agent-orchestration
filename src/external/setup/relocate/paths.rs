@@ -168,3 +168,29 @@ pub(super) fn validate_sources(layout: &Layout) -> Result<(), Error> {
     }
     Ok(())
 }
+
+pub(in crate::external::setup) fn rotated(
+    layout: &Layout,
+    old: &Path,
+    dest: &Path,
+) -> Result<bool, Error> {
+    Ok(old == layout.claude().join("chrome-pr-tabs/host.log.1")
+        && dest == layout.orch.join("logs/pr-tabs/host.log.1")
+        && old.is_symlink()
+        && std::fs::read_link(old)? == layout.orch.join("logs/pr-tabs/host.log"))
+}
+
+pub(super) fn check_link(
+    layout: &Layout,
+    old: &Path,
+    dest: &Path,
+    done: bool,
+) -> Result<(), Error> {
+    if (std::fs::read_link(old)? != dest && !rotated(layout, old, dest)?)
+        || dest.is_symlink()
+        || !done && !dest.try_exists()? && !super::aliases::optional(layout, dest)
+    {
+        return Err(super::conflict(old));
+    }
+    Ok(())
+}

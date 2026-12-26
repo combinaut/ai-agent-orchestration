@@ -105,3 +105,31 @@ fn staged_statusline_cache_accepts_a_new_inode() {
     assert_eq!(fs::read_link(old).unwrap(), dest);
     assert_eq!(read(&dest).unwrap(), "fresh");
 }
+
+#[test]
+fn rotated_host_link_is_repaired() {
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = fixture(tmp.path());
+    let old = layout.claude().join("chrome-pr-tabs/host.log.1");
+    let log = layout.orch.join("logs/pr-tabs/host.log");
+    seed(&log);
+    fs::create_dir_all(old.parent().unwrap()).unwrap();
+    let backup = layout.orch.join("setup/backups/test");
+    fs::create_dir_all(layout.orch.join("reports")).unwrap();
+    seed(&layout.orch.join("settings.toml"));
+    for dir in layout.runtime_dirs() {
+        fs::create_dir_all(dir).unwrap();
+    }
+    symlink(log.with_extension("log.1"), &old).unwrap();
+    aliases::install(&layout, &backup).unwrap();
+    assert!(!aliases::missing(&layout).unwrap());
+    fs::remove_file(&old).unwrap();
+    symlink(&log, &old).unwrap();
+    journal::save(&layout.orch.join("setup/journal/complete"), b"1").unwrap();
+    resume(&layout);
+    assert!(aliases::missing(&layout).unwrap());
+    aliases::install(&layout, &backup).unwrap();
+    assert_eq!(fs::read_link(old).unwrap(), log.with_extension("log.1"));
+    assert_eq!(read(&log).unwrap(), "held");
+    assert!(!aliases::missing(&layout).unwrap());
+}

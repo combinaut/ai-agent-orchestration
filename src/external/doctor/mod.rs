@@ -155,7 +155,7 @@ fn checked(name: &str, hint: &str, result: Result<Finding>) -> Check {
         result: result.unwrap_or_else(|e| Finding::bad(format!("{hint} ({})", e.label()))),
     }
 }
-pub(crate) use pool::inspect;
+pub(crate) use pool::{inspect, kit_checks};
 
 #[cfg(test)]
 mod tests {

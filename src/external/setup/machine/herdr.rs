@@ -93,7 +93,7 @@ pub(in crate::external::setup) fn plugins(
         .collect())
 }
 
-fn chrome_profile(layout: &Layout) -> Option<PathBuf> {
+pub(in crate::external::setup) fn chrome_profile(layout: &Layout) -> Option<PathBuf> {
     let chrome = match layout.system {
         System::Mac => layout
             .home
@@ -117,6 +117,9 @@ pub(in crate::external::setup) fn integration(
     }
     super::preflight::require("curl", &layout.system)?;
     let mut state = plugin_state(layout)?;
+    if matches!(state.herdr, Herdr::Current) {
+        state.sidebar = sidebar(layout, &super::super::herdr_binary(&layout.home))?;
+    }
     state.chrome = chrome;
     if matches!(state.herdr, Herdr::Current | Herdr::Install) {
         state.font = font(layout, &source.root)?;
@@ -129,8 +132,7 @@ pub(in crate::external::setup) fn plugin_state(layout: &Layout) -> Result<Integr
     let bin = super::super::herdr_binary(&layout.home);
     let herdr = herdr(&layout.home, &bin)?;
     let sidebar = match herdr {
-        Herdr::Current => sidebar(layout, &bin)?,
-        Herdr::Install => Sidebar::Ready,
+        Herdr::Current | Herdr::Install => Sidebar::Ready,
         Herdr::Older | Herdr::Foreign(..) => Sidebar::Unavailable,
     };
     Ok(Integration {

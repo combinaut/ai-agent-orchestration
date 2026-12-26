@@ -32,7 +32,9 @@ mod files;
 pub(crate) mod herdr_hook;
 mod integrations;
 mod kit;
-pub(crate) use kit::{hooks_need_refresh, kit_checks};
+mod release;
+pub(crate) use kit::installed;
+pub(crate) use kit::kit_checks;
 pub(crate) mod start;
 pub(crate) use detect::detect;
 mod machine;
@@ -59,8 +61,14 @@ pub(crate) fn executable(path: &Path) -> Option<PathBuf> {
     which::which(absolute).ok()
 }
 
-fn herdr_binary(home: &Path) -> PathBuf {
-    which::which("herdr").unwrap_or_else(|_| home.join(".local/bin/herdr"))
+pub(super) fn herdr_binary(home: &Path) -> PathBuf {
+    integrations::configured_herdr(home)
+        .or_else(|| {
+            paths::orch(home)
+                .ok()
+                .and_then(|root| uninstall::tool(&root, "herdr"))
+        })
+        .unwrap_or_else(|| home.join(".local/bin/herdr"))
 }
 
 fn read(path: &Path) -> Result<String, Error> {

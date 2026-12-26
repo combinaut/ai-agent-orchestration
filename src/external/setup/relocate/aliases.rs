@@ -92,6 +92,9 @@ pub(super) fn missing(layout: &Layout) -> Result<bool, Error> {
         }
     }
     for (old, dest) in paths::candidates(layout)? {
+        if super::rotated(layout, &old, &dest)? {
+            return Ok(true);
+        }
         if !old.is_symlink()
             && !old.try_exists()?
             && !dest.is_symlink()
@@ -137,6 +140,12 @@ pub(super) fn install(layout: &Layout, backup: &Path) -> Result<(), Error> {
 }
 
 fn activate(layout: &Layout, old: &Path, dest: &Path, backup: &Path) -> Result<(), Error> {
+    if super::rotated(layout, old, dest)? {
+        super::journal::alias(layout, old, dest)?;
+        let temp = tempfile::tempdir_in(parent(old)?)?;
+        symlink(dest, temp.path().join("alias"))?;
+        return Ok(fs::rename(temp.path().join("alias"), old)?);
+    }
     match create(layout, old, dest) {
         Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             if old.is_symlink() || !old.is_file() {
@@ -166,19 +175,4 @@ pub(super) fn create(layout: &Layout, old: &Path, dest: &Path) -> Result<(), Err
         }
         result => Ok(result?),
     }
-}
-
-pub(super) fn check_link(
-    layout: &Layout,
-    old: &Path,
-    dest: &Path,
-    done: bool,
-) -> Result<(), Error> {
-    if fs::read_link(old)? != dest
-        || dest.is_symlink()
-        || !done && !dest.try_exists()? && !optional(layout, dest)
-    {
-        return Err(conflict(old));
-    }
-    Ok(())
 }

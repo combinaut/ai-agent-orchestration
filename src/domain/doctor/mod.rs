@@ -5,8 +5,16 @@ pub(crate) mod advice;
 pub(crate) mod models;
 pub(crate) mod version;
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Remedy {
+    #[default]
+    Manual,
+    Refresh,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct Finding {
+    pub(crate) remedy: Remedy,
     pub(crate) ok: bool,
     pub(crate) message: String,
     pub(crate) changes: Vec<Change>,
@@ -20,6 +28,12 @@ pub(crate) struct Change {
     pub(crate) model: String,
 }
 impl Finding {
+    pub(crate) fn refresh(text: impl Into<String>) -> Self {
+        Self {
+            remedy: Remedy::Refresh,
+            ..Self::bad(text)
+        }
+    }
     pub(crate) fn with_repair(mut self, repair: Repair) -> Self {
         self.repair = Some(repair);
         self

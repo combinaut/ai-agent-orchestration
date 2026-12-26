@@ -95,7 +95,7 @@ fn matches_template(facts: &Facts, template: &str, text: &str) -> bool {
     Regex::new(&pattern).is_ok_and(|re| re.is_match(text))
 }
 
-fn chrome(facts: &Facts, out: &mut Vec<Action>) {
+pub(crate) fn chrome(facts: &Facts, out: &mut Vec<Action>) {
     let Some(profile) = &facts.integration.chrome else {
         return;
     };
@@ -127,7 +127,6 @@ fn chrome(facts: &Facts, out: &mut Vec<Action>) {
 }
 
 pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>) {
-    chrome(facts, out);
     if facts.units.home_mismatch() || facts.units.herdr_missing {
         return;
     }
