@@ -182,5 +182,7 @@ mod questions;
 #[path = "support/watch_services.rs"]
 mod services;
 
+#[path = "watch/ownership.rs"]
+mod ownership;
 #[path = "support/watch_quota.rs"]
 mod quota;

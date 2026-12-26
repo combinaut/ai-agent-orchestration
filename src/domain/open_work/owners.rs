@@ -86,14 +86,24 @@ pub(crate) fn branches(work: &Work, git: &impl Git) -> Result<BTreeMap<String, S
     let labels = work
         .workspaces
         .iter()
-        .map(|row| (&row.id, &row.label))
+        .map(|row| (row.id.as_str(), &row.label))
         .collect::<BTreeMap<_, _>>();
+    branch_owners(work, git, |id| labels.get(id).map(|s| s.as_str()))
+}
+pub(crate) fn branch_ids(work: &Work, git: &impl Git) -> Result<BTreeMap<String, String>> {
+    branch_owners(work, git, Some)
+}
+fn branch_owners<'a>(
+    work: &'a Work,
+    git: &impl Git,
+    resolve: impl Fn(&'a str) -> Option<&'a str>,
+) -> Result<BTreeMap<String, String>> {
     let mut owners = Owners::default();
     for row in &work.workspaces {
         let label = row
             .owner
-            .as_ref()
-            .and_then(|id| labels.get(id))
+            .as_deref()
+            .and_then(&resolve)
             .filter(|s| !s.is_empty());
         let (Some(label), Some(path)) = (label, row.tree.checkout.as_deref()) else {
             continue;
