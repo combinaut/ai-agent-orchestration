@@ -58,18 +58,16 @@ fn hide_and_close() {
     let d = root.path();
     fs::write(d.join("why.asker-pane"), "caller").unwrap();
     let run = |verb: &str| {
-        command(d, false)
+        let out = command(d, false)
             .env("ROWS", OPEN)
             .env("FAIL", "get")
             .args(["ask", verb, "why"])
             .output()
-            .map(|out| {
-                if out.status.success() {
-                    assert!(out.stderr.is_empty(), "{out:?}");
-                }
-                out.status
-            })
-            .unwrap()
+            .unwrap();
+        if out.status.success() {
+            assert!(out.stderr.is_empty(), "{out:?}");
+        }
+        out.status
     };
     assert_eq!(run("why").code(), Some(66));
     fs::write(d.join("why.12.answer.seen"), "yes").unwrap();

@@ -19,12 +19,7 @@ pub(crate) mod uninstall;
 pub(crate) fn relocating(facts: &Facts) -> bool {
     !facts.relocation.is_empty() || facts.settings.migration.is_some() && !facts.links_only
 }
-pub(crate) fn backup_path(layout: &Layout) -> PathBuf {
-    layout.orch.join(format!(
-        "setup/backups/{}",
-        jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S-%f")
-    ))
-}
+pub(crate) use paths::backup_path;
 mod checkout;
 pub(crate) mod child;
 mod detect;

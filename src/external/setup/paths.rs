@@ -85,3 +85,10 @@ fn unsupported_platform() {
             .contains("unsupported platform: Plan9")
     );
 }
+
+pub(crate) fn backup_path(layout: &Layout) -> PathBuf {
+    layout.orch.join(format!(
+        "setup/backups/{}",
+        jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S-%f")
+    ))
+}

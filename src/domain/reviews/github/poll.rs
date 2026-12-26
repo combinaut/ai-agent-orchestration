@@ -77,11 +77,9 @@ fn api(args: &[&str], file: impl FnOnce(usize, &str) -> bool) -> bool {
         Some("graphql") => {
             matches!(request.method, None | Some("POST" | "GET"))
                 && request.query.is_some_and(|text| {
-                    if let Some(index) = request.file {
-                        file(index, text)
-                    } else {
-                        is_query(text)
-                    }
+                    request
+                        .file
+                        .map_or_else(|| is_query(text), |index| file(index, text))
                 })
         }
         Some(_) => request.method == Some("GET") || request.method.is_none() && !request.fields,

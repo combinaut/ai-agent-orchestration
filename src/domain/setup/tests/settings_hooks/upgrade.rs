@@ -10,9 +10,11 @@ fn old_hooks_upgrade_without_blocking_prompts() {
     for event in ["SessionStart", "Stop"] {
         let groups = doc["hooks"][event].as_array().unwrap();
         assert_eq!(groups.len(), if event == "Stop" { 1 } else { 2 });
-        for group in groups {
-            let command = group["hooks"][0]["command"].as_str().unwrap();
-            assert!(command.ends_with(" || true"));
-        }
+        assert!(groups.iter().all(|group| {
+            group["hooks"][0]["command"]
+                .as_str()
+                .unwrap()
+                .ends_with(" || true")
+        }));
     }
 }

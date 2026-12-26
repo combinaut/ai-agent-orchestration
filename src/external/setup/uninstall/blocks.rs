@@ -76,12 +76,7 @@ fn remove_saved(path: &Path, text: &mut String, block: &str, kept: &mut Vec<Stri
     if let Some((start, _)) = matches.next()
         && matches.next().is_none()
     {
-        let from = if block.starts_with("# >>> ai-agent-orchestration ") {
-            let nl = if block.contains("\r\n") { "\r\n" } else { "\n" };
-            apply::keys::block_start(&text[..start], nl)
-        } else {
-            start
-        };
+        let from = block_start(text, start, block);
         text.replace_range(from..start + block.len(), "");
         return;
     }
@@ -90,6 +85,14 @@ fn remove_saved(path: &Path, text: &mut String, block: &str, kept: &mut Vec<Stri
         "{label} in {} because the block changed or is no longer unique.",
         path.display()
     ));
+}
+
+fn block_start(text: &str, start: usize, block: &str) -> usize {
+    if !block.starts_with("# >>> ai-agent-orchestration ") {
+        return start;
+    }
+    let nl = if block.contains("\r\n") { "\r\n" } else { "\n" };
+    apply::keys::block_start(&text[..start], nl)
 }
 
 fn remove_sidebar(path: &Path, mut text: String, kept: &mut Vec<String>) -> String {

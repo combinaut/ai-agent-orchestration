@@ -60,23 +60,22 @@ fn open(client: &Client, values: &Values, inside: bool) -> Result<()> {
                 booted = own_server;
             }
             Action::Focus(id) => {
-                focus(client, id)?;
-                if booted && values["ORCH_HERDR_TODO_PANE"] != "0" {
-                    super::restore::restore_todo(client)?;
-                }
-                return Ok(());
+                return focus(client, id, booted && values["ORCH_HERDR_TODO_PANE"] != "0");
             }
             Action::Launch => return launch(client, values, listing.as_ref(), booted),
         }
     }
 }
 
-fn focus(client: &Client, id: &str) -> Result<()> {
+fn focus(client: &Client, id: &str, restore: bool) -> Result<()> {
     let focused = client.query(&["agent", "focus", id])?;
     if focused["agent"]["pane_id"] != id {
         return Err(Error::Unavailable("Coordinator disappeared during startup"));
     }
     println!("Coordinator is already running.");
+    if restore {
+        super::restore::restore_todo(client)?;
+    }
     Ok(())
 }
 

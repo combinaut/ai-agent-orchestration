@@ -80,10 +80,8 @@ fn mise_payload(mut words: Words) -> Option<Words> {
         let code = match word.as_str() {
             "--" => return Some(words),
             "-c" | "--command" => words.next()?,
-            _ => match word.strip_prefix("--command=") {
-                Some(code) => code.to_owned(),
-                None => continue,
-            },
+            _ if let Some(code) = word.strip_prefix("--command=") => code.to_owned(),
+            _ => continue,
         };
         return Some(vec!["sh".into(), "-c".into(), code].into_iter().peekable());
     }

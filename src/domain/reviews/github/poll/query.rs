@@ -16,21 +16,25 @@ pub(crate) fn is_query(text: &str) -> bool {
             ',' | '\u{feff}' | ' ' | '\t' | '\r' | '\n' => (),
             '"' => return false,
             _ if depth > 0 => (),
-            _ if c.is_ascii_alphabetic() || c == '_' => {
-                let mut name = String::from(c);
-                while let Some(c) = chars.next_if(|c| c.is_ascii_alphanumeric() || *c == '_') {
-                    name.push(c);
-                }
-                if name == "mutation" || !started && !matches!(name.as_str(), "query" | "fragment")
-                {
-                    return false;
-                }
+            _ if (c.is_ascii_alphabetic() || c == '_') && valid_name(c, &mut chars, started) => {
                 started = true;
             }
             _ => return false,
         }
     }
     started && depth == 0
+}
+
+fn valid_name(
+    first: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    started: bool,
+) -> bool {
+    let mut name = String::from(first);
+    while let Some(c) = chars.next_if(|c| c.is_ascii_alphanumeric() || *c == '_') {
+        name.push(c);
+    }
+    name != "mutation" && (started || matches!(name.as_str(), "query" | "fragment"))
 }
 
 fn skip_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> bool {

@@ -147,16 +147,20 @@ fn chrome_host_is_registered_on_first_setup() {
             .is_symlink()
     );
     for file in [launcher, manifest] {
-        for missing in [true, false] {
-            if missing {
-                fs::remove_file(&file).unwrap();
-            } else {
-                fs::write(&file, "{}").unwrap();
-            }
-            let data = checks(root);
-            assert_eq!(data["Chrome PR tabs host"]["ok"], false, "{data}");
-            install(root);
-            assert!(checks(root)["Chrome PR tabs host"].is_null());
+        check_host_repair(root, &file);
+    }
+}
+
+fn check_host_repair(root: &std::path::Path, file: &std::path::Path) {
+    for missing in [true, false] {
+        if missing {
+            fs::remove_file(file).unwrap();
+        } else {
+            fs::write(file, "{}").unwrap();
         }
+        let data = checks(root);
+        assert_eq!(data["Chrome PR tabs host"]["ok"], false, "{data}");
+        install(root);
+        assert!(checks(root)["Chrome PR tabs host"].is_null());
     }
 }
