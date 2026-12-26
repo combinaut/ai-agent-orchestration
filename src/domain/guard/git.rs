@@ -18,14 +18,17 @@ pub(super) enum Action {
 
 impl Action {
     pub(super) fn direct(args: &[String]) -> Option<Self> {
-        let [git, action, ..] = args else { return None };
-        match (git.as_str(), action.as_str()) {
-            ("git", "switch" | "checkout") => Some(Self::Switch),
-            ("git", "push") => Some(Self::Push),
-            (
-                "git",
-                "commit" | "status" | "add" | "rebase" | "merge" | "pull" | "fetch" | "restore",
-            ) => Some(Self::Step),
+        let mut words = args.iter().map(String::as_str).peekable();
+        words.next_if_eq(&"git")?;
+        while words.next_if_eq(&"-C").is_some() {
+            words.next()?;
+        }
+        match words.next()? {
+            "switch" | "checkout" => Some(Self::Switch),
+            "push" => Some(Self::Push),
+            "commit" | "status" | "add" | "rebase" | "merge" | "pull" | "fetch" | "restore" => {
+                Some(Self::Step)
+            }
             _ => None,
         }
     }
@@ -53,19 +56,18 @@ pub(super) fn check(
         r.option(flag, &mut words);
     }
     let args: Vec<_> = words.collect();
-    let same_dir = r.cwd == cwd || f.directory(&r.cwd).as_deref() == Some(cwd);
 
     match args.as_slice() {
-        ["checkout" | "switch", ..] if same_dir => {
+        ["checkout" | "switch", ..] if r.same_tree(cwd) => {
             r.switch(&args, &mut sequence.branch, direct);
             None
         }
-        ["symbolic-ref", "HEAD", _, ..] if same_dir => {
+        ["symbolic-ref", "HEAD", _, ..] if r.same_tree(cwd) => {
             sequence.branch = Branch::Unknown;
             None
         }
         ["push", rest @ ..] => {
-            let uncertain = same_dir && r.select(&sequence.branch, direct);
+            let uncertain = r.same_tree(cwd) && r.select(&sequence.branch, direct);
             r.push(rest, uncertain).then(|| PUSH.into())
         }
         ["commit", ..] => attribution::message(f, &r.cwd, &args, raw),

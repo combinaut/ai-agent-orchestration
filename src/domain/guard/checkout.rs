@@ -2,6 +2,14 @@ use super::git::Repo;
 use super::{Content, Denial};
 use std::path::{Path, PathBuf};
 impl Repo<'_> {
+    pub(super) fn same_tree(&self, cwd: &Path) -> bool {
+        if self.cwd == cwd {
+            return true;
+        }
+        let query = &["rev-parse", "--show-toplevel"];
+        let root = self.read(query);
+        !root.is_empty() && root == self.f.git(cwd, &[], query)
+    }
     pub(super) fn broad(&self, reason: &str) -> Denial {
         let state = self
             .checkout()

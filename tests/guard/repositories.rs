@@ -161,6 +161,8 @@ fn daily_pushes() {
                 "main",
                 true,
             ),
+            ("git -C src checkout main && git push", "feat/cart", false),
+            ("git checkout main && git -C src push", "feat/cart", false),
         ],
     );
 }
