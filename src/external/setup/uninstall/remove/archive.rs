@@ -77,7 +77,7 @@ fn finish_binary(home: &Path, record: &Record) -> Result<(), Error> {
     };
     let mut kept = Vec::new();
     remove_managed_file(&bin, hash, &mut kept)?;
-    if !kept.is_empty() {
+    if bin.is_symlink() || bin.try_exists()? {
         return Err(Error::Refused(kept.join(" ")));
     }
     Ok(())

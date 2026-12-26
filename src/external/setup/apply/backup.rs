@@ -20,6 +20,11 @@ impl Writer<'_> {
             return Err(Error::Refused("invalid backup path".into()));
         }
         fs::create_dir_all(parent(&base)?)?;
+        if let Ok(target) = fs::read_link(p)
+            && fs::read_link(&base).is_ok_and(|saved| saved == target)
+        {
+            return Ok(base);
+        }
         available_path(&base)
     }
 

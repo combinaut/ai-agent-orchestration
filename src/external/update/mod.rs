@@ -104,6 +104,10 @@ fn installation() -> io::Result<Installation> {
     Ok(Installation { kind, exe, root })
 }
 
+pub(crate) fn is_homebrew() -> bool {
+    installation().is_ok_and(|install| matches!(install.kind, Method::Brew))
+}
+
 pub(crate) fn check() -> io::Result<Offer> {
     asset(env::consts::OS, env::consts::ARCH)?;
     let _lock = locks::check(&locks::folder()?).map_err(locks::busy)?;

@@ -104,8 +104,22 @@ trial() (
     grep -Fq "cannot restore $tmp/external" setup.log
     if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
     grep -Fq "outside HOME" out
+    grep -Fq "orch uninstall --yes" out
     test -f .orch/setup/install.json
+    "${isolated[@]}" orch uninstall --yes > out
+    "${isolated[@]}" /bin/bash "$repo/install.sh" --stage=link < /dev/null > reinstall.log
+    test -f .claude/hooks/guard-bash.py
     echo "$rev $mode passed"
+    return
+  fi
+  if [ "$mode" = brew ]; then
+    mkdir -p Cellar/orch/1/bin
+    mv .local/bin/orch Cellar/orch/1/bin/
+    ln -s "$HOME/Cellar/orch/1/bin/orch" bin/orch
+    "${isolated[@]}" Cellar/orch/1/bin/orch uninstall --yes > out
+    if grep -q 'orch binary' out; then exit 1; fi
+    grep -q 'brew uninstall orch' out
+    test -x Cellar/orch/1/bin/orch
     return
   fi
   if [ "$mode" = trial ]; then
@@ -127,6 +141,15 @@ trial() (
   echo new > .orch/state/questions/new
   echo "# newer instructions" >> .claude/CLAUDE.md
   echo "# new" >> .codex/AGENTS.md
+  if [ "$mode" = alias ]; then
+    ln -s "$HOME/mine" .local/bin/orch.previous
+    jq '.legacy.plugins.test = "fixture"' .orch/setup/install.json > record
+    mv record .orch/setup/install.json
+    if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
+    grep -q 'Start Herdr' out
+    echo "# after interruption" >> .claude/CLAUDE.md
+    printf '#!/bin/sh\nexit 0\n' > bin/herdr
+  fi
   if [ "$mode" = interrupt ]; then
     cp before .claude/settings.json
     printf 'yes\nyes\n' | "${isolated[@]}" orch uninstall > out
@@ -143,6 +166,13 @@ trial() (
     "${isolated[@]}" orch uninstall --yes --restore-legacy < /dev/null > out
     test ! -e .local/bin/orch
     grep -q 'Current work saved in' out
+  fi
+  if [ "$mode" = alias ]; then
+    grep -q "after interruption" orch-after-*/files/.claude/CLAUDE.md.1
+    test ! -L .claude/worker-reports/machine-rules.md.1
+    if grep -q 'the link was replaced' out; then exit 1; fi
+    grep -Fq 'orch.previous' out
+    test "$(readlink .local/bin/orch.previous)" = "$HOME/mine"
   fi
   cmp .claude/settings.json before
   cmp .claude/CLAUDE.md original-claude
@@ -173,3 +203,4 @@ done
 trial 321e7be7 linked
 trial 321e7be7 outside
 trial 321e7be7 trial
+trial 321e7be7 brew

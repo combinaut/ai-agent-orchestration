@@ -77,7 +77,7 @@ impl Legacy {
         self.check_checkout(self.checkout.as_deref().unwrap_or(&default))?;
         if let Some((path, backup)) = self.outside(&plan.home) {
             return Err(Error::Refused(format!(
-                "{} is outside HOME. Save your edits and copy the original from {} by hand. Keep ~/.orch for the other backups.",
+                "{} is outside HOME. Save your edits. Run orch uninstall --yes, then run ./install.sh --stage=link in the old checkout. The original is at {}. Keep ~/.orch for the other backups.",
                 path.display(),
                 backup.display()
             )));

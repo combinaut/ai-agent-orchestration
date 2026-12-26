@@ -129,7 +129,8 @@ fn previous(exe: &Path, index: usize) -> Backup {
     }
 }
 
-pub(crate) fn remove_backups(exe: &Path) -> io::Result<()> {
+pub(crate) fn remove_backups(exe: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut kept = Vec::new();
     let install = Backup {
         path: exe.into(),
         marker: exe.with_file_name(".orch.installed"),
@@ -142,9 +143,11 @@ pub(crate) fn remove_backups(exe: &Path) -> io::Result<()> {
         if backup.owned() {
             fs::remove_file(backup.path)?;
             fs::remove_file(backup.marker)?;
+        } else if backup.path.is_symlink() || backup.path.try_exists()? {
+            kept.push(backup.path);
         }
     }
-    Ok(())
+    Ok(kept)
 }
 
 #[test]
@@ -158,7 +161,10 @@ fn removal_keeps_unowned_and_changed_backups() {
     let (changed, _) = reserve(&exe).unwrap();
     fs::write(&changed.marker, "changed").unwrap();
     let (owned, _) = reserve(&exe).unwrap();
-    remove_backups(&exe).unwrap();
+    assert_eq!(
+        remove_backups(&exe).unwrap(),
+        [original.path.clone(), changed.path.clone()]
+    );
     assert!(!exe.with_file_name(".orch.installed").exists());
     assert!(!owned.path.exists() && !owned.marker.exists());
     assert!(changed.path.exists() && changed.marker.exists());

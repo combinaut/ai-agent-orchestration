@@ -38,7 +38,10 @@ impl Plan {
     pub(crate) fn items(&self) -> Vec<String> {
         let r = &self.record;
         let mut items = vec![];
-        if r.files.keys().any(|p| p.ends_with(".local/bin/orch")) {
+        if r.files
+            .keys()
+            .any(|p| p.ends_with(".local/bin/orch") && p.is_file())
+        {
             items.push("orch binary (~/.local/bin/orch)".into());
         }
         if !r.profiles.is_empty() {
