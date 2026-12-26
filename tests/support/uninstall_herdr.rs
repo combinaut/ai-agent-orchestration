@@ -1,6 +1,23 @@
 use super::*;
 
 #[test]
+fn uninstall_prunes_empty_codex_hook_groups() {
+    let temp = fixture();
+    let root = temp.path();
+    setup(root, &[]);
+    let path = root.join("home/.codex/hooks.json");
+    let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    doc["personal"] = serde_json::json!(true);
+    fs::write(&path, doc.to_string()).unwrap();
+    output(command(root, &["uninstall", "--yes"]));
+    let remaining: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(remaining["personal"], true);
+    for event in ["SessionStart", "PreToolUse"] {
+        assert!(remaining["hooks"].get(event).is_none(), "{remaining}");
+    }
+}
+
+#[test]
 fn reinstall_tracks_existing_kit_plugins_only() {
     let temp = fixture();
     let root = temp.path();
