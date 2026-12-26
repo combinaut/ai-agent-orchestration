@@ -28,13 +28,14 @@ protect_clone() (
   if env -i HOME="$tmp/protected" PATH="$tmp/protected/bin:$PATH" ./install.sh > ../log 2>&1; then exit 1; fi
   test "$(git rev-parse HEAD)" = "$tip"
   test "$(tail -1 README.md)" = mine
-  tail -1 ../log | grep -q "Bash guard is off.*git -C ~/repo checkout --no-overwrite-ignore --detach $(git rev-parse 321e7be7)"
+  tail -1 ../log | grep -q "Bash guard is off.*git -C ~/repo checkout --no-overwrite-ignore -B main $(git rev-parse 321e7be7)"
   git add README.md
   local_tip=$(git -c user.name=test -c user.email=test@example.org commit-tree "$(git write-tree)" -p HEAD -m mine)
   git checkout -q -B main "$local_tip"
   mine=$(git rev-parse HEAD)
   if env -i HOME="$tmp/protected" PATH="$tmp/protected/bin:$PATH" ./install.sh > ../log 2>&1; then exit 1; fi
   test "$(git rev-parse HEAD)" = "$mine"
+  grep -q 'checkout --no-overwrite-ignore --detach' ../log
 )
 protect_clone
 
@@ -58,6 +59,7 @@ clone_shape() (
   extra=()
   case "$1" in
     no-log) test ! -e .git/logs/HEAD ;;
+    renamed) git remote rename origin kit ;;
     action) extra=(GIT_REFLOG_ACTION=custom) ;;
     hidden)
       git config status.showUntrackedFiles no
@@ -80,7 +82,7 @@ clone_shape() (
   grep -q 'No usable download' ../log
   if [ "$1" = hidden ]; then test "$(cat personal)" = mine; fi
 )
-for shape in no-log action hidden gitfile signature post; do
+for shape in renamed no-log action hidden gitfile signature post; do
   echo "$shape"
   clone_shape "$shape"
 done
@@ -95,7 +97,7 @@ run_revision() (
   repo="$HOME/.claude/ai-agent-orchestration"
   mkdir -p "$HOME/bin" "$HOME/.claude"
   cd "$HOME"
-  for tool in launchctl systemctl gh herdr open; do
+  for tool in launchctl systemctl gh herdr open claude codex; do
     printf '#!/bin/sh\nexit 1\n' > "bin/$tool"
   done
   cat > bin/curl << 'CURL'
@@ -135,7 +137,7 @@ REFUSAL
   }
   printf '\n# bridge fixture setting\n' >> .claude/orchestration.toml
   cp .claude/settings.json original-settings
-  for scenario in missing cut refuse rollback kill intel links success; do
+  for scenario in missing cut refuse rollback kill intel links recover success; do
     echo "$1 $scenario"
     if [ "$scenario" = intel ]; then
       cat > bin/uname << 'UNAME'
@@ -147,6 +149,13 @@ UNAME
     if [ "$scenario" = refuse ]; then
       mkdir -p .orch
       touch .orch/setup
+    fi
+    if [ "$scenario" = rollback ]; then
+      ln -s missing .local/bin/orch
+    fi
+    if [ "$scenario" = recover ]; then
+      printf '#!/bin/sh\ntouch .git/index.lock\n' > "$repo/.git/hooks/post-merge"
+      chmod +x "$repo/.git/hooks/post-merge"
     fi
     snapshot > before
     code=0
@@ -165,10 +174,19 @@ UNAME
         grep -m1 -E '^(error:|fatal:|ERROR:|REFUSED:)' update.log | grep -q 'Not a directory'
         test ! -e .local/bin/orch && test ! -e .local/bin/.orch.installed
         ;;
+      recover)
+        unlink "$repo/.git/hooks/post-merge"
+        unlink "$repo/.git/index.lock"
+        recovery=$(sed -n 's/^ERROR: .*then run //p' update.log)
+        isolated bash -c "$recovery"
+        test "$(git -C "$repo" branch --show-current)" = main
+        ;;
       rollback)
+        grep -q '^ERROR: .*orch.previous' update.log
+        test "$(readlink .local/bin/orch.previous)" = missing
         grep -m1 -E '^(error:|fatal:|ERROR:|REFUSED:)' update.log | grep -q 'plugin failed. Incomplete rollback. Backups at /fixture/backups'
         ;;
-      success) grep '^@step done ' update.log | tail -1 | grep -q 'Add ~/.local/bin.*PATH.*Restart Herdr' ;;
+      success) grep '^@step done ' update.log | tail -1 | grep -q 'Add ~/.local/bin.*PATH.*Restart Herdr.*Trust.*Codex.*/hooks' ;;
     esac
     if [ "$scenario" = success ]; then
       test "$code" = 0

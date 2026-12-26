@@ -13,16 +13,16 @@ USAGE
 restore() {
   local head old=$1
   [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || return 1
-  [ "$(git rev-parse --symbolic-full-name '@{u}')" = refs/remotes/origin/main ] || return 1
   head=$(git rev-parse HEAD) || return 1
   [ "$head" = "$(git rev-parse '@{u}')" ] || return 1
   git merge-base --is-ancestor "$old" "$head" || return 1
+  recovery="-B main"
   git checkout -q --no-overwrite-ignore -B main "$old" ||
     [ "$(git rev-parse HEAD)" = "$old" ]
 }
 
 bridge() {
-  local installer old folder lock="$HOME/.claude/.orch-install.lock"
+  local installer old folder recovery=--detach lock="$HOME/.claude/.orch-install.lock"
   [ -n "${BASH_SOURCE[0]:-}" ] || guide
   case "${1:-}" in --print-repo-path | --help | -h) guide ;; esac
   cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -35,7 +35,7 @@ bridge() {
     if [[ $PWD == "$HOME/"* ]]; then
       printf -v folder '%s/%q' '~' "${PWD#"$HOME"/}"
     fi
-    echo "ERROR: Bash guard is off until the old kit is restored. Save local changes, then run git -C $folder checkout --no-overwrite-ignore --detach $old" >&2
+    echo "ERROR: Bash guard is off until the old kit is restored. Save local changes, then run git -C $folder checkout --no-overwrite-ignore $recovery $old" >&2
     exit 1
   fi
   if [ "${1:-}" = --stage=link ]; then
@@ -51,7 +51,8 @@ bridge() {
   if [[ ! -e $bin/orch && ! -L $bin/orch && ! -e $bin/.orch.installed && ! -L $bin/.orch.installed ]]; then
     fresh=yes
   fi
-  if ! /bin/bash -c "$installer" get.sh --no-setup; then
+  local download backup=''
+  if ! download=$(/bin/bash -c "$installer" get.sh --no-setup); then
     if [ "$(uname -s)-$(uname -m)" = Darwin-x86_64 ]; then
       echo 'ERROR: Intel Macs are unsupported. The old kit is restored.' >&2
     else
@@ -59,21 +60,32 @@ bridge() {
     fi
     exit 1
   fi
+  printf '%s\n' "$download"
+  if [[ $download == "Backed up existing "* ]]; then
+    backup=" ${download%%$'\n'*}."
+  fi
   local installed=''
   if [ "$fresh" = yes ]; then installed=$(cksum "$bin/orch" "$bin/.orch.installed") || installed=''; fi
-  if ! reason=$(ORCH_LEGACY_UPDATE=1 "$bin/orch" setup < /dev/null 2>&1 >&3); then
+  log=$(mktemp -d)
+  trap 'rm -f "$log/out" "$log/err"; rmdir "$log"' EXIT
+  set -o pipefail
+  if ! ORCH_LEGACY_UPDATE=1 "$bin/orch" setup < /dev/null 2> "$log/err" | tee "$log/out"; then
+    reason=$(cat "$log/err")
     reason=${reason#orch: }
-    echo "ERROR: Setup failed. ${reason//$'\n'/ }" >&2
+    echo "ERROR: Setup failed. ${reason//$'\n'/ }$backup" >&2
     if [[ -n $installed && -n $reason && $reason != *'Incomplete rollback'* ]] &&
       [ "$installed" = "$(cksum "$bin/orch" "$bin/.orch.installed")" ]; then
       rm -f "$bin/orch" "$bin/.orch.installed"
     fi
     exit 1
-  fi 3>&1
-  if [ -n "$reason" ]; then echo "$reason" >&2; fi
+  fi
+  cat "$log/err" >&2
   local next='Restart Herdr and sign in. Run orch setup for remaining choices.'
   if [[ $(command -v orch) != "$bin/orch" ]]; then
     next='Add ~/.local/bin to the front of PATH. '"$next"
+  fi
+  if grep -q '^Codex .* /hooks ' "$log/out"; then
+    next="$next Trust the Bash guard in Codex with /hooks."
   fi
   if [ "${ORCH_INSTALL_PROGRESS:-}" = 1 ]; then
     echo "@step done $next"
