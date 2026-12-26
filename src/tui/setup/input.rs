@@ -92,6 +92,10 @@ impl App {
                 if self.form.fields[i].text.trim().is_empty() {
                     self.form.fields[i].text = self.initial.clone();
                 }
+                if let Some(error) = self.setting_error(i) {
+                    self.error = error.into();
+                    return;
+                }
                 self.answer();
             }
             Some(Question::Model(i, role)) => self.enter_model(i, role),
@@ -132,6 +136,7 @@ impl App {
         match self.active() {
             Some(Question::Tools) if k.code == Key::Char(' ') => return self.toggle(),
             Some(Question::Setting(i)) => {
+                self.error.clear();
                 return edit(&mut self.form.fields[i].text, k, &mut self.editing);
             }
             Some(Question::Model(..)) if self.other.is_some() => {
@@ -177,7 +182,6 @@ impl App {
         }
     }
 }
-
 fn edit(value: &mut String, k: KeyEvent, editing: &mut bool) {
     let typed = matches!(k.code, Key::Char(c) if !c.is_control())
         && !k

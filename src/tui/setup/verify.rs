@@ -95,7 +95,6 @@ impl Verification {
         app.visit(Stage::Done);
     }
 }
-
 pub(super) fn finish(
     app: &mut App,
     facts: &Facts,
@@ -111,6 +110,7 @@ pub(super) fn finish(
     term.draw(|f| app.draw(f))?;
     let chrome = run_checks(app, &mut checks, facts, term, stop, input)?;
     if app.stage == Stage::Exit {
+        app.report_completion(notes, service_errors);
         return Ok(());
     }
     notes.extend(chrome);
@@ -125,7 +125,6 @@ pub(super) fn finish(
     }
     Ok(())
 }
-
 fn run_checks(
     app: &mut App,
     checks: &mut Verification,
@@ -145,14 +144,12 @@ fn run_checks(
         result
     })
 }
-
 fn publish(facts: &Facts, tasks: &[DoneTask], probes: &Probes, send: &SyncSender<Update>) {
     verify_done(probes.clone(), tasks, |i, check| {
         let _ = send.send(Update::Check(i, check));
     });
     let _ = send.send(Update::Chrome(chrome::guide_with_probes(facts, probes)));
 }
-
 fn wait(
     app: &mut App,
     checks: &mut Verification,
@@ -182,7 +179,6 @@ fn wait(
         term.draw(|f| app.draw(f))?;
     }
 }
-
 fn drain(checks: &mut Verification, recv: &Receiver<Update>) -> io::Result<Poll<Option<String>>> {
     loop {
         match recv.try_recv() {

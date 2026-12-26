@@ -25,6 +25,17 @@ impl App {
         }
     }
 
+    pub(super) fn setting_error(&self, i: usize) -> Option<&'static str> {
+        let field = &self.form.fields[i];
+        if self.editing
+            && field.key == "herdr.bin"
+            && !crate::external::setup::executable(&field.text)
+        {
+            return Some("Choose an executable Herdr file.");
+        }
+        field.error()
+    }
+
     pub(super) fn answer(&mut self) {
         let stage = match self.stage {
             Stage::Ask(i) if i + 1 < self.questions().len() => Stage::Ask(i + 1),
