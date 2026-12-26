@@ -16,6 +16,14 @@ pub(crate) fn problem(name: &str, reason: &str) -> Check {
 
 impl Facts {
     pub(crate) fn check_herdr(&self, checks: &mut Vec<Check>) {
+        if let Some(reason) = self.herdr_refusal() {
+            checks.push(Check {
+                name: "Herdr version".into(),
+                hint: String::new(),
+                result: Finding::bad(reason),
+            });
+            return;
+        }
         if let Some((path, _)) = &self.integration.keys {
             checks.push(problem(
                 "Herdr settings",

@@ -137,3 +137,24 @@ fn chrome_uses_installed_gh_directory() {
     alternate_path(&["update", "apply"]);
     assert!(alternate_path(&["update", "check"]).contains("up to date"));
 }
+
+#[test]
+fn update_reports_unsupported_herdr_as_manual() {
+    let temp = fixture();
+    let root = temp.path();
+    install(root);
+    for version in ["herdr 0.8.0", "unknown"] {
+        fs::write(
+            root.join("bin/herdr"),
+            format!("#!/bin/sh\necho '{version}'\n"),
+        )
+        .unwrap();
+        for action in ["check", "apply"] {
+            let text = run(root, &["update", action]);
+            assert!(
+                text.contains("Setup needs 0.9") && !text.contains("refresh"),
+                "{text}"
+            );
+        }
+    }
+}
