@@ -1,4 +1,7 @@
-use super::{approval::git_text, post::Outcome};
+use super::{
+    approval::{checkout, git_text},
+    post::Outcome,
+};
 use crate::{
     domain::reviews::sweep::{Change, Slice, plan},
     external::git,
@@ -11,7 +14,7 @@ pub(crate) fn fail(e: impl std::fmt::Display) -> (u8, String) {
     (1, e.to_string())
 }
 pub(crate) fn root() -> Outcome<()> {
-    let path = git_text(&["rev-parse", "--show-toplevel"]).map_err(fail)?;
+    let path = checkout().map_err(fail)?;
     env::set_current_dir(path.trim_end()).map_err(fail)
 }
 pub(crate) fn slices(base: &str, head: &str) -> Outcome<Vec<Slice>> {

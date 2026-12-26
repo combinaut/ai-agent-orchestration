@@ -22,9 +22,19 @@ pub(crate) fn git_text(args: &[&str]) -> Result<String> {
     }
     Ok(text)
 }
+pub(crate) fn checkout() -> Result<String> {
+    let (ok, path) = git::run(&["rev-parse", "--show-toplevel"]).map_err(error)?;
+    if !ok {
+        return Err(error("run this from the repository checkout"));
+    }
+    Ok(path)
+}
 pub(crate) fn local(repo: &str, base: &str) -> Result<super::Policy> {
     Sha::parse("base", base).map_err(|_| error("the PR response has no valid base.sha"))?;
-    let entry = git_text(&["ls-tree", "--name-only", base, "--", CONFIG])?;
+    let entry = git_text(&["ls-tree", "--name-only", base, "--", CONFIG]).or_else(|failure| {
+        checkout()?;
+        Err(failure)
+    })?;
     let text = if entry.trim().is_empty() {
         String::new()
     } else {
