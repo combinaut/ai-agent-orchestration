@@ -57,6 +57,15 @@ impl Draft {
             self.revert(s);
             return Ok(());
         }
+        if !value.is_empty()
+            && crate::domain::agents::providers::wizard::TOOLS
+                .iter()
+                .any(|tool| tool.models.contains(&s.key) && !tool.valid_model(value))
+        {
+            return Err(Error(
+                "Use a model ID without spaces or shell characters.".into(),
+            ));
+        }
         let v = typed(s, value)?;
         let mut checked = Self::default();
         checked.load(&format!("{} = {v}", s.key))?;
