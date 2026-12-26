@@ -14,32 +14,43 @@ impl Legacy {
     }
 
     pub(super) fn check_checkout(&self, clone: &Path) -> Result<(), Error> {
-        if self.commit.is_some() && Self::revision(clone)? != self.commit {
-            return Err(self.checkout_help(clone, clone));
+        if !clone.exists() || self.commit.is_some() && Self::revision(clone)? != self.commit {
+            return Err(self.checkout_help(clone));
         }
         let guard = clone.join("hooks/guard-bash.py");
         if !guard.is_file() {
-            return Err(self.checkout_help(clone, &guard));
+            return Err(missing_target(&guard));
         }
         for target in self.links.values() {
             if !target.try_exists()? {
-                return Err(self.checkout_help(clone, target));
+                return Err(missing_target(target));
             }
         }
         Ok(())
     }
 
-    fn checkout_help(&self, clone: &Path, missing: &Path) -> Error {
-        let mut text = format!("Check {} before restoring the old kit.", missing.display());
+    fn checkout_help(&self, clone: &Path) -> Error {
         let dir = quote(&clone.to_string_lossy());
-        if !clone.exists() {
-            text.push_str(&format!("\ngit clone {} {dir}", quote(&checkout::url())));
-        }
-        if let Some(commit) = &self.commit {
-            text.push_str(&format!("\ngit -C {dir} checkout {}", quote(commit)));
-        }
-        Error::Refused(text)
+        let create = if clone.exists() {
+            String::new()
+        } else {
+            format!("\ngit clone {} {dir}", quote(&checkout::url()))
+        };
+        let checkout = self.commit.as_ref().map_or_else(String::new, |commit| {
+            format!("\ngit -C {dir} checkout {}", quote(commit))
+        });
+        Error::Refused(format!(
+            "Restore the original checkout at {} and run uninstall again.{create}{checkout}",
+            clone.display()
+        ))
     }
+}
+
+fn missing_target(path: &Path) -> Error {
+    Error::Refused(format!(
+        "Restore the missing file or directory at {} and run uninstall again.",
+        path.display()
+    ))
 }
 
 fn quote(word: &str) -> String {

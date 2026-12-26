@@ -75,6 +75,7 @@ trial() (
     if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
     grep -Fq "outside HOME" out
     test -f .orch/setup/install.json
+    echo "$rev $mode passed"
     return
   fi
   if [ "$mode" = trial ]; then
@@ -83,6 +84,7 @@ trial() (
     "${isolated[@]}" orch setup < /dev/null > retry.log
     grep -q 'for existing sessions' retry.log
     if grep -q 'and restoration' retry.log; then exit 1; fi
+    echo "$rev $mode passed"
     return
   fi
   grep -q 'and restoration' setup.log
