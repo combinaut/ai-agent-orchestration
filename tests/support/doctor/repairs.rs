@@ -1,5 +1,39 @@
-use super::{fs, home};
+use super::{Command, Path, fs, home, setup_command};
 use std::io::{Seek, Write};
+
+fn install(root: &Path) {
+    let exe = root.join(".local/bin/orch");
+    fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_orch"), &exe).unwrap();
+    let out = setup_command::configure(&mut Command::new(exe), root, "none")
+        .env("ORCH_WATCHERS_SERVICE", "0")
+        .arg("setup")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+}
+
+fn checks(root: &Path) -> serde_json::Value {
+    let mut cmd = Command::new(root.join(".local/bin/orch-doctor"));
+    let out = setup_command::configure(&mut cmd, root, "none")
+        .env("ORCH_WATCHERS_SERVICE", "0")
+        .arg("--json")
+        .output()
+        .unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    data["checks"].clone()
+}
+
+#[test]
+fn doctor_alias_checks_the_installed_executable() {
+    let temp = home();
+    let root = temp.path();
+    install(root);
+    let data = checks(root);
+    for (name, check) in data.as_object().unwrap() {
+        assert!(!name.starts_with(".local/bin/"), "{name} {check}");
+    }
+}
 
 #[test]
 fn doctor_repairs_missing_files_and_watchers() {
