@@ -28,7 +28,7 @@ impl Label<'_> {
             self.tab
         };
         let name = text(a, "name");
-        if self.worker && text(a, "agent") == "codex" && !name.is_empty() {
+        if self.worker && matches!(text(a, "agent"), "codex" | "claude") && !name.is_empty() {
             return first(&[text(a, "title"), name]);
         }
         let parts = [terminal, tab, self.pane, name, self.workspace];

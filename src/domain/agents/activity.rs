@@ -33,7 +33,7 @@ impl Activity {
                 self.seen = false;
             }
             "blocked" => self.status = "blocked",
-            "idle" | "unknown" if self.status == "blocked" && o.on("hold_question") => (),
+            "unknown" if self.status == "blocked" && o.on("hold_question") => (),
             "idle" if self.status == "working" => {
                 if now - self.changed >= o.seconds("grace") {
                     self.change("done", now);
@@ -79,7 +79,7 @@ fn lifecycle() {
         (2000., "idle", false, "idle"),
         (40000., "idle", false, "stale"),
         (40001., "blocked", false, "blocked"),
-        (40002., "idle", false, "blocked"),
+        (40002., "idle", false, "stale"),
     ] {
         let a = serde_json::json!({"agent_status":status,"focused":focus});
         assert_eq!(state.update(&a, time, &o), want);
