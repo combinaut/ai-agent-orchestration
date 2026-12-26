@@ -136,3 +136,12 @@ fn check_efforts(cmd: &mut Command) {
 }
 #[path = "warnings.rs"]
 mod warnings;
+
+#[test]
+fn missing_repository_names_the_path() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("nodir");
+    let out = settings(home.path()).arg("repo").arg(dir).output().unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("nodir"));
+}

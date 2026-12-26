@@ -132,3 +132,20 @@ mod preview;
 
 #[path = "popup/appearance.rs"]
 mod appearance;
+
+#[test]
+fn sidebar_reports_a_missing_socket() {
+    let home = tempfile::tempdir().unwrap();
+    let socket = home.path().join("missing");
+    let (mut master, slave) = terminal();
+    let child = launch_with(
+        home.path(),
+        &slave,
+        &[("HERDR_SOCKET_PATH", socket.to_str().unwrap())],
+    );
+    let frame = picture(&mut master, b"\x1b[?2026l");
+    master.write_all(b"\x1b").unwrap();
+    picture(&mut master, b"\x1b[?1049l");
+    assert!(child.0.wait_timeout(LIMIT).unwrap().unwrap().success());
+    assert!(frame.contains("Herdr is not running."), "{frame}");
+}

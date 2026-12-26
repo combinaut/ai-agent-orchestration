@@ -36,7 +36,9 @@ fn layer(dir: &Path, personal: bool, layers: &mut Vec<(String, Values)>) -> Resu
     Ok(())
 }
 pub(crate) fn layers(dir: &Path) -> Result<Vec<(String, Values)>> {
-    let dir = dir.canonicalize().map_err(|e| Error(e.to_string()))?;
+    let dir = dir
+        .canonicalize()
+        .map_err(|e| Error(format!("{}: {e}", dir.display())))?;
     let mut files = vec![];
     let Some(root) = dir.ancestors().find(|d| d.join(".git").exists()) else {
         return Ok(files);

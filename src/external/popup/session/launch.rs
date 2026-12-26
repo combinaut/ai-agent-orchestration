@@ -36,6 +36,9 @@ fn open(binary: &str, base: &[&str], with_token: &[&str], fallback: bool) -> io:
         if ok && data["error"].is_null() {
             return Ok(());
         }
+        if data["error"]["code"] == "server_not_running" {
+            return Err(io::Error::other("Herdr is not running."));
+        }
         let lower = message.to_lowercase().replace('_', " ");
         if fallback
             && args.len() > base.len()

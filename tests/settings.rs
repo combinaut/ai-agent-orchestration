@@ -160,3 +160,31 @@ fn help_and_repo_usage() {
 }
 #[path = "settings/layers.rs"]
 mod layers;
+
+#[test]
+fn popup_reports_a_stopped_server() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let bin = home.path().join("herdr");
+    std::fs::write(
+        &bin,
+        r#"#!/bin/sh
+echo '{"error":{"code":"server_not_running"}}' >&2
+exit 1
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let out = command(false)
+        .env("HOME", home.path())
+        .env("HERDR_SOCKET_PATH", home.path().join("socket"))
+        .env("HERDR_BIN_PATH", bin)
+        .arg("--open-popup")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr).trim(),
+        "orch: Herdr is not running."
+    );
+}

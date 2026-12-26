@@ -71,7 +71,12 @@ impl Panel {
         if self.changes() > 0 || (self.session.is_none() && self.edits.is_some()) {
             return String::new();
         }
-        self.reset().unwrap_or_else(|e| format!("Sidebar: {e}"))
+        self.reset().unwrap_or_else(|e| match e.kind() {
+            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => {
+                "Sidebar: Herdr is not running.".into()
+            }
+            _ => format!("Sidebar: {e}"),
+        })
     }
     pub(super) fn set(&mut self, data: &Snapshot, mut groups: Groups, icons: &'static str) {
         let names = labels::order_labels(data, &groups);
