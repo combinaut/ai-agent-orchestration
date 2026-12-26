@@ -78,7 +78,7 @@ impl Plan {
             ));
         }
         let mut kept = vec![];
-        let remaining = self.clean(&mut kept)?;
+        let remaining = self.clean(&mut kept, false)?;
         if remaining {
             kept.push("Installation record and data because some kit links remain. Restore their parent paths and rerun uninstall.".into());
             return Ok(kept);
@@ -95,12 +95,12 @@ impl Plan {
         Ok(kept)
     }
 
-    fn clean(&self, kept: &mut Vec<String>) -> Result<bool, Error> {
+    fn clean(&self, kept: &mut Vec<String>, restoring: bool) -> Result<bool, Error> {
         let skip_services = self.skips_services();
         if !skip_services {
             self.services(kept)?;
         }
-        self.plugins(kept);
+        self.plugins(kept, restoring);
         self.remove_integrations(kept);
         self.record.remove_hooks(kept)?;
         self.record.remove_blocks(kept)?;

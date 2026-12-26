@@ -35,7 +35,7 @@ impl Plan {
 
     fn restore_files(&self, legacy: &Legacy, saved: &Path) -> Result<Vec<String>, Error> {
         let mut kept = Vec::new();
-        if self.clean(&mut kept)? {
+        if self.clean(&mut kept, true)? {
             return Err(Error::Refused(kept.join(" ")));
         }
         for (path, source) in &legacy.originals {
@@ -115,7 +115,9 @@ impl Legacy {
     fn activate(&self, home: &Path) -> Result<(), Error> {
         let bin = herdr_binary(home);
         for plugin in self.plugins.values() {
-            apply::run(&bin, &["plugin", "link", &plugin.to_string_lossy()])?;
+            apply::run(&bin, &["plugin", "link", &plugin.to_string_lossy()]).map_err(|_| {
+                Error::Probe(format!("Could not link the Herdr plugin at {}. Start Herdr and run the same command again to continue", plugin.display()))
+            })?;
         }
         for service in &self.running {
             apply::services::installed(home, service, apply::services::Mode::Register)?;

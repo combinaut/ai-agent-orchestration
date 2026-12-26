@@ -12,7 +12,8 @@ pub(super) fn check_restore(home: &Path) {
     fs::write(&settings, current.to_string()).unwrap();
     let plan = Plan::load().unwrap().unwrap();
     assert!(plan.has_legacy());
-    let (saved, _) = plan.restore().unwrap();
+    fs::write(home.join("offline"), "").unwrap();
+    let saved = restore(home, plan);
     check_old(home);
     assert!(saved.join("orch/state/questions/new").is_file());
     assert_eq!(
@@ -42,4 +43,27 @@ fn check_old(home: &Path) {
         "old"
     );
     assert!(home.join(".claude/coordinator/questions/old").is_file());
+}
+
+fn restore(home: &Path, plan: Plan) -> std::path::PathBuf {
+    if std::env::var("FAIL_MODE").unwrap() != "resume" {
+        let (saved, kept) = plan.restore().unwrap();
+        assert!(
+            !kept
+                .iter()
+                .any(|s| s.contains("unlink") && s.contains("combinaut.todo")),
+            "{kept:?}"
+        );
+        return saved;
+    }
+    let herdr = home.parent().unwrap().join("bin/herdr");
+    let script = fs::read(&herdr).unwrap();
+    fs::write(&herdr, "#!/bin/sh\nexit 1\n").unwrap();
+    let error = plan.restore().unwrap_err().to_string();
+    assert!(error.contains("Start Herdr"), "{error}");
+    assert!(error.contains("orch uninstall"), "{error}");
+    drop(plan);
+    fs::write(herdr, script).unwrap();
+    let (saved, _) = Plan::load().unwrap().unwrap().restore().unwrap();
+    saved
 }
