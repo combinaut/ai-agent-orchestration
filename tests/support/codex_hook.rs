@@ -120,7 +120,7 @@ fn codex_guard_without_herdr_preserves_personal_hooks() {
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0], personal);
         assert_eq!(groups[1]["matcher"], "Bash");
-        assert_eq!(groups[1]["hooks"][0]["command"], "orch guard --codex");
+        assert!(groups[1].to_string().contains("/orch guard --codex"));
     }
     output(command(root, &["uninstall", "--yes"]));
     assert_eq!(

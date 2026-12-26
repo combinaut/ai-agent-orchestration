@@ -44,6 +44,8 @@ Use Tab to select a tool and Space to toggle it, or click its checkbox. Setup sk
 
 For Claude Code, setup registers the `SessionStart` update check, the `PreToolUse` `Bash` guard hook, hooks for questions and resumed sessions, and the status line in `~/.claude/settings.json`. If Claude settings or the managed Codex rules markers are invalid, setup stops before installing anything. Fix the named file and rerun setup.
 
+The Claude, Codex and Gemini Bash guards use the full path to the installed launcher, so they work even when its directory is missing from PATH. Homebrew installs use the stable link in the Homebrew prefix.
+
 When Codex is selected, setup adds `orch guard --codex` to `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). Open `/hooks` in Codex, review the Bash guard and trust it. Codex skips new or changed hooks until you trust them. Hooks are enabled by default. If you disabled them, set `features.hooks = true` in the Codex configuration to use the guard. Setup also replaces obsolete Python guard hooks (`guard-bash.py` and `guard-bash-agy.py`) in Claude, Codex, and Gemini hook files with `orch guard`.
 
 When you select Herdr, setup also installs its hooks for the tools you choose so Claude architects can hand over and Codex workers can get a warning when their context fills.

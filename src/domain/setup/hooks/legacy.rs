@@ -53,7 +53,8 @@ fn installed(groups: &[Value], guard: &str) -> bool {
 
 pub(in crate::domain::setup) fn prune(groups: &mut Vec<Value>, guard: Option<&str>) {
     let mut keep = guard.is_some_and(|g| !installed(groups, g));
-    let obsolete = |cmd: &str| guard.map_or_else(|| script(cmd).is_some(), |g| outdated(cmd, g));
+    let obsolete =
+        |cmd: &str| guard.map_or_else(|| super::codex::obsolete(cmd), |g| outdated(cmd, g));
     groups.retain_mut(|group| {
         if !applies(group) {
             return true;
@@ -91,13 +92,16 @@ pub(in crate::domain::setup) fn outdated(cmd: &str, guard: &str) -> bool {
         return true;
     }
     if !cmd.starts_with("ORCH_CONFIG=") {
-        return cmd == super::GUARD;
+        return cmd == "orch guard";
     }
-    cmd != guard
-        && shlex::split(cmd).is_some_and(|args| {
-            matches!(args.as_slice(), [_, exe, arg]
-            if exe == "orch" && arg == "guard")
-        })
+    if cmd == guard {
+        return false;
+    }
+    let Some(words) = shlex::split(cmd) else {
+        return false;
+    };
+    matches!(words.as_slice(), [_, exe, arg] if arg == "guard"
+        && (exe == "orch" || shlex::split(guard).is_some_and(|args| args.get(1) == Some(exe))))
 }
 
 #[test]

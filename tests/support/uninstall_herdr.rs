@@ -167,11 +167,16 @@ fn finish(root: &Path) -> String {
 
 #[test]
 fn uninstall_preserves_spacing_and_deleted_sections() {
+    for original in ["", "# personal\r\n\r\n"] {
+        check_existing_config(original);
+    }
+}
+
+fn check_existing_config(original: &str) {
     let temp = fixture();
     let root = temp.path();
     let config = root.join("home/.config/herdr/config.toml");
     fs::create_dir_all(config.parent().unwrap()).unwrap();
-    let original = "# personal\r\n\r\n";
     fs::write(&config, original).unwrap();
     setup(root, &["--env", "herdr"]);
     let settings = root.join(SETTINGS);

@@ -103,16 +103,15 @@ fn retry_repairs_claude_hooks_with_current_links() {
             .unwrap()
             .contains("SessionStart")
     );
-    let old = regex::Regex::new(r"ORCH_CONFIG=[^ ]+ orch guard")
-        .unwrap()
-        .replace(&original, "orch guard");
-    assert_ne!(old, original);
-    fs::write(&settings, old.as_bytes()).unwrap();
-    retry(root);
-    assert!(
-        fs::read_to_string(settings)
-            .unwrap()
-            .contains("ORCH_CONFIG=")
-    );
-    assert!(run(root, &["update", "check"], true).contains("up to date"));
+    let launcher = root.canonicalize().unwrap().join(".local/bin/orch");
+    for name in [".claude/settings.json", ".codex/hooks.json"] {
+        let path = root.join(name);
+        let current = fs::read_to_string(&path).unwrap();
+        let old = current.replace(&format!("{} guard", launcher.display()), "orch guard");
+        assert_ne!(old, current);
+        fs::write(&path, old).unwrap();
+        retry(root);
+        assert_eq!(fs::read_to_string(path).unwrap(), current);
+        assert!(run(root, &["update", "check"], true).contains("up to date"));
+    }
 }

@@ -8,7 +8,13 @@ pub(in crate::domain::setup) fn sync(facts: &Facts, out: &mut Vec<Action>) {
     }
 }
 
-const GUARD: &str = "orch guard --codex";
+pub(crate) fn codex_command(exe: &std::path::Path) -> String {
+    format!("{} guard --codex", super::quote(exe))
+}
+
+pub(super) fn obsolete(cmd: &str) -> bool {
+    cmd == "orch guard --codex" || super::legacy::script(cmd).is_some()
+}
 
 pub(in crate::domain::setup) fn guard(facts: &Facts) -> Result<Option<String>, String> {
     if facts.links_only || !HerdrHook::Codex.enabled(&facts.settings) {
@@ -18,12 +24,9 @@ pub(in crate::domain::setup) fn guard(facts: &Facts) -> Result<Option<String>, S
     let mut doc = super::settings(facts, &path)?;
     let commands = event_commands(&doc["hooks"], Event::Bash)
         .ok_or_else(|| format!("{}: invalid PreToolUse hooks", path.display()))?;
-    let installed = commands.contains(&GUARD);
-    if installed
-        && !commands
-            .iter()
-            .any(|cmd| super::legacy::script(cmd).is_some())
-    {
+    let command = codex_command(&facts.layout.executable);
+    let installed = commands.contains(&command.as_str());
+    if installed && !commands.iter().any(|cmd| obsolete(cmd)) {
         return Ok(None);
     }
     let groups = &mut doc["hooks"]["PreToolUse"];
@@ -35,7 +38,7 @@ pub(in crate::domain::setup) fn guard(facts: &Facts) -> Result<Option<String>, S
         .ok_or_else(|| format!("{}: expected an array", path.display()))?;
     super::legacy::prune(groups, None);
     if !installed {
-        let hook = json!({"type":"command","command":GUARD});
+        let hook = json!({"type":"command","command":command});
         groups.push(json!({"matcher":"Bash","hooks":[hook]}));
     }
     let text = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;

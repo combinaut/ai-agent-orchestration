@@ -13,6 +13,7 @@ fn fixture() -> Facts {
             home: "/home/me".into(),
             orch: "/home/me/.orch".into(),
             repo: "/kit".into(),
+            executable: "/home/me/.local/bin/orch".into(),
             codex: "/custom".into(),
             ..Layout::default()
         },

@@ -1,5 +1,5 @@
 use super::scoped;
-use crate::domain::setup::{Action, Entry, Facts, hooks::quote};
+use crate::domain::setup::{Action, Entry, Facts, hooks::guard_command};
 use serde_json::json;
 use std::{collections::BTreeSet, path::PathBuf};
 
@@ -56,14 +56,12 @@ pub(super) fn agy(facts: &Facts, out: &mut Vec<Action>, files: &mut super::Files
 
 pub(super) fn agy_hooks(facts: &Facts, out: &mut Vec<Action>, files: &mut super::Files) {
     let path = facts.layout.plugin().join("hooks.json");
-    let command = format!(
-        "ORCH_CONFIG={} orch guard --agy",
-        quote(&facts.settings.path)
-    );
+    let command = format!("{} --agy", guard_command(facts));
     let expected =
         include_str!("../agy-hooks.json").replace("\"@COMMAND@\"", &json!(command).to_string());
     let expected =
-        super::super::hooks::agy::merge(facts.content(&path), &command).unwrap_or(expected);
+        super::super::hooks::agy::merge(facts.content(&path), &command, &facts.layout.executable)
+            .unwrap_or(expected);
     if !matches!(facts.entries.get(&path),Some(Entry::File(text)) if text.trim_end_matches('\n') == expected.trim_end_matches('\n'))
     {
         files.insert(path.clone(), expected);

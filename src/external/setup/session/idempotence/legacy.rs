@@ -1,7 +1,7 @@
 use super::{
     Command, Error, Event, ExitStatusExt, Path, Session, env, fs, setup_fixture, setup_sandbox,
 };
-use crate::external::setup::uninstall::Plan;
+use crate::{domain::setup::Action, external::setup::uninstall::Plan};
 use rustix::process::{Signal, getpid, kill_process};
 use std::{fmt::Write, os::unix::fs::symlink};
 
@@ -14,7 +14,7 @@ fn failed_upgrade_uninstalls_old_hooks_and_plugins() {
         Ok("check") => check(),
         Ok(mode) => fail(mode),
         Err(_) => {
-            for mode in ["kill", "error", "complete"] {
+            for mode in ["kill", "error", "complete", "bridge-kill"] {
                 let tmp = setup_fixture::Home::new();
                 let root = tmp.path().canonicalize().unwrap();
                 setup_sandbox::tools(&root);
@@ -43,9 +43,25 @@ fn check() {
         .arg(TEST)
         .arg("--nocapture")
         .env(KEY, &mode)
+        .env(
+            "ORCH_LEGACY_UPDATE",
+            if mode == "bridge-kill" { "1" } else { "0" },
+        )
         .status()
         .unwrap();
-    if mode == "kill" {
+    if mode == "bridge-kill" {
+        assert_eq!(status.signal(), Some(Signal::KILL.as_raw()));
+        let session = Session::open(false, Some("herdr".into())).unwrap();
+        assert!(
+            session
+                .facts
+                .settings
+                .notices
+                .iter()
+                .any(|n| n.contains("interrupted"))
+        );
+        super::install(&session);
+    } else if mode == "kill" {
         assert_eq!(status.signal(), Some(Signal::KILL.as_raw()));
     } else {
         assert!(status.success());
@@ -78,8 +94,14 @@ fn fail(mode: &str) {
     if mode == "complete" {
         return super::install(&session);
     }
-    let result = session.apply(&session.config, |_, _, event| {
-        if !matches!(event, Event::Start) {
+    let result = session.apply(&session.config, |_, action, event| {
+        if mode == "bridge-kill"
+            && matches!(event, Event::Done)
+            && matches!(action, Action::Merge(..))
+        {
+            kill_process(getpid(), Signal::KILL).unwrap();
+        }
+        if mode == "bridge-kill" || !matches!(event, Event::Start) {
             return Ok(());
         }
         if mode == "kill" {
@@ -120,4 +142,28 @@ fn seed(home: &Path) {
         format!("- combinaut.todo [local:{}]\n", plugin.display()),
     )
     .unwrap();
+}
+
+#[test]
+fn bridge_restores_old_links_on_apply_error() {
+    let key = "ORCH_LEGACY_UPDATE";
+    if env::var_os(key).is_none() {
+        return super::run_isolated("bridge_restores_old_links_on_apply_error", key, "1");
+    }
+    let home = env::current_dir().unwrap().join("home");
+    seed(&home);
+    let before = super::Tree::capture(&home, false, &[]);
+    let session = Session::open(false, Some("herdr".into())).unwrap();
+    let result = session.apply(&session.config, |_, action, event| {
+        if matches!(event, Event::Done) && matches!(action, Action::Plugin(_)) {
+            return Err(Error::Probe("fixture error".into()));
+        }
+        Ok(())
+    });
+    assert!(
+        matches!(result, Err(Error::Probe(ref msg)) if msg.starts_with("fixture error")),
+        "{result:?}"
+    );
+    before.compare(&super::Tree::capture(&home, false, &[]));
+    super::install(&session);
 }

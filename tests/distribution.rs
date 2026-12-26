@@ -186,3 +186,6 @@ fn scripts_and_pipes_only_install_the_binary() {
 
 #[path = "support/distribution_backup.rs"]
 mod backup;
+
+#[path = "support/distribution_bridge.rs"]
+mod bridge;

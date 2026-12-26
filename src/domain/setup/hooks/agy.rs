@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use std::path::Path;
 
 const KEY: &str = "ai-agent-orchestration-guard-bash";
 
@@ -31,7 +32,7 @@ pub(super) fn scripts(doc: &Value) -> impl Iterator<Item = String> + '_ {
         .filter_map(|h| script(h["command"].as_str()?))
 }
 
-fn managed(cmd: &str) -> bool {
+fn managed(cmd: &str, launcher: &Path) -> bool {
     if script(cmd).is_some() {
         return true;
     }
@@ -39,10 +40,12 @@ fn managed(cmd: &str) -> bool {
         return false;
     };
     matches!(args.as_slice(), [config,exe,guard,agy]
-        if config.starts_with("ORCH_CONFIG=") && exe=="orch" && guard=="guard" && agy=="--agy")
+        if config.starts_with("ORCH_CONFIG=")
+            && (exe == "orch" || Path::new(exe) == launcher)
+            && guard == "guard" && agy == "--agy")
 }
 
-pub(crate) fn prune_agy(doc: &mut Value) {
+pub(crate) fn prune_agy(doc: &mut Value, launcher: &Path) {
     let Some(groups) = doc
         .get_mut(KEY)
         .and_then(|group| group.get_mut("PreToolUse"))
@@ -55,7 +58,11 @@ pub(crate) fn prune_agy(doc: &mut Value) {
             return true;
         };
         let empty = hooks.is_empty();
-        hooks.retain(|h| !h["command"].as_str().is_some_and(managed));
+        hooks.retain(|h| {
+            !h["command"]
+                .as_str()
+                .is_some_and(|cmd| managed(cmd, launcher))
+        });
         empty || !hooks.is_empty()
     });
     if groups.is_empty()
@@ -66,9 +73,13 @@ pub(crate) fn prune_agy(doc: &mut Value) {
     }
 }
 
-pub(in crate::domain::setup) fn merge(text: Option<&str>, command: &str) -> Option<String> {
+pub(in crate::domain::setup) fn merge(
+    text: Option<&str>,
+    command: &str,
+    launcher: &Path,
+) -> Option<String> {
     let mut doc: Value = serde_json::from_str(text?).ok()?;
-    prune_agy(&mut doc);
+    prune_agy(&mut doc, launcher);
     if doc == json!({}) || !doc.is_object() {
         return None;
     }

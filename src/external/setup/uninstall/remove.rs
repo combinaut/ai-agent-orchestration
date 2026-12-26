@@ -188,7 +188,7 @@ fn remove_managed_file(path: &Path, kept: &mut Vec<String>) -> Result<(), Error>
     let Some(mut doc) = shared::read_hooks(path, kept)? else {
         return Ok(());
     };
-    crate::domain::setup::prune_agy(&mut doc);
+    crate::domain::setup::prune_agy(&mut doc, &service_home::executable()?);
     if doc == serde_json::json!({}) {
         return Ok(fs::remove_file(path)?);
     }

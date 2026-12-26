@@ -167,7 +167,7 @@ fn check_guard_commands(first: &[String; 2], config: &Path) {
         let command = groups[0]["hooks"][0]["command"].as_str().unwrap();
         let mut expected = vec![
             format!("ORCH_CONFIG={}", config.display()),
-            "orch".into(),
+            env!("CARGO_BIN_EXE_orch").into(),
             "guard".into(),
         ];
         if extra {

@@ -18,7 +18,7 @@ mod events;
 pub(super) use events::EVENT_COMMAND;
 pub(crate) use events::EVENTS;
 pub(super) const SESSION: &str = "orch update hook || true";
-const GUARD: &str = "orch guard";
+pub(crate) use codex::codex_command;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Change {
@@ -113,7 +113,8 @@ fn event_commands(hooks: &Value, event: Event) -> Option<Vec<&str>> {
 }
 
 pub(super) fn guard_command(facts: &Facts) -> String {
-    format!("ORCH_CONFIG={} {GUARD}", quote(&facts.settings.path))
+    let exe = quote(&facts.layout.executable);
+    format!("ORCH_CONFIG={} {exe} guard", quote(&facts.settings.path))
 }
 
 fn needs_defaults(groups: &[Value], guard: &str) -> bool {

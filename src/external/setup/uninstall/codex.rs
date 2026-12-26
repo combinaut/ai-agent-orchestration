@@ -1,4 +1,5 @@
 use super::{Error, Record, fs, io, shared};
+use crate::domain::setup::hooks::codex_command;
 use serde_json::{Value, json};
 
 impl Record {
@@ -6,6 +7,7 @@ impl Record {
         for hooks in self.profiles.values() {
             hooks.remove(kept)?;
         }
+        let command = codex_command(&super::super::service_home::executable()?);
         for (path, created) in &self.codex_guards {
             if !path.exists() && !path.is_symlink() {
                 continue;
@@ -20,7 +22,7 @@ impl Record {
             let Some(mut doc) = shared::read_hooks(path, kept)? else {
                 continue;
             };
-            if !remove_guard(&mut doc) {
+            if !remove_guard(&mut doc, &command) {
                 kept.push(format!(
                     "{} because the Codex guard changed or was removed.",
                     path.display()
@@ -56,13 +58,14 @@ impl Record {
     }
 }
 
-fn remove_guard(doc: &mut Value) -> bool {
+fn remove_guard(doc: &mut Value, command: &str) -> bool {
     let Some(groups) = doc
         .pointer_mut("/hooks/PreToolUse")
         .and_then(Value::as_array_mut)
     else {
         return false;
     };
+    let current = json!({"type":"command","command":command});
     let guard = json!({"type":"command","command":"orch guard --codex"});
     for (index, group) in groups.iter_mut().enumerate() {
         if group["matcher"] != "Bash" {
@@ -71,7 +74,7 @@ fn remove_guard(doc: &mut Value) -> bool {
         let Some(list) = group.get_mut("hooks").and_then(Value::as_array_mut) else {
             continue;
         };
-        let Some(pos) = list.iter().position(|h| h == &guard) else {
+        let Some(pos) = list.iter().position(|h| h == &guard || h == &current) else {
             continue;
         };
         list.remove(pos);
@@ -81,4 +84,17 @@ fn remove_guard(doc: &mut Value) -> bool {
         return true;
     }
     false
+}
+
+#[test]
+fn removes_either_codex_launcher_and_keeps_custom_commands() {
+    let current = "'/home/test user/bin/orch' guard --codex";
+    for cmd in ["orch guard --codex", current] {
+        let mine = json!({"type":"command","command":"/other/orch guard --codex"});
+        let guard = json!({"type":"command","command":cmd});
+        let group = json!({"matcher":"Bash","hooks":[mine,guard]});
+        let mut doc = json!({"hooks":{"PreToolUse":[group]}});
+        assert!(remove_guard(&mut doc, current));
+        assert_eq!(doc["hooks"]["PreToolUse"][0]["hooks"], json!([mine]));
+    }
 }

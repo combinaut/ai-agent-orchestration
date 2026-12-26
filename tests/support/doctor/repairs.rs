@@ -69,6 +69,7 @@ fn cellar_upgrade_preserves_command_links() {
     fs::remove_dir_all(root.join("Cellar/orch/1")).unwrap();
     let alias = root.join(".local/bin/orch-doctor");
     assert_eq!(fs::read_link(alias).unwrap(), stable);
+    guards::check_launchers(root, &stable);
     for name in checks(root).as_object().unwrap().keys() {
         assert!(!name.starts_with(".local/bin/"), "{name}");
     }
@@ -85,6 +86,8 @@ fn doctor_alias_checks_the_installed_executable() {
     }
 }
 
+#[path = "repairs/guards.rs"]
+mod guards;
 #[path = "repairs/rules.rs"]
 mod rules;
 
