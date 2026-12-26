@@ -34,10 +34,21 @@ fn account_home() -> Option<PathBuf> {
 pub(super) fn executable() -> io::Result<PathBuf> {
     FIXTURE.with(|fixture| {
         fixture.get().map_or_else(
-            || std::env::current_exe()?.canonicalize(),
+            installed_executable,
             |f| Ok(f.executable.clone()),
         )
     })
+}
+
+fn installed_executable() -> io::Result<PathBuf> {
+    let exe = std::env::current_exe()?.canonicalize()?;
+    if let Some(prefix) = crate::external::update::prefix(&exe) {
+        let stable = prefix.join("bin/orch");
+        if stable.canonicalize().is_ok_and(|target| target == exe) {
+            return Ok(stable);
+        }
+    }
+    Ok(exe)
 }
 
 pub(crate) fn inject(fixture: Fixture) {

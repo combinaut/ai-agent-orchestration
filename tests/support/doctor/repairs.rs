@@ -5,6 +5,10 @@ fn install(root: &Path) {
     let exe = root.join(".local/bin/orch");
     fs::create_dir_all(exe.parent().unwrap()).unwrap();
     fs::copy(env!("CARGO_BIN_EXE_orch"), &exe).unwrap();
+    setup(root, &exe);
+}
+
+fn setup(root: &Path, exe: &Path) {
     let out = setup_command::configure(&mut Command::new(exe), root, "none")
         .env("ORCH_WATCHERS_SERVICE", "0")
         .arg("setup")
@@ -22,6 +26,31 @@ fn checks(root: &Path) -> serde_json::Value {
         .unwrap();
     let data: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     data["checks"].clone()
+}
+
+#[test]
+fn cellar_upgrade_preserves_command_links() {
+    let temp = home();
+    let root = &temp.path().canonicalize().unwrap();
+    let stable = root.join("bin/orch");
+    for version in ["1", "2"] {
+        let exe = root.join(format!("Cellar/orch/{version}/bin/orch"));
+        fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        fs::copy(env!("CARGO_BIN_EXE_orch"), &exe).unwrap();
+        if version == "2" {
+            fs::remove_file(&stable).unwrap();
+        }
+        std::os::unix::fs::symlink(&exe, &stable).unwrap();
+        if version == "1" {
+            setup(root, &stable);
+        }
+    }
+    fs::remove_dir_all(root.join("Cellar/orch/1")).unwrap();
+    let alias = root.join(".local/bin/orch-doctor");
+    assert_eq!(fs::read_link(alias).unwrap(), stable);
+    for name in checks(root).as_object().unwrap().keys() {
+        assert!(!name.starts_with(".local/bin/"), "{name}");
+    }
 }
 
 #[test]

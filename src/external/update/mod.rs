@@ -46,7 +46,7 @@ fn run(cmd: Exec, seconds: u64, label: &str) -> io::Result<Vec<u8>> {
     Ok(out.stdout)
 }
 
-fn prefix(exe: &Path) -> Option<PathBuf> {
+pub(super) fn prefix(exe: &Path) -> Option<PathBuf> {
     let root = exe.ancestors().find(|p| p.ends_with("Cellar"))?.parent()?;
     Some(root.to_owned())
 }
