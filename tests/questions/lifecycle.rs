@@ -163,17 +163,26 @@ fn interrupted_open() {
 }
 
 #[test]
-fn close_preserves_pending_answers_for_the_coordinator() {
+fn pending_answers_block_close_and_reuse_after_hide() {
     for suffix in ["answer", "answer.processing", "claim.answer.processing"] {
         let root = fixture();
         let d = root.path();
         fs::write(d.join(format!("why.{suffix}")), "yes").unwrap();
-        let out = command(d, false)
-            .args(["ask", "close", "why"])
-            .output()
-            .unwrap();
-        assert!(!out.status.success());
-        assert!(String::from_utf8_lossy(&out.stderr).contains("unread answer"));
+        assert!(
+            command(d, false)
+                .env("ROWS", OPEN)
+                .args(["ask", "hide", "why"])
+                .status()
+                .unwrap()
+                .success()
+        );
+        let refused = |args: [&str; 2]| {
+            let out = command(d, false).arg("ask").args(args).output().unwrap();
+            assert!(!out.status.success(), "{args:?}");
+            assert!(String::from_utf8_lossy(&out.stderr).contains("unread answer"));
+        };
+        refused(["close", "why"]);
+        refused(["why", "why.md"]);
         assert!(
             command(d, false)
                 .args(["watch", "answers", "--once", "--state-dir", "state"])

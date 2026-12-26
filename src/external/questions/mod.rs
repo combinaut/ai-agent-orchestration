@@ -171,7 +171,7 @@ pub(crate) fn ask(args: &[String]) -> Result<()> {
     let question = dir.canonicalize()?.join(format!("{slug}.md"));
     let duration = Duration::from_secs(if close || hide { 30 } else { 60 });
     let session = launch::Session::new(&values, paths.claude.home(), Instant::now() + duration)?;
-    if close {
+    if !hide {
         check_unread(&question, slug)?;
     }
     if close || hide {
