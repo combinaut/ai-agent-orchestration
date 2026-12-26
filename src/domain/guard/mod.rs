@@ -148,10 +148,22 @@ impl Scan<'_> {
     }
     fn github_alias(&mut self, words: &[&str], cwd: &Path, depth: u8) -> Denial {
         let args = attribution::github_args(words).ok()?;
-        let ["alias", "set", _, body, ..] = args else {
+        let ["alias", "set", rest @ ..] = args else {
             return None;
         };
-        self.check(body.strip_prefix('!')?, cwd, depth + 1, true)
+        let mut shell = false;
+        let mut flags = true;
+        let mut positional = rest.iter().copied().filter(|word| {
+            if !flags || !word.starts_with('-') {
+                return true;
+            }
+            flags = *word != "--";
+            shell |= matches!(*word, "-s" | "--shell");
+            false
+        });
+        let body = positional.nth(1)?;
+        let code = body.strip_prefix('!').or_else(|| shell.then_some(body))?;
+        self.check(code, cwd, depth + 1, true)
     }
     fn nested(&mut self, s: &Stage, cwd: &Path, depth: u8, strict: bool) -> Denial {
         let program = s.program()?;

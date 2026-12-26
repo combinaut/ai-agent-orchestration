@@ -145,14 +145,19 @@ fn github_shell_aliases_check_the_body() {
 fn check_alias(exe: &str) {
     use super::tests::FIXTURE;
     for (body, deny) in [("git push origin main", true), ("git status", false)] {
-        let command = format!("{exe} alias set p '!{body}'");
-        assert_eq!(
-            matches!(
-                decide(&FIXTURE, &command, Path::new("/")),
-                Decision::Deny(_)
-            ),
-            deny,
-            "{command}"
-        );
+        for alias in [
+            format!("p '!{body}'"),
+            format!("--clobber p '!{body}'"),
+            format!("-s p '{body}'"),
+            format!("--shell p '{body}'"),
+            format!("p --shell '{body}'"),
+        ] {
+            let command = format!("{exe} alias set {alias}");
+            assert_eq!(
+                matches!(decide(&FIXTURE, &command, Path::new("/")), Decision::Deny(_)),
+                deny,
+                "{command}"
+            );
+        }
     }
 }
