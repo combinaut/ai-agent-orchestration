@@ -20,6 +20,7 @@ struct Snapshot {
     cfg: Values,
     roster: Roster,
     closed: BTreeSet<String>,
+    paused: BTreeSet<String>,
     signals: signals::Signals,
 }
 pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Result<()> {
@@ -32,6 +33,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
         .collect();
     let signals = signals::collect(paths, &roster, now)?;
     let snap = Snapshot {
+        paused: idle::paused(paths, &cfg, &roster),
         checks: branch::collect(old, &roster, &cfg, now)?,
         cfg,
         roster,
@@ -125,6 +127,7 @@ mod tests {
                 ("ORCH_WAIT_REPEAT_S", "1800".into()),
             ]),
             closed: BTreeSet::new(),
+            paused: BTreeSet::new(),
             signals: signals::Signals::default(),
             roster: Roster {
                 owners_known: true,

@@ -4,7 +4,7 @@ mod questions;
 mod status;
 pub(super) mod submissions;
 use super::{Alert, Mode, Paths, Result, State, Store, values, watch};
-pub(super) use status::Status;
+pub(super) use status::{Status, paused};
 use std::{collections::BTreeMap, path::Path};
 
 pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Result<()> {

@@ -9,6 +9,9 @@ pub(super) fn observe(
     now: i64,
 ) {
     let leader = r.role == "architect";
+    if leader && s.paused.contains(&r.pane) {
+        return;
+    }
     let resumed = super::signals::resumed(r, &s.signals, old, next);
     let id = r.key();
     let key = format!(
@@ -142,4 +145,27 @@ pub(super) fn clear(old: &State, key: &str, value: &str, now: i64) -> Option<Ale
         " pane={fields} {minutes}m session={session} cleared (may be waiting on its own job)"
     );
     Some(Alert::clear(&message(name, &tail)))
+}
+
+pub(super) fn paused(
+    paths: &super::Paths,
+    cfg: &super::Values,
+    roster: &super::Roster,
+) -> super::BTreeSet<String> {
+    use crate::external::status_file;
+    let dir = status_file::directory(paths.claude.root(), &cfg["ORCH_USER_TODO_STATUS_DIR"]);
+    let mut paused = super::BTreeSet::new();
+    for row in roster.rows.iter().filter(|r| r.role == "architect") {
+        let name = row.name.strip_prefix("Architect::").unwrap_or(&row.name);
+        let files = status_file::filename(&row.workspace)
+            .into_iter()
+            .chain([format!("Architect::{name}.md"), format!("{name}.md")]);
+        let status = files
+            .filter(|file| !file.contains('/'))
+            .find_map(|file| super::watch::read(&dir.join(file), 256 * 1024).ok());
+        if status.as_deref().is_some_and(crate::watchers::todo::paused) {
+            paused.insert(row.pane.clone());
+        }
+    }
+    paused
 }

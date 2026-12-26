@@ -7,6 +7,12 @@ pub(crate) enum Status {
 pub(super) fn parse(text: &str) -> Status {
     crate::domain::todo::Source::waits(text).map_or(Status::Parked, Status::Active)
 }
+pub(in crate::watchers) fn paused(text: &str) -> bool {
+    text.split("```").step_by(2).flat_map(str::lines).any(|l| {
+        l.strip_prefix("Paused:")
+            .is_some_and(|s| !s.trim().is_empty())
+    })
+}
 #[cfg(test)]
 mod tests {
     use super::*;

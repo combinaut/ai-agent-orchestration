@@ -129,10 +129,7 @@ fn waiting(
             continue;
         };
         let text = watch::read(&dir.join(&file), 256 * 1024)?;
-        if text.split("```").step_by(2).flat_map(str::lines).any(|l| {
-            l.strip_prefix("Paused:")
-                .is_some_and(|s| !s.trim().is_empty())
-        }) {
+        if super::todo::paused(&text) {
             return Ok(None);
         }
         return Ok(Some(

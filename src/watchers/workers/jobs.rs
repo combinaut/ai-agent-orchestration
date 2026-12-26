@@ -30,7 +30,7 @@ pub(super) fn filter(
         else {
             return true;
         };
-        if !busy(&client.bin, pane, end, &pattern, next) {
+        if s.signals.asking.contains(pane) || !busy(&client.bin, pane, end, &pattern, next) {
             return true;
         }
         restore(&key, old, next);

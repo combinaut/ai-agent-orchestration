@@ -8,6 +8,7 @@ pub(super) struct Signals {
     pub events: Vec<(String, String, String)>,
     pub done: Vec<(String, String)>,
     pub wakes: Vec<String>,
+    pub asking: BTreeSet<String>,
     pub suppressed: BTreeSet<String>,
 }
 pub(super) fn collect(paths: &Paths, roster: &Roster, now: i64) -> Result<Signals> {
@@ -48,6 +49,7 @@ impl Signals {
                 && v["deadline"].as_f64().is_some_and(|d| d > now)
                 && v["cleanup"] != true
             {
+                self.asking.insert(pane);
                 self.add(v, signals::line(v));
             }
             return;
