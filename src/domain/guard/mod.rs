@@ -64,6 +64,11 @@ struct Scan<'a> {
     download: Option<String>,
 }
 
+fn github_poll(args: &[&str]) -> Denial {
+    use crate::domain::reviews::github::poll::{REFUSAL, read_only};
+    (!matches!(args, [] | ["-h" | "--help", ..]) && !read_only(args)).then(|| REFUSAL.into())
+}
+
 fn preliminary(stages: &mut [Stage], inherited: background::Job) -> Denial {
     if stages.iter().any(|s| s.exhausted) {
         return Some("Shell expansion exceeds the scan budget.".into());
@@ -118,12 +123,7 @@ impl Scan<'_> {
         let direct = s.candidates(&words).find_map(|w| {
             let (exe, args) = w.split_first()?;
             match base(exe) {
-                "orch" if args.starts_with(&["github", "poll"]) => {
-                    let poll = &args[2..];
-                    use crate::domain::reviews::github::poll::{REFUSAL, read_only};
-                    (!matches!(poll, [] | ["-h" | "--help", ..]) && !read_only(poll))
-                        .then(|| REFUSAL.into())
-                }
+                "orch" if args.starts_with(&["github", "poll"]) => github_poll(&args[2..]),
                 "git" => git::check(self.facts, cwd, args, raw, sequence),
                 "pkill" | "killall" => processes::direct(w),
                 "rg" | "fd" | "find" => search::check(self.facts, cwd, base(exe), args),

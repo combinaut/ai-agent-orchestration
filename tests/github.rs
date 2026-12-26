@@ -23,7 +23,8 @@ fn main() -> ExitCode {
     contracts::chained_alias();
     contracts::writes();
     contracts::poll_help_and_empty();
-    poll_reads_only();
+    poll_refuses_writes();
+    poll_accepts_reads();
     poll();
     contracts::lock_stays_with_poller();
     corrupt();
@@ -71,7 +72,7 @@ fn sandbox(path: &Path) -> Command {
         .arg("github");
     cmd
 }
-fn poll_reads_only() {
+fn poll_refuses_writes() {
     for args in [
         &["pr", "merge", "5"][..],
         &["api", "-X", "DELETE", "repos/a/b"],
@@ -96,6 +97,8 @@ fn poll_reads_only() {
         assert!(String::from_utf8_lossy(&out.stderr).contains("orch github write"));
         assert!(!root.path().join("github.json").exists());
     }
+}
+fn poll_accepts_reads() {
     for args in [
         &["pr", "view", "5"][..],
         &["run", "list"],

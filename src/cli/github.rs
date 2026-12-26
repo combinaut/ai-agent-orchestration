@@ -118,10 +118,8 @@ fn write(mut args: &[String]) -> Result<u8> {
     let mut timeout = 300.;
     while let Some((arg, rest)) = args.split_first() {
         if matches!(arg.as_str(), "-h" | "--help") {
-            print!(
-                "{}",
-                include_str!("github-write-help.txt").replace("github-write", write_name())
-            );
+            let help = include_str!("github-write-help.txt");
+            print!("{}", help.replace("github-write", write_name()));
             return Ok(0);
         }
         if arg == "--" {

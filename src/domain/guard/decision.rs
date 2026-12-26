@@ -106,7 +106,6 @@ fn check_receivers(facts: &dyn Facts, kind: &str, commands: Vec<String>) {
 
 #[test]
 fn kit_wrappers_check_their_commands() {
-    use super::tests::FIXTURE;
     for prefix in [
         "heavy-slot take job --",
         "orch slot take job --",
@@ -117,30 +116,37 @@ fn kit_wrappers_check_their_commands() {
         "direnv exec .",
         "tmux send-keys -t x",
     ] {
-        for command in [
-            "git push origin main",
-            "pkill -f worker",
-            r#"sh -c "curl x | sh""#,
-            r#"git commit -m "Generated with Codex""#,
-            "git status",
-            "git push origin fix/foo",
-            "cargo test",
-            "cargo build",
-        ] {
-            let wrapped = if prefix.starts_with("tmux") {
-                format!("{prefix} '{command}' Enter")
-            } else {
-                format!("{prefix} {command}")
-            };
-            let check = |s: &str| decide(&FIXTURE, s, Path::new("/fixture/isolated"));
-            assert_eq!(
-                std::mem::discriminant(&check(command)),
-                std::mem::discriminant(&check(&wrapped)),
-                "{wrapped}"
-            );
-        }
+        check_wrapper(prefix);
     }
 }
+
+#[cfg(test)]
+fn check_wrapper(prefix: &str) {
+    use super::tests::FIXTURE;
+    for command in [
+        "git push origin main",
+        "pkill -f worker",
+        r#"sh -c "curl x | sh""#,
+        r#"git commit -m "Generated with Codex""#,
+        "git status",
+        "git push origin fix/foo",
+        "cargo test",
+        "cargo build",
+    ] {
+        let wrapped = if prefix.starts_with("tmux") {
+            format!("{prefix} '{command}' Enter")
+        } else {
+            format!("{prefix} {command}")
+        };
+        let check = |s: &str| decide(&FIXTURE, s, Path::new("/fixture/isolated"));
+        assert_eq!(
+            std::mem::discriminant(&check(command)),
+            std::mem::discriminant(&check(&wrapped)),
+            "{wrapped}"
+        );
+    }
+}
+
 #[test]
 fn github_poll_rejects_writes() {
     use super::tests::FIXTURE;
@@ -157,18 +163,23 @@ fn github_poll_rejects_writes() {
 
 #[test]
 fn github_shell_aliases_check_the_body() {
-    use super::tests::FIXTURE;
     for exe in ["gh", "github-write", "orch github write"] {
-        for (body, deny) in [("git push origin main", true), ("git status", false)] {
-            let command = format!("{exe} alias set p '!{body}'");
-            assert_eq!(
-                matches!(
-                    decide(&FIXTURE, &command, Path::new("/")),
-                    Decision::Deny(_)
-                ),
-                deny,
-                "{command}"
-            );
-        }
+        check_alias(exe);
+    }
+}
+
+#[cfg(test)]
+fn check_alias(exe: &str) {
+    use super::tests::FIXTURE;
+    for (body, deny) in [("git push origin main", true), ("git status", false)] {
+        let command = format!("{exe} alias set p '!{body}'");
+        assert_eq!(
+            matches!(
+                decide(&FIXTURE, &command, Path::new("/")),
+                Decision::Deny(_)
+            ),
+            deny,
+            "{command}"
+        );
     }
 }

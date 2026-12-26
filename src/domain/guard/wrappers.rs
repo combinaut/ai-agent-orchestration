@@ -23,15 +23,7 @@ fn options(wrapper: &str) -> Option<&'static str> {
 }
 pub(super) fn unwrap(stage: &mut Stage) {
     let mut words = std::mem::take(&mut stage.args).into_iter().peekable();
-    while words
-        .next_if(|a| {
-            matches!(
-                a.as_str(),
-                "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
-            )
-        })
-        .is_some()
-    {}
+    skip_keywords(&mut words);
     coproc(&mut words);
     let mut prefix = vec![];
     loop {
@@ -48,7 +40,6 @@ pub(super) fn unwrap(stage: &mut Stage) {
         };
         let name = words.next().unwrap_or_default();
         let wrapper = base(&name);
-
         stage.wrapper.get_or_insert_with(|| wrapper.to_owned());
         stage.xargs |= wrapper == "xargs";
         flags(&mut words, opts, wrapper, stage);
@@ -190,4 +181,16 @@ pub(super) fn guarded(name: &str) -> bool {
         name,
         "tmux" | "herdr" | "pi" | "agy" | "git" | "gh" | "pkill" | "killall" | "rg" | "find" | "fd"
     )
+}
+
+fn skip_keywords(words: &mut Words) {
+    while words
+        .next_if(|a| {
+            matches!(
+                a.as_str(),
+                "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
+            )
+        })
+        .is_some()
+    {}
 }

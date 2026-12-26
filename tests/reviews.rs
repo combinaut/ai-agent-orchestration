@@ -65,7 +65,9 @@ fn run_suite() {
         .output()
         .unwrap();
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("gh api graphql returned invalid JSON"));
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("gh api graphql returned invalid JSON")
+    );
     let result = cmd(dir)
         .args(["reviews", "dispatch-queue", "--repo", "acme/app"])
         .output()

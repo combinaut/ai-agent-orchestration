@@ -16,8 +16,7 @@ pub(crate) fn read_only(args: &[&str]) -> bool {
     matches!(
         args,
         ["pr", "view" | "list" | "status" | "checks" | "diff", ..]
-            | ["issue", "view" | "list" | "status", ..]
-            | ["repo", "view" | "list" | "status", ..]
+            | ["issue" | "repo", "view" | "list" | "status", ..]
             | ["run", "view" | "list" | "watch", ..]
             | [
                 "workflow" | "release" | "gist" | "label" | "project",
