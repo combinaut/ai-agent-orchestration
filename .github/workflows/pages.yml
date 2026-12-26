@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - .github/workflows/pages.yml
       - get.sh
       - 'site/**'
   workflow_dispatch:
@@ -27,7 +28,9 @@ jobs:
       - name: Stage the installer site
         run: sh site/build.sh _site
       - name: Check installer bytes
-        run: cmp get.sh _site/install
+        run: |
+          cmp get.sh _site/install
+          cmp site/install-pre.sh _site/install-pre
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site
