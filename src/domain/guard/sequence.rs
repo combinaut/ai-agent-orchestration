@@ -5,6 +5,7 @@ use std::path::Path;
 pub(super) struct Sequence<'a> {
     pub(super) pipe: Vec<Vec<&'a str>>,
     pub(super) switched: bool,
+    pub(super) selection: Option<&'a Stage>,
 }
 
 impl Scan<'_> {
@@ -18,7 +19,8 @@ impl Scan<'_> {
     ) -> Denial {
         let mut dirs = directories::Directories::new(cwd);
         let mut sequence = Sequence::default();
-        for stage in stages {
+        for (index, stage) in stages.iter().enumerate() {
+            sequence.selection = preceding_switch(&stages[..index], stage);
             if let Some(url) = &stage.download {
                 self.download.get_or_insert_with(|| url.clone());
             }
@@ -50,4 +52,22 @@ impl Scan<'_> {
             .iter()
             .find_map(|stage| stage.input_error.map(str::to_owned))
     }
+}
+
+fn preceding_switch<'a>(before: &'a [Stage], push: &Stage) -> Option<&'a Stage> {
+    use super::{git::Action, shell::End};
+    if push.direct_git != Some(Action::Push) {
+        return None;
+    }
+    let (switch, earlier) = before.split_last()?;
+    if switch.direct_git != Some(Action::Switch) || switch.end != End::And {
+        return None;
+    }
+    if earlier
+        .last()
+        .is_some_and(|s| matches!(s.end, End::Or | End::Pipe | End::PipeBoth))
+    {
+        return None;
+    }
+    Some(switch)
 }

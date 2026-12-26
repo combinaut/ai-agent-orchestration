@@ -22,6 +22,7 @@ fn options(wrapper: &str) -> Option<&'static str> {
     }
 }
 pub(super) fn unwrap(stage: &mut Stage) {
+    stage.direct_git = super::git::Action::direct(&stage.args);
     let mut words = std::mem::take(&mut stage.args).into_iter().peekable();
     skip_keywords(&mut words);
     coproc(&mut words);
