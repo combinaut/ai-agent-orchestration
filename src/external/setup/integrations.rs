@@ -22,7 +22,7 @@ pub(super) fn inspect(
     Ok(integration)
 }
 
-fn claude_version() -> Option<semver::Version> {
+pub(super) fn claude_version() -> Option<semver::Version> {
     let bin = which::which("claude").ok()?;
     let output = child::run(bin, |cmd| cmd.arg("--version")).ok()?;
     if !output.status.success() {

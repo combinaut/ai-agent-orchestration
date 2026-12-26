@@ -22,6 +22,10 @@ pub(in crate::domain::setup) fn settings(facts: &Facts, path: &Path) -> Result<V
 }
 
 pub(in crate::domain::setup) fn refusal(facts: &Facts) -> Option<String> {
+    claude_refusal(facts).or_else(|| super::codex::guard(facts).err())
+}
+
+pub(in crate::domain::setup) fn claude_refusal(facts: &Facts) -> Option<String> {
     if facts.links_only {
         return None;
     }
@@ -32,7 +36,7 @@ pub(in crate::domain::setup) fn refusal(facts: &Facts) -> Option<String> {
             "{}: invalid SessionStart or PreToolUse hook groups",
             path.display()
         )),
-        Ok(_) => super::codex::guard(facts).err(),
+        Ok(_) => None,
     }
 }
 

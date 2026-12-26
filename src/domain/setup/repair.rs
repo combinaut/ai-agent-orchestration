@@ -88,6 +88,7 @@ impl Repair {
         match self {
             Self::Codex => {
                 path == &layout.codex.join("AGENTS.md")
+                    || path == &layout.codex_rules()
                     || path.starts_with(layout.home.join(".agents/skills"))
                     || facts.shared_skills_alias && path.starts_with(layout.claude().join("skills"))
             }

@@ -153,15 +153,20 @@ fn check_hooks(ctx: &Context) -> DoneCheck {
     let findings = [
         doctor::configuration(&ctx.values),
         ctx.gemini(),
-        ctx.codex()
-            .and_then(|finding| {
+        ctx.codex().map_or_else(
+            |e| Finding::bad(format!("Codex rules check failed: {e}")),
+            |finding| {
                 if finding.ok {
-                    ctx.skills()
+                    crate::external::setup::kit_checks(&ctx.values)
+                        .into_iter()
+                        .map(|check| check.result)
+                        .find(|item| !item.ok)
+                        .unwrap_or(finding)
                 } else {
-                    Ok(finding)
+                    finding
                 }
-            })
-            .unwrap_or_else(|e| Finding::bad(format!("Codex rules check failed: {e}"))),
+            },
+        ),
     ];
     if findings.iter().all(|f| f.ok) {
         DoneCheck::good("Hooks and skills in place")

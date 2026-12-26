@@ -148,28 +148,6 @@ impl Context {
         }
         Ok(Finding::good("Codex rules are installed."))
     }
-    pub(super) fn skills(&self) -> Result<Finding> {
-        if !enabled(&self.values, "codex") {
-            return Ok(Finding::good("Codex is disabled."));
-        }
-        let skills = self.home.join(".agents/skills");
-        let missing = files(&self.clone.join("skills"))?
-            .into_iter()
-            .filter(|p| p.is_dir())
-            .filter_map(|p| {
-                let name = p.file_name()?;
-                (!same(&p, &skills.join(name))).then(|| name.to_string_lossy().into_owned())
-            })
-            .collect::<Vec<_>>();
-        if !missing.is_empty() {
-            return Ok(Finding::bad(format!(
-                "Run orch setup; not linked in ~/.agents/skills: {}.",
-                missing.join(", ")
-            ))
-            .with_repair(Repair::Codex));
-        }
-        Ok(Finding::good("Codex rules and skills are installed."))
-    }
 }
 pub(super) fn watcher_health(values: &crate::domain::settings::Values, dir: &Path) -> Finding {
     if values

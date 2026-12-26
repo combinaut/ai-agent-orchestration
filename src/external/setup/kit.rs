@@ -34,6 +34,9 @@ fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
         ..Facts::default()
     };
     facts.entries.extend(files::rule_entries(&facts.layout)?);
+    if HerdrHook::Claude.enabled(&facts.settings) {
+        facts.integration.claude_version = super::integrations::claude_version();
+    }
     check(&facts, checks);
     if !facts.layout.repo.try_exists()? {
         return Ok(());
@@ -43,10 +46,12 @@ fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
         revision: "HEAD",
     };
     facts.inventory = files::inventory(&source)?;
+    facts.instructions = files::rules(&facts.layout, &source, &facts.inventory)?;
+    crate::domain::setup::check_rules(&facts, checks, enabled(values, "gemini"));
     facts
         .entries
         .extend(files::links(&facts.layout, &facts.inventory, None)?);
     facts.shared_skills_alias = files::shared_skills_alias(&facts.layout);
-    facts.check_links(checks);
+    facts.check_links(checks, enabled(values, "gemini"));
     Ok(())
 }

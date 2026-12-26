@@ -134,7 +134,7 @@ impl Hooks {
     fn prune(&self, doc: &mut Value) {
         for key in crate::domain::setup::hooks::EVENTS.map(|(event, _)| event) {
             changes::prune_list(&mut doc["hooks"], key, |groups| {
-                groups.retain_mut(|g| self.keep(g))
+                groups.retain_mut(|g| self.keep(g));
             });
         }
         changes::prune_list(&mut doc["permissions"], "allow", |entries| {

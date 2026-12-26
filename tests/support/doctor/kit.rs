@@ -73,3 +73,34 @@ fn session_start_hooks_have_distinct_findings() {
             .contains("orch claude-event")
     );
 }
+
+#[test]
+fn broken_claude_settings_are_reported() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    fs::create_dir(home.join(".claude")).unwrap();
+    for invalid in ["{ broken", r#"{"hooks":{"PreToolUse":{}}}"#] {
+        fs::write(home.join(".claude/settings.json"), invalid).unwrap();
+        let output = doctor(home).output().unwrap();
+        let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(data["checks"]["Claude Bash guard"]["ok"], false);
+    }
+}
+
+#[test]
+fn doctor_checks_planned_rules_and_gemini_guard() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let plugin = home.join(".gemini/config/plugins/ai-agent-orchestration");
+    fs::create_dir_all(&plugin).unwrap();
+    fs::write(plugin.join("hooks.json"), "{}").unwrap();
+    let output = doctor(home)
+        .env("ORCH_INSTALL_DIR", env!("CARGO_MANIFEST_DIR"))
+        .env("ORCH_PROVIDERS", "claude,gemini")
+        .output()
+        .unwrap();
+    let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+    for name in ["Claude rules", "Gemini guard"] {
+        assert_eq!(data["checks"][name]["ok"], false, "{name}");
+    }
+}
