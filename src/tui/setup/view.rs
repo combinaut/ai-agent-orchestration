@@ -165,7 +165,8 @@ impl App {
             .map(|r| fit_choice(&format!("{prefix}{}", theme::clean(r)), width))
             .collect();
         let heights: Vec<usize> = items.iter().map(ListItem::height).collect();
-        if heights.iter().sum::<usize>() <= usize::from(area.height) {
+        let marker = super::lines::overflow(&mut area, &heights);
+        if marker.is_none() {
             *self.list.offset_mut() = 0;
         }
         f.render_stateful_widget(
@@ -181,6 +182,11 @@ impl App {
             }
             self.hits.push((Rect::new(area.x, y, area.width, h), idx));
             y += h;
+        }
+        if let Some(rect) = marker {
+            let above = self.list.offset();
+            let below = options.len().saturating_sub(above + self.hits.len());
+            super::lines::more(f, rect, above, below);
         }
     }
 }

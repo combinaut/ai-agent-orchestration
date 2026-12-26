@@ -88,3 +88,20 @@ pub(super) fn stop(app: &App) -> Paragraph<'static> {
     ))
     .bold()
 }
+
+pub(super) fn overflow(area: &mut Rect, heights: &[usize]) -> Option<Rect> {
+    if heights.iter().sum::<usize>() <= usize::from(area.height) || area.height < 2 {
+        return None;
+    }
+    area.height -= 1;
+    Some(Rect::new(area.x, area.bottom(), area.width, 1))
+}
+
+pub(super) fn more(f: &mut Frame, area: Rect, above: usize, below: usize) {
+    let label = match (above, below) {
+        (0, n) => format!("  ↓ {n} more"),
+        (n, 0) => format!("  ↑ {n} more"),
+        (a, b) => format!("  ↑ {a}   ↓ {b} more"),
+    };
+    f.render_widget(Paragraph::new(label).style(theme::HINT), area);
+}
