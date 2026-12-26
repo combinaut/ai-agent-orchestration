@@ -14,6 +14,7 @@ fn broken_settings_leave_integrations_unknown() {
         "Gemini rules",
         "Codex rules",
         "Guard hooks",
+        "agy version",
     ] {
         assert_eq!(
             data["checks"][name]["message"], "unknown: fix settings first",
@@ -95,7 +96,7 @@ esac"#,
         .output()
         .unwrap();
     let data: Value = serde_json::from_slice(&output.stdout).unwrap();
-    for name in ["Herdr settings", "Herdr plugins"] {
+    for name in ["Herdr settings", "Herdr plugins", "Herdr sidebar font"] {
         assert_eq!(data["checks"][name]["ok"], false, "{name}");
     }
 }
@@ -159,4 +160,13 @@ fn doctor_checks_planned_rules_and_gemini_guard() {
     }
     let rule = plugin.join("rules/claude-personal.md");
     assert_eq!(data["checks"][rule.to_str().unwrap()]["ok"], false);
+}
+
+#[test]
+fn signed_out_github_needs_login() {
+    let root = tempfile::tempdir().unwrap();
+    fake(root.path(), "gh", "exit 1");
+    let output = doctor(root.path()).output().unwrap();
+    let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(data["checks"]["GitHub sign-in"]["ok"], false);
 }

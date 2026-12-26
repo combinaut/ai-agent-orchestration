@@ -55,6 +55,7 @@ fn open(client: &Client, values: &Values, inside: bool) -> Result<()> {
     loop {
         match decide(inside, listing.as_ref())? {
             Action::Boot => {
+                eprintln!("Starting Herdr and your Coordinator ...");
                 let (agents, own_server) = boot(client)?;
                 listing = Some(agents);
                 booted = own_server;
@@ -187,9 +188,10 @@ fn launch(client: &Client, values: &Values, listing: Option<&Value>, booted: boo
 fn check_claude() -> Result<()> {
     match child::run("claude", |c| c.args(["auth", "status"])) {
         Ok(out) if out.status.success() => Ok(()),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Err(Error::Unavailable(
-            "Install Claude Code with npm install -g @anthropic-ai/claude-code, then sign in with claude auth login.",
-        )),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Err(Error::Message(format!(
+            "Install Claude Code with `{}`, then sign in with `claude auth login`.",
+            crate::domain::agents::providers::wizard::CLAUDE_INSTALL
+        ))),
         _ => Err(Error::Unavailable(
             "Sign in with claude auth login, then retry.",
         )),

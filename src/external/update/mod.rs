@@ -118,7 +118,7 @@ pub(crate) fn doctor_offer() -> Option<io::Result<Offer>> {
     let install = installation().ok()?;
     let offer = locks::folder()
         .and_then(|dir| locks::check(&dir).map_err(locks::busy))
-        .and_then(|_lock| install.offer(CHECK_SECONDS, false));
+        .and_then(|_lock| install.release_offer(CHECK_SECONDS, false));
     Some(offer)
 }
 

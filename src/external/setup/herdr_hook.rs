@@ -5,6 +5,7 @@ use subprocess::Exec;
 pub(crate) const STATUS: [&str; 2] = ["integration", "status"];
 use crate::domain::setup::HerdrHook;
 mod target;
+pub(crate) use target::codex_hooks;
 pub(super) use target::target;
 
 #[derive(PartialEq, Eq)]

@@ -1,6 +1,6 @@
 use super::{Probes, io};
 use signal_hook::{
-    consts::{SIGINT, SIGTERM},
+    consts::{SIGHUP, SIGINT, SIGTERM},
     iterator::Signals,
 };
 use std::sync::OnceLock;
@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 pub(super) static DOWNLOADS: OnceLock<Probes> = OnceLock::new();
 
 pub(crate) fn watch_downloads(interactive: bool) -> io::Result<()> {
-    let mut signals = Signals::new([SIGINT, SIGTERM])?;
+    let mut signals = Signals::new([SIGHUP, SIGINT, SIGTERM])?;
     let probes = DOWNLOADS.get_or_init(Probes::default).clone();
     std::thread::Builder::new()
         .name("setup-signals".into())

@@ -27,6 +27,7 @@ pub(super) fn stage(repo: &Path) -> Result<Option<tempfile::TempDir>, Error> {
     let dir = tempfile::Builder::new()
         .prefix("orch-setup-")
         .tempdir_in(stage)?;
+    eprintln!("Getting the kit ...");
     let result = child::timed("git", child::DOWNLOAD, |c| {
         c.args(["clone", "-q", "--", &url]).arg(dir.path())
     })?;

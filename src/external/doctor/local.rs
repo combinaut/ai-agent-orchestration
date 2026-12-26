@@ -63,6 +63,14 @@ pub(super) fn unknown() -> Finding {
 }
 
 impl Context {
+    pub(super) fn github(&self) -> Result<Finding> {
+        let output = self.output(Exec::cmd("gh").args(["auth", "status"]))?;
+        Ok(if output.status.success() {
+            Finding::good("GitHub CLI is signed in.")
+        } else {
+            Finding::bad("GitHub authentication failed. Run gh auth login.")
+        })
+    }
     fn watchers(&self) -> Finding {
         watcher_health(&self.values, &self.state.join("watchers"))
     }

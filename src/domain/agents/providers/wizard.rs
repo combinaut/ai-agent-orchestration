@@ -9,6 +9,8 @@ pub(crate) struct Tool {
     pub known: &'static [&'static str],
 }
 
+pub(crate) const CLAUDE_INSTALL: &str = "curl -fsSL https://claude.ai/install.sh | bash";
+
 const CLAUDE_MODELS: &[&str] = &[
     "claude-fable-5-2",
     "claude-opus-5-6",
@@ -115,7 +117,7 @@ impl Tool {
 
     pub(crate) fn install(&self) -> &'static str {
         match self.id {
-            "claude" => "curl -fsSL https://claude.ai/install.sh | bash",
+            "claude" => CLAUDE_INSTALL,
             "codex" => "npm install -g @openai/codex",
             "gemini" => "curl -fsSL https://antigravity.google/cli/install.sh | bash",
             "cursor" => "curl -fsSL https://cursor.com/install | bash",

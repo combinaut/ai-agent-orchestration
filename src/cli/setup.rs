@@ -63,11 +63,11 @@ impl Setup {
             return Ok(ExitCode::SUCCESS);
         }
         let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
-        crate::external::setup::child::watch_downloads(interactive)?;
-        let mut session = Session::open(self.links_only, self.env)?;
         if interactive {
-            return crate::tui::setup::run(&mut session);
+            return crate::tui::setup::run(self.links_only, self.env);
         }
+        crate::external::setup::child::watch_downloads(false)?;
+        let session = Session::open(self.links_only, self.env)?;
         plain::run(&session)?;
         crate::external::setup::radar_choice(&session.facts, false)?;
         Ok(ExitCode::SUCCESS)

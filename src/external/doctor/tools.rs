@@ -32,13 +32,16 @@ fn agy_url() -> Result<String> {
 }
 impl Context {
     pub(super) fn version(&self, tool: &str) -> Result<Finding> {
+        if tool == "agy" && self.values.is_empty() {
+            return Ok(super::local::unknown());
+        }
         let name = if tool == "herdr" {
             self.herdr()
         } else {
             tool.into()
         };
         let Some(binary) = program(&name) else {
-            if tool == "agy" && !self.values.is_empty() && !enabled(&self.values, "gemini") {
+            if tool == "agy" && !enabled(&self.values, "gemini") {
                 return Ok(Finding::good(
                     "Gemini is disabled and agy is not installed.",
                 ));

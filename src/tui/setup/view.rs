@@ -4,7 +4,7 @@ use ratatui::{
         Constraint::{Length, Min},
         Layout, Rect,
     },
-    style::{Color, Stylize},
+    style::Stylize,
     text::Text,
     widgets::{Gauge, List, ListItem, Paragraph},
 };
@@ -24,7 +24,7 @@ impl App {
             f.render_widget(super::lines::stop(self), area);
             return;
         }
-        let hint = widgets::paragraph(theme::clean(&self.error).into()).fg(Color::Indexed(147));
+        let hint = widgets::paragraph(theme::clean(&self.error).into()).style(theme::HINT);
         let keys = self.footer();
         let info = if self.stage == Stage::Install {
             1
