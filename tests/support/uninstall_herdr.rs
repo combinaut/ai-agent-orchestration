@@ -1,6 +1,37 @@
 use super::*;
 
 #[test]
+fn uninstall_keeps_personal_empty_lists() {
+    for edited in [false, true] {
+        let temp = fixture();
+        let root = temp.path();
+        let mut install = command(root, &["setup"]);
+        install.env("ORCH_ENV", "none");
+        output(install);
+        let path = root.join(SETTINGS);
+        let personal = "{ \"hooks\": {\"Stop\": []}, \"permissions\": {\"allow\": []} }";
+        let mut doc: serde_json::Value = serde_json::from_str(personal).unwrap();
+        if edited {
+            let installed: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            doc["statusLine"] = installed["statusLine"].clone();
+            fs::write(&path, doc.to_string()).unwrap();
+        } else {
+            fs::write(&path, personal).unwrap();
+        }
+        output(command(root, &["uninstall", "--yes"]));
+        let text = fs::read_to_string(path).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&text).unwrap(),
+            serde_json::from_str::<serde_json::Value>(personal).unwrap()
+        );
+        if !edited {
+            assert_eq!(text, personal);
+        }
+    }
+}
+
+#[test]
 fn uninstall_prunes_empty_codex_hook_groups() {
     let temp = fixture();
     let root = temp.path();

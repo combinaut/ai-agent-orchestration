@@ -54,30 +54,6 @@ impl super::Record {
     }
 }
 
-pub(super) fn generated_only(doc: &Value) -> bool {
-    let mut rest = doc.clone();
-    for key in crate::domain::setup::hooks::EVENTS.map(|(event, _)| event) {
-        if rest["hooks"][key] == serde_json::json!([])
-            && let Some(hooks) = rest["hooks"].as_object_mut()
-        {
-            hooks.remove(key);
-        }
-    }
-    if rest["permissions"]["allow"] == serde_json::json!([])
-        && let Some(obj) = rest["permissions"].as_object_mut()
-    {
-        obj.remove("allow");
-    }
-    for key in ["hooks", "permissions"] {
-        if rest[key] == serde_json::json!({})
-            && let Some(obj) = rest.as_object_mut()
-        {
-            obj.remove(key);
-        }
-    }
-    rest == serde_json::json!({})
-}
-
 pub(super) fn prune_list(parent: &mut Value, key: &str, prune: impl FnOnce(&mut Vec<Value>)) {
     let Some(map) = parent.as_object_mut() else {
         return;

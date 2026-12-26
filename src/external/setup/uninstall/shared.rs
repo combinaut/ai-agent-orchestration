@@ -122,7 +122,7 @@ impl Hooks {
         if before == doc {
             return Ok(());
         }
-        if self.created && changes::generated_only(&doc) {
+        if self.created && doc == serde_json::json!({}) {
             fs::remove_file(&self.path)?;
             return Ok(());
         }
