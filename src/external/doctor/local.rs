@@ -53,11 +53,6 @@ pub(super) const CHECKS: &[Probe] = &[
         |ctx| Ok(ctx.gemini()),
     ),
     (
-        "Codex rules",
-        "Run orch setup and read its Codex lines.",
-        Context::codex,
-    ),
-    (
         "Worktrees",
         "Inspect git worktree list in the install and workspace clones.",
         Context::worktrees,
@@ -125,6 +120,9 @@ impl Context {
         Finding::good("Gemini rules and guard are installed.")
     }
     pub(super) fn codex(&self) -> Result<Finding> {
+        self.codex_rules(false)
+    }
+    pub(super) fn codex_rules(&self, planned: bool) -> Result<Finding> {
         if self.values.is_empty() {
             return Ok(unknown());
         }
@@ -132,8 +130,8 @@ impl Context {
             return Ok(Finding::good("Codex is disabled."));
         }
         let path = self.codex.join("AGENTS.md");
-        if !path.is_file()
-            || !same(&path, &self.home.join(".claude/CLAUDE.md")) && !doctor::markers(&read(&path)?)
+        if !planned && (!path.is_file()
+            || !same(&path, &self.home.join(".claude/CLAUDE.md")) && !doctor::markers(&read(&path)?))
         {
             return Ok(
                 Finding::bad("Run orch setup and fix any Codex marker problem it reports.")
@@ -146,7 +144,7 @@ impl Context {
                 "Empty or remove AGENTS.override.md; it hides the Codex rules.",
             ));
         }
-        Ok(Finding::good("Codex rule markers are present."))
+        Ok(Finding::good("Codex instructions are in place."))
     }
 }
 pub(super) fn watcher_health(values: &crate::domain::settings::Values, dir: &Path) -> Finding {

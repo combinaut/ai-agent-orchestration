@@ -18,6 +18,12 @@ fn setup(root: &Path, exe: &Path) {
 }
 
 fn checks(root: &Path) -> serde_json::Value {
+    for name in ["curl", "codex", "brew"] {
+        let stub = root.join("bin").join(name);
+        if !stub.exists() {
+            std::os::unix::fs::symlink("/usr/bin/false", stub).unwrap();
+        }
+    }
     let mut cmd = Command::new(root.join(".local/bin/orch-doctor"));
     let out = setup_command::configure(&mut cmd, root, "none")
         .env("ORCH_WATCHERS_SERVICE", "0")
@@ -63,6 +69,9 @@ fn doctor_alias_checks_the_installed_executable() {
         assert!(!name.starts_with(".local/bin/"), "{name} {check}");
     }
 }
+
+#[path = "repairs/rules.rs"]
+mod rules;
 
 #[test]
 fn doctor_reports_rules_that_setup_writes_or_skips() {

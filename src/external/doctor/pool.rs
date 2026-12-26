@@ -32,7 +32,7 @@ enum Task {
 impl Task {
     fn run(&self, ctx: &Context) -> Vec<Check> {
         let check = match *self {
-            Self::Kit => return crate::external::setup::kit_checks(&ctx.values),
+            Self::Kit => return kit(ctx),
             Self::Local(i) => {
                 let (name, hint, check) = local::CHECKS[i];
                 checked(name, hint, check(ctx))
@@ -58,6 +58,20 @@ impl Task {
         };
         vec![check]
     }
+}
+
+fn kit(ctx: &Context) -> Vec<Check> {
+    let mut checks = if ctx.values.is_empty() {
+        Vec::new()
+    } else {
+        crate::external::setup::kit_checks(&ctx.values)
+    };
+    let planned = ctx.clone.is_dir() && !checks.iter().any(|c| c.name == "Kit files");
+    let codex = checked("Codex rules", "Run orch setup and read its Codex lines.", ctx.codex_rules(planned));
+    if !codex.result.ok || !checks.iter().any(|c| c.name == "Codex AGENTS.md") {
+        checks.push(codex);
+    }
+    checks
 }
 
 pub(crate) fn inspect(
@@ -104,7 +118,7 @@ fn tasks(ctx: &Context, advisor: bool) -> Vec<Task> {
             }),
     );
     tasks.extend(["claude", "codex", "agy", "herdr"].map(Task::Version));
-    if !advisor && !ctx.values.is_empty() {
+    if !advisor {
         tasks.push(Task::Kit);
     }
     tasks

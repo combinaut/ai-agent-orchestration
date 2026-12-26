@@ -17,6 +17,8 @@ impl Facts {
                 && path == &self.layout.codex.join("AGENTS.md")
             {
                 "is your CLAUDE.md"
+            } else if self.instructions.shared_personal && path == &self.layout.codex.join("AGENTS.md") {
+                "is a personal Claude rule"
             } else {
                 "cannot resolve symlink"
             };

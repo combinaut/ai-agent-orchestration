@@ -4,6 +4,9 @@ use std::path::Path;
 pub(crate) fn check_rules(facts: &Facts, checks: &mut Vec<Check>, gemini: bool) {
     let writes = rules::sync(facts, &mut Vec::new());
     let mut skipped = facts.skipped_rules();
+    if facts.instructions.shared_claude || facts.instructions.shared_personal {
+        skipped.remove(&facts.layout.codex.join("AGENTS.md"));
+    }
     if let Some(reason) = rules::codex_rules::refusal(facts) {
         skipped.insert(facts.layout.codex_rules(), reason);
     }

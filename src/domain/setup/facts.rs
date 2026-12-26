@@ -13,7 +13,6 @@ pub(crate) enum Checkout {
     Unpublished,
     NoUpstream,
 }
-
 #[derive(Default, Debug, PartialEq, Eq)]
 pub(crate) enum System {
     Mac,
@@ -81,6 +80,7 @@ pub(crate) struct Instructions {
     pub(crate) snippet: String,
     pub(crate) unsafe_rules: BTreeSet<PathBuf>,
     pub(crate) shared_claude: bool,
+    pub(crate) shared_personal: bool,
     pub(crate) rules: BTreeMap<PathBuf, String>,
 }
 

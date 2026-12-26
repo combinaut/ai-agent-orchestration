@@ -23,8 +23,9 @@ pub(in crate::external::setup) fn rules(
     let personal = markdown(&layout.claude().join("rules"))?;
     let mut unsafe_rules = BTreeSet::new();
     let shared_claude = same(&codex, &claude);
+    let shared_personal = personal.iter().any(|p| same(&codex, p));
     if shared_claude
-        || personal.iter().any(|p| same(&codex, p))
+        || shared_personal
         || (codex.is_symlink() && !resolves(&codex)?)
     {
         unsafe_rules.insert(codex);
@@ -46,6 +47,7 @@ pub(in crate::external::setup) fn rules(
         snippet,
         unsafe_rules,
         shared_claude,
+        shared_personal,
         rules,
     })
 }
