@@ -30,7 +30,7 @@ After either installation, start the wizard.
 orch setup
 ```
 
-Use Tab to select a tool and Space to toggle it, or click its checkbox. Setup skips model questions for missing tools and shows their install commands at the end. Press Enter to accept each answer. At the plan, press Enter to install. Before or during installation, press Ctrl+C to stop, or press Esc and then Enter to confirm. Press Esc again to continue. A cancelled setup exits with a nonzero status. When moving data from `~/.claude`, setup shows the dated backup folder in the plan and on the completion screen. After installation, press Enter to start Herdr and your Coordinator. Press Esc to quit and [start working](#3-start-working) later.
+Use Tab to select a tool and Space to toggle it, or click its checkbox. Setup skips model questions for missing tools and shows their install commands at the end. Press Enter to accept each answer. At the plan, press Enter to install. Before installation, press Esc and then Enter to stop, or press Esc again to continue. During installation, Esc stops setup immediately. Ctrl+C stops setup at either stage. A cancelled setup exits with a nonzero status. When moving data from `~/.claude`, setup shows the dated backup folder in the plan and on the completion screen. After installation, press Enter to start Herdr and your Coordinator. Press Esc to quit and [start working](#3-start-working) later.
 
 | Command | Use |
 | --- | --- |
