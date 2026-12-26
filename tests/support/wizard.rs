@@ -136,7 +136,12 @@ fn interactive_service_answers_override_empty_exports() {
     let executable = root.join("answer/herdr");
     fs::create_dir(root.join("answer")).unwrap();
     std::os::unix::fs::symlink(root.join("bin/herdr"), &executable).unwrap();
-    write!(master, "\r\r\r\r{}\r/answer/socket\r\r", executable.display()).unwrap();
+    write!(
+        master,
+        "\r\r\r\r{}\r/answer/socket\r\r",
+        executable.display()
+    )
+    .unwrap();
     screen.wait_for(&mut master, "Coordinator.");
     master.write_all(b"\x1b").unwrap();
     let screen = terminal::picture(&mut master, b"\x1b[?1049l");
