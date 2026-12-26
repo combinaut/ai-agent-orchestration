@@ -68,6 +68,20 @@ fn check_width(files: Files, config: &Config, label: &str, width: u16) {
 }
 
 #[test]
+fn unlabelled_wait_uses_owner_for_non_agent_targets() {
+    let mut item = Item::queued(&serde_json::json!({
+        "id": "wait", "architect": "billing.md", "text": "Merge? -> acme/repo#4",
+        "at": 1, "answer": "yes"
+    }))
+    .unwrap();
+    assert_eq!(owner(&item), "billing");
+    item.row.text = "Rename a.txt -> b.txt now".into();
+    assert_eq!(owner(&item), "billing");
+    item.row.text = "Ship? -> Architect::Billing".into();
+    assert_eq!(owner(&item), "Architect::Billing");
+}
+
+#[test]
 fn long_todo_wraps_between_words_at_94_80_and_44_cols_and_clicks_hit_second_line() {
     let tmp = tempfile::tempdir().unwrap();
     let config = Config::load().unwrap();

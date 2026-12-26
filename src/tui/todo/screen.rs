@@ -176,11 +176,21 @@ fn cell(n: usize) -> u16 {
 fn owner(item: &Item) -> String {
     let row = &item.row;
     let heading = crate::domain::todo::follow::visible_heading(&row.heading, &row.source);
+    let wait = row.wait();
     printable(if heading.is_empty() || heading == row.source {
-        row.text
-            .rsplit_once(" -> ")
-            .map_or(row.wait().owner, |(_, name)| name)
+        wait.target()
+            .filter(|name| agent_name(name))
+            .unwrap_or(wait.owner)
     } else {
         heading
     })
+}
+
+fn agent_name(name: &str) -> bool {
+    use crate::domain::agents::{architect::Names, start::valid_name};
+    name == "Coordinator"
+        || valid_name(name)
+        || name
+            .strip_prefix("Architect::")
+            .is_some_and(|area| Names::new(area).is_ok())
 }
