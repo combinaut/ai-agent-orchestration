@@ -90,10 +90,7 @@ fn update_explains_an_unwritable_herdr_hook() {
     }
 }
 
-#[test]
-fn chrome_uses_installed_gh_directory() {
-    let temp = fixture();
-    let root = temp.path();
+fn chrome_fixture(root: &Path) {
     let profile = if cfg!(target_os = "macos") {
         "home/Library/Application Support/Google/Chrome"
     } else {
@@ -113,6 +110,14 @@ fn chrome_uses_installed_gh_directory() {
         fs::write(&file, format!("#!/bin/sh\necho {version}\n")).unwrap();
         fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
     }
+}
+
+#[test]
+fn chrome_uses_installed_gh_directory() {
+    let temp = fixture();
+    let root = temp.path();
+    chrome_fixture(root);
+    let gh = root.join("bin/gh");
     let launcher = root.join("home/.orch/state/pr-tabs/pr-tabs-host");
     let original = fs::read(&launcher).unwrap();
     let alternate_path = |args: &[&str]| {
