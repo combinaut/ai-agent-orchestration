@@ -11,34 +11,32 @@ USAGE
 }
 
 restore() {
-  local old head status
+  local head old=$1
   [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || return 1
   [ "$(git rev-parse --symbolic-full-name '@{u}')" = refs/remotes/origin/main ] || return 1
   head=$(git rev-parse HEAD) || return 1
   [ "$head" = "$(git rev-parse '@{u}')" ] || return 1
-  case "$(git reflog -1 --format=%gs HEAD)" in
-    'pull --ff-only --quiet: Fast-forward' | 'merge @{u}: Fast-forward') ;;
-    *) return 1 ;;
-  esac
-  old=$(git rev-parse --verify 'HEAD@{1}') || return 1
-  [ "$old" = "$(git rev-parse --verify ORIG_HEAD)" ] || return 1
   git merge-base --is-ancestor "$old" "$head" || return 1
-  git cat-file -e "$old:hooks/guard-bash.py" || return 1
-  status=$(git status --porcelain --untracked-files=normal) || return 1
-  [ -z "$status" ] || return 1
-  git checkout -q --no-overwrite-ignore -B main "$old"
+  git checkout -q --no-overwrite-ignore -B main "$old" ||
+    [ "$(git rev-parse HEAD)" = "$old" ]
 }
 
 bridge() {
-  local installer lock="$HOME/.claude/.orch-install.lock"
+  local installer old folder lock="$HOME/.claude/.orch-install.lock"
   [ -n "${BASH_SOURCE[0]:-}" ] || guide
   case "${1:-}" in --print-repo-path | --help | -h) guide ;; esac
   cd "$(dirname "${BASH_SOURCE[0]}")"
-  [ -f get.sh ] && [ -d .git ] || guide
+  [ -f get.sh ] && [ -e .git ] || guide
   installer=$(cat get.sh)
-  if ! restore; then
-    echo 'Cannot verify a clean legacy update. Check the clone and its Git history.' >&2
-    guide
+  old=$(git rev-parse --verify ORIG_HEAD 2> /dev/null) || guide
+  git cat-file -e "$old:hooks/guard-bash.py" 2> /dev/null || guide
+  if ! restore "$old" 2> /dev/null; then
+    printf -v folder '%q' "$PWD"
+    if [[ $PWD == "$HOME/"* ]]; then
+      printf -v folder '%s/%q' '~' "${PWD#"$HOME"/}"
+    fi
+    echo "ERROR: Bash guard is off until the old kit is restored. Save local changes, then run git -C $folder checkout --no-overwrite-ignore --detach $old" >&2
+    exit 1
   fi
   if [ "${1:-}" = --stage=link ]; then
     shift

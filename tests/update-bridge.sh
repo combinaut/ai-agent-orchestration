@@ -8,7 +8,8 @@ export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
 git show 321e7be7:coordinator/watchers/update_check.py > "$tmp/update_check.py"
 git clone -q --shared --bare . "$tmp/origin"
 tree=$(git rev-parse 'HEAD^{tree}')
-tip=$(git -C "$tmp/origin" -c user.name=test -c user.email=test@example.org commit-tree "$tree" -p 321e7be7 -m release)
+ssh-keygen -q -t ed25519 -N "" -f "$tmp/signing"
+tip=$(git -C "$tmp/origin" -c user.name=test -c user.email=test@example.org -c gpg.format=ssh -c user.signingkey="$tmp/signing" commit-tree -S "$tree" -p 321e7be7 -m release)
 git -C "$tmp/origin" branch -f main "$tip"
 git -C "$tmp/origin" symbolic-ref HEAD refs/heads/main
 
@@ -26,6 +27,7 @@ protect_clone() (
   if env -i HOME="$tmp/protected" PATH="$tmp/protected/bin:$PATH" ./install.sh > ../log 2>&1; then exit 1; fi
   test "$(git rev-parse HEAD)" = "$tip"
   test "$(tail -1 README.md)" = mine
+  tail -1 ../log | grep -q "Bash guard is off.*git -C ~/repo checkout --no-overwrite-ignore --detach $(git rev-parse 321e7be7)"
   git add README.md
   local_tip=$(git -c user.name=test -c user.email=test@example.org commit-tree "$(git write-tree)" -p HEAD -m mine)
   git checkout -q -B main "$local_tip"
@@ -34,6 +36,53 @@ protect_clone() (
   test "$(git rev-parse HEAD)" = "$mine"
 )
 protect_clone
+
+clone_shape() (
+  home="$tmp/$1"
+  mkdir -p "$home/bin"
+  cd "$home"
+  for tool in curl launchctl herdr gh systemctl; do
+    printf '#!/bin/sh\nexit 1\n' > "bin/$tool"
+  done
+  chmod +x bin/*
+  if [ "$1" = no-log ]; then
+    git clone -q -c core.logAllRefUpdates=false "$tmp/origin" repo
+  elif [ "$1" = gitfile ]; then
+    git clone -q --separate-git-dir="$home/metadata" "$tmp/origin" repo
+  else
+    git clone -q "$tmp/origin" repo
+  fi
+  cd repo
+  git checkout -q -B main 321e7be7
+  extra=()
+  case "$1" in
+    no-log) test ! -e .git/logs/HEAD ;;
+    action) extra=(GIT_REFLOG_ACTION=custom) ;;
+    hidden)
+      git config status.showUntrackedFiles no
+      echo mine > personal
+      ;;
+    signature)
+      echo "test@example.org $(cat "$tmp/signing.pub")" > ../allowed
+      git config gpg.ssh.allowedSignersFile "$home/allowed"
+      git config log.showSignature true
+      ;;
+    post)
+      printf '#!/bin/sh\nexit 1\n' > .git/hooks/post-checkout
+      chmod +x .git/hooks/post-checkout
+      ;;
+  esac
+  if env -i HOME="$home" PATH="$home/bin:$PATH" ${extra[@]+"${extra[@]}"} \
+    python3 "$tmp/update_check.py" "$PWD" > ../log 2>&1; then exit 1; fi
+  test "$(git rev-parse HEAD)" = "$(git rev-parse 321e7be7)"
+  test -f hooks/guard-bash.py
+  grep -q 'No usable download' ../log
+  if [ "$1" = hidden ]; then test "$(cat personal)" = mine; fi
+)
+for shape in no-log action hidden gitfile signature post; do
+  echo "$shape"
+  clone_shape "$shape"
+done
 
 snapshot() {
   find .claude -name .git -prune -o -type l -exec ls -ld {} + | sort
