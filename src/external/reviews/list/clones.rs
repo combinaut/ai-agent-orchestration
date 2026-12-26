@@ -11,6 +11,12 @@ use std::{
 };
 const REMOTES: [&str; 2] = ["origin", "upstream"];
 pub(crate) fn remote(cwd: &str, repo: &str) -> Result<&'static str> {
+    if !Path::new(cwd).is_dir() {
+        return Err(error(format!("directory does not exist: {cwd}")));
+    }
+    if repo.is_empty() {
+        return Err(error("specify --repo owner/repo"));
+    }
     let git = Local(Instant::now() + Duration::from_secs(10));
     REMOTES
         .into_iter()

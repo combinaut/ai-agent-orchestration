@@ -182,6 +182,7 @@ export interface PaneMatch {
 export type PaneLookup = Partial<Record<HeadKey, PaneMatch | null>>;
 
 export interface Summary {
+  missingScope?: boolean;
   prs: number;
   groups: GroupSummary[];
 }

@@ -68,11 +68,7 @@ fn committed(gh: &Read<'_>, repo: &str, base: &str) -> Result<String> {
 pub(crate) fn scan(repo: &str, number: &str, limit: &str) -> Result<()> {
     let id = number
         .parse::<u64>()
-        .map_err(|_| {
-            Error::Invalid(format!(
-                "invalid literal for int() with base 10: '{number}'"
-            ))
-        })?
+        .map_err(|_| Error::Invalid("pr-number must be a number".into()))?
         .to_string();
     let session = Session(Instant::now() + Duration::from_secs(180));
     let text = scan_text(repo, &id, limit, &|args| session.gh(args), |label, text| {

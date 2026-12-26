@@ -19,7 +19,7 @@ pub(super) struct Setup {
     #[arg(long)]
     links_only: bool,
     /// Override the configured environment.
-    #[arg(long,value_parser=["herdr"])]
+    #[arg(long, value_parser = ["herdr", "none"])]
     env: Option<String>,
 }
 
@@ -41,7 +41,7 @@ enum Preview {
         #[arg(long)]
         links_only: bool,
         /// Override the configured environment.
-        #[arg(long, value_parser = ["herdr"])]
+        #[arg(long, value_parser = ["herdr", "none"])]
         env: Option<String>,
     },
 }

@@ -121,7 +121,8 @@ fn timeout() {
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
     assert!(
-        String::from_utf8_lossy(&result.stderr).contains("deadline"),
+        String::from_utf8_lossy(&result.stderr)
+            .contains("the write may have been applied. Check GitHub before retrying."),
         "{result:?}"
     );
     let file = fs::File::open(root.path().join("github.lock")).unwrap();

@@ -22,6 +22,8 @@ fn help_includes_descriptions_and_scoped_flags() {
     let list = help_text(&["reviews", "list", "--help"]);
     assert!(!list.contains("--interval") && list.contains("--actionable"));
     assert!(!help_text(&["quota", "--help"]).contains("--popup"));
+    assert!(help_text(&["todo", "--help"]).contains("Open the to-do popup in Herdr"));
+    assert!(help_text(&["uninstall", "--help"]).contains("--restore-legacy"));
 }
 
 #[test]

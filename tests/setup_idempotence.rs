@@ -10,17 +10,9 @@ mod setup_tree;
 mod uninstall_herdr;
 
 fn setup(root: &Path, args: &[&str]) -> String {
-    let output = setup_sandbox::isolated(root, Path::new(env!("CARGO_BIN_EXE_orch")))
-        .arg("setup")
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout).unwrap()
+    let mut cmd = command(root, &["setup"]);
+    cmd.args(args);
+    output(cmd)
 }
 
 #[test]
@@ -81,6 +73,12 @@ fn herdr_hooks_are_previewed_without_installing() {
     assert!(!root.join(CODEX_HOOK).exists());
     assert!(!root.join(HOOK).exists());
     assert!(!root.join(SETTINGS).exists());
+
+    let source = env!("CARGO_MANIFEST_DIR");
+    let plan = setup(root, &["plan", "--source", source, "--env", "none"]);
+    assert!(!plan.contains(PLAN) && !plan.contains(CODEX_PLAN));
+    setup(root, &["--env", "none"]);
+    assert!(!root.join(HOOK).exists() && !root.join(CODEX_HOOK).exists());
 }
 
 #[test]

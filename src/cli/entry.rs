@@ -105,14 +105,11 @@ fn alias(name: Option<&str>) -> Option<ExitCode> {
 
 fn alias_error(error: &clap::Error, name: &str, prefix: &[&str]) -> ExitCode {
     let text = error.to_string().replace(&prefix.join(" "), name);
-    if error.use_stderr() && name == "orch-sweep-record" {
-        return super::sweep::failure(&text);
-    }
-    if error.use_stderr() && name == "orch-sweep" {
-        return super::output::sweep_error(&text);
-    }
     if error.use_stderr() {
         eprint!("{text}");
+        if matches!(name, "orch-sweep" | "orch-sweep-record") {
+            return ExitCode::FAILURE;
+        }
     } else {
         print!("{text}");
     }

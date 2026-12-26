@@ -424,6 +424,15 @@ test("close actions are enabled when PR tabs exist", async () => {
   wrapper.unmount();
 });
 
+test("the empty state explains how to configure repository scope", async () => {
+  const { wrapper } = await popup([], {
+    summary: { prs: 0, groups: [], missingScope: true },
+  });
+  assert.match(wrapper.text(), /pr_tabs.org or pr_tabs.repos in ~\/.orch\/settings.toml/);
+  assert.ok(!wrapper.text().includes("No PR tabs open"));
+  wrapper.unmount();
+});
+
 test("the empty state replaces the list and footer until a PR tab exists", async () => {
   const empty = await popup([], { summary: { prs: 0, groups: [] } });
   assert.equal(empty.wrapper.find("#target").exists(), true);

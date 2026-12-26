@@ -96,11 +96,12 @@ fn sweep_alias_formats_parse_errors_like_subcommand() {
         .output()
         .unwrap();
     assert_eq!(sub.status.code(), Some(1));
-    assert_eq!(alias.status.code(), Some(1), "{alias:?}");
-    assert_eq!(alias.stderr.split(|&b| b == b'\n').count(), 2, "{alias:?}");
-    assert!(
-        String::from_utf8_lossy(&alias.stderr).starts_with("orch: error:"),
-        "{alias:?}"
+    assert_eq!(alias.status, sub.status);
+    let text = String::from_utf8(sub.stderr).unwrap();
+    assert!(text.contains("\nUsage:"));
+    assert_eq!(
+        String::from_utf8(alias.stderr).unwrap(),
+        text.replace("orch sweep", "orch-sweep")
     );
 }
 

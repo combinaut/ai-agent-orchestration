@@ -52,6 +52,9 @@
   "untitledGroup": {
     "message": "Sans titre"
   },
+  "scopeHint": {
+    "message": "Définissez pr_tabs.org ou pr_tabs.repos dans ~/.orch/settings.toml pour afficher les onglets de PR."
+  },
   "noPrTabs": {
     "message": "Aucun onglet de PR ouvert"
   },
