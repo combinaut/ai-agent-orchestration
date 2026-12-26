@@ -51,7 +51,12 @@ pub(crate) fn send(paths: &Paths, alert: &super::Alert, text: &str) -> Result<()
 }
 
 fn bound(paths: &Paths, path: &Path, text: &str) -> Result<()> {
-    let info = path.symlink_metadata()?;
+    let info = path.symlink_metadata().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound && path.ends_with("coordinator.json") {
+            return Error::UnboundCoordinator;
+        }
+        Error::Io(e)
+    })?;
     if !info.is_file() || info.uid() != getuid().as_raw() || info.mode() & 0o7777 != 0o600 {
         return Err(invalid());
     }

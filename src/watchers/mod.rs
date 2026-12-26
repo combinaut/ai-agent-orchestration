@@ -94,6 +94,8 @@ pub(crate) enum Error {
     Invalid(String),
     #[error("scan failed (exit {0})")]
     Child(u8),
+    #[error("No Coordinator is bound. Inbox delivery will retry.")]
+    UnboundCoordinator,
     #[error("database is locked")]
     ScanBusy,
 }

@@ -51,6 +51,16 @@ fn fyi(mode: &str, a: &super::Alert) -> bool {
         .any(|p| text.starts_with(p))
 }
 pub(super) fn deliver(db: &Store, paths: &Paths, now: i64) -> Result<()> {
+    let marker = db.dir.join("coordinator-unbound");
+    if marker.try_exists()?
+        && paths
+            .claude
+            .root()
+            .join("coordinator/watchers/bindings/coordinator.json")
+            .try_exists()?
+    {
+        std::fs::remove_file(marker)?;
+    }
     let actions = patterns()?;
     let mut waking = false;
     for item in db.ready(now)? {
@@ -105,10 +115,22 @@ fn dispatch(
 fn send(db: &Store, item: &watch::Pending, paths: &Paths, line: &str) -> Result<()> {
     let message = message(item, line);
     if let Err(e) = watch::send(paths, &item.alert, &message) {
-        eprintln!("delivery {}: {e}", item.id);
+        report_delivery(db, item.id, &e)?;
         return Ok(());
     }
     db.sent(item.id)
+}
+fn report_delivery(db: &Store, id: i64, error: &Error) -> Result<()> {
+    if !matches!(error, Error::UnboundCoordinator) {
+        eprintln!("delivery {id}: {error}");
+        return Ok(());
+    }
+    match std::fs::File::create_new(db.dir.join("coordinator-unbound")) {
+        Ok(_) => eprintln!("{error}"),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
+        Err(e) => return Err(e.into()),
+    }
+    Ok(())
 }
 fn message(item: &watch::Pending, line: &str) -> String {
     if item.mode == "native" {
@@ -148,7 +170,7 @@ fn panel(db: &Store, paths: &Paths, item: &watch::Pending, line: &str, now: i64)
         Ok(true) => db.sent(item.id),
         Ok(false) => Ok(()),
         Err(e) => {
-            eprintln!("panel delivery {}: {e}", item.id);
+            report_delivery(db, item.id, &e)?;
             Ok(())
         }
     }
