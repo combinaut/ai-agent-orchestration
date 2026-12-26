@@ -8,7 +8,7 @@ use crate::{
 use std::process::ExitCode;
 #[derive(clap::Subcommand)]
 pub(super) enum Gate {
-    /// Check whether a pull request has valid independent review evidence.
+    /// Check independent review, the finalize sweep and PR defense for the current head.
     Check {
         /// Pull request URL.
         pr_url: String,

@@ -25,6 +25,14 @@ fn help_includes_descriptions_and_scoped_flags() {
 }
 
 #[test]
+fn gate_and_slot_help_describe_their_scope() {
+    let gate = help_text(&["gate", "check", "--help"]);
+    assert!(gate.contains("independent review, the finalize sweep and PR defense"));
+    let slot = help_text(&["slot", "--help"]);
+    assert!(slot.contains("shared slots for heavy jobs"));
+}
+
+#[test]
 fn subcommand_help_lists_options_and_defaults() {
     for (args, needle) in [
         (&["gate", "--help"][..], "check"),

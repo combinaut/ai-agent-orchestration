@@ -9,6 +9,7 @@ use crate::domain::slots::{Note, Request, SlotError, SlotName, Slots, whole_numb
 use crate::external::files::{SlotFolder, slot_settings};
 use crate::external::machine::{Jobs, Machine};
 
+/// Manage shared slots for heavy jobs.
 #[derive(Parser)]
 #[command(name = "orch slot", args_override_self = true)]
 enum SlotCommand {
