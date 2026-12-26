@@ -39,14 +39,27 @@ pub(crate) fn herdr_binary(fallback: impl FnOnce() -> Option<String>) -> String 
 pub(crate) struct Client {
     pub(crate) bin: String,
     pub(crate) deadline: Option<Instant>,
+    pub(crate) limit: Duration,
 }
 
 impl Client {
     pub(crate) fn new(values: &Values, deadline: Option<Instant>) -> Self {
-        Self {
-            bin: herdr_binary(|| Some(values["ORCH_HERDR_BIN"].clone())),
+        Self::with_bin(
+            herdr_binary(|| Some(values["ORCH_HERDR_BIN"].clone())),
             deadline,
+        )
+    }
+
+    pub(crate) fn with_bin(bin: String, deadline: Option<Instant>) -> Self {
+        Self {
+            bin,
+            deadline,
+            limit: DEFAULT_LIMIT,
         }
+    }
+
+    fn timeout(&self) -> Duration {
+        remaining(self.deadline, self.limit)
     }
 }
 impl Herdr for Client {
@@ -54,7 +67,7 @@ impl Herdr for Client {
         self.run_output(args)
     }
     fn query(&self, args: &[&str]) -> Result<Value> {
-        self.query_for(args, remaining(self.deadline))
+        self.query_for(args, self.timeout())
     }
 }
 impl Client {
@@ -76,11 +89,12 @@ impl Client {
 }
 
 fn read(command: Exec, deadline: Option<Instant>) -> Result<Vec<u8>> {
-    command::read(command, remaining(deadline))
+    command::read(command, remaining(deadline, DEFAULT_LIMIT))
 }
 
-fn remaining(deadline: Option<Instant>) -> Duration {
-    let limit = Duration::from_secs(5);
+const DEFAULT_LIMIT: Duration = Duration::from_secs(5);
+
+fn remaining(deadline: Option<Instant>, limit: Duration) -> Duration {
     deadline.map_or(limit, |end| {
         end.saturating_duration_since(Instant::now()).min(limit)
     })

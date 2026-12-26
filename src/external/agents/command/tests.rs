@@ -5,7 +5,13 @@ fn shell() -> Client {
     Client {
         bin: "/bin/sh".into(),
         deadline: None,
+        limit: std::time::Duration::from_secs(60),
     }
+}
+
+#[test]
+fn shell_uses_the_fixture_timeout() {
+    assert_eq!(shell().timeout(), std::time::Duration::from_secs(60));
 }
 
 #[test]

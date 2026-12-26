@@ -18,10 +18,10 @@ impl Labels {
         }) {
             return Self::default();
         }
-        let client = Client {
-            bin: herdr.to_owned(),
-            deadline: Some(Instant::now() + Duration::from_millis(500)),
-        };
+        let client = Client::with_bin(
+            herdr.to_owned(),
+            Some(Instant::now() + Duration::from_millis(500)),
+        );
         let Ok(result) = client.query(&["agent", "list"]) else {
             return Self::default();
         };

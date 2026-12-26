@@ -64,10 +64,7 @@ mod tests {
         )
         .unwrap();
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
-        let client = Client {
-            bin: script.display().to_string(),
-            deadline: Some(Instant::now()),
-        };
+        let client = Client::with_bin(script.display().to_string(), Some(Instant::now()));
         let values = Values::from([("ORCH_CLOSED_DIR", String::new())]);
         close(&client, "p", &values, root.path()).unwrap();
         let dir = root.path().join(".claude/coordinator");
