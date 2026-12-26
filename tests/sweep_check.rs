@@ -4,7 +4,7 @@ mod checkout;
 #[path = "sweep_check/conversation.rs"]
 mod conversation;
 
-use checkout::{Checkout, refuses, run};
+use checkout::{Checkout, refuses, run, usage_error};
 use serde_json::json;
 use std::fs;
 
@@ -13,8 +13,7 @@ const BRAIN: &str = "brain/a/.system_generated/logs/transcript_full.jsonl";
 #[test]
 fn checkout_history() {
     let c = Checkout::new();
-    let usage = run(&mut c.checker(), 1);
-    assert!(usage.contains("--head") && !usage.contains(r"\n"));
+    usage_error(&mut c.checker(), "orch sweep check", "--head");
     refuses(&mut c.check(), "no sweep record");
     c.record(&[]);
     assert!(run(&mut c.check(), 0).contains("later"));

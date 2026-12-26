@@ -15,7 +15,7 @@ fn record_alias_checks_and_reports_one_error() {
         cmd
     };
     for arg in ["bogus", "bad\nsub"] {
-        assert!(run(invoke().arg(arg), 1).starts_with("ERROR:"));
+        usage_error(invoke().arg(arg), "orch-sweep-record", arg);
     }
     c.record(&[]);
     run(

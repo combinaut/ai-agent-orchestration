@@ -102,6 +102,17 @@ impl Checkout {
     }
 }
 
+pub(super) fn usage_error(cmd: &mut Command, command: &str, argument: &str) {
+    let out = cmd.output().unwrap();
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{cmd:?}: {error}");
+    assert_eq!(out.stdout, b"");
+    let (diagnostic, usage) = error.split_once("\nUsage: ").unwrap();
+    assert!(diagnostic.starts_with("error: "), "{error}");
+    assert!(diagnostic.contains(argument), "{error}");
+    assert!(usage.starts_with(&format!("{command} ")), "{error}");
+}
+
 pub(super) fn run(cmd: &mut Command, status: i32) -> String {
     let out = cmd.output().unwrap();
     let error = String::from_utf8(out.stderr).unwrap();
@@ -110,6 +121,7 @@ pub(super) fn run(cmd: &mut Command, status: i32) -> String {
     if status == 0 {
         String::from_utf8(out.stdout).unwrap()
     } else {
+        assert!(error.starts_with("ERROR: "), "{error}");
         error
     }
 }
