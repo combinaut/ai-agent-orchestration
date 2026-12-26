@@ -1,4 +1,4 @@
-use super::{herdr, log_path};
+use super::{herdr, log_override};
 use crate::{
     domain::{open_work, open_work::owners, settings::Values},
     external::{
@@ -22,11 +22,16 @@ pub(super) fn owners() -> Value {
     if !matches!(values["ORCH_ENV"].as_str(), "" | "herdr") {
         return json!({});
     }
-    let Some(dir) = log_path()
-        .parent()
-        .filter(|dir| !dir.as_os_str().is_empty())
-        .map(Path::to_owned)
-    else {
+    let dir = match log_override() {
+        Some(path) => path
+            .parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .map(Path::to_owned),
+        None => Paths::from_env()
+            .ok()
+            .map(|paths| paths.orch.state("pr-tabs")),
+    };
+    let Some(dir) = dir else {
         return discover(&values);
     };
     refresh(&dir, &values)

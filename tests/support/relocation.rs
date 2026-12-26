@@ -8,6 +8,24 @@ fn seed(root: &Path, name: &str) {
     fs::set_permissions(file, fs::Permissions::from_mode(0o600)).unwrap();
 }
 
+#[test]
+fn setup_preserves_late_chrome_logs_and_cache() {
+    let temp = home();
+    let root = temp.path();
+    install(root);
+    for name in ["host.log", "host.log.1", "owners.json"] {
+        seed(root, &format!("chrome-pr-tabs/{name}"));
+    }
+    let logs = root.join(".orch/logs/pr-tabs");
+    fs::write(logs.join("host.log.1"), "existing\n").unwrap();
+    install(root);
+    install(root);
+    let read = |name| fs::read_to_string(logs.join(name)).unwrap();
+    assert_eq!(read("host.log"), "pending");
+    assert_eq!(read("host.log.1"), "existing\npending");
+    assert!(root.join(".orch/state/pr-tabs/owners.json").is_file());
+}
+
 const EXAMPLES: &[(&str, &str)] = &[
     ("worker-reports/release/brief", "reports/release/brief"),
     ("heavy-slots/.notes/job", "state/slots/.notes/job"),

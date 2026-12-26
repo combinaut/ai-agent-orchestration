@@ -52,7 +52,10 @@ pub(super) fn merge(layout: &Layout, old: &Path, dest: &Path, backup: &Path) -> 
     let backup = archive.path().join(name);
     symlink(dest, &backup)?;
     journal::alias(layout, old, dest)?;
-    if dest.ends_with("logs/guard/guard-bash.log") || dest.ends_with("state/usage/usage-ledger.tsv")
+    if dest.ends_with("logs/guard/guard-bash.log")
+        || dest.ends_with("logs/pr-tabs/host.log")
+        || dest.ends_with("logs/pr-tabs/host.log.1")
+        || dest.ends_with("state/usage/usage-ledger.tsv")
     {
         return append(old, dest, &backup, archive);
     }

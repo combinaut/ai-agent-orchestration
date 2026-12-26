@@ -38,6 +38,9 @@ pub(super) fn optional(layout: &Layout, dest: &Path) -> bool {
                 | "state/open-work/open-work.json"
                 | "state/legacy/legacy-map.tsv"
                 | "logs/guard/guard-bash.log"
+                | "logs/pr-tabs/host.log"
+                | "logs/pr-tabs/host.log.1"
+                | "state/pr-tabs/owners.json"
         )
     )
 }

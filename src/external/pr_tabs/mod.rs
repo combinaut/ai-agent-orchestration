@@ -12,17 +12,18 @@ use std::{env, path::PathBuf};
 
 pub(crate) struct Host;
 
-pub(crate) fn log_path() -> PathBuf {
+fn log_override() -> Option<PathBuf> {
     env::var_os("PR_TABS_LOG")
         .filter(|s| !s.is_empty())
-        .map_or_else(
-            || {
-                env::home_dir()
-                    .unwrap_or_default()
-                    .join(".claude/chrome-pr-tabs/host.log")
-            },
-            PathBuf::from,
-        )
+        .map(PathBuf::from)
+}
+
+pub(crate) fn log_path() -> PathBuf {
+    log_override().unwrap_or_else(|| {
+        Paths::from_env()
+            .map(|paths| paths.orch.logs("pr-tabs").join("host.log"))
+            .unwrap_or_default()
+    })
 }
 
 impl Backend for Host {

@@ -10,6 +10,20 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[test]
+fn host_logs_under_orch_home() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let out = orch(root)
+        .args(["pr-tabs", "host"])
+        .env("ORCH_HOME", root.join("kit"))
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(root.join("kit/logs/pr-tabs/host.log").is_file());
+    assert!(!root.join(".claude/chrome-pr-tabs").exists());
+}
+
 #[derive(Deserialize)]
 struct Case {
     #[serde(rename = "case")]
