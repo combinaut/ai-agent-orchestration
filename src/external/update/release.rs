@@ -31,6 +31,15 @@ fn download(url: &str, seconds: u64, max: usize) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+#[test]
+fn silent_download_failure_has_no_empty_detail() {
+    let error = run(Exec::cmd("/usr/bin/false"), 2, "Release download").unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "Release download failed (exit status: 1)"
+    );
+}
+
 pub(super) fn latest(seconds: u64) -> io::Result<Release> {
     let bytes = download(
         &format!("https://api.github.com/repos/{REPO}/releases/latest"),
