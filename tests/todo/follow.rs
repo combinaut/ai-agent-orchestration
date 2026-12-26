@@ -42,6 +42,7 @@ fn workspace_labels_keep_the_answer_destination() {
     let record = fs::read_dir(queue).unwrap().next().unwrap().unwrap();
     let record: Value = serde_json::from_slice(&fs::read(record.path()).unwrap()).unwrap();
     assert_eq!(record["architect"], "workspace-w4");
+    assert_eq!(record["heading"], "billing");
     assert_eq!(record["item_id"], "workspace-w4.md\0Deploy?");
 }
 

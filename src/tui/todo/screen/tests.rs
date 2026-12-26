@@ -79,6 +79,12 @@ fn unlabelled_wait_uses_owner_for_non_agent_targets() {
     assert_eq!(owner(&item), "billing");
     item.row.text = "Ship? -> Architect::Billing".into();
     assert_eq!(owner(&item), "Architect::Billing");
+    let queued = Item::queued(&serde_json::json!({
+        "id": "wait", "architect": "workspace-w4", "text": "Ship? -> Architect::Billing",
+        "heading": "billing", "at": 1, "answer": "yes"
+    }))
+    .unwrap();
+    assert_eq!(owner(&queued), "billing");
 }
 
 #[test]

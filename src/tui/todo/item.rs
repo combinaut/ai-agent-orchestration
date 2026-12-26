@@ -44,7 +44,7 @@ impl Item {
         let row = Row {
             id: data["id"].as_str()?.into(),
             source: data["architect"].as_str()?.into(),
-            heading: String::new(),
+            heading: data["heading"].as_str().unwrap_or_default().into(),
             text: data["text"].as_str()?.into(),
             display: String::new(),
             generation: None,

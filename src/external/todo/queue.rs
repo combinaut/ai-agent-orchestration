@@ -168,6 +168,7 @@ impl Files {
             "item_id": row.id,
             "generation": row.generation,
             "architect": owner,
+            "heading": crate::domain::todo::follow::visible_heading(&row.heading, &row.source),
             "text": row.text,
             "answer": answer.split_whitespace().collect::<Vec<_>>().join(" "),
             "at": at,
