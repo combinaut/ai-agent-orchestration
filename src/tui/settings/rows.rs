@@ -98,7 +98,7 @@ impl App {
         };
         let note = self.draft.note(setting);
         let value = self.display(row);
-        let line = format!("{name:<26}{value}");
+        let line = format!("{name:<25} {value}");
         let column = 58.min(usize::from(width).saturating_sub(note.width() + 3));
         if note.is_empty() || line.width() >= column {
             return line;

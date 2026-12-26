@@ -169,7 +169,7 @@ const WATCHER: &str = "Takes effect after the watchers restart.";
 const BOTH: &str = "Takes effect on the next run and after the watchers restart.";
 const INSTALL: &str = "Takes effect after you run orch setup again.";
 const WATCHER_POPUP: &str =
-    "Takes effect after the watchers restart. Enabling may need the installer.";
+    "Takes effect after the watchers restart. Run orch setup if you enable this popup.";
 const SERVICES: &str = "Takes effect on the next run and for services after reinstalling.";
 const USAGE: &str = "Applies when the popup opens and \
     on the running usage watcher's next pass. Reinstall to register or remove the service.";

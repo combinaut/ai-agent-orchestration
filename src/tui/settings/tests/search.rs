@@ -57,3 +57,50 @@ fn search_value_fits_one_row_and_keeps_its_open_marker() {
         "{full}"
     );
 }
+
+#[test]
+fn long_keys_have_a_separator() {
+    let (mut app, _home) = setup(Page::Models);
+    type_text(&mut app, "/effort");
+    let screen = picture(&mut app, 80, 24);
+    assert!(
+        screen.contains("models.codex_worker_reasoning_effort "),
+        "{screen}"
+    );
+}
+
+#[test]
+fn since_accepts_only_calendar_dates_or_empty() {
+    let (mut app, _home) = setup(Page::SourceControl);
+    let row = app
+        .visible()
+        .into_iter()
+        .find(|r| r.setting.key == "pr.since")
+        .unwrap();
+    for value in [
+        "yesterday",
+        "2026-13-45",
+        "2026-02-30",
+        "2026-1-1",
+        "2026-01-01T00:00:00",
+    ] {
+        assert!(
+            app.draft
+                .stage(row.setting, value)
+                .unwrap_err()
+                .to_string()
+                .contains("YYYY-MM-DD")
+        );
+    }
+    app.draft.stage(row.setting, "2024-02-29").unwrap();
+    app.draft.stage(row.setting, "").unwrap();
+}
+
+#[test]
+fn update_panel_help_names_setup() {
+    assert!(
+        super::super::help::help("herdr.update_popup")
+            .1
+            .contains("orch setup")
+    );
+}

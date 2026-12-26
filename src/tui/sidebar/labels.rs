@@ -77,7 +77,13 @@ pub(crate) fn order_labels(
     groups: &super::Groups,
 ) -> HashMap<String, String> {
     let mut index = super::Index::new(data, groups);
+    let defaults = super::Groups::default();
     let options = Options::new(groups, "Text");
+    let options = if options.choice("label") == "Tab" {
+        Options::new(&defaults, "Text")
+    } else {
+        options
+    };
     let mut names = HashMap::new();
     for (i, agent) in data.agents.iter().enumerate() {
         let row = index.info(i, agent, "", 0.);

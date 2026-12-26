@@ -152,6 +152,11 @@ fn new_architect_label() {
             "name":names.agent,"agent":"claude","workspace_id":"w","tab_id":"t","pane_id":"p"
         }));
         assert_eq!(labels::order_labels(&data, &groups)["w"], names.session);
+        let mut groups = groups;
+        groups.options.insert("label".into(), json!("Tab"));
+        data.tabs[0]["label"] = json!("1");
+        data.agents[0]["terminal_title"] = json!(names.session);
+        assert_eq!(labels::order_labels(&data, &groups)["w"], names.session);
     }
 }
 

@@ -53,6 +53,14 @@ impl Draft {
 
     pub(crate) fn stage(&mut self, s: &Setting, value: &str) -> Result<()> {
         self.writable(s)?;
+        if s.key == "pr.since"
+            && !value.is_empty()
+            && !value
+                .parse::<jiff::civil::Date>()
+                .is_ok_and(|date| date.to_string() == value)
+        {
+            return Err(Error("pr.since must be YYYY-MM-DD".into()));
+        }
         if value == self.saved(s) {
             self.revert(s);
             return Ok(());
