@@ -121,7 +121,7 @@ impl Scan<'_> {
                 "git" => git::check(self.facts, cwd, args, raw, sequence),
                 "pkill" | "killall" => processes::direct(w),
                 "rg" | "fd" | "find" => search::check(self.facts, cwd, base(exe), args),
-                "herdr" | "pi" | "agy" | "agent" | "cursor" | "cursor-agent" => {
+                "tmux" | "herdr" | "pi" | "agy" | "agent" | "cursor" | "cursor-agent" => {
                     self.agent(base(exe), args, cwd, depth, strict)
                 }
                 _ => attribution::github(self.facts, cwd, w, raw),

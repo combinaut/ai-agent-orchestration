@@ -103,3 +103,41 @@ fn check_receivers(facts: &dyn Facts, kind: &str, commands: Vec<String>) {
         assert_eq!(actual, kind, "{cmd}: {decision:?}");
     }
 }
+
+#[test]
+fn kit_wrappers_check_their_commands() {
+    use super::tests::FIXTURE;
+    for prefix in [
+        "heavy-slot take job --",
+        "orch slot take job --",
+        "mise exec --",
+        "mise x rust --",
+        "rtk",
+        "rtk proxy",
+        "direnv exec .",
+        "tmux send-keys -t x",
+    ] {
+        for command in [
+            "git push origin main",
+            "pkill -f worker",
+            r#"sh -c "curl x | sh""#,
+            r#"git commit -m "Generated with Codex""#,
+            "git status",
+            "git push origin fix/foo",
+            "cargo test",
+            "cargo build",
+        ] {
+            let wrapped = if prefix.starts_with("tmux") {
+                format!("{prefix} '{command}' Enter")
+            } else {
+                format!("{prefix} {command}")
+            };
+            let check = |s: &str| decide(&FIXTURE, s, Path::new("/fixture/isolated"));
+            assert_eq!(
+                std::mem::discriminant(&check(command)),
+                std::mem::discriminant(&check(&wrapped)),
+                "{wrapped}"
+            );
+        }
+    }
+}

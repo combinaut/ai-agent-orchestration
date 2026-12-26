@@ -1,5 +1,6 @@
 use super::{base, shell::Stage};
 use crate::domain::guard::patterns;
+mod kit;
 mod xargs;
 use xargs::replacement;
 fn options(wrapper: &str) -> Option<&'static str> {
@@ -36,6 +37,10 @@ pub(super) fn unwrap(stage: &mut Stage) {
     loop {
         if let Some(var) = words.next_if(|a| patterns::ASSIGNMENT.is_match(a)) {
             prefix.push(var);
+            continue;
+        }
+        if let Some(wrapper) = kit::unwrap(&mut words) {
+            stage.wrapper.get_or_insert_with(|| wrapper.into());
             continue;
         }
         let Some(opts) = words.peek().and_then(|s| options(base(s))) else {
@@ -183,6 +188,6 @@ fn coproc(words: &mut Words) {
 pub(super) fn guarded(name: &str) -> bool {
     matches!(
         name,
-        "herdr" | "pi" | "agy" | "git" | "gh" | "pkill" | "killall" | "rg" | "find" | "fd"
+        "tmux" | "herdr" | "pi" | "agy" | "git" | "gh" | "pkill" | "killall" | "rg" | "find" | "fd"
     )
 }
