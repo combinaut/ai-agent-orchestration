@@ -33,6 +33,18 @@ fn missing_kit_components_have_separate_findings() {
         .unwrap();
     let data: Value = serde_json::from_slice(&output.stdout).unwrap();
     let checks = data["checks"].as_object().unwrap();
+    assert!(
+        checks["Claude SessionStart"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("update hook")
+    );
+    assert!(
+        checks["Claude SessionStart event"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("orch claude-event")
+    );
     for expected in [
         "The Bash guard is off for Claude",
         "The Bash guard is off for Codex",

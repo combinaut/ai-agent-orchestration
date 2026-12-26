@@ -32,7 +32,8 @@ fn claude(facts: &Facts, checks: &mut Vec<Check>) {
         };
         let (name, reason) = match change {
             Change::ClaudeEvent(event, matcher) => {
-                let name = format!("Claude {event} {matcher}").trim_end().to_owned();
+                let scope = if matcher.is_empty() { "event" } else { matcher };
+                let name = format!("Claude {event} {scope}");
                 checks.push(problem(
                     &name,
                     &format!("Claude is missing the {change} hook"),

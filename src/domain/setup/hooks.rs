@@ -35,6 +35,7 @@ impl fmt::Display for Change {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Session => write!(f, "SessionStart {SESSION}"),
+            Self::ClaudeEvent(event, "") => write!(f, "{event} {EVENT_COMMAND}"),
             Self::ClaudeEvent(event, matcher) => write!(f, "{event} {matcher} {EVENT_COMMAND}"),
             Self::Guard(cmd) => write!(f, "PreToolUse Bash {cmd}"),
             Self::RefreshGuard(cmd) => write!(f, "replace PreToolUse Bash {cmd}"),
