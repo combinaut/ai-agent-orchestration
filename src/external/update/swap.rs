@@ -8,6 +8,7 @@ use std::{
 use subprocess::Exec;
 
 mod backup;
+pub(crate) use backup::remove_backups;
 
 pub(super) fn swap(
     exe: &Path,

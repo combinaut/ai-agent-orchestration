@@ -182,6 +182,9 @@ fn parent_unchanged(p: &Path, home: &Path) -> bool {
 }
 
 fn remove_managed_file(path: &Path, kept: &mut Vec<String>) -> Result<(), Error> {
+    if path.ends_with(".local/bin/orch") {
+        crate::external::update::remove_backups(path)?;
+    }
     if !path.ends_with(".gemini/config/plugins/ai-agent-orchestration/hooks.json") {
         return Ok(fs::remove_file(path)?);
     }
