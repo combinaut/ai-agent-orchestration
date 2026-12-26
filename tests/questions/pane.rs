@@ -34,3 +34,33 @@ fn restored_shell_retries_a_due_reminder_until_split_succeeds() {
     assert!(read(d, "calls").contains("pane close q"));
     assert!(read(d, "calls").contains("pane split todo"));
 }
+
+#[test]
+fn watcher_restores_only_an_unanswered_shell_with_a_free_lease() {
+    let root = fixture();
+    let d = root.path();
+    let live = fs::File::create(d.join("why.live")).unwrap();
+    let scan = |rows: &str| {
+        let result = command(d, false)
+            .args(["watch", "answers", "--once", "--state-dir", "state"])
+            .env("ROWS", rows)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+    };
+    let rows = r#"[{"pane_id":"todo","label":"To-do"},{"pane_id":"q","label":"Q: why"}]"#;
+    scan(ROWS);
+    live.lock().unwrap();
+    scan(rows);
+    live.unlock().unwrap();
+    scan(rows);
+    live.lock().unwrap();
+    scan(rows);
+    live.unlock().unwrap();
+    fs::write(d.join("why.answer"), "yes").unwrap();
+    scan(rows);
+    scan(rows);
+    let calls = read(d, "calls");
+    assert_eq!(calls.matches("pane close q").count(), 1);
+    assert_eq!(calls.matches("pane run q exec ").count(), 1);
+}

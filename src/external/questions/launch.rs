@@ -19,7 +19,7 @@ impl<'a> Session<'a> {
             home,
         })
     }
-    fn list(&self) -> Result<Vec<Value>> {
+    pub(super) fn list(&self) -> Result<Vec<Value>> {
         let mut result = self.client.query(&["pane", "list"])?;
         let rows = result["panes"]
             .as_array_mut()
