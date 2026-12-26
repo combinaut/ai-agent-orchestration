@@ -20,6 +20,8 @@ In **Models**, **Panels**, **Source control** and **Advanced**, press **Enter** 
 
 In **Doctor**, press **Enter** on a check to preview its fix (or **f** to fix all), **r** to rerun checks, **i** for AI advice when `doctor.ai` is enabled, and **l** to view the fix log. In a preview or log, press **Esc** to return. Doctor checks settings, watcher heartbeats (passing when `watchers.service = false`), published releases and clone state, Herdr and its Claude and Codex hooks, obsolete guard script references (**Guard hooks**), Gemini and Codex rules, worktrees, heavy slots, bindings, and tool versions. From a terminal, run `orch doctor` (with optional `--json`, `--ai`, `--advisor`, or `--check watchers`).
 
+Doctor checks Herdr key bindings and plugin links, and skips the sidebar icon font, the setup links manifest and legacy path links.
+
 Press **a** to apply changes across all pages. A dot marks each page with changes waiting to be applied. **Esc** cancels the active editor or picker. When the list or a page has focus, **Esc** closes settings and asks what to do with any pending changes.
 
 The **Models** page edits the `[providers]` and `[models]` sections. See [model selection](models.md) for dispatch, usage balancing and review rules.

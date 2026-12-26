@@ -95,12 +95,7 @@ fn environment(facts: &Facts, actions: &mut Vec<Action>) {
         return;
     }
     herdr_runtime(facts, actions);
-    for name in PLUGINS {
-        if name == "agents" && facts.integration.sidebar == Sidebar::Unavailable {
-            continue;
-        }
-        plugin(facts, name, actions);
-    }
+    plugins(facts, actions);
     if let Some((path, _)) = &facts.integration.keys {
         actions.push(Action::Write(path.clone()));
     }
@@ -114,6 +109,15 @@ fn environment(facts: &Facts, actions: &mut Vec<Action>) {
     }
     if let Some(path) = &facts.integration.font {
         actions.push(Action::Write(path.clone()));
+    }
+}
+
+fn plugins(facts: &Facts, actions: &mut Vec<Action>) {
+    for name in PLUGINS {
+        if name == "agents" && facts.integration.sidebar == Sidebar::Unavailable {
+            continue;
+        }
+        plugin(facts, name, actions);
     }
 }
 

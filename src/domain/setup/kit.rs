@@ -14,6 +14,32 @@ fn problem(name: &str, reason: &str) -> Check {
     }
 }
 
+impl Facts {
+    pub(crate) fn check_herdr(&self, checks: &mut Vec<Check>) {
+        if let Some((path, _)) = &self.integration.keys {
+            checks.push(problem(
+                "Herdr settings",
+                &format!("Herdr keys need setup in {}", path.display()),
+            ));
+        }
+        let mut actions = Vec::new();
+        super::plugins(self, &mut actions);
+        let missing = actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::Plugin(path) => path.file_name()?.to_str(),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            checks.push(problem(
+                "Herdr plugins",
+                &format!("Missing or changed plugin links: {}", missing.join(", ")),
+            ));
+        }
+    }
+}
+
 pub(crate) fn kit_checks(facts: &Facts, checks: &mut Vec<Check>) {
     if HerdrHook::Claude.enabled(&facts.settings) {
         claude(facts, checks);

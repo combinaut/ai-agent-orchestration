@@ -75,6 +75,32 @@ fn session_start_hooks_have_distinct_findings() {
 }
 
 #[test]
+fn doctor_groups_missing_herdr_settings_and_plugins() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    fake(
+        home,
+        "herdr",
+        r#"
+case "$*" in
+  --version) echo 'herdr 0.9.5';;
+  'workspace list') echo server_not_running >&2; exit 1;;
+  'plugin list') exit 0;;
+  *) exit 1;;
+esac"#,
+    );
+    let output = doctor(home)
+        .env("ORCH_INSTALL_DIR", env!("CARGO_MANIFEST_DIR"))
+        .env("ORCH_ENV", "herdr")
+        .output()
+        .unwrap();
+    let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+    for name in ["Herdr settings", "Herdr plugins"] {
+        assert_eq!(data["checks"][name]["ok"], false, "{name}");
+    }
+}
+
+#[test]
 fn broken_claude_settings_are_reported() {
     let root = tempfile::tempdir().unwrap();
     let home = root.path();
