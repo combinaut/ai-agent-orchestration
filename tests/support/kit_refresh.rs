@@ -103,9 +103,9 @@ fn chrome_fixture(root: &Path) {
     install(root);
     let alternate = root.join("other");
     fs::create_dir(&alternate).unwrap();
-    let gh = root.join("bin/gh");
-    fs::copy(&gh, alternate.join("gh")).unwrap();
-    fs::write(alternate.join("gh"), "#!/bin/sh\nexit 0\n").unwrap();
+    let gh = alternate.join("gh");
+    fs::write(&gh, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(gh, fs::Permissions::from_mode(0o755)).unwrap();
     for (name, version) in [("claude", "2.1.295"), ("herdr", "0.8.0")] {
         let file = alternate.join(name);
         fs::write(
@@ -161,13 +161,17 @@ fn update_reports_unsupported_herdr_as_manual() {
             format!("#!/bin/sh\necho '{version}'\n"),
         )
         .unwrap();
-        for action in ["check", "apply"] {
-            let text = run(root, &["update", action]);
-            assert!(
-                text.contains("Setup needs 0.9") && !text.contains("refresh"),
-                "{text}"
-            );
-        }
+        assert_manual_update(root);
+    }
+}
+
+fn assert_manual_update(root: &Path) {
+    for action in ["check", "apply"] {
+        let text = run(root, &["update", action]);
+        assert!(
+            text.contains("Setup needs 0.9") && !text.contains("refresh"),
+            "{text}"
+        );
     }
 }
 

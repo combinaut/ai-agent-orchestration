@@ -60,9 +60,12 @@ fn tool_hints(facts: &Facts, hints: &mut Vec<(&'static str, &'static str)>) {
             HerdrHook::Codex => (&["login", "status"], "codex login"),
         };
         let Some(bin) = tool(&facts.layout.orch, name) else {
-            if let Some(provider) = TOOLS.iter().find(|t| t.id == name) {
-                hints.push((name, provider.install()));
-            }
+            hints.extend(
+                TOOLS
+                    .iter()
+                    .find(|t| t.id == name)
+                    .map(|t| (name, t.install())),
+            );
             continue;
         };
         if !child::run(bin, |c| c.args(status)).is_ok_and(|o| o.status.success()) {
