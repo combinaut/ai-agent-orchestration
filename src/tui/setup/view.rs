@@ -181,8 +181,9 @@ impl App {
             super::lines::more(f, rect, above, below);
         }
     }
-    fn option_hits(&mut self, area: Rect, heights: Vec<usize>) {
+    fn option_hits(&mut self, mut area: Rect, heights: Vec<usize>) {
         let mut y = area.y;
+        area.height = super::lines::visible_height(&self.list, &heights, area.height);
         for (idx, h) in heights.into_iter().enumerate().skip(self.list.offset()) {
             let h = u16::try_from(h).unwrap_or(1);
             if y.saturating_add(h) > area.bottom() {

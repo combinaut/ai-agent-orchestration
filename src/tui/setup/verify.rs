@@ -160,10 +160,10 @@ fn wait(
 ) -> Result<Option<String>, Error> {
     let parent = rustix::process::getppid();
     loop {
-        if stop.load(Ordering::Relaxed)
-            || parent != rustix::process::getppid()
-            || !window::connected()
-        {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        if parent != rustix::process::getppid() || !window::connected() {
             return Err(io::Error::from(io::ErrorKind::Interrupted).into());
         }
         if let Some(event) = input.next()? {

@@ -105,3 +105,22 @@ pub(super) fn more(f: &mut Frame, area: Rect, above: usize, below: usize) {
     };
     f.render_widget(Paragraph::new(label).style(theme::HINT), area);
 }
+
+pub(super) fn visible_height(
+    list: &ratatui::widgets::ListState,
+    heights: &[usize],
+    height: u16,
+) -> u16 {
+    let offset = list.offset();
+    let selected = list.selected().unwrap_or(offset);
+    let used: usize = heights
+        .iter()
+        .skip(offset)
+        .take(selected.saturating_sub(offset) + 1)
+        .sum();
+    if offset > 0 && used < usize::from(height) && heights[offset - 1] > usize::from(height) - used
+    {
+        return u16::try_from(used).unwrap_or(height);
+    }
+    height
+}

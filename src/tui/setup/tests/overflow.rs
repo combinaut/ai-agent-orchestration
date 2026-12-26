@@ -84,3 +84,17 @@ fn hidden_tools_are_counted() {
     let frame = picture_at(&mut app, 40, 15);
     assert!(frame.contains("↑") && frame.contains("pi"), "{frame}");
 }
+
+#[test]
+fn tool_hit_regions_match_visible_rows() {
+    let mut app = wizard();
+    for _ in 0..5 {
+        let frame = picture_at(&mut app, 40, 15);
+        assert_eq!(
+            app.hits.iter().any(|(_, i)| *i == 4),
+            frame.contains("pi"),
+            "{frame}"
+        );
+        keys(&mut app, &[Key::Tab]);
+    }
+}

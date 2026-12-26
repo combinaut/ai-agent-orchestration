@@ -25,13 +25,22 @@ impl App {
         }
     }
 
-    pub(super) fn setting_error(&self, i: usize) -> Option<&'static str> {
-        let field = &self.form.fields[i];
-        if self.editing
-            && field.key == "herdr.bin"
-            && !crate::external::setup::executable(&field.text)
-        {
-            return Some("Choose an executable Herdr file.");
+    pub(super) fn setting_error(&mut self, i: usize) -> Option<&'static str> {
+        let field = &mut self.form.fields[i];
+        if field.key == "herdr.bin" && field.text != self.initial {
+            let home = &self.form.detected.home;
+            let path = field
+                .text
+                .strip_prefix("~/")
+                .or_else(|| field.text.strip_prefix("$HOME/"))
+                .map_or_else(
+                    || std::path::PathBuf::from(&field.text),
+                    |tail| home.join(tail),
+                );
+            let Some(path) = crate::external::setup::executable(&path) else {
+                return Some("Choose an executable Herdr file.");
+            };
+            field.text = path.display().to_string();
         }
         field.error()
     }
