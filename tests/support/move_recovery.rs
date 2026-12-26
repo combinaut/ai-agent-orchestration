@@ -112,10 +112,10 @@ fn first_install_skips_migration_advice() {
 }
 
 #[test]
-fn uninstall_help_omits_the_legacy_option() {
+fn uninstall_help_explains_where_current_work_goes() {
     let temp = home();
     let help = run(command(temp.path(), "uninstall").arg("--help"));
-    assert!(!help.contains("restore-legacy"), "{help}");
+    assert!(help.contains("save current work separately"), "{help}");
 }
 
 fn plugin_failure(root: &Path) -> String {

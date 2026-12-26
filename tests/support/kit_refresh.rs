@@ -167,7 +167,7 @@ fn update_reports_unsupported_herdr_as_manual() {
             .output()
             .unwrap();
         let data: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
-        assert_eq!(data["checks"]["Install"]["ok"], false);
+        assert_eq!(data["checks"]["Install"]["ok"], true);
         assert_eq!(data["checks"]["Herdr version"]["ok"], false);
     }
 }

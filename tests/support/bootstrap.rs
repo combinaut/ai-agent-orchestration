@@ -119,7 +119,7 @@ fn bootstrap_failures_leave_no_install() {
         "git clone",
     );
     assert_eq!(fs::read_dir(empty).unwrap().count(), 0);
-    for args in [&["--env", "none"][..], &["--no-env"]] {
+    for args in [&["--env", "invalid"][..], &["--no-env"]] {
         assert!(!start(root).args(args).output().unwrap().status.success());
     }
     assert!(!root.join(".orch").exists());

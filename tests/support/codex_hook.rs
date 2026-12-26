@@ -38,8 +38,12 @@ fn uninstall_respects_codex_hook_ownership() {
         let summary = output(command(root, &["uninstall", "--yes"]));
         assert_eq!(summary.contains("Herdr Codex integration"), !preexisting);
         assert_eq!(root.join(CODEX_HOOK).exists(), preexisting);
-        let hooks = fs::read_to_string(root.join("home/.codex/hooks.json")).unwrap();
-        assert_eq!(hooks.contains("herdr-agent-state.sh"), preexisting);
+        let path = root.join("home/.codex/hooks.json");
+        assert_eq!(path.exists(), preexisting);
+        if preexisting {
+            let hooks = fs::read_to_string(path).unwrap();
+            assert!(hooks.contains("herdr-agent-state.sh"));
+        }
     }
 }
 
@@ -188,11 +192,8 @@ fn migration_skips_disabled_plugins_keys_and_hooks() {
     let keys = fs::read_to_string(root.join("home/.config/herdr/config.toml")).unwrap();
     assert!(!keys.contains("combinaut.todo.open"));
     assert!(!root.join("home/.codex/hooks.json").exists());
-    assert!(
-        !fs::read_to_string(root.join("home/plugins"))
-            .unwrap()
-            .contains("todo-plugin")
-    );
+    let plugins = fs::read_to_string(root.join("home/plugins")).unwrap();
+    assert!(!plugins.contains("todo-plugin"));
 }
 
 #[path = "guard_repair.rs"]
