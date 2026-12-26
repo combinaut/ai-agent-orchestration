@@ -45,6 +45,8 @@ enum Command {
     Agents,
     #[command(hide = true)]
     ClaudeEvent,
+    #[command(hide = true)]
+    ClaudeResume { session: String },
     /// Shares the machine's places for heavy jobs
     #[command(disable_help_flag = true)]
     Slot {
@@ -155,6 +157,10 @@ fn route(command: Command) -> ExitCode {
         Command::Guard(opts) => guard::run(opts),
         Command::Agents => agents::run(),
         Command::ClaudeEvent => claude_event(),
+        Command::ClaudeResume { session } => {
+            let _ = crate::external::agents::restore::wake(&session);
+            ExitCode::SUCCESS
+        }
         Command::Session(action) => action.run(),
         Command::Slot { args } => slot_status(args),
         Command::Sidebar { action } => sidebar::run(action),

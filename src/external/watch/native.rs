@@ -71,6 +71,13 @@ pub(crate) fn ready(paths: &Paths, id: &str) -> bool {
     let Some(pid) = binding["pid"].as_u64() else {
         return false;
     };
+    if i32::try_from(pid)
+        .ok()
+        .and_then(Pid::from_raw)
+        .is_none_or(|pid| test_kill_process(pid).is_err())
+    {
+        return false;
+    }
     let record = paths.claude.sessions().join(format!("{pid}.json"));
     let Ok(data) = read(&record, 65536) else {
         return false;

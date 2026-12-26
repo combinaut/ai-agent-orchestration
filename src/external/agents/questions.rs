@@ -64,8 +64,14 @@ pub(crate) fn hook() -> Result<()> {
     let paths = Paths::from_env().map_err(|e| io::Error::other(e.to_string()))?;
     let path = state(&paths, &pane);
     let event = text(&input, "hook_event_name");
-    if event == "SessionStart" && input["source"] == "resume" {
-        watch::bind::renew(&paths, id);
+    if event == "SessionStart" {
+        match input["source"].as_str() {
+            Some("clear") => {
+                watch::bind::renew(&paths, id, true);
+            }
+            Some("resume") if watch::bind::renew(&paths, id, false) => super::restore::detach(id)?,
+            _ => {}
+        }
     }
     if event == "PreToolUse" && input["tool_name"] == "AskUserQuestion" {
         return record(&paths, &path, id, &input);

@@ -54,7 +54,7 @@ pub(super) fn restored_chat() -> Result {
     let listener = UnixListener::bind(&socket)?;
     let _cleanup = tempfile::TempPath::try_from_path(&socket)?;
     listener.set_nonblocking(true)?;
-    renew(home, &socket, &binding, pid)?;
+    fs::write(home.join("draft"), "")?;
     symlink("/usr/bin/true", home.join("claude"))?;
     let mut start = worker(home)?;
     start
@@ -64,12 +64,30 @@ pub(super) fn restored_chat() -> Result {
         .env("START_CASE", "resume");
     ok(start.output()?)?;
     ok(start.output()?)?;
-    verify_restart(home, &listener)
+    renew(home, &socket, &binding, pid, "resume", "sid")?;
+    verify_restart(home, &listener)?;
+    renew(home, &socket, &binding, pid, "clear", "new-id")
 }
 
 fn verify_restart(home: &Path, listener: &UnixListener) -> Result {
     let mut message = String::new();
-    listener.accept()?.0.read_to_string(&mut message)?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !home.join("read-draft").exists() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    assert!(listener.accept().is_err());
+    fs::remove_file(home.join("draft"))?;
+    loop {
+        if let Ok((mut stream, _)) = listener.accept() {
+            stream.set_nonblocking(false)?;
+            stream.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
+            stream.read_to_string(&mut message)?;
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::yield_now();
+    }
     assert!(message.contains("feed"));
     assert!(listener.accept().is_err());
     assert_eq!(
@@ -126,17 +144,18 @@ fn check_cancel(home: &Path, agent: &mut std::process::Command) -> Result {
     Ok(())
 }
 
-fn renew(home: &Path, socket: &str, binding: &Path, pid: u32) -> Result {
+fn renew(home: &Path, socket: &str, binding: &Path, pid: u32, source: &str, id: &str) -> Result {
     let sessions = home.join(".claude/sessions");
     fs::create_dir_all(&sessions)?;
     fs::write(
         sessions.join(format!("{pid}.json")),
-        json!({"sessionId":"sid","startedAt":1,"messagingSocketPath":socket}).to_string(),
+        json!({"sessionId":id,"startedAt":1,"messagingSocketPath":socket}).to_string(),
     )?;
     let mut hook = worker(home)?
         .arg("claude-event")
         .env("HERDR_PANE_ID", "p")
         .env("HERDR_WORKSPACE_ID", "w2")
+        .env("START_CASE", "resume")
         .env("CLAUDE_CODE_MESSAGING_SOCKET", socket)
         .env("CLAUDE_CODE_MESSAGING_TOKEN", "test-token")
         .stdin(std::process::Stdio::piped())
@@ -144,11 +163,12 @@ fn renew(home: &Path, socket: &str, binding: &Path, pid: u32) -> Result {
     write!(
         hook.stdin.take().unwrap(),
         "{}",
-        json!({"session_id":"sid","hook_event_name":"SessionStart","source":"resume"})
+        json!({"session_id":id,"hook_event_name":"SessionStart","source":source})
     )?;
     assert!(hook.wait()?.success());
     let fresh: serde_json::Value = serde_json::from_str(&fs::read_to_string(binding)?)?;
     assert_eq!(fresh["pid"], pid);
+    assert_eq!(fresh["session_id"], id);
     Ok(())
 }
 pub(super) fn read_frame(words: &[&str], case: &str, home: &Path) {
@@ -160,7 +180,12 @@ pub(super) fn read_frame(words: &[&str], case: &str, home: &Path) {
             question_frame(home);
         }
         ["pane", "read", "p", ..] if case == "resume" => {
-            println!("───\n❯\n───");
+            if home.join("draft").exists() {
+                fs::write(home.join("read-draft"), "").unwrap();
+                println!("───\n❯ draft\n───");
+            } else {
+                println!("───\n❯\n───");
+            }
         }
         ["pane", "read", "p" | "n", ..] => {
             println!("{}", prompt(case));

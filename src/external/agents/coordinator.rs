@@ -64,8 +64,8 @@ fn open(client: &Client, values: &Values, inside: bool) -> Result<()> {
             }
             Action::Focus(id) => {
                 focus(client, id)?;
-                if booted {
-                    super::restore::resume(client, values, id)?;
+                if booted && values["ORCH_HERDR_TODO_PANE"] != "0" {
+                    super::restore::restore_todo(client)?;
                 }
                 return Ok(());
             }

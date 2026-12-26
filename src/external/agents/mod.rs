@@ -13,7 +13,7 @@ pub(crate) mod lock;
 pub(crate) mod pane;
 pub(crate) mod questions;
 pub(crate) mod recycle;
-mod restore;
+pub(crate) mod restore;
 pub(crate) mod signals;
 pub(crate) mod start;
 pub(crate) mod title;
