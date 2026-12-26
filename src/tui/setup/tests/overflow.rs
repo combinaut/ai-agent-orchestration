@@ -74,3 +74,13 @@ fn warning_rows(app: &App) -> Vec<String> {
     ]);
     finish
 }
+
+#[test]
+fn hidden_tools_are_counted() {
+    let mut app = wizard();
+    let frame = picture_at(&mut app, 40, 15);
+    assert!(frame.contains("↓") && frame.contains("more"), "{frame}");
+    keys(&mut app, &[Key::Tab; 4]);
+    let frame = picture_at(&mut app, 40, 15);
+    assert!(frame.contains("↑") && frame.contains("pi"), "{frame}");
+}

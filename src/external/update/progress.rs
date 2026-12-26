@@ -61,11 +61,41 @@ pub(super) fn refresh(binary: &Path, publish: impl Fn(&str)) -> io::Result<()> {
         last: String::new(),
         line: Vec::new(),
     };
+    let mut signals = signal_hook::iterator::Signals::new([
+        signal_hook::consts::SIGINT,
+        signal_hook::consts::SIGTERM,
+    ])?;
     let mut job = setup(binary)?;
+    let pid = i32::try_from(job.pid())
+        .ok()
+        .and_then(Pid::from_raw)
+        .ok_or_else(|| io::Error::other("missing setup pid"))?;
+    let handle = signals.handle();
+    let listener = std::thread::Builder::new()
+        .name("refresh-signals".into())
+        .spawn(move || {
+            if signals.forever().next().is_some() {
+                let _ = kill_process_group(pid, Signal::INT);
+            }
+        })?;
+    (steps.publish)("Refreshing skills and hooks...");
+    let result = capture(&mut job, &mut steps, limit);
+    handle.close();
+    listener
+        .join()
+        .map_err(|_| io::Error::other("setup signal listener failed"))?;
+    result
+}
+
+fn capture(
+    job: &mut subprocess::Job,
+    steps: &mut Steps<impl Fn(&str)>,
+    limit: Duration,
+) -> io::Result<()> {
     let result = job
         .communicate()?
         .limit_time(limit)
-        .read_to(&mut steps, &mut io::sink());
+        .read_to(&mut *steps, &mut io::sink());
     if result.is_ok()
         && let Some(status) =
             job.wait_timeout(steps.deadline.saturating_duration_since(Instant::now()))?

@@ -75,6 +75,7 @@ struct App {
     finish: Vec<String>,
     done_scroll: done::Scroll,
     progress: Vec<String>,
+    completion: Option<String>,
     summary: String,
     refusals: Vec<String>,
     hits: Vec<(ratatui::layout::Rect, usize)>,
@@ -102,6 +103,7 @@ impl App {
             finish: vec![],
             done_scroll: done::Scroll::default(),
             progress: vec![],
+            completion: None,
             summary: plan::summary(actions, linked),
             refusals: plan::refusals(actions),
             hits: vec![],
@@ -124,7 +126,6 @@ impl App {
         self.error.clear();
     }
 }
-
 pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
     let first = session.facts.manifest.is_none();
     let form = Form::new(&session.config, detect(&session.facts), first)?;
@@ -152,6 +153,7 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
             if app.install_attempt == InstallAttempt::Applied {
                 crate::external::setup::radar_choice(&session.facts, true)?;
             }
+            app.print_completion();
             if app.outcome == startup::Outcome::Start {
                 startup::run(&app, &session.facts.layout.home)?;
             }
@@ -159,7 +161,6 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
         }
     }
 }
-
 fn drive(
     app: &mut App,
     session: &mut Session,

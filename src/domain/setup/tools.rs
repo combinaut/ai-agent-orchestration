@@ -21,6 +21,22 @@ pub(crate) struct Field {
     pub text: String,
 }
 
+impl Field {
+    pub(crate) fn error(&self) -> Option<&'static str> {
+        match self.key {
+            "pr.author"
+                if !self
+                    .text
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-') =>
+            {
+                Some("Use a GitHub login with only letters, digits and hyphens.")
+            }
+            _ => None,
+        }
+    }
+}
+
 pub(crate) struct Form {
     pub detected: Detection,
     pub enabled: [bool; TOOLS.len()],

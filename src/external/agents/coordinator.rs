@@ -34,11 +34,26 @@ pub(crate) fn run() -> Result<()> {
     if inside {
         return Ok(());
     }
-    Err(Command::new(client.bin).exec().into())
+    Err(startup_error(
+        &client,
+        Command::new(&client.bin).exec().into(),
+    ))
+}
+
+fn startup_error(client: &Client, error: Error) -> Error {
+    match error {
+        Error::Io(e) if e.kind() == io::ErrorKind::NotFound => Error::Message(format!(
+            "Herdr not found at {}. Run orch setup.",
+            client.bin
+        )),
+        other => other,
+    }
 }
 
 fn open(client: &Client, values: &Values, inside: bool) -> Result<()> {
-    let mut listing = client.agents()?;
+    let mut listing = client
+        .agents()
+        .map_err(|error| startup_error(client, error))?;
     let mut booted = false;
     loop {
         match decide(inside, listing.as_ref())? {

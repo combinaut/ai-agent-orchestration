@@ -117,7 +117,6 @@ pub(crate) fn doctor_offer() -> Option<io::Result<Offer>> {
 }
 
 fn finish_refresh(binary: &Path, tag: &str, progress: impl Fn(&str)) -> io::Result<()> {
-    progress("Refreshing skills and hooks...");
     progress::refresh(binary, progress).map_err(|err| {
         io::Error::new(
             err.kind(),
@@ -135,6 +134,11 @@ pub(crate) fn apply(
     let locks = locks::folder()?;
     let _apply = locks::apply(&locks)?;
     let _check = locks::wait_for_check(&locks)?;
+    let pending = locks.join("update.refresh");
+    let current = Release::from_version(crate::domain::update::CURRENT);
+    if expected.is_none() && crate::external::publish::optional(&pending)? == current.tag_name {
+        return complete(install.exe, current, &pending, progress);
+    }
     let original = identity()?;
     let offer = install.offer(CHECK_SECONDS, true)?;
     if let Some(notice) = offer.notice {
@@ -150,8 +154,19 @@ pub(crate) fn apply(
             "Installation or release changed. Reopen and check again.",
         ));
     }
+    crate::external::publish::write(&pending, &format!("v{}", release.version()))?;
     let binary = install_release(install, &release, &original, &progress)?;
+    complete(binary, release, &pending, progress)
+}
+
+fn complete(
+    binary: PathBuf,
+    release: Release,
+    pending: &Path,
+    progress: impl Fn(&str),
+) -> io::Result<Option<(Release, PathBuf)>> {
     finish_refresh(&binary, &release.tag_name, progress)?;
+    fs::remove_file(pending)?;
     Ok(Some((release, binary)))
 }
 

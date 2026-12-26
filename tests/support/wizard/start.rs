@@ -86,9 +86,7 @@ fn failed_watcher_registration_allows_sign_in_and_start() {
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
-    master
-        .write_all(b"\r\r\r\r/answer/herdr\r/answer/socket\r\r")
-        .unwrap();
+    master.write_all(b"\r\r\r\r\r/answer/socket\r\r").unwrap();
     let done = screen.wait_for(&mut master, DONE);
     assert!(
         done.contains("Set watchers.service = false to run without services."),
@@ -131,4 +129,25 @@ esac"#,
         "watchers.service=true\npr.author='me'\nmodels.coordinator='c'\nmodels.architect='a'\n",
     )
     .unwrap();
+}
+
+#[test]
+fn escape_during_verification_reports_completion() {
+    let tmp = home();
+    let root = tmp.path();
+    providers(root);
+    fake(
+        root,
+        "gh",
+        "if [ \"$1\" = auth ]; then exec /bin/sleep 10; fi",
+    );
+    let (mut master, slave) = terminal::terminal();
+    let child = launch(root, &slave);
+    let mut screen = terminal::Screen::ready(&mut master);
+    master.write_all(&[b'\r'; 7]).unwrap();
+    screen.wait_for(&mut master, "Checking GitHub sign-in");
+    master.write_all(b"\x1b").unwrap();
+    let text = terminal::picture(&mut master, b"Run orch start.");
+    assert!(text.contains("Setup finished"), "{text}");
+    assert!(exit(&child).success());
 }

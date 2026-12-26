@@ -17,6 +17,32 @@ pub(super) fn stopped(error: Option<&std::io::Error>) -> std::process::ExitCode 
     std::process::ExitCode::FAILURE
 }
 
+impl App {
+    pub(super) fn report_completion(&mut self, notes: Vec<String>, errors: Option<String>) {
+        let mut lines = vec!["Setup finished.".to_owned()];
+        lines.extend(self.backup.clone());
+        lines.extend(
+            self.notes
+                .iter()
+                .filter(|n| !n.is_empty())
+                .map(ToString::to_string),
+        );
+        lines.extend(notes);
+        if let Some(errors) = errors {
+            lines.push(errors);
+            lines.push("Set watchers.service = false to run without services.".into());
+        }
+        lines.push("Run orch start.".into());
+        self.completion = Some(lines.join("\n"));
+    }
+
+    pub(super) fn print_completion(&self) {
+        if let Some(text) = &self.completion {
+            println!("{text}");
+        }
+    }
+}
+
 type Step = (&'static str, &'static str, &'static [&'static str]);
 
 pub(super) fn run(app: &App, home: &Path) -> Result<(), Error> {

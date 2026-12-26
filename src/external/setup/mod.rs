@@ -22,7 +22,7 @@ pub(crate) fn relocating(facts: &Facts) -> bool {
 pub(crate) fn backup_path(layout: &Layout) -> PathBuf {
     layout.orch.join(format!(
         "setup/backups/{}",
-        jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S-%f")
+        jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S-%f")
     ))
 }
 mod checkout;
@@ -52,6 +52,10 @@ fn required_home() -> Result<PathBuf, Error> {
     variable("HOME")
         .map(PathBuf::from)
         .ok_or_else(|| Error::Refused("HOME is unset".into()))
+}
+
+pub(crate) fn executable(path: &str) -> bool {
+    which::which(path).is_ok()
 }
 
 fn herdr_binary(home: &Path) -> PathBuf {
