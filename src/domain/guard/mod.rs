@@ -124,7 +124,8 @@ impl Scan<'_> {
                 "tmux" | "herdr" | "pi" | "agy" | "agent" | "cursor" | "cursor-agent" => {
                     self.agent(base(exe), args, cwd, depth, strict)
                 }
-                _ => attribution::github(self.facts, cwd, w, raw),
+                _ => attribution::github(self.facts, cwd, w, raw)
+                    .or_else(|| self.github_alias(w, cwd, depth)),
             }
         });
         direct
@@ -135,6 +136,13 @@ impl Scan<'_> {
                     .find_map(|code| self.check(code, cwd, depth + 1, strict))
             })
             .or_else(|| self.nested(s, cwd, depth, strict))
+    }
+    fn github_alias(&mut self, words: &[&str], cwd: &Path, depth: u8) -> Denial {
+        let args = attribution::github_args(words).ok()?;
+        let ["alias", "set", _, body, ..] = args else {
+            return None;
+        };
+        self.check(body.strip_prefix('!')?, cwd, depth + 1, true)
     }
     fn nested(&mut self, s: &Stage, cwd: &Path, depth: u8, strict: bool) -> Denial {
         let program = s.program()?;

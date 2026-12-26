@@ -141,3 +141,20 @@ fn kit_wrappers_check_their_commands() {
         }
     }
 }
+#[test]
+fn github_shell_aliases_check_the_body() {
+    use super::tests::FIXTURE;
+    for exe in ["gh", "github-write", "orch github write"] {
+        for (body, deny) in [("git push origin main", true), ("git status", false)] {
+            let command = format!("{exe} alias set p '!{body}'");
+            assert_eq!(
+                matches!(
+                    decide(&FIXTURE, &command, Path::new("/")),
+                    Decision::Deny(_)
+                ),
+                deny,
+                "{command}"
+            );
+        }
+    }
+}
