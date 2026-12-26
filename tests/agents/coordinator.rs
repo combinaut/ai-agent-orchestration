@@ -9,6 +9,10 @@ use check::check;
 pub(super) fn fake(words: &[&str]) -> Result {
     let home = PathBuf::from(env::var_os("HOME").unwrap());
     let case = env::var("START_CASE")?;
+    if matches!(words, ["pane", "read", ..]) {
+        hooks::read_frame(words, &case, &home);
+        return Ok(());
+    }
     let data = match words {
         ["agent", "list"] => fake_listing(&home, &case),
         ["server"] => return server::serve(&home, &case),
@@ -17,14 +21,8 @@ pub(super) fn fake(words: &[&str]) -> Result {
             return Ok(());
         }
         ["workspace", "list"] => workspaces(&case),
-        ["pane", "list"] if case == "resume" => {
-            json!({"panes":[{"pane_id":"t","label":"To-do","agent_status":"unknown"}]})
-        }
+        ["pane", "list"] => panes(&home, &case),
         ["pane", "run", "t", _] => json!({}),
-        ["pane", "list"] => json!({"panes":[
-            {"workspace_id":"w1","pane_id":"q","agent_status":"unknown","cwd":home},
-            {"workspace_id":"w2","pane_id":"p","agent_status":"unknown","cwd":home}
-        ]}),
         ["pane", "process-info", "--pane", id] => {
             let Some(data) = process_info(&case, id) else {
                 return Ok(());
@@ -36,18 +34,6 @@ pub(super) fn fake(words: &[&str]) -> Result {
         }
         ["agent", "focus", "p"] => json!({"agent":{"pane_id":"p"}}),
         ["agent", "start", args @ ..] => fake_start(args, &case),
-        ["pane", "read", "t", ..] => {
-            println!("user@host ~ %");
-            return Ok(());
-        }
-        ["pane", "read", "p", ..] if case == "resume" => {
-            println!("───\n❯\n───");
-            return Ok(());
-        }
-        ["pane", "read", "p" | "n", ..] => {
-            println!("{}", prompt(&case));
-            return Ok(());
-        }
         [] => return server::attach(&home, &case),
         _ => panic!("{words:?}"),
     };
@@ -195,3 +181,13 @@ fn concurrent_start() -> Result {
 #[path = "coordinator/hooks.rs"]
 mod hooks;
 use hooks::{question_hook, restored_chat};
+
+fn panes(home: &Path, case: &str) -> serde_json::Value {
+    if case == "resume" {
+        return json!({"panes":[{"pane_id":"t","label":"To-do","agent_status":"unknown"}]});
+    }
+    json!({"panes":[
+        {"workspace_id":"w1","pane_id":"q","agent_status":"unknown","cwd":home},
+        {"workspace_id":"w2","pane_id":"p","agent_status":"unknown","cwd":home}
+    ]})
+}

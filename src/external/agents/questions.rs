@@ -106,7 +106,7 @@ fn clear(path: &std::path::Path, id: &str, event: &str, input: &Value) -> Result
     Ok(())
 }
 
-fn pending(paths: &Paths, agent: &Value) -> Option<Value> {
+fn pending(paths: &Paths, agent: &Value, deadline: Instant) -> Option<Value> {
     let pane = text(agent, "pane_id");
     if !valid_pane(pane) || agent["agent"] != "claude" {
         return None;
@@ -122,7 +122,7 @@ fn pending(paths: &Paths, agent: &Value) -> Option<Value> {
     if live["sessionId"] != record["session"] || process_mark(&live)? != &record["mark"] {
         return None;
     }
-    if agent["agent_status"] == "idle" && cancelled(&path, pane) {
+    if agent["agent_status"] == "idle" && cancelled(&path, pane, deadline) {
         return None;
     }
     Some(record)
@@ -130,15 +130,20 @@ fn pending(paths: &Paths, agent: &Value) -> Option<Value> {
 
 pub(crate) fn overlay(agents: &mut [Value]) {
     let Ok(paths) = Paths::from_env() else { return };
+    let deadline = Instant::now() + Duration::from_millis(200);
     for agent in agents {
-        if let Some(record) = pending(&paths, agent) {
+        if let Some(record) = pending(&paths, agent, deadline) {
             agent["agent_status"] = json!("blocked");
             agent["orch_questions"] = record["questions"].clone();
         }
     }
 }
 
-fn cancelled(path: &std::path::Path, pane: &str) -> bool {
+fn cancelled(path: &std::path::Path, pane: &str, deadline: Instant) -> bool {
+    let timeout = deadline.saturating_duration_since(Instant::now());
+    if timeout.is_zero() {
+        return false;
+    }
     let age = path
         .metadata()
         .and_then(|m| m.modified())
@@ -150,7 +155,7 @@ fn cancelled(path: &std::path::Path, pane: &str) -> bool {
     let bin = super::herdr_binary(|| env::var("ORCH_HERDR_BIN").ok());
     let command =
         subprocess::Exec::cmd(bin).args(["pane", "read", pane, "--source", "visible", "--ansi"]);
-    let Ok(bytes) = super::command::read(command, Duration::from_millis(200)) else {
+    let Ok(bytes) = super::command::read(command, timeout) else {
         return false;
     };
     let frame = String::from_utf8_lossy(&bytes);
@@ -162,4 +167,10 @@ fn cancelled(path: &std::path::Path, pane: &str) -> bool {
         return true;
     }
     false
+}
+
+#[test]
+fn expired_fallback_budget_keeps_hook_state() {
+    let path = tempfile::NamedTempFile::new().unwrap();
+    assert!(!cancelled(path.path(), "p", Instant::now()));
 }

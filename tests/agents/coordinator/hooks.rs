@@ -1,4 +1,8 @@
 use super::*;
+use std::{
+    io::{Read, Write},
+    os::unix::{fs::PermissionsExt, net::UnixListener},
+};
 pub(super) fn question_hook() -> Result {
     let tmp = tempfile::tempdir()?;
     let home = tmp.path();
@@ -8,37 +12,12 @@ pub(super) fn question_hook() -> Result {
     fs::write(&file, json!({"sessionId":"sid","startedAt":1}).to_string())?;
     let mut agent = worker(home)?;
     agent.env("START_CASE", "question").arg("agents");
-    let hook = |event: &str| -> Result {
-        let mut child = worker(home)?
-            .arg("claude-event")
-            .env("HERDR_PANE_ID", "p")
-            .stdin(std::process::Stdio::piped())
-            .spawn()?;
-        use std::io::Write;
-        write!(
-            child.stdin.take().unwrap(),
-            "{}",
-            json!({"session_id":"sid","hook_event_name":event,"tool_name":"AskUserQuestion","tool_use_id":"tool1","tool_input":{"questions":[{"question":"Which fruit?"}]}})
-        )?;
-        assert!(child.wait()?.success());
-        Ok(())
-    };
-    let todo = || -> Result<String> {
-        let mut cmd = worker(home)?;
-        cmd.env("START_CASE", "question")
-            .env("ORCH_USER_TODO_STATUS_DIR", home.join("status"))
-            .env("ORCH_USER_TODO_OUTPUT", home.join("output"))
-            .env("ORCH_USER_TODO_STATE", home.join("state"))
-            .args(["watch", "todo", "--once", "--state-dir"])
-            .arg(home.join("watch"));
-        ok(cmd.output()?)?;
-        Ok(fs::read_to_string(home.join("output"))?)
-    };
+    let hook = |event: &str| question(home, event);
     fs::create_dir(home.join("status"))?;
     hook("PreToolUse")?;
-    assert!(todo()?.contains("Which fruit?"));
+    assert!(todo(home)?.contains("Which fruit?"));
     hook("PostToolUse")?;
-    assert!(!todo()?.contains("Which fruit?"));
+    assert!(!todo(home)?.contains("Which fruit?"));
     for end in [
         "PostToolUse",
         "PostToolUseFailure",
@@ -51,6 +30,7 @@ pub(super) fn question_hook() -> Result {
         hook(end)?;
         assert!(ok(agent.output()?)?.contains("idle"));
     }
+    check_cancel(home, &mut agent)?;
     hook("PreToolUse")?;
     fs::remove_file(file)?;
     assert!(ok(agent.output()?)?.contains("idle"));
@@ -58,7 +38,6 @@ pub(super) fn question_hook() -> Result {
 }
 
 pub(super) fn restored_chat() -> Result {
-    use std::os::unix::{fs::PermissionsExt, net::UnixListener};
     let tmp = tempfile::tempdir()?;
     let home = tmp.path();
     let pid = std::process::id();
@@ -75,29 +54,7 @@ pub(super) fn restored_chat() -> Result {
     let listener = UnixListener::bind(&socket)?;
     let _cleanup = tempfile::TempPath::try_from_path(&socket)?;
     listener.set_nonblocking(true)?;
-    let sessions = home.join(".claude/sessions");
-    fs::create_dir_all(&sessions)?;
-    fs::write(
-        sessions.join(format!("{pid}.json")),
-        json!({"sessionId":"sid","startedAt":1,"messagingSocketPath":socket}).to_string(),
-    )?;
-    let mut hook = worker(home)?
-        .arg("claude-event")
-        .env("HERDR_PANE_ID", "p")
-        .env("HERDR_WORKSPACE_ID", "w2")
-        .env("CLAUDE_CODE_MESSAGING_SOCKET", &socket)
-        .env("CLAUDE_CODE_MESSAGING_TOKEN", "test-token")
-        .stdin(std::process::Stdio::piped())
-        .spawn()?;
-    use std::io::{Read, Write};
-    write!(
-        hook.stdin.take().unwrap(),
-        "{}",
-        json!({"session_id":"sid","hook_event_name":"SessionStart","source":"resume"})
-    )?;
-    assert!(hook.wait()?.success());
-    let fresh: serde_json::Value = serde_json::from_str(&fs::read_to_string(binding)?)?;
-    assert_eq!(fresh["pid"], pid);
+    renew(home, &socket, &binding, pid)?;
     symlink("/usr/bin/true", home.join("claude"))?;
     let mut start = worker(home)?;
     start
@@ -107,6 +64,10 @@ pub(super) fn restored_chat() -> Result {
         .env("START_CASE", "resume");
     ok(start.output()?)?;
     ok(start.output()?)?;
+    verify_restart(home, &listener)
+}
+
+fn verify_restart(home: &Path, listener: &UnixListener) -> Result {
     let mut message = String::new();
     listener.accept()?.0.read_to_string(&mut message)?;
     assert!(message.contains("feed"));
@@ -118,4 +79,92 @@ pub(super) fn restored_chat() -> Result {
         1
     );
     Ok(())
+}
+
+fn question_frame(home: &Path) {
+    if home.join("cancelled").exists() {
+        println!("───\n❯\n───");
+    } else {
+        println!("Ask · Which fruit?");
+    }
+}
+fn todo(home: &Path) -> Result<String> {
+    let mut cmd = worker(home)?;
+    cmd.env("START_CASE", "question")
+        .env("ORCH_USER_TODO_STATUS_DIR", home.join("status"))
+        .env("ORCH_USER_TODO_OUTPUT", home.join("output"))
+        .env("ORCH_USER_TODO_STATE", home.join("state"))
+        .args(["watch", "todo", "--once", "--state-dir"])
+        .arg(home.join("watch"));
+    ok(cmd.output()?)?;
+    Ok(fs::read_to_string(home.join("output"))?)
+}
+
+fn question(home: &Path, event: &str) -> Result {
+    let mut child = worker(home)?
+        .arg("claude-event")
+        .env("HERDR_PANE_ID", "p")
+        .stdin(std::process::Stdio::piped())
+        .spawn()?;
+    write!(
+        child.stdin.take().unwrap(),
+        "{}",
+        json!({"session_id":"sid","hook_event_name":event,"tool_name":"AskUserQuestion","tool_use_id":"tool1","tool_input":{"questions":[{"question":"Which fruit?"}]}})
+    )?;
+    assert!(child.wait()?.success());
+    Ok(())
+}
+
+fn check_cancel(home: &Path, agent: &mut std::process::Command) -> Result {
+    question(home, "PreToolUse")?;
+    let question = home.join(".orch/state/questions/p.json");
+    fs::File::open(question)?
+        .set_times(fs::FileTimes::new().set_modified(std::time::SystemTime::UNIX_EPOCH))?;
+    assert!(ok(agent.output()?)?.contains("blocked"));
+    fs::write(home.join("cancelled"), "")?;
+    assert!(ok(agent.output()?)?.contains("idle"));
+    Ok(())
+}
+
+fn renew(home: &Path, socket: &str, binding: &Path, pid: u32) -> Result {
+    let sessions = home.join(".claude/sessions");
+    fs::create_dir_all(&sessions)?;
+    fs::write(
+        sessions.join(format!("{pid}.json")),
+        json!({"sessionId":"sid","startedAt":1,"messagingSocketPath":socket}).to_string(),
+    )?;
+    let mut hook = worker(home)?
+        .arg("claude-event")
+        .env("HERDR_PANE_ID", "p")
+        .env("HERDR_WORKSPACE_ID", "w2")
+        .env("CLAUDE_CODE_MESSAGING_SOCKET", socket)
+        .env("CLAUDE_CODE_MESSAGING_TOKEN", "test-token")
+        .stdin(std::process::Stdio::piped())
+        .spawn()?;
+    write!(
+        hook.stdin.take().unwrap(),
+        "{}",
+        json!({"session_id":"sid","hook_event_name":"SessionStart","source":"resume"})
+    )?;
+    assert!(hook.wait()?.success());
+    let fresh: serde_json::Value = serde_json::from_str(&fs::read_to_string(binding)?)?;
+    assert_eq!(fresh["pid"], pid);
+    Ok(())
+}
+pub(super) fn read_frame(words: &[&str], case: &str, home: &Path) {
+    match words {
+        ["pane", "read", "t", ..] => {
+            println!("user@host ~ %");
+        }
+        ["pane", "read", "p", ..] if case == "question" => {
+            question_frame(home);
+        }
+        ["pane", "read", "p", ..] if case == "resume" => {
+            println!("───\n❯\n───");
+        }
+        ["pane", "read", "p" | "n", ..] => {
+            println!("{}", prompt(case));
+        }
+        _ => panic!("{words:?}"),
+    }
 }
