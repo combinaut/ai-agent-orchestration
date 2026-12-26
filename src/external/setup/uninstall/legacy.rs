@@ -3,7 +3,7 @@ use super::{Error, Facts, Path, Record, digest, fs, relocate};
 use crate::domain::setup::Entry;
 
 impl Record {
-    pub(super) fn adopt(&mut self, f: &Facts) -> Result<(), Error> {
+    pub(super) fn adopt(&mut self, f: &Facts, backup: &Path) -> Result<(), Error> {
         let l = &f.layout;
         let Some(manifest) = &f.manifest else {
             return Ok(());
@@ -31,7 +31,13 @@ impl Record {
         self.prior_keys.clear();
         self.adopt_plugins(f);
         self.adopt_files(f)?;
-        self.adopt_documents(f)
+        self.adopt_documents(f)?;
+        if legacy.join("hooks/guard-bash.py").is_file()
+            && self.links.values().any(|p| p.starts_with(&legacy))
+        {
+            self.legacy = Some(super::originals::Legacy::capture(self, f, backup)?);
+        }
+        Ok(())
     }
 
     fn adopt_plugins(&mut self, f: &Facts) {

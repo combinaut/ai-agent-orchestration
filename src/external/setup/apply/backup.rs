@@ -43,8 +43,17 @@ impl Writer<'_> {
         {
             return self.save(path);
         }
-        let dest = self.free_path(path)?;
-        fs::copy(&target, &dest)?;
+        let dest = if let Some(saved) = self
+            .record
+            .as_ref()
+            .and_then(|r| r.original(&target, &self.backup))
+        {
+            saved
+        } else {
+            let dest = self.free_path(path)?;
+            fs::copy(&target, &dest)?;
+            dest
+        };
         self.modes
             .insert(target.clone(), target.metadata()?.permissions().mode());
         self.saved.push((path.into(), dest.clone()));

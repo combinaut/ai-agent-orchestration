@@ -7,6 +7,7 @@ mod blocks;
 mod codex;
 mod herdr_hooks;
 mod legacy;
+mod originals;
 mod services;
 
 mod binary;
@@ -20,6 +21,10 @@ pub(crate) use remove::Plan;
 pub(super) struct Record {
     #[serde(skip)]
     pub(super) existing_links: super::BTreeSet<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    legacy: Option<originals::Legacy>,
+    #[serde(default, skip_serializing_if = "super::BTreeSet::is_empty")]
+    releases: super::BTreeSet<PathBuf>,
     links: BTreeMap<PathBuf, PathBuf>,
     files: BTreeMap<PathBuf, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -114,6 +119,9 @@ impl Record {
             Action::Link(p, target) | Action::Relocate(p, target) => {
                 self.links.insert(p.clone(), target.clone());
             }
+            Action::Clone(p) if p.parent() == Some(&f.layout.orch.join("releases")) => {
+                self.releases.insert(p.clone());
+            }
             Action::Register(p) => self.register(f, p)?,
             Action::Plugin(p) => {
                 self.plugins.insert(id(p)?, p.clone());
@@ -133,8 +141,8 @@ impl Record {
         Ok(())
     }
 
-    pub(super) fn prepare(&mut self, f: &Facts) -> Result<(), Error> {
-        self.adopt(f)?;
+    pub(super) fn prepare(&mut self, f: &Facts, backup: &Path) -> Result<(), Error> {
+        self.adopt(f, backup)?;
         let l = &f.layout;
         if let Some(bin) = direct_binary(l)? {
             self.files.insert(bin.clone(), digest(&bin)?);

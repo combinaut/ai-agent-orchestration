@@ -6,7 +6,7 @@ mod files;
 mod integrations;
 use files::Change;
 mod backup;
-use backup::copy_tree;
+pub(super) use backup::copy_tree;
 
 #[derive(Default)]
 pub(super) struct Transaction {
@@ -49,7 +49,7 @@ impl Transaction {
                 copy_tree(old, &backup.join(rel), true)?;
             }
         }
-        tx.record.prepare(facts)?;
+        tx.record.prepare(facts, backup)?;
         Ok(tx)
     }
 
