@@ -66,6 +66,7 @@ pub(crate) trait Herdr {
 mod colors;
 mod order;
 pub(crate) mod sidebar;
+pub(crate) mod tags;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -90,6 +91,7 @@ pub(crate) struct Space {
 pub(crate) struct Tree {
     pub is_linked_worktree: bool,
     pub repo_key: String,
+    pub checkout_path: Option<String>,
 }
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -100,6 +102,8 @@ pub(crate) struct Groups {
     pub options: BTreeMap<String, Value>,
     pub colors: BTreeMap<String, String>,
     pub chosen_colors: Option<BTreeSet<String>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub tags: tags::Tags,
 }
 pub(crate) fn text<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or_default()

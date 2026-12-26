@@ -121,6 +121,9 @@ fn start_acknowledges_first_frame_while_renderer_is_live() {
     assert!(!pending.exists());
 }
 
+#[path = "sidebar/tags.rs"]
+mod tags;
+
 #[test]
 fn rejected_first_move_clears_view() {
     let home = tempfile::tempdir_in("/tmp").unwrap();

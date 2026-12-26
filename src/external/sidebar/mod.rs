@@ -13,6 +13,7 @@ mod frame;
 mod lifecycle;
 mod rpc;
 mod tabbar;
+mod tags;
 const SOURCE: &str = "plugin:combinaut.agents";
 pub(crate) struct Session {
     pending: PathBuf,
@@ -130,7 +131,7 @@ impl Session {
         if !auto && !groups.shift(&id, step) {
             return Ok(None);
         }
-        self.commit(&data, &groups)?;
+        self.commit(&data, &mut groups)?;
         Ok(Some(groups))
     }
     pub(crate) fn edit(
@@ -152,11 +153,12 @@ impl Session {
             .ok_or_else(|| io::Error::other("Agent order lock timed out"))?;
         let (data, mut groups) = self.load()?;
         edits.merge(&mut groups);
-        self.commit(&data, &groups)?;
+        self.commit(&data, &mut groups)?;
         Ok((data, groups))
     }
-    fn commit(&self, data: &Snapshot, groups: &Groups) -> io::Result<()> {
+    fn commit(&self, data: &Snapshot, groups: &mut Groups) -> io::Result<()> {
         self.call("agent.view.set", &view())?;
+        self.restore_tags(data, groups)?;
         if let Err(e) = self.save(data, groups) {
             if !self.path.exists() {
                 let _ = self.call("agent.view.clear", &json!({"source":SOURCE}));

@@ -85,6 +85,7 @@ impl Groups {
             .collect();
         out.options = std::mem::take(&mut saved.options);
         out.assign(&saved);
+        out.tags = saved.tags;
         out
     }
     pub(crate) fn owner<'a>(&'a self, id: &'a str) -> &'a str {

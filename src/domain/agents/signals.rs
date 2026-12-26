@@ -8,7 +8,9 @@ pub(crate) fn worker(id: &Value) -> Result<&str> {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
     {
-        return Err(Error::Invalid("worker workspace has no valid owner token"));
+        return Err(Error::Invalid(
+            "worker workspace has no valid owner token. Ask the architect to run herdr workspace report-metadata <worker-id> --source orchestrate --token owner=<architect-id>",
+        ));
     }
     id["pane"].as_str().ok_or(Error::Invalid("missing pane"))
 }
