@@ -127,6 +127,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ matrix.part == 1 && '0' || '1' }}
       - uses: jdx/mise-action@v5.6.2
         id: tools
         with:
@@ -143,6 +144,15 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Run Rust tests
         run: cargo nextest run --locked --no-fail-fast --partition hash:${{ matrix.part }}/3
+      - name: Build orch for migration tests
+        if: matrix.part == 1
+        run: cargo build --locked --bin orch
+      - name: Restore historical installations
+        if: matrix.part == 1
+        run: time bash tests/setup-restore.sh
+      - name: Test the update bridge
+        if: ${{ !cancelled() && matrix.part == 1 && steps.tools.outcome == 'success' }}
+        run: time bash tests/update-bridge.sh "$PWD/target/debug/orch"
       - name: Stop the run on failure
         if: failure()
         continue-on-error: true
