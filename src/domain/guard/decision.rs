@@ -14,6 +14,7 @@ impl<'a> Scan<'a> {
             facts,
             left,
             download: None,
+            branch: super::branch::Change::default(),
             job: super::background::Job::Foreground,
         }
     }

@@ -8,6 +8,7 @@ mod patterns;
 mod agents;
 mod attribution;
 mod background;
+mod branch;
 mod checkout;
 mod directories;
 mod git;
@@ -60,6 +61,7 @@ struct Scan<'a> {
     left: usize,
     job: background::Job,
     download: Option<String>,
+    branch: branch::Change,
 }
 
 fn preliminary(stages: &mut [Stage], inherited: background::Job) -> Denial {
@@ -96,41 +98,6 @@ impl Scan<'_> {
             }
         })
     }
-    fn stages(
-        &mut self,
-        stages: &[Stage],
-        cwd: &Path,
-        raw: &str,
-        depth: u8,
-        strict: bool,
-    ) -> Denial {
-        let mut dirs = directories::Directories::new(cwd);
-        let mut pipe = Vec::new();
-        for stage in stages {
-            if let Some(url) = &stage.download {
-                self.download.get_or_insert_with(|| url.clone());
-            }
-            let words = stage.words();
-            let parent = std::mem::replace(&mut self.job, stage.job);
-            let verdict = dirs
-                .current
-                .iter()
-                .find_map(|dir| self.stage(stage, dir, raw, &pipe, depth, strict));
-            self.job = parent;
-            if verdict.is_some() {
-                return verdict;
-            }
-            dirs.advance(self.facts, stage);
-            if stage.end == shell::End::Pipe {
-                pipe.push(words);
-            } else {
-                pipe.clear();
-            }
-        }
-        stages
-            .iter()
-            .find_map(|stage| stage.input_error.map(str::to_owned))
-    }
     fn stage(
         &mut self,
         s: &Stage,
@@ -151,7 +118,7 @@ impl Scan<'_> {
         let direct = s.candidates(&words).find_map(|w| {
             let (exe, args) = w.split_first()?;
             match base(exe) {
-                "git" => git::check(self.facts, cwd, args, raw, pipe),
+                "git" => git::check(self.facts, cwd, args, raw, pipe, &self.branch),
                 "pkill" | "killall" => processes::direct(w),
                 "rg" | "fd" | "find" => search::check(self.facts, cwd, base(exe), args),
                 "herdr" | "pi" | "agy" | "agent" | "cursor" | "cursor-agent" => {

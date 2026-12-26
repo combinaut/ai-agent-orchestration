@@ -77,11 +77,33 @@ fn nested_upstream_branch() {
         &["update-ref", "refs/remotes/origin/feature/main", &id],
     );
     assert!(super::guard(&home, repo, "git push").success());
+    check_switches(&home, repo);
     git(
         repo,
         &["config", "branch.feature/main.merge", "refs/heads/main"],
     );
     super::approved_denial(&super::guard(&home, repo, "git push"));
+    git(repo, &["switch", "-c", "other"]);
+    super::approved_denial(&super::guard(
+        &home,
+        repo,
+        "git switch feature/main; git push",
+    ));
+}
+
+fn check_switches(home: &Home, repo: &Path) {
+    git(repo, &["branch", "main"]);
+    for cmd in ["git checkout main && git push", "git switch main; git push"] {
+        super::approved_denial(&super::guard(home, repo, cmd));
+    }
+    git(repo, &["switch", "main"]);
+    assert!(super::guard(home, repo, "git checkout feature/main && git push").success());
+    super::approved_denial(&super::guard(
+        home,
+        repo,
+        "git checkout feature/main; git push",
+    ));
+    git(repo, &["switch", "feature/main"]);
 }
 
 fn git(repo: &Path, args: &[&str]) -> String {

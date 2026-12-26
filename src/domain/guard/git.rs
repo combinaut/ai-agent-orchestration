@@ -17,6 +17,7 @@ pub(super) fn check(
     args: &[&str],
     raw: &str,
     pipe: &[Vec<&str>],
+    change: &super::branch::Change,
 ) -> Denial {
     let mut r = Repo {
         f,
@@ -30,7 +31,7 @@ pub(super) fn check(
     }
     let args: Vec<_> = words.collect();
     match args.as_slice() {
-        ["push", rest @ ..] => r.push(rest).then(|| PUSH.into()),
+        ["push", rest @ ..] => r.push(rest, change).then(|| PUSH.into()),
         ["commit", ..] => attribution::message(f, &r.cwd, &args, raw),
         ["stash", rest @ ..] if !matches!(rest.first(), Some(&"list" | &"show")) && r.shared() => {
             Some(super::reasons::STASH.into())
@@ -90,7 +91,8 @@ impl<'a> Repo<'a> {
             && (self.f.directory(Path::new(&dir)) != self.f.directory(&common)
                 || self.f.directory(&common.join("worktrees")).is_some())
     }
-    fn push(&self, args: &[&str]) -> bool {
+    fn push(&self, args: &[&str], change: &super::branch::Change) -> bool {
+        let (branch, uncertain, switched) = change.branch(self);
         let mut words = args.iter().copied();
         let mut remote = String::new();
         let mut specs = vec![];
@@ -111,7 +113,7 @@ impl<'a> Repo<'a> {
             remote = specs.remove(0).into();
         }
         if remote.is_empty() {
-            remote = self.default_remote();
+            remote = self.default_remote(&branch);
         }
         let url = self
             .f
@@ -121,14 +123,13 @@ impl<'a> Repo<'a> {
             return false;
         }
         bulk || specs.iter().any(|s| protected(s))
-            || specs.is_empty() && self.implicit(&remote)
-            || specs.iter().any(|s| matches!(*s, "HEAD" | "@")) && protected(&self.branch())
+            || specs.is_empty() && (uncertain || self.implicit(&remote, &branch, switched))
+            || specs.iter().any(|s| matches!(*s, "HEAD" | "@")) && (uncertain || protected(&branch))
     }
-    fn branch(&self) -> String {
+    pub(super) fn branch(&self) -> String {
         self.read(&["symbolic-ref", "--quiet", "--short", "HEAD"])
     }
-    fn default_remote(&self) -> String {
-        let b = self.branch();
+    fn default_remote(&self, b: &str) -> String {
         [
             format!("branch.{b}.pushRemote"),
             "remote.pushDefault".into(),
@@ -139,12 +140,16 @@ impl<'a> Repo<'a> {
         .find(|v| !v.is_empty())
         .unwrap_or_else(|| "origin".into())
     }
-    fn implicit(&self, remote: &str) -> bool {
-        let branch = self.branch();
-        let upstream = self.read(&["rev-parse", "--abbrev-ref", "@{upstream}"]);
+    fn implicit(&self, remote: &str, branch: &str, switched: bool) -> bool {
+        let reference = if switched {
+            format!("{branch}@{{upstream}}")
+        } else {
+            "@{upstream}".into()
+        };
+        let upstream = self.read(&["rev-parse", "--abbrev-ref", &reference]);
         let merge = self.read(&["config", "--get", &format!("branch.{branch}.merge")]);
         let configured = self.read(&["config", "--get-all", &format!("remote.{remote}.push")]);
-        protected(&branch)
+        protected(branch)
             || protected(
                 upstream
                     .split_once('/')
@@ -156,7 +161,7 @@ impl<'a> Repo<'a> {
                 && self.read(&["config", "--get", "push.default"]) == "matching"
     }
 }
-fn protected(spec: &str) -> bool {
+pub(super) fn protected(spec: &str) -> bool {
     let s = spec.trim_start_matches('+');
     let dest = s
         .split_once(':')
