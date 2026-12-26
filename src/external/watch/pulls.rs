@@ -59,7 +59,7 @@ fn queries(repos: &[String], author: &str, since: &str) -> Vec<String> {
     let filter = if since.is_empty() {
         String::new()
     } else {
-        format!(" created:>={since}")
+        format!(" updated:>={since}")
     };
     repos
         .chunks(10)
@@ -186,4 +186,12 @@ impl Poll {
         self.expand(&mut row)?;
         Ok(row)
     }
+}
+
+#[test]
+fn since_filters_open_pulls_by_update_date() {
+    assert_eq!(
+        queries(&["acme/web".into()], "me", "2026-12-01"),
+        ["is:pr is:open author:me updated:>=2026-12-01 repo:acme/web"]
+    );
 }
