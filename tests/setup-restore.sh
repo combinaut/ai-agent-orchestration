@@ -18,11 +18,19 @@ check_checkout() {
   grep -Fq "git -C $repo checkout --no-overwrite-ignore -B main $commit" out
   grep "^git " out | "${isolated[@]}" bash -e
   test "$(git -C "$repo" branch --show-current)" = main
+  git -C "$repo" rm -q statusline-command.sh
   git -C "$repo" -c user.name=test -c user.email=test@example.org commit --allow-empty -qm personal
   local_tip=$(git -C "$repo" rev-parse HEAD)
+  echo /statusline-command.sh >> "$repo/.git/info/exclude"
+  printf 'personal\0data\n' > personal
+  cp personal "$repo/statusline-command.sh"
+  git -C "$repo" check-ignore -q statusline-command.sh
   if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
-  grep -Fq "git -C $repo checkout $commit" out
   grep -Fq "on no branch" out
+  if grep "^git " out | "${isolated[@]}" bash -e; then exit 1; fi
+  cmp personal "$repo/statusline-command.sh"
+  rm "$repo/statusline-command.sh"
+  grep -Fq "git -C $repo checkout --no-overwrite-ignore $commit" out
   grep "^git " out | "${isolated[@]}" bash -e
   test "$(git -C "$repo" rev-parse main)" = "$local_tip"
   test -z "$(git -C "$repo" branch --show-current)"

@@ -41,7 +41,7 @@ impl Legacy {
             if !clone.exists() || can_reset_main(clone, &commit) {
                 return format!("\ngit -C {dir} checkout --no-overwrite-ignore -B main {commit}");
             }
-            format!("\ngit -C {dir} checkout {commit}\nThe clone will be on no branch.")
+            format!("\ngit -C {dir} checkout --no-overwrite-ignore {commit}\nThe clone will be on no branch.")
         });
         Error::Refused(format!(
             "Restore the original checkout at {} and run uninstall again.{create}{checkout}",
