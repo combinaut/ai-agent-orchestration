@@ -102,6 +102,7 @@ run_revision() (
 set -eu
 test -f "$HOME/.claude/hooks/guard-bash.py" || exit 55
 while [ "$1" != -o ]; do shift; done
+if [ "$CASE" = rollback ]; then BINARY="$HOME/bin/refusal"; fi
 case "$CASE:$3" in
   missing:*) exit 22 ;;
   kill:*) kill -TERM "$PPID"; exit 1 ;;
@@ -110,6 +111,12 @@ case "$CASE:$3" in
   *) cp "$BINARY" "$2" ;;
 esac
 CURL
+  cat > bin/refusal << 'REFUSAL'
+#!/bin/sh
+echo 'orch: plugin failed.' >&2
+echo 'Incomplete rollback. Backups at /fixture/backups.' >&2
+exit 1
+REFUSAL
   chmod +x bin/*
   git clone -q "$tmp/origin" "$repo"
   git -C "$repo" checkout -q -B main "$1"
@@ -124,7 +131,7 @@ CURL
     tail install.log; exit 1
   }
   printf '\n# bridge fixture setting\n' >> .claude/orchestration.toml
-  for scenario in missing cut refuse kill intel links success; do
+  for scenario in missing cut refuse rollback kill intel links success; do
     echo "$1 $scenario"
     if [ "$scenario" = intel ]; then
       cat > bin/uname << 'UNAME'
@@ -150,7 +157,13 @@ UNAME
     case "$scenario" in
       missing | cut | kill) grep -q 'No usable download' update.log ;;
       intel) grep -q 'Intel Macs are unsupported' update.log ;;
-      refuse) grep -q 'Setup failed' update.log ;;
+      refuse)
+        grep -m1 -E '^(error:|fatal:|ERROR:|REFUSED:)' update.log | grep -q 'Not a directory'
+        test ! -e .local/bin/orch && test ! -e .local/bin/.orch.installed
+        ;;
+      rollback)
+        grep -m1 -E '^(error:|fatal:|ERROR:|REFUSED:)' update.log | grep -q 'plugin failed. Incomplete rollback. Backups at /fixture/backups'
+        ;;
       success) grep -q '@step done Restart Herdr' update.log ;;
     esac
     if [ "$scenario" = success ]; then

@@ -47,7 +47,11 @@ bridge() {
     guide
   fi
   echo 'Old checkout restored. Downloading orch...'
-  if ! /bin/bash -c "$installer"; then
+  local bin="$HOME/.local/bin" fresh=no reason
+  if [[ ! -e $bin/orch && ! -L $bin/orch && ! -e $bin/.orch.installed && ! -L $bin/.orch.installed ]]; then
+    fresh=yes
+  fi
+  if ! /bin/bash -c "$installer" get.sh --no-setup; then
     if [ "$(uname -s)-$(uname -m)" = Darwin-x86_64 ]; then
       echo 'ERROR: Intel Macs are unsupported. The old kit is restored.' >&2
     else
@@ -55,10 +59,18 @@ bridge() {
     fi
     exit 1
   fi
-  if ! ORCH_LEGACY_UPDATE=1 "$HOME/.local/bin/orch" setup < /dev/null; then
-    echo 'Setup failed. The old checkout was restored. Check the error and retry Update.' >&2
+  local installed=''
+  if [ "$fresh" = yes ]; then installed=$(cksum "$bin/orch" "$bin/.orch.installed") || installed=''; fi
+  if ! reason=$(ORCH_LEGACY_UPDATE=1 "$bin/orch" setup < /dev/null 2>&1 >&3); then
+    reason=${reason#orch: }
+    echo "ERROR: Setup failed. ${reason//$'\n'/ }" >&2
+    if [[ -n $installed && -n $reason && $reason != *'Incomplete rollback'* ]] &&
+      [ "$installed" = "$(cksum "$bin/orch" "$bin/.orch.installed")" ]; then
+      rm -f "$bin/orch" "$bin/.orch.installed"
+    fi
     exit 1
-  fi
+  fi 3>&1
+  if [ -n "$reason" ]; then echo "$reason" >&2; fi
   if [ "${ORCH_INSTALL_PROGRESS:-}" = 1 ]; then
     echo '@step done Restart Herdr and sign in. Run orch setup for remaining choices.'
   fi
