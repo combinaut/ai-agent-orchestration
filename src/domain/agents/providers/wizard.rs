@@ -115,7 +115,7 @@ impl Tool {
 
     pub(crate) fn install(&self) -> &'static str {
         match self.id {
-            "claude" => "npm install -g @anthropic-ai/claude-code",
+            "claude" => "curl -fsSL https://claude.ai/install.sh | bash",
             "codex" => "npm install -g @openai/codex",
             "gemini" => "curl -fsSL https://antigravity.google/cli/install.sh | bash",
             "cursor" => "curl -fsSL https://cursor.com/install | bash",
@@ -151,4 +151,14 @@ fn aliases_and_settings_cover_the_catalog() {
         assert!(ids().contains(&tool.id));
         assert!(tool.detected(|name| name == tool.commands[0]));
     }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn claude_install_uses_the_native_installer() {
+    let claude = TOOLS.iter().find(|tool| tool.id == "claude").unwrap();
+    assert_eq!(
+        claude.install(),
+        "curl -fsSL https://claude.ai/install.sh | bash"
+    );
 }
