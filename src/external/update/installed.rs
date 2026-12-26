@@ -44,8 +44,7 @@ pub(super) fn refresh() -> io::Result<Option<Release>> {
         }
     }
     let values = crate::external::settings::resolved().map_err(io::Error::other)?;
-    let mut checks = Vec::new();
-    crate::external::setup::inspect_kit(&values, &mut checks).map_err(io::Error::other)?;
+    let checks = crate::external::setup::kit_checks(&values);
     Ok(checks
         .iter()
         .any(|check| !check.result.ok)

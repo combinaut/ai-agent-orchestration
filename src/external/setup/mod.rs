@@ -32,7 +32,7 @@ mod files;
 pub(crate) mod herdr_hook;
 mod integrations;
 mod kit;
-pub(crate) use kit::{inspect as inspect_kit, kit_checks};
+pub(crate) use kit::kit_checks;
 pub(crate) mod start;
 pub(crate) use detect::detect;
 mod machine;

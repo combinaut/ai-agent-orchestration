@@ -108,16 +108,24 @@ fn update_checks_enabled_gemini_guard() {
     fs::write(&hooks, "{}").unwrap();
     let data = provider_checks(root, "claude,codex,gemini");
     assert_eq!(data["Gemini guard"]["ok"], false, "{data}");
-    let mut cmd = super::Command::new(root.join(".local/bin/orch"));
-    let out = super::setup_command::configure(&mut cmd, root, "none")
-        .env("ORCH_PROVIDERS", "claude,codex,gemini")
-        .args(["update", "check"])
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{out:?}");
+    for action in ["check", "apply"] {
+        let mut cmd = super::Command::new(root.join(".local/bin/orch"));
+        let out = super::setup_command::configure(&mut cmd, root, "none")
+            .env("ORCH_WATCHERS_SERVICE", "0")
+            .env("ORCH_PROVIDERS", "claude,codex,gemini")
+            .args(["update", action])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(
+            !String::from_utf8_lossy(&out.stdout).contains("up to date"),
+            "{out:?}"
+        );
+    }
     assert!(
-        !String::from_utf8_lossy(&out.stdout).contains("up to date"),
-        "{out:?}"
+        fs::read_to_string(hooks)
+            .unwrap()
+            .contains("orch guard --agy")
     );
 }
 
