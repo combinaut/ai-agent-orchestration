@@ -3,6 +3,7 @@ use super::{
     required_home, settings,
 };
 use crate::domain::setup::{Action, config::prepare, plan};
+mod commit;
 mod install;
 mod lock;
 use super::transaction::Transaction;
@@ -86,7 +87,14 @@ impl Session {
         config: &str,
         mut progress: impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        let _locks = self.apply_changes(config, &mut progress)?;
+        let bridge = super::variable("ORCH_LEGACY_UPDATE").as_deref() == Some("1");
+        let locks = self.apply_changes(config, &mut progress, bridge)?;
+        if bridge && locks.is_some() {
+            return Ok(());
+        }
+        self.finish()
+    }
+    fn finish(&self) -> Result<(), Error> {
         if self.facts.links_only {
             return Ok(());
         }
@@ -101,6 +109,7 @@ impl Session {
         &self,
         config: &str,
         progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
+        bridge: bool,
     ) -> Result<Option<(Lock, Lock)>, Error> {
         if plan(&self.facts).is_empty()
             && !lock::pending(&self.facts.layout)?
@@ -125,7 +134,7 @@ impl Session {
         super::relocate::validate(layout)?;
         let new = Lock::acquire(layout.orch.join("setup/install.lock"))?;
         let (facts, source) = self.recheck(config)?;
-        let result = self.run_install(&facts, &source, config, progress);
+        let result = self.run_install(&facts, &source, config, progress, bridge);
         if let Err(e) = result {
             drop((lock, new));
             for dir in absent {
@@ -134,27 +143,6 @@ impl Session {
             return Err(e);
         }
         Ok(Some((lock, new)))
-    }
-    fn run_install(
-        &self,
-        facts: &Facts,
-        source: &Source,
-        config: &str,
-        progress: &mut impl FnMut(usize, &Action, Event<'_>) -> Result<(), Error>,
-    ) -> Result<(), Error> {
-        let mut tx = Transaction::begin(facts, &self.backup)?;
-        let installed = super::relocate::pause(facts)
-            .and_then(|()| self.install(facts, source, config, progress, &mut tx));
-        let resumed = super::relocate::resume(facts);
-        if matches!(&installed,Err(Error::Io(err)) if err.kind()==std::io::ErrorKind::Interrupted || err.raw_os_error()==Some(5))
-        {
-            if let Some(notice) = tx.rollback(facts, &self.backup)? {
-                return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, notice).into());
-            }
-        } else if let Err(error) = installed {
-            return Err(tx.failure(facts, &self.backup, error, resumed));
-        }
-        installed.and(resumed)
     }
     fn recheck(&self, config: &str) -> Result<(Facts, Source), Error> {
         let layout = &self.facts.layout;

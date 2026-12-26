@@ -1,6 +1,19 @@
 use super::{Error, Facts, Path, Transaction, relocate};
 
 impl Transaction {
+    pub(in crate::external::setup) fn restore_legacy(
+        self,
+        facts: &Facts,
+        backup: &Path,
+        error: &Error,
+    ) -> Error {
+        match self.rollback(facts, backup) {
+            Ok(None) => Error::Probe(format!("{error}. Restored the old kit.")),
+            Ok(Some(note)) => Error::Probe(format!("{error}. {note}")),
+            Err(failure) => Error::Probe(format!("{error}. {failure}")),
+        }
+    }
+
     pub(in crate::external::setup) fn failure(
         &self,
         facts: &Facts,

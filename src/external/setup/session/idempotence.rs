@@ -52,7 +52,7 @@ fn run_isolated(test: &str, key: &str, value: &str) {
 
 fn install(session: &Session) {
     session
-        .apply_changes(&session.config, &mut |_, _, _| Ok(()))
+        .apply_changes(&session.config, &mut |_, _, _| Ok(()), false)
         .unwrap();
 }
 

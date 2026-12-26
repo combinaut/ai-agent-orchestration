@@ -1,0 +1,126 @@
+#!/bin/bash
+# Run from the repository root with both historical revisions and a release build.
+set -euo pipefail
+root=$PWD
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
+git show 321e7be7:coordinator/watchers/update_check.py > "$tmp/update_check.py"
+git clone -q --shared --bare . "$tmp/origin"
+tree=$(git rev-parse 'HEAD^{tree}')
+tip=$(git -C "$tmp/origin" -c user.name=test -c user.email=test@example.org commit-tree "$tree" -p 321e7be7 -m release)
+git -C "$tmp/origin" branch -f main "$tip"
+git -C "$tmp/origin" symbolic-ref HEAD refs/heads/main
+
+protect_clone() (
+  mkdir "$tmp/protected"
+  cd "$tmp/protected"
+  mkdir bin
+  printf '#!/bin/sh\nexit 77\n' > bin/curl
+  chmod +x bin/curl
+  git clone -q "$tmp/origin" repo
+  cd repo
+  git checkout -q -B main 321e7be7
+  git pull --ff-only --quiet
+  echo mine >> README.md
+  if env -i HOME="$tmp/protected" PATH="$tmp/protected/bin:$PATH" ./install.sh > ../log 2>&1; then exit 1; fi
+  test "$(git rev-parse HEAD)" = "$tip"
+  test "$(tail -1 README.md)" = mine
+  git add README.md
+  local_tip=$(git -c user.name=test -c user.email=test@example.org commit-tree "$(git write-tree)" -p HEAD -m mine)
+  git checkout -q -B main "$local_tip"
+  mine=$(git rev-parse HEAD)
+  if env -i HOME="$tmp/protected" PATH="$tmp/protected/bin:$PATH" ./install.sh > ../log 2>&1; then exit 1; fi
+  test "$(git rev-parse HEAD)" = "$mine"
+)
+protect_clone
+
+snapshot() {
+  find .claude -name .git -prune -o -type l -exec ls -ld {} + | sort
+  find .claude -name .git -prune -o -type f -exec shasum -a 256 {} + | sort
+}
+
+run_revision() (
+  export HOME="$tmp/$1"
+  repo="$HOME/.claude/ai-agent-orchestration"
+  mkdir -p "$HOME/bin" "$HOME/.claude"
+  cd "$HOME"
+  for tool in launchctl systemctl gh herdr open; do
+    printf '#!/bin/sh\nexit 1\n' > "bin/$tool"
+  done
+  cat > bin/curl << 'CURL'
+#!/bin/bash
+set -eu
+test -f "$HOME/.claude/hooks/guard-bash.py" || exit 55
+while [ "$1" != -o ]; do shift; done
+case "$CASE:$3" in
+  missing:*) exit 22 ;;
+  kill:*) kill -TERM "$PPID"; exit 1 ;;
+  *:*.sha256) shasum -a 256 "$BINARY" > "$2" ;;
+  cut:*) echo partial > "$2"; exit 18 ;;
+  *) cp "$BINARY" "$2" ;;
+esac
+CURL
+  chmod +x bin/*
+  git clone -q "$tmp/origin" "$repo"
+  git -C "$repo" checkout -q -B main "$1"
+  isolated() {
+    env -i HOME="$HOME" PATH="$HOME/bin:$PATH" ORCH_HOME="$HOME/.orch" CODEX_HOME="$HOME/.codex" \
+      CLAUDE_CONFIG_DIR="$HOME/.claude" XDG_CONFIG_HOME="$HOME/.config" HERDR_SOCKET_PATH="$HOME/socket" \
+      ORCH_REPO_URL="$tmp/origin" ORCH_WATCHERS_SERVICE=0 ORCH_ENV=none TMPDIR="$HOME" \
+      CASE="$scenario" BINARY="$root/target/release/orch" "$@" < /dev/null
+  }
+  scenario=install
+  isolated /bin/bash "$repo/install.sh" --stage=link > install.log || {
+    tail install.log; exit 1
+  }
+  printf '\n# bridge fixture setting\n' >> .claude/orchestration.toml
+  for scenario in missing cut refuse kill intel links success; do
+    echo "$1 $scenario"
+    if [ "$scenario" = intel ]; then
+      cat > bin/uname << 'UNAME'
+#!/bin/sh
+case "$1" in -s) echo Darwin ;; *) echo x86_64 ;; esac
+UNAME
+      chmod +x bin/uname
+    fi
+    if [ "$scenario" = refuse ]; then
+      mkdir -p .orch
+      touch .orch/setup
+    fi
+    snapshot > before
+    code=0
+    if [ "$scenario" = links ]; then
+      isolated /bin/bash "$repo/install.sh" --links-only > update.log 2>&1 || code=$?
+      grep -q 'old checkout is restored' update.log || {
+        tail update.log; exit 1
+      }
+    else
+      isolated python3 "$tmp/update_check.py" "$repo" > update.log 2>&1 || code=$?
+    fi
+    case "$scenario" in
+      missing | cut | kill) grep -q 'No usable download' update.log ;;
+      intel) grep -q 'Intel Macs are unsupported' update.log ;;
+      refuse) grep -q 'Setup failed' update.log ;;
+      success) grep -q '@step done Restart Herdr' update.log ;;
+    esac
+    if [ "$scenario" = success ]; then
+      test "$code" = 0
+      grep -q 'orch.*guard' .claude/settings.json
+      grep -q 'bridge fixture setting' .orch/settings.toml
+    else
+      test "$code" != 0
+      test "$(git -C "$repo" rev-parse HEAD)" = "$(git -C "$repo" rev-parse "$1^{commit}")"
+      snapshot > after
+      diff -u before after
+      guard=0
+      echo '{"cwd":"/","tool_name":"Bash","tool_input":{"command":"git push origin main"}}' | env -i HOME="$HOME" PATH="$HOME/bin:$PATH" python3 .claude/hooks/guard-bash.py || guard=$?
+      test "$guard" = 2
+    fi
+    if [ "$scenario" = intel ]; then unlink bin/uname; fi
+    if [ "$scenario" = refuse ]; then unlink .orch/setup; fi
+  done
+)
+for rev in 321e7be7 v1.2.1; do
+  run_revision "$rev"
+done

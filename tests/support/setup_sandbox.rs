@@ -9,7 +9,10 @@ case "$*" in
  'plugin list') cat "$HOME/plugins" 2>/dev/null || :;;
  'plugin link '*)
    name=${3##*/}
-   echo "- combinaut.${name%-plugin} [local:$3]" >> "$HOME/plugins";;
+   id=combinaut.${name%-plugin}
+   grep -Fv -- "- $id [" "$HOME/plugins" 2>/dev/null > "$HOME/remaining" || :
+   echo "- $id [local:$3]" >> "$HOME/remaining"
+   mv "$HOME/remaining" "$HOME/plugins";;
  'plugin unlink '*)
    if test -f "$HOME/offline"; then
      echo '{"error":{"code":"server_not_running"}}' >&2
