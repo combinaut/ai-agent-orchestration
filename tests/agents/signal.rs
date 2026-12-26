@@ -31,6 +31,18 @@ pub(super) fn checks() -> Result {
         .output()?;
     assert!(out.status.success());
     assert_eq!(record(&files(home), "pane-")?["recovered_from"], "q");
+    let out = cli(home, false, "p")?
+        .args([
+            "done",
+            "--outcome",
+            "succeeded",
+            "--report",
+            "missing.md",
+            "--summary",
+            "done",
+        ])
+        .output()?;
+    assert!(String::from_utf8(out.stderr)?.contains("missing.md"));
     denied(home)?;
     capacity()?;
     contention(home)?;

@@ -145,7 +145,7 @@ fn events(home: &Path, call: impl Fn(&[&str]) -> std::io::Result<std::process::O
     assert!(dup.status.success());
     assert_eq!(
         String::from_utf8(dup.stderr)?,
-        "orch-signal: done unchanged; no new completion\n"
+        "orch-signal: done unchanged; no new completion\norch-signal: report file unavailable: /r\n"
     );
     assert_eq!(record(&files(home), "pane-")?, original);
     let mut changed = DONE.to_vec();
