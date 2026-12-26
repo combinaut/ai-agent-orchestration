@@ -33,10 +33,13 @@ impl Plan {
 
     fn restore_files(&self, saved: &Path) -> Result<Vec<String>, Error> {
         let legacy = self.legacy()?;
-        if !saved.join("files").is_dir() {
+        let files = saved.join("files");
+        if files.is_dir() {
+            legacy.save_current(self, &files)?;
+        } else {
             let pending = saved.join("pending");
             legacy.save_current(self, &pending)?;
-            fs::rename(pending, saved.join("files"))?;
+            fs::rename(pending, files)?;
         }
         let mut kept = Vec::new();
         if self.clean(&mut kept, true)? {
@@ -102,6 +105,7 @@ impl Legacy {
     }
 
     fn save_current(&self, plan: &Plan, saved: &Path) -> Result<(), Error> {
+        let retry = saved.is_dir();
         fs::create_dir_all(saved)?;
         let record = &plan.record;
         let files: BTreeSet<_> = self
@@ -121,12 +125,43 @@ impl Legacy {
             }
             let relative = path.strip_prefix(&plan.home).map_err(io::Error::other)?;
             let dest = saved.join(relative);
-            if dest.is_symlink() || dest.try_exists()? {
+            if !super::parent_unchanged(&dest, saved) {
+                return Err(Error::Refused(format!(
+                    "Check the archive at {}.",
+                    dest.display()
+                )));
+            }
+            if retry && self.already_saved(path, &dest)? {
                 continue;
             }
-            publish(&dest, |stage| copy_tree(path, stage, false))?;
+            publish(&apply::available_path(&dest)?, |stage| {
+                copy_tree(path, stage, false)
+            })?;
         }
         Ok(())
+    }
+
+    fn already_saved(&self, path: &Path, dest: &Path) -> Result<bool, Error> {
+        if path.is_symlink() {
+            let target = fs::read_link(path)?;
+            return Ok(self.links.get(path) == Some(&target)
+                || dest.is_symlink() && fs::read_link(dest)? == target);
+        }
+        for other in self
+            .originals
+            .get(path)
+            .into_iter()
+            .map(PathBuf::as_path)
+            .chain([dest])
+        {
+            if !other.is_symlink()
+                && other.is_file()
+                && super::digest(path)? == super::digest(other)?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn activate(&self, home: &Path) -> Result<(), Error> {

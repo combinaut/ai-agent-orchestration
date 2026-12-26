@@ -20,14 +20,7 @@ impl Writer<'_> {
             return Err(Error::Refused("invalid backup path".into()));
         }
         fs::create_dir_all(parent(&base)?)?;
-        let mut dest = base.clone();
-        for n in 1..=10000 {
-            if !dest.try_exists()? && !dest.is_symlink() {
-                return Ok(dest);
-            }
-            dest = PathBuf::from(format!("{}.{n}", base.display()));
-        }
-        Err(Error::Refused("backup directory full".into()))
+        available_path(&base)
     }
 
     pub(super) fn backup(&mut self, path: &Path, writing: bool) -> Result<(), Error> {
@@ -104,4 +97,17 @@ pub(super) fn mode_for(f: &super::Facts, path: &Path) -> u32 {
     } else {
         0o644
     }
+}
+
+pub(in crate::external::setup) fn available_path(base: &Path) -> Result<PathBuf, Error> {
+    let mut dest = base.to_owned();
+    for n in 1..=10000 {
+        if !dest.is_symlink() && !dest.try_exists()? {
+            return Ok(dest);
+        }
+        let mut name = base.as_os_str().to_owned();
+        name.push(format!(".{n}"));
+        dest = name.into();
+    }
+    Err(Error::Refused("backup directory full".into()))
 }
