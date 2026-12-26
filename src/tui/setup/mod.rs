@@ -126,16 +126,15 @@ impl App {
         self.error.clear();
     }
 }
-pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
-    let first = session.facts.manifest.is_none();
-    let form = Form::new(&session.config, detect(&session.facts), first)?;
-    let mut app = App::new(
-        form,
-        &crate::domain::setup::plan(&session.facts),
-        plan::linked(&session.facts),
-    );
-    app.configure(session);
+pub(crate) fn run(links: bool, adapter: Option<String>) -> Result<ExitCode, Error> {
     let stop = window::signals()?;
+    crate::external::setup::child::watch_downloads(true)?;
+    let session = Session::open(links, adapter);
+    if stop.load(Ordering::Relaxed) || !window::connected() {
+        return Ok(startup::stopped(None));
+    }
+    let session = &mut session?;
+    let mut app = startup::prepare(session)?;
     let (mut screen, mut term) = window::Screen::enter()?;
     let result = drive(&mut app, session, &mut term, &stop, &mut screen.0);
     drop((term, screen));

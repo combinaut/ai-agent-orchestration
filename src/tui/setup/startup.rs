@@ -121,3 +121,16 @@ impl App {
         false
     }
 }
+
+pub(super) fn prepare(session: &super::Session) -> Result<App, Error> {
+    use super::{detect, plan};
+    let first = session.facts.manifest.is_none();
+    let form = Form::new(&session.config, detect(&session.facts), first)?;
+    let mut app = App::new(
+        form,
+        &crate::domain::setup::plan(&session.facts),
+        plan::linked(&session.facts),
+    );
+    app.configure(session);
+    Ok(app)
+}

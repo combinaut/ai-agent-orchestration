@@ -58,3 +58,44 @@ pub(super) fn exit(child: &terminal::Popup) -> subprocess::ExitStatus {
         .unwrap()
         .expect("wizard exit")
 }
+
+#[test]
+fn signals_during_clone_preflight_stop_before_the_wizard_and_remove_staging() {
+    for signal in ["HUP", "INT"] {
+        let temp = home();
+        let root = temp.path();
+        interrupt_clone(root, signal);
+        let (mut master, slave) = terminal::terminal();
+        let child = launch_rollback(root, &slave);
+        assert_eq!(exit(&child).code(), Some(1));
+        assert!(!fs::read_dir(root.join("bin")).unwrap().any(|e| {
+            e.unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with("orch-setup-")
+        }));
+        let output = terminal::picture(&mut master, b"Setup stopped.");
+        assert!(output.contains("Getting the kit"), "{output}");
+        assert!(!output.contains("\x1b[?1049h"));
+    }
+}
+
+fn interrupt_clone(root: &Path, signal: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let git = root.join("bin/git");
+    fs::write(
+        &git,
+        format!(
+            r#"#!/bin/sh
+if [ "$1" = clone ]; then
+  if [ "{signal}" = HUP ]; then /usr/bin/git "$@" || exit 1; fi
+  kill -{signal} "$PPID"
+  exit 1
+fi
+exec /usr/bin/git "$@"
+"#
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&git, fs::Permissions::from_mode(0o755)).unwrap();
+}
