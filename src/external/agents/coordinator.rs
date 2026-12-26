@@ -43,8 +43,9 @@ fn open(client: &Client, values: &Values, inside: bool) -> Result<()> {
     loop {
         match decide(inside, listing.as_ref())? {
             Action::Boot => {
-                listing = Some(boot(client)?);
-                booted = true;
+                let (agents, own_server) = boot(client)?;
+                listing = Some(agents);
+                booted = own_server;
             }
             Action::Focus(id) => return focus(client, id),
             Action::Launch => return launch(client, values, listing.as_ref(), booted),
@@ -70,7 +71,7 @@ impl Client {
     }
 }
 
-fn boot(client: &Client) -> Result<Value> {
+fn boot(client: &Client) -> Result<(Value, bool)> {
     let mut server = Command::new(&client.bin)
         .arg("server")
         .process_group(0)
@@ -81,15 +82,36 @@ fn boot(client: &Client) -> Result<Value> {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         if let Some(listing) = client.agents()? {
-            return Ok(listing);
+            let own = server.try_wait()?.is_none() && server_pid(client) == Some(server.id());
+            return Ok((listing, own));
         }
         if server.try_wait()?.is_some() || Instant::now() >= deadline {
             return client
                 .agents()?
+                .map(|listing| (listing, false))
                 .ok_or(Error::Unavailable("Herdr server did not become ready"));
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+fn server_pid(client: &Client) -> Option<u32> {
+    use nix::sys::socket::{getsockopt, sockopt};
+    use rustix::net;
+    use std::os::unix::net::UnixStream;
+    let cmd = subprocess::Exec::cmd(&client.bin).args(["status", "server", "--json"]);
+    let output = super::command::read(cmd, Duration::from_secs(5)).ok()?;
+    let status: Value = serde_json::from_slice(&output).ok()?;
+    let address = net::SocketAddrUnix::new(status["socket"].as_str()?).ok()?;
+    let fd = net::socket(net::AddressFamily::UNIX, net::SocketType::STREAM, None).ok()?;
+    let socket = UnixStream::from(fd);
+    socket.set_nonblocking(true).ok()?;
+    net::connect(&socket, &address).ok()?;
+    #[cfg(target_os = "macos")]
+    let pid = getsockopt(&socket, sockopt::LocalPeerPid).ok()?;
+    #[cfg(target_os = "linux")]
+    let pid = getsockopt(&socket, sockopt::PeerCredentials).ok()?.pid();
+    u32::try_from(pid).ok()
 }
 
 fn reusable(client: &Client, listing: &Value, booted: bool) -> Option<Value> {
