@@ -3,6 +3,7 @@
 set -euo pipefail
 root=$PWD
 tmp=$(mktemp -d)
+tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
 git show 321e7be7:coordinator/watchers/update_check.py > "$tmp/update_check.py"
