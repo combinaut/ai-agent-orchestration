@@ -4,7 +4,7 @@
 
 ```sh
 orch sweep run --pr "$pr_url" --head "$head_sha" --base-ref origin/main
-orch sweep check --record "$record_path" --head "$head_sha" --exact
+orch sweep check --record "$record_path" --head "$head_sha" --session "$session_id" --exact
 ```
 
 ## The gate
