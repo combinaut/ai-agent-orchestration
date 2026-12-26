@@ -15,6 +15,25 @@ pub(super) fn folder(value: &str, default: PathBuf) -> PathBuf {
 }
 
 pub(crate) fn close(client: &impl Herdr, pane: &str, settings: &Values, home: &Path) -> Result<()> {
+    close_pane(client, pane, settings, home, true)
+}
+
+pub(crate) fn close_question(
+    client: &impl Herdr,
+    pane: &str,
+    settings: &Values,
+    home: &Path,
+) -> Result<()> {
+    close_pane(client, pane, settings, home, false)
+}
+
+fn close_pane(
+    client: &impl Herdr,
+    pane: &str,
+    settings: &Values,
+    home: &Path,
+    record_usage: bool,
+) -> Result<()> {
     if !valid_pane(pane) {
         return Err(Error::Usage("invalid pane id"));
     }
@@ -30,7 +49,11 @@ pub(crate) fn close(client: &impl Herdr, pane: &str, settings: &Values, home: &P
         .create(true)
         .open(&marker)?
         .set_modified(std::time::SystemTime::now())?;
-    let row = ledger::capture(client, pane, home);
+    let row = if record_usage {
+        ledger::capture(client, pane, home)
+    } else {
+        Ok(None)
+    };
     if let Err(e) = client.run(&["pane".into(), "close".into(), pane.into()]) {
         fs::remove_file(marker)?;
         return Err(e);

@@ -1,0 +1,52 @@
+use super::{Error, Facts, Source, files, layout, required_home, settings};
+use crate::domain::{
+    doctor::{Check, Finding, enabled},
+    settings::Values,
+    setup::{HerdrHook, kit_checks as check},
+};
+
+pub(crate) fn kit_checks(values: &Values) -> Vec<Check> {
+    let mut checks = Vec::new();
+    if let Err(error) = inspect(values, &mut checks) {
+        checks.push(Check {
+            name: "Kit files".into(),
+            hint: "Run orch setup.".into(),
+            result: Finding::bad(format!(
+                "Could not check the kit files. {error}. Run orch setup."
+            )),
+        });
+    }
+    checks
+}
+
+fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
+    let home = required_home()?;
+    let mut settings = settings(&home, None, false)?;
+    settings.hooks = HerdrHook::ALL
+        .into_iter()
+        .filter(|h| enabled(values, h.provider()))
+        .collect();
+    let layout = layout(home, &settings)?;
+    let mut facts = Facts {
+        entries: files::hook_entries(&layout)?,
+        layout,
+        settings,
+        ..Facts::default()
+    };
+    facts.entries.extend(files::rule_entries(&facts.layout)?);
+    check(&facts, checks);
+    if !facts.layout.repo.try_exists()? {
+        return Ok(());
+    }
+    let source = Source {
+        root: facts.layout.repo.clone(),
+        revision: "HEAD",
+    };
+    facts.inventory = files::inventory(&source)?;
+    facts
+        .entries
+        .extend(files::links(&facts.layout, &facts.inventory, None)?);
+    facts.shared_skills_alias = files::shared_skills_alias(&facts.layout);
+    facts.check_links(checks);
+    Ok(())
+}

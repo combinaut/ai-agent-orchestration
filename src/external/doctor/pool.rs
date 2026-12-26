@@ -24,13 +24,15 @@ pub(super) fn missing(command: &str) -> super::Finding {
 
 enum Task {
     Local(usize),
+    Kit,
     Models(&'static str),
     Missing(&'static crate::domain::agents::providers::wizard::Tool),
     Version(&'static str),
 }
 impl Task {
-    fn run(&self, ctx: &Context) -> Check {
-        match *self {
+    fn run(&self, ctx: &Context) -> Vec<Check> {
+        let check = match *self {
+            Self::Kit => return crate::external::setup::kit_checks(&ctx.values),
             Self::Local(i) => {
                 let (name, hint, check) = local::CHECKS[i];
                 checked(name, hint, check(ctx))
@@ -53,15 +55,35 @@ impl Task {
                 &format!("Verify the {tool} installation, updater and release source."),
                 ctx.version(tool),
             ),
-        }
+        };
+        vec![check]
     }
 }
 
-pub(crate) fn inspect(probes: Probes, advisor: bool, publish: impl FnMut(usize, Check) -> bool) {
+pub(crate) fn inspect(
+    probes: Probes,
+    advisor: bool,
+    mut publish: impl FnMut(usize, Check) -> bool,
+) {
     let mut ctx = Context::new(probes);
     if advisor {
         ctx.deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     }
+    let tasks = tasks(&ctx, advisor);
+    stream(
+        tasks.len(),
+        |i| tasks[i].run(&ctx),
+        |i, checks| {
+            checks
+                .into_iter()
+                .enumerate()
+                .all(|(offset, check)| publish(i + offset, check))
+        },
+        &ctx.probes,
+    );
+}
+
+fn tasks(ctx: &Context, advisor: bool) -> Vec<Task> {
     let mut tasks = vec![];
     if !advisor {
         tasks.extend((0..local::CHECKS.len()).map(Task::Local));
@@ -82,13 +104,16 @@ pub(crate) fn inspect(probes: Probes, advisor: bool, publish: impl FnMut(usize, 
             }),
     );
     tasks.extend(["claude", "codex", "agy", "herdr"].map(Task::Version));
-    stream(tasks.len(), |i| tasks[i].run(&ctx), publish, &ctx.probes);
+    if !advisor && !ctx.values.is_empty() {
+        tasks.push(Task::Kit);
+    }
+    tasks
 }
 
-fn stream(
+fn stream<T: Send>(
     count: usize,
-    run: impl Fn(usize) -> Check + Sync,
-    mut publish: impl FnMut(usize, Check) -> bool,
+    run: impl Fn(usize) -> T + Sync,
+    mut publish: impl FnMut(usize, T) -> bool,
     probes: &Probes,
 ) {
     let next = AtomicUsize::new(0);
@@ -105,11 +130,11 @@ fn stream(
         }
     });
 }
-fn worker(
+fn worker<T: Send>(
     count: usize,
     index: &AtomicUsize,
-    check: &impl Fn(usize) -> Check,
-    tx: &std::sync::mpsc::SyncSender<(usize, Check)>,
+    check: &impl Fn(usize) -> T,
+    tx: &std::sync::mpsc::SyncSender<(usize, T)>,
 ) {
     loop {
         let i = index.fetch_add(1, Ordering::Relaxed);

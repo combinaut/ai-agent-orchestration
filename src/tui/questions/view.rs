@@ -7,7 +7,7 @@ use ratatui::{
 };
 use std::fmt::Write;
 
-const HINT: &str = "1-9 answer · t type an answer · d dismiss · r remind me later";
+const HINT: &str = "t type an answer · d dismiss · r remind me later";
 fn block(text: Text<'_>) -> Paragraph<'_> {
     Paragraph::new(text).wrap(Wrap { trim: false })
 }
@@ -45,6 +45,7 @@ impl App {
     }
     fn controls(&self) -> String {
         match &self.mode {
+            Mode::Browse if self.doc.question.has_options() => format!("1-9 answer · {HINT}"),
             Mode::Browse => HINT.into(),
             Mode::Picker => {
                 let mut picks = String::from("Remind me in:\n");

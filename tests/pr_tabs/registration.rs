@@ -18,7 +18,9 @@ fn chrome_launches_the_registered_host_with_one_allowed_origin() {
     let executable = root.join("orch 'test'");
     fs::write(root.join("config.toml"), CONFIG).unwrap();
     std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_orch"), &executable).unwrap();
+    super::pr_tabs_fixture::executable(&root.join("gh"), "#!/bin/sh\nexit 0\n");
     register(root, &profile, &launcher, &executable);
+    assert_gh_path(root, &launcher);
 
     let manifest = profile.join("NativeMessagingHosts/orch.pr_tabs.json");
     let id = include_str!("../../chrome/pr-tabs/extension.id").trim();
@@ -43,6 +45,14 @@ fn chrome_launches_the_registered_host_with_one_allowed_origin() {
     register(root, &profile, &launcher, &executable);
     assert_eq!(mode(&launcher), 0o755);
     launch(root, &launcher, id);
+}
+
+fn assert_gh_path(root: &Path, launcher: &Path) {
+    let script = fs::read_to_string(launcher).unwrap();
+    assert!(
+        script.contains(&format!("export PATH='{}:", root.display())),
+        "{script}"
+    );
 }
 
 fn launch(root: &Path, launcher: &Path, id: &str) {

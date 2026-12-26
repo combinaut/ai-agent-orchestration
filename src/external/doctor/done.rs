@@ -153,6 +153,13 @@ fn check_hooks(ctx: &Context) -> DoneCheck {
         doctor::configuration(&ctx.values),
         ctx.gemini(),
         ctx.codex()
+            .and_then(|finding| {
+                if finding.ok {
+                    ctx.skills()
+                } else {
+                    Ok(finding)
+                }
+            })
             .unwrap_or_else(|e| Finding::bad(format!("Codex rules check failed: {e}"))),
     ];
     if findings.iter().all(|f| f.ok) {

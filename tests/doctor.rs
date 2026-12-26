@@ -183,3 +183,6 @@ fn inherited_tier_stays_unset() {
 
 #[path = "support/doctor/slots.rs"]
 mod slots;
+
+#[path = "support/doctor/kit.rs"]
+mod kit;

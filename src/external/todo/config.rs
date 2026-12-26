@@ -13,9 +13,9 @@ pub(crate) struct Config {
 
 impl Config {
     pub(crate) fn load() -> Result<Self, Error> {
-        let paths = Paths::from_env().map_err(|_| Error::Config)?;
+        let paths = Paths::from_env().map_err(|e| Error::Config(e.to_string()))?;
         let coordinator = paths.claude.root().join("coordinator");
-        let values = settings::values().map_err(|_| Error::Config)?;
+        let values = settings::values().map_err(|e| Error::Config(e.to_string()))?;
         Ok(Self {
             coordinator,
             paths,

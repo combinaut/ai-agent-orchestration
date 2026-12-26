@@ -95,7 +95,10 @@ impl Panel {
             if !lines.is_empty() {
                 lines.push(Line::default());
             }
-            lines.extend(log.lines().map(|line| Line::from(clean(line))));
+            lines.extend(
+                log.lines()
+                    .map(|line| Line::from(clean(&line.replace('\t', " ")))),
+            );
         }
         if self.process.is_some() {
             if !lines.is_empty() {

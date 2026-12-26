@@ -34,11 +34,13 @@ fn run(cmd: Exec, seconds: u64, label: &str) -> io::Result<Vec<u8>> {
     let out = capture_command(cmd.stdin(Redirection::Null), Duration::from_secs(seconds))
         .map_err(|e| io::Error::other(format!("{label}: {e}")))?;
     if !out.status.success() {
-        return Err(io::Error::other(format!(
-            "{label} failed ({}): {:.500}",
-            out.status,
-            String::from_utf8_lossy(&out.stderr).trim()
-        )));
+        let mut message = format!("{label} failed ({})", out.status);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if !stderr.trim().is_empty() {
+            message.push_str(": ");
+            message.extend(stderr.trim().chars().take(500));
+        }
+        return Err(io::Error::other(message));
     }
     Ok(out.stdout)
 }

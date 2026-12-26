@@ -24,7 +24,10 @@ impl Plan {
                 "{} (back up conflicting files).",
                 step.description()
             ));
-            self.commands.push(vec!["setup".into(), step.id().into()]);
+            let command = vec!["setup".into(), step.id().into()];
+            if !self.commands.contains(&command) {
+                self.commands.push(command);
+            }
         }
         if !finding.command.is_empty() {
             details.push(format!("$ {}", command(&finding.command)));

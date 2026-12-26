@@ -73,6 +73,16 @@ fn other_accepts_a_custom_model() {
         app.event(&key(Key::Down));
     }
     app.event(&key(Key::Enter));
+    type_text(&mut app, "gpt nonsense ; rm");
+    app.event(&key(Key::Enter));
+    assert_eq!(app.changes(), 0);
+    assert!(app.notice.contains("model ID"));
+    app.event(&key(Key::Esc));
+    app.event(&key(Key::Enter));
+    for _ in 0..=TOOLS[0].known.len() {
+        app.event(&key(Key::Down));
+    }
+    app.event(&key(Key::Enter));
     type_text(&mut app, "local/new-model");
     app.event(&key(Key::Enter));
     assert_eq!(app.draft.edits["ORCH_COORDINATOR_MODEL"], "local/new-model");

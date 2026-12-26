@@ -36,6 +36,19 @@ fn write(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
     Ok(())
 }
 
+pub(crate) fn host_path(path: &str) -> String {
+    let Some(gh) = which::which("gh").ok() else {
+        return path.into();
+    };
+    let Some(dir) = gh.parent().and_then(Path::to_str) else {
+        return path.into();
+    };
+    if dir.contains(':') || path.split(':').next() == Some(dir) {
+        return path.into();
+    }
+    format!("{dir}:{path}")
+}
+
 pub(super) fn configure(
     integration: &mut super::Integration,
     layout: &super::Layout,
@@ -58,7 +71,7 @@ pub(super) fn configure(
             profile,
             launcher,
             &super::service_home::executable()?,
-            &values["ORCH_PATH"],
+            &host_path(&values["ORCH_PATH"]),
             Some(config),
         )
         .map_err(|reason| super::Error::Refused(reason.into()))?,

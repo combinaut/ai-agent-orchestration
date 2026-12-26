@@ -121,7 +121,9 @@ fn stale_change_fails_and_next_model_is_saved() {
     picture(&mut app, 100, 18);
     assert!(!app.store.path().exists());
     app.browse(Key::Enter).unwrap();
+    app.doctor.log = Some("link\tfrom\tto".into());
     let log = picture(&mut app, 100, 18);
+    assert!(log.contains("link from to"), "{log}");
     assert!(
         log.contains("changed since diagnosis") && log.contains("Saved models.architect"),
         "{log}"

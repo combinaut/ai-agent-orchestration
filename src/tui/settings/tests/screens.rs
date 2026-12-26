@@ -1,4 +1,24 @@
 use super::*;
+
+#[test]
+fn update_key_works_from_list() {
+    let (mut app, _home) = setup(Page::Update);
+    app.update = crate::tui::update::demo_offer();
+    app.side = Side::List;
+    assert!(picture(&mut app, 100, 25).contains("Update now"));
+    type_text(&mut app, "u");
+    let screen = picture(&mut app, 100, 25);
+    assert!(screen.contains("Getting release... done"), "{screen}");
+}
+
+#[test]
+fn open_settings_file_key_works_from_list() {
+    let (mut app, _home) = setup(Page::Advanced);
+    app.side = Side::List;
+    assert!(picture(&mut app, 100, 25).contains("Open · o"));
+    type_text(&mut app, "o");
+    assert!(app.open_editor);
+}
 #[test]
 fn every_global_setting_has_one_row_and_help() {
     let rows = catalog::rows();

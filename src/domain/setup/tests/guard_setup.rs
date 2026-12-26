@@ -95,3 +95,39 @@ fn agy_upgrade_keeps_personal_hooks() {
             && !files[&path].contains("guard-bash-agy.py")
     );
 }
+
+#[test]
+fn doctor_uses_installed_hooks_and_reports_changed_commands() {
+    let mut facts = fixture();
+    let installed = documents(&facts, &plan(&facts)).unwrap();
+    for (path, text) in installed {
+        facts.entries.insert(path, Entry::File(text));
+    }
+    let mut checks = vec![];
+    kit_checks(&facts, &mut checks);
+    assert!(checks.is_empty());
+    for path in [
+        facts.layout.claude_settings(),
+        facts.layout.codex.join("hooks.json"),
+    ] {
+        let mut doc: serde_json::Value =
+            serde_json::from_str(facts.content(&path).unwrap()).unwrap();
+        doc["hooks"]["PreToolUse"][0]["hooks"][0]["command"] = json!("other-command");
+        facts.entries.insert(path, Entry::File(doc.to_string()));
+    }
+    kit_checks(&facts, &mut checks);
+    assert_eq!(checks.len(), 2);
+    assert!(
+        checks
+            .iter()
+            .all(|check| check.result.message.starts_with("The Bash guard is off"))
+    );
+    facts
+        .settings
+        .hooks
+        .retain(|hook| *hook == HerdrHook::Claude);
+    checks.clear();
+    kit_checks(&facts, &mut checks);
+    assert_eq!(checks.len(), 1);
+    assert_eq!(checks[0].name, "Claude Bash guard");
+}
