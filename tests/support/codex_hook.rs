@@ -89,6 +89,7 @@ fn check_repairs(label: &str, hook: &str, settings: &str, repair: &str, warning:
             message.contains(issue.split_whitespace().next().unwrap()) && message.contains(warning),
             "{message}"
         );
+        assert!(message.contains("Run orch setup"), "{message}");
         let mut plan = tempfile::tempfile().unwrap();
         serde_json::to_writer(&mut plan, &[["setup", repair]]).unwrap();
         plan.rewind().unwrap();

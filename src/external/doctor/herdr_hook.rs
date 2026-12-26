@@ -62,8 +62,13 @@ impl Context {
             Status::Outdated => "outdated",
             Status::Unavailable => "unverified",
         };
+        let advice = if problem == "unverified" {
+            ""
+        } else {
+            " Run orch setup."
+        };
         Finding::bad(format!(
-            "Herdr’s {name} integration is {problem}. {consequence}"
+            "Herdr’s {name} integration is {problem}. {consequence}{advice}"
         ))
         .with_repair(repair)
     }

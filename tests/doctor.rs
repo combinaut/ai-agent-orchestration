@@ -80,6 +80,12 @@ fn enabled_checks_and_pending_updates() {
     );
     assert_eq!(checks["herdr version"]["command"][2], "--handoff");
     assert_eq!(checks["Heavy slots"]["ok"], false);
+    assert!(
+        checks["Heavy slots"]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("1 stale record.")
+    );
     assert_eq!(checks["Bindings"]["ok"], false);
 }
 #[test]
