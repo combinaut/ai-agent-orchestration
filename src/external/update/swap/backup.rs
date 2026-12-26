@@ -57,15 +57,7 @@ impl Backup {
 fn slot(exe: &Path, managed: bool) -> io::Result<(Backup, bool)> {
     let mut free = None;
     for index in 0..1000 {
-        let name = if index == 0 {
-            "orch.previous".to_owned()
-        } else {
-            format!("orch.previous.{index}")
-        };
-        let entry = Backup {
-            path: exe.with_file_name(&name),
-            marker: exe.with_file_name(format!(".{name}.owner")),
-        };
+        let entry = previous(exe, index);
         if managed && entry.owned() {
             return Ok((entry, true));
         }
@@ -123,4 +115,52 @@ pub(super) fn mark_installed(exe: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+fn previous(exe: &Path, index: usize) -> Backup {
+    let name = if index == 0 {
+        "orch.previous".to_owned()
+    } else {
+        format!("orch.previous.{index}")
+    };
+    Backup {
+        path: exe.with_file_name(&name),
+        marker: exe.with_file_name(format!(".{name}.owner")),
+    }
+}
+
+pub(crate) fn remove_backups(exe: &Path) -> io::Result<()> {
+    let install = Backup {
+        path: exe.into(),
+        marker: exe.with_file_name(".orch.installed"),
+    };
+    if install.owned() {
+        fs::remove_file(install.marker)?;
+    }
+    for index in 0..1000 {
+        let backup = previous(exe, index);
+        if backup.owned() {
+            fs::remove_file(backup.path)?;
+            fs::remove_file(backup.marker)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn removal_keeps_unowned_and_changed_backups() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("orch");
+    fs::write(&exe, "new").unwrap();
+    mark_installed(&exe).unwrap();
+    let original = previous(&exe, 0);
+    fs::write(&original.path, "mine").unwrap();
+    let (changed, _) = reserve(&exe).unwrap();
+    fs::write(&changed.marker, "changed").unwrap();
+    let (owned, _) = reserve(&exe).unwrap();
+    remove_backups(&exe).unwrap();
+    assert!(!exe.with_file_name(".orch.installed").exists());
+    assert!(!owned.path.exists() && !owned.marker.exists());
+    assert!(changed.path.exists() && changed.marker.exists());
+    assert!(original.path.exists());
 }

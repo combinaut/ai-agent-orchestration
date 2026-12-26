@@ -69,7 +69,7 @@ impl Verification {
             .filter_map(|(task, result)| Some((task, result.as_ref()?)))
     }
 
-    fn show_done(&self, app: &mut App, facts: &Facts, notes: Vec<String>) {
+    fn show_done(&self, app: &mut App, facts: &Facts, mut notes: Vec<String>) {
         let gh_ok = self
             .completed()
             .any(|(task, check)| task == DoneTask::Github && check.state != DoneState::Pending);
@@ -90,6 +90,10 @@ impl Verification {
             app.finish
                 .push("Enter also opens Antigravity's first-run terms and privacy choices.".into());
             app.logins.retain(|step| step.program != "agy");
+        }
+        for step in &app.logins {
+            let args = step.args.join(" ");
+            notes.push(format!("Sign in with {} {args}", step.program));
         }
         app.finish.extend(notes);
         app.visit(Stage::Done);

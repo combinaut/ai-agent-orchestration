@@ -35,11 +35,7 @@ impl Session {
                 "--links-only needs an existing install. Run orch setup first.".into(),
             ));
         }
-        if which::which("git").is_err() {
-            return Err(Error::Refused(
-                "git not found. Install git, then run this again".into(),
-            ));
-        }
+        machine::require("git", &layout.system)?;
         machine::preflight()?;
         Self::load(&layout, links, adapter)
     }

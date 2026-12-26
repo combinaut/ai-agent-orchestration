@@ -14,7 +14,14 @@ fn failed_upgrade_uninstalls_old_hooks_and_plugins() {
         Ok("check") => check(),
         Ok(mode) => fail(mode),
         Err(_) => {
-            for mode in ["kill", "error", "complete", "bridge-kill"] {
+            for mode in [
+                "kill",
+                "error",
+                "complete",
+                "restore",
+                "resume",
+                "bridge-kill",
+            ] {
                 let tmp = setup_fixture::Home::new();
                 let root = tmp.path().canonicalize().unwrap();
                 setup_sandbox::tools(&root);
@@ -49,24 +56,30 @@ fn check() {
         )
         .status()
         .unwrap();
-    if mode == "bridge-kill" {
-        assert_eq!(status.signal(), Some(Signal::KILL.as_raw()));
-        let session = Session::open(false, Some("herdr".into())).unwrap();
-        assert!(
-            session
-                .facts
-                .settings
-                .notices
-                .iter()
-                .any(|n| n.contains("interrupted"))
-        );
-        super::install(&session);
-    } else if mode == "kill" {
+    if matches!(mode.as_str(), "kill" | "resume" | "bridge-kill") {
         assert_eq!(status.signal(), Some(Signal::KILL.as_raw()));
     } else {
         assert!(status.success());
     }
-    check_uninstall(&home);
+    if matches!(mode.as_str(), "resume" | "bridge-kill") {
+        let session = Session::open(false, Some("herdr".into())).unwrap();
+        if mode == "bridge-kill" {
+            assert!(
+                session
+                    .facts
+                    .settings
+                    .notices
+                    .iter()
+                    .any(|n| n.contains("interrupted"))
+            );
+        }
+        super::install(&session);
+    }
+    if matches!(mode.as_str(), "resume" | "restore") {
+        check_restore(&home);
+    } else {
+        check_uninstall(&home);
+    }
 }
 
 fn check_uninstall(home: &Path) {
@@ -91,17 +104,15 @@ fn check_uninstall(home: &Path) {
 
 fn fail(mode: &str) {
     let session = Session::open(false, Some("herdr".into())).unwrap();
-    if mode == "complete" {
+    if matches!(mode, "complete" | "restore") {
         return super::install(&session);
     }
     let result = session.apply(&session.config, |_, action, event| {
-        if mode == "bridge-kill"
-            && matches!(event, Event::Done)
-            && matches!(action, Action::Merge(..))
-        {
+        let interrupted = matches!(mode, "resume" | "bridge-kill");
+        if interrupted && matches!(event, Event::Done) && matches!(action, Action::Merge(..)) {
             kill_process(getpid(), Signal::KILL).unwrap();
         }
-        if mode == "bridge-kill" || !matches!(event, Event::Start) {
+        if interrupted || !matches!(event, Event::Start) {
             return Ok(());
         }
         if mode == "kill" {
@@ -117,6 +128,9 @@ fn seed(home: &Path) {
     let repo = claude.join("ai-agent-orchestration");
     fs::create_dir_all(claude.join("hooks")).unwrap();
     fs::create_dir_all(repo.join("hooks")).unwrap();
+    fs::create_dir_all(claude.join("coordinator/questions")).unwrap();
+    fs::write(claude.join("coordinator/questions/old"), "old").unwrap();
+    fs::write(claude.join("coordinator/user-todo.md"), "old").unwrap();
     let mut manifest = String::new();
     for name in [
         "hooks/guard-bash.py",
@@ -167,3 +181,6 @@ fn bridge_restores_old_links_on_apply_error() {
     before.compare(&super::Tree::capture(&home, false, &[]));
     super::install(&session);
 }
+
+mod restore;
+use restore::check_restore;

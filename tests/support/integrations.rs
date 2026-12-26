@@ -150,6 +150,7 @@ pub(super) fn assert_hints(output: &str, adapter: &str) {
     }
     assert_eq!(output.matches("denies a forbidden command").count(), 2);
     for hint in [
+        "claude auth login",
         "gh logged out",
         "gh auth login",
         "PATH setup",

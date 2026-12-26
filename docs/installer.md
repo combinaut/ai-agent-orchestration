@@ -1,34 +1,18 @@
 # Install and set up orch
 
-The release provides native binaries for Macs with Apple silicon and Linux on ARM64 or x86_64. The Linux binaries use GNU libc and system SQLite. Setup needs Git, `curl` and `jq`. GitHub features also need an authenticated GitHub CLI. For Herdr integration, use Herdr 0.9 or newer. The Herdr sidebar needs 0.9.5 or newer.
+The release provides native binaries for Macs with Apple silicon and Linux on ARM64 or x86_64. The Linux binaries use GNU libc and system SQLite.
 
-## 1. Install
-
-```sh
-brew install combinaut/tap/orch
-```
-
-No Homebrew? Install from [GitHub Pages](https://orch.combinaut.com/install).
+## 1. Install or update
 
 ```sh
 curl -fsSL https://orch.combinaut.com/install | bash
 ```
 
-If the Pages URL is unavailable, use the raw installer from GitHub.
-
-```sh
-/bin/bash -c "$(curl -qfsSL https://raw.githubusercontent.com/combinaut/ai-agent-orchestration/main/get.sh)"
-```
-
-[`get.sh`](../get.sh) verifies the release binary against its SHA-256 file and installs it at `~/.local/bin/orch`. If another program already uses that path, the installer saves it and prints the backup path. Later upgrades keep that copy. The installer rotates one backup for binaries it can identify as kit installs. It uses `~/.local/bin/orch.previous` or a numbered name when that path is occupied. Reinstalling the same binary leaves existing backups alone. If the installer prints an `export PATH` command, run it in your terminal and add it to your shell profile for future sessions.
+Run the same line to update or resume setup. To remove the kit, run `orch uninstall`. If you migrated from the shell and Python kit, keep `~/.claude/ai-agent-orchestration` for existing sessions and the option to restore it during uninstall.
 
 ## 2. Set up
 
-After either installation, start the wizard.
-
-```sh
-orch setup
-```
+The [installer](../get.sh) verifies the release checksum, installs `~/.local/bin/orch` and opens the wizard. Setup shows commands for missing tools and sign-ins. Without a terminal the installer prints how to start setup later. Use `--no-setup` for a download only. If you use Homebrew, `brew install combinaut/tap/orch` installs the binary and `orch setup` opens the wizard.
 
 Use Tab to select a tool and Space to toggle it, or click its checkbox. Setup skips model questions for missing tools and shows their install commands at the end. Press Enter to accept each answer. At the plan, press Enter to install. Before installation, press Esc and then Enter to stop, or press Esc again to continue. During installation, Esc stops setup immediately. Ctrl+C stops setup at either stage. A cancelled setup exits with a nonzero status. When moving data from `~/.claude`, setup shows the dated backup folder in the plan and on the completion screen. After installation, press Enter to start Herdr and your Coordinator. Press Esc to quit and [start working](#3-start-working) later.
 
@@ -53,6 +37,8 @@ When you select Herdr, setup also installs its hooks for the tools you choose so
 When moving existing data from `~/.claude` to `~/.orch`, Herdr and live Claude sessions can stay open. Setup pauses active watcher services, waits up to three seconds for an active heavy-slot writer to finish before asking you to pause it, leaves compatibility symlinks at the old paths, and keeps or merges newer live runtime files (such as usage cache, panel state, and sidebar order) while archiving displaced copies in the dated backup folder.
 
 Setup supports a symlinked `~/.claude` directory. If setup stops during a move, it reports whether data migration finished, tries to restart paused watchers when migration did not finish, and keeps the backup so you can run `orch setup` again to continue (and check watchers with `orch doctor`). If you edit a shared file during setup, setup keeps your edit and stops; check the reported path before retrying. Cancellation also stops rollback if it would overwrite your edit.
+
+If you choose to restore the old kit, uninstall brings back the original settings, links, hooks, rules, active watchers, to-dos and questions. It prints the private `~/orch-after-*` folder containing the newer data in `orch/` and copies of affected files in `files/`. For unattended restoration use `orch uninstall --yes --restore-legacy`. With `--yes` alone, uninstall skips restoration. It removes only verified installer backups of the binary and keeps other programs saved at those paths.
 
 Uninstall removes recorded hooks from each Claude profile you configured, removes `orch guard --codex` from `$CODEX_HOME/hooks.json`, and prunes the managed guard entry from Gemini’s `hooks.json` without dropping unrelated hooks. It keeps your settings and personal instructions, including symlink targets, and skips modified files or replaced links. If Herdr cannot unlink the kit plugins, uninstall prints a command to run after starting Herdr. If some kit links remain because a parent path changed, uninstall keeps the installation record and data so you can restore the path and rerun `orch uninstall`. `--delete-data` only deletes `~/.orch` and refuses a custom `ORCH_HOME` directory.
 

@@ -34,27 +34,23 @@ Which model gets the next task? The architect picks the best fit. Haiku is a Cla
 
 ## Quick start
 
-### 1. Install
-
-```sh
-brew install combinaut/tap/orch
-```
-
-No Homebrew?
+### 1. Install or update
 
 ```sh
 curl -fsSL https://orch.combinaut.com/install | bash
 ```
 
+Run the same line to update or resume setup. To remove the kit, run `orch uninstall`. If you migrated from the shell and Python kit, keep `~/.claude/ai-agent-orchestration` for existing sessions and the option to restore it during uninstall.
+
 ### 2. Set up
 
-Open the [setup wizard](docs/installer.md#2-set-up), select your AI tools, review the plan and apply it. Restart your terminal and Herdr if prompted. The [installation guide](docs/installer.md) covers setup checks.
+In the [setup wizard](docs/installer.md#2-set-up), select your AI tools, review the plan and apply it. Restart your terminal and Herdr if prompted. The [installation guide](docs/installer.md) covers setup checks.
 
 ![Setup model picker with Claude Opus 5.6 selected as the default](docs/assets/screens/setup.png)
 
 ### 3. Start working
 
-Run this from your terminal or a Herdr pane.
+Press Enter at the end of setup to start. To start later, run this from your terminal or a Herdr pane.
 
 ```sh
 orch start

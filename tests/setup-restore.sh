@@ -1,0 +1,83 @@
+#!/bin/bash
+# Run with both historical revisions and a local orch build.
+set -euo pipefail
+root=$PWD
+binary=${1:-"$root/target/debug/orch"}
+tmp=$(mktemp -d)
+tmp=$(cd "$tmp" && pwd -P)
+trap 'rm -rf "$tmp"' EXIT
+git clone -q --bare --shared . "$tmp/origin"
+
+trial() (
+  local rev=$1 mode=$2 guard=0
+  export HOME="$tmp/$rev-$mode"
+  mkdir -p "$HOME/bin" "$HOME/.local/bin"
+  cd "$HOME"
+  for tool in launchctl systemctl herdr gh open claude codex agy security; do
+    printf '#!/bin/sh\nexit 1\n' > "bin/$tool"
+  done
+  chmod +x bin/*
+  isolated=(env -i HOME="$HOME" PATH="$HOME/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+    ORCH_HOME="$HOME/.orch" CODEX_HOME="$HOME/.codex" CLAUDE_CONFIG_DIR="$HOME/.claude"
+    XDG_CONFIG_HOME="$HOME/.config" HERDR_SOCKET_PATH="$HOME/socket" ORCH_REPO_URL="$tmp/origin"
+    ORCH_WATCHERS_SERVICE=0 ORCH_ENV=none TMPDIR="$HOME")
+  repo="$HOME/.claude/ai-agent-orchestration"
+  git clone -q "$tmp/origin" "$repo"
+  git -C "$repo" checkout -q -B main "$rev"
+  "${isolated[@]}" bash "$repo/install.sh" --stage=link < /dev/null > install.log
+  mkdir -p .claude/coordinator/questions
+  echo old > .claude/coordinator/questions/old
+  echo old > .claude/coordinator/user-todo.md
+  cp .claude/settings.json before
+  cp "$binary" .local/bin/orch
+  if [ "$mode" = interrupt ]; then
+    "${isolated[@]}" orch setup < /dev/null > setup.log &
+    pid=$!
+    deadline=$((SECONDS + 60))
+    until [ -L .claude/coordinator/questions ]; do
+      kill -0 "$pid"
+      if [ "$SECONDS" -ge "$deadline" ]; then
+        kill -TERM "$pid"
+        exit 1
+      fi
+    done
+    kill -TERM "$pid"
+    if wait "$pid"; then exit 1; fi
+  fi
+  "${isolated[@]}" orch setup < /dev/null > setup.log
+  for path in .agents .claude .gemini/config/plugins/ai-agent-orchestration; do
+    test ! -L "$path/skills/todo-panel"
+  done
+  "${isolated[@]}" orch setup < /dev/null > retry.log
+  echo new > .orch/state/todo/user-todo.md
+  echo new > .orch/state/questions/new
+  echo "# new" >> .codex/AGENTS.md
+  if [ "$mode" = interrupt ]; then
+    printf 'yes\nyes\n' | "${isolated[@]}" orch uninstall > out
+    test "$(grep -o 'Restore the old kit' out | wc -l)" -eq 1
+  else
+    "${isolated[@]}" orch uninstall --yes --restore-legacy < /dev/null > out
+  fi
+  cmp .claude/settings.json before
+  grep -q old .claude/coordinator/user-todo.md
+  grep -q old .claude/coordinator/questions/old
+  grep -q new orch-after-*/orch/state/todo/user-todo.md
+  grep -q new orch-after-*/orch/state/questions/new
+  grep -q new orch-after-*/files/.codex/AGENTS.md
+  if [ -d "$repo/skills/todo-panel" ]; then
+    for path in .agents .claude .gemini/config/plugins/ai-agent-orchestration; do
+      test -f "$path/skills/todo-panel/SKILL.md"
+    done
+  fi
+  while read -r path; do test -e "$path" || {
+    echo "Missing $path"; exit 1
+  }; done < .claude/.orch-links
+  echo '{"cwd":"/","tool_name":"Bash","tool_input":{"command":"git push origin main"}}' |
+    "${isolated[@]}" python3 .claude/hooks/guard-bash.py || guard=$?
+  test "$guard" = 2
+  echo "$rev $mode passed"
+)
+for revision in 321e7be7 v1.2.1; do
+  trial "$revision" normal
+  trial "$revision" interrupt
+done

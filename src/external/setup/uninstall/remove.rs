@@ -1,7 +1,10 @@
 use super::super::{paths, service_home, session::Lock};
 use super::{Error, Path, PathBuf, Record, apply, digest, fs, path, required_home, shared};
 use crate::domain::setup::HerdrHook;
+mod files;
+use files::remove_managed_file;
 mod plugins;
+mod restore;
 
 pub(crate) struct Plan {
     root: PathBuf,
@@ -75,26 +78,35 @@ impl Plan {
             ));
         }
         let mut kept = vec![];
-        let skip_services = self.skips_services();
-        if !skip_services {
-            self.services(&mut kept)?;
-        }
-        self.plugins(&mut kept);
-        self.remove_integrations(&mut kept);
-        self.record.remove_hooks(&mut kept)?;
-        self.record.remove_blocks(&mut kept)?;
-        let remaining = self.links(&mut kept)?;
-        self.remove_files(skip_services, &mut kept)?;
+        let remaining = self.clean(&mut kept)?;
         if remaining {
             kept.push("Installation record and data because some kit links remain. Restore their parent paths and rerun uninstall.".into());
             return Ok(kept);
         }
+        if !delete {
+            self.save_releases()?;
+        }
+        self.remove_binary(&mut kept)?;
         if delete {
             fs::remove_dir_all(&self.root)?;
         } else {
             fs::remove_file(path(&self.root))?;
         }
         Ok(kept)
+    }
+
+    fn clean(&self, kept: &mut Vec<String>) -> Result<bool, Error> {
+        let skip_services = self.skips_services();
+        if !skip_services {
+            self.services(kept)?;
+        }
+        self.plugins(kept);
+        self.remove_integrations(kept);
+        self.record.remove_hooks(kept)?;
+        self.record.remove_blocks(kept)?;
+        let remaining = self.links(kept)?;
+        self.remove_files(skip_services, kept)?;
+        Ok(remaining)
     }
 
     fn remove_integrations(&self, kept: &mut Vec<String>) {
@@ -116,13 +128,17 @@ impl Plan {
             if skip_services && self.record.services.contains(p) {
                 continue;
             }
-            if shared::regular(p) && digest(p)? == *hash {
-                remove_managed_file(p, kept)?;
-            } else if p.is_symlink() || p.try_exists()? {
-                kept.push(format!(
-                    "{} because the file or its path changed.",
-                    p.display()
-                ));
+            if !p.ends_with(".local/bin/orch") {
+                remove_managed_file(p, hash, kept)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn remove_binary(&self, kept: &mut Vec<String>) -> Result<(), Error> {
+        for (p, hash) in &self.record.files {
+            if p.ends_with(".local/bin/orch") {
+                remove_managed_file(p, hash, kept)?;
             }
         }
         Ok(())
@@ -160,7 +176,7 @@ impl Plan {
     fn services(&self, kept: &mut Vec<String>) -> Result<(), Error> {
         for p in &self.record.services {
             if shared::regular(p) && self.record.files.get(p) == Some(&digest(p)?) {
-                apply::services::unregister(&self.home, p)?;
+                apply::services::installed(&self.home, p, apply::services::Mode::Stop)?;
             } else {
                 kept.push(format!(
                     "service {} because its installed file is missing or changed.",
@@ -179,19 +195,4 @@ fn parent_unchanged(p: &Path, home: &Path) -> bool {
             .skip(1)
             .take_while(|d| *d != home)
             .any(|dir| dir != home.join(".claude") && dir.is_symlink())
-}
-
-fn remove_managed_file(path: &Path, kept: &mut Vec<String>) -> Result<(), Error> {
-    if !path.ends_with(".gemini/config/plugins/ai-agent-orchestration/hooks.json") {
-        return Ok(fs::remove_file(path)?);
-    }
-    let Some(mut doc) = shared::read_hooks(path, kept)? else {
-        return Ok(());
-    };
-    crate::domain::setup::prune_agy(&mut doc, &service_home::executable()?);
-    if doc == serde_json::json!({}) {
-        return Ok(fs::remove_file(path)?);
-    }
-    let text = serde_json::to_string_pretty(&doc).map_err(std::io::Error::other)?;
-    shared::replace(path, &format!("{text}\n"))
 }

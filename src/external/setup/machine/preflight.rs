@@ -10,7 +10,7 @@ pub(in crate::external::setup) fn preflight() -> Result<(), Error> {
 }
 
 use crate::domain::setup::System;
-pub(super) fn require(name: &str, system: &System) -> Result<PathBuf, Error> {
+pub(in crate::external::setup) fn require(name: &str, system: &System) -> Result<PathBuf, Error> {
     executable(name).ok_or_else(|| missing(name, system))
 }
 
@@ -19,6 +19,11 @@ fn missing(name: &str, system: &System) -> Error {
         System::Linux => "sudo apt-get install",
         System::Mac => "brew install",
     };
+    if name == "git" && *system == System::Mac {
+        return Error::Refused(
+            "git not found. Run xcode-select --install or brew install git".into(),
+        );
+    }
     Error::Refused(format!("{name} not found. Run {install} {name}"))
 }
 

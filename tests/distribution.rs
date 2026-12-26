@@ -42,7 +42,7 @@ impl Home {
         fs::write(
             root.join("release"),
             r#"#!/bin/sh
-touch "$HOME/called"
+test "$1" = setup && test -t 0 && test "$(command -v orch)" = "$HOME/.local/bin/orch" && touch "$HOME/called"
 "#,
         )
         .unwrap();
@@ -93,9 +93,14 @@ touch "$HOME/called"
             fs::metadata(binary).unwrap().permissions().mode() & 0o100,
             0
         );
-        assert!(!root.join("called").exists());
+        assert_eq!(
+            root.join("called").exists(),
+            tty && !command.contains("--no-setup")
+        );
         let message = String::from_utf8(out.stdout).unwrap();
-        assert_eq!(message.lines().last(), Some("Run orch setup"));
+        if !tty {
+            assert_eq!(message.lines().last(), Some("Run orch setup"));
+        }
         message
     }
 }
@@ -118,7 +123,7 @@ fn documented_download() {
         .find(|row| matches!(*row, INSTALL | FALLBACK))
         .unwrap();
     assert!(guide.lines().any(|row| row == line));
-    assert!(guide.lines().any(|row| row == FALLBACK));
+    Home::new().success("bash get.sh --no-setup", true);
     Home::new().success(FALLBACK, false);
     let message = Home::new().success(INSTALL, true);
     assert!(message.contains(r#"export PATH="$HOME/.local/bin:$PATH""#));
@@ -172,7 +177,7 @@ fn truncated_invocation() {
     }
 }
 #[test]
-fn scripts_and_pipes_only_install_the_binary() {
+fn setup_uses_the_controlling_terminal() {
     for cmd in [
         "echo redirected | bash get.sh --env herdr",
         r#"echo redirected | bash -c "$(cat get.sh)" _ --env herdr"#,

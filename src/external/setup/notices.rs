@@ -3,13 +3,9 @@ use crate::domain::settings::{self, edit::Draft};
 
 pub(crate) fn hints(facts: &Facts) -> Vec<(&'static str, &'static str)> {
     let mut hints = Vec::new();
-    if which::which("gh").is_err() {
-        hints.push((
-            "no gh",
-            "PR watchers need it: install gh and run gh auth login",
-        ));
-    } else if !child::run("gh", |c| c.args(["auth", "status"])).is_ok_and(|o| o.status.success()) {
-        hints.push(("gh logged out", "PR watchers need it: gh auth login"));
+    github_hints(&mut hints);
+    if !facts.links_only {
+        tool_hints(facts, &mut hints);
     }
     if facts.settings.herdr && !facts.links_only {
         use crate::domain::setup::Herdr;
@@ -32,6 +28,42 @@ pub(crate) fn hints(facts: &Facts) -> Vec<(&'static str, &'static str)> {
         hints.push(("PATH setup", r#"Add export PATH="$HOME/.local/bin:$PATH" to your shell startup file, then open a new shell."#));
     }
     hints
+}
+
+fn github_hints(hints: &mut Vec<(&'static str, &'static str)>) {
+    if which::which("gh").is_err() {
+        hints.push((
+            "no gh",
+            if cfg!(target_os = "macos") {
+                "Run brew install gh and gh auth login"
+            } else {
+                "Run sudo apt-get install gh and gh auth login"
+            },
+        ));
+    } else if !child::run("gh", |c| c.args(["auth", "status"])).is_ok_and(|o| o.status.success()) {
+        hints.push(("gh logged out", "PR watchers need it: gh auth login"));
+    }
+}
+
+fn tool_hints(facts: &Facts, hints: &mut Vec<(&'static str, &'static str)>) {
+    use crate::domain::setup::{HerdrHook, tools::TOOLS};
+    for hook in HerdrHook::ALL
+        .into_iter()
+        .filter(|h| h.enabled(&facts.settings))
+    {
+        let name = hook.provider();
+        let (status, login): (&[&str], _) = match hook {
+            HerdrHook::Claude => (&["auth", "status"], "claude auth login"),
+            HerdrHook::Codex => (&["login", "status"], "codex login"),
+        };
+        if which::which(name).is_err()
+            && let Some(tool) = TOOLS.iter().find(|t| t.id == name)
+        {
+            hints.push((name, tool.install()));
+        } else if !child::run(name, |c| c.args(status)).is_ok_and(|o| o.status.success()) {
+            hints.push((name, login));
+        }
+    }
 }
 
 impl Session {

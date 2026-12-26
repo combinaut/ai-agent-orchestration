@@ -97,6 +97,17 @@ fn stale(facts: &Facts, path: &Path) -> bool {
     else {
         return false;
     };
+    if *target
+        == facts
+            .layout
+            .claude()
+            .join("ai-agent-orchestration/skills/todo-panel")
+        && skill_links(&facts.layout, "todo-panel")
+            .iter()
+            .any(|(p, _)| p == path)
+    {
+        return true;
+    }
     let excluded = path
         .strip_prefix(facts.layout.claude().join("coordinator"))
         .is_ok_and(|s| facts.layout.repo.join("coordinator").join(s) == *target);

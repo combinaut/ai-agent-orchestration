@@ -10,6 +10,7 @@ mod progress;
 mod release;
 pub(crate) mod state;
 mod swap;
+pub(crate) use swap::remove_backups;
 mod tap;
 use crate::{
     domain::update::{Method, Release, asset, method},
