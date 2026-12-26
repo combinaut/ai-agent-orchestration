@@ -15,7 +15,10 @@ fn git_with_limit(root: &Path, args: &[&str], limit: std::time::Duration) -> Res
     if !result.status.success() {
         return Err(Error::Probe(format!(
             "git {}: {}",
-            args[0],
+            match args {
+                ["-c", _, verb, ..] => verb,
+                _ => args[0],
+            },
             String::from_utf8_lossy(&result.stderr).trim()
         )));
     }
@@ -132,7 +135,6 @@ pub(super) fn fetch(repo: &Path, url: &str) -> Result<(), Error> {
         "-c",
         "remote.origin.followRemoteHEAD=never",
         "fetch",
-        "-q",
         "--no-write-fetch-head",
         "--no-auto-gc",
         "origin",

@@ -176,3 +176,5 @@ fn rejects_foreign_upstream_without_changing_head() {
     assert_eq!(checkout(path).unwrap(), Checkout::NoUpstream);
     assert_eq!(git(path, &["rev-parse", "HEAD"]).unwrap(), head);
 }
+
+mod regressions;
