@@ -14,7 +14,9 @@ pub(super) fn remove_managed_file(
         return Ok(());
     }
     if path.ends_with(".local/bin/orch") {
-        crate::external::update::remove_backups(path)?;
+        for backup in crate::external::update::remove_backups(path)? {
+            kept.push(format!("{}.", backup.display()));
+        }
     }
     if !path.ends_with(".gemini/config/plugins/ai-agent-orchestration/hooks.json") {
         return Ok(fs::remove_file(path)?);

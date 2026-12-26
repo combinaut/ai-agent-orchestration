@@ -62,8 +62,15 @@ fn restore(home: &Path, plan: Plan) -> std::path::PathBuf {
     let error = plan.restore().unwrap_err().to_string();
     assert!(error.contains("Start Herdr"), "{error}");
     assert!(error.contains("orch uninstall"), "{error}");
+    let settings = home.join(".claude/settings.json");
+    let edit = format!("{}\n", fs::read_to_string(&settings).unwrap());
+    fs::write(&settings, &edit).unwrap();
     fs::write(herdr, script).unwrap();
     let (saved, _) = Plan::load().unwrap().unwrap().restore().unwrap();
+    assert_eq!(
+        fs::read_to_string(saved.join("files/.claude/settings.json.1")).unwrap(),
+        edit
+    );
     assert!(error.contains(&saved.display().to_string()));
     saved
 }

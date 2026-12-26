@@ -6,6 +6,7 @@ use std::{
     process::Output,
 };
 mod backup;
+pub(super) use backup::available_path;
 mod herdr;
 mod inputs;
 pub(super) mod unlink;

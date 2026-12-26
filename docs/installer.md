@@ -8,7 +8,7 @@ The release provides native binaries for Macs with Apple silicon and Linux on AR
 curl -fsSL https://orch.combinaut.com/install | bash
 ```
 
-Run the same line to update or resume setup. To remove the kit, run `orch uninstall`. If you migrated from the shell and Python kit, keep `~/.claude/ai-agent-orchestration` for existing sessions. Uninstall offers to restore the old kit if setup saved the originals.
+Run the same line to update or resume setup. To remove the kit, run `orch uninstall`. If you migrated from the shell and Python kit, keep the old checkout for existing sessions. Its default location is `~/.claude/ai-agent-orchestration`. Uninstall offers to restore the old kit if setup saved the originals.
 
 ## 2. Set up
 
@@ -46,7 +46,7 @@ Setup supports a symlinked `~/.claude` directory. If setup stops during a move, 
 
 If you used the old kit’s Update button, `orch uninstall` offers restoration if setup saved the originals. Keep the old checkout at its original commit. If it moved or changed, uninstall prints the Git commands to restore it. Review any local edits before switching commits.
 
-If you choose to restore the old kit, uninstall brings back the original settings, links, hooks, rules, active watchers, to-dos and questions. It prints the private `~/orch-after-*` folder containing the newer data in `orch/` and copies of affected files in `files/`. If restoration stops, run the same command again. It reuses the same folder. If an original file links outside your home directory, setup warns you and uninstall names the backup to copy by hand. For unattended restoration use `orch uninstall --yes --restore-legacy`. With `--yes` alone, uninstall skips restoration. It removes only verified installer backups of the binary and keeps other programs saved at those paths.
+If you choose to restore the old kit, uninstall brings back the original settings, links, hooks, rules, active watchers, to-dos and questions. It prints the private `~/orch-after-*` folder containing the newer data in `orch/` and copies of affected files in `files/`. If restoration stops, run the same command again. It saves edits made since the interruption in the same folder, adding a number to the filename when needed. If an original file links outside your home directory, automatic restoration stops. Save your edits, run `orch uninstall --yes`, then run `./install.sh --stage=link` in the old checkout. For unattended restoration use `orch uninstall --yes --restore-legacy`. With `--yes` alone, uninstall skips restoration. It removes only verified installer backups of the binary and keeps other programs saved at those paths.
 
 Uninstall removes recorded hooks from each Claude profile you configured, removes `orch guard --codex` from `$CODEX_HOME/hooks.json`, and prunes the managed guard entry from Gemini’s `hooks.json` without dropping unrelated hooks. It keeps your settings and personal instructions, including symlink targets, and skips modified files or replaced links. If Herdr cannot unlink the kit plugins, uninstall prints a command to run after starting Herdr. If some kit links remain because a parent path changed, uninstall keeps the installation record and data so you can restore the path and rerun `orch uninstall`. `--delete-data` only deletes `~/.orch` and refuses a custom `ORCH_HOME` directory.
 

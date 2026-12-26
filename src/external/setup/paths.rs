@@ -21,13 +21,8 @@ fn clone_path(home: &Path, settings: &Settings) -> Result<PathBuf, Error> {
                     .map_or_else(|| PathBuf::from(&p), |s| home.join(s))
             },
         );
-    let legacy = home.join(".claude/ai-agent-orchestration");
     let absolute = env::current_dir()?.join(repo);
-    if legacy.join("hooks/guard-bash.py").is_file()
-        && absolute
-            .canonicalize()
-            .is_ok_and(|p| legacy.canonicalize().as_ref().ok() == Some(&p))
-    {
+    if absolute.join("hooks/guard-bash.py").is_file() {
         return absolute_path(&releases);
     }
     absolute_path(&absolute)

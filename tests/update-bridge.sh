@@ -93,7 +93,7 @@ snapshot() {
 }
 
 run_revision() (
-  export HOME="$tmp/$1"
+  export HOME="$tmp/$1-${2:-default}"
   repo="$HOME/.claude/ai-agent-orchestration"
   mkdir -p "$HOME/bin" "$HOME/.claude"
   cd "$HOME"
@@ -121,6 +121,10 @@ echo 'Incomplete rollback. Backups at /fixture/backups.' >&2
 exit 1
 REFUSAL
   chmod +x bin/*
+  if [ "$#" = 2 ]; then
+    repo="$HOME/my kit"
+    printf '[install]\nrepo_path = "~/my kit"\n' > .claude/orchestration.toml
+  fi
   git clone -q "$tmp/origin" "$repo"
   git -C "$repo" checkout -q -B main "$1"
   exec < /dev/null
@@ -137,6 +141,10 @@ REFUSAL
   }
   printf '\n# bridge fixture setting\n' >> .claude/orchestration.toml
   cp .claude/settings.json original-settings
+  if [ "$#" = 2 ]; then
+    custom_checkout "$2" "$repo" "$event"
+    return
+  fi
   for scenario in missing cut refuse rollback kill intel links recover success; do
     echo "$1 $scenario"
     if [ "$scenario" = intel ]; then
@@ -226,6 +234,38 @@ print(next(h["command"] for g in groups for h in g["hooks"] if "orch guard" in h
     if [ "$scenario" = refuse ]; then unlink .orch/setup; fi
   done
 )
+custom_checkout() {
+  local guard=0 repo=$2 event=$3
+  echo "custom $1"
+  git -C "$repo" branch personal
+  git -C "$repo" worktree add -q -b topic "$PWD/topic"
+  echo work >> topic/README.md
+  git -C "$repo" worktree list --porcelain > worktrees
+  git -C "$repo" branch -v --no-abbrev > branches
+  echo mine >> "$repo/README.md"
+  if isolated python3 "$tmp/update_check.py" "$repo" > dirty.log 2>&1; then exit 1; fi
+  grep -q 'local changes' dirty.log
+  test "$(tail -1 "$repo/README.md")" = mine
+  test ! -e .local/bin/orch
+  test -f .claude/hooks/guard-bash.py
+  git -C "$repo" restore README.md
+  if [ "$1" = manual ]; then
+    isolated bash "$repo/install.sh" > update.log
+  else
+    isolated python3 "$repo/coordinator/watchers/update_check.py" "$repo" --with-tools <<< '{"notify":true}' > update.log
+  fi
+  grep -q 'and restoration' update.log
+  isolated python3 .claude/hooks/guard-bash.py <<< "$event" || guard=$?
+  test "$guard" = 2
+  isolated .local/bin/orch uninstall --yes --restore-legacy > uninstall.log
+  cmp original-settings .claude/settings.json
+  git -C "$repo" worktree list --porcelain | diff worktrees -
+  git -C "$repo" branch -v --no-abbrev | diff branches -
+  test "$(tail -1 topic/README.md)" = work
+}
+
+run_revision 321e7be7 popup
+run_revision 321e7be7 manual
 for rev in 321e7be7 v1.2.1; do
   run_revision "$rev"
 done

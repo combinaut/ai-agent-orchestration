@@ -42,6 +42,7 @@ fn tool_batch_busy_and_failure_have_distinct_messages() {
     let lock = fs::File::create(kit.file(".local/state/orch-doctor/updates.lock")).unwrap();
     lock.lock().unwrap();
     let busy = tool_batch(&kit);
+    assert!(!busy.contains("Coordinator notice"), "{busy}");
     let failed = tool_batch(&Kit::new(DIRECT));
     assert!(
         busy.contains("Another tool update batch is running."),

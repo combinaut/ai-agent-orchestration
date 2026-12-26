@@ -61,6 +61,13 @@ fn settings_update_applies_without_notifying() {
 }
 
 #[test]
+fn settings_update_explains_how_to_retry() {
+    let kit = Kit::new(DIRECT);
+    script(&kit.file("download"), "exit 1");
+    interact(&kit, "settings", b"u", Some("reopen"));
+}
+
+#[test]
 fn popup_records_completion() {
     let kit = Kit::new(DIRECT);
     interact(&kit, "update", b"u", Some("reopen"));

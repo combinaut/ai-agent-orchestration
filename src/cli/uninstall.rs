@@ -75,6 +75,7 @@ impl Uninstall {
         if plan.skips_services() {
             println!("{}", crate::domain::setup::WATCHER_HOME_NOTICE);
         }
+        let brew = crate::external::update::is_homebrew();
         let kept = if restore {
             let (saved, kept) = plan.restore()?;
             println!(
@@ -85,7 +86,9 @@ impl Uninstall {
         } else {
             plan.remove(delete)?
         };
-        if kept.is_empty() {
+        if brew {
+            println!("To remove the Homebrew binary, run brew uninstall orch.");
+        } else if kept.is_empty() {
             println!("Uninstalled orch.");
         }
         for reason in kept {

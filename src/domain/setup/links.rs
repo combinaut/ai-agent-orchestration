@@ -80,15 +80,26 @@ fn shared_owned(facts: &Facts, path: &Path, entry: &Entry) -> bool {
 }
 
 impl Facts {
-    pub(crate) fn linked_checkout(&self) -> Option<PathBuf> {
-        let Entry::Link {
-            resolved: Some(dir),
+    pub(crate) fn legacy_checkout(&self) -> PathBuf {
+        let claude = self.layout.claude();
+        let guard = "hooks/guard-bash.py";
+        if let Some(Entry::Link {
+            resolved: Some(path),
             ..
-        } = self.entries.get(&self.layout.claude())?
-        else {
-            return None;
-        };
-        Some(dir.join("ai-agent-orchestration"))
+        }) = self.entries.get(&claude.join(guard))
+            && path.ends_with(guard)
+            && let Some(root) = path.ancestors().nth(2)
+        {
+            return root.to_owned();
+        }
+        match self.entries.get(&claude) {
+            Some(Entry::Link {
+                resolved: Some(dir),
+                ..
+            }) => dir,
+            _ => &claude,
+        }
+        .join("ai-agent-orchestration")
     }
 
     pub(crate) fn skill_collision(&self, path: &Path) -> bool {
@@ -110,10 +121,7 @@ fn stale(facts: &Facts, path: &Path) -> bool {
     };
     let retired = Path::new("skills/todo-panel");
     let old = facts.layout.claude().join("ai-agent-orchestration");
-    if (*target == old.join(retired)
-        || facts
-            .linked_checkout()
-            .is_some_and(|repo| repo.join(retired) == *target))
+    if (*target == old.join(retired) || facts.legacy_checkout().join(retired) == *target)
         && skill_links(&facts.layout, "todo-panel")
             .iter()
             .any(|(p, _)| p == path)
