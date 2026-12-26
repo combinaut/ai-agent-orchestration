@@ -90,6 +90,35 @@ fn failure_after_activation_reports_stopped_watchers() {
     let root = tmp.path();
     fs::write(root.join(".claude/orchestration.toml"), "pr.author='mine'").unwrap();
     watcher(root);
+    let text = plugin_failure(root);
+    assert!(
+        text.contains("migration is complete")
+            && text.contains("watchers are off")
+            && text.contains("orch setup"),
+        "{text}"
+    );
+    install(root);
+}
+
+#[test]
+fn first_install_skips_migration_advice() {
+    let temp = home();
+    let root = temp.path();
+    let text = plugin_failure(root);
+    assert!(
+        text.contains("Completed changes remain in place.") && !text.contains("migration"),
+        "{text}"
+    );
+}
+
+#[test]
+fn uninstall_help_omits_the_legacy_option() {
+    let temp = home();
+    let help = run(command(temp.path(), "uninstall").arg("--help"));
+    assert!(!help.contains("restore-legacy"), "{help}");
+}
+
+fn plugin_failure(root: &Path) -> String {
     let fake = crate::integrations::HERDR.replace(
         "case \"$*\" in",
         "case \"$*\" in\n  'plugin link '*) exit 1;;",
@@ -100,12 +129,6 @@ fn failure_after_activation_reports_stopped_watchers() {
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        !out.status.success()
-            && text.contains("migration is complete")
-            && text.contains("watchers are off")
-            && text.contains("orch setup"),
-        "{text}"
-    );
-    install(root);
+    assert!(!out.status.success(), "{text}");
+    text.into_owned()
 }

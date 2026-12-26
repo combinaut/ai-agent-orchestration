@@ -31,7 +31,8 @@ impl Transaction {
         if matches!(error, Error::Services(_)) && details.is_empty() {
             return error;
         }
-        let state = if facts.switching && facts.layout.orch.join("setup/journal/complete").exists()
+        let state = if super::super::relocating(facts)
+            && facts.layout.orch.join("setup/journal/complete").exists()
         {
             "Data migration is complete."
         } else {
