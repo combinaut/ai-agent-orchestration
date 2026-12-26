@@ -10,10 +10,13 @@ use std::{
 pub(super) enum Action {
     /// Register the PR tabs launcher in an existing Chrome profile directory.
     RegisterPrTabsHost {
+        /// Chrome profile directory.
         #[arg(long)]
         chrome_dir: PathBuf,
+        /// Path to the native host launcher.
         #[arg(long)]
         launcher: PathBuf,
+        /// Path to the orch executable.
         #[arg(long)]
         orch_bin: PathBuf,
     },

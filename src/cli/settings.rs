@@ -43,8 +43,9 @@ usage: orch settings repo [-h] <DIR>
 Print resolved repository settings for DIR.";
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    let name = super::entry::command_name("orch-settings", "orch settings");
     if matches!(args, [flag] if matches!(flag.as_str(), "-h" | "--help")) {
-        println!("{HELP}");
+        println!("{}", HELP.replace("orch settings", name));
         return ExitCode::SUCCESS;
     }
     if args == ["--open-popup"] {
@@ -63,12 +64,13 @@ pub(super) fn run(args: &[String]) -> ExitCode {
 }
 
 fn run_repo(args: &[String]) -> ExitCode {
+    let name = super::entry::command_name("orch-settings", "orch settings");
     if matches!(args, [flag] if matches!(flag.as_str(), "-h" | "--help")) {
-        println!("{REPO_HELP}");
+        println!("{}", REPO_HELP.replace("orch settings", name));
         return ExitCode::SUCCESS;
     }
     let [dir] = args else {
-        eprintln!("ERROR: usage: orch settings repo <DIR>");
+        eprintln!("ERROR: usage: {name} repo <DIR>");
         return ExitCode::from(SettingsError::STATUS);
     };
     let mut warnings = Vec::new();

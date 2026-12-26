@@ -9,11 +9,19 @@ use crate::{
 #[derive(clap::Subcommand)]
 pub(super) enum Pane {
     /// Mark and close a pane.
-    Close { pane: String },
+    Close {
+        /// Herdr pane ID.
+        pane: String,
+    },
     /// Place the to-do view beside the Coordinator.
     Todo,
     /// Set the terminal title.
-    Title { pane: String, title: String },
+    Title {
+        /// Herdr pane ID.
+        pane: String,
+        /// New terminal title.
+        title: String,
+    },
 }
 
 pub(super) fn run(action: &Pane) -> Result<()> {

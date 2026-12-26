@@ -62,9 +62,7 @@ fn field(key: &str, setting: &Value) -> Result<(), String> {
         }
         "legacy.rules" => ("list", "a list of tables"),
         _ if global(key) => {
-            return Err(
-                "is a global setting; set it in the global ~/.claude/orchestration.toml".into(),
-            );
+            return Err("is a global setting; set it in the global ~/.orch/settings.toml".into());
         }
         _ => return Err("unknown key".into()),
     };

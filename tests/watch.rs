@@ -55,6 +55,45 @@ fn due(root: &Path) {
     assert_eq!(db.execute("UPDATE outbox SET due=0", []).unwrap(), 1);
 }
 #[test]
+fn missing_coordinator_is_reported_once_per_outage() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    setup(root);
+    let binding = root.join(".claude/coordinator/watchers/bindings/coordinator.json");
+    let data = fs::read(&binding).unwrap();
+    fs::remove_file(&binding).unwrap();
+    for (bound, expected) in [(false, 1), (false, 0), (true, 0), (false, 1)] {
+        if bound {
+            fs::write(&binding, &data).unwrap();
+            fs::set_permissions(&binding, fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        due(root);
+        let result = watch(root, "inbox").output().unwrap();
+        assert!(result.status.success());
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert_eq!(
+            stderr.matches("No Coordinator is bound").count(),
+            expected,
+            "{stderr}"
+        );
+        if bound {
+            fs::remove_file(&binding).unwrap();
+        }
+    }
+}
+
+#[test]
+fn duplicate_watcher_names_the_running_job() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let lock = fs::File::create(root.join("feed.lock")).unwrap();
+    lock.lock().unwrap();
+    let result = watch(root, "feed").output().unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("a feed watcher is already running"));
+}
+
+#[test]
 fn kill_before_delivery() {
     restart(false);
 }

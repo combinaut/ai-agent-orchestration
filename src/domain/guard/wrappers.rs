@@ -1,5 +1,6 @@
 use super::{base, shell::Stage};
 use crate::domain::guard::patterns;
+mod kit;
 mod xargs;
 use xargs::replacement;
 fn options(wrapper: &str) -> Option<&'static str> {
@@ -22,15 +23,7 @@ fn options(wrapper: &str) -> Option<&'static str> {
 }
 pub(super) fn unwrap(stage: &mut Stage) {
     let mut words = std::mem::take(&mut stage.args).into_iter().peekable();
-    while words
-        .next_if(|a| {
-            matches!(
-                a.as_str(),
-                "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
-            )
-        })
-        .is_some()
-    {}
+    skip_keywords(&mut words);
     coproc(&mut words);
     let mut prefix = vec![];
     loop {
@@ -38,12 +31,14 @@ pub(super) fn unwrap(stage: &mut Stage) {
             prefix.push(var);
             continue;
         }
+        if kit::unwrap(&mut words).is_some() {
+            continue;
+        }
         let Some(opts) = words.peek().and_then(|s| options(base(s))) else {
             break;
         };
         let name = words.next().unwrap_or_default();
         let wrapper = base(&name);
-
         stage.wrapper.get_or_insert_with(|| wrapper.to_owned());
         stage.xargs |= wrapper == "xargs";
         flags(&mut words, opts, wrapper, stage);
@@ -183,6 +178,18 @@ fn coproc(words: &mut Words) {
 pub(super) fn guarded(name: &str) -> bool {
     matches!(
         name,
-        "herdr" | "pi" | "agy" | "git" | "gh" | "pkill" | "killall" | "rg" | "find" | "fd"
+        "tmux" | "herdr" | "pi" | "agy" | "git" | "gh" | "pkill" | "killall" | "rg" | "find" | "fd"
     )
+}
+
+fn skip_keywords(words: &mut Words) {
+    while words
+        .next_if(|a| {
+            matches!(
+                a.as_str(),
+                "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
+            )
+        })
+        .is_some()
+    {}
 }

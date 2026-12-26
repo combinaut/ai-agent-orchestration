@@ -9,6 +9,7 @@ use crate::domain::slots::{Note, Request, SlotError, SlotName, Slots, whole_numb
 use crate::external::files::{SlotFolder, slot_settings};
 use crate::external::machine::{Jobs, Machine};
 
+/// Manage shared slots for heavy jobs.
 #[derive(Parser)]
 #[command(name = "orch slot", args_override_self = true)]
 enum SlotCommand {
@@ -21,7 +22,10 @@ enum SlotCommand {
     /// Removes dead slots
     Prune,
     /// Ends the job of a slot
-    Stop { name: OsString },
+    Stop {
+        /// Name of the slot to stop.
+        name: OsString,
+    },
 }
 
 #[derive(Args)]
@@ -34,6 +38,7 @@ struct Take {
     /// What the job is, shown in list and events
     #[arg(long, default_value = "", allow_hyphen_values = true)]
     note: OsString,
+    /// Command and arguments to run in the slot.
     #[arg(last = true, required = true)]
     command: Vec<OsString>,
 }
@@ -58,15 +63,16 @@ fn slot_name(text: &OsString) -> Result<SlotName, SlotError> {
 
 /// Returns the exit status of the job, or zero.
 pub(super) fn run(args: Vec<OsString>) -> Result<u8, SlotError> {
-    let command =
-        match SlotCommand::try_parse_from([OsString::from("orch slot")].into_iter().chain(args)) {
-            Ok(command) => command,
-            Err(help) if help.kind() == ErrorKind::DisplayHelp => {
-                print(help);
-                return Ok(0);
-            }
-            Err(_) => return Err(SlotError::Usage),
-        };
+    let name = super::entry::command_name("heavy-slot", "orch slot");
+    let command = match SlotCommand::try_parse_from([OsString::from(name)].into_iter().chain(args))
+    {
+        Ok(command) => command,
+        Err(help) if help.kind() == ErrorKind::DisplayHelp => {
+            print(help);
+            return Ok(0);
+        }
+        Err(_) => return Err(SlotError::Usage),
+    };
     let (settings, warning) = slot_settings::load()?;
     if let Some(warning) = warning {
         eprintln!("{warning}");

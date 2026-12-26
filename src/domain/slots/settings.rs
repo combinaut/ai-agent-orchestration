@@ -29,6 +29,11 @@ impl Settings {
         let pick = |exported: Option<String>, file: Option<String>| {
             exported.or(file).filter(|value| !value.is_empty())
         };
+        let source = if exported.max.is_some() {
+            "ORCH_HEAVY_SLOTS_MAX"
+        } else {
+            "heavy_slots.max in settings.toml"
+        };
         let max = pick(exported.max, file.max).map_or(Some(4), |text| whole_number(&text));
         let grace = pick(exported.kill_grace, file.kill_grace);
         let long_run = pick(exported.long_run, file.long_run);
@@ -37,10 +42,7 @@ impl Settings {
             max: max
                 .filter(|max| *max > 0)
                 .and_then(|max| usize::try_from(max).ok())
-                .ok_or(SlotError::InvalidSetting(
-                    "ORCH_HEAVY_SLOTS_MAX",
-                    "positive",
-                ))?,
+                .ok_or(SlotError::InvalidSetting(source, "positive"))?,
             kill_grace: seconds(grace, 10, "ORCH_HEAVY_SLOTS_KILL_GRACE")?,
             long_run: Some(seconds(long_run, 1800, "ORCH_HEAVY_SLOTS_LONG_RUN")?)
                 .filter(|limit| !limit.is_zero()),
@@ -105,6 +107,11 @@ mod tests {
     #[test]
     fn cap_must_be_positive() {
         for text in ["0", "-1", "+1", "four", "1.5", " 1"] {
+            let file = resolve(Values::default(), max(text)).unwrap_err();
+            assert_eq!(
+                file.to_string(),
+                "heavy-slot: heavy_slots.max in settings.toml must be a positive integer"
+            );
             let error = resolve(max(text), Values::default()).unwrap_err();
             assert_eq!(error.exit_code(), 64);
             assert_eq!(

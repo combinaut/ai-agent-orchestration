@@ -51,7 +51,16 @@ impl Read<'_> {
         self.query(&args.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>())
     }
     fn query(&self, args: &[String]) -> Result<Value> {
-        Ok(serde_json::from_slice(&self.bytes(args)?)?)
+        let bytes = self.bytes(args)?;
+        serde_json::from_slice(&bytes).map_err(|e| {
+            let command = args
+                .iter()
+                .take(2)
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(" ");
+            error(format!("gh {command} returned invalid JSON: {e}"))
+        })
     }
     fn bytes(&self, args: &[String]) -> Result<Vec<u8>> {
         let start = now();

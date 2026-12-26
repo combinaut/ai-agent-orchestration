@@ -64,6 +64,16 @@ struct Scan<'a> {
     download: Option<String>,
 }
 
+fn github_poll(args: &[&str]) -> Denial {
+    use crate::domain::reviews::github::poll::{REFUSAL, read_only};
+    if matches!(args, [] | ["-h" | "--help", ..])
+        || args.iter().any(|word| word.contains(['$', '`']))
+    {
+        return None;
+    }
+    (!read_only(args, |_, path| path != "@-")).then(|| REFUSAL.into())
+}
+
 fn preliminary(stages: &mut [Stage], inherited: background::Job) -> Denial {
     if stages.iter().any(|s| s.exhausted) {
         return Some("Shell expansion exceeds the scan budget.".into());
@@ -118,13 +128,15 @@ impl Scan<'_> {
         let direct = s.candidates(&words).find_map(|w| {
             let (exe, args) = w.split_first()?;
             match base(exe) {
+                "orch" if args.starts_with(&["github", "poll"]) => github_poll(&args[2..]),
                 "git" => git::check(self.facts, cwd, args, raw, sequence),
                 "pkill" | "killall" => processes::direct(w),
                 "rg" | "fd" | "find" => search::check(self.facts, cwd, base(exe), args),
-                "herdr" | "pi" | "agy" | "agent" | "cursor" | "cursor-agent" => {
+                "tmux" | "herdr" | "pi" | "agy" | "agent" | "cursor" | "cursor-agent" => {
                     self.agent(base(exe), args, cwd, depth, strict)
                 }
-                _ => attribution::github(self.facts, cwd, w, raw),
+                _ => attribution::github(self.facts, cwd, w, raw)
+                    .or_else(|| self.github_alias(w, cwd, depth)),
             }
         });
         direct
@@ -135,6 +147,25 @@ impl Scan<'_> {
                     .find_map(|code| self.check(code, cwd, depth + 1, strict))
             })
             .or_else(|| self.nested(s, cwd, depth, strict))
+    }
+    fn github_alias(&mut self, words: &[&str], cwd: &Path, depth: u8) -> Denial {
+        let args = attribution::github_args(words).ok()?;
+        let ["alias", "set", rest @ ..] = args else {
+            return None;
+        };
+        let mut shell = false;
+        let mut flags = true;
+        let mut positional = rest.iter().copied().filter(|word| {
+            if !flags || !word.starts_with('-') {
+                return true;
+            }
+            flags = *word != "--";
+            shell |= matches!(*word, "-s" | "--shell");
+            false
+        });
+        let body = positional.nth(1)?;
+        let code = body.strip_prefix('!').or_else(|| shell.then_some(body))?;
+        self.check(code, cwd, depth + 1, true)
     }
     fn nested(&mut self, s: &Stage, cwd: &Path, depth: u8, strict: bool) -> Denial {
         let program = s.program()?;

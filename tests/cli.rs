@@ -105,6 +105,31 @@ fn sweep_alias_formats_parse_errors_like_subcommand() {
 }
 
 #[test]
+fn aliases_name_the_invoked_command() {
+    for name in [
+        "orch-agents",
+        "orch-sweep",
+        "orch-sweep-record",
+        "orch-gate",
+        "orch-doctor",
+        "orch-signal",
+        "orch-pane-title",
+        "heavy-slot",
+        "orch-settings",
+        "orch-usage",
+        "github-write",
+    ] {
+        let out = isolated(Some(name)).arg("--help").output().unwrap();
+        assert!(out.status.success(), "{name}: {out:?}");
+        let help = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            help.to_lowercase().contains(&format!("usage: {name}")),
+            "{help}"
+        );
+    }
+}
+
+#[test]
 fn agents_alias_handles_help_and_invalid_flags() {
     let home = tempfile::tempdir().unwrap();
     let help = isolated(Some("orch-agents"))
@@ -139,53 +164,12 @@ fn ask_help_prints_to_stdout_and_exits_zero() {
         assert!(out.status.success(), "{alias:?} {args:?}: {out:?}");
         assert_eq!(out.stderr, b"");
         assert!(
-            String::from_utf8_lossy(&out.stdout).contains("usage: ask-user-question"),
+            String::from_utf8_lossy(&out.stdout)
+                .contains(&format!("usage: {}", alias.unwrap_or("orch ask"))),
             "{out:?}"
         );
     }
 }
 
-fn help_text(args: &[&str]) -> String {
-    let out = isolated(None).args(args).output().unwrap();
-    assert!(out.status.success(), "{args:?}: {out:?}");
-    String::from_utf8(out.stdout).unwrap()
-}
-
-#[test]
-fn help_includes_descriptions_and_scoped_flags() {
-    let top = help_text(&["--help"]);
-    for cmd in ["update", "guard", "reviews", "gate", "sweep"] {
-        let line = top
-            .lines()
-            .find(|l| l.trim_start().starts_with(cmd))
-            .unwrap_or_else(|| panic!("missing {cmd} in top help:\n{top}"));
-        assert_ne!(line.trim_start().strip_prefix(cmd).unwrap().trim(), "");
-    }
-    let dispatch = help_text(&["reviews", "dispatch", "--help"]);
-    assert!(!dispatch.contains("[ARGS]") && dispatch.contains("<URL>"));
-    assert!(!dispatch.contains("--interval") && !dispatch.contains("--actionable"));
-    let list = help_text(&["reviews", "list", "--help"]);
-    assert!(!list.contains("--interval") && list.contains("--actionable"));
-    assert!(!help_text(&["quota", "--help"]).contains("--popup"));
-}
-
-#[test]
-fn subcommand_help_lists_options_and_defaults() {
-    for (args, needle) in [
-        (&["gate", "--help"][..], "check"),
-        (&["signal", "--help"], "heartbeat"),
-        (&["signal", "answer", "--help"], "architect"),
-        (&["worker", "start", "--help"], "smart-reviewer"),
-        (&["read-alerts", "--help"], "--state-dir"),
-        (&["legacy", "scan", "--help"], "pull request"),
-        (&["usage", "--help"], "--popup"),
-        (&["usage", "--help"], "--open-popup"),
-        (&["watch", "--help"], "update"),
-    ] {
-        let text = help_text(args);
-        assert!(
-            text.to_ascii_lowercase().contains(needle),
-            "{args:?}:\n{text}"
-        );
-    }
-}
+#[path = "cli/help.rs"]
+mod help;

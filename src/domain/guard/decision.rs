@@ -103,3 +103,67 @@ fn check_receivers(facts: &dyn Facts, kind: &str, commands: Vec<String>) {
         assert_eq!(actual, kind, "{cmd}: {decision:?}");
     }
 }
+
+#[cfg(test)]
+mod wrappers;
+
+#[test]
+fn poll_defers_expanded_arguments_to_the_cli() {
+    use super::tests::FIXTURE;
+    for command in [
+        "orch github poll \"$@\"",
+        "orch github poll api graphql -f query=\"$Q\"",
+        "orch github poll api graphql -f query=\"$(cat q.graphql)\"",
+        "orch github poll api graphql -F query=@q.graphql",
+    ] {
+        assert!(
+            matches!(decide(&FIXTURE, command, Path::new("/")), Decision::Allow),
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn github_poll_rejects_writes() {
+    use super::tests::FIXTURE;
+    for command in [
+        "orch github poll pr create --body 'Generated with Codex'",
+        "orch github poll api -X DELETE repos/a/b",
+    ] {
+        assert!(matches!(
+            decide(&FIXTURE, command, Path::new("/")),
+            Decision::Deny(_)
+        ));
+    }
+}
+
+#[test]
+fn github_shell_aliases_check_the_body() {
+    for exe in ["gh", "github-write", "orch github write"] {
+        check_alias(exe);
+    }
+}
+
+#[cfg(test)]
+fn check_alias(exe: &str) {
+    use super::tests::FIXTURE;
+    for (body, deny) in [("git push origin main", true), ("git status", false)] {
+        for alias in [
+            format!("p '!{body}'"),
+            format!("--clobber p '!{body}'"),
+            format!("-s p '{body}'"),
+            format!("--shell p '{body}'"),
+            format!("p --shell '{body}'"),
+        ] {
+            let command = format!("{exe} alias set {alias}");
+            assert_eq!(
+                matches!(
+                    decide(&FIXTURE, &command, Path::new("/")),
+                    Decision::Deny(_)
+                ),
+                deny,
+                "{command}"
+            );
+        }
+    }
+}

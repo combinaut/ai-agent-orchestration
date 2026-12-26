@@ -1,4 +1,5 @@
 pub(crate) mod gate;
+pub(crate) mod poll;
 mod state;
 mod trace;
 pub(crate) mod write;

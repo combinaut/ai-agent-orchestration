@@ -10,4 +10,4 @@ positional arguments:
 
 options:
   -h, --help         show this help message and exit
-  --timeout TIMEOUT
+  --timeout TIMEOUT  limit the write to this many seconds (default 300, maximum 600)

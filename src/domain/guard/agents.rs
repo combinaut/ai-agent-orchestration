@@ -1,9 +1,11 @@
+mod tmux;
 use super::{
     Denial, Scan,
     reasons::{AGY, CODEX, CURSOR, PANE_TOO_LARGE, PI},
 };
 use crate::domain::guard::patterns;
 use std::path::Path;
+
 impl Scan<'_> {
     pub(super) fn agent(
         &mut self,
@@ -14,6 +16,7 @@ impl Scan<'_> {
         strict: bool,
     ) -> Denial {
         match (name, args) {
+            ("tmux", _) => self.tmux(args, cwd, depth),
             ("herdr", _) => self.herdr(args, cwd, depth),
             ("agy", _) => agy(args).then(|| AGY.into()),
             ("cursor", ["agent", rest @ ..]) => (!info(rest)).then(|| CURSOR.into()),

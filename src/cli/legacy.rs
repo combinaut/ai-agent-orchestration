@@ -10,7 +10,8 @@ pub(super) enum Action {
     },
     /// Index matching files on origin/main.
     Map {
-        /// Repository in owner/repo form (defaults to `ORCH_LEGACY_MAP_REPO`).
+        /// Local Git clone directory (defaults to `ORCH_LEGACY_MAP_REPO`).
+        #[arg(value_name = "CLONE_DIR")]
         repo: Option<String>,
     },
 }
@@ -24,7 +25,7 @@ impl Action {
             .filter(|r| !r.is_empty())
             .or_else(|| variable("ORCH_LEGACY_MAP_REPO"))
         else {
-            eprintln!("usage: orch legacy map <repo> (or set ORCH_LEGACY_MAP_REPO)");
+            eprintln!("usage: orch legacy map <clone-dir> (or set ORCH_LEGACY_MAP_REPO)");
             return ExitCode::FAILURE;
         };
         match map(&repo) {

@@ -26,10 +26,10 @@ pub(super) enum Github {
 const POLL_HELP: &str = "\
 usage: orch github poll [-h] ...
 
-Read through shared GitHub admission.
+Read through shared GitHub admission. Use orch github write for writes.
 
 positional arguments:
-  gh          arguments passed to gh
+  gh          read arguments, including API GET requests and GraphQL queries
 
 options:
   -h, --help  show this help message and exit";
@@ -49,8 +49,12 @@ fn poll(args: &[String]) -> Result<u8> {
         eprintln!("{POLL_HELP}\norch github poll: missing gh arguments");
         return Ok(2);
     }
+    let Some(args) = poll::arguments(args) else {
+        eprintln!("{}", crate::domain::reviews::github::poll::REFUSAL);
+        return Ok(2);
+    };
     let reply = Client::new()?.invoke(&Request {
-        args,
+        args: &args,
         input: None,
         caller: "github_poll.py",
         base: 60.,
@@ -59,12 +63,17 @@ fn poll(args: &[String]) -> Result<u8> {
     })?;
     output(&reply)
 }
+mod poll;
+
 fn output(reply: &Reply) -> Result<u8> {
     io::stdout().write_all(&reply.stdout)?;
     if !reply.stderr.is_empty() {
         eprintln!("{}", reply.stderr);
     }
     Ok(reply.code)
+}
+fn write_name() -> &'static str {
+    super::entry::command_name("github-write", "orch github write")
 }
 fn finish(result: Result<u8>) -> ExitCode {
     match result {
@@ -74,6 +83,10 @@ fn finish(result: Result<u8>) -> ExitCode {
                 eprintln!("{error}");
             }
             finish(Err(*source))
+        }
+        Err(e @ Error::Usage(_)) => {
+            eprintln!("{}", e.to_string().replace("github-write", write_name()));
+            ExitCode::from(e.status())
         }
         Err(e) => {
             if !matches!(e, Error::Signal(_)) {
@@ -106,7 +119,8 @@ fn write(mut args: &[String]) -> Result<u8> {
     let mut timeout = 300.;
     while let Some((arg, rest)) = args.split_first() {
         if matches!(arg.as_str(), "-h" | "--help") {
-            print!("{}", include_str!("github-write-help.txt"));
+            let help = include_str!("github-write-help.txt");
+            print!("{}", help.replace("github-write", write_name()));
             return Ok(0);
         }
         if arg == "--" {

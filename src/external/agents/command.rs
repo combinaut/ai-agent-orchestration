@@ -1,4 +1,4 @@
-use super::{Client, Error, Exec, Result, remaining};
+use super::{Client, Error, Exec, Result};
 use serde_json::Value;
 use std::{
     io::{self, Write},
@@ -41,7 +41,7 @@ impl Write for Capture {
 impl Client {
     pub(super) fn run_quiet(&self, args: &[&str]) -> Result<()> {
         let command = Exec::cmd(&self.bin).args(args.iter().copied());
-        execute(command, Some(remaining(self.deadline)), 0)?;
+        execute(command, Some(self.timeout()), 0)?;
         Ok(())
     }
 

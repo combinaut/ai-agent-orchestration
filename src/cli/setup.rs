@@ -15,8 +15,10 @@ pub(super) struct Setup {
     /// Print the clone destination without installing.
     #[arg(long)]
     print_repo_path: bool,
+    /// Only synchronize links and shared agent rules.
     #[arg(long)]
     links_only: bool,
+    /// Override the configured environment.
     #[arg(long,value_parser=["herdr"])]
     env: Option<String>,
 }

@@ -1,8 +1,10 @@
+mod github;
 use super::{
     Content, Denial, Facts, base, path,
     reasons::{ATTR, FILE_NONREGULAR, FILE_TOO_LARGE, GITHUB_WRITE_OPTION, PUSH},
 };
 use crate::domain::guard::patterns;
+pub(super) use github::github_args;
 use std::path::Path;
 fn bad(text: &str) -> bool {
     patterns::ATTRIBUTION.is_match(text)
@@ -14,53 +16,10 @@ pub(super) fn fallback(raw: &str) -> Denial {
     (bad(raw) && patterns::MESSAGE_COMMAND.is_match(raw)).then(|| ATTR.into())
 }
 pub(super) fn github(f: &dyn Facts, cwd: &Path, w: &[&str], raw: &str) -> Denial {
-    let (exe, args) = w.split_first()?;
-    let mut args = match base(exe) {
-        "gh" | "github-write" | "github_write.py" => args,
-        "orch" if args.starts_with(&["github", "write"]) => &args[2..],
-        name if name.starts_with("python") => match python(args) {
-            Ok(rest) => rest,
-            Err(true) => return Some(GITHUB_WRITE_OPTION.into()),
-            Err(false) => return None,
-        },
-        _ => return None,
-    };
-    let wrapper = base(exe) != "gh";
-    while let Some((flag, tail)) = args.split_first().filter(|(s, _)| s.starts_with('-')) {
-        let name = flag.split('=').next()?;
-        if wrapper && name != "--timeout" {
-            return github_option(exe, args);
-        }
-        args = if matches!(*flag, "-R" | "--repo" | "--hostname" | "--timeout") {
-            tail.get(1..)?
-        } else {
-            tail
-        };
+    match github_args(w) {
+        Ok(args) => message(f, cwd, args, raw),
+        Err(reason) => reason,
     }
-    message(f, cwd, args, raw)
-}
-fn github_option(exe: &str, args: &[&str]) -> Denial {
-    let help = matches!(base(exe), "orch" | "github-write") && matches!(args, ["-h" | "--help"]);
-    (!help).then(|| GITHUB_WRITE_OPTION.into())
-}
-fn python<'a>(args: &'a [&str]) -> Result<&'a [&'a str], bool> {
-    let mut words = args.iter().copied();
-    while let Some(a) = words.next() {
-        if base(a) == "github_write.py" {
-            return Ok(&args[args.len() - words.len()..]);
-        }
-        if !a.starts_with('-') || patterns::PYTHON_CODE.is_match(a) {
-            return Err(false);
-        }
-        if a == "--check-hash-based-pycs" || patterns::PYTHON_VALUE.is_match(a) {
-            words.next();
-            continue;
-        }
-        if a != "--" && !patterns::PYTHON_FLAGS.is_match(a) {
-            return Err(words.any(|a| base(a) == "github_write.py"));
-        }
-    }
-    Err(false)
 }
 fn values<'a>(args: &[&'a str], flags: &[&str]) -> Vec<&'a str> {
     args.iter()

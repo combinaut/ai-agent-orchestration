@@ -25,10 +25,7 @@ pub(crate) fn worker_for(timeout: Duration) -> Result<Identity> {
         .ok()
         .filter(|p| !p.is_empty())
         .ok_or_else(|| error("HERDR_PANE_ID is missing"))?;
-    let client = agents::Client {
-        bin: "herdr".into(),
-        deadline: None,
-    };
+    let client = agents::Client::with_bin("herdr".into(), None);
     let agent = client
         .query_for(&["agent", "get", &pane], timeout)
         .map_err(|e| error(format!("cannot identify the Herdr session: {e}")))?;

@@ -19,7 +19,7 @@ Read-only for the orchestrator: this skill never merges, closes, or assigns revi
 
 ## Settings
 
-Read through `orch-settings` ([docs/settings.md](../../docs/settings.md)), which prints the resolved values; never read `~/.claude/orchestration.toml` directly, since an empty `providers.enabled` there still means Codex is on:
+Read through `orch-settings` ([docs/settings.md](../../docs/settings.md)), which prints the resolved values; never read `~/.orch/settings.toml` directly, since an empty `providers.enabled` there still means Codex is on:
 
 - `models.codex_worker` (`ORCH_CODEX_WORKER_MODEL`): the review model; when it is empty or a `<placeholder>`, `models.codex_smart` serves. Applies only when `codex` is in `ORCH_PROVIDERS`; then, both empty or a `<placeholder>`: dispatch nothing and tell the user to fill one in.
 - `providers.enabled` (`ORCH_PROVIDERS`): without `codex`, `dispatch-queue` plans an empty queue with a `note` and `orch reviews dispatch` refuses; list and watch as with `--no-dispatch`, and say once in one line that Codex reviews are off.

@@ -1,4 +1,6 @@
 //! Isolated GitHub CLI contracts.
+#[path = "github/poll.rs"]
+mod checks;
 #[path = "github/contracts.rs"]
 mod contracts;
 #[path = "github/write.rs"]
@@ -23,9 +25,8 @@ fn main() -> ExitCode {
     contracts::chained_alias();
     contracts::writes();
     contracts::poll_help_and_empty();
-    poll();
+    checks::run();
     contracts::lock_stays_with_poller();
-    corrupt();
     writes();
     contracts::alias();
     contracts::write_separator();
@@ -69,28 +70,6 @@ fn sandbox(path: &Path) -> Command {
         .env("FAKE_GH", "yes")
         .arg("github");
     cmd
-}
-fn poll() {
-    let root = tempfile::tempdir().unwrap();
-    let mut cmd = sandbox(root.path());
-    let result = cmd.args(["poll", "api", "two words"]).output().unwrap();
-    assert_eq!(result.status.code(), Some(1), "{result:?}");
-    assert_eq!(result.stderr, b"gh: rate limit exceeded\n");
-    assert_eq!(result.stdout, b"api|two words\n");
-    let data: Value =
-        serde_json::from_slice(&fs::read(root.path().join("github.json")).unwrap()).unwrap();
-    assert_eq!(data["callers"]["github_poll.py"]["limited"], 1);
-    assert_eq!(data["pending_start"], false);
-    let skipped = cmd.output().unwrap();
-    assert_eq!(skipped.stdout, b"");
-    assert!(String::from_utf8_lossy(&skipped.stderr).contains("cooldown"));
-}
-fn corrupt() {
-    let root = tempfile::tempdir().unwrap();
-    fs::write(root.path().join("github.json"), "[").unwrap();
-    let result = sandbox(root.path()).args(["poll", "api"]).output().unwrap();
-    assert_eq!(result.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&result.stderr).contains("cooldown 60s"));
 }
 fn writes() {
     for (args, code, needle) in [

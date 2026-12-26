@@ -12,7 +12,11 @@ pub(crate) fn lock(dir: &Path, name: &str) -> Result<File> {
         .append(true)
         .mode(0o600)
         .open(path)?;
-    file.try_lock()
-        .map_err(|e| Error::Invalid(format!("{name} lock: {e}")))?;
+    file.try_lock().map_err(|e| match e {
+        fs::TryLockError::WouldBlock => {
+            Error::Invalid(format!("a {name} watcher is already running"))
+        }
+        fs::TryLockError::Error(e) => Error::Invalid(format!("{name} lock: {e}")),
+    })?;
     Ok(file)
 }
