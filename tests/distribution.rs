@@ -42,7 +42,7 @@ impl Home {
         fs::write(
             root.join("release"),
             r#"#!/bin/sh
-test "$1" = setup && test -t 0 && touch "$HOME/called"
+test "$1" = setup && test -t 0 && test "$(command -v orch)" = "$HOME/.local/bin/orch" && touch "$HOME/called"
 "#,
         )
         .unwrap();
