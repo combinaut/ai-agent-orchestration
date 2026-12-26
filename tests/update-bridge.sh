@@ -134,6 +134,7 @@ REFUSAL
     tail install.log; exit 1
   }
   printf '\n# bridge fixture setting\n' >> .claude/orchestration.toml
+  cp .claude/settings.json original-settings
   for scenario in missing cut refuse rollback kill intel links success; do
     echo "$1 $scenario"
     if [ "$scenario" = intel ]; then
@@ -171,6 +172,8 @@ UNAME
     esac
     if [ "$scenario" = success ]; then
       test "$code" = 0
+      test "$(grep -c '^Done: .* linked,' update.log)" = 1
+      if grep -qx 'Run orch setup' update.log; then exit 1; fi
       hook=$(python3 -c 'import json
 groups = json.load(open(".claude/settings.json"))["hooks"]["PreToolUse"]
 print(next(h["command"] for g in groups for h in g["hooks"] if "orch guard" in h["command"]))')
@@ -178,8 +181,15 @@ print(next(h["command"] for g in groups for h in g["hooks"] if "orch guard" in h
       isolated bash -c "$hook" <<< "$event" || guard=$?
       test "$guard" = 2
       grep -q 'bridge fixture setting' .orch/settings.toml
+      isolated .local/bin/orch uninstall --yes --restore-legacy > uninstall.log
+      cmp original-settings .claude/settings.json
+      test ! -e .local/bin/orch
+      guard=0
+      isolated python3 .claude/hooks/guard-bash.py <<< "$event" || guard=$?
+      test "$guard" = 2
     else
       test "$code" != 0
+      test ! -e .orch/setup/install.json
       test "$(git -C "$repo" rev-parse HEAD)" = "$(git -C "$repo" rev-parse "$1^{commit}")"
       snapshot > after
       diff -u before after

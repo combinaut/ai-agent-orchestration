@@ -178,6 +178,7 @@ fn bridge_restores_old_links_on_apply_error() {
         matches!(result, Err(Error::Probe(ref msg)) if msg.starts_with("fixture error")),
         "{result:?}"
     );
+    assert!(Plan::load().unwrap().is_none());
     before.compare(&super::Tree::capture(&home, false, &[]));
     super::install(&session);
 }

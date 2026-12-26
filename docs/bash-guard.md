@@ -1,6 +1,6 @@
 # Bash guard
 
-`orch guard` reads the hook's JSON event from standard input and checks the shell command in its working directory. Setup registers the hook for supported agent tools. The guard enforces protected branch and process rules, and checks commands that download and run scripts. The Claude hook can ask for approval. The Codex hook uses `orch guard --codex` and denies requests that need confirmation. The agy adapter uses `orch guard --agy`.
+`orch guard` reads the hook's JSON event from standard input and checks the shell command in its working directory. Setup registers the full path to the installed launcher for Claude, Codex and Gemini. [Review and trust the hook in Codex](installer.md#2-set-up). The guard enforces protected branch and process rules, and checks commands that download and run scripts. The Claude hook can ask for approval. The Codex hook uses `orch guard --codex` and denies requests that need confirmation. The agy adapter uses `orch guard --agy`.
 
 The guard scans up to 1 MiB per shell script and shares that budget across scripts in one command. Each script can contain up to 512 `<<` sequences, including here documents. It checks the five-second deadline before scanning each script. Split large scripts or run them separately if the guard reports a size or budget error.
 
