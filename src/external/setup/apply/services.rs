@@ -127,13 +127,17 @@ pub(in crate::external::setup) fn manage(
         mode,
     )
 }
-pub(in crate::external::setup) fn unregister(home: &Path, path: &Path) -> Result<(), Error> {
+pub(in crate::external::setup) fn installed(
+    home: &Path,
+    path: &Path,
+    mode: Mode,
+) -> Result<(), Error> {
     let system = if cfg!(target_os = "macos") {
         System::Mac
     } else {
         System::Linux
     };
-    control(home, &system, super::parent(path)?, path, Mode::Stop)
+    control(home, &system, super::parent(path)?, path, mode)
 }
 fn control(home: &Path, system: &System, dir: &Path, path: &Path, mode: Mode) -> Result<(), Error> {
     if !service_home::allows(home) {

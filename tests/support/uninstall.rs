@@ -9,19 +9,7 @@ fn direct_install_removes_its_binary() {
     fs::create_dir_all(exe.parent().unwrap()).unwrap();
     fs::copy(env!("CARGO_BIN_EXE_orch"), &exe).unwrap();
     let mut setup = Command::new(&exe);
-    setup
-        .env_clear()
-        .env("HOME", root)
-        .env("ORCH_ENV", "none")
-        .env(
-            "PATH",
-            format!(
-                "{}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-                root.display()
-            ),
-        )
-        .env("ORCH_REPO_URL", super::setup_fixture::origin(root))
-        .arg("setup");
+    super::setup_command::configure(&mut setup, root, "none").arg("setup");
     let result = setup.output().unwrap();
     assert!(result.status.success(), "{result:?}");
     let path = root.join(".orch/setup/install.json");
@@ -32,6 +20,12 @@ fn direct_install_removes_its_binary() {
     assert!(result.status.success(), "{result:?}");
     assert!(uninstall(root, &["--yes"], "").contains("orch binary"));
     assert!(!exe.exists());
+    assert!(
+        !root
+            .join(".orch/releases")
+            .join(env!("CARGO_PKG_VERSION"))
+            .exists()
+    );
 }
 
 fn uninstall(root: &Path, args: &[&str], input: &str) -> String {
@@ -146,6 +140,7 @@ fn data_deletion_requires_explicit_consent() {
         let root = tmp.path();
         install(root);
         let output = uninstall(root, args, reply);
+        assert!(!output.contains("Restore the old kit"));
         assert_eq!(
             output.contains("Also delete your data (~/.orch)?"),
             args.is_empty()

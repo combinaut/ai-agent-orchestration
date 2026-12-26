@@ -131,3 +131,33 @@ fn upgrade_uninstalls_generated_rule_and_keeps_source() {
     assert!(!root.join(rule).exists(), "{result}");
     assert_eq!(fs::read(root.join(source)).unwrap(), b"personal");
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn restore_reloads_running_watchers_from_the_original_plist() {
+    let tmp = home();
+    let root = &tmp.path().canonicalize().unwrap();
+    configure_watchers(root);
+    let (unit, _) = legacy_files(root);
+    let job = context_job(root);
+    fs::write(&job, "").unwrap();
+    let script = ".claude/ai-agent-orchestration/hooks/guard-bash.py";
+    seed(root, script, b"old");
+    let link = root.join(".claude/hooks/guard-bash.py");
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(root.join(script), &link).unwrap();
+    seed(
+        root,
+        ".claude/.orch-links",
+        format!("{}\n", link.display()).as_bytes(),
+    );
+    install_env(root, "herdr");
+    let result = uninstall(root, &["--yes", "--restore-legacy"], "");
+    assert!(result.contains("Restored the old kit"), "{result}");
+    assert_eq!(fs::read(root.join(unit)).unwrap(), b"old");
+    assert_eq!(
+        fs::read(root.join("Library/LaunchAgents/orch.coord-watcher-context.plist")).unwrap(),
+        b"old"
+    );
+    assert!(job.is_file());
+}

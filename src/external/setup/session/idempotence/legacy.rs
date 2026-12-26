@@ -14,7 +14,7 @@ fn failed_upgrade_uninstalls_old_hooks_and_plugins() {
         Ok("check") => check(),
         Ok(mode) => fail(mode),
         Err(_) => {
-            for mode in ["kill", "error", "complete"] {
+            for mode in ["kill", "error", "complete", "restore", "resume"] {
                 let tmp = setup_fixture::Home::new();
                 let root = tmp.path().canonicalize().unwrap();
                 setup_sandbox::tools(&root);
@@ -45,12 +45,19 @@ fn check() {
         .env(KEY, &mode)
         .status()
         .unwrap();
-    if mode == "kill" {
+    if matches!(mode.as_str(), "kill" | "resume") {
         assert_eq!(status.signal(), Some(Signal::KILL.as_raw()));
     } else {
         assert!(status.success());
     }
-    check_uninstall(&home);
+    if mode == "resume" {
+        super::install(&Session::open(false, Some("herdr".into())).unwrap());
+    }
+    if matches!(mode.as_str(), "resume" | "restore") {
+        check_restore(&home);
+    } else {
+        check_uninstall(&home);
+    }
 }
 
 fn check_uninstall(home: &Path) {
@@ -75,10 +82,19 @@ fn check_uninstall(home: &Path) {
 
 fn fail(mode: &str) {
     let session = Session::open(false, Some("herdr".into())).unwrap();
-    if mode == "complete" {
+    if matches!(mode, "complete" | "restore") {
         return super::install(&session);
     }
-    let result = session.apply(&session.config, |_, _, event| {
+    let result = session.apply(&session.config, |_, action, event| {
+        if mode == "resume"
+            && matches!(event, Event::Done)
+            && matches!(action, crate::domain::setup::Action::Merge(..))
+        {
+            kill_process(getpid(), Signal::KILL).unwrap();
+        }
+        if mode == "resume" {
+            return Ok(());
+        }
         if !matches!(event, Event::Start) {
             return Ok(());
         }
@@ -95,6 +111,9 @@ fn seed(home: &Path) {
     let repo = claude.join("ai-agent-orchestration");
     fs::create_dir_all(claude.join("hooks")).unwrap();
     fs::create_dir_all(repo.join("hooks")).unwrap();
+    fs::create_dir_all(claude.join("coordinator/questions")).unwrap();
+    fs::write(claude.join("coordinator/questions/old"), "old").unwrap();
+    fs::write(claude.join("coordinator/user-todo.md"), "old").unwrap();
     let mut manifest = String::new();
     for name in [
         "hooks/guard-bash.py",
@@ -120,4 +139,48 @@ fn seed(home: &Path) {
         format!("- combinaut.todo [local:{}]\n", plugin.display()),
     )
     .unwrap();
+}
+
+fn check_restore(home: &Path) {
+    let root = home.join(".orch");
+    let todo = "state/todo/user-todo.md";
+    fs::write(root.join(todo), "new").unwrap();
+    fs::write(root.join("state/questions/new"), "new").unwrap();
+    let settings = home.join(".claude/settings.json");
+    let mut current: serde_json::Value =
+        serde_json::from_slice(&fs::read(&settings).unwrap()).unwrap();
+    current["personal"] = "new".into();
+    fs::write(&settings, current.to_string()).unwrap();
+    let plan = Plan::load().unwrap().unwrap();
+    assert!(plan.has_legacy());
+    let (saved, _) = plan.restore().unwrap();
+    check_old(home);
+    assert!(saved.join("orch/state/questions/new").is_file());
+    assert_eq!(
+        fs::read_to_string(saved.join("orch").join(todo)).unwrap(),
+        "new"
+    );
+    assert_eq!(
+        fs::read_to_string(saved.join("files/.claude/settings.json")).unwrap(),
+        current.to_string()
+    );
+}
+
+fn check_old(home: &Path) {
+    assert!(
+        fs::read_to_string(home.join(".claude/settings.json"))
+            .unwrap()
+            .contains("guard-bash.py")
+    );
+    assert!(home.join(".claude/hooks/guard-bash.py").is_file());
+    assert!(
+        fs::read_to_string(home.join("plugins"))
+            .unwrap()
+            .contains(".claude/ai-agent-orchestration/env/herdr/todo-plugin")
+    );
+    assert_eq!(
+        fs::read_to_string(home.join(".claude/coordinator/user-todo.md")).unwrap(),
+        "old"
+    );
+    assert!(home.join(".claude/coordinator/questions/old").is_file());
 }

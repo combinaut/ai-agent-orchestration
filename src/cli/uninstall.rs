@@ -9,6 +9,9 @@ pub(super) struct Uninstall {
     /// Remove the installation without prompting.
     #[arg(long)]
     yes: bool,
+    /// Restore the shell and Python kit and save current work separately.
+    #[arg(long, conflicts_with = "delete_data")]
+    restore_legacy: bool,
     /// Also remove the data directory at ~/.orch.
     #[arg(long)]
     delete_data: bool,
@@ -38,6 +41,9 @@ impl Uninstall {
             println!("Nothing to uninstall.");
             return Ok(());
         };
+        if self.restore_legacy && !plan.has_legacy() {
+            return Err(Error::Refused("No previous kit was recorded.".into()));
+        }
         println!("Orch will check these items for removal");
         for item in plan.items() {
             println!("  {item}");
@@ -48,12 +54,30 @@ impl Uninstall {
         if !self.yes && !confirm("Uninstall orch?")? {
             return Ok(());
         }
-        let delete =
-            self.delete_data || (!self.yes && confirm("Also delete your data (~/.orch)?")?);
+        self.finish(&plan)
+    }
+
+    fn finish(&self, plan: &Plan) -> Result<(), Error> {
+        let restore = self.restore_legacy
+            || (!self.yes
+                && !self.delete_data
+                && plan.has_legacy()
+                && confirm("Restore the old kit and save your current work separately?")?);
+        let delete = self.delete_data
+            || (!self.yes && !restore && confirm("Also delete your data (~/.orch)?")?);
         if plan.skips_services() {
             println!("{}", crate::domain::setup::WATCHER_HOME_NOTICE);
         }
-        let kept = plan.remove(delete)?;
+        let kept = if restore {
+            let (saved, kept) = plan.restore()?;
+            println!(
+                "Restored the old kit. Current work saved in {}.",
+                saved.display()
+            );
+            kept
+        } else {
+            plan.remove(delete)?
+        };
         if kept.is_empty() {
             println!("Uninstalled orch.");
         }
