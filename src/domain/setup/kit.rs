@@ -40,7 +40,10 @@ fn claude(facts: &Facts, checks: &mut Vec<Check>) {
                 let name = format!("Claude {event} {scope}");
                 checks.push(problem(
                     &name,
-                    &format!("Claude is missing the {change} hook"),
+                    &format!(
+                        "Claude is missing the {} hook",
+                        change.to_string().trim_end_matches(" || true")
+                    ),
                 ));
                 continue;
             }
