@@ -2,7 +2,7 @@ use super::{App, Frame, Hit, Line, Mode, Paragraph, Rect, cell, theme, window};
 use ratatui::style::Stylize;
 
 impl App {
-    fn footer(&self) -> String {
+    pub(super) fn footer(&self) -> String {
         let mut hints = vec![];
         if !matches!(self.mode, Mode::List) {
             match &self.mode {
@@ -14,16 +14,19 @@ impl App {
             hints.push("Esc cancels");
             return hints.join(" · ");
         }
-        if let Some(item) = self.items.get(self.index) {
-            hints.push("↑↓ or 1-9 select");
-            if item.queued {
-                hints.push("c cancel an answer not delivered yet");
-            } else {
-                hints.push("d dismiss");
-                hints.push(["r reminder", "r cancel reminder"][usize::from(item.later)]);
+        let Some(item) = self.items.get(self.index) else {
+            return String::new();
+        };
+        hints.push("↑↓ or 1-9 select");
+        if item.queued {
+            hints.push("c cancel an answer not delivered yet");
+        } else {
+            hints.push("d dismiss");
+            hints.push(["r reminder", "r cancel reminder"][usize::from(item.later)]);
+            if item.row.answerable() {
                 hints.push("a answer selected item");
-                hints.push("Enter focus");
             }
+            hints.push("Enter focus");
         }
         hints.join(" · ")
     }

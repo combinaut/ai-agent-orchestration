@@ -89,8 +89,10 @@ impl Body {
 fn buttons(item: &Item) -> Vec<(char, &'static str)> {
     if item.queued {
         vec![('c', "Cancel answer")]
+    } else if item.row.in_pane() {
+        Vec::new()
     } else {
-        vec![
+        let mut buttons = vec![
             ('d', "Dismiss"),
             (
                 'r',
@@ -100,8 +102,11 @@ fn buttons(item: &Item) -> Vec<(char, &'static str)> {
                     "Reminder"
                 },
             ),
-            ('a', "Answer"),
-        ]
+        ];
+        if item.row.answerable() {
+            buttons.push(('a', "Answer"));
+        }
+        buttons
     }
 }
 fn button_style(key: char, selected: bool) -> Style {

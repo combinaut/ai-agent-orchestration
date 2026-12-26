@@ -33,6 +33,7 @@ pub(super) fn fake(words: &[&str]) -> Result {
             json!({"root_pane":{"pane_id":"n","cwd":home}})
         }
         ["agent", "focus", "p"] => json!({"agent":{"pane_id":"p"}}),
+        ["agent", "prompt", "p", "/remote-control"] => json!(fs::write(home.join("sent"), "")?),
         ["agent", "start", args @ ..] => fake_start(args, &case),
         [] => return server::attach(&home, &case),
         _ => panic!("{words:?}"),
@@ -80,7 +81,7 @@ fn fake_listing(home: &Path, case: &str) -> serde_json::Value {
         std::process::exit(1);
     }
     if case == "question" {
-        return json!({"agents":[{"pane_id":"p","agent":"claude","workspace_id":"w2","agent_status":"idle","agent_session":{"value":"sid"}}]});
+        return json!({"agents":[{"pane_id":"p","agent":"claude","workspace_id":"w2","agent_status":"idle","agent_session":{"value":"sid"},"tokens":{"role":"architect"},"name":"fruit"}]});
     }
     if case == "resume" {
         return json!({"agents":[{"pane_id":"p","agent":"claude","agent_status":"idle","agent_session":{"value":"sid"},"tokens":{"role":"coordinator"}}]});

@@ -50,6 +50,9 @@ impl Store {
         if self.demo.is_some() {
             return "demo: no pane is focused".into();
         }
+        if row.in_pane() {
+            return jump::jump(&self.herdr, &row.text, row.wait().owner).unwrap_or_else(|e| e);
+        }
         jump::target(&self.herdr, row.wait().owner).unwrap_or_else(|e| e)
     }
     pub(crate) fn cancel(&self, id: &str) -> Result<&'static str, Error> {

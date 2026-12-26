@@ -157,3 +157,14 @@ impl Hidden {
         true
     }
 }
+
+pub(crate) fn labeled_heading(name: &str, source: &str) -> String {
+    format!("{name} <!-- {source} -->")
+}
+
+pub(crate) fn visible_heading<'a>(heading: &'a str, source: &str) -> &'a str {
+    heading
+        .rsplit_once(" <!-- ")
+        .filter(|(_, marker)| marker.strip_suffix(" -->") == Some(source))
+        .map_or(heading, |(name, _)| name)
+}

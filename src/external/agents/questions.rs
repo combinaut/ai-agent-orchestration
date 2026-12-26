@@ -17,6 +17,14 @@ fn state(paths: &Paths, pane: &str) -> PathBuf {
     paths.orch.state("questions").join(format!("{pane}.json"))
 }
 
+pub(crate) fn recorded(pane: &str) -> Result<bool> {
+    if !valid_pane(pane) {
+        return Err(super::Error::Invalid("invalid pane ID"));
+    }
+    let paths = Paths::from_env().map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(state(&paths, pane).try_exists()?)
+}
+
 fn session(paths: &Paths, pid: i32) -> Option<Value> {
     test_kill_process(Pid::from_raw(pid)?).ok()?;
     let path = paths.claude.sessions().join(format!("{pid}.json"));
@@ -97,11 +105,12 @@ fn record(paths: &Paths, path: &std::path::Path, id: &str, input: &Value) -> Res
 fn clear(path: &std::path::Path, id: &str, event: &str, input: &Value) -> Result<()> {
     if let Ok(data) = watch::read(path, 256 * 1024) {
         let record: Value = serde_json::from_str(&data)?;
-        if record["session"] == id
-            && (matches!(
-                event,
-                "SessionStart" | "SessionEnd" | "Stop" | "StopFailure" | "UserPromptSubmit"
-            ) || record["tool"] == input["tool_use_id"])
+        if event == "SessionStart"
+            || record["session"] == id
+                && (matches!(
+                    event,
+                    "SessionEnd" | "Stop" | "StopFailure" | "UserPromptSubmit"
+                ) || record["tool"] == input["tool_use_id"])
         {
             fs::remove_file(path)?;
         }

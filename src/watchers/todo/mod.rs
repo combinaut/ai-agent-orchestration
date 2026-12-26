@@ -22,23 +22,22 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     let output = path("ORCH_USER_TODO_OUTPUT", "user-todo.md");
     let state = path("ORCH_USER_TODO_STATE", "user-todo.state.json");
     let herdr = crate::external::agents::herdr_binary(|| cfg.get("ORCH_HERDR_BIN").cloned());
-    let statuses = questions::with_live(&dir, &herdr)?;
-
+    let snapshot = questions::with_live(&dir, &herdr)?;
+    let statuses = &snapshot.statuses;
     let data = panel::load(&state)?;
-    let (mut new, mut alerts) = step(old, &statuses, now);
+    let (mut new, mut alerts) = step(old, statuses, now);
     panel::restore(&data, &mut new);
-    alerts.extend(links::refresh(old, &mut new, now, &data, &statuses));
+    alerts.extend(links::refresh(old, &mut new, now, &data, statuses));
     if !db.preview {
         let labels = crate::external::todo::Labels::read(&herdr, statuses.keys());
         let questions = path("ORCH_USER_QUESTIONS_DIR", "questions");
         let _guard = watch::lock(&questions, ".answers")?;
-        let data = panel::load(&state)?;
         alerts.extend(submissions::collect(
-            &base, old, &mut new, &data, &statuses, now,
+            &base, old, &mut new, &state, &snapshot, now,
         )?);
         added(old, &new, &mut alerts);
         db.save(Mode::Todo, new.clone(), &alerts, now)?;
-        panel::save(&state, &output, &new, &statuses, now, &labels)?;
+        panel::save(&state, &output, &new, statuses, now, &labels)?;
         return submissions::prune(&base, &new, now);
     }
     added(old, &new, &mut alerts);

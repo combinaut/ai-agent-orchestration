@@ -1,8 +1,7 @@
 mod failures;
 use super::{Alert, BTreeMap, Path, Result, State, Status, watch};
 use crate::{
-    domain::settings::Values,
-    external::agents::Client,
+    external::{agents::Client, todo::live},
     watchers::{Error, Paths, values},
 };
 use serde::{Deserialize, Serialize};
@@ -66,22 +65,23 @@ fn records(root: &Path) -> Result<Vec<PathBuf>> {
 }
 mod routing;
 pub(super) use routing::directory;
-use routing::{owners, present};
+use routing::owners;
 pub(super) fn collect(
     root: &Path,
     old: &State,
     next: &mut State,
-    data: &Value,
-    rows: &BTreeMap<String, Status>,
+    state: &Path,
+    snapshot: &super::questions::Snapshot,
     now: i64,
 ) -> Result<Vec<Alert>> {
+    let data = super::panel::load(state)?;
     let files = records(root)?;
     let cfg = values()?;
     let gap = cfg["ORCH_WAIT_REPEAT_S"].parse().unwrap_or(1800);
-    let names = live_names(&files, &cfg);
+    let names = routing::live_names(&files, &cfg);
     let mut alerts = vec![];
     for path in files {
-        let row = Submission::read(&path)?;
+        let mut row = Submission::read(&path)?;
         if row.delivered_at.is_some() {
             continue;
         }
@@ -95,10 +95,12 @@ pub(super) fn collect(
             continue;
         }
         next.since.insert(format!("pending:{id}"), now);
-        if !active(rows, &row) {
+        if !active(&snapshot.statuses, &row) {
+            row.failure(&path, Some("status item is unavailable"))?;
             continue;
         }
-        if let Some(owner) = names.get(&row.architect) {
+        if let Some(owner) = row.resolve(&path, &names)? {
+            row.refresh(&path, live::wait_reason(snapshot.agents.as_deref(), owner))?;
             route(&row, owner, old, next, &mut alerts, now);
         } else {
             failures::record(&row.architect, old, next, &mut alerts, now, gap);
@@ -134,7 +136,7 @@ pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Resu
     let root = paths.claude.root().join("coordinator");
     let cfg = values()?;
     let directory = |key: &str, name: &str| directory(&root, &cfg, key, name);
-    let names = owners(&cfg)?;
+    let names = owners(&cfg);
     let questions = directory("ORCH_USER_QUESTIONS_DIR", "questions");
     let _guard = watch::lock(&questions, ".answers")?;
     let state = paths
@@ -146,21 +148,20 @@ pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Resu
         if !a.text.contains(&format!(" id={} ", row.id)) {
             continue;
         }
-        let Some(owner) = names.get(&row.architect) else {
-            return Ok(false);
-        };
-        if row.delivered_at.is_some()
-            || !row.current(&data["first_seen"][&row.item_id])
-            || row.event(owner) != *a
-        {
+        if row.delivered_at.is_some() || !row.current(&data["first_seen"][&row.item_id]) {
             return Ok(true);
         }
-        if !present(paths.claude.root(), &cfg, &row)? {
+        let Some(owner) = row.resolve(&path, &names)? else {
+            names?;
+            return Ok(false);
+        };
+        if row.event(owner) != *a {
+            return Ok(true);
+        }
+        if row.waiting(&path, paths.claude.root(), &cfg, owner)? {
             return Ok(false);
         }
-        watch::send(paths, a, message)?;
-        row.delivered_at = Some(now.into());
-        watch::atomic(&path, &serde_json::to_vec(&row)?)?;
+        row.send(&path, paths, a, message, now)?;
         return Ok(true);
     }
     Ok(true)
@@ -181,12 +182,4 @@ pub(super) fn prune(root: &Path, state: &State, now: i64) -> Result<()> {
         }
     }
     Ok(())
-}
-
-fn live_names(files: &[PathBuf], cfg: &Values) -> BTreeMap<String, String> {
-    if files.is_empty() {
-        BTreeMap::new()
-    } else {
-        owners(cfg).unwrap_or_default()
-    }
 }

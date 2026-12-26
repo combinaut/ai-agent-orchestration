@@ -13,6 +13,7 @@ fn make_app(files: Files, config: &Config, label: &str) -> App {
         display: "Ship the invoice fix".into(),
         id: "billing.md\0Ship the invoice fix".into(),
         generation: None,
+        paused: false,
     };
     App {
         store: Store::new(files, config, None, true).unwrap(),
@@ -79,6 +80,12 @@ fn unlabelled_wait_uses_owner_for_non_agent_targets() {
     assert_eq!(owner(&item), "billing");
     item.row.text = "Ship? -> Architect::Billing".into();
     assert_eq!(owner(&item), "Architect::Billing");
+    let queued = Item::queued(&serde_json::json!({
+        "id": "wait", "architect": "workspace-w4", "text": "Ship? -> Architect::Billing",
+        "heading": "billing", "at": 1, "answer": "yes"
+    }))
+    .unwrap();
+    assert_eq!(owner(&queued), "billing");
 }
 
 #[test]
@@ -123,4 +130,26 @@ fn oversized_paste_is_rejected_as_a_unit_with_error_visible() {
         "entry was truncated: {}",
         editor.entry.len()
     );
+}
+
+#[test]
+fn box_question_only_offers_focus() {
+    let tmp = tempfile::tempdir().unwrap();
+    let files = Files {
+        status: tmp.path().into(),
+        output: tmp.path().into(),
+        state: tmp.path().into(),
+        queue: tmp.path().into(),
+        questions: tmp.path().into(),
+    };
+    let mut app = make_app(files, &Config::load().unwrap(), "Ask");
+    app.items[0].queued = false;
+    app.items[0].row.text = "Enter to answer in the pane: Which fruit? -> fruit".into();
+    assert!(!app.footer().contains("a answer"));
+    for key in ['a', 'd', 'r'] {
+        app.input(&crossterm::event::Event::Key(Key::Char(key).into()))
+            .unwrap();
+        assert!(matches!(app.mode, Mode::List));
+        assert_eq!(app.status, "Press Enter to answer in the pane");
+    }
 }

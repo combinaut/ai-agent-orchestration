@@ -17,7 +17,7 @@ pub use answers::{Answer, Decision, Submission, choices, digit_answer, question_
 pub use links::{Checked, LinkAction, Lookups, Resolution};
 pub(crate) use merge::{Pending, State, truthy};
 pub use reminders::{Reminder, Snapshot, remind_until};
-pub(crate) use status::{Scan, Source};
+pub(crate) use status::{Item, Scan, Source};
 pub use view::{Hidden, Visibility, Wait, waits};
 
 #[derive(Debug, thiserror::Error)]

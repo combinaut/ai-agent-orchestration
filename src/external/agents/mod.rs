@@ -107,6 +107,34 @@ pub(crate) fn composer(pane: &str) -> Result<Option<String>> {
     composer_for(&client, pane)
 }
 
+pub(crate) fn repair(pane: &str) -> Result<()> {
+    use crate::domain::agents::{architect::live_architect, start::valid_pane};
+    let settings = super::settings::values()?;
+    if settings["ORCH_REMOTE_CONTROL_ARCHITECTS"] != "1" || !valid_pane(pane) {
+        return Err(Error::Refused(
+            "Remote Control disabled or invalid pane".into(),
+        ));
+    }
+    let client = Client::new(&settings, None);
+    let mut list = client.query(&["agent", "list"])?;
+    let agent = list["agents"]
+        .as_array_mut()
+        .and_then(|rows| rows.iter_mut().find(|row| row["pane_id"] == pane))
+        .ok_or(Error::Refused("agent not found".into()))?;
+    questions::overlay(std::slice::from_mut(agent));
+    if agent["agent"] != "claude"
+        || !live_architect(agent)
+        || !matches!(agent["agent_status"].as_str(), Some("idle" | "done"))
+        || composer_for(&client, pane)?.as_deref() != Some("")
+        || questions::recorded(pane)?
+    {
+        return Err(Error::Refused(
+            "expected an idle Claude architect with an empty composer and no open question".into(),
+        ));
+    }
+    client.run_quiet(&["agent", "prompt", pane, "/remote-control"])
+}
+
 fn composer_for(client: &Client, pane: &str) -> Result<Option<String>> {
     let command =
         Exec::cmd(&client.bin).args(["pane", "read", pane, "--source", "visible", "--ansi"]);

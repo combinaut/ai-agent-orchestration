@@ -7,12 +7,7 @@ fn plain_waits_jump_to_owner() {
     let dir = tempdir().unwrap();
     let home = dir.path();
     let herdr = home.join("herdr");
-    fs::write(
-        &herdr,
-        "#!/bin/sh\necho \"$*\" >> \"$HOME/calls\"\n[ \"$2\" != list ] || printf '%s\\n' '{\"result\":{\"agents\":[{\"workspace_id\":\"w1\",\"name\":\"Kit\",\"tokens\":{\"role\":\"architect\"}},{\"workspace_id\":\"w4\",\"name\":\"billing\",\"tokens\":{\"role\":\"architect\"}}]}}'\n",
-    )
-    .unwrap();
-    fs::set_permissions(&herdr, fs::Permissions::from_mode(0o755)).unwrap();
+    fake_herdr(&herdr);
     fs::create_dir(home.join("status")).unwrap();
     fs::write(
         home.join("status/Kit.md"),
@@ -49,4 +44,28 @@ fn dismissed_output_hides_escapes() {
         !empty.contains("\x1b[2K") && empty.contains("Nothing waits on you."),
         "{empty:?}"
     );
+}
+
+fn fake_herdr(herdr: &std::path::Path) {
+    fs::write(
+        herdr,
+        "#!/bin/sh\necho \"$*\" >> \"$HOME/calls\"\n[ \"$2\" != list ] || printf '%s\\n' '{\"result\":{\"agents\":[{\"workspace_id\":\"w1\",\"name\":\"Kit\",\"tokens\":{\"role\":\"architect\"}},{\"workspace_id\":\"w4\",\"name\":\"billing\",\"tokens\":{\"role\":\"architect\"}}]}}'\n",
+    )
+    .unwrap();
+    fs::set_permissions(herdr, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn live_question_jumps_without_answering_or_removing() {
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    fake_herdr(&home.join("herdr"));
+    let live = "## workspace-w4.md\n- Enter to answer in the pane: Ship? -> billing\n";
+    fs::write(home.join("output"), live).unwrap();
+    let screen = follow(home, b"a\n");
+    assert!(
+        screen.contains("focused billing") && !screen.contains("a answer"),
+        "{screen}"
+    );
+    assert_eq!(fs::read_to_string(home.join("output")).unwrap(), live);
 }

@@ -13,7 +13,7 @@ pub(crate) struct Item {
 }
 
 impl Item {
-    fn new(source: &str, text: String) -> Self {
+    pub(crate) fn new(source: &str, text: String) -> Self {
         Self {
             id: format!("{source}\0{text}"),
             source: source.into(),

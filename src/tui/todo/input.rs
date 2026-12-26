@@ -126,6 +126,10 @@ impl App {
             _ if item.queued => {
                 self.status = "this answer is not delivered yet; c cancels it".into();
             }
+            Key::Char(c @ ('a' | 'r' | 'd')) if row.in_pane() || c == 'a' && row.paused => {
+                self.status = "Press Enter to answer in the pane".into();
+                return Ok(());
+            }
             Key::Char('a') => {
                 self.mode = Mode::Answer(Editor::new(row));
                 return Ok(());

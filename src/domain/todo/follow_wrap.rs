@@ -68,7 +68,7 @@ pub(super) fn footer_lines(
 ) -> (Vec<String>, Vec<String>) {
     let short = width.saturating_sub(1).max(1);
     let (lines, total) = page.paginate(rows, width, base_room);
-    let status = page.status_text(total, rows.len(), footer);
+    let status = page.status_text(total, rows, footer);
     let wrapped: Vec<String> = wrap(&status, short)
         .into_iter()
         .map(str::to_owned)
@@ -78,7 +78,7 @@ pub(super) fn footer_lines(
     }
     let room = base_room.saturating_sub(wrapped.len() - 1).max(1);
     let (lines, total) = page.paginate(rows, width, room);
-    let status = page.status_text(total, rows.len(), footer);
+    let status = page.status_text(total, rows, footer);
     let space = (base_room + 1).saturating_sub(lines.len().max(usize::from(rows.is_empty())));
     (
         lines,
@@ -136,6 +136,7 @@ mod tests {
             display: text.into(),
             id: "billing.md\0text".into(),
             generation: None,
+            paused: false,
         };
         for width in [94usize, 80, 44] {
             check_page(&row, text, width);
@@ -171,6 +172,7 @@ mod tests {
             display: "Ship".into(),
             id: "billing.md\0text".into(),
             generation: None,
+            paused: false,
         };
         let mut page = Page::default();
         for width in 1..=8 {
