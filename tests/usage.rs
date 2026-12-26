@@ -66,6 +66,12 @@ fn saved_examples() {
     assert_eq!(color.stdout, include_bytes!("fixtures/usage/color.out"));
 }
 
+fn alias_help(stream: &mut Vec<u8>) {
+    let text = std::str::from_utf8(stream).unwrap();
+    let help = text.strip_prefix("usage: orch usage ").unwrap();
+    *stream = format!("usage: orch-usage {help}").into_bytes();
+}
+
 #[test]
 fn same_files_and_arguments() {
     let temp = tempfile::tempdir().unwrap();
@@ -78,11 +84,13 @@ fn same_files_and_arguments() {
         &["--color"],
         &["--bad", "--line"],
     ] {
-        assert_eq!(
-            run(home, false, args, ""),
-            run(home, true, args, ""),
-            "{args:?}"
-        );
+        let mut expected = run(home, false, args, "");
+        match args {
+            [] | ["--line"] => (),
+            ["--help"] => alias_help(&mut expected.stdout),
+            _ => alias_help(&mut expected.stderr),
+        }
+        assert_eq!(run(home, true, args, ""), expected, "{args:?}");
     }
     assert!(!home.join(".claude").exists());
 }

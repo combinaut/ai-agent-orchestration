@@ -150,7 +150,10 @@ fn assert_loops(home: &Path, args: &[&str]) {
     let _ = child.wait();
     if let Some(output) = blocked {
         assert!(!output.status.success(), "{output:?}");
-        assert!(String::from_utf8_lossy(&output.stderr).contains("usage lock"));
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("a usage watcher is already running"),
+            "{output:?}"
+        );
     }
     assert!(count >= 2, "expected loop for {args:?}, got {count} passes");
 }
