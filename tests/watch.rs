@@ -127,7 +127,7 @@ fn restart(delivered: bool) {
     run(root, "inbox");
     let text = fs::read_to_string(root.join("messages")).unwrap();
     assert!(text.contains("queue --thread"));
-    assert!(text.contains("ANSWER test: Yes please (start)"));
+    assert!(text.contains("answers: ANSWER test: Yes please. No reply needed."));
     assert_eq!(text.lines().count(), 1 + usize::from(delivered));
     assert_eq!(text.lines().next(), text.lines().last());
 }

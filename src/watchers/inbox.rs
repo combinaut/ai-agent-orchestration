@@ -145,6 +145,12 @@ fn message(item: &watch::Pending, line: &str) -> String {
     if item.mode == "native" {
         return format!("{} [alert {}]", item.alert.text, item.id);
     }
+    if item.mode == "answers" && item.alert.text.starts_with("ANSWER ") {
+        return format!(
+            "answers: {}. No reply needed. [alert {}]",
+            item.alert.text, item.id
+        );
+    }
     let body = if item.alert.owner.is_some() {
         line.split_once(' ').map_or(line, |(_, v)| v)
     } else {
