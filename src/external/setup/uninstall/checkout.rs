@@ -57,7 +57,16 @@ fn can_reset_main(clone: &Path, commit: &str) -> bool {
     if main.trim() == commit {
         return true;
     }
-    git(clone, &["rev-parse", "--verify", "main@{upstream}"]).is_ok_and(|tip| tip == main)
+    git(
+        clone,
+        &[
+            "merge-base",
+            "--is-ancestor",
+            "refs/heads/main",
+            "main@{upstream}",
+        ],
+    )
+    .is_ok()
         && git(
             clone,
             &["merge-base", "--is-ancestor", commit, "refs/heads/main"],

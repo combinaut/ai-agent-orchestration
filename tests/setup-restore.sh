@@ -14,6 +14,7 @@ check_checkout() {
   local commit local_tip
   commit=$(git -C "$repo" rev-parse HEAD)
   git -C "$repo" checkout -q v1.2.1
+  git -C "$repo" branch -f main "$(git -C "$repo" rev-list --ancestry-path --reverse "$commit..origin/main" | sed -n '1p')"
   if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
   grep -Fq "git -C $repo checkout --no-overwrite-ignore -B main $commit" out
   grep "^git " out | "${isolated[@]}" bash -e
