@@ -16,6 +16,10 @@ fn personal_status_and_allow_entries_survive() {
     let actions = merges(
         &json!({"statusLine":{"command":"mine"},"permissions":{"allow":["mine","Bash(heavy-slot stop *)"]}}),
     );
+    let actions: Vec<_> = actions
+        .into_iter()
+        .filter(|a| !matches!(a, Action::Merge(_, Change::ClaudeEvent(..))))
+        .collect();
     assert!(matches!(
         actions.as_slice(),
         [
@@ -63,10 +67,10 @@ fn legacy_guard_refreshes_only_for_bash() {
             294,
             Some("/custom guard.toml"),
         );
-        let groups = doc["hooks"]["PreToolUse"].as_array().unwrap();
+        let groups = bash_groups(&doc);
         let bash_group = if matcher == "Read" {
             assert_eq!(groups.len(), 2, "{matcher}: {command}");
-            assert_eq!(groups[0], group, "existing Read entry: {command}");
+            assert_eq!(*groups[0], group, "existing Read entry: {command}");
             assert_eq!(groups[1]["matcher"], "Bash");
             &groups[1]
         } else {
@@ -144,7 +148,7 @@ fn guard_defaults_preserve_user_choices() {
     let groups = &updated["hooks"]["PreToolUse"];
     assert_eq!(groups[0]["hooks"][0]["onFailure"], "continue");
     assert_eq!(groups[0]["hooks"][0]["timeout"], 60);
-    assert_eq!(groups[1], broad);
+    assert_eq!(groups[2], broad);
 }
 
 #[test]
@@ -156,4 +160,37 @@ fn quotes_paths_as_one_literal_shell_word() {
             [format!("ORCH_CONFIG={name}")]
         );
     }
+}
+
+#[test]
+fn claude_question_hooks_are_idempotent() {
+    let doc = installed(json!({}), 294);
+    for event in [
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "Stop",
+        "SessionEnd",
+        "SessionStart",
+    ] {
+        assert!(
+            doc["hooks"][event]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|g| g["hooks"][0]["command"] == "orch claude-event"),
+            "{event}"
+        );
+    }
+    assert_eq!(installed(doc.clone(), 294), doc);
+}
+
+fn bash_groups(doc: &serde_json::Value) -> Vec<&serde_json::Value> {
+    let groups: Vec<_> = doc["hooks"]["PreToolUse"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["matcher"] != "AskUserQuestion")
+        .collect();
+    groups
 }

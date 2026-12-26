@@ -4,7 +4,7 @@ mod cursor;
 mod export;
 mod feed;
 pub(crate) mod log;
-mod native;
+pub(crate) mod native;
 mod policy;
 mod queue;
 pub(crate) mod reader;

@@ -78,13 +78,14 @@ fn owners(client: &Client) -> Option<BTreeMap<String, String>> {
 }
 pub(crate) fn collect(cfg: &Values) -> Result<Roster> {
     let client = Client::new(cfg, Some(Instant::now() + Duration::from_secs(12)));
-    let data = client
+    let mut data = client
         .query(&["agent", "list"])
         .map_err(|e| Error::Invalid(e.to_string()))?;
     let rows = data["agents"]
-        .as_array()
+        .as_array_mut()
         .filter(|r| r.len() <= 1024)
         .ok_or_else(|| Error::Invalid("invalid agent list".into()))?;
+    crate::external::agents::questions::overlay(rows);
     let map = owners(&client);
     let owners_known = map.is_some();
     let map = map.unwrap_or_default();

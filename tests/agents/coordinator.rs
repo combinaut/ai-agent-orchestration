@@ -17,6 +17,10 @@ pub(super) fn fake(words: &[&str]) -> Result {
             return Ok(());
         }
         ["workspace", "list"] => workspaces(&case),
+        ["pane", "list"] if case == "resume" => {
+            json!({"panes":[{"pane_id":"t","label":"To-do","agent_status":"unknown"}]})
+        }
+        ["pane", "run", "t", _] => json!({}),
         ["pane", "list"] => json!({"panes":[
             {"workspace_id":"w1","pane_id":"q","agent_status":"unknown","cwd":home},
             {"workspace_id":"w2","pane_id":"p","agent_status":"unknown","cwd":home}
@@ -32,6 +36,14 @@ pub(super) fn fake(words: &[&str]) -> Result {
         }
         ["agent", "focus", "p"] => json!({"agent":{"pane_id":"p"}}),
         ["agent", "start", args @ ..] => fake_start(args, &case),
+        ["pane", "read", "t", ..] => {
+            println!("user@host ~ %");
+            return Ok(());
+        }
+        ["pane", "read", "p", ..] if case == "resume" => {
+            println!("───\n❯\n───");
+            return Ok(());
+        }
         ["pane", "read", "p" | "n", ..] => {
             println!("{}", prompt(&case));
             return Ok(());
@@ -81,6 +93,12 @@ fn fake_listing(home: &Path, case: &str) -> serde_json::Value {
         eprintln!("{}", json!({"error":{"code":"server_not_running"}}));
         std::process::exit(1);
     }
+    if case == "question" {
+        return json!({"agents":[{"pane_id":"p","agent":"claude","workspace_id":"w2","agent_status":"idle","agent_session":{"value":"sid"}}]});
+    }
+    if case == "resume" {
+        return json!({"agents":[{"pane_id":"p","agent":"claude","agent_status":"idle","agent_session":{"value":"sid"},"tokens":{"role":"coordinator"}}]});
+    }
     if case == "running" {
         return json!({"agents":[{"pane_id":"p","tokens":{"role":"coordinator"}}]});
     }
@@ -91,7 +109,10 @@ fn fake_listing(home: &Path, case: &str) -> serde_json::Value {
 }
 
 fn boots(case: &str) -> bool {
-    matches!(case, "cold" | "race" | "default" | "starship" | "bash")
+    matches!(
+        case,
+        "resume" | "cold" | "race" | "default" | "starship" | "bash"
+    )
 }
 
 fn reuses(case: &str) -> bool {
@@ -137,7 +158,9 @@ pub(super) fn checks() -> Result {
     ] {
         check(case, inside)?;
     }
-    concurrent_start()
+    concurrent_start()?;
+    question_hook()?;
+    restored_chat()
 }
 
 fn concurrent_start() -> Result {
@@ -168,3 +191,7 @@ fn concurrent_start() -> Result {
     assert!(fs::read_to_string(log)?.contains("agent start"));
     Ok(())
 }
+
+#[path = "coordinator/hooks.rs"]
+mod hooks;
+use hooks::{question_hook, restored_chat};

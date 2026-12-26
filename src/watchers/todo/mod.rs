@@ -1,5 +1,6 @@
 mod links;
 mod panel;
+mod questions;
 mod status;
 pub(super) mod submissions;
 use super::{Alert, Mode, Paths, Result, State, Store, values, watch};
@@ -20,13 +21,14 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     );
     let output = path("ORCH_USER_TODO_OUTPUT", "user-todo.md");
     let state = path("ORCH_USER_TODO_STATE", "user-todo.state.json");
-    let statuses = collect(&dir)?;
+    let herdr = crate::external::agents::herdr_binary(|| cfg.get("ORCH_HERDR_BIN").cloned());
+    let statuses = questions::with_live(&dir, &herdr)?;
+
     let data = panel::load(&state)?;
     let (mut new, mut alerts) = step(old, &statuses, now);
     panel::restore(&data, &mut new);
     alerts.extend(links::refresh(old, &mut new, now, &data, &statuses));
     if !db.preview {
-        let herdr = crate::external::agents::herdr_binary(|| cfg.get("ORCH_HERDR_BIN").cloned());
         let labels = crate::external::todo::Labels::read(&herdr, statuses.keys());
         let questions = path("ORCH_USER_QUESTIONS_DIR", "questions");
         let _guard = watch::lock(&questions, ".answers")?;

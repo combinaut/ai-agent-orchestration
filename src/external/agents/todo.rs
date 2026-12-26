@@ -23,12 +23,19 @@ pub(crate) fn place(client: &impl Herdr, settings: &Values, home: &Path) -> Resu
     }
     split(client, settings, home, &caller)
 }
-fn split(client: &impl Herdr, settings: &Values, home: &Path, caller: &str) -> Result<()> {
+fn command() -> Result<String> {
     let exe = env::current_exe()?;
     let path = exe
         .to_str()
         .ok_or(Error::Invalid("invalid executable path"))?;
-    let command = shlex::try_join([path, "todo", "--follow"]).map_err(io::Error::other)?;
+    Ok(shlex::try_join([path, "todo", "--follow"]).map_err(io::Error::other)?)
+}
+
+pub(super) fn restart(client: &impl Herdr, id: &str) -> Result<()> {
+    run(client, &["pane", "run", id, &command()?])
+}
+
+fn split(client: &impl Herdr, settings: &Values, home: &Path, caller: &str) -> Result<()> {
     let result = client.query(&[
         "pane",
         "split",
@@ -41,8 +48,7 @@ fn split(client: &impl Herdr, settings: &Values, home: &Path, caller: &str) -> R
     if !valid_pane(id) {
         return Err(Error::Invalid("missing split pane"));
     }
-    let launch = run(client, &["pane", "run", id, &command])
-        .and_then(|()| run(client, &["pane", "rename", id, "To-do"]));
+    let launch = restart(client, id).and_then(|()| run(client, &["pane", "rename", id, "To-do"]));
     if launch.is_err() {
         pane::close(client, id, settings, home)?;
     }

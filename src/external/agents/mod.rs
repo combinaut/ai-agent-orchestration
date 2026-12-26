@@ -11,7 +11,9 @@ mod ledger;
 pub(crate) mod listing;
 pub(crate) mod lock;
 pub(crate) mod pane;
+pub(crate) mod questions;
 pub(crate) mod recycle;
+mod restore;
 pub(crate) mod signals;
 pub(crate) mod start;
 pub(crate) mod title;
@@ -88,8 +90,12 @@ fn remaining(deadline: Option<Instant>) -> Duration {
 
 pub(crate) fn composer(pane: &str) -> Result<Option<String>> {
     let client = Client::new(&super::settings::values()?, None);
+    composer_for(&client, pane)
+}
+
+fn composer_for(client: &Client, pane: &str) -> Result<Option<String>> {
     let command =
-        Exec::cmd(client.bin).args(["pane", "read", pane, "--source", "visible", "--ansi"]);
+        Exec::cmd(&client.bin).args(["pane", "read", pane, "--source", "visible", "--ansi"]);
     let bytes = command::read(command, Duration::from_secs(10))?;
     let screen = std::str::from_utf8(&bytes).map_err(|_| Error::Invalid("invalid pane output"))?;
     Ok(crate::domain::agents::composer::typed(screen))

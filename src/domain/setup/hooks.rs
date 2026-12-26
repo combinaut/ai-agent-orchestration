@@ -14,12 +14,16 @@ pub(super) mod legacy;
 pub(super) use legacy::outdated;
 pub(crate) use legacy::scripts;
 
+mod events;
+pub(super) use events::EVENT_COMMAND;
+pub(crate) use events::EVENTS;
 pub(super) const SESSION: &str = "orch update hook";
 const GUARD: &str = "orch guard";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Change {
     Session,
+    ClaudeEvent(&'static str, &'static str),
     Guard(String),
     RefreshGuard(String),
     Status,
@@ -31,6 +35,7 @@ impl fmt::Display for Change {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Session => write!(f, "SessionStart {SESSION}"),
+            Self::ClaudeEvent(event, matcher) => write!(f, "{event} {matcher} {EVENT_COMMAND}"),
             Self::Guard(cmd) => write!(f, "PreToolUse Bash {cmd}"),
             Self::RefreshGuard(cmd) => write!(f, "replace PreToolUse Bash {cmd}"),
             Self::Status => write!(f, "statusLine {}", crate::domain::statusline::COMMAND),
@@ -139,6 +144,7 @@ fn hook_changes(hooks: &Value, facts: &Facts) -> Option<Vec<Change>> {
     } else if !guards.iter().any(|cmd| validation::has_guard(cmd, &guard)) {
         edits.push(Change::Guard(guard));
     }
+    events::events(hooks, &mut edits)?;
     Some(edits)
 }
 

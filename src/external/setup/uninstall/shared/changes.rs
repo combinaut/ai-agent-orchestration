@@ -56,7 +56,7 @@ impl super::Record {
 
 pub(super) fn generated_only(doc: &Value) -> bool {
     let mut rest = doc.clone();
-    for key in ["SessionStart", "PreToolUse"] {
+    for key in crate::domain::setup::hooks::EVENTS.map(|(event, _)| event) {
         if rest["hooks"][key] == serde_json::json!([])
             && let Some(hooks) = rest["hooks"].as_object_mut()
         {

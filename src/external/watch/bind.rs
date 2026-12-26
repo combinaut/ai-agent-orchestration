@@ -55,9 +55,46 @@ pub(crate) fn bind(output: &Path) -> Result<()> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         _ => return Err(invalid()),
     }
-    save(root, &dest)
+    save(root, &dest, None)?;
+    println!("Binding created. Verify a round trip after cutover.");
+    Ok(())
 }
-fn save(root: &Path, dest: &Path) -> Result<()> {
+pub(crate) fn renew(paths: &Paths, id: &str) {
+    let root = paths.claude.root();
+    let dir = root.join("coordinator/watchers/bindings");
+    let Ok(workspace) = env::var("HERDR_WORKSPACE_ID") else {
+        return;
+    };
+    if !super::owner_chars(&workspace) || workspace.is_empty() {
+        return;
+    }
+    for name in [
+        format!("architect-{workspace}.json"),
+        "coordinator.json".into(),
+    ] {
+        let dest = dir.join(name);
+        let Ok(meta) = dest.symlink_metadata() else {
+            continue;
+        };
+        if !meta.is_file()
+            || meta.uid() != rustix::process::getuid().as_raw()
+            || meta.mode() & 0o7777 != 0o600
+        {
+            continue;
+        }
+        let Ok(data) = read(&dest, 65536) else {
+            continue;
+        };
+        let Ok(binding) = serde_json::from_str::<Value>(&data) else {
+            continue;
+        };
+        if binding["session_id"] == id && binding["runtime"] != "codex" {
+            let _ = save(root, &dest, Some(id));
+        }
+    }
+}
+
+fn save(root: &Path, dest: &Path, expected: Option<&str>) -> Result<()> {
     let socket = required("CLAUDE_CODE_MESSAGING_SOCKET")?;
     let token = required("CLAUDE_CODE_MESSAGING_TOKEN")?;
     let pid = Path::new(&socket)
@@ -72,12 +109,10 @@ fn save(root: &Path, dest: &Path) -> Result<()> {
     if record["messagingSocketPath"] != socket {
         return Err(invalid_record("messagingSocketPath"));
     }
-    if !record["sessionId"].is_string() {
+    if !record["sessionId"].is_string() || expected.is_some_and(|id| record["sessionId"] != id) {
         return Err(invalid_record("sessionId"));
     }
     let mark = process_mark(&record).ok_or_else(|| invalid_record("procStart or startedAt"))?;
     let binding = json!({"pid":pid,"socket":socket,"token":token,"session_id":record["sessionId"],"proc_start":mark});
-    atomic(dest, &serde_json::to_vec(&binding)?)?;
-    println!("Binding created. Verify a round trip after cutover.");
-    Ok(())
+    atomic(dest, &serde_json::to_vec(&binding)?)
 }

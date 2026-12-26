@@ -83,7 +83,8 @@ impl Session {
     }
     pub(crate) fn load(&self) -> io::Result<(Snapshot, Groups)> {
         let mut result = self.call("session.snapshot", &json!({}))?;
-        let snapshot = serde_json::from_value(result["snapshot"].take())?;
+        let mut snapshot: Snapshot = serde_json::from_value(result["snapshot"].take())?;
+        super::agents::questions::overlay(&mut snapshot.agents);
         let saved = match publish::read(&self.path) {
             Ok(text) => serde_json::from_str(&text)?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => Groups::default(),
