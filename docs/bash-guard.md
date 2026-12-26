@@ -10,7 +10,11 @@ The guard checks text in a single tmux send-keys call and skips commands passed 
 
 ## Push after switching branches
 
-The guard blocks a bare push or a push of `HEAD` or `@` when the last `git checkout` or `git switch` in the same command names only `main` or `master`, optionally with `-q` or `--quiet`. A directory change ends this check, and the guard does not follow other ways to change branches within a command.
+Use `&&` between a branch switch, your Git commands and the push. For example, `git switch -c fix/q && git commit -m x && git push -u origin HEAD` pushes the new branch. If the command starts on `main` or `master`, a semicolon or a separate line after the switch cannot establish that it succeeded.
+
+The guard checks the last named branch for a bare push or a push of `HEAD` or `@`. It accepts a named return to a feature branch even across semicolons or line breaks when the command starts on a feature branch. If that switch fails, the shell can still run the push. Prefer `&&`. A return with `-` or `@{-1}` needs a single known switch away from the starting feature branch. With upstream push mode, use an explicit feature destination for a new branch whose tracking settings may point to `main` or `master`.
+
+An unreadable switch, including a variable branch name, can block the push. Changing directories with `cd` does not clear a possible protected switch. The guard does not expand variables, resolve the directory stack, follow arbitrary ref edits or carry branch choices across nested shells. Run those changes separately and check the branch before pushing.
 
 ## Claude Code hook failures
 

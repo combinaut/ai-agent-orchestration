@@ -6,10 +6,13 @@ use super::{
 use crate::domain::guard::patterns;
 use std::path::{Path, PathBuf};
 
+pub(super) use branch::Branch;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Action {
     Switch,
     Push,
+    Step,
 }
 
 impl Action {
@@ -18,6 +21,9 @@ impl Action {
         match (git.as_str(), action.as_str()) {
             ("git", "switch" | "checkout") => Some(Self::Switch),
             ("git", "push") => Some(Self::Push),
+            ("git", "commit" | "status" | "add" | "rebase" | "merge" | "pull" | "fetch") => {
+                Some(Self::Step)
+            }
             _ => None,
         }
     }
@@ -28,6 +34,7 @@ pub(super) struct Repo<'a> {
     pub(super) cwd: PathBuf,
     opts: Vec<&'a str>,
     selected: Option<String>,
+    created: bool,
     pub(super) identity: Vec<&'a str>,
 }
 pub(super) fn check(
@@ -36,6 +43,7 @@ pub(super) fn check(
     args: &[&str],
     raw: &str,
     sequence: &mut super::Sequence<'_>,
+    direct: bool,
 ) -> Denial {
     let mut r = Repo::new(f, cwd);
     let mut words = args.iter().copied().peekable();
@@ -44,16 +52,21 @@ pub(super) fn check(
     }
     let args: Vec<_> = words.collect();
     let same_dir = r.cwd == cwd || f.directory(&r.cwd).as_deref() == Some(cwd);
-    sequence.switched &= same_dir;
+
     match args.as_slice() {
-        ["checkout" | "switch", rest @ ..] => {
-            sequence.switched |= same_dir && protected_switch(rest);
+        ["checkout", "--", ..] => None,
+        ["checkout", tree, path] if !tree.starts_with('-') && !path.starts_with('-') => None,
+        ["checkout" | "switch", ..] if same_dir => {
+            sequence.branch = r.switch(&args, &sequence.branch, direct);
+            None
+        }
+        ["symbolic-ref", "HEAD", _, ..] if same_dir => {
+            sequence.branch = Branch::Unknown;
             None
         }
         ["push", rest @ ..] => {
-            r.selected = sequence.selection.and_then(|stage| r.selection(stage));
-            r.push(rest, sequence.switched && r.selected.is_none())
-                .then(|| PUSH.into())
+            let uncertain = same_dir && r.select(&sequence.branch, direct);
+            r.push(rest, uncertain).then(|| PUSH.into())
         }
         ["commit", ..] => attribution::message(f, &r.cwd, &args, raw),
         ["stash", rest @ ..] if !matches!(rest.first(), Some(&"list" | &"show")) && r.shared() => {
@@ -67,15 +80,6 @@ pub(super) fn check(
         _ => None,
     }
 }
-fn protected_switch(args: &[&str]) -> bool {
-    let mut names = args.iter().filter(|arg| !matches!(**arg, "-q" | "--quiet"));
-    let name = match names.next() {
-        Some(&"-c" | &"-b") => names.next(),
-        first => first,
-    };
-    matches!(name, Some(&"main" | &"master")) && names.next().is_none()
-}
-
 fn shallow(args: &[&str]) -> bool {
     args.iter().any(|a| patterns::SHALLOW.is_match(a))
 }
@@ -100,6 +104,7 @@ impl<'a> Repo<'a> {
             cwd: cwd.into(),
             opts: vec![],
             selected: None,
+            created: false,
             identity: vec![],
         }
     }

@@ -107,83 +107,47 @@ fn branches(repo: &Path) {
     let tree = git(repo, &["mktree"]);
     let id = git(repo, &["commit-tree", &tree, "-m", "fixture"]);
     git(repo, &["update-ref", "refs/heads/feat/cart", &id]);
+    git(repo, &["update-ref", "refs/heads/main", &id]);
     git(repo, &["config", "branch.tracked.merge", "refs/heads/main"]);
     git(repo, &["config", "branch.main.merge", "refs/heads/main"]);
 }
+
+#[path = "switches.rs"]
+mod switches;
 
 #[test]
 fn push_after_branch_selection() {
     let home = Home::new();
     let repo = &home.root;
     branches(repo);
-    for command in [
-        "git switch -c fix/q && git push -u origin HEAD",
-        "git switch feat/cart && git push",
-        "git checkout feat/cart && git push",
-        "git checkout -b fix/q && git push origin @",
-    ] {
-        check_hooks(&home, command, true);
+    fs::create_dir(repo.join("app")).unwrap();
+    git(repo, &["config", "branch.autoSetupMerge", "inherit"]);
+    git(repo, &["config", "push.default", "upstream"]);
+    let mut failures = vec![];
+    for &(command, branch, allow) in switches::SWITCHES {
+        git(
+            repo,
+            &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")],
+        );
+        if !check_hooks(&home, command, allow) {
+            failures.push((command, branch, allow));
+        }
     }
-    for command in [
-        "git switch main && git push",
-        "git checkout master && git push origin HEAD",
-        "git switch tracked && git push",
-        "git switch feat/cart && git push origin HEAD:main",
-        "git switch feat/cart || git push",
-        "git switch feat/cart ; git push",
-        "git switch feat/cart | git push",
-        "true || git switch feat/cart && git push",
-        "true | git switch feat/cart && git push",
-        "! git switch feat/cart && git push",
-        "git checkout file.txt && git push",
-        "git switch $branch && git push",
-        "git -C other switch feat/cart && git push",
-        "git switch feat/cart && git -C other push",
-    ] {
-        check_hooks(&home, command, false);
-    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }
 
-#[test]
-fn uncertain_switch_keeps_a_possible_protected_destination() {
-    let home = Home::new();
-    let repo = &home.root;
-    branches(repo);
-    git(repo, &["symbolic-ref", "HEAD", "refs/heads/feat/cart"]);
-    check_hooks(
-        &home,
-        "git switch main && git switch feat/cart && git push",
-        true,
-    );
-    check_hooks(
-        &home,
-        "git switch main; git switch feat/cart; git push",
-        false,
-    );
-    check_hooks(&home, "git switch -c main && git push", false);
-    check_hooks(&home, "git switch main && git push", false);
-    check_hooks(&home, "git checkout master && git push origin HEAD", false);
-}
-
-fn check_hooks(home: &Home, command: &str, allow: bool) {
+fn check_hooks(home: &Home, command: &str, allow: bool) -> bool {
     use super::{Exec, Value, json};
     let hook = || Exec::cmd(env!("CARGO_BIN_EXE_orch")).arg("guard");
     let data = json!({"cwd":home.root,"tool_input":{"command":command}});
+    let mut ok = true;
     for flags in [vec![], vec!["--codex"]] {
         let result = home.invoke(hook().args(flags), &data.to_string());
-        assert_eq!(
-            result.exit_status.code(),
-            Some(if allow { 0 } else { 2 }),
-            "{command}"
-        );
+        ok &= result.exit_status.code() == Some(if allow { 0 } else { 2 });
     }
     let event =
         json!({"cwd":home.root,"toolCall":{"name":"run_command","args":{"CommandLine":command}}});
     let result = home.invoke(hook().arg("--agy"), &event.to_string());
     let reply: Value = serde_json::from_str(&result.stdout_str()).unwrap();
-    assert_eq!(
-        reply["decision"],
-        if allow { "auto_approve" } else { "deny" },
-        "{command}"
-    );
+    ok && reply["decision"] == if allow { "auto_approve" } else { "deny" }
 }

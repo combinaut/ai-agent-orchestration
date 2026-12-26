@@ -1,11 +1,14 @@
-use super::{Denial, Scan, Stage, directories, shell};
+use super::{
+    Denial, Scan, Stage, directories,
+    git::Branch,
+    shell::{self, End},
+};
 use std::path::Path;
 
 #[derive(Default)]
 pub(super) struct Sequence<'a> {
     pub(super) pipe: Vec<Vec<&'a str>>,
-    pub(super) switched: bool,
-    pub(super) selection: Option<&'a Stage>,
+    pub(super) branch: Branch,
 }
 
 impl Scan<'_> {
@@ -20,14 +23,10 @@ impl Scan<'_> {
         let mut dirs = directories::Directories::new(cwd);
         let mut sequence = Sequence::default();
         for (index, stage) in stages.iter().enumerate() {
-            sequence.selection = preceding_switch(&stages[..index], stage);
             if let Some(url) = &stage.download {
                 self.download.get_or_insert_with(|| url.clone());
             }
             let words = stage.words();
-            if matches!(stage.name(), "cd" | "pushd" | "popd") {
-                sequence.switched = false;
-            }
             let parent = std::mem::replace(&mut self.job, stage.job);
             let verdict = dirs
                 .current
@@ -37,10 +36,11 @@ impl Scan<'_> {
             if verdict.is_some() {
                 return verdict;
             }
+            sequence.branch.advance(&stages[..index], stage);
             let before_close = (stage.end == shell::End::Close).then(|| dirs.current.clone());
             dirs.advance(self.facts, stage);
             if before_close.is_some_and(|before| before != dirs.current) {
-                sequence.switched = false;
+                sequence.branch = Branch::Original;
             }
             if stage.end == shell::End::Pipe {
                 sequence.pipe.push(words);
@@ -54,20 +54,22 @@ impl Scan<'_> {
     }
 }
 
-fn preceding_switch<'a>(before: &'a [Stage], push: &Stage) -> Option<&'a Stage> {
-    use super::{git::Action, shell::End};
-    if push.direct_git != Some(Action::Push) {
-        return None;
+impl Branch {
+    fn advance(&mut self, before: &[Stage], stage: &Stage) {
+        if matches!(stage.name(), "pushd" | "popd") {
+            *self = Self::Unknown;
+        }
+        let Self::Named { chained, .. } = self else {
+            return;
+        };
+        if before
+            .last()
+            .is_some_and(|s| matches!(s.end, End::Or | End::Pipe | End::PipeBoth))
+            || stage.name() == "cd"
+        {
+            *self = Self::Unknown;
+        } else if !stage.args.is_empty() {
+            *chained &= stage.end == End::And && stage.direct_git.is_some();
+        }
     }
-    let (switch, earlier) = before.split_last()?;
-    if switch.direct_git != Some(Action::Switch) || switch.end != End::And {
-        return None;
-    }
-    if earlier
-        .last()
-        .is_some_and(|s| matches!(s.end, End::Or | End::Pipe | End::PipeBoth))
-    {
-        return None;
-    }
-    Some(switch)
 }

@@ -129,7 +129,7 @@ impl Scan<'_> {
             let (exe, args) = w.split_first()?;
             match base(exe) {
                 "orch" if args.starts_with(&["github", "poll"]) => github_poll(&args[2..]),
-                "git" => git::check(self.facts, cwd, args, raw, sequence),
+                "git" => git::check(self.facts, cwd, args, raw, sequence, s.direct_git.is_some()),
                 "pkill" | "killall" => processes::direct(w),
                 "rg" | "fd" | "find" => search::check(self.facts, cwd, base(exe), args),
                 "tmux" | "herdr" | "pi" | "agy" | "agent" | "cursor" | "cursor-agent" => {
