@@ -64,6 +64,21 @@ fn stale_generation() {
     assert!(!path.exists());
 }
 #[test]
+fn question_opens_between_queue_and_delivery() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = setup(root, "workspace-w1");
+    let questions = root.join(".orch/state/questions");
+    fs::create_dir_all(&questions).unwrap();
+    fs::write(questions.join("p.json"), "{}").unwrap();
+    fs::write(root.join("herdr"), r#"#!/bin/sh
+echo '{"result":{"agents":[{"agent":"claude","name":"Kit","workspace_id":"w1","pane_id":"p","tokens":{"role":"architect"}}]}}'
+"#).unwrap();
+    run(root, "inbox");
+    assert!(!root.join("messages").exists());
+    assert!(!fs::read_to_string(path).unwrap().contains("delivered_at"));
+}
+#[test]
 fn workspace_status_routes_answer_to_its_architect() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

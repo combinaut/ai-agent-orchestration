@@ -1,4 +1,5 @@
 pub(crate) use super::follow_wrap::wrap;
+pub(crate) use super::live::{labeled_heading, visible_heading};
 use super::{
     State, Wait,
     follow_wrap::{footer_lines, wrap_indented},
@@ -14,9 +15,20 @@ pub(crate) struct Row {
     pub display: String,
     pub id: String,
     pub generation: Option<Number>,
+    pub paused: bool,
 }
 
+pub(crate) const PANE: &str = "Enter to answer in the pane: ";
+
 impl Row {
+    pub(crate) fn in_pane(&self) -> bool {
+        self.text.starts_with(PANE)
+    }
+
+    pub(crate) fn answerable(&self) -> bool {
+        !self.paused && !self.in_pane()
+    }
+
     pub(crate) fn wait(&self) -> Wait<'_> {
         Wait {
             owner: self.source.strip_suffix(".md").unwrap_or(&self.source),
@@ -27,6 +39,7 @@ impl Row {
 
 impl State {
     pub(crate) fn rows(&self, markdown: &str) -> Vec<Row> {
+        let blocked = super::live::blocked_sources(self.first_seen.keys());
         entries(markdown)
             .filter_map(|(source, heading, text, age)| {
                 let display = age.map_or_else(|| text.into(), |tag| format!("{tag} {text}"));
@@ -39,6 +52,7 @@ impl State {
                     display,
                     id,
                     generation,
+                    paused: blocked.contains(source),
                 })
             })
             .collect()
@@ -65,17 +79,6 @@ pub(crate) fn remaining(rows: &[Row], id: &str) -> String {
     } else {
         out
     }
-}
-
-pub(crate) fn labeled_heading(name: &str, source: &str) -> String {
-    format!("{name} <!-- {source} -->")
-}
-
-pub(crate) fn visible_heading<'a>(heading: &'a str, source: &str) -> &'a str {
-    heading
-        .rsplit_once(" <!-- ")
-        .filter(|(_, marker)| marker.strip_suffix(" -->") == Some(source))
-        .map_or(heading, |(name, _)| name)
 }
 
 pub(super) static NONPRINTING: std::sync::LazyLock<Result<regex::Regex, regex::Error>> =
@@ -136,14 +139,14 @@ impl Page {
         }
         format!("\x1b[2J\x1b[H{}\n", lines.join("\n"))
     }
-    pub(super) fn status_text(&self, total: usize, count: usize, footer: &str) -> String {
+    pub(super) fn status_text(&self, total: usize, rows: &[Row], footer: &str) -> String {
         let mut status = if total > 1 {
             format!("page {}/{total}: n next, p prev | ", self.index + 1)
         } else {
             String::new()
         };
         status.push_str(footer);
-        if self.selected < count {
+        if rows.get(self.selected).is_some_and(Row::answerable) {
             status.push_str(" · a answer");
         }
         status

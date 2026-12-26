@@ -17,7 +17,10 @@ fn state(paths: &Paths, pane: &str) -> PathBuf {
     paths.orch.state("questions").join(format!("{pane}.json"))
 }
 
-pub(super) fn recorded(pane: &str) -> Result<bool> {
+pub(crate) fn recorded(pane: &str) -> Result<bool> {
+    if !valid_pane(pane) {
+        return Err(super::Error::Invalid("invalid pane ID"));
+    }
     let paths = Paths::from_env().map_err(|e| io::Error::other(e.to_string()))?;
     Ok(state(&paths, pane).try_exists()?)
 }

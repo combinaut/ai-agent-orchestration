@@ -105,6 +105,9 @@ impl Files {
         let _lock = state_lock(&self.state)?;
         let mut saved = load(&self.state)?;
         let rows = saved.rows(&fs::read_to_string(&self.output)?);
+        if answer.is_some() && rows.iter().any(|r| r.id == row.id && !r.answerable()) {
+            return Err(io::Error::other("Press Enter to answer in the pane").into());
+        }
         if !rows.iter().any(|r| r.id == row.id) || !saved.dismiss(row) {
             return Err(
                 io::Error::other("stale answer: item changed; refresh and answer again").into(),

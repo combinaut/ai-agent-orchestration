@@ -48,6 +48,7 @@ impl Item {
             text: data["text"].as_str()?.into(),
             display: String::new(),
             generation: None,
+            paused: false,
         };
         let stamp = date(data["at"].as_f64()?, "%H:%M");
         let reason = printable(data["failure"].as_str().unwrap_or_default());

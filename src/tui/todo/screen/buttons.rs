@@ -90,7 +90,7 @@ fn buttons(item: &Item) -> Vec<(char, &'static str)> {
     if item.queued {
         vec![('c', "Cancel answer")]
     } else {
-        vec![
+        let mut buttons = vec![
             ('d', "Dismiss"),
             (
                 'r',
@@ -100,8 +100,11 @@ fn buttons(item: &Item) -> Vec<(char, &'static str)> {
                     "Reminder"
                 },
             ),
-            ('a', "Answer"),
-        ]
+        ];
+        if item.row.answerable() {
+            buttons.push(('a', "Answer"));
+        }
+        buttons
     }
 }
 fn button_style(key: char, selected: bool) -> Style {

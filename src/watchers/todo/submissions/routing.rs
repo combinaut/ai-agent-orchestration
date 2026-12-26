@@ -31,10 +31,12 @@ pub(in crate::watchers::todo) fn directory(
         PathBuf::from(&cfg[key])
     }
 }
-pub(super) fn present(claude: &Path, cfg: &Values, row: &Submission) -> Result<bool> {
+pub(super) fn present(claude: &Path, cfg: &Values, row: &Submission, owner: &str) -> Result<bool> {
     let dir = crate::external::status_file::directory(claude, &cfg["ORCH_USER_TODO_STATUS_DIR"]);
     let text = watch::read(&dir.join(format!("{}.md", row.architect)), 256 * 1024)?;
+    let herdr = crate::external::agents::herdr_binary(|| cfg.get("ORCH_HERDR_BIN").cloned());
     Ok(
-        matches!(super::super::status::parse(&text),Status::Active(items) if items.contains(&row.text)),
+        matches!(super::super::status::parse(&text), Status::Active(items) if items.contains(&row.text))
+            && !crate::external::todo::live::blocked(&herdr, owner),
     )
 }

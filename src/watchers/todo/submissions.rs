@@ -155,7 +155,7 @@ pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Resu
         {
             return Ok(true);
         }
-        if !present(paths.claude.root(), &cfg, &row)? {
+        if !present(paths.claude.root(), &cfg, &row, owner)? {
             return Ok(false);
         }
         watch::send(paths, a, message)?;

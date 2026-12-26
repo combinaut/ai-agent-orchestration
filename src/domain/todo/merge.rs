@@ -89,6 +89,10 @@ impl State {
         for item in &mut current {
             item.extra.remove("age");
         }
+        self.dismissed.extend(super::live::answered(
+            self.items.keys(),
+            current.iter().map(|item| &item.id),
+        ));
         self.items = current
             .iter()
             .map(|item| (item.id.clone(), item.clone()))

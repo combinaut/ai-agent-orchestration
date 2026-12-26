@@ -13,6 +13,7 @@ fn make_app(files: Files, config: &Config, label: &str) -> App {
         display: "Ship the invoice fix".into(),
         id: "billing.md\0Ship the invoice fix".into(),
         generation: None,
+        paused: false,
     };
     App {
         store: Store::new(files, config, None, true).unwrap(),
@@ -129,4 +130,23 @@ fn oversized_paste_is_rejected_as_a_unit_with_error_visible() {
         "entry was truncated: {}",
         editor.entry.len()
     );
+}
+
+#[test]
+fn box_question_only_offers_focus() {
+    let tmp = tempfile::tempdir().unwrap();
+    let files = Files {
+        status: tmp.path().into(),
+        output: tmp.path().into(),
+        state: tmp.path().into(),
+        queue: tmp.path().into(),
+        questions: tmp.path().into(),
+    };
+    let mut app = make_app(files, &Config::load().unwrap(), "Ask");
+    app.items[0].queued = false;
+    app.items[0].row.text = "Enter to answer in the pane: Which fruit? -> fruit".into();
+    assert!(!app.footer().contains("a answer"));
+    app.input(&crossterm::event::Event::Key(Key::Char('a').into()))
+        .unwrap();
+    assert!(matches!(app.mode, Mode::List));
 }

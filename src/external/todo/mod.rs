@@ -1,6 +1,7 @@
 mod follow;
 mod jump;
 mod labels;
+pub(crate) mod live;
 pub(crate) use labels::Labels;
 mod queue;
 mod terminal;
@@ -79,20 +80,19 @@ pub(crate) fn merge(
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs_f64();
-    let labels = Labels::read(herdr, filenames(status));
+    let mut sources = scan(status);
+    if let Some(sources) = &mut sources {
+        live::add(herdr, sources);
+    }
+    let labels = Labels::read(
+        herdr,
+        sources.iter().flat_map(std::collections::BTreeMap::keys),
+    );
     let _lock = state_lock(state)?;
     let mut saved = load(state)?;
-    let markdown = saved.merge(scan(status), pending(queue), now);
+    let markdown = saved.merge(sources, pending(queue), now);
     publish(state, &serde_json::to_vec(&saved)?)?;
     publish(output, labels.markdown(&markdown).as_bytes())
-}
-
-fn filenames(dir: &Path) -> impl Iterator<Item = String> {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| entry.file_name().into_string().ok())
 }
 
 pub(crate) fn decode_state(path: &Path, bytes: &[u8]) -> State {

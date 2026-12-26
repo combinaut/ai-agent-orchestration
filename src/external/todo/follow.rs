@@ -102,7 +102,9 @@ impl Session {
         };
         self.typed.clear();
         self.page.selected = i;
-        if c == 'a' {
+        if c == 'a' && !rows[i].answerable() {
+            self.footer = "Press Enter to answer in the pane".into();
+        } else if c == 'a' {
             self.editor = Some(Editor::new(&rows[i]));
         } else {
             self.jump(files, &rows[i], i);
@@ -112,6 +114,7 @@ impl Session {
     fn jump(&mut self, files: &Files, row: &Row, index: usize) {
         self.page.selected = index;
         self.footer = match jump::jump(&self.herdr, &row.text, row.wait().owner) {
+            Ok(message) if row.in_pane() => message,
             Ok(message) => files
                 .remove(row, None)
                 .map_or_else(|e| e.to_string(), |()| format!("{message} (removed)")),
