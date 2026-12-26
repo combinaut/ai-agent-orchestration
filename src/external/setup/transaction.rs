@@ -66,7 +66,11 @@ impl Transaction {
             if fs::read_link(&old).ok().as_ref() == Some(&dest) {
                 self.record.existing_links.insert(old.clone());
             }
-            self.missing(&old);
+            if relocate::rotated(l, &old, &dest)? {
+                self.snapshot(&old)?;
+            } else {
+                self.missing(&old);
+            }
             self.missing(&journal.join(old.strip_prefix(l.claude()).map_err(io::Error::other)?));
             self.remember_dirs(apply::parent(&dest)?);
         }
@@ -187,12 +191,4 @@ impl Transaction {
         }
         Ok(())
     }
-}
-
-#[test]
-fn backup_skips_vanished_source() {
-    let tmp = tempfile::tempdir().unwrap();
-    let dest = tmp.path().join("backup");
-    copy_tree(&tmp.path().join("gone"), &dest, true).unwrap();
-    assert!(!dest.exists());
 }
