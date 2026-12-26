@@ -41,5 +41,9 @@ fn pre_release_installer_prints_retry_hint_on_failure() {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
-    assert!(output.stderr.ends_with(b"Run the same line again to go on.\n"));
+    assert!(
+        output
+            .stderr
+            .ends_with(b"Run the same line again to go on.\n")
+    );
 }
