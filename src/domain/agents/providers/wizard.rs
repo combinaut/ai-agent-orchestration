@@ -95,6 +95,14 @@ pub(crate) const fn ids() -> [&'static str; TOOLS.len()] {
 
 impl Tool {
     pub(crate) fn valid_model(&self, text: &str) -> bool {
+        let text = if self.id == "claude" {
+            text.strip_suffix("[1m]").unwrap_or(text)
+        } else {
+            text
+        };
+        if text.is_empty() {
+            return false;
+        }
         !text.starts_with('-')
             && text
                 .bytes()
@@ -118,6 +126,16 @@ impl Tool {
 
     pub(crate) fn detected(&self, mut available: impl FnMut(&str) -> bool) -> bool {
         self.commands.iter().any(|bin| available(bin))
+    }
+}
+
+#[test]
+fn only_claude_accepts_a_trailing_context_suffix() {
+    for tool in TOOLS {
+        assert_eq!(tool.valid_model("claude-opus-5-6[1m]"), tool.id == "claude");
+    }
+    for invalid in ["[1m]", "model[1m]extra", "model[1m][1m]", "model[2m]"] {
+        assert!(!TOOLS[0].valid_model(invalid));
     }
 }
 
