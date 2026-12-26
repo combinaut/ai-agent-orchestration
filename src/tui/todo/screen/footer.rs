@@ -20,6 +20,8 @@ impl App {
         hints.push("↑↓ or 1-9 select");
         if item.queued {
             hints.push("c cancel an answer not delivered yet");
+        } else if item.row.in_pane() {
+            hints.push("Enter focus");
         } else {
             hints.push("d dismiss");
             hints.push(["r reminder", "r cancel reminder"][usize::from(item.later)]);

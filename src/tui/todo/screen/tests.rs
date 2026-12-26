@@ -145,11 +145,21 @@ fn box_question_only_offers_focus() {
     let mut app = make_app(files, &Config::load().unwrap(), "Ask");
     app.items[0].queued = false;
     app.items[0].row.text = "Enter to answer in the pane: Which fruit? -> fruit".into();
-    assert!(!app.footer().contains("a answer"));
+    assert_eq!(app.footer(), "↑↓ or 1-9 select · Enter focus");
     for key in ['a', 'd', 'r'] {
         app.input(&crossterm::event::Event::Key(Key::Char(key).into()))
             .unwrap();
         assert!(matches!(app.mode, Mode::List));
         assert_eq!(app.status, "Press Enter to answer in the pane");
     }
+}
+
+#[test]
+fn queued_wait_keeps_its_architect_target() {
+    let item = Item::queued(&serde_json::json!({
+        "id": "wait", "architect":"workspace-w4", "heading":"workspace-w4.md",
+        "text":"Ship? -> Architect::Billing","at":1,"answer":"yes"
+    }))
+    .unwrap();
+    assert_eq!(owner(&item), "Architect::Billing");
 }

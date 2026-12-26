@@ -48,7 +48,7 @@ impl Session {
             return Ok(None);
         }
         let path = record(name)?;
-        let lease = lock(&path.with_extension("live"))?;
+        let lease = acquire(name, &path)?;
         let pid = std::process::id();
         let socket = env::var("HERDR_SOCKET_PATH").map_err(io::Error::other)?;
         let token = env::var(format!("ORCH_{}_POPUP_TOKEN", name.to_uppercase())).ok();
@@ -139,4 +139,24 @@ fn start(name: &str, path: &std::path::Path, assignment: Option<&str>) -> io::Re
     Err(io::Error::other(format!(
         "{name} popup did not register its process"
     )))
+}
+
+fn acquire(name: &str, path: &std::path::Path) -> io::Result<File> {
+    match lock(&path.with_extension("live")) {
+        Err(e) if name == "todo" && e.kind() == io::ErrorKind::WouldBlock => {
+            Err(io::Error::new(e.kind(), "The to-do list is already open."))
+        }
+        result => result,
+    }
+}
+
+#[test]
+fn busy_todo_names_the_open_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("todo.json");
+    let _lease = acquire("todo", &path).unwrap();
+    assert_eq!(
+        acquire("todo", &path).unwrap_err().to_string(),
+        "The to-do list is already open."
+    );
 }

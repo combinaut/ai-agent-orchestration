@@ -177,13 +177,17 @@ fn owner(item: &Item) -> String {
     let row = &item.row;
     let heading = crate::domain::todo::follow::visible_heading(&row.heading, &row.source);
     let wait = row.wait();
-    printable(if heading.is_empty() || heading == row.source {
+    if !heading.is_empty()
+        && heading != row.source
+        && heading.strip_suffix(".md") != Some(wait.owner)
+    {
+        return printable(heading);
+    }
+    printable(
         wait.target()
             .filter(|name| agent_name(name))
-            .unwrap_or(wait.owner)
-    } else {
-        heading
-    })
+            .unwrap_or(wait.owner),
+    )
 }
 
 fn agent_name(name: &str) -> bool {
