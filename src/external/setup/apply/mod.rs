@@ -6,10 +6,9 @@ use std::{
     process::Output,
 };
 mod backup;
+mod herdr;
 mod inputs;
 pub(super) mod unlink;
-pub(super) use inputs::instruction;
-mod herdr;
 pub(crate) use herdr::radar_choice;
 pub(super) mod keys;
 pub(super) mod services;

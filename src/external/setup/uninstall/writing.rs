@@ -25,7 +25,7 @@ impl Record {
             self.codex_guards.entry(file).or_insert(!existing);
         } else if path == keys
             || path == l.codex_rules()
-            || apply::instruction(f, path).is_some()
+            || f.instruction(path).is_some()
             || f.integration.keys.as_ref().is_some_and(|(p, _)| p == path)
             || !path.starts_with(l.plugin()) && path.extension().is_some_and(|e| e == "md")
         {

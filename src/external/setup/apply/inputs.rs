@@ -1,21 +1,4 @@
-use super::{Error, Facts, Path, PathBuf, Writer};
-use crate::domain::setup::Entry;
-
-pub(in crate::external::setup) fn instruction(f: &Facts, path: &Path) -> Option<PathBuf> {
-    [
-        f.layout.claude().join("CLAUDE.md"),
-        f.layout.codex.join("AGENTS.md"),
-    ]
-    .into_iter()
-    .find(|p| match f.entries.get(p) {
-        Some(Entry::Link {
-            resolved: Some(dest),
-            ..
-        }) => dest == path,
-        Some(Entry::Link { target, .. }) => p.parent().is_some_and(|dir| dir.join(target) == path),
-        _ => p == path,
-    })
-}
+use super::{Error, Path, Writer};
 
 impl Writer<'_> {
     pub(super) fn write_document(
@@ -30,7 +13,7 @@ impl Writer<'_> {
             self.original
         } else if f.layout.hook_file(p) || p == f.layout.codex_rules() {
             f.content(p)
-        } else if let Some(logical) = instruction(f, p) {
+        } else if let Some(logical) = f.instruction(p) {
             f.content(&logical)
         } else {
             return self.replace(dest, body, mode);

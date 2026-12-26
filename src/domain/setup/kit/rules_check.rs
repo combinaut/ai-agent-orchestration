@@ -12,7 +12,9 @@ pub(crate) fn check_rules(facts: &Facts, checks: &mut Vec<Check>, gemini: bool) 
         .filter(|p| !skipped.contains_key(*p))
         .chain(skipped.keys())
     {
-        let Some((name, repair)) = rule_check(facts, path, gemini) else {
+        let logical = facts.instruction(path);
+        let Some((name, repair)) = rule_check(facts, logical.as_deref().unwrap_or(path), gemini)
+        else {
             continue;
         };
         if let Some(reason) = skipped.get(path) {

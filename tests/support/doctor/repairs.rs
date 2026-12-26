@@ -46,6 +46,9 @@ fn doctor_reports_rules_that_setup_writes_or_skips() {
     let original = fs::read_to_string(&claude).unwrap();
     fs::write(&claude, original.replace("<!-- orchestration:end -->", "")).unwrap();
     let text = fs::read_to_string(&codex).unwrap();
+    let target = root.join("personal.md");
+    fs::rename(&codex, &target).unwrap();
+    std::os::unix::fs::symlink(&target, &codex).unwrap();
     fs::write(&codex, text.replace("Copied from", "Edited from")).unwrap();
     let data = checks(root);
     for name in ["Claude rules", "Codex AGENTS.md"] {

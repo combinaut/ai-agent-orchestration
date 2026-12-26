@@ -9,6 +9,25 @@ mod agy;
 pub(super) mod codex_rules;
 mod notices;
 type Files = std::collections::BTreeMap<PathBuf, String>;
+impl Facts {
+    pub(crate) fn instruction(&self, path: &Path) -> Option<PathBuf> {
+        [
+            self.layout.claude().join("CLAUDE.md"),
+            self.layout.codex.join("AGENTS.md"),
+        ]
+        .into_iter()
+        .find(|p| match self.entries.get(p) {
+            Some(Entry::Link {
+                resolved: Some(dest),
+                ..
+            }) => dest == path,
+            Some(Entry::Link { target, .. }) => {
+                p.parent().is_some_and(|dir| dir.join(target) == path)
+            }
+            _ => p == path,
+        })
+    }
+}
 mod refusal;
 
 pub(crate) const START: &str = "<!-- orchestration-rules:start (managed by ai-agent-orchestration install.sh; edits inside are replaced) -->";
