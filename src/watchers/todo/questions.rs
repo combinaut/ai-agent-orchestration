@@ -9,7 +9,7 @@ pub(super) fn with_live(
             .entry(source)
             .or_insert_with(|| Status::Active(Vec::new()));
         if let Status::Active(items) = status {
-            questions.merge(items);
+            items.extend(questions);
         }
     }
     Ok(statuses)

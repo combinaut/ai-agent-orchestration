@@ -146,7 +146,10 @@ fn box_question_only_offers_focus() {
     app.items[0].queued = false;
     app.items[0].row.text = "Enter to answer in the pane: Which fruit? -> fruit".into();
     assert!(!app.footer().contains("a answer"));
-    app.input(&crossterm::event::Event::Key(Key::Char('a').into()))
-        .unwrap();
-    assert!(matches!(app.mode, Mode::List));
+    for key in ['a', 'd', 'r'] {
+        app.input(&crossterm::event::Event::Key(Key::Char(key).into()))
+            .unwrap();
+        assert!(matches!(app.mode, Mode::List));
+        assert_eq!(app.status, "Press Enter to answer in the pane");
+    }
 }

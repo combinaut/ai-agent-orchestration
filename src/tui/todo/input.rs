@@ -134,6 +134,10 @@ impl App {
                 self.mode = Mode::Answer(Editor::new(row));
                 return Ok(());
             }
+            Key::Char('r' | 'd') if row.in_pane() => {
+                self.status = "Press Enter to answer in the pane".into();
+                return Ok(());
+            }
             Key::Char('r') if item.later => {
                 self.store.reminder(row, None)?;
                 self.status = "reminder cancelled".into();

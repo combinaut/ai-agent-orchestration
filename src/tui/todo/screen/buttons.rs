@@ -89,6 +89,8 @@ impl Body {
 fn buttons(item: &Item) -> Vec<(char, &'static str)> {
     if item.queued {
         vec![('c', "Cancel answer")]
+    } else if item.row.in_pane() {
+        Vec::new()
     } else {
         let mut buttons = vec![
             ('d', "Dismiss"),

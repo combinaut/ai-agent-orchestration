@@ -40,10 +40,7 @@ pub(crate) fn blocked(herdr: &str, workspace: &str) -> bool {
     })
 }
 
-#[derive(Default)]
-pub(crate) struct Questions(Vec<String>);
-
-pub(crate) fn read(herdr: &str) -> BTreeMap<String, Questions> {
+pub(crate) fn read(herdr: &str) -> BTreeMap<String, Vec<String>> {
     let mut result = BTreeMap::new();
     for agent in agents(herdr).unwrap_or_default() {
         let Some(questions) = agent["orch_questions"].as_array() else {
@@ -58,25 +55,14 @@ pub(crate) fn read(herdr: &str) -> BTreeMap<String, Questions> {
         } else {
             name
         };
-        let rows = result.entry(source).or_insert_with(Questions::default);
-        rows.0.extend(
-            questions
-                .iter()
-                .filter_map(Value::as_str)
-                .map(|question| format!("{question} -> {label}")),
+        let rows = result.entry(source).or_insert_with(Vec::new);
+        rows.extend(
+            questions.iter().filter_map(Value::as_str).map(|question| {
+                format!("{}{question} -> {label}", crate::domain::todo::follow::PANE)
+            }),
         );
     }
     result
-}
-
-impl Questions {
-    pub(crate) fn merge(&self, items: &mut Vec<String>) {
-        use crate::domain::todo::{follow::PANE, live::same_question};
-        for question in &self.0 {
-            items.retain(|item| !same_question(question, item));
-            items.push(format!("{PANE}{question}"));
-        }
-    }
 }
 
 pub(super) fn add(herdr: &str, sources: &mut BTreeMap<String, crate::domain::todo::Source>) {
@@ -88,11 +74,7 @@ pub(super) fn add(herdr: &str, sources: &mut BTreeMap<String, crate::domain::tod
         let Source::Read(items) = source else {
             continue;
         };
-        let mut rows = items.iter().map(|item| item.text.clone()).collect();
-        questions.merge(&mut rows);
-        *items = rows
-            .into_iter()
-            .map(|text| Item::new(&name, text))
-            .collect();
+        items.extend(questions.into_iter().map(|text| Item::new(&name, text)));
+        items.sort_by(|a, b| a.text.cmp(&b.text));
     }
 }

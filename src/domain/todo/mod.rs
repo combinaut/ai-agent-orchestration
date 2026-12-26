@@ -5,7 +5,6 @@ pub(crate) mod editor;
 pub(crate) mod follow;
 mod follow_wrap;
 mod links;
-pub(crate) mod live;
 mod merge;
 mod question;
 pub use question::{Action, Panes, Request};

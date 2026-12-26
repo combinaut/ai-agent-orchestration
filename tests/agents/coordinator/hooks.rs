@@ -43,11 +43,18 @@ fn check_todo(home: &Path) -> Result {
     assert_eq!(todo_command(home, false)?, live);
     let status = home.join("status/workspace-w2.md");
     fs::write(&status, "## Waits on the user\n- Which fruit? -> fruit\n")?;
-    assert_eq!(todo(home)?.matches("Which fruit?").count(), 1);
-    assert_eq!(todo_command(home, false)?, live);
+    let both = todo(home)?;
+    assert_eq!(both.matches("Which fruit?").count(), 2);
+    assert_eq!(todo_command(home, false)?, both);
     assert!(live.contains("Enter to answer in the pane"));
-    question(home, "PostToolUse")?;
-    assert!(!todo(home)?.contains("Which fruit?"));
+    let mut agent = worker(home)?;
+    agent.env("START_CASE", "question").arg("agents");
+    check_cancel(home, &mut agent)?;
+    let remaining = todo(home)?;
+    assert!(remaining.contains("Which fruit? -> fruit"));
+    assert!(!remaining.contains("Enter to answer in the pane"));
+    assert_eq!(todo_command(home, false)?, remaining);
+    fs::remove_file(home.join("cancelled"))?;
     fs::remove_file(status)?;
     Ok(())
 }

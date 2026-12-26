@@ -109,12 +109,6 @@ fn hidden(data: &Value, state: &State) -> BTreeSet<String> {
         .filter(|k| state.active.contains_key(*k))
         .map(str::to_owned)
         .collect::<BTreeSet<_>>();
-    if let Some(items) = data["items"].as_object() {
-        dismissed.extend(crate::domain::todo::live::answered(
-            items.keys(),
-            state.active.keys(),
-        ));
-    }
     for id in state.active.keys() {
         if state.since.contains_key(&format!("pending:{id}"))
             || state.since.contains_key(&format!("closed:{id}"))

@@ -1,5 +1,5 @@
 pub(crate) use super::follow_wrap::wrap;
-pub(crate) use super::live::{labeled_heading, visible_heading};
+pub(crate) use super::view::{labeled_heading, visible_heading};
 use super::{
     State, Wait,
     follow_wrap::{footer_lines, wrap_indented},
@@ -39,7 +39,12 @@ impl Row {
 
 impl State {
     pub(crate) fn rows(&self, markdown: &str) -> Vec<Row> {
-        let blocked = super::live::blocked_sources(self.first_seen.keys());
+        let blocked = self
+            .first_seen
+            .keys()
+            .filter_map(|id| id.split_once('\0'))
+            .filter_map(|(source, text)| text.starts_with(PANE).then_some(source))
+            .collect::<std::collections::BTreeSet<_>>();
         entries(markdown)
             .filter_map(|(source, heading, text, age)| {
                 let display = age.map_or_else(|| text.into(), |tag| format!("{tag} {text}"));

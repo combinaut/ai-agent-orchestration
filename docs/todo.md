@@ -1,6 +1,6 @@
 # To-do pane and popup
 
-The to-do list collects questions from the **Waits on the user** section of each architect’s status file and open questions in chat panes. Try `orch todo --demo` to practice with sample items. Demo answers stay local.
+The to-do list collects questions from the **Waits on the user** section of each architect’s status file and open questions in chat panes. A chat question and a status item can appear as two rows for the same matter. Try `orch todo --demo` to practice with sample items. Demo answers stay local.
 
 ## Keep a pane beside the Coordinator
 
