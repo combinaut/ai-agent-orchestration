@@ -11,14 +11,22 @@ pub(in crate::tui::settings) struct Picker {
     pub(in crate::tui::settings) index: usize,
 }
 
+pub(in crate::tui::settings) fn default_value(setting: &Setting) -> &str {
+    model(setting).map_or(setting.default, |(tool, role)| tool.defaults[role])
+}
+
+fn model(setting: &Setting) -> Option<(&'static crate::providers::wizard::Tool, usize)> {
+    TOOLS.iter().find_map(|tool| {
+        tool.models
+            .iter()
+            .position(|&key| key == setting.key)
+            .map(|role| (tool, role))
+    })
+}
+
 impl Picker {
     pub(super) fn open(setting: &Setting, current: &str) -> Option<Self> {
-        if let Some((tool, role)) = TOOLS.iter().find_map(|tool| {
-            tool.models
-                .iter()
-                .position(|&key| key == setting.key)
-                .map(|role| (tool, role))
-        }) {
+        if let Some((tool, role)) = model(setting) {
             let current = if current.starts_with('<') && current.ends_with('>') {
                 ""
             } else {

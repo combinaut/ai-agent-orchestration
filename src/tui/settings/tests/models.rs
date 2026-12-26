@@ -118,3 +118,22 @@ fn effort_picker_shows_configurable_values() {
         app.event(&key(Key::Esc));
     }
 }
+
+#[test]
+fn reset_uses_picker_defaults() {
+    let (mut app, _home) = setup(Page::Models);
+    for (role, name) in ["models.codex_worker", "models.codex_smart"]
+        .into_iter()
+        .enumerate()
+    {
+        select(&mut app, name);
+        type_text(&mut app, "u");
+        let setting = app.current().unwrap().setting;
+        assert_eq!(
+            app.draft.value(setting),
+            TOOLS[1].defaults[role],
+            "{}",
+            app.notice
+        );
+    }
+}
