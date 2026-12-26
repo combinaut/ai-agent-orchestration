@@ -6,6 +6,8 @@ use std::{collections::BTreeSet, os::unix::fs::PermissionsExt};
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Legacy {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) commit: Option<String>,
     pub(super) originals: BTreeMap<PathBuf, PathBuf>,
     pub(super) links: BTreeMap<PathBuf, PathBuf>,
     pub(super) plugins: BTreeMap<String, PathBuf>,
@@ -30,7 +32,9 @@ impl Legacy {
             copy_tree(&file, &saved, false)?;
             originals.insert(file, saved);
         }
+        let clone = f.layout.claude().join("ai-agent-orchestration");
         Ok(Self {
+            commit: Self::revision(&clone)?,
             originals,
             links: record.links.clone(),
             plugins: record.plugins.clone(),

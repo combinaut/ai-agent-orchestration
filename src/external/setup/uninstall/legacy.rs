@@ -1,6 +1,7 @@
 use super::super::machine;
 use super::{Error, Facts, Path, Record, digest, fs, relocate};
 use crate::domain::setup::Entry;
+use std::{collections::BTreeSet, path::PathBuf};
 
 impl Record {
     pub(super) fn adopt(&mut self, f: &Facts, backup: &Path) -> Result<(), Error> {
@@ -11,12 +12,31 @@ impl Record {
         if relocate::complete(&l.orch)? || super::path(&l.orch).try_exists()? {
             return Ok(());
         }
-        let targets = crate::domain::setup::targets(l, &f.inventory);
         let legacy = l.claude().join("ai-agent-orchestration");
+        let linked = self.adopt_links(f, manifest, &legacy);
+        self.adopt_file(&l.claude().join(".orch-links"))?;
+        self.prior_keys.clear();
+        self.adopt_plugins(f);
+        self.adopt_files(f)?;
+        self.adopt_documents(f)?;
+        if linked && legacy.join("hooks/guard-bash.py").is_file() {
+            self.legacy = Some(super::originals::Legacy::capture(self, f, backup)?);
+        }
+        Ok(())
+    }
+
+    fn adopt_links(&mut self, f: &Facts, manifest: &BTreeSet<PathBuf>, legacy: &Path) -> bool {
+        let l = &f.layout;
+        let targets = crate::domain::setup::targets(l, &f.inventory);
+
+        let real = legacy.canonicalize().ok();
+        let in_clone = |p: &Path| {
+            p.starts_with(legacy) || real.as_ref().is_some_and(|root| p.starts_with(root))
+        };
         for path in manifest {
             if let Some(Entry::Link { target, .. }) = f.entries.get(path)
                 && (targets.get(path) == Some(target)
-                    || target.starts_with(&legacy)
+                    || in_clone(target)
                         && !target
                             .components()
                             .any(|c| c == std::path::Component::ParentDir)
@@ -27,17 +47,7 @@ impl Record {
                 self.links.insert(path.clone(), target.clone());
             }
         }
-        self.adopt_file(&l.claude().join(".orch-links"))?;
-        self.prior_keys.clear();
-        self.adopt_plugins(f);
-        self.adopt_files(f)?;
-        self.adopt_documents(f)?;
-        if legacy.join("hooks/guard-bash.py").is_file()
-            && self.links.values().any(|p| p.starts_with(&legacy))
-        {
-            self.legacy = Some(super::originals::Legacy::capture(self, f, backup)?);
-        }
-        Ok(())
+        self.links.values().any(|p| in_clone(p))
     }
 
     fn adopt_plugins(&mut self, f: &Facts) {

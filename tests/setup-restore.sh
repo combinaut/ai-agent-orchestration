@@ -8,6 +8,23 @@ tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
 git clone -q --bare --shared . "$tmp/origin"
 
+check_checkout() {
+  local commit
+  commit=$(git -C "$repo" rev-parse HEAD)
+  git -C "$repo" checkout -q v1.2.1
+  if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
+  grep -Fq "git -C $repo checkout $commit" out
+  mv "$repo" moved
+  if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
+  grep -Fq "git clone $tmp/origin $repo" out
+  mv moved "$repo"
+  git -C "$repo" checkout -q "$commit"
+  mv "$repo/statusline-command.sh" script
+  if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
+  grep -Fq 'statusline-command.sh' out
+  mv script "$repo/statusline-command.sh"
+}
+
 trial() (
   local rev=$1 mode=$2 guard=0
   export HOME="$tmp/$rev-$mode"
@@ -21,6 +38,10 @@ trial() (
     ORCH_HOME="$HOME/.orch" CODEX_HOME="$HOME/.codex" CLAUDE_CONFIG_DIR="$HOME/.claude"
     XDG_CONFIG_HOME="$HOME/.config" HERDR_SOCKET_PATH="$HOME/socket" ORCH_REPO_URL="$tmp/origin"
     ORCH_WATCHERS_SERVICE=0 ORCH_ENV=none TMPDIR="$HOME")
+  if [ "$mode" = linked ]; then
+    mkdir dotc
+    ln -s "$HOME/dotc" .claude
+  fi
   repo="$HOME/.claude/ai-agent-orchestration"
   git clone -q "$tmp/origin" "$repo"
   git -C "$repo" checkout -q -B main "$rev"
@@ -49,6 +70,7 @@ trial() (
     test ! -L "$path/skills/todo-panel"
   done
   "${isolated[@]}" orch setup < /dev/null > retry.log
+  if [ "$rev-$mode" = 321e7be7-normal ]; then check_checkout; fi
   echo new > .orch/state/todo/user-todo.md
   echo new > .orch/state/questions/new
   echo "# new" >> .codex/AGENTS.md
@@ -81,3 +103,4 @@ for revision in 321e7be7 v1.2.1; do
   trial "$revision" normal
   trial "$revision" interrupt
 done
+trial 321e7be7 linked

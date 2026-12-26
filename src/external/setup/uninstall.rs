@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Write;
 mod blocks;
+mod checkout;
 mod codex;
 mod herdr_hooks;
 mod legacy;

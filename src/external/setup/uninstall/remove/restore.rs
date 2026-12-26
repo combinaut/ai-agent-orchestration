@@ -67,12 +67,7 @@ fn publish(path: &Path, write: impl FnOnce(&Path) -> Result<(), Error>) -> Resul
 impl Legacy {
     fn check(&self, plan: &Plan) -> Result<(), Error> {
         let clone = plan.home.join(".claude/ai-agent-orchestration");
-        if !clone.join("hooks/guard-bash.py").is_file() {
-            return Err(Error::Refused(format!(
-                "Restore the old checkout at {} first.",
-                clone.display()
-            )));
-        }
+        self.check_checkout(&clone)?;
         for source in self.originals.values() {
             if !source.starts_with(plan.root.join("setup/backups"))
                 || source.is_symlink()
