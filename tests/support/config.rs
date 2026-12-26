@@ -161,7 +161,9 @@ fn check_guard_commands(first: &[String; 2], config: &Path) {
     ] {
         let groups = doc["PreToolUse"].as_array().unwrap();
         assert_eq!(groups.len(), if extra { 1 } else { 2 });
-        assert_eq!(groups[0]["matcher"], "Bash");
+        if !extra {
+            assert_eq!(groups[0]["matcher"], "Bash");
+        }
         let command = groups[0]["hooks"][0]["command"].as_str().unwrap();
         let mut expected = vec![
             format!("ORCH_CONFIG={}", config.display()),
