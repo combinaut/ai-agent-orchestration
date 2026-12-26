@@ -4,9 +4,9 @@ use std::{io, process::ExitCode};
 
 #[derive(clap::Subcommand)]
 pub(super) enum Action {
-    /// Show the latest published release.
+    /// Check for an update or a pending setup refresh.
     Check,
-    /// Install the latest release and refresh skills and hooks.
+    /// Finish a pending refresh or install an update and refresh skills and hooks.
     Apply,
     /// Print a `SessionStart` notice only when a newer release exists.
     Hook,

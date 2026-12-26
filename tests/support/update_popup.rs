@@ -13,7 +13,7 @@ use std::{
 use subprocess::Exec;
 const STATE: &str = ".claude/coordinator/update-popup/update.json";
 
-fn start(kit: &Kit, page: &str, slave: &fs::File) -> Popup {
+pub(super) fn start(kit: &Kit, page: &str, slave: &fs::File) -> Popup {
     Popup(
         Exec::cmd(&kit.exe)
             .args(["popup", page])

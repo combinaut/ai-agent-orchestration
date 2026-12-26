@@ -19,7 +19,13 @@ pub(crate) fn kit_checks(values: &Values) -> Vec<Check> {
     checks
 }
 
-fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
+pub(crate) fn hooks_need_refresh(values: &Values) -> Result<bool, Error> {
+    let mut checks = Vec::new();
+    inspect_hooks(values, &mut checks)?;
+    Ok(!checks.is_empty())
+}
+
+fn inspect_hooks(values: &Values, checks: &mut Vec<Check>) -> Result<Facts, Error> {
     let home = required_home()?;
     let mut settings = settings(&home, None, false)?;
     settings.hooks = HerdrHook::ALL
@@ -38,6 +44,11 @@ fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
         facts.integration.claude_version = super::integrations::claude_version();
     }
     check(&facts, checks);
+    Ok(facts)
+}
+
+fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
+    let mut facts = inspect_hooks(values, checks)?;
     if !facts.layout.repo.try_exists()? {
         return Ok(());
     }

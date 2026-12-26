@@ -151,10 +151,10 @@ pub(crate) fn apply(
             "Installation or release changed. Reopen and check again.",
         ));
     }
+    crate::external::publish::write(&pending, &format!("v{}", release.version()))?;
     if release.version() == crate::domain::update::CURRENT {
         return complete(install.exe, release, &pending, progress);
     }
-    crate::external::publish::write(&pending, &format!("v{}", release.version()))?;
     let binary = install_release(install, &release, &original, &progress)?;
     complete(binary, release, &pending, progress)
 }

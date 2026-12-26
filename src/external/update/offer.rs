@@ -1,4 +1,4 @@
-use super::{CURRENT, Installation, Method, Release, brew, release};
+use super::{CURRENT, Installation, Method, Release, brew, installed, release};
 use std::io;
 
 #[derive(Default)]
@@ -8,6 +8,22 @@ pub(crate) struct Offer {
 }
 
 impl Offer {
+    pub(super) fn refresh(release: Release) -> Self {
+        Self {
+            release: Some(release),
+            notice: Some("Skills and hooks need a refresh. Run orch update apply.".into()),
+        }
+    }
+
+    pub(super) fn with_refresh(self) -> io::Result<Self> {
+        if self.release.is_none()
+            && let Some(release) = installed::refresh()?
+        {
+            return Ok(Self::refresh(release));
+        }
+        Ok(self)
+    }
+
     pub(crate) fn summary(&self, shown: usize) -> String {
         match (&self.release, &self.notice) {
             (Some(release), Some(notice))
@@ -25,15 +41,11 @@ impl Offer {
 
 impl Installation {
     pub(super) fn offer(&self, seconds: u64, applying: bool) -> io::Result<Offer> {
-        let mut offer = self.offer_from(release::latest(seconds), seconds, applying)?;
-        if offer.release.is_none() {
-            offer.release = super::installed::refresh()?;
-            if offer.release.is_some() {
-                offer.notice =
-                    Some("Skills and hooks need a refresh. Run orch update apply.".into());
-            }
+        if let Some(release) = installed::pending()? {
+            return Ok(Offer::refresh(release));
         }
-        Ok(offer)
+        self.offer_from(release::latest(seconds), seconds, applying)?
+            .with_refresh()
     }
 
     pub(super) fn offer_from(

@@ -88,8 +88,7 @@ pub(crate) fn hook() -> io::Result<Offer> {
 }
 
 pub(crate) fn offer(id: &str) -> io::Result<Offer> {
-    let offer = cache::offer(id, super::CHECK_SECONDS, Fetch::Wait)?
-        .ok_or_else(|| io::Error::other("The update check did not complete."))?;
+    let offer = popup_offer(id)?;
     if let Some(r) = &offer.release
         && identity()? == id
     {
@@ -99,6 +98,17 @@ pub(crate) fn offer(id: &str) -> io::Result<Offer> {
         })?;
     }
     Ok(offer)
+}
+
+fn popup_offer(id: &str) -> io::Result<Offer> {
+    let cached = cache::offer(id, super::CHECK_SECONDS, Fetch::Wait);
+    let _check = super::locks::check(&super::locks::folder()?).map_err(super::locks::busy)?;
+    if let Some(release) = super::installed::pending()? {
+        return Ok(Offer::refresh(release));
+    }
+    cached?
+        .ok_or_else(|| io::Error::other("The update check did not complete."))?
+        .with_refresh()
 }
 
 pub(crate) fn watch() -> io::Result<()> {

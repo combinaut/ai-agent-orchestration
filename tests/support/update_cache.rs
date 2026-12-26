@@ -1,10 +1,43 @@
 use super::{CURL, DIRECT, Kit, script};
 use std::{
     fs,
+    io::Write,
     process::Stdio,
     thread,
     time::{Duration, Instant},
 };
+
+#[test]
+fn popup_retries_pending_setup_after_cached_release_check() {
+    use super::{
+        popup::start,
+        terminal::{Screen, terminal},
+    };
+    let kit = Kit::new(DIRECT);
+    script(
+        &kit.file("curl"),
+        &super::CURL.replace("99.0.0", env!("CARGO_PKG_VERSION")),
+    );
+    assert_eq!(kit.run("hook", true).stdout, Vec::<u8>::new());
+    let state = kit.file(".orch/state");
+    fs::create_dir_all(&state).unwrap();
+    fs::write(
+        state.join("update.refresh"),
+        format!("v{}", env!("CARGO_PKG_VERSION")),
+    )
+    .unwrap();
+    script(&kit.file("git"), "exit 1");
+    let (mut master, slave) = terminal();
+    let child = start(&kit, "update", &slave);
+    let mut screen = Screen::ready(&mut master);
+    screen.wait_for(&mut master, "need a refresh");
+    master.write_all(b"u").unwrap();
+    let result = screen.wait_for(&mut master, "Update failed");
+    assert!(result.contains("orch setup failed"), "{result}");
+    master.write_all(b"\x1b").unwrap();
+    assert!(child.0.wait().unwrap().success());
+    assert!(state.join("update.refresh").exists());
+}
 
 #[test]
 fn twenty_hooks_share_one_fetch() {
