@@ -162,3 +162,26 @@ fn skill_links_stay_grouped_in_manifest_order() {
     assert_eq!(paths[1], f.layout.home.join(".agents/skills/one"));
     assert_eq!(paths[2], f.layout.claude().join("skills/two"));
 }
+
+#[test]
+fn retired_todo_skill_removes_only_manifest_links_to_the_old_kit() {
+    let mut f = fixture();
+    for base in [
+        f.layout.claude(),
+        f.layout.home.join(".agents"),
+        f.layout.plugin(),
+    ] {
+        let path = base.join("skills/todo-panel");
+        let remove = Action::Remove(path.clone());
+        f.manifest = Some([path.clone()].into());
+        f.entries.insert(path.clone(), link("/mine/todo-panel"));
+        assert!(!plan(&f).contains(&remove));
+        f.entries.insert(
+            path,
+            link("/home/me/.claude/ai-agent-orchestration/skills/todo-panel"),
+        );
+        assert!(plan(&f).contains(&remove));
+        f.manifest = None;
+        assert!(!plan(&f).contains(&remove));
+    }
+}
