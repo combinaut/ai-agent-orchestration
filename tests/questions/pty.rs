@@ -37,6 +37,12 @@ pub(super) fn run_pane_command(d: &Path, command: &str) {
     drop(slave);
     let screen = picture(&mut master, b"\x1b[?2026l");
     assert!(screen.contains("why"), "{screen:?}");
+    let out = super::command(d, true)
+        .env("ROWS", OPEN)
+        .args(["why", "why.md"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(73));
     master.write_all(b"\x03").unwrap();
     exit(&child, 0);
 }

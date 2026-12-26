@@ -64,12 +64,6 @@ impl<'a> Session<'a> {
         }
         let title = format!("Q: {slug}");
         let opening = path.with_extension("opening");
-        let rows = self.list()?;
-        let panes = Panes(&rows);
-        if let Some(id) = panes.exact(&title) {
-            remove(&opening)?;
-            return Err(Error::Duplicate(id.into()));
-        }
         if std::path::absolute(input)?
             .parent()
             .map(Path::canonicalize)
@@ -80,11 +74,26 @@ impl<'a> Session<'a> {
         {
             return Err(Error::Canonical(path.into()));
         }
+        let mut rows = self.list()?;
+        if let Some(id) = Panes(&rows).exact(&title) {
+            remove(&opening)?;
+            self.replace_shell(path, id)?;
+            let closed = id.to_owned();
+            rows.retain(|row| row["pane_id"] != closed);
+        }
+        let panes = Panes(&rows);
         if opening.try_exists()? {
             self.recover(&opening, &panes)?;
             return self.split(path, &title, &Panes(&self.list()?), caller);
         }
         self.split(path, &title, &panes, caller)
+    }
+    fn replace_shell(&self, path: &Path, id: &str) -> Result<()> {
+        match super::Document::acquire(path) {
+            Ok(_lease) => self.stop(id),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => Err(Error::Duplicate(id.into())),
+            Err(e) => Err(e.into()),
+        }
     }
     fn split(&self, path: &Path, title: &str, panes: &Panes<'_>, caller: &str) -> Result<()> {
         let asker = path.with_extension("asker-pane");

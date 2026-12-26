@@ -103,6 +103,7 @@ impl App {
         }
     }
     fn drive(&mut self) -> io::Result<ExitCode> {
+        let _lease = self.doc.lease()?;
         self.stop = window::signals()?;
         let parent = rustix::process::getppid();
         let (mut guard, mut term) = window::Screen::enter()?;

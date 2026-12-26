@@ -117,6 +117,8 @@ fn invalid_and_failed() {
         assert_eq!(run(args, ROWS, ""), 64);
     }
 
+    let lease = fs::File::create(d.join("why.live")).unwrap();
+    lease.lock().unwrap();
     assert_eq!(run(&["why", "why.md"], OPEN, ""), 73);
     assert_eq!(run(&["why", "why.md"], "[]", ""), 69);
     assert_eq!(run(&["why", "why.md"], ROWS, "rename"), 1);

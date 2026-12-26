@@ -40,7 +40,7 @@ pub(crate) fn now() -> f64 {
     jiff::Timestamp::now().as_duration().as_secs_f64()
 }
 
-fn try_lock(path: &Path) -> std::io::Result<std::fs::File> {
+pub(crate) fn try_lock(path: &Path) -> std::io::Result<std::fs::File> {
     let file = std::fs::File::options()
         .create(true)
         .append(true)

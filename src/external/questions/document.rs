@@ -13,6 +13,12 @@ pub(crate) struct Document {
     pub(crate) question: Question,
 }
 impl Document {
+    pub(crate) fn lease(&self) -> io::Result<fs::File> {
+        Self::acquire(&self.path)
+    }
+    pub(super) fn acquire(path: &Path) -> io::Result<fs::File> {
+        crate::external::popup::try_lock(&path.with_extension("live"))
+    }
     pub(crate) fn read(path: &Path) -> io::Result<Self> {
         if path.extension().is_none_or(|e| e != "md")
             || !path.file_stem().and_then(|s| s.to_str()).is_some_and(valid)
