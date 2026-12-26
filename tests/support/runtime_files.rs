@@ -128,7 +128,7 @@ fn setup_converts_global_legacy_keys() {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(
         &path,
-        "legacy.extra_pattern='TODO|FIXME'\nlegacy.exempt_paths=['a.js']\npr.author='mine'",
+        "pr.author='mine'\n[legacy]\n# keep me\nextra_pattern='TODO|FIXME'\nexempt_paths=['a.js']",
     )
     .unwrap();
     let setup = || {
@@ -139,7 +139,10 @@ fn setup_converts_global_legacy_keys() {
     let notes = setup();
     let text = fs::read_to_string(path).unwrap();
     assert!(text.contains("TODO|FIXME") && text.contains("exempt") && text.contains("mine"));
-    assert!(text.contains("# legacy.extra_pattern") && text.contains("# legacy.exempt_paths"));
+    assert!(
+        text.contains("# keep me\n# legacy.extra_pattern")
+            && text.contains("# legacy.exempt_paths")
+    );
     assert_eq!(notes.matches("[[legacy.rules]]").count(), 1, "{notes}");
     assert!(
         notes.contains("repo's .orchestration.local.toml") && notes.contains("exempt ="),

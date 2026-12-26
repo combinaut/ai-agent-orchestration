@@ -37,24 +37,15 @@ pub(crate) fn global_legacy(path: &Path, text: &str) -> Result<Option<(String, S
     let Some(section) = doc.get_mut("legacy").and_then(Item::as_table_like_mut) else {
         return Ok(None);
     };
-    let mut snippet = DocumentMut::new();
-    snippet["legacy"] = Item::Table(toml_edit::Table::new());
-    let mut saved = Vec::new();
-    for key in ["extra_pattern", "exempt_paths"] {
-        if let Some(value) = section.remove(key) {
-            saved.push(format!("legacy.{key} = {value}"));
-            snippet["legacy"][key] = value;
-        }
-    }
+    let (snippet, saved) = retired_keys(section);
     if saved.is_empty() {
         return Ok(None);
     }
     let change = convert(path, &snippet.to_string())?
         .ok_or_else(|| Error::Refused("Cannot convert legacy settings".into()))?;
     let mut updated = format!("{doc}\n");
-    for line in saved.iter().flat_map(|entry| entry.lines()) {
-        updated.push_str("# ");
-        updated.push_str(line);
+    for entry in saved {
+        updated.push_str(&entry);
         updated.push('\n');
     }
     let note = format!(
@@ -127,4 +118,24 @@ fn convert_keys(
         changes.push("legacy.extra_pattern -> [[legacy.rules]]");
     }
     Ok(changes)
+}
+
+fn retired_keys(section: &mut dyn toml_edit::TableLike) -> (DocumentMut, Vec<String>) {
+    let mut snippet = DocumentMut::new();
+    snippet["legacy"] = Item::Table(toml_edit::Table::new());
+    let mut saved = Vec::new();
+    for key in ["extra_pattern", "exempt_paths"] {
+        let prefix = section
+            .key(key)
+            .and_then(|name| name.leaf_decor().prefix())
+            .and_then(toml_edit::RawString::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        if let Some(value) = section.remove(key) {
+            let commented = value.to_string().replace('\n', "\n# ");
+            saved.push(format!("{prefix}# legacy.{key} = {commented}"));
+            snippet["legacy"][key] = value;
+        }
+    }
+    (snippet, saved)
 }

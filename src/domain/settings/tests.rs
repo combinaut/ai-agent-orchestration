@@ -168,3 +168,20 @@ fn missing_model_settings() {
     assert_eq!(values["ORCH_CURSOR_WORKER_MODEL"], "active");
     assert!(values["ORCH_PROVIDERS"].contains("cursor"));
 }
+
+#[test]
+fn committed_legacy_keys_require_manual_edits() {
+    for (key, replacement) in [
+        ("extra_pattern", "[[legacy.rules]]"),
+        ("exempt_paths", "legacy.exempt"),
+    ] {
+        let text = format!("legacy.{key}='old'");
+        let error = repo(".orchestration.toml", &text, false)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains(replacement) && !error.contains("orch setup"),
+            "{error}"
+        );
+    }
+}
