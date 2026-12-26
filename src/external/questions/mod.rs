@@ -39,7 +39,11 @@ pub(crate) enum Error {
     #[error("to-do pane not found")]
     Anchor,
     #[error("question is not a regular file: {0}")]
+    NotFile(PathBuf),
+    #[error("question file does not exist: {0}")]
     Missing(PathBuf),
+    #[error("question file is empty: {0}")]
+    Empty(PathBuf),
     #[error("question file must be {0}")]
     Canonical(PathBuf),
     #[error(transparent)]
@@ -61,7 +65,7 @@ impl Error {
         const TIMEOUT: u8 = 124;
         match self {
             Self::Usage | Self::Slug(_) => USAGE,
-            Self::Missing(_) | Self::Canonical(_) => INPUT,
+            Self::Missing(_) | Self::NotFile(_) | Self::Empty(_) | Self::Canonical(_) => INPUT,
             Self::Anchor => UNAVAILABLE,
             Self::Duplicate(_) => CREATE,
             Self::Io(e) | Self::Agent(agents::Error::Io(e)) => match e.kind() {

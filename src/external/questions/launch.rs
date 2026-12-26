@@ -27,7 +27,12 @@ impl<'a> Session<'a> {
         Ok(std::mem::take(rows))
     }
     fn stop(&self, id: &str) -> Result<()> {
-        Ok(pane::close(&self.client, id, self.values, self.home)?)
+        Ok(pane::close_question(
+            &self.client,
+            id,
+            self.values,
+            self.home,
+        )?)
     }
     pub(super) fn close(&self, slug: &str) -> Result<()> {
         if let Some(id) = Panes(&self.list()?).exact(&format!("Q: {slug}")) {
@@ -48,8 +53,14 @@ impl<'a> Session<'a> {
         Ok(())
     }
     pub(super) fn open(&self, path: &Path, slug: &str, input: &Path, caller: &str) -> Result<()> {
-        if !input.is_file() {
+        if !input.try_exists()? {
             return Err(Error::Missing(input.into()));
+        }
+        if !input.is_file() {
+            return Err(Error::NotFile(input.into()));
+        }
+        if fs::read_to_string(input)?.trim().is_empty() {
+            return Err(Error::Empty(input.into()));
         }
         let title = format!("Q: {slug}");
         let opening = path.with_extension("opening");

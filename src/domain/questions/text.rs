@@ -38,6 +38,9 @@ impl Question {
             options,
         }
     }
+    pub(crate) fn has_options(&self) -> bool {
+        self.options.as_ref().is_some_and(|map| !map.is_empty())
+    }
     pub(crate) fn option_label(&self, id: char) -> Option<&str> {
         self.options.as_ref()?.get(&id).map(String::as_str)
     }

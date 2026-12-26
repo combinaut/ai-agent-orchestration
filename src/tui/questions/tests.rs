@@ -30,6 +30,7 @@ fn escape_closes_and_q_keeps_the_popup_open() {
     let path = dir.path().join("why.md");
     fs::write(&path, "# Why").unwrap();
     let mut app = App::new(&path).unwrap();
+    assert!(!draw(&mut app, 100, 20).contains("1-9 answer"));
     for key in ['q', 'Q'] {
         press(&mut app, Key::Char(key));
     }

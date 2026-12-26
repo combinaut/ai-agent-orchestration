@@ -60,8 +60,15 @@ fn hide_and_close() {
     let run = |verb: &str| {
         command(d, false)
             .env("ROWS", OPEN)
+            .env("FAIL", "get")
             .args(["ask", verb, "why"])
-            .status()
+            .output()
+            .map(|out| {
+                if out.status.success() {
+                    assert!(out.stderr.is_empty(), "{out:?}");
+                }
+                out.status
+            })
             .unwrap()
     };
     assert_eq!(run("why").code(), Some(66));
@@ -73,6 +80,25 @@ fn hide_and_close() {
     assert!(!d.join("why.12.answer.seen").exists());
     assert!(!d.join("why.asker-pane").exists());
 }
+#[test]
+fn missing_and_empty_questions() {
+    let root = fixture();
+    let dir = root.path();
+    fs::write(dir.join("why.md"), "  \n").unwrap();
+    for (file, problem) in [("missing.md", "does not exist"), ("why.md", "empty")] {
+        let out = command(dir, false)
+            .args(["ask", "why", file])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(66), "{out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(problem),
+            "{out:?}"
+        );
+    }
+    assert!(!dir.join("calls").exists());
+}
+
 #[test]
 fn invalid_and_failed() {
     let root = fixture();
