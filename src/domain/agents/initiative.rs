@@ -9,7 +9,9 @@ pub(crate) fn filled(text: &str) -> bool {
         .filter_map(|s| s.split_once(':'))
         .any(|(key, value)| {
             let value = value.trim_matches(markup);
-            key.trim_matches(markup).trim_start_matches("- ") == label && !value.is_empty() && value != placeholder
+            key.trim_matches(markup).trim_start_matches("- ") == label
+                && !value.is_empty()
+                && value != placeholder
         })
 }
 
@@ -108,5 +110,8 @@ fn marked_steps_and_freshness() {
 fn handoff_template() {
     let template = include_str!("../../../skills/architect/references/handoff.md");
     assert!(!filled(template));
-    assert!(filled(&template.replace("<what changed in `initiative_<initiative>.md`, or none>", "none")));
+    assert!(filled(&template.replace(
+        "<what changed in `initiative_<initiative>.md`, or none>",
+        "none"
+    )));
 }
