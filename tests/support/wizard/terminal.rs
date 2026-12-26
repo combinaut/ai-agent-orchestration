@@ -38,6 +38,12 @@ pub(super) fn launch_with(root: &Path, slave: &fs::File, adapter: &str) -> termi
             .unwrap(),
     )
 }
+pub(super) fn stopped(master: &mut fs::File, child: &terminal::Popup) {
+    let output = terminal::picture(master, b"Setup stopped. Run the same line again to go on.");
+    assert!(output.contains("\x1b[?1049l"), "{output}");
+    assert_eq!(exit(child).code(), Some(1));
+}
+
 pub(super) fn exit(child: &terminal::Popup) -> subprocess::ExitStatus {
     child
         .0

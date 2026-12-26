@@ -5,7 +5,8 @@ const DONE: &str = "Change settings any time: orch setup";
 
 #[path = "wizard/terminal.rs"]
 mod driver;
-use driver::{exit, launch, launch_with};
+use driver::{exit, launch, launch_with, stopped};
+
 fn wizard(root: &Path, first: bool) {
     use std::io::Write;
     use terminal::{picture, restored, terminal};
@@ -24,15 +25,16 @@ fn wizard(root: &Path, first: bool) {
         );
         assert!(!done.contains("Restart Herdr"), "{done}");
         master.write_all(b"\r").unwrap();
+        picture(&mut master, b"\x1b[?1049l");
+        assert_eq!(exit(&child).code(), Some(0));
     } else {
         master.write_all(&[b'\r'; 6]).unwrap();
         screen.wait_for(&mut master, "up to date");
         master.write_all(b"\x1b").unwrap();
         screen.wait_for(&mut master, "Stop setup?");
         master.write_all(b"\r").unwrap();
+        stopped(&mut master, &child);
     }
-    picture(&mut master, b"\x1b[?1049l");
-    assert_eq!(exit(&child).code(), Some(0));
     restored(&slave, &before);
 }
 
@@ -53,11 +55,7 @@ fn termination_restores_wizard_and_leaves_install_unapplied() {
     );
     let pid = Pid::from_raw(child.0.pid().try_into().unwrap()).unwrap();
     kill_process(pid, Signal::TERM).unwrap();
-    picture(&mut master, b"\x1b[?1049l");
-    assert_eq!(
-        exit(&child).code(),
-        Some(128 + u32::try_from(Signal::TERM.as_raw()).unwrap())
-    );
+    stopped(&mut master, &child);
     restored(&slave, &before);
     assert!(!root.join(".claude/ai-agent-orchestration").exists());
     assert!(!root.join(".claude/.orch-links").exists());
@@ -120,8 +118,7 @@ fn wizard_confirms_stop_and_shows_live_sessions() {
     master.write_all(b"\x1b").unwrap();
     screen.wait_for(&mut master, "Stop");
     master.write_all(b"\r").unwrap();
-    terminal::picture(&mut master, b"\x1b[?1049l");
-    assert!(exit(&child).success());
+    stopped(&mut master, &child);
     assert!(root.join(".orch/setup/journal/complete").exists());
 }
 

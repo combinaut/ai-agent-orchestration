@@ -16,6 +16,6 @@ fn signed_in_github_login_fills_author() {
     master.write_all(b"\r\r\r").unwrap();
     screen.wait_for(&mut master, "octocat");
     master.write_all(b"\x03").unwrap();
-    terminal::picture(&mut master, b"\x1b[?1049l");
-    assert!(exit(&child).success());
+    stopped(&mut master, &child);
+    assert!(!root.join(".orch/setup/journal/complete").exists());
 }

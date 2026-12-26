@@ -23,7 +23,9 @@ fi
     fs::write(fake, script).unwrap();
     let output = remove(root);
     assert!(
-        output.contains("Kept") && output.contains("server_not_running"),
+        output.contains("Kept")
+            && output.contains("Start Herdr and run: for id in combinaut.todo; do herdr plugin unlink \"$id\"; done")
+            && !output.contains("server_not_running"),
         "{output}"
     );
     assert!(!root.join(".local/bin/heavy-slot").is_symlink());
