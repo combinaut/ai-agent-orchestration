@@ -36,14 +36,19 @@ pub(crate) fn restored<'a>(
         .as_array()?
         .iter()
         .find_map(|workspace| {
-            if workspace["label"] != "Coordinator"
-                || workspace["pane_count"] != 1
-                || workspace["tab_count"] != 1
-            {
+            if workspace["label"] != "Coordinator" || workspace["tab_count"] != 1 {
                 return None;
             }
             let id = workspace["workspace_id"].as_str()?;
-            let row = panes.iter().find(|row| row["workspace_id"] == id)?;
+            let views: Vec<_> = panes
+                .iter()
+                .filter(|row| row["workspace_id"] == id)
+                .collect();
+            let mut candidates = views.iter().copied().filter(|row| row["label"] != "To-do");
+            let row = candidates.next()?;
+            if candidates.next().is_some() || workspace["pane_count"] != views.len() {
+                return None;
+            }
             let pane_id = pane(row).ok()?;
             if row["agent_status"] != "unknown"
                 || agents.iter().any(|agent| agent["pane_id"] == pane_id)
@@ -159,4 +164,15 @@ fn shell_prompt_after_output() {
         assert!(empty_prompt(&format!("old output\n{prompt}\n")));
         assert!(!empty_prompt(&format!("{prompt} draft")));
     }
+}
+
+#[test]
+fn restored_coordinator_ignores_todo_pane() {
+    let workspaces = serde_json::json!({"workspaces":[{"label":"Coordinator","workspace_id":"w","pane_count":2,"tab_count":1}]});
+    let panes = serde_json::json!({"panes":[{"workspace_id":"w","label":"To-do","pane_id":"t"},{"workspace_id":"w","pane_id":"p","agent_status":"unknown"}]});
+    let listing = serde_json::json!({"agents":[]});
+    assert_eq!(
+        restored(&workspaces, &panes, &listing, |_| true).unwrap()["pane_id"],
+        "p"
+    );
 }

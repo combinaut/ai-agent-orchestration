@@ -125,7 +125,9 @@ fn pending(paths: &Paths, agent: &Value, deadline: Instant) -> Option<Value> {
     if live["sessionId"] != record["session"] || process_mark(&live)? != &record["mark"] {
         return None;
     }
-    if agent["agent_status"] == "idle" && cancelled(&path, pane, deadline) {
+    if matches!(agent["agent_status"].as_str(), Some("idle" | "done"))
+        && cancelled(&path, pane, deadline)
+    {
         return None;
     }
     Some(record)
@@ -162,9 +164,6 @@ fn cancelled(path: &std::path::Path, pane: &str, deadline: Instant) -> bool {
         return false;
     };
     let frame = String::from_utf8_lossy(&bytes);
-    if frame.contains("Ask ·") || frame.contains("Esc to cancel") {
-        return false;
-    }
     if crate::domain::agents::composer::typed(&frame).is_some() {
         let _ = fs::remove_file(path);
         return true;

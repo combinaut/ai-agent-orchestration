@@ -46,6 +46,7 @@ fn startup_error(client: &Client, error: Error) -> Error {
             "Herdr not found at {}. Run orch setup.",
             client.bin
         )),
+        Error::Io(e) => Error::Message(format!("Herdr at {}: {e}", client.bin)),
         other => other,
     }
 }

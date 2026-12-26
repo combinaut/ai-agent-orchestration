@@ -47,7 +47,13 @@ fn merge(agents: &[serde_json::Value], statuses: &mut BTreeMap<String, Status>) 
             continue;
         };
         for question in questions.iter().filter_map(serde_json::Value::as_str) {
-            items.push(format!("{question} -> {}", text(agent, "pane_id")));
+            let name = text(agent, "name");
+            let label = if name.is_empty() {
+                text(agent, "pane_id")
+            } else {
+                name
+            };
+            items.push(format!("{question} -> {label}"));
         }
     }
 }

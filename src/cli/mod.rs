@@ -1,5 +1,6 @@
 mod agents;
 mod architect;
+mod claude_hooks;
 mod gate;
 mod github;
 mod guard;
@@ -156,11 +157,8 @@ fn route(command: Command) -> ExitCode {
         Command::Update { action } => panel(update::run(action)),
         Command::Guard(opts) => guard::run(opts),
         Command::Agents => agents::run(),
-        Command::ClaudeEvent => claude_event(),
-        Command::ClaudeResume { session } => {
-            let _ = crate::external::agents::restore::wake(&session);
-            ExitCode::SUCCESS
-        }
+        Command::ClaudeEvent => claude_hooks::event(),
+        Command::ClaudeResume { session } => claude_hooks::resume(&session),
         Command::Session(action) => action.run(),
         Command::Slot { args } => slot_status(args),
         Command::Sidebar { action } => sidebar::run(action),
@@ -195,8 +193,3 @@ use output::{
     Popup, ask, interactive, one_line, open, panel, parse_error, report_error, slot_status, status,
     trailing,
 };
-
-fn claude_event() -> ExitCode {
-    let _ = crate::external::agents::questions::hook();
-    ExitCode::SUCCESS
-}

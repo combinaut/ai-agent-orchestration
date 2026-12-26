@@ -177,7 +177,9 @@ fn owner(item: &Item) -> String {
     let row = &item.row;
     let heading = crate::domain::todo::follow::visible_heading(&row.heading, &row.source);
     printable(if heading.is_empty() || heading == row.source {
-        row.wait().owner
+        row.text
+            .rsplit_once(" -> ")
+            .map_or(row.wait().owner, |(_, name)| name)
     } else {
         heading
     })

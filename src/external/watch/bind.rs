@@ -74,24 +74,9 @@ pub(crate) fn renew(paths: &Paths, id: &str, clear: bool) -> bool {
         "coordinator.json".into(),
     ] {
         let dest = dir.join(&name);
-        let Ok(meta) = dest.symlink_metadata() else {
+        let Some(binding) = existing(&dest) else {
             continue;
         };
-        if !meta.is_file()
-            || meta.uid() != rustix::process::getuid().as_raw()
-            || meta.mode() & 0o7777 != 0o600
-        {
-            continue;
-        }
-        let Ok(data) = read(&dest, 65536) else {
-            continue;
-        };
-        let Ok(binding) = serde_json::from_str::<Value>(&data) else {
-            continue;
-        };
-        if binding["runtime"] == "codex" {
-            continue;
-        }
         if clear {
             let _ = save(root, &dest, Some(id), Some(&binding));
         } else if binding["session_id"] == id && save(root, &dest, Some(id), None).is_ok() {
@@ -125,4 +110,16 @@ fn save(root: &Path, dest: &Path, expected: Option<&str>, prior: Option<&Value>)
     }
     let binding = json!({"pid":pid,"socket":socket,"token":token,"session_id":record["sessionId"],"proc_start":mark});
     atomic(dest, &serde_json::to_vec(&binding)?)
+}
+
+fn existing(dest: &Path) -> Option<Value> {
+    let meta = dest.symlink_metadata().ok()?;
+    if !meta.is_file()
+        || meta.uid() != rustix::process::getuid().as_raw()
+        || meta.mode() & 0o7777 != 0o600
+    {
+        return None;
+    }
+    let binding: Value = serde_json::from_str(&read(dest, 65536).ok()?).ok()?;
+    (binding["runtime"] != "codex").then_some(binding)
 }
