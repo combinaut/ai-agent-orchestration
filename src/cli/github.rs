@@ -49,6 +49,11 @@ fn poll(args: &[String]) -> Result<u8> {
         eprintln!("{POLL_HELP}\norch github poll: missing gh arguments");
         return Ok(2);
     }
+    let words = args.iter().map(String::as_str).collect::<Vec<_>>();
+    if !crate::domain::reviews::github::poll::read_only(&words) {
+        eprintln!("{}", crate::domain::reviews::github::poll::REFUSAL);
+        return Ok(2);
+    }
     let reply = Client::new()?.invoke(&Request {
         args,
         input: None,

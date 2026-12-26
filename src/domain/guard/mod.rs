@@ -118,6 +118,12 @@ impl Scan<'_> {
         let direct = s.candidates(&words).find_map(|w| {
             let (exe, args) = w.split_first()?;
             match base(exe) {
+                "orch" if args.starts_with(&["github", "poll"]) => {
+                    let poll = &args[2..];
+                    use crate::domain::reviews::github::poll::{REFUSAL, read_only};
+                    (!matches!(poll, [] | ["-h" | "--help", ..]) && !read_only(poll))
+                        .then(|| REFUSAL.into())
+                }
                 "git" => git::check(self.facts, cwd, args, raw, sequence),
                 "pkill" | "killall" => processes::direct(w),
                 "rg" | "fd" | "find" => search::check(self.facts, cwd, base(exe), args),

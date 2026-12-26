@@ -23,6 +23,7 @@ fn main() -> ExitCode {
     contracts::chained_alias();
     contracts::writes();
     contracts::poll_help_and_empty();
+    poll_reads_only();
     poll();
     contracts::lock_stays_with_poller();
     corrupt();
@@ -70,6 +71,48 @@ fn sandbox(path: &Path) -> Command {
         .arg("github");
     cmd
 }
+fn poll_reads_only() {
+    for args in [
+        &["pr", "merge", "5"][..],
+        &["api", "-X", "DELETE", "repos/a/b"],
+        &["api", "repos/a/b", "-f", "title=test"],
+        &["alias", "set", "x", "list"],
+        &[
+            "api",
+            "graphql",
+            "-f",
+            "query=query { viewer { login } } mutation { test }",
+        ],
+        &["api", "graphql", "-F", "query=@file"],
+        &["api", "--input", "data", "repos/a/b"],
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let out = sandbox(root.path())
+            .arg("poll")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("orch github write"));
+        assert!(!root.path().join("github.json").exists());
+    }
+    for args in [
+        &["pr", "view", "5"][..],
+        &["run", "list"],
+        &["api", "repos/a/b"],
+        &["api", "-XGET", "repos/a/b", "-f", "page=1"],
+        &["api", "graphql", "-f", "query=query { viewer { login } }"],
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let out = sandbox(root.path())
+            .env("FAKE_GH", "echo")
+            .arg("poll")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(23), "{args:?}: {out:?}");
+    }
+}
 fn poll() {
     let root = tempfile::tempdir().unwrap();
     let mut cmd = sandbox(root.path());
@@ -88,7 +131,10 @@ fn poll() {
 fn corrupt() {
     let root = tempfile::tempdir().unwrap();
     fs::write(root.path().join("github.json"), "[").unwrap();
-    let result = sandbox(root.path()).args(["poll", "api"]).output().unwrap();
+    let result = sandbox(root.path())
+        .args(["poll", "api", "user"])
+        .output()
+        .unwrap();
     assert_eq!(result.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&result.stderr).contains("cooldown 60s"));
 }

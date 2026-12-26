@@ -142,6 +142,20 @@ fn kit_wrappers_check_their_commands() {
     }
 }
 #[test]
+fn github_poll_rejects_writes() {
+    use super::tests::FIXTURE;
+    for command in [
+        "orch github poll pr create --body 'Generated with Codex'",
+        "orch github poll api -X DELETE repos/a/b",
+    ] {
+        assert!(matches!(
+            decide(&FIXTURE, command, Path::new("/")),
+            Decision::Deny(_)
+        ));
+    }
+}
+
+#[test]
 fn github_shell_aliases_check_the_body() {
     use super::tests::FIXTURE;
     for exe in ["gh", "github-write", "orch github write"] {
