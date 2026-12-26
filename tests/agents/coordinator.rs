@@ -144,6 +144,7 @@ pub(super) fn checks() -> Result {
     ] {
         check(case, inside)?;
     }
+    check("missing-claude", false)?;
     concurrent_start()?;
     question_hook()?;
     restored_chat()

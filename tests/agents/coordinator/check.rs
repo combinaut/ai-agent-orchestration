@@ -12,7 +12,9 @@ pub(super) fn check(case: &str, inside: bool) -> Result {
     } else {
         "/usr/bin/true"
     };
-    symlink(claude, home.join("claude"))?;
+    if case != "missing-claude" {
+        symlink(claude, home.join("claude"))?;
+    }
     let out = worker(home)?
         .arg("start")
         .env("PATH", home)
@@ -20,6 +22,11 @@ pub(super) fn check(case: &str, inside: bool) -> Result {
         .env("START_CASE", case)
         .env("HERDR_ENV", if inside { "1" } else { "0" })
         .output()?;
+    if case == "missing-claude" {
+        assert!(!out.status.success());
+        assert!(String::from_utf8(out.stderr)?.contains("Install Claude"));
+        return Ok(());
+    }
     if signed_out {
         assert!(!out.status.success());
         let error = String::from_utf8(out.stderr)?;

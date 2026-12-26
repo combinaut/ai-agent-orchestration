@@ -12,7 +12,16 @@ use std::{
 };
 
 pub(crate) fn run() -> Result<()> {
-    if !child::run("claude", |c| c.args(["auth", "status"])).is_ok_and(|o| o.status.success()) {
+    let auth = child::run("claude", |c| c.args(["auth", "status"]));
+    if auth
+        .as_ref()
+        .is_err_and(|err| err.kind() == io::ErrorKind::NotFound)
+    {
+        return Err(Error::Unavailable(
+            "Install Claude Code with npm install -g @anthropic-ai/claude-code, then sign in with claude auth login.",
+        ));
+    }
+    if !auth.is_ok_and(|o| o.status.success()) {
         return Err(Error::Unavailable(
             "Sign in with claude auth login, then retry.",
         ));
