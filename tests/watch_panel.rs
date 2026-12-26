@@ -77,9 +77,9 @@ fn workspace_status_routes_answer_to_its_architect() {
     let path = setup(root, "workspace-w1");
     run(root, "inbox");
     let text = fs::read_to_string(root.join("messages")).unwrap();
-    assert!(
-        text.contains("TODO ANSWER owner=w1 id=todo-abc architect=workspace-w1: Deploy? = Yes")
-    );
+    assert!(text.contains(
+        "TODO ANSWER owner=w1 id=todo-abc architect=workspace-w1: Deploy? = Yes. No reply needed."
+    ));
     assert!(fs::read_to_string(path).unwrap().contains("delivered_at"));
 }
 fn peers(root: &Path) {

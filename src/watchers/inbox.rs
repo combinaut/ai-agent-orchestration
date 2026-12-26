@@ -89,7 +89,7 @@ fn dispatch(
             && a.text.starts_with("WORKER WAITING ")
             && a.text.contains(" ESCALATE "));
     if a.text.starts_with("TODO ANSWER ") && item.mode == "todo" {
-        return panel(db, paths, item, &line, now);
+        return panel(db, paths, item, now);
     }
     if item.position.is_some() && !action && !direct && item.mode != "native" {
         return db.sent(item.id);
@@ -162,11 +162,15 @@ fn wake(db: &Store, paths: &Paths, item: &watch::Pending, now: i64) -> Result<()
         }
     }
 }
-fn panel(db: &Store, paths: &Paths, item: &watch::Pending, line: &str, now: i64) -> Result<()> {
+fn panel(db: &Store, paths: &Paths, item: &watch::Pending, now: i64) -> Result<()> {
     if !db.retry(item.id, now)? {
         return Ok(());
     }
-    match super::todo::submissions::deliver(paths, &item.alert, &message(item, line), now) {
+    let message = format!(
+        "todo: {}. No reply needed. [alert {}]",
+        item.alert.text, item.id
+    );
+    match super::todo::submissions::deliver(paths, &item.alert, &message, now) {
         Ok(true) => db.sent(item.id),
         Ok(false) => Ok(()),
         Err(e) => {
