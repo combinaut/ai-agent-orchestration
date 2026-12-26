@@ -20,6 +20,14 @@ impl App {
             }
             _ => (),
         }
+        if self.update_open() && key == Key::Char('u') {
+            self.update.apply();
+            return Ok(());
+        }
+        if key == Key::Char('o') && self.page == Page::Advanced && self.query.is_none() {
+            self.open_editor = true;
+            return Ok(());
+        }
         if self.side == Side::List {
             self.list_key(key);
             return Ok(());
@@ -44,10 +52,6 @@ impl App {
         if self.update_open() && self.update.scroll_key(key) {
             return Ok(());
         }
-        if self.update_open() && key == Key::Char('u') {
-            self.update.apply();
-            return Ok(());
-        }
         if self.doctor_open() && self.doctor_key(key) {
             return Ok(());
         }
@@ -55,9 +59,6 @@ impl App {
             Key::Esc if self.query.is_some() => self.leave_search(),
             Key::Esc => self.quit(),
             Key::Char('/') => self.start_search(),
-            Key::Char('o') if self.page == Page::Advanced && self.query.is_none() => {
-                self.open_editor = true;
-            }
             _ if self.sidebar_open() => self.sidebar_key(key),
             _ => return self.selected(key),
         }

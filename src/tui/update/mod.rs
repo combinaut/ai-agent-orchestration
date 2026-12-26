@@ -145,6 +145,13 @@ impl Drop for App {
     }
 }
 
+#[cfg(test)]
+pub(super) fn demo_offer() -> App {
+    let mut app = App::default().standalone(true);
+    app.open();
+    app
+}
+
 #[derive(Default)]
 enum Picker {
     #[default]
