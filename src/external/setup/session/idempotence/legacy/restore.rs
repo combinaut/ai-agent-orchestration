@@ -62,8 +62,8 @@ fn restore(home: &Path, plan: Plan) -> std::path::PathBuf {
     let error = plan.restore().unwrap_err().to_string();
     assert!(error.contains("Start Herdr"), "{error}");
     assert!(error.contains("orch uninstall"), "{error}");
-    drop(plan);
     fs::write(herdr, script).unwrap();
     let (saved, _) = Plan::load().unwrap().unwrap().restore().unwrap();
+    assert!(error.contains(&saved.display().to_string()));
     saved
 }

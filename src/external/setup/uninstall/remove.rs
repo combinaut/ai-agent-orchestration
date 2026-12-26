@@ -1,6 +1,7 @@
 use super::super::{paths, service_home, session::Lock};
 use super::{Error, Path, PathBuf, Record, apply, digest, fs, path, required_home, shared};
 use crate::domain::setup::HerdrHook;
+mod archive;
 mod files;
 use files::remove_managed_file;
 mod plugins;

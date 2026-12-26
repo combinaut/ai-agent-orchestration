@@ -80,6 +80,15 @@ trial() (
   else
     "${isolated[@]}" orch uninstall --yes --restore-legacy < /dev/null > out
   fi
+  if [ "$rev-$mode" = 321e7be7-normal ]; then
+    cp "$binary" .local/bin/orch
+    local archives=(orch-after-*)
+    test "${#archives[@]}" = 1
+    ln -s 0 "${archives[0]}/orch/setup/install.lock"
+    "${isolated[@]}" orch uninstall --yes --restore-legacy < /dev/null > out
+    test ! -e .local/bin/orch
+    grep -q 'Current work saved in' out
+  fi
   cmp .claude/settings.json before
   grep -q old .claude/coordinator/user-todo.md
   grep -q old .claude/coordinator/questions/old
