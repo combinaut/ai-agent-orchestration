@@ -136,3 +136,27 @@ fn edited_question_cannot_receive_stale_input() {
         "1 \"changed\"\n"
     );
 }
+
+#[test]
+fn full_answer_keeps_validation_visible() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("why.md");
+    fs::write(&path, "Why?").unwrap();
+    let mut app = App::new(&path).unwrap();
+    app.view.failed = true;
+    app.mode = Mode::Answer(Input::new("a".repeat(4096)));
+    press(&mut app, Key::Enter);
+    assert!(draw(&mut app, 80, 12).contains("Answer exceeds 4095 bytes."));
+}
+
+#[test]
+fn short_panes_show_the_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("why.md");
+    fs::write(&path, "Why?").unwrap();
+    let mut app = App::new(&path).unwrap();
+    app.view.failed = true;
+    for height in 1..=4 {
+        assert!(draw(&mut app, 30, height).contains("Why?"));
+    }
+}

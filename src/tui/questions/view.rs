@@ -65,6 +65,12 @@ impl App {
             Mode::Sent | Mode::Pending(_) | Mode::Exit => String::new(),
         }
     }
+    fn footer_limit(&self, height: u16) -> u16 {
+        if matches!(self.mode, Mode::Browse) {
+            return height / 2;
+        }
+        height.saturating_sub(1 + u16::from(!self.status.is_empty()))
+    }
     pub(super) fn draw(&mut self, f: &mut Frame<'_>) {
         self.view.hits.clear();
         let area = self.close_row(f, window::text_area(f.area()));
@@ -79,7 +85,7 @@ impl App {
         } else {
             widgets::height(&footer, area.width)
         };
-        let footer_height = bottom.min(area.height.saturating_sub(1).max(1));
+        let footer_height = bottom.min(self.footer_limit(area.height));
         let mut y = area.bottom() - footer_height;
         f.render_widget(
             footer.scroll((bottom - footer_height, 0)),
@@ -108,7 +114,7 @@ impl App {
     }
     fn close_row(&mut self, f: &mut Frame, mut area: Rect) -> Rect {
         self.view.close = Rect::ZERO;
-        if !area.is_empty() && matches!(self.mode, Mode::Browse | Mode::Sent) {
+        if area.height > 1 && matches!(self.mode, Mode::Browse | Mode::Sent) {
             area.height -= 1;
             let row = Rect::new(area.x, area.bottom(), area.width, 1);
             let button = window::button("esc close", false, true);
