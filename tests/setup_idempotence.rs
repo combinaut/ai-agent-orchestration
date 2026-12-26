@@ -74,10 +74,8 @@ fn herdr_hooks_are_previewed_without_installing() {
     assert!(!root.join(HOOK).exists());
     assert!(!root.join(SETTINGS).exists());
 
-    let plan = setup(
-        root,
-        &["plan", "--source", env!("CARGO_MANIFEST_DIR"), "--env", "none"],
-    );
+    let source = env!("CARGO_MANIFEST_DIR");
+    let plan = setup(root, &["plan", "--source", source, "--env", "none"]);
     assert!(!plan.contains(PLAN) && !plan.contains(CODEX_PLAN));
     setup(root, &["--env", "none"]);
     assert!(!root.join(HOOK).exists() && !root.join(CODEX_HOOK).exists());
