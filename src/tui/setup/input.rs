@@ -6,17 +6,7 @@ impl App {
         if !self.ready || self.stage == Stage::Exit {
             return;
         }
-        if let Event::Key(k) = event
-            && k.code == Key::Char('c')
-            && k.modifiers.contains(KeyModifiers::CONTROL)
-        {
-            self.visit(Stage::Exit);
-            return;
-        }
-        if self.stage == Stage::Install {
-            if matches!(event, Event::Key(k) if k.code == Key::Esc) {
-                self.visit(Stage::Exit);
-            }
+        if self.interrupted(event) {
             return;
         }
         if self.confirm == super::Confirmation::Stop {

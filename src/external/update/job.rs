@@ -67,7 +67,6 @@ pub(crate) fn run() -> io::Result<()> {
     let Some((release, binary)) =
         apply(Some((&request.tag, &request.identity)), |s| println!("{s}"))?
     else {
-        println!("{}", super::CURRENT);
         return Ok(());
     };
     if let Some(commands) = request.tools {

@@ -6,6 +6,7 @@ use std::{
 mod integrations;
 mod repo;
 pub(crate) use repo::{Conversion, convert};
+pub(crate) use repo::{global, global_legacy};
 mod document;
 mod legacy;
 pub(crate) use document::prepare;

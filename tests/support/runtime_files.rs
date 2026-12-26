@@ -101,3 +101,52 @@ fn upgrade_preserves_todo_dismissals_and_snoozes() {
         assert_eq!(fs::read_link(old.join(name)).unwrap(), dest);
     }
 }
+
+#[test]
+fn uninstall_restores_personal_settings_and_removes_generated_instructions() {
+    let tmp = home();
+    let root = tmp.path();
+    let settings = root.join(".claude/settings.json");
+    fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    fs::remove_file(root.join(".claude/CLAUDE.md")).unwrap();
+    let original = r#"{"model":"mine","theme":"dark","hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}"#;
+    fs::write(&settings, original).unwrap();
+    install(root);
+    install(root);
+    uninstall(root, &["--yes"], "");
+    assert_eq!(fs::read_to_string(settings).unwrap(), original);
+    for name in [".claude/CLAUDE.md", ".codex/AGENTS.md"] {
+        assert!(!root.join(name).exists(), "{name}");
+    }
+}
+
+#[test]
+fn setup_converts_global_legacy_keys() {
+    let temp = home();
+    let root = temp.path();
+    let path = root.join(".orch/settings.toml");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(
+        &path,
+        "pr.author='mine'\n[legacy]\n# keep me\nextra_pattern='TODO|FIXME'\nexempt_paths=['a.js']",
+    )
+    .unwrap();
+    let setup = || {
+        let output = crate::command(root, "none").output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let notes = setup();
+    let text = fs::read_to_string(path).unwrap();
+    assert!(text.contains("TODO|FIXME") && text.contains("exempt") && text.contains("mine"));
+    assert!(
+        text.contains("# keep me\n# legacy.extra_pattern")
+            && text.contains("# legacy.exempt_paths")
+    );
+    assert_eq!(notes.matches("[[legacy.rules]]").count(), 1, "{notes}");
+    assert!(
+        notes.contains("repo's .orchestration.local.toml") && notes.contains("exempt ="),
+        "{notes}"
+    );
+    assert!(!setup().contains("[[legacy.rules]]"));
+}

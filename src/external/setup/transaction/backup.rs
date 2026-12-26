@@ -52,3 +52,11 @@ fn copy_entry(path: &Path, target: &Path) -> io::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn backup_skips_vanished_source() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dest = tmp.path().join("backup");
+    copy_tree(&tmp.path().join("gone"), &dest, true).unwrap();
+    assert!(!dest.exists());
+}

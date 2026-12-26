@@ -58,9 +58,8 @@ fn remove(text: &mut String, start: &str, end: &str, nl: &str) -> Result<(), Err
     match (markers.next(), markers.next(), markers.next()) {
         (None, None, None) => (),
         (Some((a, left)), Some((b, right)), None) if a == start && b == end => {
-            let prefix = &text[..left.start];
-            let blank = prefix == nl || prefix.ends_with(&format!("{nl}{nl}"));
-            text.replace_range(left.start - usize::from(blank) * nl.len()..right.end, "");
+            let from = block_start(&text[..left.start], nl);
+            text.replace_range(from..right.end, "");
         }
         _ => return Err(Error::Refused(format!("unpaired {start} key markers"))),
     }
@@ -162,3 +161,8 @@ impl Writer<'_> {
 }
 #[cfg(test)]
 mod tests;
+
+pub(in crate::external::setup) fn block_start(prefix: &str, nl: &str) -> usize {
+    let blank = prefix == nl || prefix.ends_with(&format!("{nl}{nl}"));
+    prefix.len() - usize::from(blank) * nl.len()
+}

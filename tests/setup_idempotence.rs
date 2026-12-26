@@ -1,6 +1,5 @@
 //! Full setup with isolated tool adapters.
 use std::{fs, io::Seek, path::Path, process::Command};
-
 #[path = "support/setup_fixture.rs"]
 mod setup_fixture;
 #[path = "support/setup_sandbox.rs"]
@@ -195,6 +194,7 @@ fn uninstall_removes_only_the_integration_that_setup_installed() {
         }
     }
 }
-
 #[path = "support/codex_hook.rs"]
 mod codex_hook;
+#[path = "support/kit_refresh.rs"]
+mod kit_refresh;

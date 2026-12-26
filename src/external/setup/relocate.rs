@@ -1,6 +1,6 @@
 use super::{Error, Facts, Layout, Path, PathBuf, apply::parent, fs, list, read, variable};
 pub(super) use aliases::{DIRS, available};
-pub(super) use paths::candidates;
+pub(super) use paths::{candidates, rotated};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use std::os::unix::fs::{MetadataExt, symlink};
 mod monitor;
@@ -101,7 +101,7 @@ fn check_parent(layout: &Layout, dest: &Path) -> Result<(), Error> {
 fn pending(layout: &Layout, old: &Path, dest: &Path, done: bool) -> Result<bool, Error> {
     check_parent(layout, dest)?;
     if old.is_symlink() {
-        aliases::check_link(layout, old, dest, done)?;
+        paths::check_link(layout, old, dest, done)?;
         return Ok(false);
     }
     if !old.try_exists()? {

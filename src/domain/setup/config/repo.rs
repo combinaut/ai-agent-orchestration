@@ -11,6 +11,51 @@ pub(crate) struct Conversion {
 }
 
 pub(crate) fn convert(path: &Path, text: &str) -> Result<Option<Conversion>, Error> {
+    let change = convert_legacy(path, text)?;
+    if let Some(change) = &change {
+        settings::repo(&path.display().to_string(), &change.updated, true).map_err(|e| {
+            Error::Refused(format!("cannot convert the removed legacy settings. {e}"))
+        })?;
+    }
+    Ok(change)
+}
+
+pub(crate) fn global<'a>(path: &Path, text: &'a str) -> Result<std::borrow::Cow<'a, str>, Error> {
+    let Some((updated, _)) = global_legacy(path, text)? else {
+        return Ok(std::borrow::Cow::Borrowed(text));
+    };
+    Ok(std::borrow::Cow::Owned(updated))
+}
+
+pub(crate) fn global_legacy(path: &Path, text: &str) -> Result<Option<(String, String)>, Error> {
+    if !text.contains("extra_pattern") && !text.contains("exempt_paths") {
+        return Ok(None);
+    }
+    let mut doc = text
+        .parse::<DocumentMut>()
+        .map_err(|e| Error::Refused(e.to_string()))?;
+    let Some(section) = doc.get_mut("legacy").and_then(Item::as_table_like_mut) else {
+        return Ok(None);
+    };
+    let (snippet, saved) = retired_keys(section);
+    if saved.is_empty() {
+        return Ok(None);
+    }
+    let change = convert(path, &snippet.to_string())?
+        .ok_or_else(|| Error::Refused("Cannot convert legacy settings".into()))?;
+    let mut updated = format!("{doc}\n");
+    for entry in saved {
+        updated.push_str(&entry);
+        updated.push('\n');
+    }
+    let note = format!(
+        "Add these settings to the repo's .orchestration.local.toml:\n{}",
+        change.updated
+    );
+    Ok(Some((updated, note)))
+}
+
+fn convert_legacy(path: &Path, text: &str) -> Result<Option<Conversion>, Error> {
     if !text.contains("extra_pattern") && !text.contains("exempt_paths") {
         return Ok(None);
     }
@@ -31,7 +76,6 @@ pub(crate) fn convert(path: &Path, text: &str) -> Result<Option<Conversion>, Err
         return Ok(None);
     }
     let updated = doc.to_string();
-    settings::repo(&label.to_string(), &updated, true).map_err(|e| failure(&e.to_string()))?;
     Ok(Some(Conversion {
         original: text.into(),
         updated,
@@ -74,4 +118,24 @@ fn convert_keys(
         changes.push("legacy.extra_pattern -> [[legacy.rules]]");
     }
     Ok(changes)
+}
+
+fn retired_keys(section: &mut dyn toml_edit::TableLike) -> (DocumentMut, Vec<String>) {
+    let mut snippet = DocumentMut::new();
+    snippet["legacy"] = Item::Table(toml_edit::Table::new());
+    let mut saved = Vec::new();
+    for key in ["extra_pattern", "exempt_paths"] {
+        let prefix = section
+            .key(key)
+            .and_then(|name| name.leaf_decor().prefix())
+            .and_then(toml_edit::RawString::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        if let Some(value) = section.remove(key) {
+            let commented = value.to_string().replace('\n', "\n# ");
+            saved.push(format!("{prefix}# legacy.{key} = {commented}"));
+            snippet["legacy"][key] = value;
+        }
+    }
+    (snippet, saved)
 }

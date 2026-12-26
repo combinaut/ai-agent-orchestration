@@ -12,11 +12,7 @@ use std::{
 };
 
 pub(crate) fn run() -> Result<()> {
-    if !child::run("claude", |c| c.args(["auth", "status"])).is_ok_and(|o| o.status.success()) {
-        return Err(Error::Unavailable(
-            "Sign in with claude auth login, then retry.",
-        ));
-    }
+    check_claude()?;
     let inside = env::var("HERDR_ENV").as_deref() == Ok("1");
     let values = settings::values()?;
     let client = Client::new(&values, None);
@@ -187,4 +183,16 @@ fn launch(client: &Client, values: &Values, listing: Option<&Value>, booted: boo
         println!("{}", claude::trust_notice(id, cwd));
     }
     Ok(())
+}
+
+fn check_claude() -> Result<()> {
+    match child::run("claude", |c| c.args(["auth", "status"])) {
+        Ok(out) if out.status.success() => Ok(()),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Err(Error::Unavailable(
+            "Install Claude Code with npm install -g @anthropic-ai/claude-code, then sign in with claude auth login.",
+        )),
+        _ => Err(Error::Unavailable(
+            "Sign in with claude auth login, then retry.",
+        )),
+    }
 }

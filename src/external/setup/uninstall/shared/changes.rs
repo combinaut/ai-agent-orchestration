@@ -92,3 +92,56 @@ pub(super) fn prune_list(parent: &mut Value, key: &str, prune: impl FnOnce(&mut 
         }
     }
 }
+
+impl Hooks {
+    pub(super) fn original_text(&self, doc: &Value) -> Option<String> {
+        let (path, hash) = self.original.as_ref()?;
+        if !super::regular(path) || super::super::digest(path).ok().as_ref() != Some(hash) {
+            return None;
+        }
+        let text = std::fs::read_to_string(path).ok()?;
+        let original: Value = serde_json::from_str(&text).ok()?;
+        (original == *doc).then_some(text)
+    }
+}
+
+pub(in crate::external::setup::uninstall) fn read_hooks(
+    path: &std::path::Path,
+    kept: &mut Vec<String>,
+) -> Result<Option<Value>, super::Error> {
+    match serde_json::from_slice(&std::fs::read(path)?) {
+        Ok(doc) => Ok(Some(doc)),
+        Err(error) => {
+            kept.push(format!(
+                "{} because its JSON is invalid ({error}).",
+                path.display()
+            ));
+            Ok(None)
+        }
+    }
+}
+
+impl Hooks {
+    pub(super) fn new(
+        file: std::path::PathBuf,
+        backup: Option<&std::path::PathBuf>,
+        before: &Value,
+    ) -> Self {
+        Self {
+            path: file,
+            commands: vec![],
+            allow: vec![],
+            status: None,
+            created: backup.is_none(),
+            original: backup.and_then(|p| {
+                let path = p.canonicalize().ok()?;
+                Some((path, super::super::digest(p).ok()?))
+            }),
+            added_keys: ["hooks", "permissions"]
+                .into_iter()
+                .filter(|key| before.get(*key).is_none())
+                .map(str::to_owned)
+                .collect(),
+        }
+    }
+}

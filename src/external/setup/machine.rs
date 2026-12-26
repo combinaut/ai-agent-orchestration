@@ -9,7 +9,9 @@ mod sidebar;
 mod tools;
 mod watcher_services;
 
-pub(super) use herdr::{font_path, integration, plugin_state, plugins, verify_version};
+pub(super) use herdr::{
+    chrome_profile, font_path, integration, plugin_state, plugins, verify_version,
+};
 pub(super) use install_lock::lock;
 pub(super) use preflight::preflight;
 #[cfg(test)]

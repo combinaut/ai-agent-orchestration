@@ -69,7 +69,7 @@ fn entry(
     home: &str,
 ) -> std::result::Result<(&'static str, String), String> {
     let Some(setting) = settings().find(|s| s.key == key) else {
-        return Err(super::unknown_key(key));
+        return Err(super::unknown_key(key, super::schema::Scope::Global));
     };
     if !setting.global() {
         return Err("is a repo setting; set it in a repo's .orchestration.toml or .orchestration.local.toml".into());

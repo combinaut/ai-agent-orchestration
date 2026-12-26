@@ -118,3 +118,17 @@ fn effort_picker_shows_configurable_values() {
         app.event(&key(Key::Esc));
     }
 }
+
+#[test]
+fn reset_uses_picker_defaults() {
+    let (mut app, _home) = setup(Page::Models);
+    let defaults = TOOLS
+        .iter()
+        .flat_map(|tool| tool.models.into_iter().zip(tool.defaults));
+    for (name, default) in defaults.filter(|(_, default)| !default.is_empty()) {
+        select(&mut app, name);
+        let setting = app.current().unwrap().setting;
+        type_text(&mut app, "u");
+        assert_eq!(app.draft.value(setting), default, "{name}: {}", app.notice);
+    }
+}

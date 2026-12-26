@@ -142,12 +142,23 @@ pub(crate) trait Store {
     fn save(&self, draft: &mut edit::Draft) -> Result<&'static str>;
 }
 
-fn unknown_key(key: &str) -> String {
+fn unknown_key(key: &str, scope: schema::Scope) -> String {
     let replacement = match key {
         "legacy.extra_pattern" => "[[legacy.rules]]",
         "legacy.exempt_paths" => "legacy.exempt",
         _ => return "unknown key".into(),
     };
+    if scope == schema::Scope::Repo {
+        return match key {
+            "legacy.extra_pattern" => "was removed. Replace it by hand with [[legacy.rules]] using kind = \"LEGACY\", pattern = your old regex and paths = [\"**\"]".into(),
+            _ => format!("was removed. Rename it to {replacement} by hand and keep the same list"),
+        };
+    }
+    if scope == schema::Scope::Global {
+        return format!(
+            "was removed; run orch setup to comment it out and print {replacement} for .orchestration.local.toml"
+        );
+    }
     format!("was removed; run orch setup to convert it to {replacement}")
 }
 

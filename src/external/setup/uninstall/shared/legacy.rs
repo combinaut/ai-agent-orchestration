@@ -52,6 +52,8 @@ impl Record {
                     allow,
                     status,
                     created: false,
+                    original: None,
+                    added_keys: vec![],
                 },
             );
         }

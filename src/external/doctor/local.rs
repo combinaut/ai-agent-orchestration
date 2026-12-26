@@ -1,7 +1,7 @@
 use super::{
     Context, Exec, Finding, Path, Result, Value, doctor, enabled, files, fs, read, variable,
 };
-use crate::domain::setup::{HerdrHook, Repair};
+use crate::domain::setup::Repair;
 use std::os::unix::fs::MetadataExt;
 mod records;
 pub(crate) use records::binding;
@@ -31,16 +31,6 @@ pub(super) const CHECKS: &[Probe] = &[
         "Herdr",
         "Check the Herdr server, binary and socket.",
         Context::agents,
-    ),
-    (
-        "Herdr Claude integration",
-        "Install Herdr’s Claude integration.",
-        |ctx| Ok(ctx.herdr_hook(HerdrHook::Claude)),
-    ),
-    (
-        "Herdr Codex integration",
-        "Install Herdr’s Codex integration.",
-        |ctx| Ok(ctx.herdr_hook(HerdrHook::Codex)),
     ),
     (
         "Guard hooks",
@@ -117,7 +107,7 @@ impl Context {
             return Finding::bad("Run orch setup to restore the Gemini plugin, guard and rules.")
                 .with_repair(Repair::Gemini);
         }
-        Finding::good("Gemini rules and guard are installed.")
+        Finding::good("Gemini plugin files are present.")
     }
     pub(super) fn codex(&self) -> Result<Finding> {
         self.codex_rules(false)
@@ -150,9 +140,10 @@ impl Context {
     }
 }
 pub(super) fn watcher_health(values: &crate::domain::settings::Values, dir: &Path) -> Finding {
-    if values
-        .get("ORCH_WATCHERS_SERVICE")
-        .is_some_and(|v| v == "0")
+    if variable("ORCH_WATCHERS_SERVICE").as_deref() == Some("0")
+        || values
+            .get("ORCH_WATCHERS_SERVICE")
+            .is_some_and(|v| v == "0")
     {
         return Finding::good("Watcher services are disabled (watchers.service = false).");
     }

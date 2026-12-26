@@ -111,3 +111,14 @@ fn missing_tools_have_one_install_hint_each() {
         );
     }
 }
+
+#[test]
+fn broken_settings_respect_disabled_watchers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    fs::create_dir(home.join(".orch")).unwrap();
+    fs::write(home.join(".orch/settings.toml"), "legacy.extra_pattern='x'").unwrap();
+    let out = doctor(home).output().unwrap();
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(data["checks"]["Watchers"]["ok"], true);
+}

@@ -15,11 +15,21 @@ impl Offer {
         }
     }
 
-    pub(super) fn with_refresh(self) -> io::Result<Self> {
-        if self.release.is_none()
-            && let Some(release) = installed::refresh()?
-        {
-            return Ok(Self::refresh(release));
+    pub(super) fn with_refresh(mut self) -> io::Result<Self> {
+        use crate::domain::doctor::Remedy;
+        let mut manual = Vec::new();
+        for check in installed::checks()?.into_iter().filter(|c| !c.result.ok) {
+            match check.result.remedy {
+                Remedy::Refresh if self.release.is_none() => {
+                    self = Self::refresh(Release::from_version(crate::domain::update::CURRENT));
+                }
+                Remedy::Refresh => (),
+                Remedy::Manual => manual.push(check.result.message),
+            }
+        }
+        if !manual.is_empty() {
+            manual.extend(self.notice);
+            self.notice = Some(manual.join("\n"));
         }
         Ok(self)
     }
@@ -42,7 +52,7 @@ impl Offer {
 impl Installation {
     pub(super) fn offer(&self, seconds: u64, applying: bool) -> io::Result<Offer> {
         if let Some(release) = installed::pending()? {
-            return Ok(Offer::refresh(release));
+            return Offer::refresh(release).with_refresh();
         }
         self.offer_from(release::latest(seconds), seconds, applying)?
             .with_refresh()

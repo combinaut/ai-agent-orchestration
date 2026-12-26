@@ -29,6 +29,10 @@ pub(super) struct Record {
     pub(super) prior_keys: String,
     plugins: BTreeMap<String, PathBuf>,
     blocks: BTreeMap<PathBuf, Vec<String>>,
+    #[serde(default, skip_serializing_if = "super::BTreeSet::is_empty")]
+    created_blocks: super::BTreeSet<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sidebar_tables: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hooks: Option<shared::Hooks>,
 
@@ -144,14 +148,7 @@ impl Record {
         if f.settings.herdr && !f.links_only {
             self.plugins.extend(kit_plugins(f));
             let config = apply::keys::path(&l.home);
-            self.sidebar = Some(if config.is_file() {
-                config.canonicalize()?
-            } else {
-                config.clone()
-            });
-            if config.is_file() {
-                self.sections(config.canonicalize()?, &fs::read_to_string(config)?);
-            }
+            self.track_sidebar(&config)?;
         }
         self.save(f)
     }

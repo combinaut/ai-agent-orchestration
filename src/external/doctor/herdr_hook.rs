@@ -36,18 +36,7 @@ impl Context {
         if self.values.is_empty() {
             return super::local::unknown();
         }
-        let (name, repair, consequence) = match hook {
-            HerdrHook::Claude => (
-                "Claude",
-                Repair::HerdrClaude,
-                "Architects cannot hand over when their memory is full without a working hook.",
-            ),
-            HerdrHook::Codex => (
-                "Codex",
-                Repair::HerdrCodex,
-                "Codex workers get no warning when their memory is full.",
-            ),
-        };
+        let (name, repair, consequence) = details(hook);
         if !enabled(&self.values, hook.provider()) {
             return Finding::good(format!("{name} is disabled."));
         }
@@ -60,13 +49,39 @@ impl Context {
             }
             Status::Missing => "missing",
             Status::Outdated => "outdated",
-            Status::Unavailable => "unverified",
+            Status::Invalid(reason) => {
+                return Finding::bad(format!(
+                    "Herdr’s {name} integration needs attention. {reason}. Fix the file, then run orch setup."
+                ));
+            }
+            Status::Unavailable => {
+                return Finding::bad(format!(
+                    "Herdr’s {name} integration is unverified. {consequence} Check herdr integration status and the {name} hook settings."
+                ));
+            }
         };
-        Finding::bad(format!(
-            "Herdr’s {name} integration is {problem}. {consequence}"
+        Finding::refresh(format!(
+            "Herdr’s {name} integration is {problem}. {consequence} Run orch setup."
         ))
         .with_repair(repair)
     }
+
+    pub(super) fn kit_checks(&self) -> Vec<super::Check> {
+        let mut checks = if self.values.is_empty() {
+            Vec::new()
+        } else {
+            crate::external::setup::kit_checks(&self.values)
+        };
+        for hook in HerdrHook::ALL {
+            checks.push(super::checked(
+                hook.label(),
+                "Check herdr integration status.",
+                Ok(self.herdr_hook(hook)),
+            ));
+        }
+        checks
+    }
+
     fn hook_status(&self, hook: HerdrHook) -> Status {
         let dir = match hook {
             HerdrHook::Codex => self.codex.clone(),
@@ -112,5 +127,20 @@ impl Context {
             return Finding::good("No missing guard scripts found.");
         }
         Finding::bad(missing.join(". ")).with_repair(Repair::Guards)
+    }
+}
+
+fn details(hook: HerdrHook) -> (&'static str, Repair, &'static str) {
+    match hook {
+        HerdrHook::Claude => (
+            "Claude",
+            Repair::HerdrClaude,
+            "Architects cannot hand over when their memory is full without a working hook.",
+        ),
+        HerdrHook::Codex => (
+            "Codex",
+            Repair::HerdrCodex,
+            "Codex workers get no warning when their memory is full.",
+        ),
     }
 }
