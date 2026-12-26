@@ -12,8 +12,6 @@ pub(crate) struct Notices {
 impl Facts {
     pub(in crate::domain::setup) fn skipped_rules(&self) -> BTreeMap<PathBuf, String> {
         let mut skipped = BTreeMap::new();
-        let claude = self.layout.claude().join("CLAUDE.md");
-        let text = self.content(&claude).unwrap_or_default();
         for path in &self.instructions.unsafe_rules {
             let reason = if self.instructions.shared_claude
                 && path == &self.layout.codex.join("AGENTS.md")
@@ -24,6 +22,23 @@ impl Facts {
             };
             skipped.insert(path.clone(), format!("{} {reason}", path.display()));
         }
+        self.claude_notice(&mut skipped);
+        let path = self.layout.codex.join("AGENTS.md");
+        let old = self.content(&path).unwrap_or_default();
+        if matches!(Block::parse(old, START, END), Block::Invalid) {
+            skipped.entry(path.clone()).or_insert_with(|| {
+                format!(
+                    "{}: orchestration-rules markers are incomplete or ambiguous",
+                    path.display()
+                )
+            });
+        }
+        skipped
+    }
+
+    fn claude_notice(&self, skipped: &mut BTreeMap<PathBuf, String>) {
+        let claude = self.layout.claude().join("CLAUDE.md");
+        let text = self.content(&claude).unwrap_or_default();
         let snippet = &self.instructions.snippet;
         if !self.links_only
             && let (Some(start), Some(end)) = (snippet.lines().next(), snippet.lines().next_back())
@@ -48,17 +63,6 @@ impl Facts {
                 ),
             );
         }
-        let path = self.layout.codex.join("AGENTS.md");
-        let old = self.content(&path).unwrap_or_default();
-        if matches!(Block::parse(old, START, END), Block::Invalid) {
-            skipped.entry(path.clone()).or_insert_with(|| {
-                format!(
-                    "{}: orchestration-rules markers are incomplete or ambiguous",
-                    path.display()
-                )
-            });
-        }
-        skipped
     }
 
     pub(crate) fn rule_notices(&self) -> Notices {

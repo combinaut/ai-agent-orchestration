@@ -31,23 +31,28 @@ impl Record {
                 fs::remove_file(path)?;
                 continue;
             }
-            if let Some(events) = doc["hooks"].as_object_mut() {
-                if events.get("PreToolUse") == Some(&json!([])) {
-                    events.remove("PreToolUse");
-                }
-                if events.get("SessionStart") == Some(&json!([]))
-                    && self
-                        .herdr_codex
-                        .iter()
-                        .any(|dir| dir.canonicalize().ok().as_deref() == path.parent())
-                {
-                    events.remove("SessionStart");
-                }
-            }
+            self.prune_empty_events(path, &mut doc);
             let text = serde_json::to_string_pretty(&doc).map_err(io::Error::other)?;
             shared::replace(path, &format!("{text}\n"))?;
         }
         Ok(())
+    }
+
+    fn prune_empty_events(&self, path: &std::path::Path, doc: &mut Value) {
+        let Some(events) = doc["hooks"].as_object_mut() else {
+            return;
+        };
+        if events.get("PreToolUse") == Some(&json!([])) {
+            events.remove("PreToolUse");
+        }
+        if events.get("SessionStart") == Some(&json!([]))
+            && self
+                .herdr_codex
+                .iter()
+                .any(|dir| dir.canonicalize().ok().as_deref() == path.parent())
+        {
+            events.remove("SessionStart");
+        }
     }
 }
 
