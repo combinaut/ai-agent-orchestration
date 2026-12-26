@@ -34,22 +34,13 @@ pub(super) fn load_settings(home: &Path, links_only: bool) -> Result<Settings, E
         }
         return Ok(settings);
     }
-    let text = read(&path)?;
-    let result = crate::domain::setup::config::global_legacy(&dest, &text).and_then(|conversion| {
-        let Some((updated, note)) = conversion else {
-            return Settings::parse_at(dest, &text, home);
-        };
-        let mut settings = Settings::parse_at(dest, &updated, home)?;
-        settings.notices.push(note);
-        Ok(settings)
-    });
-    if links_only && result.is_err() {
-        return Ok(Settings {
+    match parse_global(home, &path, dest) {
+        Err(_) if links_only => Ok(Settings {
             path,
             ..Settings::default()
-        });
+        }),
+        result => result,
     }
-    result
 }
 
 pub(super) fn settings(
@@ -195,4 +186,14 @@ fn migration_variable(key: &str) -> Option<String> {
     } else {
         env::var(key).ok()
     }
+}
+
+fn parse_global(home: &Path, path: &Path, dest: PathBuf) -> Result<Settings, Error> {
+    let text = read(path)?;
+    let Some((updated, note)) = crate::domain::setup::config::global_legacy(&dest, &text)? else {
+        return Settings::parse_at(dest, &text, home);
+    };
+    let mut settings = Settings::parse_at(dest, &updated, home)?;
+    settings.notices.push(note);
+    Ok(settings)
 }

@@ -7,13 +7,10 @@ pub(super) fn check(case: &str, inside: bool) -> Result {
     let _competitor = server::competitor(home, case)?;
     let signed_out = case == "signed-out";
     symlink("/usr/bin/false", home.join("launchctl"))?;
-    let claude = if signed_out {
-        "/usr/bin/false"
-    } else {
-        "/usr/bin/true"
-    };
-    if case != "missing-claude" {
-        symlink(claude, home.join("claude"))?;
+    match case {
+        "missing-claude" => (),
+        "signed-out" => symlink("/usr/bin/false", home.join("claude"))?,
+        _ => symlink("/usr/bin/true", home.join("claude"))?,
     }
     let out = worker(home)?
         .arg("start")
@@ -22,16 +19,16 @@ pub(super) fn check(case: &str, inside: bool) -> Result {
         .env("START_CASE", case)
         .env("HERDR_ENV", if inside { "1" } else { "0" })
         .output()?;
-    if case == "missing-claude" {
-        assert!(!out.status.success());
-        assert!(String::from_utf8(out.stderr)?.contains("Install Claude"));
-        return Ok(());
-    }
-    if signed_out {
+    if signed_out || case == "missing-claude" {
         assert!(!out.status.success());
         let error = String::from_utf8(out.stderr)?;
+        let expected = if signed_out {
+            "claude auth login"
+        } else {
+            "Install Claude"
+        };
         assert_eq!(error.lines().count(), 1);
-        assert!(error.contains("claude auth login"));
+        assert!(error.contains(expected));
         assert!(!log.exists());
         return Ok(());
     }

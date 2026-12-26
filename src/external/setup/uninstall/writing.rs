@@ -19,17 +19,11 @@ impl Record {
         );
         let matches =
             |p: &Path| path == p || p.is_symlink() && p.canonicalize().is_ok_and(|q| q == file);
-        let keys = apply::keys::path(&l.home);
         if matches(&l.claude_settings()) {
             self.hooks(f, file, bytes, backup)?;
         } else if matches(&l.codex.join("hooks.json")) {
             self.codex_guards.entry(file).or_insert(!existing);
-        } else if path == keys
-            || path == l.codex_rules()
-            || f.instruction(path).is_some()
-            || f.integration.keys.as_ref().is_some_and(|(p, _)| p == path)
-            || !path.starts_with(l.plugin()) && path.extension().is_some_and(|e| e == "md")
-        {
+        } else if managed_block(f, path) {
             if !existing {
                 self.created_blocks.insert(file.clone());
             }
@@ -55,4 +49,13 @@ fn personal(f: &Facts, path: &Path) -> bool {
         || path == l.home.join(".local/bin/herdr")
         || f.settings.conversions.contains_key(path)
         || f.settings.originals.contains_key(path)
+}
+
+fn managed_block(f: &Facts, path: &Path) -> bool {
+    let l = &f.layout;
+    path == apply::keys::path(&l.home)
+        || path == l.codex_rules()
+        || f.instruction(path).is_some()
+        || f.integration.keys.as_ref().is_some_and(|(p, _)| p == path)
+        || !path.starts_with(l.plugin()) && path.extension().is_some_and(|e| e == "md")
 }

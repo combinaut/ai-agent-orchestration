@@ -52,22 +52,10 @@ impl Record {
         {
             self.prior_hooks = Some((super::digest(&file)?, prior.clone()));
         }
-        let entry = self.profiles.entry(file.clone()).or_insert_with(|| Hooks {
-            path: file,
-            commands: vec![],
-            allow: vec![],
-            status: None,
-            created: backup.is_none(),
-            original: backup.and_then(|p| {
-                let path = p.canonicalize().ok()?;
-                Some((path, super::digest(p).ok()?))
-            }),
-            added_keys: ["hooks", "permissions"]
-                .into_iter()
-                .filter(|key| before.get(*key).is_none())
-                .map(str::to_owned)
-                .collect(),
-        });
+        let entry = self
+            .profiles
+            .entry(file.clone())
+            .or_insert_with(|| Hooks::new(file, backup, &before));
         entry
             .commands
             .retain(|cmd| commands(&after).any(|v| v == cmd));

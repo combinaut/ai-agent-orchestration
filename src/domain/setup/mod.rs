@@ -144,18 +144,7 @@ pub(crate) fn stages(facts: &Facts) -> [Vec<Action>; 5] {
     );
     links::sync(facts, &mut steps[0]);
     if !facts.links_only {
-        facts.settings.plan(facts, &mut steps[1]);
-        if facts.units.copy_state {
-            steps[1].push(Action::CopyState(
-                facts.layout.claude().join("coordinator/v2"),
-            ));
-        }
-        services::chrome(facts, &mut steps[1]);
-        if facts.switching {
-            steps[1].push(Action::Activate(facts.layout.orch.clone()));
-        }
-        hooks::merge(facts, &mut steps[1]);
-        hooks::codex::sync(facts, &mut steps[1]);
+        configure(facts, &mut steps[1]);
         environment(facts, &mut steps[2]);
         services::sync(facts, &mut steps[3]);
     }
@@ -171,3 +160,18 @@ pub(crate) use rules::{END, START};
 mod repair;
 pub(crate) use repair::Repair;
 pub(crate) mod pr_tabs;
+
+fn configure(facts: &Facts, actions: &mut Vec<Action>) {
+    facts.settings.plan(facts, actions);
+    if facts.units.copy_state {
+        actions.push(Action::CopyState(
+            facts.layout.claude().join("coordinator/v2"),
+        ));
+    }
+    services::chrome(facts, actions);
+    if facts.switching {
+        actions.push(Action::Activate(facts.layout.orch.clone()));
+    }
+    hooks::merge(facts, actions);
+    hooks::codex::sync(facts, actions);
+}

@@ -39,10 +39,10 @@ pub(crate) fn global_legacy(path: &Path, text: &str) -> Result<Option<(String, S
     };
     let mut snippet = DocumentMut::new();
     snippet["legacy"] = Item::Table(toml_edit::Table::new());
-    let mut saved = String::new();
+    let mut saved = Vec::new();
     for key in ["extra_pattern", "exempt_paths"] {
         if let Some(value) = section.remove(key) {
-            saved.push_str(&format!("legacy.{key} = {value}\n"));
+            saved.push(format!("legacy.{key} = {value}"));
             snippet["legacy"][key] = value;
         }
     }
@@ -51,10 +51,11 @@ pub(crate) fn global_legacy(path: &Path, text: &str) -> Result<Option<(String, S
     }
     let change = convert(path, &snippet.to_string())?
         .ok_or_else(|| Error::Refused("Cannot convert legacy settings".into()))?;
-    let mut updated = doc.to_string();
-    updated.push('\n');
-    for line in saved.lines() {
-        updated.push_str(&format!("# {line}\n"));
+    let mut updated = format!("{doc}\n");
+    for line in saved.iter().flat_map(|entry| entry.lines()) {
+        updated.push_str("# ");
+        updated.push_str(line);
+        updated.push('\n');
     }
     let note = format!(
         "Add these settings to the repo's .orchestration.local.toml:\n{}",

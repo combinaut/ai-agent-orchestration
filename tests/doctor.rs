@@ -61,12 +61,7 @@ fn enabled_checks_and_pending_updates() {
  esac"#,
     );
     fake(home, "curl", r#"echo '{"version":"1.10.0"}'"#);
-    let slots = home.join(".orch/state/slots");
-    fs::create_dir_all(&slots).unwrap();
-    fs::write(slots.join("stale"), "invalid").unwrap();
-    let bindings = home.join(".orch/state/bindings");
-    fs::create_dir_all(&bindings).unwrap();
-    fs::write(bindings.join("architect-a.json"), "{}").unwrap();
+    seed_stale_records(home);
     let out = doctor(home)
         .env_remove("HERDR_SOCKET_PATH")
         .env("ORCH_HERDR_SOCKET", "local")
@@ -192,3 +187,12 @@ mod slots;
 
 #[path = "support/doctor/kit.rs"]
 mod kit;
+
+fn seed_stale_records(home: &Path) {
+    let slots = home.join(".orch/state/slots");
+    fs::create_dir_all(&slots).unwrap();
+    fs::write(slots.join("stale"), "invalid").unwrap();
+    let bindings = home.join(".orch/state/bindings");
+    fs::create_dir_all(&bindings).unwrap();
+    fs::write(bindings.join("architect-a.json"), "{}").unwrap();
+}

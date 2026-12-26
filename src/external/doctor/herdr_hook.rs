@@ -36,18 +36,7 @@ impl Context {
         if self.values.is_empty() {
             return super::local::unknown();
         }
-        let (name, repair, consequence) = match hook {
-            HerdrHook::Claude => (
-                "Claude",
-                Repair::HerdrClaude,
-                "Architects cannot hand over when their memory is full without a working hook.",
-            ),
-            HerdrHook::Codex => (
-                "Codex",
-                Repair::HerdrCodex,
-                "Codex workers get no warning when their memory is full.",
-            ),
-        };
+        let (name, repair, consequence) = details(hook);
         if !enabled(&self.values, hook.provider()) {
             return Finding::good(format!("{name} is disabled."));
         }
@@ -117,5 +106,20 @@ impl Context {
             return Finding::good("No missing guard scripts found.");
         }
         Finding::bad(missing.join(". ")).with_repair(Repair::Guards)
+    }
+}
+
+fn details(hook: HerdrHook) -> (&'static str, Repair, &'static str) {
+    match hook {
+        HerdrHook::Claude => (
+            "Claude",
+            Repair::HerdrClaude,
+            "Architects cannot hand over when their memory is full without a working hook.",
+        ),
+        HerdrHook::Codex => (
+            "Codex",
+            Repair::HerdrCodex,
+            "Codex workers get no warning when their memory is full.",
+        ),
     }
 }

@@ -101,3 +101,23 @@ fn declined_gemini_consent_still_starts_the_coordinator() {
     .unwrap();
     assert!(started.get());
 }
+
+impl App {
+    pub(super) fn interrupted(&mut self, event: &super::Event) -> bool {
+        if matches!(event, super::Event::Key(k) if k.code == super::Key::Char('c') && k.modifiers.contains(super::KeyModifiers::CONTROL))
+        {
+            if matches!(self.stage, super::Stage::Verify | super::Stage::Done) {
+                self.outcome = Outcome::Finished;
+            }
+            self.visit(super::Stage::Exit);
+            return true;
+        }
+        if self.stage == super::Stage::Install {
+            if matches!(event, super::Event::Key(k) if k.code == super::Key::Esc) {
+                self.visit(super::Stage::Exit);
+            }
+            return true;
+        }
+        false
+    }
+}

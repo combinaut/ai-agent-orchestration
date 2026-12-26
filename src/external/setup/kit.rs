@@ -43,18 +43,7 @@ fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
         crate::domain::setup::check_command_rules(&facts, checks);
         return Ok(());
     }
-    let source = Source {
-        root: facts.layout.repo.clone(),
-        revision: "HEAD",
-    };
-    facts.inventory = files::inventory(&source)?;
-    facts.instructions = files::rules(&facts.layout, &source, &facts.inventory)?;
-    crate::domain::setup::check_rules(&facts, checks, enabled(values, "gemini"));
-    facts
-        .entries
-        .extend(files::links(&facts.layout, &facts.inventory, None)?);
-    facts.shared_skills_alias = files::shared_skills_alias(&facts.layout);
-    facts.check_links(checks, enabled(values, "gemini"));
+    check_files(&mut facts, values, checks)?;
     check_chrome(&facts, checks);
     if facts.settings.herdr {
         facts.integration = super::machine::plugin_state(&facts.layout)?;
@@ -80,4 +69,20 @@ fn check_chrome(facts: &Facts, checks: &mut Vec<Check>) {
             });
         }
     }
+}
+
+fn check_files(facts: &mut Facts, values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
+    let source = Source {
+        root: facts.layout.repo.clone(),
+        revision: "HEAD",
+    };
+    facts.inventory = files::inventory(&source)?;
+    facts.instructions = files::rules(&facts.layout, &source, &facts.inventory)?;
+    crate::domain::setup::check_rules(facts, checks, enabled(values, "gemini"));
+    facts
+        .entries
+        .extend(files::links(&facts.layout, &facts.inventory, None)?);
+    facts.shared_skills_alias = files::shared_skills_alias(&facts.layout);
+    facts.check_links(checks, enabled(values, "gemini"));
+    Ok(())
 }

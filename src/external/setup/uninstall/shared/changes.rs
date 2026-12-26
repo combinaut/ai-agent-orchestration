@@ -120,3 +120,28 @@ pub(in crate::external::setup::uninstall) fn read_hooks(
         }
     }
 }
+
+impl Hooks {
+    pub(super) fn new(
+        file: std::path::PathBuf,
+        backup: Option<&std::path::PathBuf>,
+        before: &Value,
+    ) -> Self {
+        Self {
+            path: file,
+            commands: vec![],
+            allow: vec![],
+            status: None,
+            created: backup.is_none(),
+            original: backup.and_then(|p| {
+                let path = p.canonicalize().ok()?;
+                Some((path, super::super::digest(p).ok()?))
+            }),
+            added_keys: ["hooks", "permissions"]
+                .into_iter()
+                .filter(|key| before.get(*key).is_none())
+                .map(str::to_owned)
+                .collect(),
+        }
+    }
+}

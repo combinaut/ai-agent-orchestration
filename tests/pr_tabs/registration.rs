@@ -21,11 +21,6 @@ fn chrome_launches_the_registered_host_with_one_allowed_origin() {
     super::pr_tabs_fixture::executable(&root.join("gh"), "#!/bin/sh\nexit 0\n");
     register(root, &profile, &launcher, &executable);
     assert_gh_path(root, &launcher);
-    assert!(fs::read_to_string(&launcher).unwrap().contains(&format!(
-        "export ORCH_HOME='{}'",
-        root.join("kit").display()
-    )));
-
     let manifest = profile.join("NativeMessagingHosts/orch.pr_tabs.json");
     let id = include_str!("../../chrome/pr-tabs/extension.id").trim();
     let parsed: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
@@ -53,6 +48,11 @@ fn chrome_launches_the_registered_host_with_one_allowed_origin() {
 
 fn assert_gh_path(root: &Path, launcher: &Path) {
     let script = fs::read_to_string(launcher).unwrap();
+    assert!(script.contains(&format!(
+        "export ORCH_HOME='{}'",
+        root.join("kit").display()
+    )));
+
     assert!(
         script.contains(&format!("export PATH='{}:", root.display())),
         "{script}"
