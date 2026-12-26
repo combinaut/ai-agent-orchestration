@@ -111,6 +111,8 @@ fn run(root: &Path, program: &str, args: &[&str]) -> String {
 fn prepare(root: &Path) {
     let bin = root.join("bin");
     fs::create_dir(&bin).unwrap();
+    symlink("/usr/bin/false", bin.join("launchctl")).unwrap();
+    symlink("/usr/bin/false", bin.join("systemctl")).unwrap();
     fs::create_dir_all(root.join(".config/herdr")).unwrap();
     let config = root.join(".config/herdr/config.toml");
     fs::write(config, "onboarding = false\n").unwrap();
