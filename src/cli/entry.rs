@@ -22,9 +22,6 @@ pub fn run() -> ExitCode {
     if name.is_some_and(|n| n == "ask-user-question") {
         return with_utf8_args(1, ask);
     }
-    if name.is_some_and(|n| n == "orch-sweep-record") {
-        return record_alias();
-    }
     dispatch(std::env::args_os())
 }
 
@@ -81,22 +78,10 @@ pub(crate) fn dispatch(args: impl IntoIterator<Item = std::ffi::OsString>) -> Ex
     }
 }
 
-fn record_alias() -> ExitCode {
-    use clap::Parser;
-    let args = ["orch", "sweep", "record"]
-        .map(std::ffi::OsString::from)
-        .into_iter()
-        .chain(std::env::args_os().skip(1));
-    match super::Cli::try_parse_from(args) {
-        Ok(cli) => super::execute(cli.command),
-        Err(error) if error.use_stderr() => super::sweep::failure(&error.to_string()),
-        Err(error) => super::parse_error(&error),
-    }
-}
-
 fn alias(name: Option<&str>) -> Option<ExitCode> {
     use clap::Parser;
-    let prefix: &[&str] = match name? {
+    let name = name?;
+    let prefix: &[&str] = match name {
         "orch-agents" => &["orch", "agents"],
         "orch-settings" => return Some(with_utf8_args(1, super::settings::run)),
         "orch-signal" => &["orch", "signal"],
@@ -105,6 +90,7 @@ fn alias(name: Option<&str>) -> Option<ExitCode> {
         "orch-gate" => &["orch", "gate"],
         "orch-doctor" => &["orch", "doctor"],
         "orch-sweep" => &["orch", "sweep"],
+        "orch-sweep-record" => &["orch", "sweep", "record"],
         _ => return None,
     };
     let args = prefix
@@ -113,6 +99,22 @@ fn alias(name: Option<&str>) -> Option<ExitCode> {
         .chain(std::env::args_os().skip(1));
     Some(match super::Cli::try_parse_from(args) {
         Ok(cli) => super::execute(cli.command),
-        Err(e) => super::parse_error(&e),
+        Err(e) => alias_error(&e, name, prefix),
     })
+}
+
+fn alias_error(error: &clap::Error, name: &str, prefix: &[&str]) -> ExitCode {
+    let text = error.to_string().replace(&prefix.join(" "), name);
+    if error.use_stderr() && name == "orch-sweep-record" {
+        return super::sweep::failure(&text);
+    }
+    if error.use_stderr() && name == "orch-sweep" {
+        return super::output::sweep_error(&text);
+    }
+    if error.use_stderr() {
+        eprint!("{text}");
+    } else {
+        print!("{text}");
+    }
+    ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(1))
 }

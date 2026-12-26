@@ -91,14 +91,14 @@ fn is_sweep() -> bool {
         .is_ok_and(|m| m.subcommand_name() == Some("sweep"))
 }
 
+pub(super) fn sweep_error(text: &str) -> ExitCode {
+    let usage = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    report_error(ExitCode::FAILURE, one_line(&usage))
+}
+
 pub(super) fn parse_error(error: &clap::Error) -> ExitCode {
     if error.use_stderr() && is_sweep() {
-        let usage = error
-            .to_string()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        return report_error(ExitCode::FAILURE, one_line(&usage));
+        return sweep_error(&error.to_string());
     }
     if let Err(source) = error.print() {
         return report_error(ExitCode::FAILURE, source);
