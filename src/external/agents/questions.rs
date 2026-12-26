@@ -17,6 +17,11 @@ fn state(paths: &Paths, pane: &str) -> PathBuf {
     paths.orch.state("questions").join(format!("{pane}.json"))
 }
 
+pub(super) fn recorded(pane: &str) -> Result<bool> {
+    let paths = Paths::from_env().map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(state(&paths, pane).try_exists()?)
+}
+
 fn session(paths: &Paths, pid: i32) -> Option<Value> {
     test_kill_process(Pid::from_raw(pid)?).ok()?;
     let path = paths.claude.sessions().join(format!("{pid}.json"));

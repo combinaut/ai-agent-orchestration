@@ -60,6 +60,11 @@ pub(super) enum Session {
         /// Target pane ID.
         pane: String,
     },
+    /// Enable Remote Control in an idle Claude architect pane.
+    RepairRemoteControl {
+        /// Target pane ID.
+        pane: String,
+    },
 }
 
 impl Session {
@@ -88,6 +93,10 @@ impl Session {
                 Err(e) => super::report_error(ExitCode::FAILURE, e),
             },
             Self::ComposerState { pane } => composer(&pane),
+            Self::RepairRemoteControl { pane } => super::status(
+                "orch repair-remote-control",
+                crate::external::agents::repair(&pane),
+            ),
         }
     }
 }

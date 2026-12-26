@@ -15,6 +15,8 @@ pub(super) fn question_hook() -> Result {
     let hook = |event: &str| question(home, event);
     fs::create_dir(home.join("status"))?;
     hook("PreToolUse")?;
+    check_repair(home, &mut agent)?;
+    hook("PreToolUse")?;
     assert!(todo(home)?.contains("Which fruit?"));
     hook("PostToolUse")?;
     assert!(!todo(home)?.contains("Which fruit?"));
@@ -34,6 +36,25 @@ pub(super) fn question_hook() -> Result {
     hook("PreToolUse")?;
     fs::remove_file(file)?;
     assert!(ok(agent.output()?)?.contains("idle"));
+    Ok(())
+}
+
+fn check_repair(home: &Path, agent: &mut std::process::Command) -> Result {
+    let mut repair = worker(home)?;
+    repair
+        .env("START_CASE", "question")
+        .args(["repair-remote-control", "p"]);
+    assert_eq!(repair.output()?.status.code(), Some(3));
+    assert!(!home.join("sent").exists());
+    check_cancel(home, agent)?;
+    fs::write(home.join("race"), "")?;
+    assert_eq!(repair.output()?.status.code(), Some(3));
+    assert!(!home.join("sent").exists());
+    fs::remove_file(home.join("race"))?;
+    fs::remove_file(home.join(".orch/state/questions/p.json"))?;
+    ok(repair.output()?)?;
+    assert!(home.join("sent").exists());
+    fs::remove_file(home.join("cancelled"))?;
     Ok(())
 }
 
@@ -100,6 +121,9 @@ fn verify_restart(home: &Path, listener: &UnixListener) -> Result {
 }
 
 fn question_frame(home: &Path) {
+    if home.join("race").exists() {
+        fs::write(home.join(".orch/state/questions/p.json"), "{}").unwrap();
+    }
     if home.join("cancelled").exists() {
         println!("───\n❯\n───");
     } else {
