@@ -78,7 +78,7 @@ fn personal_settings_and_one_backup() {
     assert_eq!(result["hooks"]["Stop"][0], input["hooks"]["Stop"][0]);
     assert_eq!(
         result["hooks"]["SessionStart"][0]["hooks"][0]["command"],
-        "orch update hook"
+        "orch update hook || true"
     );
     let allow = result["permissions"]["allow"].as_array().unwrap();
     assert_eq!(allow.len(), 5);

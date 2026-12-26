@@ -10,7 +10,7 @@ pub(crate) const EVENTS: [(&str, &str); 9] = [
     ("SessionEnd", ""),
     ("SessionStart", ""),
 ];
-pub(crate) const EVENT_COMMAND: &str = "orch claude-event";
+pub(crate) const EVENT_COMMAND: &str = "orch claude-event || true";
 pub(super) fn events(hooks: &Value, edits: &mut Vec<Change>) -> Option<()> {
     for (event, matcher) in EVENTS {
         let groups = list(&hooks[event])?;

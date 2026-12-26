@@ -17,7 +17,7 @@ pub(crate) use legacy::scripts;
 mod events;
 pub(super) use events::EVENT_COMMAND;
 pub(crate) use events::EVENTS;
-pub(super) const SESSION: &str = "orch update hook";
+pub(super) const SESSION: &str = "orch update hook || true";
 const GUARD: &str = "orch guard";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -34,9 +34,9 @@ pub(crate) enum Change {
 impl fmt::Display for Change {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Session => write!(f, "SessionStart {SESSION}"),
-            Self::ClaudeEvent(event, "") => write!(f, "{event} {EVENT_COMMAND}"),
-            Self::ClaudeEvent(event, matcher) => write!(f, "{event} {matcher} {EVENT_COMMAND}"),
+            Self::Session => write!(f, "SessionStart orch update hook"),
+            Self::ClaudeEvent(event, "") => write!(f, "{event} orch claude-event"),
+            Self::ClaudeEvent(event, matcher) => write!(f, "{event} {matcher} orch claude-event"),
             Self::Guard(cmd) => write!(f, "PreToolUse Bash {cmd}"),
             Self::RefreshGuard(cmd) => write!(f, "replace PreToolUse Bash {cmd}"),
             Self::Status => write!(f, "statusLine {}", crate::domain::statusline::COMMAND),

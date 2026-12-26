@@ -47,7 +47,10 @@ fn session(groups: &mut Vec<Value>) {
         .filter_map(|g| g["hooks"].as_array_mut())
         .flatten();
     for hook in hooks {
-        if hook["command"] == "bash ~/.claude/hooks/orch-update-check.sh" {
+        if matches!(
+            hook["command"].as_str(),
+            Some("bash ~/.claude/hooks/orch-update-check.sh" | "orch update hook")
+        ) {
             hook["command"] = json!(SESSION);
             return;
         }
@@ -125,7 +128,19 @@ pub(crate) fn documents(
 }
 
 fn claude_hook(doc: &mut Value, event: &str, matcher: &str) -> Result<(), Error> {
+    let groups = array(&mut doc["hooks"][event])?;
+    for group in groups
+        .iter_mut()
+        .filter(|g| g["matcher"].as_str().unwrap_or_default() == matcher)
+    {
+        for hook in group["hooks"].as_array_mut().into_iter().flatten() {
+            if hook["command"] == "orch claude-event" {
+                hook["command"] = json!(super::hooks::EVENT_COMMAND);
+                return Ok(());
+            }
+        }
+    }
     let hook = json!({"type":"command","command":super::hooks::EVENT_COMMAND,"timeout":5});
-    array(&mut doc["hooks"][event])?.push(json!({"matcher":matcher,"hooks":[hook]}));
+    groups.push(json!({"matcher":matcher,"hooks":[hook]}));
     Ok(())
 }

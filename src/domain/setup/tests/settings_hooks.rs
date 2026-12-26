@@ -178,7 +178,7 @@ fn claude_question_hooks_are_idempotent() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|g| g["hooks"][0]["command"] == "orch claude-event"),
+                .any(|g| g["hooks"][0]["command"] == "orch claude-event || true"),
             "{event}"
         );
     }
@@ -193,4 +193,21 @@ fn bash_groups(doc: &serde_json::Value) -> Vec<&serde_json::Value> {
         .filter(|g| g["matcher"] != "AskUserQuestion")
         .collect();
     groups
+}
+
+#[test]
+fn old_hooks_upgrade_without_blocking_prompts() {
+    let old = json!({"hooks":{
+        "SessionStart":[{"hooks":[{"type":"command","command":"orch update hook"}]}],
+        "Stop":[{"matcher":"","hooks":[{"type":"command","command":"orch claude-event"}]}]
+    }});
+    let doc = installed(old, 294);
+    for event in ["SessionStart", "Stop"] {
+        let groups = doc["hooks"][event].as_array().unwrap();
+        assert_eq!(groups.len(), if event == "Stop" { 1 } else { 2 });
+        for group in groups {
+            let command = group["hooks"][0]["command"].as_str().unwrap();
+            assert!(command.ends_with(" || true"));
+        }
+    }
 }

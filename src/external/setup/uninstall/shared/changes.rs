@@ -77,3 +77,18 @@ pub(super) fn generated_only(doc: &Value) -> bool {
     }
     rest == serde_json::json!({})
 }
+
+pub(super) fn prune_list(parent: &mut Value, key: &str, prune: impl FnOnce(&mut Vec<Value>)) {
+    let Some(map) = parent.as_object_mut() else {
+        return;
+    };
+    let Some(list) = map.get_mut(key).and_then(Value::as_array_mut) else {
+        return;
+    };
+    if !list.is_empty() {
+        prune(list);
+        if list.is_empty() {
+            map.remove(key);
+        }
+    }
+}
