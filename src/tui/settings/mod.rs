@@ -65,6 +65,7 @@ enum Hit {
     Row(usize),
     Value(usize),
     Swatch(usize),
+    Pick(usize),
     Open,
     Apply,
     Close,

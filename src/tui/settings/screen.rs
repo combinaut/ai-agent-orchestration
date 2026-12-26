@@ -138,6 +138,8 @@ impl App {
         }
         if self.sidebar.picking() {
             self.hits.push((rect, Hit::Swatch(index)));
+        } else if matches!(self.focus, Focus::Edit(_, super::Editor::Pick(_))) {
+            self.hits.push((rect, Hit::Pick(index)));
         } else if matches!(self.focus, Focus::Browse) {
             if let Some(area) = value.and_then(|v| visible_value(rect, v, skip)) {
                 self.hits.push((area, Hit::Value(index)));

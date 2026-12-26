@@ -132,3 +132,19 @@ fn reset_uses_picker_defaults() {
         assert_eq!(app.draft.value(setting), default, "{name}: {}", app.notice);
     }
 }
+
+#[test]
+fn clicking_an_effort_stages_the_choice() {
+    let (mut app, _home) = setup(Page::Models);
+    select(&mut app, "models.coordinator_effort");
+    app.event(&key(Key::Enter));
+    let screen = picture(&mut app, 80, 24);
+    let y = screen.lines().position(|s| s.contains("xhigh")).unwrap();
+    let x = screen.lines().nth(y).unwrap().find("xhigh").unwrap();
+    app.event(&click(
+        MouseButton::Left,
+        x.try_into().unwrap(),
+        y.try_into().unwrap(),
+    ));
+    assert_eq!(app.draft.edits["ORCH_COORDINATOR_EFFORT"], "xhigh");
+}

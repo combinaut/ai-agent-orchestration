@@ -3,14 +3,21 @@ use crossterm::event::KeyCode as Key;
 
 impl App {
     pub(super) fn click(&mut self, x: u16, y: u16) -> Result<()> {
-        if !matches!(self.focus, Focus::Browse) {
-            return Ok(());
-        }
         let hit = self
             .hits
             .iter()
             .find(|(rect, _)| rect.contains((x, y).into()))
             .copied();
+        if let Focus::Edit(_, super::Editor::Pick(picker)) = &mut self.focus
+            && let Some((_, Hit::Pick(index))) = hit
+            && index < picker.choices.len()
+        {
+            picker.index = index;
+            return self.edit(Key::Enter.into());
+        }
+        if !matches!(self.focus, Focus::Browse) {
+            return Ok(());
+        }
         if self.sidebar.picking() {
             if let Some((_, Hit::Swatch(index))) = hit {
                 self.sidebar.click_colour(index);
@@ -45,7 +52,7 @@ impl App {
             Hit::Close => return self.browse(Key::Esc),
             Hit::Row(index) => return self.click_row(index, false),
             Hit::Value(index) => return self.click_row(index, true),
-            Hit::Swatch(_) => (),
+            Hit::Swatch(_) | Hit::Pick(_) => (),
         }
         Ok(())
     }

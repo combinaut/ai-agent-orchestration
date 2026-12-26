@@ -51,7 +51,7 @@ impl App {
         }
     }
 
-    fn edit(&mut self, key: KeyEvent) -> Result<()> {
+    pub(super) fn edit(&mut self, key: KeyEvent) -> Result<()> {
         let Focus::Edit(row, editor) = &mut self.focus else {
             return Ok(());
         };
