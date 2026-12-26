@@ -48,7 +48,7 @@ fn register(chrome_dir: &Path, launcher: PathBuf, orch_bin: &Path) -> Result<(),
         chrome_dir,
         launcher,
         orch_bin,
-        &values["ORCH_PATH"],
+        &crate::external::setup::host_path(&values["ORCH_PATH"]),
         config.as_deref(),
     )?;
     crate::external::setup::register(&plan).map_err(|e| e.to_string())

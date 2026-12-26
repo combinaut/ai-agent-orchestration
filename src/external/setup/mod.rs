@@ -182,7 +182,7 @@ pub(crate) use notices::hints;
 pub(crate) use session::repair;
 mod registration;
 pub(crate) use apply::radar_choice;
-pub(crate) use registration::register;
+pub(crate) use registration::{host_path, register};
 pub(crate) mod chrome;
 mod paths;
 pub(crate) use paths::repo_path;
