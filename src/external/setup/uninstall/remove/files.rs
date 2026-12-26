@@ -32,7 +32,7 @@ pub(super) fn remove_managed_file(
 
 impl super::Plan {
     pub(super) fn save_releases(&self) -> Result<(), Error> {
-        let dir = self.root.join("releases");
+        let dir = self.root.canonicalize()?.join("releases");
         if dir.is_symlink() {
             return Ok(());
         }
@@ -44,7 +44,7 @@ impl super::Plan {
                 .prefix("checkout-")
                 .tempdir_in(self.root.join("setup"))?;
             fs::rename(repo, saved.path().join("repo"))?;
-            saved.keep();
+            let _ = saved.keep();
         }
         Ok(())
     }

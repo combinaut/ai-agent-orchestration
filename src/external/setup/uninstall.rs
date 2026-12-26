@@ -119,7 +119,9 @@ impl Record {
             Action::Link(p, target) | Action::Relocate(p, target) => {
                 self.links.insert(p.clone(), target.clone());
             }
-            Action::Clone(p) if p.parent() == Some(&f.layout.orch.join("releases")) => {
+            Action::Clone(p)
+                if p.parent() == Some(&f.layout.orch.canonicalize()?.join("releases")) =>
+            {
                 self.releases.insert(p.clone());
             }
             Action::Register(p) => self.register(f, p)?,
