@@ -58,6 +58,19 @@ fn run_suite() {
     let file = String::from_utf8(result.stdout).unwrap();
     let data: Value = serde_json::from_slice(&fs::read(file.trim()).unwrap()).unwrap();
     assert_eq!(data["authors"][0]["session"], "reviewer");
+    let result = cmd(dir)
+        .env("GITHUB_POLL_STATE_DIR", dir.join("html"))
+        .env("FAKE_REVIEW", "html")
+        .args(["reviews", "list", "--repo", "acme/app"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("gh api graphql returned invalid JSON"));
+    let result = cmd(dir)
+        .args(["reviews", "dispatch-queue", "--repo", "acme/app"])
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&result.stderr).contains("~/.orch/settings.toml"));
     gate(dir);
     post(dir);
     deadlines::run();
@@ -89,6 +102,10 @@ fn cmd(home: &Path) -> Command {
     cmd
 }
 fn fake() {
+    if env::var("FAKE_REVIEW").unwrap() == "html" {
+        println!("<html>");
+        return;
+    }
     match env::args().nth(1).unwrap().as_str() {
         "agent" => println!(
             "{}",

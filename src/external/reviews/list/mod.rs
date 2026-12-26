@@ -124,7 +124,7 @@ pub(crate) fn model() -> Result<String> {
     if !values["ORCH_PROVIDERS"].split(',').any(|s| s == "codex") {
         return Err(error(OFF));
     }
-    ["ORCH_CODEX_WORKER_MODEL","ORCH_CODEX_SMART_MODEL"].iter().filter_map(|k|values.get(*k)).find(|s|!s.is_empty()&&!s.starts_with('<')).cloned().ok_or_else(||error("set models.codex_worker or models.codex_smart (ORCH_CODEX_WORKER_MODEL, ORCH_CODEX_SMART_MODEL) in ~/.claude/orchestration.toml"))
+    ["ORCH_CODEX_WORKER_MODEL","ORCH_CODEX_SMART_MODEL"].iter().filter_map(|k|values.get(*k)).find(|s|!s.is_empty()&&!s.starts_with('<')).cloned().ok_or_else(||error("set models.codex_worker or models.codex_smart (ORCH_CODEX_WORKER_MODEL, ORCH_CODEX_SMART_MODEL) in ~/.orch/settings.toml"))
 }
 fn queue(entries: &[Value], login: &str, model: &str, label: &str) -> Result<Value> {
     let ledger = ledger::load().unwrap_or_default();
