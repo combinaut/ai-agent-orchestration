@@ -148,29 +148,7 @@ impl Record {
         if f.settings.herdr && !f.links_only {
             self.plugins.extend(kit_plugins(f));
             let config = apply::keys::path(&l.home);
-            if self.sidebar.is_none() {
-                let text = if config.is_file() {
-                    fs::read_to_string(&config)?
-                } else {
-                    String::new()
-                };
-                let tables = text.parse::<toml::Table>().unwrap_or_default();
-                self.sidebar_tables = Some(
-                    ["ui", "theme"]
-                        .into_iter()
-                        .filter(|key| !tables.contains_key(*key))
-                        .map(str::to_owned)
-                        .collect(),
-                );
-            }
-            self.sidebar = Some(if config.is_file() {
-                config.canonicalize()?
-            } else {
-                config.clone()
-            });
-            if config.is_file() {
-                self.sections(config.canonicalize()?, &fs::read_to_string(config)?);
-            }
+            self.track_sidebar(&config)?;
         }
         self.save(f)
     }

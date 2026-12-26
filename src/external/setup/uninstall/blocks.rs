@@ -57,7 +57,7 @@ impl Record {
         if herdr {
             text = remove_sidebar(path, text, kept);
             if let Some(tables) = &self.sidebar_tables {
-                text = prune_tables(text, tables);
+                text = prune_tables(text, tables, &original);
             }
         }
         if text != original
@@ -96,7 +96,7 @@ fn remove_sidebar(path: &Path, mut text: String, kept: &mut Vec<String>) -> Stri
     text
 }
 
-fn prune_tables(mut text: String, tables: &[String]) -> String {
+fn prune_tables(mut text: String, tables: &[String], original: &str) -> String {
     let Ok(doc) = text.parse::<toml::Table>() else {
         return text;
     };
@@ -108,7 +108,13 @@ fn prune_tables(mut text: String, tables: &[String]) -> String {
         {
             continue;
         }
+        let block = if name == "ui" { "tabs" } else { "theme" };
         let header = format!("[{name}]");
+        if !original.contains(&format!("{header}\n# >>> combinaut.agents {block}"))
+            && !original.contains(&format!("{header}\r\n# >>> combinaut.agents {block}"))
+        {
+            continue;
+        }
         if let Some(line) = text
             .split_inclusive('\n')
             .find(|line| line.trim() == header)
@@ -117,4 +123,34 @@ fn prune_tables(mut text: String, tables: &[String]) -> String {
         }
     }
     text
+}
+
+impl Record {
+    pub(super) fn track_sidebar(&mut self, config: &Path) -> Result<(), Error> {
+        let text = config
+            .is_file()
+            .then(|| fs::read_to_string(config))
+            .transpose()?;
+        if self.sidebar.is_none() {
+            let tables = text
+                .as_deref()
+                .unwrap_or_default()
+                .parse::<toml::Table>()
+                .unwrap_or_default();
+            self.sidebar_tables = Some(
+                ["ui", "theme"]
+                    .into_iter()
+                    .filter(|key| !tables.contains_key(*key))
+                    .map(str::to_owned)
+                    .collect(),
+            );
+        }
+        self.sidebar = Some(config.to_owned());
+        if let Some(text) = text {
+            let path = config.canonicalize()?;
+            self.sidebar = Some(path.clone());
+            self.sections(path, &text);
+        }
+        Ok(())
+    }
 }
