@@ -36,8 +36,8 @@ pub enum Error {
     #[error("to-do pane not found")]
     Anchor,
     /// Invalid orchestration settings.
-    #[error("Cannot load orchestration configuration")]
-    Config,
+    #[error("{0}")]
+    Config(String),
     /// File or terminal error.
     #[error("{0}")]
     Io(#[from] std::io::Error),

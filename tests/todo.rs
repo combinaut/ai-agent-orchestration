@@ -36,6 +36,22 @@ mod links;
 mod rules;
 
 #[test]
+fn broken_settings_name_the_file_and_line() {
+    let root = tempdir().unwrap();
+    let config = root.path().join("settings.toml");
+    fs::write(&config, "[heavy_slots]\nmax = \n").unwrap();
+    let out = command(root.path())
+        .env("ORCH_CONFIG", &config)
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success() && error.contains("settings.toml") && error.contains("line 2"),
+        "{error}"
+    );
+}
+
+#[test]
 fn config_respects_exported_output_and_cli_state() {
     let dir = tempdir().unwrap();
     let home = dir.path();
