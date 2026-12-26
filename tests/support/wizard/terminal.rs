@@ -1,0 +1,47 @@
+use super::*;
+
+pub(super) fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
+    launch_with(root, slave, "none")
+}
+
+pub(super) fn launch_with(root: &Path, slave: &fs::File, adapter: &str) -> terminal::Popup {
+    terminal::Popup(
+        subprocess::Exec::cmd(std::env::current_exe().unwrap())
+            .args(crate::setup_command::FIXTURE_ARGS.iter().copied())
+            .arg(root)
+            .arg("setup")
+            .env_clear()
+            .env("HOME", root)
+            .env("TMPDIR", root.join("bin"))
+            .env("TERM", "xterm-256color")
+            .env(
+                "PATH",
+                format!("{}/bin:/usr/bin:/bin:/usr/sbin:/sbin", root.display()),
+            )
+            .env("ORCH_ENV", adapter)
+            .env("ORCH_WATCHERS_SERVICE", "0")
+            .env("ORCH_HOME", root.join(".orch"))
+            .env("CLAUDE_CONFIG_DIR", root.join(".claude"))
+            .env("CODEX_HOME", root.join(".codex"))
+            .env("XDG_CONFIG_HOME", root.join(".config"))
+            .env("HERDR_SOCKET_PATH", root.join("socket"))
+            .env("ORCH_PR_AUTHOR", "")
+            .env("ORCH_HERDR_BIN", "")
+            .env("ORCH_HERDR_SOCKET", "")
+            .env("ORCH_PROVIDERS", "")
+            .env("ORCH_PI_SMART_MODEL", "")
+            .env("ORCH_REPO_URL", crate::setup_fixture::origin(root))
+            .stdin(slave.try_clone().unwrap())
+            .stdout(slave.try_clone().unwrap())
+            .stderr(slave.try_clone().unwrap())
+            .start()
+            .unwrap(),
+    )
+}
+pub(super) fn exit(child: &terminal::Popup) -> subprocess::ExitStatus {
+    child
+        .0
+        .wait_timeout(std::time::Duration::from_secs(20))
+        .unwrap()
+        .expect("wizard exit")
+}

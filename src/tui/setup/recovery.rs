@@ -26,9 +26,6 @@ pub(super) fn apply(
         reload(app, session, config)
     };
     match result {
-        Err(Error::Io(e)) if app.stage == Stage::Exit && e.kind() == io::ErrorKind::Interrupted => {
-            Ok(())
-        }
         Err(Error::Io(e))
             if e.kind() == std::io::ErrorKind::Interrupted || e.raw_os_error() == Some(5) =>
         {

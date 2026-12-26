@@ -3,33 +3,9 @@ use super::{Path, fs, home};
 
 const DONE: &str = "Change settings any time: orch setup";
 
-fn launch(root: &Path, slave: &fs::File) -> terminal::Popup {
-    terminal::Popup(
-        subprocess::Exec::cmd(std::env::current_exe().unwrap())
-            .args(crate::setup_command::FIXTURE_ARGS.iter().copied())
-            .arg(root)
-            .arg("setup")
-            .env_clear()
-            .env("HOME", root)
-            .env("TMPDIR", root.join("bin"))
-            .env("TERM", "xterm-256color")
-            .env(
-                "PATH",
-                format!("{}/bin:/usr/bin:/bin:/usr/sbin:/sbin", root.display()),
-            )
-            .env("ORCH_ENV", "none")
-            .env("ORCH_PR_AUTHOR", "")
-            .env("ORCH_HERDR_BIN", "")
-            .env("ORCH_HERDR_SOCKET", "")
-            .env("ORCH_PROVIDERS", "")
-            .env("ORCH_PI_SMART_MODEL", "")
-            .env("ORCH_REPO_URL", super::setup_fixture::origin(root))
-            .stdin(slave.try_clone().unwrap())
-            .stdout(slave.try_clone().unwrap())
-            .start()
-            .unwrap(),
-    )
-}
+#[path = "wizard/terminal.rs"]
+mod driver;
+use driver::{exit, launch, launch_with};
 fn wizard(root: &Path, first: bool) {
     use std::io::Write;
     use terminal::{picture, restored, terminal};
@@ -183,13 +159,7 @@ fn interactive_service_answers_override_empty_exports() {
 
 #[path = "wizard/author.rs"]
 mod author;
+#[path = "wizard/rollback.rs"]
+mod rollback;
 #[path = "wizard/start.rs"]
 mod start;
-
-fn exit(child: &terminal::Popup) -> subprocess::ExitStatus {
-    child
-        .0
-        .wait_timeout(std::time::Duration::from_secs(20))
-        .unwrap()
-        .expect("wizard exit")
-}

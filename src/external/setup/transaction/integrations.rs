@@ -53,16 +53,14 @@ fn restore_plugin(bin: &std::path::Path, id: &str, f: &Facts) -> Result<bool, Er
     if plugins.get(id) == old {
         return Ok(true);
     }
-    if plugins.contains_key(id) && !apply::unlink::plugin(bin, id)? {
-        return Ok(false);
-    }
     if let Some(source) = old {
         let path = source
             .strip_prefix("local:")
             .ok_or_else(|| Error::Probe(format!("Restore {id} from {source}")))?;
         apply::run(bin, &["plugin", "link", path])?;
+        return Ok(true);
     }
-    Ok(true)
+    apply::unlink::plugin(bin, id)
 }
 
 impl Transaction {
