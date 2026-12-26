@@ -99,6 +99,14 @@ fn files(record: &Record, f: &Facts) -> Result<BTreeSet<PathBuf>, Error> {
 }
 
 impl Record {
+    pub(super) fn restores(&self, path: &Path, restoring: bool) -> bool {
+        restoring
+            && self
+                .legacy
+                .as_ref()
+                .is_some_and(|legacy| legacy.originals.contains_key(path))
+    }
+
     pub(in crate::external::setup) fn restore_notice(
         &self,
         home: &Path,

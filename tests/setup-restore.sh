@@ -114,7 +114,9 @@ trial() (
   echo "# newer instructions" >> .claude/CLAUDE.md
   echo "# new" >> .codex/AGENTS.md
   if [ "$mode" = interrupt ]; then
+    cp before .claude/settings.json
     printf 'yes\nyes\n' | "${isolated[@]}" orch uninstall > out
+    if grep -F "Kept hook settings in $HOME/.claude/settings.json" out; then exit 1; fi
     test "$(grep -o 'Restore the old kit' out | wc -l)" -eq 1
   else
     "${isolated[@]}" orch uninstall --yes --restore-legacy < /dev/null > out

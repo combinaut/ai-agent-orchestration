@@ -58,7 +58,11 @@ fn can_reset_main(clone: &Path, commit: &str) -> bool {
         return true;
     }
     git(clone, &["rev-parse", "--verify", "main@{upstream}"]).is_ok_and(|tip| tip == main)
-        && git(clone, &["merge-base", "--is-ancestor", commit, "refs/heads/main"]).is_ok()
+        && git(
+            clone,
+            &["merge-base", "--is-ancestor", commit, "refs/heads/main"],
+        )
+        .is_ok()
 }
 
 fn missing_target(path: &Path) -> Error {

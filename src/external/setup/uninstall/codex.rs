@@ -3,12 +3,26 @@ use crate::domain::setup::hooks::codex_command;
 use serde_json::{Value, json};
 
 impl Record {
-    pub(super) fn remove_hooks(&self, kept: &mut Vec<String>) -> Result<(), Error> {
-        for hooks in self.profiles.values() {
+    pub(super) fn remove_hooks(
+        &self,
+        kept: &mut Vec<String>,
+        restoring: bool,
+    ) -> Result<(), Error> {
+        for (path, hooks) in &self.profiles {
+            if self.restores(path, restoring) {
+                continue;
+            }
             hooks.remove(kept)?;
         }
+        self.remove_codex_guards(kept, restoring)
+    }
+
+    fn remove_codex_guards(&self, kept: &mut Vec<String>, restoring: bool) -> Result<(), Error> {
         let command = codex_command(&super::super::service_home::executable()?);
         for (path, created) in &self.codex_guards {
+            if self.restores(path, restoring) {
+                continue;
+            }
             if !path.exists() && !path.is_symlink() {
                 continue;
             }

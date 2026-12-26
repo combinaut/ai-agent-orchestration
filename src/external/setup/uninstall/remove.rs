@@ -3,7 +3,6 @@ use super::{Error, Path, PathBuf, Record, apply, digest, fs, path, required_home
 use crate::domain::setup::HerdrHook;
 mod archive;
 mod files;
-use files::remove_managed_file;
 mod plugins;
 mod restore;
 
@@ -103,10 +102,10 @@ impl Plan {
         }
         self.plugins(kept, restoring);
         self.remove_integrations(kept);
-        self.record.remove_hooks(kept)?;
-        self.record.remove_blocks(kept)?;
-        let remaining = self.links(kept)?;
-        self.remove_files(skip_services, kept)?;
+        self.record.remove_hooks(kept, restoring)?;
+        self.record.remove_blocks(kept, restoring)?;
+        let remaining = self.links(kept, restoring)?;
+        self.remove_files(skip_services, kept, restoring)?;
         Ok(remaining)
     }
 
@@ -124,28 +123,7 @@ impl Plan {
         }
     }
 
-    fn remove_files(&self, skip_services: bool, kept: &mut Vec<String>) -> Result<(), Error> {
-        for (p, hash) in &self.record.files {
-            if skip_services && self.record.services.contains(p) {
-                continue;
-            }
-            if !p.ends_with(".local/bin/orch") {
-                remove_managed_file(p, hash, kept)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn remove_binary(&self, kept: &mut Vec<String>) -> Result<(), Error> {
-        for (p, hash) in &self.record.files {
-            if p.ends_with(".local/bin/orch") {
-                remove_managed_file(p, hash, kept)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn links(&self, kept: &mut Vec<String>) -> Result<bool, Error> {
+    fn links(&self, kept: &mut Vec<String>, restoring: bool) -> Result<bool, Error> {
         let mut remaining = false;
         for (p, target) in self.record.links.iter().rev() {
             if !p.is_symlink() && !p.try_exists()? {
@@ -154,10 +132,10 @@ impl Plan {
             if !self.safe_parent(p) {
                 remaining |= fs::read_link(p).ok().as_ref() == Some(target);
                 kept.push(format!("{} because its parent path changed.", p.display()));
-            } else if fs::read_link(p).ok().as_ref() != Some(target) {
-                kept.push(format!("{} because the link was replaced.", p.display()));
-            } else {
+            } else if fs::read_link(p).ok().as_ref() == Some(target) {
                 fs::remove_file(p)?;
+            } else if !self.record.restores(p, restoring) {
+                kept.push(format!("{} because the link was replaced.", p.display()));
             }
         }
         Ok(remaining)

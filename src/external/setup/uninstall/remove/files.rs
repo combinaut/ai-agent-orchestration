@@ -31,6 +31,32 @@ pub(super) fn remove_managed_file(
 }
 
 impl super::Plan {
+    pub(super) fn remove_files(
+        &self,
+        skip_services: bool,
+        kept: &mut Vec<String>,
+        restoring: bool,
+    ) -> Result<(), Error> {
+        for (p, hash) in &self.record.files {
+            if skip_services && self.record.services.contains(p) {
+                continue;
+            }
+            if !p.ends_with(".local/bin/orch") && !self.record.restores(p, restoring) {
+                remove_managed_file(p, hash, kept)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn remove_binary(&self, kept: &mut Vec<String>) -> Result<(), Error> {
+        for (p, hash) in &self.record.files {
+            if p.ends_with(".local/bin/orch") {
+                remove_managed_file(p, hash, kept)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn save_releases(&self) -> Result<(), Error> {
         let dir = self.root.canonicalize()?.join("releases");
         if dir.is_symlink() {

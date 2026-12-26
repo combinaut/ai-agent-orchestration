@@ -22,8 +22,15 @@ impl Record {
         Ok(())
     }
 
-    pub(super) fn remove_blocks(&self, kept: &mut Vec<String>) -> Result<(), Error> {
+    pub(super) fn remove_blocks(
+        &self,
+        kept: &mut Vec<String>,
+        restoring: bool,
+    ) -> Result<(), Error> {
         for (path, blocks) in &self.blocks {
+            if self.restores(path, restoring) {
+                continue;
+            }
             self.remove_file_blocks(path, blocks, kept)?;
         }
         Ok(())
