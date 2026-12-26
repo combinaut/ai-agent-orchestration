@@ -40,7 +40,6 @@ fn same_files_as_settings_alias() {
     for args in [
         &[CUSTOM][..],
         &[ERROR],
-        &["--help"],
         &["--"],
         &["--", CUSTOM],
         &[ERROR, CUSTOM],
@@ -127,15 +126,29 @@ fn empty_home_uses_root() {
 }
 
 fn check_help(old: bool) {
+    let name = if old {
+        "orch-settings"
+    } else {
+        "orch settings"
+    };
     for flag in ["--help", "-h"] {
         let out = run(old, &[flag]);
         assert!(out.status.success(), "{old} {flag}: {out:?}");
         assert_eq!(out.stderr, b"");
-        assert!(String::from_utf8_lossy(&out.stdout).contains("orch settings"));
+        assert!(String::from_utf8_lossy(&out.stdout).starts_with(&format!("usage: {name} ")));
         let repo = run(old, &["repo", flag]);
         assert!(repo.status.success(), "{old} repo {flag}: {repo:?}");
         assert_eq!(repo.stderr, b"");
-        assert!(String::from_utf8_lossy(&repo.stdout).contains("orch settings repo"));
+        assert!(String::from_utf8_lossy(&repo.stdout).starts_with(&format!("usage: {name} repo ")));
+        if old {
+            for (args, alias) in [(vec![flag], out), (vec!["repo", flag], repo)] {
+                let expected = String::from_utf8(run(false, &args).stdout).unwrap();
+                assert_eq!(
+                    alias.stdout,
+                    expected.replace("orch settings", name).as_bytes()
+                );
+            }
+        }
     }
 }
 
