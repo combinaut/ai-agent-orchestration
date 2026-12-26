@@ -1,6 +1,97 @@
 use super::*;
 
 #[test]
+fn missing_chat_updates_pending_and_new_answers() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = setup(root, "workspace-w1");
+    open_question(root);
+    run(root, "inbox");
+    assert_eq!(answer(&path)["failure"], "a question is open in the pane");
+    fs::write(
+        root.join("herdr"),
+        r#"#!/bin/sh
+echo '{"result":{"agents":[]}}'
+"#,
+    )
+    .unwrap();
+    run(root, "todo");
+    assert_missing_chat(&path);
+    let second = queue(root, "workspace-w1", "second", "todo-def");
+    assert_missing_chat(&second);
+    retry(root);
+    assert_missing_chat(&path);
+    assert!(!root.join("messages").exists());
+    peers(root);
+    run(root, "todo");
+    retry(root);
+    assert_delivered_once(root, &path);
+    assert_delivered_once(root, &second);
+}
+
+fn assert_delivered_once(root: &Path, path: &Path) {
+    let row = answer(path);
+    assert!(row["delivered_at"].is_number());
+    assert!(row["failure"].is_null());
+    let messages = fs::read_to_string(root.join("messages")).unwrap();
+    let id = row["id"].as_str().unwrap();
+    assert_eq!(
+        messages
+            .matches(&format!("TODO ANSWER owner=w1 id={id}"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn delivery_errors_replace_question_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = setup(root, "workspace-w1");
+    let record = open_question(root);
+    run(root, "inbox");
+    fs::remove_file(record).unwrap();
+    let herdr = root.join("herdr");
+    let live = fs::read(&herdr).unwrap();
+    fs::write(&herdr, "#!/bin/sh\necho rubbish\n").unwrap();
+    retry(root);
+    assert_eq!(answer(&path)["failure"], "cannot reach Herdr");
+    fs::write(herdr, live).unwrap();
+    fs::write(
+        root.join(".claude/coordinator/watchers/bindings/architect-w1.json"),
+        "{}",
+    )
+    .unwrap();
+    retry(root);
+    assert_eq!(
+        answer(&path)["failure"],
+        "delivery failed: invalid or stale peer binding"
+    );
+    assert!(answer(&path)["delivered_at"].is_null());
+    assert!(!root.join("messages").exists());
+}
+
+fn retry(root: &Path) {
+    let db = rusqlite::Connection::open(root.join("state.db")).unwrap();
+    db.execute("UPDATE outbox SET due=0", []).unwrap();
+    run(root, "inbox");
+}
+
+fn answer(path: &Path) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+fn assert_missing_chat(path: &Path) {
+    let row = answer(path);
+    assert_eq!(
+        row["failure"],
+        "no live architect. Answer kept for delivery when the chat returns"
+    );
+    assert_eq!(row["answer"], "Yes");
+    assert!(row["delivered_at"].is_null());
+}
+
+#[test]
 fn question_opens_between_queue_and_delivery() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -15,9 +106,7 @@ fn question_opens_between_queue_and_delivery() {
     fs::remove_file(record).unwrap();
     run(root, "todo");
     assert!(path.exists());
-    let db = rusqlite::Connection::open(root.join("state.db")).unwrap();
-    db.execute("UPDATE outbox SET due=0", []).unwrap();
-    run(root, "inbox");
+    retry(root);
     let delivered: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert!(delivered["delivered_at"].is_number());
     assert_eq!(

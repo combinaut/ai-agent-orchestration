@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn agents(herdr: &str) -> Option<Vec<Value>> {
+pub(crate) fn agents(herdr: &str) -> Option<Vec<Value>> {
     let paths = Paths::from_env().ok()?;
     if !paths.orch.state("questions").try_exists().ok()? {
         return Some(Vec::new());
@@ -29,8 +29,8 @@ fn agents(herdr: &str) -> Option<Vec<Value>> {
     Some(agents)
 }
 
-pub(crate) fn wait_reason(herdr: &str, workspace: &str) -> Option<&'static str> {
-    let Some(agents) = agents(herdr) else {
+pub(crate) fn wait_reason(agents: Option<&[Value]>, workspace: &str) -> Option<&'static str> {
+    let Some(agents) = agents else {
         return Some("cannot reach Herdr");
     };
     agents
@@ -43,18 +43,18 @@ pub(crate) fn wait_reason(herdr: &str, workspace: &str) -> Option<&'static str> 
         .then_some("a question is open in the pane")
 }
 
-pub(crate) fn read(herdr: &str) -> BTreeMap<String, Vec<String>> {
+pub(crate) fn read(agents: &[Value]) -> BTreeMap<String, Vec<String>> {
     let mut result = BTreeMap::new();
-    for agent in agents(herdr).unwrap_or_default() {
+    for agent in agents {
         let Some(questions) = agent["orch_questions"].as_array() else {
             continue;
         };
-        let Some(source) = status_file::filename(text(&agent, "workspace_id")) else {
+        let Some(source) = status_file::filename(text(agent, "workspace_id")) else {
             continue;
         };
-        let name = text(&agent, "name");
+        let name = text(agent, "name");
         let label = if name.is_empty() {
-            text(&agent, "pane_id")
+            text(agent, "pane_id")
         } else {
             name
         };
@@ -70,7 +70,7 @@ pub(crate) fn read(herdr: &str) -> BTreeMap<String, Vec<String>> {
 
 pub(super) fn add(herdr: &str, sources: &mut BTreeMap<String, crate::domain::todo::Source>) {
     use crate::domain::todo::{Item, Source};
-    for (name, questions) in read(herdr) {
+    for (name, questions) in read(&agents(herdr).unwrap_or_default()) {
         let source = sources
             .entry(name.clone())
             .or_insert_with(|| Source::Read(Vec::new()));

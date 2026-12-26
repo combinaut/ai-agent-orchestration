@@ -1,8 +1,15 @@
-use super::{
-    BTreeMap, Client, Duration, Error, Path, PathBuf, Result, Status, Submission, Values, watch,
-};
+use super::{BTreeMap, Client, Duration, Error, Path, PathBuf, Result, Status, Submission, watch};
 use crate::domain::open_work::owners;
+use crate::domain::settings::Values;
 use std::time::Instant;
+pub(super) fn live_names(files: &[PathBuf], cfg: &Values) -> Result<BTreeMap<String, String>> {
+    if files.is_empty() {
+        Ok(BTreeMap::new())
+    } else {
+        owners(cfg)
+    }
+}
+
 pub(super) fn owners(cfg: &Values) -> Result<BTreeMap<String, String>> {
     let client = Client::new(cfg, Some(Instant::now() + Duration::from_secs(10)));
     owners::architects(&client)
@@ -44,10 +51,78 @@ fn wait_reason(
     {
         return Ok(Some("status item is unavailable"));
     }
-    Ok(crate::external::todo::live::wait_reason(&herdr, owner))
+    let agents = super::live::agents(&herdr);
+    Ok(super::live::wait_reason(agents.as_deref(), owner))
 }
 
 impl Submission {
+    pub(super) fn resolve<'a>(
+        &mut self,
+        path: &Path,
+        names: &'a Result<BTreeMap<String, String>>,
+    ) -> Result<Option<&'a str>> {
+        let Ok(names) = names else {
+            self.failure(path, Some("cannot reach Herdr"))?;
+            return Ok(None);
+        };
+        let owner = names.get(&self.architect);
+        if owner.is_none() {
+            self.failure(
+                path,
+                Some("no live architect. Answer kept for delivery when the chat returns"),
+            )?;
+        }
+        Ok(owner.map(String::as_str))
+    }
+
+    pub(super) fn send(
+        &mut self,
+        path: &Path,
+        paths: &super::Paths,
+        alert: &super::Alert,
+        message: &str,
+        now: i64,
+    ) -> Result<()> {
+        if let Err(error) = watch::send(paths, alert, message) {
+            self.failure(path, Some(&format!("delivery failed: {error}")))?;
+            return Err(error);
+        }
+        self.other.remove("failure");
+        self.delivered_at = Some(now.into());
+        watch::atomic(path, &serde_json::to_vec(self)?)?;
+        Ok(())
+    }
+
+    pub(super) fn refresh(&mut self, path: &Path, reason: Option<&str>) -> Result<()> {
+        if reason.is_none()
+            && self
+                .reason()
+                .is_some_and(|s| s.starts_with("delivery failed: "))
+        {
+            return Ok(());
+        }
+        self.failure(path, reason)
+    }
+
+    fn reason(&self) -> Option<&str> {
+        self.other
+            .get("failure")
+            .and_then(serde_json::Value::as_str)
+    }
+
+    pub(super) fn failure(&mut self, path: &Path, reason: Option<&str>) -> Result<()> {
+        if self.reason() == reason {
+            return Ok(());
+        }
+        if let Some(reason) = reason {
+            self.other.insert("failure".into(), reason.into());
+        } else {
+            self.other.remove("failure");
+        }
+        watch::atomic(path, &serde_json::to_vec(self)?)?;
+        Ok(())
+    }
+
     pub(super) fn waiting(
         &mut self,
         path: &Path,
@@ -55,18 +130,16 @@ impl Submission {
         cfg: &Values,
         owner: &str,
     ) -> Result<bool> {
-        let Some(reason) = wait_reason(claude, cfg, self, owner)? else {
-            return Ok(false);
-        };
-        if self
-            .other
-            .get("failure")
-            .and_then(serde_json::Value::as_str)
-            != Some(reason)
-        {
-            self.other.insert("failure".into(), reason.into());
-            watch::atomic(path, &serde_json::to_vec(self)?)?;
+        match wait_reason(claude, cfg, self, owner) {
+            Ok(None) => Ok(false),
+            Ok(Some(reason)) => {
+                self.failure(path, Some(reason))?;
+                Ok(true)
+            }
+            Err(error) => {
+                self.failure(path, Some("cannot read status item"))?;
+                Err(error)
+            }
         }
-        Ok(true)
     }
 }

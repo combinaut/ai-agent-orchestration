@@ -33,11 +33,15 @@ fn setup(root: &Path, architect: &str) -> std::path::PathBuf {
     fs::set_permissions(dest, fs::Permissions::from_mode(0o600)).unwrap();
     peers(root);
     run(root, "todo");
+    queue(root, architect, "key", "todo-abc")
+}
+fn queue(root: &Path, architect: &str, key: &str, submission: &str) -> std::path::PathBuf {
+    let coord = root.join(".claude/coordinator");
     let data: Value =
         serde_json::from_slice(&fs::read(coord.join("user-todo.state.json")).unwrap()).unwrap();
     let id = format!("{architect}.md\0Deploy?");
-    let path = coord.join("todo-answers/key.json");
-    let row = json!({"id":"todo-abc","key":"key","item_id":id,"architect":architect,"text":"Deploy?","answer":"Yes","generation":data["first_seen"][&id]});
+    let path = coord.join(format!("todo-answers/{key}.json"));
+    let row = json!({"id":submission,"key":key,"item_id":id,"architect":architect,"text":"Deploy?","answer":"Yes","generation":data["first_seen"][&id]});
     fs::write(&path, row.to_string()).unwrap();
     run(root, "todo");
     path
