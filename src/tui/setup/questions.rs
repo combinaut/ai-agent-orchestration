@@ -29,14 +29,11 @@ impl App {
         let field = &mut self.form.fields[i];
         if field.key == "herdr.bin" && field.text != self.initial {
             let home = &self.form.detected.home;
-            let path = field
-                .text
+            let typed = field.text.trim();
+            let path = typed
                 .strip_prefix("~/")
-                .or_else(|| field.text.strip_prefix("$HOME/"))
-                .map_or_else(
-                    || std::path::PathBuf::from(&field.text),
-                    |tail| home.join(tail),
-                );
+                .or_else(|| typed.strip_prefix("$HOME/"))
+                .map_or_else(|| std::path::PathBuf::from(typed), |tail| home.join(tail));
             let Some(path) = crate::external::setup::executable(&path) else {
                 return Some("Choose an executable Herdr file.");
             };

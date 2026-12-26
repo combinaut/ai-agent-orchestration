@@ -4,7 +4,7 @@ use super::*;
 fn herdr_path_keeps_default_or_expands_home() {
     let tmp = tempfile::tempdir().unwrap();
     std::os::unix::fs::symlink("/usr/bin/true", tmp.path().join("herdr")).unwrap();
-    for path in ["~/herdr", "$HOME/herdr", ""] {
+    for path in ["~/herdr", "$HOME/herdr", " ~/herdr ", ""] {
         let mut app = wizard();
         app.form.detected.home = tmp.path().to_owned();
         let index = app.questions().len() - 2;
