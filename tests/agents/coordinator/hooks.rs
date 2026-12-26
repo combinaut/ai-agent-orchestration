@@ -34,6 +34,14 @@ pub(super) fn question_hook() -> Result {
     hook("PreToolUse")?;
     fs::remove_file(file)?;
     assert!(ok(agent.output()?)?.contains("idle"));
+    check_new_session(home)
+}
+
+fn check_new_session(home: &Path) -> Result {
+    let record = home.join(".orch/state/questions/p.json");
+    assert!(record.exists());
+    send_hook(home, "new", "SessionStart")?;
+    assert!(!record.exists());
     Ok(())
 }
 
@@ -109,6 +117,10 @@ fn todo_command(home: &Path, watch: bool) -> Result<String> {
 }
 
 fn question(home: &Path, event: &str) -> Result {
+    send_hook(home, "sid", event)
+}
+
+fn send_hook(home: &Path, session: &str, event: &str) -> Result {
     let mut child = worker(home)?
         .arg("claude-event")
         .env("HERDR_PANE_ID", "p")
@@ -117,7 +129,7 @@ fn question(home: &Path, event: &str) -> Result {
     write!(
         child.stdin.take().unwrap(),
         "{}",
-        json!({"session_id":"sid","hook_event_name":event,"tool_name":"AskUserQuestion","tool_use_id":"tool1","tool_input":{"questions":[{"question":"Which fruit?"}]}})
+        json!({"session_id":session,"hook_event_name":event,"tool_name":"AskUserQuestion","tool_use_id":"tool1","tool_input":{"questions":[{"question":"Which fruit?"}]}})
     )?;
     assert!(child.wait()?.success());
     Ok(())

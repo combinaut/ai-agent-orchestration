@@ -66,7 +66,7 @@ fn records(root: &Path) -> Result<Vec<PathBuf>> {
 }
 mod routing;
 pub(super) use routing::directory;
-use routing::{owners, present};
+use routing::owners;
 pub(super) fn collect(
     root: &Path,
     old: &State,
@@ -155,10 +155,11 @@ pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Resu
         {
             return Ok(true);
         }
-        if !present(paths.claude.root(), &cfg, &row, owner)? {
+        if row.waiting(&path, paths.claude.root(), &cfg, owner)? {
             return Ok(false);
         }
         watch::send(paths, a, message)?;
+        row.other.remove("failure");
         row.delivered_at = Some(now.into());
         watch::atomic(&path, &serde_json::to_vec(&row)?)?;
         return Ok(true);

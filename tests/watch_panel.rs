@@ -63,39 +63,9 @@ fn stale_generation() {
     run(root, "todo");
     assert!(!path.exists());
 }
-#[test]
-fn question_opens_between_queue_and_delivery() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let path = setup(root, "workspace-w1");
-    let questions = root.join(".orch/state/questions");
-    fs::create_dir_all(&questions).unwrap();
-    let pid = std::process::id();
-    let sessions = root.join(".claude/sessions");
-    fs::create_dir_all(&sessions).unwrap();
-    fs::write(
-        sessions.join(format!("{pid}.json")),
-        r#"{"sessionId":"sid","startedAt":1}"#,
-    )
-    .unwrap();
-    let record = questions.join("p.json");
-    fs::write(
-        &record,
-        json!({"pid":pid,"session":"sid","mark":1,"questions":["Deploy?"]}).to_string(),
-    )
-    .unwrap();
-    fs::write(root.join("herdr"), r#"#!/bin/sh
-echo '{"result":{"agents":[{"agent":"claude","name":"Kit","workspace_id":"w1","pane_id":"p","tokens":{"role":"architect"}}]}}'
-"#).unwrap();
-    run(root, "todo");
-    run(root, "inbox");
-    assert!(!root.join("messages").exists());
-    let queued = fs::read_to_string(&path).unwrap();
-    assert!(!queued.contains("delivered_at"));
-    fs::remove_file(record).unwrap();
-    run(root, "todo");
-    assert!(path.exists());
-}
+#[path = "watch_panel/questions.rs"]
+mod questions;
+
 #[test]
 fn workspace_status_routes_answer_to_its_architect() {
     let dir = tempfile::tempdir().unwrap();

@@ -29,15 +29,18 @@ fn agents(herdr: &str) -> Option<Vec<Value>> {
     Some(agents)
 }
 
-pub(crate) fn blocked(herdr: &str, workspace: &str) -> bool {
-    agents(herdr).is_none_or(|agents| {
-        agents.iter().any(|agent| {
+pub(crate) fn wait_reason(herdr: &str, workspace: &str) -> Option<&'static str> {
+    let Some(agents) = agents(herdr) else {
+        return Some("cannot reach Herdr");
+    };
+    agents
+        .iter()
+        .any(|agent| {
             agent["workspace_id"] == workspace
                 && agent["agent"] == "claude"
-                && (agent["agent_status"] == "blocked"
-                    || questions::recorded(text(agent, "pane_id")).unwrap_or(true))
+                && agent["agent_status"] == "blocked"
         })
-    })
+        .then_some("a question is open in the pane")
 }
 
 pub(crate) fn read(herdr: &str) -> BTreeMap<String, Vec<String>> {

@@ -105,11 +105,12 @@ fn record(paths: &Paths, path: &std::path::Path, id: &str, input: &Value) -> Res
 fn clear(path: &std::path::Path, id: &str, event: &str, input: &Value) -> Result<()> {
     if let Ok(data) = watch::read(path, 256 * 1024) {
         let record: Value = serde_json::from_str(&data)?;
-        if record["session"] == id
-            && (matches!(
-                event,
-                "SessionStart" | "SessionEnd" | "Stop" | "StopFailure" | "UserPromptSubmit"
-            ) || record["tool"] == input["tool_use_id"])
+        if event == "SessionStart"
+            || record["session"] == id
+                && (matches!(
+                    event,
+                    "SessionEnd" | "Stop" | "StopFailure" | "UserPromptSubmit"
+                ) || record["tool"] == input["tool_use_id"])
         {
             fs::remove_file(path)?;
         }
