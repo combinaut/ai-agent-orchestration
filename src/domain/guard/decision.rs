@@ -110,9 +110,14 @@ fn kit_wrappers_check_their_commands() {
         "heavy-slot take job --",
         "orch slot take job --",
         "mise exec --",
+        "mise -E rust exec --",
+        "mise -C /tmp x --",
+        "mise -q exec --",
         "mise x rust --",
         "rtk",
         "rtk proxy",
+        "rtk -v",
+        "rtk proxy -v",
         "direnv exec .",
         "tmux send-keys -t x",
     ] {
@@ -163,6 +168,20 @@ fn kit_wrapper_arguments_are_not_commands() {
         "direnv exec . make agy",
     ] {
         assert!(matches!(decide(&FIXTURE, command, Path::new("/")), Decision::Allow), "{command}");
+    }
+}
+
+#[test]
+fn wrapper_shell_commands_are_checked() {
+    use super::tests::FIXTURE;
+    for command in [
+        "mise exec -c 'git push origin main'",
+        "mise x node@22 --command 'git push origin main'",
+        "mise x --command='git push origin main'",
+        "rtk -v sh -c 'git push origin main'",
+        "rtk proxy -v sh -c 'git push origin main'",
+    ] {
+        assert!(matches!(decide(&FIXTURE, command, Path::new("/")), Decision::Deny(_)), "{command}");
     }
 }
 
