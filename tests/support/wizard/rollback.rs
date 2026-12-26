@@ -53,14 +53,7 @@ fn stop(key: &[u8], old: bool) {
     screen.wait_for(&mut master, "Plan:");
     master.write_all(b"\r").unwrap();
     screen.wait_for(&mut master, "link-plugin");
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while !root.join("ready").exists() {
-        assert!(Instant::now() < deadline, "waiting for plugin link");
-        std::thread::yield_now();
-    }
-    assert!(fs::read_to_string(&linked).unwrap().contains("releases"));
-    master.write_all(key).unwrap();
-    fs::write(root.join("release"), "").unwrap();
+    cancel_link(root, &mut master, key);
     let output = terminal::picture(&mut master, b"Setup stopped.");
     assert_eq!(exit(&child).code(), Some(1));
     let notice = "Start Herdr and run: for id in combinaut.todo; do herdr plugin unlink";
@@ -70,4 +63,19 @@ fn stop(key: &[u8], old: bool) {
     } else {
         assert_eq!(output.matches(notice).count(), 1, "{output}");
     }
+}
+
+fn cancel_link(root: &Path, master: &mut fs::File, key: &[u8]) {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !root.join("ready").exists() {
+        assert!(Instant::now() < deadline, "waiting for plugin link");
+        std::thread::yield_now();
+    }
+    assert!(
+        fs::read_to_string(root.join("linked"))
+            .unwrap()
+            .contains("releases")
+    );
+    master.write_all(key).unwrap();
+    fs::write(root.join("release"), "").unwrap();
 }
