@@ -9,18 +9,31 @@ pub(super) fn orch(home: &Path) -> Result<PathBuf, Error> {
 
 fn clone_path(home: &Path, settings: &Settings) -> Result<PathBuf, Error> {
     let root = orch(home)?;
+    let releases = root.join("releases").join(env!("CARGO_PKG_VERSION"));
     let repo = variable("ORCH_INSTALL_DIR")
         .or_else(|| variable("ORCH_REPO_PATH"))
         .or_else(|| settings.repo.clone())
         .filter(|s| !s.is_empty())
         .map_or_else(
-            || root.join("releases").join(env!("CARGO_PKG_VERSION")),
+            || releases.clone(),
             |p| {
                 p.strip_prefix("~/")
                     .map_or_else(|| PathBuf::from(&p), |s| home.join(s))
             },
         );
+    let legacy = home.join(".claude/ai-agent-orchestration");
     let absolute = env::current_dir()?.join(repo);
+    if legacy.join("hooks/guard-bash.py").is_file()
+        && absolute
+            .canonicalize()
+            .is_ok_and(|p| legacy.canonicalize().as_ref().ok() == Some(&p))
+    {
+        return absolute_path(&releases);
+    }
+    absolute_path(&absolute)
+}
+
+fn absolute_path(absolute: &Path) -> Result<PathBuf, Error> {
     let parent = absolute
         .ancestors()
         .find(|p| p.exists())

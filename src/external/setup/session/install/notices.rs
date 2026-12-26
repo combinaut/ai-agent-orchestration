@@ -2,6 +2,14 @@ use super::Session;
 impl Session {
     pub(super) fn config_notices(&self, config: &str) -> Vec<String> {
         let mut notes = vec![];
+        let legacy = self.facts.layout.claude().join("ai-agent-orchestration");
+        if legacy.join("hooks/guard-bash.py").is_file() {
+            notes.push(format!(
+                "Keep {} for existing sessions and restoration. Setup uses {}.",
+                legacy.display(),
+                self.facts.layout.repo.display()
+            ));
+        }
         let Some(original) = &self.original else {
             return notes;
         };

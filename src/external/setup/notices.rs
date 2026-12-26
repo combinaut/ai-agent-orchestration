@@ -52,10 +52,10 @@ fn tool_hints(facts: &Facts, hints: &mut Vec<(&'static str, &'static str)>) {
             HerdrHook::Claude => (&["auth", "status"], "claude auth login"),
             HerdrHook::Codex => (&["login", "status"], "codex login"),
         };
-        if which::which(name).is_err() {
-            if let Some(tool) = TOOLS.iter().find(|t| t.id == name) {
-                hints.push((name, tool.install()));
-            }
+        if which::which(name).is_err()
+            && let Some(tool) = TOOLS.iter().find(|t| t.id == name)
+        {
+            hints.push((name, tool.install()));
         } else if !child::run(name, |c| c.args(status)).is_ok_and(|o| o.status.success()) {
             hints.push((name, login));
         }

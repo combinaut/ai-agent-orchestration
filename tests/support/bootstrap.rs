@@ -41,6 +41,11 @@ fn destination_is_read_only() {
     assert_eq!(Path::new(succeeds(&mut cmd).trim()), root.join("override"));
     cmd.env("ORCH_INSTALL_DIR", "~/selected");
     assert_eq!(Path::new(succeeds(&mut cmd).trim()), root.join("selected"));
+    let old = root.join(".claude/ai-agent-orchestration");
+    fs::create_dir_all(old.join("hooks")).unwrap();
+    fs::write(old.join("hooks/guard-bash.py"), "old").unwrap();
+    cmd.env("ORCH_INSTALL_DIR", &old);
+    assert_eq!(Path::new(succeeds(&mut cmd).trim()), default);
     assert!(!root.join(".orch").exists());
     assert!(!root.join(".claude/.orch-links").exists());
 }
