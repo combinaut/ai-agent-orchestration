@@ -13,6 +13,7 @@ pub(crate) enum Checkout {
     Unpublished,
     NoUpstream,
 }
+
 #[derive(Default, Debug, PartialEq, Eq)]
 pub(crate) enum System {
     Mac,
