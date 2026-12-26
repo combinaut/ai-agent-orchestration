@@ -1,4 +1,5 @@
 mod branch;
+mod selection;
 use super::{
     Denial, Facts, attribution, path,
     reasons::{BIG_REPO, BIG_REPO_BATCH, PUSH},
@@ -21,9 +22,10 @@ impl Action {
         match (git.as_str(), action.as_str()) {
             ("git", "switch" | "checkout") => Some(Self::Switch),
             ("git", "push") => Some(Self::Push),
-            ("git", "commit" | "status" | "add" | "rebase" | "merge" | "pull" | "fetch") => {
-                Some(Self::Step)
-            }
+            (
+                "git",
+                "commit" | "status" | "add" | "rebase" | "merge" | "pull" | "fetch" | "restore",
+            ) => Some(Self::Step),
             _ => None,
         }
     }
@@ -54,10 +56,8 @@ pub(super) fn check(
     let same_dir = r.cwd == cwd || f.directory(&r.cwd).as_deref() == Some(cwd);
 
     match args.as_slice() {
-        ["checkout", "--", ..] => None,
-        ["checkout", tree, path] if !tree.starts_with('-') && !path.starts_with('-') => None,
         ["checkout" | "switch", ..] if same_dir => {
-            sequence.branch = r.switch(&args, &sequence.branch, direct);
+            r.switch(&args, &mut sequence.branch, direct);
             None
         }
         ["symbolic-ref", "HEAD", _, ..] if same_dir => {

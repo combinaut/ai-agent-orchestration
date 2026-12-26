@@ -1,0 +1,198 @@
+pub(super) const DAILY: &[(&str, &str, bool)] = &[
+    (
+        "git checkout package-lock.json && git add -A && git commit --allow-empty -m 'fix: x' && git push",
+        "feat/cart",
+        true,
+    ),
+    ("git checkout . && git push", "feat/cart", true),
+    (
+        "git checkout origin/main -- src/a.rs && git commit -m x && git push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git checkout HEAD~1 -- c && git commit -m x && git push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git checkout -- package-lock.json && git push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git checkout main -- src/a.rs && git commit -m 'take main' && git push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git checkout HEAD -- package-lock.json && git push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git fetch && git checkout feat/remote && git merge origin/main && git push",
+        "feat/cart",
+        true,
+    ),
+    ("git switch feat/other && git push", "feat/cart", true),
+    (
+        "git checkout -b fix/z && git push -u origin HEAD",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git add -A && git commit -m \"$(cat <<'EOM'\nfix: a thing\n\nBody (with parens) and `ticks`.\nEOM\n)\" && git push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git status --short && git add -A && git commit -m x && git push && git log -1 --oneline",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git fetch origin && git rebase origin/main && git push --force-with-lease",
+        "feat/cart",
+        true,
+    ),
+    ("git stash list && git push", "feat/cart", true),
+    ("cd src && git push", "feat/cart", true),
+    (
+        "git checkout --theirs c && git add c && git push",
+        "feat/cart",
+        true,
+    ),
+    ("git checkout -p", "feat/cart", true),
+    ("git push origin HEAD", "feat/cart", true),
+    (
+        "git checkout src/a.rs package-lock.json && git push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git restore package-lock.json && git push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git checkout -b fix/z origin/main && git push -u origin fix/z",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git checkout --detach && git switch feat/cart && git push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git switch -c fix/z --no-track origin/main && git push -u origin HEAD",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git checkout -b fix/z --no-track origin/main && git commit --allow-empty -m x && git push -u origin HEAD",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git switch --detach origin/main && git push origin HEAD:refs/heads/fix/t",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git switch -C fix/z && git push -u origin HEAD",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git checkout -B fix/z origin/main && git push -u origin HEAD",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git switch --track origin/feat/remote && git push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git switch -c fix/q && git add -A && git commit -m \"$(cat <<'EOM'\nfix: a thing\nEOM\n)\" && git push -u origin HEAD",
+        "main",
+        true,
+    ),
+    (
+        "git checkout -b fix/q && git add src/a.rs && git commit -m x && git push -u origin fix/q",
+        "main",
+        true,
+    ),
+    (
+        "git pull && git switch -c fix/q && git commit --allow-empty -m x && git push -u origin HEAD",
+        "main",
+        true,
+    ),
+    (
+        "git switch -c fix/q && cargo --version; git commit -am x && git push -u origin fix/q",
+        "main",
+        true,
+    ),
+    (
+        "git checkout package-lock.json && git add -A && git commit -m x && git push",
+        "feat/cart",
+        true,
+    ),
+    ("git checkout HEAD -- file && git push", "feat/cart", true),
+    (
+        "git checkout main -- src/a.rs && git push",
+        "feat/cart",
+        true,
+    ),
+    ("git checkout --theirs c && git push", "feat/cart", true),
+    ("git checkout --ours c && git push", "feat/cart", true),
+    ("git checkout -p main && git push", "feat/cart", true),
+    (
+        "git checkout --pathspec-from-file=list main && git push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git checkout main src/a.rs c && git push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git checkout -b fix/z --no-track origin/main && git push",
+        "feat/cart",
+        true,
+    ),
+    ("git switch -C fix/z && git push", "feat/cart", true),
+    (
+        "git checkout -B fix/z origin/main && git push",
+        "feat/cart",
+        true,
+    ),
+    ("git checkout main -- -q && git push", "feat/cart", true),
+    ("git checkout main && git push", "feat/cart", false),
+    ("git checkout master && git push", "feat/cart", false),
+    (
+        "git switch --track origin/main && git push",
+        "feat/cart",
+        false,
+    ),
+    (
+        "git switch main && git checkout . && git push",
+        "feat/cart",
+        false,
+    ),
+    (
+        "git switch main && git restore c && git push",
+        "feat/cart",
+        false,
+    ),
+    ("git checkout missing && git push", "feat/cart", false),
+    (
+        "git checkout -B main origin/feat/remote && git push",
+        "feat/cart",
+        false,
+    ),
+    ("git switch -C main && git push", "feat/cart", false),
+];

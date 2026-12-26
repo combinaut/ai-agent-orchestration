@@ -112,6 +112,8 @@ fn branches(repo: &Path) {
     git(repo, &["config", "branch.main.merge", "refs/heads/main"]);
 }
 
+#[path = "daily.rs"]
+mod daily;
 #[path = "switches.rs"]
 mod switches;
 
@@ -123,13 +125,37 @@ fn push_after_branch_selection() {
     fs::create_dir(repo.join("app")).unwrap();
     git(repo, &["config", "branch.autoSetupMerge", "inherit"]);
     git(repo, &["config", "push.default", "upstream"]);
+    check_table(&home, switches::SWITCHES);
+}
+
+#[test]
+fn daily_pushes() {
+    let home = Home::new();
+    let repo = &home.root;
+    branches(repo);
+    git(repo, &["remote", "add", "origin", "."]);
+    for name in ["feat/remote", "main", "master"] {
+        git(
+            repo,
+            &["update-ref", &format!("refs/remotes/origin/{name}"), "HEAD"],
+        );
+    }
+    fs::create_dir(repo.join("src")).unwrap();
+    for file in ["package-lock.json", "src/a.rs", "c", "main", "master"] {
+        fs::write(repo.join(file), "").unwrap();
+    }
+    check_table(&home, daily::DAILY);
+}
+
+fn check_table(home: &Home, cases: &[(&str, &str, bool)]) {
+    let repo = &home.root;
     let mut failures = vec![];
-    for &(command, branch, allow) in switches::SWITCHES {
+    for &(command, branch, allow) in cases {
         git(
             repo,
             &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")],
         );
-        if !check_hooks(&home, command, allow) {
+        if !check_hooks(home, command, allow) {
             failures.push((command, branch, allow));
         }
     }

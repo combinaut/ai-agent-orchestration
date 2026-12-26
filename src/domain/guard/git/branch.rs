@@ -1,4 +1,4 @@
-use super::{Repo, protected};
+use super::{Repo, protected, selection::Selection};
 
 #[derive(Default)]
 pub(in crate::domain::guard) enum Branch {
@@ -14,38 +14,27 @@ pub(in crate::domain::guard) enum Branch {
 }
 
 impl Repo<'_> {
-    pub(super) fn switch(&self, args: &[&str], previous: &Branch, direct: bool) -> Branch {
-        if !direct {
-            return Branch::Unknown;
+    pub(super) fn switch(&self, args: &[&str], branch: &mut Branch, direct: bool) {
+        if args.first() == Some(&"checkout") && args.windows(2).any(|pair| pair[0] == "--") {
+            return;
         }
         let words: Vec<_> = args
             .iter()
             .copied()
-            .filter(|a| !matches!(*a, "-q" | "--quiet"))
+            .filter(|a| !matches!(*a, "-q" | "--quiet" | "--no-track"))
             .collect();
-        let (name, created) = match words.as_slice() {
-            ["switch" | "checkout", "-" | "@{-1}"] => return self.previous(previous),
-            ["switch", "-c" | "--create", name]
-            | ["switch", "-c" | "--create", name, _]
-            | ["checkout", "-b", name]
-            | ["checkout", "-b", name, _] => (*name, true),
-            ["switch", name] => (*name, false),
-            ["checkout", name] if self.local_branch(name) => (*name, false),
-            _ => return Branch::Unknown,
+        *branch = match self.selection(&words) {
+            Selection::Files => return,
+            _ if !direct => Branch::Unknown,
+            Selection::Previous => self.previous(branch),
+            Selection::Named { name, created } => Branch::Named {
+                name: name.into(),
+                created,
+                first: matches!(branch, Branch::Original),
+                chained: true,
+            },
+            Selection::Unknown => Branch::Unknown,
         };
-        if name.starts_with('-')
-            || !name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_-./".contains(&b))
-        {
-            return Branch::Unknown;
-        }
-        Branch::Named {
-            name: name.into(),
-            created,
-            first: matches!(previous, Branch::Original),
-            chained: true,
-        }
     }
 
     fn previous(&self, previous: &Branch) -> Branch {
@@ -86,13 +75,6 @@ impl Repo<'_> {
         self.selected = Some(name.clone());
         self.created = *created;
         false
-    }
-
-    fn local_branch(&self, name: &str) -> bool {
-        let reference = format!("refs/heads/{name}");
-        !self
-            .read(&["show-ref", "--verify", "--hash", &reference])
-            .is_empty()
     }
 
     pub(super) fn branch(&self) -> String {
