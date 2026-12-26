@@ -41,6 +41,9 @@ impl Context {
             Err(e) => return Finding::bad(format!("Could not check for updates: {e}")),
         };
         if let Some(release) = offer.release {
+            if release.version() == CURRENT {
+                return Finding::bad("Setup is not finished. Run orch update apply.");
+            }
             let mut message = format!(
                 "Update available: {CURRENT} → {}. Open the Update tab.",
                 release.tag_name

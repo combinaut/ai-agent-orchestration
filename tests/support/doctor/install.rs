@@ -105,6 +105,23 @@ fn check_install(exe: &Path, home: &Path, clone: &Path, refs: (&str, &str), tag:
 }
 
 #[test]
+fn pending_setup_is_not_a_version_upgrade() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let (exe, clone) = seed_direct_install(home);
+    let state = home.join(".orch/state");
+    fs::create_dir_all(&state).unwrap();
+    let tag = concat!("v", env!("CARGO_PKG_VERSION"));
+    fs::write(state.join("update.refresh"), tag).unwrap();
+    let check = check_install(&exe, home, &clone, ("aaa", "aaa"), tag);
+    let message = check["message"].as_str().unwrap();
+    assert!(
+        message.contains("Setup is not finished") && !message.contains("→"),
+        "{message}"
+    );
+}
+
+#[test]
 fn install_uses_updater_for_releases_and_reports_clone_drift_separately() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();
