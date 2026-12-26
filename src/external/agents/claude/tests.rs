@@ -37,7 +37,8 @@ fn timed_out_launch_closes_only_when_herdr_confirms_no_agent() {
             &client,
             "pane",
             &io::Error::from(io::ErrorKind::TimedOut).into(),
-        );
+        )
+        .unwrap_err();
         assert!(error.to_string().contains("cannot start Claude in pane"));
         let mut expected = vec!["agent get pane"];
         expected.extend(should_close.then_some("pane close pane"));
@@ -46,19 +47,21 @@ fn timed_out_launch_closes_only_when_herdr_confirms_no_agent() {
 }
 
 #[test]
-fn definite_launch_failure_closes_the_pane_without_a_lookup() {
+fn herdr_timeout_preserves_a_working_agent() {
     let client = Fake {
-        agent: Some(json!({"agent": {"pane_id": "pane"}})),
+        agent: Some(
+            json!({"agent": {"pane_id": "pane", "agent": "claude", "agent_status": "working"}}),
+        ),
         calls: RefCell::default(),
     };
-    let error = launch_error(
+    let result = launch_error(
         &client,
         "pane",
         &Error::Herdr {
-            code: Some("invalid_request".into()),
-            message: "Herdr refused the launch".into(),
+            code: Some("agent_not_ready".into()),
+            message: "timed out waiting for agent startup".into(),
         },
     );
-    assert!(error.to_string().contains("Herdr refused the launch"));
-    assert_eq!(*client.calls.borrow(), ["pane close pane"]);
+    assert!(matches!(result, Ok(Readiness::Ready)));
+    assert_eq!(*client.calls.borrow(), ["agent get pane"]);
 }

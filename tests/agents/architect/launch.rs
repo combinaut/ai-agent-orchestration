@@ -3,6 +3,7 @@ use serde_json::Value;
 
 pub(super) fn fake(words: &[&str]) -> Value {
     match words {
+        ["agent", "get", "w2:p1"] => json!({}),
         ["agent", "start", args @ ..] => {
             verify_launch(args);
             start();

@@ -11,6 +11,7 @@ pub(super) struct Session<'a> {
     pub close_on_failure: bool,
 }
 
+#[derive(Debug)]
 pub(crate) enum Readiness {
     Ready,
     NeedsTrust,
@@ -59,7 +60,7 @@ pub(super) fn start(
         Err(error) if error.herdr_code("agent_not_ready") && asks_trust(client, pane) => {
             Ok(Readiness::NeedsTrust)
         }
-        Err(error) if session.close_on_failure => Err(launch_error(client, pane, &error)),
+        Err(error) if session.close_on_failure => launch_error(client, pane, &error),
         Err(error) => Err(Error::Message(format!(
             "cannot start Claude in {pane}: {error}"
         ))),
@@ -74,14 +75,17 @@ fn asks_trust(client: &Client, pane: &str) -> bool {
         .is_ok_and(|frame| claude_trust(&String::from_utf8_lossy(&frame)))
 }
 
-fn launch_error(client: &impl Herdr, pane: &str, error: &Error) -> Error {
+fn launch_error(client: &impl Herdr, pane: &str, error: &Error) -> Result<Readiness> {
     let failure = Error::Message(format!("cannot start Claude in {pane}: {error}"));
-    if !matches!(error, Error::Herdr { .. })
-        && !matches!(client.query(&["agent", "get", pane]), Ok(row) if row.is_object() && row["agent"].is_null())
-    {
-        return failure;
+    match client.query(&["agent", "get", pane]) {
+        Ok(row) if row["agent"]["pane_id"] == pane && row["agent"]["agent"] == "claude" => {
+            Ok(Readiness::Ready)
+        }
+        Ok(row) if row.is_object() && row["agent"].is_null() => {
+            Err(close_failed_pane(client, pane, failure))
+        }
+        _ => Err(failure),
     }
-    close_failed_pane(client, pane, failure)
 }
 
 pub(super) fn close_failed_pane(client: &impl Herdr, pane: &str, error: Error) -> Error {
