@@ -9,7 +9,12 @@ struct Session<'a> {
 }
 impl Gh for Session<'_> {
     fn invoke(&self, r: &Request<'_>) -> Result<Reply> {
-        self.client.invoke(r)
+        self.client.invoke(r).map_err(|error| match error {
+            Error::Deadline(_) => Error::Message(format!(
+                "GitHub write deadline exceeded; the write may have been applied. Check GitHub before retrying. {error}"
+            )),
+            other => other,
+        })
     }
 }
 impl Writer for Session<'_> {
