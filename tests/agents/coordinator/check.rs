@@ -6,12 +6,7 @@ pub(super) fn check(case: &str, inside: bool) -> Result {
     let log = home.join("calls");
     let _competitor = server::competitor(home, case)?;
     let signed_out = case == "signed-out";
-    symlink("/usr/bin/false", home.join("launchctl"))?;
-    match case {
-        "missing-claude" => (),
-        "signed-out" => symlink("/usr/bin/false", home.join("claude"))?,
-        _ => symlink("/usr/bin/true", home.join("claude"))?,
-    }
+    prepare_commands(home, case)?;
     let out = worker(home)?
         .arg("start")
         .env("PATH", home)
@@ -25,15 +20,29 @@ pub(super) fn check(case: &str, inside: bool) -> Result {
         let expected = if signed_out {
             "claude auth login"
         } else {
-            "Install Claude"
+            "curl -fsSL https://claude.ai/install.sh | bash"
         };
         assert_eq!(error.lines().count(), 1);
         assert!(error.contains(expected));
         assert!(!log.exists());
         return Ok(());
     }
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr).contains("Starting Herdr"),
+        boots(case)
+    );
     verify(case, home, &ok(out)?, &fs::read_to_string(log)?);
     assert_eq!(home.join("attached").exists(), !inside);
+    Ok(())
+}
+
+fn prepare_commands(home: &Path, case: &str) -> Result {
+    symlink("/usr/bin/false", home.join("launchctl"))?;
+    match case {
+        "missing-claude" => (),
+        "signed-out" => symlink("/usr/bin/false", home.join("claude"))?,
+        _ => symlink("/usr/bin/true", home.join("claude"))?,
+    }
     Ok(())
 }
 
