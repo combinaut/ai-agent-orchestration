@@ -108,6 +108,19 @@ fn check_receivers(facts: &dyn Facts, kind: &str, commands: Vec<String>) {
 mod wrappers;
 
 #[test]
+fn poll_defers_expanded_arguments_to_the_cli() {
+    use super::tests::FIXTURE;
+    for command in [
+        "orch github poll \"$@\"",
+        "orch github poll api graphql -f query=\"$Q\"",
+        "orch github poll api graphql -f query=\"$(cat q.graphql)\"",
+        "orch github poll api graphql -F query=@q.graphql",
+    ] {
+        assert!(matches!(decide(&FIXTURE, command, Path::new("/")), Decision::Allow), "{command}");
+    }
+}
+
+#[test]
 fn github_poll_rejects_writes() {
     use super::tests::FIXTURE;
     for command in [

@@ -66,7 +66,10 @@ struct Scan<'a> {
 
 fn github_poll(args: &[&str]) -> Denial {
     use crate::domain::reviews::github::poll::{REFUSAL, read_only};
-    (!matches!(args, [] | ["-h" | "--help", ..]) && !read_only(args)).then(|| REFUSAL.into())
+    if matches!(args, [] | ["-h" | "--help", ..]) || args.iter().any(|word| word.contains(['$', '`'])) {
+        return None;
+    }
+    (!read_only(args, |_, path| path != "@-")).then(|| REFUSAL.into())
 }
 
 fn preliminary(stages: &mut [Stage], inherited: background::Job) -> Denial {

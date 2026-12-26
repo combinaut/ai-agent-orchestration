@@ -1,6 +1,8 @@
 //! Isolated GitHub CLI contracts.
 #[path = "github/contracts.rs"]
 mod contracts;
+#[path = "github/poll.rs"]
+mod checks;
 #[path = "github/write.rs"]
 mod write;
 use serde_json::Value;
@@ -23,8 +25,7 @@ fn main() -> ExitCode {
     contracts::chained_alias();
     contracts::writes();
     contracts::poll_help_and_empty();
-    poll_refuses_writes();
-    poll_accepts_reads();
+    checks::run();
     poll();
     contracts::lock_stays_with_poller();
     corrupt();
@@ -71,50 +72,6 @@ fn sandbox(path: &Path) -> Command {
         .env("FAKE_GH", "yes")
         .arg("github");
     cmd
-}
-fn poll_refuses_writes() {
-    for args in [
-        &["pr", "merge", "5"][..],
-        &["api", "-X", "DELETE", "repos/a/b"],
-        &["api", "repos/a/b", "-f", "title=test"],
-        &["alias", "set", "x", "list"],
-        &[
-            "api",
-            "graphql",
-            "-f",
-            "query=query { viewer { login } } mutation { test }",
-        ],
-        &["api", "graphql", "-F", "query=@file"],
-        &["api", "--input", "data", "repos/a/b"],
-    ] {
-        let root = tempfile::tempdir().unwrap();
-        let out = sandbox(root.path())
-            .arg("poll")
-            .args(args)
-            .output()
-            .unwrap();
-        assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
-        assert!(String::from_utf8_lossy(&out.stderr).contains("orch github write"));
-        assert!(!root.path().join("github.json").exists());
-    }
-}
-fn poll_accepts_reads() {
-    for args in [
-        &["pr", "view", "5"][..],
-        &["run", "list"],
-        &["api", "repos/a/b"],
-        &["api", "-XGET", "repos/a/b", "-f", "page=1"],
-        &["api", "graphql", "-f", "query=query { viewer { login } }"],
-    ] {
-        let root = tempfile::tempdir().unwrap();
-        let out = sandbox(root.path())
-            .env("FAKE_GH", "echo")
-            .arg("poll")
-            .args(args)
-            .output()
-            .unwrap();
-        assert_eq!(out.status.code(), Some(23), "{args:?}: {out:?}");
-    }
 }
 fn poll() {
     let root = tempfile::tempdir().unwrap();
