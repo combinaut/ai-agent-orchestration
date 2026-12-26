@@ -22,13 +22,10 @@ pub(super) fn fake(words: &[&str]) -> Result {
             {"workspace_id":"w2","pane_id":"p","agent_status":"unknown","cwd":home}
         ]}),
         ["pane", "process-info", "--pane", id] => {
-            let group = match case.as_str() {
-                "unknown" => return Ok(()),
-                "program" => 2,
-                _ if *id == "q" => 2,
-                _ => 1,
+            let Some(data) = process_info(&case, id) else {
+                return Ok(());
             };
-            json!({"process_info":{"pane_id":id,"shell_pid":1,"foreground_process_group_id":group}})
+            data
         }
         ["workspace", "create", "--label", "Coordinator", "--focus"] => {
             json!({"root_pane":{"pane_id":"n","cwd":home}})
@@ -39,16 +36,22 @@ pub(super) fn fake(words: &[&str]) -> Result {
             println!("{}", prompt(&case));
             return Ok(());
         }
-        [] => {
-            if case == "race" {
-                std::os::unix::net::UnixStream::connect(home.join("loser.sock"))?;
-            }
-            return fs::write(home.join("attached"), "").map_err(Into::into);
-        }
+        [] => return server::attach(&home, &case),
         _ => panic!("{words:?}"),
     };
     println!("{}", json!({"result":data}));
     Ok(())
+}
+
+fn process_info(case: &str, id: &str) -> Option<serde_json::Value> {
+    let group = match case {
+        "unknown" => return None,
+        "program" => 2,
+        _ if id == "q" => 2,
+        _ => 1,
+    };
+    let data = json!({"pane_id":id,"shell_pid":1,"foreground_process_group_id":group});
+    Some(json!({"process_info":data}))
 }
 
 fn prompt(case: &str) -> &'static str {

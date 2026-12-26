@@ -2,6 +2,14 @@ use super::{Path, Result, fs};
 use rustix::event::{PollFd, PollFlags, poll};
 use std::os::unix::net::UnixListener;
 
+pub(super) fn attach(home: &Path, case: &str) -> Result {
+    if case == "race" {
+        std::os::unix::net::UnixStream::connect(home.join("loser.sock"))?;
+    }
+    fs::write(home.join("attached"), "")?;
+    Ok(())
+}
+
 pub(super) fn competitor(home: &Path, case: &str) -> Result<Option<UnixListener>> {
     if case == "race" {
         return Ok(Some(UnixListener::bind(home.join("herdr.sock"))?));
