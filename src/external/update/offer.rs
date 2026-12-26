@@ -10,6 +10,11 @@ pub(crate) struct Offer {
 impl Offer {
     pub(crate) fn summary(&self, shown: usize) -> String {
         match (&self.release, &self.notice) {
+            (Some(release), Some(notice))
+                if release.version() == crate::domain::update::CURRENT =>
+            {
+                notice.clone()
+            }
             (Some(release), Some(notice)) => format!("{}\n{notice}", release.summary(shown)),
             (Some(release), None) => release.summary(shown),
             (None, Some(notice)) => notice.clone(),
@@ -20,7 +25,15 @@ impl Offer {
 
 impl Installation {
     pub(super) fn offer(&self, seconds: u64, applying: bool) -> io::Result<Offer> {
-        self.offer_from(release::latest(seconds), seconds, applying)
+        let mut offer = self.offer_from(release::latest(seconds), seconds, applying)?;
+        if offer.release.is_none() {
+            offer.release = super::installed::refresh()?;
+            if offer.release.is_some() {
+                offer.notice =
+                    Some("Skills and hooks need a refresh. Run orch update apply.".into());
+            }
+        }
+        Ok(offer)
     }
 
     pub(super) fn offer_from(

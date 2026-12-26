@@ -19,15 +19,8 @@ pub(crate) struct Session {
     pub backup: std::path::PathBuf,
 }
 mod stage;
+use stage::check_plan;
 use stage::stage;
-fn check_plan(facts: &Facts) -> Result<(), Error> {
-    for action in plan(facts) {
-        if let Action::Refuse(reason) = action {
-            return Err(Error::Refused(reason));
-        }
-    }
-    Ok(())
-}
 impl Session {
     pub(crate) fn open(links: bool, adapter: Option<String>) -> Result<Self, Error> {
         let home = required_home()?;
@@ -97,7 +90,12 @@ impl Session {
         if self.facts.links_only {
             return Ok(());
         }
-        self.verify_guards()
+        self.verify_guards()?;
+        let pending = self.facts.layout.orch.join("state/update.refresh");
+        if pending.is_file() {
+            fs::remove_file(pending)?;
+        }
+        Ok(())
     }
     fn apply_changes(
         &self,

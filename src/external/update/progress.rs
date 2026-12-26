@@ -103,6 +103,8 @@ fn capture(
         steps.complete();
         return if status.success() {
             Ok(())
+        } else if steps.last.trim().is_empty() {
+            Err(io::Error::other("orch setup was stopped"))
         } else {
             Err(io::Error::other(format!(
                 "orch setup failed: {}",

@@ -137,9 +137,14 @@ fn retry_finishes_pending_refresh() {
         &kit.file("curl"),
         &CURL.replace("99.0.0", env!("CARGO_PKG_VERSION")),
     );
+    assert!(!String::from_utf8_lossy(&kit.run("check", true).stdout).contains("up to date"));
     script(&kit.file("git"), "exit 1");
     let out = kit.run("apply", false);
     assert!(String::from_utf8_lossy(&out.stderr).contains("Run orch setup to finish."));
+    script(&kit.exe, NEW);
+    let out = kit.run("apply", true);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Updated"));
+    assert!(!state.join("update.refresh").exists());
 }
 
 #[test]

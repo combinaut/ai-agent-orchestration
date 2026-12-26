@@ -73,3 +73,12 @@ fn current(repo: &Path) -> Result<bool, Error> {
     Ok(remote.split_whitespace().next() == Some(head.trim())
         && git(repo, &["rev-parse", "@{u}"])? == head)
 }
+
+pub(super) fn check_plan(facts: &super::Facts) -> Result<(), Error> {
+    for action in super::plan(facts) {
+        if let super::Action::Refuse(reason) = action {
+            return Err(Error::Refused(reason));
+        }
+    }
+    Ok(())
+}
