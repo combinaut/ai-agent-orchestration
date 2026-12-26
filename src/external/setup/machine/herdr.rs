@@ -116,28 +116,27 @@ pub(in crate::external::setup) fn integration(
         });
     }
     super::preflight::require("curl", &layout.system)?;
+    let mut state = plugin_state(layout)?;
+    state.chrome = chrome;
+    if matches!(state.herdr, Herdr::Current | Herdr::Install) {
+        state.font = font(layout, &source.root)?;
+    }
+    state.retry_sidebar = crate::external::sidebar::pending_sidebar(&layout.orch).try_exists()?;
+    Ok(state)
+}
+
+pub(in crate::external::setup) fn plugin_state(layout: &Layout) -> Result<Integration, Error> {
     let bin = super::super::herdr_binary(&layout.home);
     let herdr = herdr(&layout.home, &bin)?;
-
-    let (sidebar, font) = if matches!(herdr, Herdr::Current | Herdr::Install) {
-        (
-            if herdr == Herdr::Current {
-                sidebar(layout, &bin)?
-            } else {
-                Sidebar::Ready
-            },
-            font(layout, &source.root)?,
-        )
-    } else {
-        (Sidebar::Unavailable, None)
+    let sidebar = match herdr {
+        Herdr::Current => sidebar(layout, &bin)?,
+        Herdr::Install => Sidebar::Ready,
+        Herdr::Older | Herdr::Foreign(..) => Sidebar::Unavailable,
     };
     Ok(Integration {
-        retry_sidebar: crate::external::sidebar::pending_sidebar(&layout.orch).try_exists()?,
         plugins: plugins(&bin, &herdr)?,
         herdr,
         sidebar,
-        font,
-        chrome,
         ..Integration::default()
     })
 }
