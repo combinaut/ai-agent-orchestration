@@ -1,4 +1,4 @@
-use super::*;
+use super::{Context, DoneCheck, Exec};
 use subprocess::Redirection;
 
 pub(super) fn check_gh(ctx: &Context) -> DoneCheck {

@@ -125,37 +125,27 @@ fn empty_home_uses_root() {
     assert_eq!(invoke(false), invoke(true));
 }
 
-fn check_help(old: bool) {
-    let name = if old {
-        "orch-settings"
-    } else {
-        "orch settings"
-    };
-    for flag in ["--help", "-h"] {
-        let out = run(old, &[flag]);
-        assert!(out.status.success(), "{old} {flag}: {out:?}");
+fn check_help(args: &[&str], suffix: &str) {
+    let normal = run(false, args);
+    let alias = run(true, args);
+    for out in [&normal, &alias] {
+        assert!(out.status.success(), "{args:?}: {out:?}");
         assert_eq!(out.stderr, b"");
-        assert!(String::from_utf8_lossy(&out.stdout).starts_with(&format!("usage: {name} ")));
-        let repo = run(old, &["repo", flag]);
-        assert!(repo.status.success(), "{old} repo {flag}: {repo:?}");
-        assert_eq!(repo.stderr, b"");
-        assert!(String::from_utf8_lossy(&repo.stdout).starts_with(&format!("usage: {name} repo ")));
-        if old {
-            for (args, alias) in [(vec![flag], out), (vec!["repo", flag], repo)] {
-                let expected = String::from_utf8(run(false, &args).stdout).unwrap();
-                assert_eq!(
-                    alias.stdout,
-                    expected.replace("orch settings", name).as_bytes()
-                );
-            }
-        }
     }
+    let help = String::from_utf8(normal.stdout).unwrap();
+    assert!(help.starts_with(&format!("usage: orch settings {suffix}")));
+    assert_eq!(
+        alias.stdout,
+        help.replace("orch settings", "orch-settings").as_bytes()
+    );
 }
 
 #[test]
 fn help_and_repo_usage() {
-    check_help(false);
-    check_help(true);
+    for flag in ["--help", "-h"] {
+        check_help(&[flag], "[");
+        check_help(&["repo", flag], "repo ");
+    }
     let temp = tempfile::tempdir().unwrap();
     std::fs::write(temp.path().join("repo"), "[").unwrap();
     let out = command(false)
