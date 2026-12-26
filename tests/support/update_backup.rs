@@ -144,9 +144,7 @@ fn retry_finishes_pending_refresh() {
 
 #[test]
 fn interrupted_refresh_reports_recovery() {
-    use rustix::event::{PollFd, PollFlags, poll};
     use rustix::process::{Pid, Signal, kill_process};
-    use std::io::{BufRead, BufReader};
     use std::process::Stdio;
     let kit = Kit::new(DIRECT);
     script(
@@ -159,7 +157,25 @@ fn interrupted_refresh_reports_recovery() {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let mut output = BufReader::new(child.stdout.take().unwrap());
+    wait_for_refresh(child.stdout.take().unwrap());
+    kill_process(
+        Pid::from_raw(child.id().try_into().unwrap()).unwrap(),
+        Signal::INT,
+    )
+    .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("Run orch setup to finish."),
+        "{out:?}"
+    );
+    assert!(kit.file(".orch/state/update.refresh").exists());
+}
+
+fn wait_for_refresh(stdout: std::process::ChildStdout) {
+    use rustix::event::{PollFd, PollFlags, poll};
+    use std::io::{BufRead, BufReader};
+    let mut output = BufReader::new(stdout);
     let mut line = String::new();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while !line.contains("Refreshing skills and hooks") {
@@ -174,16 +190,4 @@ fn interrupted_refresh_reports_recovery() {
         line.clear();
         assert_ne!(output.read_line(&mut line).unwrap(), 0);
     }
-    kill_process(
-        Pid::from_raw(child.id().try_into().unwrap()).unwrap(),
-        Signal::INT,
-    )
-    .unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert!(!out.status.success());
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("Run orch setup to finish."),
-        "{out:?}"
-    );
-    assert!(kit.file(".orch/state/update.refresh").exists());
 }

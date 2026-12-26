@@ -174,6 +174,14 @@ impl App {
             area,
             &mut self.list,
         );
+        self.option_hits(area, heights);
+        if let Some(rect) = marker {
+            let above = self.list.offset();
+            let below = options.len().saturating_sub(above + self.hits.len());
+            super::lines::more(f, rect, above, below);
+        }
+    }
+    fn option_hits(&mut self, area: Rect, heights: Vec<usize>) {
         let mut y = area.y;
         for (idx, h) in heights.into_iter().enumerate().skip(self.list.offset()) {
             let h = u16::try_from(h).unwrap_or(1);
@@ -182,11 +190,6 @@ impl App {
             }
             self.hits.push((Rect::new(area.x, y, area.width, h), idx));
             y += h;
-        }
-        if let Some(rect) = marker {
-            let above = self.list.offset();
-            let below = options.len().saturating_sub(above + self.hits.len());
-            super::lines::more(f, rect, above, below);
         }
     }
 }

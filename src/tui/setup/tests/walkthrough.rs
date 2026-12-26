@@ -174,8 +174,8 @@ fn invalid_answers_keep_the_current_question() {
         keys(&mut app, &value.chars().map(Key::Char).collect::<Vec<_>>());
         keys(&mut app, &[Key::Enter]);
         assert!(app.stage == Stage::Ask(first + i));
-        assert!(!app.error.is_empty());
+        assert_ne!(app.error, "");
         keys(&mut app, &[Key::Char('a')]);
-        assert!(app.error.is_empty());
+        assert_eq!(app.error, "");
     }
 }
