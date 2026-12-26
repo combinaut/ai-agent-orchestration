@@ -54,7 +54,7 @@ pub(in crate::tui::settings) static DISPLAY: LazyLock<Vec<OptionRow>> = LazyLock
         row(
             Page::Marks,
             "hold_question",
-            "Keep question while status is unknown",
+            "Keep question on unknown status",
             toggle(),
         ),
         row(

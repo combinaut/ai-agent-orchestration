@@ -8,7 +8,7 @@ expression: "picture(&mut app, 94, 28)"
  ▸   Marks & timing   │       ▎ · Codex · ✓ Search
      Theme & tab bar  │   Animate work                        On
    Status line        │   Done tick                           until seen
-   Panels             │   Keep question until work resumes    On
+   Panels             │   Keep question on unknown status     On
    Models             │
    Source control     │   Idle grace (seconds)                2.5
    Doctor             │   Fresh for (minutes)                 15
