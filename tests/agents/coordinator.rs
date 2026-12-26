@@ -8,15 +8,25 @@ pub(super) fn fake(words: &[&str]) -> Result {
         ["agent", "list"] => fake_listing(&home, &case),
         ["server"] => return fs::write(home.join("ready"), "").map_err(Into::into),
         ["workspace", "list"] => workspaces(&case),
-        ["pane", "list"] => {
-            json!({"panes":[{"workspace_id":"w1","pane_id":"p","agent_status":"unknown","cwd":home}]})
+        ["pane", "list"] => json!({"panes":[
+            {"workspace_id":"w1","pane_id":"q","agent_status":"unknown","cwd":home},
+            {"workspace_id":"w2","pane_id":"p","agent_status":"unknown","cwd":home}
+        ]}),
+        ["pane", "process-info", "--pane", id] => {
+            let group = match case.as_str() {
+                "unknown" => return Ok(()),
+                "program" => 2,
+                _ if *id == "q" => 2,
+                _ => 1,
+            };
+            json!({"process_info":{"pane_id":id,"shell_pid":1,"foreground_process_group_id":group}})
         }
         ["workspace", "create", "--label", "Coordinator", "--focus"] => {
-            json!({"root_pane":{"pane_id":"p","cwd":home}})
+            json!({"root_pane":{"pane_id":"n","cwd":home}})
         }
         ["agent", "focus", "p"] => json!({"agent":{"pane_id":"p"}}),
         ["agent", "start", args @ ..] => fake_start(args, &case),
-        ["pane", "read", "p", ..] => {
+        ["pane", "read", "p" | "n", ..] => {
             println!("{}", prompt(&case));
             return Ok(());
         }
@@ -31,19 +41,26 @@ fn prompt(case: &str) -> &'static str {
     match case {
         "trust" => "Trust this folder?",
         "typed" => "user@host ~ % draft",
+        "starship" => "project on main\n❯",
+        "bash" => "bash-3.2$",
         _ => "user@host ~ %",
     }
 }
 
 fn workspaces(case: &str) -> serde_json::Value {
-    if matches!(case, "restored" | "typed" | "occupied") {
-        return json!({"workspaces":[{"label":"Coordinator","workspace_id":"w1","pane_count":1,"tab_count":1}]});
+    let space = |id| json!({"label":"Coordinator","workspace_id":id,"pane_count":1,"tab_count":1});
+    match case {
+        "multiple" => json!({"workspaces":[space("w1"),space("w2")]}),
+        "restored" | "typed" | "occupied" | "unknown" | "program" | "starship" | "bash"
+        | "default" => {
+            json!({"workspaces":[space("w2")]})
+        }
+        _ => json!({"workspaces":[]}),
     }
-    json!({"workspaces":[]})
 }
 
 fn fake_listing(home: &Path, case: &str) -> serde_json::Value {
-    if case == "cold" && !home.join("ready").exists() {
+    if boots(case) && !home.join("ready").exists() {
         eprintln!("{}", json!({"error":{"code":"server_not_running"}}));
         std::process::exit(1);
     }
@@ -56,8 +73,17 @@ fn fake_listing(home: &Path, case: &str) -> serde_json::Value {
     json!({"agents":[]})
 }
 
+fn boots(case: &str) -> bool {
+    matches!(case, "cold" | "default" | "starship" | "bash")
+}
+
+fn reuses(case: &str) -> bool {
+    matches!(case, "restored" | "multiple") || (boots(case) && case != "cold")
+}
+
 fn fake_start(args: &[&str], case: &str) -> serde_json::Value {
-    assert!(args.starts_with(&["coordinator", "--kind", "claude", "--pane", "p", "--"]));
+    let pane = if reuses(case) { "p" } else { "n" };
+    assert!(args.starts_with(&["coordinator", "--kind", "claude", "--pane", pane, "--"]));
     assert_eq!(args.last(), Some(&"/coordinate"));
     if case == "trust" {
         eprintln!(
@@ -75,6 +101,12 @@ pub(super) fn checks() -> Result {
         ("warm", false),
         ("warm", true),
         ("restored", true),
+        ("multiple", true),
+        ("program", true),
+        ("unknown", true),
+        ("default", false),
+        ("starship", false),
+        ("bash", false),
         ("typed", true),
         ("occupied", true),
         ("trust", true),
@@ -90,6 +122,7 @@ pub(super) fn checks() -> Result {
 fn concurrent_start() -> Result {
     let temp = tempfile::tempdir()?;
     let home = temp.path();
+    symlink("/usr/bin/false", home.join("launchctl"))?;
     symlink("/usr/bin/true", home.join("claude"))?;
     let dir = home.join(".orch/state/start");
     fs::create_dir_all(&dir)?;
@@ -120,14 +153,13 @@ fn check(case: &str, inside: bool) -> Result {
     let home = temp.path();
     let log = home.join("calls");
     let signed_out = case == "signed-out";
-    symlink(
-        if signed_out {
-            "/usr/bin/false"
-        } else {
-            "/usr/bin/true"
-        },
-        home.join("claude"),
-    )?;
+    symlink("/usr/bin/false", home.join("launchctl"))?;
+    let claude = if signed_out {
+        "/usr/bin/false"
+    } else {
+        "/usr/bin/true"
+    };
+    symlink(claude, home.join("claude"))?;
     let out = worker(home)?
         .arg("start")
         .env("PATH", home)
@@ -151,7 +183,7 @@ fn check(case: &str, inside: bool) -> Result {
 fn verify(case: &str, home: &Path, output: &str, calls: &str) {
     if case == "trust" {
         assert!(output.contains(&format!(
-            "Pane p: Claude asks whether you trust {}.",
+            "Pane n: Claude asks whether you trust {}.",
             home.display()
         )));
     }
@@ -161,11 +193,8 @@ fn verify(case: &str, home: &Path, output: &str, calls: &str) {
     assert_eq!(calls.matches("agent start").count(), usize::from(!existing));
     assert_eq!(
         calls.contains("workspace create"),
-        !existing && case != "restored"
-    );
-    assert_eq!(
-        calls.contains("server\n"),
-        case == "cold",
+        !existing && !reuses(case),
         "{case}: {calls}"
     );
+    assert_eq!(calls.contains("server\n"), boots(case), "{case}: {calls}");
 }

@@ -4,6 +4,12 @@ pub(super) fn worker(home: &Path) -> Result<Command> {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
     cmd.env_clear()
         .env("HOME", home)
+        .env("ORCH_WATCHERS_SERVICE", "0")
+        .env("ORCH_HOME", home.join(".orch"))
+        .env("CODEX_HOME", home.join(".codex"))
+        .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("HERDR_SOCKET_PATH", home.join("herdr.sock"))
         .env("PATH", env::var_os("PATH").ok_or("PATH")?)
         .env("HERDR_BIN_PATH", env::current_exe()?)
         .env("CALLER", "p");

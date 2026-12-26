@@ -1,6 +1,6 @@
 use super::{Client, Error, Herdr, Result, Value, Values, claude, lock};
 use crate::{
-    domain::agents::coordinator::{Action, decide, empty_prompt, pane, restored},
+    domain::agents::coordinator::{Action, decide, empty_prompt, idle_shell, pane, restored},
     external::{settings, setup::child},
     paths::Paths,
 };
@@ -39,11 +39,15 @@ pub(crate) fn run() -> Result<()> {
 
 fn open(client: &Client, values: &Values, inside: bool) -> Result<()> {
     let mut listing = client.agents()?;
+    let mut booted = false;
     loop {
         match decide(inside, listing.as_ref())? {
-            Action::Boot => listing = Some(boot(client)?),
+            Action::Boot => {
+                listing = Some(boot(client)?);
+                booted = true;
+            }
             Action::Focus(id) => return focus(client, id),
-            Action::Launch => return launch(client, values, listing.as_ref()),
+            Action::Launch => return launch(client, values, listing.as_ref(), booted),
         }
     }
 }
@@ -88,20 +92,31 @@ fn boot(client: &Client) -> Result<Value> {
     }
 }
 
-fn reusable(client: &Client, listing: &Value) -> Option<Value> {
+fn reusable(client: &Client, listing: &Value, booted: bool) -> Option<Value> {
     let workspaces = client.query(&["workspace", "list"]).ok()?;
     let panes = client.query(&["pane", "list"]).ok()?;
-    let row = restored(&workspaces, &panes, listing)?;
-    let id = pane(row).ok()?;
+    restored(&workspaces, &panes, listing, |id| {
+        let Ok(data) = client.query(&["pane", "process-info", "--pane", id]) else {
+            return false;
+        };
+        idle_shell(&data["process_info"], id) && (booted || prompt_is_empty(client, id))
+    })
+    .cloned()
+}
+
+fn prompt_is_empty(client: &Client, id: &str) -> bool {
     let read = subprocess::Exec::cmd(&client.bin).args([
         "pane", "read", id, "--source", "visible", "--format", "text",
     ]);
-    let frame = super::command::read(read, Duration::from_secs(5)).ok()?;
-    empty_prompt(std::str::from_utf8(&frame).ok()?).then(|| row.clone())
+    let Ok(frame) = super::command::read(read, Duration::from_secs(5)) else {
+        return false;
+    };
+    std::str::from_utf8(&frame).is_ok_and(empty_prompt)
 }
 
-fn launch(client: &Client, values: &Values, listing: Option<&Value>) -> Result<()> {
-    let (root, created) = if let Some(row) = listing.and_then(|list| reusable(client, list)) {
+fn launch(client: &Client, values: &Values, listing: Option<&Value>, booted: bool) -> Result<()> {
+    let (root, created) = if let Some(row) = listing.and_then(|list| reusable(client, list, booted))
+    {
         (row, false)
     } else {
         let response =

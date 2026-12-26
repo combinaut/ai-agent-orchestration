@@ -28,13 +28,14 @@ pub(crate) fn restored<'a>(
     workspaces: &Value,
     panes: &'a Value,
     listing: &Value,
+    mut available: impl FnMut(&str) -> bool,
 ) -> Option<&'a Value> {
     let agents = listing["agents"].as_array()?;
     let panes = panes["panes"].as_array()?;
-    let mut candidates = workspaces["workspaces"]
+    workspaces["workspaces"]
         .as_array()?
         .iter()
-        .filter_map(|workspace| {
+        .find_map(|workspace| {
             if workspace["label"] != "Coordinator"
                 || workspace["pane_count"] != 1
                 || workspace["tab_count"] != 1
@@ -49,10 +50,15 @@ pub(crate) fn restored<'a>(
             {
                 return None;
             }
-            Some(row)
-        });
-    let first = candidates.next()?;
-    candidates.next().is_none().then_some(first)
+            available(pane_id).then_some(row)
+        })
+}
+
+pub(crate) fn idle_shell(info: &Value, id: &str) -> bool {
+    info["pane_id"] == id
+        && info["shell_pid"]
+            .as_u64()
+            .is_some_and(|pid| pid > 0 && info["foreground_process_group_id"].as_u64() == Some(pid))
 }
 
 pub(crate) fn empty_prompt(frame: &str) -> bool {
