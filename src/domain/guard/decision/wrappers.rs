@@ -1,4 +1,4 @@
-use super::{decide, Decision, Path};
+use super::{Decision, Path, decide};
 use crate::domain::guard::tests::FIXTURE;
 
 #[test]
@@ -62,7 +62,10 @@ fn kit_wrapper_arguments_are_not_commands() {
         "rtk find . -name pi",
         "direnv exec . make agy",
     ] {
-        assert!(matches!(decide(&FIXTURE, command, Path::new("/")), Decision::Allow), "{command}");
+        assert!(
+            matches!(decide(&FIXTURE, command, Path::new("/")), Decision::Allow),
+            "{command}"
+        );
     }
 }
 
@@ -75,7 +78,9 @@ fn wrapper_shell_commands_are_checked() {
         "rtk -v sh -c 'git push origin main'",
         "rtk proxy -v sh -c 'git push origin main'",
     ] {
-        assert!(matches!(decide(&FIXTURE, command, Path::new("/")), Decision::Deny(_)), "{command}");
+        assert!(
+            matches!(decide(&FIXTURE, command, Path::new("/")), Decision::Deny(_)),
+            "{command}"
+        );
     }
 }
-

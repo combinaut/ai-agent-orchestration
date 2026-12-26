@@ -16,7 +16,7 @@ const WRAPPERS: &[(&str, &[&str], Payload)] = &[
     ("direnv", &["exec"], Payload::Skip(1)),
 ];
 
-pub(super) fn unwrap(words: &mut Words) -> Option<&'static str> {
+pub(super) fn unwrap(words: &mut Words) -> Option<()> {
     if !WRAPPERS
         .iter()
         .any(|(exe, _, _)| *exe == base(words.peek().map_or("", String::as_str)))
@@ -26,14 +26,22 @@ pub(super) fn unwrap(words: &mut Words) -> Option<&'static str> {
     let mut rest = words.clone();
     let name = rest.next()?;
     if base(&name) == "mise" {
-        skip_flags(&mut rest, &["-E", "--env", "-C", "--cd", "-j", "--jobs", "--config"]);
+        skip_flags(
+            &mut rest,
+            &["-E", "--env", "-C", "--cd", "-j", "--jobs", "--config"],
+        );
     }
-    let (wrapper, prefix, payload) = WRAPPERS.iter().find(|(exe, prefix, _)| {
+    let (_, prefix, payload) = WRAPPERS.iter().find(|(exe, prefix, _)| {
         *exe == base(&name) && rest.clone().take(prefix.len()).eq(prefix.iter().copied())
     })?;
     for _ in *prefix {
         rest.next();
     }
+    *words = payload_words(rest, payload)?;
+    Some(())
+}
+
+fn payload_words(mut rest: Words, payload: &Payload) -> Option<Words> {
     match payload {
         Payload::Separator => {
             if !rest.any(|word| word == "--") {
@@ -50,11 +58,10 @@ pub(super) fn unwrap(words: &mut Words) -> Option<&'static str> {
             }
         }
         Payload::Mise => {
-            rest = mise_payload(rest)?;
+            return mise_payload(rest);
         }
     }
-    *words = rest;
-    Some(wrapper)
+    Some(rest)
 }
 
 fn skip_flags(words: &mut Words, valued: &[&str]) {

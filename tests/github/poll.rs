@@ -1,9 +1,11 @@
-use super::{sandbox, fs};
+use super::{Value, fs, sandbox};
 
 pub(super) fn run() {
     poll_refuses_writes();
     poll_accepts_reads();
     poll_query_file();
+    poll();
+    corrupt();
 }
 
 fn poll_refuses_writes() {
@@ -40,7 +42,12 @@ fn poll_accepts_reads() {
         &["cache", "list"],
         &["org", "list"],
         &["--version"],
-        &["api", "graphql", "-f", "query=# mutation\nquery { search(query:\"mutation\") { x } }"],
+        &[
+            "api",
+            "graphql",
+            "-f",
+            "query=# mutation\nquery { search(query:\"mutation\") { x } }",
+        ],
         &["api", "repos/a/b"],
         &["api", "-XGET", "repos/a/b", "-f", "page=1"],
         &["api", "graphql", "-f", "query=query { viewer { login } }"],
@@ -64,12 +71,44 @@ fn poll_query_file() {
     let out = sandbox(root.path())
         .env("FAKE_GH", "echo")
         .args(["poll", "api", "graphql", "-F", &field])
-        .output().unwrap();
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(23));
-    assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("api|graphql|--raw-field|query={query}\n"));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!("api|graphql|--raw-field|query={query}\n")
+    );
     fs::remove_file(root.path().join("gh")).unwrap();
     fs::write(&file, "query { x } # note\nmutation { y }").unwrap();
-    let out = sandbox(root.path()).args(["poll", "api", "graphql", "-F", &field]).output().unwrap();
+    let out = sandbox(root.path())
+        .args(["poll", "api", "graphql", "-F", &field])
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(2));
 }
 
+fn poll() {
+    let root = tempfile::tempdir().unwrap();
+    let mut cmd = sandbox(root.path());
+    let result = cmd.args(["poll", "api", "two words"]).output().unwrap();
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert_eq!(result.stderr, b"gh: rate limit exceeded\n");
+    assert_eq!(result.stdout, b"api|two words\n");
+    let data: Value =
+        serde_json::from_slice(&fs::read(root.path().join("github.json")).unwrap()).unwrap();
+    assert_eq!(data["callers"]["github_poll.py"]["limited"], 1);
+    assert_eq!(data["pending_start"], false);
+    let skipped = cmd.output().unwrap();
+    assert_eq!(skipped.stdout, b"");
+    assert!(String::from_utf8_lossy(&skipped.stderr).contains("cooldown"));
+}
+fn corrupt() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("github.json"), "[").unwrap();
+    let result = sandbox(root.path())
+        .args(["poll", "api", "user"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("cooldown 60s"));
+}

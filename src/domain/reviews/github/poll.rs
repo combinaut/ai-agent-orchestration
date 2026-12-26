@@ -8,15 +8,7 @@ pub(crate) fn read_only(args: &[&str], file: impl FnOnce(usize, &str) -> bool) -
     if let ["api", rest @ ..] = args {
         return api(rest, file);
     }
-    if args.iter().any(|arg| {
-        if matches!(args, ["run", "list", ..]) && arg.split('=').next() == Some("-w") {
-            return false;
-        }
-        matches!(
-            arg.split('=').next(),
-            Some("--web" | "-w" | "--checkout" | "--download")
-        )
-    }) {
+    if args.iter().any(|arg| blocked_flag(args, arg)) {
         return false;
     }
     matches!(
@@ -40,6 +32,14 @@ pub(crate) fn read_only(args: &[&str], file: impl FnOnce(usize, &str) -> bool) -
             | ["variable" | "secret" | "cache" | "org", "list", ..]
             | ["--version"]
     )
+}
+
+fn blocked_flag(args: &[&str], arg: &str) -> bool {
+    match arg.split('=').next() {
+        Some("-w") => !matches!(args, ["run", "list", ..]),
+        Some("--web" | "--checkout" | "--download") => true,
+        _ => false,
+    }
 }
 
 #[derive(Default)]
@@ -76,10 +76,12 @@ fn api(args: &[&str], file: impl FnOnce(usize, &str) -> bool) -> bool {
         None => false,
         Some("graphql") => {
             matches!(request.method, None | Some("POST" | "GET"))
-                && request.query.is_some_and(|text| if let Some(index) = request.file {
-                    file(index, text)
-                } else {
-                    is_query(text)
+                && request.query.is_some_and(|text| {
+                    if let Some(index) = request.file {
+                        file(index, text)
+                    } else {
+                        is_query(text)
+                    }
                 })
         }
         Some(_) => request.method == Some("GET") || request.method.is_none() && !request.fields,

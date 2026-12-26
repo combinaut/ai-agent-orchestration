@@ -30,6 +30,10 @@ fn read_query(name: &str) -> Option<String> {
         return None;
     }
     let mut text = String::new();
-    std::fs::File::open(name).ok()?.take(LIMIT + 1).read_to_string(&mut text).ok()?;
+    std::fs::File::open(name)
+        .ok()?
+        .take(LIMIT + 1)
+        .read_to_string(&mut text)
+        .ok()?;
     (text.len() as u64 <= LIMIT && is_query(&text)).then_some(text)
 }

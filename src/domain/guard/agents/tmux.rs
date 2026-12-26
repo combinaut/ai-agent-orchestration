@@ -34,7 +34,9 @@ fn options<'a>(mut args: &'a [&'a str], valued: &str) -> (&'a [&'a str], bool) {
 }
 
 fn line<'a>(keys: &'a [&'a str]) -> Option<String> {
-    let mut words = keys.iter().copied()
+    let mut words = keys
+        .iter()
+        .copied()
         .skip_while(|key| matches!(*key, "q" | "Up" | "Down" | "Left" | "Right"))
         .filter(|key| *key != "Space")
         .peekable();
@@ -44,7 +46,10 @@ fn line<'a>(keys: &'a [&'a str]) -> Option<String> {
 
 #[test]
 fn checks_each_sent_line() {
-    use crate::domain::guard::{decision::{decide, Decision}, tests::FIXTURE};
+    use crate::domain::guard::{
+        decision::{Decision, decide},
+        tests::FIXTURE,
+    };
     let check = |command: &str| decide(&FIXTURE, command, Path::new("/"));
     for prefix in [
         "tmux -L s send-keys -lt x",

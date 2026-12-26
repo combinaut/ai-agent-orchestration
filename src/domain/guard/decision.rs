@@ -116,7 +116,10 @@ fn poll_defers_expanded_arguments_to_the_cli() {
         "orch github poll api graphql -f query=\"$(cat q.graphql)\"",
         "orch github poll api graphql -F query=@q.graphql",
     ] {
-        assert!(matches!(decide(&FIXTURE, command, Path::new("/")), Decision::Allow), "{command}");
+        assert!(
+            matches!(decide(&FIXTURE, command, Path::new("/")), Decision::Allow),
+            "{command}"
+        );
     }
 }
 
@@ -154,7 +157,10 @@ fn check_alias(exe: &str) {
         ] {
             let command = format!("{exe} alias set {alias}");
             assert_eq!(
-                matches!(decide(&FIXTURE, &command, Path::new("/")), Decision::Deny(_)),
+                matches!(
+                    decide(&FIXTURE, &command, Path::new("/")),
+                    Decision::Deny(_)
+                ),
                 deny,
                 "{command}"
             );

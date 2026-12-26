@@ -21,7 +21,8 @@ pub(crate) fn is_query(text: &str) -> bool {
                 while let Some(c) = chars.next_if(|c| c.is_ascii_alphanumeric() || *c == '_') {
                     name.push(c);
                 }
-                if name == "mutation" || !started && !matches!(name.as_str(), "query" | "fragment") {
+                if name == "mutation" || !started && !matches!(name.as_str(), "query" | "fragment")
+                {
                     return false;
                 }
                 started = true;
