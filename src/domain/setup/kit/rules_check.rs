@@ -1,8 +1,10 @@
 use super::{Check, Facts, HerdrHook, Repair, invalid, problem, rules};
-use std::path::Path;
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
-pub(crate) fn check_rules(facts: &Facts, checks: &mut Vec<Check>, gemini: bool) {
-    let writes = rules::sync(facts, &mut Vec::new());
+fn skipped_rules(facts: &Facts) -> BTreeMap<PathBuf, String> {
     let mut skipped = facts.skipped_rules();
     let agents = facts.layout.codex.join("AGENTS.md");
     let personal_with_rules = facts.instructions.shared_personal
@@ -18,6 +20,12 @@ pub(crate) fn check_rules(facts: &Facts, checks: &mut Vec<Check>, gemini: bool) 
     if let Some(reason) = rules::codex_rules::refusal(facts) {
         skipped.insert(facts.layout.codex_rules(), reason);
     }
+    skipped
+}
+
+pub(crate) fn check_rules(facts: &Facts, checks: &mut Vec<Check>, gemini: bool) {
+    let writes = rules::sync(facts, &mut Vec::new());
+    let skipped = skipped_rules(facts);
     for path in writes
         .keys()
         .filter(|p| !skipped.contains_key(*p))

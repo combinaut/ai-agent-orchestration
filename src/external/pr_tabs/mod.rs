@@ -20,9 +20,7 @@ fn log_override() -> Option<PathBuf> {
 
 pub(crate) fn log_path() -> PathBuf {
     log_override().unwrap_or_else(|| {
-        Paths::from_env()
-            .map(|paths| paths.orch.logs("pr-tabs").join("host.log"))
-            .unwrap_or_default()
+        Paths::from_env().map_or_default(|paths| paths.orch.logs("pr-tabs").join("host.log"))
     })
 }
 
