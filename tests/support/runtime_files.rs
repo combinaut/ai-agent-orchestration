@@ -131,18 +131,19 @@ fn setup_converts_global_legacy_keys() {
         "legacy.extra_pattern='TODO|FIXME'\nlegacy.exempt_paths=['a.js']\npr.author='mine'",
     )
     .unwrap();
-    let notes = crate::install_env(root, "none");
+    let setup = || {
+        let output = crate::command(root, "none").output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let notes = setup();
     let text = fs::read_to_string(path).unwrap();
     assert!(text.contains("TODO|FIXME") && text.contains("exempt") && text.contains("mine"));
     assert!(text.contains("# legacy.extra_pattern") && text.contains("# legacy.exempt_paths"));
-    assert_eq!(
-        notes.matches(".orchestration.local.toml").count(),
-        1,
-        "{notes}"
-    );
+    assert_eq!(notes.matches("[[legacy.rules]]").count(), 1, "{notes}");
     assert!(
-        notes.contains("[[legacy.rules]]") && notes.contains("exempt ="),
+        notes.contains("repo's .orchestration.local.toml") && notes.contains("exempt ="),
         "{notes}"
     );
-    assert!(!crate::install_env(root, "none").contains("[[legacy.rules]]"));
+    assert!(!setup().contains("[[legacy.rules]]"));
 }
