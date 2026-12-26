@@ -73,6 +73,10 @@ pub(super) const CHECKS: &[Probe] = &[
         Context::bindings,
     ),
 ];
+pub(super) fn unknown() -> Finding {
+    Finding::bad("unknown: fix settings first")
+}
+
 impl Context {
     fn watchers(&self) -> Finding {
         watcher_health(&self.values, &self.state.join("watchers"))
@@ -103,7 +107,7 @@ impl Context {
     }
     pub(super) fn gemini(&self) -> Finding {
         if self.values.is_empty() {
-            return Finding::bad("Fix settings to determine whether Gemini is enabled.");
+            return unknown();
         }
         if !enabled(&self.values, "gemini") {
             return Finding::good("Gemini is disabled.");
@@ -122,9 +126,7 @@ impl Context {
     }
     pub(super) fn codex(&self) -> Result<Finding> {
         if self.values.is_empty() {
-            return Ok(Finding::bad(
-                "Fix settings to determine whether Codex is enabled.",
-            ));
+            return Ok(unknown());
         }
         if !enabled(&self.values, "codex") {
             return Ok(Finding::good("Codex is disabled."));
@@ -144,9 +146,12 @@ impl Context {
                 "Empty or remove AGENTS.override.md; it hides the Codex rules.",
             ));
         }
-        self.skills()
+        Ok(Finding::good("Codex rules are installed."))
     }
-    fn skills(&self) -> Result<Finding> {
+    pub(super) fn skills(&self) -> Result<Finding> {
+        if !enabled(&self.values, "codex") {
+            return Ok(Finding::good("Codex is disabled."));
+        }
         let skills = self.home.join(".agents/skills");
         let missing = files(&self.clone.join("skills"))?
             .into_iter()

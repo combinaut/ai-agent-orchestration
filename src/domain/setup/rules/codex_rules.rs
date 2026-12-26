@@ -47,7 +47,7 @@ pub(super) fn refusal(facts: &Facts) -> Option<String> {
     None
 }
 
-pub(super) fn sync(facts: &Facts, out: &mut Vec<Action>, files: &mut Files) {
+pub(in crate::domain::setup) fn sync(facts: &Facts, out: &mut Vec<Action>, files: &mut Files) {
     let path = facts.layout.codex_rules();
     let old = facts.content(&path).unwrap_or_default();
     if let Some(text) = Block::parse(old, START, END).patch(old, &render(facts), false) {

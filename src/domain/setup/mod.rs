@@ -9,7 +9,9 @@ pub(crate) const WATCHER_HOME_NOTICE: &str =
     "Background watchers were not registered because the home folder is not the account's own.";
 mod hook_failure;
 mod hooks;
+mod kit;
 pub(crate) use hook_failure::guard_failure_notices;
+pub(crate) use kit::kit_checks;
 mod links;
 mod rules;
 mod services;

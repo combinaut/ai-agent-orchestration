@@ -121,6 +121,13 @@ pub(super) fn links(
     Ok(result)
 }
 
+pub(super) fn hook_entries(layout: &Layout) -> Result<Entries, Error> {
+    entries(
+        BTreeSet::from([layout.claude_settings(), layout.codex.join("hooks.json")]),
+        true,
+    )
+}
+
 pub(super) fn personal_entries(
     layout: &Layout,
     settings: &Settings,
@@ -128,7 +135,7 @@ pub(super) fn personal_entries(
     integration: &Integration,
 ) -> Result<Entries, Error> {
     let claude = layout.claude();
-    let mut paths = BTreeSet::from([layout.claude_settings(), layout.codex.join("hooks.json")]);
+    let mut paths = BTreeSet::new();
     paths.extend(units.services.keys().cloned());
     paths.extend(units.templates.keys().cloned());
     paths.insert(claude.join("coordinator/watchers/.registered-revision"));
@@ -136,7 +143,8 @@ pub(super) fn personal_entries(
         paths.insert(profile.join("NativeMessagingHosts/orch.pr_tabs.json"));
         paths.insert(layout.orch.join("state/pr-tabs/pr-tabs-host"));
     }
-    let mut result = entries(paths, true)?;
+    let mut result = hook_entries(layout)?;
+    result.extend(entries(paths, true)?);
     let mut metadata =
         BTreeSet::from([settings.path.clone(), layout.home.join(".local/bin/herdr")]);
     metadata.extend(settings.snippet_paths(&layout.orch));

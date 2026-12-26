@@ -33,6 +33,9 @@ use crate::{
 
 impl Context {
     pub(super) fn herdr_hook(&self, hook: HerdrHook) -> Finding {
+        if self.values.is_empty() {
+            return super::local::unknown();
+        }
         let (name, repair, consequence) = match hook {
             HerdrHook::Claude => (
                 "Claude",
@@ -79,6 +82,9 @@ impl Context {
 
 impl Context {
     pub(super) fn guards(&self) -> Finding {
+        if self.values.is_empty() {
+            return super::local::unknown();
+        }
         let claude =
             variable("CLAUDE_CONFIG_DIR").map_or_else(|| self.home.join(".claude"), PathBuf::from);
         let mut missing = vec![];
