@@ -47,9 +47,22 @@ fn inspect(values: &Values, checks: &mut Vec<Check>) -> Result<(), Error> {
     check_files(&mut facts, values, checks)?;
     check_chrome(&mut facts, checks)?;
     if facts.settings.herdr {
-        facts.integration = super::machine::plugin_state(&facts.layout)?;
-        facts.integration.keys = super::apply::keys::changes(&facts.layout, &facts.settings)?;
-        facts.check_herdr(checks);
+        check_herdr(&mut facts, checks)?;
+    }
+    Ok(())
+}
+
+fn check_herdr(facts: &mut Facts, checks: &mut Vec<Check>) -> Result<(), Error> {
+    facts.integration = super::machine::plugin_state(&facts.layout)?;
+    facts.integration.keys = super::apply::keys::changes(&facts.layout, &facts.settings)?;
+    facts.check_herdr(checks);
+    if matches!(facts.integration.herdr, super::Herdr::Current)
+        && !super::machine::font_path(&facts.layout).is_file()
+    {
+        checks.push(problem(
+            "Herdr sidebar font",
+            "The sidebar icon font is missing",
+        ));
     }
     Ok(())
 }
@@ -96,7 +109,7 @@ pub(crate) fn installed(root: &std::path::Path) -> bool {
 }
 
 fn check_install(layout: &super::Layout, checks: &mut Vec<Check>) -> Result<(), Error> {
-    if !installed(&layout.orch) {
+    if !installed(&layout.orch) && !layout.home.join(".local/bin/orch-doctor").is_symlink() {
         return Ok(());
     }
     if !layout.repo.try_exists()? {

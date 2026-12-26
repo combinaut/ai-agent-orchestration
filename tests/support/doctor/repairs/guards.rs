@@ -65,3 +65,81 @@ fn unlinked_cellar_binary_cannot_register_versioned_hooks() {
     );
     assert!(!root.join(".codex/hooks.json").exists());
 }
+
+#[test]
+fn claude_hook_switch_is_reported_without_repair() {
+    let temp = home();
+    let root = temp.path();
+    install(root);
+    let path = root.join(".claude/settings.json");
+    let mut settings: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    settings["disableAllHooks"] = true.into();
+    let bytes = serde_json::to_vec(&settings).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let data = super::checks(root);
+    let guard = &data["Guard hooks"];
+    assert_eq!(guard["ok"], false, "{guard}");
+    assert!(
+        guard["message"]
+            .as_str()
+            .unwrap()
+            .contains("disableAllHooks")
+    );
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn missing_setup_records_are_reported() {
+    let temp = home();
+    let root = temp.path();
+    install(root);
+    fs::remove_dir_all(root.join(".orch/setup")).unwrap();
+    assert_eq!(super::checks(root)["Kit links"]["ok"], false);
+}
+
+#[test]
+fn disabled_codex_hooks_stop_the_guard() {
+    let temp = home();
+    let root = temp.path();
+    install(root);
+    fs::write(
+        root.join(".codex/config.toml"),
+        "[features]\nhooks = false\n",
+    )
+    .unwrap();
+    let data = super::checks(root);
+    assert_eq!(data["Guard hooks"]["ok"], false);
+    assert!(
+        data["Guard hooks"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Codex")
+    );
+}
+
+#[test]
+fn installed_copy_reports_broken_settings_once() {
+    let temp = home();
+    let root = temp.path();
+    install(root);
+    fs::write(root.join(".orch/settings.toml"), "[").unwrap();
+    let data = super::checks(root);
+    assert_eq!(data["Install"]["message"], "unknown: fix settings first");
+}
+
+#[test]
+fn old_herdr_has_one_version_warning() {
+    let temp = home();
+    let root = temp.path();
+    install(root);
+    fs::write(root.join("bin/herdr"), "#!/bin/sh\necho 'herdr 0.8.0'\n").unwrap();
+    super::checks(root);
+    let mut cmd = super::Command::new(root.join(".local/bin/orch-doctor"));
+    let out = super::setup_command::configure(&mut cmd, root, "herdr")
+        .env("ORCH_WATCHERS_SERVICE", "0")
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text.matches("Setup needs 0.9").count(), 1, "{text}");
+}

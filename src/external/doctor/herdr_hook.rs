@@ -100,33 +100,50 @@ impl Context {
         if self.values.is_empty() {
             return super::local::unknown();
         }
+        let mut disabled = Vec::new();
+        if enabled(&self.values, "codex")
+            && matches!(
+                crate::external::setup::herdr_hook::codex_hooks(&self.codex),
+                Ok(Some(false))
+            )
+        {
+            disabled.push("Codex hooks are off (features.hooks = false). The Bash guard does not run for Codex.");
+        }
+        let mut missing = self.guard_files(&mut disabled);
+        if !disabled.is_empty() {
+            missing.push(disabled.join(" "));
+            return Finding::bad(missing.join(". "));
+        }
+        if missing.is_empty() {
+            return Finding::good("No missing guard scripts found.");
+        }
+        Finding::bad(missing.join(". ")).with_repair(Repair::Guards)
+    }
+
+    fn guard_files(&self, disabled: &mut Vec<&'static str>) -> Vec<String> {
         let claude =
             variable("CLAUDE_CONFIG_DIR").map_or_else(|| self.home.join(".claude"), PathBuf::from);
+        let settings = claude.join("settings.json");
         let mut missing = vec![];
         for path in [
-            claude.join("settings.json"),
+            settings.clone(),
             self.codex.join("hooks.json"),
             self.home
                 .join(".gemini/config/plugins/ai-agent-orchestration/hooks.json"),
         ] {
             let Some(doc) = std::fs::read(&path)
                 .ok()
-                .and_then(|data| serde_json::from_slice(&data).ok())
+                .and_then(|data| serde_json::from_slice::<serde_json::Value>(&data).ok())
             else {
                 continue;
             };
-            missing.extend(
-                crate::domain::setup::scripts(&doc, &self.home)
-                    .filter(|script| matches!(script.try_exists(), Ok(false)))
-                    .map(|script| {
-                        format!("{} references missing {}", path.display(), script.display())
-                    }),
-            );
+            if path == settings && enabled(&self.values, "claude") && doc["disableAllHooks"] == true
+            {
+                disabled.push("Claude hooks are off (disableAllHooks). The Bash guard does not run for Claude.");
+            }
+            missing.extend(missing_scripts(&doc, &self.home, &path));
         }
-        if missing.is_empty() {
-            return Finding::good("No missing guard scripts found.");
-        }
-        Finding::bad(missing.join(". ")).with_repair(Repair::Guards)
+        missing
     }
 }
 
@@ -143,4 +160,15 @@ fn details(hook: HerdrHook) -> (&'static str, Repair, &'static str) {
             "Codex workers get no warning when their memory is full.",
         ),
     }
+}
+
+fn missing_scripts(
+    doc: &serde_json::Value,
+    home: &std::path::Path,
+    path: &std::path::Path,
+) -> Vec<String> {
+    crate::domain::setup::scripts(doc, home)
+        .filter(|script| matches!(script.try_exists(), Ok(false)))
+        .map(|script| format!("{} references missing {}", path.display(), script.display()))
+        .collect()
 }

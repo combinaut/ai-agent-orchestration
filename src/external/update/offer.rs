@@ -54,11 +54,14 @@ impl Offer {
 
 impl Installation {
     pub(super) fn offer(&self, seconds: u64, applying: bool) -> io::Result<Offer> {
+        self.release_offer(seconds, applying)?.with_refresh()
+    }
+
+    pub(super) fn release_offer(&self, seconds: u64, applying: bool) -> io::Result<Offer> {
         if let Some(release) = installed::pending()? {
-            return Offer::refresh(release).with_refresh();
+            return Ok(Offer::refresh(release));
         }
-        self.offer_from(release::latest(seconds), seconds, applying)?
-            .with_refresh()
+        self.offer_from(release::latest(seconds), seconds, applying)
     }
 
     pub(super) fn offer_from(

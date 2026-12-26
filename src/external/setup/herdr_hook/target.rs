@@ -41,8 +41,12 @@ pub(super) fn registered_hook(dir: &Path, hook: HerdrHook) -> Result<bool, Error
     if hook == HerdrHook::Claude {
         return Ok(true);
     }
+    Ok(codex_hooks(dir)? == Some(true))
+}
+
+pub(crate) fn codex_hooks(dir: &Path) -> Result<Option<bool>, Error> {
     let config = match fs::read_to_string(dir.join("config.toml")) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         result => result?,
     };
     let table = config.parse::<toml::Table>().map_err(|error| {
@@ -55,8 +59,7 @@ pub(super) fn registered_hook(dir: &Path, hook: HerdrHook) -> Result<bool, Error
     Ok(table
         .get("features")
         .and_then(|f| f.get("hooks"))
-        .and_then(toml::Value::as_bool)
-        == Some(true))
+        .and_then(toml::Value::as_bool))
 }
 
 pub(super) fn validate(dir: &Path, hook: HerdrHook) -> Result<(), Error> {

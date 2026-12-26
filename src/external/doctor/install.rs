@@ -20,14 +20,11 @@ fn branch_finding(branch: &str) -> Finding {
 
 impl Context {
     pub(super) fn install(&self) -> Finding {
+        if self.values.is_empty() {
+            return super::local::unknown();
+        }
         if let Some(result) = update::doctor_offer() {
             return self.release_finding(result);
-        }
-        if self.values.is_empty()
-            && super::variable("ORCH_INSTALL_DIR").is_none()
-            && super::variable("ORCH_REPO_PATH").is_none()
-        {
-            return Finding::bad("Fix settings to identify the installed clone.");
         }
         self.inspect_clone(None)
             .unwrap_or_else(|e| Finding::bad(format!("Could not check for updates: {e}")))
@@ -55,9 +52,6 @@ impl Context {
             return Finding::bad(message);
         }
         let base = offer.notice.as_deref().unwrap_or(update::CURRENT);
-        if offer.manual {
-            return Finding::bad(base);
-        }
         self.inspect_clone(Some(base))
             .unwrap_or_else(|e| Finding::bad(format!("{base} Clone check failed: {e}")))
     }
@@ -117,10 +111,13 @@ impl Context {
         if branch != "main" {
             return Ok(branch_finding(&branch));
         }
-        if !self.git(&["status", "--porcelain"])?.is_empty() {
-            return Ok(Finding::bad(
-                "This copy has local changes, so it cannot be updated here.",
-            ));
+        let status = self.git(&["status", "--porcelain"])?;
+        if !status.is_empty() {
+            let files = status.lines().take(3).collect::<Vec<_>>().join(", ");
+            return Ok(Finding::bad(format!(
+                "Local changes in {}: {files}. Save your changes and clean the checkout before updating.",
+                self.clone.display()
+            )));
         }
         self.upstream(release_status)
     }

@@ -62,6 +62,9 @@ impl Task {
 
 fn kit(ctx: &Context) -> Vec<Check> {
     let mut checks = ctx.kit_checks();
+    if which::which("gh").is_ok() {
+        checks.push(checked("GitHub sign-in", "Check gh.", ctx.github()));
+    }
     let planned = ctx.clone.is_dir() && !checks.iter().any(|c| c.name == "Kit files");
     let result = ctx.codex_rules(planned);
     if result.is_err()
