@@ -96,3 +96,51 @@ fn exercise(name: &str, cancel: bool) {
     fs::write(dir.join("settings.json"), "{}").unwrap();
     super::install(&Session::open(false, Some("none".into())).unwrap());
 }
+
+#[test]
+fn setup_converts_global_legacy_keys() {
+    let key = "ORCH_TEST_GLOBAL_LEGACY";
+    if env::var_os(key).is_none() {
+        return run_isolated("setup_converts_global_legacy_keys", key, "1");
+    }
+    let home = env::current_dir().unwrap().join("home");
+    let path = home.join(".orch/settings.toml");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(
+        &path,
+        "legacy.extra_pattern='TODO|FIXME'\nlegacy.exempt_paths=['a.js']\npr.author='mine'",
+    )
+    .unwrap();
+    let session = Session::open(false, Some("none".into())).unwrap();
+    let mut notices = vec![];
+    session
+        .apply_changes(&session.config, &mut |_, _, event| {
+            if let Event::Notice(note) = event {
+                notices.push(note.to_owned());
+            }
+            Ok(())
+        })
+        .unwrap();
+    let text = fs::read_to_string(path).unwrap();
+    assert!(text.contains("TODO|FIXME") && text.contains("exempt") && text.contains("mine"));
+    assert!(text.contains("# legacy.extra_pattern") && text.contains("# legacy.exempt_paths"));
+    let notes = notices.join("\n");
+    assert_eq!(
+        notes.matches(".orchestration.local.toml").count(),
+        1,
+        "{notes}"
+    );
+    assert!(
+        notes.contains("[[legacy.rules]]") && notes.contains("exempt ="),
+        "{notes}"
+    );
+    let next = Session::open(false, Some("none".into())).unwrap();
+    assert!(
+        !next
+            .facts
+            .settings
+            .notices
+            .iter()
+            .any(|n| n.contains("[[legacy.rules]]"))
+    );
+}

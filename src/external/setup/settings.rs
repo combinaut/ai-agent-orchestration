@@ -34,7 +34,15 @@ pub(super) fn load_settings(home: &Path, links_only: bool) -> Result<Settings, E
         }
         return Ok(settings);
     }
-    let result = Settings::parse_at(dest, &read(&path)?, home);
+    let text = read(&path)?;
+    let result = crate::domain::setup::config::global_legacy(&dest, &text).and_then(|conversion| {
+        let Some((updated, note)) = conversion else {
+            return Settings::parse_at(dest, &text, home);
+        };
+        let mut settings = Settings::parse_at(dest, &updated, home)?;
+        settings.notices.push(note);
+        Ok(settings)
+    });
     if links_only && result.is_err() {
         return Ok(Settings {
             path,

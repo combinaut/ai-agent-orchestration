@@ -3,6 +3,7 @@ use crate::domain::settings::{edit::Draft, settings};
 use toml_edit::DocumentMut;
 
 pub(crate) fn prepare(config: &Settings, text: &str, old: Option<&str>) -> Result<String, Error> {
+    let text = super::global(&config.path, text)?;
     let mut doc = text
         .parse::<DocumentMut>()
         .map_err(|e| Error::Refused(e.to_string()))?;

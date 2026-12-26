@@ -142,12 +142,17 @@ pub(crate) trait Store {
     fn save(&self, draft: &mut edit::Draft) -> Result<&'static str>;
 }
 
-fn unknown_key(key: &str) -> String {
+fn unknown_key(key: &str, global: bool) -> String {
     let replacement = match key {
         "legacy.extra_pattern" => "[[legacy.rules]]",
         "legacy.exempt_paths" => "legacy.exempt",
         _ => return "unknown key".into(),
     };
+    if global {
+        return format!(
+            "was removed; run orch setup to comment it out and print {replacement} for .orchestration.local.toml"
+        );
+    }
     format!("was removed; run orch setup to convert it to {replacement}")
 }
 

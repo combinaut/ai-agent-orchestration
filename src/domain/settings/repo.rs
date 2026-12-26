@@ -34,7 +34,7 @@ fn entry(
     personal: bool,
 ) -> std::result::Result<(&'static str, String), String> {
     let Some(setting) = settings().find(|s| s.key == key) else {
-        return Err(super::unknown_key(key));
+        return Err(super::unknown_key(key, false));
     };
     if setting.scope == Scope::Global {
         return Err("is a global setting".into());

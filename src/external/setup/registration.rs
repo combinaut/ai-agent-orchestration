@@ -74,6 +74,7 @@ pub(super) fn configure(
             &host_path(&values["ORCH_PATH"]),
             Some(config),
         )
+        .and_then(|plan| plan.with_home(&layout.orch))
         .map_err(|reason| super::Error::Refused(reason.into()))?,
     );
     Ok(())
@@ -89,6 +90,7 @@ pub(super) fn inspect(
         } else {
             String::new()
         };
+        let text = crate::domain::setup::config::global(&settings.path, &text)?;
         configure(integration, layout, &settings.path, &text)?;
     }
     Ok(())
