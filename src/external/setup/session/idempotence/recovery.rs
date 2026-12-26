@@ -99,19 +99,37 @@ fn upgrade_adopts_legacy_installation() {
     )
     .unwrap();
     seed_legacy(&claude);
+    migrate_settings(&home);
+    Plan::load().unwrap().unwrap().remove(false).unwrap();
+    assert_eq!(fs::read_to_string(rules).unwrap(), "personal\n");
+    assert_eq!(fs::read_to_string(config).unwrap().trim(), "");
+    assert_legacy_cleanup(&claude);
+}
+
+fn migrate_settings(home: &std::path::Path) {
     fs::write(
-        claude.join("orchestration.toml"),
-        "# To-do status directory; empty means ~/.claude/coordinator/status\npr.author='me'\n",
+        home.join(".claude/orchestration.toml"),
+        concat!(
+            "# To-do status directory; empty means ~/.claude/coordinator/status\n",
+            "# The clone install.sh keeps up to date and links into ~/.claude; empty means ~/.claude/ai-agent-orchestration\n",
+            "# Env adapter install.sh runs without --env (a directory under env/); empty means herdr, \"none\" skips the env step\n",
+            "# install.sh links a Herdr plugin that opens the to-do view\n",
+            "# install.sh links the AI usage popup\n",
+            "# install.sh links a Herdr plugin that opens a popup\n",
+            "pr.author='me'\n",
+        ),
     )
     .unwrap();
     install(&Session::open(false, Some("herdr".into())).unwrap());
     let migrated = fs::read_to_string(home.join(".orch/settings.toml")).unwrap();
     assert!(migrated.contains("# To-do status directory; empty means ~/.orch/status"));
     assert!(migrated.contains("pr.author='me'"));
-    Plan::load().unwrap().unwrap().remove(false).unwrap();
-    assert_eq!(fs::read_to_string(rules).unwrap(), "personal\n");
-    assert_eq!(fs::read_to_string(config).unwrap().trim(), "");
-    assert_legacy_cleanup(&claude);
+    assert!(!migrated.contains("install.sh"), "{migrated}");
+    assert!(
+        migrated
+            .contains("# Optional local checkout for setup. Empty selects a versioned release.")
+    );
+    assert_eq!(migrated.matches("# orch setup links").count(), 3);
 }
 
 fn assert_legacy_cleanup(claude: &std::path::Path) {

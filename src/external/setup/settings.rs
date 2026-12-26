@@ -135,15 +135,7 @@ pub(super) fn migrated(layout: &super::Layout, text: &str) -> Result<String, Err
     if super::relocate::input(&old, &dest, &layout.orch)? != old {
         return Ok(text.into());
     }
-    let mut updated = text
-        .replace(
-            "install.sh copies this file to",
-            "orch setup copies this file to",
-        )
-        .replace(
-            "# ~/.claude/orchestration.toml on the first run",
-            "# ~/.orch/settings.toml on the first run",
-        );
+    let mut updated = installer_comments(text);
     for (source, target) in [
         ("heavy-slots", "state/slots"),
         ("coordinator/status", "status"),
@@ -163,6 +155,30 @@ pub(super) fn migrated(layout: &super::Layout, text: &str) -> Result<String, Err
         return Ok(text.into());
     }
     Ok(updated)
+}
+
+fn installer_comments(text: &str) -> String {
+    text
+        .replace(
+            "# The clone install.sh keeps up to date and links into ~/.claude; empty means ~/.claude/ai-agent-orchestration",
+            "# Optional local checkout for setup. Empty selects a versioned release.",
+        )
+        .replace(
+            "# Env adapter install.sh runs without --env (a directory under env/)",
+            "# Env adapter orch setup runs without --env",
+        )
+        .replace("# Env adapter install.sh runs without --env", "# Env adapter orch setup runs without --env")
+        .replace("# install.sh links a Herdr plugin that opens the to-do view", "# orch setup links a Herdr plugin that opens the to-do view")
+        .replace("# install.sh links the AI usage popup", "# orch setup links the AI usage popup")
+        .replace("# install.sh links a Herdr plugin that opens a popup", "# orch setup links a Herdr plugin that opens a popup")
+        .replace(
+            "install.sh copies this file to",
+            "orch setup copies this file to",
+        )
+        .replace(
+            "# ~/.claude/orchestration.toml on the first run",
+            "# ~/.orch/settings.toml on the first run",
+        )
 }
 
 fn migration_variable(key: &str) -> Option<String> {
