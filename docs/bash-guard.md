@@ -6,7 +6,7 @@ The guard scans up to 1 MiB per shell script and shares that budget across scrip
 
 ## Push after switching branches
 
-For a push without a named destination, the guard follows direct `git checkout` and `git switch` commands separately in each worktree along an unbroken `&&` chain. If a switch away from `main` or `master` is uncertain, including `checkout -`, a shell separator, or a wrapped push, name the feature branch explicitly or run the push separately after checking the branch.
+The guard blocks a bare push or a push of `HEAD` or `@` when the last `git checkout` or `git switch` in the same command names only `main` or `master`, optionally with `-q` or `--quiet`. A directory change ends this check, and the guard does not follow other ways to change branches within a command.
 
 ## Claude Code hook failures
 

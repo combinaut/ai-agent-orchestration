@@ -22,14 +22,15 @@ fn options(wrapper: &str) -> Option<&'static str> {
 }
 pub(super) fn unwrap(stage: &mut Stage) {
     let mut words = std::mem::take(&mut stage.args).into_iter().peekable();
-    while let Some(prefix) = words.next_if(|a| {
-        matches!(
-            a.as_str(),
-            "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
-        )
-    }) {
-        stage.prefix = Some(prefix);
-    }
+    while words
+        .next_if(|a| {
+            matches!(
+                a.as_str(),
+                "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "{" | "}"
+            )
+        })
+        .is_some()
+    {}
     coproc(&mut words);
     let mut prefix = vec![];
     loop {

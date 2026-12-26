@@ -16,8 +16,7 @@ pub(super) fn check(
     cwd: &Path,
     args: &[&str],
     raw: &str,
-    pipe: &[Vec<&str>],
-    change: &mut super::branch::Change,
+    sequence: &mut super::Sequence<'_>,
 ) -> Denial {
     let mut r = Repo {
         f,
@@ -30,12 +29,14 @@ pub(super) fn check(
         r.option(flag, &mut words);
     }
     let args: Vec<_> = words.collect();
+    let same_dir = r.cwd == cwd || f.directory(&r.cwd).as_deref() == Some(cwd);
+    sequence.switched &= same_dir;
     match args.as_slice() {
-        [verb @ ("checkout" | "switch"), rest @ ..] => {
-            change.record(&r, verb, rest);
+        ["checkout" | "switch", rest @ ..] => {
+            sequence.switched = same_dir && plain_switch(rest);
             None
         }
-        ["push", rest @ ..] => r.push(rest, change).then(|| PUSH.into()),
+        ["push", rest @ ..] => r.push(rest, sequence.switched).then(|| PUSH.into()),
         ["commit", ..] => attribution::message(f, &r.cwd, &args, raw),
         ["stash", rest @ ..] if !matches!(rest.first(), Some(&"list" | &"show")) && r.shared() => {
             Some(super::reasons::STASH.into())
@@ -44,10 +45,15 @@ pub(super) fn check(
             Some(super::reasons::SHALLOW.into())
         }
         ["grep", ..] => r.broad(BIG_REPO),
-        ["cat-file", rest @ ..] if batch(rest, raw, pipe) => r.broad(BIG_REPO_BATCH),
+        ["cat-file", rest @ ..] if batch(rest, raw, &sequence.pipe) => r.broad(BIG_REPO_BATCH),
         _ => None,
     }
 }
+fn plain_switch(args: &[&str]) -> bool {
+    let mut names = args.iter().filter(|arg| !matches!(**arg, "-q" | "--quiet"));
+    matches!(names.next(), Some(&"main" | &"master")) && names.next().is_none()
+}
+
 fn shallow(args: &[&str]) -> bool {
     args.iter().any(|a| patterns::SHALLOW.is_match(a))
 }
@@ -95,7 +101,7 @@ impl<'a> Repo<'a> {
             && (self.f.directory(Path::new(&dir)) != self.f.directory(&common)
                 || self.f.directory(&common.join("worktrees")).is_some())
     }
-    fn push(&self, args: &[&str], change: &super::branch::Change) -> bool {
+    fn push(&self, args: &[&str], switched: bool) -> bool {
         let mut words = args.iter().copied();
         let mut remote = String::new();
         let mut specs = vec![];
@@ -115,9 +121,8 @@ impl<'a> Repo<'a> {
         if remote.is_empty() && !specs.is_empty() {
             remote = specs.remove(0).into();
         }
-        let (branch, uncertain, switched) = change.branch(self, specs.is_empty());
         if remote.is_empty() {
-            remote = self.default_remote(&branch);
+            remote = self.default_remote();
         }
         let url = self
             .f
@@ -127,13 +132,15 @@ impl<'a> Repo<'a> {
             return false;
         }
         bulk || specs.iter().any(|s| protected(s))
-            || specs.is_empty() && (uncertain || self.implicit(&remote, &branch, switched))
-            || specs.iter().any(|s| matches!(*s, "HEAD" | "@")) && (uncertain || protected(&branch))
+            || specs.is_empty() && (self.implicit(&remote) || switched)
+            || specs.iter().any(|s| matches!(*s, "HEAD" | "@"))
+                && (protected(&self.branch()) || switched)
     }
-    pub(super) fn branch(&self) -> String {
+    fn branch(&self) -> String {
         self.read(&["symbolic-ref", "--quiet", "--short", "HEAD"])
     }
-    fn default_remote(&self, b: &str) -> String {
+    fn default_remote(&self) -> String {
+        let b = self.branch();
         [
             format!("branch.{b}.pushRemote"),
             "remote.pushDefault".into(),
@@ -144,16 +151,12 @@ impl<'a> Repo<'a> {
         .find(|v| !v.is_empty())
         .unwrap_or_else(|| "origin".into())
     }
-    fn implicit(&self, remote: &str, branch: &str, switched: bool) -> bool {
-        let reference = if switched {
-            format!("{branch}@{{upstream}}")
-        } else {
-            "@{upstream}".into()
-        };
-        let upstream = self.read(&["rev-parse", "--abbrev-ref", &reference]);
+    fn implicit(&self, remote: &str) -> bool {
+        let branch = self.branch();
+        let upstream = self.read(&["rev-parse", "--abbrev-ref", "@{upstream}"]);
         let merge = self.read(&["config", "--get", &format!("branch.{branch}.merge")]);
         let configured = self.read(&["config", "--get-all", &format!("remote.{remote}.push")]);
-        protected(branch)
+        protected(&branch)
             || protected(
                 upstream
                     .split_once('/')
@@ -165,7 +168,7 @@ impl<'a> Repo<'a> {
                 && self.read(&["config", "--get", "push.default"]) == "matching"
     }
 }
-pub(super) fn protected(spec: &str) -> bool {
+fn protected(spec: &str) -> bool {
     let s = spec.trim_start_matches('+');
     let dest = s
         .split_once(':')

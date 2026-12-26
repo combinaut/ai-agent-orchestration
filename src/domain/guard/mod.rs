@@ -8,7 +8,6 @@ mod patterns;
 mod agents;
 mod attribution;
 mod background;
-mod branch;
 mod checkout;
 mod directories;
 mod git;
@@ -16,6 +15,7 @@ mod processes;
 mod reasons;
 mod scripts;
 mod search;
+mod sequence;
 mod shell;
 mod wrappers;
 
@@ -56,12 +56,12 @@ fn path(f: &dyn Facts, cwd: &Path, name: &str) -> PathBuf {
     name.strip_prefix("~/")
         .map_or_else(|| cwd.join(name), |rest| f.home().join(rest))
 }
+use sequence::Sequence;
 struct Scan<'a> {
     facts: &'a dyn Facts,
     left: usize,
     job: background::Job,
     download: Option<String>,
-    branch: branch::Change,
 }
 
 fn preliminary(stages: &mut [Stage], inherited: background::Job) -> Denial {
@@ -103,7 +103,7 @@ impl Scan<'_> {
         s: &Stage,
         cwd: &Path,
         raw: &str,
-        pipe: &[Vec<&str>],
+        sequence: &mut Sequence<'_>,
         depth: u8,
         strict: bool,
     ) -> Denial {
@@ -118,7 +118,7 @@ impl Scan<'_> {
         let direct = s.candidates(&words).find_map(|w| {
             let (exe, args) = w.split_first()?;
             match base(exe) {
-                "git" => git::check(self.facts, cwd, args, raw, pipe, &mut self.branch),
+                "git" => git::check(self.facts, cwd, args, raw, sequence),
                 "pkill" | "killall" => processes::direct(w),
                 "rg" | "fd" | "find" => search::check(self.facts, cwd, base(exe), args),
                 "herdr" | "pi" | "agy" | "agent" | "cursor" | "cursor-agent" => {

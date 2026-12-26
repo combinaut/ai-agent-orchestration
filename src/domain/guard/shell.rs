@@ -15,7 +15,6 @@ pub(super) struct Stage {
     pub printed_input: Option<String>,
     pub doc: Option<tokens::Document>,
     pub block: bool,
-    pub prefix: Option<String>,
     pub wrapper: Option<String>,
     pub xargs: bool,
     pub exhausted: bool,
