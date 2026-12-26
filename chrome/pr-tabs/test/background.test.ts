@@ -82,6 +82,12 @@ async function rejectsGoTo(worker: typeof Background, input: string): Promise<vo
 
 const OFFLINE = { ok: false, error: "host unavailable" };
 
+test("summary identifies missing repository scope", async () => {
+  world.hostSettings = { ...CONFIGURED, org: "", defaultRepo: "", repos: [] };
+  const worker = await freshWorker("missing-scope");
+  assert.equal((await worker.summary()).missingScope, true);
+});
+
 test("cached settings serve an offline host, with backed-off retries", async () => {
   const clock = fakeClock();
 

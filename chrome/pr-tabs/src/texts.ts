@@ -11,6 +11,10 @@ export function duplicateText(closed: number | undefined): string {
 }
 
 export function summaryText(summary: Summary): string {
+  if (summary.missingScope) {
+    return getMessage("scopeHint");
+  }
+
   if (!summary.prs) {
     return getMessage("noPrTabs");
   }
