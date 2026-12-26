@@ -11,6 +11,12 @@ fn doctor(home: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_orch"));
     cmd.env_clear()
         .env("HOME", home)
+        .env("ORCH_HOME", home.join(".orch"))
+        .env("ORCH_WATCHERS_SERVICE", "0")
+        .env("CODEX_HOME", home.join(".codex"))
+        .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("HERDR_SOCKET_PATH", home.join("herdr.sock"))
         .env("PATH", format!("{}:/usr/bin:/bin", home.display()))
         .args(["doctor", "--json"]);
     cmd
@@ -62,6 +68,7 @@ fn enabled_checks_and_pending_updates() {
     fs::create_dir_all(&bindings).unwrap();
     fs::write(bindings.join("architect-a.json"), "{}").unwrap();
     let out = doctor(home)
+        .env_remove("HERDR_SOCKET_PATH")
         .env("ORCH_HERDR_SOCKET", "local")
         .output()
         .unwrap();
@@ -156,6 +163,7 @@ fn inherited_tier_stays_unset() {
     )
     .unwrap();
     fs::write(root.join(".codex/models_cache.json"),r#"{"models":[{"slug":"gpt-1-small","visibility":"list","upgrade":{"model":"gpt-2-small"}},{"slug":"gpt-2-small","visibility":"list"},{"slug":"gpt-9-small","visibility":"hide"}]}"#).unwrap();
+    fake(root, "codex", "echo 1.2.3");
     let result = doctor(root).output().unwrap();
     let data: Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(data["checks"]["Settings"]["ok"], true);

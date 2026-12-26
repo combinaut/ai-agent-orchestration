@@ -132,6 +132,13 @@ fn other_empty_returns_to_list_and_non_empty_saves() {
 
     keys(&mut app, &[Key::Down; 5]);
     keys(&mut app, &[Key::Enter]);
+    for bad in ["my model", "model;rm", "$(id)"] {
+        app.other = Some(bad.into());
+        keys(&mut app, &[Key::Enter]);
+        assert!(app.active() == Some(Question::Model(0, 0)));
+        assert_ne!(app.error, "");
+    }
+    app.other = Some(String::new());
     keys(&mut app, &[Key::Char('x'), Key::Char('y'), Key::Enter]);
     assert!(app.other.is_none());
     assert_eq!(app.form.models[0][0], "xy");

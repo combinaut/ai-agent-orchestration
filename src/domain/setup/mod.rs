@@ -46,6 +46,8 @@ pub(crate) enum Error {
     Io(#[from] io::Error),
 }
 
+pub(crate) const PLUGINS: [&str; 6] = ["todo", "settings", "usage", "update", "quota", "agents"];
+
 fn plugin(facts: &Facts, name: &str, actions: &mut Vec<Action>) {
     let id = format!("combinaut.{name}");
     let path = facts.layout.repo.join(format!("env/herdr/{name}-plugin"));
@@ -91,7 +93,7 @@ fn environment(facts: &Facts, actions: &mut Vec<Action>) {
         return;
     }
     herdr_runtime(facts, actions);
-    for name in ["todo", "settings", "usage", "update", "quota", "agents"] {
+    for name in PLUGINS {
         if name == "agents" && facts.integration.sidebar == Sidebar::Unavailable {
             continue;
         }

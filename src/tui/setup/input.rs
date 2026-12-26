@@ -6,6 +6,13 @@ impl App {
         if !self.ready || self.stage == Stage::Exit {
             return;
         }
+        if let Event::Key(k) = event
+            && k.code == Key::Char('c')
+            && k.modifiers.contains(KeyModifiers::CONTROL)
+        {
+            self.visit(Stage::Exit);
+            return;
+        }
         if self.confirm == super::Confirmation::Stop || self.stage == Stage::Install {
             if let Event::Key(k) = event
                 && k.kind == KeyEventKind::Press
@@ -55,10 +62,6 @@ impl App {
     }
 
     fn key(&mut self, k: KeyEvent) {
-        if k.code == Key::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
-            self.visit(Stage::Exit);
-            return;
-        }
         match k.code {
             Key::Tab if self.options() > 0 => {
                 self.list
@@ -89,12 +92,17 @@ impl App {
 
     fn enter_model(&mut self, i: usize, role: usize) {
         if let Some(text) = self.other.take() {
-            let trimmed = text.trim();
-            if trimmed.is_empty() {
+            self.error.clear();
+            if text.is_empty() && self.model_choices(i, role).len() == 1 {
+                self.answer();
+            } else if text.is_empty() {
                 self.list.select(Some(0));
                 self.editing = false;
+            } else if !super::TOOLS[i].valid_model(&text) {
+                self.error = "Use a model ID without spaces or shell characters.".into();
+                self.other = Some(text);
             } else {
-                self.form.models[i][role] = trimmed.into();
+                self.form.models[i][role] = text;
                 self.answer();
             }
             return;

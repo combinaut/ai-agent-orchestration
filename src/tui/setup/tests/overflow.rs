@@ -2,6 +2,15 @@ use super::*;
 use crate::external::doctor::DoneCheck;
 
 #[test]
+fn growing_the_window_shows_every_tool() {
+    let mut app = wizard();
+    app.list.select(Some(4));
+    picture_at(&mut app, 40, 15);
+    let frame = picture_at(&mut app, 80, 24);
+    assert!(frame.contains("Claude Code"), "{frame}");
+}
+
+#[test]
 fn done_with_all_warnings_scrolls_above_fixed_actions() {
     let mut app = wizard();
     app.form.enabled.fill(true);

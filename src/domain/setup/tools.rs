@@ -41,6 +41,13 @@ fn empty(value: &str) -> bool {
 }
 
 impl Form {
+    pub(crate) fn available(&self) -> impl Iterator<Item = (usize, &'static Tool)> {
+        TOOLS
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| self.enabled[*i] && self.detected.found[*i])
+    }
+
     pub(crate) fn new(text: &str, detected: Detection, first: bool) -> Result<Self, Error> {
         let mut draft = Draft::default();
         draft.load(text)?;

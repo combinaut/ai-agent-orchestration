@@ -2,10 +2,11 @@ use super::*;
 
 #[test]
 fn a_full_check_batch_keeps_completed_rows_and_names_the_pending_check() {
-    let app = crate::tui::setup::tests::configured_wizard(
+    let mut app = crate::tui::setup::tests::configured_wizard(
         "providers.enabled=['claude','codex','gemini']",
         false,
     );
+    app.form.detected.found[2] = true;
     let mut facts = Facts::default();
     facts.settings.herdr = true;
     let mut verify = Verification::new(&app, &facts);
@@ -26,4 +27,23 @@ fn a_full_check_batch_keeps_completed_rows_and_names_the_pending_check() {
         .unwrap();
     send.try_send(Update::Chrome(None)).unwrap();
     assert_eq!(drain(&mut verify, &recv).unwrap(), Poll::Ready(None));
+}
+
+#[test]
+fn absent_tools_have_install_commands_and_no_login_steps() {
+    let mut app = crate::tui::setup::tests::configured_wizard(
+        "providers.enabled=['claude','gemini','pi']",
+        false,
+    );
+    let facts = Facts::default();
+    let verify = Verification::new(&app, &facts);
+    verify.show_done(&mut app, &facts, vec![]);
+    let rows = app.finish.join("\n");
+    for name in ["Gemini (agy)", "pi"] {
+        assert!(rows.contains(&format!("{name} is not installed")), "{rows}");
+    }
+    assert!(rows.contains("antigravity.google/cli/install.sh"));
+    assert!(rows.contains("pi.dev/install.sh"));
+    assert!(!rows.contains("Antigravity's first-run"));
+    assert!(!app.logins.iter().any(|step| step.program == "agy"));
 }

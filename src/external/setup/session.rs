@@ -106,7 +106,7 @@ impl Session {
     ) -> Result<Option<(Lock, Lock)>, Error> {
         if plan(&self.facts).is_empty()
             && !lock::pending(&self.facts.layout)?
-            && super::uninstall::binary_current(&self.facts.layout)?
+            && super::uninstall::record_current(&self.facts)?
         {
             let (facts, source) = self.recheck(config)?;
             let mut tx = Transaction::default();

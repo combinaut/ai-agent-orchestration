@@ -85,3 +85,29 @@ fn distribution(home: &std::path::Path, path: &str, updater: &str) {
         esac"#,
     );
 }
+
+#[test]
+fn missing_tools_have_one_install_hint_each() {
+    let home = tempfile::tempdir().unwrap();
+    fake(home.path(), "launchctl", "exit 1");
+    let output = doctor(home.path())
+        .env("ORCH_PROVIDERS", "claude,pi,gemini")
+        .output()
+        .unwrap();
+    let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let checks = data["checks"].as_object().unwrap();
+    for name in ["pi", "gemini"] {
+        let lines: Vec<_> = checks
+            .iter()
+            .filter(|(key, _)| key.starts_with(name) || name == "gemini" && key.starts_with("agy"))
+            .collect();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(
+            lines[0].1["message"]
+                .as_str()
+                .unwrap()
+                .to_lowercase()
+                .contains("not installed")
+        );
+    }
+}

@@ -11,10 +11,8 @@ pub(super) enum Question {
 impl App {
     pub(super) fn questions(&self) -> Vec<Question> {
         let mut questions = vec![Question::Tools];
-        for (i, enabled) in self.form.enabled.iter().enumerate() {
-            if *enabled {
-                questions.extend([Question::Model(i, 0), Question::Model(i, 1)]);
-            }
+        for (i, _) in self.form.available() {
+            questions.extend([Question::Model(i, 0), Question::Model(i, 1)]);
         }
         questions.extend((0..self.form.fields.len()).map(Question::Setting));
         questions
@@ -37,7 +35,7 @@ impl App {
                 return;
             }
             Stage::Done => {
-                self.start = true;
+                self.outcome = super::startup::Outcome::Start;
                 Stage::Exit
             }
             _ => return,
@@ -48,6 +46,9 @@ impl App {
     pub(super) fn help(&self, q: Question) -> &str {
         if self.other.is_some() {
             return match q {
+                Question::Model(i, role) if self.model_choices(i, role).len() == 1 => {
+                    "Type provider/model-id, or press Enter empty to skip."
+                }
                 Question::Model(i, _) if TOOLS[i].local => {
                     "Type a model as provider/model-id, or press Enter empty to go back."
                 }

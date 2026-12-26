@@ -1,4 +1,5 @@
 use super::{Check, Context, PROVIDERS, Probes, checked, enabled, local};
+use crate::domain::agents::providers::wizard::TOOLS;
 use crate::external::setup::child::PROBE_LIMIT;
 use std::{
     sync::{
@@ -8,9 +9,23 @@ use std::{
     thread,
 };
 
+pub(super) fn missing(command: &str) -> super::Finding {
+    let Some(tool) = TOOLS.iter().find(|p| p.commands.contains(&command)) else {
+        return super::Finding::bad(format!(
+            "{command} is absent from PATH. Check its installation."
+        ));
+    };
+    super::Finding::bad(format!(
+        "{} is not installed. Run `{}`.",
+        tool.name,
+        tool.install()
+    ))
+}
+
 enum Task {
     Local(usize),
     Models(&'static str),
+    Missing(&'static crate::domain::agents::providers::wizard::Tool),
     Version(&'static str),
 }
 impl Task {
@@ -20,6 +35,14 @@ impl Task {
                 let (name, hint, check) = local::CHECKS[i];
                 checked(name, hint, check(ctx))
             }
+            Self::Missing(tool) => checked(
+                tool.name,
+                "",
+                Ok(super::Finding::bad(format!(
+                    "Not installed. Run `{}` or disable it in `orch setup`.",
+                    tool.install()
+                ))),
+            ),
             Self::Models(family) => checked(
                 &format!("{family} models"),
                 &format!("Refresh the {family} CLI model list."),
@@ -47,7 +70,16 @@ pub(crate) fn inspect(probes: Probes, advisor: bool, publish: impl FnMut(usize, 
         PROVIDERS
             .iter()
             .filter(|p| enabled(&ctx.values, p))
-            .map(|p| Task::Models(p)),
+            .filter_map(|p| {
+                let tool = TOOLS.iter().find(|t| t.id == *p)?;
+                if tool.detected(|name| which::which(name).is_ok()) {
+                    return Some(Task::Models(p));
+                }
+                if matches!(*p, "claude" | "codex" | "gemini") {
+                    return None;
+                }
+                Some(Task::Missing(tool))
+            }),
     );
     tasks.extend(["claude", "codex", "agy", "herdr"].map(Task::Version));
     stream(tasks.len(), |i| tasks[i].run(&ctx), publish, &ctx.probes);

@@ -50,6 +50,7 @@ pub(super) fn isolated(root: &Path, exe: &Path) -> Command {
         .env_clear()
         .current_dir(root)
         .env("HOME", root.join("home"))
+        .env("ORCH_HOME", root.join("home/.orch"))
         .env("CLAUDE_CONFIG_DIR", root.join("home/.claude"))
         .env("CODEX_HOME", root.join("home/.codex"))
         .env("XDG_CONFIG_HOME", root.join("home/.config"))

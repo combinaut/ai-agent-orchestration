@@ -31,8 +31,7 @@ struct Verification {
 
 impl Verification {
     fn new(app: &App, facts: &Facts) -> Self {
-        let tasks =
-            DoneTask::for_setup(facts.settings.herdr && !facts.links_only, &app.form.enabled);
+        let tasks = DoneTask::for_setup(facts.settings.herdr && !facts.links_only, &app.form);
         Self {
             results: vec![None; tasks.len()],
             tasks,
@@ -75,7 +74,7 @@ impl Verification {
         let gh_ok = self
             .completed()
             .any(|(task, check)| task == DoneTask::Github && check.state != DoneState::Pending);
-        let mut checks = vec![DoneCheck::installed()];
+        let mut checks = app.form.install_checks();
         checks.extend(
             self.completed()
                 .filter(|(task, check)| {

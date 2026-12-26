@@ -1,6 +1,18 @@
-use super::{App, Error, Form, TOOLS};
+use super::{App, Error, Form};
 use crate::external::setup::start;
 use std::path::Path;
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Outcome {
+    Stopped,
+    Finished,
+    Start,
+}
+
+pub(super) fn stopped() -> std::process::ExitCode {
+    eprintln!("Setup stopped. Run the same line again to go on.");
+    std::process::ExitCode::FAILURE
+}
 
 type Step = (&'static str, &'static str, &'static [&'static str]);
 
@@ -34,10 +46,7 @@ fn start_after_setup(
 }
 
 pub(super) fn gemini_enabled(form: &Form) -> bool {
-    TOOLS
-        .iter()
-        .zip(form.enabled)
-        .any(|(tool, enabled)| tool.id == "gemini" && enabled)
+    form.available().any(|(_, tool)| tool.id == "gemini")
 }
 
 #[cfg(test)]
@@ -45,6 +54,7 @@ pub(super) fn gemini_enabled(form: &Form) -> bool {
 fn declined_gemini_consent_still_starts_the_coordinator() {
     use super::{rows, tests::configured_wizard};
     let mut app = configured_wizard("providers.enabled=['claude','gemini']", false);
+    app.form.detected.found[2] = true;
     app.logins = rows::missing_logins(&app.form, |_| false, true);
     let started = std::cell::Cell::new(false);
     start_after_setup(

@@ -94,6 +94,28 @@ pub(crate) const fn ids() -> [&'static str; TOOLS.len()] {
 }
 
 impl Tool {
+    pub(crate) fn valid_model(&self, text: &str) -> bool {
+        !text.starts_with('-')
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-/:@+".contains(&b))
+            && (!self.local
+                || text
+                    .split_once('/')
+                    .is_some_and(|(p, m)| !p.is_empty() && !m.is_empty()))
+    }
+
+    pub(crate) fn install(&self) -> &'static str {
+        match self.id {
+            "claude" => "npm install -g @anthropic-ai/claude-code",
+            "codex" => "npm install -g @openai/codex",
+            "gemini" => "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+            "cursor" => "curl -fsSL https://cursor.com/install | bash",
+            "pi" => "curl -fsSL https://pi.dev/install.sh | sh",
+            _ => unreachable!(),
+        }
+    }
+
     pub(crate) fn detected(&self, mut available: impl FnMut(&str) -> bool) -> bool {
         self.commands.iter().any(|bin| available(bin))
     }

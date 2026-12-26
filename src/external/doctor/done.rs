@@ -66,14 +66,10 @@ pub(crate) enum DoneTask {
 }
 
 impl DoneTask {
-    pub(crate) fn for_setup(herdr: bool, enabled: &[bool]) -> Vec<Self> {
-        let tools = enabled
-            .iter()
-            .zip(TOOLS)
-            .enumerate()
-            .filter_map(|(i, (on, t))| {
-                (*on && matches!(t.id, "claude" | "codex" | "gemini")).then_some(Self::Tool(i))
-            });
+    pub(crate) fn for_setup(herdr: bool, form: &crate::domain::setup::tools::Form) -> Vec<Self> {
+        let tools = form.available().filter_map(|(i, t)| {
+            matches!(t.id, "claude" | "codex" | "gemini").then_some(Self::Tool(i))
+        });
         herdr
             .then_some(Self::Herdr)
             .into_iter()
@@ -109,17 +105,20 @@ pub(crate) fn verify_done(
     let mut ctx = Context::new(probes);
     ctx.deadline = Instant::now() + Duration::from_secs(3);
     thread::scope(|scope| {
-        let report = &report;
+        let (report, ctx) = (&report, &ctx);
         for (i, &task) in tasks.iter().enumerate() {
-            let ctx = &ctx;
             scope.spawn(move || report(i, task.run(ctx)));
         }
     });
 }
 
 fn check_herdr(ctx: &Context) -> DoneCheck {
-    if ctx.agents().is_err() {
-        return DoneCheck::bad("Herdr server not running", "Start Herdr with `herdr`.");
+    match ctx.agents() {
+        Err(super::Error::Offline) => return DoneCheck::good("Herdr will start on Enter"),
+        Err(_) => {
+            return DoneCheck::bad("Herdr check failed", "Check the Herdr binary and socket.");
+        }
+        Ok(_) => (),
     }
     let mut cmd = Exec::cmd(ctx.herdr()).args(["plugin", "list", "--json"]);
     if variable("HERDR_SOCKET_PATH").is_none()

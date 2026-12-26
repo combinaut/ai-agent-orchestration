@@ -1,6 +1,49 @@
 use super::*;
 
 #[test]
+fn reinstall_tracks_existing_kit_plugins_only() {
+    let temp = fixture();
+    let root = temp.path();
+    setup(root, &[]);
+    let plugins = root.join("home/plugins");
+    let other = "- combinaut.other [local:/elsewhere]\n";
+    let original = fs::read_to_string(&plugins).unwrap();
+    assert_eq!(original.lines().count(), 6);
+    fs::write(&plugins, format!("{original}{other}")).unwrap();
+    fs::remove_file(root.join("home/.orch/setup/install.json")).unwrap();
+    setup(root, &[]);
+    let summary = output(command(root, &["uninstall", "--yes"]));
+    assert!(
+        summary.contains("Herdr plugin combinaut.agents"),
+        "{summary}"
+    );
+    assert_eq!(fs::read_to_string(plugins).unwrap(), other);
+}
+
+#[test]
+fn offline_unlink_failure_prints_one_recovery_instruction() {
+    let temp = fixture();
+    let root = temp.path();
+    setup(root, &[]);
+    let bin = root.join("bin/herdr");
+    let script = fs::read_to_string(&bin).unwrap();
+    let failure =
+        r#" 'plugin unlink '*) echo '{"error":{"code":"server_not_running"}}' >&2; exit 1;;"#;
+    fs::write(
+        &bin,
+        script.replace("case \"$*\" in", &format!("case \"$*\" in\n{failure}")),
+    )
+    .unwrap();
+    let summary = finish(root);
+    assert!(!summary.contains("server_not_running"), "{summary}");
+    assert_eq!(
+        summary.matches("herdr plugin unlink").count(),
+        1,
+        "{summary}"
+    );
+}
+
+#[test]
 fn missing_herdr_keeps_integrations() {
     let temp = fixture();
     let root = temp.path();

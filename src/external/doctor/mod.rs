@@ -15,15 +15,17 @@ use std::{
 use subprocess::Exec;
 mod advice;
 pub(crate) mod batch;
-pub(crate) fn ai_enabled() -> bool {
-    settings::resolved().is_ok_and(|v| v["ORCH_DOCTOR_AI"] == "1")
-}
 mod catalog;
 mod done;
 mod herdr_hook;
-pub(crate) use done::{DoneCheck, DoneState, DoneTask, verify_done};
 mod install;
 mod local;
+mod pool;
+mod tools;
+pub(crate) fn ai_enabled() -> bool {
+    settings::resolved().is_ok_and(|v| v["ORCH_DOCTOR_AI"] == "1")
+}
+pub(crate) use done::{DoneCheck, DoneState, DoneTask, verify_done};
 pub(crate) use local::binding;
 
 pub(crate) fn watcher_health() -> std::result::Result<Finding, String> {
@@ -34,7 +36,6 @@ pub(crate) fn watcher_health() -> std::result::Result<Finding, String> {
         &paths.orch.state("watchers"),
     ))
 }
-mod tools;
 pub(crate) use advice::ask;
 type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]
@@ -45,6 +46,8 @@ enum Error {
     Json(#[from] serde_json::Error),
     #[error("command or I/O failed")]
     Io(#[from] io::Error),
+    #[error("Herdr server is not running")]
+    Offline,
     #[error("timed out")]
     Timeout,
 }
@@ -124,15 +127,18 @@ impl Context {
             deadline: Instant::now() + Duration::from_secs(180),
         }
     }
-    fn run(&self, command: Exec) -> Result<String> {
+    fn output(&self, command: Exec) -> Result<std::process::Output> {
         let left = self
             .deadline
             .checked_duration_since(Instant::now())
             .ok_or(Error::Timeout)?;
-        let out = self.probes.run(
+        Ok(self.probes.run(
             command.stdin(subprocess::Redirection::Null),
             left.min(Duration::from_secs(8)),
-        )?;
+        )?)
+    }
+    fn run(&self, command: Exec) -> Result<String> {
+        let out = self.output(command)?;
         if !out.status.success() {
             return Err(io::Error::other("command failed").into());
         }
@@ -149,13 +155,11 @@ fn checked(name: &str, hint: &str, result: Result<Finding>) -> Check {
         result: result.unwrap_or_else(|e| Finding::bad(format!("{hint} ({})", e.label()))),
     }
 }
-mod pool;
 pub(crate) use pool::inspect;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn error_labels_use_plain_words() {
         let json_err = serde_json::from_str::<Value>("{").unwrap_err();

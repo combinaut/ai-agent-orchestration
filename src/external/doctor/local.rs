@@ -87,12 +87,11 @@ impl Context {
         {
             cmd = cmd.env("HERDR_SOCKET_PATH", socket);
         }
-        let data: Value = serde_json::from_str(
-            &self
-                .run(cmd)
-                .map_err(|_| std::io::Error::other("agent list failed"))?,
-        )
-        .unwrap_or_default();
+        let out = self.output(cmd)?;
+        if !out.status.success() {
+            return Err(super::herdr_hook::agent_error(&out));
+        }
+        let data: Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
         let agents = data["result"]["agents"]
             .as_array()
             .filter(|a| a.iter().all(Value::is_object))
