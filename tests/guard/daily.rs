@@ -188,7 +188,7 @@ pub(super) const DAILY: &[(&str, &str, bool)] = &[
         "feat/cart",
         false,
     ),
-    ("git checkout missing && git push", "feat/cart", false),
+    ("git checkout missing && git push", "feat/cart", true),
     (
         "git checkout -B main origin/feat/remote && git push",
         "feat/cart",

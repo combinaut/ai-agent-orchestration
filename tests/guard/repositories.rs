@@ -123,6 +123,7 @@ fn push_after_branch_selection() {
     let repo = &home.root;
     branches(repo);
     fs::create_dir(repo.join("app")).unwrap();
+    fs::write(repo.join("file.txt"), "").unwrap();
     git(repo, &["config", "branch.autoSetupMerge", "inherit"]);
     git(repo, &["config", "push.default", "upstream"]);
     check_table(&home, switches::SWITCHES);
@@ -144,7 +145,24 @@ fn daily_pushes() {
     for file in ["package-lock.json", "src/a.rs", "c", "main", "master"] {
         fs::write(repo.join(file), "").unwrap();
     }
+    git(repo, &["add", "c"]);
+    fs::remove_file(repo.join("c")).unwrap();
     check_table(&home, daily::DAILY);
+    check_table(
+        &home,
+        &[
+            ("git checkout c && git push", "feat/cart", true),
+            ("git checkout c && git push", "main", false),
+            ("git checkout '*.rs' && git push", "main", false),
+            ("git checkout missing && git push", "main", true),
+            ("git checkout -f '*.rs' && git push", "feat/cart", true),
+            (
+                "git checkout -b fix/z -t origin/main && git push origin HEAD",
+                "main",
+                true,
+            ),
+        ],
+    );
 }
 
 fn check_table(home: &Home, cases: &[(&str, &str, bool)]) {

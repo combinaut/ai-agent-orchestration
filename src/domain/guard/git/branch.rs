@@ -18,12 +18,14 @@ impl Repo<'_> {
         if args.first() == Some(&"checkout") && args.windows(2).any(|pair| pair[0] == "--") {
             return;
         }
+        let creating = args.iter().any(|arg| super::selection::create(arg));
         let words: Vec<_> = args
             .iter()
             .copied()
-            .filter(|a| !matches!(*a, "-q" | "--quiet" | "--no-track"))
+            .filter(|a| !matches!(*a, "-q" | "--quiet" | "--no-track" | "-f" | "--force"))
+            .filter(|a| !creating || !matches!(*a, "-t" | "--track"))
             .collect();
-        *branch = match self.selection(&words) {
+        *branch = match self.selection(&words, branch) {
             Selection::Files => return,
             _ if !direct => Branch::Unknown,
             Selection::Previous => self.previous(branch),
