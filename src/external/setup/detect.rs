@@ -1,3 +1,4 @@
+use super::uninstall::tool;
 use super::{Facts, Path, PathBuf, child, env, variable};
 use crate::domain::setup::tools::{Detection, TOOLS};
 
@@ -36,12 +37,15 @@ pub(crate) fn detect(facts: &Facts) -> Detection {
     let author = if facts.settings.families.author {
         String::new()
     } else {
-        output(Path::new("gh"), &["api", "user", "--jq", ".login"])
+        tool(&facts.layout.orch, "gh")
+            .map_or_default(|bin| output(&bin, &["api", "user", "--jq", ".login"]))
     };
     Detection {
         home: home.clone(),
         codex_model: codex_model(&facts.layout.codex).unwrap_or_default(),
-        found: std::array::from_fn(|i| TOOLS[i].detected(|name| which::which(name).is_ok())),
+        found: std::array::from_fn(|i| {
+            TOOLS[i].detected(|name| tool(&facts.layout.orch, name).is_some())
+        }),
         checks,
         author,
         bin: herdr.display().to_string(),

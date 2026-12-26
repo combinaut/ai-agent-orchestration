@@ -1,9 +1,10 @@
+use super::uninstall::tool;
 use super::{Error, Facts, Session, child, env, variable};
 use crate::domain::settings::{self, edit::Draft};
 
 pub(crate) fn hints(facts: &Facts) -> Vec<(&'static str, &'static str)> {
     let mut hints = Vec::new();
-    github_hints(&mut hints);
+    github_hints(facts, &mut hints);
     if !facts.links_only {
         tool_hints(facts, &mut hints);
     }
@@ -30,8 +31,8 @@ pub(crate) fn hints(facts: &Facts) -> Vec<(&'static str, &'static str)> {
     hints
 }
 
-fn github_hints(hints: &mut Vec<(&'static str, &'static str)>) {
-    if which::which("gh").is_err() {
+fn github_hints(facts: &Facts, hints: &mut Vec<(&'static str, &'static str)>) {
+    let Some(gh) = tool(&facts.layout.orch, "gh") else {
         hints.push((
             "no gh",
             if cfg!(target_os = "macos") {
@@ -40,7 +41,9 @@ fn github_hints(hints: &mut Vec<(&'static str, &'static str)>) {
                 "Run sudo apt-get install gh and gh auth login"
             },
         ));
-    } else if !child::run("gh", |c| c.args(["auth", "status"])).is_ok_and(|o| o.status.success()) {
+        return;
+    };
+    if !child::run(gh, |c| c.args(["auth", "status"])).is_ok_and(|o| o.status.success()) {
         hints.push(("gh logged out", "PR watchers need it: gh auth login"));
     }
 }
@@ -56,11 +59,13 @@ fn tool_hints(facts: &Facts, hints: &mut Vec<(&'static str, &'static str)>) {
             HerdrHook::Claude => (&["auth", "status"], "claude auth login"),
             HerdrHook::Codex => (&["login", "status"], "codex login"),
         };
-        if which::which(name).is_err()
-            && let Some(tool) = TOOLS.iter().find(|t| t.id == name)
-        {
-            hints.push((name, tool.install()));
-        } else if !child::run(name, |c| c.args(status)).is_ok_and(|o| o.status.success()) {
+        let Some(bin) = tool(&facts.layout.orch, name) else {
+            if let Some(provider) = TOOLS.iter().find(|t| t.id == name) {
+                hints.push((name, provider.install()));
+            }
+            continue;
+        };
+        if !child::run(bin, |c| c.args(status)).is_ok_and(|o| o.status.success()) {
             hints.push((name, login));
         }
     }

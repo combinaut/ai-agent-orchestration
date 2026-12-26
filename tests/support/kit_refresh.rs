@@ -105,9 +105,14 @@ fn chrome_fixture(root: &Path) {
     fs::create_dir(&alternate).unwrap();
     let gh = root.join("bin/gh");
     fs::copy(&gh, alternate.join("gh")).unwrap();
+    fs::write(alternate.join("gh"), "#!/bin/sh\nexit 0\n").unwrap();
     for (name, version) in [("claude", "2.1.295"), ("herdr", "0.8.0")] {
         let file = alternate.join(name);
-        fs::write(&file, format!("#!/bin/sh\necho {version}\n")).unwrap();
+        fs::write(
+            &file,
+            format!("#!/bin/sh\n[ \"$1\" != auth ] || exit 1\necho {version}\n"),
+        )
+        .unwrap();
         fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
     }
 }
@@ -135,7 +140,9 @@ fn chrome_uses_installed_gh_directory() {
     };
     let text = alternate_path(&["update", "check"]);
     assert!(text.contains("up to date"), "{text}");
-    alternate_path(&["setup", "--env", "herdr"]);
+    let notices = alternate_path(&["setup", "--env", "herdr"]);
+    assert!(notices.contains("gh logged out"), "{notices}");
+    assert!(!notices.contains("claude auth login"), "{notices}");
     assert_eq!(fs::read(&launcher).unwrap(), original);
     fs::set_permissions(gh, fs::Permissions::from_mode(0o644)).unwrap();
     assert!(alternate_path(&["update", "check"]).contains("need a refresh"));

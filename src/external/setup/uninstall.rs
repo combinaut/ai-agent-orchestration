@@ -149,9 +149,11 @@ impl Record {
         self.adopt(f, backup)?;
         let l = &f.layout;
         if !f.links_only {
-            if let Some(bin) = tool(&l.orch, "claude") {
-                self.tools.insert("claude".into(), bin);
-            }
+            self.tools.extend(
+                ["claude", "gh"]
+                    .into_iter()
+                    .filter_map(|name| tool(&l.orch, name).map(|bin| (name.into(), bin))),
+            );
             if f.settings.herdr && super::integrations::configured_herdr(&l.home).is_none() {
                 self.tools
                     .insert("herdr".into(), super::herdr_binary(&l.home));
@@ -189,11 +191,5 @@ impl Record {
 
 mod writing;
 
-pub(super) fn tool(root: &Path, name: &str) -> Option<PathBuf> {
-    Record::load(root)
-        .ok()
-        .and_then(|mut record| record.tools.remove(name))
-        .filter(|path| path.is_absolute())
-        .and_then(|path| which::which(path).ok())
-        .or_else(|| which::which(name).ok())
-}
+mod tools;
+pub(super) use tools::tool;
