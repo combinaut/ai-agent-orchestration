@@ -29,23 +29,19 @@ pub(super) fn scripts(doc: &Value) -> impl Iterator<Item = String> + '_ {
         .flatten()
         .filter_map(|g| g["hooks"].as_array())
         .flatten()
-        .filter_map(|h| script(h["command"].as_str()?))
-}
-
-fn managed(cmd: &str, launcher: &Path) -> bool {
-    if script(cmd).is_some() {
-        return true;
-    }
-    let Some(args) = shlex::split(cmd) else {
-        return false;
-    };
-    matches!(args.as_slice(), [config,exe,guard,agy]
-        if config.starts_with("ORCH_CONFIG=")
-            && (exe == "orch" || Path::new(exe) == launcher)
-            && guard == "guard" && agy == "--agy")
+        .filter_map(|h| h["command"].as_str())
+        .filter_map(|cmd| script(cmd).or_else(|| super::legacy::launcher(cmd, &["--agy"])))
 }
 
 pub(crate) fn prune_agy(doc: &mut Value, launcher: &Path) {
+    prune(doc, |cmd| {
+        super::legacy::executable(cmd, &["--agy"])
+            .is_some_and(|exe| exe == "orch" || Path::new(&exe) == launcher)
+    });
+}
+
+fn prune(doc: &mut Value, owns: impl Fn(&str) -> bool) {
+    let managed = |cmd: &str| script(cmd).is_some() || owns(cmd);
     let Some(groups) = doc
         .get_mut(KEY)
         .and_then(|group| group.get_mut("PreToolUse"))
@@ -58,11 +54,7 @@ pub(crate) fn prune_agy(doc: &mut Value, launcher: &Path) {
             return true;
         };
         let empty = hooks.is_empty();
-        hooks.retain(|h| {
-            !h["command"]
-                .as_str()
-                .is_some_and(|cmd| managed(cmd, launcher))
-        });
+        hooks.retain(|h| !h["command"].as_str().is_some_and(managed));
         empty || !hooks.is_empty()
     });
     if groups.is_empty()
@@ -73,13 +65,11 @@ pub(crate) fn prune_agy(doc: &mut Value, launcher: &Path) {
     }
 }
 
-pub(in crate::domain::setup) fn merge(
-    text: Option<&str>,
-    command: &str,
-    launcher: &Path,
-) -> Option<String> {
+pub(in crate::domain::setup) fn merge(text: Option<&str>, command: &str) -> Option<String> {
     let mut doc: Value = serde_json::from_str(text?).ok()?;
-    prune_agy(&mut doc, launcher);
+    prune(&mut doc, |cmd| {
+        cmd == command || super::legacy::launcher(cmd, &["--agy"]).is_some()
+    });
     if doc == json!({}) || !doc.is_object() {
         return None;
     }

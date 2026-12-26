@@ -60,8 +60,7 @@ pub(super) fn agy_hooks(facts: &Facts, out: &mut Vec<Action>, files: &mut super:
     let expected =
         include_str!("../agy-hooks.json").replace("\"@COMMAND@\"", &json!(command).to_string());
     let expected =
-        super::super::hooks::agy::merge(facts.content(&path), &command, &facts.layout.executable)
-            .unwrap_or(expected);
+        super::super::hooks::agy::merge(facts.content(&path), &command).unwrap_or(expected);
     if !matches!(facts.entries.get(&path),Some(Entry::File(text)) if text.trim_end_matches('\n') == expected.trim_end_matches('\n'))
     {
         files.insert(path.clone(), expected);

@@ -46,7 +46,7 @@ fn custom_guard_environment_survives_refresh() {
     let path = f.layout.claude_settings();
     for command in [
         "ORCH_CONFIG=/example.env LANG=C orch guard",
-        "ORCH_CONFIG=/example.env /personal/orch guard",
+        "ORCH_CONFIG=/example.env /personal/orch-other guard",
     ] {
         let settings =
             json!({"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"command":command}]}]}});
@@ -134,4 +134,36 @@ fn doctor_uses_installed_hooks_and_reports_changed_commands() {
     kit_checks(&facts, &mut checks);
     assert_eq!(checks.len(), 1);
     assert_eq!(checks[0].name, "Claude Bash guard");
+}
+
+#[test]
+fn launcher_changes_leave_one_guard_per_tool() {
+    let mut f = fixture();
+    let direct = f.layout.executable.clone();
+    install_guards(&mut f);
+    f.layout.executable = "/brew prefix/bin/orch".into();
+    install_guards(&mut f);
+    f.layout.executable = direct;
+    install_guards(&mut f);
+}
+
+fn install_guards(f: &mut Facts) {
+    let files = documents(f, &plan(f)).unwrap();
+    for path in [
+        f.layout.claude_settings(),
+        f.layout.codex.join("hooks.json"),
+        f.layout.plugin().join("hooks.json"),
+    ] {
+        let text = &files[&path];
+        assert_eq!(text.matches(" guard").count(), 1, "{text}");
+        assert!(
+            text.contains(f.layout.executable.to_str().unwrap()),
+            "{text}"
+        );
+    }
+    f.entries.extend(
+        files
+            .into_iter()
+            .map(|(path, body)| (path, Entry::File(body))),
+    );
 }

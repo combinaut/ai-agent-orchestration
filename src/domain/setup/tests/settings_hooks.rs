@@ -144,12 +144,12 @@ fn guard_defaults_preserve_user_choices() {
     old["hooks"]["PreToolUse"]
         .as_array_mut()
         .unwrap()
-        .push(broad.clone());
+        .push(broad);
     let updated = installed(old, 295);
     let groups = &updated["hooks"]["PreToolUse"];
     assert_eq!(groups[0]["hooks"][0]["onFailure"], "continue");
     assert_eq!(groups[0]["hooks"][0]["timeout"], 60);
-    assert_eq!(groups[2], broad);
+    assert_eq!(bash_groups(&updated).len(), 1);
 }
 
 #[test]

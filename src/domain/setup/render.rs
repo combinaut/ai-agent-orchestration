@@ -1,6 +1,6 @@
 use super::{
     Action, Error, Facts,
-    hooks::{Change, SESSION, bash, outdated},
+    hooks::{Change, SESSION, bash, managed},
     links, rules,
 };
 use crate::domain::statusline::{COMMAND, REFRESH_SECONDS};
@@ -24,18 +24,15 @@ fn defaults(hook: &mut Value) {
 }
 
 fn refresh(group: &mut Value, guard: &str, block: bool) {
-    let managed = block && group["matcher"] == "Bash";
+    let defaults_enabled = block && group["matcher"] == "Bash";
     if !bash(group["matcher"].as_str().unwrap_or("")) {
         return;
     }
     for hook in group["hooks"].as_array_mut().into_iter().flatten() {
-        if hook["command"]
-            .as_str()
-            .is_some_and(|cmd| outdated(cmd, guard))
-        {
+        if hook["command"].as_str().is_some_and(managed) {
             hook["command"] = json!(guard);
         }
-        if managed && hook["command"] == guard {
+        if defaults_enabled && hook["command"] == guard {
             defaults(hook);
         }
     }
@@ -73,7 +70,7 @@ fn edit(doc: &mut Value, change: &Change, block: bool) -> Result<(), Error> {
         }
         Change::RefreshGuard(cmd) => {
             let groups = array(&mut doc["hooks"]["PreToolUse"])?;
-            super::hooks::legacy::prune(groups, Some(cmd));
+            super::hooks::legacy::prune_claude(groups, cmd);
             for group in groups {
                 refresh(group, cmd, block);
             }

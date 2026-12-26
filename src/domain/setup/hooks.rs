@@ -11,7 +11,7 @@ mod validation;
 pub(super) use validation::settings;
 pub(super) use validation::{claude_refusal, refusal};
 pub(super) mod legacy;
-pub(super) use legacy::outdated;
+pub(super) use legacy::managed;
 pub(crate) use legacy::scripts;
 
 mod events;
@@ -139,7 +139,7 @@ fn hook_changes(hooks: &Value, facts: &Facts) -> Option<Vec<Change>> {
     if !sessions.contains(&SESSION) {
         edits.push(Change::Session);
     }
-    if guards.iter().any(|cmd| outdated(cmd, &guard))
+    if legacy::refresh(&guards, &guard, managed)
         || supports_block(facts) && needs_defaults(list(&hooks["PreToolUse"])?, &guard)
     {
         edits.push(Change::RefreshGuard(guard));

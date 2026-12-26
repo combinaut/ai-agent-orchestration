@@ -1,6 +1,6 @@
 use super::{
     Facts,
-    hooks::{bash, guard_command, outdated},
+    hooks::{bash, guard_command, managed},
 };
 use serde_json::Value;
 
@@ -48,7 +48,7 @@ fn failure_policies(facts: &Facts) -> FailurePolicies {
     for (matcher, hook) in bash_hooks(&settings) {
         if hook["command"]
             .as_str()
-            .is_some_and(|cmd| cmd == guard || outdated(cmd, &guard))
+            .is_some_and(|cmd| cmd == guard || managed(cmd))
         {
             policies.continues |= hook["onFailure"] == "continue";
             policies.unset_on_pattern |= matcher != "Bash" && hook.get("onFailure").is_none();

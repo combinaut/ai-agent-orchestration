@@ -51,10 +51,33 @@ fn installed(groups: &[Value], guard: &str) -> bool {
         .any(|cmd| cmd == guard)
 }
 
-pub(in crate::domain::setup) fn prune(groups: &mut Vec<Value>, guard: Option<&str>) {
-    let mut keep = guard.is_some_and(|g| !installed(groups, g));
-    let obsolete =
-        |cmd: &str| guard.map_or_else(|| super::codex::obsolete(cmd), |g| outdated(cmd, g));
+pub(super) fn refresh(commands: &[&str], guard: &str, obsolete: impl Fn(&str) -> bool) -> bool {
+    let mut seen = false;
+    commands.iter().any(|&cmd| {
+        if cmd == guard {
+            return std::mem::replace(&mut seen, true);
+        }
+        obsolete(cmd)
+    })
+}
+
+pub(in crate::domain::setup) fn prune_claude(groups: &mut Vec<Value>, guard: &str) {
+    prune(groups, guard, !installed(groups, guard), managed);
+}
+
+pub(super) fn prune(
+    groups: &mut Vec<Value>,
+    guard: &str,
+    mut keep_old: bool,
+    obsolete: impl Fn(&str) -> bool,
+) {
+    let mut keep_current = true;
+    let mut retain = |cmd: &str| {
+        if cmd == guard {
+            return std::mem::take(&mut keep_current);
+        }
+        !obsolete(cmd) || std::mem::take(&mut keep_old)
+    };
     groups.retain_mut(|group| {
         if !applies(group) {
             return true;
@@ -63,9 +86,7 @@ pub(in crate::domain::setup) fn prune(groups: &mut Vec<Value>, guard: Option<&st
             return true;
         };
         let empty = hooks.is_empty();
-        hooks.retain(|hook| {
-            !hook["command"].as_str().is_some_and(obsolete) || std::mem::take(&mut keep)
-        });
+        hooks.retain(|hook| hook["command"].as_str().is_none_or(&mut retain));
         empty || !hooks.is_empty()
     });
 }
@@ -77,8 +98,15 @@ pub(crate) fn scripts<'a>(doc: &'a Value, home: &'a Path) -> impl Iterator<Item 
         .flatten()
         .filter_map(|g| commands(Event::Bash, g))
         .flatten()
-        .filter_map(script)
+        .filter_map(|cmd| {
+            script(cmd)
+                .or_else(|| launcher(cmd, &[]))
+                .or_else(|| launcher(cmd, &["--codex"]))
+        })
         .chain(super::agy::scripts(doc))
+        .filter(|path| {
+            path.starts_with('/') || path.starts_with("~/") || path.starts_with("$HOME/")
+        })
         .map(|path| {
             if path.starts_with('/') {
                 PathBuf::from(path)
@@ -87,21 +115,25 @@ pub(crate) fn scripts<'a>(doc: &'a Value, home: &'a Path) -> impl Iterator<Item 
             }
         })
 }
-pub(in crate::domain::setup) fn outdated(cmd: &str, guard: &str) -> bool {
-    if script(cmd).is_some() {
-        return true;
-    }
-    if !cmd.starts_with("ORCH_CONFIG=") {
-        return cmd == "orch guard";
-    }
-    if cmd == guard {
-        return false;
-    }
-    let Some(words) = shlex::split(cmd) else {
-        return false;
+
+pub(super) fn launcher(cmd: &str, adapter: &[&str]) -> Option<String> {
+    executable(cmd, adapter).filter(|exe| Path::new(exe).ends_with("orch"))
+}
+
+pub(super) fn executable(cmd: &str, adapter: &[&str]) -> Option<String> {
+    let words = shlex::split(cmd)?;
+    let args = match words.as_slice() {
+        [config, rest @ ..] if config.starts_with("ORCH_CONFIG=") => rest,
+        other => other,
     };
-    matches!(words.as_slice(), [_, exe, arg] if arg == "guard"
-        && (exe == "orch" || shlex::split(guard).is_some_and(|args| args.get(1) == Some(exe))))
+    let [exe, guard, flags @ ..] = args else {
+        return None;
+    };
+    (guard == "guard" && flags == adapter).then(|| exe.clone())
+}
+
+pub(in crate::domain::setup) fn managed(cmd: &str) -> bool {
+    script(cmd).is_some() || launcher(cmd, &[]).is_some()
 }
 
 #[test]
