@@ -82,7 +82,7 @@ fn files(record: &Record, f: &Facts) -> Result<BTreeSet<PathBuf>, Error> {
                 files.insert(p);
             }
             Action::InstallHerdrHook(hook) => {
-                files.extend(herdr_hook::target(&f.layout, hook)?.files)
+                files.extend(herdr_hook::target(&f.layout, hook)?.files);
             }
             _ => (),
         }
