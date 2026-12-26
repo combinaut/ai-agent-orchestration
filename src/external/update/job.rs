@@ -56,7 +56,7 @@ impl Job {
         if let Some(status) = done
             && !status.success()
         {
-            let _ = write!(text, "Update failed ({status}).");
+            let _ = write!(text, "Update failed ({status}). Close and reopen to retry.");
         }
         Ok((super::progress::display(&text), done.is_some()))
     }

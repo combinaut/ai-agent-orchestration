@@ -26,7 +26,7 @@ pub(super) fn completed(release: &Release) -> io::Result<()> {
     append(&dir, &line)?;
     let binding = dir.join("watchers/bindings/coordinator.json");
     let Some(v) = doctor::binding(paths.claude.home(), &binding) else {
-        return Err(io::Error::other("No live Coordinator binding"));
+        return Ok(());
     };
     let path = Path::new(v["socket"].as_str().unwrap_or_default());
     let info = path.symlink_metadata()?;
