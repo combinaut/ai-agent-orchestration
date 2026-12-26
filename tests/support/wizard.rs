@@ -133,9 +133,10 @@ fn interactive_service_answers_override_empty_exports() {
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
-    master
-        .write_all(b"\r\r\r\r/answer/herdr\r/answer/socket\r\r")
-        .unwrap();
+    let executable = root.join("answer/herdr");
+    fs::create_dir(root.join("answer")).unwrap();
+    std::os::unix::fs::symlink(root.join("bin/herdr"), &executable).unwrap();
+    write!(master, "\r\r\r\r{}\r/answer/socket\r\r", executable.display()).unwrap();
     screen.wait_for(&mut master, "Coordinator.");
     master.write_all(b"\x1b").unwrap();
     let screen = terminal::picture(&mut master, b"\x1b[?1049l");
@@ -148,7 +149,7 @@ fn interactive_service_answers_override_empty_exports() {
     let path = root.join(".claude/coordinator/watchers/service").join(unit);
     let rendered = fs::read_to_string(path).unwrap();
     assert!(
-        rendered.contains("/answer/herdr") && rendered.contains("/answer/socket"),
+        rendered.contains(executable.to_str().unwrap()) && rendered.contains("/answer/socket"),
         "{rendered}"
     );
     assert!(root.join("bin/services").is_file());
