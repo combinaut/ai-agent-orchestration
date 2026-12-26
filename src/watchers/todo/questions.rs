@@ -17,10 +17,10 @@ fn add(herdr: &str, statuses: &mut BTreeMap<String, Status>) {
     if !paths.orch.state("questions").is_dir() {
         return;
     }
-    let client = Client {
-        bin: herdr.into(),
-        deadline: Some(std::time::Instant::now() + std::time::Duration::from_millis(500)),
-    };
+    let client = Client::with_bin(
+        herdr.into(),
+        Some(std::time::Instant::now() + std::time::Duration::from_millis(500)),
+    );
     let Ok(mut data) = client.query(&["agent", "list"]) else {
         return;
     };

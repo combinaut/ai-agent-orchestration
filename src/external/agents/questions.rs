@@ -24,10 +24,7 @@ fn session(paths: &Paths, pid: i32) -> Option<Value> {
 }
 
 fn caller(paths: &Paths, id: &str) -> Result<Option<Value>> {
-    let client = Client {
-        bin: String::new(),
-        deadline: Some(Instant::now() + Duration::from_secs(1)),
-    };
+    let client = Client::with_bin(String::new(), Some(Instant::now() + Duration::from_secs(1)));
     Ok(super::caller::ancestors(&client)?
         .into_iter()
         .find_map(|pid| {
