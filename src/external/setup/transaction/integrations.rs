@@ -13,16 +13,19 @@ impl Transaction {
         }
         Ok(())
     }
-    pub(super) fn revert_integrations(&self, f: &Facts) -> Vec<String> {
+    pub(super) fn revert_integrations(&self, f: &Facts) -> (Vec<String>, Vec<&str>) {
         let mut errors = vec![];
+        let mut kept = vec![];
         let bin = super::super::herdr_binary(&f.layout.home);
         for id in self
             .plugins
             .iter()
             .collect::<std::collections::BTreeSet<_>>()
         {
-            if let Err(e) = restore_plugin(&bin, id, f) {
-                errors.push(e.to_string());
+            match restore_plugin(&bin, id, f) {
+                Ok(true) => (),
+                Ok(false) => kept.push(id.as_str()),
+                Err(e) => errors.push(e.to_string()),
             }
         }
         for p in &self.services {
@@ -30,7 +33,7 @@ impl Transaction {
                 errors.push(e.to_string());
             }
         }
-        errors
+        (errors, kept)
     }
     pub(super) fn resume_services(&self, f: &Facts, errors: &mut Vec<String>) {
         for (p, active) in &f.units.services {
@@ -44,14 +47,14 @@ impl Transaction {
     }
 }
 
-fn restore_plugin(bin: &std::path::Path, id: &str, f: &Facts) -> Result<(), Error> {
+fn restore_plugin(bin: &std::path::Path, id: &str, f: &Facts) -> Result<bool, Error> {
     let plugins = super::super::machine::plugins(bin, &crate::domain::setup::Herdr::Current)?;
     let old = f.integration.plugins.get(id);
     if plugins.get(id) == old {
-        return Ok(());
+        return Ok(true);
     }
-    if plugins.contains_key(id) {
-        apply::run(bin, &["plugin", "unlink", id])?;
+    if plugins.contains_key(id) && !apply::unlink::plugin(bin, id)? {
+        return Ok(false);
     }
     if let Some(source) = old {
         let path = source
@@ -59,7 +62,7 @@ fn restore_plugin(bin: &std::path::Path, id: &str, f: &Facts) -> Result<(), Erro
             .ok_or_else(|| Error::Probe(format!("Restore {id} from {source}")))?;
         apply::run(bin, &["plugin", "link", path])?;
     }
-    Ok(())
+    Ok(true)
 }
 
 impl Transaction {

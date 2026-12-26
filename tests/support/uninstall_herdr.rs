@@ -25,15 +25,7 @@ fn offline_unlink_failure_prints_one_recovery_instruction() {
     let temp = fixture();
     let root = temp.path();
     setup(root, &[]);
-    let bin = root.join("bin/herdr");
-    let script = fs::read_to_string(&bin).unwrap();
-    let failure =
-        r#" 'plugin unlink '*) echo '{"error":{"code":"server_not_running"}}' >&2; exit 1;;"#;
-    fs::write(
-        &bin,
-        script.replace("case \"$*\" in", &format!("case \"$*\" in\n{failure}")),
-    )
-    .unwrap();
+    fs::write(root.join("home/offline"), "").unwrap();
     let summary = finish(root);
     assert!(!summary.contains("server_not_running"), "{summary}");
     assert_eq!(

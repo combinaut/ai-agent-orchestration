@@ -138,21 +138,26 @@ impl Transaction {
         Ok(())
     }
 
-    pub(super) fn rollback(self, f: &Facts, backup: &Path) -> Result<(), Error> {
-        let mut errors = self.revert_integrations(f);
+    pub(super) fn rollback(self, f: &Facts, backup: &Path) -> Result<Option<String>, Error> {
+        let (mut errors, kept) = self.revert_integrations(f);
+        let notice = (!kept.is_empty()).then(|| apply::unlink::instruction(&kept));
         self.restore_files(&mut errors);
         self.resume_services(f, &mut errors);
         if !errors.is_empty() {
+            if backup.is_dir() {
+                errors.push(format!("Backups at {}.", backup.display()));
+            }
+            errors.extend(notice);
             return Err(Error::Probe(format!(
-                "Incomplete rollback. Backups at {}. {}",
-                backup.display(),
-                errors.join(", ")
+                "Incomplete rollback. {}",
+                errors.join(" ")
             )));
         }
         if backup.exists() {
             fs::remove_dir_all(backup)?;
         }
-        self.remove_dirs()
+        self.remove_dirs()?;
+        Ok(notice)
     }
 
     fn restore_files(&self, errors: &mut Vec<String>) {

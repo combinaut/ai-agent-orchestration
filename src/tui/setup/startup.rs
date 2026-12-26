@@ -9,7 +9,10 @@ pub(super) enum Outcome {
     Start,
 }
 
-pub(super) fn stopped() -> std::process::ExitCode {
+pub(super) fn stopped(error: Option<&std::io::Error>) -> std::process::ExitCode {
+    if let Some(notice) = error.and_then(std::io::Error::get_ref) {
+        eprintln!("{notice}");
+    }
     eprintln!("Setup stopped. Run the same line again to go on.");
     std::process::ExitCode::FAILURE
 }

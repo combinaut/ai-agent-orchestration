@@ -35,13 +35,12 @@ impl Plan {
                 kept.push(format!("plugin {id} because it points to another source."));
                 continue;
             }
-            if apply::run(&bin, &["plugin", "unlink", id]).is_err() {
+            if !matches!(apply::unlink::plugin(&bin, id), Ok(true)) {
                 failed.push(id.as_str());
             }
         }
         if !failed.is_empty() {
-            let ids = shlex::try_join(failed).unwrap_or_default();
-            kept.push(format!("Herdr plugins. Start Herdr and run: for id in {ids}; do herdr plugin unlink \"$id\"; done"));
+            kept.push(apply::unlink::instruction(&failed));
         }
     }
 }

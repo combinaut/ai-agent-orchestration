@@ -142,12 +142,12 @@ pub(crate) fn run(session: &mut Session) -> Result<ExitCode, Error> {
         Err(Error::Io(e))
             if e.kind() == io::ErrorKind::Interrupted || e.raw_os_error() == Some(5) =>
         {
-            Ok(startup::stopped())
+            Ok(startup::stopped(Some(&e)))
         }
         result => {
             result?;
             if app.outcome == startup::Outcome::Stopped {
-                return Ok(startup::stopped());
+                return Ok(startup::stopped(None));
             }
             if app.install_attempt == InstallAttempt::Applied {
                 crate::external::setup::radar_choice(&session.facts, true)?;

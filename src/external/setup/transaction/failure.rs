@@ -30,10 +30,10 @@ impl Transaction {
         if facts.switching && facts.units.services.values().any(|active| *active) {
             details.push("Check watchers with orch doctor.".into());
         }
-        Error::Probe(format!(
-            "{error} {state} {} Run orch setup again to continue. Backup location: {}",
-            details.join(" "),
-            backup.display()
-        ))
+        details.push("Run orch setup again to continue.".into());
+        if backup.is_dir() {
+            details.push(format!("Backup location: {}", backup.display()));
+        }
+        Error::Probe(format!("{error} {state} {}", details.join(" ")))
     }
 }

@@ -7,6 +7,7 @@ use std::{
 };
 mod backup;
 mod inputs;
+pub(super) mod unlink;
 pub(super) use inputs::instruction;
 mod herdr;
 pub(crate) use herdr::radar_choice;

@@ -2,6 +2,42 @@ use super::{Command, Event, ExitStatusExt, Session, env, fs, install, run_isolat
 use crate::{domain::setup::Action, external::setup::uninstall::Plan};
 use rustix::process::{Signal, getpid, kill_process};
 
+#[test]
+fn offline_plugin_stop_allows_retry() {
+    let test = "offline_plugin_stop_allows_retry";
+    let key = "ORCH_TEST_OFFLINE_STOP";
+    if env::var_os(key).is_none() {
+        return run_isolated(test, key, "1");
+    }
+    let home = env::current_dir().unwrap().join("home");
+    fs::create_dir(&home).unwrap();
+    fs::write(home.join("offline"), "").unwrap();
+    let session = Session::open(false, Some("herdr".into())).unwrap();
+    let error = session
+        .apply(&session.config, |_, action, event| {
+            if matches!(event, Event::Done) && matches!(action, Action::Plugin(_)) {
+                return Err(std::io::Error::from(std::io::ErrorKind::Interrupted).into());
+            }
+            Ok(())
+        })
+        .unwrap_err();
+    let message = error.to_string();
+    assert!(
+        matches!(error, super::Error::Io(e) if e.kind() == std::io::ErrorKind::Interrupted),
+        "{message}"
+    );
+    assert_eq!(message.lines().count(), 1);
+    assert!(
+        message.contains("herdr plugin unlink") && !message.contains("server_not_running"),
+        "{message}"
+    );
+    assert!(!session.backup.exists());
+    drop(session);
+    install(&Session::open(false, Some("herdr".into())).unwrap());
+    let plugins = fs::read_to_string(home.join("plugins")).unwrap();
+    assert_eq!(plugins.lines().count(), 6);
+}
+
 fn crash() {
     let session = Session::open(false, Some("herdr".into())).unwrap();
     session

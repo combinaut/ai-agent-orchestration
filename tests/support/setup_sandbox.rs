@@ -11,6 +11,10 @@ case "$*" in
    name=${3##*/}
    echo "- combinaut.${name%-plugin} [local:$3]" >> "$HOME/plugins";;
  'plugin unlink '*)
+   if test -f "$HOME/offline"; then
+     echo '{"error":{"code":"server_not_running"}}' >&2
+     exit 1
+   fi
    grep -Fv -- "- $3 [" "$HOME/plugins" > "$HOME/remaining" || :
    mv "$HOME/remaining" "$HOME/plugins"
    if ! test -s "$HOME/plugins"; then rm "$HOME/plugins"; fi;;
