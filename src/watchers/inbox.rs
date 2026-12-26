@@ -50,7 +50,16 @@ fn fyi(mode: &str, a: &super::Alert) -> bool {
         .iter()
         .any(|p| text.starts_with(p))
 }
-pub(super) fn deliver(db: &Store, paths: &Paths, now: i64) -> Result<()> {
+pub(super) fn scan(db: &mut Store, paths: &Paths, now: i64) -> Result<()> {
+    let cfg = super::values()?;
+    db.sync_cursor(now, !cfg["ORCH_PR_AUTHOR"].is_empty())?;
+    db.bindings(paths, &cfg, now)?;
+    db.release(&cfg, now)?;
+    db.stale(now)?;
+    deliver(db, paths, now)?;
+    watch::atomic(&db.dir.join("inbox.heartbeat"), b"")
+}
+fn deliver(db: &Store, paths: &Paths, now: i64) -> Result<()> {
     let marker = db.dir.join("coordinator-unbound");
     if marker.try_exists()?
         && paths

@@ -149,15 +149,7 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
             }
             Ok(())
         }
-        Mode::Inbox => {
-            let cfg = values()?;
-            db.sync_cursor(now, !cfg["ORCH_PR_AUTHOR"].is_empty())?;
-            db.bindings(paths, &cfg, now)?;
-            db.release(&cfg, now)?;
-            db.stale(now)?;
-            inbox::deliver(&db, paths, now)?;
-            watch::atomic(&dir.join("inbox.heartbeat"), b"")
-        }
+        Mode::Inbox => inbox::scan(&mut db, paths, now),
         Mode::Prs | Mode::Audit | Mode::Pulls => reviews::scan(mode, &mut db, &old, paths, now),
         Mode::Todo => todo::scan(&mut db, &old, paths, now),
         Mode::Focus => focus::scan(paths),
