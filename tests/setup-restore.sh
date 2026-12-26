@@ -49,6 +49,10 @@ trial() (
   mkdir -p .claude/coordinator/questions
   echo old > .claude/coordinator/questions/old
   echo old > .claude/coordinator/user-todo.md
+  if [ "$mode" = outside ]; then
+    mv .claude/settings.json "$tmp/external"
+    ln -s "$tmp/external" .claude/settings.json
+  fi
   cp .claude/settings.json before
   cp "$binary" .local/bin/orch
   if [ "$mode" = interrupt ]; then
@@ -66,6 +70,22 @@ trial() (
     if wait "$pid"; then exit 1; fi
   fi
   "${isolated[@]}" orch setup < /dev/null > setup.log
+  if [ "$mode" = outside ]; then
+    grep -Fq "cannot restore $tmp/external" setup.log
+    if "${isolated[@]}" orch uninstall --yes --restore-legacy > out 2>&1; then exit 1; fi
+    grep -Fq "outside HOME" out
+    test -f .orch/setup/install.json
+    return
+  fi
+  if [ "$mode" = trial ]; then
+    jq 'del(.legacy)' .orch/setup/install.json > record
+    mv record .orch/setup/install.json
+    "${isolated[@]}" orch setup < /dev/null > retry.log
+    grep -q 'for existing sessions' retry.log
+    if grep -q 'and restoration' retry.log; then exit 1; fi
+    return
+  fi
+  grep -q 'and restoration' setup.log
   for path in .agents .claude .gemini/config/plugins/ai-agent-orchestration; do
     test ! -L "$path/skills/todo-panel"
   done
@@ -113,3 +133,5 @@ for revision in 321e7be7 v1.2.1; do
   trial "$revision" interrupt
 done
 trial 321e7be7 linked
+trial 321e7be7 outside
+trial 321e7be7 trial

@@ -1,11 +1,15 @@
 use super::Session;
+use crate::external::setup::uninstall::Record;
 impl Session {
-    pub(super) fn config_notices(&self, config: &str) -> Vec<String> {
+    pub(super) fn config_notices(&self, config: &str, record: Option<&Record>) -> Vec<String> {
         let mut notes = vec![];
         let legacy = self.facts.layout.claude().join("ai-agent-orchestration");
         if legacy.join("hooks/guard-bash.py").is_file() {
+            let suffix = record.map_or("", |r| {
+                r.restore_notice(&self.facts.layout.home, &mut notes)
+            });
             notes.push(format!(
-                "Keep {} for existing sessions and restoration. Setup uses {}.",
+                "Keep {} for existing sessions{suffix}. Setup uses {}.",
                 legacy.display(),
                 self.facts.layout.repo.display()
             ));

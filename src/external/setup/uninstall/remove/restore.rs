@@ -72,6 +72,13 @@ impl Legacy {
     fn check(&self, plan: &Plan) -> Result<(), Error> {
         let clone = plan.home.join(".claude/ai-agent-orchestration");
         self.check_checkout(&clone)?;
+        if let Some((path, backup)) = self.outside(&plan.home) {
+            return Err(Error::Refused(format!(
+                "{} is outside HOME. Save your edits and copy the original from {} by hand. Keep ~/.orch for the other backups.",
+                path.display(),
+                backup.display()
+            )));
+        }
         for source in self.originals.values() {
             if !source.starts_with(plan.root.join("setup/backups"))
                 || source.is_symlink()

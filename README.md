@@ -40,7 +40,7 @@ Which model gets the next task? The architect picks the best fit. Haiku is a Cla
 curl -fsSL https://orch.combinaut.com/install | bash
 ```
 
-Run the same line to update or resume setup. To remove the kit, run `orch uninstall`. If you migrated from the shell and Python kit, keep `~/.claude/ai-agent-orchestration` for existing sessions and the option to restore it during uninstall.
+Run the same line to update or resume setup. To remove the kit, run `orch uninstall`. If you migrated from the shell and Python kit, keep `~/.claude/ai-agent-orchestration` for existing sessions. Uninstall offers to restore the old kit if setup saved the originals.
 
 ### 2. Set up
 
