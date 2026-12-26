@@ -69,7 +69,13 @@ impl Verification {
             .filter_map(|(task, result)| Some((task, result.as_ref()?)))
     }
 
-    fn show_done(&self, app: &mut App, facts: &Facts, mut notes: Vec<String>) {
+    fn show_done(
+        &self,
+        app: &mut App,
+        facts: &Facts,
+        mut notes: Vec<String>,
+        errors: Option<String>,
+    ) {
         let gh_ok = self
             .completed()
             .any(|(task, check)| task == DoneTask::Github && check.state != DoneState::Pending);
@@ -95,7 +101,7 @@ impl Verification {
             let args = step.args.join(" ");
             notes.push(format!("Sign in with {} {args}", step.program));
         }
-        app.finish.extend(notes);
+        app.finish_notes(&checks, notes, errors);
         app.visit(Stage::Done);
     }
 }
@@ -118,15 +124,7 @@ pub(super) fn finish(
         return Ok(());
     }
     notes.extend(chrome);
-    checks.show_done(app, facts, notes);
-    if let Some(text) = service_errors {
-        app.finish[0] = "Setup finished with watcher service errors".into();
-        app.finish.insert(
-            2,
-            "Set watchers.service = false to run without services.".into(),
-        );
-        app.finish.extend(text.lines().map(str::to_owned));
-    }
+    checks.show_done(app, facts, notes, service_errors);
     Ok(())
 }
 fn run_checks(

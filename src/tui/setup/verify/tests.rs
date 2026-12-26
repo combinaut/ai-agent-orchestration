@@ -37,7 +37,7 @@ fn absent_tools_have_install_commands_and_no_login_steps() {
     );
     let facts = Facts::default();
     let verify = Verification::new(&app, &facts);
-    verify.show_done(&mut app, &facts, vec![]);
+    verify.show_done(&mut app, &facts, vec![], None);
     let rows = app.finish.join("\n");
     for name in ["Gemini (agy)", "pi"] {
         assert!(rows.contains(&format!("{name} is not installed")), "{rows}");
@@ -46,4 +46,39 @@ fn absent_tools_have_install_commands_and_no_login_steps() {
     assert!(rows.contains("pi.dev/install.sh"));
     assert!(!rows.contains("Antigravity's first-run"));
     assert!(!app.logins.iter().any(|step| step.program == "agy"));
+}
+
+#[test]
+fn migration_settings_remain_copyable_after_exit() {
+    let mut app = crate::tui::setup::tests::configured_wizard("", false);
+    let facts = Facts::default();
+    let note = "Add these settings to the repo's .orchestration.local.toml:\n[legacy]\nexempt = [\"lfdir/**\"]\n\n[[legacy.rules]]\nkind = \"LEGACY\"\n";
+    Verification::new(&app, &facts).show_done(&mut app, &facts, vec![note.into()], None);
+    let lines: Vec<_> = note.lines().map(str::to_owned).collect();
+    assert!(app.rows().windows(lines.len()).any(|rows| rows == lines));
+    app.ready = true;
+    app.event(&super::super::Event::Key(super::super::Key::Esc.into()));
+    assert!(app.stage == Stage::Exit);
+    assert!(app.completion.unwrap().contains(note));
+}
+
+#[test]
+fn escape_keeps_failed_checks_and_setup_notes() {
+    let mut app = crate::tui::setup::tests::configured_wizard("", false);
+    let facts = Facts::default();
+    let mut verify = Verification::new(&app, &facts);
+    let gh = verify
+        .tasks
+        .iter()
+        .position(|t| *t == DoneTask::Github)
+        .unwrap();
+    verify.results[gh] = Some(DoneCheck::bad("GitHub CLI missing", "brew install gh"));
+    verify.show_done(&mut app, &facts, vec!["Review the hooks".into()], None);
+    app.ready = true;
+    app.event(&super::super::Event::Key(super::super::Key::Esc.into()));
+    assert!(app.stage == Stage::Exit);
+    let report = app.completion.unwrap();
+    for text in ["GitHub CLI missing", "brew install gh", "Review the hooks"] {
+        assert!(report.contains(text), "{report}");
+    }
 }

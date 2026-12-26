@@ -1,5 +1,8 @@
 use super::{App, Error, Form};
-use crate::external::setup::start;
+use crate::external::{
+    doctor::{DoneCheck, DoneState},
+    setup::start,
+};
 use std::path::Path;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -18,6 +21,33 @@ pub(super) fn stopped(error: Option<&std::io::Error>) -> std::process::ExitCode 
 }
 
 impl App {
+    pub(super) fn finish_notes(
+        &mut self,
+        checks: &[DoneCheck],
+        mut notes: Vec<String>,
+        errors: Option<String>,
+    ) {
+        self.finish
+            .extend(notes.iter().flat_map(|s| s.lines().map(str::to_owned)));
+        notes.extend(
+            checks
+                .iter()
+                .filter(|c| c.state == DoneState::Failed)
+                .flat_map(DoneCheck::rows),
+        );
+        if let Some(text) = &errors {
+            self.finish[0] = "Setup finished with watcher service errors".into();
+            self.finish.insert(
+                2,
+                "Set watchers.service = false to run without services.".into(),
+            );
+            self.finish.extend(text.lines().map(str::to_owned));
+        }
+        if !notes.is_empty() || errors.is_some() {
+            self.report_completion(notes, errors);
+        }
+    }
+
     pub(super) fn report_completion(&mut self, notes: Vec<String>, errors: Option<String>) {
         let mut lines = vec!["Setup finished.".to_owned()];
         lines.extend(self.backup.clone());
@@ -32,13 +62,15 @@ impl App {
             lines.push(errors);
             lines.push("Set watchers.service = false to run without services.".into());
         }
-        lines.push("Run orch start.".into());
         self.completion = Some(lines.join("\n"));
     }
 
     pub(super) fn print_completion(&self) {
         if let Some(text) = &self.completion {
             println!("{text}");
+            if self.outcome == Outcome::Finished {
+                println!("Run orch start.");
+            }
         }
     }
 }
