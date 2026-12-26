@@ -54,5 +54,9 @@ fn register(chrome_dir: &Path, launcher: PathBuf, orch_bin: &Path) -> Result<(),
         &crate::external::setup::host_path(&values["ORCH_PATH"]),
         config.as_deref(),
     )?;
+    let plan = match env::var_os("ORCH_HOME").filter(|s| !s.is_empty()) {
+        Some(home) => plan.with_home(&std::path::absolute(home).map_err(|e| e.to_string())?)?,
+        None => plan,
+    };
     crate::external::setup::register(&plan).map_err(|e| e.to_string())
 }

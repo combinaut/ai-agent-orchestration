@@ -22,6 +22,15 @@ pub(crate) struct Manifest {
 }
 
 impl Registration {
+    pub(crate) fn with_home(mut self, home: &Path) -> Result<Self, &'static str> {
+        let home = home.to_str().ok_or("orch home must be UTF-8")?;
+        self.script.insert_str(
+            "#!/bin/sh\n".len(),
+            &format!("export ORCH_HOME={}\n", quote(home)),
+        );
+        Ok(self)
+    }
+
     pub(crate) fn plan(
         chrome_dir: &Path,
         launcher: PathBuf,

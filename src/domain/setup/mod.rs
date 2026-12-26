@@ -150,6 +150,7 @@ pub(crate) fn stages(facts: &Facts) -> [Vec<Action>; 5] {
                 facts.layout.claude().join("coordinator/v2"),
             ));
         }
+        services::chrome(facts, &mut steps[1]);
         if facts.switching {
             steps[1].push(Action::Activate(facts.layout.orch.clone()));
         }
