@@ -1,9 +1,5 @@
 use super::{App, Frame, InstallAttempt, Stage, theme, widgets};
-use ratatui::{
-    layout::Rect,
-    style::{Color, Stylize},
-    widgets::Paragraph,
-};
+use ratatui::{layout::Rect, style::Stylize, widgets::Paragraph};
 pub(super) fn fit_choice(text: &str, width: usize) -> ratatui::widgets::ListItem<'static> {
     use unicode_width::UnicodeWidthStr;
     if text.width() <= width {
@@ -69,7 +65,7 @@ pub(super) fn format_line(row: &str, is_selected: bool, width: u16) -> (Paragrap
     if row.starts_with("? ") {
         line = line.bold();
     } else if row.starts_with("  ") {
-        line = line.fg(Color::Indexed(147));
+        line = line.style(theme::HINT);
     } else if is_selected {
         line = line.bold();
     }
@@ -123,4 +119,17 @@ pub(super) fn visible_height(
         return u16::try_from(used).unwrap_or(height);
     }
     height
+}
+
+#[test]
+fn help_uses_the_terminal_hint_style() {
+    use ratatui::{buffer::Buffer, widgets::Widget};
+    let area = Rect::new(0, 0, 20, 1);
+    let mut buffer = Buffer::empty(area);
+    format_line("  help", false, area.width)
+        .0
+        .render(area, &mut buffer);
+    let cell = buffer.content.iter().find(|c| c.symbol() == "h").unwrap();
+    assert!(cell.modifier.contains(ratatui::style::Modifier::DIM));
+    assert_eq!(cell.fg, ratatui::style::Color::Reset);
 }
