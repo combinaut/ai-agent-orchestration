@@ -1,11 +1,6 @@
 use super::{Event, Value, bash, commands};
 use std::path::{Path, PathBuf};
 
-pub(super) fn launcher(exe: &str) -> bool {
-    let path = Path::new(exe);
-    exe == "orch" || path.is_absolute() && path.ends_with("orch")
-}
-
 fn python(word: &str) -> bool {
     word.rsplit_once("python")
         .is_some_and(|(_, v)| v.bytes().all(|c| c.is_ascii_digit() || c == b'.'))
@@ -99,11 +94,14 @@ pub(in crate::domain::setup) fn outdated(cmd: &str, guard: &str) -> bool {
     if !cmd.starts_with("ORCH_CONFIG=") {
         return cmd == "orch guard";
     }
-    cmd != guard
-        && shlex::split(cmd).is_some_and(|args| {
-            matches!(args.as_slice(), [_, exe, arg]
-            if launcher(exe) && arg == "guard")
-        })
+    if cmd == guard {
+        return false;
+    }
+    let Some(words) = shlex::split(cmd) else {
+        return false;
+    };
+    matches!(words.as_slice(), [_, exe, arg] if arg == "guard"
+        && (exe == "orch" || shlex::split(guard).is_some_and(|args| args.get(1) == Some(exe))))
 }
 
 #[test]

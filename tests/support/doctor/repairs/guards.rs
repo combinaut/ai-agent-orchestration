@@ -45,3 +45,23 @@ pub(super) fn check_launchers(root: &std::path::Path, stable: &std::path::Path) 
         );
     }
 }
+
+#[test]
+fn unlinked_cellar_binary_cannot_register_versioned_hooks() {
+    let temp = home();
+    let root = temp.path();
+    let exe = root.join("Cellar/orch/1/bin/orch");
+    fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_orch"), &exe).unwrap();
+    let out = super::setup_command::configure(&mut super::Command::new(exe), root, "none")
+        .env("ORCH_WATCHERS_SERVICE", "0")
+        .arg("setup")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("Homebrew launcher"),
+        "{out:?}"
+    );
+    assert!(!root.join(".codex/hooks.json").exists());
+}

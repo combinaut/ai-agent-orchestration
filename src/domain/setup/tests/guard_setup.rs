@@ -44,13 +44,17 @@ fn custom_config_reports_continue() {
 fn custom_guard_environment_survives_refresh() {
     let mut f = fixture();
     let path = f.layout.claude_settings();
-    let command = "ORCH_CONFIG=/example.env LANG=C orch guard";
-    let settings =
-        json!({"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"command":command}]}]}});
-    f.entries
-        .insert(path.clone(), Entry::File(settings.to_string()));
-    let files = documents(&f, &plan(&f)).unwrap();
-    assert!(files[&path].contains(command));
+    for command in [
+        "ORCH_CONFIG=/example.env LANG=C orch guard",
+        "ORCH_CONFIG=/example.env /personal/orch guard",
+    ] {
+        let settings =
+            json!({"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"command":command}]}]}});
+        f.entries
+            .insert(path.clone(), Entry::File(settings.to_string()));
+        let files = documents(&f, &plan(&f)).unwrap();
+        assert!(files[&path].contains(command));
+    }
 }
 
 #[test]
