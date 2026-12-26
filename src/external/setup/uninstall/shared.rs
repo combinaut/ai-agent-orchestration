@@ -16,7 +16,8 @@ fn array(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 fn commands(doc: &Value) -> impl Iterator<Item = &Value> {
-    ["SessionStart", "PreToolUse"]
+    crate::domain::setup::hooks::EVENTS
+        .map(|(event, _)| event)
         .into_iter()
         .flat_map(|k| array(&doc["hooks"][k]))
         .flat_map(|g| array(&g["hooks"]))
@@ -131,7 +132,7 @@ impl Hooks {
         )
     }
     fn prune(&self, doc: &mut Value) {
-        for key in ["SessionStart", "PreToolUse"] {
+        for key in crate::domain::setup::hooks::EVENTS.map(|(event, _)| event) {
             if let Some(groups) = doc
                 .pointer_mut(&format!("/hooks/{key}"))
                 .and_then(Value::as_array_mut)

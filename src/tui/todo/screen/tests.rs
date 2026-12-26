@@ -47,6 +47,7 @@ fn check_width(files: Files, config: &Config, label: &str, width: u16) {
         .map(|y| (0..width).map(|x| buf[(x, y)].symbol()).collect::<String>())
         .collect::<Vec<_>>()
         .join("\n");
+    assert!(joined.contains("Architect::Billing"));
     assert!(
         label.split_whitespace().all(|w| joined.contains(w)),
         "width {width}: word cut in:\n{joined}"

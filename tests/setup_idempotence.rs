@@ -175,7 +175,9 @@ fn uninstall_removes_only_the_integration_that_setup_installed() {
         setup(root, &[]);
         let settings = fs::read_to_string(root.join(SETTINGS)).unwrap();
         assert!(
-            settings.contains("orch update hook") && settings.contains("herdr-agent-state.sh"),
+            settings.contains("orch update hook")
+                && settings.contains("orch claude-event")
+                && settings.contains("herdr-agent-state.sh"),
             "{settings}"
         );
         assert!(!output(command(root, &["setup", "plan"])).contains(PLAN));
@@ -185,7 +187,9 @@ fn uninstall_removes_only_the_integration_that_setup_installed() {
         if preexisting {
             let settings = fs::read_to_string(root.join(SETTINGS)).unwrap();
             assert!(
-                settings.contains("herdr-agent-state.sh") && !settings.contains("orch update hook"),
+                settings.contains("herdr-agent-state.sh")
+                    && !settings.contains("orch claude-event")
+                    && !settings.contains("orch update hook"),
                 "{settings}"
             );
         }

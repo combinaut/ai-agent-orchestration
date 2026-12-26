@@ -42,7 +42,7 @@ Use Tab to select a tool and Space to toggle it, or click its checkbox. Setup sk
 | `orch uninstall --yes` | Remove recorded integrations and the directly installed binary without prompting. Add `--delete-data` to delete `~/.orch` and its backups. |
 | `orch doctor --json` | Print installation checks as JSON. |
 
-For Claude Code, setup registers the `SessionStart` update check, the `PreToolUse` `Bash` guard hook, and the status line in `~/.claude/settings.json`. If Claude settings or the managed Codex rules markers are invalid, setup stops before installing anything. Fix the named file and rerun setup.
+For Claude Code, setup registers the `SessionStart` update check, the `PreToolUse` `Bash` guard hook, hooks for questions and resumed sessions, and the status line in `~/.claude/settings.json`. If Claude settings or the managed Codex rules markers are invalid, setup stops before installing anything. Fix the named file and rerun setup.
 
 When Codex is selected, setup adds `orch guard --codex` to `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). Open `/hooks` in Codex, review the Bash guard and trust it. Codex skips new or changed hooks until you trust them. Hooks are enabled by default. If you disabled them, set `features.hooks = true` in the Codex configuration to use the guard. Setup also replaces obsolete Python guard hooks (`guard-bash.py` and `guard-bash-agy.py`) in Claude, Codex, and Gemini hook files with `orch guard`.
 

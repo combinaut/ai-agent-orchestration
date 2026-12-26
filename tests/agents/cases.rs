@@ -78,6 +78,7 @@ fn invalid(home: &Path, provider: &str) -> Result {
         "Architect-x",
         "my-architect",
         "-s",
+        "coordinator",
         "W1",
         "bad/name",
         "architect-job",
@@ -85,8 +86,10 @@ fn invalid(home: &Path, provider: &str) -> Result {
     ] {
         let msg = if name.to_lowercase().contains("architect") {
             "cannot contain 'architect'"
+        } else if name == "coordinator" {
+            "reserved"
         } else {
-            "bad agent name"
+            "start with a lowercase letter"
         };
         refused(
             worker(home)?.args([

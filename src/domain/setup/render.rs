@@ -58,6 +58,9 @@ fn session(groups: &mut Vec<Value>) {
 fn edit(doc: &mut Value, change: &Change, block: bool) -> Result<(), Error> {
     match change {
         Change::Session => session(array(&mut doc["hooks"]["SessionStart"])?),
+        Change::ClaudeEvent(event, matcher) => {
+            claude_hook(doc, event, matcher)?;
+        }
         Change::Guard(cmd) => {
             let mut hook = json!({"type":"command","command":cmd});
             if block {
@@ -119,4 +122,10 @@ pub(crate) fn documents(
     let text = serde_json::to_string_pretty(&doc).map_err(|e| Error::Probe(e.to_string()))?;
     files.insert(path, format!("{text}\n"));
     Ok(files)
+}
+
+fn claude_hook(doc: &mut Value, event: &str, matcher: &str) -> Result<(), Error> {
+    let hook = json!({"type":"command","command":super::hooks::EVENT_COMMAND,"timeout":5});
+    array(&mut doc["hooks"][event])?.push(json!({"matcher":matcher,"hooks":[hook]}));
+    Ok(())
 }

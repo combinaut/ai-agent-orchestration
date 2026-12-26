@@ -107,7 +107,7 @@ fn step(
 }
 
 pub(crate) fn run(dir: &Path, path: &Path, limit: u64, once: bool, modes: &[String]) -> Result<()> {
-    let parent = path.parent().ok_or_else(malformed)?;
+    let parent = validate_dir(dir, path)?;
     let stem = path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -160,4 +160,14 @@ fn history(path: &Path) -> Result<Option<Value>> {
         Err(Error::Io(_)) => Ok(None),
         Err(e) => Err(e),
     }
+}
+
+fn validate_dir<'a>(dir: &Path, path: &'a Path) -> Result<&'a Path> {
+    if !dir.is_dir() {
+        return Err(Error::Invalid(format!(
+            "watcher state directory unavailable: {}",
+            dir.display()
+        )));
+    }
+    path.parent().ok_or_else(malformed)
 }

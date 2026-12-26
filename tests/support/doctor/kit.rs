@@ -38,6 +38,8 @@ fn missing_kit_components_have_separate_findings() {
         "The Bash guard is off for Codex",
         "status line",
         "SessionStart",
+        "PreToolUse AskUserQuestion orch claude-event",
+        "PostToolUseFailure AskUserQuestion orch claude-event",
         "heavy-slot",
         "orch.rules",
         "skills/",

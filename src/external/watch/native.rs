@@ -51,6 +51,50 @@ pub(crate) fn send(paths: &Paths, alert: &super::Alert, text: &str) -> Result<()
 }
 
 fn bound(paths: &Paths, path: &Path, text: &str) -> Result<()> {
+    deliver(paths, path, text, None)
+}
+
+pub(crate) fn ready(paths: &Paths, id: &str) -> bool {
+    let path = paths
+        .claude
+        .root()
+        .join("coordinator/watchers/bindings/coordinator.json");
+    let Ok(data) = read(&path, 65536) else {
+        return false;
+    };
+    let Ok(binding) = serde_json::from_str::<Value>(&data) else {
+        return false;
+    };
+    if binding["session_id"] != id {
+        return false;
+    }
+    let Some(pid) = binding["pid"].as_u64() else {
+        return false;
+    };
+    let record = paths.claude.sessions().join(format!("{pid}.json"));
+    let Ok(data) = read(&record, 65536) else {
+        return false;
+    };
+    let Ok(live) = serde_json::from_str::<Value>(&data) else {
+        return false;
+    };
+    live["sessionId"] == id && process_mark(&live) == Some(&binding["proc_start"])
+}
+
+pub(crate) fn resume(paths: &Paths, id: &str) -> Result<()> {
+    let path = paths
+        .claude
+        .root()
+        .join("coordinator/watchers/bindings/coordinator.json");
+    deliver(
+        paths,
+        &path,
+        "Herdr restarted. Re-arm your Coordinator feed, check your binding and verify native delivery with the restored architects.",
+        Some(id),
+    )
+}
+
+fn deliver(paths: &Paths, path: &Path, text: &str, expected: Option<&str>) -> Result<()> {
     let info = path.symlink_metadata().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound && path.ends_with("coordinator.json") {
             return Error::UnboundCoordinator;
@@ -61,6 +105,9 @@ fn bound(paths: &Paths, path: &Path, text: &str) -> Result<()> {
         return Err(invalid());
     }
     let data: Value = serde_json::from_str(&read(path, 65536)?)?;
+    if expected.is_some_and(|id| data["session_id"] != id || data["runtime"] == "codex") {
+        return Err(invalid());
+    }
     if data["runtime"] == "codex" {
         return codex(&data, text);
     }
@@ -125,26 +172,4 @@ fn connect(path: &Path, pid: i32, token: &str, text: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    mod process_marks;
-
-    use super::*;
-
-    #[test]
-    fn coordinator_signal_kinds() {
-        for kind in [
-            "RECYCLE-WORKER",
-            "RECYCLE-WORKER-SOFT",
-            "RECYCLE-WORKER-HARD",
-            "WORKER IDLE",
-            "WORKER DONE",
-            "WORKER QUESTION",
-            "WORKER ANSWER",
-            "TODO ANSWER",
-        ] {
-            assert!(fallback(&format!("{kind} p1 owner=w1")));
-        }
-        assert!(!fallback("CLOSED a/b#1 owner=w1 WORKER DONE p1"));
-        assert!(!fallback("WORKER WAITING p1 owner=w1"));
-    }
-}
+mod tests;

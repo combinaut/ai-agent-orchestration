@@ -62,18 +62,27 @@ pub(crate) fn idle_shell(info: &Value, id: &str) -> bool {
 }
 
 pub(crate) fn empty_prompt(frame: &str) -> bool {
-    let Some(host) = frame.trim_end().strip_suffix(" ~ %") else {
+    let Some(line) = frame.trim_end().lines().last() else {
         return false;
     };
-    let Some((user, machine)) = host.split_once('@') else {
+    let line = line.trim();
+    if matches!(line, "❯" | "$" | "%" | "➜") {
+        return true;
+    }
+    if let Some(path) = line.strip_prefix("➜ ") {
+        let mut words = path.split_whitespace();
+        return words.next().is_some()
+            && words.all(|word| word.starts_with("git:(") && word.ends_with(')') || word == "✗");
+    }
+    let Some(prefix) = line.strip_suffix(['$', '%']) else {
         return false;
     };
-    [user, machine].iter().all(|part| {
-        !part.is_empty()
-            && part
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-    })
+    let prefix = prefix.trim_end();
+    !prefix.is_empty()
+        && prefix.split_whitespace().count() <= 2
+        && prefix
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-@~/: ".contains(c))
 }
 
 pub(crate) fn pane(row: &Value) -> Result<&str> {
@@ -136,4 +145,18 @@ fn codex_worker_is_not_the_coordinator() {
     assert!(!coordinator(
         &serde_json::json!({"name":"coordinator","agent":"codex"})
     ));
+}
+
+#[test]
+fn shell_prompt_after_output() {
+    for prompt in [
+        "user@host ~ %",
+        "bash-3.2$",
+        "project on main\n❯",
+        "project $",
+        "➜  repo git:(main) ✗",
+    ] {
+        assert!(empty_prompt(&format!("old output\n{prompt}\n")));
+        assert!(!empty_prompt(&format!("{prompt} draft")));
+    }
 }

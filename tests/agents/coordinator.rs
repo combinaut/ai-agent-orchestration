@@ -4,11 +4,15 @@ use std::{os::unix::fs::symlink, path::PathBuf};
 mod check;
 #[path = "coordinator/server.rs"]
 mod server;
-use check::check;
+use check::{check, missing_herdr};
 
 pub(super) fn fake(words: &[&str]) -> Result {
     let home = PathBuf::from(env::var_os("HOME").unwrap());
     let case = env::var("START_CASE")?;
+    if matches!(words, ["pane", "read", ..]) {
+        hooks::read_frame(words, &case, &home);
+        return Ok(());
+    }
     let data = match words {
         ["agent", "list"] => fake_listing(&home, &case),
         ["server"] => return server::serve(&home, &case),
@@ -17,10 +21,8 @@ pub(super) fn fake(words: &[&str]) -> Result {
             return Ok(());
         }
         ["workspace", "list"] => workspaces(&case),
-        ["pane", "list"] => json!({"panes":[
-            {"workspace_id":"w1","pane_id":"q","agent_status":"unknown","cwd":home},
-            {"workspace_id":"w2","pane_id":"p","agent_status":"unknown","cwd":home}
-        ]}),
+        ["pane", "list"] => panes(&home, &case),
+        ["pane", "run", "t", _] => json!({}),
         ["pane", "process-info", "--pane", id] => {
             let Some(data) = process_info(&case, id) else {
                 return Ok(());
@@ -32,10 +34,6 @@ pub(super) fn fake(words: &[&str]) -> Result {
         }
         ["agent", "focus", "p"] => json!({"agent":{"pane_id":"p"}}),
         ["agent", "start", args @ ..] => fake_start(args, &case),
-        ["pane", "read", "p" | "n", ..] => {
-            println!("{}", prompt(&case));
-            return Ok(());
-        }
         [] => return server::attach(&home, &case),
         _ => panic!("{words:?}"),
     };
@@ -81,6 +79,12 @@ fn fake_listing(home: &Path, case: &str) -> serde_json::Value {
         eprintln!("{}", json!({"error":{"code":"server_not_running"}}));
         std::process::exit(1);
     }
+    if case == "question" {
+        return json!({"agents":[{"pane_id":"p","agent":"claude","workspace_id":"w2","agent_status":"idle","agent_session":{"value":"sid"}}]});
+    }
+    if case == "resume" {
+        return json!({"agents":[{"pane_id":"p","agent":"claude","agent_status":"idle","agent_session":{"value":"sid"},"tokens":{"role":"coordinator"}}]});
+    }
     if case == "running" {
         return json!({"agents":[{"pane_id":"p","tokens":{"role":"coordinator"}}]});
     }
@@ -91,7 +95,10 @@ fn fake_listing(home: &Path, case: &str) -> serde_json::Value {
 }
 
 fn boots(case: &str) -> bool {
-    matches!(case, "cold" | "race" | "default" | "starship" | "bash")
+    matches!(
+        case,
+        "resume" | "cold" | "race" | "default" | "starship" | "bash"
+    )
 }
 
 fn reuses(case: &str) -> bool {
@@ -137,7 +144,9 @@ pub(super) fn checks() -> Result {
     ] {
         check(case, inside)?;
     }
-    concurrent_start()
+    concurrent_start()?;
+    question_hook()?;
+    restored_chat()
 }
 
 fn concurrent_start() -> Result {
@@ -170,15 +179,16 @@ fn concurrent_start() -> Result {
     Ok(())
 }
 
-fn missing_herdr(home: &Path) -> Result {
-    let missing = worker(home)?
-        .arg("start")
-        .env("PATH", home)
-        .env("HERDR_BIN_PATH", "/nope/herdr")
-        .output()?;
-    assert_eq!(
-        String::from_utf8(missing.stderr)?,
-        "orch start: Herdr not found at /nope/herdr. Run orch setup.\n"
-    );
-    Ok(())
+#[path = "coordinator/hooks.rs"]
+mod hooks;
+use hooks::{question_hook, restored_chat};
+
+fn panes(home: &Path, case: &str) -> serde_json::Value {
+    if case == "resume" {
+        return json!({"panes":[{"pane_id":"t","label":"To-do","agent_status":"unknown"}]});
+    }
+    json!({"panes":[
+        {"workspace_id":"w1","pane_id":"q","agent_status":"unknown","cwd":home},
+        {"workspace_id":"w2","pane_id":"p","agent_status":"unknown","cwd":home}
+    ]})
 }

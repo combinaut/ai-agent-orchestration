@@ -93,3 +93,22 @@ fn setup_blocks_writers_until_complete() {
     fs::write(journal.join("complete"), "1").unwrap();
     assert_ne!(cmd.output().unwrap().status.code(), Some(73));
 }
+
+#[test]
+fn missing_state_directory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out = orch(tmp.path())
+        .args([
+            "read-alerts",
+            "--once",
+            "--state-dir",
+            "absent",
+            "--cursor",
+            "mine.json",
+        ])
+        .current_dir(tmp.path())
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8(out.stderr).unwrap().contains("absent"));
+}

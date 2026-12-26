@@ -62,7 +62,8 @@ fn line(agent: &Value, owners: &HashMap<&str, &str>, home: &str) -> String {
 
 pub(crate) fn lines() -> Result<String, String> {
     let binary = super::herdr_binary(|| env::var("ORCH_HERDR_BIN").ok());
-    let agents = rows(&binary, "agent")?;
+    let mut agents = rows(&binary, "agent")?;
+    super::questions::overlay(&mut agents);
     let spaces = rows(&binary, "workspace").unwrap_or_default();
     let owners = spaces
         .iter()

@@ -61,7 +61,10 @@ pub(super) fn run(action: Architect) -> Result<()> {
 
 fn start(area: &str, cwd: Option<PathBuf>, workspace: Option<&str>) -> Result<()> {
     let names = Names::new(area)?;
-    let cwd = cwd.unwrap_or(std::env::current_dir()?).canonicalize()?;
+    let cwd = cwd.unwrap_or(std::env::current_dir()?);
+    let cwd = cwd
+        .canonicalize()
+        .map_err(|e| Error::Message(format!("{}: {e}", cwd.display())))?;
     if !cwd.is_dir() {
         return Err(Error::Usage("cwd must be a directory"));
     }
@@ -108,4 +111,11 @@ fn status_path(workspace: Option<String>, mut legacy: Vec<String>) -> Result<()>
     let path = status_file::update(&dir, &workspace, &legacy, |path| Ok(path.to_path_buf()))?;
     println!("{}", path.display());
     Ok(())
+}
+
+#[test]
+fn missing_architect_directory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let error = start("other", Some(tmp.path().join("absent")), None).unwrap_err();
+    assert!(error.to_string().contains("absent"));
 }

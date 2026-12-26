@@ -2,7 +2,7 @@ use super::{Client, Error, Exec, Herdr, Result, Value, env, read};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 
-fn ancestors(client: &Client) -> Result<HashSet<u32>> {
+pub(super) fn ancestors(client: &Client) -> Result<HashSet<u32>> {
     let output = read(
         Exec::cmd("ps").args(["-A", "-o", "pid=,ppid="]),
         client.deadline,

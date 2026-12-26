@@ -16,7 +16,11 @@ pub(super) fn merged(path: &Path, change: &str) {
         ),
         "statusLine" => assert_eq!(settings["statusLine"]["command"], value),
         _ => {
-            let command = value.strip_prefix("Bash ").unwrap_or(value);
+            let command = value
+                .strip_prefix("Bash ")
+                .or_else(|| value.strip_prefix("AskUserQuestion "))
+                .unwrap_or(value)
+                .trim_start();
             let groups = settings["hooks"][key].as_array().unwrap();
             assert!(
                 groups

@@ -31,6 +31,7 @@ pub(super) fn checks() -> Result {
         .output()?;
     assert!(out.status.success());
     assert_eq!(record(&files(home), "pane-")?["recovered_from"], "q");
+    missing_report(home)?;
     denied(home)?;
     capacity()?;
     contention(home)?;
@@ -111,5 +112,21 @@ fn contention(home: &Path) -> Result {
         String::from_utf8(out.stderr)?.contains("question timed out after 0.25s before creation")
     );
     assert!(super::find(&files(home), "signal-").is_none());
+    Ok(())
+}
+
+fn missing_report(home: &Path) -> Result {
+    let out = cli(home, false, "p")?
+        .args([
+            "done",
+            "--outcome",
+            "succeeded",
+            "--report",
+            "missing.md",
+            "--summary",
+            "done",
+        ])
+        .output()?;
+    assert!(String::from_utf8(out.stderr)?.contains("missing.md"));
     Ok(())
 }

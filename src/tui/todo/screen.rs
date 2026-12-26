@@ -54,7 +54,7 @@ impl Body {
         } else {
             format!("  [{}]", i + 1)
         };
-        let owner = printable(item.row.wait().owner);
+        let owner = owner(item);
         let first = self.lines.len();
         let style = if selected {
             theme::active()
@@ -171,4 +171,14 @@ impl App {
 
 fn cell(n: usize) -> u16 {
     u16::try_from(n).unwrap_or(u16::MAX)
+}
+
+fn owner(item: &Item) -> String {
+    let row = &item.row;
+    let heading = crate::domain::todo::follow::visible_heading(&row.heading, &row.source);
+    printable(if heading.is_empty() || heading == row.source {
+        row.wait().owner
+    } else {
+        heading
+    })
 }

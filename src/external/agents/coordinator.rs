@@ -62,7 +62,13 @@ fn open(client: &Client, values: &Values, inside: bool) -> Result<()> {
                 listing = Some(agents);
                 booted = own_server;
             }
-            Action::Focus(id) => return focus(client, id),
+            Action::Focus(id) => {
+                focus(client, id)?;
+                if booted {
+                    super::restore::resume(client, values, id)?;
+                }
+                return Ok(());
+            }
             Action::Launch => return launch(client, values, listing.as_ref(), booted),
         }
     }
@@ -141,7 +147,7 @@ fn reusable(client: &Client, listing: &Value, booted: bool) -> Option<Value> {
     .cloned()
 }
 
-fn prompt_is_empty(client: &Client, id: &str) -> bool {
+pub(super) fn prompt_is_empty(client: &Client, id: &str) -> bool {
     let read = subprocess::Exec::cmd(&client.bin).args([
         "pane", "read", id, "--source", "visible", "--format", "text",
     ]);

@@ -96,11 +96,7 @@ pub(super) fn run(action: Signal) -> Result<()> {
             outcome,
             report,
             summary,
-        } => store.record(
-            identity(&client)?,
-            &json!({"kind":"done","outcome":outcome,"report":report,"summary":summary}),
-            false,
-        ),
+        } => done(&store, &client, &outcome, &report, &summary),
         Signal::List => store.list(&identity(&client)?),
         Signal::Answer {
             id: key,
@@ -118,4 +114,16 @@ fn ask(store: &Store, client: Client, timeout: f64, question: &str, options: &st
     })
     .map_err(|e| ask.discovery_error(e))?;
     store.ask(&ask, id, question, options)
+}
+
+fn done(store: &Store, client: &Client, outcome: &str, report: &str, summary: &str) -> Result<()> {
+    store.record(
+        identity(client)?,
+        &json!({"kind":"done","outcome":outcome,"report":report,"summary":summary}),
+        false,
+    )?;
+    if !std::path::Path::new(report).is_file() {
+        eprintln!("orch-signal: report file unavailable: {report}");
+    }
+    Ok(())
 }

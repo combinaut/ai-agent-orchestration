@@ -54,3 +54,16 @@ fn verify(case: &str, home: &Path, output: &str, calls: &str) {
         assert!(calls.contains("pane read p"), "{calls}");
     }
 }
+
+pub(super) fn missing_herdr(home: &Path) -> Result {
+    let missing = worker(home)?
+        .arg("start")
+        .env("PATH", home)
+        .env("HERDR_BIN_PATH", "/nope/herdr")
+        .output()?;
+    assert_eq!(
+        String::from_utf8(missing.stderr)?,
+        "orch start: Herdr not found at /nope/herdr. Run orch setup.\n"
+    );
+    Ok(())
+}

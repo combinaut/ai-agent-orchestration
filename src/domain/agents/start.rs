@@ -46,12 +46,7 @@ pub(crate) fn valid_name(name: &str) -> bool {
 
 impl<'a> Start<'a> {
     pub(crate) fn plan(&self, settings: &Values) -> Result<(Vec<String>, Prepare<'a>)> {
-        if self.name.to_ascii_lowercase().contains("architect") {
-            return Err(Error::Usage("agent name cannot contain 'architect'"));
-        }
-        if !valid_name(self.name) {
-            return Err(Error::Usage("bad agent name"));
-        }
+        check_name(self.name)?;
         if !valid_pane(self.pane) {
             return Err(Error::Usage("bad pane id"));
         }
@@ -166,4 +161,19 @@ fn forbidden(arg: &str) -> bool {
                 | "-a"
                 | "--approve"
         )
+}
+
+fn check_name(name: &str) -> Result<()> {
+    if name.to_ascii_lowercase().contains("architect") {
+        return Err(Error::Usage("agent name cannot contain 'architect'"));
+    }
+    if !valid_name(name) {
+        if name == "coordinator" {
+            return Err(Error::Usage("agent name coordinator is reserved"));
+        }
+        return Err(Error::Usage(
+            "agent names must start with a lowercase letter and contain at most 32 lowercase letters, digits, hyphens or underscores",
+        ));
+    }
+    Ok(())
 }

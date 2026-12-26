@@ -11,7 +11,7 @@ fn worker_labels_keep_state_marks_and_explicit_titles() {
         ("codex", "hello-codex", "", "hello-codex"),
         ("codex", "", "", terminal),
         ("codex", "hello-codex", "Review", "Review"),
-        ("claude", "hello-claude", "", terminal),
+        ("claude", "hello-claude", "", "hello-claude"),
     ] {
         let row = &mut data.agents[1];
         row["agent"] = agent.into();

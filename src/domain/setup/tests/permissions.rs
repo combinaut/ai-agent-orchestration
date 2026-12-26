@@ -75,7 +75,7 @@ fn personal_settings_and_one_backup() {
         "permissions":{"allow":["Bash(ls *)","Read(~/x)"],"deny":["Bash(rm *)"]}});
     let mut result = merged(&mut f, Some(&input));
     assert_eq!(result["statusLine"], input["statusLine"]);
-    assert_eq!(result["hooks"]["Stop"], input["hooks"]["Stop"]);
+    assert_eq!(result["hooks"]["Stop"][0], input["hooks"]["Stop"][0]);
     assert_eq!(
         result["hooks"]["SessionStart"][0]["hooks"][0]["command"],
         "orch update hook"

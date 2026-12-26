@@ -31,6 +31,14 @@ fn claude(facts: &Facts, checks: &mut Vec<Check>) {
             continue;
         };
         let (name, reason) = match change {
+            Change::ClaudeEvent(event, matcher) => {
+                let name = format!("Claude {event} {matcher}").trim_end().to_owned();
+                checks.push(problem(
+                    &name,
+                    &format!("Claude is missing the {change} hook"),
+                ));
+                continue;
+            }
             Change::Guard(_) | Change::RefreshGuard(_) => {
                 ("Claude Bash guard", "The Bash guard is off for Claude")
             }

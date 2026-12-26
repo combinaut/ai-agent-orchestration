@@ -43,6 +43,8 @@ enum Command {
     Guard(guard::Options),
     /// List agents with workspace owners and roles.
     Agents,
+    #[command(hide = true)]
+    ClaudeEvent,
     /// Shares the machine's places for heavy jobs
     #[command(disable_help_flag = true)]
     Slot {
@@ -146,11 +148,13 @@ pub use entry::run;
 fn execute(command: Command) -> ExitCode {
     output::fence(&command).unwrap_or_else(|| route(command))
 }
+use crate::external::questions::finish;
 fn route(command: Command) -> ExitCode {
     match command {
         Command::Update { action } => panel(update::run(action)),
         Command::Guard(opts) => guard::run(opts),
         Command::Agents => agents::run(),
+        Command::ClaudeEvent => claude_event(),
         Command::Session(action) => action.run(),
         Command::Slot { args } => slot_status(args),
         Command::Sidebar { action } => sidebar::run(action),
@@ -160,9 +164,7 @@ fn route(command: Command) -> ExitCode {
         Command::Sweep(action) => sweep::run(&action),
         Command::PrTabs(action) => pr_tabs::run(&action),
         Command::Ask { args } => ask(&args),
-        Command::QuestionFinish { path, digest, when } => {
-            crate::external::questions::finish(&path, &digest, when)
-        }
+        Command::QuestionFinish { path, digest, when } => finish(&path, &digest, when),
         Command::Popup { page } => page.run(),
         Command::Quota { .. } => panel(crate::tui::quota::run()),
         Command::Todo(command) => command.run().unwrap_or_else(|error| todo::report(&error)),
@@ -187,3 +189,8 @@ use output::{
     Popup, ask, interactive, one_line, open, panel, parse_error, report_error, slot_status, status,
     trailing,
 };
+
+fn claude_event() -> ExitCode {
+    let _ = crate::external::agents::questions::hook();
+    ExitCode::SUCCESS
+}
