@@ -68,16 +68,19 @@ fn upgrade_adopts_legacy_installation() {
         "# To-do status directory; empty means ~/.claude/coordinator/status\npr.author='me'\n",
     )
     .unwrap();
-    let link = claude.join("old-tool");
-    let settings = claude.join("settings.json");
     install(&Session::open(false, Some("herdr".into())).unwrap());
     let migrated = fs::read_to_string(home.join(".orch/settings.toml")).unwrap();
     assert!(migrated.contains("# To-do status directory; empty means ~/.orch/status"));
     assert!(migrated.contains("pr.author='me'"));
     Plan::load().unwrap().unwrap().remove(false).unwrap();
-    assert!(!link.is_symlink());
     assert_eq!(fs::read_to_string(rules).unwrap(), "personal\n");
     assert_eq!(fs::read_to_string(config).unwrap().trim(), "");
+    assert_legacy_cleanup(&claude);
+}
+
+fn assert_legacy_cleanup(claude: &std::path::Path) {
+    assert!(!claude.join("old-tool").is_symlink());
+    let settings = claude.join("settings.json");
     let json: serde_json::Value = serde_json::from_slice(&fs::read(settings).unwrap()).unwrap();
     assert_eq!(
         json["permissions"]["allow"],
