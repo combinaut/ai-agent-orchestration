@@ -1,6 +1,6 @@
 # User questions
 
-The Coordinator writes a Markdown question, then runs `orch ask <slug> <file>` to open it in a Herdr pane. Use `orch ask hide <slug>` to keep the files and close the pane. Use `orch ask close <slug>` to close the pane and remove the files.
+The Coordinator writes a Markdown question, then runs `orch ask <slug> <file>` to open it in a Herdr pane. Use `orch ask hide <slug>` to keep the files and close the pane. Use `orch ask close <slug>` to close the pane and remove the files. If an answer is unread, close leaves the question open. Retry after the answers watcher picks it up.
 
 An optional `## Options` section can list choices numbered 1 to 9. Press a matching digit or press `t` to type an answer. Press `d` to dismiss or `r` to set a reminder. After an answer in a popup session, `d`, `r`, and further answer keys do nothing (first answer wins within the session). Press Escape to leave the open question or to cancel an edit.
 

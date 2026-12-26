@@ -70,13 +70,7 @@ fn exact_close() {
     let root = fixture();
     let d = root.path();
     let rows = r#"[{"pane_id":"q","label":"Q: why","title":"old"},{"pane_id":"other","label":"Q: why-more","terminal_title_stripped":"Q: why"}]"#;
-    let files = [
-        "why.answer",
-        "why.answer.seen",
-        "why.answer.processing",
-        "why.claim.answer.processing",
-        "why.asker-pane",
-    ];
+    let files = ["why.answer.seen", "why.asker-pane"];
     for file in files {
         fs::write(d.join(file), "yes").unwrap();
     }
@@ -165,5 +159,28 @@ fn interrupted_open() {
         assert_eq!(log.contains("pane close"), marker == Some("caller"));
         assert_eq!(log.matches("pane split").count(), 1);
         assert!(!d.join("why.opening").exists());
+    }
+}
+
+#[test]
+fn close_preserves_pending_answers_for_the_coordinator() {
+    for suffix in ["answer", "answer.processing", "claim.answer.processing"] {
+        let root = fixture();
+        let d = root.path();
+        fs::write(d.join(format!("why.{suffix}")), "yes").unwrap();
+        let out = command(d, false)
+            .args(["ask", "close", "why"])
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("unread answer"));
+        assert!(
+            command(d, false)
+                .args(["watch", "answers", "--once", "--state-dir", "state"])
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert!(read(d, "state/answers.alerts").contains("ANSWER why: yes"));
     }
 }

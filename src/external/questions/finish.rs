@@ -49,6 +49,9 @@ fn apply(path: &Path, digest: &str, when: Option<&ZonedDateTime>) -> Result<Exit
         .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
     let _guard = lock(dir)?;
     Document::check(path, digest)?;
+    if when.is_none() {
+        super::check_unread(path, slug)?;
+    }
     if check_feed(paths.claude.root()).is_err() {
         return Ok(ExitCode::from(FEED_ERROR));
     }

@@ -113,15 +113,23 @@ fn lock(dir: &Path) -> io::Result<Option<File>> {
     }
     Ok(guard)
 }
+fn check_unread(path: &Path, slug: &str) -> io::Result<()> {
+    let prefix = format!("{slug}.");
+    for entry in fs::read_dir(path.parent().ok_or(io::ErrorKind::InvalidInput)?)? {
+        let name = entry?.file_name();
+        let text = name.to_string_lossy();
+        if text.starts_with(&prefix)
+            && (text.ends_with(".answer") || text.ends_with(".answer.processing"))
+        {
+            return Err(io::Error::other(format!(
+                "{slug} has an unread answer. Retry after the answers watcher picks it up."
+            )));
+        }
+    }
+    Ok(())
+}
 fn cancel(path: &Path, slug: &str) -> io::Result<()> {
-    for suffix in [
-        "md",
-        "remind",
-        "asker-pane",
-        "answer",
-        "answer.seen",
-        "answer.processing",
-    ] {
+    for suffix in ["md", "remind", "asker-pane"] {
         remove(&path.with_extension(suffix))?;
     }
     let prefix = format!("{slug}.");
@@ -129,9 +137,7 @@ fn cancel(path: &Path, slug: &str) -> io::Result<()> {
         let entry = entry?;
         let name = entry.file_name();
         let text = name.to_string_lossy();
-        if text.starts_with(&prefix)
-            && (text.ends_with(".answer.processing") || text.ends_with(".answer.seen"))
-        {
+        if text.starts_with(&prefix) && text.ends_with(".answer.seen") {
             remove(&entry.path())?;
         }
     }
@@ -162,6 +168,9 @@ pub(crate) fn ask(args: &[String]) -> Result<()> {
     let question = dir.canonicalize()?.join(format!("{slug}.md"));
     let duration = Duration::from_secs(if close || hide { 30 } else { 60 });
     let session = launch::Session::new(&values, paths.claude.home(), Instant::now() + duration)?;
+    if close {
+        check_unread(&question, slug)?;
+    }
     if close || hide {
         session.close(slug)?;
         if close {
