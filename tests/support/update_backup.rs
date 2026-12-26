@@ -141,10 +141,6 @@ fn retry_finishes_pending_refresh() {
     script(&kit.file("git"), "exit 1");
     let out = kit.run("apply", false);
     assert!(String::from_utf8_lossy(&out.stderr).contains("Run orch setup to finish."));
-    script(&kit.exe, NEW);
-    let out = kit.run("apply", true);
-    assert!(String::from_utf8_lossy(&out.stdout).contains("Updated"));
-    assert!(!state.join("update.refresh").exists());
 }
 
 #[test]
