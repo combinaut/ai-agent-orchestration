@@ -62,24 +62,28 @@ fn check() {
         assert!(status.success());
     }
     if matches!(mode.as_str(), "resume" | "bridge-kill") {
-        let session = Session::open(false, Some("herdr".into())).unwrap();
-        if mode == "bridge-kill" {
-            assert!(
-                session
-                    .facts
-                    .settings
-                    .notices
-                    .iter()
-                    .any(|n| n.contains("interrupted"))
-            );
-        }
-        super::install(&session);
+        resume(mode == "bridge-kill");
     }
     if matches!(mode.as_str(), "resume" | "restore") {
         check_restore(&home);
     } else {
         check_uninstall(&home);
     }
+}
+
+fn resume(bridge: bool) {
+    let session = Session::open(false, Some("herdr".into())).unwrap();
+    if bridge {
+        assert!(
+            session
+                .facts
+                .settings
+                .notices
+                .iter()
+                .any(|n| n.contains("interrupted"))
+        );
+    }
+    super::install(&session);
 }
 
 fn check_uninstall(home: &Path) {
