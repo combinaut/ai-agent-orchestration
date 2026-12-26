@@ -26,6 +26,13 @@ fn unreadable_rules_do_not_block_update_checks() {
             .contains("Fix the file, then run orch setup."),
         "{data}"
     );
+    assert!(
+        data["Kit files"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("AGENTS.md")
+    );
+    assert!(data["Codex rules"].is_null(), "{data}");
 }
 
 #[test]
@@ -41,7 +48,7 @@ fn claude_only_reports_refused_command_rules() {
 }
 
 #[test]
-fn doctor_accepts_shared_instructions() {
+fn doctor_checks_shared_instructions() {
     let temp = home();
     let root = temp.path();
     install(root);
@@ -53,8 +60,19 @@ fn doctor_accepts_shared_instructions() {
             fs::create_dir_all(target.parent().unwrap()).unwrap();
             fs::write(&target, "personal").unwrap();
         }
-        symlink(target, &codex).unwrap();
+        symlink(&target, &codex).unwrap();
         let data = checks(root);
+        if target.ends_with("personal.md") {
+            assert!(data["Codex rules"].is_null(), "{data}");
+            let check = &data["Codex AGENTS.md"];
+            assert_eq!(check["ok"], false, "{data}");
+            let message = check["message"].as_str().unwrap();
+            assert!(
+                message.contains("no kit rules") && message.contains("Replace the link"),
+                "{message}"
+            );
+            continue;
+        }
         assert!(data["Codex AGENTS.md"].is_null(), "{data}");
         assert_eq!(data["Codex rules"]["ok"], true, "{data}");
     }

@@ -67,10 +67,18 @@ fn kit(ctx: &Context) -> Vec<Check> {
         crate::external::setup::kit_checks(&ctx.values)
     };
     let planned = ctx.clone.is_dir() && !checks.iter().any(|c| c.name == "Kit files");
+    let result = ctx.codex_rules(planned);
+    if result.is_err()
+        && checks
+            .iter()
+            .any(|check| check.name == "Kit files" && check.result.message.contains("AGENTS.md"))
+    {
+        return checks;
+    }
     let codex = checked(
         "Codex rules",
         "Run orch setup and read its Codex lines.",
-        ctx.codex_rules(planned),
+        result,
     );
     if !codex.result.ok || !checks.iter().any(|c| c.name == "Codex AGENTS.md") {
         checks.push(codex);

@@ -4,8 +4,16 @@ use std::path::Path;
 pub(crate) fn check_rules(facts: &Facts, checks: &mut Vec<Check>, gemini: bool) {
     let writes = rules::sync(facts, &mut Vec::new());
     let mut skipped = facts.skipped_rules();
-    if facts.instructions.shared_claude || facts.instructions.shared_personal {
-        skipped.remove(&facts.layout.codex.join("AGENTS.md"));
+    let agents = facts.layout.codex.join("AGENTS.md");
+    let personal_with_rules = facts.instructions.shared_personal
+        && facts
+            .content(&agents)
+            .is_some_and(|text| text.contains(facts.instructions.snippet.trim()));
+    if facts.instructions.shared_claude || personal_with_rules {
+        skipped.remove(&agents);
+    } else if facts.instructions.shared_personal {
+        let reason = "AGENTS.md points to a personal Claude rule with no kit rules. Replace the link with a regular file";
+        skipped.insert(agents, reason.into());
     }
     if let Some(reason) = rules::codex_rules::refusal(facts) {
         skipped.insert(facts.layout.codex_rules(), reason);
