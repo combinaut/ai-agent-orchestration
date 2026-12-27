@@ -105,17 +105,6 @@ fn row_options_have_their_own_page_cursor() {
 }
 
 #[test]
-fn advanced_explains_the_retired_interpreter() {
-    let (mut app, _home) = setup(Page::Advanced);
-    app.index = app
-        .visible()
-        .iter()
-        .position(|r| r.setting.key == "watchers.pr_scope")
-        .unwrap();
-    assert!(picture(&mut app, 100, 20).contains("Retired · watchers run in orch"));
-}
-
-#[test]
 fn display_reads_each_saved_choice_and_hides_disabled_bands() {
     let (mut app, _home) = setup(Page::Order);
     let data: Snapshot = serde_json::from_value(json!({

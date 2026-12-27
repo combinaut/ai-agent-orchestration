@@ -4,21 +4,17 @@ mod answers;
 pub(crate) mod editor;
 pub(crate) mod follow;
 mod follow_wrap;
-mod links;
 mod merge;
-mod question;
-pub use question::{Action, Panes, Request};
 mod reminders;
 mod status;
 mod target;
 mod view;
 
-pub use answers::{Answer, Decision, Submission, choices, digit_answer, question_text};
-pub use links::{Checked, LinkAction, Lookups, Resolution};
+pub use answers::choices;
 pub(crate) use merge::{Pending, State, truthy};
-pub use reminders::{Reminder, Snapshot, remind_until};
+pub use reminders::remind_until;
 pub(crate) use status::{Item, Scan, Source};
-pub use view::{Hidden, Visibility, Wait, waits};
+pub use view::{Hidden, Visibility, Wait};
 
 #[derive(Debug, thiserror::Error)]
 /// To-do operation failure.
@@ -26,15 +22,6 @@ pub enum Error {
     /// Invalid built-in expression.
     #[error("{0}")]
     Pattern(#[from] regex::Error),
-    #[error("usage: ask-user-question <slug> <file> | close <slug> | hide <slug>")]
-    /// Invalid arguments.
-    Usage,
-    #[error("invalid question slug: {0}")]
-    /// Invalid question identifier.
-    Slug(String),
-    /// The pane inventory has no anchor.
-    #[error("to-do pane not found")]
-    Anchor,
     /// Invalid orchestration settings.
     #[error("{0}")]
     Config(String),
@@ -49,8 +36,6 @@ pub enum Error {
 impl Error {
     pub(crate) fn code(&self) -> u8 {
         match self {
-            Self::Usage | Self::Slug(_) => 64,
-            Self::Anchor => 69,
             Self::Io(e)
                 if matches!(
                     e.kind(),

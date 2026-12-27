@@ -18,14 +18,6 @@ fn default_orchestration_layout() {
     assert_eq!(orch.root(), Path::new("/home/me/.orch"));
     assert_eq!(orch.settings(), Path::new("/home/me/.orch/settings.toml"));
     assert_eq!(orch.heavy_slots(), Path::new("/home/me/.orch/state/slots"));
-    assert_eq!(
-        orch.repo_snippets(),
-        Path::new("/home/me/.orch/repo-snippets")
-    );
-    assert_eq!(orch.status(), Path::new("/home/me/.orch/status"));
-    assert_eq!(orch.notes(), Path::new("/home/me/.orch/notes"));
-    assert_eq!(orch.reports(), Path::new("/home/me/.orch/reports"));
-    assert_eq!(orch.releases(), Path::new("/home/me/.orch/releases"));
     assert_eq!(orch.setup(), Path::new("/home/me/.orch/setup"));
 }
 
@@ -46,18 +38,11 @@ fn default_job_layout() {
 fn default_claude_layout() {
     let claude = resolve(&[("HOME", "/home/me")]).unwrap().claude;
     assert_eq!(claude.root(), Path::new("/home/me/.claude"));
-    assert_eq!(claude.skills(), Path::new("/home/me/.claude/skills"));
     assert_eq!(
         claude.settings(),
         Path::new("/home/me/.claude/settings.json")
     );
-    assert_eq!(
-        claude.instructions(),
-        Path::new("/home/me/.claude/CLAUDE.md")
-    );
-    assert_eq!(claude.rules(), Path::new("/home/me/.claude/rules"));
     assert_eq!(claude.sessions(), Path::new("/home/me/.claude/sessions"));
-    assert_eq!(claude.projects(), Path::new("/home/me/.claude/projects"));
 }
 
 #[test]
@@ -72,7 +57,6 @@ fn orch_home_moves_orchestration_defaults() {
         paths.orch.heavy_slots(),
         Path::new("/custom/orch/state/slots")
     );
-    assert_eq!(paths.orch.reports(), Path::new("/custom/orch/reports"));
     assert_eq!(paths.claude.root(), Path::new("/home/me/.claude"));
 }
 

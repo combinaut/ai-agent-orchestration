@@ -21,14 +21,6 @@ pub struct Provider {
     pub launch: Launch,
     /// Worker and smart model settings. Claude uses named tiers.
     pub(crate) models: Option<Models>,
-    /// Native delivery route, if available.
-    pub message: Option<&'static str>,
-    /// Local context or usage source, if available.
-    pub usage: Option<&'static str>,
-    /// Operational restrictions.
-    pub sandbox: &'static str,
-    /// Eligible reviewer families.
-    pub reviewers: &'static [&'static str],
     /// Recovery command.
     pub resume: &'static str,
 }
@@ -56,8 +48,6 @@ pub(super) fn codex_effort(tier: &str) -> crate::domain::settings::Setting {
     }
 }
 
-const REVIEWERS: &[&str] = &["claude", "codex", "pi", "cursor", "gemini"];
-
 /// Installed tool definitions.
 pub const TOOLS: &[Provider] = &[
     Provider {
@@ -67,10 +57,6 @@ pub const TOOLS: &[Provider] = &[
         prefix: &["--model"],
         launch: Launch::Named,
         models: None,
-        message: Some("SendMessage"),
-        usage: Some("~/.claude/context-usage"),
-        sandbox: "Shared Bash guard",
-        reviewers: REVIEWERS,
         resume: "claude --resume",
     },
     Provider {
@@ -80,10 +66,6 @@ pub const TOOLS: &[Provider] = &[
         prefix: &["--no-daemon", "--dangerously-bypass-hook-trust", "--model"],
         launch: Launch::Reasoning("model_reasoning_effort"),
         models: models::CODEX,
-        message: Some("codex queue --thread"),
-        usage: Some("CODEX_HOME/sessions"),
-        sandbox: "Escalate shared writes. Hook trust bypass is for owned work only.",
-        reviewers: REVIEWERS,
         resume: "codex resume",
     },
     Provider {
@@ -93,10 +75,6 @@ pub const TOOLS: &[Provider] = &[
         prefix: &["--provider"],
         launch: Launch::Scoped,
         models: models::PI,
-        message: None,
-        usage: Some("~/.pi/agent/sessions"),
-        sandbox: "DeepSeek requires personal repository consent",
-        reviewers: REVIEWERS,
         resume: "session",
     },
     Provider {
@@ -106,10 +84,6 @@ pub const TOOLS: &[Provider] = &[
         prefix: &["--model"],
         launch: Launch::Trust("--trust"),
         models: models!("cursor", "CURSOR"),
-        message: None,
-        usage: None,
-        sandbox: "Omit trust for external reviews",
-        reviewers: REVIEWERS,
         resume: "cursor-agent --resume",
     },
     Provider {
@@ -119,10 +93,6 @@ pub const TOOLS: &[Provider] = &[
         prefix: &["--model"],
         launch: Launch::Workspace(&["--mode", "accept-edits"]),
         models: models!("gemini", "GEMINI"),
-        message: None,
-        usage: Some("~/.gemini/antigravity-cli/conversations"),
-        sandbox: "Installed guard and restricted signal entry point. Sensitive changes require strong review.",
-        reviewers: &["claude", "codex"],
         resume: "agy --conversation",
     },
 ];

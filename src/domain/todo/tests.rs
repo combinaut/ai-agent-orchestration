@@ -92,36 +92,6 @@ fn only_unambiguous_targets_are_cached() {
 }
 
 #[test]
-fn fallback_order_and_exact_labels() {
-    let mut rows = serde_json::json!({"result":{"panes":[
-    {"pane_id":"coord","tokens":{"role":"coordinator"}},
-    {"pane_id":"other","label":"To-do list"},
-    {"pane_id":"tag","tokens":{"todo":""}},
-    {"pane_id":"todo","label":"To-do"},
-    {"pane_id":"a","title":"Q: first"},
-    {"pane_id":"b","terminal_title_stripped":"Q: last"}
-    ]}});
-    for expected in ["b", "a", "todo", "tag", "coord", "coord"] {
-        let panes = question::Panes::parse(&rows);
-        assert_eq!(panes.fallback().unwrap(), expected);
-        rows["result"]["panes"].as_array_mut().unwrap().pop();
-    }
-    assert_eq!(
-        question::Panes::parse(&rows).fallback().unwrap_err().code(),
-        69
-    );
-}
-
-#[test]
-fn hide_can_be_a_question_name() {
-    let req = question::Request::parse(&["hide".into(), "hide.md".into()], true).unwrap();
-    assert!(matches!(req.action, question::Action::Open(_)));
-    for invalid in ["", "BAD", "go--now", "-bad", "bad-", "a.b", "../go"] {
-        assert!(question::Request::parse(&["close".into(), invalid.into()], false).is_err());
-    }
-}
-
-#[test]
 fn wait_ids_use_all_line_breaks_and_spaces() {
     for sep in [
         "\n", "\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\u{85}", "\u{2028}",
@@ -157,16 +127,6 @@ fn live_records_hide_waits_and_retained_items_drop_age() {
         assert!(item.get("age").is_none());
         assert_eq!(item["custom"], 1);
     }
-}
-
-#[test]
-fn last_matching_question_wins() {
-    let rows = serde_json::json!({"result":{"panes":[
-        {"pane_id":"a","title":"Q: go"},
-        {"pane_id":"b","label":"Q: go"},
-        {"pane_id":"c","title":"Q: next"}
-    ]}});
-    assert_eq!(Panes::parse(&rows).named("Q: go"), Some("b"));
 }
 
 #[test]

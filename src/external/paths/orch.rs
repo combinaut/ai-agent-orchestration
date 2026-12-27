@@ -41,30 +41,6 @@ impl OrchPaths {
         &self.heavy_slots
     }
 
-    /// The repository settings snippets directory.
-    #[must_use]
-    pub fn repo_snippets(&self) -> PathBuf {
-        self.root.join("repo-snippets")
-    }
-
-    /// The status directory.
-    #[must_use]
-    pub fn status(&self) -> PathBuf {
-        self.root.join("status")
-    }
-
-    /// The notes directory.
-    #[must_use]
-    pub fn notes(&self) -> PathBuf {
-        self.root.join("notes")
-    }
-
-    /// The directory containing initiative reports.
-    #[must_use]
-    pub fn reports(&self) -> PathBuf {
-        self.root.join("reports")
-    }
-
     /// The directory for the given job's state. Pass a single directory name.
     #[must_use]
     pub fn state(&self, job: &str) -> PathBuf {
@@ -75,12 +51,6 @@ impl OrchPaths {
     #[must_use]
     pub fn logs(&self, job: &str) -> PathBuf {
         self.root.join("logs").join(job)
-    }
-
-    /// The directory containing versioned releases.
-    #[must_use]
-    pub fn releases(&self) -> PathBuf {
-        self.root.join("releases")
     }
 
     /// The directory containing setup records and backups.

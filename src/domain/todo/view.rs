@@ -30,20 +30,6 @@ impl Wait<'_> {
             .map(|(_, target)| target.trim())
             .filter(|s| !s.is_empty())
     }
-
-    /// GitHub target eligible for automatic dismissal.
-    #[must_use]
-    pub fn link(&self) -> Option<String> {
-        super::target::link(self.text)
-    }
-}
-
-/// Reads Markdown rows with prefix or suffix age tags.
-pub fn waits(markdown: &str) -> impl Iterator<Item = Wait<'_>> {
-    entries(markdown).map(|(source, _, text, _)| Wait {
-        owner: source.strip_suffix(".md").unwrap_or(source),
-        text,
-    })
 }
 
 pub(super) fn entries(markdown: &str) -> impl Iterator<Item = (&str, &str, &str, Option<&str>)> {

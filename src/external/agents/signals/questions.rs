@@ -57,7 +57,7 @@ impl Store {
         Ok(())
     }
 
-    pub(crate) fn answer(&self, caller: &Value, id: &str, text: &str, to_user: bool) -> Result<()> {
+    pub(crate) fn answer(&self, caller: &Value, id: &str, text: &str) -> Result<()> {
         let _lock = self.lock(None)?;
         let path = self.dir.join(format!("{}.json", signals::validate(id)?));
         let mut v = json(&path)?;
@@ -75,11 +75,6 @@ impl Store {
         let answer = path.with_extension("answer");
         if answer.try_exists()? {
             return Err(Error::Invalid("question already answered"));
-        }
-        if to_user {
-            return Err(Error::Invalid(
-                "ask the user in the architect's pane and answer with plain orch-signal answer",
-            ));
         }
         if text.trim().is_empty() {
             return Err(Error::Invalid("answer text is required"));

@@ -1,6 +1,6 @@
 use super::{App, Editor, Focus, Kind, Row, editor::label};
 use crate::{domain::settings::value::separator, tui::theme::clean};
-use ratatui::{style::Stylize, text::Line};
+use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
 
 pub(super) mod entries;
@@ -37,7 +37,6 @@ impl App {
                 items.push(Item::entry(i, &line));
             } else {
                 items.push(self.row_item(i, row, width));
-                items.extend(read_only(row));
             }
         }
         if items.is_empty() {
@@ -144,18 +143,4 @@ fn count(value: &str, kind: Kind) -> String {
     } else {
         format!("{n} entries >")
     }
-}
-
-fn read_only(row: Row) -> impl Iterator<Item = Item> {
-    super::catalog::READ_ONLY
-        .iter()
-        .filter(move |entry| entry.after == row.setting.key)
-        .map(|entry| {
-            Item::pair(
-                None,
-                Line::from(format!("  {}", entry.name)).bold(),
-                29,
-                Line::from(entry.value).bold(),
-            )
-        })
 }

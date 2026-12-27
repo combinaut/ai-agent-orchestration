@@ -57,39 +57,15 @@ impl ClaudePaths {
         self.root.parent().unwrap_or(Path::new("/"))
     }
 
-    /// The skills directory.
-    #[must_use]
-    pub fn skills(&self) -> PathBuf {
-        self.root.join("skills")
-    }
-
     /// Claude's settings file.
     #[must_use]
     pub fn settings(&self) -> PathBuf {
         self.root.join("settings.json")
     }
 
-    /// Claude's user instructions file.
-    #[must_use]
-    pub fn instructions(&self) -> PathBuf {
-        self.root.join("CLAUDE.md")
-    }
-
-    /// The rules directory.
-    #[must_use]
-    pub fn rules(&self) -> PathBuf {
-        self.root.join("rules")
-    }
-
     /// The sessions directory.
     #[must_use]
     pub fn sessions(&self) -> PathBuf {
         self.root.join("sessions")
-    }
-
-    /// The projects directory.
-    #[must_use]
-    pub fn projects(&self) -> PathBuf {
-        self.root.join("projects")
     }
 }

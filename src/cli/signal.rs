@@ -43,16 +43,13 @@ pub(super) enum Signal {
         #[arg(long)]
         timeout: Option<f64>,
     },
-    /// Answer a pending worker question.
+    /// Answer a pending worker question from the owning architect's workspace.
     Answer {
         /// Question ID to answer.
         id: String,
         /// Answer text.
         #[arg(default_value = "")]
         text: String,
-        /// Reserved. Ask the user in the architect's pane, then answer with the text.
-        #[arg(long)]
-        to_user: bool,
     },
     /// List open worker signals for this workspace.
     List,
@@ -98,11 +95,7 @@ pub(super) fn run(action: Signal) -> Result<()> {
             summary,
         } => done(&store, &client, &outcome, &report, &summary),
         Signal::List => store.list(&identity(&client)?),
-        Signal::Answer {
-            id: key,
-            text,
-            to_user,
-        } => store.answer(&identity(&client)?, &key, &text, to_user),
+        Signal::Answer { id: key, text } => store.answer(&identity(&client)?, &key, &text),
     }
 }
 
