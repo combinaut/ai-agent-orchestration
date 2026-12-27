@@ -59,7 +59,7 @@ pub(super) fn check(
             None
         }
         words if branch::changes_head(words) && r.same_tree(cwd) => {
-            sequence.set_branch(Branch::Unknown);
+            sequence.set_branch(&r, Branch::Unknown);
             None
         }
         ["push", rest @ ..] => {

@@ -48,7 +48,7 @@ impl Repo<'_> {
             },
             Selection::Unknown => Branch::Unknown,
         };
-        sequence.set_branch(next);
+        sequence.set_branch(self, next);
     }
 
     fn previous(&self, previous: &Branch, cwd: &Path) -> Branch {

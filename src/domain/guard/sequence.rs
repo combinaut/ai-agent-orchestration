@@ -4,14 +4,14 @@ use super::{
     path,
     shell::End,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 pub(super) struct Sequence<'a> {
     pub(super) pipe: Vec<Vec<&'a str>>,
     pub(super) branch: Branch,
     pub(super) piped: bool,
-    subshells: Vec<Branch>,
+    subshells: Vec<(Vec<PathBuf>, Branch)>,
 }
 
 impl Scan<'_> {
@@ -41,7 +41,7 @@ impl Scan<'_> {
             if verdict.is_some() {
                 return verdict;
             }
-            sequence.advance(self.facts, previous, stage);
+            sequence.advance(self.facts, previous, stage, &dirs.current);
             previous = stage.end;
             dirs.advance(self.facts, stage);
             if stage.end == End::Pipe {
@@ -61,12 +61,16 @@ fn pipe(end: End) -> bool {
 }
 
 impl Sequence<'_> {
-    pub(super) fn set_branch(&mut self, branch: Branch) {
-        self.subshells.clear();
+    pub(super) fn set_branch(&mut self, repo: &Repo<'_>, branch: Branch) {
+        for (dirs, saved) in &mut self.subshells {
+            if dirs.iter().any(|dir| repo.same_tree(dir)) {
+                *saved = Branch::Unknown;
+            }
+        }
         self.branch = branch;
     }
 
-    fn advance(&mut self, facts: &dyn Facts, previous: End, stage: &Stage) {
+    fn advance(&mut self, facts: &dyn Facts, previous: End, stage: &Stage, dirs: &[PathBuf]) {
         if matches!(stage.name(), "pushd" | "popd") {
             self.branch = Branch::Unknown;
         }
@@ -80,8 +84,13 @@ impl Sequence<'_> {
         }
         self.branch.advance(facts, previous, stage);
         match stage.end {
-            End::Open => self.subshells.push(self.branch.clone()),
-            End::Close => self.branch = self.subshells.pop().unwrap_or(Branch::Unknown),
+            End::Open => self.subshells.push((dirs.to_vec(), self.branch.clone())),
+            End::Close => {
+                self.branch = self
+                    .subshells
+                    .pop()
+                    .map_or(Branch::Unknown, |(_, branch)| branch);
+            }
             _ => {}
         }
     }
