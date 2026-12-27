@@ -4,6 +4,16 @@ pub(super) const CHECKOUT: &[(&str, &str, bool)] = &[
         "feat/cart",
         false,
     ),
+    (
+        "git switch main && git pull --ff-only && git switch -c feat/next\ncargo fmt || true\ngit push",
+        "feat/cart",
+        true,
+    ),
+    (
+        "git switch main; git switch feat/nope || true; git push",
+        "feat/cart",
+        false,
+    ),
     ("git switch -c fix/n || true; git push", "main", false),
     (
         "git switch main || git switch feat/cart; git push",

@@ -74,7 +74,9 @@ impl Sequence<'_> {
     fn advance(&mut self, facts: &dyn Facts, previous: End, stage: &Stage, dirs: &[PathBuf]) {
         if matches!(stage.name(), "pushd" | "popd") {
             self.branch = Branch::Unknown;
-        } else if previous == End::Or {
+        } else if (previous == End::Or || stage.end == End::Or)
+            && matches!(self.branch, Branch::Named { chained: true, .. })
+        {
             self.branch.mark_conditional();
         }
         if matches!(stage.name(), "eval" | "source" | ".")

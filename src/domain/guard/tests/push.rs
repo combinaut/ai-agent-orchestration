@@ -23,6 +23,7 @@ const STEPS: &[&str] = &[
     "sh t.sh",
     "git log --oneline | head",
     "(echo start; (sh -c 'npm test'))",
+    "x && cd ../other",
 ];
 
 #[test]
@@ -45,16 +46,25 @@ fn check_pair_and_triples(a: &str, b: &str) {
 }
 
 fn check_pushes(line: &str) {
-    assert_eq!(push_decision(line), None, "{line}");
-    let switched = format!("git switch -c feat/next && {line}");
+    let changes_repo = line.contains("cd ../other");
+    assert_eq!(
+        push_decision(line).as_deref(),
+        changes_repo.then_some(reasons::PUSH),
+        "{line}"
+    );
     let opaque = ["source ", ". ./", "bash -c ", "sh -c "]
         .iter()
         .any(|step| line.contains(step));
-    assert_eq!(
-        push_decision(&switched).as_deref(),
-        opaque.then_some(reasons::PUSH),
-        "{switched}"
-    );
+    for switched in [
+        format!("git switch -c feat/next && {line}"),
+        format!("git switch main && git switch -c feat/next\n{line}"),
+    ] {
+        assert_eq!(
+            push_decision(&switched).as_deref(),
+            (opaque || changes_repo).then_some(reasons::PUSH),
+            "{switched}"
+        );
+    }
     for protected in [
         format!("git switch main && {line}"),
         format!("{line} origin main"),

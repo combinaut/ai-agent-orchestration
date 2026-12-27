@@ -36,7 +36,8 @@ impl Facts for Snapshot {
         self.expired
     }
     fn directory(&self, p: &Path) -> Option<PathBuf> {
-        if p == Path::new("/agy/repo/.git/worktrees") || p == Path::new("/fixture/isolated/app") {
+        let app = matches!(p.to_str()?, "/fixture/isolated/app" | "/fixture/other/app");
+        if p == Path::new("/agy/repo/.git/worktrees") || app {
             return Some(p.into());
         }
         DATA[0][4].get(key(p))?.as_str().map(PathBuf::from)
@@ -58,6 +59,9 @@ impl Facts for Snapshot {
     }
     fn git(&self, cwd: &Path, opts: &[&str], args: &[&str]) -> String {
         let dir = key(cwd);
+        if dir == "/fixture/other" && args == ["symbolic-ref", "--quiet", "--short", "HEAD"] {
+            return "main".into();
+        }
         if cwd.starts_with("/fixture/isolated") && args == ["rev-parse", "--show-toplevel"] {
             return "/fixture/isolated".into();
         }
@@ -133,15 +137,11 @@ fn script_scan_deadline() {
 }
 #[test]
 fn option_values_and_process_filters() {
+    let dir = Path::new("/fixture/isolated");
     for &(cmd, want) in CASES {
-        assert_eq!(
-            denial(&FIXTURE, cmd, Path::new("/fixture/isolated")).as_deref(),
-            want,
-            "{cmd}"
-        );
+        assert_eq!(denial(&FIXTURE, cmd, dir).as_deref(), want, "{cmd}");
     }
 }
-
 const CASES: &[(&str, Option<&str>)] = &[
     (
         "true && git push test\u{feff}wiki`git HEAD:master; true",
