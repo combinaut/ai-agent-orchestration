@@ -8,7 +8,7 @@ const SAVED: &str = "pr.author='current-author'\n\
     models.codex_smart='gpt-6.1-sol'\n\
     models.gemini_worker='gemini-4-neon-medium'\n\
     models.gemini_smart='gemini-4-neon-high'\n\
-    herdr.bin='/saved/herdr'\n\
+    herdr.bin='/Users/test/.local/bin/herdr'\n\
     herdr.socket='/saved/socket'\n";
 
 #[test]

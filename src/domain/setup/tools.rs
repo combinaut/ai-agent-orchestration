@@ -156,12 +156,13 @@ fn fields(draft: &Draft, detected: &Detection, first: bool) -> Result<Vec<Field>
     .map(|(key, label, fallback)| {
         let setting = setting(key)?;
         let saved = draft.value(setting);
-        let text =
-            if empty(saved) && (first || !saved.is_empty() || draft.note(setting) == "default") {
-                fallback
-            } else {
-                saved
-            };
+        let text = if key == "herdr.bin"
+            || empty(saved) && (first || !saved.is_empty() || draft.note(setting) == "default")
+        {
+            fallback
+        } else {
+            saved
+        };
         Ok(Field {
             key,
             label,

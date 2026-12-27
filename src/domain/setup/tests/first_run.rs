@@ -100,10 +100,10 @@ fn one_model_serves_both_tiers() {
 }
 #[test]
 fn disabled_codex_and_invalid_provider_list() {
-    let f = form("providers.enabled=['claude']\npr.author='me'\nherdr.bin='/mine'");
+    let f = form("providers.enabled=['claude']\npr.author='me'\nherdr.bin='/opt/herdr'");
     assert!(!f.enabled[1]);
     assert_eq!(f.fields[0].text, "me");
-    assert_eq!(f.fields[1].text, "/mine");
+    assert_eq!(f.fields[1].text, "/opt/herdr");
     let (_, draft) = save(&f);
     assert!(
         !draft
