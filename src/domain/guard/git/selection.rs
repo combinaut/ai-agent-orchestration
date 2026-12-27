@@ -87,6 +87,7 @@ fn rebase_branch<'a>(args: &[&'a str]) -> Option<&'a str> {
     let mut has_upstream = false;
     while let Some(word) = args.next() {
         match word {
+            "--root" => has_upstream = true,
             "--onto" | "-x" | "--exec" | "-s" | "--strategy" | "-X" | "--strategy-option"
             | "--empty" | "--whitespace" => {
                 args.next()?;

@@ -97,6 +97,8 @@ pub(super) const CHECKOUT: &[(&str, &str, bool)] = &[
     ("git rebase feat/cart main && git push", "feat/cart", false),
     ("git rebase main feat/cart && git push", "main", true),
     ("git rebase main && git push", "feat/cart", true),
+    ("git rebase --root main && git push", "feat/cart", false),
+    ("git rebase --root feat/cart && git push", "main", true),
     (
         "git rebase --onto main feat/cart && git push",
         "main",
