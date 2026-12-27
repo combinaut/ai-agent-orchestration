@@ -57,19 +57,12 @@ fn isolated_git_disables_fetching_from_promisor_remotes() -> Result<()> {
 }
 
 #[test]
-fn reports_deadline() -> Result<()> {
+fn kills_child_on_timeout() -> Result<()> {
     let job = Exec::cmd("sleep").arg("2").start()?;
     assert!(matches!(
         wait(&job, Duration::from_millis(25)),
         Err(Error::GitTimeout)
     ));
-    Ok(())
-}
-
-#[test]
-fn kills_child_on_timeout() -> Result<()> {
-    let job = Exec::cmd("sleep").arg("2").start()?;
-    assert!(wait(&job, Duration::from_millis(25)).is_err());
     assert!(!job.wait()?.success());
     Ok(())
 }

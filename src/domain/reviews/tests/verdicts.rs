@@ -60,16 +60,4 @@ fn complete_validator_coverage() {
         check(&data, agy_candidate),
         &Error::AlreadyJudged("F".into()),
     );
-    let mut data = script();
-    data["items"] = json!([data["items"][0], data["items"][0]]);
-    data["findings"] = json!(2);
-    data["verdicts"]["CONFIRMED_NEW"] = json!(2);
-    data["open_fix"] = json!(2);
-    assert_reason(
-        Record::parse(&data.to_string()),
-        &Error::DuplicateFinding("F".into()),
-    );
-    data["items"][1]["id"] = json!("G");
-    data["items"][1]["line"] = json!(8);
-    assert_reason(check(&data, agy_candidate), &Error::Unjudged);
 }

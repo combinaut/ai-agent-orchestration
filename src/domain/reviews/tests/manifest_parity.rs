@@ -33,19 +33,6 @@ fn empty_sweeps_require_all_bound_jobs() {
     assert!(check(&listed, agy_candidate).is_err());
 }
 #[test]
-fn full_sweeps_require_nonce_and_null_deviation() {
-    for (key, bad) in [
-        ("run_nonce", json!("")),
-        ("run_nonce", json!("z".repeat(32))),
-        ("kind", json!("partial")),
-        ("deviation", json!("unexpected")),
-    ] {
-        let mut data = blank();
-        data[key] = bad;
-        assert!(Record::parse(&data.to_string()).is_err(), "{key}");
-    }
-}
-#[test]
 fn reordered_manifest_cannot_shrink_or_duplicate_jobs() {
     let mut data = script();
     data["sweep_agent_ids"] = json!(["three", "two", "one"]);

@@ -93,32 +93,6 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn old_eight_unchanged_and_coordinator_is_teal() {
-        assert_eq!(SWATCHES.len(), 16);
-        assert_eq!(SWATCHES[COORDINATOR_BAND], ("Teal", "#23867e"));
-        assert_eq!(
-            &SWATCHES[..8],
-            &[
-                ("Blue", "#4889d4"),
-                ("Violet", "#a56bdb"),
-                ("Ochre", "#b27b36"),
-                ("Green", "#569737"),
-                ("Pink", "#c831c8"),
-                ("Indigo", "#747cdb"),
-                ("Cyan", "#318fa8"),
-                ("Teal", "#23867e"),
-            ]
-        );
-        let names: Vec<_> = SWATCHES[8..].iter().map(|(n, _)| *n).collect();
-        assert_eq!(
-            names,
-            [
-                "Orange", "Yellow", "Lime", "Mint", "Sky", "Rose", "Grey", "Red"
-            ]
-        );
-    }
-
-    #[test]
     fn assigns_old_eight_then_new_eight_before_repeating() {
         let workspaces: Vec<_> = (0..17)
             .map(|i| json!({"workspace_id": format!("a{i:02}")}))

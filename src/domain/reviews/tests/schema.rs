@@ -50,6 +50,7 @@ fn schema_refusals() {
     ))
     .unwrap();
     Record::parse(FIXTURE).unwrap();
+    assert_field("/run_nonce", &json!("z".repeat(32)));
     for (path, bad) in cases.as_object().unwrap() {
         assert_field(path, bad);
     }

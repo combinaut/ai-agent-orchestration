@@ -57,6 +57,8 @@ fn personal_requests_and_retry_visibility() {
     let mut done = json!({"u":{"heads":{"abcdefg":{"state":"done","at":"2026-01-01T00:00:00Z"}}}});
     p["timelineItems"] =
         json!({"nodes":[{"requestedReviewer":{"login":"me"},"createdAt":"2026-01-02T00:00:00Z"}]});
+    p["reviewRequests"] = json!({"nodes":[{"requestedReviewer":{"slug":"team"}}]});
+    assert_eq!(queue(&p, &done), Vec::<Value>::new());
     for who in ["copilot", "teammate", "me"] {
         p["reviewRequests"] = json!({"nodes":[{"requestedReviewer":{"login":who}}]});
         assert_eq!(snapshot(&[p.clone()], "me")["u"]["requested"], who == "me");

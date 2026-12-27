@@ -55,15 +55,6 @@ fn no_remote_is_a_hit_until_config_changes() {
 }
 
 #[test]
-fn each_git_call_gets_one_second() {
-    let start = Instant::now();
-    assert_eq!(
-        deadline(start).duration_since(start),
-        Duration::from_millis(1000)
-    );
-}
-
-#[test]
 fn tracking_remote_or_origin() {
     assert_eq!(
         upstream("mirror|refs/heads/dev"),

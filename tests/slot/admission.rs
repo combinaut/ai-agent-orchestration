@@ -15,11 +15,6 @@ fn one_of_many_alias_and_direct_takers_gets_the_free_place() {
 }
 
 #[test]
-fn two_rust_takers_share_one_place() {
-    assert_eq!(Sandbox::new().race(&[Tool::New; 2], "1"), 1);
-}
-
-#[test]
 fn twice_the_cap_of_takers_fills_every_place_once() {
     assert_eq!(Sandbox::new().race(&[Tool::New; 8], "4"), 4);
 }

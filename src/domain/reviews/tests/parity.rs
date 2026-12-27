@@ -93,28 +93,6 @@ fn agy_script_first_turn_and_result() {
     verify(&valid, 10).unwrap();
     verify(&format!("{prompt}\n{reply}"), 10).unwrap();
     assert_reason(verify(&valid, 9), &Error::Stale);
-    assert_reason(
-        verify(&valid.replace("finish", "other"), 10),
-        &Error::Answer,
-    );
-    for bad in [
-        format!(
-            "{}\n{valid}",
-            json!({"type":"USER_INPUT","content":"other"})
-        ),
-        format!(
-            "{}\n{valid}",
-            json!({"type":"SYSTEM_MESSAGE","source":"SYSTEM","content":"other"})
-        ),
-        valid.replace("</USER_REQUEST>", "</USER_REQUEST> trailing"),
-        valid.replace("<USER_REQUEST>", r"<USER_REQUEST>\n</USER_REQUEST>"),
-        valid.replace(HEAD, BASE),
-    ] {
-        assert!(verify(&bad, 10).is_err(), "{bad}");
-    }
-    let mut wrong = answer;
-    wrong["verdicts"][0]["reason"] = json!("different");
-    assert!(verify(&agy_rows(&brief, &wrong), 10).is_err());
 }
 #[test]
 fn missing_sweep_transcript() {

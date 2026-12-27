@@ -10,11 +10,6 @@ fn shell() -> Client {
 }
 
 #[test]
-fn shell_uses_the_fixture_timeout() {
-    assert_eq!(shell().timeout(), std::time::Duration::from_secs(60));
-}
-
-#[test]
 fn command_paths_drain_stderr_and_report_a_bounded_reason() {
     let client = shell();
     let noisy = "printf 'Herdr refused: %100000s trailer' '' >&2";

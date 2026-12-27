@@ -92,11 +92,3 @@ impl Queue {
         self.entries.push(entry(pr, kind, at, model));
     }
 }
-#[test]
-fn request_must_be_personal_and_newer() {
-    let mut pr = json!({"reviewRequests":{"nodes":[{"requestedReviewer":{"slug":"team"}}]},"timelineItems":{"nodes":[{"requestedReviewer":{"login":"Me"},"createdAt":"2026-12-21T00:00:00Z"}]}});
-    assert!(!again(&pr, "me", "2026-12-19T00:00:00Z"));
-    pr["reviewRequests"]["nodes"][0]["requestedReviewer"] = json!({"login":"me"});
-    assert!(again(&pr, "me", "2026-12-19T00:00:00Z"));
-    assert!(!again(&pr, "me", "2026-12-22T00:00:00Z"));
-}

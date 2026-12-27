@@ -26,19 +26,3 @@ fn missing(name: &str, system: &System) -> Error {
     }
     Error::Refused(format!("{name} not found. Run {install} {name}"))
 }
-
-#[test]
-fn dependency_fixes() {
-    for name in ["jq", "curl"] {
-        assert!(
-            missing(name, &System::Mac)
-                .to_string()
-                .ends_with(&format!("brew install {name}"))
-        );
-        assert!(
-            missing(name, &System::Linux)
-                .to_string()
-                .ends_with(&format!("sudo apt-get install {name}"))
-        );
-    }
-}

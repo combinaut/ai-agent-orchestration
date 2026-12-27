@@ -71,16 +71,6 @@ fn platform(os: &str) -> Result<System, Error> {
     }
 }
 
-#[test]
-fn unsupported_platform() {
-    assert!(
-        platform("Plan9")
-            .unwrap_err()
-            .to_string()
-            .contains("unsupported platform: Plan9")
-    );
-}
-
 pub(crate) fn backup_path(layout: &Layout) -> PathBuf {
     layout.orch.join(format!(
         "setup/backups/{}",

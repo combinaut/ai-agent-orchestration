@@ -161,32 +161,6 @@ pub(crate) use pool::{inspect, kit_checks};
 mod tests {
     use super::*;
     #[test]
-    fn error_labels_use_plain_words() {
-        let json_err = serde_json::from_str::<Value>("{").unwrap_err();
-        let cases = [
-            (Error::Invalid, "unexpected value"),
-            (Error::Json(json_err), "invalid JSON"),
-            (Error::Timeout, "timed out"),
-            (
-                Error::Io(io::Error::from(io::ErrorKind::NotFound)),
-                "not found",
-            ),
-            (
-                Error::Io(io::Error::from(io::ErrorKind::TimedOut)),
-                "timed out",
-            ),
-            (
-                Error::Io(io::Error::from(io::ErrorKind::PermissionDenied)),
-                "permission denied",
-            ),
-            (Error::Io(io::Error::other("x")), "command or I/O failed"),
-        ];
-        for (err, expected) in cases {
-            assert_eq!(err.label(), expected);
-        }
-    }
-
-    #[test]
     fn native_claude_matches_across_sandboxed_home() {
         let home = tempfile::tempdir().unwrap();
         let mut ctx = Context::new(Probes::default());

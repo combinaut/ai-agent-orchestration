@@ -44,7 +44,12 @@ fn non_executable_jq_does_not_satisfy_preflight() {
     let home = tempdir().unwrap();
     probe_file(&home.path().join("jq"), 0o600);
     let output = plan(home.path()).env("PATH", home.path()).output().unwrap();
-    assert_error(output, "jq not found");
+    let hint = if cfg!(target_os = "macos") {
+        "brew install jq"
+    } else {
+        "sudo apt-get install jq"
+    };
+    assert_error(output, &format!("jq not found. Run {hint}"));
 }
 
 #[test]
