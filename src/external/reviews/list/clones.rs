@@ -1,11 +1,10 @@
 use super::{Result, error, ledger};
 use crate::{
     domain::open_work::{Git, matches_remote},
-    external::open_work::Local,
+    external::{open_work::Local, paths::Paths},
 };
 use serde_json::Value;
 use std::{
-    env,
     path::Path,
     time::{Duration, Instant},
 };
@@ -31,11 +30,9 @@ pub(super) struct Clones {
 }
 impl Clones {
     pub(super) fn new() -> Result<Self> {
-        let home = env::home_dir().ok_or_else(|| error("missing HOME"))?;
-        let saved = ledger::read(&home.join(".claude/coordinator/open-work.json"))
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        let claude = Paths::for_settings().map_err(error)?.claude;
+        let file = claude.runtime_file(claude.root().join("coordinator/open-work.json"));
+        let saved = ledger::read(&file).ok().flatten().unwrap_or_default();
         let known = saved["clones"]
             .as_array()
             .into_iter()
@@ -48,7 +45,7 @@ impl Clones {
         Ok(Self {
             git,
             known,
-            home: home.display().to_string(),
+            home: claude.home().display().to_string(),
             current,
         })
     }

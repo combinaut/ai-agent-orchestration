@@ -66,11 +66,16 @@ fn unavailable_base() {
 }
 #[test]
 fn clone_order() {
+    for folder in [".claude/coordinator", ".orch/state/open-work"] {
+        check_clone_order(folder);
+    }
+}
+fn check_clone_order(folder: &str) {
     let f = Case::new();
     let root = f.path("").canonicalize().unwrap();
     let fork = root.join("clone");
     let sub = root.join("sub");
-    clones(&f, &root, &fork, &sub);
+    clones(&f, &root, &fork, &sub, folder);
     for expected in [&root, &fork] {
         let out = run(
             f.cmd()
@@ -93,18 +98,24 @@ fn clone_order() {
     assert_eq!(out.trim(), "upstream");
 }
 
-fn clones(f: &Case, root: &std::path::Path, fork: &std::path::Path, sub: &std::path::Path) {
+fn clones(
+    f: &Case,
+    root: &std::path::Path,
+    fork: &std::path::Path,
+    sub: &std::path::Path,
+    folder: &str,
+) {
     for path in [
         root.join(".git"),
         fork.join(".git"),
         sub.to_owned(),
-        root.join(".claude/coordinator"),
+        root.join(folder),
     ] {
         fs::create_dir_all(path).unwrap();
     }
     f.put("clone/remote", "upstream");
     f.put(
-        ".claude/coordinator/open-work.json",
+        &format!("{folder}/open-work.json"),
         &json!({"clones":[fork]}).to_string(),
     );
     f.put("search",&json!([{"url":URL,"number":1,"headRefOid":HEAD,"repository":{"nameWithOwner":"acme/app"}}]).to_string());
