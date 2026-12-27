@@ -13,7 +13,6 @@ pub(super) use branch::Branch;
 pub(super) enum Action {
     Switch,
     Push,
-    Step,
 }
 
 impl Action {
@@ -26,9 +25,6 @@ impl Action {
         match words.next()? {
             "switch" | "checkout" => Some(Self::Switch),
             "push" => Some(Self::Push),
-            "commit" | "status" | "add" | "rebase" | "merge" | "pull" | "fetch" | "restore" => {
-                Some(Self::Step)
-            }
             _ => None,
         }
     }
@@ -62,7 +58,7 @@ pub(super) fn check(
             r.switch(&args, &mut sequence.branch, direct);
             None
         }
-        ["symbolic-ref", "HEAD", _, ..] if r.same_tree(cwd) => {
+        words if branch::changes_head(words) && r.same_tree(cwd) => {
             sequence.branch = Branch::Unknown;
             None
         }

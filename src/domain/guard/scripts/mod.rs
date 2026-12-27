@@ -10,6 +10,7 @@ use super::{
     reasons::{BROAD_KILL, PRINTF_TOO_LARGE, SCRIPT_TOO_LARGE},
     shell::{self, Stage},
 };
+pub(super) use invocation::shell as is_shell;
 pub(super) use output::{printed, unescape};
 use std::{
     collections::HashSet,

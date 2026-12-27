@@ -120,3 +120,11 @@ impl Repo<'_> {
                         && matches!(mode.to_ascii_lowercase().as_str(), "upstream" | "tracking"))
     }
 }
+
+pub(super) fn changes_head(words: &[&str]) -> bool {
+    match words {
+        ["symbolic-ref", "HEAD", _, ..] => true,
+        ["branch", flags @ ..] => flags.iter().any(|f| matches!(*f, "-m" | "-M" | "--move")),
+        _ => false,
+    }
+}

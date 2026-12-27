@@ -25,4 +25,30 @@ pub(super) const CHECKOUT: &[(&str, &str, bool)] = &[
     ),
     ("git checkout feat/remote && git push", "main", true),
     ("git checkout remote && git push", "main", false),
+    (
+        "git checkout feat/cart && cargo test && git push",
+        "main",
+        true,
+    ),
+    (
+        "git switch -c fix/n && echo hi > new.txt && git add -A && git push -u origin HEAD",
+        "main",
+        true,
+    ),
+    (
+        "git switch -c fix/n && git stash pop && git cherry-pick feat/cart && git push",
+        "main",
+        true,
+    ),
+    (
+        "git switch -c fix/n && bash -c 'git switch main' && git push",
+        "main",
+        false,
+    ),
+    (
+        "git switch -c fix/n && git branch -M main && git push",
+        "main",
+        false,
+    ),
+    ("git switch -c fix/n && echo hi; git push", "main", false),
 ];

@@ -65,11 +65,12 @@ impl Branch {
         if before
             .last()
             .is_some_and(|s| matches!(s.end, End::Or | End::Pipe | End::PipeBoth))
-            || stage.name() == "cd"
+            || matches!(stage.name(), "cd" | "eval" | "source" | ".")
+            || super::scripts::is_shell(stage.name())
         {
             *self = Self::Unknown;
         } else if !stage.args.is_empty() {
-            *chained &= stage.end == End::And && stage.direct_git.is_some();
+            *chained &= stage.end == End::And;
         }
     }
 }

@@ -98,7 +98,7 @@ impl<'a> Invocation<'a> {
         skip
     }
 }
-pub(super) fn shell(name: &str) -> bool {
+pub(in crate::domain::guard) fn shell(name: &str) -> bool {
     matches!(
         name,
         "sh" | "bash" | "dash" | "ksh" | "zsh" | "fish" | "ash"

@@ -10,7 +10,7 @@ The guard checks text in a single tmux send-keys call and skips commands passed 
 
 ## Push after switching branches
 
-Use `&&` between a branch switch, your Git commands and the push. For example, `git switch -c fix/q && git commit -m x && git push -u origin HEAD` pushes the new branch. If the command starts on `main` or `master`, a semicolon or a separate line after the switch cannot establish that it succeeded.
+Use `&&` between a branch switch, intermediate commands and the push. For example, `git switch -c fix/q && git commit -m x && git push -u origin HEAD` pushes the new branch. If the command starts on `main` or `master`, a semicolon or a separate line after the switch cannot establish that it succeeded.
 
 On `main` or `master`, the guard treats `git checkout <word>` as a branch change only if a local or remote-tracking branch with that name already exists. If a fetch in the same command brings in the branch, run the push as a separate command.
 
