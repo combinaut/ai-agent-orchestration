@@ -72,12 +72,15 @@ impl Repo<'_> {
 
     fn features_only(&self, branch: &Branch) -> bool {
         match branch {
-            Branch::Original => {
+            Branch::Original
+            | Branch::Named {
+                features_only: true,
+                ..
+            } => {
                 let initial = self.branch();
                 !initial.is_empty() && !protected(&initial)
             }
-            Branch::Named { features_only, .. } => *features_only,
-            Branch::Unknown => false,
+            Branch::Named { .. } | Branch::Unknown => false,
         }
     }
 

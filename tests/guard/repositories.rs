@@ -184,3 +184,15 @@ fn check_hooks(home: &Home, command: &str, allow: bool) -> bool {
     let reply: Value = serde_json::from_str(&result.stdout_str()).unwrap();
     ok && reply["decision"] == if allow { "auto_approve" } else { "deny" }
 }
+
+#[test]
+fn conditional_cd_checks_each_starting_branch() {
+    let home = Home::new();
+    let repo = home.root.join("work");
+    git(&home.root, &["init", "-q", "-b", "feat/cart", "work"]);
+    for target in ["aa", "zz"] {
+        init_repo(&home.root.join(target));
+        let line = format!("x && cd ../{target} && git switch -c feat/next\ngit push");
+        super::approved_denial(&super::guard(&home, &repo, &line));
+    }
+}
