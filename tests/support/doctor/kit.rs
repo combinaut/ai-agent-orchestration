@@ -1,5 +1,12 @@
 use super::*;
 
+fn kit_doctor(home: &Path) -> Command {
+    std::os::unix::fs::symlink(which::which("git").unwrap(), home.join("git")).unwrap();
+    let mut cmd = doctor(home);
+    cmd.env("ORCH_INSTALL_DIR", env!("CARGO_MANIFEST_DIR"));
+    cmd
+}
+
 #[test]
 fn broken_settings_leave_integrations_unknown() {
     let root = tempfile::tempdir().unwrap();
@@ -27,8 +34,7 @@ fn broken_settings_leave_integrations_unknown() {
 fn missing_kit_components_have_separate_findings() {
     let root = tempfile::tempdir().unwrap();
     let home = root.path();
-    let output = doctor(home)
-        .env("ORCH_INSTALL_DIR", env!("CARGO_MANIFEST_DIR"))
+    let output = kit_doctor(home)
         .env("ORCH_PROVIDERS", "claude,codex")
         .output()
         .unwrap();
@@ -90,11 +96,7 @@ case "$*" in
   *) exit 1;;
 esac"#,
     );
-    let output = doctor(home)
-        .env("ORCH_INSTALL_DIR", env!("CARGO_MANIFEST_DIR"))
-        .env("ORCH_ENV", "herdr")
-        .output()
-        .unwrap();
+    let output = kit_doctor(home).env("ORCH_ENV", "herdr").output().unwrap();
     let data: Value = serde_json::from_slice(&output.stdout).unwrap();
     for name in ["Herdr settings", "Herdr plugins", "Herdr sidebar font"] {
         assert_eq!(data["checks"][name]["ok"], false, "{name}");
@@ -149,8 +151,7 @@ fn doctor_checks_planned_rules_and_gemini_guard() {
     fs::write(plugin.join("hooks.json"), "{}").unwrap();
     fs::create_dir_all(home.join(".claude/rules")).unwrap();
     fs::write(home.join(".claude/rules/personal.md"), "personal").unwrap();
-    let output = doctor(home)
-        .env("ORCH_INSTALL_DIR", env!("CARGO_MANIFEST_DIR"))
+    let output = kit_doctor(home)
         .env("ORCH_PROVIDERS", "claude,gemini")
         .output()
         .unwrap();

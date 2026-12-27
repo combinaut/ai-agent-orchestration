@@ -17,7 +17,7 @@ fn doctor(home: &Path) -> Command {
         .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
         .env("XDG_CONFIG_HOME", home.join(".config"))
         .env("HERDR_SOCKET_PATH", home.join("herdr.sock"))
-        .env("PATH", format!("{}:/usr/bin:/bin", home.display()))
+        .env("PATH", home)
         .args(["doctor", "--json"]);
     cmd
 }
@@ -29,7 +29,11 @@ fn fake(path: &Path, name: &str, body: &str) {
 #[test]
 fn empty_home_matches_saved_doctor() {
     let dir = tempfile::tempdir().unwrap();
-    let result = doctor(dir.path()).output().unwrap();
+    let tools = tempfile::tempdir().unwrap();
+    fake(tools.path(), "git", "exit 1");
+    let mut cmd = doctor(dir.path());
+    cmd.env("PATH", tools.path());
+    let result = cmd.output().unwrap();
     let expected: Value = serde_json::from_str(include_str!("fixtures/doctor.json")).unwrap();
     assert_eq!(result.status.code(), Some(1));
     assert_eq!(
@@ -38,12 +42,7 @@ fn empty_home_matches_saved_doctor() {
     );
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
     assert_eq!(
-        doctor(dir.path())
-            .arg("--unknown")
-            .output()
-            .unwrap()
-            .status
-            .code(),
+        cmd.arg("--unknown").output().unwrap().status.code(),
         Some(2)
     );
 }
@@ -92,7 +91,7 @@ fn advice_is_explicit_and_redacted() {
         "claude",
         r#"test "$1" = "-p" || exit 1
  printf '%s' "$*" > "$HOME/args"
- cat > "$HOME/input"
+ /bin/cat > "$HOME/input"
  echo suggestion"#,
     );
     let mut cmd = doctor(home);
