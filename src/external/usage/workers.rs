@@ -91,12 +91,17 @@ fn label(v: &Value) -> String {
         .into()
 }
 
-pub(crate) fn workers(paths: &ClaudePaths, stop: &dyn Fn() -> bool) -> Option<Vec<Worker>> {
+pub(crate) fn workers(
+    paths: &ClaudePaths,
+    enabled: &[Provider],
+    stop: &dyn Fn() -> bool,
+) -> Option<Vec<Worker>> {
     let agents = probe::list("agent", stop)?;
     let active: Vec<_> = agents["result"]["agents"]
         .as_array()?
         .iter()
         .filter_map(|r| Some((r, provider(r)?)))
+        .filter(|(_, p)| enabled.contains(p))
         .take(MAX + 1)
         .collect();
     if active.len() > MAX {
@@ -116,7 +121,11 @@ fn readings(
     labels: Option<&[Value]>,
 ) -> Vec<Worker> {
     let root = super::codex_home(paths.home());
-    let db = database(&root.join("state_5.sqlite"));
+    let db = active
+        .iter()
+        .any(|(_, p)| *p == Provider::Codex)
+        .then(|| database(&root.join("state_5.sqlite")))
+        .flatten();
     let store = paths.home().join(".gemini/antigravity-cli/conversations");
     let mut claimed: HashSet<_> = active
         .iter()

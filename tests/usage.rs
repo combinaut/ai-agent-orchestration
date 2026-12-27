@@ -62,6 +62,11 @@ fn saved_examples() {
         String::from_utf8(report.stdout).unwrap(),
         include_str!("fixtures/usage/report.out")
     );
+    fs::write(
+        home.path().join(".claude/orchestration.toml"),
+        "providers.enabled=['claude','codex','gemini']",
+    )
+    .unwrap();
     let color = run(home.path(), false, &["--line", "--color"], "");
     assert_eq!(color.stdout, include_bytes!("fixtures/usage/color.out"));
 }
@@ -119,4 +124,21 @@ fn same_cache_and_ledger() {
     fs::write(&cache, "{").unwrap();
     assert_eq!(run(home, false, &flags, ""), run(home, true, &flags, ""));
     assert_eq!(fs::read(cache).unwrap(), b"{");
+}
+
+#[test]
+fn line_tracks_enabled_providers_with_a_shared_cache() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    seed(home);
+    let config = home.join(".claude/orchestration.toml");
+    for (names, expected) in [
+        ("'claude'", "C 42%"),
+        ("'claude','gemini'", "C 42% · G ?"),
+        ("'claude','codex','gemini'", "C 42% · X 100%↑ · G ?"),
+    ] {
+        fs::write(&config, format!("providers.enabled=[{names}]")).unwrap();
+        let result = run(home, false, &["--line"], "");
+        assert_eq!(String::from_utf8(result.stdout).unwrap().trim(), expected);
+    }
 }

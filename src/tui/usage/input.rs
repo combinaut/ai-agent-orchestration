@@ -2,6 +2,16 @@ use super::{App, window};
 use crossterm::event::{Event, KeyCode as Key, MouseButton, MouseEventKind};
 
 impl App {
+    pub(super) fn set_providers(&mut self, providers: Vec<crate::Provider>) {
+        if self.providers == providers {
+            return;
+        }
+        let selected = self.tab.checked_sub(1).and_then(|i| self.providers.get(i));
+        let next = providers.iter().position(|p| Some(p) == selected);
+        self.providers = providers;
+        self.select(next.map_or(0, |i| i + 1));
+    }
+
     pub(super) fn input(&mut self, event: &Event) -> bool {
         if let Event::Mouse(m) = event {
             match m.kind {
@@ -18,6 +28,7 @@ impl App {
                 _ => {}
             }
         }
+        let count = self.providers.len() + 1;
         match window::key(event) {
             Some(Key::Esc | Key::Char('\x03')) => return true,
             Some(Key::Char('r')) => self.refresh(true),
@@ -27,8 +38,8 @@ impl App {
             Some(Key::Down) => self.scroll = self.scroll.saturating_add(1),
             Some(Key::PageUp) => self.scroll = self.scroll.saturating_sub(self.page),
             Some(Key::PageDown) => self.scroll = self.scroll.saturating_add(self.page),
-            Some(Key::Left) => self.select((self.tab + 3) % 4),
-            Some(Key::Right) => self.select((self.tab + 1) % 4),
+            Some(Key::Left) => self.select((self.tab + count - 1) % count),
+            Some(Key::Right) => self.select((self.tab + 1) % count),
             Some(Key::Char(c @ '1'..='4')) => self.select(c as usize - '1' as usize),
             _ => {}
         }
@@ -46,6 +57,9 @@ impl App {
         }
     }
     fn select(&mut self, tab: usize) {
+        if tab > self.providers.len() {
+            return;
+        }
         self.tab = tab;
         self.scroll = 0;
     }

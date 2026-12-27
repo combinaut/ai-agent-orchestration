@@ -31,6 +31,10 @@ pub(crate) fn report(paths: &ClaudePaths) -> String {
     format!("{weekly}\n{ledger}")
 }
 
+pub(crate) fn providers() -> Vec<crate::Provider> {
+    super::settings::resolved().map_or_default(|v| crate::Provider::enabled(&v["ORCH_PROVIDERS"]))
+}
+
 pub(crate) fn line(paths: &super::paths::Paths, color: bool, icons: bool) -> Option<String> {
     let cache = match super::publish::read(&paths.claude.usage_dir().join("usage-cache.json")) {
         Ok(data) => serde_json::from_str(&data).unwrap_or_default(),
@@ -38,7 +42,12 @@ pub(crate) fn line(paths: &super::paths::Paths, color: bool, icons: bool) -> Opt
         Err(_) => Value::Null,
     };
     let color = color && env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
+    let enabled = providers();
+    if enabled.is_empty() {
+        return None;
+    }
     Some(usage::line(
+        &enabled,
         &cache,
         now(),
         color,

@@ -116,7 +116,7 @@ See [settings](docs/settings.md) for named pages and editing keys.
 
 ## Track AI usage
 
-Press **prefix+shift+u** in Herdr to compare [remaining quotas and reset times](docs/usage.md) across providers.
+Press **prefix+shift+u** in Herdr to compare [remaining quotas and reset times](docs/usage.md) across enabled providers.
 
 ![AI usage by provider](docs/assets/screens/ai-usage.png)
 

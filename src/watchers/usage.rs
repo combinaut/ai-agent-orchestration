@@ -11,7 +11,7 @@ pub(super) fn scan(paths: &Paths) -> Result<()> {
 pub(super) fn refresh(paths: &Paths) -> Result<()> {
     let start = Instant::now();
     let stop = || start.elapsed() >= Duration::from_secs(30);
-    crate::external::usage::refresh(&paths.claude, &stop, false, None)?;
+    crate::external::usage::refresh(&paths.claude, &stop)?;
     if stop() {
         return Err(super::Error::Invalid(
             "usage refresh deadline exceeded".into(),

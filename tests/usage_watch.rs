@@ -24,7 +24,10 @@ fn command(home: &Path) -> Command {
     let paths = std::env::var_os("PATH").unwrap();
     let dirs = std::env::split_paths(&paths).filter(|p| !p.ends_with("mise/shims"));
     let path = std::env::join_paths(std::iter::once(home.to_path_buf()).chain(dirs)).unwrap();
-    cmd.env_clear().env("HOME", home).env("PATH", path);
+    cmd.env_clear()
+        .env("ORCH_PROVIDERS", "claude,codex,gemini")
+        .env("HOME", home)
+        .env("PATH", path);
     cmd
 }
 
@@ -62,21 +65,6 @@ fn matching_collections_and_shared_throttle() {
     assert_eq!(new["limits"]["codex"][0]["used"], 13.);
     assert_eq!(collect(home), new);
     assert_eq!(fs::read_to_string(home.join("hits")).unwrap(), "hit\nhit\n");
-}
-
-#[test]
-fn busy_collectors_skip_probes() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path();
-    let path = home.join(CACHE);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let lock = fs::File::create(path.with_extension("lock")).unwrap();
-    lock.lock().unwrap();
-    tool(home, "codex", "echo hit >> \"$HOME/hits\"");
-    tool(home, "agy", GEMINI);
-    assert!(command(home).status().unwrap().success());
-    assert!(!home.join("hits").exists());
-    assert!(!path.exists());
 }
 
 #[test]
@@ -190,3 +178,6 @@ fn migrated_usage_cache_keeps_its_alias() {
     assert!(current.is_file());
     assert!(current.with_extension("lock").is_file());
 }
+
+#[path = "usage_watch/providers.rs"]
+mod providers;

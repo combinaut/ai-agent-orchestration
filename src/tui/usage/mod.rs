@@ -5,7 +5,7 @@ mod pace;
 mod screen;
 use super::window::{self, Panel};
 use crate::{
-    UsageSnapshot,
+    Provider, UsageSnapshot,
     external::usage::{self, Worker},
     paths::Paths,
 };
@@ -34,6 +34,7 @@ struct Appearance {
 struct App {
     paths: Arc<Paths>,
     data: Update,
+    providers: Vec<Provider>,
     tab: usize,
     scroll: usize,
     pending: Option<JoinHandle<io::Result<Update>>>,
@@ -49,8 +50,8 @@ struct App {
 }
 
 impl App {
-    fn new(paths: Paths, auto: bool) -> Self {
-        let snapshot = UsageSnapshot::load(&paths.claude);
+    fn new(paths: Paths, auto: bool, providers: Vec<Provider>) -> Self {
+        let snapshot = UsageSnapshot::load_for(&paths.claude, &providers);
         Self {
             page: 0,
             close: ratatui::layout::Rect::default(),
@@ -64,6 +65,7 @@ impl App {
                 snapshot,
                 workers: None,
             },
+            providers,
             tab: 0,
             scroll: 0,
             pending: None,
@@ -79,17 +81,20 @@ impl App {
         if self.pending.is_some() {
             return;
         }
+        self.set_providers(usage::providers());
+        let providers = self.providers.clone();
         let paths = self.paths.clone();
         let stop = self.stop.clone();
         let mut snapshot = self.data.snapshot.clone();
         self.next = Instant::now() + PERIOD;
-        self.gemini = force || UsageSnapshot::gemini_due(&paths.claude);
+        self.gemini = providers.contains(&Provider::Gemini)
+            && (force || UsageSnapshot::gemini_due(&paths.claude));
         self.pending = thread::Builder::new()
             .spawn(move || {
                 let deadline = Instant::now() + PERIOD;
                 let cancelled = || stop.load(Ordering::Relaxed) || Instant::now() >= deadline;
-                snapshot.collect(&paths.claude, force, &cancelled)?;
-                let workers = usage::workers(&paths.claude, &cancelled);
+                snapshot.collect_for(&paths.claude, &providers, force, &cancelled)?;
+                let workers = usage::workers(&paths.claude, &providers, &cancelled);
                 Ok(Update { snapshot, workers })
             })
             .ok();
@@ -143,9 +148,11 @@ impl Panel for App {
 
 pub(crate) fn run() -> io::Result<ExitCode> {
     let paths = Paths::from_env().map_err(io::Error::other)?;
-    let mut app = App::new(paths, usage::auto_refresh());
+    let mut app = App::new(paths, usage::auto_refresh(), usage::providers());
     let deadline = Instant::now() + Duration::from_millis(500);
-    app.data.workers = usage::workers(&app.paths.claude, &|| Instant::now() >= deadline);
+    app.data.workers = usage::workers(&app.paths.claude, &app.providers, &|| {
+        Instant::now() >= deadline
+    });
     window::show("usage", &mut app)
 }
 

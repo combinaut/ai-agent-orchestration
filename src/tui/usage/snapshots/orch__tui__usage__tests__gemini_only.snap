@@ -1,0 +1,32 @@
+---
+source: src/tui/usage/tests.rs
+expression: "render_usage(&mut app, 44)"
+---
+ Overview   Gemini
+────────────────────────────────────────────
+ Gemini
+ refreshing…
+   5-hour     refreshing…
+   Weekly     refreshing…
+   Workers    refreshing…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ←→ tab  ↑↓ scroll  r refresh
+               [ esc close ]

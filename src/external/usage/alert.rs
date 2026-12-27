@@ -16,11 +16,11 @@ pub(crate) struct Alert {
     pub reset: f64,
 }
 
-pub(crate) fn avoided(path: &Path) -> Vec<(Provider, f64)> {
+pub(crate) fn avoided(path: &Path, providers: &[Provider]) -> Vec<(Provider, f64)> {
     let state = super::read(path).unwrap_or_default();
-    Provider::ALL
-        .into_iter()
-        .filter_map(|p| Some((p, avoidance(&state, p.name(), now())?)))
+    providers
+        .iter()
+        .filter_map(|&p| Some((p, avoidance(&state, p.name(), now())?)))
         .collect()
 }
 
@@ -52,7 +52,10 @@ impl Alert {
         let target = Provider::ALL
             .into_iter()
             .find(|p| self.data["suggestion"] == p.name())?;
-        (!avoided(&self.path).iter().any(|(p, _)| *p == target)).then_some(target)
+        (!avoided(&self.path, &Provider::ALL)
+            .iter()
+            .any(|(p, _)| *p == target))
+        .then_some(target)
     }
 
     pub(crate) fn update(&self, choice: Option<Response>) -> io::Result<bool> {

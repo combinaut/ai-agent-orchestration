@@ -108,8 +108,14 @@ fn weekly_selection_age_and_rounding() {
     let mut w = window(42.5);
     w["label"] = "Weekly".into();
     let data = json!({"limits":{"claude":[w],"codex":[{"label":"Weekly","bucket_id":"x","used":13,"observed":10000}],"gemini":[{"label":"Weekly","used":0,"observed":10001}]}});
-    assert_eq!(line(&data, 10000., false, false), "C 42% · X ? · G ?");
-    assert_eq!(line(&data, 31601., false, false), "C ? · X ? · G 0%");
+    assert_eq!(
+        line(&Provider::ALL, &data, 10000., false, false),
+        "C 42% · X ? · G ?"
+    );
+    assert_eq!(
+        line(&Provider::ALL, &data, 31601., false, false),
+        "C ? · X ? · G 0%"
+    );
 }
 
 #[test]

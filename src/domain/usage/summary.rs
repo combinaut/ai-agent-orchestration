@@ -60,12 +60,20 @@ pub(crate) fn sample_line(color: bool, icons: bool) -> String {
         .join(" · ")
 }
 
-pub(crate) fn line(cache: &Value, now: f64, color: bool, icons: bool) -> String {
-    Provider::ALL
-        .map(|p| {
+pub(crate) fn line(
+    providers: &[Provider],
+    cache: &Value,
+    now: f64,
+    color: bool,
+    icons: bool,
+) -> String {
+    providers
+        .iter()
+        .map(|&p| {
             let tag = tag(p, color, icons);
             let value = reading(&cache["limits"][p.name()], now, color);
             format!("{tag} {value}")
         })
+        .collect::<Vec<_>>()
         .join(" · ")
 }

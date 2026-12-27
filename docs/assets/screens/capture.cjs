@@ -59,7 +59,7 @@ function fixtures() {
     text: 'Ship the invoice fix now or after the audit?',
     answer: 'after the audit', failure: 'cannot reach Herdr', at: observed - 300,
   })
-  save('.claude/orchestration.toml', '[herdr]\ntodo_popup=true\nusage_popup=true\nquota_popup=true\n')
+  save('.claude/orchestration.toml', 'providers.enabled=["claude","codex","gemini"]\n[herdr]\ntodo_popup=true\nusage_popup=true\nquota_popup=true\n')
   save('.config/herdr/config.toml', '[theme]\nname = "tokyo-night"\n')
   save('.claude/settings.json', { outputStyle: 'concise' })
   save('atlas/.git/HEAD', 'ref: refs/heads/feat/search\n')
@@ -166,7 +166,7 @@ function statusSettingsFixture() {
   const limits = { claude: [weekly(58)], codex: [weekly(28)], gemini: [weekly(8)] }
   save('status-demo/.claude/coordinator/usage-cache.json', { limits, gemini_probed_at: observed })
   save('status-demo/.claude/settings.json', { outputStyle: 'trial' })
-  save('status-demo/.claude/orchestration.toml', '[statusline]\nblocks = ["model", "context", "repo", "style", "usage"]\n')
+  save('status-demo/.claude/orchestration.toml', 'providers.enabled=["claude","codex","gemini"]\n[statusline]\nblocks = ["model", "context", "repo", "style", "usage"]\n')
   const fonts = process.platform === 'darwin' ? 'Library/Fonts' : '.local/share/fonts'
   save(path.join('status-demo', fonts, path.basename(iconFont)), fs.readFileSync(iconFont))
   save('1.2.1/.git/HEAD', 'ref: refs/heads/main\n')
@@ -192,7 +192,7 @@ function panel(args, ready, opts = {}) {
     if (args === 'setup') answers.push(['Which AI tools', '\r'])
     if (args === 'todo --popup') answers.push(['5 open', 'a'])
     if (['Enter  install', 'start now'].includes(ready)) {
-      answers.push(['? Coordinator model', '\r'], ['? Architect model', '\r'.repeat(8)])
+      answers.push(['? Coordinator model', '\r'], ['? Architect model', '\r'.repeat(6)])
     }
     if (ready === 'start now') answers.push(['Enter  install', '\r'])
     const timer = setTimeout(() => {

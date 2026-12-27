@@ -11,7 +11,7 @@ fn popup_tabs_divider_and_close_reach_the_frame() {
     let home = tempfile::tempdir().unwrap();
     let paths =
         Paths::resolve(|key| (key == "HOME").then(|| home.path().as_os_str().into())).unwrap();
-    let mut app = App::new(paths, false);
+    let mut app = App::new(paths, false, crate::Provider::ALL.to_vec());
     app.appearance.color = false;
     for width in [44, 80, 94, 120, 200] {
         let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
@@ -39,7 +39,7 @@ fn tab_clicks_include_the_first_column_of_each_label() {
     let home = tempfile::tempdir().unwrap();
     let paths =
         Paths::resolve(|key| (key == "HOME").then(|| home.path().as_os_str().into())).unwrap();
-    let mut app = App::new(paths, false);
+    let mut app = App::new(paths, false, crate::Provider::ALL.to_vec());
     let claude = u16::try_from(app.tabs().spans[0].width()).unwrap() + 1;
     for width in [94, 44] {
         let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
@@ -108,7 +108,7 @@ fn setup_usage_app(home: &std::path::Path) -> App {
         .to_string(),
     )
     .unwrap();
-    let mut app = App::new(paths, false);
+    let mut app = App::new(paths, false, crate::Provider::ALL.to_vec());
     app.appearance.color = false;
     app
 }
@@ -166,4 +166,29 @@ fn limit_wraps_at_44_cols_without_cutting_reset_or_changing_80_and_94() {
         claude_collapsed.contains("closed this week"),
         "{claude_narrow}"
     );
+}
+
+#[test]
+fn tabs_follow_provider_identity_and_ignore_hidden_shortcuts() {
+    use crate::Provider::{self, Gemini};
+    use crossterm::event::{KeyCode as Key, KeyEvent};
+    let home = tempfile::tempdir().unwrap();
+    let mut app = setup_usage_app(home.path());
+    let press = |key: Key| Event::Key(KeyEvent::from(key));
+    app.input(&press(Key::Left));
+    assert_eq!(app.tab, 3);
+    app.set_providers(vec![Gemini]);
+    assert_eq!(app.tab, 1);
+    app.input(&press(Key::Char('3')));
+    assert_eq!(app.tab, 1);
+    app.input(&press(Key::Right));
+    assert_eq!(app.tab, 0);
+    insta::assert_snapshot!("gemini_only", render_usage(&mut app, 44));
+    app.input(&left_click(12));
+    assert_eq!(app.tab, 1);
+    app.set_providers(Provider::enabled("claude"));
+    assert_eq!(app.tab, 0);
+    insta::assert_snapshot!("claude_only", render_usage(&mut app, 44));
+    app.set_providers(Provider::ALL.to_vec());
+    assert!(render_usage(&mut app, 80).contains("Codex"));
 }

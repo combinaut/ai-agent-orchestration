@@ -37,10 +37,7 @@ impl Quota {
         if settings["ORCH_HERDR_QUOTA_POPUP"] == "0" {
             return None;
         }
-        let enabled = settings["ORCH_PROVIDERS"]
-            .split(',')
-            .filter_map(|name| Provider::ALL.into_iter().find(|p| p.name() == name))
-            .collect();
+        let enabled = Provider::enabled(&settings["ORCH_PROVIDERS"]);
         let models = ["ORCH_GEMINI_WORKER_MODEL", "ORCH_GEMINI_SMART_MODEL"]
             .map(|k| settings[k].to_ascii_lowercase());
         Some(Self {

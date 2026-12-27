@@ -29,7 +29,7 @@ impl App {
     pub(super) fn tabs(&self) -> Line<'static> {
         let mut tabs = Vec::new();
         for (index, p) in std::iter::once(None)
-            .chain(Provider::ALL.map(Some))
+            .chain(self.providers.iter().copied().map(Some))
             .enumerate()
         {
             let label = p.map_or_else(|| "Overview".into(), |p| self.label(p));
@@ -147,7 +147,7 @@ impl App {
         let mut body = vec![];
         let time = now();
         if self.tab == 0 {
-            for (p, until) in avoided(&self.paths.quota()) {
+            for (p, until) in avoided(&self.paths.quota(), &self.providers) {
                 body.extend(crate::tui::widgets::wrap::wrap_after_prefix(
                     format!(
                         "New workers avoid {} until {}",
@@ -159,13 +159,13 @@ impl App {
                     w,
                 ));
             }
-            for p in Provider::ALL {
+            for &p in &self.providers {
                 body.extend(self.section(p, time, width));
                 body.push(Line::default());
             }
             body.pop();
         } else {
-            body = self.section(Provider::ALL[self.tab - 1], time, width);
+            body = self.section(self.providers[self.tab - 1], time, width);
         }
         if !self.error.is_empty() {
             body.insert(0, self.styled(theme::clean(&self.error), Color::Red).into());

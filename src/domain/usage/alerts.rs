@@ -79,7 +79,7 @@ impl Quota {
     }
 
     pub(super) fn first(&self, state: &Value, now: f64) -> Option<Value> {
-        Provider::ALL.into_iter().find_map(|p| {
+        self.enabled.iter().find_map(|&p| {
             self.cache
                 .limits(p)
                 .iter()

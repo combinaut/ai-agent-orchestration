@@ -6,7 +6,7 @@ fn preview_values(dir: &std::path::Path, repo: &str, color: bool, icons: bool) -
     let root = dir.join(".claude");
     let cache = fs::read(root.join("coordinator/usage-cache.json")).unwrap();
     let cache = serde_json::from_slice(&cache).unwrap();
-    let usage = crate::domain::usage::line(&cache, 1_000_000., color, icons);
+    let usage = crate::domain::usage::line(&crate::Provider::ALL, &cache, 1_000_000., color, icons);
     Preview::from_files(&dir.join(repo), &root, Some(usage))
 }
 

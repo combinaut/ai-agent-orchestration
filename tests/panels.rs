@@ -165,7 +165,6 @@ fn usage_q_keeps_it_open_and_escape_closes_after_switching_tabs() {
         "Overview",
         "Claude",
         "Codex",
-        "Gemini",
         "Pro",
         "75.0% left",
         "25% in reserve",
@@ -174,6 +173,7 @@ fn usage_q_keeps_it_open_and_escape_closes_after_switching_tabs() {
     ] {
         assert!(first.contains(expected), "{expected}: {first}");
     }
+    assert!(!first.contains("Gemini"));
     assert!(!first.contains("mail@example.org"));
     assert!(next.contains("mail@example.org"), "{next}");
 }

@@ -38,6 +38,13 @@ pub enum Provider {
 impl Provider {
     /// Providers in display order.
     pub const ALL: [Self; 3] = [Self::Claude, Self::Codex, Self::Gemini];
+    pub(crate) fn enabled(names: &str) -> Vec<Self> {
+        Self::ALL
+            .into_iter()
+            .filter(|p| names.split(',').any(|name| name == p.name()))
+            .collect()
+    }
+
     /// Cache key.
     #[must_use]
     pub fn name(self) -> &'static str {

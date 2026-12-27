@@ -35,7 +35,7 @@ fn pass(signal: &AtomicUsize) -> io::Result<()> {
 
 fn refresh(paths: &Paths, signal: &AtomicUsize, deadline: Instant) -> io::Result<()> {
     let stop = || signal.load(Ordering::Relaxed) != 0 || Instant::now() >= deadline;
-    collect::refresh(&paths.claude, &stop, false, None)?;
+    collect::refresh(&paths.claude, &stop)?;
     if stop() && signal.load(Ordering::Relaxed) == 0 {
         return Err(io::Error::new(
             io::ErrorKind::TimedOut,

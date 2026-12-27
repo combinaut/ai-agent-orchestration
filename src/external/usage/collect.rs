@@ -1,5 +1,5 @@
 use super::{ClaudePaths, files, now, probe, read, rollouts};
-use crate::{Account, UsageSnapshot, domain::usage::Cache};
+use crate::{Account, Provider, UsageSnapshot, domain::usage::Cache};
 use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
 use std::{fs, io, path::Path};
@@ -8,16 +8,20 @@ fn save(dir: &Path, path: &Path, cache: &Cache) -> io::Result<()> {
     crate::external::publish::replace_synced(dir, path, format!("{}\n", cache.encode()).as_bytes())
 }
 
-pub(crate) fn refresh(
+pub(crate) fn refresh(paths: &ClaudePaths, stop: &dyn Fn() -> bool) -> io::Result<()> {
+    refresh_for(&super::providers(), paths, stop, false, None)
+}
+
+fn refresh_for(
+    enabled: &[Provider],
     paths: &ClaudePaths,
     stop: &dyn Fn() -> bool,
     force: bool,
     account: Option<&mut Account>,
 ) -> io::Result<()> {
-    if stop() {
+    if stop() || enabled.is_empty() {
         return Ok(());
     }
-    let root = paths.root();
     let start = now();
     let dir = paths.usage_dir();
     fs::create_dir_all(&dir)?;
@@ -26,14 +30,18 @@ pub(crate) fn refresh(
         return Ok(());
     };
     let mut cache = Cache::parse(&read(&path).unwrap_or_default());
-    cache.claude = files::samples(root, start, stop).limits();
-    let reply = probe::codex(stop, account);
-    let observed = now();
-    cache.codex(reply.as_ref(), observed, || {
-        let home = super::codex_home(paths.home());
-        rollouts::recent(&home, observed, stop)
-    });
-    if (force || cache.due(start)) && !stop() {
+    if enabled.contains(&Provider::Claude) {
+        cache.claude = files::samples(paths.root(), start, stop).limits();
+    }
+    if enabled.contains(&Provider::Codex) {
+        let reply = probe::codex(stop, account);
+        let observed = now();
+        cache.codex(reply.as_ref(), observed, || {
+            let home = super::codex_home(paths.home());
+            rollouts::recent(&home, observed, stop)
+        });
+    }
+    if enabled.contains(&Provider::Gemini) && (force || cache.due(start)) && !stop() {
         let report = probe::gemini(stop).unwrap_or_default();
         cache.gemini(&report, start, now());
     }
@@ -59,11 +67,19 @@ impl UsageSnapshot {
     /// Loads saved readings without running providers.
     #[must_use]
     pub fn load(paths: &ClaudePaths) -> Self {
-        let bytes = files::ledger(paths.root()).ok();
+        Self::load_for(paths, &super::providers())
+    }
+
+    pub(crate) fn load_for(paths: &ClaudePaths, enabled: &[Provider]) -> Self {
+        let claude = enabled.contains(&Provider::Claude);
+        let bytes = claude.then(|| files::ledger(paths.root()).ok()).flatten();
         let ledger = bytes.as_deref().map(String::from_utf8_lossy);
         Self::saved(
             &cached(paths),
-            &config(paths.home()).unwrap_or_default(),
+            &claude
+                .then(|| config(paths.home()))
+                .flatten()
+                .unwrap_or_default(),
             ledger.as_deref(),
             Timestamp::now(),
             TimeZone::system(),
@@ -81,12 +97,22 @@ impl UsageSnapshot {
         force: bool,
         stop: &dyn Fn() -> bool,
     ) -> io::Result<()> {
+        self.collect_for(paths, &super::providers(), force, stop)
+    }
+
+    pub(crate) fn collect_for(
+        &mut self,
+        paths: &ClaudePaths,
+        enabled: &[Provider],
+        force: bool,
+        stop: &dyn Fn() -> bool,
+    ) -> io::Result<()> {
         let mut profile = self.codex.clone();
-        refresh(paths, stop, force, Some(&mut profile))?;
+        refresh_for(enabled, paths, stop, force, Some(&mut profile))?;
         if stop() {
             return Ok(());
         }
-        let next = Self::load(paths);
+        let next = Self::load_for(paths, enabled);
         self.merge(next);
         self.codex = profile;
         Ok(())

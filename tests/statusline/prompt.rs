@@ -88,6 +88,15 @@ fn summary() {
     let weekly = |used: i32| json!([{"label":"Weekly","used":used,"reset":now+302_400.0,"duration":604_800,"observed":now}]);
     let data = json!({"gemini_probed_at":now,"limits":{"claude":weekly(96),"codex":weekly(58),"gemini":weekly(24)}});
     fs::write(dir.join("usage-cache.json"), data.to_string()).unwrap();
+    assert_eq!(
+        render(d, &prompt(), &[vars[0], ("NO_COLOR", "1")]),
+        "C 96%↑ · X 58%↑\n"
+    );
+    fs::write(
+        d.join(".claude/orchestration.toml"),
+        "models.gemini_worker='gemini-test'",
+    )
+    .unwrap();
     let colored = render(d, &prompt(), &vars);
     assert!(colored.contains("\x1b[38;2;202;67;63m96%"), "{colored:?}");
     assert!(colored.contains("\x1b[38;2;56;128;74m24%"));
