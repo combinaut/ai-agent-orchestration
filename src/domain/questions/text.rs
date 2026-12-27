@@ -1,3 +1,4 @@
+pub(crate) use crate::domain::normalize_spaces;
 use std::collections::BTreeMap;
 
 pub(crate) struct Question {
@@ -56,9 +57,6 @@ impl Question {
             None => Some(id.to_string()),
         }
     }
-}
-pub(crate) fn normalize_spaces(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn option(line: &str) -> Option<(char, &str)> {

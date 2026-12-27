@@ -1,26 +1,6 @@
 use super::{FIVE, Provider, Quota, WEEK, Window, window::Pace};
-use crate::domain::settings::avoidance;
+use crate::domain::{json::ascii_json, settings::avoidance};
 use serde_json::{Value, json};
-use std::fmt::Write;
-
-fn key_text(item: Option<&str>) -> String {
-    let mut text = String::new();
-    for ch in json!(item).to_string().chars() {
-        if ch < '\u{7f}' {
-            text.push(ch);
-            continue;
-        }
-        escape(&mut text, ch);
-    }
-    text
-}
-
-fn escape(text: &mut String, ch: char) {
-    for unit in ch.encode_utf16(&mut [0; 2]) {
-        let _ = write!(text, "\\u{unit:04x}");
-    }
-}
-
 pub(super) fn ready(state: &Value, key: &str, now: f64) -> bool {
     state["windows"]
         .get(key)
@@ -82,8 +62,8 @@ impl Quota {
             "[\"{}\", {:.0}, {}, {}, {reset:?}]",
             p.name(),
             w.duration?,
-            key_text(w.bucket.as_deref()),
-            key_text(w.group.as_deref())
+            ascii_json(&json!(w.bucket), usize::MAX),
+            ascii_json(&json!(w.group), usize::MAX)
         );
         if !ready(state, &key, now) {
             return None;

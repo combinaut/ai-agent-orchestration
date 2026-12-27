@@ -113,7 +113,7 @@ fn identity(pid: ProcessId) -> Option<Identity> {
 #[cfg(target_os = "macos")]
 fn text(bytes: impl Iterator<Item = u8>) -> String {
     let bytes: Vec<u8> = bytes.take_while(|byte| *byte != 0).collect();
-    one_line(&String::from_utf8_lossy(&bytes))
+    crate::domain::normalize_spaces(&String::from_utf8_lossy(&bytes))
 }
 
 #[cfg(target_os = "linux")]
@@ -124,12 +124,8 @@ fn identity(pid: ProcessId) -> Option<Identity> {
     let (head, fields) = stat.rsplit_once(") ")?;
     Some(Identity {
         start: fields.split_whitespace().nth(19)?.to_owned(),
-        name: one_line(head.split_once('(')?.1),
+        name: crate::domain::normalize_spaces(head.split_once('(')?.1),
     })
-}
-
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+use super::variable;
 pub(crate) use crate::external::setup::child::Probes;
 use crate::{
     domain::{
@@ -62,9 +63,6 @@ impl Error {
             _ => self.to_string(),
         }
     }
-}
-fn variable(key: &str) -> Option<String> {
-    env::var(key).ok().filter(|s| !s.is_empty())
 }
 fn read(path: &Path) -> Result<String> {
     if path.metadata()?.len() > 16 * 1024 * 1024 {

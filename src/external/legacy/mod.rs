@@ -1,3 +1,4 @@
+use super::variable;
 mod map;
 use crate::{
     domain::{
@@ -13,9 +14,6 @@ use std::{
     time::{Duration, Instant},
 };
 use subprocess::Exec;
-pub(crate) fn variable(key: &str) -> Option<String> {
-    env::var(key).ok().filter(|s| !s.is_empty())
-}
 
 struct Session(Instant);
 impl Session {

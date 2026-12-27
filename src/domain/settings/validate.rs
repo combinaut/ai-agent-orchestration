@@ -2,22 +2,10 @@ use super::{
     lists,
     schema::{Kind, Setting},
 };
-use std::fmt::Write;
 use toml::de::{DeInteger, DeValue as Value};
 
 pub(crate) fn quoted(value: &str) -> String {
-    let mut result = String::new();
-    for unit in serde_json::Value::String(value.into())
-        .to_string()
-        .encode_utf16()
-    {
-        if let Ok(byte @ 0..=126) = u8::try_from(unit) {
-            result.push(char::from(byte));
-        } else {
-            let _ = write!(result, "\\u{unit:04x}");
-        }
-    }
-    result
+    crate::domain::json::ascii_json(&serde_json::Value::String(value.into()), usize::MAX)
 }
 
 pub(super) fn text(kind: Kind, value: &str) -> Result<(), String> {

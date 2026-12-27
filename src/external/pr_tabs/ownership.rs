@@ -1,4 +1,5 @@
 use super::{herdr, log_override};
+use crate::external::now;
 use crate::{
     domain::{open_work, open_work::owners, settings::Values},
     external::{
@@ -10,7 +11,7 @@ use crate::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{self, Write};
-use std::{env, fs, fs::File, io::Read, path::Path, time::SystemTime};
+use std::{env, fs, fs::File, io::Read, path::Path};
 
 const CACHE_TTL: f64 = 30.;
 const CACHE_BYTES: u64 = 1024 * 1024;
@@ -179,11 +180,4 @@ fn discover_owners(values: &Values) -> Option<Value> {
         .collect::<std::collections::BTreeMap<_, _>>();
     merged.extend(branches);
     Some(json!(merged))
-}
-
-pub(super) fn now() -> f64 {
-    SystemTime::UNIX_EPOCH
-        .elapsed()
-        .unwrap_or_default()
-        .as_secs_f64()
 }

@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Result<()> {
-    let values = crate::external::settings::values().map_err(|e| Error::Invalid(e.to_string()))?;
+    let values = super::values()?;
     let dir = questions::directory(&values, paths);
     let guard = if db.preview || !dir.is_dir() {
         None

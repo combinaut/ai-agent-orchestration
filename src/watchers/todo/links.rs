@@ -1,42 +1,10 @@
 use super::{Alert, BTreeMap, State, Status};
+use crate::domain::todo::target::{Link, parse};
 use crate::{
     domain::reviews::github::{Gh, Request, Time},
     external::github,
 };
-use regex::Regex;
 use serde_json::Value;
-use std::sync::LazyLock;
-
-#[derive(Clone)]
-struct Link {
-    url: String,
-    endpoint: String,
-}
-fn parse(text: &str) -> Option<Link> {
-    static CHOICE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"\[\d+:").unwrap_or_else(|_| unreachable!()));
-    static TARGET: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-            r"(?i)^(?:https?://)?(?:www\.)?github\.com/([\w.-]+/[\w.-]+)/(pull|issues)/(\d+)$",
-        )
-        .unwrap_or_else(|_| unreachable!())
-    });
-    let (label, target) = text.rsplit_once(" -> ")?;
-    if CHOICE.is_match(label) {
-        return None;
-    }
-    let target = target.to_lowercase();
-    let caps = TARGET.captures(&target)?;
-    let (repo, kind, id) = (&caps[1], &caps[2], &caps[3]);
-    if repo.split('/').any(|s| matches!(s, "." | "..")) {
-        return None;
-    }
-    let api = if kind == "pull" { "pulls" } else { "issues" };
-    Some(Link {
-        url: format!("https://github.com/{repo}/{kind}/{id}"),
-        endpoint: format!("repos/{repo}/{api}/{id}"),
-    })
-}
 fn lookup(client: &impl Gh, link: &Link, end: Time) -> Option<&'static str> {
     let args = ["api".into(), link.endpoint.clone()];
     let response = client
@@ -157,9 +125,6 @@ fn closed(id: &str, link: &Link, reason: &str) -> Alert {
         link.url
     ))
 }
-pub(super) fn url(text: &str) -> Option<String> {
-    Some(parse(text)?.url)
-}
 fn eligible(
     next: &mut State,
     now: i64,
@@ -183,15 +148,4 @@ fn eligible(
     links
 }
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn explicit_choice_excludes_auto_close() {
-        assert!(parse("task [1: yes] -> https://github.com/a/b/pull/42").is_none());
-        assert_eq!(
-            parse("task -> github.com/a/b/pull/42").unwrap().endpoint,
-            "repos/a/b/pulls/42"
-        );
-        assert!(parse("task -> github.com/a/b/issues/42/extra").is_none());
-    }
-}
+mod tests;

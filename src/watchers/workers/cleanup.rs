@@ -23,10 +23,7 @@ pub(super) fn after_save(
     if !dir.is_dir() || !s.roster.owners_known {
         return Ok(());
     }
-    let panel = match s.cfg["ORCH_USER_QUESTIONS_DIR"].as_str() {
-        "" => root.join("questions"),
-        p => p.into(),
-    };
+    let panel = crate::external::questions::directory(&s.cfg, paths);
     let Some(work) = live_work(s) else {
         return Ok(());
     };

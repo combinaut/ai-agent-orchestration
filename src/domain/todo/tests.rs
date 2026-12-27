@@ -86,6 +86,13 @@ fn only_unambiguous_targets_are_cached() {
         "[1: Yes] -> github.com/o/r/pull/1",
         "github.com/o/r/issues/1",
         "read -> github.com/o/r/issues/1/",
+        "read -> github.com/./r/issues/1",
+        "read -> github.com/../r/pull/1",
+        "read -> github.com/o/./pull/1",
+        "read -> github.com/o/../issues/1",
+        "read -> github.com/o/r/issues/１",
+        "read -> github.com/o/r/issues/1 ",
+        "read [１: Yes] -> github.com/o/r/issues/1",
     ] {
         assert_eq!(target::link(body), None);
     }

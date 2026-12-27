@@ -9,10 +9,7 @@ pub(crate) fn resume(paths: &Paths, id: &str, alert: i64, now: i64) -> Result<bo
     signals::validate(id).map_err(|e| Error::Invalid(e.to_string()))?;
     let cfg = settings::values().map_err(|e| Error::Invalid(e.to_string()))?;
     let root = paths.claude.root().join("coordinator");
-    let panel = match cfg["ORCH_USER_QUESTIONS_DIR"].as_str() {
-        "" => root.join("questions"),
-        p => p.into(),
-    };
+    let panel = crate::external::questions::directory(&cfg, paths);
     let path = root.join("worker-signals").join(format!("{id}.json"));
     let roster = roster::collect(&cfg)?;
     if !roster.owners_known {

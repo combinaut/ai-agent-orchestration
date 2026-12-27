@@ -1,3 +1,4 @@
+pub(crate) use super::publish::remove_if_exists as clear_pending;
 use super::{paths::Paths, publish};
 use crate::domain::agents::{Groups, Snapshot};
 use serde_json::{Value, json};
@@ -23,13 +24,6 @@ pub(crate) struct Session {
 }
 pub(crate) fn pending_sidebar(root: &Path) -> PathBuf {
     root.join("setup/journal/pending-sidebar")
-}
-
-pub(crate) fn clear_pending(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        result => result,
-    }
 }
 
 pub(crate) fn order_path(root: &Path, socket: &Path) -> PathBuf {

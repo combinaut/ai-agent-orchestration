@@ -1,3 +1,4 @@
+use super::variable;
 use crate::domain::setup::{
     Checkout, Destination, Entry, Error, Facts, Herdr, Instructions, Integration, Inventory,
     Layout, System, Units, config::Settings, targets,
@@ -40,10 +41,6 @@ mod settings;
 use checkout::{Source, checkout, git};
 use paths::layout;
 use settings::settings;
-
-fn variable(key: &str) -> Option<String> {
-    env::var(key).ok().filter(|s| !s.is_empty())
-}
 
 fn required_home() -> Result<PathBuf, Error> {
     variable("HOME")

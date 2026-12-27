@@ -26,3 +26,14 @@ pub(crate) mod transcripts;
 pub(crate) mod update;
 pub(crate) mod usage;
 pub(crate) mod watch;
+
+pub(crate) fn variable(key: &str) -> Option<String> {
+    std::env::var(key).ok().filter(|s| !s.is_empty())
+}
+
+fn now() -> f64 {
+    std::time::SystemTime::UNIX_EPOCH
+        .elapsed()
+        .unwrap_or_default()
+        .as_secs_f64()
+}

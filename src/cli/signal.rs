@@ -56,21 +56,11 @@ pub(super) enum Signal {
 }
 
 fn store(values: &crate::domain::settings::Values) -> Result<Store> {
-    let root = Paths::from_env()
-        .map_err(|e| Error::Message(e.to_string()))?
-        .claude
-        .root()
-        .join("coordinator");
-    let panel = &values["ORCH_USER_QUESTIONS_DIR"];
-    let store = Store {
-        dir: root.join("worker-signals"),
-        panel: if panel.is_empty() {
-            root.join("questions")
-        } else {
-            panel.into()
-        },
-    };
-    Ok(store)
+    let paths = Paths::from_env().map_err(|e| Error::Message(e.to_string()))?;
+    Ok(Store {
+        dir: paths.claude.root().join("coordinator/worker-signals"),
+        panel: crate::external::questions::directory(values, &paths),
+    })
 }
 pub(super) fn run(action: Signal) -> Result<()> {
     let values = settings::values()?;

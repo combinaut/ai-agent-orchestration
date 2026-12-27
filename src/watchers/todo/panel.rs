@@ -143,7 +143,7 @@ fn sync_links(data: &mut Value, state: &State) {
     let mut links = json!({});
     let mut closed = json!({});
     for (id, text) in &state.active {
-        let Some(url) = super::links::url(text) else {
+        let Some(url) = crate::domain::todo::target::link(text) else {
             continue;
         };
         if state.since.contains_key(&format!("closed:{id}")) {

@@ -1,4 +1,5 @@
-use super::ownership::{now, read};
+use super::ownership::read;
+use crate::external::now;
 use std::{collections::HashSet, fs, path::Path};
 
 const QUESTION_BYTES: u64 = 64 * 1024;

@@ -25,10 +25,7 @@ pub(super) fn scan(paths: &Paths) -> Result<()> {
         paths.claude.root(),
         &cfg["ORCH_USER_TODO_STATUS_DIR"],
     );
-    let slots = match cfg["ORCH_HEAVY_SLOTS_DIR"].as_str() {
-        "" => paths.slot_dir(),
-        s => s.into(),
-    };
+    let slots = super::slot_dir(paths, &cfg);
     let result = work
         .map_err(|e| Error::Invalid(format!("open work: {e}")))
         .and_then(|work| summary(&work, &dir, &slots));
@@ -121,10 +118,7 @@ fn waiting(
     id: &str,
     name: &str,
 ) -> Result<Option<bool>> {
-    let names = crate::external::status_file::filename(id)
-        .into_iter()
-        .chain([format!("Architect::{name}.md"), format!("{name}.md")]);
-    for file in names {
+    for file in super::status_files(id, name) {
         let Some(status) = records.get(&file) else {
             continue;
         };

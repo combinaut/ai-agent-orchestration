@@ -1,4 +1,4 @@
-use crate::external::legacy::{map, variable};
+use crate::external::{legacy::map, variable};
 use std::process::ExitCode;
 
 #[derive(clap::Subcommand)]

@@ -8,10 +8,7 @@ use std::{fs, io, path::Path};
 
 pub(super) fn directory(cfg: &super::Values) -> Result<std::path::PathBuf> {
     let path = crate::paths::Paths::from_env().map_err(|e| Error::Invalid(e.to_string()))?;
-    Ok(match cfg["ORCH_HEAVY_SLOTS_DIR"].as_str() {
-        "" => path.slot_dir(),
-        dir => dir.into(),
-    })
+    Ok(crate::watchers::slot_dir(&path, cfg))
 }
 pub(super) fn take(dir: &Path, now: i64) -> Result<(Vec<Alert>, Option<std::path::PathBuf>)> {
     let claim = dir.join(".events.claim.orch");

@@ -157,10 +157,7 @@ pub(super) fn paused(
     let mut paused = super::BTreeSet::new();
     for row in roster.rows.iter().filter(|r| r.role == "architect") {
         let name = row.name.strip_prefix("Architect::").unwrap_or(&row.name);
-        let files = status_file::filename(&row.workspace)
-            .into_iter()
-            .chain([format!("Architect::{name}.md"), format!("{name}.md")]);
-        let status = files
+        let status = crate::watchers::status_files(&row.workspace, name)
             .filter(|file| !file.contains('/'))
             .find_map(|file| super::watch::read(&dir.join(file), 256 * 1024).ok());
         if status.as_deref().is_some_and(crate::watchers::todo::paused) {

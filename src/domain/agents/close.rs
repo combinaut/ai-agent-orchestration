@@ -1,8 +1,6 @@
 use super::{Error, Result, Value, providers};
+pub(crate) use crate::domain::normalize_spaces as cell;
 
-pub(crate) fn cell(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
 pub(crate) fn safe(name: &str) -> bool {
     !matches!(name, "" | "." | "..") && !name.contains(['/', '\\', '\0'])
 }

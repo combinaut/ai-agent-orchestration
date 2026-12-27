@@ -1,9 +1,6 @@
 use crate::domain::pr_tabs::Result;
 use serde_json::Value;
-use std::{
-    fmt::Write as _,
-    io::{self, Read, Write},
-};
+use std::io::{self, Read, Write};
 
 const REQUEST_BYTES: u32 = 64 * 1024;
 const REPLY_BYTES: usize = 1024 * 1024;
@@ -28,30 +25,8 @@ pub(super) fn read(stream: &mut impl Read) -> Result<Value> {
     Ok(value)
 }
 
-fn ascii_json(value: &Value) -> String {
-    let json = value.to_string();
-    let mut ascii = String::with_capacity(json.len().min(REPLY_BYTES + 1));
-    for ch in json.chars() {
-        if ch.is_ascii() && ch != '\x7f' {
-            ascii.push(ch);
-        } else {
-            escape(&mut ascii, ch);
-        }
-        if ascii.len() > REPLY_BYTES {
-            break;
-        }
-    }
-    ascii
-}
-
-fn escape(ascii: &mut String, ch: char) {
-    for unit in ch.encode_utf16(&mut [0; 2]) {
-        let _ = write!(ascii, "\\u{unit:04x}");
-    }
-}
-
 pub(super) fn write(stream: &mut impl Write, reply: &Value) -> io::Result<()> {
-    let text = ascii_json(reply);
+    let text = crate::domain::json::ascii_json(reply, REPLY_BYTES);
     let body = if text.len() <= REPLY_BYTES {
         text.as_bytes()
     } else {

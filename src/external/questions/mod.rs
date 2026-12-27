@@ -1,3 +1,4 @@
+use super::publish::remove_if_exists as remove;
 mod document;
 mod finish;
 pub(crate) use document::Document;
@@ -87,12 +88,6 @@ fn save(path: &Path, text: &str) -> io::Result<()> {
     file.as_file().sync_all()?;
     file.persist(path)?;
     Ok(())
-}
-fn remove(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        result => result,
-    }
 }
 fn lock_file(dir: &Path) -> io::Result<Option<File>> {
     if env::var_os("ORCH_ANSWERS_LOCK_HELD").is_some_and(|v| !v.is_empty()) {

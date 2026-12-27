@@ -162,3 +162,16 @@ pub(crate) fn pass(mode: Mode, dir: &Path, paths: &Paths) -> Result<()> {
 pub(crate) fn values() -> Result<crate::domain::settings::Values> {
     crate::external::settings::values().map_err(|e| Error::Invalid(e.to_string()))
 }
+
+fn slot_dir(paths: &Paths, cfg: &crate::domain::settings::Values) -> std::path::PathBuf {
+    match cfg["ORCH_HEAVY_SLOTS_DIR"].as_str() {
+        "" => paths.slot_dir(),
+        dir => dir.into(),
+    }
+}
+
+fn status_files(id: &str, name: &str) -> impl Iterator<Item = String> {
+    crate::external::status_file::filename(id)
+        .into_iter()
+        .chain([format!("Architect::{name}.md"), format!("{name}.md")])
+}

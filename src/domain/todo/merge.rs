@@ -1,4 +1,5 @@
 use super::status::{Item, Scan, Source};
+use super::truthy;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -161,17 +162,6 @@ fn age(seconds: f64) -> String {
         _ => (86400.0, "d"),
     };
     format!("{:.0}{suffix}", (seconds / unit).floor())
-}
-
-pub(crate) fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64() != Some(0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        Value::Object(o) => !o.is_empty(),
-    }
 }
 
 impl State {

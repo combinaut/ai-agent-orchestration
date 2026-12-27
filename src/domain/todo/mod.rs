@@ -7,11 +7,12 @@ mod follow_wrap;
 mod merge;
 mod reminders;
 mod status;
-mod target;
+pub(crate) mod target;
 mod view;
 
+pub(crate) use super::json::truthy;
 pub use answers::choices;
-pub(crate) use merge::{Pending, State, truthy};
+pub(crate) use merge::{Pending, State};
 pub use reminders::remind_until;
 pub(crate) use status::{Item, Scan, Source};
 pub use view::{Hidden, Visibility, Wait};

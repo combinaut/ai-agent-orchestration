@@ -21,10 +21,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     let cfg = values()?;
     let mut sources = Sources::new();
     sources.insert("herdr".into(), workspaces(&cfg));
-    let slots = match cfg["ORCH_HEAVY_SLOTS_DIR"].as_str() {
-        "" => paths.slot_dir(),
-        s => s.into(),
-    };
+    let slots = crate::watchers::slot_dir(paths, &cfg);
     sources.insert("slots".into(), read_slots(&slots));
     let status = crate::external::status_file::directory(
         paths.claude.root(),

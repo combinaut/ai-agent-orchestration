@@ -43,3 +43,10 @@ pub(crate) fn replace_synced(dir: &Path, path: &Path, bytes: &[u8]) -> io::Resul
     file.persist(path).map_err(|e| e.error)?;
     Ok(())
 }
+
+pub(crate) fn remove_if_exists(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}

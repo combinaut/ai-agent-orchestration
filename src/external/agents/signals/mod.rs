@@ -1,4 +1,5 @@
 mod ask;
+use crate::external::now;
 mod questions;
 use super::{Error, Result, Value, env, io};
 use crate::domain::agents::signals::{self, Update};
@@ -7,20 +8,13 @@ use std::{
     fs::{self, File},
     io::Write,
     path::{Path, PathBuf},
-    time::{Duration, SystemTime},
+    time::Duration,
 };
 use tempfile::NamedTempFile;
 
 pub(crate) struct Store {
     pub(crate) dir: PathBuf,
     pub(crate) panel: PathBuf,
-}
-
-fn now() -> f64 {
-    SystemTime::UNIX_EPOCH
-        .elapsed()
-        .unwrap_or_default()
-        .as_secs_f64()
 }
 
 fn nonce() -> Result<String> {
