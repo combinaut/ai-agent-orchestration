@@ -1,5 +1,13 @@
 use super::{App, Frame, theme};
-use ratatui::{layout::Rect, style::Color, widgets::Gauge};
+use ratatui::{
+    layout::{
+        Constraint::{Length, Min},
+        Layout, Rect,
+    },
+    style::Color,
+    text::Line,
+    widgets::Gauge,
+};
 
 const TRACK: Color = Color::Rgb(192, 192, 192);
 
@@ -14,34 +22,27 @@ impl App {
 }
 
 fn draw(frame: &mut Frame, area: Rect, percent: u16, accent: Color) {
-    if area.is_empty() {
-        return;
-    }
+    let [track, label] = Layout::horizontal([Min(0), Length(5)]).areas(area);
     let bar = Gauge::default()
         .gauge_style(theme::BOLD.fg(accent).bg(TRACK))
-        .percent(percent);
-    frame.render_widget(bar, area);
-    for x in area.left()..area.right() {
-        let cell = &mut frame.buffer_mut()[(x, area.y)];
-        if matches!(cell.symbol().as_bytes(), [b'0'..=b'9' | b'%']) {
-            cell.set_fg(theme::ink(cell.bg));
-        }
-    }
+        .percent(percent)
+        .label("");
+    frame.render_widget(bar, track);
+    frame.render_widget(Line::from(format!("{percent}%")).right_aligned(), label);
 }
 
 #[test]
-fn progress_fills_from_the_left_and_uses_contrasting_label_ink() {
-    use ratatui::{Terminal, backend::TestBackend};
-    let mut terminal = Terminal::new(TestBackend::new(20, 1)).unwrap();
-    for (accent, ink) in [(Color::Blue, Color::White), (Color::Yellow, Color::Black)] {
+fn progress_shows_plain_percentage_beside_the_bar() {
+    use ratatui::{Terminal, backend::TestBackend, buffer::Cell};
+    let mut terminal = Terminal::new(TestBackend::new(21, 1)).unwrap();
+    for accent in [Color::Blue, Color::Reset] {
         terminal.draw(|f| draw(f, f.area(), 50, accent)).unwrap();
         let cells = terminal.backend().buffer();
-        assert_eq!(cells[(0, 0)].fg, accent);
-        assert_eq!(cells[(19, 0)].bg, TRACK);
-        assert_eq!((cells[(9, 0)].bg, cells[(9, 0)].fg), (accent, ink));
-        assert_eq!(
-            (cells[(10, 0)].bg, cells[(10, 0)].fg),
-            (TRACK, Color::Black)
-        );
+        assert_eq!(cells[(7, 0)].fg, accent);
+        assert_eq!(cells[(8, 0)].bg, TRACK);
+        assert_eq!(cells[(15, 0)].bg, TRACK);
+        assert_eq!(cells[(18, 0)], Cell::new("5"));
+        assert_eq!(cells[(19, 0)], Cell::new("0"));
+        assert_eq!(cells[(20, 0)], Cell::new("%"));
     }
 }
