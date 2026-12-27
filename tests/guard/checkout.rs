@@ -71,6 +71,11 @@ pub(super) const CHECKOUT: &[(&str, &str, bool)] = &[
         "main",
         true,
     ),
+    (
+        "git switch -c fix/n && (source env.sh) && git push",
+        "feat/cart",
+        false,
+    ),
     ("git switch -c fix/n | cat && git push", "main", false),
     (
         "git -C src switch -c fix/n && cd src && cd ../other && git push",

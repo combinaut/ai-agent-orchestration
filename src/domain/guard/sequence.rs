@@ -77,19 +77,18 @@ impl Sequence<'_> {
         if matches!(stage.name(), "eval" | "source" | ".")
             || super::scripts::is_shell(stage.name()) && stage.script().is_none()
         {
-            self.subshells.clear();
-            if matches!(self.branch, Branch::Named { .. }) {
-                self.branch = Branch::Unknown;
+            self.branch.forget_selection();
+            for (_, saved) in &mut self.subshells {
+                saved.forget_selection();
             }
         }
         self.branch.advance(facts, previous, stage);
         match stage.end {
             End::Open => self.subshells.push((dirs.to_vec(), self.branch.clone())),
             End::Close => {
-                self.branch = self
-                    .subshells
-                    .pop()
-                    .map_or(Branch::Unknown, |(_, branch)| branch);
+                if let Some((_, branch)) = self.subshells.pop() {
+                    self.branch = branch;
+                }
             }
             _ => {}
         }
@@ -97,6 +96,12 @@ impl Sequence<'_> {
 }
 
 impl Branch {
+    fn forget_selection(&mut self) {
+        if matches!(self, Self::Named { .. }) {
+            *self = Self::Unknown;
+        }
+    }
+
     fn advance(&mut self, facts: &dyn Facts, previous: End, stage: &Stage) {
         let Self::Named { chained, cwd, .. } = self else {
             return;

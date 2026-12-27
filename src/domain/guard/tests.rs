@@ -1,3 +1,4 @@
+mod push;
 use super::*;
 use flate2::read::GzDecoder;
 use serde_json::Value;
@@ -36,7 +37,7 @@ impl Facts for Snapshot {
         self.expired
     }
     fn directory(&self, p: &Path) -> Option<PathBuf> {
-        if p == Path::new("/agy/repo/.git/worktrees") {
+        if p == Path::new("/agy/repo/.git/worktrees") || p == Path::new("/fixture/isolated/app") {
             return Some(p.into());
         }
         DATA[0][4].get(key(p))?.as_str().map(PathBuf::from)
