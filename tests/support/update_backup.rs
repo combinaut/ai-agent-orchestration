@@ -51,13 +51,14 @@ fn local_build_keeps_owned_backup_and_reports_new_path() {
     install(&kit, binary);
     let owned = kit.exe.with_extension("previous");
     let original = fs::read(&owned).unwrap();
-    fs::remove_file(&kit.exe).unwrap();
-    copy_executable(binary, &kit.exe);
+    let replacement = kit.file("local-build");
+    copy_executable(binary, &replacement);
+    fs::rename(replacement, &kit.exe).unwrap();
     let local = fs::read(&kit.exe).unwrap();
     let output = kit.run("apply", true);
     let backup = kit.exe.with_file_name("orch.previous.1");
-    assert_eq!(fs::read(owned).unwrap(), original);
-    assert_eq!(fs::read(&backup).unwrap(), local);
+    assert!(fs::read(owned).unwrap() == original, "owned backup changed");
+    assert!(fs::read(&backup).unwrap() == local, "local build changed");
     assert!(!kit.exe.with_file_name(".orch.previous.1.owner").exists());
     assert!(String::from_utf8_lossy(&output.stdout).contains(&backup.display().to_string()));
     assert_eq!(
