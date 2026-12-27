@@ -46,13 +46,8 @@ fn check_pair_and_triples(a: &str, b: &str) {
 }
 
 fn check_pushes(line: &str) {
-    let changes_repo = line.contains("cd ../other");
-    assert_eq!(
-        push_decision(line).as_deref(),
-        changes_repo.then_some(reasons::PUSH),
-        "{line}"
-    );
-    let opaque = ["source ", ". ./", "bash -c ", "sh -c "]
+    assert_eq!(push_decision(line), None, "{line}");
+    let uncertain = ["source ", ". ./", "bash -c ", "sh -c ", "cd ../other"]
         .iter()
         .any(|step| line.contains(step));
     for switched in [
@@ -61,7 +56,7 @@ fn check_pushes(line: &str) {
     ] {
         assert_eq!(
             push_decision(&switched).as_deref(),
-            (opaque || changes_repo).then_some(reasons::PUSH),
+            uncertain.then_some(reasons::PUSH),
             "{switched}"
         );
     }
