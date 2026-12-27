@@ -14,6 +14,8 @@ Use `&&` between a branch switch, intermediate commands and the push. For exampl
 
 On `main` or `master`, the guard treats `git checkout <word>` as a branch change only if a local or remote-tracking branch with that name already exists. If a fetch in the same command brings in the branch, run the push as a separate command.
 
+After a switch, the guard cannot follow `cd -`, `cd "$(...)"`, a `cd` into a folder created on the same line or `source`, so use `cd ..` to return to the parent folder or name the branch in the push.
+
 The guard checks the last named branch for a bare push or a push of `HEAD` or `@`. It accepts a named return to a feature branch even across semicolons or line breaks when the command starts on a feature branch. If that switch fails, the shell can still run the push. Prefer `&&`. A return with `-` or `@{-1}` needs a single known switch away from the starting feature branch. With upstream push mode, use an explicit feature destination for a new branch whose tracking settings may point to `main` or `master`.
 
 An unreadable switch, including a variable branch name, can block the push. Changing directories with `cd` does not clear a possible protected switch. The guard does not expand variables, resolve the directory stack, follow arbitrary ref edits or carry branch choices across nested shells. The guard does not see a branch switch inside a program or script between the switch and the push. When both the switch and the push use `git -C` to target another repository or worktree, the guard can miss the switch. The guard cannot check the branch in a worktree or clone created earlier in the same shell command. Run those changes separately and check the branch before pushing.
