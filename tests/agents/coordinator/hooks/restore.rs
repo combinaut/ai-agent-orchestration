@@ -44,16 +44,21 @@ fn verify_restart(home: &Path, listener: &UnixListener) -> Result {
     }
     assert!(listener.accept().is_err());
     fs::remove_file(home.join("draft"))?;
-    loop {
-        if let Ok((mut stream, _)) = listener.accept() {
-            stream.set_nonblocking(false)?;
-            stream.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
-            stream.read_to_string(&mut message)?;
-            break;
+    let mut stream = loop {
+        if let Ok((stream, _)) = listener.accept() {
+            break stream;
         }
         assert!(std::time::Instant::now() < deadline);
         std::thread::yield_now();
+    };
+    stream.set_nonblocking(false)?;
+    // On macOS a closed peer gives EINVAL here and the read cannot block.
+    if let Err(error) = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        && error.kind() != std::io::ErrorKind::InvalidInput
+    {
+        return Err(error.into());
     }
+    stream.read_to_string(&mut message)?;
     assert!(message.contains("feed"));
     assert!(listener.accept().is_err());
     assert_eq!(
