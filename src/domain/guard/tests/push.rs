@@ -1,6 +1,8 @@
 use super::{FIXTURE, Path, denial, reasons};
 
 const STEPS: &[&str] = &[
+    "cargo fmt || true",
+    "x || exit 1",
     "(source env.sh && pytest)",
     "case a in a) echo ok;; *) true;; esac",
     "(cd app && bash -c 'npm test')",
@@ -44,6 +46,15 @@ fn check_pair_and_triples(a: &str, b: &str) {
 
 fn check_pushes(line: &str) {
     assert_eq!(push_decision(line), None, "{line}");
+    let switched = format!("git switch -c feat/next && {line}");
+    let opaque = ["source ", ". ./", "bash -c ", "sh -c "]
+        .iter()
+        .any(|step| line.contains(step));
+    assert_eq!(
+        push_decision(&switched).as_deref(),
+        opaque.then_some(reasons::PUSH),
+        "{switched}"
+    );
     for protected in [
         format!("git switch main && {line}"),
         format!("{line} origin main"),

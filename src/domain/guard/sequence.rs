@@ -64,7 +64,8 @@ impl Sequence<'_> {
     pub(super) fn set_branch(&mut self, repo: &Repo<'_>, branch: Branch) {
         for (dirs, saved) in &mut self.subshells {
             if dirs.iter().any(|dir| repo.same_tree(dir)) {
-                *saved = Branch::Unknown;
+                saved.clone_from(&branch);
+                saved.mark_conditional();
             }
         }
         self.branch = branch;
@@ -73,6 +74,8 @@ impl Sequence<'_> {
     fn advance(&mut self, facts: &dyn Facts, previous: End, stage: &Stage, dirs: &[PathBuf]) {
         if matches!(stage.name(), "pushd" | "popd") {
             self.branch = Branch::Unknown;
+        } else if previous == End::Or {
+            self.branch.mark_conditional();
         }
         if matches!(stage.name(), "eval" | "source" | ".")
             || super::scripts::is_shell(stage.name()) && stage.script().is_none()
@@ -106,10 +109,6 @@ impl Branch {
         let Self::Named { chained, cwd, .. } = self else {
             return;
         };
-        if previous == End::Or {
-            *self = Self::Unknown;
-            return;
-        }
         if stage.name() == "cd" {
             let Some(next) = stage
                 .args

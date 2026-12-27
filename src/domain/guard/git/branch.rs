@@ -12,8 +12,23 @@ pub(in crate::domain::guard) enum Branch {
         cwd: PathBuf,
         created: bool,
         first: bool,
+        features_only: bool,
         chained: bool,
     },
+}
+
+impl Branch {
+    pub(in crate::domain::guard) fn mark_conditional(&mut self) {
+        match self {
+            Self::Named {
+                features_only: true,
+                chained,
+                ..
+            } => *chained = false,
+            Self::Named { .. } => *self = Self::Unknown,
+            Self::Original | Self::Unknown => {}
+        }
+    }
 }
 
 impl Repo<'_> {
@@ -35,20 +50,35 @@ impl Repo<'_> {
             .filter(|a| !creating || !matches!(*a, "-t" | "--track"))
             .collect();
         let branch = &sequence.branch;
-        let next = match self.selection(&words, branch) {
+        let mut next = match self.selection(&words, branch) {
             Selection::Unchanged => return,
-            _ if !direct || sequence.piped => Branch::Unknown,
+            _ if sequence.piped => Branch::Unknown,
             Selection::Previous => self.previous(branch, cwd),
             Selection::Named { name, created } => Branch::Named {
                 name: name.into(),
                 cwd: cwd.into(),
                 created,
                 first: matches!(branch, Branch::Original),
+                features_only: !protected(name) && self.features_only(branch),
                 chained: true,
             },
             Selection::Unknown => Branch::Unknown,
         };
+        if !direct {
+            next.mark_conditional();
+        }
         sequence.set_branch(self, next);
+    }
+
+    fn features_only(&self, branch: &Branch) -> bool {
+        match branch {
+            Branch::Original => {
+                let initial = self.branch();
+                !initial.is_empty() && !protected(&initial)
+            }
+            Branch::Named { features_only, .. } => *features_only,
+            Branch::Unknown => false,
+        }
     }
 
     fn previous(&self, previous: &Branch, cwd: &Path) -> Branch {
@@ -70,6 +100,7 @@ impl Repo<'_> {
             cwd: cwd.into(),
             created: false,
             first: false,
+            features_only: self.features_only(previous),
             chained: true,
         }
     }
@@ -78,13 +109,14 @@ impl Repo<'_> {
         let Branch::Named {
             name,
             created,
+            features_only,
             chained,
             ..
         } = branch
         else {
             return matches!(branch, Branch::Unknown);
         };
-        if !direct || (!chained && protected(&self.branch())) {
+        if !features_only && (!direct || !chained && protected(&self.branch())) {
             return true;
         }
         self.selected = Some(name.clone());

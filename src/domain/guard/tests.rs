@@ -3,7 +3,6 @@ use super::*;
 use flate2::read::GzDecoder;
 use serde_json::Value;
 use std::sync::LazyLock;
-
 pub(crate) static DATA: LazyLock<Value> = LazyLock::new(|| {
     let bytes = include_bytes!("../../../tests/guard/cases.json.gz");
     serde_json::from_reader(GzDecoder::new(&bytes[..])).unwrap()
@@ -59,6 +58,9 @@ impl Facts for Snapshot {
     }
     fn git(&self, cwd: &Path, opts: &[&str], args: &[&str]) -> String {
         let dir = key(cwd);
+        if cwd.starts_with("/fixture/isolated") && args == ["rev-parse", "--show-toplevel"] {
+            return "/fixture/isolated".into();
+        }
         if dir.starts_with("/agy/") {
             return agy_git(&dir, args);
         }
