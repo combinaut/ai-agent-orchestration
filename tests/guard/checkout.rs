@@ -1,4 +1,20 @@
 pub(super) const CHECKOUT: &[(&str, &str, bool)] = &[
+    (
+        "git switch main && (source env.sh; cd other && git switch feat/lib) && git push",
+        "feat/cart",
+        false,
+    ),
+    ("git switch -c fix/n || true; git push", "main", false),
+    (
+        "git switch main || git switch feat/cart; git push",
+        "feat/cart",
+        false,
+    ),
+    (
+        "if git switch -c feat/next; then git push; fi",
+        "feat/cart",
+        true,
+    ),
     ("git checkout c && git push", "feat/cart", true),
     ("git checkout c && git push", "main", false),
     ("git checkout '*.rs' && git push", "main", false),
