@@ -148,24 +148,11 @@ fn daily_pushes() {
     git(repo, &["add", "c"]);
     fs::remove_file(repo.join("c")).unwrap();
     check_table(&home, daily::DAILY);
-    check_table(
-        &home,
-        &[
-            ("git checkout c && git push", "feat/cart", true),
-            ("git checkout c && git push", "main", false),
-            ("git checkout '*.rs' && git push", "main", false),
-            ("git checkout missing && git push", "main", true),
-            ("git checkout -f '*.rs' && git push", "feat/cart", true),
-            (
-                "git checkout -b fix/z -t origin/main && git push origin HEAD",
-                "main",
-                true,
-            ),
-            ("git -C src checkout main && git push", "feat/cart", false),
-            ("git checkout main && git -C src push", "feat/cart", false),
-        ],
-    );
+    check_table(&home, checkout::CHECKOUT);
 }
+
+#[path = "checkout.rs"]
+mod checkout;
 
 fn check_table(home: &Home, cases: &[(&str, &str, bool)]) {
     let repo = &home.root;

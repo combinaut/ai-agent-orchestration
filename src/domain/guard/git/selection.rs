@@ -1,5 +1,4 @@
 use super::{Branch, Repo, protected};
-use crate::domain::guard::Content;
 
 pub(super) enum Selection<'a> {
     Files,
@@ -35,9 +34,15 @@ impl Repo<'_> {
     }
 
     fn stays_on_branch(&self, name: &str, branch: &Branch) -> bool {
-        let reference = format!("refs/heads/{name}");
-        let local = self.read(&["show-ref", "--verify", "--hash", &reference]);
-        if matches!(name, "main" | "master") || !local.is_empty() {
+        if matches!(name, "HEAD" | "@") || name.contains(['*', '?', '[', '{']) {
+            return true;
+        }
+        let local = format!("refs/heads/{name}");
+        if matches!(name, "main" | "master")
+            || !self
+                .read(&["show-ref", "--verify", "--hash", &local])
+                .is_empty()
+        {
             return false;
         }
         let on_protected = match branch {
@@ -45,10 +50,11 @@ impl Repo<'_> {
             Branch::Named { name, .. } => protected(name),
             Branch::Unknown => true,
         };
+        let remote = format!("refs/remotes/*/{name}");
         !on_protected
-            || name.contains(['*', '?', '[', '{'])
-            || !matches!(self.f.file(&self.cwd.join(name), 0), Content::Missing)
-            || !self.read(&["ls-files", "--", name]).is_empty()
+            || self
+                .read(&["for-each-ref", "--count=1", "--format=%(refname)", &remote])
+                .is_empty()
     }
 }
 
