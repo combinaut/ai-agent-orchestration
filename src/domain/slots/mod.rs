@@ -116,7 +116,6 @@ impl<P: Processes, C: Clock> Slots<'_, P, C> {
         }
     }
 
-    /// Returns whether the condition came true within the limit.
     fn wait_until(&self, limit: Duration, condition: impl Fn() -> bool) -> bool {
         let deadline = self.clock.now() + limit;
         while !condition() {

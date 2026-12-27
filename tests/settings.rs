@@ -1,4 +1,4 @@
-//! Contracts captured from orch-settings.
+//! Settings output contracts.
 use std::process::{Command, Output};
 
 fn command(old: bool) -> Command {

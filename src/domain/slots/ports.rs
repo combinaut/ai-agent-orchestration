@@ -33,7 +33,6 @@ pub(crate) trait Processes {
     /// False only when the group has no process.
     fn is_group_live(&self, group: ProcessId) -> bool;
     fn identity(&self, pid: ProcessId) -> Option<Identity>;
-    /// Returns whether the signal was sent.
     fn signal(&self, pid: ProcessId, signal: Signal) -> bool;
     fn signal_group(&self, group: ProcessId, signal: Signal);
 }

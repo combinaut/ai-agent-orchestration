@@ -1,4 +1,4 @@
-//! Captured orch-usage output and comparisons in a temporary home.
+//! Usage output contracts.
 use std::{
     fs,
     path::Path,

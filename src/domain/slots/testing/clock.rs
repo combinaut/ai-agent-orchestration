@@ -10,7 +10,6 @@ impl World {
         self.now.get()
     }
 
-    /// Runs the action when the clock gets there.
     pub(crate) fn after(&self, seconds: u64, action: impl FnOnce(&Self) + 'static) {
         let time = self.now.get() + Duration::from_secs(seconds);
         self.scheduled.borrow_mut().push((time, Box::new(action)));
