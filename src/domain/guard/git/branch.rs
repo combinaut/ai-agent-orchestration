@@ -36,7 +36,7 @@ impl Repo<'_> {
             .collect();
         let branch = &sequence.branch;
         let next = match self.selection(&words, branch) {
-            Selection::Files => return,
+            Selection::Unchanged => return,
             _ if !direct || sequence.piped => Branch::Unknown,
             Selection::Previous => self.previous(branch, cwd),
             Selection::Named { name, created } => Branch::Named {

@@ -23,7 +23,7 @@ impl Action {
             words.next()?;
         }
         match words.next()? {
-            "switch" | "checkout" => Some(Self::Switch),
+            "switch" | "checkout" | "rebase" => Some(Self::Switch),
             "push" => Some(Self::Push),
             _ => None,
         }
@@ -54,7 +54,7 @@ pub(super) fn check(
     let args: Vec<_> = words.collect();
 
     match args.as_slice() {
-        ["checkout" | "switch", ..] if r.same_tree(cwd) => {
+        ["checkout" | "switch" | "rebase", ..] if r.same_tree(cwd) => {
             r.switch(&args, cwd, sequence, direct);
             None
         }

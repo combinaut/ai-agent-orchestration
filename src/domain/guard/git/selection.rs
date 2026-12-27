@@ -1,7 +1,7 @@
 use super::{Branch, Repo, protected};
 
 pub(super) enum Selection<'a> {
-    Files,
+    Unchanged,
     Previous,
     Named { name: &'a str, created: bool },
     Unknown,
@@ -10,7 +10,11 @@ pub(super) enum Selection<'a> {
 impl Repo<'_> {
     pub(super) fn selection<'a>(&self, words: &[&'a str], branch: &Branch) -> Selection<'a> {
         let (name, created) = match words {
-            ["checkout", rest @ ..] if file_checkout(rest) => return Selection::Files,
+            ["rebase", args @ ..] => match rebase_branch(args) {
+                Some(name) => (name, false),
+                None => return Selection::Unchanged,
+            },
+            ["checkout", rest @ ..] if file_checkout(rest) => return Selection::Unchanged,
             ["switch" | "checkout", "-" | "@{-1}"] => return Selection::Previous,
             [_, flag, name, ..] if create(flag) => (*name, true),
             ["switch" | "checkout", "--track" | "-t", remote] => {
@@ -21,7 +25,7 @@ impl Repo<'_> {
                 (name, true)
             }
             ["checkout", name] if plain(name) && self.stays_on_branch(name, branch) => {
-                return Selection::Files;
+                return Selection::Unchanged;
             }
             ["switch" | "checkout", name] => (*name, false),
             _ => return Selection::Unknown,
@@ -76,4 +80,22 @@ fn file_checkout(args: &[&str]) -> bool {
             "--ours" | "--theirs" | "-p" | "--patch" | "--pathspec-from-file"
         ) || a.starts_with("--pathspec-from-file=")
     }) || matches!(args, [tree, path, ..] if !tree.starts_with('-') && !path.starts_with('-'))
+}
+
+fn rebase_branch<'a>(args: &[&'a str]) -> Option<&'a str> {
+    let mut args = args.iter().copied();
+    let mut has_upstream = false;
+    while let Some(word) = args.next() {
+        match word {
+            "--onto" | "-x" | "--exec" | "-s" | "--strategy" | "-X" | "--strategy-option"
+            | "--empty" | "--whitespace" => {
+                args.next()?;
+            }
+            "--" => break,
+            flag if flag.starts_with('-') => {}
+            _ if has_upstream => return Some(word),
+            _ => has_upstream = true,
+        }
+    }
+    args.nth(usize::from(!has_upstream))
 }
