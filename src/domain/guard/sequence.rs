@@ -1,7 +1,8 @@
 use super::{
-    Denial, Scan, Stage, directories,
-    git::Branch,
-    shell::{self, End},
+    Denial, Facts, Scan, Stage, directories,
+    git::{Branch, Repo},
+    path,
+    shell::End,
 };
 use std::path::Path;
 
@@ -9,6 +10,8 @@ use std::path::Path;
 pub(super) struct Sequence<'a> {
     pub(super) pipe: Vec<Vec<&'a str>>,
     pub(super) branch: Branch,
+    pub(super) piped: bool,
+    subshells: Vec<Branch>,
 }
 
 impl Scan<'_> {
@@ -22,7 +25,9 @@ impl Scan<'_> {
     ) -> Denial {
         let mut dirs = directories::Directories::new(cwd);
         let mut sequence = Sequence::default();
-        for (index, stage) in stages.iter().enumerate() {
+        let mut previous = End::List;
+        for stage in stages {
+            sequence.piped = pipe(previous) || pipe(stage.end);
             if let Some(url) = &stage.download {
                 self.download.get_or_insert_with(|| url.clone());
             }
@@ -36,13 +41,10 @@ impl Scan<'_> {
             if verdict.is_some() {
                 return verdict;
             }
-            sequence.branch.advance(&stages[..index], stage);
-            let before_close = (stage.end == shell::End::Close).then(|| dirs.current.clone());
+            sequence.advance(self.facts, previous, stage);
+            previous = stage.end;
             dirs.advance(self.facts, stage);
-            if before_close.is_some_and(|before| before != dirs.current) {
-                sequence.branch = Branch::Original;
-            }
-            if stage.end == shell::End::Pipe {
+            if stage.end == End::Pipe {
                 sequence.pipe.push(words);
             } else {
                 sequence.pipe.clear();
@@ -54,23 +56,61 @@ impl Scan<'_> {
     }
 }
 
-impl Branch {
-    fn advance(&mut self, before: &[Stage], stage: &Stage) {
+fn pipe(end: End) -> bool {
+    matches!(end, End::Pipe | End::PipeBoth)
+}
+
+impl Sequence<'_> {
+    pub(super) fn set_branch(&mut self, branch: Branch) {
+        self.subshells.clear();
+        self.branch = branch;
+    }
+
+    fn advance(&mut self, facts: &dyn Facts, previous: End, stage: &Stage) {
         if matches!(stage.name(), "pushd" | "popd") {
-            *self = Self::Unknown;
+            self.branch = Branch::Unknown;
         }
-        let Self::Named { chained, .. } = self else {
+        if matches!(stage.name(), "eval" | "source" | ".")
+            || super::scripts::is_shell(stage.name()) && stage.script().is_none()
+        {
+            self.subshells.clear();
+            if matches!(self.branch, Branch::Named { .. }) {
+                self.branch = Branch::Unknown;
+            }
+        }
+        self.branch.advance(facts, previous, stage);
+        match stage.end {
+            End::Open => self.subshells.push(self.branch.clone()),
+            End::Close => self.branch = self.subshells.pop().unwrap_or(Branch::Unknown),
+            _ => {}
+        }
+    }
+}
+
+impl Branch {
+    fn advance(&mut self, facts: &dyn Facts, previous: End, stage: &Stage) {
+        let Self::Named { chained, cwd, .. } = self else {
             return;
         };
-        if before
-            .last()
-            .is_some_and(|s| matches!(s.end, End::Or | End::Pipe | End::PipeBoth))
-            || matches!(stage.name(), "cd" | "eval" | "source" | ".")
-            || super::scripts::is_shell(stage.name())
-        {
+        if previous == End::Or {
             *self = Self::Unknown;
-        } else if !stage.args.is_empty() {
-            *chained &= stage.end == End::And;
+            return;
+        }
+        if stage.name() == "cd" {
+            let Some(next) = stage
+                .args
+                .last()
+                .filter(|_| stage.args.len() > 1)
+                .and_then(|name| facts.directory(&path(facts, cwd, name)))
+                .filter(|next| Repo::new(facts, cwd).same_tree(next))
+            else {
+                *self = Self::Unknown;
+                return;
+            };
+            *cwd = next;
+        }
+        if !stage.args.is_empty() || previous == End::Close {
+            *chained &= stage.end == End::And || pipe(stage.end);
         }
     }
 }

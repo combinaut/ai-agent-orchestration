@@ -55,11 +55,11 @@ pub(super) fn check(
 
     match args.as_slice() {
         ["checkout" | "switch", ..] if r.same_tree(cwd) => {
-            r.switch(&args, &mut sequence.branch, direct);
+            r.switch(&args, cwd, sequence, direct);
             None
         }
         words if branch::changes_head(words) && r.same_tree(cwd) => {
-            sequence.branch = Branch::Unknown;
+            sequence.set_branch(Branch::Unknown);
             None
         }
         ["push", rest @ ..] => {
@@ -96,7 +96,7 @@ fn batch(args: &[&str], raw: &str, pipe: &[Vec<&str>]) -> bool {
         || (flags.contains(&"--batch") || flags.contains(&"--batch-check")) && (all || substitution)
 }
 impl<'a> Repo<'a> {
-    fn new(f: &'a dyn Facts, cwd: &Path) -> Self {
+    pub(super) fn new(f: &'a dyn Facts, cwd: &Path) -> Self {
         Self {
             f,
             cwd: cwd.into(),

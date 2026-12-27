@@ -1,12 +1,15 @@
+use super::super::Sequence;
 use super::{Repo, protected, selection::Selection};
+use std::path::{Path, PathBuf};
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(in crate::domain::guard) enum Branch {
     #[default]
     Original,
     Unknown,
     Named {
         name: String,
+        cwd: PathBuf,
         created: bool,
         first: bool,
         chained: bool,
@@ -14,7 +17,13 @@ pub(in crate::domain::guard) enum Branch {
 }
 
 impl Repo<'_> {
-    pub(super) fn switch(&self, args: &[&str], branch: &mut Branch, direct: bool) {
+    pub(super) fn switch(
+        &self,
+        args: &[&str],
+        cwd: &Path,
+        sequence: &mut Sequence<'_>,
+        direct: bool,
+    ) {
         if args.first() == Some(&"checkout") && args.windows(2).any(|pair| pair[0] == "--") {
             return;
         }
@@ -25,21 +34,24 @@ impl Repo<'_> {
             .filter(|a| !matches!(*a, "-q" | "--quiet" | "--no-track" | "-f" | "--force"))
             .filter(|a| !creating || !matches!(*a, "-t" | "--track"))
             .collect();
-        *branch = match self.selection(&words, branch) {
+        let branch = &sequence.branch;
+        let next = match self.selection(&words, branch) {
             Selection::Files => return,
-            _ if !direct => Branch::Unknown,
-            Selection::Previous => self.previous(branch),
+            _ if !direct || sequence.piped => Branch::Unknown,
+            Selection::Previous => self.previous(branch, cwd),
             Selection::Named { name, created } => Branch::Named {
                 name: name.into(),
+                cwd: cwd.into(),
                 created,
                 first: matches!(branch, Branch::Original),
                 chained: true,
             },
             Selection::Unknown => Branch::Unknown,
         };
+        sequence.set_branch(next);
     }
 
-    fn previous(&self, previous: &Branch) -> Branch {
+    fn previous(&self, previous: &Branch, cwd: &Path) -> Branch {
         let Branch::Named {
             first: true,
             chained: true,
@@ -55,6 +67,7 @@ impl Repo<'_> {
         }
         Branch::Named {
             name: initial,
+            cwd: cwd.into(),
             created: false,
             first: false,
             chained: true,

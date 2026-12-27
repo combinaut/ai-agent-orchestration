@@ -51,4 +51,42 @@ pub(super) const CHECKOUT: &[(&str, &str, bool)] = &[
         false,
     ),
     ("git switch -c fix/n && echo hi; git push", "main", false),
+    (
+        "git switch -c fix/n && cargo test 2>&1 | tail -5 && git push",
+        "main",
+        true,
+    ),
+    (
+        "git -C src switch -c fix/n && cd src && cd .. && git push",
+        "main",
+        true,
+    ),
+    (
+        "git switch -c fix/n && (cd other && cargo test) && git push",
+        "main",
+        true,
+    ),
+    (
+        "git switch -c fix/n && bash t.sh && sh t.sh && git push",
+        "main",
+        true,
+    ),
+    ("git switch -c fix/n | cat && git push", "main", false),
+    (
+        "git -C src switch -c fix/n && cd src && cd ../other && git push",
+        "main",
+        false,
+    ),
+    ("git switch main | tail -1; git push", "feat/cart", false),
+    ("echo hi | git switch main && git push", "feat/cart", false),
+    (
+        "git checkout main && cargo test | tail && git push",
+        "feat/cart",
+        false,
+    ),
+    (
+        "(cd src && git switch main) && git push",
+        "feat/cart",
+        false,
+    ),
 ];
