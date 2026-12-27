@@ -1,4 +1,5 @@
 mod done;
+mod gauge;
 mod input;
 mod lines;
 mod plan;

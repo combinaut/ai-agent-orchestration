@@ -4,6 +4,9 @@ mod herdr;
 pub(super) use herdr::initialize;
 mod panel;
 pub(super) use panel::paint_popup;
+pub(super) fn ink(background: Color) -> Color {
+    panel::ink_for(background).unwrap_or(Color::White)
+}
 
 pub(super) const BOLD: Style = Style::new().add_modifier(Modifier::BOLD);
 pub(super) const HINT: Style = Style::new().add_modifier(Modifier::DIM);
