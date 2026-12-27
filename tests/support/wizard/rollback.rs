@@ -49,7 +49,7 @@ fn stop(key: &[u8], old: bool) {
     let (mut master, slave) = terminal::terminal();
     let child = launch_rollback(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
-    master.write_all(&[b'\r'; 6]).unwrap();
+    master.write_all(&[b'\r'; 4]).unwrap();
     screen.wait_for(&mut master, "Plan:");
     master.write_all(b"\r").unwrap();
     screen.wait_for(&mut master, "link-plugin");

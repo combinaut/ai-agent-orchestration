@@ -117,11 +117,11 @@ fn walk_install_and_rerun(root: &Path, pane: &str, dir: Option<&Path>) {
     let s8 = step_and_read(root, pane, &["Enter"], "PR author (GitHub login)");
     save(dir, "08-pr-author.txt", &s8);
     run(root, "herdr", &["pane", "send-text", pane, "tester"]);
-    let s9 = step_and_read(root, pane, &["Enter"], "Herdr executable");
-    save(dir, "09-herdr-bin.txt", &s9);
-    let s10 = step_and_read(root, pane, &["Enter"], "Herdr socket");
-    save(dir, "10-herdr-socket.txt", &s10);
     let s11 = step_and_read(root, pane, &["Enter"], "Enter  install");
+    assert!(
+        s11.contains("Herdr executable") && s11.contains("Herdr socket"),
+        "{s11}"
+    );
     save(dir, "11-plan-first-run.txt", &s11);
     let s12 = step_and_read(root, pane, &["Enter"], "You're ready to go");
     assert!(s12.contains("Herdr reloaded · sidebar on"), "{s12}");
@@ -156,7 +156,7 @@ fn walk_rerun(root: &Path, pane: &str, dir: Option<&Path>) {
         ],
     );
     step_and_read(root, pane, &[], "Which AI tools");
-    let keys = ["Enter"; 8];
+    let keys = ["Enter"; 6];
     let s14 = step_and_read(root, pane, &keys, "Enter  done");
     assert!(s14.contains("Everything is up to date"), "{s14}");
     save(dir, "14-rerun-plan-done.txt", &s14);

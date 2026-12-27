@@ -51,7 +51,7 @@ fn approve(root: &Path) {
     let (mut master, slave) = terminal::terminal();
     let child = spawn_wizard(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
-    master.write_all(&[b'\r'; 7]).unwrap();
+    master.write_all(&[b'\r'; 5]).unwrap();
     screen.wait_for(&mut master, "Coordinator.");
     master.write_all(b"\x1b").unwrap();
     let output = screen.wait_for(&mut master, "Remove Radar now?");
@@ -81,7 +81,7 @@ fn escape_on_verify_still_asks_to_remove_radar() {
     let (mut master, slave) = terminal::terminal();
     let child = spawn_wizard(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
-    master.write_all(&[b'\r'; 7]).unwrap();
+    master.write_all(&[b'\r'; 5]).unwrap();
     screen.wait_for(&mut master, "Checking");
     master.write_all(b"\x1b").unwrap();
     let output = screen.wait_for(&mut master, "Remove Radar now?");

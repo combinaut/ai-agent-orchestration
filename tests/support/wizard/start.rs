@@ -15,7 +15,7 @@ fn double_enter_on_plan_does_not_start_coordinator() {
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
-    master.write_all(&[b'\r'; 6]).unwrap();
+    master.write_all(&[b'\r'; 4]).unwrap();
     screen.wait_for(&mut master, "Plan:");
     master.write_all(b"\r\r").unwrap();
     screen.wait_for(&mut master, DONE);
@@ -35,7 +35,7 @@ fn escape_skips_start_after_sign_in_checks() {
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
-    master.write_all(&[b'\r'; 11]).unwrap();
+    master.write_all(&[b'\r'; 9]).unwrap();
     let done = screen.wait_for(&mut master, DONE);
     assert!(
         done.contains("Codex: not signed in yet. Enter signs you in"),
@@ -55,7 +55,7 @@ fn failed_start_reports_failure_after_setup() {
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
-    master.write_all(&[b'\r'; 7]).unwrap();
+    master.write_all(&[b'\r'; 5]).unwrap();
     screen.wait_for(&mut master, DONE);
     master.write_all(b"\r").unwrap();
     terminal::picture(&mut master, b"\x1b[?1049l");
@@ -86,7 +86,7 @@ fn failed_watcher_registration_allows_sign_in_and_start() {
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
-    master.write_all(b"\r\r\r\r\r/answer/socket\r\r").unwrap();
+    master.write_all(b"\r\r\r\r\r").unwrap();
     let done = screen.wait_for(&mut master, DONE);
     assert!(
         done.contains("Set watchers.service = false to run without services."),
@@ -144,7 +144,7 @@ fn escape_during_verification_reports_completion() {
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
-    master.write_all(&[b'\r'; 7]).unwrap();
+    master.write_all(&[b'\r'; 5]).unwrap();
     screen.wait_for(&mut master, "Checking GitHub sign-in");
     master.write_all(b"\x1b").unwrap();
     let text = terminal::picture(&mut master, b"Run orch start.");

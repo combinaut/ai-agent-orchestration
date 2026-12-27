@@ -17,7 +17,7 @@ fn wizard(root: &Path, first: bool) {
     let tools = screen.wait_for(&mut master, "Which AI tools should the kit use?");
     assert!(tools.contains("Codex"), "{tools}");
     if first {
-        master.write_all(b"\r\r\rtester\r\r\r\r").unwrap();
+        master.write_all(b"\r\r\rtester\r\r").unwrap();
         let done = screen.wait_for(&mut master, DONE);
         assert!(
             done.contains("installed") && done.contains("GitHub"),
@@ -28,7 +28,7 @@ fn wizard(root: &Path, first: bool) {
         picture(&mut master, b"\x1b[?1049l");
         assert_eq!(exit(&child).code(), Some(0));
     } else {
-        master.write_all(&[b'\r'; 6]).unwrap();
+        master.write_all(&[b'\r'; 4]).unwrap();
         screen.wait_for(&mut master, "up to date");
         master.write_all(b"\x1b").unwrap();
         screen.wait_for(&mut master, "Stop setup?");
@@ -86,7 +86,7 @@ fn changed_config_with_identical_plan_blocks_apply() {
     let child = launch(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
     fs::write(&config, "# changed\n").unwrap();
-    master.write_all(b"\r\r\r\r\r\r\r").unwrap();
+    master.write_all(b"\r\r\r\r\r").unwrap();
     let refusal = screen.wait_for(&mut master, "installation changed");
     assert!(!refusal.contains("REFUSED"), "{refusal}");
     master.write_all(b"\x1b").unwrap();
@@ -113,7 +113,7 @@ fn wizard_confirms_stop_and_shows_live_sessions() {
     let (mut master, slave) = terminal::terminal();
     let child = launch(root, &slave);
     let mut screen = terminal::Screen::ready(&mut master);
-    master.write_all(&[b'\r'; 6]).unwrap();
+    master.write_all(&[b'\r'; 4]).unwrap();
     screen.wait_for(&mut master, "sessions");
     master.write_all(b"\x1b").unwrap();
     screen.wait_for(&mut master, "Stop");
@@ -123,25 +123,20 @@ fn wizard_confirms_stop_and_shows_live_sessions() {
 }
 
 #[test]
-fn interactive_service_answers_override_empty_exports() {
+fn saved_herdr_settings_reach_services_with_empty_exports() {
     use std::io::Write;
     let tmp = home();
     let root = tmp.path();
     super::services::managers(root);
-    fs::write(root.join(".claude/orchestration.toml"),
-        "watchers.service=true\npr.author='me'\nmodels.coordinator='c'\nmodels.architect='a'\nherdr.bin=''\nherdr.socket=''\n").unwrap();
-    let (mut master, slave) = terminal::terminal();
-    let child = launch(root, &slave);
-    let mut screen = terminal::Screen::ready(&mut master);
     let executable = root.join("answer/herdr");
     fs::create_dir(root.join("answer")).unwrap();
     std::os::unix::fs::symlink(root.join("bin/herdr"), &executable).unwrap();
-    write!(
-        master,
-        "\r\r\r\r{}\r/answer/socket\r\r",
-        executable.display()
-    )
-    .unwrap();
+    fs::write(root.join(".claude/orchestration.toml"),
+        format!("watchers.service=true\npr.author='me'\nmodels.coordinator='c'\nmodels.architect='a'\nherdr.bin='{}'\nherdr.socket='/answer/socket'\n",executable.display())).unwrap();
+    let (mut master, slave) = terminal::terminal();
+    let child = launch(root, &slave);
+    let mut screen = terminal::Screen::ready(&mut master);
+    master.write_all(&[b'\r'; 5]).unwrap();
     screen.wait_for(&mut master, "Coordinator.");
     master.write_all(b"\x1b").unwrap();
     let screen = terminal::picture(&mut master, b"\x1b[?1049l");
