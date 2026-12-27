@@ -185,7 +185,7 @@ fn empty_text_line_restores_initial_and_hides_ctrl_u() {
     keys(&mut app, &[Key::Enter]);
     assert_eq!(app.keys(), "Type to edit      Enter  next      Esc  quit");
 
-    let author_stage = Stage::Ask(app.questions().len() - app.form.fields.len());
+    let author_stage = Stage::Ask(app.questions().len() - 1);
     app.visit(author_stage);
     assert_eq!(app.keys(), "Type to edit      Enter  next      Esc  quit");
     app.event(&Event::Key(KeyEvent::new(

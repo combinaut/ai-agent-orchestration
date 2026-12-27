@@ -85,11 +85,7 @@ fn accept_each_answer(app: &mut App, gemini: bool) {
     if gemini {
         questions.extend([Question::Model(2, 0), Question::Model(2, 1)]);
     }
-    questions.extend([
-        Question::Setting(0),
-        Question::Setting(1),
-        Question::Setting(2),
-    ]);
+    questions.push(Question::Setting(0));
     let config = app.form.render().unwrap();
     for (i, question) in questions.into_iter().enumerate() {
         assert!(app.stage == Stage::Ask(i));
@@ -165,19 +161,13 @@ fn escape_closes_done() {
 fn invalid_answers_keep_the_current_question() {
     let mut app = wizard();
     app.ready = true;
-    let first = app.questions().len() - app.form.fields.len();
-    for (i, value) in ["claude-opus-5-6[1m]", "/nope/herdr"]
-        .into_iter()
-        .enumerate()
-    {
-        app.visit(Stage::Ask(first + i));
-        keys(&mut app, &value.chars().map(Key::Char).collect::<Vec<_>>());
-        keys(&mut app, &[Key::Enter]);
-        assert!(app.stage == Stage::Ask(first + i));
-        assert_ne!(app.error, "");
-        keys(&mut app, &[Key::Char('a')]);
-        assert_eq!(app.error, "");
-    }
+    let author = Stage::Ask(app.questions().len() - 1);
+    app.visit(author);
+    keys(&mut app, &[Key::Char('!'), Key::Enter]);
+    assert!(app.stage == author);
+    assert_ne!(app.error, "");
+    keys(&mut app, &[Key::Char('a')]);
+    assert_eq!(app.error, "");
 }
 
 #[test]

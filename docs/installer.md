@@ -38,7 +38,7 @@ The Claude, Codex and Gemini Bash guards use the full path to the installed laun
 
 When Codex is selected, setup adds `orch guard --codex` to `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). Open `/hooks` in Codex, review the Bash guard and trust it. Codex skips new or changed hooks until you trust them. Hooks are enabled by default. If you disabled them, set `features.hooks = true` in the Codex configuration to use the guard. Setup also replaces obsolete Python guard hooks (`guard-bash.py` and `guard-bash-agy.py`) in Claude, Codex, and Gemini hook files with `orch guard`.
 
-When you select Herdr, setup also installs its hooks for the tools you choose so Claude architects can hand over and Codex workers can get a warning when their context fills.
+Setup uses your existing Herdr installation or installs Herdr if it is missing. The plan shows the executable and socket. To change them, open **Settings → Advanced → Herdr connection**. Setup also installs its hooks for the tools you choose so Claude architects can hand over and Codex workers can get a warning when their context fills.
 
 When moving existing data from `~/.claude` to `~/.orch`, Herdr and live Claude sessions can stay open. Setup pauses active watcher services, waits up to three seconds for an active heavy-slot writer to finish before asking you to pause it, leaves compatibility symlinks at the old paths, and keeps or merges newer live runtime files (such as usage cache, panel state, and sidebar order) while archiving displaced copies in the dated backup folder.
 

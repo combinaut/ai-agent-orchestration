@@ -48,11 +48,6 @@ fn required_home() -> Result<PathBuf, Error> {
         .ok_or_else(|| Error::Refused("HOME is unset".into()))
 }
 
-pub(crate) fn executable(path: &Path) -> Option<PathBuf> {
-    let absolute = env::current_dir().ok()?.join(path);
-    which::which(absolute).ok()
-}
-
 pub(super) fn herdr_binary(home: &Path) -> PathBuf {
     integrations::configured_herdr(home)
         .or_else(|| {

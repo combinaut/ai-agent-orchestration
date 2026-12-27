@@ -17,7 +17,6 @@ pub(crate) struct Detection {
 pub(crate) struct Field {
     pub key: &'static str,
     pub label: &'static str,
-    pub help: &'static str,
     pub text: String,
 }
 
@@ -147,50 +146,29 @@ fn stage_models(draft: &mut Draft, tool: &Tool, values: &[String; 2]) -> Result<
     Ok(())
 }
 
-type Suggestion<'a> = (&'static str, &'static str, &'static str, &'a str);
-fn defaults(detected: &Detection) -> [Suggestion<'_>; 3] {
-    [
-        (
-            "pr.author",
-            "PR author (GitHub login)",
-            "GitHub login for pull request watchers. Enter keeps it, or type another.",
-            detected.author.as_str(),
-        ),
-        (
-            "herdr.bin",
-            "Herdr executable",
-            "Where Herdr is installed. Enter keeps it, or type another.",
-            &detected.bin,
-        ),
-        (
-            "herdr.socket",
-            "Herdr socket",
-            "Where Herdr listens for connections. Enter keeps it, or type another.",
-            &detected.socket,
-        ),
-    ]
-}
 fn fields(draft: &Draft, detected: &Detection, first: bool) -> Result<Vec<Field>, Error> {
-    defaults(detected)
-        .into_iter()
-        .map(|(key, label, help, fallback)| {
-            let setting = setting(key)?;
-            let saved = draft.value(setting);
-            let text = if empty(saved)
-                && (first || !saved.is_empty() || draft.note(setting) == "default")
-            {
+    [
+        ("pr.author", "PR author (GitHub login)", &detected.author),
+        ("herdr.bin", "Herdr executable", &detected.bin),
+        ("herdr.socket", "Herdr socket", &detected.socket),
+    ]
+    .into_iter()
+    .map(|(key, label, fallback)| {
+        let setting = setting(key)?;
+        let saved = draft.value(setting);
+        let text =
+            if empty(saved) && (first || !saved.is_empty() || draft.note(setting) == "default") {
                 fallback
             } else {
                 saved
             };
-            Ok(Field {
-                key,
-                label,
-                help,
-                text: text.into(),
-            })
+        Ok(Field {
+            key,
+            label,
+            text: text.into(),
         })
-        .collect()
+    })
+    .collect()
 }
 
 mod answers;

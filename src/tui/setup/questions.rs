@@ -14,7 +14,7 @@ impl App {
         for (i, _) in self.form.available() {
             questions.extend([Question::Model(i, 0), Question::Model(i, 1)]);
         }
-        questions.extend((0..self.form.fields.len()).map(Question::Setting));
+        questions.push(Question::Setting(0));
         questions
     }
 
@@ -23,23 +23,6 @@ impl App {
             Stage::Ask(i) => Some(self.questions()[i]),
             _ => None,
         }
-    }
-
-    pub(super) fn setting_error(&mut self, i: usize) -> Option<&'static str> {
-        let field = &mut self.form.fields[i];
-        if field.key == "herdr.bin" && field.text != self.initial {
-            let home = &self.form.detected.home;
-            let typed = field.text.trim();
-            let path = typed
-                .strip_prefix("~/")
-                .or_else(|| typed.strip_prefix("$HOME/"))
-                .map_or_else(|| std::path::PathBuf::from(typed), |tail| home.join(tail));
-            let Some(path) = crate::external::setup::executable(&path) else {
-                return Some("Choose an executable Herdr file.");
-            };
-            field.text = path.display().to_string();
-        }
-        field.error()
     }
 
     pub(super) fn answer(&mut self) {
@@ -74,7 +57,9 @@ impl App {
         }
         match q {
             Question::Tools => "Enter keeps the selected tools. Space changes the selection.",
-            Question::Setting(i) => self.form.fields[i].help,
+            Question::Setting(_) => {
+                "GitHub login for pull request watchers. Enter keeps it, or type another."
+            }
             Question::Model(0, 0) => "The model the Coordinator runs on. ↑↓ moves, Enter picks.",
             Question::Model(0, _) => "The model architects run on. ↑↓ moves, Enter picks.",
             Question::Model(_, 0) => "The model for routine tasks. ↑↓ moves, Enter picks.",

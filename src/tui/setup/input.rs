@@ -82,7 +82,7 @@ impl App {
                 if self.form.fields[i].text.trim().is_empty() {
                     self.form.fields[i].text = self.initial.clone();
                 }
-                if let Some(error) = self.setting_error(i) {
+                if let Some(error) = self.form.fields[i].error() {
                     self.error = error.into();
                     return;
                 }

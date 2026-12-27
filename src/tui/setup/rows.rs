@@ -15,7 +15,10 @@ impl App {
             _ => self.form.detected.checks.clone(),
         };
         rows.push(String::new());
-        let questions = self.questions();
+        let mut questions = self.questions();
+        if self.stage == Stage::Plan {
+            questions.extend((1..self.form.fields.len()).map(Question::Setting));
+        }
         let answered = match self.stage {
             Stage::Ask(i) => i,
             _ => questions.len(),

@@ -9,6 +9,24 @@ fn output(bin: &Path, args: &[&str]) -> String {
         .map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
 }
 
+fn herdr_check(state: &super::Herdr, version: &str) -> String {
+    if !version.is_empty() {
+        format!("✔ {version}")
+    } else if *state == super::Herdr::Install {
+        "○ Herdr  not found · setup will install it for you".into()
+    } else {
+        "○ Herdr  not found".into()
+    }
+}
+
+#[test]
+fn missing_herdr_announces_installation() {
+    assert_eq!(
+        herdr_check(&super::Herdr::Install, ""),
+        "○ Herdr  not found · setup will install it for you"
+    );
+}
+
 fn checks(facts: &Facts, version: &str) -> Vec<String> {
     let font = if facts.integration.font.is_some() {
         "○ Sidebar icon font  will install"
@@ -20,11 +38,7 @@ fn checks(facts: &Facts, version: &str) -> Vec<String> {
     vec![
         format!("✔ {} · {}", env::consts::OS, env::consts::ARCH),
         format!("✔ {}", output(Path::new("git"), &["--version"])),
-        if version.is_empty() {
-            "○ Herdr  not found".into()
-        } else {
-            format!("✔ {version}")
-        },
+        herdr_check(&facts.integration.herdr, version),
         font.into(),
     ]
 }
