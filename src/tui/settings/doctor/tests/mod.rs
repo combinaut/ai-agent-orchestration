@@ -5,6 +5,7 @@ use crossterm::event::{KeyCode as Key, MouseButton};
 use std::fs;
 
 mod frames;
+mod results;
 mod wrap;
 
 fn check(name: &str, result: Finding) -> Check {
@@ -114,6 +115,7 @@ fn stale_change_fails_and_next_model_is_saved() {
     let (mut app, _home) = fixture();
     app.doctor.checks.truncate(1);
     let mut stale = model();
+    stale.name = "codex models".into();
     stale.result.changes[0].current = "outdated".into();
     app.doctor.checks.insert(0, stale);
     app.browse(Key::Char('f')).unwrap();
@@ -121,6 +123,9 @@ fn stale_change_fails_and_next_model_is_saved() {
     assert!(!app.store.path().exists());
     app.browse(Key::Enter).unwrap();
     app.doctor.log = Some("link\tfrom\tto".into());
+    let result = picture(&mut app, 100, 18);
+    assert!(result.contains("1 fixed, 1 failed."), "{result}");
+    app.browse(Key::Char('l')).unwrap();
     let log = picture(&mut app, 100, 18);
     assert!(log.contains("link from to"), "{log}");
     assert!(
@@ -196,5 +201,9 @@ fn missing_coordinator_requires_running_the_fix_again() {
     app.browse(Key::Char('f')).unwrap();
     picture(&mut app, 80, 12);
     app.browse(Key::Enter).unwrap();
-    assert!(app.doctor.report[0].contains("Start the Coordinator, then run this fix again."));
+    assert!(
+        app.doctor.report[0]
+            .text
+            .contains("Start the Coordinator, then run this fix again.")
+    );
 }

@@ -7,9 +7,10 @@ pub(super) struct Plan {
     pub(super) wait: bool,
     pub(super) last_enter: Option<std::time::Instant>,
     pub(super) handoff: bool,
-    pub(super) manual: Vec<String>,
+    pub(super) manual: Vec<(String, String)>,
     pub(super) entries: Vec<(String, String)>,
-    changes: Vec<Change>,
+    changes: Vec<(String, Change)>,
+    pub(super) steps: Vec<super::result::Step>,
     pub(super) commands: Vec<Vec<String>>,
 }
 impl Plan {
@@ -34,7 +35,11 @@ impl Plan {
     fn add(&mut self, check: &Check) {
         let finding = &check.result;
         let mut details = Vec::new();
-        self.manual.extend(finding.needs_you.iter().cloned());
+        let name = super::name(&check.name);
+        let first = self.commands.len();
+        for text in &finding.needs_you {
+            self.manual.push((name.clone(), text.clone()));
+        }
         for action in &finding.cleanup {
             details.push(action.description());
             self.commands.push(action.arguments());
@@ -52,20 +57,23 @@ impl Plan {
                 "Save {}: {} → {} and notify Coordinator.",
                 change.key, change.current, change.model
             ));
-            self.changes.push(change.clone());
+            self.changes.push((name.clone(), change.clone()));
         }
         if details.is_empty() {
             if finding.needs_you.is_empty() {
-                self.manual.push(format!(
-                    "{} · {}",
-                    super::name(&check.name),
-                    finding.message
-                ));
+                self.manual.push((name, finding.message.clone()));
             }
             return;
         }
-        self.entries
-            .push((super::name(&check.name), details.join("\n")));
+        self.add_steps(&name, first, &details);
+        self.entries.push((name, details.join("\n")));
+    }
+
+    fn add_steps(&mut self, name: &str, first: usize, details: &[String]) {
+        for (args, text) in self.commands[first..].iter().zip(details) {
+            self.steps
+                .push(super::result::Step::command(name, args, text));
+        }
     }
 }
 impl Panel {
@@ -94,18 +102,21 @@ impl App {
     pub(super) fn run_fixes(&mut self) {
         self.doctor.log = None;
         let plan = std::mem::take(&mut self.doctor.plan);
-        self.doctor.enter(Mode::Log);
+        self.doctor.enter(Mode::Result);
         self.doctor.report.clear();
         self.doctor.index = 0;
         self.doctor.checks.clear();
         self.doctor.advice.clear();
-        for change in plan.changes {
-            let msg = match self.save_model(&change) {
-                Ok(()) => format!("Saved {} → {}", change.key, change.model),
-                Err(e) => format!("{} failed: {e}", change.key),
+        for (name, change) in plan.changes {
+            let outcome = match self.save_model(&change) {
+                Ok(()) => Ok(format!("Saved {} → {}", change.key, change.model)),
+                Err(e) => Err(format!("{}: {e}", change.key)),
             };
-            self.doctor.report.push(msg);
+            self.doctor
+                .report
+                .push(super::result::Step::saved(name, outcome));
         }
+        self.doctor.report.extend(plan.steps);
         if !plan.commands.is_empty() {
             let commands = plan.commands.iter().map(Vec::as_slice).collect::<Vec<_>>();
             match batch::start(&commands) {
@@ -113,7 +124,9 @@ impl App {
                     self.doctor.process = Some(child);
                     self.doctor.log = Some(String::new());
                 }
-                Err(e) => self.doctor.report.push(format!("Cannot start fixes: {e}")),
+                Err(e) => self
+                    .doctor
+                    .fail_pending(&format!("Cannot start fixes: {e}")),
             }
         }
         if self.doctor.process.is_none() {

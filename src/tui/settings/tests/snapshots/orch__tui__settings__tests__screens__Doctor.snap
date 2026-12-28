@@ -4,8 +4,8 @@ expression: "picture(&mut app, 94, 28)"
 ---
    Sidebar            │ Doctor
      Order & colours  │
-     Rows             │   Checking…
-     Marks & timing   │
+     Rows             │
+     Marks & timing   │   Checking…
      Theme & tab bar  │
    Status line        │
    Panels             │

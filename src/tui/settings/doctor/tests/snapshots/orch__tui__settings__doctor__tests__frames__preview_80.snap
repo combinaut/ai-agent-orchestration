@@ -4,24 +4,24 @@ expression: preview
 ---
    Sidebar            │ Doctor
      Order & colours  │
-     Rows             │   Run 3 fixes
-     Marks & timing   │   Worktrees
-     Theme & tab bar  │   Prune 4 stale worktree records in
-   Status line        │   /Users/example/.herdr/worktrees/
-   Panels             │   combinaut-staging-infrastructure/feature
-   Models             │
-   Source control     │   Bindings
- ▸ Doctor             │   Move architect-demo.json to bindings/retired
-   Update             │
-   Advanced           │   Claude models
-                      │   Save models.architect: claude-opus-5-6 →
-                      │   claude-opus-6 and notify Coordinator.
+     Rows             │
+     Marks & timing   │   Run 3 fixes
+     Theme & tab bar  │
+   Status line        │     ✗ Worktrees
+   Panels             │       Prune 4 stale worktree records in
+   Models             │       /Users/example/.herdr/worktrees/
+   Source control     │       combinaut-staging-infrastructure/feature
+ ▸ Doctor             │
+   Update             │     ✗ Bindings
+   Advanced           │       Move architect-demo.json to bindings/retired
+                      │
+                      │     ✗ Claude models
+                      │       Save models.architect: claude-opus-5-6 →
+                      │       claude-opus-6 and notify Coordinator.
                       │
                       │   Needs you
-                      │   GitHub sign-in · Run gh auth login.
-                      │
-                      │
-                      │
+                      │     ! GitHub sign-in
+                      │       Run gh auth login.
                       │
                       │
                       │

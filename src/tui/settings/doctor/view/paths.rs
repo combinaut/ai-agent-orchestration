@@ -2,29 +2,32 @@ use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
 
 pub(super) fn wrap(line: Line<'static>, width: u16) -> Vec<Line<'static>> {
-    let width = usize::from(width);
-    if line.width() <= width {
+    if line.width() <= usize::from(width) {
         return vec![line];
     }
     let text = line.to_string();
+    let indent = usize::from(text.starts_with("    ")) * 4;
+    let text = &text[indent..];
+    let room = usize::from(width).saturating_sub(indent).max(1);
+    let wrap = |line| crate::tui::widgets::wrap::wrap_after_prefix(line, indent, width);
     if !text
         .split_whitespace()
-        .any(|word| word.contains('/') && word.width() > width)
+        .any(|word| word.contains('/') && word.width() > room)
     {
-        return vec![line];
+        return wrap(line);
     }
     let mut output = String::new();
     for word in text.split_inclusive(char::is_whitespace) {
         let path = word.trim_end();
-        if path.contains('/') && path.width() > width {
-            push_path(&mut output, path, width);
+        if path.contains('/') && path.width() > room {
+            push_path(&mut output, path, room);
         } else {
             output.push_str(word);
         }
     }
     output
         .lines()
-        .map(|part| Line::from(part.to_owned()))
+        .flat_map(|part| wrap(Line::from(format!("{}{part}", " ".repeat(indent)))))
         .collect()
 }
 

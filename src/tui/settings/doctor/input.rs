@@ -61,7 +61,9 @@ impl App {
     fn detail_key(&mut self, key: Key) -> bool {
         let d = &mut self.doctor;
         match key {
-            Key::Esc if d.mode == Mode::Log && d.checks.is_empty() => d.open(),
+            Key::Char('l') if d.mode == Mode::Result => d.enter(Mode::Log),
+            Key::Esc if d.mode == Mode::Log && !d.report.is_empty() => d.enter(Mode::Result),
+            Key::Esc if d.mode == Mode::Result && d.checks.is_empty() => d.open(),
             Key::Esc => d.enter(Mode::Overview),
             Key::Enter if d.mode == Mode::Preview && d.plan.armed => {
                 let now = Instant::now();

@@ -4,6 +4,9 @@ impl Panel {
         if self.mode == Mode::Preview && self.plan.wait {
             return "Pause, then press Enter again".into();
         }
+        if self.mode == Mode::Result {
+            return "↑↓ scroll · PgUp/PgDn page · l log".into();
+        }
         if self.mode != Mode::Overview {
             return "↑↓ scroll · PgUp/PgDn page".into();
         }

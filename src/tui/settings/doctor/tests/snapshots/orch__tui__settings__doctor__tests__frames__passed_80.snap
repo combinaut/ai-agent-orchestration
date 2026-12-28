@@ -1,0 +1,34 @@
+---
+source: src/tui/settings/doctor/tests/frames.rs
+expression: screen
+---
+   Sidebar            │ Doctor
+     Order & colours  │
+     Rows             │
+     Marks & timing   │   ✓ All 2 checks passed
+     Theme & tab bar  │
+   Status line        │ ▸   ✓ Settings
+   Panels             │       Settings resolve and enabled families have their
+   Models             │       required models.
+   Source control     │     ✓ Watchers
+ ▸ Doctor             │       Configured producer heartbeats are fresh.
+   Update             │
+   Advanced           │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+
+ ↑↓ select · PgUp/PgDn scroll · r recheck · / filter
+                                   esc close

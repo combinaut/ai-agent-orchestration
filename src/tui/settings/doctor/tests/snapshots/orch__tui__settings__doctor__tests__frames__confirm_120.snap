@@ -4,21 +4,21 @@ expression: "picture(&mut app, width, 22)"
 ---
    Sidebar            │ Doctor
      Order & colours  │
-     Rows             │   Run 3 fixes
-     Marks & timing   │   Worktrees
-     Theme & tab bar  │   Prune 4 stale worktree records in /projects/combinaut-staging-infrastructure
-   Status line        │
-   Panels             │   Bindings
-   Models             │   Move architect-demo.json to bindings/retired
-   Source control     │
- ▸ Doctor             │   Claude models
-   Update             │   Save models.architect: claude-opus-5-6 → claude-opus-6 and notify Coordinator.
-   Advanced           │
+     Rows             │
+     Marks & timing   │   Run 3 fixes
+     Theme & tab bar  │
+   Status line        │     ✗ Worktrees
+   Panels             │       Prune 4 stale worktree records in /projects/combinaut-staging-infrastructure
+   Models             │
+   Source control     │     ✗ Bindings
+ ▸ Doctor             │       Move architect-demo.json to bindings/retired
+   Update             │
+   Advanced           │     ✗ Claude models
+                      │       Save models.architect: claude-opus-5-6 → claude-opus-6 and notify Coordinator.
+                      │
                       │   Needs you
-                      │   GitHub sign-in · Run gh auth login.
-                      │
-                      │
-                      │
+                      │     ! GitHub sign-in
+                      │       Run gh auth login.
                       │
                       │
 

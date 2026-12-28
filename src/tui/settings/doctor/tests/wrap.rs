@@ -24,7 +24,7 @@ fn assert_wrapped_indent(app: &mut App, width: u16) {
     {
         let page = &line[line.char_indices().nth(prefix).map_or(0, |(i, _)| i)..];
         assert!(
-            page.starts_with("   ") && !page.starts_with("    "),
+            page.starts_with("       ") && !page.starts_with("        "),
             "{width}: {page:?}"
         );
         assert!(
@@ -46,7 +46,7 @@ fn wrapped_entries_scroll_highlight_click_and_filter() {
     }
     let scrolled = picture(&mut app, 80, 14);
     assert!(
-        scrolled.contains("▸ Claude version") && scrolled.contains("(unexpected value)"),
+        scrolled.contains("▸   ✗ Claude version") && scrolled.contains("(unexpected value)"),
         "{scrolled}"
     );
     click_action(&mut app, MouseButton::Left, Button::Fix(6));
@@ -99,4 +99,32 @@ fn mixed_manual_and_fixable_entries() {
     assert!(app.doctor.mode == Mode::Preview);
     let preview = picture(&mut app, 94, 20);
     assert!(preview.contains("Watchers") && preview.contains("Needs you"));
+}
+
+#[test]
+fn selected_passed_rows_keep_contrast_across_wrapped_lines() {
+    use ratatui::{Terminal, backend::TestBackend, style::Modifier};
+    let (mut app, _home) = fixture();
+    app.doctor.checks = vec![check(
+        "Settings",
+        Finding::good("Settings resolve. ".repeat(6)),
+    )];
+    let mut terminal = Terminal::new(TestBackend::new(80, 30)).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
+    let cells = terminal.backend().buffer();
+    let rect = app
+        .hits
+        .iter()
+        .find_map(|(rect, hit)| {
+            matches!(hit, super::super::super::Hit::Doctor(Button::Select(1))).then_some(*rect)
+        })
+        .unwrap();
+    assert!(rect.height > 2);
+    let active = crate::tui::theme::active();
+    for y in rect.top()..rect.bottom() {
+        let cell = &cells[(rect.x + 7, y)];
+        assert_eq!(cell.bg, active.bg.unwrap());
+        assert_eq!(cell.fg, active.fg.unwrap());
+        assert!(!cell.modifier.contains(Modifier::DIM));
+    }
 }

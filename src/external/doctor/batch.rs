@@ -163,15 +163,19 @@ pub(crate) fn handoff(args: &[String]) -> bool {
     args.get(2).is_some_and(|arg| arg == "--handoff")
 }
 
+pub(crate) fn label(args: &[String]) -> String {
+    if cleanup(args) && args.len() > 1 {
+        format!("{} {}", args[0], args[1])
+    } else {
+        command(args)
+    }
+}
+
 fn execute(mut commands: Vec<Vec<String>>) -> ExitCode {
     commands.sort_by_key(|args| handoff(args));
     let mut failures = vec![];
     for args in commands {
-        let label = if cleanup(&args) && args.len() > 1 {
-            format!("{} {}", args[0], args[1])
-        } else {
-            command(&args)
-        };
+        let label = label(&args);
         println!("Running {label}");
         if let Err(error) = update(&args) {
             let message = format!("{label} failed: {error}");

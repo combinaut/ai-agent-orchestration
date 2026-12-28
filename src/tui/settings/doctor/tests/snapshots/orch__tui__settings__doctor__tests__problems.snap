@@ -4,17 +4,17 @@ expression: "picture(&mut app, 96, 18)"
 ---
    Sidebar            │ Doctor
      Order & colours  │
-     Rows             │   Problems
-     Marks & timing   │
-     Theme & tab bar  │ ▸ Claude models
-   Status line        │   A newer model is available.
+     Rows             │
+     Marks & timing   │   Problems
+     Theme & tab bar  │ ▸   ✗ Claude models
+   Status line        │       A newer model is available.
    Panels             │
-   Models             │   Watchers
-   Source control     │   Missing heartbeat.
+   Models             │     ✗ Watchers
+   Source control     │       Missing heartbeat.
  ▸ Doctor             │
    Update             │   Passed
-   Advanced           │   Settings
-                      │   Settings resolve.
+   Advanced           │     ✓ Settings
+                      │       Settings resolve.
                       │
                       │
 

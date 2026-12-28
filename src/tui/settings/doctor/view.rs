@@ -15,6 +15,7 @@ use ratatui::{
 mod blocks;
 mod overview;
 mod paths;
+mod result;
 
 type Hits = Vec<(Rect, Hit)>;
 
@@ -39,7 +40,7 @@ impl Panel {
             .into_iter()
             .flat_map(|line| paths::wrap(line, body.width))
             .collect::<Vec<_>>();
-        let p = Paragraph::new(lines).wrap(Wrap { trim: true });
+        let p = Paragraph::new(lines).wrap(Wrap { trim: false });
         let total = height(&p, body.width);
         self.scroll = self.scroll.min(total.saturating_sub(body.height));
         frame.render_widget(p.scroll((self.scroll, 0)), body);
@@ -55,6 +56,7 @@ impl Panel {
                 .lines()
                 .map(|line| Line::from(clean(line)))
                 .collect(),
+            Mode::Result => self.result_lines(),
             _ => self.log_lines(),
         }
     }
@@ -66,50 +68,41 @@ impl Panel {
         } else {
             format!("Run {count} fixes")
         };
-        let mut lines = vec![Line::from(title).bold()];
+        let mut lines = vec![Line::default(), heading(title)];
         if self.plan.handoff {
             lines.push(Line::from(
                 "Herdr runs last to hand off the running server.",
             ));
         }
-        for (i, (name, text)) in self.plan.entries.iter().enumerate() {
-            if i > 0 {
-                lines.push(Line::default());
-            }
-            lines.push(Line::from(clean(name)).bold());
-            lines.extend(text.lines().map(|line| Line::from(clean(line))));
+        for (name, text) in &self.plan.entries {
+            lines.push(Line::default());
+            lines.push(marked("✗", name));
+            lines.extend(text.lines().map(detail));
         }
         if !self.plan.manual.is_empty() {
             lines.push(Line::default());
-            lines.push(Line::from("Needs you").bold());
-            lines.extend(self.plan.manual.iter().map(|s| Line::from(clean(s))));
+            lines.push(heading("Needs you".into()));
+            for (name, text) in &self.plan.manual {
+                lines.push(marked("!", name));
+                lines.extend(text.lines().map(detail));
+            }
         }
         lines
     }
 
     fn log_lines(&self) -> Vec<Line<'static>> {
-        let mut lines: Vec<Line<'static>> = self
-            .report
+        self.report
             .iter()
-            .map(|line| Line::from(clean(line)))
-            .collect();
-        let log = self.log.as_deref().unwrap_or_default();
-        if !log.is_empty() {
-            if !lines.is_empty() {
-                lines.push(Line::default());
-            }
-            lines.extend(
-                log.lines()
+            .filter(|step| step.label.is_empty())
+            .map(|step| Line::from(clean(&step.text)))
+            .chain(
+                self.log
+                    .as_deref()
+                    .unwrap_or_default()
+                    .lines()
                     .map(|line| Line::from(clean(&line.replace('\t', " ")))),
-            );
-        }
-        if self.process.is_some() {
-            if !lines.is_empty() {
-                lines.push(Line::default());
-            }
-            lines.push(Line::from("Running fixes…"));
-        }
-        lines
+            )
+            .collect()
     }
 
     fn indicator(&mut self, frame: &mut Frame, area: Rect, offset: u16, total: u16) {
@@ -124,6 +117,18 @@ impl Panel {
         let row = Rect::new(area.x, area.bottom() - 1, area.width, 1);
         frame.render_widget(Line::from(text).right_aligned().style(HINT), row);
     }
+}
+
+fn heading(title: String) -> Line<'static> {
+    Line::from(title).bold().fg(crate::tui::theme::accent())
+}
+
+fn marked(mark: &str, name: &str) -> Line<'static> {
+    Line::from(format!("  {mark} {}", clean(name))).bold()
+}
+
+fn detail(text: &str) -> Line<'static> {
+    Line::from(format!("    {}", clean(text)))
 }
 
 fn detail_area(area: Rect) -> Rect {

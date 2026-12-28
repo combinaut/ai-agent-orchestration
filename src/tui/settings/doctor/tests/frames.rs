@@ -1,7 +1,7 @@
 use super::*;
 use crate::domain::doctor::Cleanup;
 
-const CLONE: &str = "/projects/combinaut-staging-infrastructure";
+pub(super) const CLONE: &str = "/projects/combinaut-staging-infrastructure";
 
 fn problems() -> Vec<Check> {
     let worktrees = Finding {
@@ -37,13 +37,11 @@ fn doctor_frames() {
         insta::assert_snapshot!(format!("problems_{width}"), screen);
         app.browse(Key::Char('f')).unwrap();
         insta::assert_snapshot!(format!("confirm_{width}"), picture(&mut app, width, 22));
-        app.doctor.enter(Mode::Log);
-        app.doctor.report = vec![
-            "Saved models.architect → claude-opus-6".into(),
-            format!("Pruned 4 records in {CLONE}"),
-            "Retired architect-demo.json to bindings/retired".into(),
-            "Fixes finished.".into(),
-        ];
+        app.doctor.enter(Mode::Result);
+        app.doctor.report = vec![result::Step::saved(
+            "Claude models".into(),
+            Ok("Saved models.architect → claude-opus-6".into()),
+        )];
         insta::assert_snapshot!(format!("result_{width}"), picture(&mut app, width, 22));
     }
 }
@@ -154,9 +152,20 @@ fn aligned_headings_and_long_worktree_paths() {
 
 #[test]
 fn passed_checks_have_no_problems_heading() {
-    let (mut app, _home) = fixture();
-    app.doctor.checks.retain(|c| c.result.ok);
-    let screen = picture(&mut app, 94, 28);
-    assert!(!screen.contains("Problems"));
-    assert!(screen.contains("│   Passed"));
+    for (width, height) in [(94, 28), (80, 30)] {
+        let (mut app, _home) = fixture();
+        app.doctor.checks = vec![
+            check(
+                "Settings",
+                Finding::good("Settings resolve and enabled families have their required models."),
+            ),
+            check(
+                "Watchers",
+                Finding::good("Configured producer heartbeats are fresh."),
+            ),
+        ];
+        let screen = picture(&mut app, width, height);
+        assert!(screen.contains("✓ All 2 checks passed"));
+        insta::assert_snapshot!(format!("passed_{width}"), screen);
+    }
 }

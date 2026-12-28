@@ -4,16 +4,16 @@ expression: "picture(&mut app, 96, 18)"
 ---
    Sidebar            │ Doctor
      Order & colours  │
-     Rows             │   Run 2 fixes
-     Marks & timing   │   Claude models
-     Theme & tab bar  │   Save models.architect: claude-opus-5-6 → claude-opus-6 and notify
-   Status line        │   Coordinator.
-   Panels             │
-   Models             │   Watchers
-   Source control     │   Refresh, register and restart configured watcher services (back up
- ▸ Doctor             │   conflicting files).
-   Update             │
-   Advanced           │
+     Rows             │
+     Marks & timing   │   Run 2 fixes
+     Theme & tab bar  │
+   Status line        │     ✗ Claude models
+   Panels             │       Save models.architect: claude-opus-5-6 → claude-opus-6 and notify
+   Models             │       Coordinator.
+   Source control     │
+ ▸ Doctor             │     ✗ Watchers
+   Update             │       Refresh, register and restart configured watcher services (back
+   Advanced           │       up conflicting files).
                       │
                       │
                       │

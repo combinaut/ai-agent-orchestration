@@ -2,6 +2,7 @@ mod controls;
 mod fixes;
 mod hint;
 mod input;
+mod result;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -21,13 +22,14 @@ enum Mode {
     Overview,
     Advice,
     Preview,
+    Result,
     Log,
 }
 #[derive(Default)]
 pub(super) struct Panel {
     mode: Mode,
     plan: fixes::Plan,
-    report: Vec<String>,
+    report: Vec<result::Step>,
     scroll: u16,
     page_height: u16,
     selected_top: u16,
@@ -112,9 +114,10 @@ impl Panel {
             self.process = None;
             self.recheck();
 
-            self.report.push(match status {
-                Ok(s) if s.success() => "Fixes finished.".into(),
-                Ok(s) => format!("Some fixes failed ({s}). See the log below."),
+            self.log = Some(batch::log());
+            self.update_steps();
+            self.fail_pending(&match status {
+                Ok(s) => format!("No result reported ({s})."),
                 Err(e) => format!("Cannot read fix status: {e}"),
             });
             changed = true;
@@ -177,6 +180,7 @@ impl App {
             return changed;
         }
         self.doctor.log = log;
+        self.doctor.update_steps();
         true
     }
 }

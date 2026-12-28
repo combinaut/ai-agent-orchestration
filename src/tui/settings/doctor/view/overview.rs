@@ -1,10 +1,9 @@
-use super::blocks::{Block, blank, entry, heading, text_width};
+use super::blocks::{Block, blank, description, entry, heading, text_width};
 use super::{Button, Hit, Hits, Mode, Panel};
-use ratatui::{Frame, layout::Rect, style::Stylize, text::Line};
+use ratatui::{Frame, layout::Rect, text::Line};
 
 impl Panel {
-    fn title(&self) -> &'static str {
-        let count = self.problems();
+    fn title(&self) -> String {
         if self.job.is_some() {
             if self.asking {
                 "Asking Claude…"
@@ -15,39 +14,57 @@ impl Panel {
             "Running fixes…"
         } else if self.checks.is_empty() {
             "Checking…"
-        } else if count == 0 {
-            "All checks passed"
+        } else if self.checks.len() == 1 && self.problems() == 0 {
+            "✓ 1 check passed"
+        } else if self.problems() == 0 {
+            return format!("✓ All {} checks passed", self.checks.len());
         } else {
             "Problems"
         }
+        .into()
+    }
+    fn section(&self, i: usize, count: usize, manual: bool) -> Option<String> {
+        if i == 0 && (!manual || self.job.is_some()) {
+            return Some(self.title());
+        }
+        if i == count {
+            return Some("Passed".into());
+        }
+        if manual && (i == 0 || super::super::fixes::Plan::can_fix(&self.checks[i - 1])) {
+            return Some("Needs you".into());
+        }
+        None
     }
 
     fn blocks(&self, width: u16) -> Vec<Block<'static>> {
         let count = self.problems();
-        let text_width = text_width(width);
-        let mut blocks = vec![Block {
-            name: Line::from(vec!["   ".into(), self.title().bold()]),
-            message: None,
-            index: None,
-            height: 1,
-        }];
+        let mut blocks = Vec::new();
         for (i, c) in self.checks.iter().enumerate() {
-            if i == count {
-                blocks.push(blank());
-                blocks.push(heading("   Passed"));
-            } else if i > 0 || count > 0 {
+            let manual = i < count && !super::super::fixes::Plan::can_fix(c);
+            let section = self.section(i, count, manual);
+            if i < count || section.is_some() {
                 blocks.push(blank());
             }
-            let fixable = super::super::fixes::Plan::can_fix(c);
-            if i < count
-                && !fixable
-                && (i == 0 || super::super::fixes::Plan::can_fix(&self.checks[i - 1]))
-            {
-                blocks.push(heading("   Needs you"));
+            if let Some(title) = section {
+                blocks.push(heading(&title));
             }
+            if i == 0 && count == 0 && self.job.is_none() {
+                blocks.push(blank());
+            }
+            let mark = if i >= count {
+                "✓"
+            } else if manual {
+                "!"
+            } else {
+                "✗"
+            };
             let name = super::super::name(&c.name);
             let message = description(&c.result);
-            blocks.push(entry(i + 1, &name, &message, text_width));
+            blocks.push(entry(i + 1, mark, &name, &message, text_width(width)));
+        }
+        if self.checks.is_empty() {
+            blocks.push(blank());
+            blocks.push(heading(&self.title()));
         }
         blocks
     }
@@ -135,7 +152,7 @@ impl Panel {
             let msg_y = rect.y + u16::from(skip == 0);
             let avail = rect.bottom().saturating_sub(msg_y);
             if avail > 0 && msg_h > msg_skip {
-                let inset = 3.min(rect.width.saturating_sub(1));
+                let inset = 7.min(rect.width.saturating_sub(1));
                 let msg_rect = Rect::new(
                     rect.x + inset,
                     msg_y,
@@ -166,23 +183,9 @@ impl Panel {
         if top_visible && rect.width > 1 {
             frame.render_widget(Line::from("▸"), Rect::new(rect.x + 1, rect.y, 1, 1));
         }
-        crate::tui::settings::screen::highlight(frame, rect);
+        frame.buffer_mut().set_style(
+            rect,
+            crate::tui::theme::active().remove_modifier(ratatui::style::Modifier::DIM),
+        );
     }
-}
-fn description(finding: &crate::domain::doctor::Finding) -> String {
-    if finding.cleanup.is_empty() {
-        return finding.message.clone();
-    }
-    finding
-        .cleanup
-        .iter()
-        .map(crate::domain::doctor::Cleanup::description)
-        .chain(
-            finding
-                .needs_you
-                .iter()
-                .map(|step| format!("Needs you · {step}")),
-        )
-        .collect::<Vec<_>>()
-        .join("\n")
 }

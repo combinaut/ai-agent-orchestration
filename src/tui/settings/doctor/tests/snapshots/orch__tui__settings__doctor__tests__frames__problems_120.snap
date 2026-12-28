@@ -4,20 +4,20 @@ expression: screen
 ---
    Sidebar            │ Doctor
      Order & colours  │
-     Rows             │   Problems
-     Marks & timing   │
-     Theme & tab bar  │ ▸ Worktrees
-   Status line        │   Prune 4 stale worktree records in /projects/combinaut-staging-infrastructure
+     Rows             │
+     Marks & timing   │   Problems
+     Theme & tab bar  │ ▸   ✗ Worktrees
+   Status line        │       Prune 4 stale worktree records in /projects/combinaut-staging-infrastructure
    Panels             │
-   Models             │   Bindings
-   Source control     │   Move architect-demo.json to bindings/retired
+   Models             │     ✗ Bindings
+   Source control     │       Move architect-demo.json to bindings/retired
  ▸ Doctor             │
-   Update             │   Claude models
-   Advanced           │   A newer model is available.
+   Update             │     ✗ Claude models
+   Advanced           │       A newer model is available.
                       │
                       │   Needs you
-                      │   GitHub sign-in
-                      │   Run gh auth login.
+                      │     ! GitHub sign-in
+                      │       Run gh auth login.
                       │
                       │
                       │

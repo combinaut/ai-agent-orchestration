@@ -1,0 +1,32 @@
+---
+source: src/tui/settings/doctor/tests/frames.rs
+expression: "picture(&mut app, width, height)"
+---
+   Sidebar            │ Doctor
+     Order & colours  │
+     Rows             │
+     Marks & timing   │   1 fixed, 1 failed.
+     Theme & tab bar  │
+   Status line        │     ✓ Worktrees
+   Panels             │       3 old entries removed in ai-agent-orchestration
+   Models             │       4 old entries removed in combinaut-staging-infrastructure
+   Source control     │       1 old entry removed in sparkle
+ ▸ Doctor             │
+   Update             │     ✗ Watchers
+   Advanced           │       Permission denied
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+
+ ↑↓ scroll · PgUp/PgDn page · l log
+                                           Esc back

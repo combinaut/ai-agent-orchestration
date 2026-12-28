@@ -4,19 +4,19 @@ expression: screen
 ---
    Sidebar            │ Doctor
      Order & colours  │
-     Rows             │   Run 3 fixes
-     Marks & timing   │   Herdr runs last to hand off the running server.
-     Theme & tab bar  │   Codex
-   Status line        │   1.2.3 → 1.3.0. $ /bin/codex update
-   Panels             │
-   Models             │   Watchers
-   Source control     │   Refresh, register and restart configured watcher
- ▸ Doctor             │   services (back up conflicting files).
-   Update             │
-   Advanced           │   Herdr
-                      │   1.2.3 → 1.3.0. $ /bin/herdr update --handoff
+     Rows             │
+     Marks & timing   │   Run 3 fixes
+     Theme & tab bar  │   Herdr runs last to hand off the running server.
+   Status line        │
+   Panels             │     ✗ Codex
+   Models             │       1.2.3 → 1.3.0. $ /bin/codex update
+   Source control     │
+ ▸ Doctor             │     ✗ Watchers
+   Update             │       Refresh, register and restart configured watcher
+   Advanced           │       services (back up conflicting files).
                       │
-                      │
+                      │     ✗ Herdr
+                      │       1.2.3 → 1.3.0. $ /bin/herdr update --handoff
                       │
                       │
                       │
