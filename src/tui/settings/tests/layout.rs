@@ -55,7 +55,7 @@ fn navigation_names_and_hierarchy_stay_in_place_when_the_marker_moves() {
 }
 
 fn assert_name_alignment(before: &ratatui::buffer::Buffer, after: &ratatui::buffer::Buffer) {
-    for (y, x, initial) in [(0, 1, "S"), (1, 5, "O"), (2, 5, "R"), (5, 3, "S")] {
+    for (y, x, initial) in [(0, 3, "S"), (1, 5, "O"), (2, 5, "R"), (5, 3, "S")] {
         assert_eq!(before[(x, y)].symbol(), initial);
         assert!((2..22).all(|column| before[(column, y)].symbol() == after[(column, y)].symbol()));
     }
@@ -87,8 +87,9 @@ fn click_selects_each_side() {
     app.event(&click(MouseButton::Left, row.x, row.y));
     assert!(app.side == Side::Page && app.index == 1);
     assert!(app.draft.edits.is_empty());
-    click_footer(&mut app, Hit::Apply);
-    assert_eq!(app.notice, "nothing to apply");
+    assert!(!app.hits.iter().any(|(_, hit)| matches!(hit, Hit::Apply)));
+    app.event(&key(Key::Char('a')));
+    assert_eq!(app.notice, "");
     picture(&mut app, 94, 28);
     click_footer(&mut app, Hit::Close);
     assert!(app.finished());
@@ -135,7 +136,7 @@ fn accent_moves_to_the_focused_side() {
                 .all(|x| (cells[(x, 3)].bg == accent) == (side == Side::Page))
         );
         assert_eq!(cells[(0, 0)].symbol(), " ");
-        assert!(picture(&mut app, 94, 28).contains("a apply    esc close"));
+        assert!(picture(&mut app, 94, 28).contains("esc close"));
     }
 }
 

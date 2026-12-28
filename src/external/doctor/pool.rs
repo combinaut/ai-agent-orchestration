@@ -47,12 +47,12 @@ impl Task {
             ),
             Self::Models(family) => checked(
                 &format!("{family} models"),
-                &format!("Refresh the {family} CLI model list."),
+                super::catalog::model_hint(family),
                 ctx.catalog(family),
             ),
             Self::Version(tool) => checked(
                 &format!("{tool} version"),
-                &format!("Verify the {tool} installation, updater and release source."),
+                &format!("Update {tool} through its original installer, then press r."),
                 ctx.version(tool),
             ),
         };
@@ -63,7 +63,7 @@ impl Task {
 fn kit(ctx: &Context) -> Vec<Check> {
     let mut checks = ctx.kit_checks();
     if which::which("gh").is_ok() {
-        checks.push(checked("GitHub sign-in", "Check gh.", ctx.github()));
+        checks.push(checked("GitHub sign-in", "Sign in again.", ctx.github()));
     }
     let planned = ctx.clone.is_dir() && !checks.iter().any(|c| c.name == "Kit files");
     let result = ctx.codex_rules(planned);

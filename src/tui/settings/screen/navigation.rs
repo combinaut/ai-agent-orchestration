@@ -44,7 +44,7 @@ impl App {
         };
         let skip = selected.map_or(0, |page| (page as u16 + 2).saturating_sub(list.height));
         if skip == 0 {
-            frame.render_widget(Line::from(" Sidebar").bold(), take(&mut list, 1));
+            frame.render_widget(Line::from("   Sidebar").bold(), take(&mut list, 1));
         }
         for (page, name) in PAGES.into_iter().skip(usize::from(skip.saturating_sub(1))) {
             self.navigation_row(

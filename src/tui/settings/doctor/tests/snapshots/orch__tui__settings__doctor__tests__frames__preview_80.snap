@@ -1,0 +1,34 @@
+---
+source: src/tui/settings/doctor/tests/frames.rs
+expression: preview
+---
+   Sidebar            │ Doctor
+     Order & colours  │
+     Rows             │
+     Marks & timing   │   Run 3 fixes
+     Theme & tab bar  │
+   Status line        │     ✗ Worktrees
+   Panels             │       Prune 4 stale worktree records in
+   Models             │       /Users/example/.herdr/worktrees/
+   Source control     │       combinaut-staging-infrastructure/feature
+ ▸ Doctor             │
+   Update             │     ✗ Bindings
+   Advanced           │       Move architect-demo.json to bindings/retired
+                      │
+                      │     ✗ Claude models
+                      │       Save models.architect: claude-opus-5-6 →
+                      │       claude-opus-6 and notify Coordinator.
+                      │
+                      │   Needs you
+                      │     ! GitHub sign-in
+                      │       Run gh auth login.
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+
+ ↑↓ scroll · PgUp/PgDn page
+                            Enter run    Esc cancel

@@ -161,3 +161,16 @@ fn colour_picker_fits_all_16_at_94x28_and_scrolls_when_small() {
     let narrow = picture(&mut app, 44, 16);
     assert!(narrow.contains("▸ ▆ Red"), "44x16:\n{narrow}");
 }
+#[test]
+fn inactive_apply_is_inert_on_every_page() {
+    let (mut app, _home) = setup(Page::Panels);
+    for (page, name) in PAGES {
+        app.visit(page);
+        assert!(!picture(&mut app, 96, 22).contains("a apply"), "{name}");
+        app.event(&key(Key::Char('a')));
+        assert!(
+            app.notice.is_empty() && !app.store.path().exists(),
+            "{name}"
+        );
+    }
+}

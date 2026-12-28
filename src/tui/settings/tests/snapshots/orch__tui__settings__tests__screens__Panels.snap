@@ -2,7 +2,7 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 94, 28)"
 ---
- Sidebar              │ Panels
+   Sidebar            │ Panels
      Order & colours  │
      Rows             │ To-do list
      Marks & timing   │ ▸ popup (prefix+t)          [x] on                          default
@@ -29,4 +29,4 @@ expression: "picture(&mut app, 94, 28)"
                       │
 
  Enter edit  u default  / filter
-                                     a apply    esc close
+                                          esc close

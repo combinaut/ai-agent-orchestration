@@ -3,8 +3,19 @@ use super::{
 };
 use crate::domain::setup::Repair;
 use std::os::unix::fs::MetadataExt;
+mod bindings;
 mod records;
+mod worktrees;
+use crate::domain::doctor::Cleanup;
+pub(super) use bindings::retire;
+use sha2::{Digest, Sha256};
+pub(super) use worktrees::prune;
+
+fn fingerprint(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
 pub(crate) use records::binding;
+pub(super) use records::prune_slots;
 type Probe = (&'static str, &'static str, fn(&Context) -> Result<Finding>);
 pub(super) const CHECKS: &[Probe] = &[
     ("Settings", "Run orch-settings.", |ctx| {
@@ -12,7 +23,7 @@ pub(super) const CHECKS: &[Probe] = &[
     }),
     (
         "Watchers",
-        "Inspect the watcher services and their state directory.",
+        "Restart the watcher services and restore access to their state directory.",
         |ctx| {
             let result = ctx.watchers();
             Ok(if result.ok {
@@ -24,12 +35,12 @@ pub(super) const CHECKS: &[Probe] = &[
     ),
     (
         "Install",
-        "Check the install clone and its upstream.",
+        "Restore access to the install clone and its upstream.",
         |ctx| Ok(ctx.install()),
     ),
     (
         "Herdr",
-        "Check the Herdr server, binary and socket.",
+        "Start Herdr and verify its binary and socket paths.",
         Context::agents,
     ),
     (
@@ -44,17 +55,17 @@ pub(super) const CHECKS: &[Probe] = &[
     ),
     (
         "Worktrees",
-        "Inspect git worktree list in the install and workspace clones.",
-        Context::worktrees,
+        "Restore access to your clones, then press r.",
+        |ctx| Ok(ctx.worktrees()),
     ),
     (
         "Heavy slots",
-        "Run heavy-slot list and inspect its error.",
+        "Restore access to the heavy-slot directory, then press r.",
         |_| Context::slots(),
     ),
     (
         "Bindings",
-        "Inspect the bindings directory and rebind stale sessions.",
+        "Restore access to the bindings directory, then press r.",
         Context::bindings,
     ),
 ];

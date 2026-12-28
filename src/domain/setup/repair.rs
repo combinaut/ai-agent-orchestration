@@ -9,10 +9,22 @@ pub(crate) enum Repair {
     Watchers,
     HerdrClaude,
     HerdrCodex,
+    Hooks,
+    Links,
+    Claude,
+    Chrome,
+    HerdrKeys,
+    HerdrPlugins,
 }
 impl Repair {
     pub(crate) fn id(self) -> &'static str {
         match self {
+            Self::Hooks => "hooks",
+            Self::Links => "links",
+            Self::Claude => "claude",
+            Self::Chrome => "chrome",
+            Self::HerdrKeys => "herdr-keys",
+            Self::HerdrPlugins => "herdr-plugins",
             Self::Guards => "guards",
             Self::Codex => "codex",
             Self::Gemini => "gemini",
@@ -21,16 +33,28 @@ impl Repair {
             Self::HerdrCodex => "herdr-codex",
         }
     }
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 12] = [
         Self::Guards,
         Self::Gemini,
         Self::Codex,
         Self::Watchers,
         Self::HerdrClaude,
         Self::HerdrCodex,
+        Self::Hooks,
+        Self::Links,
+        Self::Claude,
+        Self::Chrome,
+        Self::HerdrKeys,
+        Self::HerdrPlugins,
     ];
     pub(crate) fn description(self) -> &'static str {
         match self {
+            Self::Hooks => "Merge configured agent hooks, permissions and status line",
+            Self::Links => "Restore kit command and skill links",
+            Self::Claude => "Refresh Claude rules",
+            Self::Chrome => "Restore the Chrome PR tabs host and manifest",
+            Self::HerdrKeys => "Update Herdr key bindings",
+            Self::HerdrPlugins => "Link enabled Herdr plugins",
             Self::Guards => "Replace obsolete guard scripts with orch guard",
             Self::Gemini => "Restore the Gemini plugin, guard, hooks and rule links",
             Self::Codex => "Restore Codex AGENTS.md and shared skill links",
@@ -56,10 +80,11 @@ impl Repair {
             }
             facts.settings.needs_write = true;
         }
-        let [links, settings, _, services, rules] = stages(facts);
+        let [links, settings, environment, services, rules] = stages(facts);
         let actions: Vec<_> = links
             .into_iter()
             .chain(settings)
+            .chain(environment)
             .chain(services)
             .chain(rules)
             .filter(|a| self.includes(facts, a))
@@ -73,8 +98,15 @@ impl Repair {
         Ok(actions)
     }
     fn includes(self, facts: &Facts, action: &Action) -> bool {
-        if self == Self::Guards {
-            return guard_action(facts, action);
+        match self {
+            Self::Links => {
+                return matches!(action, Action::Link(..))
+                    || matches!(action, Action::Backup(path) if super::ordered(&facts.layout, &facts.inventory).any(|(dest, _)| dest == *path));
+            }
+            Self::HerdrPlugins => return matches!(action, Action::Plugin(_)),
+            Self::Hooks if matches!(action, Action::Merge(..)) => return true,
+            Self::Guards => return guard_action(facts, action),
+            _ => (),
         }
         let (Action::Backup(path)
         | Action::Link(path, _)
@@ -84,11 +116,15 @@ impl Repair {
         else {
             return false;
         };
+        let instruction = facts.instruction(path);
+        self.includes_path(facts, action, instruction.as_deref().unwrap_or(path))
+    }
+    fn includes_path(self, facts: &Facts, action: &Action, path: &Path) -> bool {
         let layout = &facts.layout;
         match self {
             Self::Codex => {
-                path == &layout.codex.join("AGENTS.md")
-                    || path == &layout.codex_rules()
+                path == layout.codex.join("AGENTS.md")
+                    || path == layout.codex_rules()
                     || path.starts_with(layout.home.join(".agents/skills"))
                     || facts.shared_skills_alias && path.starts_with(layout.claude().join("skills"))
             }
@@ -96,12 +132,26 @@ impl Repair {
                 path.starts_with(layout.plugin())
                     && !path.starts_with(layout.plugin().join("skills"))
             }
-            Self::Guards | Self::HerdrClaude | Self::HerdrCodex => false,
+            Self::Hooks => {
+                layout.hook_file(path) && matches!(action, Action::Backup(_) | Action::Write(_))
+            }
+            Self::Claude => path == layout.claude().join("CLAUDE.md"),
+            Self::Chrome => facts
+                .integration
+                .host
+                .as_ref()
+                .is_some_and(|host| path == host.launcher || path == host.manifest),
+            Self::HerdrKeys => facts
+                .integration
+                .keys
+                .as_ref()
+                .is_some_and(|(config, _)| config == path),
             Self::Watchers => {
                 watcher(path)
                     && (path.starts_with(layout.claude().join("coordinator/watchers/service"))
                         || path.starts_with(&facts.units.service_dir))
             }
+            _ => false,
         }
     }
 }

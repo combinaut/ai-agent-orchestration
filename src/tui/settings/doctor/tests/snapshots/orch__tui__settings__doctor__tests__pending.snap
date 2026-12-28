@@ -1,20 +1,20 @@
 ---
-source: src/tui/settings/doctor/tests.rs
+source: src/tui/settings/doctor/tests/mod.rs
 expression: screen
 ---
- Sidebar              │ Doctor
+   Sidebar            │ Doctor
      Order & colours  │
-     Rows             │ ▸ Problems                  [ Fix all ]
-     Marks & timing   │
-     Theme & tab bar  │   claude models             [ Fix ]
-   Status line        │   A newer model is available.
+     Rows             │
+     Marks & timing   │   Problems
+     Theme & tab bar  │ ▸   ✗ Claude models
+   Status line        │       A newer model is available.
    Panels •           │
-   Models             │   Watchers                  [ Fix ]
-   Source control     │   Missing heartbeat.
+   Models             │     ✗ Watchers
+   Source control     │       Missing heartbeat.
  ▸ Doctor             │
-   Update             │ Passed
-   Advanced           │   Settings
+   Update             │   Passed
+   Advanced           │                                                                   ↓ more
  1 change not applied
 
- Enter fix · f fix all · r recheck · / filter
-                                      a apply    esc close
+ ↑↓ select · PgUp/PgDn scroll · r recheck · / filter
+                         Enter fix    f fix all    a apply    esc close

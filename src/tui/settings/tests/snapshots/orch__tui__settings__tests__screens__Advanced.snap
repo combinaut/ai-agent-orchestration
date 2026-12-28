@@ -2,7 +2,7 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 94, 28)"
 ---
- Sidebar              │ Advanced
+   Sidebar            │ Advanced
      Order & colours  │
      Rows             │ Settings file: ~/.claude/orchestration.toml  [ Open · o ]
      Marks & timing   │
@@ -29,4 +29,4 @@ expression: "picture(&mut app, 94, 28)"
                       │ Takes effect on the next run.
 
  Enter edit  u default  / filter
-                                     a apply    esc close
+                                          esc close

@@ -14,6 +14,12 @@ pub(crate) fn problem(name: &str, reason: &str) -> Check {
     }
 }
 
+pub(crate) fn repairable(name: &str, reason: &str, repair: Repair) -> Check {
+    let mut check = problem(name, reason);
+    check.result = check.result.with_repair(repair);
+    check
+}
+
 impl Facts {
     pub(crate) fn check_herdr(&self, checks: &mut Vec<Check>) {
         if let Some(reason) = self.herdr_refusal() {
@@ -25,9 +31,10 @@ impl Facts {
             return;
         }
         if let Some((path, _)) = &self.integration.keys {
-            checks.push(problem(
+            checks.push(repairable(
                 "Herdr settings",
                 &format!("Herdr keys need setup in {}", path.display()),
+                Repair::HerdrKeys,
             ));
         }
         let mut actions = Vec::new();
@@ -40,9 +47,10 @@ impl Facts {
             })
             .collect::<Vec<_>>();
         if !missing.is_empty() {
-            checks.push(problem(
+            checks.push(repairable(
                 "Herdr plugins",
                 &format!("Missing or changed plugin links: {}", missing.join(", ")),
+                Repair::HerdrPlugins,
             ));
         }
     }
@@ -86,7 +94,7 @@ fn claude(facts: &Facts, checks: &mut Vec<Check>) {
             Change::Allow(_) => ("Claude permissions", "Claude is missing a kit permission"),
         };
         if !checks.iter().any(|check| check.name == name) {
-            checks.push(problem(name, reason));
+            checks.push(repairable(name, reason, Repair::Hooks));
         }
     }
 }
@@ -106,7 +114,11 @@ fn codex(facts: &Facts, checks: &mut Vec<Check>) {
     let name = "Codex Bash guard";
     match hooks::codex::guard(facts) {
         Ok(None) => (),
-        Ok(Some(_)) => checks.push(problem(name, "The Bash guard is off for Codex")),
+        Ok(Some(_)) => checks.push(repairable(
+            name,
+            "The Bash guard is off for Codex",
+            Repair::Hooks,
+        )),
         Err(reason) => checks.push(invalid(name, &reason)),
     }
 }
@@ -136,11 +148,12 @@ mod link_checks;
 fn event_problem(event: &str, matcher: &str, change: &Change) -> Check {
     let scope = if matcher.is_empty() { "event" } else { matcher };
     let name = format!("Claude {event} {scope}");
-    problem(
+    repairable(
         &name,
         &format!(
             "Claude is missing the {} hook",
             change.to_string().trim_end_matches(" || true")
         ),
+        Repair::Hooks,
     )
 }

@@ -1,11 +1,14 @@
 use super::{Mode, Panel};
 impl Panel {
     pub(in crate::tui::settings) fn hint(&self) -> String {
-        if self.mode == Mode::Preview && self.plan.runnable() {
-            return "Enter run  Esc back".into();
+        if self.mode == Mode::Preview && self.plan.wait {
+            return "Pause, then press Enter again".into();
+        }
+        if self.mode == Mode::Result {
+            return "↑↓ scroll · PgUp/PgDn page · l log".into();
         }
         if self.mode != Mode::Overview {
-            return "Esc back".into();
+            return "↑↓ scroll · PgUp/PgDn page".into();
         }
         if self.checks.is_empty() {
             return "/ filter".into();
@@ -15,14 +18,8 @@ impl Panel {
         } else {
             "i advice"
         };
-        let mut actions = Vec::new();
+        let mut actions = vec!["↑↓ select", "PgUp/PgDn scroll"];
         if self.idle() {
-            if self.fix_available(self.index) {
-                actions.push("Enter fix");
-            }
-            if self.fix_available(0) {
-                actions.push("f fix all");
-            }
             if self.ai {
                 actions.push(ai);
             }

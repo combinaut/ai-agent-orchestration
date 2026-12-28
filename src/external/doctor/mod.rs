@@ -23,6 +23,7 @@ mod install;
 mod local;
 mod pool;
 mod tools;
+mod validation;
 pub(crate) fn ai_enabled() -> bool {
     settings::resolved().is_ok_and(|v| v["ORCH_DOCTOR_AI"] == "1")
 }

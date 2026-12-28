@@ -56,12 +56,18 @@ impl Catalog {
         let mut result = Finding::good("Configured models match the CLI catalog.");
         let mut issues = vec![];
         for s in model_keys(family) {
-            let writable = s.kind == Kind::Text && !exports.contains_key(s.env);
+            let destination = if exports.contains_key(s.env) {
+                Some(format!("in the {} environment override", s.env))
+            } else if s.kind != Kind::Text {
+                Some("on the Models page".into())
+            } else {
+                None
+            };
             for_current(
                 self,
                 s.key,
                 &values[s.env],
-                writable,
+                destination.as_deref(),
                 &mut issues,
                 &mut result,
             );
@@ -93,18 +99,22 @@ fn for_current(
     catalog: &Catalog,
     key: &'static str,
     raw: &str,
-    writable: bool,
+    destination: Option<&str>,
     issues: &mut Vec<String>,
     result: &mut Finding,
 ) {
     let Some(re) = generations() else { return };
     for current in raw.split(',').filter(|v| filled(v)) {
         let Some((model, reason)) = catalog.successor(&re, current) else {
-            missing(catalog, current, key, issues);
+            missing(catalog, current, key, destination, issues, result);
             continue;
         };
-        issues.push(format!("{key} → {model} ({reason})."));
-        if writable {
+        if let Some(place) = destination {
+            let step = format!("Set {key} to {model} {place}.");
+            issues.push(step.clone());
+            result.needs_you.push(step);
+        } else {
+            issues.push(format!("{key} → {model} ({reason})."));
             result.changes.push(Change {
                 key,
                 current: current.into(),
@@ -114,10 +124,19 @@ fn for_current(
     }
 }
 
-fn missing(catalog: &Catalog, current: &str, key: &str, issues: &mut Vec<String>) {
+fn missing(
+    catalog: &Catalog,
+    current: &str,
+    key: &str,
+    destination: Option<&str>,
+    issues: &mut Vec<String>,
+    result: &mut Finding,
+) {
     if !catalog.ids.iter().any(|v| v == current) {
-        issues.push(format!(
-            "{key} is absent from the catalog. Check the CLI model list for an alternative."
-        ));
+        let place = destination.unwrap_or("on the Models page");
+        let step =
+            format!("{key} is absent from the catalog. Choose a listed model for {key} {place}.");
+        issues.push(step.clone());
+        result.needs_you.push(step);
     }
 }

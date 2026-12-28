@@ -13,7 +13,7 @@ fn invalid_record(field: &str) -> Error {
     ))
 }
 
-fn recipient(name: &str) -> bool {
+pub(crate) fn recipient(name: &str, workspace: Option<&str>) -> bool {
     if name == "coordinator.json" {
         return true;
     }
@@ -23,9 +23,7 @@ fn recipient(name: &str) -> bool {
     else {
         return false;
     };
-    !id.is_empty()
-        && super::owner_chars(id)
-        && env::var("HERDR_WORKSPACE_ID").map_or(true, |w| w.is_empty() || w == id)
+    !id.is_empty() && super::owner_chars(id) && workspace.is_none_or(|w| w.is_empty() || w == id)
 }
 
 fn required(name: &str) -> Result<String> {
@@ -41,11 +39,12 @@ pub(crate) fn bind(output: &Path) -> Result<()> {
     let name = output
         .file_name()
         .and_then(|n| n.to_str())
-        .filter(|s| recipient(s))
+        .filter(|s| recipient(s, env::var("HERDR_WORKSPACE_ID").ok().as_deref()))
         .ok_or_else(invalid)?;
     if output.parent().ok_or_else(invalid)?.canonicalize()? != dir.canonicalize()? {
         return Err(invalid());
     }
+    let _lock = super::lock(&dir, ".binding")?;
     let dest = dir.join(name);
     match dest.symlink_metadata() {
         Ok(m)
@@ -68,6 +67,13 @@ pub(crate) fn renew(paths: &Paths, id: &str, clear: bool) -> bool {
     if !super::owner_chars(&workspace) || workspace.is_empty() {
         return false;
     }
+    let _lock = match super::lock(&dir, ".binding") {
+        Ok(lock) => lock,
+        Err(error) => {
+            eprintln!("Cannot renew binding: {error}");
+            return false;
+        }
+    };
     let mut coordinator = false;
     for name in [
         format!("architect-{workspace}.json"),
@@ -77,10 +83,12 @@ pub(crate) fn renew(paths: &Paths, id: &str, clear: bool) -> bool {
         let Some(binding) = existing(&dest) else {
             continue;
         };
-        if clear {
-            let _ = save(root, &dest, Some(id), Some(&binding));
-        } else if binding["session_id"] == id && save(root, &dest, Some(id), None).is_ok() {
-            coordinator |= name == "coordinator.json";
+        if !clear && binding["session_id"] != id {
+            continue;
+        }
+        match save(root, &dest, Some(id), clear.then_some(&binding)) {
+            Ok(()) => coordinator |= !clear && name == "coordinator.json",
+            Err(error) => eprintln!("Cannot renew {name}: {error}"),
         }
     }
     coordinator

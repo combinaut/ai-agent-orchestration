@@ -14,12 +14,49 @@ pub(crate) enum Remedy {
 
 #[derive(Clone, Default)]
 pub(crate) struct Finding {
+    pub(crate) cleanup: Vec<Cleanup>,
+    pub(crate) needs_you: Vec<String>,
     pub(crate) remedy: Remedy,
     pub(crate) ok: bool,
     pub(crate) message: String,
     pub(crate) changes: Vec<Change>,
     pub(crate) command: Vec<String>,
     pub(crate) repair: Option<Repair>,
+}
+#[derive(Clone)]
+pub(crate) enum Cleanup {
+    Slots,
+    Prune {
+        clone: String,
+        count: usize,
+        fingerprint: String,
+    },
+    Retire {
+        name: String,
+        fingerprint: String,
+    },
+}
+impl Cleanup {
+    pub(crate) fn description(&self) -> String {
+        match self {
+            Self::Slots => "Prune dead heavy-slot records".into(),
+            Self::Prune { clone, count, .. } => {
+                format!("Prune {count} stale worktree records in {clone}")
+            }
+            Self::Retire { name, .. } => format!("Move {name} to bindings/retired"),
+        }
+    }
+    pub(crate) fn arguments(&self) -> Vec<String> {
+        match self {
+            Self::Slots => vec!["prune-slots".into()],
+            Self::Prune {
+                clone, fingerprint, ..
+            } => vec!["prune".into(), clone.clone(), fingerprint.clone()],
+            Self::Retire { name, fingerprint } => {
+                vec!["retire".into(), name.clone(), fingerprint.clone()]
+            }
+        }
+    }
 }
 #[derive(Clone)]
 pub(crate) struct Change {

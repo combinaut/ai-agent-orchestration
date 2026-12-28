@@ -178,3 +178,21 @@ impl<'a> Index<'a> {
 }
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn group_spacing_remains_after_last_worker_closes() {
+    let mut data: Snapshot =
+        serde_json::from_str(include_str!("../../../tests/fixtures/sidebar.json")).unwrap();
+    data.agents[2]["workspace_id"] = json!("separate");
+    data.agents[2]["tokens"]["role"] = json!("architect");
+    let mut groups = Groups::resolve(&data, Groups::default());
+    groups.options.insert("gap".into(), json!(true));
+    let options = Options::new(&groups, "Text");
+    let mut renderer = Renderer::default();
+    let before = renderer.paint(&data, &groups, &options, 0.);
+    assert!(before[0].params["tokens"]["side_gap"].is_null());
+    assert_eq!(before[1].params["tokens"]["side_gap"], "⠀");
+    data.agents.remove(1);
+    let after = renderer.paint(&data, &groups, &options, 0.);
+    assert_eq!(after[0].params["tokens"]["side_gap"], "⠀");
+}

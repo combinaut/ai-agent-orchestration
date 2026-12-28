@@ -73,7 +73,7 @@ fn rule_check(facts: &Facts, path: &Path, gemini: bool) -> Option<(String, Optio
         return Some((name.into(), Some(Repair::Codex)));
     }
     if path.starts_with(layout.claude()) && HerdrHook::Claude.enabled(&facts.settings) {
-        return Some(("Claude rules".into(), None));
+        return Some(("Claude rules".into(), Some(Repair::Claude)));
     }
     None
 }

@@ -2,7 +2,7 @@
 source: src/tui/settings/sidebar/tests.rs
 expression: "picture(&mut app, 94, 16)"
 ---
- Sidebar              │ Order & colours
+   Sidebar            │ Order & colours
  ▸   Order & colours  │
      Rows             │   ▆ Coordinator
      Marks & timing   │ ▸ ▆ 1. Architect::A
@@ -17,4 +17,4 @@ expression: "picture(&mut app, 94, 16)"
                       │
 
  Shift+↑↓ move  c colour  r revert sidebar  / filter
-                                     a apply    esc close
+                                          esc close

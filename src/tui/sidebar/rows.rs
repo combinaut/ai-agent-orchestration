@@ -104,7 +104,7 @@ impl Info<'_> {
             "side_band"
         };
         json!({
-        "side_gap":(self.gap&&o.on("gap")).then_some("⠀"),
+        "side_gap":(self.gap && o.on("gap")).then_some("⠀"),
         "side_group":(self.first&&o.on("headers")).then_some(header),
         (band_key):band,
         (key):(!icon.is_empty()).then_some(icon),

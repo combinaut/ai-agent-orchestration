@@ -1,6 +1,8 @@
+mod controls;
 mod fixes;
 mod hint;
 mod input;
+mod result;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -20,31 +22,50 @@ enum Mode {
     Overview,
     Advice,
     Preview,
+    Result,
     Log,
 }
 #[derive(Default)]
 pub(super) struct Panel {
     mode: Mode,
     plan: fixes::Plan,
-    report: Vec<String>,
+    report: Vec<result::Step>,
     scroll: u16,
+    page_height: u16,
+    selected_top: u16,
     index: usize,
+    selection: input::Selection,
     checks: Vec<Check>,
     advice: String,
     log: Option<String>,
     probes: doctor::Probes,
     job: Option<Receiver<Check>>,
     process: Option<Child>,
+    status: Option<batch::Status>,
     ai: bool,
     asking: bool,
     pub(super) live: bool,
 }
+fn name(raw: &str) -> String {
+    let mut chars = raw.chars();
+    let Some(first) = chars.next() else {
+        return String::new();
+    };
+    first.to_uppercase().chain(chars).collect()
+}
+
 impl Panel {
     fn enter(&mut self, mode: Mode) {
         self.mode = mode;
         self.plan.armed = false;
         self.scroll = 0;
-        self.index = 0;
+        self.selected_top = u16::MAX;
+        if self.mode == Mode::Overview && self.index == 0 {
+            self.index = usize::from(!self.checks.is_empty());
+        }
+    }
+    pub(super) fn detail_open(&self) -> bool {
+        self.mode != Mode::Overview
     }
     pub(super) fn open(&mut self) {
         self.enter(Mode::Overview);
@@ -52,6 +73,8 @@ impl Panel {
         if !self.live || self.job.is_some() || self.process.is_some() {
             return;
         }
+        self.index = 0;
+        self.selection = input::Selection::First;
         self.checks.clear();
         self.advice.clear();
         self.ai = doctor::ai_enabled();
@@ -72,7 +95,7 @@ impl Panel {
         });
     }
     fn poll(&mut self) -> bool {
-        let mut changed = false;
+        let mut changed = self.read_status();
         while let Some(job) = &self.job {
             match job.try_recv() {
                 Ok(check) if self.asking => {
@@ -80,8 +103,7 @@ impl Panel {
                     self.enter(Mode::Advice);
                 }
                 Ok(check) => {
-                    self.checks.push(check);
-                    self.checks.sort_by_key(|c| c.result.ok);
+                    self.insert_check(check);
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => self.job = None,
@@ -90,15 +112,32 @@ impl Panel {
         }
         if let Some(status) = self.process.as_mut().and_then(|p| p.try_wait().transpose()) {
             self.process = None;
-
-            self.report.push(match status {
-                Ok(s) if s.success() => "Fixes finished. Recheck with r.".into(),
-                Ok(s) => format!("Some fixes failed ({s}). See the log below."),
+            self.recheck_if_idle();
+            self.log = Some(batch::log());
+            self.read_status();
+            self.status = None;
+            self.fail_pending(&match status {
+                Ok(s) => format!("No result reported ({s})."),
                 Err(e) => format!("Cannot read fix status: {e}"),
             });
             changed = true;
         }
         changed
+    }
+    fn insert_check(&mut self, check: Check) {
+        let rank = |c: &Check| (c.result.ok, !fixes::Plan::can_fix(c));
+        let position = self.checks.partition_point(|c| rank(c) <= rank(&check));
+        self.checks.insert(position, check);
+        self.index = if self.selection == input::Selection::User {
+            self.index + usize::from(position < self.index)
+        } else {
+            1
+        };
+    }
+    fn recheck_if_idle(&mut self) {
+        if self.live && self.process.is_none() {
+            self.start(false);
+        }
     }
     fn has_log(&self) -> bool {
         !self.report.is_empty()
@@ -125,6 +164,7 @@ impl Panel {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Button {
+    Select(usize),
     Fix(usize),
     Run,
     Cancel,
@@ -138,15 +178,7 @@ impl App {
         if !self.doctor.live {
             return false;
         }
-        let running = self.doctor.process.is_some();
         let changed = self.doctor.poll();
-        if running
-            && self.doctor.process.is_none()
-            && self.doctor_open()
-            && self.doctor.mode == Mode::Overview
-        {
-            self.doctor.open();
-        }
         if !self.doctor_open() {
             return false;
         }

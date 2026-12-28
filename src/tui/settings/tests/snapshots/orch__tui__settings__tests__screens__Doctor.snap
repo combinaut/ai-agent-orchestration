@@ -2,10 +2,10 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 94, 28)"
 ---
- Sidebar              │ Doctor
+   Sidebar            │ Doctor
      Order & colours  │
-     Rows             │ ▸ Checking…
-     Marks & timing   │
+     Rows             │
+     Marks & timing   │   Checking…
      Theme & tab bar  │
    Status line        │
    Panels             │
@@ -29,4 +29,4 @@ expression: "picture(&mut app, 94, 28)"
                       │
 
  / filter
-                                     a apply    esc close
+                                          esc close

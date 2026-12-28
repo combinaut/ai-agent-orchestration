@@ -3,6 +3,10 @@ use crossterm::event::KeyCode as Key;
 
 impl App {
     pub(in crate::tui::settings) fn browse(&mut self, key: Key) -> Result<()> {
+        if self.doctor_open() && self.side == Side::Page && self.doctor.detail_open() {
+            self.doctor_key(key);
+            return Ok(());
+        }
         match key {
             Key::Char('a') => return self.apply(),
             Key::Tab | Key::BackTab => {
@@ -20,12 +24,7 @@ impl App {
             }
             _ => (),
         }
-        if self.update_open() && key == Key::Char('u') {
-            self.update.apply();
-            return Ok(());
-        }
-        if key == Key::Char('o') && self.page == Page::Advanced && self.query.is_none() {
-            self.open_editor = true;
+        if self.shortcut(key) {
             return Ok(());
         }
         if self.side == Side::List {
@@ -37,6 +36,18 @@ impl App {
             return Ok(());
         }
         self.page_key(key)
+    }
+
+    fn shortcut(&mut self, key: Key) -> bool {
+        if self.update_open() && key == Key::Char('u') {
+            self.update.apply();
+            return true;
+        }
+        if key == Key::Char('o') && self.page == Page::Advanced && self.query.is_none() {
+            self.open_editor = true;
+            return true;
+        }
+        false
     }
 
     fn list_key(&mut self, key: Key) {

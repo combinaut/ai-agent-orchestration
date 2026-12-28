@@ -6,22 +6,7 @@ use std::path::PathBuf;
 impl Context {
     pub(super) fn catalog(&self, family: &str) -> Result<Finding> {
         let mut catalog = match family {
-            "codex" => {
-                let cache: Value =
-                    serde_json::from_str(&read(&self.codex.join("models_cache.json"))?)?;
-                if let Some(version) = cache["client_version"].as_str().filter(|s| !s.is_empty())
-                    && self
-                        .run(Exec::cmd("codex").arg("--version"))?
-                        .split_whitespace()
-                        .last()
-                        != Some(version)
-                {
-                    return Ok(Finding::bad(
-                        "Refresh the Codex CLI model list. Its cache was written by a different client version.",
-                    ));
-                }
-                codex(&cache)?
-            }
+            "codex" => self.codex_catalog()?,
             "claude" => self.claude()?,
             _ => self.list(family)?,
         };
@@ -29,6 +14,28 @@ impl Context {
         catalog
             .advise(family, &self.values, &exports)
             .ok_or(Error::Invalid)
+    }
+    fn codex_catalog(&self) -> Result<Catalog> {
+        let cache = read(&self.codex.join("models_cache.json"))
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
+        if let Some(cache) = cache {
+            let version = cache["client_version"].as_str().filter(|s| !s.is_empty());
+            let current = version.is_none()
+                || self
+                    .run(Exec::cmd("codex").arg("--version"))?
+                    .split_whitespace()
+                    .last()
+                    == version;
+            if current
+                && let Ok(catalog) = codex(&cache)
+                && !catalog.ids.is_empty()
+            {
+                return Ok(catalog);
+            }
+        }
+        let list = self.run(Exec::cmd("codex").args(["debug", "models"]))?;
+        codex(&serde_json::from_str(&list)?)
     }
     fn claude(&self) -> Result<Catalog> {
         let dir =
@@ -103,4 +110,14 @@ fn codex(cache: &Value) -> Result<Catalog> {
         }
     }
     Ok(catalog)
+}
+
+pub(super) fn model_hint(family: &str) -> &'static str {
+    match family {
+        "codex" => "Sign in to Codex and reopen it to refresh its model list.",
+        "claude" => "Open Claude Code and run /model to refresh the catalog.",
+        "pi" => "Open Pi and configure a model provider.",
+        "gemini" => "Sign in to Antigravity and reopen it to refresh its model list.",
+        _ => "Sign in to Cursor and reopen it to refresh its model list.",
+    }
 }

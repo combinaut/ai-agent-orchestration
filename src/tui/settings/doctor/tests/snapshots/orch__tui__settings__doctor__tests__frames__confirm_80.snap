@@ -1,0 +1,26 @@
+---
+source: src/tui/settings/doctor/tests/frames.rs
+expression: "picture(&mut app, width, 22)"
+---
+   Sidebar            │ Doctor
+     Order & colours  │
+     Rows             │
+     Marks & timing   │   Run 3 fixes
+     Theme & tab bar  │
+   Status line        │     ✗ Worktrees
+   Panels             │       Prune 4 stale worktree records in
+   Models             │       /projects/combinaut-staging-infrastructure
+   Source control     │
+ ▸ Doctor             │     ✗ Bindings
+   Update             │       Move architect-demo.json to bindings/retired
+   Advanced           │
+                      │     ✗ Claude models
+                      │       Save models.architect: claude-opus-5-6 →
+                      │       claude-opus-6 and notify Coordinator.
+                      │
+                      │   Needs you
+                      │     ! GitHub sign-in
+                      │                                                   ↓ more
+
+ ↑↓ scroll · PgUp/PgDn page
+                            Enter run    Esc cancel
