@@ -71,9 +71,26 @@ fn sweep_failure() {
             "{out}"
         );
     }
+}
+#[test]
+fn late_settings_error() {
     let f = Case::new();
     let out = run(f.dispatch().env("BREAK_CONFIG", "1"), false);
-    assert!(out.contains("REMOVED") && out.contains("RELEASED"), "{out}");
+    assert!(
+        out.contains("GATE UNAVAILABLE") && out.contains("REMOVED") && out.contains("RELEASED"),
+        "{out}"
+    );
+    assert_eq!(f.state(), Value::Null);
+    let f = Case::new();
+    let out = run(f.dispatch().env("BREAK_AFTER_PREFLIGHT", "1"), false);
+    assert!(
+        out.contains("OK open_fix=2")
+            && out.contains("invalid TOML")
+            && out.contains("REMOVED")
+            && out.contains("RELEASED")
+            && !f.path("prompt").exists(),
+        "{out}"
+    );
     assert_eq!(f.state(), Value::Null);
 }
 #[test]

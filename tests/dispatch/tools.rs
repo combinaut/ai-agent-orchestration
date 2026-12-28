@@ -91,5 +91,6 @@ const SLOT: &str = r#"
 echo "$PWD $HERDR_PANE_ID $*" >> "$HOME/log"
 echo "COMMENT $URL#issuecomment-9"
 echo "OK open_fix=2"
+[ -z "$BREAK_AFTER_PREFLIGHT" ] || { /bin/mkdir -p "$HOME/.orch" && printf '[' > "$HOME/.orch/settings.toml"; }
 exit "${SWEEP_EXIT:-0}"
 "#;
