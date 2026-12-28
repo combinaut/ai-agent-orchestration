@@ -38,37 +38,44 @@ async function loadChoices(ask: Ask): Promise<RepoChoices | null> {
 
 async function refreshRepoNumbers(
   ask: Ask,
-  choices: { value: RepoChoices | null },
-  suggest: () => void,
+  state: {
+    choices: { value: RepoChoices | null };
+    picked: { value: boolean };
+    suggest: () => void;
+  },
 ): Promise<void> {
   const reply = await ask({ type: "repoNumbers" });
 
-  if (!choices.value) {
+  if (!state.choices.value) {
     return;
   }
 
   if (failed(reply)) {
-    choices.value = { ...choices.value, guessUnavailable: true };
+    state.choices.value = { ...state.choices.value, guessUnavailable: true };
 
     return;
   }
 
-  choices.value = {
-    ...choices.value,
+  state.choices.value = {
+    ...state.choices.value,
     newest: reply.newest,
     guessUnavailable: reply.guessUnavailable,
   };
-  suggest();
+
+  if (!state.picked.value) {
+    state.suggest();
+  }
 }
 
 export function useRepoPicker(ask: Ask, input: MaybeRefOrGetter<string>): RepoPicker {
   const repo = ref<RepoName>("");
+  const picked = { value: false };
 
   function handleChoicesLoaded(loaded: RepoChoices | null): void {
     if (loaded) {
       repo.value = loaded.selected;
       suggest();
-      void refreshRepoNumbers(ask, choices, suggest);
+      void refreshRepoNumbers(ask, { choices, picked, suggest });
     }
   }
 
@@ -92,6 +99,7 @@ export function useRepoPicker(ask: Ask, input: MaybeRefOrGetter<string>): RepoPi
   const { load, ready } = loadOnce(executeImmediate);
 
   function pick(): void {
+    picked.value = true;
     void ask({ type: "pickRepo", repo: repo.value });
   }
 

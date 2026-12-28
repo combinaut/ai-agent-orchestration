@@ -125,3 +125,33 @@ test("load and ready do not wait for repoNumbers, and guessUnavailable stays fal
   assert.equal(picker.repo.value, "api");
   assert.equal(picker.guessUnavailable.value, false);
 });
+
+test("a late repoNumbers reply after pick does not change repo", async () => {
+  let releaseNumbers: (reply: {
+    newest: Record<string, number>;
+    guessUnavailable: boolean;
+  }) => void = noop;
+  const pendingNumbers = new Promise<{
+    newest: Record<string, number>;
+    guessUnavailable: boolean;
+  }>((resolve) => {
+    releaseNumbers = resolve;
+  });
+  const input = ref("100");
+  const { ask } = fakeAsk({
+    repos: { repos: ["webapp", "api"], selected: "webapp", show: true, newest: {} },
+    repoNumbers: pendingNumbers as unknown as Replies["repoNumbers"],
+    pickRepo: {},
+  });
+  const picker = useRepoPicker(ask, input);
+
+  await picker.load();
+  picker.repo.value = "api";
+  picker.pick();
+
+  releaseNumbers({ newest: { webapp: 500, api: 50 }, guessUnavailable: false });
+  await pendingNumbers;
+  await Promise.resolve();
+
+  assert.equal(picker.repo.value, "api");
+});

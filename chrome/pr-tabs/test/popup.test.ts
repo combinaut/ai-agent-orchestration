@@ -925,14 +925,14 @@ test("Enter opens the repo list at once when repoNumbers never answers, without 
   wrapper.unmount();
 });
 
-test("a late repoNumbers reply moves preselection only before user movement and keeps row order", async () => {
-  let releaseNumbers: (reply: Replies["repoNumbers"]) => void = noop;
-  const held = new Promise<Replies["repoNumbers"]>((resolve) => {
-    releaseNumbers = resolve;
-  });
-  const { wrapper } = await popup(["webapp", "api", "docs"], {
+test("first row stays highlighted before and after a late repoNumbers reply, and Enter twice opens it", async () => {
+  vi.spyOn(window, "close").mockImplementation(noop);
+  const { promise: held, resolve: releaseNumbers } =
+    Promise.withResolvers<Replies["repoNumbers"]>();
+  const { wrapper, sent } = await popup(["webapp", "api", "docs"], {
     repos: { repos: ["webapp", "api", "docs"], selected: "webapp", show: true, newest: {} },
     repoNumbers: held as unknown as Replies["repoNumbers"],
+    goTo: { opened: "acme/webapp#1500" },
   });
   const field = wrapper.find("#target");
 
@@ -948,33 +948,14 @@ test("a late repoNumbers reply moves preselection only before user movement and 
     wrapper.findAll(".repo-option-name").map((node) => node.text()),
     ["webapp", "api", "docs"],
   );
-  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "api");
-  wrapper.unmount();
-});
+  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "webapp");
 
-test("a late repoNumbers reply after the user moved does not change the selection", async () => {
-  let releaseNumbers: (reply: Replies["repoNumbers"]) => void = noop;
-  const held = new Promise<Replies["repoNumbers"]>((resolve) => {
-    releaseNumbers = resolve;
-  });
-  const { wrapper } = await popup(["webapp", "api", "docs"], {
-    repos: { repos: ["webapp", "api", "docs"], selected: "webapp", show: true, newest: {} },
-    repoNumbers: held as unknown as Replies["repoNumbers"],
-  });
-  const field = wrapper.find("#target");
-
-  await field.setValue("1500");
   await field.trigger("keydown", { key: "Enter" });
   await flushPromises();
-  await field.trigger("keydown", { key: "ArrowDown" });
-  await field.trigger("keydown", { key: "ArrowDown" });
-  await flushPromises();
-  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "docs");
-
-  releaseNumbers({ newest: { webapp: 500, api: 2000, docs: 100 }, guessUnavailable: false });
-  await flushPromises();
-
-  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "docs");
+  assert.deepEqual(withoutPolls(sent), [
+    { type: "pickRepo", repo: "webapp" },
+    { type: "goTo", input: "1500", repo: "webapp" },
+  ]);
   wrapper.unmount();
 });
 
