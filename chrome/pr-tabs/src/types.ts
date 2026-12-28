@@ -223,6 +223,7 @@ export interface OpeningProgress {
 export type PlainRequestType =
   | "summary"
   | "repos"
+  | "repoNumbers"
   | "repositorySettings"
   | OpenBatchAction
   | "openingProgress"
@@ -310,6 +311,11 @@ export interface RepoChoices {
   readonly guessUnavailable?: boolean;
 }
 
+export interface RepoNumbersResult {
+  readonly newest: RepoNumbers;
+  readonly guessUnavailable: boolean;
+}
+
 export interface Opening {
   readonly opened: PrKey;
 }
@@ -334,6 +340,7 @@ export interface Replies {
   readonly removeRepository: RepositorySettings;
   readonly summary: Summary;
   readonly repos: RepoChoices;
+  readonly repoNumbers: RepoNumbersResult;
   readonly pickRepo: Readonly<Record<string, never>>;
   readonly goTo: GoToResult;
   readonly focusPr: Focusing;

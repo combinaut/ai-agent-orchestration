@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { ref } from "vue";
 import { test } from "vitest";
 import { useRepoPicker } from "#/composables/useRepoPicker";
+import type { Replies } from "#/types";
 import { fakeAsk } from "./fakeAsk";
 
 test("the picker is available only when the service worker says to show it", async () => {
@@ -51,6 +52,10 @@ test("a bare number preselects a repo that can hold it without saving it", async
       show: true,
       newest: { webapp: 520, api: 2000, docs: 34400 },
     },
+    repoNumbers: {
+      newest: { webapp: 520, api: 2000, docs: 34400 },
+      guessUnavailable: false,
+    },
   });
   const picker = useRepoPicker(ask, input);
 
@@ -67,12 +72,13 @@ test("a bare number preselects a repo that can hold it without saving it", async
   input.value = "99999";
   picker.suggest();
   assert.equal(picker.repo.value, "webapp");
-  assert.deepEqual(sent, [{ type: "repos" }]);
+  assert.deepEqual(sent, [{ type: "repos" }, { type: "repoNumbers" }]);
 });
 
 test("pick sends the selected repo", async () => {
   const { ask, sent } = fakeAsk({
     repos: { repos: ["webapp", "api"], selected: "webapp", show: true, newest: {} },
+    repoNumbers: { newest: {}, guessUnavailable: false },
     pickRepo: {},
   });
 
@@ -83,4 +89,39 @@ test("pick sends the selected repo", async () => {
   picker.pick();
 
   assert.deepEqual(sent.at(-1), { type: "pickRepo", repo: "api" });
+});
+
+function noop(): void {}
+
+test("load and ready do not wait for repoNumbers, and guessUnavailable stays false while loading", async () => {
+  let releaseNumbers: (reply: {
+    newest: Record<string, number>;
+    guessUnavailable: boolean;
+  }) => void = noop;
+  const pendingNumbers = new Promise<{
+    newest: Record<string, number>;
+    guessUnavailable: boolean;
+  }>((resolve) => {
+    releaseNumbers = resolve;
+  });
+  const input = ref("1500");
+  const { ask } = fakeAsk({
+    repos: { repos: ["webapp", "api"], selected: "webapp", show: true, newest: {} },
+    repoNumbers: pendingNumbers as unknown as Replies["repoNumbers"],
+  });
+  const picker = useRepoPicker(ask, input);
+
+  await picker.load();
+  await picker.ready();
+
+  assert.deepEqual(picker.repos.value, ["webapp", "api"]);
+  assert.equal(picker.repo.value, "webapp");
+  assert.equal(picker.guessUnavailable.value, false);
+
+  releaseNumbers({ newest: { webapp: 500, api: 2000 }, guessUnavailable: false });
+  await pendingNumbers;
+  await Promise.resolve();
+
+  assert.equal(picker.repo.value, "api");
+  assert.equal(picker.guessUnavailable.value, false);
 });

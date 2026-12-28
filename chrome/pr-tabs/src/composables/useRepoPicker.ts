@@ -36,6 +36,31 @@ async function loadChoices(ask: Ask): Promise<RepoChoices | null> {
   return failed(reply) || !reply.show ? null : reply;
 }
 
+async function refreshRepoNumbers(
+  ask: Ask,
+  choices: { value: RepoChoices | null },
+  suggest: () => void,
+): Promise<void> {
+  const reply = await ask({ type: "repoNumbers" });
+
+  if (!choices.value) {
+    return;
+  }
+
+  if (failed(reply)) {
+    choices.value = { ...choices.value, guessUnavailable: true };
+
+    return;
+  }
+
+  choices.value = {
+    ...choices.value,
+    newest: reply.newest,
+    guessUnavailable: reply.guessUnavailable,
+  };
+  suggest();
+}
+
 export function useRepoPicker(ask: Ask, input: MaybeRefOrGetter<string>): RepoPicker {
   const repo = ref<RepoName>("");
 
@@ -43,6 +68,7 @@ export function useRepoPicker(ask: Ask, input: MaybeRefOrGetter<string>): RepoPi
     if (loaded) {
       repo.value = loaded.selected;
       suggest();
+      void refreshRepoNumbers(ask, choices, suggest);
     }
   }
 

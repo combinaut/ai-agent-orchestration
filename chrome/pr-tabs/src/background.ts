@@ -74,6 +74,7 @@ import type {
   RepoChoices,
   RepoName,
   RepoNumbersCache,
+  RepoNumbersResult,
   Reply,
   RequestOf,
   Rules,
@@ -941,7 +942,7 @@ function refreshRepoNumbersNow(
   return refresh;
 }
 
-// Repo choices for the popup; stored newest numbers fill in when no fresh fetch succeeds.
+// Repo choices for the popup; newest numbers come from storage so the list opens at once.
 export async function repoChoices(): Promise<RepoChoices> {
   const rules = await loadRules();
   const [stored, cache, usage] = await Promise.all([
@@ -949,13 +950,29 @@ export async function repoChoices(): Promise<RepoChoices> {
     readStored("prTabsRepoNumbers"),
     readStored("prTabsRepoUsage"),
   ]);
-  const show = showRepoPicker(rules);
-  const refreshed = show ? await refreshRepoNumbersNow(rules) : { cache: null, failed: false };
 
   return {
     repos: recentRepositories(effectiveRepos(rules), usage, rules.org),
     selected: pickedRepo(rules, stored),
-    show,
+    show: showRepoPicker(rules),
+    newest: cache.newest,
+  };
+}
+
+// Fresh newest PR numbers for the popup; stored numbers fill in when no fresh fetch succeeds.
+export async function repoNumbers(): Promise<RepoNumbersResult> {
+  const rules = await loadRules();
+
+  if (!showRepoPicker(rules)) {
+    return { newest: {}, guessUnavailable: false };
+  }
+
+  const [cache, refreshed] = await Promise.all([
+    readStored("prTabsRepoNumbers"),
+    refreshRepoNumbersNow(rules),
+  ]);
+
+  return {
     newest: refreshed.cache?.newest || cache.newest,
     guessUnavailable: refreshed.failed,
   };
@@ -1350,6 +1367,10 @@ function handleReposMessage(): Promise<RepoChoices> {
   return repoChoices();
 }
 
+function handleRepoNumbersMessage(): Promise<RepoNumbersResult> {
+  return repoNumbers();
+}
+
 function handlePickRepoMessage(message: RequestOf<"pickRepo">): Promise<void> {
   return pickRepo(message.repo);
 }
@@ -1385,6 +1406,7 @@ const handleRuntimeMessage = messageListener({
   addRepository: (message) => editRepository(message.repo),
   removeRepository: (message) => editRepository(message.repo, true),
   repos: handleReposMessage,
+  repoNumbers: handleRepoNumbersMessage,
   pickRepo: handlePickRepoMessage,
   summary: handleSummaryMessage,
   checkNow: handleCheckNowMessage,

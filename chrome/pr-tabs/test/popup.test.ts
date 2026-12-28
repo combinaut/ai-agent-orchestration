@@ -79,12 +79,25 @@ function choicesFor(repos: RepoName[]) {
   };
 }
 
+function defaultReplies(repos: RepoName[], replies: FakeReplies): FakeReplies {
+  const defaultChoices = choicesFor(repos);
+  const newest =
+    replies.repos && "newest" in replies.repos ? replies.repos.newest : defaultChoices.newest;
+
+  return {
+    repos: defaultChoices,
+    repoNumbers: { newest, guessUnavailable: false },
+    summary: SUMMARY,
+    ...replies,
+  };
+}
+
 async function popup(
   repos: RepoName[],
   replies: FakeReplies = {},
   pending: PendingOpeningReplies = {},
 ) {
-  const answers: FakeReplies = { repos: choicesFor(repos), summary: SUMMARY, ...replies };
+  const answers = defaultReplies(repos, replies);
   const sent: Request[] = [];
 
   async function handleSendMessage(message: Request): Promise<unknown> {
@@ -792,7 +805,10 @@ test("Enter on a bare number before the repos load waits and asks for the repo",
   release();
   await flushPromises();
   assert.equal(wrapper.find("[role=option][aria-selected=true]").text(), "webapp");
-  assert.deepEqual(withoutPolls(sent), []);
+  assert.deepEqual(
+    withoutPolls(sent).filter((message) => message.type !== "repoNumbers"),
+    [],
+  );
   wrapper.unmount();
 });
 
@@ -885,5 +901,95 @@ test("Settings opens the extension options page from the existing menu", async (
   await runMenuAction(wrapper, "Settings");
   assert.equal(open.mock.calls.length, 1);
   assert.deepEqual(sent, []);
+  wrapper.unmount();
+});
+
+test("Enter opens the repo list at once when repoNumbers never answers, without guess unavailable", async () => {
+  const never = new Promise<Replies["repoNumbers"]>(() => {});
+  const { wrapper } = await popup(["webapp", "api"], {
+    repos: { repos: ["webapp", "api"], selected: "webapp", show: true, newest: {} },
+    repoNumbers: never as unknown as Replies["repoNumbers"],
+  });
+  const field = wrapper.find("#target");
+
+  await field.setValue("1500");
+  await field.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+
+  assert.deepEqual(
+    wrapper.findAll(".repo-option-name").map((node) => node.text()),
+    ["webapp", "api"],
+  );
+  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "webapp");
+  assert.equal(wrapper.text().includes("Repo guess unavailable: update the host"), false);
+  wrapper.unmount();
+});
+
+test("a late repoNumbers reply moves preselection only before user movement and keeps row order", async () => {
+  let releaseNumbers: (reply: Replies["repoNumbers"]) => void = noop;
+  const held = new Promise<Replies["repoNumbers"]>((resolve) => {
+    releaseNumbers = resolve;
+  });
+  const { wrapper } = await popup(["webapp", "api", "docs"], {
+    repos: { repos: ["webapp", "api", "docs"], selected: "webapp", show: true, newest: {} },
+    repoNumbers: held as unknown as Replies["repoNumbers"],
+  });
+  const field = wrapper.find("#target");
+
+  await field.setValue("1500");
+  await field.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "webapp");
+
+  releaseNumbers({ newest: { webapp: 500, api: 2000, docs: 100 }, guessUnavailable: false });
+  await flushPromises();
+
+  assert.deepEqual(
+    wrapper.findAll(".repo-option-name").map((node) => node.text()),
+    ["webapp", "api", "docs"],
+  );
+  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "api");
+  wrapper.unmount();
+});
+
+test("a late repoNumbers reply after the user moved does not change the selection", async () => {
+  let releaseNumbers: (reply: Replies["repoNumbers"]) => void = noop;
+  const held = new Promise<Replies["repoNumbers"]>((resolve) => {
+    releaseNumbers = resolve;
+  });
+  const { wrapper } = await popup(["webapp", "api", "docs"], {
+    repos: { repos: ["webapp", "api", "docs"], selected: "webapp", show: true, newest: {} },
+    repoNumbers: held as unknown as Replies["repoNumbers"],
+  });
+  const field = wrapper.find("#target");
+
+  await field.setValue("1500");
+  await field.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+  await field.trigger("keydown", { key: "ArrowDown" });
+  await field.trigger("keydown", { key: "ArrowDown" });
+  await flushPromises();
+  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "docs");
+
+  releaseNumbers({ newest: { webapp: 500, api: 2000, docs: 100 }, guessUnavailable: false });
+  await flushPromises();
+
+  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "docs");
+  wrapper.unmount();
+});
+
+test("a failed repoNumbers reply shows the guess unavailable hint", async () => {
+  const { wrapper } = await popup(["webapp", "api"], {
+    repos: { repos: ["webapp", "api"], selected: "webapp", show: true, newest: {} },
+    repoNumbers: { newest: {}, guessUnavailable: true },
+  });
+  const field = wrapper.find("#target");
+
+  await field.setValue("1500");
+  await field.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+
+  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "webapp");
+  assert.equal(wrapper.text().includes("Repo guess unavailable: update the host"), true);
   wrapper.unmount();
 });

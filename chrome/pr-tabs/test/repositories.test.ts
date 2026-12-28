@@ -67,7 +67,7 @@ test("concurrent Settings edits persist, reject duplicates and flow to number lo
   await assert.rejects(worker.editRepository("bad"), /valid owner\/name/);
   await worker.editRepository("acme/webapp", true);
   assert.deepEqual((await worker.repositorySettings()).configured, ["acme/webapp"]);
-  await worker.repoChoices();
+  await worker.repoNumbers();
   assert.deepEqual(sent.at(-1), {
     type: "repoNumbers",
     org: "acme",
