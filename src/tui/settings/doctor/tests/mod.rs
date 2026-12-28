@@ -136,6 +136,8 @@ fn keyboard_row_cancel_and_confirm_preserves_other_edits() {
     for confirm in [false, true] {
         app.browse(Key::Enter).unwrap();
         picture(&mut app, 80, 12);
+        app.doctor.plan.last_enter =
+            std::time::Instant::now().checked_sub(std::time::Duration::from_secs(1));
         app.browse(if confirm { Key::Enter } else { Key::Esc })
             .unwrap();
         assert_eq!(app.store.path().exists(), confirm);
@@ -161,4 +163,37 @@ fn doctor_shows_apply_and_saves_on_close() {
     app.browse(Key::Esc).unwrap();
     app.event(&crossterm::event::Event::Key(Key::Char('a').into()));
     assert!(app.finished() && app.store.path().is_file());
+}
+
+#[test]
+fn repeated_enter_keeps_the_preview_open() {
+    use crossterm::event::{Event, KeyEvent, KeyEventKind};
+    let (mut app, _home) = fixture();
+    app.browse(Key::Enter).unwrap();
+    picture(&mut app, 80, 12);
+    app.browse(Key::Enter).unwrap();
+    assert!(app.doctor.mode == Mode::Preview);
+    app.doctor.plan.last_enter =
+        std::time::Instant::now().checked_sub(std::time::Duration::from_secs(1));
+    let mut repeat = KeyEvent::from(Key::Enter);
+    repeat.kind = KeyEventKind::Repeat;
+    app.event(&Event::Key(repeat));
+    assert!(!app.store.path().exists());
+    app.browse(Key::Enter).unwrap();
+    assert!(app.store.path().exists());
+}
+
+#[test]
+fn missing_coordinator_requires_running_the_fix_again() {
+    let (mut app, home) = fixture();
+    fs::remove_file(
+        home.path()
+            .join("coordinator/watchers/coordinator-feed.monitor"),
+    )
+    .unwrap();
+    app.doctor.checks.truncate(1);
+    app.browse(Key::Char('f')).unwrap();
+    picture(&mut app, 80, 12);
+    app.browse(Key::Enter).unwrap();
+    assert!(app.doctor.report[0].contains("Start the Coordinator, then run this fix again."));
 }

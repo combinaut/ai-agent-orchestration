@@ -3,6 +3,7 @@ pub(crate) use checkout::layers;
 mod checkout;
 pub(crate) use checkout::repository;
 mod feed;
+pub(crate) use feed::COORDINATOR_REQUIRED;
 pub(crate) mod popup;
 use super::paths::Paths;
 use crate::domain::settings::{self, Error, Layer, Result, Values};

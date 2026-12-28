@@ -62,6 +62,11 @@ impl Panel {
             format!("Run {count} fixes")
         };
         let mut lines = vec![Line::from(title).bold()];
+        if self.plan.handoff {
+            lines.push(Line::from(
+                "Herdr runs last to hand off the running server.",
+            ));
+        }
         for (i, (name, text)) in self.plan.entries.iter().enumerate() {
             if i > 0 {
                 lines.push(Line::default());

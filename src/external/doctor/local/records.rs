@@ -34,7 +34,8 @@ impl Context {
             Ok(value) => value,
             Err(err) => return Ok(Finding::bad(err.to_string())),
         };
-        let folder = SlotFolder::new(settings.dir);
+        let folder_path = settings.dir;
+        let folder = SlotFolder::new(folder_path.clone());
         let mut finding = Finding::default();
         let mut count = 0;
         for file in folder.entries().map_err(std::io::Error::other)? {
@@ -47,8 +48,8 @@ impl Context {
                 finding.cleanup = vec![super::Cleanup::Slots];
             } else {
                 finding.needs_you.push(format!(
-                    "Inspect {} with heavy-slot list and correct its PID and group.",
-                    file.name.display()
+                    "Check that no job owns {}. If unused, remove the invalid slot file.",
+                    folder_path.join(&file.name).display()
                 ));
             }
         }
@@ -56,12 +57,10 @@ impl Context {
             return Ok(Finding::good("No stale heavy-slot records."));
         }
         let noun = if count == 1 { "record" } else { "records" };
-        let command = if finding.cleanup.is_empty() {
-            "list"
-        } else {
-            "prune"
-        };
-        finding.message = format!("{count} stale {noun}. Run heavy-slot {command}.");
+        finding.message = format!("{count} stale {noun}. {}", finding.needs_you.join(" "));
+        if !finding.cleanup.is_empty() {
+            finding.message.push_str(" Run heavy-slot prune.");
+        }
         Ok(finding)
     }
 }
@@ -87,12 +86,16 @@ pub(crate) fn binding(home: &Path, path: &Path) -> Option<Value> {
         return None;
     }
     test_kill_process(pid(&id)?).ok()?;
-    let file = home.join(format!(".claude/sessions/{id}.json"));
-    let session: Value = serde_json::from_str(&read(&file).ok()?).ok()?;
+    let session = session(home, &id)?;
     (!v["session_id"].as_str()?.is_empty()
         && !v["token"].as_str()?.is_empty()
         && v["session_id"] == session["sessionId"]
         && v.get("proc_start")? == process_mark(&session)?
         && v["socket"] == session["messagingSocketPath"])
         .then_some(v)
+}
+
+pub(super) fn session(home: &Path, id: &str) -> Option<Value> {
+    let file = home.join(format!(".claude/sessions/{id}.json"));
+    serde_json::from_str(&read(&file).ok()?).ok()
 }

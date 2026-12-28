@@ -17,4 +17,9 @@ fn configured_slot_directory_is_checked() {
     let out = doctor(home).output().unwrap();
     let data: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(data["checks"]["Heavy slots"]["ok"], false);
+    let message = data["checks"]["Heavy slots"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("slots/dead")
+            && message.contains("If unused, remove the invalid slot file")
+    );
 }

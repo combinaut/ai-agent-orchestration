@@ -1,6 +1,10 @@
 use super::{App, Button, Mode};
 use crate::tui::widgets::step;
 use crossterm::event::KeyCode as Key;
+use std::time::{Duration, Instant};
+
+const ENTER_PAUSE: Duration = Duration::from_millis(600);
+
 impl App {
     pub(in crate::tui::settings) fn doctor_click(&mut self, button: Button) {
         if !self.doctor_open() {
@@ -17,7 +21,10 @@ impl App {
                 self.doctor.index = i;
                 Key::Enter
             }
-            Button::Run if self.doctor.mode == Mode::Preview => Key::Enter,
+            Button::Run if self.doctor.mode == Mode::Preview && self.doctor.plan.armed => {
+                self.run_fixes();
+                return;
+            }
             Button::Cancel if self.doctor.mode != Mode::Overview => Key::Esc,
             _ => return,
         };
@@ -43,7 +50,10 @@ impl App {
             Key::Char('i') if d.ai => d.start(true),
             Key::Char('r') => d.open(),
             Key::Char('f') if d.fix_available(0) => d.preview(0),
-            Key::Enter if d.index > 0 && d.fix_available(d.index) => d.preview(d.index),
+            Key::Enter if d.index > 0 && d.fix_available(d.index) => {
+                d.preview(d.index);
+                d.plan.last_enter = Some(Instant::now());
+            }
             _ => (),
         }
         true
@@ -53,7 +63,13 @@ impl App {
         match key {
             Key::Esc if d.mode == Mode::Log && d.checks.is_empty() => d.open(),
             Key::Esc => d.enter(Mode::Overview),
-            Key::Enter if d.mode == Mode::Preview && d.plan.armed => self.run_fixes(),
+            Key::Enter if d.mode == Mode::Preview && d.plan.armed => {
+                let now = Instant::now();
+                let last = d.plan.last_enter.replace(now);
+                if last.is_none_or(|time| now.duration_since(time) >= ENTER_PAUSE) {
+                    self.run_fixes();
+                }
+            }
             Key::PageUp | Key::PageDown => d.page_scroll(key),
             Key::Up => d.scroll = d.scroll.saturating_sub(1),
             Key::Down => d.scroll = d.scroll.saturating_add(1),

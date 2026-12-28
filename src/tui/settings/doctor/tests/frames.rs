@@ -89,3 +89,30 @@ fn selection_click_and_footer_act_on_the_same_row() {
     click_action(&mut app, MouseButton::Left, Button::Fix(2));
     assert!(picture(&mut app, 96, 18).contains("architect-demo.json"));
 }
+
+#[test]
+fn preview_shows_versions_and_schedules_handoff_last() {
+    use crate::domain::doctor::version::compare;
+    let (mut app, _home) = fixture();
+    let update =
+        |tool: &str, args: Vec<String>| check(tool, compare(tool, "1.2.3", "1.3.0", args).unwrap());
+    app.doctor.checks = vec![
+        update(
+            "herdr",
+            vec!["/bin/herdr".into(), "update".into(), "--handoff".into()],
+        ),
+        update("codex", vec!["/bin/codex".into(), "update".into()]),
+        check(
+            "Watchers",
+            Finding::bad("Missing heartbeat").with_repair(Repair::Watchers),
+        ),
+    ];
+    app.browse(Key::Char('f')).unwrap();
+    let screen = picture(&mut app, 80, 22);
+    assert_eq!(screen.matches("1.2.3 → 1.3.0").count(), 2);
+    assert!(screen.contains("Herdr runs last"));
+    insta::assert_snapshot!("handoff_80", screen);
+    assert_eq!(app.doctor.plan.commands[0][0], "/bin/codex");
+    assert_eq!(app.doctor.plan.commands[1][0], "setup");
+    assert_eq!(app.doctor.plan.commands[2][0], "/bin/herdr");
+}

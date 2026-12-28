@@ -1,6 +1,13 @@
 use super::{Cleanup, Context, Finding, Result, Value, fingerprint, read};
 use crate::external::doctor::{Exec, Probes};
 use std::{collections::BTreeSet, io, path::Path};
+mod mounts;
+
+enum Prune {
+    Empty,
+    Ready(Cleanup),
+    Offline(String),
+}
 
 impl Context {
     fn clones(&self) -> BTreeSet<String> {
@@ -24,8 +31,9 @@ impl Context {
         let clones = self.clones();
         for clone in &clones {
             match self.prunable(clone) {
-                Ok(Some(action)) => finding.cleanup.push(action),
-                Ok(None) => (),
+                Ok(Prune::Ready(action)) => finding.cleanup.push(action),
+                Ok(Prune::Offline(step)) => finding.needs_you.push(step),
+                Ok(Prune::Empty) => (),
                 Err(error) if clones.len() == 1 => return Err(error),
                 Err(_) => finding
                     .needs_you
@@ -47,7 +55,7 @@ impl Context {
         Ok(finding)
     }
 
-    fn prunable(&self, clone: &str) -> Result<Option<Cleanup>> {
+    fn prunable(&self, clone: &str) -> Result<Prune> {
         if !Path::new(clone).is_absolute() {
             return Err(super::super::Error::Invalid);
         }
@@ -59,26 +67,38 @@ impl Context {
             "--porcelain",
             "-z",
         ]))?;
-        let mut count = 0;
-        for record in listing.split("\0\0") {
-            let mut fields = record.split('\0');
-            let Some(path) = fields.next().and_then(|s| s.strip_prefix("worktree ")) else {
-                continue;
-            };
-            if !fields.any(|s| s == "prunable" || s.starts_with("prunable ")) {
-                continue;
-            }
-            if Path::new(path).try_exists()? {
-                return Err(super::super::Error::Invalid);
-            }
-            count += 1;
-        }
-        Ok((count > 0).then(|| Cleanup::Prune {
-            clone: clone.into(),
-            count,
-            fingerprint: fingerprint(listing.as_bytes()),
-        }))
+        assess(clone, &listing)
     }
+}
+
+fn assess(clone: &str, listing: &str) -> Result<Prune> {
+    let mut count = 0;
+    for record in listing.split("\0\0") {
+        let mut fields = record.split('\0');
+        let Some(path) = fields.next().and_then(|s| s.strip_prefix("worktree ")) else {
+            continue;
+        };
+        if !fields.any(|s| s == "prunable" || s.starts_with("prunable ")) {
+            continue;
+        }
+        if Path::new(path).try_exists()? {
+            return Err(super::super::Error::Invalid);
+        }
+        if mounts::offline(Path::new(path))? {
+            return Ok(Prune::Offline(format!(
+                "{path} is on an unmounted drive. Connect the drive, or run git worktree prune in {clone} if it is gone for good."
+            )));
+        }
+        count += 1;
+    }
+    if count == 0 {
+        return Ok(Prune::Empty);
+    }
+    Ok(Prune::Ready(Cleanup::Prune {
+        clone: clone.into(),
+        count,
+        fingerprint: fingerprint(listing.as_bytes()),
+    }))
 }
 
 pub(in crate::external::doctor) fn prune(clone: &str, expected: &str) -> io::Result<()> {
@@ -90,11 +110,12 @@ fn prune_in(ctx: &Context, clone: &str, expected: &str) -> io::Result<()> {
     if !Path::new(clone).is_absolute() || !ctx.clones().contains(clone) {
         return Err(io::Error::other("unknown clone"));
     }
-    let Some(Cleanup::Prune {
-        fingerprint, count, ..
-    }) = ctx.prunable(clone).map_err(io::Error::other)?
-    else {
-        return Err(io::Error::other("no prunable records"));
+    let (fingerprint, count) = match ctx.prunable(clone).map_err(io::Error::other)? {
+        Prune::Ready(Cleanup::Prune {
+            fingerprint, count, ..
+        }) => (fingerprint, count),
+        Prune::Offline(step) => return Err(io::Error::other(step)),
+        _ => return Err(io::Error::other("no prunable records")),
     };
     if fingerprint != expected {
         return Err(io::Error::other("worktrees changed. Recheck with r"));
@@ -141,11 +162,11 @@ mod tests {
                 "seed",
             ],
         );
-        git(root, &["worktree", "add", "--detach", "missing"]);
+        git(root, &["worktree", "add", "--detach", "parent/missing"]);
         git(root, &["worktree", "add", "--detach", "locked"]);
         git(root, &["worktree", "lock", "locked"]);
         git(root, &["worktree", "add", "--detach", "live"]);
-        fs::remove_dir_all(root.join("missing")).unwrap();
+        fs::remove_dir_all(root.join("parent")).unwrap();
         fs::remove_dir_all(root.join("locked")).unwrap();
     }
 
@@ -158,7 +179,7 @@ mod tests {
         ctx.state = root.join("state");
         ctx.clone = root.to_owned();
         let clone = root.to_str().unwrap();
-        let Some(Cleanup::Prune {
+        let Prune::Ready(Cleanup::Prune {
             count, fingerprint, ..
         }) = ctx.prunable(clone).unwrap()
         else {
@@ -167,7 +188,7 @@ mod tests {
         assert_eq!(count, 1);
         assert!(prune_in(&ctx, clone, "old").is_err());
         prune_in(&ctx, clone, &fingerprint).unwrap();
-        assert!(ctx.prunable(clone).unwrap().is_none());
+        assert!(matches!(ctx.prunable(clone).unwrap(), Prune::Empty));
         assert!(root.join(".git/worktrees/locked/locked").is_file());
         assert!(root.join("live/.git").is_file());
     }

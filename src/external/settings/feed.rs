@@ -8,6 +8,9 @@ use std::{
     time::Duration,
 };
 
+pub(crate) const COORDINATOR_REQUIRED: &str =
+    "Changes not saved. Start the Coordinator, then press a.";
+
 pub(super) fn monitor(dir: &Path) -> Result<()> {
     let path = dir.join("coordinator-feed.monitor");
     let age = path
@@ -25,9 +28,7 @@ pub(super) fn monitor(dir: &Path) -> Result<()> {
     {
         return Ok(());
     }
-    Err(Error(
-        "Changes not saved. Start the Coordinator, then press a.".into(),
-    ))
+    Err(Error(COORDINATOR_REQUIRED.into()))
 }
 
 pub(super) fn send(dir: &Path, keys: &[&str]) -> std::io::Result<()> {

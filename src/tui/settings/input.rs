@@ -12,6 +12,11 @@ impl App {
             return;
         }
         let result = match event {
+            Event::Key(k)
+                if k.kind == KeyEventKind::Repeat && k.code == Key::Enter && self.doctor_open() =>
+            {
+                return;
+            }
             Event::Key(k) if k.kind != KeyEventKind::Release => self.key(*k),
             Event::Mouse(m) if m.kind == MouseEventKind::Down(MouseButton::Left) => {
                 self.click(m.column, m.row)

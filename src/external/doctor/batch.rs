@@ -159,7 +159,12 @@ pub(crate) fn run() -> ExitCode {
     }
     execute(commands)
 }
-fn execute(commands: Vec<Vec<String>>) -> ExitCode {
+pub(crate) fn handoff(args: &[String]) -> bool {
+    args.get(2).is_some_and(|arg| arg == "--handoff")
+}
+
+fn execute(mut commands: Vec<Vec<String>>) -> ExitCode {
+    commands.sort_by_key(|args| handoff(args));
     let mut failures = vec![];
     for args in commands {
         let label = if cleanup(&args) && args.len() > 1 {

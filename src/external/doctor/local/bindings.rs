@@ -3,25 +3,31 @@ use crate::external::watch;
 use rustix::process::test_kill_process;
 use std::{fs, io, path::Path};
 
-fn recipient(name: &str) -> bool {
-    name == "coordinator.json"
-        || name
-            .strip_prefix("architect-")
-            .and_then(|s| s.strip_suffix(".json"))
-            .is_some_and(|id| !id.is_empty() && watch::owner_chars(id))
+fn valid_mark(mark: &super::Value) -> bool {
+    mark.is_number() || mark.as_str().is_some_and(|s| !s.trim().is_empty())
 }
 
-fn dead(path: &Path) -> Option<String> {
+fn dead(home: &Path, path: &Path) -> Option<String> {
     let binding = records::record(path)?;
     if binding["runtime"] == "codex" {
         return None;
     }
-    let pid = records::pid(&binding["pid"].as_i64()?.to_string())?;
+    let id = binding["pid"].as_i64()?.to_string();
+    let pid = records::pid(&id)?;
     let mark = &binding["proc_start"];
-    if !(mark.is_number() || mark.as_str().is_some_and(|s| !s.is_empty()))
-        || test_kill_process(pid) != Err(rustix::io::Errno::SRCH)
-    {
+    if !valid_mark(mark) {
         return None;
+    }
+    match test_kill_process(pid) {
+        Err(rustix::io::Errno::SRCH) => (),
+        Ok(()) => {
+            let session = records::session(home, &id)?;
+            let live = crate::external::claude_session::process_mark(&session)?;
+            if !valid_mark(live) || live == mark {
+                return None;
+            }
+        }
+        Err(_) => return None,
     }
     Some(fingerprint(&serde_json::to_vec(&binding).ok()?))
 }
@@ -33,14 +39,14 @@ impl Context {
             let Some(name) = path
                 .file_name()
                 .and_then(|n| n.to_str())
-                .filter(|s| recipient(s))
+                .filter(|s| watch::bind::recipient(s, None))
             else {
                 continue;
             };
             if records::binding(&self.home, &path).is_some() {
                 continue;
             }
-            if let Some(fingerprint) = dead(&path) {
+            if let Some(fingerprint) = dead(&self.home, &path) {
                 finding.cleanup.push(Cleanup::Retire {
                     name: name.into(),
                     fingerprint,
@@ -68,7 +74,12 @@ pub(in crate::external::doctor) fn retire(
     name: &str,
     expected: &str,
 ) -> io::Result<()> {
-    if !recipient(name) {
+    let paths = crate::paths::Paths::from_env().map_err(io::Error::other)?;
+    retire_in(paths.claude.home(), dir, name, expected)
+}
+
+fn retire_in(home: &Path, dir: &Path, name: &str, expected: &str) -> io::Result<()> {
+    if !watch::bind::recipient(name, None) {
         return Err(io::Error::other("invalid binding name"));
     }
     let _lock = watch::lock(dir, ".binding").map_err(io::Error::other)?;
@@ -81,7 +92,7 @@ pub(in crate::external::doctor) fn retire(
         .prefix("binding-")
         .tempdir_in(archive)?;
     let path = dir.join(name);
-    if dead(&path).as_deref() != Some(expected) {
+    if dead(home, &path).as_deref() != Some(expected) {
         return Err(io::Error::other("binding changed or process is live"));
     }
     fs::rename(path, target.path().join(name))?;
@@ -107,15 +118,15 @@ mod tests {
         let name = "architect-demo.json";
         let path = dir.join(name);
         write(&path, i32::MAX as u32, 1);
-        let expected = dead(&path).unwrap();
+        let expected = dead(dir, &path).unwrap();
         write(&path, i32::MAX as u32, 2);
-        assert!(retire(dir, name, &expected).is_err());
+        assert!(retire_in(dir, dir, name, &expected).is_err());
         write(&path, std::process::id(), 1);
-        assert!(retire(dir, name, &expected).is_err());
+        assert!(retire_in(dir, dir, name, &expected).is_err());
         assert!(path.is_file());
         write(&path, i32::MAX as u32, 1);
         let original = fs::read(&path).unwrap();
-        retire(dir, name, &expected).unwrap();
+        retire_in(dir, dir, name, &expected).unwrap();
         assert!(!path.exists());
         let saved = fs::read_dir(dir.join("retired"))
             .unwrap()
@@ -123,5 +134,29 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(fs::read(saved.path().join(name)).unwrap(), original);
+    }
+
+    #[test]
+    fn reused_pid_requires_distinct_readable_marks() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let name = "coordinator.json";
+        let path = root.join(name);
+        let pid = std::process::id();
+        write(&path, pid, 1);
+        let sessions = root.join(".claude/sessions");
+        fs::create_dir_all(&sessions).unwrap();
+        let session = sessions.join(format!("{pid}.json"));
+        for data in ["{}", "invalid", r#"{"procStart":1}"#, r#"{"procStart":""}"#] {
+            fs::write(&session, data).unwrap();
+            assert!(dead(root, &path).is_none());
+        }
+        fs::write(&session, r#"{"procStart":2}"#).unwrap();
+        let expected = dead(root, &path).unwrap();
+        fs::write(&session, r#"{"procStart":1}"#).unwrap();
+        assert!(retire_in(root, root, name, &expected).is_err());
+        fs::write(&session, r#"{"procStart":2}"#).unwrap();
+        retire_in(root, root, name, &expected).unwrap();
+        assert!(!path.exists());
     }
 }

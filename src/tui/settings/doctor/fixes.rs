@@ -4,10 +4,12 @@ use crate::domain::doctor::command;
 #[derive(Default)]
 pub(super) struct Plan {
     pub(super) armed: bool,
+    pub(super) last_enter: Option<std::time::Instant>,
+    pub(super) handoff: bool,
     pub(super) manual: Vec<String>,
     pub(super) entries: Vec<(String, String)>,
     changes: Vec<Change>,
-    commands: Vec<Vec<String>>,
+    pub(super) commands: Vec<Vec<String>>,
 }
 impl Plan {
     pub(super) fn can_fix(check: &Check) -> bool {
@@ -40,7 +42,8 @@ impl Plan {
             details.push(self.setup(step));
         }
         if !finding.command.is_empty() {
-            details.push(format!("$ {}", command(&finding.command)));
+            let update = command(&finding.command);
+            details.push(format!("{} $ {update}", finding.message));
             self.commands.push(finding.command.clone());
         }
         for change in &finding.changes {
@@ -70,25 +73,16 @@ impl Panel {
             return;
         }
         let mut plan = Plan::default();
-        for (n, c) in self.checks.iter().take(self.problems()).enumerate() {
-            if i == 0 || i == n + 1 {
-                plan.add(c);
-            }
-        }
-        if plan
-            .commands
+        let mut selected = self.checks[..self.problems()]
             .iter()
-            .any(|c| c.iter().any(|a| a == "--handoff"))
-        {
-            let status = self
-                .checks
-                .iter()
-                .find(|c| c.name == "Herdr" && c.result.ok)
-                .map_or("Agents may be live.", |c| &c.result.message);
-            plan.entries.push((
-                "Session handoff".into(),
-                format!("Herdr will hand off the running session. {status}"),
-            ));
+            .enumerate()
+            .filter(|(n, _)| i == 0 || i == n + 1)
+            .map(|(_, check)| check)
+            .collect::<Vec<_>>();
+        selected.sort_by_key(|check| batch::handoff(&check.result.command));
+        for check in selected {
+            plan.handoff |= batch::handoff(&check.result.command);
+            plan.add(check);
         }
         self.plan = plan;
         self.enter(Mode::Preview);
@@ -148,6 +142,13 @@ impl App {
         draft.stage(setting, &c.model)?;
         let result = self.store.save(&mut draft);
         self.draft.pending.extend(draft.pending);
-        result.map(drop)
+        result.map(drop).map_err(|error| {
+            if error.0 == crate::external::settings::COORDINATOR_REQUIRED {
+                return Error(
+                    "Changes not saved. Start the Coordinator, then run this fix again.".into(),
+                );
+            }
+            error
+        })
     }
 }
