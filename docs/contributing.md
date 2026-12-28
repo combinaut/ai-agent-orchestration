@@ -1,6 +1,6 @@
 # Contributing
 
-Install the Rust toolchain and development tools listed in [`mise.rust.toml`](../mise.rust.toml). Use Git, `jq`, and system SQLite development headers on Linux.
+Install the Rust toolchain and development tools listed in [`mise.rust.toml`](../mise.rust.toml). Install Git, `jq` and a C compiler to build the bundled SQLite library.
 
 ```sh
 MISE_ENV=rust mise run format
