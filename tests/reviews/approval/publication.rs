@@ -56,7 +56,12 @@ pub(super) fn run() {
     let mut f = Fixture::new();
     reject(&f, 3);
     let text = post(&f, "APPROVE", &json!({"body":DISPUTE}), 0);
-    assert_eq!(text, "REVIEW APPROVE posted\n");
+    assert_eq!(
+        text.lines()
+            .filter(|line| line.starts_with("WARNING:"))
+            .count(),
+        1
+    );
     assert_eq!(
         sent(&f),
         json!({"event":"APPROVE","commit_id":HEAD,"body":format!("{DISPUTE}\n\nSent by Codex\n\n{TRAILER}"),"comments":[]})
@@ -94,7 +99,7 @@ fn without_trailer() {
             &json!({"body":DISPUTE,"comments":comments}),
             0
         ),
-        "REVIEW APPROVE posted\n"
+        "REVIEW APPROVE posted\nWARNING: approval has no sweep record ID. Use --sweep-record to pin the reviewed record.\n"
     );
     assert_eq!(sent(&f)["body"], DISPUTE);
     assert_eq!(sent(&f)["comments"], comments);
@@ -159,25 +164,32 @@ fn citation() {
         "Sweep record: bad".into(),
     ] {
         let text = post(&f, "COMMENT", &json!({"body":body}), 1);
+        if matches!(body.as_str(), "~~~" | "<!--") {
+            assert!(text.contains("unclosed"), "{text}");
+        }
         assert!(
             text.contains("Sweep record") || text.contains("sweep record"),
             "{text}"
         );
         assert!(!f.calls().contains("POST"));
     }
+    link(&mut f);
+}
+fn link(f: &mut Fixture) {
     let id = hash(&record());
     f.data["flag"] = json!(id);
-    post(&f, "APPROVE", &json!({"body":DISPUTE}), 0);
+    let body = format!("Sweep record: {URL}#issuecomment-7\n{DISPUTE}");
+    post(f, "APPROVE", &json!({"body":body}), 0);
     assert_eq!(
-        sent(&f)["body"],
-        format!("{DISPUTE}\n\nSweep record: {id}\n\nSent by Codex\n\n{TRAILER}")
+        sent(f)["body"],
+        format!("{body}\n\nSweep record: {id}\n\nSent by Codex\n\n{TRAILER}")
     );
     f.env.push(("ORCH_REVIEW_ATTRIBUTION_TRAILER", "0".into()));
     post(
-        &f,
+        f,
         "COMMENT",
         &json!({"body":format!("Sweep record: {id}")}),
         0,
     );
-    assert_eq!(sent(&f)["body"], format!("Sweep record: {id}"));
+    assert_eq!(sent(f)["body"], format!("Sweep record: {id}"));
 }

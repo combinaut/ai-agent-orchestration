@@ -59,6 +59,9 @@ pub(crate) fn citation(body: &str) -> Result<Option<String>, String> {
             continue;
         };
         let value = value.trim();
+        if value.starts_with("https://") {
+            continue;
+        }
         if !crate::domain::reviews::record::lower_hex(value, 64) || id.is_some() {
             return Err("expected one Sweep record: line with a 64-digit lowercase hex id".into());
         }

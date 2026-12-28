@@ -5,7 +5,7 @@ use crate::{
         gate::{
             Pr,
             evidence::{Evidence, record_id},
-            field, login,
+            field, is_approval, login,
         },
         github::Result,
     },
@@ -54,11 +54,6 @@ pub(crate) fn rows(pages: &Value) -> impl Iterator<Item = &Value> {
         .filter_map(Value::as_array)
         .flatten()
 }
-pub(super) fn is_approval(review: &Value) -> bool {
-    review["state"] == "APPROVED"
-        || review["state"] == "COMMENTED"
-            && field(review, "body").lines().next() == Some("Verdict: APPROVE")
-}
 impl Read<'_> {
     pub(crate) fn pages(&self, endpoint: &str) -> Result<Value> {
         let data = self.json(&["api", "--paginate", "--slurp", endpoint])?;
@@ -78,10 +73,7 @@ impl Read<'_> {
                     && v["commit_id"] == head
                     && !field(v, "submitted_at").is_empty()
             })
-            .filter(|v| match review {
-                Some(id) => v["id"] == id,
-                None => is_approval(v),
-            })
+            .filter(|v| review.is_none_or(|id| v["id"] == id && is_approval(v)))
             .max_by_key(|v| field(v, "submitted_at"));
         if review.is_some() && last.is_none() {
             return Err(error("the submitted approval is missing"));
@@ -134,9 +126,9 @@ impl Read<'_> {
         let comments = self.pages(&format!("repos/{}/issues/{}/comments", pr.repo, pr.number))?;
         let entries =
             rows(&comments).filter_map(|v| Some((v["id"].as_u64()?, &v["user"], field(v, "body"))));
-        let text = match body {
-            Some(value) => value.into(),
-            None => self.last_body(pr, head, &me, review)?,
+        let text = match review {
+            Some(_) => self.last_body(pr, head, &me, review)?,
+            None => body.unwrap_or_default().to_owned(),
         };
         let proof = Evidence::latest(entries, url, head, &login(&data["user"]), &own, &me, &text);
         let proof = match proof {
@@ -146,6 +138,11 @@ impl Read<'_> {
         if let Some(issue) = history(&proof, head, field(&data["base"], "ref"), merge.trim())? {
             return Ok(Decision::Refused(issue));
         }
+        let text = if review.is_none() && body.is_none() && proof.data["open_fix"] != 0 {
+            self.last_body(pr, head, &me, None)?
+        } else {
+            text
+        };
         let id = record_id(&proof.data);
         Ok(match proof.fixes(&text) {
             Ok(()) => Decision::Verified(proof.id, id),

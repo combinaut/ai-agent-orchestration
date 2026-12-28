@@ -105,6 +105,9 @@ pub(crate) fn approved(review: &Value, record: &Value, authors: &[Identity], hea
     {
         return false;
     }
+    is_approval(review)
+}
+pub(crate) fn is_approval(review: &Value) -> bool {
     match field(review, "state") {
         "APPROVED" => true,
         "COMMENTED" => field(review, "body").lines().next() == Some("Verdict: APPROVE"),

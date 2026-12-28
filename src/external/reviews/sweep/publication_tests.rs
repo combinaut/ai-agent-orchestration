@@ -56,3 +56,20 @@ fn concurrent_saves() {
     assert_eq!(fs::read_to_string(path).unwrap(), "legacy");
     assert_eq!(root.path().read_dir().unwrap().count(), 3);
 }
+
+#[test]
+fn repeated_save() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = [root.path().join("head.json")];
+    let data: Value = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/sweep-check/record.json"
+    ))
+    .unwrap();
+    let write = || save(&paths, &data, || Ok(data["tree"].clone()));
+    let file = write().unwrap();
+    assert_eq!(write().unwrap(), file);
+    assert_eq!(root.path().read_dir().unwrap().count(), 1);
+    fs::write(&file, "other").unwrap();
+    assert!(write().unwrap_err().1.contains("conflicting"));
+    assert_eq!(fs::read_to_string(file).unwrap(), "other");
+}

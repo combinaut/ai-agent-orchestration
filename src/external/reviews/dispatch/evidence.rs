@@ -23,7 +23,7 @@ fn gate(task: &Task<'_>, checkout: &Checkout, review: Option<u64>) -> Result<Out
     ]);
     let cmd = match review {
         Some(id) => cmd.args(["--review-id", &id.to_string()]),
-        None => cmd.arg("--discover"),
+        None => cmd,
     };
     capture(cmd, 180)
 }

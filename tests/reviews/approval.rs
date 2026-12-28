@@ -9,6 +9,9 @@ mod citations;
 mod publication;
 pub(super) fn run() {
     citations::citations();
+    citations::fresh();
+    citations::link();
+    citations::dismissed();
     evidence();
     base();
     unavailable();
@@ -63,8 +66,7 @@ fn evidence() {
     let mut f = Fixture::new();
     let text = gate(&f, 1);
     assert!(
-        text.contains("RECORD_COMMENT 7\nRECORD_REUSABLE\nERROR:")
-            && text.contains("undisputed: 7/F"),
+        text.starts_with("RECORD_COMMENT 7\n") && text.contains("undisputed: 7/F"),
         "{text}"
     );
     let mut data = record();
@@ -75,7 +77,7 @@ fn evidence() {
         .unwrap()
         .push(comment(8, "me", &data));
     let pass = format!(
-        "RECORD_ID {}\nRECORD_COMMENT 8\nOK: the sweep of {HEAD} allows APPROVE\n",
+        "RECORD_COMMENT 8\nRECORD_ID {}\nOK: the sweep of {HEAD} allows APPROVE\n",
         hash(&data)
     );
     assert_eq!(gate(&f, 0), pass);

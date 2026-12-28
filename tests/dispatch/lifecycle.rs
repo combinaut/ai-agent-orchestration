@@ -170,7 +170,7 @@ fn approval_uses_its_record_after_a_second_sweep() {
     let record: Value =
         serde_json::from_str(include_str!("../fixtures/sweep-check/record.json")).unwrap();
     let id = hex::encode(Sha256::digest(record.to_string()));
-    f.put("submitted",&json!([[{"id":2,"state":"APPROVED","commit_id":HEAD,"user":{"login":"me"},"submitted_at":"1","body":format!("Sweep record: {id}")}]]).to_string());
+    f.put("submitted",&json!([[{"id":2,"state":"COMMENTED","commit_id":HEAD,"user":{"login":"me"},"submitted_at":"1","body":format!("Verdict: APPROVE\n\nSweep record: {id}")}]]).to_string());
     let out = run(&mut f.dispatch(), true);
     assert_eq!(f.state(), "blocked", "{out}");
     assert!(out.contains("missing"), "{out}");

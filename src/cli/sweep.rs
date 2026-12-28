@@ -129,28 +129,23 @@ pub(super) enum RecordAction {
         /// Head commit SHA.
         #[arg(long)]
         head: String,
-        #[arg(long, hide = true, conflicts_with = "review_id")]
-        discover: bool,
         #[arg(long, hide = true)]
         review_id: Option<u64>,
     },
 }
-fn gate(pr: &str, head: &str, discover: bool, review: Option<u64>) -> Outcome<()> {
+fn gate(pr: &str, head: &str, review: Option<u64>) -> Outcome<()> {
     let fail = |e| (2, format!("cannot check the gate: {e}"));
     let client = Client::new().map_err(fail)?;
     let api = Read {
         client: &client,
         deadline: None,
     };
-    match api
-        .approve(pr, head, discover.then_some(""), review)
-        .map_err(fail)?
-    {
+    match api.approve(pr, head, None, review).map_err(fail)? {
         Decision::Disabled => println!("SWEEP_DISABLED"),
         Decision::Refused(s) => return Err((1, s)),
-        Decision::Verified(id, hash) => println!("RECORD_ID {hash}\nRECORD_COMMENT {id}"),
+        Decision::Verified(id, hash) => println!("RECORD_COMMENT {id}\nRECORD_ID {hash}"),
         Decision::Reusable(id, hash, s) => {
-            println!("RECORD_ID {hash}\nRECORD_COMMENT {id}\nRECORD_REUSABLE");
+            println!("RECORD_COMMENT {id}\nRECORD_ID {hash}\nRECORD_REUSABLE");
             return Err((1, s));
         }
     }
@@ -170,9 +165,8 @@ pub(super) fn run(action: &Sweep) -> ExitCode {
         Sweep::Record(RecordAction::Gate {
             pr,
             head,
-            discover,
             review_id,
-        }) => gate(pr, head, *discover, *review_id),
+        }) => gate(pr, head, *review_id),
         Sweep::PostReview {
             pr,
             head,

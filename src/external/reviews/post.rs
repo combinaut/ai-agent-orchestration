@@ -12,23 +12,29 @@ use crate::{
 };
 use serde_json::{Value, json};
 pub(crate) type Outcome<T> = Result<T, (u8, String)>;
-fn check(client: &Client, url: &str, head: &str, body: &str) -> Outcome<Identity> {
+fn check(client: &Client, url: &str, head: &str, body: &str, cited: bool) -> Outcome<Identity> {
     let api = Read {
         client,
         deadline: None,
     };
     let failed = |e| (2, format!("APPROVE refused: cannot check the gate: {e}"));
     match api.approve(url, head, Some(body), None).map_err(failed)? {
-        Decision::Refused(s) => Err((1, format!("APPROVE refused: {s}"))),
-        Decision::Reusable(_, _, s) => Err((3, format!("APPROVE refused: {s}"))),
-        _ => records::worker().map_err(|e| {
-            let (code, text) = failed(e);
-            (
-                code,
-                text.replace("the writing session", "the reviewer session"),
-            )
-        }),
+        Decision::Refused(s) => return Err((1, format!("APPROVE refused: {s}"))),
+        Decision::Reusable(_, _, s) => return Err((3, format!("APPROVE refused: {s}"))),
+        Decision::Verified(_, _) if !cited => {
+            eprintln!(
+                "WARNING: approval has no sweep record ID. Use --sweep-record to pin the reviewed record."
+            );
+        }
+        _ => (),
     }
+    records::worker().map_err(|e| {
+        let (code, text) = failed(e);
+        (
+            code,
+            text.replace("the writing session", "the reviewer session"),
+        )
+    })
 }
 fn unknown(msg: impl std::fmt::Display) -> (u8, String) {
     (2, format!("review POST outcome unknown: {msg}"))
@@ -94,11 +100,11 @@ pub(crate) fn run(
             r#"the review on stdin is {"body": "...", "comments": [...]}"#.into(),
         )
     })?;
-    cite(&mut review, id).map_err(|s| (1, s))?;
+    let cited = cite(&mut review, id).map_err(|s| (1, s))?;
     let client = Client::new().map_err(unknown)?;
     let approve = event == "APPROVE";
     let identity = if approve {
-        Some(check(&client, url, head, field(&review, "body"))?)
+        Some(check(&client, url, head, field(&review, "body"), cited)?)
     } else {
         records::worker().ok()
     };
