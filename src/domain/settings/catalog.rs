@@ -90,6 +90,7 @@ catalog! { OPERATIONS;
     Repo "review.acceptance_gate" => ORCH_REVIEW_ACCEPTANCE_GATE, Kind::Boolean, "1";
     Shared "review.finalize_commands" => ORCH_REVIEW_FINALIZE_COMMANDS, Kind::List('|'), "/finalize-sweep";
     Shared "review.finalize_comment" => ORCH_REVIEW_FINALIZE_COMMENT, Kind::Boolean, "1";
+    Global "review.attribution_trailer" => ORCH_REVIEW_ATTRIBUTION_TRAILER, Kind::Boolean, "1";
     Repo "legacy.scan" => ORCH_LEGACY_SCAN, Kind::Boolean, "0";
     Repo "legacy.rules" => ORCH_LEGACY_RULES, Kind::Rules, "[]";
     Repo "legacy.exempt" => ORCH_LEGACY_EXEMPT, Kind::List(' '), "";

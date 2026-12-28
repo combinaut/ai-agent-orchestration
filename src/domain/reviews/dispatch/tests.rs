@@ -39,16 +39,22 @@ fn prompts_distinguish_rechecks_and_published_sweeps() {
     let mut args = target();
     let task = Task::parse(&args).unwrap();
     let text = task
-        .prompt("origin", &Sweep::Disabled, "extra", "rules")
+        .prompt("origin", &Sweep::Disabled, "extra", "rules", true)
         .unwrap();
     assert!(text.contains("Sweep checks are disabled"));
     assert!(text.contains(&format!("Head SHA: {}", args[4])));
     assert!(!text.contains("unchanged head"));
+    let clause = ", and end the body and every inline comment with *(Generated using Codex)* on its own line";
+    assert!(text.contains(&format!("when there are no inline findings{clause}.")));
+    let without_trailer = task
+        .prompt("origin", &Sweep::Disabled, "extra", "rules", false)
+        .unwrap();
+    assert_eq!(without_trailer, text.replacen(clause, "", 1));
     args[5] = "re-request".into();
     let sweep = Sweep::Published("link#issuecomment-42".into(), "3".into());
     let text = Task::parse(&args)
         .unwrap()
-        .prompt("origin", &sweep, "extra", "rules")
+        .prompt("origin", &sweep, "extra", "rules", true)
         .unwrap();
     for part in [
         "unchanged head",

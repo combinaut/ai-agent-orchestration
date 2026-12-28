@@ -58,6 +58,7 @@ fn defaults() {
         &[
             "ORCH_RECYCLE_TOKENS=300000",
             "ORCH_REVIEW_FINALIZE_COMMENT=1",
+            "ORCH_REVIEW_ATTRIBUTION_TRAILER=1",
             "ORCH_WORKER_AVOID=",
             "ORCH_WORKER_AVOID_UNTIL=",
             "ORCH_REMOTE_CONTROL_ARCHITECTS=1",

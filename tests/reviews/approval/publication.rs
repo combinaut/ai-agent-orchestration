@@ -74,6 +74,25 @@ pub(super) fn run() {
     reject(&f, 1);
     trust();
     retries();
+    without_trailer();
+}
+fn without_trailer() {
+    let mut f = Fixture::new();
+    f.env.push(("ORCH_REVIEW_ATTRIBUTION_TRAILER", "0".into()));
+    assert_eq!(
+        post(&f, "APPROVE", &json!({"body":DISPUTE}), 0),
+        "REVIEW APPROVE posted\n"
+    );
+    assert_eq!(sent(&f)["body"], DISPUTE);
+    let mut f = Fixture::new();
+    f.env.push(("ORCH_REVIEW_ATTRIBUTION_TRAILER", "0".into()));
+    f.data["policy"] = json!(OFF);
+    f.data["failure"] = json!("gh: Cannot approve your own pull request (HTTP 422)");
+    assert_eq!(
+        post(&f, "APPROVE", &json!({"body":"ok"}), 0),
+        "REVIEW COMMENT posted\n"
+    );
+    assert_eq!(sent(&f)["body"], "Verdict: APPROVE\n\nok");
 }
 fn trust() {
     let mut f = Fixture::new();

@@ -137,8 +137,9 @@ fn prepare(task: &Task<'_>, api: &Read<'_>) -> Result<(Snapshot, Checkout)> {
 fn open(task: &Task<'_>, checkout: &Checkout, extra: &str) -> Result<(Pane, String, bool)> {
     let sweep = evidence::preflight(task, checkout);
     let disabled = matches!(sweep, Ok(Sweep::Disabled));
+    let trailer = super::attribution_trailer()?;
     let result = sweep
-        .and_then(|s| task.prompt(checkout.remote, &s, extra, &checkout.rules))
+        .and_then(|s| task.prompt(checkout.remote, &s, extra, &checkout.rules, trailer))
         .and_then(|prompt| Ok((Pane::open(task, checkout)?, prompt, disabled)));
     if result.is_err() {
         checkout.remove(task)?;

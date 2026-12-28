@@ -14,7 +14,7 @@ fn record() -> Value {
     data
 }
 fn entry(r: &Value) -> Value {
-    json!({"user":{"login":"me"},"author_association":"OWNER","body":comment::body(r).unwrap()})
+    json!({"user":{"login":"me"},"author_association":"OWNER","body":comment::body(r, true).unwrap()})
 }
 #[test]
 fn features_limits_and_binary_slices() {
@@ -78,7 +78,7 @@ fn hidden_and_visible_records_round_trip() {
     let mut data = record();
     data["items"][0]["summary"] = json!("a --> b");
     data["items"][0]["reason"] = json!("validator reason");
-    let text = comment::body(&data).unwrap();
+    let text = comment::body(&data, true).unwrap();
     assert!(text.starts_with(MARKER) && text.contains(data["head"].as_str().unwrap()));
     assert!(text.trim_end().ends_with(TRAILER));
     assert!(text.contains("**Kept**") && !text.contains("<details>"));
@@ -94,11 +94,11 @@ fn hidden_and_visible_records_round_trip() {
         assert!(context.contains("reason: validator reason"));
     }
     data["dropped"] = json!([{"id":"D","summary":"dropped"}]);
-    let text = comment::body(&data).unwrap();
+    let text = comment::body(&data, true).unwrap();
     assert!(text.find("**Kept**").unwrap() < text.find("<details><summary>Dropped (1)").unwrap());
     assert!(text.contains("</details>"));
     data["pad"] = json!("x".repeat(4 * 1024 * 1024));
-    assert!(comment::body(&data).unwrap_err().contains("4194304"));
+    assert!(comment::body(&data, true).unwrap_err().contains("4194304"));
 }
 #[test]
 fn history_and_ordinary_comments_have_separate_windows() {

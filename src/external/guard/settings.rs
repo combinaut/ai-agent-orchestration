@@ -96,7 +96,7 @@ fn global(key: &str) -> bool {
             | "user_todo"
             | "watchers"
             | "workers"
-    ) || key == "legacy.map_repo"
+    ) || matches!(key, "legacy.map_repo" | "review.attribution_trailer")
 }
 fn kind(v: &Value) -> &'static str {
     match v {
