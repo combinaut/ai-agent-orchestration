@@ -79,11 +79,18 @@ pub(super) fn run() {
 fn without_trailer() {
     let mut f = Fixture::new();
     f.env.push(("ORCH_REVIEW_ATTRIBUTION_TRAILER", "0".into()));
+    let comments = json!([{"path":"a","line":1,"side":"RIGHT","body":"inline"}]);
     assert_eq!(
-        post(&f, "APPROVE", &json!({"body":DISPUTE}), 0),
+        post(
+            &f,
+            "APPROVE",
+            &json!({"body":DISPUTE,"comments":comments}),
+            0
+        ),
         "REVIEW APPROVE posted\n"
     );
     assert_eq!(sent(&f)["body"], DISPUTE);
+    assert_eq!(sent(&f)["comments"], comments);
     let mut f = Fixture::new();
     f.env.push(("ORCH_REVIEW_ATTRIBUTION_TRAILER", "0".into()));
     f.data["policy"] = json!(OFF);

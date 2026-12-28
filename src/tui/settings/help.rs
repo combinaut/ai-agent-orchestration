@@ -163,7 +163,7 @@ descriptions! {
     ),
     "review.finalize_comment" => ("Posts review sweep findings on the pull request.", SESSION),
     "review.attribution_trailer" => (
-        "Ends sweep comments and review bodies with the attribution line.",
+        "Ends sweep comments, review bodies and inline comments with the attribution line.",
         RUN_SESSION
     ),
 }

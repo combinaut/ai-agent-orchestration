@@ -71,6 +71,10 @@ fn sweep_failure() {
             "{out}"
         );
     }
+    let f = Case::new();
+    let out = run(f.dispatch().env("BREAK_CONFIG", "1"), false);
+    assert!(out.contains("REMOVED") && out.contains("RELEASED"), "{out}");
+    assert_eq!(f.state(), Value::Null);
 }
 #[test]
 fn required_retake() {
