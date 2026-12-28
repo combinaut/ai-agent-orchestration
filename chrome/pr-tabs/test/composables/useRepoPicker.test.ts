@@ -91,19 +91,9 @@ test("pick sends the selected repo", async () => {
   assert.deepEqual(sent.at(-1), { type: "pickRepo", repo: "api" });
 });
 
-function noop(): void {}
-
 test("load and ready do not wait for repoNumbers, and guessUnavailable stays false while loading", async () => {
-  let releaseNumbers: (reply: {
-    newest: Record<string, number>;
-    guessUnavailable: boolean;
-  }) => void = noop;
-  const pendingNumbers = new Promise<{
-    newest: Record<string, number>;
-    guessUnavailable: boolean;
-  }>((resolve) => {
-    releaseNumbers = resolve;
-  });
+  const { promise: pendingNumbers, resolve: releaseNumbers } =
+    Promise.withResolvers<Replies["repoNumbers"]>();
   const input = ref("1500");
   const { ask } = fakeAsk({
     repos: { repos: ["webapp", "api"], selected: "webapp", show: true, newest: {} },
@@ -127,16 +117,8 @@ test("load and ready do not wait for repoNumbers, and guessUnavailable stays fal
 });
 
 test("a late repoNumbers reply after pick does not change repo", async () => {
-  let releaseNumbers: (reply: {
-    newest: Record<string, number>;
-    guessUnavailable: boolean;
-  }) => void = noop;
-  const pendingNumbers = new Promise<{
-    newest: Record<string, number>;
-    guessUnavailable: boolean;
-  }>((resolve) => {
-    releaseNumbers = resolve;
-  });
+  const { promise: pendingNumbers, resolve: releaseNumbers } =
+    Promise.withResolvers<Replies["repoNumbers"]>();
   const input = ref("100");
   const { ask } = fakeAsk({
     repos: { repos: ["webapp", "api"], selected: "webapp", show: true, newest: {} },

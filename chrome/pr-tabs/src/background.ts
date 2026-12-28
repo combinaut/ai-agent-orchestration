@@ -942,7 +942,6 @@ function refreshRepoNumbersNow(
   return refresh;
 }
 
-// Repo choices for the popup; newest numbers come from storage so the list opens at once.
 export async function repoChoices(): Promise<RepoChoices> {
   const rules = await loadRules();
   const [stored, cache, usage] = await Promise.all([
@@ -959,7 +958,6 @@ export async function repoChoices(): Promise<RepoChoices> {
   };
 }
 
-// Fresh newest PR numbers for the popup; stored numbers fill in when no fresh fetch succeeds.
 export async function repoNumbers(): Promise<RepoNumbersResult> {
   const rules = await loadRules();
 
