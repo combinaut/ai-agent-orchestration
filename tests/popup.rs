@@ -118,7 +118,8 @@ fn named_doctor_page_receives_background_checks() {
     );
     let mut screen = Screen::ready(&mut master);
     screen.wait_for(&mut master, "Problems");
-    screen.wait_for(&mut master, "Fix");
+    screen.wait_for(&mut master, "Enter fix");
+    screen.wait_for(&mut master, "f fix all");
     master.write_all(b"\x1b").unwrap();
     picture(&mut master, b"\x1b[?1049l");
     assert_eq!(
