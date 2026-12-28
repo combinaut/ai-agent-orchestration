@@ -94,6 +94,15 @@ impl Session {
         tx: &mut super::Transaction,
     ) -> Result<(), Error> {
         let actions = super::plan(facts);
+        if tx.skipped_endpoints
+            && let Some(first) = actions.first()
+        {
+            progress(
+                0,
+                first,
+                Event::Notice("Backup skipped named pipes and sockets."),
+            )?;
+        }
         let mut writer = apply::Writer::new(facts, &actions, config)?;
         writer.backup.clone_from(&self.backup);
         writer.original = self.original.as_deref();

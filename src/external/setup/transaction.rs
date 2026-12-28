@@ -10,6 +10,7 @@ pub(super) use backup::copy_tree;
 
 #[derive(Default)]
 pub(super) struct Transaction {
+    pub(super) skipped_endpoints: bool,
     changes: Vec<Change>,
     last: Option<String>,
     dirs: BTreeSet<PathBuf>,
@@ -46,7 +47,7 @@ impl Transaction {
                 .chain(&facts.settings.migration)
             {
                 let rel = old.strip_prefix(l.claude()).map_err(io::Error::other)?;
-                copy_tree(old, &backup.join(rel), true)?;
+                tx.skipped_endpoints |= backup::backup_tree(old, &backup.join(rel), true)?;
             }
         }
         tx.record.prepare(facts, backup)?;
