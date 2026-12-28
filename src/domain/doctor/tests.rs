@@ -42,7 +42,9 @@ fn exports_prevent_model_edits() {
             model_keys("claude")
                 .zip(&advice.needs_you)
                 .all(|(setting, step)| {
-                    step.contains(setting.env) && !step.contains("Models page")
+                    step.matches(setting.env).count() == 1
+                        && advice.message.matches(setting.env).count() == 1
+                        && !step.contains("Models page")
                 })
         );
     }

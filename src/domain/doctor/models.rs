@@ -109,12 +109,12 @@ fn for_current(
             missing(catalog, current, key, destination, issues, result);
             continue;
         };
-        issues.push(format!("{key} → {model} ({reason})."));
         if let Some(place) = destination {
-            result
-                .needs_you
-                .push(format!("Set {key} to {model} {place}."));
+            let step = format!("Set {key} to {model} {place}.");
+            issues.push(step.clone());
+            result.needs_you.push(step);
         } else {
+            issues.push(format!("{key} → {model} ({reason})."));
             result.changes.push(Change {
                 key,
                 current: current.into(),
