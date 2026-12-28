@@ -56,3 +56,19 @@ impl Run {
         }
     }
 }
+
+use crate::external::reviews::post::{self, Outcome};
+pub(super) fn post_review(pr: &str, head: &str, event: &str, id: Option<&str>) -> Outcome<()> {
+    use std::io::Read as _;
+    let mut data = Vec::new();
+    let limit = 16 * 1024 * 1024;
+    std::io::stdin()
+        .take(limit + 1)
+        .read_to_end(&mut data)
+        .map_err(|e| (1, e.to_string()))?;
+    if data.len() as u64 > limit {
+        return Err((1, "oversized review".into()));
+    }
+    println!("{}", post::run(pr, head, event, id, &data)?);
+    Ok(())
+}

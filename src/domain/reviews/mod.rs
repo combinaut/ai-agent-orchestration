@@ -6,7 +6,7 @@ pub(crate) mod github;
 mod manifest;
 mod messages;
 mod plan;
-mod record;
+pub(crate) mod record;
 mod transcript;
 
 use findings::Identity;

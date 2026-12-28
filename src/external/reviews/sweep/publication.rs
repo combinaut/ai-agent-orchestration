@@ -2,7 +2,7 @@ use super::{Outcome, fail, tree};
 use crate::{
     domain::reviews::{
         Record,
-        gate::{Pr, field},
+        gate::{Pr, evidence::record_id, field},
         sweep::comment,
     },
     external::github::Client,
@@ -28,6 +28,9 @@ pub(super) fn paths(pr: &Pr, head: &str, output: Option<&Path>) -> Outcome<Vec<P
     outside(&path, &top, "the record cache")?;
     if let Some(file) = &output {
         outside(file, &top, "--record")?;
+        if file.parent() == path.parent() {
+            return Err(fail("--record must be outside the sweep cache"));
+        }
     }
     Ok(std::iter::once(path).chain(output).collect())
 }
@@ -102,14 +105,9 @@ pub(super) fn publish(
     record: &Value,
     post: Option<&Pr>,
 ) -> Outcome<()> {
-    save(paths, record, tree)?;
-    println!(
-        "RECORD {}",
-        paths
-            .last()
-            .ok_or_else(|| fail("missing record path"))?
-            .display()
-    );
+    let path = save(paths, record, tree)?;
+    println!("RECORD_ID {}", record_id(record));
+    println!("RECORD {}", path.display());
     if let Some(pr) = post {
         post_comment(client, pr, record)?;
     }
@@ -145,18 +143,25 @@ fn save(
     paths: &[PathBuf],
     record: &Value,
     snapshot: impl FnOnce() -> Outcome<Value>,
-) -> Outcome<()> {
+) -> Outcome<PathBuf> {
     let text = serde_json::to_string_pretty(record).map_err(fail)? + "\n";
     Record::parse(&text).map_err(|e| fail(format!("the record fails its own check: {e}")))?;
-    let files = paths
-        .iter()
-        .map(|p| stage(p, &text))
-        .collect::<Outcome<Vec<_>>>()?;
+    let cache = paths[0].with_file_name(format!("{}.json", record_id(record)));
+    let file = stage(&cache, &text)?;
+    let export = paths.get(1).map(|p| stage(p, &text)).transpose()?;
     compare_tree(&record["tree"], &snapshot()?, "record publication")?;
-    for (file, path) in files.into_iter().zip(paths) {
-        file.persist(path).map_err(fail)?;
+    match file.persist_noclobber(&cache) {
+        Err(e) if e.error.kind() != std::io::ErrorKind::AlreadyExists => return Err(fail(e)),
+        Err(_) if fs::read_to_string(&cache).map_err(fail)? != text => {
+            return Err(fail("conflicting sweep cache record"));
+        }
+        Ok(_) | Err(_) => (),
     }
-    Ok(())
+    if let Some(file) = export {
+        file.persist(&paths[1]).map_err(fail)?;
+        return Ok(paths[1].clone());
+    }
+    Ok(cache)
 }
 
 #[cfg(test)]

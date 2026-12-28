@@ -13,6 +13,19 @@ pub(crate) fn payload(data: &Value, head: &str, event: &str) -> Option<Value> {
     comments.as_array()?;
     Some(json!({"body":data["body"].as_str()?,"comments":comments,"commit_id":head,"event":event}))
 }
+pub(crate) fn cite(review: &mut Value, id: Option<&str>) -> Result<(), String> {
+    let body = field(review, "body");
+    let current = super::disputes::citation(body)?;
+    let Some(id) = id else { return Ok(()) };
+    if current.is_none() {
+        let body = body.trim_end().trim_end_matches(TRAILER).trim_end();
+        review["body"] = json!(format!("{body}\n\nSweep record: {id}"));
+    }
+    if super::disputes::citation(field(review, "body"))?.as_deref() != Some(id) {
+        return Err("the review must visibly name the requested sweep record".into());
+    }
+    Ok(())
+}
 pub(crate) fn sign(data: &mut Value, kind: &str) {
     let body = field(data, "body").trim_end();
     let text = match kind {

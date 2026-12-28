@@ -29,3 +29,30 @@ fn invalid_and_late_changes_preserve_prior_record() {
     assert!(!paths[1].exists());
     assert_eq!(root.path().read_dir().unwrap().count(), 1);
 }
+
+#[test]
+fn concurrent_saves() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("head.json");
+    fs::write(&path, "legacy").unwrap();
+    let record: Value = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/sweep-check/record.json"
+    ))
+    .unwrap();
+    let barrier = std::sync::Barrier::new(2);
+    let write = |summary: &str| {
+        let mut data = record.clone();
+        data["items"][0]["summary"] = json!(summary);
+        save(std::slice::from_ref(&path), &data, || {
+            barrier.wait();
+            Ok(data["tree"].clone())
+        })
+        .unwrap()
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| write("café"));
+        scope.spawn(|| write("東京"));
+    });
+    assert_eq!(fs::read_to_string(path).unwrap(), "legacy");
+    assert_eq!(root.path().read_dir().unwrap().count(), 3);
+}

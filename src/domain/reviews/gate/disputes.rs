@@ -35,10 +35,7 @@ impl Markdown {
         true
     }
 }
-pub(crate) fn parse(body: &str) -> HashSet<(u64, String)> {
-    let Ok([comment, list, dispute, tag, url_pattern]) = patterns() else {
-        return HashSet::new();
-    };
+fn visible(body: &str, comment: &Regex, list: &Regex) -> Vec<String> {
     let mut md = Markdown::default();
     comment
         .replace_all(body, "")
@@ -50,7 +47,33 @@ pub(crate) fn parse(body: &str) -> HashSet<(u64, String)> {
             if !md.visible(text, listed) {
                 return None;
             }
-            let parts = dispute.captures(text)?;
+            Some(text.to_owned())
+        })
+        .collect()
+}
+pub(crate) fn citation(body: &str) -> Result<Option<String>, String> {
+    let [comment, list, ..] = patterns().map_err(|e| e.to_string())?;
+    let mut id = None;
+    for line in visible(body, &comment, &list) {
+        let Some(value) = line.strip_prefix("Sweep record:") else {
+            continue;
+        };
+        let value = value.trim();
+        if !crate::domain::reviews::record::lower_hex(value, 64) || id.is_some() {
+            return Err("expected one Sweep record: line with a 64-digit lowercase hex id".into());
+        }
+        id = Some(value.to_owned());
+    }
+    Ok(id)
+}
+pub(crate) fn parse(body: &str) -> HashSet<(u64, String)> {
+    let Ok([comment, list, dispute, tag, url_pattern]) = patterns() else {
+        return HashSet::new();
+    };
+    visible(body, &comment, &list)
+        .into_iter()
+        .filter_map(|text| {
+            let parts = dispute.captures(&text)?;
             let reason = tag.replace_all(&parts[3], "");
             let reason = url_pattern.replace_all(&reason, "$1");
             if !reason.chars().any(char::is_alphanumeric) {

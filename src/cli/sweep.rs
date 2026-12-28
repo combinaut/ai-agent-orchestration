@@ -32,6 +32,9 @@ pub(super) enum Sweep {
         /// Review verdict.
         #[arg(long,value_parser=["APPROVE","REQUEST_CHANGES","COMMENT"])]
         event: String,
+        /// ID of the published sweep record used for this review.
+        #[arg(long)]
+        sweep_record: Option<String>,
         /// Read review JSON from standard input.
         #[arg(long,value_parser=["-"])]
         input: String,
@@ -111,11 +114,7 @@ impl Check {
 }
 use crate::external::{
     github::Client,
-    reviews::{
-        Read,
-        approval::Decision,
-        post::{self, Outcome},
-    },
+    reviews::{Read, approval::Decision, post::Outcome},
 };
 use std::process::ExitCode;
 #[derive(clap::Subcommand)]
@@ -130,39 +129,32 @@ pub(super) enum RecordAction {
         /// Head commit SHA.
         #[arg(long)]
         head: String,
+        #[arg(long, hide = true, conflicts_with = "review_id")]
+        discover: bool,
+        #[arg(long, hide = true)]
+        review_id: Option<u64>,
     },
 }
-fn gate(pr: &str, head: &str) -> Outcome<()> {
+fn gate(pr: &str, head: &str, discover: bool, review: Option<u64>) -> Outcome<()> {
     let fail = |e| (2, format!("cannot check the gate: {e}"));
     let client = Client::new().map_err(fail)?;
     let api = Read {
         client: &client,
         deadline: None,
     };
-    match api.approve(pr, head, None).map_err(fail)? {
+    match api
+        .approve(pr, head, discover.then_some(""), review)
+        .map_err(fail)?
+    {
         Decision::Disabled => println!("SWEEP_DISABLED"),
         Decision::Refused(s) => return Err((1, s)),
-        Decision::Verified(id) => println!("RECORD_COMMENT {id}"),
-        Decision::Reusable(id, s) => {
-            println!("RECORD_COMMENT {id}\nRECORD_REUSABLE");
+        Decision::Verified(id, hash) => println!("RECORD_ID {hash}\nRECORD_COMMENT {id}"),
+        Decision::Reusable(id, hash, s) => {
+            println!("RECORD_ID {hash}\nRECORD_COMMENT {id}\nRECORD_REUSABLE");
             return Err((1, s));
         }
     }
     println!("OK: the sweep of {head} allows APPROVE");
-    Ok(())
-}
-fn post_review(pr: &str, head: &str, event: &str) -> Outcome<()> {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    let limit = 16 * 1024 * 1024;
-    std::io::stdin()
-        .take(limit + 1)
-        .read_to_end(&mut data)
-        .map_err(|e| (1, e.to_string()))?;
-    if data.len() as u64 > limit {
-        return Err((1, "oversized review".into()));
-    }
-    println!("{}", post::run(pr, head, event, &data)?);
     Ok(())
 }
 pub(super) fn run(action: &Sweep) -> ExitCode {
@@ -175,10 +167,19 @@ pub(super) fn run(action: &Sweep) -> ExitCode {
                 .execute()
                 .map_or_else(|e| failure(&e.to_string()), |()| ExitCode::SUCCESS);
         }
-        Sweep::Record(RecordAction::Gate { pr, head }) => gate(pr, head),
+        Sweep::Record(RecordAction::Gate {
+            pr,
+            head,
+            discover,
+            review_id,
+        }) => gate(pr, head, *discover, *review_id),
         Sweep::PostReview {
-            pr, head, event, ..
-        } => post_review(pr, head, event),
+            pr,
+            head,
+            event,
+            sweep_record,
+            ..
+        } => run::post_review(pr, head, event, sweep_record.as_deref()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

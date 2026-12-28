@@ -132,6 +132,7 @@ fn posted_approval_requires_gate() {
         assert_eq!(f.state(), expected, "{text}");
         assert_eq!(text.contains("GATE FAILED"), state == "APPROVED");
         assert!(!f.read("log").contains("heavy-slot"));
+        assert!(f.read("prompt").contains("--sweep-record "));
         check_prompt(&f.read("prompt"));
     }
 }
@@ -159,4 +160,18 @@ fn check_prompt(prompt: &str) {
         assert!(prompt.contains(s), "{s}");
     }
     assert!(!prompt.contains("with exit 1, post REQUEST_CHANGES"));
+}
+
+#[test]
+fn approval_uses_its_record_after_a_second_sweep() {
+    use sha2::{Digest, Sha256};
+    let f = Case::new();
+    f.proof(false);
+    let record: Value =
+        serde_json::from_str(include_str!("../fixtures/sweep-check/record.json")).unwrap();
+    let id = hex::encode(Sha256::digest(record.to_string()));
+    f.put("submitted",&json!([[{"id":2,"state":"APPROVED","commit_id":HEAD,"user":{"login":"me"},"submitted_at":"1","body":format!("Sweep record: {id}")}]]).to_string());
+    let out = run(&mut f.dispatch(), true);
+    assert_eq!(f.state(), "blocked", "{out}");
+    assert!(out.contains("missing"), "{out}");
 }

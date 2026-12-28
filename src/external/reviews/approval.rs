@@ -2,7 +2,11 @@ use super::{CONFIG, Read, error, policy};
 use crate::{
     domain::reviews::{
         Sha,
-        gate::{Pr, evidence::Evidence, field, login},
+        gate::{
+            Pr,
+            evidence::{Evidence, record_id},
+            field, login,
+        },
         github::Result,
     },
     external::git,
@@ -12,8 +16,8 @@ use serde_json::Value;
 pub(crate) enum Decision {
     Disabled,
     Refused(String),
-    Verified(u64),
-    Reusable(u64, String),
+    Verified(u64, String),
+    Reusable(u64, String, String),
 }
 pub(crate) fn git_text(args: &[&str]) -> Result<String> {
     let (ok, text) = git::run(args).map_err(error)?;
@@ -50,6 +54,11 @@ pub(crate) fn rows(pages: &Value) -> impl Iterator<Item = &Value> {
         .filter_map(Value::as_array)
         .flatten()
 }
+pub(super) fn is_approval(review: &Value) -> bool {
+    review["state"] == "APPROVED"
+        || review["state"] == "COMMENTED"
+            && field(review, "body").lines().next() == Some("Verdict: APPROVE")
+}
 impl Read<'_> {
     pub(crate) fn pages(&self, endpoint: &str) -> Result<Value> {
         let data = self.json(&["api", "--paginate", "--slurp", endpoint])?;
@@ -61,7 +70,7 @@ impl Read<'_> {
         }
         Ok(data)
     }
-    fn last_body(&self, pr: &Pr, head: &str, me: &str) -> Result<String> {
+    fn last_body(&self, pr: &Pr, head: &str, me: &str, review: Option<u64>) -> Result<String> {
         let data = self.pages(&format!("repos/{}/pulls/{}/reviews", pr.repo, pr.number))?;
         let last = rows(&data)
             .filter(|v| {
@@ -69,10 +78,23 @@ impl Read<'_> {
                     && v["commit_id"] == head
                     && !field(v, "submitted_at").is_empty()
             })
+            .filter(|v| match review {
+                Some(id) => v["id"] == id,
+                None => is_approval(v),
+            })
             .max_by_key(|v| field(v, "submitted_at"));
+        if review.is_some() && last.is_none() {
+            return Err(error("the submitted approval is missing"));
+        }
         Ok(last.map_or("", |v| field(v, "body")).into())
     }
-    pub(crate) fn approve(&self, url: &str, head: &str, body: Option<&str>) -> Result<Decision> {
+    pub(crate) fn approve(
+        &self,
+        url: &str,
+        head: &str,
+        body: Option<&str>,
+        review: Option<u64>,
+    ) -> Result<Decision> {
         let Ok(pr) = Pr::parse(url) else {
             return Ok(Decision::Refused(format!(
                 "--pr '{url}' is not a GitHub pull request URL"
@@ -94,7 +116,7 @@ impl Read<'_> {
         if !local(&pr.repo, base)?.finalize {
             return Ok(Decision::Disabled);
         }
-        self.published(&pr, url, head, body, &data)
+        self.published(&pr, url, head, body, review, &data)
     }
     fn published(
         &self,
@@ -102,6 +124,7 @@ impl Read<'_> {
         url: &str,
         head: &str,
         body: Option<&str>,
+        review: Option<u64>,
         data: &Value,
     ) -> Result<Decision> {
         let base = field(&data["base"], "sha");
@@ -111,7 +134,11 @@ impl Read<'_> {
         let comments = self.pages(&format!("repos/{}/issues/{}/comments", pr.repo, pr.number))?;
         let entries =
             rows(&comments).filter_map(|v| Some((v["id"].as_u64()?, &v["user"], field(v, "body"))));
-        let proof = Evidence::latest(entries, url, head, &login(&data["user"]), &own, &me);
+        let text = match body {
+            Some(value) => value.into(),
+            None => self.last_body(pr, head, &me, review)?,
+        };
+        let proof = Evidence::latest(entries, url, head, &login(&data["user"]), &own, &me, &text);
         let proof = match proof {
             Ok(v) => v,
             Err(s) => return Ok(Decision::Refused(s)),
@@ -119,18 +146,17 @@ impl Read<'_> {
         if let Some(issue) = history(&proof, head, field(&data["base"], "ref"), merge.trim())? {
             return Ok(Decision::Refused(issue));
         }
-        let text = match body {
-            Some(value) => value.into(),
-            None if proof.data["open_fix"] != 0 => self.last_body(pr, head, &me)?,
-            None => String::new(),
-        };
+        let id = record_id(&proof.data);
         Ok(match proof.fixes(&text) {
-            Ok(()) => Decision::Verified(proof.id),
-            Err(s) => Decision::Reusable(proof.id, s),
+            Ok(()) => Decision::Verified(proof.id, id),
+            Err(s) => Decision::Reusable(proof.id, id, s),
         })
     }
 }
 fn history(proof: &Evidence, head: &str, branch: &str, merge: &str) -> Result<Option<String>> {
+    if let Err(reason) = proof.base(branch, merge) {
+        return Ok(Some(reason));
+    }
     let base = field(&proof.data, "base");
     for sha in [base, head] {
         git_text(&[
@@ -148,5 +174,5 @@ fn history(proof: &Evidence, head: &str, branch: &str, merge: &str) -> Result<Op
             "base {base} is not an ancestor of the swept {head}"
         )));
     }
-    Ok(proof.base(branch, merge).err())
+    Ok(None)
 }

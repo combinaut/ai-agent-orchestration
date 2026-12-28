@@ -23,7 +23,11 @@ fn approval_requires_an_independent_session_and_exact_verdict() {
 #[test]
 fn dispute_must_be_visible_and_scoped() {
     let data: Value = serde_json::from_str(RAW).unwrap();
-    let proof = Evidence { id: 7, data };
+    let proof = Evidence {
+        id: 7,
+        data,
+        aliases: vec![],
+    };
     for body in [
         "<!-- Sweep dispute 7/F: false -->",
         "> quote\nSweep dispute 7/F: wrong",
@@ -63,6 +67,7 @@ fn publisher_and_base_are_pinned() {
             "alice",
             own,
             "bob",
+            "",
         )
     };
     assert!(read("bob").is_err());

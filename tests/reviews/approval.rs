@@ -3,9 +3,12 @@ use super::{
     fixture::{BASE, DISPUTE, Fixture, OFF, comment, record},
     fs, json,
 };
+#[path = "approval/citations.rs"]
+mod citations;
 #[path = "approval/publication.rs"]
 mod publication;
 pub(super) fn run() {
+    citations::citations();
     evidence();
     base();
     unavailable();
@@ -41,7 +44,7 @@ pub(super) fn gh(args: &str, d: &Value, dir: &Path) {
     if args.ends_with("/comments") {
         println!("{}", json!([d["comments"]]));
     } else if args.ends_with("/reviews") {
-        println!("[[]]");
+        println!("{}", json!([d["submitted"]]));
     } else {
         assert!(args.ends_with("/pulls/1"), "{args}");
         println!(
@@ -60,7 +63,7 @@ fn evidence() {
     let mut f = Fixture::new();
     let text = gate(&f, 1);
     assert!(
-        text.starts_with("RECORD_COMMENT 7\nRECORD_REUSABLE\nERROR:")
+        text.contains("RECORD_COMMENT 7\nRECORD_REUSABLE\nERROR:")
             && text.contains("undisputed: 7/F"),
         "{text}"
     );
@@ -71,7 +74,10 @@ fn evidence() {
         .as_array_mut()
         .unwrap()
         .push(comment(8, "me", &data));
-    let pass = format!("RECORD_COMMENT 8\nOK: the sweep of {HEAD} allows APPROVE\n");
+    let pass = format!(
+        "RECORD_ID {}\nRECORD_COMMENT 8\nOK: the sweep of {HEAD} allows APPROVE\n",
+        hash(&data)
+    );
     assert_eq!(gate(&f, 0), pass);
     f.data["title"] = json!("edited");
     f.data["body"] = json!("changed");
@@ -151,4 +157,9 @@ fn ls_tree(args: &str, d: &Value) {
     if d["policy"] == OFF {
         println!(".orchestration.toml");
     }
+}
+
+pub(super) fn hash(data: &Value) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(data.to_string()))
 }

@@ -154,10 +154,12 @@ fn round_trip(r: &Repo, codex: bool) {
 }
 
 fn check_codex_post(r: &Repo, root: &Path) {
+    use sha2::{Digest, Sha256};
     let post: Value = serde_json::from_slice(&fs::read(root.join("post")).unwrap()).unwrap();
     let posted = post["body"].as_str().unwrap();
     assert!(posted.contains(&r.head) && posted.ends_with("\n-->\n\n*(Generated using Codex)*\n"));
-    let cache = format!(".cache/review-prs/sweeps/acme/app/1/{}.json", r.head);
+    let id = hex::encode(Sha256::digest(r.read().to_string()));
+    let cache = format!(".cache/review-prs/sweeps/acme/app/1/{id}.json");
     assert!(root.join(cache).is_file());
     r.verify(0, true);
 }

@@ -21,11 +21,11 @@ pub(crate) struct Task<'a> {
 }
 pub(crate) enum Sweep {
     Disabled,
-    Published(String, String),
+    Published(String, String, String),
 }
 impl Sweep {
     fn rules(&self, sha: &str) -> String {
-        let Self::Published(url, fix) = self else {
+        let Self::Published(url, fix, record) = self else {
             return "Sweep checks are disabled by review.finalize_commands = [] on the committed base; do not run a sweep.".into();
         };
         let id = url
@@ -36,6 +36,7 @@ impl Sweep {
             .replace("@sha", sha)
             .replace("@comment", url)
             .replace("@fix", fix)
+            .replace("@record", record)
     }
 }
 impl<'a> Task<'a> {

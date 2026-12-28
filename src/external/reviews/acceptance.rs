@@ -43,6 +43,7 @@ fn sweep(api: &Read<'_>, pr: &Value, repo: &str, review: Option<&Value>, own: &s
         &login(&pr["author"]),
         own,
         &login(&review["author"]),
+        field(review, "body"),
     )
     .map_err(error)?;
     let comparison = api.json(&[

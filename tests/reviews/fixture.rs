@@ -28,7 +28,7 @@ impl Fixture {
             .join(".claude/coordinator/gates/acme/app/1")
             .join(HEAD);
         fs::create_dir_all(records.join("reviews")).unwrap();
-        let data = json!({"url":URL,"headRefOid":HEAD,"baseRefOid":BASE,"baseRefName":"main","author":{"login":"me"},"reviews":[{"id":"R","commit":{"oid":HEAD},"state":"APPROVED","author":{"login":"me"},"body":DISPUTE}],"comments":[comment(7,"me",&record())],"policy":"","viewer":{"login":"me"},"agent":{"agent":"codex","agent_session":{"value":"defender"}}});
+        let data = json!({"submitted":[],"url":URL,"headRefOid":HEAD,"baseRefOid":BASE,"baseRefName":"main","author":{"login":"me"},"reviews":[{"id":"R","commit":{"oid":HEAD},"state":"APPROVED","author":{"login":"me"},"body":DISPUTE}],"comments":[comment(7,"me",&record())],"policy":"","viewer":{"login":"me"},"agent":{"agent":"codex","agent_session":{"value":"defender"}}});
         let f = Self {
             records,
             root,

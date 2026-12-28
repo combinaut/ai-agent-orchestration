@@ -3,7 +3,7 @@ use crate::{
     domain::reviews::{
         gate::{
             Identity, Pr, field,
-            post::{fallback, payload, sign},
+            post::{cite, fallback, payload, sign},
         },
         github::Reply,
         token,
@@ -18,9 +18,9 @@ fn check(client: &Client, url: &str, head: &str, body: &str) -> Outcome<Identity
         deadline: None,
     };
     let failed = |e| (2, format!("APPROVE refused: cannot check the gate: {e}"));
-    match api.approve(url, head, Some(body)).map_err(failed)? {
+    match api.approve(url, head, Some(body), None).map_err(failed)? {
         Decision::Refused(s) => Err((1, format!("APPROVE refused: {s}"))),
-        Decision::Reusable(_, s) => Err((3, format!("APPROVE refused: {s}"))),
+        Decision::Reusable(_, _, s) => Err((3, format!("APPROVE refused: {s}"))),
         _ => records::worker().map_err(|e| {
             let (code, text) = failed(e);
             (
@@ -77,7 +77,13 @@ fn sign_if_enabled(review: &mut Value, identity: Option<&Identity>) -> Outcome<(
     }
     Ok(())
 }
-pub(crate) fn run(url: &str, head: &str, event: &str, input: &[u8]) -> Outcome<String> {
+pub(crate) fn run(
+    url: &str,
+    head: &str,
+    event: &str,
+    id: Option<&str>,
+    input: &[u8],
+) -> Outcome<String> {
     let pr = Pr::parse(url)
         .map_err(|_| (1, format!("--pr '{url}' is not a GitHub pull request URL")))?;
     let data = serde_json::from_slice(input)
@@ -88,6 +94,7 @@ pub(crate) fn run(url: &str, head: &str, event: &str, input: &[u8]) -> Outcome<S
             r#"the review on stdin is {"body": "...", "comments": [...]}"#.into(),
         )
     })?;
+    cite(&mut review, id).map_err(|s| (1, s))?;
     let client = Client::new().map_err(unknown)?;
     let approve = event == "APPROVE";
     let identity = if approve {
