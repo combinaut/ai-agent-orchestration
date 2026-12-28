@@ -56,7 +56,7 @@ For each added or changed piece, ask:
 3. For each candidate, verify before proposing: search for usages, name the test that covers a duplicate, name the callers checked for an unexercised case.
 4. Present the findings as a table and wait for approval before changing anything:
 
-   ```
+   ```text
    FINDING                                     FILE                       CATEGORY     RECOMMENDATION
    ------------------------------------------- -------------------------- ------------ --------------
    Repeats the broader empty-state example     orders_spec.rb             duplicate    Remove

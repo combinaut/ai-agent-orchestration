@@ -7,7 +7,7 @@ guardrails you impose on workers, and is how a branch ends up with an agent and 
 
 A hidden subagent gives them none of that.
 
-```
+```text
 filter bar            ← the initiative's workspace
   - architect         ← you
   - worker foo        ← its own herdr worktree
@@ -16,7 +16,7 @@ filter bar            ← the initiative's workspace
 
 A stale name makes a working pane impossible for the user to find.
 
-Several architects and their workers share one machine. Running out of open file handles has crashed it more than once. 
+Several architects and their workers share one machine. Running out of open file handles has crashed it more than once.
 
 The user set the rule that an architect obeys the Coordinator themselves ("It must obey the coordinator … That's the whole point").
 

@@ -82,6 +82,12 @@ async function rejectsGoTo(worker: typeof Background, input: string): Promise<vo
 
 const OFFLINE = { ok: false, error: "host unavailable" };
 
+test("summary identifies missing repository scope", async () => {
+  world.hostSettings = { ...CONFIGURED, org: "", defaultRepo: "", repos: [] };
+  const worker = await freshWorker("missing-scope");
+  assert.equal((await worker.summary()).missingScope, true);
+});
+
 test("cached settings serve an offline host, with backed-off retries", async () => {
   const clock = fakeClock();
 
@@ -851,6 +857,30 @@ test("closePr uses pending URLs for loading tabs and pending navigation away", a
   world.tabs = [{ id: 2, url: `${PR}/7`, pendingUrl: "https://example.com/" }];
   assert.deepEqual(await worker.closePr("acme/webapp#7", 2), { closed: 0 });
   assert.deepEqual(ids(), [2]);
+});
+
+test("automatic closure keeps a background tab navigating away before the URL event fires", async () => {
+  const worker = await freshWorker("close-pending-navigation");
+
+  world.tabs = [{ id: 7, url: `${PR}/1`, active: false, windowId: 1, groupId: -1 }];
+  world.store = {};
+  world.nativeHandler = async (message) => {
+    if (message.type === "states") {
+      tabWithId(7).pendingUrl = "https://example.org/";
+
+      return {
+        ok: true,
+        prs: { "acme/webapp#1": { state: "MERGED", closedAt: "2026-01-01T00:00:01Z" } },
+      };
+    }
+
+    return { ok: true };
+  };
+
+  const reply = await worker.checkNow();
+
+  assert.deepEqual(reply, { tabs: 1, prs: 1, checked: 1, closed: [], inView: [] });
+  assert.deepEqual(ids(), [7]);
 });
 
 test("goTo opens every item of a pasted list in order, each once, in the one picked repo", async () => {

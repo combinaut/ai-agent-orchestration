@@ -7,7 +7,7 @@ import { afterAll, afterEach, test, vi } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { FakeGh, HostAnswer } from "#test/types";
 
-const HOST = fileURLToPath(new URL("../host/pr_tabs_host.py", import.meta.url));
+const HOST = fileURLToPath(new URL("../../../target/debug/orch", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "pr-tabs-host-"));
 const config = join(dir, "orchestration.toml");
 
@@ -43,6 +43,7 @@ function hostEnv(calls: string, fake: FakeGh): NodeJS.ProcessEnv {
     HOME: dir,
     PATH: `${dir}:${process.env.PATH}`,
     GH_CALLS: calls,
+    GITHUB_POLL_STATE_DIR: `${calls}-poll`,
     GH_REPLY: join(dir, "reply.json"),
     GH_STATUS: String(status),
     GH_STDERR: stderr,
@@ -69,7 +70,7 @@ function ask(message: unknown, fake: FakeGh = {}) {
   writeFileSync(join(dir, "reply.json"), JSON.stringify(fake.reply ?? {}));
   writeFileSync(calls, "");
 
-  const done = spawnSync("python3", ["-I", HOST], {
+  const done = spawnSync(HOST, ["pr-tabs", "host"], {
     input: fake.raw ?? frame(Buffer.from(JSON.stringify(message))),
     env: hostEnv(calls, fake),
     timeout: 20000,

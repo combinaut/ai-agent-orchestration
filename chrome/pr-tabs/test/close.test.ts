@@ -147,6 +147,25 @@ test("a tab that moved to another page since the poll started is not closed", ()
   );
   assert.equal(stillShowsPr({ url: "https://github.com/acme/webapp/pull/2" }, key, "acme"), false);
   assert.equal(stillShowsPr({ url: "https://github.com/acme/webapp" }, key, "acme"), false);
+  assert.equal(
+    stillShowsPr(
+      { url: "https://github.com/acme/webapp/pull/1", pendingUrl: "https://example.org/" },
+      key,
+      "acme",
+    ),
+    false,
+  );
+  assert.equal(
+    stillShowsPr(
+      {
+        url: "https://github.com/acme/webapp/pull/1",
+        pendingUrl: "https://github.com/acme/webapp/pull/1/files",
+      },
+      key,
+      "acme",
+    ),
+    true,
+  );
   assert.equal(stillShowsPr(null, key, "acme"), false);
 });
 

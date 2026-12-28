@@ -1,0 +1,9 @@
+Run the {skill} skill below, report-only, over one slice of a pull request.
+Repository: the current directory, at commit {head}. Base ref: {base}. The diff of these files from {base} to {head} is in {diff}; read it with your file tools.
+Files:
+{paths}
+
+{rules}
+
+--- {skill} SKILL.md ---
+{text}

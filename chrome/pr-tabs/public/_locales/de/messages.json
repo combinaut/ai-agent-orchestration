@@ -52,6 +52,9 @@
   "untitledGroup": {
     "message": "Ohne Titel"
   },
+  "scopeHint": {
+    "message": "Setze pr_tabs.org oder pr_tabs.repos in ~/.orch/settings.toml, um PR-Tabs anzuzeigen."
+  },
   "noPrTabs": {
     "message": "Keine PR-Tabs offen"
   },

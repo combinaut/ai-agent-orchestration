@@ -1,0 +1,61 @@
+[tools]
+ast-grep = "0.51.4"
+cargo-deny = "0.22.3"
+lychee = "0.24.2"
+"github:rvben/rumdl" = "0.4.2"
+shellcheck = "0.11.0"
+shfmt = "3.15.0"
+"cargo:cargo-mutants" = "27.1.0"
+rust = { version = "1.100.1", components = "rustfmt,clippy" }
+
+[tasks.format]
+run = "cargo fmt --all --check"
+
+[tasks.lint]
+run = '''
+status=0
+.github/scripts/lint.sh || status=1
+sh .cargo/filelint.sh || status=1
+ast-grep scan --rule .cargo/flatlint.yml src tests || status=1
+cargo clippy --locked --all-targets --all-features -- -D warnings || {
+  echo "Keep functions focused. Use early returns and named helpers instead of suppressing flat-code lints." >&2
+  status=1
+}
+exit "$status"
+'''
+
+[tasks.test]
+run = '''
+set -eu
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+test_home=$(mktemp -d)
+trap 'rm -rf "$test_home"' EXIT
+export HOME="$test_home"
+unset ORCH_CONFIG ORCH_HOME CODEX_HOME CLAUDE_CONFIG_DIR HERDR_SOCKET_PATH HERDR_ENV
+cargo test --locked --no-fail-fast
+'''
+
+[tasks.deny]
+run = "cargo deny --locked check advisories licenses"
+
+[tasks.mutants]
+run = '''
+set -eu
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+export TMPDIR="$scratch" MISE_TRUSTED_CONFIG_PATHS="$scratch"
+cargo mutants
+'''
+
+[tasks.screens]
+description = "Capture the orch gallery with isolated demo data"
+run = '''
+set -eu
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+npm install --prefix "$scratch" --ignore-scripts --no-audit --no-fund --no-save \
+  node-pty@1.1.0 @xterm/headless@6.0.0 @napi-rs/canvas@0.1.100
+if [ "$(uname)" = Darwin ]; then chmod +x "$scratch"/node_modules/node-pty/prebuilds/darwin-*/spawn-helper; fi
+cargo build --locked --jobs 3 --manifest-path "${SCREEN_MANIFEST:-Cargo.toml}"
+NODE_PATH="$scratch/node_modules" node docs/assets/screens/capture.cjs "$scratch"
+'''

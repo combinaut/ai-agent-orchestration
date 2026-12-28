@@ -1,0 +1,24 @@
+---
+source: src/tui/settings/tests/sidebar.rs
+expression: "picture(&mut app, 100, 20)"
+---
+ Sidebar              │ Order & colours
+ ▸   Order & colours  │
+     Rows             │ Architect colour
+     Marks & timing   │   ▆ Architect::Demo
+     Theme & tab bar  │
+   Status line        │   ▆ Blue                       current
+   Panels             │ ▸ ▆ Violet
+   Models             │   ▆ Ochre
+   Source control     │   ▆ Green
+   Doctor             │   ▆ Pink
+   Update             │   ▆ Indigo
+   Advanced           │   ▆ Cyan
+                      │   ▆ Teal
+                      │   ▆ Orange
+                      │   ▆ Yellow
+                      │   ▆ Lime
+                      │   ▆ Mint
+                      │   ▆ Sky
+
+ Enter pick  Esc back

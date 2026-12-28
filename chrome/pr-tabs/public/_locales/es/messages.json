@@ -52,6 +52,9 @@
   "untitledGroup": {
     "message": "Sin título"
   },
+  "scopeHint": {
+    "message": "Configura pr_tabs.org o pr_tabs.repos en ~/.orch/settings.toml para mostrar las pestañas de PR."
+  },
   "noPrTabs": {
     "message": "No hay pestañas de PR abiertas"
   },

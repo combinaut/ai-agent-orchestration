@@ -1,0 +1,31 @@
+use super::*;
+
+#[test]
+fn invalid_and_late_changes_preserve_prior_record() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = [root.path().join("old"), root.path().join("new")];
+    fs::write(&paths[0], "previous").unwrap();
+    let record: Value = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/sweep-check/record.json"
+    ))
+    .unwrap();
+    let mut invalid = record.clone();
+    invalid.as_object_mut().unwrap().remove("head");
+    let (status, text) = save(&paths, &invalid, || {
+        panic!("invalid record reached publication")
+    })
+    .unwrap_err();
+    assert_eq!(status, 1);
+    assert!(text.contains("fails its own check"), "{text}");
+    let (status, text) = save(&paths, &record, || {
+        let mut changed = record["tree"].clone();
+        changed["diff"] = json!("late write");
+        Ok(changed)
+    })
+    .unwrap_err();
+    assert_eq!(status, 2, "{text}");
+    assert!(text.contains("record publication") && text.contains("diff"));
+    assert_eq!(fs::read_to_string(&paths[0]).unwrap(), "previous");
+    assert!(!paths[1].exists());
+    assert_eq!(root.path().read_dir().unwrap().count(), 1);
+}

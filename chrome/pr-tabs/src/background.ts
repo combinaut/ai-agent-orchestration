@@ -1250,7 +1250,11 @@ function backfillMissingMetadata(): Promise<void> {
 
 export async function summary(): Promise<Summary> {
   void backfillMissingMetadata();
-  const entries = await prEntries(await loadRules());
+  const rules = await loadRules();
+  if (!rules.org && !rules.repos?.length) {
+    return { prs: 0, groups: [], missingScope: true };
+  }
+  const entries = await prEntries(rules);
 
   return summarize(entries, await groupsById(entries), await readMeta());
 }

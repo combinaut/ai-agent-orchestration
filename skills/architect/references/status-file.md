@@ -1,8 +1,10 @@
 # Status file
 
-Read this file before you write `~/.claude/coordinator/status/<architect-name>.md` for the first time in a session, and before you add or close a wait on the user.
+Get your shared status file with `orch architect status-path`. It uses your Herdr workspace ID, so you keep using the same path after a rename. Run it before writing status for the first time and before adding or closing a wait on the user.
 
-Rewrite the file on every state change, and keep its `## Closed workers` section: `close-worker.sh` writes it, and its lines are the only place that holds a closed worker's resume id.
+Run the command before renaming an architect that still uses a name-based file. It moves existing files it recognizes into the shared path. If a file uses a former or custom name, pass its filename without `.md`, for example `orch architect status-path --from old-name`. Pass `--from` for each file that belongs to your workspace. Use the printed path for all later reads and writes.
+
+Rewrite the file on every state change, and keep its `## Closed workers` section: `orch worker close` writes it, and its lines record each closed worker’s resume ID when available.
 
 - `## Open PRs`: only open PRs, each by its full GitHub URL, because Orch Tabs groups it by that URL.
 - `## Waits on the user`: kept current, one `- <what> -> <session name or GitHub URL>` per item. A target that is one GitHub PR or issue URL closes the item once that PR merges or closes, whatever the text says, unless the item has `[<n>:` answer choices; a wait that must outlive the PR (a follow-up after a merge, a question about it) targets a session name instead, and one item covers one PR or issue.

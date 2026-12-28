@@ -1,0 +1,21 @@
+{
+  "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "tool": "orch-sweep", "version": 1, "kind": "full", "mode": "agents",
+  "runtime": "agy", "model": "test", "clean": true, "deviation": null,
+  "run_nonce": "0123456789abcdef0123456789abcdef",
+  "pr": "https://github.com/acme/app/pull/1", "pr_text": 1,
+  "tree": {
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "status": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "diff": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cached": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked": {}, "untracked_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  },
+  "slices": 1, "plan": [{"name":"lib","lines":5,"files":[{"path":"a","lines":5}]}],
+  "sweep_agents": 3, "sweep_agent_ids": ["one","two","three"],
+  "validators": 1, "validator_ids": ["v"],
+  "findings": 1, "verdicts": {"CONFIRMED_NEW":1},
+  "items": [{"id":"F","file":"a","line":1,"summary":"s","category":"bug","class":"fix","verdict":"CONFIRMED_NEW","reason":"yes"}],
+  "dropped": [], "open_fix": 1
+}

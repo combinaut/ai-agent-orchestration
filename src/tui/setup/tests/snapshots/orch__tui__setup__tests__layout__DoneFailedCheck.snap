@@ -1,0 +1,30 @@
+---
+source: src/tui/setup/tests/layout.rs
+expression: "picture_at(&mut app, 84, 26)"
+---
+
+  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
+  █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
+
+  █▀█ █▀█ █▀▀ █ █ █▀▀ █▀ ▀█▀ █▀█ ▄▀█ ▀█▀ █ █▀█ █▄ █
+  █▄█ █▀▄ █▄▄ █▀█ ██▄ ▄█  █  █▀▄ █▀█  █  █ █▄█ █ ▀█
+
+  Setup finished with items to fix
+
+  ✔ orch 1.2.1 installed
+  ✘ Herdr sidebar plugin is not active
+    Run `herdr server reload-config` or restart Herdr.
+  ✔ Claude Code signed in
+  ✔ Hooks and skills in place
+  ✔ Watchers can reach GitHub
+
+  Press Enter to start your Coordinator.
+
+  Change settings any time: orch setup
+
+
+
+
+
+
+  Enter start · Esc quit

@@ -383,7 +383,7 @@ export function stillShowsPr(
   key: PrKey | undefined,
   org: OrgName | Pick<Rules, "org" | "repos">,
 ): boolean {
-  return parsePrUrl(tab?.url, org)?.key === key;
+  return parsePrUrl(tab?.pendingUrl || tab?.url, org)?.key === key;
 }
 
 export function closedDuringVisit(

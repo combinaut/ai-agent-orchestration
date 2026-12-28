@@ -1,0 +1,9 @@
+---
+source: src/tui/sidebar/icons.rs
+expression: "rows.join(\"\\n\")"
+---
+claude   U+102000
+codex    U+10200F
+gpt      U+10200F
+gemini   U+10200E
+agy      U+10200E

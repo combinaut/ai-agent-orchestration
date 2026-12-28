@@ -1,5 +1,9 @@
-__pycache__/
-*.pyc
-
 # Local Claude Code / Cursor project state
 .claude/
+
+/target/
+
+/AGENTS.override.md
+
+__pycache__/
+*.pyc

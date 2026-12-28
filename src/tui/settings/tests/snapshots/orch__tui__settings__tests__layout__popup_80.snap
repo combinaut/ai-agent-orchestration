@@ -1,0 +1,32 @@
+---
+source: src/tui/settings/tests/layout.rs
+expression: "picture(&mut app, width, 28)"
+---
+ Sidebar              │ Order & colours
+ ▸   Order & colours  │
+     Rows             │   ▆ Coordinator
+     Marks & timing   │   ▆ 1. Architect::Demo  1 worker
+     Theme & tab bar  │   ▆ 2. Architect::Custom::Tools  2 workers
+   Status line        │   ▆ 3. PR::Reviewer
+   Panels             │
+   Models             │   Group colours                       On
+   Source control     │
+   Doctor             │
+   Update             │
+   Advanced           │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+
+ Enter open  / filter
+                              a apply    esc close

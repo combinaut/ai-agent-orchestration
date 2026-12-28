@@ -1,0 +1,12 @@
+[providers]
+claude = ["opus", "haiku"]
+[models]
+codex_smart = "example"
+cursor_worker = "fast"
+[watchers]
+path = ["~/bin", "/usr/bin"]
+[review]
+finalize_commands = ["/finalize-sweep", "/check more"]
+finalize_comment = false
+[alerts]
+escalate_ratio = 4.0

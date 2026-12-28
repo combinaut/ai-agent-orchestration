@@ -11,10 +11,10 @@ title = "Update Orchestrator"
 placement = "popup"
 width = "64%"
 height = "60%"
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/update-view.py\" --popup"]
+command = ["orch", "popup", "update"]
 
 [[actions]]
 id = "open"
 title = "Update Orchestrator: open the popup"
 description = "Open the orchestrator update popup."
-command = ["sh", "-c", "exec python3 \"$HOME/.claude/coordinator/update-view.py\" --open-popup"]
+command = ["orch", "update", "open-popup"]

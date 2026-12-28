@@ -3,6 +3,7 @@ set -o pipefail
 
 fail() {
   echo "$1" >&2
+  echo "Run the same line again to go on." >&2
   exit 1
 }
 

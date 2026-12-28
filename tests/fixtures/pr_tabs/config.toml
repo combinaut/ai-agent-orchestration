@@ -1,0 +1,8 @@
+[install]
+env = "herdr"
+
+[pr_tabs]
+org = "acme"
+default_repo = "WebApp"
+repos = ["webapp", "Docs", "doCS", "api"]
+open_all = "org:acme is:open is:pr"

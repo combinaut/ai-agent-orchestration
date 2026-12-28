@@ -54,6 +54,8 @@ const { ask } = useServiceWorker();
 const status = useStatus();
 const { statusText, statusKind, isStatusError, revision: statusRevision } = status;
 const { groups, text: summaryLine, refresh } = useSummary(ask, status);
+const emptyTitle = computed(() => summaryLine.value || noPrTabs);
+const showEmptyHint = computed(() => emptyTitle.value === noPrTabs);
 const isStatusShown = computed(
   () => isStatusError.value || (statusText.value !== "" && statusText.value !== summaryLine.value),
 );
@@ -378,8 +380,8 @@ onMounted(handlePopupMounted);
       />
     </section>
     <section v-else class="empty-state">
-      <p class="empty-title">{{ noPrTabs }}</p>
-      <p class="empty-hint">{{ emptyHint }}</p>
+      <p class="empty-title">{{ emptyTitle }}</p>
+      <p v-if="showEmptyHint" class="empty-hint">{{ emptyHint }}</p>
     </section>
     <StatusToast
       :text="statusText"

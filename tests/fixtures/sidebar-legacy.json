@@ -1,0 +1,93 @@
+{
+  "metadata": [
+    {
+      "source": "plugin:combinaut.agents",
+      "pane_id": "p0",
+      "tokens": {
+        "side_icon": "􂀀",
+        "side_done": "​✓ Architect::Shop",
+        "side_band": "▆"
+      }
+    },
+    {
+      "source": "plugin:combinaut.agents",
+      "pane_id": "p1",
+      "tokens": {
+        "side_blocked": "? Search",
+        "side_icon": "􂀏",
+        "side_band_worker": "▎"
+      }
+    },
+    {
+      "source": "plugin:combinaut.agents",
+      "pane_id": "p2",
+      "tokens": {
+        "side_fresh_icon": "􂀎",
+        "side_fresh": "Docs",
+        "side_band_worker": "▎"
+      }
+    },
+    {
+      "source": "plugin:combinaut.agents",
+      "workspace_id": "a",
+      "tokens": {
+        "side_icon": "􂀀"
+      }
+    },
+    {
+      "source": "plugin:combinaut.agents",
+      "workspace_id": "b",
+      "tokens": {
+        "side_icon": "􂀏"
+      }
+    },
+    {
+      "source": "plugin:combinaut.agents",
+      "workspace_id": "c",
+      "tokens": {
+        "side_fresh_icon": "􂀎"
+      }
+    }
+  ],
+  "view": {
+    "source": "plugin:combinaut.agents",
+    "label": "fixed",
+    "sort": [
+      {
+        "field": "workspace_order",
+        "order": "asc"
+      },
+      {
+        "field": {
+          "token": "role"
+        },
+        "order": "asc"
+      },
+      {
+        "field": "tab_order",
+        "order": "asc"
+      },
+      {
+        "field": "pane_order",
+        "order": "asc"
+      }
+    ]
+  },
+  "order": {
+    "order": [
+      "a"
+    ],
+    "pinned": [],
+    "owners": {
+      "b": "a",
+      "c": "a"
+    },
+    "options": {
+      "icons": "Font"
+    },
+    "colors": {
+      "a": "Blue"
+    },
+    "chosen_colors": []
+  }
+}

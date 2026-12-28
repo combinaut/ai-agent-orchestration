@@ -20,7 +20,7 @@ This skill sweeps every comment **added or modified on the current branch**, plu
 For each comment, ask — in this order:
 
 > **1. Does this comment need to exist at all?** The readers are programmers; they can read code. If the line is trivial, or the meaning is clear from the names, types, and surrounding code, the comment is redundant — delete it. The default for any comment is *no comment*; it has to earn its place by saying something the code cannot.
-
+>
 > **2. Would it make sense to someone reading the final code with zero knowledge of how it got here?** If understanding the comment requires knowing about a previous version, a review discussion, a plan step, or the fact that an AI/session produced the code, it fails — delete or rewrite.
 
 ## What to remove
@@ -64,7 +64,7 @@ For each comment, ask — in this order:
 2. For each changed file, read the diff and identify every added or modified **syntactic comment** — text the language's parser treats as a comment (including HTML `<!-- -->`, `//`, `#`, and block comments whose body changed). A comment marker inside a non-comment context is out of scope: `#` in a string literal, URL, or scalar value; `//` in a URL or regex; heredoc content. When in doubt, read the surrounding file context — never edit anything that isn't unambiguously a comment. Also read the unchanged comments next to changed code, and add each one whose claim the diff made false.
 3. Apply the tests above to each. A kept comment that states a claim about the code (a constraint, a "why", a quirk) needs the same evidence as a removal: verified at `file:line`, a test or a run. Directives, structured doc comments and ticket TODOs need none. Present the findings as a table and wait for approval before changing anything:
 
-   ```
+   ```text
    FINDING                                  FILE            CATEGORY     RECOMMENDATION
    ---------------------------------------- --------------- ------------ --------------
    "now also handles nil" narrates a delta  parser.rb:41    narration    Delete

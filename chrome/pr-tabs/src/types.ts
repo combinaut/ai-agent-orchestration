@@ -41,7 +41,7 @@ export interface Pr extends PrRef {
   url: PrUrl;
 }
 
-export type UrlTab = Pick<Tab, "url">;
+export type UrlTab = Pick<Tab, "url" | "pendingUrl">;
 export type TabChange = Pick<chrome.tabs.OnUpdatedInfo, "url" | "status" | "title" | "groupId">;
 
 export type TabLike = Partial<Pick<Tab, "url" | "active" | "windowId" | "groupId">> & {
@@ -182,6 +182,7 @@ export interface PaneMatch {
 export type PaneLookup = Partial<Record<HeadKey, PaneMatch | null>>;
 
 export interface Summary {
+  missingScope?: boolean;
   prs: number;
   groups: GroupSummary[];
 }

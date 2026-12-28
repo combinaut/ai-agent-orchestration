@@ -1,0 +1,30 @@
+---
+source: src/tui/setup/tests.rs
+expression: "picture_at(&mut app, 84, 26)"
+---
+
+  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
+  █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
+
+  █▀█ █▀█ █▀▀ █ █ █▀▀ █▀ ▀█▀ █▀█ ▄▀█ ▀█▀ █ █▀█ █▄ █
+  █▄█ █▀▄ █▄▄ █▀█ ██▄ ▄█  █  █▀▄ █▀█  █  █ █▄█ █ ▀█
+
+  one Coordinator · many architects · workers in panes you can watch
+
+  ✔ macOS · arm64
+  ✔ git version 2
+  ✔ herdr 0.9.5
+  ○ Sidebar icon font  will install
+
+  ? Which AI tools should the kit use?
+    Enter keeps the selected tools. Space changes the selection.
+  [✔] Claude Code    found · required for architects
+  [✔] Codex          found
+  [ ] Gemini (agy)   not found
+  [ ] Cursor         not found
+  [ ] pi             not found · local models
+
+
+
+
+  Tab  select      Space  toggle      Enter  next      Esc  quit
