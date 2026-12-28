@@ -1,4 +1,5 @@
 use super::{Error, Layout, PathBuf, conflict, fs, journal};
+use crate::external::setup::is_endpoint;
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 
 fn heartbeat(layout: &Layout) -> PathBuf {
@@ -9,7 +10,7 @@ fn heartbeat(layout: &Layout) -> PathBuf {
 
 fn follower(layout: &Layout) -> Result<Option<Pid>, Error> {
     let beat = heartbeat(layout);
-    if !beat.try_exists()? || beat.is_symlink() {
+    if !beat.try_exists()? || beat.is_symlink() || is_endpoint(&beat.metadata()?) {
         return Ok(None);
     }
     Ok(fs::read_to_string(beat)?

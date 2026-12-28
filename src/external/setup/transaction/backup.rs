@@ -1,10 +1,17 @@
 use super::{Error, Path, apply, fs, io};
+use crate::external::setup::is_endpoint;
 use walkdir::WalkDir;
+
 pub(in crate::external::setup) fn copy_tree(
     src: &Path,
     dest: &Path,
     live: bool,
 ) -> Result<(), Error> {
+    backup_tree(src, dest, live).map(|_| ())
+}
+
+pub(super) fn backup_tree(src: &Path, dest: &Path, live: bool) -> Result<bool, Error> {
+    let mut skipped = false;
     fs::create_dir_all(apply::parent(dest)?)?;
     for entry in WalkDir::new(src).follow_root_links(false) {
         let entry = match entry {
@@ -29,13 +36,13 @@ pub(in crate::external::setup) fn copy_tree(
                     && e.kind() == io::ErrorKind::NotFound
                     && !path.is_symlink()
                     && !path.try_exists()? => {}
-            result => result?,
+            result => skipped |= result?,
         }
     }
-    Ok(())
+    Ok(skipped)
 }
 
-fn copy_entry(path: &Path, target: &Path) -> io::Result<()> {
+fn copy_entry(path: &Path, target: &Path) -> io::Result<bool> {
     let meta = path.symlink_metadata()?;
     if meta.is_symlink() {
         std::os::unix::fs::symlink(fs::read_link(path)?, target)?;
@@ -44,13 +51,15 @@ fn copy_entry(path: &Path, target: &Path) -> io::Result<()> {
         fs::set_permissions(target, meta.permissions())?;
     } else if meta.is_file() {
         fs::copy(path, target)?;
+    } else if is_endpoint(&meta) {
+        return Ok(true);
     } else {
         return Err(io::Error::other(format!(
             "Cannot back up {}",
             path.display()
         )));
     }
-    Ok(())
+    Ok(false)
 }
 
 #[test]
