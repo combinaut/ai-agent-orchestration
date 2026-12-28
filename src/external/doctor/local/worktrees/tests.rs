@@ -92,7 +92,7 @@ fn bad_clone_does_not_hide_another_clones_cleanup() {
     seed(root);
     let mut ctx = Context::new(Probes::default());
     ctx.state = root.join("state");
-    ctx.clone = root.to_owned();
+    ctx.clone = root.join("");
     let bad_dir = tempfile::tempdir().unwrap();
     let bad = bad_dir.path().join("bad");
     fs::create_dir_all(&bad).unwrap();
@@ -100,7 +100,7 @@ fn bad_clone_does_not_hide_another_clones_cleanup() {
     fs::create_dir_all(&state).unwrap();
     fs::write(
         state.join("open-work.json"),
-        serde_json::json!({"clones":[bad]}).to_string(),
+        serde_json::json!({"clones":[bad,root]}).to_string(),
     )
     .unwrap();
     let finding = ctx.worktrees();
@@ -119,11 +119,10 @@ fn git_entry_protects_a_record_even_when_it_is_a_dangling_link() {
     std::os::unix::fs::symlink("gone", path.join(".git")).unwrap();
     let list = format!(
         "worktree {}\0prunable\0\0worktree {}\0prunable\0\0",
-        path.display(),
-        root.path().join("missing").display()
+        root.path().join("missing").display(),
+        path.display()
     );
     let plan = assess("/clone", &list).unwrap();
-    assert_eq!(plan.count, 1);
-    assert_eq!(plan.protected, [path.to_str().unwrap()]);
+    assert_eq!(plan.count, 0);
     assert!(plan.needs_you[0].contains(".git"));
 }

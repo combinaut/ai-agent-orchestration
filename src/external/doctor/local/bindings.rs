@@ -9,7 +9,6 @@ use std::{fs, io, path::Path};
 fn valid_mark(mark: &super::Value) -> bool {
     mark.is_number() || mark.as_str().is_some_and(|s| !s.trim().is_empty())
 }
-
 fn reused_pid(pid: rustix::process::Pid, mark: &super::Value) -> bool {
     let Some(saved) = mark.as_u64().filter(|ms| *ms >= 1_000_000_000_000) else {
         return false;
@@ -18,7 +17,6 @@ fn reused_pid(pid: rustix::process::Pid, mark: &super::Value) -> bool {
         .and_then(started_ms)
         .is_some_and(|started| started > saved)
 }
-
 fn dead(home: &Path, path: &Path) -> Option<String> {
     let binding = records::record(path)?;
     if binding["runtime"] == "codex" {
@@ -30,11 +28,13 @@ fn dead(home: &Path, path: &Path) -> Option<String> {
     if !valid_mark(mark) {
         return None;
     }
+    let fingerprint = fingerprint(&serde_json::to_vec(&binding).ok()?);
     match test_kill_process(pid) {
         Err(rustix::io::Errno::SRCH) => (),
-        Ok(()) if reused_pid(pid, mark) => (),
         Ok(()) => {
-            let session = records::session(home, &id)?;
+            let Some(session) = records::session(home, &id) else {
+                return reused_pid(pid, mark).then_some(fingerprint);
+            };
             let live = crate::external::claude_session::process_mark(&session)?;
             if !valid_mark(live) || live == mark {
                 return None;
@@ -42,7 +42,7 @@ fn dead(home: &Path, path: &Path) -> Option<String> {
         }
         Err(_) => return None,
     }
-    Some(fingerprint(&serde_json::to_vec(&binding).ok()?))
+    Some(fingerprint)
 }
 
 impl Context {
@@ -53,6 +53,7 @@ impl Context {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .filter(|s| watch::bind::recipient(s, None))
+                .filter(|_| records::binding(&self.home, &path).is_none())
             else {
                 continue;
             };
@@ -61,9 +62,10 @@ impl Context {
                     name: name.into(),
                     fingerprint,
                 });
-            } else if records::binding(&self.home, &path).is_none() {
+            } else {
                 finding.needs_you.push(format!(
-                    "The session for {name} may have ended. If it is gone, move the file to bindings/retired. Otherwise, rebind it from the active session."
+                    "The session for {} may have ended. If it is gone, move the file to bindings/retired. Otherwise, rebind it from the active session.",
+                    path.display()
                 ));
             }
         }
@@ -89,7 +91,6 @@ pub(in crate::external::doctor) fn retire(
     let paths = crate::paths::Paths::from_env().map_err(io::Error::other)?;
     retire_in(paths.claude.home(), dir, name, expected)
 }
-
 fn retire_in(home: &Path, dir: &Path, name: &str, expected: &str) -> io::Result<()> {
     if !watch::bind::recipient(name, None) {
         return Err(io::Error::other("invalid binding name"));
@@ -118,7 +119,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     fn write(path: &Path, pid: u32, mark: u64) {
-        let data = serde_json::json!({"pid":pid,"proc_start":mark,"session_id":"test","socket":"/tmp/test.sock","token":"test"});
+        let data = serde_json::json!({"pid":pid,"proc_start":mark,"session_id":"test","socket":format!("/tmp/cc-socks/{pid}.sock"),"token":"test"});
         fs::write(path, data.to_string()).unwrap();
         fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
     }
@@ -173,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn reused_pid_without_a_live_claude_record() {
+    fn older_mark_requires_a_missing_session_for_pid_reuse() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let path = root.join("coordinator.json");
@@ -181,7 +182,15 @@ mod tests {
         let started = started_ms(ProcessId::new(pid).unwrap()).unwrap();
         write(&path, pid, started);
         assert!(dead(root, &path).is_none());
-        write(&path, pid, started.checked_sub(60_000).unwrap());
+        let mark = started.checked_sub(60_000).unwrap();
+        write(&path, pid, mark);
+        let session = root.join(format!(".claude/sessions/{pid}.json"));
+        fs::create_dir_all(root.join(".claude/sessions")).unwrap();
+        let data = serde_json::json!({"sessionId":"test","startedAt":mark,"messagingSocketPath":format!("/tmp/cc-socks/{pid}.sock")});
+        fs::write(&session, data.to_string()).unwrap();
+        assert!(records::binding(root, &path).is_some());
+        assert!(dead(root, &path).is_none());
+        fs::remove_file(session).unwrap();
         let expected = dead(root, &path).unwrap();
         retire_in(root, root, "coordinator.json", &expected).unwrap();
         assert!(!path.exists());

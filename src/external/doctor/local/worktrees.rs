@@ -2,13 +2,11 @@ use super::{Cleanup, Context, Finding, Value, fingerprint, read};
 use crate::external::doctor::{Exec, Probes};
 use std::{collections::BTreeSet, io, path::Path};
 mod mounts;
-mod protection;
 
 #[derive(Default)]
 struct Prune {
     count: usize,
     fingerprint: String,
-    protected: Vec<String>,
     needs_you: Vec<String>,
 }
 
@@ -38,7 +36,14 @@ impl Context {
             .flatten()
             .filter_map(Value::as_str)
             .chain(self.clone.to_str())
-            .map(str::to_owned)
+            .map(|path| {
+                let trimmed = path.trim_end_matches('/');
+                if trimmed.is_empty() && path.starts_with('/') {
+                    "/".to_owned()
+                } else {
+                    trimmed.to_owned()
+                }
+            })
             .collect()
     }
 
@@ -132,13 +137,13 @@ fn assess(clone: &str, listing: &str) -> io::Result<Prune> {
             break;
         }
         if has_git_entry(path)? {
-            plan.protected.push(path.into());
+            plan.count = 0;
             plan.needs_you.push(format!(
                 "{path} still has a .git entry. Keep the record and repair the worktree link in {clone}."
             ));
-        } else {
-            plan.count += 1;
+            break;
         }
+        plan.count += 1;
     }
     Ok(plan)
 }
@@ -175,7 +180,7 @@ fn prune_in(ctx: &Context, clone: &str, expected: &str) -> io::Result<()> {
         return Err(io::Error::other("worktrees changed. Recheck with r"));
     }
     let count = plan.count;
-    protection::prune_protected(ctx, clone, &plan)?;
+    ctx.git_worktrees(clone, &["prune", "--expire", "now"])?;
     println!("Pruned {count} records in {clone}");
     Ok(())
 }
