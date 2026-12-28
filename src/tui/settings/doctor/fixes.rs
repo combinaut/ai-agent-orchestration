@@ -120,7 +120,8 @@ impl App {
         if !plan.commands.is_empty() {
             let commands = plan.commands.iter().map(Vec::as_slice).collect::<Vec<_>>();
             match batch::start(&commands) {
-                Ok(child) => {
+                Ok((child, status)) => {
+                    self.doctor.status = Some(status);
                     self.doctor.process = Some(child);
                     self.doctor.log = Some(String::new());
                 }
@@ -129,9 +130,7 @@ impl App {
                     .fail_pending(&format!("Cannot start fixes: {e}")),
             }
         }
-        if self.doctor.process.is_none() {
-            self.doctor.recheck();
-        }
+        self.doctor.recheck_if_idle();
         self.refresh();
     }
 

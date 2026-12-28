@@ -40,6 +40,7 @@ pub(super) struct Panel {
     probes: doctor::Probes,
     job: Option<Receiver<Check>>,
     process: Option<Child>,
+    status: Option<batch::Status>,
     ai: bool,
     asking: bool,
     pub(super) live: bool,
@@ -92,7 +93,7 @@ impl Panel {
         });
     }
     fn poll(&mut self) -> bool {
-        let mut changed = false;
+        let mut changed = self.read_status();
         while let Some(job) = &self.job {
             match job.try_recv() {
                 Ok(check) if self.asking => {
@@ -112,10 +113,11 @@ impl Panel {
         }
         if let Some(status) = self.process.as_mut().and_then(|p| p.try_wait().transpose()) {
             self.process = None;
-            self.recheck();
+            self.recheck_if_idle();
 
             self.log = Some(batch::log());
-            self.update_steps();
+            self.read_status();
+            self.status = None;
             self.fail_pending(&match status {
                 Ok(s) => format!("No result reported ({s})."),
                 Err(e) => format!("Cannot read fix status: {e}"),
@@ -124,8 +126,8 @@ impl Panel {
         }
         changed
     }
-    fn recheck(&mut self) {
-        if self.live {
+    fn recheck_if_idle(&mut self) {
+        if self.live && self.process.is_none() {
             self.start(false);
         }
     }
@@ -180,7 +182,6 @@ impl App {
             return changed;
         }
         self.doctor.log = log;
-        self.doctor.update_steps();
         true
     }
 }

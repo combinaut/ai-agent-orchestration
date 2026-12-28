@@ -93,7 +93,7 @@ impl Panel {
     fn log_lines(&self) -> Vec<Line<'static>> {
         self.report
             .iter()
-            .filter(|step| step.label.is_empty())
+            .filter(|step| step.command.is_none())
             .map(|step| Line::from(clean(&step.text)))
             .chain(
                 self.log

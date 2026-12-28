@@ -158,12 +158,12 @@ fn has_git_entry(path: &str) -> io::Result<bool> {
     }
 }
 
-pub(in crate::external::doctor) fn prune(clone: &str, expected: &str) -> io::Result<()> {
+pub(in crate::external::doctor) fn prune(clone: &str, expected: &str) -> io::Result<usize> {
     let ctx = Context::new(Probes::default());
     prune_in(&ctx, clone, expected)
 }
 
-fn prune_in(ctx: &Context, clone: &str, expected: &str) -> io::Result<()> {
+fn prune_in(ctx: &Context, clone: &str, expected: &str) -> io::Result<usize> {
     if !Path::new(clone).is_absolute() || !ctx.clones().contains(clone) {
         return Err(io::Error::other("unknown clone"));
     }
@@ -182,7 +182,7 @@ fn prune_in(ctx: &Context, clone: &str, expected: &str) -> io::Result<()> {
     let count = plan.count;
     ctx.git_worktrees(clone, &["prune", "--expire", "now"])?;
     println!("Pruned {count} records in {clone}");
-    Ok(())
+    Ok(count)
 }
 
 #[cfg(test)]

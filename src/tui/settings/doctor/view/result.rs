@@ -45,7 +45,12 @@ impl Panel {
 
     pub(super) fn result_lines(&self) -> Vec<Line<'static>> {
         let mut lines = vec![Line::default()];
-        if let Some(step) = self.report.iter().find(|s| s.outcome.is_none()) {
+        if let Some(step) = self
+            .report
+            .iter()
+            .find(|s| s.outcome.is_none() && s.running)
+            .or_else(|| self.report.iter().find(|s| s.outcome.is_none()))
+        {
             lines.push(heading(format!("Running {}", step.name)));
             lines.push(detail(&step.text));
         } else {

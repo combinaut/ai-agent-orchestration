@@ -3,7 +3,7 @@ use super::*;
 fn batch_continues_after_failure() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();
-    fake(home, "first", "exit 3");
+    noisy_failure(home);
     fake(home, "herdr", "echo handoff finished");
     fake(home, "second", "echo second finished");
     let mut file = tempfile::tempfile().unwrap();
@@ -22,11 +22,43 @@ fn batch_continues_after_failure() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(1));
+    check_events(home);
     let log = String::from_utf8(out.stdout).unwrap();
+    assert!(log.len() > 32768);
     assert!(log.find("second finished").unwrap() < log.find("handoff finished").unwrap());
     assert!(
         log.contains("[exit 3]") && log.contains("second finished\n[exit 0]"),
         "{log}"
+    );
+}
+
+fn noisy_failure(home: &Path) {
+    fake(
+        home,
+        "first",
+        r#"echo "Completed $HOME/first update"
+        /usr/bin/head -c 45000 /dev/zero
+        echo
+        exit 3"#,
+    );
+}
+
+fn check_events(home: &Path) {
+    let status = fs::read_to_string(home.join(".local/state/orch-doctor/updates.status")).unwrap();
+    let events = status
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        events,
+        vec![
+            serde_json::json!({"index":1,"event":"started"}),
+            serde_json::json!({"index":1,"event":{"failed":{"reason":"exit 3"}}}),
+            serde_json::json!({"index":2,"event":"started"}),
+            serde_json::json!({"index":2,"event":"completed"}),
+            serde_json::json!({"index":0,"event":"started"}),
+            serde_json::json!({"index":0,"event":"completed"}),
+        ]
     );
 }
 

@@ -12,6 +12,10 @@ use std::{
 };
 use subprocess::{ExecExt, Redirection};
 
+mod execute;
+mod status;
+pub(crate) use status::{Event, Record, Status};
+
 const MAX_COMMANDS: usize = 512;
 const MAX_BYTES: u64 = 65_536;
 
@@ -38,15 +42,51 @@ pub(crate) fn log() -> String {
         Err(_) => "Cannot read the tool update log.".into(),
     }
 }
-pub(crate) fn start(commands: &[&[String]]) -> io::Result<Child> {
-    start_with(commands, &env::current_exe()?)
+pub(crate) fn start(commands: &[&[String]]) -> io::Result<(Child, Status)> {
+    let status = Status::new(&folder())?;
+    let child = spawn(commands, &env::current_exe()?, Some(&status))?;
+    Ok((child, status))
 }
 pub(crate) fn start_with(commands: &[&[String]], binary: &std::path::Path) -> io::Result<Child> {
+    spawn(commands, binary, None)
+}
+
+fn spawn(
+    commands: &[&[String]],
+    binary: &std::path::Path,
+    status: Option<&Status>,
+) -> io::Result<Child> {
     let dir = folder();
+    let lock = lock(&dir)?;
+    let plan = encode(commands)?;
+    let log = fs::OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .write(true)
+        .mode(0o600)
+        .open(dir.join("updates.log"))?;
+    let mut child = Command::new(binary);
+    child.env_remove(status::KEY);
+    if let Some(status) = status {
+        child.env(status::KEY, status.name());
+    }
+    child
+        .arg("doctor-batch")
+        .process_group(0)
+        .stdin(plan)
+        .stdout(log)
+        .stderr(lock)
+        .spawn()
+}
+fn ensure_dir(dir: &std::path::Path) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
-        .create(&dir)?;
+        .create(dir)
+}
+
+fn lock(dir: &std::path::Path) -> io::Result<fs::File> {
+    ensure_dir(dir)?;
     let lock = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -59,21 +99,9 @@ pub(crate) fn start_with(commands: &[&[String]], binary: &std::path::Path) -> io
         ),
         fs::TryLockError::Error(e) => e,
     })?;
-    let plan = encode(commands)?;
-    let log = fs::OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .mode(0o600)
-        .open(dir.join("updates.log"))?;
-    Command::new(binary)
-        .arg("doctor-batch")
-        .process_group(0)
-        .stdin(plan)
-        .stdout(log)
-        .stderr(lock)
-        .spawn()
+    Ok(lock)
 }
+
 fn encode(commands: &[&[String]]) -> io::Result<fs::File> {
     let mut plan = tempfile::tempfile()?;
     serde_json::to_writer(&plan, commands)?;
@@ -86,23 +114,26 @@ fn encode(commands: &[&[String]]) -> io::Result<fs::File> {
     Ok(plan)
 }
 
-fn update(args: &[String]) -> io::Result<()> {
+fn update(args: &[String]) -> io::Result<Option<usize>> {
     match args {
-        [kind] if kind == "prune-slots" => return super::local::prune_slots(),
+        [kind] if kind == "prune-slots" => return super::local::prune_slots().map(|()| None),
         [kind, clone, fingerprint] if kind == "prune" => {
-            return super::local::prune(clone, fingerprint);
+            return super::local::prune(clone, fingerprint).map(Some);
         }
         [kind, name, fingerprint] if kind == "retire" => {
             let paths = crate::paths::Paths::from_env().map_err(io::Error::other)?;
-            return super::local::retire(&paths.orch.state("bindings"), name, fingerprint);
+            return super::local::retire(&paths.orch.state("bindings"), name, fingerprint)
+                .map(|()| None);
         }
         _ => (),
     }
     if let Some(step) = repair(args) {
         println!("{}", step.description());
-        return crate::external::setup::repair(step).map_err(io::Error::other);
+        return crate::external::setup::repair(step)
+            .map_err(io::Error::other)
+            .map(|()| None);
     }
-    run_tool(args)
+    run_tool(args).map(|()| None)
 }
 
 fn run_tool(args: &[String]) -> io::Result<()> {
@@ -142,6 +173,9 @@ pub(crate) fn run() -> ExitCode {
     if rustix::stdio::dup2_stderr(io::stdout()).is_err() {
         return ExitCode::FAILURE;
     }
+    let Ok(mut status) = status::writer() else {
+        return ExitCode::FAILURE;
+    };
     let Ok(commands) = serde_json::from_reader::<_, Vec<Vec<String>>>(io::stdin().take(MAX_BYTES))
     else {
         return ExitCode::FAILURE;
@@ -157,38 +191,8 @@ pub(crate) fn run() -> ExitCode {
         println!("Update batch refused. Check the command list and batch size.");
         return ExitCode::FAILURE;
     }
-    execute(commands)
+    execute::run(commands, &mut status).unwrap_or(ExitCode::FAILURE)
 }
 pub(crate) fn handoff(args: &[String]) -> bool {
     args.get(2).is_some_and(|arg| arg == "--handoff")
-}
-
-pub(crate) fn label(args: &[String]) -> String {
-    if cleanup(args) && args.len() > 1 {
-        format!("{} {}", args[0], args[1])
-    } else {
-        command(args)
-    }
-}
-
-fn execute(mut commands: Vec<Vec<String>>) -> ExitCode {
-    commands.sort_by_key(|args| handoff(args));
-    let mut failures = vec![];
-    for args in commands {
-        let label = label(&args);
-        println!("Running {label}");
-        if let Err(error) = update(&args) {
-            let message = format!("{label} failed: {error}");
-            println!("{message}");
-            failures.push(message.chars().take(1024).collect::<String>());
-        } else {
-            println!("Completed {label}");
-        }
-    }
-    if !failures.is_empty() {
-        println!("Failed fixes:\n{}", failures.join("\n"));
-        return ExitCode::FAILURE;
-    }
-    println!("Updates finished.");
-    ExitCode::SUCCESS
 }
