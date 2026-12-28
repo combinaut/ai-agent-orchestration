@@ -167,9 +167,13 @@ fn interrupt(first: &Session, step: usize) {
         }
         Ok(())
     });
-    assert!(matches!(result, Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::Interrupted));
+    assert!(
+        matches!(&result, Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::Interrupted),
+        "{result:?}"
+    );
 }
 
+mod endpoints;
 mod legacy;
 mod move_edits;
 mod recovery;
