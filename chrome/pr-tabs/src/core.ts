@@ -184,22 +184,17 @@ export function isBareNumber(input: string): boolean {
   return bareNumber(input) !== null;
 }
 
-export interface RepoSuggestion {
-  fallback: RepoName;
-  newest: RepoNumbers;
-}
-
 export function suggestedRepo(
   repos: readonly RepoName[],
   target: PrNumber,
-  { fallback, newest }: RepoSuggestion,
-): RepoName {
+  newest: RepoNumbers,
+): RepoName | null {
   const newestOf = (repo: RepoName): number => newest[repo] ?? 0;
   const fits = (repo: RepoName): boolean => newestOf(repo) >= target;
 
   const [smallest] = repos.filter(fits).toSorted((a, b) => newestOf(a) - newestOf(b));
 
-  return smallest ?? repos[0] ?? fallback;
+  return smallest ?? repos[0] ?? null;
 }
 
 export const MAX_TARGETS = 20;

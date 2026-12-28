@@ -364,11 +364,8 @@ test("a repo whose newest number is below the typed number never qualifies", () 
   const repos = ["infra", "sparkle"];
   const newest = { infra: 520, sparkle: 34300 };
 
-  assert.equal(suggestedRepo(repos, 3999, { fallback: "infra", newest }), "sparkle");
-  assert.equal(
-    suggestedRepo(["infra"], 520, { fallback: "hub", newest: { infra: 520, hub: 111 } }),
-    "infra",
-  );
+  assert.equal(suggestedRepo(repos, 3999, newest), "sparkle");
+  assert.equal(suggestedRepo(["infra"], 520, { infra: 520, hub: 111 }), "infra");
 });
 
 test("the smallest qualifying repo wins, even when another repo was used last", () => {
@@ -385,25 +382,20 @@ test("the smallest qualifying repo wins, even when another repo was used last", 
     sparkle: 35517,
   };
 
-  assert.equal(
-    suggestedRepo(repos, 855, { fallback: "sparkle", newest }),
-    "combinaut-staging-infrastructure",
-  );
-  assert.equal(
-    suggestedRepo(["b", "a"], 900, { fallback: "b", newest: { a: 1000, b: 1000 } }),
-    "b",
-  );
+  assert.equal(suggestedRepo(repos, 855, newest), "combinaut-staging-infrastructure");
+  assert.equal(suggestedRepo(["b", "a"], 900, { a: 1000, b: 1000 }), "b");
 });
 
-test("with no qualifying repo or no numbers the first row is selected", () => {
-  assert.equal(suggestedRepo(["b", "a"], 999, { fallback: "a", newest: { a: 100, b: 200 } }), "b");
-  assert.equal(suggestedRepo(["b", "a"], 999, { fallback: "a", newest: {} }), "b");
+test("with no qualifying repo or no numbers the first row is selected, or null when empty", () => {
+  assert.equal(suggestedRepo(["b", "a"], 999, { a: 100, b: 200 }), "b");
+  assert.equal(suggestedRepo(["b", "a"], 999, {}), "b");
+  assert.equal(suggestedRepo([], 999, {}), null);
 });
 
 test("repos without a cached newest number are skipped", () => {
   const newest = { infra: 520, api: 2000 };
 
-  assert.equal(suggestedRepo(["hub", "infra", "api"], 999, { fallback: "hub", newest }), "api");
+  assert.equal(suggestedRepo(["hub", "infra", "api"], 999, newest), "api");
 });
 
 test("a bare number goes to the picked repo", () => {

@@ -27,9 +27,7 @@ function loadOnce(execute: () => Promise<unknown>): Pick<RepoPicker, "load" | "r
 function preselectedRepo(choices: RepoChoices | null, input: string): RepoName | null {
   const number = bareNumber(input);
 
-  return number && choices
-    ? suggestedRepo(choices.repos, number, { fallback: choices.selected, newest: choices.newest })
-    : null;
+  return number && choices ? suggestedRepo(choices.repos, number, choices.newest) : null;
 }
 
 async function loadChoices(ask: Ask): Promise<RepoChoices | null> {
