@@ -26,23 +26,50 @@ const STEPS: &[&str] = &[
     "x && cd ../other",
 ];
 
+const JOINS: &[&str] = &[" && ", "; ", "\n"];
+
 #[test]
 fn ordinary_steps_preserve_push_decisions() {
     assert_eq!(push_decision("git push"), None);
-    let pairs = STEPS.iter().flat_map(|a| STEPS.iter().map(move |b| (a, b)));
-    for (a, b) in pairs {
-        check_pair_and_triples(a, b);
+    check_steps();
+    check_pairs();
+    check_triples();
+}
+
+fn check_steps() {
+    for step in STEPS {
+        check_step(step);
     }
 }
 
-fn check_pair_and_triples(a: &str, b: &str) {
-    let joins = [" && ", "; ", "\n"];
-    for join in joins {
+fn check_step(step: &str) {
+    for join in JOINS {
+        check_pushes(&format!("{step}{join}git push"));
+    }
+}
+
+fn check_pairs() {
+    let pairs = STEPS.iter().flat_map(|a| STEPS.iter().map(move |b| (a, b)));
+    for (a, b) in pairs {
+        check_pair(a, b);
+    }
+}
+
+fn check_pair(a: &str, b: &str) {
+    for join in JOINS {
         check_pushes(&format!("{a}{join}{b}{join}git push"));
     }
-    for (c, join) in STEPS.iter().zip(joins.iter().cycle()) {
+}
+
+fn check_triples() {
+    let len = STEPS.len();
+    for (i, a) in STEPS.iter().enumerate() {
+        let b = STEPS[(i + 1) % len];
+        let c = STEPS[(i + 2) % len];
+        let join = JOINS[i % JOINS.len()];
         check_pushes(&format!("{a}{join}{b}{join}{c}{join}git push"));
     }
+    check_pushes("source env.sh\ngit add -A\ngit commit -am x\ngit push");
 }
 
 fn check_pushes(line: &str) {
