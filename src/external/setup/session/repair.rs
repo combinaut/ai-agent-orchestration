@@ -23,9 +23,8 @@ pub(crate) fn repair(step: Repair) -> Result<(), Error> {
     }
     let _new = Lock::acquire(facts.layout.orch.join("setup/install.lock"))?;
     if step != Repair::Guards && facts.units.home_mismatch() {
-        return Err(Error::Refused(
-            crate::domain::setup::WATCHER_HOME_NOTICE.into(),
-        ));
+        println!("{}", crate::domain::setup::WATCHER_HOME_NOTICE);
+        return Ok(());
     }
     let actions = step.plan(&mut facts)?;
     let config = if step == Repair::Watchers {
