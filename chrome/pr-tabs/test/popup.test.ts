@@ -840,7 +840,7 @@ test("Enter on a hovered open row of a bare number focuses its tab", async () =>
   const field = wrapper.find("#target");
 
   await field.setValue("7");
-  await wrapper.find("#pr-7").trigger("mousemove", { movementX: 1, movementY: 0 });
+  await wrapper.find("#pr-7").trigger("mouseenter");
   await field.trigger("keydown", { key: "Enter" });
   await flushPromises();
   assert.deepEqual(withoutPolls(sent), [{ type: "focusPr", key: "acme/webapp#7" }]);
@@ -1033,5 +1033,63 @@ test("a failed repoNumbers reply shows the guess unavailable hint", async () => 
 
   assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "webapp");
   assert.equal(wrapper.text().includes("Repo guess unavailable: update the host"), true);
+  wrapper.unmount();
+});
+
+test("picking with Enter holds the highlight while goTo is pending and late repoNumbers arrive", async () => {
+  const { promise: heldNumbers, resolve: releaseNumbers } =
+    Promise.withResolvers<Replies["repoNumbers"]>();
+  const { promise: heldGoTo } = Promise.withResolvers<Replies["goTo"]>();
+  const { wrapper } = await popup(["sparkle", "infra"], {
+    repos: { repos: ["sparkle", "infra"], selected: "sparkle", show: true, newest: {} },
+    repoNumbers: heldNumbers as unknown as Replies["repoNumbers"],
+    goTo: heldGoTo as unknown as Replies["goTo"],
+  });
+  const field = wrapper.find("#target");
+
+  await field.setValue("855");
+  await field.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+  await field.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+
+  releaseNumbers({ newest: { sparkle: 35517, infra: 857 }, guessUnavailable: false });
+  await flushPromises();
+
+  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "sparkle");
+  wrapper.unmount();
+});
+
+test("canceling the repo picker and pasting a list keeps the remembered repo", async () => {
+  vi.spyOn(window, "close").mockImplementation(noop);
+  const { wrapper, sent } = await popup(BEST_REPOS, {
+    repos: { repos: BEST_REPOS, selected: "sparkle", show: true, newest: BEST_NEWEST },
+    goTo: { opened: "acme/sparkle#855" },
+  });
+  const field = wrapper.find("#target");
+
+  await field.setValue("855");
+  await field.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+  assert.equal(
+    wrapper.find("[aria-selected=true] .repo-option-name").text(),
+    "combinaut-staging-infrastructure",
+  );
+  await field.trigger("keydown", { key: "Escape" });
+  await field.setValue("855, 856");
+  await field.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+
+  assert.deepEqual(withoutPolls(sent), [{ type: "goTo", input: "855, 856", repo: "sparkle" }]);
+  wrapper.unmount();
+});
+
+test("outside the repo list, mouseenter without movement selects a PR row", async () => {
+  const { wrapper } = await searchablePopup();
+
+  await wrapper.find("#pr-8").trigger("mouseenter");
+  await flushPromises();
+
+  assert.equal(wrapper.find("[aria-selected=true]").attributes("id"), "pr-8");
   wrapper.unmount();
 });

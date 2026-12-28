@@ -308,7 +308,6 @@ export interface RepoChoices {
   readonly selected: RepoName;
   readonly show: boolean;
   readonly newest: RepoNumbers;
-  readonly guessUnavailable?: boolean;
 }
 
 export interface RepoNumbersResult {
@@ -513,7 +512,6 @@ export interface RepoPicker {
   guessUnavailable: ComputedRef<boolean>;
   load: () => Promise<void>;
   ready: () => Promise<void>;
-  suggest: () => void;
   pick: () => void;
 }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, provide, ref, watch } from "vue";
 import { bareNumber, isGoToInput } from "#/core";
 import { getMessage } from "#/i18n";
 import type { ActionMenuItem, PrKey, RepoOption, SearchQuery, Selectable, TabId } from "#/types";
@@ -10,7 +10,7 @@ import { useMessages } from "#/composables/useMessages";
 import { usePanes } from "#/composables/usePanes";
 import { useGoTo } from "#/composables/useGoTo";
 import { useRepoOptions } from "#/composables/useRepoOptions";
-import { useRepoPicker } from "#/composables/useRepoPicker";
+import { REPO_PICKER_OPEN, useRepoPicker } from "#/composables/useRepoPicker";
 import { useSearchFilter } from "#/composables/useSearchFilter";
 import { useServiceWorker } from "#/composables/useServiceWorker";
 import { useStatus } from "#/composables/useStatus";
@@ -88,6 +88,7 @@ const closing = usePrClose({ ask, status, refresh });
 const picker = useRepoPicker(ask, input);
 const { repos, repo, suggested, guessUnavailable } = picker;
 const isRepoPickerOpen = ref(false);
+provide(REPO_PICKER_OPEN, isRepoPickerOpen);
 const hasUserMovedRepo = ref(false);
 const repoOptions = useRepoOptions({ groups, repos, number });
 const shownRepoOptions = computed(() =>
@@ -218,7 +219,6 @@ function handleQueryChanged(): void {
 
 function handleSuggestedChanged(): void {
   if (isRepoPickerOpen.value && !hasUserMovedRepo.value) {
-    picker.suggest();
     activeIndex.value = suggestedRepoIndex();
   }
 }
@@ -271,11 +271,21 @@ function handlePrClose(key: PrKey, tabId: TabId): void {
   void closing.close(key, tabId);
 }
 
-function handlePrGo(key: PrKey): void {
+function focusMatchingPr(key: PrKey): void {
+  if (isRepoPickerOpen.value) {
+    hasUserMovedRepo.value = true;
+  }
+
   void focusPr(key);
 }
 
+function handlePrGo(key: PrKey): void {
+  focusMatchingPr(key);
+}
+
 function openRepo(option: RepoOption): void {
+  hasUserMovedRepo.value = true;
+
   if (option.open) {
     void focusPr(option.open);
 
@@ -288,7 +298,6 @@ function openRepo(option: RepoOption): void {
 }
 
 function handleRepoPick(option: RepoOption): void {
-  hasUserMovedRepo.value = true;
   openRepo(option);
 }
 
@@ -309,7 +318,7 @@ function openSelected(selected: Selectable): void {
   if (selected.kind === "repo") {
     openRepo(selected.option);
   } else {
-    void focusPr(selected.row.key);
+    focusMatchingPr(selected.row.key);
   }
 }
 
@@ -323,7 +332,6 @@ async function handleFieldGo(): Promise<void> {
   if (active.value) {
     openSelected(active.value);
   } else if (number.value !== null && (await hasRepoChoice())) {
-    picker.suggest();
     isRepoPickerOpen.value = true;
   } else if (mode.value === "goto") {
     void go();

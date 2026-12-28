@@ -1,8 +1,10 @@
 import { useAsyncState } from "@vueuse/core";
-import { computed, ref, toValue, type MaybeRefOrGetter, type Ref } from "vue";
+import { computed, ref, toValue, type InjectionKey, type MaybeRefOrGetter, type Ref } from "vue";
 import { bareNumber, suggestedRepo } from "#/core";
 import { failed } from "#/messages";
 import type { Ask, RepoChoices, RepoName, RepoPicker } from "#/types";
+
+export const REPO_PICKER_OPEN: InjectionKey<Ref<boolean>> = Symbol();
 
 function noop(): void {}
 
@@ -75,16 +77,8 @@ export function useRepoPicker(ask: Ask, input: MaybeRefOrGetter<string>): RepoPi
 
   const repos = computed(() => [...(choices.value?.repos ?? [])]);
   const available = computed(() => choices.value !== null);
-  const guessUnavailable = computed(
-    () => refreshFailed.value || (choices.value?.guessUnavailable ?? false),
-  );
+  const guessUnavailable = computed(() => refreshFailed.value);
   const suggested = computed(() => preselectedRepo(choices.value, toValue(input)));
-
-  function suggest(): void {
-    if (suggested.value) {
-      repo.value = suggested.value;
-    }
-  }
 
   const { load, ready } = loadOnce(executeImmediate);
 
@@ -92,5 +86,5 @@ export function useRepoPicker(ask: Ask, input: MaybeRefOrGetter<string>): RepoPi
     void ask({ type: "pickRepo", repo: repo.value });
   }
 
-  return { repos, repo, suggested, available, guessUnavailable, load, ready, suggest, pick };
+  return { repos, repo, suggested, available, guessUnavailable, load, ready, pick };
 }

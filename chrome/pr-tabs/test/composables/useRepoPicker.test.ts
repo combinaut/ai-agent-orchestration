@@ -43,7 +43,7 @@ test("a listed choice selects the stored pick", async () => {
   assert.equal(picker.available.value, true);
 });
 
-test("a bare number preselects a repo that can hold it without saving it", async () => {
+test("a bare number computes the suggested repo without changing the remembered pick", async () => {
   const input = ref("");
   const { ask, sent } = fakeAsk({
     repos: {
@@ -61,16 +61,13 @@ test("a bare number preselects a repo that can hold it without saving it", async
 
   await picker.load();
   input.value = "505";
-  picker.suggest();
-  assert.equal(picker.repo.value, "webapp");
+  assert.equal(picker.suggested.value, "webapp");
   input.value = "1500";
-  picker.suggest();
-  assert.equal(picker.repo.value, "api");
+  assert.equal(picker.suggested.value, "api");
   input.value = "#34330";
-  picker.suggest();
-  assert.equal(picker.repo.value, "docs");
+  assert.equal(picker.suggested.value, "docs");
   input.value = "99999";
-  picker.suggest();
+  assert.equal(picker.suggested.value, "webapp");
   assert.equal(picker.repo.value, "webapp");
   assert.deepEqual(sent, [{ type: "repos" }, { type: "repoNumbers" }]);
 });
