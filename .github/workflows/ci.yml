@@ -118,8 +118,8 @@ jobs:
       fail-fast: true
       matrix:
         part: [1, 2, 3]
-    runs-on: macos-latest
-    timeout-minutes: 10
+    runs-on: ${{ matrix.part == 3 && 'macos-15' || 'macos-latest' }}
+    timeout-minutes: ${{ matrix.part == 3 && 15 || 10 }}
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
@@ -145,6 +145,27 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Run Rust tests
         run: cargo nextest run --locked --no-fail-fast --partition hash:${{ matrix.part }}/3
+      - name: Build and run the Apple silicon release on macOS 15
+        if: matrix.part == 3
+        env:
+          TARGET: aarch64-apple-darwin
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+        run: |
+          cargo build --release --locked --bin orch --target "$TARGET"
+          tag="v$(jq -r '.["."]' .release-please-manifest.json)"
+          HOME="$(mktemp -d)"
+          export DYLD_BIND_AT_LAUNCH=1
+          .github/scripts/stage-release.sh "$TARGET" "$tag"
+          binary="dist/orch-$TARGET"
+          sw_vers -productVersion
+          wc -c "$binary"
+          echo "::group::Release imports"
+          otool -L "$binary"
+          nm -mu "$binary" | tee "$HOME/imports"
+          echo "::endgroup::"
+          if grep -q _sqlite3_ "$HOME/imports"; then exit 1; fi
+          "$binary" watch answers --once --state-dir "$HOME"
+          test -s "$HOME/state.db"
       - name: Build orch for migration tests
         if: matrix.part == 1
         run: cargo build --locked --bin orch

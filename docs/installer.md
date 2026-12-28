@@ -1,6 +1,6 @@
 # Install and set up orch
 
-The release provides native binaries for Macs with Apple silicon and Linux on ARM64 or x86_64. The Linux binaries use GNU libc and system SQLite.
+The release provides native binaries for Macs with Apple silicon and Linux on ARM64 or x86_64. All binaries include SQLite. The Linux binaries use GNU libc.
 
 ## 1. Install or update
 

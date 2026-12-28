@@ -33,7 +33,7 @@ clap = { version = "=4.6.10", default-features = false, features = ["derive", "s
 jiff = { version = "=1.0.2", default-features = false, features = ["std","tz-system","tzdb-zoneinfo"] }
 notify = "=9.0.1"
 prost = { version = "=0.14.6", default-features = false, features = ["derive","std"] }
-rusqlite = { version = "=0.44.0", default-features = false, features = ["hooks"] }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "hooks"] }
 serde_json = { version = "=1.0.157", features = ["raw_value","float_roundtrip","arbitrary_precision"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "std", "serde", "preserve_order"] }
