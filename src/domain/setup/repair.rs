@@ -116,7 +116,8 @@ impl Repair {
         else {
             return false;
         };
-        self.includes_path(facts, action, path)
+        let instruction = facts.instruction(path);
+        self.includes_path(facts, action, instruction.as_deref().unwrap_or(path))
     }
     fn includes_path(self, facts: &Facts, action: &Action, path: &Path) -> bool {
         let layout = &facts.layout;

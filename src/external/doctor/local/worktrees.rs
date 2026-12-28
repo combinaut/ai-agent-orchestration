@@ -114,44 +114,52 @@ impl Context {
 }
 
 fn assess(clone: &str, listing: &str) -> io::Result<Prune> {
+    let records = listing.split("\0\0").filter_map(|record| {
+        let mut fields = record.strip_prefix("worktree ")?.split('\0');
+        Some((fields.next()?, fields))
+    });
+    let mut paths = BTreeSet::new();
+    if let Some((path, _)) = records.clone().find(|(path, _)| !paths.insert(*path)) {
+        return Ok(Prune {
+            needs_you: vec![format!(
+                "Git lists {path} twice in {clone}. Check both records and repair the worktree links before pruning."
+            )],
+            ..Prune::default()
+        });
+    }
     let mut plan = Prune {
         fingerprint: fingerprint(listing.as_bytes()),
         ..Prune::default()
     };
-    for record in listing.split("\0\0") {
-        let mut fields = record.split('\0');
-        let Some(path) = fields.next().and_then(|s| s.strip_prefix("worktree ")) else {
-            continue;
-        };
+    for (path, mut fields) in records {
         if !fields.any(|s| s == "prunable" || s.starts_with("prunable ")) {
             continue;
         }
         if !Path::new(path).is_absolute() {
             return Err(io::Error::other("Git returned a relative worktree path"));
         }
-        if mounts::offline(Path::new(path))? {
-            plan.count = 0;
-            plan.needs_you.push(format!(
-                "{path} is on an unmounted drive. Connect the drive, or run git worktree prune in {clone} if it is gone for good."
-            ));
-            break;
-        }
-        if has_git_entry(path)? {
-            plan.count = 0;
-            plan.needs_you.push(format!(
-                "{path} still has a .git entry. Keep the record and repair the worktree link in {clone}."
-            ));
-            break;
+        if let Some(reason) = blocked(clone, path)? {
+            return Ok(Prune {
+                needs_you: vec![reason],
+                ..Prune::default()
+            });
         }
         plan.count += 1;
     }
     Ok(plan)
 }
 
-fn has_git_entry(path: &str) -> io::Result<bool> {
+fn blocked(clone: &str, path: &str) -> io::Result<Option<String>> {
+    if mounts::offline(Path::new(path))? {
+        return Ok(Some(format!(
+            "{path} is on an unmounted drive. Connect the drive, or run git worktree prune in {clone} if it is gone for good."
+        )));
+    }
     match Path::new(path).join(".git").symlink_metadata() {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Ok(_) => Ok(Some(format!(
+            "{path} still has a .git entry. Keep the record and repair the worktree link in {clone}."
+        ))),
         Err(error) => Err(io::Error::other(format!(
             "Cannot read {path}/.git: {error}"
         ))),

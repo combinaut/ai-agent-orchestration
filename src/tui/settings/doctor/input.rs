@@ -5,6 +5,13 @@ use std::time::{Duration, Instant};
 
 const ENTER_PAUSE: Duration = Duration::from_millis(600);
 
+#[derive(Default, PartialEq, Eq)]
+pub(super) enum Selection {
+    #[default]
+    First,
+    User,
+}
+
 impl App {
     pub(in crate::tui::settings) fn doctor_click(&mut self, button: Button) {
         if !self.doctor_open() {
@@ -12,6 +19,7 @@ impl App {
         }
         let key = match button {
             Button::Select(i) if self.doctor.mode == Mode::Overview => {
+                self.doctor.selection = Selection::User;
                 self.doctor.index = i;
                 self.doctor.selected_top = u16::MAX;
                 return;
@@ -38,6 +46,7 @@ impl App {
         match key {
             Key::Left | Key::Right | Key::Esc | Key::Char('/') => return false,
             Key::Up | Key::Down if !d.checks.is_empty() => {
+                d.selection = Selection::User;
                 d.index = step(d.index.saturating_sub(1), key, d.checks.len()) + 1;
                 d.selected_top = u16::MAX;
             }

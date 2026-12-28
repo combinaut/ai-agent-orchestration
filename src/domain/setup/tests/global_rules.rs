@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+fn rule_repairs_include_linked_backups_and_writes() {
+    for repair in [Repair::Claude, Repair::Codex] {
+        let mut f = fixture();
+        let file = if repair == Repair::Claude {
+            f.layout.claude().join("CLAUDE.md")
+        } else {
+            f.layout.codex.join("AGENTS.md")
+        };
+        let target = PathBuf::from("/mine");
+        f.entries.insert(
+            file,
+            Entry::Link {
+                target: target.clone(),
+                resolved: Some(target.clone()),
+                content: Some("personal".into()),
+            },
+        );
+        let actions = repair.plan(&mut f).unwrap();
+        assert!(actions.contains(&Action::Backup(target.clone())));
+        assert!(actions.contains(&Action::Write(target)));
+    }
+}
+
+#[test]
 fn markers_replace_only_the_managed_lines() {
     let mut f = fixture();
     let file = f.layout.claude().join("CLAUDE.md");

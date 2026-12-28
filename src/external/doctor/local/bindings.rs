@@ -30,19 +30,20 @@ fn dead(home: &Path, path: &Path) -> Option<String> {
     }
     let fingerprint = fingerprint(&serde_json::to_vec(&binding).ok()?);
     match test_kill_process(pid) {
-        Err(rustix::io::Errno::SRCH) => (),
+        Err(rustix::io::Errno::SRCH) => Some(fingerprint),
         Ok(()) => {
-            let Some(session) = records::session(home, &id) else {
-                return reused_pid(pid, mark).then_some(fingerprint);
+            let session = match records::session(home, &id) {
+                Ok(session) => session,
+                Err(super::super::Error::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
+                    return reused_pid(pid, mark).then_some(fingerprint);
+                }
+                Err(_) => return None,
             };
             let live = crate::external::claude_session::process_mark(&session)?;
-            if !valid_mark(live) || live == mark {
-                return None;
-            }
+            (valid_mark(live) && live != mark).then_some(fingerprint)
         }
-        Err(_) => return None,
+        Err(_) => None,
     }
-    Some(fingerprint)
 }
 
 impl Context {
@@ -153,8 +154,7 @@ mod tests {
     fn reused_pid_requires_distinct_readable_marks() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let name = "coordinator.json";
-        let path = root.join(name);
+        let path = root.join("coordinator.json");
         let pid = std::process::id();
         write(&path, pid, 1);
         let sessions = root.join(".claude/sessions");
@@ -167,9 +167,9 @@ mod tests {
         fs::write(&session, r#"{"procStart":2}"#).unwrap();
         let expected = dead(root, &path).unwrap();
         fs::write(&session, r#"{"procStart":1}"#).unwrap();
-        assert!(retire_in(root, root, name, &expected).is_err());
+        assert!(retire_in(root, root, "coordinator.json", &expected).is_err());
         fs::write(&session, r#"{"procStart":2}"#).unwrap();
-        retire_in(root, root, name, &expected).unwrap();
+        retire_in(root, root, "coordinator.json", &expected).unwrap();
         assert!(!path.exists());
     }
 
@@ -189,6 +189,8 @@ mod tests {
         let data = serde_json::json!({"sessionId":"test","startedAt":mark,"messagingSocketPath":format!("/tmp/cc-socks/{pid}.sock")});
         fs::write(&session, data.to_string()).unwrap();
         assert!(records::binding(root, &path).is_some());
+        assert!(dead(root, &path).is_none());
+        fs::write(&session, "{").unwrap();
         assert!(dead(root, &path).is_none());
         fs::remove_file(session).unwrap();
         let expected = dead(root, &path).unwrap();

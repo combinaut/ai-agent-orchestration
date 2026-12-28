@@ -87,7 +87,7 @@ pub(crate) fn binding(home: &Path, path: &Path) -> Option<Value> {
         return None;
     }
     test_kill_process(pid(&id)?).ok()?;
-    let session = session(home, &id)?;
+    let session = session(home, &id).ok()?;
     (!v["session_id"].as_str()?.is_empty()
         && !v["token"].as_str()?.is_empty()
         && v["session_id"] == session["sessionId"]
@@ -96,7 +96,7 @@ pub(crate) fn binding(home: &Path, path: &Path) -> Option<Value> {
         .then_some(v)
 }
 
-pub(super) fn session(home: &Path, id: &str) -> Option<Value> {
+pub(super) fn session(home: &Path, id: &str) -> Result<Value> {
     let file = home.join(format!(".claude/sessions/{id}.json"));
-    serde_json::from_str(&read(&file).ok()?).ok()
+    Ok(serde_json::from_str(&read(&file)?)?)
 }

@@ -41,6 +41,28 @@ fn seed(root: &Path) {
 }
 
 #[test]
+fn duplicate_live_path_blocks_pruning_the_clone() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    seed(root);
+    let records = root.join(".git/worktrees");
+    let duplicate = records.join("duplicate");
+    fs::create_dir(&duplicate).unwrap();
+    for name in ["HEAD", "commondir", "gitdir"] {
+        fs::copy(records.join("live").join(name), duplicate.join(name)).unwrap();
+    }
+    let mut ctx = Context::new(Probes::default());
+    ctx.state = root.join("state");
+    ctx.clone = root.to_owned();
+    let finding = ctx.worktrees();
+    assert!(finding.cleanup.is_empty());
+    assert!(finding.needs_you[0].contains("twice"));
+    assert!(prune_in(&ctx, root.to_str().unwrap(), "").is_err());
+    assert!(records.join("live/gitdir").is_file());
+    assert!(records.join("missing/gitdir").is_file());
+}
+
+#[test]
 fn prune_preserves_live_and_locked_worktrees() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

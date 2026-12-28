@@ -105,6 +105,7 @@ impl App {
         self.doctor.enter(Mode::Result);
         self.doctor.report.clear();
         self.doctor.index = 0;
+        self.doctor.selection = super::input::Selection::First;
         self.doctor.checks.clear();
         self.doctor.advice.clear();
         for (name, change) in plan.changes {

@@ -34,6 +34,18 @@ fn exports_prevent_model_edits() {
     };
     assert!(!changes(&Values::new(), &mut catalog).is_empty());
     assert!(changes(&values, &mut catalog).is_empty());
+    for id in ["opus-2", "other-1"] {
+        catalog.ids = vec![id.into()];
+        let advice = catalog.advise("claude", &values, &values).unwrap();
+        assert_eq!(advice.needs_you.len(), model_keys("claude").count());
+        assert!(
+            model_keys("claude")
+                .zip(&advice.needs_you)
+                .all(|(setting, step)| {
+                    step.contains(setting.env) && !step.contains("Models page")
+                })
+        );
+    }
 }
 
 #[test]

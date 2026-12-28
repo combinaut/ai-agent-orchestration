@@ -34,6 +34,7 @@ pub(super) struct Panel {
     page_height: u16,
     selected_top: u16,
     index: usize,
+    selection: input::Selection,
     checks: Vec<Check>,
     advice: String,
     log: Option<String>,
@@ -73,6 +74,7 @@ impl Panel {
             return;
         }
         self.index = 0;
+        self.selection = input::Selection::First;
         self.checks.clear();
         self.advice.clear();
         self.ai = doctor::ai_enabled();
@@ -101,10 +103,7 @@ impl Panel {
                     self.enter(Mode::Advice);
                 }
                 Ok(check) => {
-                    self.checks.push(check);
-                    self.checks
-                        .sort_by_key(|c| (c.result.ok, !fixes::Plan::can_fix(c)));
-                    self.index = 1;
+                    self.insert_check(check);
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => self.job = None,
@@ -114,7 +113,6 @@ impl Panel {
         if let Some(status) = self.process.as_mut().and_then(|p| p.try_wait().transpose()) {
             self.process = None;
             self.recheck_if_idle();
-
             self.log = Some(batch::log());
             self.read_status();
             self.status = None;
@@ -125,6 +123,16 @@ impl Panel {
             changed = true;
         }
         changed
+    }
+    fn insert_check(&mut self, check: Check) {
+        let rank = |c: &Check| (c.result.ok, !fixes::Plan::can_fix(c));
+        let position = self.checks.partition_point(|c| rank(c) <= rank(&check));
+        self.checks.insert(position, check);
+        self.index = if self.selection == input::Selection::User {
+            self.index + usize::from(position < self.index)
+        } else {
+            1
+        };
     }
     fn recheck_if_idle(&mut self) {
         if self.live && self.process.is_none() {

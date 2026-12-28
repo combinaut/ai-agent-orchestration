@@ -1,5 +1,16 @@
 use super::*;
 
+#[test]
+fn incoming_problem_keeps_the_selected_check() {
+    let (mut app, _home) = fixture();
+    app.doctor_click(Button::Select(3));
+    let (send, recv) = sync_channel(1);
+    app.doctor.job = Some(recv);
+    send.send(model()).unwrap();
+    app.doctor.poll();
+    assert_eq!(app.doctor.checks[app.doctor.index - 1].name, "Settings");
+}
+
 fn screenshot_checks() -> Vec<Check> {
     [
         ("Watchers", "Restart the missing or stale watchers (context, workers, hog, balance, host, audit, pulls, todo, answers, inbox)."),
