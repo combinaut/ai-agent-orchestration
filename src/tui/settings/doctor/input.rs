@@ -7,6 +7,12 @@ impl App {
             return;
         }
         let key = match button {
+            Button::Select(i) if self.doctor.mode == Mode::Overview => {
+                self.doctor.index = i;
+                self.doctor.selected_top = u16::MAX;
+                return;
+            }
+            Button::Fix(0) if self.doctor.mode == Mode::Overview => Key::Char('f'),
             Button::Fix(i) if self.doctor.mode == Mode::Overview => {
                 self.doctor.index = i;
                 Key::Enter
@@ -24,7 +30,11 @@ impl App {
         let d = &mut self.doctor;
         match key {
             Key::Left | Key::Right | Key::Esc | Key::Char('/') => return false,
-            Key::Up | Key::Down => d.index = step(d.index, key, d.checks.len() + 1),
+            Key::Up | Key::Down if !d.checks.is_empty() => {
+                d.index = step(d.index.saturating_sub(1), key, d.checks.len()) + 1;
+                d.selected_top = u16::MAX;
+            }
+            Key::PageUp | Key::PageDown => d.page_scroll(key),
             Key::Char('l') if d.has_log() => {
                 d.enter(Mode::Log);
             }
@@ -33,7 +43,7 @@ impl App {
             Key::Char('i') if d.ai => d.start(true),
             Key::Char('r') => d.open(),
             Key::Char('f') if d.fix_available(0) => d.preview(0),
-            Key::Enter if d.fix_available(d.index) => d.preview(d.index),
+            Key::Enter if d.index > 0 && d.fix_available(d.index) => d.preview(d.index),
             _ => (),
         }
         true
@@ -44,10 +54,22 @@ impl App {
             Key::Esc if d.mode == Mode::Log && d.checks.is_empty() => d.open(),
             Key::Esc => d.enter(Mode::Overview),
             Key::Enter if d.mode == Mode::Preview && d.plan.armed => self.run_fixes(),
+            Key::PageUp | Key::PageDown => d.page_scroll(key),
             Key::Up => d.scroll = d.scroll.saturating_sub(1),
             Key::Down => d.scroll = d.scroll.saturating_add(1),
             _ => (),
         }
         true
+    }
+}
+
+impl super::Panel {
+    fn page_scroll(&mut self, key: Key) {
+        let step = self.page_height.saturating_sub(1).max(1);
+        self.scroll = if key == Key::PageDown {
+            self.scroll.saturating_add(step)
+        } else {
+            self.scroll.saturating_sub(step)
+        };
     }
 }

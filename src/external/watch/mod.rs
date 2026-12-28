@@ -27,7 +27,7 @@ pub(crate) use {batch::batch, feed::append, native::send, queue::Pending};
 mod locks;
 mod recovery;
 pub(crate) use locks::lock;
-fn owner_chars(owner: &str) -> bool {
+pub(crate) fn owner_chars(owner: &str) -> bool {
     owner
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))

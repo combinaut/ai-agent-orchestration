@@ -4,6 +4,7 @@ use crate::domain::doctor::command;
 #[derive(Default)]
 pub(super) struct Plan {
     pub(super) armed: bool,
+    pub(super) manual: Vec<String>,
     pub(super) entries: Vec<(String, String)>,
     changes: Vec<Change>,
     commands: Vec<Vec<String>>,
@@ -11,23 +12,32 @@ pub(super) struct Plan {
 impl Plan {
     pub(super) fn can_fix(check: &Check) -> bool {
         let f = &check.result;
-        f.repair.is_some() || !f.command.is_empty() || !f.changes.is_empty()
+        f.repair.is_some()
+            || !f.cleanup.is_empty()
+            || !f.command.is_empty()
+            || !f.changes.is_empty()
     }
     pub(super) fn runnable(&self) -> bool {
         !self.changes.is_empty() || !self.commands.is_empty()
     }
+    fn setup(&mut self, step: crate::domain::setup::Repair) -> String {
+        let command = vec!["setup".into(), step.id().into()];
+        if self.commands.contains(&command) {
+            return "Included in the same setup repair.".into();
+        }
+        self.commands.push(command);
+        format!("{} (back up conflicting files).", step.description())
+    }
     fn add(&mut self, check: &Check) {
         let finding = &check.result;
         let mut details = Vec::new();
+        self.manual.extend(finding.needs_you.iter().cloned());
+        for action in &finding.cleanup {
+            details.push(action.description());
+            self.commands.push(action.arguments());
+        }
         if let Some(step) = finding.repair {
-            details.push(format!(
-                "{} (back up conflicting files).",
-                step.description()
-            ));
-            let command = vec!["setup".into(), step.id().into()];
-            if !self.commands.contains(&command) {
-                self.commands.push(command);
-            }
+            details.push(self.setup(step));
         }
         if !finding.command.is_empty() {
             details.push(format!("$ {}", command(&finding.command)));
@@ -41,9 +51,17 @@ impl Plan {
             self.changes.push(change.clone());
         }
         if details.is_empty() {
-            details.push(format!("Manual: {} {}", finding.message, check.hint));
+            if finding.needs_you.is_empty() {
+                self.manual.push(format!(
+                    "{} · {}",
+                    super::name(&check.name),
+                    finding.message
+                ));
+            }
+            return;
         }
-        self.entries.push((check.name.clone(), details.join("\n")));
+        self.entries
+            .push((super::name(&check.name), details.join("\n")));
     }
 }
 impl Panel {
@@ -83,6 +101,7 @@ impl App {
         let plan = std::mem::take(&mut self.doctor.plan);
         self.doctor.enter(Mode::Log);
         self.doctor.report.clear();
+        self.doctor.index = 0;
         self.doctor.checks.clear();
         self.doctor.advice.clear();
         for change in plan.changes {
@@ -101,6 +120,9 @@ impl App {
                 }
                 Err(e) => self.doctor.report.push(format!("Cannot start fixes: {e}")),
             }
+        }
+        if self.doctor.process.is_none() {
+            self.doctor.recheck();
         }
         self.refresh();
     }

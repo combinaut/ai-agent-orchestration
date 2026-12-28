@@ -1,7 +1,7 @@
 use super::super::Hit;
 use super::{Button, Mode, Panel};
 use crate::tui::{
-    theme::{HINT, active as accent, clean},
+    theme::{HINT, clean},
     widgets::height,
 };
 use ratatui::{
@@ -17,24 +17,6 @@ mod overview;
 
 type Hits = Vec<(Rect, Hit)>;
 
-fn button(
-    frame: &mut Frame,
-    rect: Rect,
-    hits: &mut Hits,
-    text: &str,
-    action: Button,
-    active: bool,
-) {
-    let mut rect = rect;
-    let width = u16::try_from(text.len()).unwrap_or_default();
-    rect.width = rect.width.min(width);
-    frame.render_widget(
-        Line::from(text).style(if active { accent() } else { HINT }),
-        rect,
-    );
-    hits.push((rect, Hit::Doctor(action)));
-}
-
 impl Panel {
     pub(in crate::tui::settings) fn draw(
         &mut self,
@@ -46,18 +28,18 @@ impl Panel {
         match self.mode {
             _ if area.is_empty() => (),
             Mode::Overview => self.overview(frame, area, hits, focused),
-            _ => self.detail(frame, area, hits),
+            _ => self.detail(frame, area),
         }
     }
-    fn detail(&mut self, frame: &mut Frame, area: Rect, hits: &mut Hits) {
+    fn detail(&mut self, frame: &mut Frame, area: Rect) {
         let lines = self.detail_lines();
-        let p = Paragraph::new(lines).wrap(Wrap { trim: false });
+        let p = Paragraph::new(lines).wrap(Wrap { trim: true });
         let body = detail_area(area);
-        self.scroll = self
-            .scroll
-            .min(height(&p, body.width).saturating_sub(body.height));
+        let total = height(&p, body.width);
+        self.scroll = self.scroll.min(total.saturating_sub(body.height));
         frame.render_widget(p.scroll((self.scroll, 0)), body);
-        self.detail_controls(frame, body, hits);
+        self.indicator(frame, area, self.scroll, total);
+        self.plan.armed = self.mode == Mode::Preview && self.plan.runnable() && body.height > 0;
     }
 
     fn detail_lines(&self) -> Vec<Line<'static>> {
@@ -73,13 +55,24 @@ impl Panel {
     }
 
     fn preview_lines(&self) -> Vec<Line<'static>> {
-        let mut lines = Vec::new();
+        let count = self.plan.entries.len();
+        let title = if count == 1 {
+            "Run 1 fix".into()
+        } else {
+            format!("Run {count} fixes")
+        };
+        let mut lines = vec![Line::from(title).bold()];
         for (i, (name, text)) in self.plan.entries.iter().enumerate() {
             if i > 0 {
                 lines.push(Line::default());
             }
             lines.push(Line::from(clean(name)).bold());
             lines.extend(text.lines().map(|line| Line::from(clean(line))));
+        }
+        if !self.plan.manual.is_empty() {
+            lines.push(Line::default());
+            lines.push(Line::from("Needs you").bold());
+            lines.extend(self.plan.manual.iter().map(|s| Line::from(clean(s))));
         }
         lines
     }
@@ -109,17 +102,17 @@ impl Panel {
         lines
     }
 
-    fn detail_controls(&mut self, frame: &mut Frame, body: Rect, hits: &mut Hits) {
-        let mut bar = Rect::new(body.x, body.bottom(), body.width, 1);
-        if self.mode == Mode::Preview && self.plan.runnable() && body.height > 0 {
-            self.plan.armed = true;
-            button(frame, bar, hits, "[ Run ]", Button::Run, false);
-            bar.width = bar.width.saturating_sub(9);
-            bar.x += 9;
-            button(frame, bar, hits, "[ Cancel ]", Button::Cancel, false);
-        } else {
-            button(frame, bar, hits, "[ Back ]", Button::Cancel, false);
-        }
+    fn indicator(&mut self, frame: &mut Frame, area: Rect, offset: u16, total: u16) {
+        self.page_height = area.height.saturating_sub(1);
+        let more = offset.saturating_add(self.page_height) < total;
+        let text = match (offset > 0, more) {
+            (true, true) => "↑ earlier · ↓ more",
+            (true, false) => "↑ earlier",
+            (false, true) => "↓ more",
+            _ => return,
+        };
+        let row = Rect::new(area.x, area.bottom() - 1, area.width, 1);
+        frame.render_widget(Line::from(text).right_aligned().style(HINT), row);
     }
 }
 

@@ -144,7 +144,10 @@ fn doctor_repairs_missing_files_and_watchers() {
     }
     fs::remove_file(root.join("services")).unwrap();
     fs::remove_file(root.join(".local/bin/orch-signal")).unwrap();
-    run(root);
+    batch(
+        root,
+        br#"[["setup","gemini"],["setup","codex"],["setup","watchers"]]"#,
+    );
     for path in missing {
         assert!(root.join(path).exists(), "{path}");
     }
@@ -156,10 +159,9 @@ fn doctor_repairs_missing_files_and_watchers() {
     );
 }
 
-fn run(root: &std::path::Path) {
+fn batch(root: &Path, commands: &[u8]) {
     let mut plan = tempfile::tempfile().unwrap();
-    plan.write_all(br#"[["setup","gemini"],["setup","codex"],["setup","watchers"]]"#)
-        .unwrap();
+    plan.write_all(commands).unwrap();
     plan.rewind().unwrap();
     let template = super::command(root, "none");
     let out = crate::setup_command::fixture(root)
@@ -192,3 +194,6 @@ exit 0
     let result = super::command(root, "none").output().unwrap();
     assert!(result.status.success(), "{result:?}");
 }
+
+#[path = "repairs/kit.rs"]
+mod kit;

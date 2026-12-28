@@ -2,7 +2,7 @@
 source: src/tui/settings/tests/screens.rs
 expression: "picture(&mut app, 94, 28)"
 ---
- Sidebar              │ Theme & tab bar
+   Sidebar            │ Theme & tab bar
      Order & colours  │
      Rows             │ ▸ Panel background                    Plum
      Marks & timing   │       ▎ · Codex · ✓ Search
@@ -29,4 +29,4 @@ expression: "picture(&mut app, 94, 28)"
                       │
 
  Enter change  Space toggle  r revert  / filter
-                                     a apply    esc close
+                                          esc close

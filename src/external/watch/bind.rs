@@ -46,6 +46,7 @@ pub(crate) fn bind(output: &Path) -> Result<()> {
     if output.parent().ok_or_else(invalid)?.canonicalize()? != dir.canonicalize()? {
         return Err(invalid());
     }
+    let _lock = super::lock(&dir, ".binding")?;
     let dest = dir.join(name);
     match dest.symlink_metadata() {
         Ok(m)
@@ -68,6 +69,9 @@ pub(crate) fn renew(paths: &Paths, id: &str, clear: bool) -> bool {
     if !super::owner_chars(&workspace) || workspace.is_empty() {
         return false;
     }
+    let Ok(_lock) = super::lock(&dir, ".binding") else {
+        return false;
+    };
     let mut coordinator = false;
     for name in [
         format!("architect-{workspace}.json"),

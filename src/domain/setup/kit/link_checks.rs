@@ -1,4 +1,4 @@
-use super::{Action, Check, Facts, HerdrHook, Repair, problem};
+use super::{Action, Check, Facts, HerdrHook, Repair, repairable};
 use crate::domain::setup::links;
 use std::{collections::BTreeMap, path::Path};
 
@@ -21,9 +21,10 @@ impl Facts {
                     .push(name);
                 continue;
             }
-            checks.push(problem(
+            checks.push(repairable(
                 &name,
                 &format!("The link for {name} is missing or changed"),
+                Repair::Links,
             ));
         }
         for (parent, names) in skills {
@@ -37,14 +38,11 @@ impl Facts {
             .unwrap_or(parent)
             .display()
             .to_string();
-        let mut check = problem(
+        repairable(
             &name,
             &format!("Missing or changed skill links: {}", names.join(", ")),
-        );
-        if parent.starts_with(self.layout.home.join(".agents/skills")) {
-            check.result = check.result.with_repair(Repair::Codex);
-        }
-        check
+            Repair::Links,
+        )
     }
 
     fn link_name(&self, path: &Path, gemini: bool) -> Option<String> {

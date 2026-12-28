@@ -126,7 +126,7 @@ impl App {
             height(&help, width).min(area.height.saturating_sub(4))
         };
         let available = area.height.saturating_sub(details + gap);
-        let room = if self.page == Page::Advanced || self.sidebar.picking() {
+        let room = if self.page == Page::Advanced || self.sidebar.picking() || self.doctor_open() {
             available
         } else {
             available.min(15)
@@ -146,8 +146,20 @@ impl App {
         {
             return;
         }
-        let (apply, close) =
-            window::buttons(frame, bottom(area, 1), Some("a apply"), "esc close", true);
+        let row = bottom(area, 1);
+        if self.doctor_open() && self.side == super::Side::Page {
+            let pending = self.changes() > 0 || !self.draft.pending.is_empty();
+            self.doctor.controls(frame, row, &mut self.hits, pending);
+            return;
+        }
+        let label = if self.changes() > 0 {
+            Some("a apply")
+        } else if self.draft.pending.is_empty() {
+            None
+        } else {
+            Some("a retry")
+        };
+        let (apply, close) = window::buttons(frame, row, label, "esc close", true);
         if let Some(rect) = apply {
             self.hits.push((rect, Hit::Apply));
         }

@@ -6,6 +6,9 @@ impl App {
     }
 
     pub(super) fn apply(&mut self) -> Result<()> {
+        if self.changes() == 0 && self.draft.pending.is_empty() {
+            return Ok(());
+        }
         if self.sidebar.changes() > 0 {
             self.store.check_save(&self.draft)?;
         }

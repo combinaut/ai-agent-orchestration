@@ -4,6 +4,7 @@ use crate::domain::{doctor::Finding, setup::Repair};
 use crossterm::event::{KeyCode as Key, MouseButton};
 use std::fs;
 
+mod frames;
 mod wrap;
 
 fn check(name: &str, result: Finding) -> Check {
@@ -64,7 +65,6 @@ fn problems_first_and_fix_all_preview() {
     let (mut app, _home) = fixture();
     insta::assert_snapshot!("problems", picture(&mut app, 96, 18));
     app.browse(Key::Char('f')).unwrap();
-    app.browse(Key::Enter).unwrap();
     assert!(app.doctor.mode == Mode::Preview);
     insta::assert_snapshot!("fix_all", picture(&mut app, 96, 18));
     app.browse(Key::Esc).unwrap();
@@ -116,8 +116,7 @@ fn stale_change_fails_and_next_model_is_saved() {
     let mut stale = model();
     stale.result.changes[0].current = "outdated".into();
     app.doctor.checks.insert(0, stale);
-    app.browse(Key::Char('a')).unwrap();
-    app.browse(Key::Enter).unwrap();
+    app.browse(Key::Char('f')).unwrap();
     picture(&mut app, 100, 18);
     assert!(!app.store.path().exists());
     app.browse(Key::Enter).unwrap();
@@ -135,7 +134,6 @@ fn keyboard_row_cancel_and_confirm_preserves_other_edits() {
     let (mut app, _home) = fixture();
     app.draft.edits.insert("ORCH_PR_AUTHOR", "unsaved".into());
     for confirm in [false, true] {
-        app.browse(Key::Down).unwrap();
         app.browse(Key::Enter).unwrap();
         picture(&mut app, 80, 12);
         app.browse(if confirm { Key::Enter } else { Key::Esc })
@@ -158,7 +156,7 @@ fn doctor_shows_apply_and_saves_on_close() {
     app.visit(Page::Doctor);
     let screen = picture(&mut app, 96, 16);
     assert!(screen.contains("1 change not applied") && screen.contains("a apply"));
-    assert!(screen.contains("Enter fix · f fix all"));
+    assert!(screen.contains("Enter fix") && screen.contains("f fix all"));
     insta::assert_snapshot!("pending", screen);
     app.browse(Key::Esc).unwrap();
     app.event(&crossterm::event::Event::Key(Key::Char('a').into()));

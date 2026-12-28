@@ -100,10 +100,15 @@ fn for_current(
     let Some(re) = generations() else { return };
     for current in raw.split(',').filter(|v| filled(v)) {
         let Some((model, reason)) = catalog.successor(&re, current) else {
-            missing(catalog, current, key, issues);
+            missing(catalog, current, key, issues, result);
             continue;
         };
         issues.push(format!("{key} → {model} ({reason})."));
+        if !writable {
+            result.needs_you.push(format!(
+                "Set {key} to {model} in its environment override or on the Models page."
+            ));
+        }
         if writable {
             result.changes.push(Change {
                 key,
@@ -114,10 +119,18 @@ fn for_current(
     }
 }
 
-fn missing(catalog: &Catalog, current: &str, key: &str, issues: &mut Vec<String>) {
+fn missing(
+    catalog: &Catalog,
+    current: &str,
+    key: &str,
+    issues: &mut Vec<String>,
+    result: &mut Finding,
+) {
     if !catalog.ids.iter().any(|v| v == current) {
-        issues.push(format!(
-            "{key} is absent from the catalog. Check the CLI model list for an alternative."
-        ));
+        let step = format!(
+            "{key} is absent from the catalog. Choose a listed model for {key} on the Models page or in its environment override."
+        );
+        issues.push(step.clone());
+        result.needs_you.push(step);
     }
 }

@@ -47,12 +47,12 @@ impl Task {
             ),
             Self::Models(family) => checked(
                 &format!("{family} models"),
-                &format!("Refresh the {family} CLI model list."),
+                super::catalog::model_hint(family),
                 ctx.catalog(family),
             ),
             Self::Version(tool) => checked(
                 &format!("{tool} version"),
-                &format!("Verify the {tool} installation, updater and release source."),
+                &format!("Run {tool} --version and check the updater for its installation method."),
                 ctx.version(tool),
             ),
         };

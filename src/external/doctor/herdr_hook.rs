@@ -109,10 +109,9 @@ impl Context {
         {
             disabled.push("Codex hooks are off (features.hooks = false). The Bash guard does not run for Codex.");
         }
-        let mut missing = self.guard_files(&mut disabled);
+        let missing = self.guard_files(&mut disabled);
         if !disabled.is_empty() {
-            missing.push(disabled.join(" "));
-            return Finding::bad(missing.join(". "));
+            return disabled_hooks(&disabled, &missing);
         }
         if missing.is_empty() {
             return Finding::good("No missing guard scripts found.");
@@ -171,4 +170,24 @@ fn missing_scripts(
         .filter(|script| matches!(script.try_exists(), Ok(false)))
         .map(|script| format!("{} references missing {}", path.display(), script.display()))
         .collect()
+}
+
+fn disabled_hooks(disabled: &[&str], missing: &[String]) -> Finding {
+    let mut finding = Finding::bad(disabled.join(" "));
+    finding.needs_you = disabled
+        .iter()
+        .map(|msg| {
+            if msg.starts_with("Claude") {
+                "Set disableAllHooks = false in Claude settings.json, then run orch setup.".into()
+            } else {
+                "Set features.hooks = true in Codex config.toml, then run orch setup.".into()
+            }
+        })
+        .collect();
+    finding.message = finding.needs_you.join(" ");
+    if !missing.is_empty() {
+        finding.message = format!("{}. {}", missing.join(". "), finding.message);
+        finding.repair = Some(Repair::Guards);
+    }
+    finding
 }

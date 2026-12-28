@@ -3,8 +3,19 @@ use super::{
 };
 use crate::domain::setup::Repair;
 use std::os::unix::fs::MetadataExt;
+mod bindings;
 mod records;
+mod worktrees;
+use crate::domain::doctor::Cleanup;
+pub(super) use bindings::retire;
+use sha2::{Digest, Sha256};
+pub(super) use worktrees::prune;
+
+fn fingerprint(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
 pub(crate) use records::binding;
+pub(super) use records::prune_slots;
 type Probe = (&'static str, &'static str, fn(&Context) -> Result<Finding>);
 pub(super) const CHECKS: &[Probe] = &[
     ("Settings", "Run orch-settings.", |ctx| {
@@ -54,7 +65,7 @@ pub(super) const CHECKS: &[Probe] = &[
     ),
     (
         "Bindings",
-        "Inspect the bindings directory and rebind stale sessions.",
+        "Check file access in the bindings directory, then press r.",
         Context::bindings,
     ),
 ];

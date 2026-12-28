@@ -1,5 +1,5 @@
 use super::{clean, height};
-use crate::tui::widgets::paragraph;
+use ratatui::widgets::Wrap;
 use ratatui::{style::Stylize, text::Line, widgets::Paragraph};
 
 pub(super) struct Block<'a> {
@@ -33,8 +33,7 @@ pub(super) fn heading(text: &'static str) -> Block<'static> {
 
 pub(super) fn entry(index: usize, name: &str, message: &str, width: u16) -> Block<'static> {
     let name = Line::from(vec!["   ".into(), clean(name).bold()]);
-    let clean_msg = clean(message);
-    if clean_msg.is_empty() {
+    if message.is_empty() {
         return Block {
             name,
             message: None,
@@ -42,7 +41,11 @@ pub(super) fn entry(index: usize, name: &str, message: &str, width: u16) -> Bloc
             height: 1,
         };
     }
-    let p = paragraph(Line::from(clean_msg));
+    let lines = message
+        .lines()
+        .map(|line| Line::from(clean(line)))
+        .collect::<Vec<_>>();
+    let p = Paragraph::new(lines).wrap(Wrap { trim: true });
     let msg_h = height(&p, width);
     Block {
         name,

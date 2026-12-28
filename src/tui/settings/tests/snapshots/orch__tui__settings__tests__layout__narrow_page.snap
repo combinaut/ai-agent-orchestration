@@ -29,4 +29,4 @@ expression: page
 
  Shift+↑↓ move  c colour  r revert sidebar
  / filter
-            a apply    esc close
+                 esc close

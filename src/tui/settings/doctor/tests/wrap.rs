@@ -41,12 +41,12 @@ fn wrapped_entries_scroll_highlight_click_and_filter() {
     for width in [94u16, 80, 44] {
         assert_wrapped_indent(&mut app, width);
     }
-    for _ in 0..6 {
+    for _ in 0..5 {
         app.browse(Key::Down).unwrap();
     }
     let scrolled = picture(&mut app, 80, 14);
     assert!(
-        scrolled.contains("▸ claude version") && scrolled.contains("(unexpected value)"),
+        scrolled.contains("▸ Claude version") && scrolled.contains("(unexpected value)"),
         "{scrolled}"
     );
     click_action(&mut app, MouseButton::Left, Button::Fix(6));
@@ -71,7 +71,7 @@ fn manual_entries_have_no_fix_button_and_ignore_enter() {
     assert!(
         app.hits
             .iter()
-            .all(|(_, hit)| !matches!(hit, super::super::super::Hit::Doctor(_)))
+            .all(|(_, hit)| !matches!(hit, super::super::super::Hit::Doctor(Button::Fix(_))))
     );
     app.browse(Key::Char('f')).unwrap();
     app.browse(Key::Down).unwrap();
@@ -91,12 +91,12 @@ fn mixed_manual_and_fixable_entries() {
     ];
     app.doctor.index = 2;
     let mixed = picture(&mut app, 94, 20);
-    assert!(mixed.contains("[ Fix all ]") && mixed.contains("[ Fix ]"));
+    assert!(mixed.contains("Needs you"));
     assert!(!mixed.contains("Enter fix") && mixed.contains("f fix all"));
     app.browse(Key::Enter).unwrap();
     assert!(app.doctor.mode == Mode::Overview);
     app.browse(Key::Char('f')).unwrap();
     assert!(app.doctor.mode == Mode::Preview);
     let preview = picture(&mut app, 94, 20);
-    assert!(preview.contains("Watchers") && preview.contains("Manual:"));
+    assert!(preview.contains("Watchers") && preview.contains("Needs you"));
 }

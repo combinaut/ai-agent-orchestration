@@ -1,6 +1,6 @@
+use super::validation::{approved, cleanup, repair};
 use super::{Duration, Exec, PathBuf, env, fs, io, variable};
 use crate::domain::doctor::command;
-use crate::domain::setup::Repair;
 use rustix::process::{Pid, Signal, kill_process_group};
 use std::{
     io::{Read, Seek, SeekFrom, Write},
@@ -11,6 +11,9 @@ use std::{
     process::{Child, Command, ExitCode},
 };
 use subprocess::{ExecExt, Redirection};
+
+const MAX_COMMANDS: usize = 512;
+const MAX_BYTES: u64 = 65_536;
 
 fn folder() -> PathBuf {
     variable("XDG_STATE_HOME")
@@ -56,9 +59,7 @@ pub(crate) fn start_with(commands: &[&[String]], binary: &std::path::Path) -> io
         ),
         fs::TryLockError::Error(e) => e,
     })?;
-    let mut plan = tempfile::tempfile()?;
-    serde_json::to_writer(&plan, commands)?;
-    plan.rewind()?;
+    let plan = encode(commands)?;
     let log = fs::OpenOptions::new()
         .create(true)
         .truncate(true)
@@ -73,11 +74,38 @@ pub(crate) fn start_with(commands: &[&[String]], binary: &std::path::Path) -> io
         .stderr(lock)
         .spawn()
 }
+fn encode(commands: &[&[String]]) -> io::Result<fs::File> {
+    let mut plan = tempfile::tempfile()?;
+    serde_json::to_writer(&plan, commands)?;
+    if plan.metadata()?.len() > MAX_BYTES || commands.len() > MAX_COMMANDS {
+        return Err(io::Error::other(
+            "Too many fixes. Run selected checks in smaller groups.",
+        ));
+    }
+    plan.rewind()?;
+    Ok(plan)
+}
+
 fn update(args: &[String]) -> io::Result<()> {
+    match args {
+        [kind] if kind == "prune-slots" => return super::local::prune_slots(),
+        [kind, clone, fingerprint] if kind == "prune" => {
+            return super::local::prune(clone, fingerprint);
+        }
+        [kind, name, fingerprint] if kind == "retire" => {
+            let paths = crate::paths::Paths::from_env().map_err(io::Error::other)?;
+            return super::local::retire(&paths.orch.state("bindings"), name, fingerprint);
+        }
+        _ => (),
+    }
     if let Some(step) = repair(args) {
         println!("{}", step.description());
         return crate::external::setup::repair(step).map_err(io::Error::other);
     }
+    run_tool(args)
+}
+
+fn run_tool(args: &[String]) -> io::Result<()> {
     let Some((exe, rest)) = args.split_first() else {
         return Err(io::Error::other("missing command"));
     };
@@ -114,12 +142,16 @@ pub(crate) fn run() -> ExitCode {
     if rustix::stdio::dup2_stderr(io::stdout()).is_err() {
         return ExitCode::FAILURE;
     }
-    let Ok(commands) = serde_json::from_reader::<_, Vec<Vec<String>>>(io::stdin().take(65_536))
+    let Ok(commands) = serde_json::from_reader::<_, Vec<Vec<String>>>(io::stdin().take(MAX_BYTES))
     else {
         return ExitCode::FAILURE;
     };
-    if commands.len() > 4 + Repair::ALL.len()
-        || commands.iter().filter(|a| repair(a).is_none()).count() > 4
+    if commands.len() > MAX_COMMANDS
+        || commands
+            .iter()
+            .filter(|a| repair(a).is_none() && !cleanup(a))
+            .count()
+            > 4
         || commands.iter().any(|args| !approved(args))
     {
         println!("Update batch refused. Check the command list and batch size.");
@@ -130,10 +162,18 @@ pub(crate) fn run() -> ExitCode {
 fn execute(commands: Vec<Vec<String>>) -> ExitCode {
     let mut failures = vec![];
     for args in commands {
+        let label = if cleanup(&args) && args.len() > 1 {
+            format!("{} {}", args[0], args[1])
+        } else {
+            command(&args)
+        };
+        println!("Running {label}");
         if let Err(error) = update(&args) {
-            let message = format!("{} failed: {error}", command(&args));
+            let message = format!("{label} failed: {error}");
             println!("{message}");
             failures.push(message.chars().take(1024).collect::<String>());
+        } else {
+            println!("Completed {label}");
         }
     }
     if !failures.is_empty() {
@@ -142,38 +182,4 @@ fn execute(commands: Vec<Vec<String>>) -> ExitCode {
     }
     println!("Updates finished.");
     ExitCode::SUCCESS
-}
-
-fn approved(args: &[String]) -> bool {
-    if repair(args).is_some() {
-        return true;
-    }
-    let Some((exe, rest)) = args.split_first() else {
-        return false;
-    };
-    if !std::path::Path::new(exe).is_absolute() {
-        return false;
-    }
-    let words = rest.iter().map(String::as_str).collect::<Vec<_>>();
-    match words.as_slice() {
-        ["update"]
-        | ["update", "--handoff"]
-        | [
-            "install",
-            "-g",
-            "@openai/codex@latest" | "@anthropic-ai/claude-code@latest",
-        ] => true,
-        ["upgrade", "--cask" | "--formula", name] => !name.starts_with('-') && !name.contains('/'),
-        _ => false,
-    }
-}
-
-fn repair(args: &[String]) -> Option<Repair> {
-    let [name, id] = args else {
-        return None;
-    };
-    if name != "setup" {
-        return None;
-    }
-    Repair::ALL.into_iter().find(|step| step.id() == id)
 }

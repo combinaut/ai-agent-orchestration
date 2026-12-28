@@ -26,3 +26,60 @@ fn batch_continues_after_failure() {
         "{log}"
     );
 }
+
+#[test]
+fn stale_codex_cache_uses_cli_catalog() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    fs::create_dir_all(home.join(".codex")).unwrap();
+    fs::create_dir_all(home.join(".orch")).unwrap();
+    fs::write(
+        home.join(".orch/settings.toml"),
+        "[models]\ncodex_worker='gpt-1-small'",
+    )
+    .unwrap();
+    fs::write(
+        home.join(".codex/models_cache.json"),
+        r#"{"client_version":"1.0.0","models":[]}"#,
+    )
+    .unwrap();
+    fake(
+        home,
+        "codex",
+        r#"case "$*" in
+        --version) echo 'codex 2.0.0';;
+        'debug models') echo '{"models":[{"slug":"gpt-2-small","visibility":"list"}]}';;
+        *) exit 1;;
+    esac"#,
+    );
+    let out = doctor(home).arg("--advisor").output().unwrap();
+    let checks: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        checks["checks"]["codex models"]["changes"][0]["model"],
+        "gpt-2-small"
+    );
+}
+
+#[test]
+fn slot_prune_preserves_live_and_invalid_records() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let slots = home.join(".orch/state/slots");
+    fs::create_dir_all(&slots).unwrap();
+    fs::write(slots.join("live"), std::process::id().to_string()).unwrap();
+    fs::write(slots.join("stale"), "2147483647").unwrap();
+    fs::write(slots.join("invalid"), "invalid").unwrap();
+    let mut plan = tempfile::tempfile().unwrap();
+    serde_json::to_writer(&plan, &serde_json::json!([["prune-slots"]])).unwrap();
+    std::io::Seek::rewind(&mut plan).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_orch"))
+        .env_clear()
+        .env("HOME", home)
+        .arg("doctor-batch")
+        .stdin(plan)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(!slots.join("stale").exists());
+    assert!(slots.join("live").exists() && slots.join("invalid").exists());
+}

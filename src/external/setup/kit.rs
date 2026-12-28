@@ -2,7 +2,7 @@ use super::{Error, Facts, Source, files, layout, required_home, settings};
 use crate::domain::{
     doctor::{Check, Finding, enabled},
     settings::Values,
-    setup::{HerdrHook, kit_checks as check, problem},
+    setup::{HerdrHook, Repair, kit_checks as check, problem},
 };
 
 pub(crate) fn kit_checks(values: &Values) -> Vec<Check> {
@@ -79,10 +79,12 @@ fn check_chrome(facts: &mut Facts, checks: &mut Vec<Check>) -> Result<(), Error>
     crate::domain::setup::chrome(facts, &mut actions);
     for action in actions {
         if let crate::domain::setup::Action::Write(path) = action {
-            checks.push(problem(
+            let mut check = problem(
                 "Chrome PR tabs host",
                 &format!("Missing or changed {}", path.display()),
-            ));
+            );
+            check.result = check.result.with_repair(Repair::Chrome);
+            checks.push(check);
         }
     }
     Ok(())

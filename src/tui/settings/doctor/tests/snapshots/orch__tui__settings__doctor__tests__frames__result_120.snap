@@ -1,0 +1,26 @@
+---
+source: src/tui/settings/doctor/tests/frames.rs
+expression: "picture(&mut app, width, 22)"
+---
+   Sidebar            │ Doctor
+     Order & colours  │
+     Rows             │   Saved models.architect → claude-opus-6
+     Marks & timing   │   Pruned 4 records in /projects/combinaut-staging-infrastructure
+     Theme & tab bar  │   Retired architect-demo.json to bindings/retired
+   Status line        │   Fixes finished.
+   Panels             │
+   Models             │
+   Source control     │
+ ▸ Doctor             │
+   Update             │
+   Advanced           │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+                      │
+
+ ↑↓ scroll · PgUp/PgDn page
+                                                        Esc back

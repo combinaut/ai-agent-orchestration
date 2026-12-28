@@ -1,0 +1,26 @@
+---
+source: src/tui/settings/doctor/tests/frames.rs
+expression: screen
+---
+   Sidebar            │ Doctor
+     Order & colours  │
+     Rows             │   Problems
+     Marks & timing   │
+     Theme & tab bar  │ ▸ Worktrees
+   Status line        │   Prune 4 missing worktree records in /projects/combinaut-staging-infrastructure
+   Panels             │
+   Models             │   Bindings
+   Source control     │   Move architect-demo.json to bindings/retired
+ ▸ Doctor             │
+   Update             │   Claude models
+   Advanced           │   A newer model is available.
+                      │
+                      │ Needs you
+                      │   GitHub sign-in
+                      │   Run gh auth login.
+                      │
+                      │
+                      │
+
+ ↑↓ select · PgUp/PgDn scroll · r recheck · / filter
+                                          Enter fix    f fix all    esc close
