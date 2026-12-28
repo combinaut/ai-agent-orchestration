@@ -1,6 +1,9 @@
 use super::{Mode, Panel};
 impl Panel {
     pub(in crate::tui::settings) fn hint(&self) -> String {
+        if self.mode == Mode::Preview && self.plan.wait {
+            return "Pause, then press Enter again".into();
+        }
         if self.mode != Mode::Overview {
             return "↑↓ scroll · PgUp/PgDn page".into();
         }

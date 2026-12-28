@@ -1,10 +1,22 @@
 use super::{Cleanup, Context, Finding, Result, files, fingerprint, records};
-use crate::external::watch;
+use crate::{
+    domain::slots::ProcessId,
+    external::{machine::started_ms, watch},
+};
 use rustix::process::test_kill_process;
 use std::{fs, io, path::Path};
 
 fn valid_mark(mark: &super::Value) -> bool {
     mark.is_number() || mark.as_str().is_some_and(|s| !s.trim().is_empty())
+}
+
+fn reused_pid(pid: rustix::process::Pid, mark: &super::Value) -> bool {
+    let Some(saved) = mark.as_u64().filter(|ms| *ms >= 1_000_000_000_000) else {
+        return false;
+    };
+    ProcessId::new(pid.as_raw_nonzero().get().unsigned_abs())
+        .and_then(started_ms)
+        .is_some_and(|started| started > saved)
 }
 
 fn dead(home: &Path, path: &Path) -> Option<String> {
@@ -20,6 +32,7 @@ fn dead(home: &Path, path: &Path) -> Option<String> {
     }
     match test_kill_process(pid) {
         Err(rustix::io::Errno::SRCH) => (),
+        Ok(()) if reused_pid(pid, mark) => (),
         Ok(()) => {
             let session = records::session(home, &id)?;
             let live = crate::external::claude_session::process_mark(&session)?;
@@ -43,16 +56,15 @@ impl Context {
             else {
                 continue;
             };
-            if records::binding(&self.home, &path).is_some() {
-                continue;
-            }
             if let Some(fingerprint) = dead(&self.home, &path) {
                 finding.cleanup.push(Cleanup::Retire {
                     name: name.into(),
                     fingerprint,
                 });
-            } else {
-                finding.needs_you.push(format!("In the owning session run orch bind-self --output ~/.claude/coordinator/watchers/bindings/{name}"));
+            } else if records::binding(&self.home, &path).is_none() {
+                finding.needs_you.push(format!(
+                    "The session for {name} may have ended. If it is gone, move the file to bindings/retired. Otherwise, rebind it from the active session."
+                ));
             }
         }
         let count = finding.cleanup.len() + finding.needs_you.len();
@@ -105,7 +117,7 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
-    fn write(path: &Path, pid: u32, mark: u32) {
+    fn write(path: &Path, pid: u32, mark: u64) {
         let data = serde_json::json!({"pid":pid,"proc_start":mark,"session_id":"test","socket":"/tmp/test.sock","token":"test"});
         fs::write(path, data.to_string()).unwrap();
         fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
@@ -157,6 +169,21 @@ mod tests {
         assert!(retire_in(root, root, name, &expected).is_err());
         fs::write(&session, r#"{"procStart":2}"#).unwrap();
         retire_in(root, root, name, &expected).unwrap();
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn reused_pid_without_a_live_claude_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join("coordinator.json");
+        let pid = std::process::id();
+        let started = started_ms(ProcessId::new(pid).unwrap()).unwrap();
+        write(&path, pid, started);
+        assert!(dead(root, &path).is_none());
+        write(&path, pid, started.checked_sub(60_000).unwrap());
+        let expected = dead(root, &path).unwrap();
+        retire_in(root, root, "coordinator.json", &expected).unwrap();
         assert!(!path.exists());
     }
 }

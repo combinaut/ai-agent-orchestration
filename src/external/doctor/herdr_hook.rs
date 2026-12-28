@@ -56,7 +56,7 @@ impl Context {
             }
             Status::Unavailable => {
                 return Finding::bad(format!(
-                    "Herdr’s {name} integration is unverified. {consequence} Check herdr integration status and the {name} hook settings."
+                    "Herdr’s {name} integration is unverified. {consequence} Start Herdr and enable the {name} hooks, then press r."
                 ));
             }
         };
@@ -75,7 +75,7 @@ impl Context {
         for hook in HerdrHook::ALL {
             checks.push(super::checked(
                 hook.label(),
-                "Check herdr integration status.",
+                "Start Herdr and enable the integration.",
                 Ok(self.herdr_hook(hook)),
             ));
         }

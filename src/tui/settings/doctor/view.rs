@@ -14,6 +14,7 @@ use ratatui::{
 
 mod blocks;
 mod overview;
+mod paths;
 
 type Hits = Vec<(Rect, Hit)>;
 
@@ -32,9 +33,13 @@ impl Panel {
         }
     }
     fn detail(&mut self, frame: &mut Frame, area: Rect) {
-        let lines = self.detail_lines();
-        let p = Paragraph::new(lines).wrap(Wrap { trim: true });
         let body = detail_area(area);
+        let lines = self
+            .detail_lines()
+            .into_iter()
+            .flat_map(|line| paths::wrap(line, body.width))
+            .collect::<Vec<_>>();
+        let p = Paragraph::new(lines).wrap(Wrap { trim: true });
         let total = height(&p, body.width);
         self.scroll = self.scroll.min(total.saturating_sub(body.height));
         frame.render_widget(p.scroll((self.scroll, 0)), body);

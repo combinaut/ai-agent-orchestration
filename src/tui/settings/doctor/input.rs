@@ -68,6 +68,8 @@ impl App {
                 let last = d.plan.last_enter.replace(now);
                 if last.is_none_or(|time| now.duration_since(time) >= ENTER_PAUSE) {
                     self.run_fixes();
+                } else {
+                    d.plan.wait = true;
                 }
             }
             Key::PageUp | Key::PageDown => d.page_scroll(key),

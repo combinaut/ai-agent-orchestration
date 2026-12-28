@@ -6,7 +6,7 @@ expression: "picture(&mut app, width, 22)"
      Order & colours  │
      Rows             │   Run 3 fixes
      Marks & timing   │   Worktrees
-     Theme & tab bar  │   Prune 4 missing worktree records in
+     Theme & tab bar  │   Prune 4 stale worktree records in
    Status line        │   /projects/combinaut-staging-infrastructure
    Panels             │
    Models             │   Bindings

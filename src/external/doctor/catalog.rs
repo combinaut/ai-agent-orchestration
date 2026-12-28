@@ -114,10 +114,10 @@ fn codex(cache: &Value) -> Result<Catalog> {
 
 pub(super) fn model_hint(family: &str) -> &'static str {
     match family {
-        "codex" => "Run codex debug models. If it fails, check codex login status.",
+        "codex" => "Sign in to Codex and reopen it to refresh its model list.",
         "claude" => "Open Claude Code and run /model to refresh the catalog.",
-        "pi" => "Run pi --list-models.",
-        "gemini" => "Run agy models.",
-        _ => "Run cursor-agent --list-models.",
+        "pi" => "Open Pi and configure a model provider.",
+        "gemini" => "Sign in to Antigravity and reopen it to refresh its model list.",
+        _ => "Sign in to Cursor and reopen it to refresh its model list.",
     }
 }

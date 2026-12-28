@@ -43,7 +43,7 @@ pub(super) fn entry(index: usize, name: &str, message: &str, width: u16) -> Bloc
     }
     let lines = message
         .lines()
-        .map(|line| Line::from(clean(line)))
+        .flat_map(|line| super::paths::wrap(Line::from(clean(line)), width))
         .collect::<Vec<_>>();
     let p = Paragraph::new(lines).wrap(Wrap { trim: true });
     let msg_h = height(&p, width);

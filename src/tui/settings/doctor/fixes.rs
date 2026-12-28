@@ -4,6 +4,7 @@ use crate::domain::doctor::command;
 #[derive(Default)]
 pub(super) struct Plan {
     pub(super) armed: bool,
+    pub(super) wait: bool,
     pub(super) last_enter: Option<std::time::Instant>,
     pub(super) handoff: bool,
     pub(super) manual: Vec<String>,

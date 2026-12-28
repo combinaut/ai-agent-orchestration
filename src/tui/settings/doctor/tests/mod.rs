@@ -173,6 +173,7 @@ fn repeated_enter_keeps_the_preview_open() {
     picture(&mut app, 80, 12);
     app.browse(Key::Enter).unwrap();
     assert!(app.doctor.mode == Mode::Preview);
+    assert!(picture(&mut app, 80, 12).contains("Pause, then press Enter again"));
     app.doctor.plan.last_enter =
         std::time::Instant::now().checked_sub(std::time::Duration::from_secs(1));
     let mut repeat = KeyEvent::from(Key::Enter);

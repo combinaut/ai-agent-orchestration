@@ -1,12 +1,28 @@
-use super::{Cleanup, Context, Finding, Result, Value, fingerprint, read};
+use super::{Cleanup, Context, Finding, Value, fingerprint, read};
 use crate::external::doctor::{Exec, Probes};
 use std::{collections::BTreeSet, io, path::Path};
 mod mounts;
+mod protection;
 
-enum Prune {
-    Empty,
-    Ready(Cleanup),
-    Offline(String),
+#[derive(Default)]
+struct Prune {
+    count: usize,
+    fingerprint: String,
+    protected: Vec<String>,
+    needs_you: Vec<String>,
+}
+
+impl Prune {
+    fn add_to(self, clone: String, finding: &mut Finding) {
+        if self.count > 0 {
+            finding.cleanup.push(Cleanup::Prune {
+                clone,
+                count: self.count,
+                fingerprint: self.fingerprint,
+            });
+        }
+        finding.needs_you.extend(self.needs_you);
+    }
 }
 
 impl Context {
@@ -26,24 +42,18 @@ impl Context {
             .collect()
     }
 
-    pub(super) fn worktrees(&self) -> Result<Finding> {
+    pub(super) fn worktrees(&self) -> Finding {
         let mut finding = Finding::default();
-        let clones = self.clones();
-        for clone in &clones {
-            match self.prunable(clone) {
-                Ok(Prune::Ready(action)) => finding.cleanup.push(action),
-                Ok(Prune::Offline(step)) => finding.needs_you.push(step),
-                Ok(Prune::Empty) => (),
-                Err(error) if clones.len() == 1 => return Err(error),
-                Err(_) => finding
-                    .needs_you
-                    .push(format!("Check git -C {clone} worktree list --porcelain")),
+        for clone in self.clones() {
+            match self.prunable(&clone) {
+                Ok(plan) => plan.add_to(clone, &mut finding),
+                Err(error) => finding.needs_you.push(self.list_error(&clone, &error)),
             }
         }
         if finding.cleanup.is_empty() && finding.needs_you.is_empty() {
-            return Ok(Finding::good(
+            return Finding::good(
                 "No prunable worktree records in the install or known workspace clones.",
-            ));
+            );
         }
         finding.message = finding
             .cleanup
@@ -52,27 +62,57 @@ impl Context {
             .chain(finding.needs_you.iter().cloned())
             .collect::<Vec<_>>()
             .join(". ");
-        Ok(finding)
+        finding
     }
 
-    fn prunable(&self, clone: &str) -> Result<Prune> {
+    fn list_error(&self, clone: &str, error: &io::Error) -> String {
+        let folder = if self.clone == Path::new(clone) && !self.clone.is_dir() {
+            "the orchestrator folder"
+        } else {
+            clone
+        };
+        format!(
+            "Git could not list worktrees in {folder} ({error}). Restore access to the clone or remove it from your workspaces, then press r."
+        )
+    }
+
+    fn prunable(&self, clone: &str) -> io::Result<Prune> {
         if !Path::new(clone).is_absolute() {
-            return Err(super::super::Error::Invalid);
+            return Err(io::Error::other("expected an absolute path"));
         }
-        let listing = self.run(Exec::cmd("git").args([
-            "-C",
-            clone,
-            "worktree",
-            "list",
-            "--porcelain",
-            "-z",
-        ]))?;
+        let listing = self.git_worktrees(clone, &["list", "--porcelain", "-z"])?;
         assess(clone, &listing)
+    }
+
+    fn git_worktrees(&self, clone: &str, args: &[&str]) -> io::Result<String> {
+        let command = Exec::cmd("git").args(["-C", clone, "worktree"]).args(args);
+        let output = self.output(command).map_err(|error| match error {
+            super::super::Error::Io(error) => error,
+            other => io::Error::other(other),
+        })?;
+        if !output.status.success() {
+            let text = String::from_utf8_lossy(&output.stderr);
+            let reason = text
+                .lines()
+                .find(|line| !line.trim().is_empty())
+                .unwrap_or("Git returned no details");
+            return Err(io::Error::other(
+                reason
+                    .trim_start_matches("fatal: ")
+                    .chars()
+                    .take(160)
+                    .collect::<String>(),
+            ));
+        }
+        String::from_utf8(output.stdout).map_err(io::Error::other)
     }
 }
 
-fn assess(clone: &str, listing: &str) -> Result<Prune> {
-    let mut count = 0;
+fn assess(clone: &str, listing: &str) -> io::Result<Prune> {
+    let mut plan = Prune {
+        fingerprint: fingerprint(listing.as_bytes()),
+        ..Prune::default()
+    };
     for record in listing.split("\0\0") {
         let mut fields = record.split('\0');
         let Some(path) = fields.next().and_then(|s| s.strip_prefix("worktree ")) else {
@@ -81,24 +121,36 @@ fn assess(clone: &str, listing: &str) -> Result<Prune> {
         if !fields.any(|s| s == "prunable" || s.starts_with("prunable ")) {
             continue;
         }
-        if Path::new(path).try_exists()? {
-            return Err(super::super::Error::Invalid);
+        if !Path::new(path).is_absolute() {
+            return Err(io::Error::other("Git returned a relative worktree path"));
         }
         if mounts::offline(Path::new(path))? {
-            return Ok(Prune::Offline(format!(
+            plan.count = 0;
+            plan.needs_you.push(format!(
                 "{path} is on an unmounted drive. Connect the drive, or run git worktree prune in {clone} if it is gone for good."
-            )));
+            ));
+            break;
         }
-        count += 1;
+        if has_git_entry(path)? {
+            plan.protected.push(path.into());
+            plan.needs_you.push(format!(
+                "{path} still has a .git entry. Keep the record and repair the worktree link in {clone}."
+            ));
+        } else {
+            plan.count += 1;
+        }
     }
-    if count == 0 {
-        return Ok(Prune::Empty);
+    Ok(plan)
+}
+
+fn has_git_entry(path: &str) -> io::Result<bool> {
+    match Path::new(path).join(".git").symlink_metadata() {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Ok(_) => Ok(true),
+        Err(error) => Err(io::Error::other(format!(
+            "Cannot read {path}/.git: {error}"
+        ))),
     }
-    Ok(Prune::Ready(Cleanup::Prune {
-        clone: clone.into(),
-        count,
-        fingerprint: fingerprint(listing.as_bytes()),
-    }))
 }
 
 pub(in crate::external::doctor) fn prune(clone: &str, expected: &str) -> io::Result<()> {
@@ -110,86 +162,23 @@ fn prune_in(ctx: &Context, clone: &str, expected: &str) -> io::Result<()> {
     if !Path::new(clone).is_absolute() || !ctx.clones().contains(clone) {
         return Err(io::Error::other("unknown clone"));
     }
-    let (fingerprint, count) = match ctx.prunable(clone).map_err(io::Error::other)? {
-        Prune::Ready(Cleanup::Prune {
-            fingerprint, count, ..
-        }) => (fingerprint, count),
-        Prune::Offline(step) => return Err(io::Error::other(step)),
-        _ => return Err(io::Error::other("no prunable records")),
-    };
-    if fingerprint != expected {
+    let plan = ctx.prunable(clone)?;
+    if plan.count == 0 {
+        return Err(io::Error::other(
+            plan.needs_you
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "no prunable records".into()),
+        ));
+    }
+    if plan.fingerprint != expected {
         return Err(io::Error::other("worktrees changed. Recheck with r"));
     }
-    ctx.run(Exec::cmd("git").args(["-C", clone, "worktree", "prune", "--expire", "now"]))
-        .map_err(io::Error::other)?;
+    let count = plan.count;
+    protection::prune_protected(ctx, clone, &plan)?;
     println!("Pruned {count} records in {clone}");
     Ok(())
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::{fs, process::Command};
-
-    fn git(root: &Path, args: &[&str]) {
-        let out = Command::new("git")
-            .env_clear()
-            .env("HOME", root)
-            .env("PATH", "/usr/bin:/bin")
-            .current_dir(root)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    }
-
-    fn seed(root: &Path) {
-        git(root, &["init", "-q"]);
-        git(
-            root,
-            &[
-                "-c",
-                "user.name=Test",
-                "-c",
-                "user.email=test@example.invalid",
-                "commit",
-                "--allow-empty",
-                "-m",
-                "seed",
-            ],
-        );
-        git(root, &["worktree", "add", "--detach", "parent/missing"]);
-        git(root, &["worktree", "add", "--detach", "locked"]);
-        git(root, &["worktree", "lock", "locked"]);
-        git(root, &["worktree", "add", "--detach", "live"]);
-        fs::remove_dir_all(root.join("parent")).unwrap();
-        fs::remove_dir_all(root.join("locked")).unwrap();
-    }
-
-    #[test]
-    fn prune_preserves_live_and_locked_worktrees() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        seed(root);
-        let mut ctx = Context::new(Probes::default());
-        ctx.state = root.join("state");
-        ctx.clone = root.to_owned();
-        let clone = root.to_str().unwrap();
-        let Prune::Ready(Cleanup::Prune {
-            count, fingerprint, ..
-        }) = ctx.prunable(clone).unwrap()
-        else {
-            panic!("missing plan")
-        };
-        assert_eq!(count, 1);
-        assert!(prune_in(&ctx, clone, "old").is_err());
-        prune_in(&ctx, clone, &fingerprint).unwrap();
-        assert!(matches!(ctx.prunable(clone).unwrap(), Prune::Empty));
-        assert!(root.join(".git/worktrees/locked/locked").is_file());
-        assert!(root.join("live/.git").is_file());
-    }
-}
+mod tests;

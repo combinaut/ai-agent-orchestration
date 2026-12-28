@@ -116,3 +116,47 @@ fn preview_shows_versions_and_schedules_handoff_last() {
     assert_eq!(app.doctor.plan.commands[1][0], "setup");
     assert_eq!(app.doctor.plan.commands[2][0], "/bin/herdr");
 }
+
+#[test]
+fn aligned_headings_and_long_worktree_paths() {
+    let mut checks = problems();
+    let clone =
+        "/Users/example/.herdr/worktrees/combinaut-staging-infrastructure/feature".to_owned();
+    let Cleanup::Prune { clone: path, .. } = &mut checks[0].result.cleanup[0] else {
+        panic!("prune")
+    };
+    *path = clone;
+    checks.push(check("Settings", Finding::good("Settings resolve.")));
+    for (width, height) in [(94, 28), (80, 30)] {
+        let (mut app, _home) = fixture();
+        app.doctor.checks.clone_from(&checks);
+        let screen = picture(&mut app, width, height);
+        assert!(
+            screen.contains("combinaut-staging-infrastructure"),
+            "{screen}"
+        );
+        assert!(
+            ["Problems", "Needs you", "Passed"]
+                .iter()
+                .all(|title| screen.contains(&format!("│   {title}"))),
+            "{screen}"
+        );
+        insta::assert_snapshot!(format!("overview_{width}"), screen);
+        app.browse(Key::Char('f')).unwrap();
+        let preview = picture(&mut app, width, height);
+        assert!(
+            preview.contains("combinaut-staging-infrastructure"),
+            "{preview}"
+        );
+        insta::assert_snapshot!(format!("preview_{width}"), preview);
+    }
+}
+
+#[test]
+fn passed_checks_have_no_problems_heading() {
+    let (mut app, _home) = fixture();
+    app.doctor.checks.retain(|c| c.result.ok);
+    let screen = picture(&mut app, 94, 28);
+    assert!(!screen.contains("Problems"));
+    assert!(screen.contains("│   Passed"));
+}

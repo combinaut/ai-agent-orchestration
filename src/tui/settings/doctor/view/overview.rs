@@ -34,7 +34,7 @@ impl Panel {
         for (i, c) in self.checks.iter().enumerate() {
             if i == count {
                 blocks.push(blank());
-                blocks.push(heading(" Passed"));
+                blocks.push(heading("   Passed"));
             } else if i > 0 || count > 0 {
                 blocks.push(blank());
             }
@@ -43,7 +43,7 @@ impl Panel {
                 && !fixable
                 && (i == 0 || super::super::fixes::Plan::can_fix(&self.checks[i - 1]))
             {
-                blocks.push(heading(" Needs you"));
+                blocks.push(heading("   Needs you"));
             }
             let name = super::super::name(&c.name);
             let message = description(&c.result);

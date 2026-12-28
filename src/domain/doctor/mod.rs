@@ -41,7 +41,7 @@ impl Cleanup {
         match self {
             Self::Slots => "Prune dead heavy-slot records".into(),
             Self::Prune { clone, count, .. } => {
-                format!("Prune {count} missing worktree records in {clone}")
+                format!("Prune {count} stale worktree records in {clone}")
             }
             Self::Retire { name, .. } => format!("Move {name} to bindings/retired"),
         }

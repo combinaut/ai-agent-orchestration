@@ -12,7 +12,7 @@ expression: "picture(&mut app, 96, 18)"
    Models             │   Watchers
    Source control     │   Missing heartbeat.
  ▸ Doctor             │
-   Update             │ Passed
+   Update             │   Passed
    Advanced           │   Settings
                       │   Settings resolve.
                       │

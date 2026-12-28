@@ -7,7 +7,7 @@ expression: screen
      Rows             │   Problems
      Marks & timing   │
      Theme & tab bar  │ ▸ Worktrees
-   Status line        │   Prune 4 missing worktree records in /projects/combinaut-staging-infrastructure
+   Status line        │   Prune 4 stale worktree records in /projects/combinaut-staging-infrastructure
    Panels             │
    Models             │   Bindings
    Source control     │   Move architect-demo.json to bindings/retired
@@ -15,7 +15,7 @@ expression: screen
    Update             │   Claude models
    Advanced           │   A newer model is available.
                       │
-                      │ Needs you
+                      │   Needs you
                       │   GitHub sign-in
                       │   Run gh auth login.
                       │

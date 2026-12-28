@@ -57,10 +57,11 @@ impl Context {
             return Ok(Finding::good("No stale heavy-slot records."));
         }
         let noun = if count == 1 { "record" } else { "records" };
-        finding.message = format!("{count} stale {noun}. {}", finding.needs_you.join(" "));
+        let mut steps = finding.needs_you.clone();
         if !finding.cleanup.is_empty() {
-            finding.message.push_str(" Run heavy-slot prune.");
+            steps.push("Use Fix all to free the dead slots.".into());
         }
+        finding.message = format!("{count} stale {noun}. {}", steps.join(" "));
         Ok(finding)
     }
 }
