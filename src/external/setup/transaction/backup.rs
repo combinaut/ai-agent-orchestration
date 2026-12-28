@@ -1,5 +1,5 @@
 use super::{Error, Path, apply, fs, io};
-use crate::external::setup::is_endpoint;
+use std::os::unix::fs::FileTypeExt;
 use walkdir::WalkDir;
 
 pub(in crate::external::setup) fn copy_tree(
@@ -51,7 +51,7 @@ fn copy_entry(path: &Path, target: &Path) -> io::Result<bool> {
         fs::set_permissions(target, meta.permissions())?;
     } else if meta.is_file() {
         fs::copy(path, target)?;
-    } else if is_endpoint(&meta) {
+    } else if meta.file_type().is_fifo() || meta.file_type().is_socket() {
         return Ok(true);
     } else {
         return Err(io::Error::other(format!(

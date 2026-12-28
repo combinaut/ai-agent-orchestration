@@ -6,7 +6,6 @@ use crate::domain::setup::{
 use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs, io,
-    os::unix::fs::FileTypeExt,
     path::{Path, PathBuf},
 };
 
@@ -57,10 +56,6 @@ pub(super) fn herdr_binary(home: &Path) -> PathBuf {
                 .and_then(|root| uninstall::tool(&root, "herdr"))
         })
         .unwrap_or_else(|| home.join(".local/bin/herdr"))
-}
-
-fn is_endpoint(meta: &fs::Metadata) -> bool {
-    meta.file_type().is_fifo() || meta.file_type().is_socket()
 }
 
 fn read(path: &Path) -> Result<String, Error> {

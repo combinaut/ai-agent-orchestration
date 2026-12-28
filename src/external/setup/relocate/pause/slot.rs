@@ -1,14 +1,6 @@
 use super::{Error, Path, Pid, fs, test_kill_process};
-use crate::external::setup::is_endpoint;
 
 fn busy(path: &Path) -> Result<bool, Error> {
-    let meta = match path.metadata() {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        result => result?,
-    };
-    if is_endpoint(&meta) {
-        return Ok(false);
-    }
     let text = match fs::read_to_string(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         result => result?,

@@ -1,5 +1,4 @@
 use super::{Error, Layout, Path, conflict, fs, journal, list};
-use crate::external::setup::is_endpoint;
 use std::collections::BTreeSet;
 
 fn copy(
@@ -31,15 +30,11 @@ fn import(
     skipped: &mut BTreeSet<String>,
     cursor: bool,
 ) -> Result<(), Error> {
-    if is_endpoint(&file.symlink_metadata()?) {
-        return Ok(());
-    }
     if !file.is_file() {
         return Err(conflict(file));
     }
     if dest.try_exists()? {
         if file.extension().is_some_and(|s| s == "json")
-            && !is_endpoint(&dest.symlink_metadata()?)
             && fs::read(file)? != fs::read(dest)?
             && let Some(stem) = file.file_stem()
         {
