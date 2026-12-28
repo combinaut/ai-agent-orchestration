@@ -45,11 +45,16 @@ fn check_steps() {
 }
 
 fn check_pairs() {
-    for (i, a) in STEPS.iter().enumerate() {
-        for (j, b) in STEPS.iter().enumerate() {
-            let join = JOINS[(i + j) % JOINS.len()];
-            check_pushes(&format!("{a}{join}{b}{join}git push"));
+    for a in STEPS {
+        for b in STEPS {
+            check_pair(a, b);
         }
+    }
+}
+
+fn check_pair(a: &str, b: &str) {
+    for join in JOINS {
+        check_pushes(&format!("{a}{join}{b}{join}git push"));
     }
 }
 
