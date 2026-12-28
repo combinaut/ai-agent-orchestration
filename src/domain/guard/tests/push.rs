@@ -38,17 +38,20 @@ fn ordinary_steps_preserve_push_decisions() {
 
 fn check_steps() {
     for step in STEPS {
-        for join in JOINS {
-            check_pushes(&format!("{step}{join}git push"));
-        }
+        check_step(step);
+    }
+}
+
+fn check_step(step: &str) {
+    for join in JOINS {
+        check_pushes(&format!("{step}{join}git push"));
     }
 }
 
 fn check_pairs() {
-    for a in STEPS {
-        for b in STEPS {
-            check_pair(a, b);
-        }
+    let pairs = STEPS.iter().flat_map(|a| STEPS.iter().map(move |b| (a, b)));
+    for (a, b) in pairs {
+        check_pair(a, b);
     }
 }
 
