@@ -78,7 +78,7 @@ const CODE_WORDS: Readonly<Record<string, readonly string[]>> = {
     "unchecked",
     "idle",
   ],
-  "composables/useRepoPicker.ts": ["repos"],
+  "composables/useRepoPicker.ts": ["repos", "repoNumbers"],
   "composables/useStatus.ts": ["info", "error"],
   "composables/useSummary.ts": ["summary"],
   "core.ts": [

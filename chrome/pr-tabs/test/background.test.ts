@@ -625,16 +625,23 @@ async function multiRepoWorker(tag: string) {
   return freshWorker(tag);
 }
 
-test("the repo choice lists the repos and selects the remembered listed pick", async () => {
+test("the repo choice lists the repos from storage without waiting for repo numbers", async () => {
   const multi = await multiRepoWorker("multi-repo-choices");
+  const sent: HostRequest[] = [];
+
+  world.nativeHandler = async (message) => {
+    sent.push(message);
+
+    return await new Promise(() => {});
+  };
 
   assert.deepEqual(await multi.repoChoices(), {
     repos: ["api", "docs", "webapp"],
     selected: "webapp",
     show: true,
     newest: {},
-    guessUnavailable: true,
   });
+  assert.deepEqual(sent, []);
 
   await multi.pickRepo("api");
 
@@ -644,7 +651,6 @@ test("the repo choice lists the repos and selects the remembered listed pick", a
     selected: "api",
     show: true,
     newest: {},
-    guessUnavailable: true,
   });
 
   await multi.pickRepo("docs");
@@ -666,6 +672,9 @@ test("an old host that rejects repo numbers preserves the pick and reports an un
     selected: "api",
     show: true,
     newest: {},
+  });
+  assert.deepEqual(await multi.repoNumbers(), {
+    newest: {},
     guessUnavailable: true,
   });
 });
@@ -681,15 +690,16 @@ test("repo numbers are fetched once per popup open, cached, and used when the ne
     return { ok: true, newest };
   };
 
-  const [first, second] = await Promise.all([multi.repoChoices(), multi.repoChoices()]);
+  const [first, second] = await Promise.all([multi.repoNumbers(), multi.repoNumbers()]);
 
   assert.deepEqual(first, { ...second, newest, guessUnavailable: false });
   assert.equal(sent.filter((message) => message.type === "repoNumbers").length, 1);
   assert.deepEqual(world.store.prTabsRepoNumbers, { newest });
+  assert.deepEqual((await multi.repoChoices()).newest, newest);
 
   world.nativeHandler = async () => ({ ok: false, error: "offline" });
 
-  const fallback = await multi.repoChoices();
+  const fallback = await multi.repoNumbers();
 
   assert.deepEqual([fallback.newest, fallback.guessUnavailable], [newest, true]);
 });
@@ -725,6 +735,7 @@ test("one listed repo hides the repo options and asks the host for no numbers", 
   };
 
   assert.equal((await single.repoChoices()).show, false);
+  assert.deepEqual(await single.repoNumbers(), { newest: {}, guessUnavailable: false });
   assert.deepEqual(sent, []);
 });
 

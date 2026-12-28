@@ -29,10 +29,13 @@ test("an already open PR shows the switch hint; the selected option is marked", 
   assert.ok(wrapper.classes().includes("repo-option-selected"));
 });
 
-test("click picks and hover reports the option", async () => {
+test("click picks and real hover reports the option while 0x0 move does not", async () => {
   const wrapper = option();
 
-  await wrapper.trigger("mouseenter");
+  await wrapper.trigger("mousemove", { movementX: 0, movementY: 0 });
+  assert.equal(wrapper.emitted("hover"), undefined);
+
+  await wrapper.trigger("mousemove", { movementX: 1, movementY: 0 });
   await wrapper.trigger("click");
 
   assert.deepEqual(wrapper.emitted("hover"), [[OPTION]]);

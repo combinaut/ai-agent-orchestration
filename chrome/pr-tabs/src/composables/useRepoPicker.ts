@@ -1,8 +1,10 @@
 import { useAsyncState } from "@vueuse/core";
-import { computed, ref, toValue, type MaybeRefOrGetter } from "vue";
+import { computed, ref, toValue, type InjectionKey, type MaybeRefOrGetter, type Ref } from "vue";
 import { bareNumber, suggestedRepo } from "#/core";
 import { failed } from "#/messages";
 import type { Ask, RepoChoices, RepoName, RepoPicker } from "#/types";
+
+export const REPO_PICKER_OPEN: InjectionKey<Ref<boolean>> = Symbol();
 
 function noop(): void {}
 
@@ -25,9 +27,7 @@ function loadOnce(execute: () => Promise<unknown>): Pick<RepoPicker, "load" | "r
 function preselectedRepo(choices: RepoChoices | null, input: string): RepoName | null {
   const number = bareNumber(input);
 
-  return number && choices
-    ? suggestedRepo(choices.repos, number, { fallback: choices.selected, newest: choices.newest })
-    : null;
+  return number && choices ? suggestedRepo(choices.repos, number, choices.newest) : null;
 }
 
 async function loadChoices(ask: Ask): Promise<RepoChoices | null> {
@@ -36,13 +36,35 @@ async function loadChoices(ask: Ask): Promise<RepoChoices | null> {
   return failed(reply) || !reply.show ? null : reply;
 }
 
+async function refreshRepoNumbers(
+  ask: Ask,
+  choices: Ref<RepoChoices | null>,
+  refreshFailed: Ref<boolean>,
+): Promise<void> {
+  const reply = await ask({ type: "repoNumbers" });
+
+  if (!choices.value) {
+    return;
+  }
+
+  if (failed(reply)) {
+    refreshFailed.value = true;
+
+    return;
+  }
+
+  refreshFailed.value = reply.guessUnavailable;
+  choices.value = { ...choices.value, newest: reply.newest };
+}
+
 export function useRepoPicker(ask: Ask, input: MaybeRefOrGetter<string>): RepoPicker {
   const repo = ref<RepoName>("");
+  const refreshFailed = ref(false);
 
   function handleChoicesLoaded(loaded: RepoChoices | null): void {
     if (loaded) {
       repo.value = loaded.selected;
-      suggest();
+      void refreshRepoNumbers(ask, choices, refreshFailed);
     }
   }
 
@@ -53,15 +75,8 @@ export function useRepoPicker(ask: Ask, input: MaybeRefOrGetter<string>): RepoPi
 
   const repos = computed(() => [...(choices.value?.repos ?? [])]);
   const available = computed(() => choices.value !== null);
-  const guessUnavailable = computed(() => choices.value?.guessUnavailable ?? false);
-
-  function suggest(): void {
-    const selected = preselectedRepo(choices.value, toValue(input));
-
-    if (selected) {
-      repo.value = selected;
-    }
-  }
+  const guessUnavailable = computed(() => refreshFailed.value);
+  const suggested = computed(() => preselectedRepo(choices.value, toValue(input)));
 
   const { load, ready } = loadOnce(executeImmediate);
 
@@ -69,5 +84,5 @@ export function useRepoPicker(ask: Ask, input: MaybeRefOrGetter<string>): RepoPi
     void ask({ type: "pickRepo", repo: repo.value });
   }
 
-  return { repos, repo, available, guessUnavailable, load, ready, suggest, pick };
+  return { repos, repo, suggested, available, guessUnavailable, load, ready, pick };
 }

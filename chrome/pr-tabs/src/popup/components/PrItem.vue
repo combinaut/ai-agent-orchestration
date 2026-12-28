@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import Button from "primevue/button";
 import Tag from "primevue/tag";
-import { computed } from "vue";
+import { computed, inject, ref } from "vue";
 import { prNumberText } from "#/composables/useSearchFilter";
 import { usePrPane } from "#/composables/usePrPane";
+import { REPO_PICKER_OPEN } from "#/composables/useRepoPicker";
 import { highlightSegments } from "#/highlight";
 import type { PrItemProps, PrRowEvents } from "#/types";
 import { getMessage } from "#/i18n";
@@ -42,8 +43,18 @@ function handleRowClick(): void {
   emit("go", props.pr.key);
 }
 
+const isRepoPickerOpen = inject(REPO_PICKER_OPEN, ref(false));
+
 function handleRowMouseenter(): void {
-  emit("hover", props.pr.tabId);
+  if (!isRepoPickerOpen.value) {
+    emit("hover", props.pr.tabId);
+  }
+}
+
+function handleRowMousemove(event: MouseEvent): void {
+  if (isRepoPickerOpen.value && (event.movementX !== 0 || event.movementY !== 0)) {
+    emit("hover", props.pr.tabId);
+  }
 }
 
 function handleRowKeydown(event: KeyboardEvent): void {
@@ -68,6 +79,7 @@ function handleGoClick(): void {
     role="option"
     :aria-selected="isSelected"
     @mouseenter="handleRowMouseenter"
+    @mousemove="handleRowMousemove"
   >
     <button
       data-pr-tab

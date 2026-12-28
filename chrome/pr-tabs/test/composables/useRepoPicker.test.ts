@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { ref } from "vue";
 import { test } from "vitest";
 import { useRepoPicker } from "#/composables/useRepoPicker";
+import type { Replies } from "#/types";
 import { fakeAsk } from "./fakeAsk";
 
 test("the picker is available only when the service worker says to show it", async () => {
@@ -42,7 +43,7 @@ test("a listed choice selects the stored pick", async () => {
   assert.equal(picker.available.value, true);
 });
 
-test("a bare number preselects a repo that can hold it without saving it", async () => {
+test("a bare number computes the suggested repo without changing the remembered pick", async () => {
   const input = ref("");
   const { ask, sent } = fakeAsk({
     repos: {
@@ -51,28 +52,30 @@ test("a bare number preselects a repo that can hold it without saving it", async
       show: true,
       newest: { webapp: 520, api: 2000, docs: 34400 },
     },
+    repoNumbers: {
+      newest: { webapp: 520, api: 2000, docs: 34400 },
+      guessUnavailable: false,
+    },
   });
   const picker = useRepoPicker(ask, input);
 
   await picker.load();
   input.value = "505";
-  picker.suggest();
-  assert.equal(picker.repo.value, "webapp");
+  assert.equal(picker.suggested.value, "webapp");
   input.value = "1500";
-  picker.suggest();
-  assert.equal(picker.repo.value, "api");
+  assert.equal(picker.suggested.value, "api");
   input.value = "#34330";
-  picker.suggest();
-  assert.equal(picker.repo.value, "docs");
+  assert.equal(picker.suggested.value, "docs");
   input.value = "99999";
-  picker.suggest();
+  assert.equal(picker.suggested.value, "webapp");
   assert.equal(picker.repo.value, "webapp");
-  assert.deepEqual(sent, [{ type: "repos" }]);
+  assert.deepEqual(sent, [{ type: "repos" }, { type: "repoNumbers" }]);
 });
 
 test("pick sends the selected repo", async () => {
   const { ask, sent } = fakeAsk({
     repos: { repos: ["webapp", "api"], selected: "webapp", show: true, newest: {} },
+    repoNumbers: { newest: {}, guessUnavailable: false },
     pickRepo: {},
   });
 
@@ -83,4 +86,51 @@ test("pick sends the selected repo", async () => {
   picker.pick();
 
   assert.deepEqual(sent.at(-1), { type: "pickRepo", repo: "api" });
+});
+
+test("load and ready do not wait for repoNumbers, and guessUnavailable stays false while loading", async () => {
+  const { promise: pendingNumbers, resolve: releaseNumbers } =
+    Promise.withResolvers<Replies["repoNumbers"]>();
+  const input = ref("1500");
+  const { ask } = fakeAsk({
+    repos: { repos: ["webapp", "api"], selected: "webapp", show: true, newest: {} },
+    repoNumbers: pendingNumbers as unknown as Replies["repoNumbers"],
+  });
+  const picker = useRepoPicker(ask, input);
+
+  await picker.load();
+  await picker.ready();
+
+  assert.deepEqual(picker.repos.value, ["webapp", "api"]);
+  assert.equal(picker.suggested.value, "webapp");
+  assert.equal(picker.guessUnavailable.value, false);
+
+  releaseNumbers({ newest: { webapp: 500, api: 2000 }, guessUnavailable: false });
+  await pendingNumbers;
+  await Promise.resolve();
+
+  assert.equal(picker.suggested.value, "api");
+  assert.equal(picker.guessUnavailable.value, false);
+});
+
+test("a late repoNumbers reply after pick does not change repo", async () => {
+  const { promise: pendingNumbers, resolve: releaseNumbers } =
+    Promise.withResolvers<Replies["repoNumbers"]>();
+  const input = ref("100");
+  const { ask } = fakeAsk({
+    repos: { repos: ["webapp", "api"], selected: "webapp", show: true, newest: {} },
+    repoNumbers: pendingNumbers as unknown as Replies["repoNumbers"],
+    pickRepo: {},
+  });
+  const picker = useRepoPicker(ask, input);
+
+  await picker.load();
+  picker.repo.value = "api";
+  picker.pick();
+
+  releaseNumbers({ newest: { webapp: 500, api: 50 }, guessUnavailable: false });
+  await pendingNumbers;
+  await Promise.resolve();
+
+  assert.equal(picker.repo.value, "api");
 });

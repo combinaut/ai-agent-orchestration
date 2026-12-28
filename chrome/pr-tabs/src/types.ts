@@ -223,6 +223,7 @@ export interface OpeningProgress {
 export type PlainRequestType =
   | "summary"
   | "repos"
+  | "repoNumbers"
   | "repositorySettings"
   | OpenBatchAction
   | "openingProgress"
@@ -307,7 +308,11 @@ export interface RepoChoices {
   readonly selected: RepoName;
   readonly show: boolean;
   readonly newest: RepoNumbers;
-  readonly guessUnavailable?: boolean;
+}
+
+export interface RepoNumbersResult {
+  readonly newest: RepoNumbers;
+  readonly guessUnavailable: boolean;
 }
 
 export interface Opening {
@@ -334,6 +339,7 @@ export interface Replies {
   readonly removeRepository: RepositorySettings;
   readonly summary: Summary;
   readonly repos: RepoChoices;
+  readonly repoNumbers: RepoNumbersResult;
   readonly pickRepo: Readonly<Record<string, never>>;
   readonly goTo: GoToResult;
   readonly focusPr: Focusing;
@@ -501,11 +507,11 @@ export interface ServiceWorker {
 export interface RepoPicker {
   repos: ComputedRef<RepoName[]>;
   repo: Ref<RepoName>;
+  suggested: ComputedRef<RepoName | null>;
   available: ComputedRef<boolean>;
   guessUnavailable: ComputedRef<boolean>;
   load: () => Promise<void>;
   ready: () => Promise<void>;
-  suggest: () => void;
   pick: () => void;
 }
 

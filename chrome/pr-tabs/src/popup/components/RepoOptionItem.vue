@@ -18,8 +18,10 @@ function handleOptionClick(): void {
   emit("pick", props.option);
 }
 
-function handleOptionMouseenter(): void {
-  emit("hover", props.option);
+function handleOptionMousemove(event: MouseEvent): void {
+  if (event.movementX !== 0 || event.movementY !== 0) {
+    emit("hover", props.option);
+  }
 }
 </script>
 
@@ -31,7 +33,7 @@ function handleOptionMouseenter(): void {
     role="option"
     :aria-selected="isSelected"
     @click="handleOptionClick"
-    @mouseenter="handleOptionMouseenter"
+    @mousemove="handleOptionMousemove"
   >
     <span class="repo-option-bar" :class="barClass" />
     <span class="repo-option-name">{{ repo }}</span>
