@@ -42,8 +42,10 @@ function handleRowClick(): void {
   emit("go", props.pr.key);
 }
 
-function handleRowMouseenter(): void {
-  emit("hover", props.pr.tabId);
+function handleRowMousemove(event: MouseEvent): void {
+  if (event.movementX !== 0 || event.movementY !== 0) {
+    emit("hover", props.pr.tabId);
+  }
 }
 
 function handleRowKeydown(event: KeyboardEvent): void {
@@ -67,7 +69,7 @@ function handleGoClick(): void {
     :class="rowClass"
     role="option"
     :aria-selected="isSelected"
-    @mouseenter="handleRowMouseenter"
+    @mousemove="handleRowMousemove"
   >
     <button
       data-pr-tab

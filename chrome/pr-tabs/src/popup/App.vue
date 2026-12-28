@@ -89,7 +89,6 @@ const picker = useRepoPicker(ask, input);
 const { repos, repo, suggested, guessUnavailable } = picker;
 const isRepoPickerOpen = ref(false);
 const hasUserMovedRepo = ref(false);
-const hasMouseMoved = ref(false);
 const repoOptions = useRepoOptions({ groups, repos, number });
 const shownRepoOptions = computed(() =>
   isRepoPickerOpen.value && mode.value === "goto" ? repoOptions.value : [],
@@ -213,7 +212,6 @@ function resetSelection(): void {
 
 function handleQueryChanged(): void {
   hasUserMovedRepo.value = false;
-  hasMouseMoved.value = false;
   searchCollapsed.value = new Set();
   resetSelection();
 }
@@ -289,30 +287,18 @@ function openRepo(option: RepoOption): void {
   void go();
 }
 
-function handleMouseMove(): void {
-  hasMouseMoved.value = true;
-}
-
 function handleRepoPick(option: RepoOption): void {
   hasUserMovedRepo.value = true;
   openRepo(option);
 }
 
 function handleRepoHover(option: RepoOption): void {
-  if (!hasMouseMoved.value) {
-    return;
-  }
-
   hasUserMovedRepo.value = true;
   activeIndex.value = selectables.value.findIndex((item) => item.id === option.id);
 }
 
 function handlePrHover(tabId: TabId): void {
   if (isRepoPickerOpen.value) {
-    if (!hasMouseMoved.value) {
-      return;
-    }
-
     hasUserMovedRepo.value = true;
   }
 
@@ -407,7 +393,7 @@ onMounted(handlePopupMounted);
       @clear="handleFieldClear"
     />
     <OpeningProgress :progress="openingProgress" />
-    <section v-if="isListShown" id="popup-list" role="listbox" @mousemove="handleMouseMove">
+    <section v-if="isListShown" id="popup-list" role="listbox">
       <div v-if="hasRepoOptions" role="group" :aria-label="repoSelectLabel">
         <p class="goto-label">{{ openInLabel }}</p>
         <div class="repo-options">

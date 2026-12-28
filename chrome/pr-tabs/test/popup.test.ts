@@ -840,7 +840,7 @@ test("Enter on a hovered open row of a bare number focuses its tab", async () =>
   const field = wrapper.find("#target");
 
   await field.setValue("7");
-  await wrapper.find("#pr-7").trigger("mouseenter");
+  await wrapper.find("#pr-7").trigger("mousemove", { movementX: 1, movementY: 0 });
   await field.trigger("keydown", { key: "Enter" });
   await flushPromises();
   assert.deepEqual(withoutPolls(sent), [{ type: "focusPr", key: "acme/webapp#7" }]);
@@ -979,7 +979,7 @@ test("with nothing stored, first row is highlighted then late numbers move an un
   await flushPromises();
   assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "sparkle");
 
-  await wrapper.find("#repo-docs").trigger("mouseenter");
+  await wrapper.find("#repo-docs").trigger("mousemove", { movementX: 0, movementY: 0 });
   assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "sparkle");
 
   releaseNumbers({ newest: { sparkle: 35517, infra: 857, docs: 100 }, guessUnavailable: false });
@@ -1010,8 +1010,7 @@ test("late repoNumbers do not move the highlight after arrow or real hover", asy
       await field.trigger("keydown", { key: "ArrowDown" });
       await field.trigger("keydown", { key: "ArrowDown" });
     } else {
-      await wrapper.find("#popup-list").trigger("mousemove");
-      await wrapper.find("#repo-docs").trigger("mouseenter");
+      await wrapper.find("#repo-docs").trigger("mousemove", { movementX: 1, movementY: 0 });
     }
     releaseNumbers({ newest: { sparkle: 35517, infra: 857, docs: 100 }, guessUnavailable: false });
     await flushPromises();
