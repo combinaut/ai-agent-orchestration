@@ -86,8 +86,10 @@ const {
 } = useSearchFilter(groups, query);
 const closing = usePrClose({ ask, status, refresh });
 const picker = useRepoPicker(ask, input);
-const { repos, repo, guessUnavailable } = picker;
+const { repos, repo, suggested, guessUnavailable } = picker;
 const isRepoPickerOpen = ref(false);
+const hasUserMovedRepo = ref(false);
+const hasMouseMoved = ref(false);
 const repoOptions = useRepoOptions({ groups, repos, number });
 const shownRepoOptions = computed(() =>
   isRepoPickerOpen.value && mode.value === "goto" ? repoOptions.value : [],
@@ -186,15 +188,41 @@ function handleSettingsRun(): void {
   void chrome.runtime.openOptionsPage();
 }
 
-function resetSelection(): void {
-  const selectsFirst = mode.value === "search" || shownRepoOptions.value.length > 0;
+function suggestedRepoIndex(): number {
+  const target = suggested.value ?? repo.value;
+  const index = selectables.value.findIndex((item) => item.id === `repo-${target}`);
 
-  activeIndex.value = selectsFirst && selectables.value.length > 0 ? 0 : -1;
+  return index >= 0 ? index : 0;
+}
+
+function resetSelection(): void {
+  if (selectables.value.length === 0) {
+    activeIndex.value = -1;
+
+    return;
+  }
+
+  if (shownRepoOptions.value.length > 0) {
+    activeIndex.value = suggestedRepoIndex();
+
+    return;
+  }
+
+  activeIndex.value = mode.value === "search" ? 0 : -1;
 }
 
 function handleQueryChanged(): void {
+  hasUserMovedRepo.value = false;
+  hasMouseMoved.value = false;
   searchCollapsed.value = new Set();
   resetSelection();
+}
+
+function handleSuggestedChanged(): void {
+  if (isRepoPickerOpen.value && !hasUserMovedRepo.value) {
+    picker.suggest();
+    activeIndex.value = suggestedRepoIndex();
+  }
 }
 
 function handleSelectablesChanged(): void {
@@ -210,10 +238,18 @@ function handleActiveChanged(id: string | null): void {
 }
 
 function handleSelectNext(): void {
+  if (isRepoPickerOpen.value) {
+    hasUserMovedRepo.value = true;
+  }
+
   activeIndex.value = Math.min(activeIndex.value + 1, selectables.value.length - 1);
 }
 
 function handleSelectPrevious(): void {
+  if (isRepoPickerOpen.value) {
+    hasUserMovedRepo.value = true;
+  }
+
   activeIndex.value = Math.max(activeIndex.value - 1, 0);
 }
 
@@ -253,15 +289,33 @@ function openRepo(option: RepoOption): void {
   void go();
 }
 
+function handleMouseMove(): void {
+  hasMouseMoved.value = true;
+}
+
 function handleRepoPick(option: RepoOption): void {
+  hasUserMovedRepo.value = true;
   openRepo(option);
 }
 
 function handleRepoHover(option: RepoOption): void {
+  if (!hasMouseMoved.value) {
+    return;
+  }
+
+  hasUserMovedRepo.value = true;
   activeIndex.value = selectables.value.findIndex((item) => item.id === option.id);
 }
 
 function handlePrHover(tabId: TabId): void {
+  if (isRepoPickerOpen.value) {
+    if (!hasMouseMoved.value) {
+      return;
+    }
+
+    hasUserMovedRepo.value = true;
+  }
+
   activeIndex.value = selectables.value.findIndex((item) => item.id === `pr-${tabId}`);
 }
 
@@ -328,6 +382,7 @@ function handlePopupMounted(): void {
 
 watch(input, handleInputChanged);
 watch([() => query.value.text, isRepoPickerOpen, mode], handleQueryChanged);
+watch(suggested, handleSuggestedChanged);
 watch(selectables, handleSelectablesChanged);
 watch(activeId, handleActiveChanged);
 onMounted(handlePopupMounted);
@@ -352,7 +407,7 @@ onMounted(handlePopupMounted);
       @clear="handleFieldClear"
     />
     <OpeningProgress :progress="openingProgress" />
-    <section v-if="isListShown" id="popup-list" role="listbox">
+    <section v-if="isListShown" id="popup-list" role="listbox" @mousemove="handleMouseMove">
       <div v-if="hasRepoOptions" role="group" :aria-label="repoSelectLabel">
         <p class="goto-label">{{ openInLabel }}</p>
         <div class="repo-options">

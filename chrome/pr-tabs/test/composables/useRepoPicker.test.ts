@@ -105,14 +105,14 @@ test("load and ready do not wait for repoNumbers, and guessUnavailable stays fal
   await picker.ready();
 
   assert.deepEqual(picker.repos.value, ["webapp", "api"]);
-  assert.equal(picker.repo.value, "webapp");
+  assert.equal(picker.suggested.value, "webapp");
   assert.equal(picker.guessUnavailable.value, false);
 
   releaseNumbers({ newest: { webapp: 500, api: 2000 }, guessUnavailable: false });
   await pendingNumbers;
   await Promise.resolve();
 
-  assert.equal(picker.repo.value, "api");
+  assert.equal(picker.suggested.value, "api");
   assert.equal(picker.guessUnavailable.value, false);
 });
 

@@ -124,9 +124,10 @@ async function popup(
   mounted.push(wrapper);
 
   await flushPromises();
+  const mountedSent = [...sent];
   sent.length = 0;
 
-  return { wrapper, sent, answers };
+  return { wrapper, sent, mountedSent, answers };
 }
 
 const ACTIONS: readonly ActionCase[] = [
@@ -904,59 +905,120 @@ test("Settings opens the extension options page from the existing menu", async (
   wrapper.unmount();
 });
 
-test("Enter opens the repo list at once when repoNumbers never answers, without guess unavailable", async () => {
+const BEST_REPOS = [
+  "sparkle",
+  "sparkle-scripps",
+  "combinaut-staging-infrastructure",
+  "ai-agent-orchestration",
+];
+const BEST_NEWEST = {
+  "ai-agent-orchestration": 351,
+  "combinaut-staging-infrastructure": 857,
+  "sparkle-scripps": 9029,
+  sparkle: 35517,
+};
+
+test("855 highlights the closest repo above it even when sparkle is first, and Enter opens it", async () => {
+  vi.spyOn(window, "close").mockImplementation(noop);
+  const { wrapper, sent } = await popup(BEST_REPOS, {
+    repos: { repos: BEST_REPOS, selected: "sparkle", show: true, newest: BEST_NEWEST },
+    goTo: { opened: "acme/combinaut-staging-infrastructure#855" },
+  });
+  const field = wrapper.find("#target");
+
+  await field.setValue("855");
+  await field.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+  assert.equal(
+    wrapper.find("[aria-selected=true] .repo-option-name").text(),
+    "combinaut-staging-infrastructure",
+  );
+  await field.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+  assert.deepEqual(withoutPolls(sent), [
+    { type: "pickRepo", repo: "combinaut-staging-infrastructure" },
+    { type: "goTo", input: "855", repo: "combinaut-staging-infrastructure" },
+  ]);
+  wrapper.unmount();
+});
+
+test("Enter opens the repo list with the stored guess when repoNumbers never answers", async () => {
   const never = new Promise<Replies["repoNumbers"]>(() => {});
-  const { wrapper } = await popup(["webapp", "api"], {
-    repos: { repos: ["webapp", "api"], selected: "webapp", show: true, newest: {} },
+  const { wrapper, mountedSent } = await popup(["sparkle", "infra"], {
+    repos: {
+      repos: ["sparkle", "infra"],
+      selected: "sparkle",
+      show: true,
+      newest: { sparkle: 35517, infra: 857 },
+    },
     repoNumbers: never as unknown as Replies["repoNumbers"],
   });
   const field = wrapper.find("#target");
 
-  await field.setValue("1500");
+  await field.setValue("855");
   await field.trigger("keydown", { key: "Enter" });
   await flushPromises();
 
-  assert.deepEqual(
-    wrapper.findAll(".repo-option-name").map((node) => node.text()),
-    ["webapp", "api"],
-  );
-  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "webapp");
+  assert.ok(mountedSent.some((message) => message.type === "repoNumbers"));
+  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "infra");
   assert.equal(wrapper.text().includes("Repo guess unavailable: update the host"), false);
   wrapper.unmount();
 });
 
-test("first row stays highlighted before and after a late repoNumbers reply, and Enter twice opens it", async () => {
-  vi.spyOn(window, "close").mockImplementation(noop);
+test("with nothing stored, first row is highlighted then late numbers move an untouched highlight", async () => {
   const { promise: held, resolve: releaseNumbers } =
     Promise.withResolvers<Replies["repoNumbers"]>();
-  const { wrapper, sent } = await popup(["webapp", "api", "docs"], {
-    repos: { repos: ["webapp", "api", "docs"], selected: "webapp", show: true, newest: {} },
+  const { wrapper } = await popup(["sparkle", "infra", "docs"], {
+    repos: { repos: ["sparkle", "infra", "docs"], selected: "sparkle", show: true, newest: {} },
     repoNumbers: held as unknown as Replies["repoNumbers"],
-    goTo: { opened: "acme/webapp#1500" },
   });
   const field = wrapper.find("#target");
 
-  await field.setValue("1500");
+  await field.setValue("855");
   await field.trigger("keydown", { key: "Enter" });
   await flushPromises();
-  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "webapp");
+  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "sparkle");
 
-  releaseNumbers({ newest: { webapp: 500, api: 2000, docs: 100 }, guessUnavailable: false });
+  await wrapper.find("#repo-docs").trigger("mouseenter");
+  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "sparkle");
+
+  releaseNumbers({ newest: { sparkle: 35517, infra: 857, docs: 100 }, guessUnavailable: false });
   await flushPromises();
 
   assert.deepEqual(
     wrapper.findAll(".repo-option-name").map((node) => node.text()),
-    ["webapp", "api", "docs"],
+    ["sparkle", "infra", "docs"],
   );
-  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "webapp");
-
-  await field.trigger("keydown", { key: "Enter" });
-  await flushPromises();
-  assert.deepEqual(withoutPolls(sent), [
-    { type: "pickRepo", repo: "webapp" },
-    { type: "goTo", input: "1500", repo: "webapp" },
-  ]);
+  assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "infra");
   wrapper.unmount();
+});
+
+test("late repoNumbers do not move the highlight after arrow or real hover", async () => {
+  for (const touch of ["arrow", "hover"] as const) {
+    const { promise: held, resolve: releaseNumbers } =
+      Promise.withResolvers<Replies["repoNumbers"]>();
+    const { wrapper } = await popup(["sparkle", "infra", "docs"], {
+      repos: { repos: ["sparkle", "infra", "docs"], selected: "sparkle", show: true, newest: {} },
+      repoNumbers: held as unknown as Replies["repoNumbers"],
+    });
+    const field = wrapper.find("#target");
+
+    await field.setValue("855");
+    await field.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    if (touch === "arrow") {
+      await field.trigger("keydown", { key: "ArrowDown" });
+      await field.trigger("keydown", { key: "ArrowDown" });
+    } else {
+      await wrapper.find("#popup-list").trigger("mousemove");
+      await wrapper.find("#repo-docs").trigger("mouseenter");
+    }
+    releaseNumbers({ newest: { sparkle: 35517, infra: 857, docs: 100 }, guessUnavailable: false });
+    await flushPromises();
+
+    assert.equal(wrapper.find("[aria-selected=true] .repo-option-name").text(), "docs", touch);
+    wrapper.unmount();
+  }
 });
 
 test("a failed repoNumbers reply shows the guess unavailable hint", async () => {

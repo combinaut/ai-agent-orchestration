@@ -371,21 +371,33 @@ test("a repo whose newest number is below the typed number never qualifies", () 
   );
 });
 
-test("the selected repo is kept when its newest number reaches the typed number", () => {
-  const newest = { a: 1000, b: 5000 };
+test("the smallest qualifying repo wins, even when another repo was used last", () => {
+  const repos = [
+    "sparkle",
+    "sparkle-scripps",
+    "combinaut-staging-infrastructure",
+    "ai-agent-orchestration",
+  ];
+  const newest = {
+    "ai-agent-orchestration": 351,
+    "combinaut-staging-infrastructure": 857,
+    "sparkle-scripps": 9029,
+    sparkle: 35517,
+  };
 
-  assert.equal(suggestedRepo(["a", "b"], 900, { fallback: "b", newest }), "b");
+  assert.equal(
+    suggestedRepo(repos, 855, { fallback: "sparkle", newest }),
+    "combinaut-staging-infrastructure",
+  );
+  assert.equal(
+    suggestedRepo(["b", "a"], 900, { fallback: "b", newest: { a: 1000, b: 1000 } }),
+    "b",
+  );
 });
 
-test("otherwise the qualifying repo with the smallest newest number wins", () => {
-  const newest = { a: 850, b: 5000, c: 2000 };
-
-  assert.equal(suggestedRepo(["a", "b", "c"], 900, { fallback: "a", newest }), "c");
-});
-
-test("with no qualifying repo the selected repo stays", () => {
-  assert.equal(suggestedRepo(["b", "a"], 999, { fallback: "a", newest: { a: 100, b: 200 } }), "a");
-  assert.equal(suggestedRepo(["b", "a"], 999, { fallback: "a", newest: {} }), "a");
+test("with no qualifying repo or no numbers the first row is selected", () => {
+  assert.equal(suggestedRepo(["b", "a"], 999, { fallback: "a", newest: { a: 100, b: 200 } }), "b");
+  assert.equal(suggestedRepo(["b", "a"], 999, { fallback: "a", newest: {} }), "b");
 });
 
 test("repos without a cached newest number are skipped", () => {

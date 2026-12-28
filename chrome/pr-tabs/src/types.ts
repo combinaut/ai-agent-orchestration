@@ -508,6 +508,7 @@ export interface ServiceWorker {
 export interface RepoPicker {
   repos: ComputedRef<RepoName[]>;
   repo: Ref<RepoName>;
+  suggested: ComputedRef<RepoName | null>;
   available: ComputedRef<boolean>;
   guessUnavailable: ComputedRef<boolean>;
   load: () => Promise<void>;
