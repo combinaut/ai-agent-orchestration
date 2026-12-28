@@ -147,6 +147,7 @@ fn park() -> ! {
     }
 }
 fn cancel() {
+    use rustix::event::{PollFd, PollFlags, poll};
     use rustix::process::{Pid, Signal, kill_process};
     use std::os::unix::net::UnixListener;
     let root = tempfile::tempdir().unwrap();
@@ -172,6 +173,9 @@ fn cancel() {
     kill_process(Pid::from_child(&child), Signal::TERM).unwrap();
     assert_eq!(child.wait().unwrap().code(), Some(143));
     socket.set_nonblocking(true).unwrap();
+    let mut fds = [PollFd::new(&socket, PollFlags::IN)];
+    let timeout = std::time::Duration::from_secs(2).try_into().unwrap();
+    assert_eq!(poll(&mut fds, Some(&timeout)).unwrap(), 1);
     assert_eq!(std::io::Read::read(&mut &socket, &mut [0]).unwrap(), 0);
     lock.try_lock().unwrap();
     assert!(!root.path().join("github-write-holder.json").exists());

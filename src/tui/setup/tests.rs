@@ -42,7 +42,7 @@ pub(super) fn configured_wizard(config: &str, first: bool) -> App {
 fn sample_done_checks(gh_ok: bool) -> Vec<crate::external::doctor::DoneCheck> {
     use crate::external::doctor::DoneCheck;
     vec![
-        DoneCheck::good(format!("orch {} installed", env!("CARGO_PKG_VERSION"))),
+        DoneCheck::good("orch 1.2.1 installed"),
         DoneCheck::good("Herdr reloaded · sidebar on"),
         DoneCheck::good("Claude Code signed in"),
         DoneCheck::good("Hooks and skills in place"),
