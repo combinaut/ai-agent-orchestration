@@ -9,3 +9,5 @@ Each binary is named `orch-<Rust target>`. Each checksum file is named `orch-<Ru
 The Homebrew job opens a formula update PR in `combinaut/homebrew-tap`. It needs `HOMEBREW_TAP_TOKEN` with contents and pull-request write access to that repository. With the secret absent, the job records that it skipped the tap update. The formula becomes available after the tap PR lands.
 
 If a build or upload fails, the release remains a draft. Re-run the failed jobs in the original run to finish publishing that draft.
+
+The **Publish site** workflow builds the project page, the docs and both installers when `site/`, `docs/` or `get.sh` change, and deploys from `main` only. To build locally, put mdBook 0.5.4 and Lychee on your `PATH`, run `sh site/build.sh _site` with a new output folder, then serve it from its root.

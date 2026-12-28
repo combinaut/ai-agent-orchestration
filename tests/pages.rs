@@ -1,8 +1,21 @@
 //! Checks the staged GitHub Pages artifact.
-use std::{fs, process::Command};
+use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+
+/// Stand-ins for the pinned mdBook and Lychee; `mdbook build` copies the staged sources.
+fn fake_tools(dir: &Path) -> String {
+    let mdbook = "#!/bin/sh\n\
+        [ \"$1\" = --version ] && { echo 'mdbook v0.5.4'; exit 0; }\n\
+        cp -R \"$2/docs\" \"$4\"\n";
+    for (name, script) in [("mdbook", mdbook), ("lychee", "#!/bin/sh\n")] {
+        let path = dir.join(name);
+        fs::write(&path, script).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    format!("{}:/usr/bin:/bin", dir.display())
+}
 
 #[test]
-fn pages_serves_the_installer_verbatim() {
+fn pages_stages_the_site_and_installers() {
     let dir = tempfile::tempdir().unwrap();
     let site = dir.path().join("_site");
     let output = Command::new("sh")
@@ -10,11 +23,10 @@ fn pages_serves_the_installer_verbatim() {
         .arg(&site)
         .env_clear()
         .env("HOME", dir.path())
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", fake_tools(dir.path()))
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
-    assert_eq!(fs::read_dir(&site).unwrap().count(), 4);
     assert_eq!(
         fs::read(site.join("install-pre")).unwrap(),
         include_bytes!("../site/install-pre.sh")
@@ -27,8 +39,17 @@ fn pages_serves_the_installer_verbatim() {
         fs::read_to_string(site.join("CNAME")).unwrap(),
         "orch.combinaut.com\n"
     );
-    let index = fs::read_to_string(site.join("index.html")).unwrap();
-    assert!(index.contains(r#"http-equiv="refresh" content="0; url=https://github.com/combinaut/ai-agent-orchestration""#));
+    for page in ["index.html", "style.css", "site.js"] {
+        assert_eq!(
+            fs::read(site.join(page)).unwrap(),
+            fs::read(Path::new("site").join(page)).unwrap()
+        );
+    }
+    let summary = fs::read_to_string(site.join("docs/SUMMARY.md")).unwrap();
+    assert!(summary.contains("](installer.md)"));
+    let installer = fs::read_to_string(site.join("docs/installer.md")).unwrap();
+    assert!(!installer.contains("](../"), "{installer}");
+    assert!(!site.join("docs/assets/screens/capture.cjs").exists());
 }
 
 #[test]

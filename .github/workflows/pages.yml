@@ -1,4 +1,4 @@
-name: Publish installer
+name: Publish site
 
 on:
   push:
@@ -7,12 +7,19 @@ on:
       - .github/workflows/pages.yml
       - get.sh
       - 'site/**'
+      - 'docs/**'
+  pull_request:
+    paths:
+      - .github/workflows/pages.yml
+      - get.sh
+      - 'site/**'
+      - 'docs/**'
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -25,7 +32,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Stage the installer site
+      - name: Install mdBook
+        env:
+          MDBOOK_URL: https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-musl.tar.gz
+          MDBOOK_SHA256: 5222beabd3e37dc5be0d18ff99b79058469354db5c220153a1b92db5ba12be89
+        run: |
+          curl -fsSL "$MDBOOK_URL" -o "$RUNNER_TEMP/mdbook.tar.gz"
+          echo "$MDBOOK_SHA256  $RUNNER_TEMP/mdbook.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/bin"
+          tar xzf "$RUNNER_TEMP/mdbook.tar.gz" -C "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Install lychee
+        env:
+          LYCHEE_URL: https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz
+          LYCHEE_SHA256: 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
+        run: |
+          curl -fsSL "$LYCHEE_URL" -o "$RUNNER_TEMP/lychee.tar.gz"
+          echo "$LYCHEE_SHA256  $RUNNER_TEMP/lychee.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/lychee.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/bin" lychee-x86_64-unknown-linux-gnu/lychee
+      - name: Stage the site
         run: sh site/build.sh _site
       - name: Check installer bytes
         run: |
