@@ -7,30 +7,34 @@ fn worktree_results() {
     for (width, height) in [(94, 28), (80, 30)] {
         let (mut app, _home) = fixture();
         app.doctor.enter(Mode::Result);
-        let mut log = String::new();
-        for (path, count) in [
-            ("/projects/ai-agent-orchestration", 3),
-            (CLONE, 4),
-            ("/projects/sparkle", 1),
-        ] {
-            let args = vec!["prune".into(), path.into(), "a".repeat(64)];
-            app.doctor
-                .report
-                .push(result::Step::command("Worktrees", &args, "Prune"));
-            write!(
-                log,
-                "Running prune {path}\nPruned {count} records in {path}\nCompleted prune {path}\n"
-            )
-            .unwrap();
-        }
-        app.doctor.log = Some(log);
-        app.doctor.update_steps(pruned(&[3, 4, 1]));
+        worktrees(&mut app);
         insta::assert_snapshot!(format!("removed_{width}"), picture(&mut app, width, height));
         check_log(&mut app, width, height);
         fail_watchers(&mut app);
         insta::assert_snapshot!(format!("failed_{width}"), picture(&mut app, width, height));
     }
 }
+fn worktrees(app: &mut App) {
+    let mut log = String::new();
+    for (path, count) in [
+        ("/projects/ai-agent-orchestration", 3),
+        (CLONE, 4),
+        ("/projects/sparkle", 1),
+    ] {
+        let args = vec!["prune".into(), path.into(), "a".repeat(64)];
+        app.doctor
+            .report
+            .push(result::Step::command("Worktrees", &args, "Prune"));
+        write!(
+            log,
+            "Running prune {path}\nPruned {count} records in {path}\nCompleted prune {path}\n"
+        )
+        .unwrap();
+    }
+    app.doctor.log = Some(log);
+    app.doctor.update_steps(pruned(&[3, 4, 1]));
+}
+
 #[test]
 fn duplicate_folder_names_keep_their_paths() {
     let (mut app, _home) = fixture();

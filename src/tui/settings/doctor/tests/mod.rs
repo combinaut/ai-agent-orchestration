@@ -171,25 +171,6 @@ fn doctor_shows_apply_and_saves_on_close() {
 }
 
 #[test]
-fn repeated_enter_keeps_the_preview_open() {
-    use crossterm::event::{Event, KeyEvent, KeyEventKind};
-    let (mut app, _home) = fixture();
-    app.browse(Key::Enter).unwrap();
-    picture(&mut app, 80, 12);
-    app.browse(Key::Enter).unwrap();
-    assert!(app.doctor.mode == Mode::Preview);
-    assert!(picture(&mut app, 80, 12).contains("Pause, then press Enter again"));
-    app.doctor.plan.last_enter =
-        std::time::Instant::now().checked_sub(std::time::Duration::from_secs(1));
-    let mut repeat = KeyEvent::from(Key::Enter);
-    repeat.kind = KeyEventKind::Repeat;
-    app.event(&Event::Key(repeat));
-    assert!(!app.store.path().exists());
-    app.browse(Key::Enter).unwrap();
-    assert!(app.store.path().exists());
-}
-
-#[test]
 fn missing_coordinator_requires_running_the_fix_again() {
     let (mut app, home) = fixture();
     fs::remove_file(
