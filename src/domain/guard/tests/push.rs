@@ -69,6 +69,7 @@ fn check_triples() {
         let join = JOINS[i % JOINS.len()];
         check_pushes(&format!("{a}{join}{b}{join}{c}{join}git push"));
     }
+    check_pushes("source env.sh\ngit add -A\ngit commit -am x\ngit push");
 }
 
 fn check_pushes(line: &str) {
