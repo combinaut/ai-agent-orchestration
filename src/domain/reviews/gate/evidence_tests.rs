@@ -152,3 +152,19 @@ fn record_id_ignores_key_order_and_escapes() {
         hex::encode(Sha256::digest(r#"{"a":{"x":2,"y":1},"z":"café"}"#))
     );
 }
+
+#[test]
+fn fenced_opener_keeps_later_citation() {
+    let id = "a".repeat(64);
+    let body = format!("~~~\n<!--\n~~~\n\nSweep record: {id}");
+    assert_eq!(disputes::citation(&body).unwrap(), Some(id));
+}
+
+#[test]
+fn indented_examples_are_not_citations() {
+    let id = "a".repeat(64);
+    for prefix in ["    ", "\t"] {
+        let body = format!("{prefix}Sweep record: {id}");
+        assert_eq!(disputes::citation(&body).unwrap(), None);
+    }
+}

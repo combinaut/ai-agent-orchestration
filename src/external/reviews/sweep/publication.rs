@@ -15,8 +15,8 @@ use std::{
 use tempfile::NamedTempFile;
 pub(super) fn paths(pr: &Pr, head: &str, output: Option<&Path>) -> Outcome<Vec<PathBuf>> {
     let cache = super::super::cache_root().ok_or_else(|| fail("missing HOME"))?;
-    let path = cache
-        .join("review-prs/sweeps")
+    let root = cache.join("review-prs/sweeps");
+    let path = root
         .join(&pr.repo)
         .join(pr.number.to_string())
         .join(format!("{head}.json"));
@@ -28,7 +28,7 @@ pub(super) fn paths(pr: &Pr, head: &str, output: Option<&Path>) -> Outcome<Vec<P
     outside(&path, &top, "the record cache")?;
     if let Some(file) = &output {
         outside(file, &top, "--record")?;
-        if file.parent() == path.parent() {
+        if file.starts_with(resolve(&root)?) {
             return Err(fail("--record must be outside the sweep cache"));
         }
     }
@@ -36,7 +36,11 @@ pub(super) fn paths(pr: &Pr, head: &str, output: Option<&Path>) -> Outcome<Vec<P
 }
 fn resolve_parent(path: &Path) -> Outcome<PathBuf> {
     let parent = path.parent().ok_or_else(|| fail("missing parent"))?;
-    let existing = parent
+    let name = path.file_name().ok_or_else(|| fail("missing filename"))?;
+    Ok(resolve(parent)?.join(name))
+}
+fn resolve(path: &Path) -> Outcome<PathBuf> {
+    let existing = path
         .ancestors()
         .find(|p| p.exists())
         .ok_or_else(|| fail("missing parent"))?;
