@@ -11,6 +11,7 @@ pub(super) fn citations() {
     wrong_base["base"] = json!("c".repeat(40));
     for (name, selected, other, reason) in [
         ("fix", &fix, &nit, "undisputed: 7/F"),
+        ("indented", &fix, &nit, "undisputed: 7/F"),
         ("nit", &nit, &fix, "allows APPROVE"),
         ("dispute", &fix, &fix, "allows APPROVE"),
         ("missing", &fix, &nit, "missing"),
@@ -25,14 +26,13 @@ pub(super) fn citations() {
 
 fn check_citation(name: &str, selected: &Value, other: &Value, reason: &str) {
     let mut f = Fixture::new();
-    let mut body = format!("Sweep record: {}", hash(selected));
-    if name == "dispute" {
-        body.push('\n');
-        body.push_str(DISPUTE);
-    }
-    if name == "legacy" {
-        body.clear();
-    }
+    let citation = format!("Sweep record: {}", hash(selected));
+    let body = match name {
+        "indented" => format!("    <!--\n\n{citation}"),
+        "dispute" => format!("{citation}\n{DISPUTE}"),
+        "legacy" => String::new(),
+        _ => citation,
+    };
     f.data["reviews"][0]["body"] = json!(body);
     f.data["submitted"] = json!([{"id":2,"user":{"login":"me"},"commit_id":HEAD,"state":"APPROVED","submitted_at":"1","body":body},{"user":{"login":"me"},"commit_id":HEAD,"state":"COMMENTED","submitted_at":"2","body":DISPUTE}]);
     let mut posted = selected.clone();

@@ -50,12 +50,15 @@ fn visible(body: &str, comment: &Regex, list: &Regex, citation: bool) -> Vec<Str
     let mut hidden = false;
     body.lines()
         .filter_map(|line| {
-            let indented =
-                line.starts_with("    ") || line.trim_start_matches(' ').starts_with('\t');
             let mut line = line;
             if hidden {
                 line = line.split_once("-->")?.1;
                 hidden = false;
+            }
+            let indented =
+                line.starts_with("    ") || line.trim_start_matches(' ').starts_with('\t');
+            if citation && indented && md.fence.is_empty() {
+                return None;
             }
             let line = if md.fence.is_empty() {
                 strip_comments(line, comment, &mut hidden)
@@ -65,7 +68,7 @@ fn visible(body: &str, comment: &Regex, list: &Regex, citation: bool) -> Vec<Str
             let listed = list.is_match(&line);
             let line = list.replace(&line, "");
             let text = line.trim_start();
-            if !md.visible(text, listed) || citation && indented {
+            if !md.visible(text, listed) {
                 return None;
             }
             Some(text.to_owned())
