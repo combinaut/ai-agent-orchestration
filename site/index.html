@@ -1,122 +1,127 @@
 <!doctype html>
 <html lang="en" data-theme="dark">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>orch: run a team of AI coding agents from one terminal</title>
-  <meta name="description" content="orch lets you give a Coordinator a goal and follow a team of Claude, Codex and Gemini workers in Herdr, each in its own pane and Git worktree.">
-  <link rel="stylesheet" href="style.css">
-  <script src="site.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>orch: run a whole team of AI coding agents from one terminal</title>
+<meta name="description" content="You give the Coordinator a goal, and follow the work in Herdr. Claude, Codex and Gemini workers each get their own pane and Git worktree.">
+<link rel="stylesheet" href="style.css">
+<script src="site.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <div class="wrap">
-  <header class="top">
-    <a class="brand" href="/">orch</a>
-    <a class="nav" href="/docs/">Docs</a>
-    <a class="nav" href="https://github.com/combinaut/ai-agent-orchestration">GitHub</a>
-    <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch between dark and light theme">Theme</button>
-  </header>
+<header class="top">
+  <a class="brand" href="/">orch</a>
+  <a href="/docs/">Docs</a>
+  <a href="https://github.com/combinaut/ai-agent-orchestration">GitHub</a>
+  <button type="button" id="theme" hidden>Light</button>
+</header>
+<main id="main">
+<div class="head">
+  <h1>Run a whole team of AI coding agents from one terminal.</h1>
+  <p>You give the Coordinator a goal, and follow the work in Herdr.</p>
+</div>
 
-  <main id="main">
-    <section class="hero" id="top">
-      <h1>A whole team of AI coding agents, one terminal.</h1>
-      <p class="lead">Give the Coordinator a goal. Follow the work in Herdr.</p>
-      <div class="install" id="install">
-        <div class="cmd"><code id="cmd-curl">curl -fsSL https://orch.combinaut.com/install | bash</code><button type="button" data-copy="cmd-curl" aria-label="Copy the install command">Copy</button></div>
-        <div class="cmd"><code id="cmd-brew">brew install combinaut/tap/orch</code><button type="button" data-copy="cmd-brew" aria-label="Copy the Homebrew command">Copy</button></div>
-        <p class="note">Use either line. The curl line opens the setup wizard. After Homebrew, run <code>orch setup</code>.</p>
+<div class="term" id="scene" role="group" aria-label="Example Herdr screen: architects and their workers on the left, the Coordinator and your to-do list on the right">
+  <div class="bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Herdr</span></div>
+  <div class="herdr">
+    <div class="side">
+      <p class="lab">spaces</p>
+      <p class="here"><i aria-hidden="true">○</i> Coordinator</p>
+      <p class="lab">agents <b>fixed</b></p>
+      <ul class="group wide" style="--g:#4a8bd8"><li class="work"><i class="v cl" aria-hidden="true">􂀀</i><span class="s" aria-hidden="true"></span><span>Architect::Catalog<span class="sr">, Claude, working</span></span></li><li class="work"><i class="v cx" aria-hidden="true">􂀏</i><span class="s" aria-hidden="true"></span><span>Search filters<span class="sr">, Codex, working</span></span></li><li class="done"><i class="v ge" aria-hidden="true">􂀎</i><span class="s" aria-hidden="true"></span><span>Product cards<span class="sr">, Gemini, done</span></span></li><li class="work"><i class="v cl" aria-hidden="true">􂀀</i><span class="s" aria-hidden="true"></span><span>Stock badges<span class="sr">, Claude, working</span></span></li></ul><ul class="group" style="--g:#a56bdc"><li class="work"><i class="v cl" aria-hidden="true">􂀀</i><span class="s" aria-hidden="true"></span><span>Architect::Billing<span class="sr">, Claude, working</span></span></li><li class="ask"><i class="v cl" aria-hidden="true">􂀀</i><span class="s" aria-hidden="true"></span><span>Tax rules<span class="sr">, Claude, waiting for you</span></span></li><li class="done"><i class="v cx" aria-hidden="true">􂀏</i><span class="s" aria-hidden="true"></span><span>Invoice tests<span class="sr">, Codex, done</span></span></li></ul><ul class="group wide" style="--g:#b87d33"><li class="ask"><i class="v ge" aria-hidden="true">􂀎</i><span class="s" aria-hidden="true"></span><span>Architect::Delivery<span class="sr">, Gemini, waiting for you</span></span></li><li class="done"><i class="v cx" aria-hidden="true">􂀏</i><span class="s" aria-hidden="true"></span><span>Tracking links<span class="sr">, Codex, done</span></span></li></ul><ul class="group" style="--g:#28a08f"><li class="work new"><i class="v cl" aria-hidden="true">􂀀</i><span class="s" aria-hidden="true"></span><span>Architect::Checkout<span class="sr">, Claude, working</span></span></li><li class="done new"><i class="v cl" aria-hidden="true">􂀀</i><span class="s" aria-hidden="true"></span><span>Fix the checkout test<span class="sr">, Claude, done</span></span></li><li class="work new"><i class="v cx" aria-hidden="true">􂀏</i><span class="s" aria-hidden="true"></span><span>Review the fix<span class="sr">, Codex, working</span></span></li></ul>
+    </div>
+    <div class="main">
+      <div class="pane">
+        <p class="tab">Coordinator</p>
+        <div class="prompt"><span aria-hidden="true">›</span><p><span id="typed">Find out why the checkout test fails and have a second agent review the fix.</span><span class="cur" aria-hidden="true"></span></p></div>
       </div>
-    </section>
-
-    <section aria-labelledby="gives">
-      <h2 id="gives">What orch does</h2>
-      <ul class="benefits">
-        <li><h3>Work in parallel</h3>Several changes at once. Each worker gets its own pane and Git worktree.</li>
-        <li><h3>One to-do list</h3>See who needs an answer and respond from one place.</li>
-        <li><h3>No polling</h3>Follow pull requests and CI results without checking GitHub.</li>
-        <li><h3>Safe shell</h3>Set limits on risky shell commands with the <a href="/docs/bash-guard.html">Bash guard</a>.</li>
-      </ul>
-    </section>
-
-    <section aria-labelledby="how">
-      <h2 id="how">How it fits together</h2>
-      <p class="lead">You talk to the Coordinator. It hands each goal to an architect, and the architect runs the workers.</p>
-      <figure>
-        <div class="diagram">
-        <img class="dark-only" src="docs/assets/organigram-dark.svg" width="900" height="480" alt="You direct the Coordinator, who routes work to one architect per initiative. Architects dispatch Claude, Codex, or Gemini workers, each in its own Herdr pane and worktree. The guard checks every shell command sent by agent hooks. Watchers report pull request updates, CI results, and worker events to the architect.">
-        <img class="light-only" src="docs/assets/organigram-light.svg" width="900" height="480" alt="You direct the Coordinator, who routes work to one architect per initiative. Architects dispatch Claude, Codex, or Gemini workers, each in its own Herdr pane and worktree. The guard checks every shell command sent by agent hooks. Watchers report pull request updates, CI results, and worker events to the architect.">
-        </div>
-        <figcaption>Which model gets the next task? The architect picks the best fit. <a href="/docs/models.html">See how model selection works.</a></figcaption>
-      </figure>
-    </section>
-
-    <section aria-labelledby="start-title" id="start">
-      <h2 id="start-title">Quick start</h2>
-      <ol class="steps">
-        <li>
-          <h3>Install</h3>
-          <p>Use the install line at the top of this page.</p>
-        </li>
-        <li>
-          <h3>Set up</h3>
-          <div class="cmd"><code id="s-setup">orch setup</code><button type="button" data-copy="s-setup" aria-label="Copy orch setup">Copy</button></div>
-          <p style="margin-top:.9rem">Open the <a href="/docs/installer.html">setup wizard</a>, select your AI tools, review the plan and apply it. Restart your terminal and Herdr if asked.</p>
-          <figure><a class="zoom" href="docs/assets/screens/setup.png"><img loading="lazy" src="docs/assets/screens/setup.png" width="2400" height="1440" alt="Setup model picker with Claude Opus 5.6 selected as the default."></a></figure>
-        </li>
-        <li>
-          <h3>Start working</h3>
-          <p>Press <kbd>Enter</kbd> at the end of setup to start. To start later, run this from your terminal or a Herdr pane.</p>
-          <div class="cmd"><code id="s-start">orch start</code><button type="button" data-copy="s-start" aria-label="Copy orch start">Copy</button></div>
-          <p style="margin-top:.9rem">Herdr opens with Claude Code running <code>/coordinate</code>, or focuses the Coordinator if it is already running. To start manually, run <code>herdr</code>, launch <code>claude</code> in a pane and enter <code>/coordinate</code>.</p>
-          <p style="margin-top:.9rem">Then say what you want, for example:</p>
-          <div class="cmd"><code id="s-prompt" style="white-space:normal">Find out why the checkout test fails and have a second agent review the fix.</code><button type="button" data-copy="s-prompt" aria-label="Copy the example prompt">Copy</button></div>
-        </li>
-      </ol>
-      <figure>
-        <a class="zoom" href="docs/assets/screens/herdr-sidebar.png"><img loading="lazy" src="docs/assets/screens/herdr-sidebar.png" width="2400" height="1440" alt="Herdr sidebar with groups of agents beside the Coordinator's checkout test prompt."></a>
-        <figcaption><strong>?</strong> waiting for you · spinner: working · <strong>✓</strong> done</figcaption>
-      </figure>
-    </section>
-
-    <section aria-labelledby="architects">
-      <h2 id="architects">Working with architects</h2>
-      <div class="two">
-        <ul class="bullets">
-          <li>Talk only to the Coordinator or an architect. Worker panes are yours to watch.</li>
-          <li>Each goal has an architect in its own Herdr workspace. Talk to it directly or through the Coordinator.</li>
-          <li>The architect plans, starts workers, gets an independent review from another AI family when available, and opens pull requests.</li>
-        </ul>
-        <ul class="bullets">
-          <li>It asks before widening scope or merging a named PR.</li>
-          <li>Its questions also appear in the to-do list. Press <kbd>prefix</kbd>+<kbd>t</kbd> in Herdr.</li>
-          <li>It keeps an initiative page and writes a handoff so a fresh session can pick up. <a href="/docs/architecture.html">Read the architecture guide.</a></li>
-        </ul>
+      <div class="pane">
+        <p class="meta">To-do</p>
+        <ol class="todo">
+          <li class="on"><b><span class="sr">Selected: </span>Architect::Billing [1]</b><span>Merge approved for 128 after reviews [PR on GitHub]</span><span class="ans">Answer: </span></li>
+          <li class="wide"><b>Architect::Catalog [2]</b><span>Include seasonal filter tags in the search index or ship in a follow-up PR?</span></li>
+          <li class="wide"><b>Architect::Delivery [3]</b><span>Keep retry backoff at 30s for webhook callbacks or cap at 10s?</span></li>
+        </ol>
       </div>
-    </section>
+    </div>
+  </div>
+</div>
+<div class="under">
+  <p class="legend"><b>?</b> waiting for you &nbsp; <b aria-hidden="true">⠹</b><span class="sr">spinner</span> working &nbsp; <b>✓</b> done</p>
+  <button class="motion" type="button" id="motion" hidden>Pause motion</button>
+</div>
 
-    <section aria-labelledby="see">
-      <h2 id="see">A look around</h2>
-      <div class="gallery">
-        <figure><a class="zoom" href="docs/assets/screens/todo.png"><img loading="lazy" src="docs/assets/screens/todo.png" width="2400" height="1440" alt="To-do list with a queued answer."></a><figcaption>The <a href="/docs/todo.html">to-do list</a> collects questions for you.</figcaption></figure>
-        <figure><a class="zoom" href="docs/assets/screens/ai-usage.png"><img loading="lazy" src="docs/assets/screens/ai-usage.png" width="2400" height="1440" alt="AI usage by provider."></a><figcaption>Compare <a href="/docs/usage.html">quotas and reset times</a> across providers.</figcaption></figure>
-        <figure><a class="zoom" href="docs/assets/screens/usage-warning.png"><img loading="lazy" src="docs/assets/screens/usage-warning.png" width="2400" height="1440" alt="Quota warning with a suggested provider switch."></a><figcaption>A warning offers to switch new workers before a quota runs out.</figcaption></figure>
-        <figure><a class="zoom" href="docs/assets/screens/sidebar-settings.png"><img loading="lazy" src="docs/assets/screens/sidebar-settings.png" width="2400" height="1440" alt="Settings page list and the Order &amp; colours page."></a><figcaption>Open <strong>Order &amp; colours</strong> under <strong>Sidebar</strong> in <a href="/docs/settings.html">Settings</a>.</figcaption></figure>
-        <figure><a class="zoom" href="docs/assets/screens/status-line-settings.png"><img loading="lazy" src="docs/assets/screens/status-line-settings.png" width="2400" height="1440" alt="Status line settings with block controls and a live preview."></a><figcaption>Open <strong>Status line</strong> in Settings to choose and order <a href="/docs/status-line.html">status line blocks</a>.</figcaption></figure>
-        <figure><a class="zoom" href="docs/assets/screens/updater.png"><img loading="lazy" src="docs/assets/screens/updater.png" width="2400" height="1440" alt="Updater with release notes and reminder options."></a><figcaption>The <a href="/docs/updater.html">updater</a> shows release notes before you install.</figcaption></figure>
-      </div>
-    </section>
+<div class="install" id="install">
+  <div class="cmd"><code id="curl">curl -fsSL https://orch.combinaut.com/install | bash</code><button type="button" data-copy="curl" hidden aria-label="Copy the install command">Copy</button></div>
+  <p>With Homebrew: <code>brew install combinaut/tap/orch</code>, then <code>orch setup</code>.<br>The curl line opens the setup wizard by itself. <a href="/docs/installer.html">Install guide</a></p>
+</div>
 
-    <section aria-labelledby="more">
-      <h2 id="more">Read more</h2>
-      <p class="lead">Every guide is in the docs, with search.</p>
-      <div class="buttons">
-        <a class="btn primary" href="/docs/">Open the docs</a>
-        <a class="btn" href="https://github.com/combinaut/ai-agent-orchestration">View on GitHub</a>
+<section class="s" aria-labelledby="does">
+  <h2 id="does">What orch does</h2>
+  <dl class="does">
+    <div><dt>Works on several changes at once</dt><dd>Each worker gets its own pane and Git worktree, a separate copy of your code.</dd></div>
+    <div><dt>Collects every question</dt><dd>See who needs an answer and respond from one to-do list.</dd></div>
+    <div><dt>Watches pull requests</dt><dd>Follow pull requests and CI results without checking GitHub yourself.</dd></div>
+    <div><dt>Guards the shell</dt><dd>Set limits on risky shell commands with the <a href="/docs/bash-guard.html">Bash guard</a>.</dd></div>
+  </dl>
+</section>
+
+<section class="s" aria-labelledby="who">
+  <h2 id="who">Who does what</h2>
+  <div class="tree">
+    <strong>You</strong>
+    <p>Say what you want. Answer questions. Watch any pane you like.</p>
+    <ol><li><strong>Coordinator</strong>
+      <p>Takes your goal and hands it to an architect.</p>
+      <ol><li><strong>Architect</strong>, one for each goal
+        <p>Plans the work, starts workers and opens pull requests. Asks you before it widens the scope or merges a named PR.</p>
+        <ol>
+          <li><strong>Workers</strong>
+            <p><i class="v cl" aria-hidden="true">􂀀</i>Claude &nbsp; <i class="v cx" aria-hidden="true">􂀏</i>Codex &nbsp; <i class="v ge" aria-hidden="true">􂀎</i>Gemini</p>
+            <p>The architect <a href="/docs/models.html">picks the best fit</a> for each task.</p></li>
+          <li><strong>Reviewer</strong>
+            <p>A worker from another AI family checks the result, when one is available.</p></li>
+        </ol></li></ol></li></ol>
+  </div>
+</section>
+
+<section class="s" aria-labelledby="keys">
+  <h2 id="keys">Two keys worth knowing</h2>
+  <div class="keys">
+    <div class="keyrow">
+      <div><kbd>prefix</kbd> + <kbd>t</kbd><h3>Your to-do list</h3><p>Pick a question, press <strong>a</strong> and type your answer. <a href="/docs/todo.html">More on the to-do list</a></p></div>
+      <div class="term scr" role="group" aria-label="Example to-do list">
+        <p class="meta">3 open · 0 on reminder</p>
+        <ol class="todo">
+          <li><b>Architect::Tooling [1]</b><span>Which PR to open first (131 or 120)</span></li>
+          <li class="on"><b><span class="sr">Selected: </span>Architect::Delivery [2]</b><span>Keep retry backoff at 30s for webhook callbacks or cap at 10s?</span><span class="ans">Answer: cap at 10s<span class="cur" aria-hidden="true"></span></span></li>
+          <li><b>Architect::Setup [3]</b><span>Audit done: 12 fixes ranked; say which to start</span></li>
+        </ol>
+        <p class="meta" style="margin-top:16px">Enter sends · Esc cancels</p>
       </div>
-    </section>
-  </main>
-  <dialog id="zoomed" aria-label="Large screenshot"><form method="dialog"><button class="icon-btn">Close</button></form><img alt=""></dialog>
+    </div>
+    <div class="keyrow">
+      <div><kbd>prefix</kbd> + <kbd>shift</kbd> + <kbd>u</kbd><h3>What each AI has left</h3><p>Compare quotas and reset times. If one is likely to run out, orch offers to switch new workers to another. <a href="/docs/usage.html">More on usage</a></p></div>
+      <div class="term scr" role="group" aria-label="Example AI usage screen">
+        <div class="quota"><h4 class="cl-c"><i class="v cl" aria-hidden="true">􂀀</i> Claude</h4><span>Weekly</span><span>8% left</span><span class="bar2 cl-c"><i style="width:8%"></i></span><span class="meta when">resets in 1d</span><span class="say red-c">runs out in 12h 31m</span></div>
+        <div class="quota"><h4><i class="v cx" aria-hidden="true">􂀏</i> Codex</h4><span>Weekly</span><span>68% left</span><span class="bar2"><i style="width:68%"></i></span><span class="meta when">resets in 3d</span><span class="say ok-c">25% in reserve · lasts until reset</span></div>
+        <div class="quota"><h4 class="ge-c"><i class="v ge" aria-hidden="true">􂀎</i> Gemini</h4><span>Weekly</span><span>54% left</span><span class="bar2 ge-c"><i style="width:54%"></i></span><span class="meta when">resets in 2d</span><span class="say ok-c">25% in reserve · lasts until reset</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="s" aria-labelledby="start">
+  <h2 id="start">Start</h2>
+  <ol class="first">
+    <li><code>orch setup</code><p>Select your AI tools, review the plan and apply it. Restart your terminal and Herdr if asked.</p></li>
+    <li><code>orch start</code><p>Press Enter at the end of setup to start. To start later, run this. Herdr opens with the Coordinator running.</p></li>
+    <li><code>Say what you want</code><p>In your own words. The checkout request at the top of this page is a good first try.</p></li>
+  </ol>
+</section>
+</main>
 </div>
 <footer><div class="wrap"><span>orch by Combinaut</span><a href="/docs/">Docs</a><a href="https://github.com/combinaut/ai-agent-orchestration">GitHub</a><a href="https://github.com/combinaut/ai-agent-orchestration/blob/main/LICENSE">License</a></div></footer>
 </body>

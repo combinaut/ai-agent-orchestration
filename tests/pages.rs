@@ -14,6 +14,22 @@ fn fake_tools(dir: &Path) -> String {
     format!("{}:/usr/bin:/bin", dir.display())
 }
 
+fn assert_page_copied(site: &Path) {
+    let assets = fs::read_dir("site/assets")
+        .unwrap()
+        .map(|entry| Path::new("assets").join(entry.unwrap().file_name()));
+    for file in ["index.html", "style.css", "site.js"]
+        .map(Into::into)
+        .into_iter()
+        .chain(assets)
+    {
+        assert_eq!(
+            fs::read(site.join(&file)).unwrap(),
+            fs::read(Path::new("site").join(&file)).unwrap()
+        );
+    }
+}
+
 #[test]
 fn pages_stages_the_site_and_installers() {
     let dir = tempfile::tempdir().unwrap();
@@ -39,12 +55,7 @@ fn pages_stages_the_site_and_installers() {
         fs::read_to_string(site.join("CNAME")).unwrap(),
         "orch.combinaut.com\n"
     );
-    for page in ["index.html", "style.css", "site.js"] {
-        assert_eq!(
-            fs::read(site.join(page)).unwrap(),
-            fs::read(Path::new("site").join(page)).unwrap()
-        );
-    }
+    assert_page_copied(&site);
     let summary = fs::read_to_string(site.join("docs/SUMMARY.md")).unwrap();
     assert!(summary.contains("](installer.md)"));
     let installer = fs::read_to_string(site.join("docs/installer.md")).unwrap();

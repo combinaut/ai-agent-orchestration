@@ -17,6 +17,7 @@ sh site/docs.sh "$stage"
 mkdir "$out"
 mdbook build "$stage" --dest-dir "$(cd "$out" && pwd)/docs"
 cp site/CNAME site/index.html site/style.css site/site.js "$out/"
+cp -R site/assets "$out/"
 cp get.sh "$out/install"
 cp site/install-pre.sh "$out/install-pre"
 rm -f "$out"/docs/assets/screens/*.cjs

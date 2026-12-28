@@ -5,7 +5,7 @@ language = "en"
 src = "docs"
 
 [output.html]
-default-theme = "light"
+default-theme = "navy"
 preferred-dark-theme = "navy"
 site-url = "/docs/"
 git-repository-url = "https://github.com/combinaut/ai-agent-orchestration"
