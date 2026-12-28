@@ -95,17 +95,10 @@ impl<'a> Task<'a> {
         sweep: &Sweep,
         extra: &str,
         repo_rules: &str,
+        trailer: bool,
     ) -> Result<String> {
-        let kind = if self.kind == "re-request" {
-            "Re-check every earlier finding and the author's replies against this unchanged head."
-        } else {
-            ""
-        };
         let rules = sweep.rules(self.sha);
-        let impact = include_str!("../../../../skills/finalize-sweep/SKILL.md")
-            .lines()
-            .find(|l| l.starts_with("- **Impact.**"))
-            .unwrap_or_default();
+        let impact = impact_line();
         let classes = include_str!("../../../../skills/review-prs/references/finding-classes.txt");
         let placeholders = Regex::new("@[a-z_]+").map_err(|e| Error::Message(e.to_string()))?;
         Ok(placeholders
@@ -117,7 +110,7 @@ impl<'a> Task<'a> {
                     "@author" => self.author,
                     "@sha" => self.sha,
                     "@kind" => self.kind,
-                    "@kind_rules" => kind,
+                    "@kind_rules" if self.kind == "re-request" => RECHECK_RULE,
                     "@review_extra_steps" => extra,
                     "@remote" => remote,
                     "@sweep_rules" => &rules,
@@ -125,12 +118,23 @@ impl<'a> Task<'a> {
                     "@finding_classes" => classes,
                     "@repo_rules" => repo_rules,
                     "@agent" => self.agent,
+                    "@trailer_rule" if trailer => TRAILER_CLAUSE,
                     _ => "",
                 },
             )
             .into_owned())
     }
 }
+fn impact_line() -> &'static str {
+    include_str!("../../../../skills/finalize-sweep/SKILL.md")
+        .lines()
+        .find(|l| l.starts_with("- **Impact.**"))
+        .unwrap_or_default()
+}
+const RECHECK_RULE: &str =
+    "Re-check every earlier finding and the author's replies against this unchanged head.";
+const TRAILER_CLAUSE: &str =
+    ", and end the body and every inline comment with *(Generated using Codex)* on its own line";
 pub(crate) fn fork(owner: &str, repo: &str, branch: &str) -> bool {
     owner
         .as_bytes()

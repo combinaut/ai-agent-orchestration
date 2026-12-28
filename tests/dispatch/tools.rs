@@ -18,7 +18,7 @@ case "$*" in
  *"fetch -q -- "*) [ ! -f "$HOME/fail-base" ] ;;
  *"cat-file -e"*) [ ! -f "$HOME/missing" ] || [ -f "$HOME/fetched" ] ;;
  *"worktree remove"*) [ ! -e "$HOME/dirty" ] ;;
- *"worktree add"*) for arg do case "$arg" in */worktrees/rev1) /bin/mkdir "$arg";; esac; done ;;
+ *"worktree add"*) for arg do case "$arg" in */worktrees/rev1) /bin/mkdir "$arg";; esac; done; [ -z "$BREAK_CONFIG" ] || { /bin/mkdir -p "$HOME/.orch" && printf '[' > "$HOME/.orch/settings.toml"; } ;;
  *"ls-tree"*) [ ! -s "$HOME/policy" ] || echo .orchestration.toml ;;
  *"show "*) /bin/cat "$HOME/policy" ;;
  *"merge-base"*) echo "$BASE" ;;
@@ -91,5 +91,6 @@ const SLOT: &str = r#"
 echo "$PWD $HERDR_PANE_ID $*" >> "$HOME/log"
 echo "COMMENT $URL#issuecomment-9"
 echo "OK open_fix=2"
+[ -z "$BREAK_AFTER_PREFLIGHT" ] || { /bin/mkdir -p "$HOME/.orch" && printf '[' > "$HOME/.orch/settings.toml"; }
 exit "${SWEEP_EXIT:-0}"
 "#;

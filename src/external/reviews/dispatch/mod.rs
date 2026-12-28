@@ -138,7 +138,15 @@ fn open(task: &Task<'_>, checkout: &Checkout, extra: &str) -> Result<(Pane, Stri
     let sweep = evidence::preflight(task, checkout);
     let disabled = matches!(sweep, Ok(Sweep::Disabled));
     let result = sweep
-        .and_then(|s| task.prompt(checkout.remote, &s, extra, &checkout.rules))
+        .and_then(|s| {
+            task.prompt(
+                checkout.remote,
+                &s,
+                extra,
+                &checkout.rules,
+                super::attribution_trailer()?,
+            )
+        })
         .and_then(|prompt| Ok((Pane::open(task, checkout)?, prompt, disabled)));
     if result.is_err() {
         checkout.remove(task)?;

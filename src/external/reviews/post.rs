@@ -69,6 +69,14 @@ fn save(
         Some(if comment { "COMMENTED" } else { "APPROVED" }),
     )
 }
+fn sign_if_enabled(review: &mut Value, identity: Option<&Identity>) -> Outcome<()> {
+    if let Some(id) = identity
+        && super::attribution_trailer().map_err(unknown)?
+    {
+        sign(review, &id.kind);
+    }
+    Ok(())
+}
 pub(crate) fn run(url: &str, head: &str, event: &str, input: &[u8]) -> Outcome<String> {
     let pr = Pr::parse(url)
         .map_err(|_| (1, format!("--pr '{url}' is not a GitHub pull request URL")))?;
@@ -87,9 +95,7 @@ pub(crate) fn run(url: &str, head: &str, event: &str, input: &[u8]) -> Outcome<S
     } else {
         records::worker().ok()
     };
-    if let Some(id) = &identity {
-        sign(&mut review, &id.kind);
-    }
+    sign_if_enabled(&mut review, identity.as_ref())?;
     let mut reply = submit(&client, &pr, &review)?;
     if reply.code != 0 && approve && fallback(&reply.stderr, &reply.stdout) {
         review["event"] = json!("COMMENT");

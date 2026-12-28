@@ -162,6 +162,10 @@ descriptions! {
         RUN_SESSION
     ),
     "review.finalize_comment" => ("Posts review sweep findings on the pull request.", SESSION),
+    "review.attribution_trailer" => (
+        "Ends sweep comments, review bodies and inline comments with the attribution line.",
+        RUN_SESSION
+    ),
 }
 const RUN: &str = "Takes effect on the next run.";
 const SESSION: &str = "Takes effect when the session starts or recycles.";

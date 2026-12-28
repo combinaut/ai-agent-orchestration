@@ -96,6 +96,11 @@ const ADVANCED: &[(&str, &str, &str)] = &[
     ("Heavy slots", "heavy_slots.long_run", "long_run"),
     ("Review", "review.finalize_commands", "finalize_commands"),
     ("Review", "review.finalize_comment", "finalize_comment"),
+    (
+        "Review",
+        "review.attribution_trailer",
+        "attribution_trailer",
+    ),
     ("Watchers", "watchers.service", "service"),
     ("Watchers", "watchers.pr_scope", "pr_scope"),
     ("Watchers", "watchers.worker_model", "worker_model"),

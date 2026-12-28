@@ -14,6 +14,8 @@ orch settings --open-popup "Status line"
 
 `orch settings` prints resolved `ORCH_*` values. `orch settings repo .` prints the repository settings for the current checkout. Commit `.orchestration.toml` for shared repository policy. Use an untracked `.orchestration.local.toml` for personal overrides. In a linked worktree, personal settings from the main checkout are applied before personal settings from the worktree. See the [repository example](../config/repo.orchestration.toml.example).
 
+Under `[review]`, set `attribution_trailer = false` in the global settings (or `ORCH_REVIEW_ATTRIBUTION_TRAILER=0`, default on) to leave out the attribution trailer and `Sent by` lines from sweep comments, review bodies, inline review comments, and dispatched review prompts; repository files cannot set it.
+
 Use **↑/↓** to select a page. Press **→** or **Enter** to focus the page and **←** to return to the list. **Tab** switches focus between the two. On narrow terminals, the popup opens with the list and shows one side at a time.
 
 In **Models**, **Panels**, **Source control** and **Advanced**, press **Enter** to edit a setting, **u** to stage its default or **/** to filter. In model and effort lists, press **Enter** to pick a value or **Esc** to cancel. Choose **Other…** to enter a custom model ID. In **Advanced**, **o** opens the settings file in your editor.

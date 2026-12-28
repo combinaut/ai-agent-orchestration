@@ -92,8 +92,8 @@ fn summary(r: &Value) -> String {
     }
     line
 }
-pub(crate) fn body(r: &Value) -> Result<String, String> {
-    let (header, trailer) = heading(r);
+pub(crate) fn body(r: &Value, trailer: bool) -> Result<String, String> {
+    let (header, sign) = heading(r);
     let kept = table(&r["items"], false);
     let dropped = table(&r["dropped"], true);
     let line = summary(r);
@@ -109,7 +109,11 @@ pub(crate) fn body(r: &Value) -> Result<String, String> {
             )
         };
         let tables = visible(limit, r["findings"] == 0, &kept, &dropped);
-        let body = format!("{header}{tables}{line}\n\n{block}\n\n{trailer}\n");
+        let body = if trailer {
+            format!("{header}{tables}{line}\n\n{block}\n\n{sign}\n")
+        } else {
+            format!("{header}{tables}{line}\n\n{block}\n")
+        };
         size = body.chars().count();
         if size <= 65_536 {
             return Ok(body);

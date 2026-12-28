@@ -122,7 +122,8 @@ pub(super) fn publish(
     Ok(())
 }
 fn post_comment(client: &Client, pr: &Pr, record: &Value) -> Outcome<()> {
-    let body = comment::body(record).map_err(|s| (5, s))?;
+    let trailer = super::super::attribution_trailer().map_err(fail)?;
+    let body = comment::body(record, trailer).map_err(|s| (5, s))?;
     let endpoint = format!("repos/{}/issues/{}/comments", pr.repo, pr.number);
     let args = ["api", "-X", "POST", &endpoint, "--input", "-"].map(str::to_owned);
     let data = json!({"body":body}).to_string();

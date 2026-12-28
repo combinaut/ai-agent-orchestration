@@ -121,6 +121,7 @@ pub(super) fn run() {
     refusals::preflight(&r);
     round_trip(&r, true);
     round_trip(&r, false);
+    parity::without_trailer(&r);
     refusals::failures();
     parity::run();
 }
@@ -137,16 +138,7 @@ fn round_trip(r: &Repo, codex: bool) {
     let mut data = r.read();
     check_record(&data, codex, &r.base);
     if codex {
-        let post: Value = serde_json::from_slice(&fs::read(root.join("post")).unwrap()).unwrap();
-        assert!(post["body"].as_str().unwrap().contains(&r.head));
-        assert!(
-            root.join(format!(
-                ".cache/review-prs/sweeps/acme/app/1/{}.json",
-                r.head
-            ))
-            .is_file()
-        );
-        r.verify(0, true);
+        check_codex_post(r, root);
     }
     for id in ["s0", "s1", "s2", "s3", "s4", "validator"] {
         let diff = fs::read_to_string(root.join(id)).unwrap();
@@ -159,6 +151,15 @@ fn round_trip(r: &Repo, codex: bool) {
     data["validator_ids"] = json!(["forged"]);
     fs::write(r.record(), data.to_string()).unwrap();
     r.verify(1, false);
+}
+
+fn check_codex_post(r: &Repo, root: &Path) {
+    let post: Value = serde_json::from_slice(&fs::read(root.join("post")).unwrap()).unwrap();
+    let posted = post["body"].as_str().unwrap();
+    assert!(posted.contains(&r.head) && posted.ends_with("\n-->\n\n*(Generated using Codex)*\n"));
+    let cache = format!(".cache/review-prs/sweeps/acme/app/1/{}.json", r.head);
+    assert!(root.join(cache).is_file());
+    r.verify(0, true);
 }
 
 fn check_validator_prompt(root: &Path) {

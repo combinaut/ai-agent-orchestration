@@ -117,3 +117,16 @@ fn sweep_claude(r: &Repo) {
         .unwrap();
     r.f.assert(out, 0);
 }
+
+pub(super) fn without_trailer(r: &Repo) {
+    let mut cmd = r.command();
+    cmd.env("ORCH_REVIEW_ATTRIBUTION_TRAILER", "0")
+        .arg("--record")
+        .arg(r.record());
+    r.f.assert(cmd.output().unwrap(), 0);
+    let root = r.f.root.path();
+    fs::remove_file(root.join("validator-prompt")).unwrap();
+    let post: Value = serde_json::from_slice(&fs::read(root.join("post")).unwrap()).unwrap();
+    let posted = post["body"].as_str().unwrap();
+    assert!(posted.ends_with("\n-->\n") && !posted.contains("Generated using"));
+}

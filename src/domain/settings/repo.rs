@@ -88,3 +88,17 @@ pub(crate) fn resolved_repo(
     super::warn_finalize(&values, env, &source, warnings);
     values
 }
+
+#[test]
+fn attribution_trailer_is_rejected_in_repo_files() {
+    let text = "[review]\nattribution_trailer = false\n";
+    for personal in [false, true] {
+        let error = repo(".orchestration.toml", text, personal)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("is a global setting"), "{error}");
+    }
+    let layer = super::Layer::parse("settings".into(), text, "/home/test", &mut vec![]).unwrap();
+    let values = super::resolve("/home/test", &Values::new(), &layer);
+    assert_eq!(values["ORCH_REVIEW_ATTRIBUTION_TRAILER"], "0");
+}

@@ -46,6 +46,12 @@ pub(crate) fn policy(repo: &str, base: &str, text: &str) -> Result<Policy> {
             .is_none_or(|v| !v.is_empty()),
     })
 }
+pub(crate) fn attribution_trailer() -> Result<bool> {
+    Ok(settings::values()
+        .map_err(error)?
+        .get("ORCH_REVIEW_ATTRIBUTION_TRAILER")
+        .is_none_or(|v| v != "0"))
+}
 impl Read<'_> {
     pub(crate) fn json(&self, args: &[&str]) -> Result<Value> {
         self.query(&args.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>())
