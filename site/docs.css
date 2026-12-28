@@ -1,0 +1,12 @@
+.navy {
+  --bg: #0e0f16;
+  --sidebar-bg: #1b1b26;
+  --links: #8fb2ff;
+  --inline-code-color: #dfe3f4;
+  --searchbar-border-color: #2f3346;
+}
+.content main { max-width: 820px; }
+.content img { border-radius: 8px; }
+.light {
+  --links: #1f4fc0;
+}
