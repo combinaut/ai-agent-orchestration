@@ -59,7 +59,7 @@ fn kit_wrapper_arguments_are_not_commands() {
         "heavy-slot take a -- grep -rn pkill src",
         "mise exec -- rg agy src",
         "rtk ls agy",
-        "rtk find . -name pi",
+        "rtk find src -name pi",
         "direnv exec . make agy",
     ] {
         assert!(
