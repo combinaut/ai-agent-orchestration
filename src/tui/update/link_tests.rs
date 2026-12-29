@@ -1,4 +1,4 @@
-use super::{App, Document, Mode};
+use super::{App, Document};
 use crate::{
     domain::update::Release,
     tui::{theme, window::Panel},
@@ -122,23 +122,42 @@ fn cut_off_pr_number_at_narrow_width_is_not_clickable() {
 }
 
 #[test]
-fn github_button_and_key_open_release_without_closing() {
+fn changelog_link_plain_scrolled_beside_and_key_g() {
     let mut app = super::demo_offer();
     let opened = attach_recorder(&mut app);
     let want = "https://github.com/combinaut/ai-agent-orchestration/releases/tag/v1.4.0";
 
+    let (wide, buf) = draw(&mut app, 80, 22);
+    assert!(!wide.contains("g GitHub"), "{wide}");
+    let (col, row) = locate(&wide, "See changelog");
+    assert_eq!(buf[(col, row)].fg, theme::accent());
+    assert!(buf[(col, row)].modifier.contains(Modifier::UNDERLINED));
+    assert!(!app.event(&click(col, row)));
+    assert!(!app.event(&click(col + 13, row)));
+    assert!(!app.event(&click(col, row.saturating_sub(1))));
     assert!(!app.event(&Event::Key(Key::Char('g').into())));
-    for width in [80, 60, 44] {
-        let (screen, _) = draw(&mut app, width, 16);
-        let (col, row) = locate(&screen, "g GitHub");
-        assert!(!app.event(&click(col, row)), "width={width}:\n{screen}");
-    }
-    assert_eq!(*opened.borrow(), vec![want, want, want, want]);
 
+    assert_scrolled_changelog(&mut app, col, row);
+    assert_eq!(*opened.borrow(), vec![want, want, want]);
+    assert_picker_blocks_g(&mut app, &opened);
+}
+
+fn assert_scrolled_changelog(app: &mut App, stale_col: u16, stale_row: u16) {
+    let (top, _) = draw(app, 60, 12);
+    assert!(!top.contains("See changelog") && !app.event(&click(stale_col, stale_row)));
+    for _ in 0..30 {
+        assert!(!app.event(&Event::Key(Key::Down.into())));
+    }
+    let (bottom, _) = draw(app, 60, 12);
+    let (scol, srow) = locate(&bottom, "See changelog");
+    assert!(!app.event(&click(scol, srow)));
+}
+
+fn assert_picker_blocks_g(app: &mut App, opened: &Rc<RefCell<Vec<String>>>) {
     opened.borrow_mut().clear();
-    assert!(!app.event(&Event::Key(Key::Char('r').into())));
-    assert!(!app.event(&Event::Key(Key::Char('t').into())));
-    assert!(!app.event(&Event::Key(Key::Char('g').into())));
+    for key in [Key::Char('r'), Key::Char('t'), Key::Char('g')] {
+        assert!(!app.event(&Event::Key(key.into())));
+    }
     assert!(opened.borrow().is_empty());
 }
 
@@ -175,24 +194,5 @@ fn foreign_links_are_refused_and_open_failure_shows_status() {
     assert!(
         failed.contains("Could not open link in browser."),
         "{failed}"
-    );
-}
-
-#[test]
-fn settings_tab_exposes_github_button_and_clickable_links() {
-    let mut app = super::demo_offer();
-    app.mode = Mode::Tab;
-    let opened = attach_recorder(&mut app);
-    let (screen, _) = draw(&mut app, 72, 18);
-    let (col, row) = locate(&screen, "#352");
-    assert!(!app.event(&click(col, row)));
-    let (gcol, grow) = locate(&screen, "g GitHub");
-    assert!(!app.event(&click(gcol, grow)));
-    assert_eq!(
-        *opened.borrow(),
-        vec![
-            "https://github.com/combinaut/ai-agent-orchestration/issues/352",
-            "https://github.com/combinaut/ai-agent-orchestration/releases/tag/v1.4.0",
-        ]
     );
 }

@@ -87,7 +87,7 @@ fn overflow_shows_scroll_indicators_across_scroll_positions() {
     assert!(!app.event(&scroll_event(MouseEventKind::ScrollDown)));
     let mid = render(&mut app, 60, 12);
     assert!(mid.contains("↑ earlier · ↓ more"), "{mid}");
-    for _ in 0..20 {
+    for _ in 0..30 {
         assert!(!app.event(&Event::Key(Key::Down.into())));
     }
     let bottom = render(&mut app, 60, 12);
@@ -117,7 +117,7 @@ fn settings_tab_uses_same_cleaned_layout_and_scrolls() {
     assert!(tall.contains("Update available  1.3.1 → 1.4.0"), "{tall}");
     assert!(tall.contains("↓ more"), "{tall}");
     assert!(tall.contains("u Update now"), "{tall}");
-    assert!(tall.contains("g GitHub"), "{tall}");
+    assert!(!tall.contains("g GitHub"), "{tall}");
     assert!(!tall.contains("r Remind"), "{tall}");
     assert!(app.scroll_key(Key::Down));
     let scrolled = render(&mut app, 72, 12);

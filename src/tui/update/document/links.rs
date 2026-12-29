@@ -1,5 +1,15 @@
-use crate::{domain::update::notes::Reference, tui::theme::clean};
-use ratatui::{style::Style, text::Line};
+use super::Rendered;
+use crate::{
+    domain::update::notes::Reference,
+    tui::{
+        theme::{clean, link},
+        widgets::wrap,
+    },
+};
+use ratatui::{
+    style::Style,
+    text::{Line, Span},
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::tui::update) struct LinkSpan {
@@ -99,6 +109,25 @@ fn scan_line(
         }
         col += span_w;
     }
+}
+
+pub(super) fn render_changelog(url: &str, width: u16, out: &mut Rendered) {
+    if !out.lines.is_empty() {
+        out.lines.push(Line::default());
+    }
+    let start_line = out.lines.len();
+    let wrapped = wrap::wrap_indented(
+        &Line::default(),
+        Line::from(Span::styled("See changelog", link())),
+        0,
+        width,
+    );
+    for (offset, line) in wrapped.iter().enumerate() {
+        if let Some(hit) = full_span(start_line + offset, 0, line.width(), width, url) {
+            out.links.push(hit);
+        }
+    }
+    out.lines.extend(wrapped);
 }
 
 fn full_span(line: usize, col: usize, span_w: usize, width: u16, url: &str) -> Option<LinkSpan> {

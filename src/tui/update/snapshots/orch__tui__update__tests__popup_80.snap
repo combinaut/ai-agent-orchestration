@@ -20,6 +20,6 @@ expression: "render(&mut app, width, height)"
   • Herdr: 0.9.4 → 0.9.5
     $ brew upgrade herdr
 
+  See changelog
 
-
-               u Update now    r Remind    g GitHub    esc close
+                     u Update now    r Remind    esc close

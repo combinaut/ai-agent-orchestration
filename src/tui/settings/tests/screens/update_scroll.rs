@@ -33,10 +33,25 @@ fn mouse_wheel_scrolls_visible_update_tab_and_ignores_hidden_compact_list() {
     assert!(!opened.contains("↑ earlier"), "{opened}");
 }
 
+fn click_label(app: &mut App, screen: &str, needle: &str) {
+    use unicode_width::UnicodeWidthStr;
+    let (row, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains(needle))
+        .unwrap_or_else(|| panic!("missing {needle:?} in:\n{screen}"));
+    let col = u16::try_from(line[..line.find(needle).unwrap()].width()).unwrap();
+    app.event(&Event::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: col,
+        row: u16::try_from(row).unwrap(),
+        modifiers: KeyModifiers::NONE,
+    }));
+}
+
 #[test]
 fn settings_update_tab_opens_pr_links_and_github_release() {
     use std::{cell::RefCell, rc::Rc};
-    use unicode_width::UnicodeWidthStr;
 
     let (mut app, _home) = setup(Page::Update);
     app.update = crate::tui::update::demo_offer();
@@ -48,26 +63,21 @@ fn settings_update_tab_opens_pr_links_and_github_release() {
         Ok(())
     });
 
-    let screen = picture(&mut app, 94, 22);
-    assert!(screen.contains("g GitHub"), "{screen}");
-    let (row, line) = screen
-        .lines()
-        .enumerate()
-        .find(|(_, line)| line.contains("#352"))
-        .unwrap();
-    let col = u16::try_from(line[..line.find("#352").unwrap()].width()).unwrap();
-    app.event(&Event::Mouse(MouseEvent {
-        kind: MouseEventKind::Down(MouseButton::Left),
-        column: col,
-        row: u16::try_from(row).unwrap(),
-        modifiers: KeyModifiers::NONE,
-    }));
+    let screen = picture(&mut app, 94, 24);
+    assert!(!screen.contains("g GitHub"), "{screen}");
+    click_label(&mut app, &screen, "#352");
+    for _ in 0..20 {
+        app.event(&wheel(MouseEventKind::ScrollDown));
+    }
+    let scrolled = picture(&mut app, 94, 24);
+    click_label(&mut app, &scrolled, "See changelog");
     type_text(&mut app, "g");
     assert!(!app.finished());
     assert_eq!(
         *opened.borrow(),
         vec![
             "https://github.com/combinaut/ai-agent-orchestration/issues/352",
+            "https://github.com/combinaut/ai-agent-orchestration/releases/tag/v1.4.0",
             "https://github.com/combinaut/ai-agent-orchestration/releases/tag/v1.4.0",
         ]
     );

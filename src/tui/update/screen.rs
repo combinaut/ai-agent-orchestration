@@ -13,20 +13,17 @@ impl App {
         }
         let inner_width = padded(Rect::new(0, 0, width, 1), self.mode).width;
         let content = u16::try_from(self.doc.render(inner_width).lines.len()).unwrap_or(u16::MAX);
-        let (buttons, row_widths) = layout_buttons(self.buttons(), inner_width);
-        let controls = if buttons.is_empty() {
-            0
-        } else {
-            u16::try_from(row_widths.len())
-                .unwrap_or(u16::MAX)
-                .saturating_add(1)
-        };
+        let controls = if self.offered() { 2 } else { 0 };
         content.saturating_add(controls)
     }
 
     fn buttons(&self) -> Vec<(&'static str, Key)> {
         if self.mode == Mode::Tab {
-            return self.tab_buttons();
+            return if self.offered() {
+                vec![(" u Update now ", Key::Char('u'))]
+            } else {
+                vec![]
+            };
         }
         match self.picker {
             Picker::Open(None) => vec![
@@ -39,32 +36,13 @@ impl App {
                 (" Esc Back ", Key::Esc),
             ],
             Picker::Open(Some(_)) => vec![(" Enter OK ", Key::Enter), (" Esc Back ", Key::Esc)],
-            Picker::Closed if self.offered() => self.offer_buttons(),
+            Picker::Closed if self.offered() => vec![
+                (" u Update now ", Key::Char('u')),
+                (" r Remind ", Key::Char('r')),
+                ("esc close", Key::Esc),
+            ],
             Picker::Closed => vec![("esc close", Key::Esc)],
         }
-    }
-
-    fn tab_buttons(&self) -> Vec<(&'static str, Key)> {
-        if !self.offered() {
-            return vec![];
-        }
-        let mut buttons = vec![(" u Update now ", Key::Char('u'))];
-        if self.release_url().is_some() {
-            buttons.push((" g GitHub ", Key::Char('g')));
-        }
-        buttons
-    }
-
-    fn offer_buttons(&self) -> Vec<(&'static str, Key)> {
-        let mut buttons = vec![
-            (" u Update now ", Key::Char('u')),
-            (" r Remind ", Key::Char('r')),
-        ];
-        if self.release_url().is_some() {
-            buttons.push((" g GitHub ", Key::Char('g')));
-        }
-        buttons.push(("esc close", Key::Esc));
-        buttons
     }
 
     fn controls(&mut self, f: &mut Frame, area: &mut Rect) -> bool {

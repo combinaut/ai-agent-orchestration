@@ -100,19 +100,22 @@ impl Document {
         for section in &self.sections {
             render_section(section, width, &mut out);
         }
-        if let Some(notice) = self
-            .notice
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            if !out.lines.is_empty() {
-                out.lines.push(Line::default());
-            }
-            out.lines.extend(render_message(notice, width));
+        render_notice(self.notice.as_deref(), width, &mut out);
+        if let Some(url) = &self.release_url {
+            links::render_changelog(url, width, &mut out);
         }
         out
     }
+}
+
+fn render_notice(notice: Option<&str>, width: u16, out: &mut Rendered) {
+    let Some(notice) = notice.map(str::trim).filter(|s| !s.is_empty()) else {
+        return;
+    };
+    if !out.lines.is_empty() {
+        out.lines.push(Line::default());
+    }
+    out.lines.extend(render_message(notice, width));
 }
 
 fn render_section(section: &Section, width: u16, out: &mut Rendered) {
