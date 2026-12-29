@@ -19,10 +19,16 @@ pub(crate) struct Section {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Reference {
+    pub(crate) label: String,
+    pub(crate) url: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Entry {
     pub(crate) scope: Option<String>,
     pub(crate) text: String,
-    pub(crate) reference: Option<String>,
+    pub(crate) refs: Vec<Reference>,
     pub(crate) detail: Option<String>,
 }
 
@@ -34,9 +40,9 @@ impl Entry {
             line.push_str(": ");
         }
         line.push_str(&self.text);
-        if let Some(reference) = &self.reference {
+        for reference in &self.refs {
             line.push(' ');
-            line.push_str(reference);
+            line.push_str(&reference.label);
         }
         if let Some(detail) = &self.detail {
             line.push_str("\n  ");
@@ -65,7 +71,7 @@ impl Entry {
         Some(Self {
             scope,
             text,
-            reference: None,
+            refs: Vec::new(),
             detail,
         })
     }
@@ -137,17 +143,33 @@ pub(super) const MAX_ENTRY_CHARS: usize = 512;
 const MAX_SCOPE_CHARS: usize = 128;
 const MAX_REF_CHARS: usize = 64;
 
-pub(super) fn cap_entry(scope: Option<&str>, text: &str, reference: Option<&str>) -> Entry {
+pub(super) fn cap_entry(scope: Option<&str>, text: &str, refs: Vec<Reference>) -> Entry {
     let mut budget = MAX_ENTRY_CHARS.saturating_sub(2);
     let scope = scope.and_then(|s| take_budget(s, MAX_SCOPE_CHARS, 2, &mut budget));
-    let reference = reference.and_then(|r| take_budget(r, MAX_REF_CHARS, 1, &mut budget));
+    let refs = cap_refs(refs, &mut budget);
     let text = text.chars().take(budget).collect();
     Entry {
         scope,
         text,
-        reference,
+        refs,
         detail: None,
     }
+}
+
+fn cap_refs(refs: Vec<Reference>, budget: &mut usize) -> Vec<Reference> {
+    let mut kept = Vec::new();
+    let mut used = 0usize;
+    for reference in refs {
+        let len = reference.label.chars().count();
+        let next_used = if used == 0 { len } else { used + 1 + len };
+        if len == 0 || next_used > MAX_REF_CHARS || len + 1 > *budget {
+            break;
+        }
+        used = next_used;
+        *budget = budget.saturating_sub(len + 1);
+        kept.push(reference);
+    }
+    kept
 }
 
 fn take_budget(value: &str, cap: usize, sep: usize, budget: &mut usize) -> Option<String> {

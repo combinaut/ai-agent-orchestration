@@ -108,14 +108,9 @@ pub(super) fn target(herdr: &str, dest: &str) -> Result<String, String> {
         return Err("no target".into());
     }
     if target.starts_with("https://") || target.starts_with("http://") {
-        let opened = if cfg!(target_os = "macos") {
-            run("open", &["-a", "Google Chrome", target])
-        } else {
-            run("xdg-open", &[target])
-        };
-        return opened
-            .map(|_| format!("opened {target}"))
-            .ok_or_else(|| format!("open failed: {target}"));
+        return crate::external::popup::open_url_in(target, "Google Chrome")
+            .map(|()| format!("opened {target}"))
+            .map_err(|_| format!("open failed: {target}"));
     }
     let bytes = run(herdr, &["agent", "list"]).ok_or("agent list failed")?;
     let list = serde_json::from_slice(&bytes).unwrap_or_default();

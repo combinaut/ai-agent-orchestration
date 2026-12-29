@@ -3,14 +3,14 @@ use crate::tui::window::Panel;
 use crossterm::event::{
     Event, KeyCode as Key, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use ratatui::{Terminal, backend::TestBackend};
+use ratatui::{Terminal, backend::TestBackend, buffer::Buffer};
 use unicode_width::UnicodeWidthStr;
 
-fn render(app: &mut App, width: u16, height: u16) -> String {
+pub(super) fn draw(app: &mut App, width: u16, height: u16) -> (String, Buffer) {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| app.draw(frame)).unwrap();
-    let buffer = terminal.backend().buffer();
-    (0..height)
+    let buffer = terminal.backend().buffer().clone();
+    let text = (0..height)
         .map(|y| {
             (0..width)
                 .map(|x| buffer[(x, y)].symbol())
@@ -19,7 +19,12 @@ fn render(app: &mut App, width: u16, height: u16) -> String {
                 .to_owned()
         })
         .collect::<Vec<_>>()
-        .join("\n")
+        .join("\n");
+    (text, buffer)
+}
+
+pub(super) fn render(app: &mut App, width: u16, height: u16) -> String {
+    draw(app, width, height).0
 }
 
 fn scroll_event(kind: MouseEventKind) -> Event {
@@ -31,7 +36,7 @@ fn scroll_event(kind: MouseEventKind) -> Event {
     })
 }
 
-fn click_event(column: u16, row: u16) -> Event {
+pub(super) fn click_event(column: u16, row: u16) -> Event {
     Event::Mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column,
@@ -87,7 +92,7 @@ fn overflow_shows_scroll_indicators_across_scroll_positions() {
     assert!(!app.event(&scroll_event(MouseEventKind::ScrollDown)));
     let mid = render(&mut app, 60, 12);
     assert!(mid.contains("↑ earlier · ↓ more"), "{mid}");
-    for _ in 0..20 {
+    for _ in 0..30 {
         assert!(!app.event(&Event::Key(Key::Down.into())));
     }
     let bottom = render(&mut app, 60, 12);
@@ -117,6 +122,7 @@ fn settings_tab_uses_same_cleaned_layout_and_scrolls() {
     assert!(tall.contains("Update available  1.3.1 → 1.4.0"), "{tall}");
     assert!(tall.contains("↓ more"), "{tall}");
     assert!(tall.contains("u Update now"), "{tall}");
+    assert!(!tall.contains("g GitHub"), "{tall}");
     assert!(!tall.contains("r Remind"), "{tall}");
     assert!(app.scroll_key(Key::Down));
     let scrolled = render(&mut app, 72, 12);
@@ -142,6 +148,7 @@ fn refresh_only_offer_keeps_notice_after_advice_arrives() {
     });
     let text: String = doc
         .render(80)
+        .lines
         .into_iter()
         .map(|line| line.to_string())
         .collect::<Vec<_>>()
@@ -159,7 +166,7 @@ fn headline_sanitizes_control_bytes_in_release_tag() {
         notice: None,
     };
     let doc = super::document::Document::from_offer(&offer);
-    let headline = doc.render(80)[0].to_string();
+    let headline = doc.render(80).lines[0].to_string();
     assert!(!headline.chars().any(char::is_control), "{headline:?}");
     assert!(
         headline.contains("9.9.9\u{fffd}[31m\u{fffd}"),

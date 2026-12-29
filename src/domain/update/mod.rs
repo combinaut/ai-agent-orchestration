@@ -2,7 +2,9 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{io, path::Path};
 
+pub(crate) mod links;
 pub(crate) mod notes;
+pub(crate) use links::{REPO, allowed_url, release_url};
 pub(crate) use notes::ReleaseNotes;
 
 pub(crate) const CURRENT: &str = env!("CARGO_PKG_VERSION");

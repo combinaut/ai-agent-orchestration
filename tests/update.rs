@@ -178,3 +178,5 @@ fn hook_rejects_invalid_config_before_fetch() {
 
 #[path = "support/update_backup.rs"]
 mod backup;
+#[path = "support/update_outlive.rs"]
+mod outlive;

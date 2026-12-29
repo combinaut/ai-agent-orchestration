@@ -23,6 +23,14 @@ use std::{
     thread::{self, JoinHandle},
 };
 
+type Opener = Box<dyn FnMut(&str) -> Result<(), String>>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::tui) enum Hit {
+    Key(Key),
+    Link(String),
+}
+
 #[derive(Default)]
 pub(super) struct App {
     id: String,
@@ -36,11 +44,12 @@ pub(super) struct App {
     mode: Mode,
     scroll: u16,
     page_height: u16,
-    hits: Vec<(Rect, Key)>,
+    hits: Vec<(Rect, Hit)>,
     picker: Picker,
     status: String,
     pending: bool,
     finished: bool,
+    opener: Option<Opener>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -70,8 +79,8 @@ impl App {
         self.tag = None;
         self.doc = Document::message("Checking for updates...");
         if self.mode == Mode::Demo {
-            self.tag = Some("demo".into());
-            self.doc = Document::demo();
+            self.tag = Some(document::demo::DEMO_TAG.into());
+            self.doc = document::demo::default_demo();
             return;
         }
         match update::identity() {
@@ -120,23 +129,8 @@ impl App {
         self.tag.is_some() && !self.pending
     }
 
-    fn valid(&mut self) -> bool {
-        if self.finished || self.mode == Mode::Demo || self.id.is_empty() {
-            return true;
-        }
-        if update::identity().is_ok_and(|id| id == self.id) {
-            return true;
-        }
-        self.finished = true;
-        self.probes.close();
-        self.advice = None;
-        self.check = None;
-        self.tag = None;
-        self.pending = false;
-        self.picker = Picker::Closed;
-        self.doc =
-            Document::message("The installation or settings changed. Close and reopen this popup.");
-        false
+    pub(super) fn updating(&self) -> bool {
+        self.job.is_some()
     }
 }
 
@@ -153,6 +147,17 @@ pub(super) fn demo_offer() -> App {
     app
 }
 
+#[cfg(test)]
+impl App {
+    pub(super) fn set_opener(&mut self, open: impl FnMut(&str) -> Result<(), String> + 'static) {
+        self.opener = Some(Box::new(open));
+    }
+
+    pub(super) fn tab_mode(&mut self) {
+        self.mode = Mode::Tab;
+    }
+}
+
 #[derive(Default)]
 enum Picker {
     #[default]
@@ -160,5 +165,9 @@ enum Picker {
     Open(Option<String>),
 }
 
+#[cfg(test)]
+mod keep_going_tests;
+#[cfg(test)]
+mod link_tests;
 #[cfg(test)]
 mod tests;

@@ -43,6 +43,9 @@ impl App {
             self.update.apply();
             return true;
         }
+        if self.update_open() && key == Key::Char('g') && self.update.open_release() {
+            return true;
+        }
         if key == Key::Char('o') && self.page == Page::Advanced && self.query.is_none() {
             self.open_editor = true;
             return true;

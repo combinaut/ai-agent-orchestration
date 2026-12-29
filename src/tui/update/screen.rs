@@ -1,22 +1,18 @@
-use super::{App, Key, Mode, Picker};
-use crate::tui::{
-    theme::{HINT, clean},
-    window,
-};
-use ratatui::{
-    Frame,
-    layout::{Margin, Rect},
-    text::Line,
-    widgets::Paragraph,
-};
+mod layout;
+
+use super::{App, Hit, Key, Mode, Picker, document::LinkSpan};
+use layout::{bottom, layout_buttons, padded, scroll_indicator};
+use ratatui::{Frame, layout::Rect, widgets::Paragraph};
+
+const KEEP_GOING: &str = "You can close this. The update keeps going.";
 
 impl App {
     pub(in crate::tui) fn rows(&self, width: u16) -> u16 {
-        if self.advice.is_some() || !self.status.is_empty() {
+        if self.advice.is_some() || self.updating() || !self.status.is_empty() {
             return u16::MAX;
         }
         let inner_width = padded(Rect::new(0, 0, width, 1), self.mode).width;
-        let content = u16::try_from(self.doc.render(inner_width).len()).unwrap_or(u16::MAX);
+        let content = u16::try_from(self.doc.render(inner_width).lines.len()).unwrap_or(u16::MAX);
         let controls = if self.offered() { 2 } else { 0 };
         content.saturating_add(controls)
     }
@@ -50,7 +46,6 @@ impl App {
     }
 
     fn controls(&mut self, f: &mut Frame, area: &mut Rect) -> bool {
-        self.hits.clear();
         let bottom = area.bottom();
         let (buttons, row_widths) = layout_buttons(self.buttons(), area.width);
         if buttons.is_empty() || area.is_empty() {
@@ -66,12 +61,13 @@ impl App {
                 continue;
             }
             f.render_widget(line, rect);
-            self.hits.push((rect, key));
+            self.hits.push((rect, Hit::Key(key)));
         }
         true
     }
 
     pub(in crate::tui) fn paint(&mut self, f: &mut Frame, area: Rect) {
+        self.hits.clear();
         let mut inner = padded(area, self.mode);
         if inner.is_empty() {
             return;
@@ -79,89 +75,55 @@ impl App {
         if self.controls(f, &mut inner) && inner.height > 1 {
             inner.height -= 1;
         }
-        if let Picker::Open(Some(entry)) = &self.picker {
-            bottom(f, &mut inner, &format!("Remind in (30m, 3h): {entry}▏"));
-        }
-        if !self.status.is_empty() {
-            bottom(f, &mut inner, &self.status);
-        }
-        if self.advice.is_some() {
-            bottom(f, &mut inner, "Checking model and tool updates...");
-        }
-        let lines = self.doc.render(inner.width);
-        let total = u16::try_from(lines.len()).unwrap_or(u16::MAX);
+        self.paint_status(f, &mut inner);
+        let rendered = self.doc.render(inner.width);
+        let total = u16::try_from(rendered.lines.len()).unwrap_or(u16::MAX);
         let indicator = (total > inner.height && inner.height > 1).then(|| {
             inner.height -= 1;
             Rect::new(inner.x, inner.bottom(), inner.width, 1)
         });
         self.page_height = inner.height.max(1);
         self.scroll = self.scroll.min(total.saturating_sub(inner.height));
-        f.render_widget(Paragraph::new(lines).scroll((self.scroll, 0)), inner);
+        f.render_widget(
+            Paragraph::new(rendered.lines).scroll((self.scroll, 0)),
+            inner,
+        );
+        self.record_links(&rendered.links, inner);
         if let Some(row) = indicator {
             scroll_indicator(f, row, self.scroll, inner.height, total);
         }
     }
-}
 
-fn layout_buttons(
-    buttons: Vec<(&'static str, Key)>,
-    max_width: u16,
-) -> (Vec<(Rect, Line<'static>, Key)>, Vec<u16>) {
-    let mut x = 0;
-    let mut row = 0;
-    let mut laid_out = vec![];
-    let mut row_widths = vec![0u16];
-    for (label, key) in buttons {
-        let line = window::button(label.trim(), key == Key::Char('u'), true);
-        let width = u16::try_from(line.width())
-            .unwrap_or_default()
-            .min(max_width);
-        if x > 0 && x + width > max_width {
-            row += 1;
-            x = 0;
-            row_widths.push(0);
+    fn paint_status(&self, f: &mut Frame, inner: &mut Rect) {
+        if let Picker::Open(Some(entry)) = &self.picker {
+            bottom(f, inner, &format!("Remind in (30m, 3h): {entry}▏"));
         }
-        laid_out.push((Rect::new(x, row, width, 1), line, key));
-        row_widths[usize::from(row)] = x + width;
-        x += width + 2;
+        if !self.status.is_empty() {
+            bottom(f, inner, &self.status);
+        }
+        if self.advice.is_some() {
+            bottom(f, inner, "Checking model and tool updates...");
+        }
+        if self.updating() {
+            bottom(f, inner, KEEP_GOING);
+        }
     }
-    (laid_out, row_widths)
-}
 
-fn padded(area: Rect, mode: Mode) -> Rect {
-    if mode == Mode::Tab {
-        return if area.width > 2 {
-            area.inner(Margin::new(1, 0))
-        } else {
-            area
-        };
+    fn record_links(&mut self, links: &[LinkSpan], inner: Rect) {
+        let start = usize::from(self.scroll);
+        let visible = usize::from(inner.height);
+        for link in links {
+            let Some(offset) = link.line.checked_sub(start) else {
+                continue;
+            };
+            if offset >= visible || link.x.saturating_add(link.width) > inner.width {
+                continue;
+            }
+            let Ok(row) = u16::try_from(offset) else {
+                continue;
+            };
+            let rect = Rect::new(inner.x + link.x, inner.y + row, link.width, 1);
+            self.hits.push((rect, Hit::Link(link.url.clone())));
+        }
     }
-    let horizontal = if area.width >= 8 {
-        2
-    } else {
-        u16::from(area.width > 2)
-    };
-    let vertical = u16::from(area.height >= 5);
-    area.inner(Margin::new(horizontal, vertical))
-}
-
-fn scroll_indicator(f: &mut Frame, row: Rect, offset: u16, visible: u16, total: u16) {
-    let above = offset > 0;
-    let below = offset.saturating_add(visible) < total;
-    let text = match (above, below) {
-        (true, true) => "↑ earlier · ↓ more",
-        (true, false) => "↑ earlier",
-        (false, true) => "↓ more",
-        (false, false) => return,
-    };
-    f.render_widget(Line::from(text).right_aligned().style(HINT), row);
-}
-
-fn bottom(f: &mut Frame, area: &mut Rect, text: &str) {
-    if area.height == 0 {
-        return;
-    }
-    area.height -= 1;
-    let row = Rect::new(area.x, area.bottom(), area.width, 1);
-    f.render_widget(Line::from(clean(text)).style(HINT), row);
 }

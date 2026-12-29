@@ -36,16 +36,8 @@ impl App {
     }
 
     pub(in crate::tui) fn poll(&mut self) -> bool {
-        if let Some(job) = &mut self.job {
-            let (text, done) = job.poll().unwrap_or_else(|e| (e.to_string(), true));
-            if done {
-                self.job = None;
-            }
-            if text.is_empty() || self.doc.is_same_message(&text) {
-                return false;
-            }
-            self.doc = Document::message(text);
-            return true;
+        if let Some(changed) = self.poll_job() {
+            return changed;
         }
         if self.finished || self.id.is_empty() {
             return false;
@@ -68,6 +60,38 @@ impl App {
             self.advised(job.join().unwrap_or_default());
             return true;
         }
+        false
+    }
+
+    fn poll_job(&mut self) -> Option<bool> {
+        let job = self.job.as_mut()?;
+        let (text, done) = job.poll().unwrap_or_else(|e| (e.to_string(), true));
+        if done {
+            self.job = None;
+        }
+        if !text.is_empty() && !self.doc.is_same_message(&text) {
+            self.doc = Document::message(text);
+            return Some(true);
+        }
+        Some(done)
+    }
+
+    pub(super) fn valid(&mut self) -> bool {
+        if self.finished || self.mode == Mode::Demo || self.id.is_empty() {
+            return true;
+        }
+        if super::update::identity().is_ok_and(|id| id == self.id) {
+            return true;
+        }
+        self.finished = true;
+        self.probes.close();
+        self.advice = None;
+        self.check = None;
+        self.tag = None;
+        self.pending = false;
+        self.picker = super::Picker::Closed;
+        self.doc =
+            Document::message("The installation or settings changed. Close and reopen this popup.");
         false
     }
 }

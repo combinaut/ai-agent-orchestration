@@ -63,10 +63,13 @@ impl App {
             .iter()
             .any(|(_, hit)| matches!(hit, Hit::PageHeading))
             && self.update_open()
-            && let Some(key) = self.update.click(x, y)
+            && let Some(hit) = self.update.click(x, y)
         {
             self.side = Side::Page;
-            return self.browse(key);
+            match hit {
+                crate::tui::update::Hit::Key(key) => return self.browse(key),
+                crate::tui::update::Hit::Link(url) => self.update.open_link(&url),
+            }
         }
         Ok(())
     }

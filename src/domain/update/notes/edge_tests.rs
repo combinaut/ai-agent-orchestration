@@ -26,7 +26,19 @@ fn grouped_pr_links_and_loose_list_paragraphs_stay_clean() {
     let entry = &grouped.sections[0].items[0];
     assert_eq!(entry.scope.as_deref(), Some("foo"));
     assert_eq!(entry.text, "grouped refs");
-    assert_eq!(entry.reference.as_deref(), Some("#1 #2"));
+    assert_eq!(
+        entry.refs,
+        vec![
+            Reference {
+                label: "#1".into(),
+                url: None,
+            },
+            Reference {
+                label: "#2".into(),
+                url: None,
+            },
+        ]
+    );
 
     let loose = parse("- First.\n\n  Second.");
     assert_eq!(loose.sections[0].items[0].text, "First. Second.");
