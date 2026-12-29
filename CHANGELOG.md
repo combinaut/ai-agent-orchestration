@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.6.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.5.1...v1.6.0) (2026-12-29)
+
+
+### Features
+
+* **settings:** choose how architect names look ([#365](https://github.com/combinaut/ai-agent-orchestration/issues/365)) ([b397ae1](https://github.com/combinaut/ai-agent-orchestration/commit/b397ae1a7ed67dd4cd929fa986c57b51cf995d21))
+* **update:** link PRs and the changelog in the update popup ([#367](https://github.com/combinaut/ai-agent-orchestration/issues/367)) ([a57e06a](https://github.com/combinaut/ai-agent-orchestration/commit/a57e06abf0cd49b7f05bb642a7f6d09047d2e313))
+
+
+### Performance Improvements
+
+* **build:** tune release profile for speed and smaller binaries ([#366](https://github.com/combinaut/ai-agent-orchestration/issues/366)) ([8822171](https://github.com/combinaut/ai-agent-orchestration/commit/8822171e1307de191aa476bdb87d5aca001a44e0))
+
 ## [1.5.1](https://github.com/combinaut/ai-agent-orchestration/compare/v1.5.0...v1.5.1) (2026-12-29)
 
 
