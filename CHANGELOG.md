@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.5.1](https://github.com/combinaut/ai-agent-orchestration/compare/v1.5.0...v1.5.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **guard:** resolve literal search roots and preserve scoped searches ([#362](https://github.com/combinaut/ai-agent-orchestration/issues/362)) ([747cf9c](https://github.com/combinaut/ai-agent-orchestration/commit/747cf9c7acee13f7c15b600d4d31bed724e3f1c0))
+* **update:** centre button rows in update popup and settings tab ([#359](https://github.com/combinaut/ai-agent-orchestration/issues/359)) ([ea6fc62](https://github.com/combinaut/ai-agent-orchestration/commit/ea6fc6209da508bac2fcbdf61009b7c02d9341a9))
+* **watchers:** tell the architect when a worker waits on a review ([#361](https://github.com/combinaut/ai-agent-orchestration/issues/361)) ([131c9cb](https://github.com/combinaut/ai-agent-orchestration/commit/131c9cb8e5c2089893536b805631dea89566f1d4))
+
 ## [1.5.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.4.0...v1.5.0) (2026-12-29)
 
 
