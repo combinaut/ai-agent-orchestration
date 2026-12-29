@@ -49,6 +49,9 @@ case "$*" in
         if [ -n "$NONE" ]; then
             echo "[[{\"user\":{\"login\":\"other\"},\"submitted_at\":\"now\",\"commit_id\":\"$HEAD\"},{\"user\":{\"login\":\"me\"},\"submitted_at\":\"now\",\"commit_id\":\"other\"}],[{\"user\":{\"login\":\"me\"},\"submitted_at\":null,\"commit_id\":\"$HEAD\"}]]"
             exit
+        elif [ -f "$HOME/submitted" ]; then
+            /bin/cat "$HOME/submitted"
+            exit
         else
             echo "[[],[{\"user\":{\"login\":\"me\"},\"id\":2,\"state\":\"${STATE:-APPROVED}\",\"submitted_at\":\"today\",\"commit_id\":\"$HEAD\"}]]"
             exit
@@ -89,6 +92,7 @@ exit "${PROMPT_STATUS:-0}"
 "#;
 const SLOT: &str = r#"
 echo "$PWD $HERDR_PANE_ID $*" >> "$HOME/log"
+echo "RECORD_ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 echo "COMMENT $URL#issuecomment-9"
 echo "OK open_fix=2"
 [ -z "$BREAK_AFTER_PREFLIGHT" ] || { /bin/mkdir -p "$HOME/.orch" && printf '[' > "$HOME/.orch/settings.toml"; }

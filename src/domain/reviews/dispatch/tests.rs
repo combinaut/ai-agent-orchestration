@@ -51,7 +51,7 @@ fn prompts_distinguish_rechecks_and_published_sweeps() {
         .unwrap();
     assert_eq!(without_trailer, text.replacen(clause, "", 1));
     args[5] = "re-request".into();
-    let sweep = Sweep::Published("link#issuecomment-42".into(), "3".into());
+    let sweep = Sweep::Published("link#issuecomment-42".into(), "3".into(), "a".repeat(64));
     let text = Task::parse(&args)
         .unwrap()
         .prompt("origin", &sweep, "extra", "rules", true)

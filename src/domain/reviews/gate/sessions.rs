@@ -52,6 +52,7 @@ fn invalid_session_is_never_recordable() {
 fn dispute_reasons_and_pasted_diagnostics() {
     let proof = evidence::Evidence {
         id: 7,
+        aliases: vec![],
         data: json!({"items":[{"id":"F","class":"fix"},{"id":"G","class":"fix"},{"id":"H","class":"nit"}]}),
     };
     for reason in ["...", "---", "[]()", "[](https://example.invalid)"] {

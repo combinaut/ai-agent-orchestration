@@ -10,6 +10,7 @@ pub(super) fn preflight(r: &Repo) {
         reject(&["--max-slices", arg], "--max-slices");
     }
     reject(&["--record", "inside"], "inside the checkout");
+    reject_cache_export(r, reject);
     fs::write(r.path.join("untracked"), "dirty").unwrap();
     reject(&[], "not clean");
     fs::remove_file(r.path.join("untracked")).unwrap();
@@ -25,6 +26,20 @@ pub(super) fn preflight(r: &Repo) {
         1,
     );
     assert!(text.contains("positive integer"));
+}
+fn reject_cache_export(r: &Repo, reject: impl Fn(&[&str], &str)) {
+    let other =
+        r.f.root
+            .path()
+            .join(".cache/review-prs/sweeps/acme/app/2")
+            .join(format!("{}.json", "a".repeat(64)));
+    fs::create_dir_all(other.parent().unwrap()).unwrap();
+    fs::write(&other, "other record").unwrap();
+    reject(
+        &["--record", other.to_str().unwrap()],
+        "outside the sweep cache",
+    );
+    assert_eq!(fs::read_to_string(other).unwrap(), "other record");
 }
 pub(super) fn failures() {
     for (role, path) in [

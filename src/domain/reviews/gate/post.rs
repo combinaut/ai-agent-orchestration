@@ -13,6 +13,28 @@ pub(crate) fn payload(data: &Value, head: &str, event: &str) -> Option<Value> {
     comments.as_array()?;
     Some(json!({"body":data["body"].as_str()?,"comments":comments,"commit_id":head,"event":event}))
 }
+pub(crate) fn cite(review: &mut Value, id: Option<&str>) -> Result<bool, String> {
+    let body = field(review, "body");
+    let current = super::disputes::citation(body)?;
+    let Some(id) = id else {
+        return Ok(current.is_some());
+    };
+    if !crate::domain::reviews::record::lower_hex(id, 64) {
+        return Err("--sweep-record needs a 64-digit lowercase hex id".into());
+    }
+    if current.is_none() {
+        let body = body.trim_end().trim_end_matches(TRAILER).trim_end();
+        review["body"] = json!(format!("{body}\n\nSweep record: {id}"));
+        if super::disputes::citation(field(review, "body"))?.is_none() {
+            return Err(
+                "an unclosed HTML comment or code fence hides the Sweep record line".into(),
+            );
+        }
+    } else if current.as_deref() != Some(id) {
+        return Err("the review names a different sweep record".into());
+    }
+    Ok(true)
+}
 pub(crate) fn sign(data: &mut Value, kind: &str) {
     let body = field(data, "body").trim_end();
     let text = match kind {

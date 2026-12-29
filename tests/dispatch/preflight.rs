@@ -115,7 +115,8 @@ fn required_retake() {
     assert!(log.find("heavy-slot").unwrap() < log.find("codex queue").unwrap());
     let prompt = f.read("prompt");
     assert!(
-        prompt.contains("unchanged head")
+        prompt.contains("--sweep-record ")
+            && prompt.contains("unchanged head")
             && prompt.contains("Sweep dispute 9/")
             && prompt.contains("open fixes: 2")
     );

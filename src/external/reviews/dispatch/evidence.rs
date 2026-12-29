@@ -7,19 +7,31 @@ use super::{
 use crate::domain::reviews::dispatch::Sweep;
 use std::env;
 use subprocess::Exec;
-pub(super) fn gate(task: &Task<'_>, checkout: &Checkout) -> Result<Output> {
-    capture(
-        Exec::cmd(env::current_exe()?).cwd(&checkout.path).args([
-            "sweep", "record", "gate", "--pr", task.url, "--head", task.sha,
-        ]),
-        180,
-    )
+pub(super) fn verify(
+    task: &Task<'_>,
+    checkout: &Checkout,
+    review: &serde_json::Value,
+) -> Result<Output> {
+    let id = review["id"]
+        .as_u64()
+        .ok_or_else(|| error("missing approval id"))?;
+    gate(task, checkout, Some(id))
+}
+fn gate(task: &Task<'_>, checkout: &Checkout, review: Option<u64>) -> Result<Output> {
+    let cmd = Exec::cmd(env::current_exe()?).cwd(&checkout.path).args([
+        "sweep", "record", "gate", "--pr", task.url, "--head", task.sha,
+    ]);
+    let cmd = match review {
+        Some(id) => cmd.args(["--review-id", &id.to_string()]),
+        None => cmd,
+    };
+    capture(cmd, 180)
 }
 fn value<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
     s.lines().rev().find_map(|line| line.strip_prefix(prefix))
 }
 pub(super) fn preflight(task: &Task<'_>, checkout: &Checkout) -> Result<Sweep> {
-    let result = gate(task, checkout)?;
+    let result = gate(task, checkout, None)?;
     print!("{}", result.text);
     if result.code > 1 {
         return Err(error(format!(
@@ -37,6 +49,7 @@ pub(super) fn preflight(task: &Task<'_>, checkout: &Checkout) -> Result<Sweep> {
         return Ok(Sweep::Published(
             format!("{}#issuecomment-{id}", task.url),
             "read the record".into(),
+            record_id(&result.text)?,
         ));
     }
     sweep(task, checkout)
@@ -78,5 +91,15 @@ fn report(task: &Task<'_>, result: &Output) -> Result<Sweep> {
     let fixes = value(&result.text, "OK open_fix=")
         .and_then(|v| v.split_whitespace().next())
         .unwrap_or("read the record");
-    Ok(Sweep::Published(comment.into(), fixes.into()))
+    Ok(Sweep::Published(
+        comment.into(),
+        fixes.into(),
+        record_id(&result.text)?,
+    ))
+}
+fn record_id(text: &str) -> Result<String> {
+    value(text, "RECORD_ID ")
+        .filter(|id| crate::domain::reviews::record::lower_hex(id, 64))
+        .map(str::to_owned)
+        .ok_or_else(|| error("missing sweep record id"))
 }

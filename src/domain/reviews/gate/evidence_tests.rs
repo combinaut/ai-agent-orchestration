@@ -21,6 +21,7 @@ fn latest(data: &Value, login: &str, own: &str) -> Result<Evidence, String> {
         "author",
         own,
         "reviewer",
+        "",
     )
 }
 #[test]
@@ -56,6 +57,7 @@ fn only_full_records_for_this_head_and_pr_are_accepted() {
 fn only_undisputed_fixes_block_approval() {
     let mut proof = Evidence {
         id: 8,
+        aliases: vec![],
         data: record(),
     };
     assert!(proof.fixes("").unwrap_err().ends_with("undisputed: 8/F"));
@@ -133,5 +135,36 @@ fn decompressed_record_limit_includes_four_mib() {
             allowed
         );
         text.push(' ');
+    }
+}
+
+#[test]
+fn record_id_ignores_key_order_and_escapes() {
+    use sha2::{Digest, Sha256};
+    let a: Value = serde_json::from_str(r#"{"z":"café","a":{"y":1,"x":2}}"#).unwrap();
+    let b: Value = serde_json::from_str(r#"{"a":{"x":2,"y":1},"z":"caf\u00e9"}"#).unwrap();
+    assert_eq!(
+        super::evidence::record_id(&a),
+        super::evidence::record_id(&b)
+    );
+    assert_eq!(
+        super::evidence::record_id(&a),
+        hex::encode(Sha256::digest(r#"{"a":{"x":2,"y":1},"z":"café"}"#))
+    );
+}
+
+#[test]
+fn fenced_opener_keeps_later_citation() {
+    let id = "a".repeat(64);
+    let body = format!("~~~\n<!--\n~~~\n\nSweep record: {id}");
+    assert_eq!(disputes::citation(&body).unwrap(), Some(id));
+}
+
+#[test]
+fn indented_examples_are_not_citations() {
+    let id = "a".repeat(64);
+    for prefix in ["    ", "\t"] {
+        let body = format!("{prefix}Sweep record: {id}");
+        assert_eq!(disputes::citation(&body).unwrap(), None);
     }
 }

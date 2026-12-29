@@ -30,8 +30,8 @@ pub(super) fn finish(
         field(last, "submitted_at"),
         field(last, "html_url")
     );
-    if !disabled && last["state"] == "APPROVED" {
-        let gate = evidence::gate(task, checkout)?;
+    if !disabled && crate::domain::reviews::gate::is_approval(last) {
+        let gate = evidence::verify(task, checkout, last)?;
         if gate.code != 0 {
             return rejected(task, checkout, pane, completed, &gate);
         }
