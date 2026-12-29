@@ -96,7 +96,7 @@ impl Document {
             let title = Line::from(vec![
                 Span::styled("Update available", BOLD.fg(accent())),
                 Span::raw("  "),
-                Span::styled(format!("{from} → {to}"), BOLD),
+                Span::styled(clean(&format!("{from} → {to}")), BOLD),
             ]);
             lines.extend(wrap::wrap_indented(&Line::default(), title, 0, width));
         } else if !self.message.is_empty() {

@@ -121,3 +121,20 @@ fn refresh_only_offer_keeps_notice_after_advice_arrives() {
     assert!(text.contains("Skills and hooks need a refresh."), "{text}");
     assert!(text.contains("Newer models"), "{text}");
 }
+
+#[test]
+fn headline_sanitizes_control_bytes_in_release_tag() {
+    use crate::{domain::update::Release, external::update::Offer};
+    let offer = Offer {
+        release: Some(Release::from_raw("v9.9.9\x1b[31m\x07".into(), None)),
+        manual: false,
+        notice: None,
+    };
+    let doc = super::document::Document::from_offer(&offer);
+    let headline = doc.render(80)[0].to_string();
+    assert!(!headline.chars().any(char::is_control), "{headline:?}");
+    assert!(
+        headline.contains("9.9.9\u{fffd}[31m\u{fffd}"),
+        "{headline:?}"
+    );
+}

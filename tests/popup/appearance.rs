@@ -122,11 +122,11 @@ fn theme_switches_while_update_popup_stays_open() {
     assert!(dark.contains("48;2;40;40;40"), "{dark:?}");
     assert!(dark.contains("215;153;33"), "{dark:?}");
     master.write_all(b"\x1b[?997;2n").unwrap();
-    let light = picture(&mut master, b"48;2;251;241;199");
-    assert!(light.contains("7;102;120"), "{light:?}");
+    let light = picture(&mut master, b"7;102;120");
+    assert!(light.contains("48;2;251;241;199"), "{light:?}");
     master.write_all(b"\x1b[?997;1n").unwrap();
-    let back = picture(&mut master, b"48;2;40;40;40");
-    assert!(back.contains("215;153;33"), "{back:?}");
+    let back = picture(&mut master, b"215;153;33");
+    assert!(back.contains("48;2;40;40;40"), "{back:?}");
     master.write_all(b"\x1b").unwrap();
     let closing = picture(&mut master, b"\x1b[?1049l");
     assert!(closing.contains("\x1b[?2031l"), "{closing:?}");
