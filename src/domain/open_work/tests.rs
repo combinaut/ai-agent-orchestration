@@ -111,6 +111,8 @@ fn bare_names_require_unambiguous_file_owners() {
         }
         fn query(&self, _: &[&str]) -> agents::Result<Value> {
             Ok(json!({"agents":[
+                {"workspace_id":"d","name":"Ops","tokens":{"role":"worker"}},
+                {"workspace_id":"e","name":"ops","terminal_title_stripped":"Ops","tokens":{"role":"architect"}},
                 {"workspace_id":"a","name":"tooling","terminal_title_stripped":"Tooling","tokens":{"role":"architect"}},
                 {"workspace_id":"b","name":"Tooling"},
                 {"workspace_id":"c","name":"Unknown"}
@@ -118,6 +120,7 @@ fn bare_names_require_unambiguous_file_owners() {
         }
     }
     let owners = owners::architects(&Bare).unwrap();
+    assert!(!owners.names.contains_key("Ops"));
     assert!(!owners.names.contains_key("Tooling"));
     assert!(!owners.names.contains_key("Unknown"));
     assert_eq!(owners.names["Architect::Tooling"], "a");

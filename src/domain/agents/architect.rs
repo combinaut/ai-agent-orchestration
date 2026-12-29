@@ -10,14 +10,27 @@ pub(crate) struct Names {
 }
 
 impl Names {
-    pub(crate) fn for_live(area: &str, session: &str, format: NameFormat) -> Result<Self> {
-        let names = Self::new(area, format)?;
-        let live = names
-            .format
-            .read(session)
-            .and_then(|area| Self::new(&area, names.format.clone()).ok());
-        live.filter(|live| live.agent == names.agent)
-            .ok_or(Error::Usage("live architect session does not match area"))
+    pub(crate) fn for_live(self, session: &str, client: &impl super::Herdr) -> Result<Self> {
+        let mismatch = || Error::Usage("live architect session does not match area");
+        if let Some(area) = self.format.read(session) {
+            return Self::new(&area, self.format)
+                .ok()
+                .filter(|live| live.agent == self.agent)
+                .ok_or_else(mismatch);
+        }
+        if session.is_empty() {
+            return Err(mismatch());
+        }
+        let list = client.query(&["agent", "list"])?;
+        let rows = list["agents"].as_array().ok_or_else(mismatch)?;
+        if rows.iter().any(|row| {
+            row["tokens"]["role"] == "architect"
+                && row["name"] == self.agent
+                && row["terminal_title_stripped"] == session
+        }) {
+            return Ok(self);
+        }
+        Err(mismatch())
     }
 
     pub(crate) fn new(area: &str, format: NameFormat) -> Result<Self> {
@@ -136,6 +149,15 @@ fn role_and_legacy_names() {
     assert!(live_architect(&leader, &format));
     let legacy = serde_json::json!({"name":"Architect::Tooling"});
     assert!(live_architect(&legacy, &format));
-    let names = Names::for_live("ai-setup", "Architect::AI::Setup", format).unwrap();
-    assert_eq!(names.session, "AI::Setup");
+}
+
+#[test]
+fn worker_title_does_not_reserve_architect_area() {
+    let format = NameFormat::parse(">>{name}", "/").unwrap();
+    let list = serde_json::json!({"agents":[
+        {"name":"coordinator","workspace_id":"a","tokens":{"role":"coordinator"}},
+        {"name":"worker","workspace_id":"b","tokens":{"role":"worker"},"terminal_title_stripped":">>Agent/Tooling"}
+    ]});
+    let names = Names::new("Agent::Tooling", format).unwrap();
+    assert_eq!(names.owner(&list).unwrap(), "a");
 }

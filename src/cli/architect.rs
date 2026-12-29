@@ -44,10 +44,11 @@ pub(super) fn run(action: Architect) -> Result<()> {
     match action {
         Architect::StatusPath { workspace, legacy } => status_path(workspace, legacy)?,
         Architect::Names { area, live_session } => {
-            let format = NameFormat::settings(&settings::values()?)?;
+            let values = settings::values()?;
+            let names = Names::new(&area, NameFormat::settings(&values)?)?;
             let names = match live_session {
-                Some(session) => Names::for_live(&area, &session, format)?,
-                None => Names::new(&area, format)?,
+                Some(session) => names.for_live(&session, &Client::new(&values, None))?,
+                None => names,
             };
             println!("{} {}", names.agent, names.session);
         }

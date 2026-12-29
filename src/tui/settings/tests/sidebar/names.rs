@@ -49,3 +49,25 @@ fn clear(app: &mut App) {
         KeyModifiers::CONTROL,
     )));
 }
+
+#[test]
+fn saving_name_keeps_other_edits_pending() {
+    let (mut app, _home) = popup();
+    let setting = crate::domain::settings::settings()
+        .find(|setting| setting.key == "doctor.timeout_s")
+        .unwrap();
+    app.draft.stage(setting, "73").unwrap();
+    for _ in 0..3 {
+        app.event(&key(Key::Down));
+    }
+    app.event(&key(Key::Enter));
+    clear(&mut app);
+    type_text(&mut app, ">>{name}");
+    app.event(&key(Key::Enter));
+    assert_eq!(app.draft.value(setting), "73");
+    assert!(
+        !std::fs::read_to_string(app.store.path())
+            .unwrap()
+            .contains("73")
+    );
+}

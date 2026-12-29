@@ -25,6 +25,16 @@ impl Panel {
     }
 }
 
+#[test]
+fn preview_keeps_reserved_labels() {
+    let mut panel = Panel::default();
+    let preview = NameFormat::parse(">>{name}", "/").unwrap();
+    for (format, label) in [("PR::{name}", "PR::Reviewer"), ("Co{name}", "Coordinator")] {
+        panel.format = NameFormat::parse(format, "::").unwrap();
+        assert_eq!(panel.preview_name(label, Some(&preview)), label);
+    }
+}
+
 impl App {
     pub(super) fn name_row(&self) -> Option<Row> {
         if self.page != Page::Order {

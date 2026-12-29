@@ -137,9 +137,28 @@ fn invalid_formats() {
         ("{name}", ""),
         ("{name}", "oo"),
         ("{name}{name}", "/"),
+        ("\n{name}", "/"),
+        ("{name}", "\t"),
     ] {
         assert!(NameFormat::parse(format, separator).is_err());
     }
+}
+
+#[test]
+fn rejects_malformed_names_and_reserved_labels() {
+    let format = NameFormat::parse(">{name}!", "/").unwrap();
+    for title in [
+        ">Agent//Tooling!",
+        ">Agent/Tooling status!",
+        ">Agent/Tooling",
+        "Agent/Tooling!",
+    ] {
+        assert_eq!(format.read(title), None);
+    }
+    let format = NameFormat::parse("PR::{name}", "::").unwrap();
+    assert_eq!(format.identify("PR::Reviewer"), None);
+    let format = NameFormat::parse("Co{name}", "::").unwrap();
+    assert_eq!(format.identify("Coordinator"), None);
 }
 
 #[test]
