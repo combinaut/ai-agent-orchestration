@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.4.0...v1.5.0) (2026-12-29)
+
+
+### Features
+
+* **sweep:** add a setting to leave out the attribution trailer ([#353](https://github.com/combinaut/ai-agent-orchestration/issues/353)) ([e124438](https://github.com/combinaut/ai-agent-orchestration/commit/e124438d52f454abdb35c057e6dc7f40696d0acb))
+* **sweep:** tie each review to the sweep record it used ([#356](https://github.com/combinaut/ai-agent-orchestration/issues/356)) ([8bb0d17](https://github.com/combinaut/ai-agent-orchestration/commit/8bb0d176f5e7a58d826ddbc8158249e5bdb22873))
+
+
+### Bug Fixes
+
+* **update:** make the update popup easy to read and follow light and dark mode ([#357](https://github.com/combinaut/ai-agent-orchestration/issues/357)) ([c360497](https://github.com/combinaut/ai-agent-orchestration/commit/c3604975e26c008ee22c96c7492d2ce19c8e6ac5))
+
 ## [1.4.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.3.1...v1.4.0) (2026-12-28)
 
 
