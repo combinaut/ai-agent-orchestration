@@ -82,7 +82,7 @@ fn brew_offer_and_apply_follow_the_tap() {
     let kit = brew_kit("98.0.0");
     let check = kit.run("check", true);
     let text = String::from_utf8_lossy(&check.stdout);
-    assert!(text.contains("→ v98.0.0"), "{text}");
+    assert!(text.contains("→ 98.0.0"), "{text}");
     assert!(text.contains("Homebrew has v98.0.0, release v99.0.0 is not in the tap yet"));
     assert!(!text.contains("change one"));
     let apply = kit.run("apply", true);

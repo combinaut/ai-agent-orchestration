@@ -14,7 +14,7 @@ use std::{
 pub(super) fn completed(release: &Release) -> io::Result<()> {
     let paths = Paths::from_env().map_err(io::Error::other)?;
     let dir = paths.claude.root().join("coordinator");
-    let count = release.changes().count();
+    let count = release.change_count();
     let noun = if count == 1 { "change" } else { "changes" };
     let stamp = jiff::ZonedDateTime::now()
         .strftime("%Y-%m-%d %H:%M")

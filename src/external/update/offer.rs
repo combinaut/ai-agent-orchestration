@@ -37,15 +37,14 @@ impl Offer {
         Ok(self)
     }
 
-    pub(crate) fn summary(&self, shown: usize) -> String {
+    pub(crate) fn summary(&self) -> String {
         match (&self.release, &self.notice) {
             (Some(release), Some(notice))
                 if release.version() == crate::domain::update::CURRENT =>
             {
                 notice.clone()
             }
-            (Some(release), Some(notice)) => format!("{}\n{notice}", release.summary(shown)),
-            (Some(release), None) => release.summary(shown),
+            (Some(release), notice) => release.summary(notice.as_deref()),
             (None, Some(notice)) => notice.clone(),
             (None, None) => CURRENT.into(),
         }
