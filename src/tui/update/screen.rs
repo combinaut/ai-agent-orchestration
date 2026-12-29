@@ -52,28 +52,16 @@ impl App {
     fn controls(&mut self, f: &mut Frame, area: &mut Rect) -> bool {
         self.hits.clear();
         let bottom = area.bottom();
-        let mut x = 0;
-        let mut row = 0;
-        let mut buttons = vec![];
-        for (label, key) in self.buttons() {
-            let line = window::button(label.trim(), key == Key::Char('u'), true);
-            let width = u16::try_from(line.width())
-                .unwrap_or_default()
-                .min(area.width);
-            if x > 0 && x + width > area.width {
-                row += 1;
-                x = 0;
-            }
-            buttons.push((Rect::new(x, row, width, 1), line, key));
-            x += width + 2;
-        }
+        let (buttons, row_widths) = layout_buttons(self.buttons(), area.width);
         if buttons.is_empty() || area.is_empty() {
             return false;
         }
-        area.height = area.height.saturating_sub(row + 1);
+        let rows = u16::try_from(row_widths.len()).unwrap_or(u16::MAX);
+        area.height = area.height.saturating_sub(rows);
         for (mut rect, line, key) in buttons {
+            let row_width = row_widths[usize::from(rect.y)];
             rect.y += area.bottom();
-            rect.x += area.x;
+            rect.x += area.x + area.width.saturating_sub(row_width) / 2;
             if rect.bottom() > bottom {
                 continue;
             }
@@ -113,6 +101,31 @@ impl App {
             scroll_indicator(f, row, self.scroll, inner.height, total);
         }
     }
+}
+
+fn layout_buttons(
+    buttons: Vec<(&'static str, Key)>,
+    max_width: u16,
+) -> (Vec<(Rect, Line<'static>, Key)>, Vec<u16>) {
+    let mut x = 0;
+    let mut row = 0;
+    let mut laid_out = vec![];
+    let mut row_widths = vec![0u16];
+    for (label, key) in buttons {
+        let line = window::button(label.trim(), key == Key::Char('u'), true);
+        let width = u16::try_from(line.width())
+            .unwrap_or_default()
+            .min(max_width);
+        if x > 0 && x + width > max_width {
+            row += 1;
+            x = 0;
+            row_widths.push(0);
+        }
+        laid_out.push((Rect::new(x, row, width, 1), line, key));
+        row_widths[usize::from(row)] = x + width;
+        x += width + 2;
+    }
+    (laid_out, row_widths)
 }
 
 fn padded(area: Rect, mode: Mode) -> Rect {
