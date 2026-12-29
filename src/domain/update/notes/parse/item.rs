@@ -1,7 +1,5 @@
 use super::links::{extract_reference, is_commit_link, is_pr_tag, is_url, url_reference};
-use crate::domain::update::notes::{Entry, clean_whitespace};
-
-const MAX_ENTRY_CHARS: usize = 512;
+use crate::domain::update::notes::{Entry, cap_entry, clean_whitespace};
 
 #[derive(Default, PartialEq, Eq)]
 enum StrongState {
@@ -82,10 +80,10 @@ impl ItemBuilder {
     }
 
     fn consume_close_paren<'a>(&mut self, slice: &'a str) -> &'a str {
-        let trimmed = slice.trim_start();
-        if trimmed == "," {
+        if slice.trim() == "," {
             return "";
         }
+        let trimmed = slice.trim_start();
         if let Some(rest) = trimmed.strip_prefix(')') {
             self.trim_close_paren = false;
             return rest;
@@ -128,7 +126,7 @@ impl ItemBuilder {
     }
 
     pub(super) fn take(&mut self) -> Option<Entry> {
-        if self.strong == StrongState::AwaitColon {
+        if !self.strong_buf.is_empty() {
             self.text.push_str(&std::mem::take(&mut self.strong_buf));
         }
         self.strong = StrongState::Idle;
@@ -141,12 +139,7 @@ impl ItemBuilder {
             return None;
         }
         let reference = (!refs.is_empty()).then(|| refs.join(" "));
-        Some(Entry {
-            scope,
-            text,
-            reference,
-            detail: None,
-        })
+        Some(cap_entry(scope.as_deref(), &text, reference.as_deref()))
     }
 }
 
@@ -160,8 +153,7 @@ fn sanitize_body(raw: &str, refs: &mut Vec<String>) -> String {
         }
     }
     let joined = clean_whitespace(&words.join(" "));
-    let trimmed = strip_trailing_plain_ref(&joined, refs);
-    trimmed.chars().take(MAX_ENTRY_CHARS).collect()
+    strip_trailing_plain_ref(&joined, refs).to_owned()
 }
 
 fn record_url_reference(words: &mut Vec<&str>, refs: &mut Vec<String>, reference: String) {

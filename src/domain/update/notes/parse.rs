@@ -1,4 +1,4 @@
-use super::{ReleaseNotes, Section, clean_whitespace};
+use super::{MAX_ENTRY_CHARS, ReleaseNotes, Section, clean_whitespace};
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
 mod item;
@@ -59,7 +59,8 @@ impl State {
                 self.flush_item();
                 self.item_depth = self.item_depth.saturating_sub(1);
             }
-            TagEnd::Paragraph if self.item_depth == 0 => {
+            TagEnd::Paragraph if self.item_depth > 0 => self.item.push_text(" "),
+            TagEnd::Paragraph => {
                 self.flush_item();
                 self.in_paragraph = false;
             }
@@ -80,7 +81,9 @@ impl State {
     }
 
     fn line_break(&mut self) {
-        if let Some((_, buf)) = &mut self.heading {
+        if let Some((_, buf)) = &mut self.link {
+            buf.push(' ');
+        } else if let Some((_, buf)) = &mut self.heading {
             buf.push(' ');
         } else if self.in_paragraph && self.item_depth == 0 {
             self.flush_item();
@@ -93,7 +96,10 @@ impl State {
         let Some((level, raw)) = self.heading.take() else {
             return;
         };
-        let title = clean_whitespace(&raw);
+        let title: String = clean_whitespace(&raw)
+            .chars()
+            .take(MAX_ENTRY_CHARS)
+            .collect();
         if title.is_empty()
             || (matches!(level, HeadingLevel::H1 | HeadingLevel::H2) && is_release_banner(&title))
         {

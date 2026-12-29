@@ -88,13 +88,8 @@ impl Document {
     }
 
     pub(super) fn render(&self, width: u16) -> Vec<Line<'static>> {
-        if self.headline.is_none() && self.sections.is_empty() {
-            let text = if self.message.is_empty() {
-                "Checking for updates..."
-            } else {
-                &self.message
-            };
-            return render_message(text, width);
+        if self.headline.is_none() && self.sections.is_empty() && self.message.is_empty() {
+            return render_message("Checking for updates...", width);
         }
         let mut lines = Vec::new();
         if let Some((from, to)) = &self.headline {
@@ -104,6 +99,8 @@ impl Document {
                 Span::styled(format!("{from} → {to}"), BOLD),
             ]);
             lines.extend(wrap::wrap_indented(&Line::default(), title, 0, width));
+        } else if !self.message.is_empty() {
+            lines.extend(render_message(&self.message, width));
         }
         for section in &self.sections {
             render_section(section, width, &mut lines);

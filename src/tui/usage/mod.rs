@@ -153,7 +153,7 @@ pub(crate) fn run() -> io::Result<ExitCode> {
     app.data.workers = usage::workers(&app.paths.claude, &app.providers, &|| {
         Instant::now() >= deadline
     });
-    window::show("usage", &mut app)
+    window::show(Some("usage"), &mut app)
 }
 
 #[cfg(test)]

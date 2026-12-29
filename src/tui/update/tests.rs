@@ -94,3 +94,30 @@ fn settings_tab_uses_same_cleaned_layout_and_scrolls() {
     let scrolled = render(&mut app, 72, 12);
     assert!(scrolled.contains("↑ earlier"), "{scrolled}");
 }
+
+#[test]
+fn refresh_only_offer_keeps_notice_after_advice_arrives() {
+    use crate::{
+        domain::update::{CURRENT, Release},
+        external::update::{Offer, advisor::Advice},
+    };
+    let offer = Offer {
+        release: Some(Release::from_version(CURRENT)),
+        manual: false,
+        notice: Some("Skills and hooks need a refresh. Run orch update apply.".into()),
+    };
+    let mut doc = super::document::Document::from_offer(&offer);
+    doc.append_advice(&Advice {
+        models: vec!["- models.claude: opus-4-5 → opus-4-6".into()],
+        tools: vec![],
+        commands: vec![],
+    });
+    let text: String = doc
+        .render(80)
+        .into_iter()
+        .map(|line| line.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(text.contains("Skills and hooks need a refresh."), "{text}");
+    assert!(text.contains("Newer models"), "{text}");
+}

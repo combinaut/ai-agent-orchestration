@@ -53,7 +53,7 @@ enum Mode {
 
 pub(crate) fn run(demo: bool) -> io::Result<ExitCode> {
     let mut app = App::default().standalone(demo);
-    window::show("update", &mut app)
+    window::show((!demo).then_some("update"), &mut app)
 }
 
 impl App {

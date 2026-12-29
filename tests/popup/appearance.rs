@@ -132,3 +132,41 @@ fn theme_switches_while_update_popup_stays_open() {
     assert!(closing.contains("\x1b[?2031l"), "{closing:?}");
     assert!(child.0.wait_timeout(LIMIT).unwrap().unwrap().success());
 }
+
+#[test]
+fn theme_switches_while_questions_popup_stays_open() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("herdr.toml");
+    std::fs::write(
+        &config,
+        "[theme]\nname='gruvbox'\nauto_switch=true\nlight_name='gruvbox-light'\ndark_name='gruvbox'\n",
+    )
+    .unwrap();
+    let question = home.path().join("q.md");
+    std::fs::write(&question, "# Question\n\nPick one:\n\n1. Alpha\n2. Beta\n").unwrap();
+    let (mut master, slave) = terminal();
+    let child = Popup(
+        Exec::cmd(env!("CARGO_BIN_EXE_orch"))
+            .args(["popup", "questions", question.to_str().unwrap()])
+            .env_clear()
+            .env("HOME", home.path())
+            .env("TERM", "xterm-256color")
+            .env("HERDR_CONFIG_PATH", &config)
+            .env("HERDR_SOCKET_PATH", home.path().join("socket"))
+            .env("HERDR_ENV", "1")
+            .stdin(slave.try_clone().unwrap())
+            .stdout(slave)
+            .start()
+            .unwrap(),
+    );
+    picture(&mut master, b"\x1b[?996n");
+    master.write_all(b"\x1b[?997;1n").unwrap();
+    let dark = picture(&mut master, b"\x1b[?2026l");
+    assert!(dark.contains("48;2;40;40;40"), "{dark:?}");
+    master.write_all(b"\x1b[?997;2n").unwrap();
+    let light = picture(&mut master, b"48;2;251;241;199");
+    assert!(light.contains("48;2;251;241;199"), "{light:?}");
+    master.write_all(b"\x1b").unwrap();
+    picture(&mut master, b"\x1b[?1049l");
+    assert!(child.0.wait_timeout(LIMIT).unwrap().unwrap().success());
+}

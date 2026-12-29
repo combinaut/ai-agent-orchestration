@@ -6,7 +6,6 @@ pub(super) use palette::Palette;
 use palette::{auto_switch, configured};
 
 struct State {
-    enabled: bool,
     auto: bool,
     config: Option<Table>,
     mode: Option<&'static str>,
@@ -16,7 +15,6 @@ struct State {
 impl State {
     const fn disabled() -> Self {
         Self {
-            enabled: false,
             auto: false,
             config: None,
             mode: None,
@@ -25,7 +23,7 @@ impl State {
     }
 
     fn update_mode(&mut self, mode: &'static str) -> bool {
-        if !self.enabled || !self.auto || self.mode == Some(mode) {
+        if !self.auto || self.mode == Some(mode) {
             return false;
         }
         self.mode = Some(mode);
@@ -52,7 +50,6 @@ pub(in crate::tui) fn initialize(input: &mut crate::tui::window::Input) {
     let mode = auto.then(|| input.watch_scheme()).flatten();
     let palette = Some(configured(config.as_ref(), mode));
     store(State {
-        enabled: true,
         auto,
         config,
         mode,

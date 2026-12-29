@@ -49,7 +49,6 @@ struct RawRelease {
 #[serde(from = "RawRelease")]
 pub(crate) struct Release {
     pub tag_name: String,
-    #[serde(default)]
     body: Option<String>,
     #[serde(skip)]
     notes: ReleaseNotes,

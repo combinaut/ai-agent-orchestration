@@ -44,6 +44,10 @@ impl Store {
             demo: scratch,
         })
     }
+    pub(crate) fn is_demo(&self) -> bool {
+        self.demo.is_some()
+    }
+
     pub(crate) fn report(&mut self, count: usize) {
         if let Some(pane) = &self.pane
             && self.reported != Some(count)

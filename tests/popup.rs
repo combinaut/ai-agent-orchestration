@@ -134,6 +134,9 @@ mod preview;
 #[path = "popup/appearance.rs"]
 mod appearance;
 
+#[path = "popup/demo_session.rs"]
+mod demo_session;
+
 #[test]
 fn sidebar_reports_a_missing_socket() {
     let home = tempfile::tempdir().unwrap();

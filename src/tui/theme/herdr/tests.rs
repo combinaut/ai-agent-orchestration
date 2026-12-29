@@ -108,7 +108,6 @@ fn state_switches_between_dark_and_light_palettes() {
     )
     .unwrap();
     let mut state = State {
-        enabled: true,
         auto: true,
         palette: Some(configured(Some(&config), Some("dark"))),
         config: Some(config),

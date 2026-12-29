@@ -2,6 +2,8 @@ mod parse;
 pub(crate) use parse::parse;
 
 #[cfg(test)]
+mod edge_tests;
+#[cfg(test)]
 mod tests;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -129,6 +131,33 @@ fn split_advice_scope(text: &str) -> (Option<String>, String) {
         return (None, clean_whitespace(text));
     }
     (Some(left), right)
+}
+
+pub(super) const MAX_ENTRY_CHARS: usize = 512;
+const MAX_SCOPE_CHARS: usize = 128;
+const MAX_REF_CHARS: usize = 64;
+
+pub(super) fn cap_entry(scope: Option<&str>, text: &str, reference: Option<&str>) -> Entry {
+    let mut budget = MAX_ENTRY_CHARS.saturating_sub(2);
+    let scope = scope.and_then(|s| take_budget(s, MAX_SCOPE_CHARS, 2, &mut budget));
+    let reference = reference.and_then(|r| take_budget(r, MAX_REF_CHARS, 1, &mut budget));
+    let text = text.chars().take(budget).collect();
+    Entry {
+        scope,
+        text,
+        reference,
+        detail: None,
+    }
+}
+
+fn take_budget(value: &str, cap: usize, sep: usize, budget: &mut usize) -> Option<String> {
+    let limit = cap.min(budget.saturating_sub(sep));
+    if limit == 0 {
+        return None;
+    }
+    let trimmed: String = value.chars().take(limit).collect();
+    *budget = budget.saturating_sub(trimmed.chars().count() + sep);
+    Some(trimmed)
 }
 
 pub(super) fn clean_whitespace(text: &str) -> String {

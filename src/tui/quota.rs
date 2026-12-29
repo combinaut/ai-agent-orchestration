@@ -31,7 +31,7 @@ pub(crate) fn run() -> io::Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     };
     window::show(
-        "quota",
+        Some("quota"),
         &mut App {
             suggestion: alert.suggestion(),
             alert,

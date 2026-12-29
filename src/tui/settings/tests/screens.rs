@@ -1,5 +1,7 @@
 use super::*;
 
+mod update_scroll;
+
 #[test]
 fn update_key_works_from_list() {
     let (mut app, _home) = setup(Page::Update);
