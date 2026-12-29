@@ -1,6 +1,5 @@
-use super::{App, Document, Job, Mode};
-use crate::{external::update::advisor::Advice, tui::window::Panel};
-use ratatui::{Terminal, backend::TestBackend};
+use super::{App, Document, Job, Mode, tests::render};
+use crate::external::update::advisor::Advice;
 use std::{
     process::{ChildStdin, Command, Stdio},
     sync::mpsc,
@@ -9,22 +8,6 @@ use std::{
 };
 
 const LINE: &str = "You can close this. The update keeps going.";
-
-fn render(app: &mut App, width: u16, height: u16) -> String {
-    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(|frame| app.draw(frame)).unwrap();
-    let buffer = terminal.backend().buffer();
-    (0..height)
-        .map(|y| {
-            (0..width)
-                .map(|x| buffer[(x, y)].symbol())
-                .collect::<String>()
-                .trim_end()
-                .to_owned()
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
 
 fn gated_job(script: &str) -> (Job, ChildStdin) {
     let reader = tempfile::NamedTempFile::new().unwrap();

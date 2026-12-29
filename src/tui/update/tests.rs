@@ -3,14 +3,14 @@ use crate::tui::window::Panel;
 use crossterm::event::{
     Event, KeyCode as Key, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use ratatui::{Terminal, backend::TestBackend};
+use ratatui::{Terminal, backend::TestBackend, buffer::Buffer};
 use unicode_width::UnicodeWidthStr;
 
-fn render(app: &mut App, width: u16, height: u16) -> String {
+pub(super) fn draw(app: &mut App, width: u16, height: u16) -> (String, Buffer) {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| app.draw(frame)).unwrap();
-    let buffer = terminal.backend().buffer();
-    (0..height)
+    let buffer = terminal.backend().buffer().clone();
+    let text = (0..height)
         .map(|y| {
             (0..width)
                 .map(|x| buffer[(x, y)].symbol())
@@ -19,7 +19,12 @@ fn render(app: &mut App, width: u16, height: u16) -> String {
                 .to_owned()
         })
         .collect::<Vec<_>>()
-        .join("\n")
+        .join("\n");
+    (text, buffer)
+}
+
+pub(super) fn render(app: &mut App, width: u16, height: u16) -> String {
+    draw(app, width, height).0
 }
 
 fn scroll_event(kind: MouseEventKind) -> Event {
@@ -31,7 +36,7 @@ fn scroll_event(kind: MouseEventKind) -> Event {
     })
 }
 
-fn click_event(column: u16, row: u16) -> Event {
+pub(super) fn click_event(column: u16, row: u16) -> Event {
     Event::Mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column,

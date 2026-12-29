@@ -1,39 +1,16 @@
-use super::{App, Document};
+use super::{
+    App, Document,
+    tests::{click_event as click, draw},
+};
 use crate::{
     domain::update::Release,
     tui::{theme, window::Panel},
 };
-use crossterm::event::{
-    Event, KeyCode as Key, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
-};
-use ratatui::{Terminal, backend::TestBackend, buffer::Buffer, style::Modifier};
+use crossterm::event::{Event, KeyCode as Key};
+use ratatui::style::Modifier;
 use std::{cell::RefCell, rc::Rc};
 use unicode_width::UnicodeWidthStr;
 
-fn draw(app: &mut App, width: u16, height: u16) -> (String, Buffer) {
-    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(|frame| app.draw(frame)).unwrap();
-    let buffer = terminal.backend().buffer().clone();
-    let text = (0..height)
-        .map(|y| {
-            (0..width)
-                .map(|x| buffer[(x, y)].symbol())
-                .collect::<String>()
-                .trim_end()
-                .to_owned()
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    (text, buffer)
-}
-fn click(column: u16, row: u16) -> Event {
-    Event::Mouse(MouseEvent {
-        kind: MouseEventKind::Down(MouseButton::Left),
-        column,
-        row,
-        modifiers: KeyModifiers::NONE,
-    })
-}
 fn locate(screen: &str, needle: &str) -> (u16, u16) {
     let (row, line) = screen
         .lines()
