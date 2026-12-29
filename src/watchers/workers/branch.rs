@@ -33,7 +33,9 @@ fn due(old: &State, row: &Agent, now: i64, limit: i64) -> Option<i64> {
         .unwrap_or(i64::MIN);
     let overdue =
         old.since.get(&id).is_some_and(|at| now - at > limit) && !old.active.contains_key(&id);
-    (now.saturating_sub(last) >= 600 && (overdue || row.status == "done")).then_some(last)
+    let reviewing = old.active.contains_key(&format!("review:{}", row.key()));
+    (now.saturating_sub(last) >= 600 && (overdue || reviewing || row.status == "done"))
+        .then_some(last)
 }
 pub(super) fn collect(old: &State, roster: &Roster, cfg: &Values, now: i64) -> Result<Checks> {
     let mut due = roster
@@ -80,9 +82,39 @@ pub(super) fn observe(
         retain(r, old, next);
         return;
     }
-    if r.owner.is_none() || !matches!(r.status.as_str(), "idle" | "done") {
-        return;
+    let Some(owner) = &r.owner else { return };
+    observe_review(r, owner, s, old, next, alerts);
+    if matches!(r.status.as_str(), "idle" | "done") {
+        observe_idle(r, owner, s, old, next, alerts, now);
     }
+}
+fn observe_review(
+    r: &Agent,
+    owner: &str,
+    s: &Snapshot,
+    old: &State,
+    next: &mut State,
+    alerts: &mut Vec<Alert>,
+) {
+    let reviewing = format!("review:{}", r.key());
+    let line = format!("WORKER REVIEW {} owner={owner} waiting on review", r.pane);
+    let result = s.checks.get(&r.pane).copied().flatten();
+    if result.map_or_else(
+        || old.active.get(&reviewing) == Some(&line),
+        |v| v.requested,
+    ) {
+        record(&reviewing, line, owner, old, next, alerts);
+    }
+}
+fn observe_idle(
+    r: &Agent,
+    owner: &str,
+    s: &Snapshot,
+    old: &State,
+    next: &mut State,
+    alerts: &mut Vec<Alert>,
+    now: i64,
+) {
     let id = key(r);
     let start = old.since.get(&id).copied().unwrap_or(now);
     next.since.insert(id.clone(), start);
@@ -95,37 +127,11 @@ pub(super) fn observe(
     }
     let result = reading.copied().flatten();
     let late = now - start > threshold(&s.cfg);
-    fire(r, old, next, alerts, result, late);
-}
-fn fire(
-    r: &Agent,
-    old: &State,
-    next: &mut State,
-    alerts: &mut Vec<Alert>,
-    result: Option<Open>,
-    due: bool,
-) {
-    let Some(owner) = &r.owner else { return };
-    let id = key(r);
-    let reviewing = format!("review:{}", r.key());
-    if result.map_or_else(
-        || old.active.contains_key(&reviewing) && old.since.contains_key(&id),
-        |v| v.requested,
-    ) {
-        record(
-            &reviewing,
-            format!("WORKER REVIEW {} owner={owner} waiting on review", r.pane),
-            None,
-            old,
-            next,
-            alerts,
-        );
-    }
-    if old.active.contains_key(&id) || (due && result.is_some_and(|v| !v.any)) {
+    if old.active.contains_key(&id) || (late && result.is_some_and(|v| !v.any)) {
         record(
             &id,
             format!("WORKER IDLE {} owner={owner}", r.pane),
-            Some(owner.clone()),
+            owner,
             old,
             next,
             alerts,
@@ -135,14 +141,14 @@ fn fire(
 fn record(
     id: &str,
     line: String,
-    owner: Option<String>,
+    owner: &str,
     old: &State,
     next: &mut State,
     alerts: &mut Vec<Alert>,
 ) {
     if old.active.get(id) != Some(&line) {
         alerts.push(Alert {
-            owner,
+            owner: Some(owner.into()),
             ..Alert::start(&line)
         });
     }
@@ -156,6 +162,24 @@ fn retain(row: &Agent, old: &State, next: &mut State) {
             next.active.insert(key.clone(), line.clone());
         }
     }
+}
+
+#[test]
+fn idle_review_is_rechecked_after_cooldown() {
+    let row = Agent {
+        pane: "p".into(),
+        owner: Some("a".into()),
+        status: "idle".into(),
+        ..Default::default()
+    };
+    let mut old = State::default();
+    old.active.insert(
+        "review:p".into(),
+        "WORKER REVIEW p owner=a waiting on review".into(),
+    );
+    old.since.insert(format!("checked:{}", key(&row)), 300);
+    assert_eq!(due(&old, &row, 899, 7200), None);
+    assert_eq!(due(&old, &row, 900, 7200), Some(300));
 }
 
 #[test]

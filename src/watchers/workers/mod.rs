@@ -173,21 +173,4 @@ mod tests {
 }
 
 #[cfg(test)]
-mod branch_tests {
-    use super::*;
-    #[test]
-    fn idle_requires_confirmed_absence() {
-        let mut s = super::tests::idle();
-        let (old, _) = step(&State::default(), &s, 0);
-        let fired = |s: &Snapshot| {
-            step(&old, s, 7201)
-                .1
-                .into_iter()
-                .any(|a| a.owner.as_deref() == Some("w1") && a.text == "WORKER IDLE p1 owner=w1")
-        };
-        assert!(!fired(&s));
-        s.checks
-            .insert("p1".into(), Some(watch::branch::Open::default()));
-        assert!(fired(&s));
-    }
-}
+mod branch_tests;

@@ -2,6 +2,81 @@ use super::*;
 use serde_json::json;
 
 #[test]
+fn review_reaches_architect_once() {
+    review_delivery(true);
+}
+
+#[test]
+fn review_falls_back_without_architect_binding() {
+    review_delivery(false);
+}
+
+fn review_delivery(bound: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    peers(root);
+    let bindings = root.join(".claude/coordinator/watchers/bindings");
+    let architect = bindings.join("architect-w3.json");
+    let coordinator = bindings.join("coordinator.json");
+    let fallback = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    fs::write(
+        &coordinator,
+        json!({"runtime":"codex","session_id":fallback}).to_string(),
+    )
+    .unwrap();
+    fs::set_permissions(&coordinator, fs::Permissions::from_mode(0o600)).unwrap();
+    let session = if bound {
+        "00000000-1111-2222-3333-444444444444"
+    } else {
+        fs::remove_file(architect).unwrap();
+        fallback
+    };
+    review_worker(root);
+    run(root, "workers");
+    run(root, "inbox");
+    run(root, "inbox");
+    assert_review_delivery(root, session);
+}
+
+fn assert_review_delivery(root: &Path, session: &str) {
+    let feed = fs::read_to_string(root.join("coordinator-feed.log")).unwrap();
+    assert!(
+        feed.contains("WORKER REVIEW p1 owner=w3 waiting on review (start)"),
+        "{feed}"
+    );
+    let messages = fs::read_to_string(root.join("messages")).unwrap();
+    let db = Connection::open(root.join("state.db")).unwrap();
+    let pending: i64 = db
+        .query_row("SELECT count(*) FROM routes", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(pending, 0);
+    assert_eq!(messages.lines().count(), 1, "{messages}");
+    let message = format!(
+        "queue --thread {session} --message workers: WORKER REVIEW p1 owner=w3 waiting on review (start)"
+    );
+    assert!(messages.contains(&message), "{messages}");
+}
+
+fn review_worker(root: &Path) {
+    fs::write(
+        root.join("herdr"),
+        r#"#!/bin/sh
+case "$1" in
+workspace) echo '{"result":{"workspaces":[{"workspace_id":"w4","tokens":{"owner":"w3"}}]}}';;
+agent) echo '{"result":{"agents":[{"workspace_id":"w4","pane_id":"p1","cwd":".","agent_status":"done"}]}}';;
+pane) echo '{"result":{"panes":[]}}';;
+esac"#,
+    )
+    .unwrap();
+    let review = json!([{
+        "headRepositoryOwner": {"login":"acme"},
+        "isDraft": false,
+        "reviewRequests": [{"login":"human"}]
+    }]);
+    fs::write(root.join("page"), review.to_string()).unwrap();
+}
+
+#[test]
 fn worker_branch_alert_reaches_tagged_architect_without_status_link() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
