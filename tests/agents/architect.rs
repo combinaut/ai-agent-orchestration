@@ -1,7 +1,9 @@
-use super::{Command, Path, Result, env, fs, json, ok, start::worker};
+use super::{Command, Output, Path, Result, env, fs, json, ok, start::worker};
 
 #[path = "architect/launch.rs"]
 mod launch;
+#[path = "architect/names.rs"]
+mod names;
 #[path = "architect/status.rs"]
 mod status;
 
@@ -9,7 +11,7 @@ pub(super) fn fake(words: &[&str]) -> serde_json::Value {
     match words {
         ["agent", "list"] => json!({"agents":[
             {"name":"coordinator","workspace_id":"w1","tokens":{"role":"coordinator"}},
-            {"name":"arch-go-test","pane_id":"w3:p2","workspace_id":"w3",
+            {"name":env::var("LIVE_NAME").unwrap_or_else(|_|"arch-go-test".into()),"pane_id":"w3:p2","workspace_id":"w3",
              "tokens":{"role": env::var("LIVE_ROLE").unwrap_or_else(|_|"architect".into())},
              "terminal_title_stripped":env::var("LIVE_TITLE").unwrap_or_else(|_|"Architect::Go-Test".into())}
         ]}),
@@ -152,7 +154,7 @@ fn check_names(home: &Path) -> Result {
         ])
         .output()?;
     assert_eq!(ok(output)?, "ai-setup Architect::AI::Setup\n");
-    Ok(())
+    names::checks(home)
 }
 
 fn duplicate(home: &Path) -> Result {

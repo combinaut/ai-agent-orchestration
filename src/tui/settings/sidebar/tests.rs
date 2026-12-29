@@ -49,7 +49,9 @@ fn empty_list_leaves_group_colours_selectable() {
         .set(&data, Groups::resolve(&data, Groups::default()), "Text");
     let frame = picture(&mut app, 94, 16);
     assert!(frame.contains("No active architects"));
-    assert!(frame.contains("▸ Group colours"));
+    assert!(frame.contains("▸ Architect name"));
+    app.sidebar_key(Key::Down);
+    app.sidebar_key(Key::Down);
     app.sidebar_key(Key::Char('c'));
     assert!(!app.sidebar.picking());
     app.sidebar_key(Key::Enter);

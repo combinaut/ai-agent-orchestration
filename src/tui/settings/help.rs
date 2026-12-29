@@ -10,6 +10,8 @@ macro_rules! descriptions {
 }
 
 descriptions! {
+    "architects.name_format" => ("Use {name} once in the name shown for new architects.", SESSION),
+    "architects.name_separator" => ("Separates the parts of an architect name.", SESSION),
     "herdr.todo_popup" => (
         "Enables the keyboard shortcut for opening your to-do list in a popup.",
         INSTALL

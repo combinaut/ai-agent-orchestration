@@ -1,4 +1,5 @@
 use super::{Panel, options};
+use crate::domain::agents::name_format::NameFormat;
 use crate::tui::settings::Page;
 use crate::{
     domain::agents::{COORDINATOR_BAND, Groups, Options, SWATCHES, sidebar::Edits},
@@ -78,10 +79,18 @@ fn preview(groups: &Groups, key: &str) -> Line<'static> {
 }
 
 impl Panel {
-    pub(in crate::tui::settings) fn items(&self, page: Page, width: u16) -> (Vec<Item>, usize) {
+    pub(super) fn items(
+        &self,
+        page: Page,
+        width: u16,
+        names: Vec<Item>,
+        preview: Option<&NameFormat>,
+    ) -> (Vec<Item>, usize) {
         let Some(edits) = &self.edits else {
             let rows = if page == Page::Order {
-                vec![Item::heading("  Coordinator")]
+                let mut rows = vec![Item::heading("  Coordinator")];
+                rows.extend(names);
+                return (rows, self.index.min(Self::name_count(page) - 1));
             } else {
                 vec![Item::heading(super::OFFLINE)]
             };
@@ -94,15 +103,16 @@ impl Panel {
             return rows;
         }
         let mut rows = if page == Page::Order {
-            Self::architects(edits)
+            self.architects(edits, preview)
         } else {
             Vec::new()
         };
         if page == Page::Order {
             rows.push(Item::heading(""));
+            rows.extend(names);
         }
         rows.extend(self.display_rows(groups, page, width));
-        let count = self.architect_count(page) + options(page).count();
+        let count = self.architect_count(page) + options(page).count() + Self::name_count(page);
         (rows, self.index.min(count.saturating_sub(1)))
     }
 
@@ -114,7 +124,7 @@ impl Panel {
         Some(Item::raw(None, line, 4))
     }
 
-    fn architects(edits: &Edits) -> Vec<Item> {
+    fn architects(&self, edits: &Edits, preview: Option<&NameFormat>) -> Vec<Item> {
         let groups = &edits.groups;
         if edits.count() == 0 {
             return vec![Item::heading("No active architects")];
@@ -136,6 +146,7 @@ impl Panel {
                 Some(1) => "  1 worker".into(),
                 Some(n) => format!("  {n} workers"),
             };
+            let name = self.preview_name(name, preview);
             let text = format!("{}. {}{suffix}", i + 1, name.replace(char::is_control, ""));
             rows.push(order_row(bands, groups.band(id), Some(i), text));
         }
@@ -148,7 +159,7 @@ impl Panel {
             if matches!(row.key, "path" | "grace" | "headers") {
                 rows.push(Item::heading(""));
             }
-            let index = self.architect_count(page) + i;
+            let index = self.architect_count(page) + i + Self::name_count(page);
             let value = value(&groups.options[row.key]);
             let col = if width < 50 {
                 3 + row.name.len() + 2

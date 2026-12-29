@@ -135,8 +135,21 @@ const ADVANCED: &[(&str, &str, &str)] = &[
     ("Doctor", "doctor.ai", "ai"),
     ("Doctor", "doctor.timeout_s", "timeout_s"),
 ];
+const ORDER: &[(&str, &str, &str)] = &[
+    (
+        "Order & colours",
+        "architects.name_format",
+        "Architect name",
+    ),
+    (
+        "Order & colours",
+        "architects.name_separator",
+        "Name separator",
+    ),
+];
 pub(super) fn rows() -> Vec<Row> {
     [
+        (Page::Order, ORDER),
         (Page::Status, STATUSLINE),
         (Page::Panels, PANELS),
         (Page::Models, MODELS),

@@ -2,8 +2,32 @@ use super::{Result, cmd, fs, ok};
 
 pub(super) fn checks() -> Result {
     parked_status_path()?;
+    hyphenated_status_aliases()?;
     reused_workspace_archives_stale_status()?;
     failed_metadata_keeps_the_workspace_name()
+}
+
+fn hyphenated_status_aliases() -> Result {
+    for name in [
+        "arch-Go-Test",
+        "architect-Go-Test",
+        "arch-Go::Test",
+        "architect-Go::Test",
+    ] {
+        let tmp = tempfile::tempdir()?;
+        let home = tmp.path();
+        let dir = home.join("status");
+        fs::create_dir(&dir)?;
+        let source = dir.join(format!("{name}.md"));
+        fs::write(&source, "## Next\n- Work\n")?;
+        ok(cmd(home)?
+            .args(["status-path", "w3"])
+            .env("ORCH_USER_TODO_STATUS_DIR", &dir)
+            .output()?)?;
+        assert!(!source.exists(), "{name}");
+        assert!(dir.join("workspace-w3.md").exists());
+    }
+    Ok(())
 }
 
 fn failed_metadata_keeps_the_workspace_name() -> Result {

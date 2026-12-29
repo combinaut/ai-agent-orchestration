@@ -19,7 +19,7 @@ impl App {
             return (items, picker.index);
         }
         if self.sidebar_open() {
-            return self.sidebar.items(self.page, width);
+            return self.sidebar_items(width);
         }
         if self.status_open() {
             return self.status_items();
@@ -105,7 +105,7 @@ impl App {
         format!("{line}{}{note}", " ".repeat(column - line.width()))
     }
 
-    fn display(&self, row: Row) -> String {
+    pub(super) fn display(&self, row: Row) -> String {
         let s = row.setting;
         let kind = s.kind;
         if let Focus::Edit(active, editor) = &self.focus

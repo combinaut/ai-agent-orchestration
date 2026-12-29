@@ -10,6 +10,7 @@ use crate::{
     external::{agents, open_work::Local},
 };
 mod settings;
+use crate::domain::agents::name_format::NameFormat;
 use settings::settings;
 use std::{
     collections::BTreeMap,
@@ -26,9 +27,10 @@ pub(super) fn scan(paths: &Paths) -> Result<()> {
         &cfg["ORCH_USER_TODO_STATUS_DIR"],
     );
     let slots = super::slot_dir(paths, &cfg);
+    let format = client.format;
     let result = work
         .map_err(|e| Error::Invalid(format!("open work: {e}")))
-        .and_then(|work| summary(&work, &dir, &slots));
+        .and_then(|work| summary(&work, &dir, &slots, &format));
     match result {
         Ok(line) => println!("{line}"),
         Err(e) => println!("FOCUS READFAIL {e}"),
@@ -83,7 +85,7 @@ fn count(work: &Work, groups: &mut BTreeMap<String, Group>) {
         group.focus += usize::from(group.pattern.as_ref().is_some_and(|r| r.is_match(&w.label)));
     }
 }
-fn summary(work: &Work, dir: &Path, slots: &Path) -> Result<String> {
+fn summary(work: &Work, dir: &Path, slots: &Path, format: &NameFormat) -> Result<String> {
     let groups = groups(work)?;
     let workers = groups.values().map(|g| g.working).sum::<usize>();
     let live = groups.values().map(|g| g.focus).sum::<usize>();
@@ -98,8 +100,9 @@ fn summary(work: &Work, dir: &Path, slots: &Path) -> Result<String> {
         &statuses,
         &groups,
         slots.as_deref().unwrap_or_default(),
+        format,
     )?;
-    let list = |v: Vec<&str>| {
+    let list = |v: Vec<String>| {
         if v.is_empty() {
             "none".into()
         } else {
@@ -132,25 +135,31 @@ fn waiting(
     }
     Ok(Some(false))
 }
-fn architects<'a>(
-    work: &'a Work,
+fn architects(
+    work: &Work,
     dir: &Path,
     statuses: &BTreeMap<String, Status>,
     groups: &BTreeMap<String, Group>,
     slots: &[String],
-) -> Result<(Vec<&'a str>, Vec<&'a str>)> {
+    format: &NameFormat,
+) -> Result<(Vec<String>, Vec<String>)> {
     let mut pulls = prs::Pulls::new();
-    let mut idle = vec![];
-    let mut missing = vec![];
+    let default = *format == NameFormat::default();
+    let (mut idle, mut missing) = (Vec::new(), Vec::new());
     for p in work
         .panes
         .iter()
         .filter(|p| p.role.as_deref() == Some("architect"))
     {
-        let (Some(id), Some(name)) = (&p.workspace, p.title.strip_prefix("Architect::")) else {
+        let Some(id) = &p.workspace else { continue };
+        let Some(name) = (if default {
+            NameFormat::legacy_body(&p.title).map(str::to_owned)
+        } else {
+            format.read(&p.title).or_else(|| work.architect_area(id))
+        }) else {
             continue;
         };
-        let Some(wait) = waiting(dir, statuses, id, name)? else {
+        let Some(wait) = waiting(dir, statuses, id, &name)? else {
             continue;
         };
         let g = &groups[id];
@@ -161,7 +170,7 @@ fn architects<'a>(
             continue;
         }
         if !busy {
-            idle.push(name);
+            idle.push(name.clone());
         }
         if g.pattern.is_some() && g.focus == 0 && name != g.except {
             missing.push(name);

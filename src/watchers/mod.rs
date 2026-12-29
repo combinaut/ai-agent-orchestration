@@ -173,5 +173,11 @@ fn slot_dir(paths: &Paths, cfg: &crate::domain::settings::Values) -> std::path::
 fn status_files(id: &str, name: &str) -> impl Iterator<Item = String> {
     crate::external::status_file::filename(id)
         .into_iter()
-        .chain([format!("Architect::{name}.md"), format!("{name}.md")])
+        .chain([
+            format!(
+                "{}.md",
+                crate::domain::agents::name_format::NameFormat::default().show(name)
+            ),
+            format!("{name}.md"),
+        ])
 }

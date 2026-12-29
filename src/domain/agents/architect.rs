@@ -1,3 +1,4 @@
+use super::name_format::NameFormat;
 use super::{Error, Result, coordinator, start::valid_pane, text};
 use serde_json::Value;
 
@@ -5,23 +6,41 @@ pub(crate) struct Names {
     pub(crate) area: String,
     pub(crate) agent: String,
     pub(crate) session: String,
+    format: NameFormat,
 }
 
 impl Names {
-    pub(crate) fn for_live(area: &str, session: String) -> Result<Self> {
-        let mut names = Self::new(area)?;
-        let matches = session
-            .strip_prefix("Architect::")
-            .and_then(|area| Self::new(area).ok())
-            .is_some_and(|live| live.agent == names.agent);
-        if !matches {
-            return Err(Error::Usage("live architect session does not match area"));
+    pub(crate) fn for_live(self, session: &str, client: &impl super::Herdr) -> Result<Self> {
+        let mismatch = || Error::Usage("live architect session does not match area");
+        if let Some(area) = self.format.read(session)
+            && let Some(live) = self.matching(&area)
+        {
+            return Ok(live);
         }
-        names.session = session;
-        Ok(names)
+        if session.is_empty() {
+            return Err(mismatch());
+        }
+        let list = client.query(&["agent", "list"])?;
+        let rows = list["agents"].as_array().ok_or_else(mismatch)?;
+        if rows.iter().any(|row| {
+            row["tokens"]["role"] == "architect"
+                && row["name"] == self.agent
+                && row["terminal_title_stripped"] == session
+        }) {
+            return Ok(NameFormat::legacy(session)
+                .and_then(|area| self.matching(&area))
+                .unwrap_or(self));
+        }
+        Err(mismatch())
     }
 
-    pub(crate) fn new(area: &str) -> Result<Self> {
+    fn matching(&self, area: &str) -> Option<Self> {
+        Self::new(area, self.format.clone())
+            .ok()
+            .filter(|live| live.agent == self.agent)
+    }
+
+    pub(crate) fn new(area: &str, format: NameFormat) -> Result<Self> {
         let invalid = || {
             Error::Usage(
                 "area must form a Herdr name of up to 32 characters starting with a letter",
@@ -38,11 +57,12 @@ impl Names {
             return Err(invalid());
         }
         let area = parts.join("::");
-        let session = format!("Architect::{area}");
+        let session = format.show(&area);
         Ok(Self {
             area,
             agent,
             session,
+            format,
         })
     }
 
@@ -68,15 +88,20 @@ impl Names {
     fn conflicts(&self, row: &Value) -> bool {
         let name = text(row, "name");
         name == self.agent
-            || ["terminal_title_stripped", "terminal_title", "name"]
-                .map(|key| text(row, key))
-                .into_iter()
-                .filter_map(|title| title.strip_prefix("Architect::"))
-                .chain(
-                    name.strip_prefix("arch-")
-                        .filter(|_| row["tokens"]["role"] == "architect"),
-                )
-                .any(|area| Self::new(area).is_ok_and(|names| names.agent == self.agent))
+            || live_architect(row)
+                && ["terminal_title_stripped", "terminal_title", "name"]
+                    .map(|key| text(row, key))
+                    .into_iter()
+                    .filter_map(|title| self.format.read(title))
+                    .chain(
+                        name.strip_prefix("arch-")
+                            .map(str::to_owned)
+                            .filter(|_| row["tokens"]["role"] == "architect"),
+                    )
+                    .any(|area| {
+                        Self::new(&area, self.format.clone())
+                            .is_ok_and(|names| names.agent == self.agent)
+                    })
     }
 }
 
@@ -96,10 +121,12 @@ pub(crate) fn check_workspace(list: &Value, space: &str) -> Result<()> {
 }
 
 pub(crate) fn live_architect(row: &Value) -> bool {
-    row["tokens"]["role"] == "architect"
-        || ["terminal_title_stripped", "terminal_title", "name"]
-            .iter()
-            .any(|key| text(row, key).starts_with("Architect::"))
+    let role = text(&row["tokens"], "role");
+    role == "architect"
+        || role.is_empty()
+            && ["terminal_title_stripped", "terminal_title", "name"]
+                .iter()
+                .any(|key| NameFormat::legacy(text(row, key)).is_some())
 }
 
 fn part_name(part: &str) -> Result<String> {
@@ -114,4 +141,36 @@ fn part_name(part: &str) -> Result<String> {
     let mut name = part.to_owned();
     name[..1].make_ascii_uppercase();
     Ok(name)
+}
+
+#[test]
+fn role_and_legacy_names() {
+    for role in ["", "worker"] {
+        let worker = serde_json::json!({"name":"Tooling","tokens":{"role":role}});
+        assert!(!live_architect(&worker));
+    }
+    let former = serde_json::json!({"name":"Tooling","tokens":{"role":"worker"},"terminal_title_stripped":"Architect::Tooling"});
+    assert!(!live_architect(&former));
+    let leader = serde_json::json!({"name":"Tooling","tokens":{"role":"architect"}});
+    assert!(live_architect(&leader));
+    let legacy = serde_json::json!({"name":"Architect::Tooling"});
+    assert!(live_architect(&legacy));
+}
+
+#[test]
+fn custom_worker_titles_leave_workspace_free() {
+    let list =
+        serde_json::json!({"agents":[{"workspace_id":"w","terminal_title_stripped":"Auth"}]});
+    assert!(check_workspace(&list, "w").is_ok());
+}
+
+#[test]
+fn worker_title_does_not_reserve_architect_area() {
+    let format = NameFormat::parse(">>{name}", "/").unwrap();
+    let list = serde_json::json!({"agents":[
+        {"name":"coordinator","workspace_id":"a","tokens":{"role":"coordinator"}},
+        {"name":"worker","workspace_id":"b","tokens":{"role":"worker"},"terminal_title_stripped":">>Agent/Tooling"}
+    ]});
+    let names = Names::new("Agent::Tooling", format).unwrap();
+    assert_eq!(names.owner(&list).unwrap(), "a");
 }

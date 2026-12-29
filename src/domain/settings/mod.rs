@@ -40,6 +40,7 @@ pub(crate) fn exports(read: impl Fn(&str) -> Option<String>) -> Values {
 }
 
 pub(crate) fn check_exports(env: &Values) -> Result<()> {
+    crate::domain::agents::name_format::NameFormat::settings(env)?;
     for s in settings() {
         let Some(value) = env.get(s.env) else {
             continue;

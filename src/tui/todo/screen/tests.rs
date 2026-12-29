@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::agents::name_format::NameFormat;
 use crate::external::todo::{Config, Files, Store};
 use crate::todo::follow::Row;
 use ratatui::{Terminal, backend::TestBackend};
@@ -16,6 +17,7 @@ fn make_app(files: Files, config: &Config, label: &str) -> App {
         paused: false,
     };
     App {
+        format: NameFormat::default(),
         store: Store::new(files, config, None, true).unwrap(),
         items: vec![Item {
             row,
@@ -75,17 +77,17 @@ fn unlabelled_wait_uses_owner_for_non_agent_targets() {
         "at": 1, "answer": "yes"
     }))
     .unwrap();
-    assert_eq!(owner(&item), "billing");
+    assert_eq!(owner(&item, &NameFormat::default()), "billing");
     item.row.text = "Rename a.txt -> b.txt now".into();
-    assert_eq!(owner(&item), "billing");
+    assert_eq!(owner(&item, &NameFormat::default()), "billing");
     item.row.text = "Ship? -> Architect::Billing".into();
-    assert_eq!(owner(&item), "Architect::Billing");
+    assert_eq!(owner(&item, &NameFormat::default()), "Architect::Billing");
     let queued = Item::queued(&serde_json::json!({
         "id": "wait", "architect": "workspace-w4", "text": "Ship? -> Architect::Billing",
         "heading": "billing", "at": 1, "answer": "yes"
     }))
     .unwrap();
-    assert_eq!(owner(&queued), "billing");
+    assert_eq!(owner(&queued, &NameFormat::default()), "billing");
 }
 
 #[test]
@@ -161,5 +163,5 @@ fn queued_wait_keeps_its_architect_target() {
         "text":"Ship? -> Architect::Billing","at":1,"answer":"yes"
     }))
     .unwrap();
-    assert_eq!(owner(&item), "Architect::Billing");
+    assert_eq!(owner(&item, &NameFormat::default()), "Architect::Billing");
 }

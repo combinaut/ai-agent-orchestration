@@ -1,5 +1,5 @@
 use crate::{
-    domain::agents::{Error, Result, architect::Names},
+    domain::agents::{Error, Herdr, Result, architect::Names, name_format::NameFormat},
     domain::open_work::owners,
     external::{
         agents::{Client, architect, claude},
@@ -34,7 +34,7 @@ pub(super) enum Architect {
     Names {
         /// Architect area name.
         area: String,
-        /// Preserve this live session name when recycling an architect.
+        /// Validate this live session name when recycling an architect.
         #[arg(long)]
         live_session: Option<String>,
     },
@@ -44,9 +44,11 @@ pub(super) fn run(action: Architect) -> Result<()> {
     match action {
         Architect::StatusPath { workspace, legacy } => status_path(workspace, legacy)?,
         Architect::Names { area, live_session } => {
+            let values = settings::values()?;
+            let names = Names::new(&area, NameFormat::settings(&values)?)?;
             let names = match live_session {
-                Some(session) => Names::for_live(&area, session)?,
-                None => Names::new(&area)?,
+                Some(session) => names.for_live(&session, &Client::new(&values, None))?,
+                None => names,
             };
             println!("{} {}", names.agent, names.session);
         }
@@ -60,7 +62,6 @@ pub(super) fn run(action: Architect) -> Result<()> {
 }
 
 fn start(area: &str, cwd: Option<PathBuf>, workspace: Option<&str>) -> Result<()> {
-    let names = Names::new(area)?;
     let cwd = cwd.unwrap_or(std::env::current_dir()?);
     let cwd = cwd
         .canonicalize()
@@ -69,8 +70,9 @@ fn start(area: &str, cwd: Option<PathBuf>, workspace: Option<&str>) -> Result<()
         return Err(Error::Usage("cwd must be a directory"));
     }
     let paths = Paths::from_env().map_err(|e| Error::Message(e.to_string()))?;
-    let (pane, readiness) =
-        architect::start(&names, area, &cwd, workspace, &paths, &settings::values()?)?;
+    let values = settings::values()?;
+    let names = Names::new(area, NameFormat::settings(&values)?)?;
+    let (pane, readiness) = architect::start(&names, area, &cwd, workspace, &paths, &values)?;
     match readiness {
         claude::Readiness::Ready => println!("PANE {pane} SESSION {}", names.session),
         claude::Readiness::NeedsTrust => {
@@ -97,7 +99,8 @@ fn status_path(workspace: Option<String>, mut legacy: Vec<String>) -> Result<()>
                 .names
                 .iter()
                 .filter(|(_, id)| *id == &workspace)
-                .flat_map(|(name, _)| status_file::aliases(name))
+                .flat_map(|(name, _)| status_file::aliases(name, &client.name_format()))
+                .filter(|alias| crate::domain::agents::close::safe(alias))
                 .filter(|alias| {
                     architects
                         .names

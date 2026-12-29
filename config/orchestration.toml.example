@@ -209,6 +209,8 @@ wait_repeat_s = 1800
 idle_s = 7200
 
 [architects]
+name_format = "Architect::{name}"
+name_separator = "::"
 # Seconds idle or done before ARCHITECT IDLE
 idle_s = 1800
 

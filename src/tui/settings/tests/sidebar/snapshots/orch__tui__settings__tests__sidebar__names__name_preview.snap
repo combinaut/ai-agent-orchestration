@@ -1,0 +1,22 @@
+---
+source: src/tui/settings/tests/sidebar/names.rs
+expression: "picture(&mut app, 94, 18)"
+---
+   Sidebar            │ Order & colours
+ ▸   Order & colours  │
+     Rows             │   ▆ Coordinator
+     Marks & timing   │   ▆ 1. >>Demo  1 worker
+     Theme & tab bar  │   ▆ 2. >>Custom::Tools  2 workers
+   Status line        │   ▆ 3. PR::Reviewer
+   Panels             │
+   Models             │ ▸ Architect name                      >>{name}▏
+   Source control     │   Name separator                      ::
+   Doctor             │   Group colours                       On
+   Update             │
+   Advanced           │
+                      │
+                      │
+                      │
+                      │
+
+ Enter confirm · Ctrl-U clear  Esc back
