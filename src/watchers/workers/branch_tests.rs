@@ -19,15 +19,15 @@ fn short_turn_keeps_review_wait() {
     let checks = std::mem::take(&mut s.checks);
     s.roster.rows[0].seq = "2".into();
     let (old, events) = step(&old, &s, 1);
-    assert!(events.is_empty());
+    assert_eq!(events, Vec::new());
     s.roster.rows[0].status = "working".into();
     let (old, events) = step(&old, &s, 2);
-    assert!(events.is_empty());
+    assert_eq!(events, Vec::new());
     s.roster.rows[0].status = "done".into();
     let (old, events) = step(&old, &s, 3);
-    assert!(events.is_empty());
+    assert_eq!(events, Vec::new());
     s.checks = checks;
-    assert!(step(&old, &s, 604).1.is_empty());
+    assert_eq!(step(&old, &s, 604).1, Vec::new());
 }
 
 #[test]

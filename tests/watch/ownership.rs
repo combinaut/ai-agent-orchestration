@@ -35,6 +35,10 @@ fn review_delivery(bound: bool) {
     run(root, "workers");
     run(root, "inbox");
     run(root, "inbox");
+    assert_review_delivery(root, session);
+}
+
+fn assert_review_delivery(root: &Path, session: &str) {
     let feed = fs::read_to_string(root.join("coordinator-feed.log")).unwrap();
     assert!(
         feed.contains("WORKER REVIEW p1 owner=w3 waiting on review (start)"),
