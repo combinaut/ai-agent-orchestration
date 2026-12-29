@@ -67,7 +67,6 @@ jobs:
     env:
       RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
       TARGET: ${{ matrix.target }}
-      CARGO_PROFILE_RELEASE_STRIP: symbols
     steps:
       - uses: actions/checkout@v7
         with:
