@@ -11,6 +11,7 @@ pub(super) struct Sequence<'a> {
     pub(super) pipe: Vec<Vec<&'a str>>,
     pub(super) branch: Branch,
     pub(super) piped: bool,
+    pub(super) unknown_cwd: bool,
     subshells: Vec<(Vec<PathBuf>, Branch)>,
 }
 
@@ -28,6 +29,7 @@ impl Scan<'_> {
         let mut previous = End::List;
         for stage in stages {
             sequence.piped = pipe(previous) || pipe(stage.end);
+            sequence.unknown_cwd = dirs.unknown;
             if let Some(url) = &stage.download {
                 self.download.get_or_insert_with(|| url.clone());
             }
