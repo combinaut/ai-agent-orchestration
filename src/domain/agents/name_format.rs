@@ -3,6 +3,7 @@ use crate::domain::settings::{Error, Result, Values};
 const FORMAT: &str = "ORCH_ARCHITECT_NAME_FORMAT";
 const SEPARATOR: &str = "ORCH_ARCHITECT_NAME_SEPARATOR";
 const DEFAULT: &str = "Architect::{name}";
+const PREFIX: &str = "Architect::";
 const MISSING: &str = "Needs {name}, or all architects get the same name";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,7 +16,7 @@ pub(crate) struct NameFormat {
 impl Default for NameFormat {
     fn default() -> Self {
         Self {
-            prefix: "Architect::".into(),
+            prefix: PREFIX.into(),
             suffix: String::new(),
             separator: "::".into(),
         }
@@ -75,9 +76,13 @@ impl NameFormat {
         Some(body.replace(&self.separator, "::"))
     }
 
-    fn legacy(shown: &str) -> Option<String> {
+    pub(crate) fn legacy_body(shown: &str) -> Option<&str> {
+        shown.strip_prefix(PREFIX)
+    }
+
+    pub(crate) fn legacy(shown: &str) -> Option<String> {
         let default = Self::default();
-        let body = shown.strip_prefix(&default.prefix)?;
+        let body = Self::legacy_body(shown)?;
         let canonical = body.replace(['-', '_'], "::");
         default.decode(&default.show(&canonical))
     }
@@ -87,9 +92,6 @@ impl NameFormat {
     }
 
     pub(crate) fn read(&self, shown: &str) -> Option<String> {
-        if self.is_bare() {
-            return Self::legacy(shown).or_else(|| self.decode(shown));
-        }
         self.decode(shown).or_else(|| Self::legacy(shown))
     }
 
@@ -118,16 +120,25 @@ fn round_trips() {
         let format = NameFormat::parse(template, separator).unwrap();
         assert_eq!(format.show("Agent::Tooling"), shown);
         assert_eq!(format.read(shown).unwrap(), "Agent::Tooling");
-        assert_eq!(
-            format.read("Architect::Agent::Tooling").unwrap(),
-            "Agent::Tooling"
-        );
+        if !format.is_bare() {
+            assert_eq!(
+                format.read("Architect::Agent::Tooling").unwrap(),
+                "Agent::Tooling"
+            );
+        }
     }
     let format = NameFormat::parse(&long, "/").unwrap();
     assert_eq!(
         format.read(&format.show("Agent::Tooling")).unwrap(),
         "Agent::Tooling"
     );
+}
+
+#[test]
+fn bare_area_keeps_architect_component() {
+    let format = NameFormat::parse("{name}", "::").unwrap();
+    let area = "Architect::Tooling";
+    assert_eq!(format.read(&format.show(area)).unwrap(), area);
 }
 
 #[test]

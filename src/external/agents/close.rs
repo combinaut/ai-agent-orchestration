@@ -17,7 +17,7 @@ fn lookup(
     let caller = client.query(&["agent", "get", own])?;
     let name = close::caller(own, &caller["agent"], workspace)?;
     let agent = &client.query(&["agent", "get", pane])?["agent"];
-    let id = close::worker_workspace(pane, agent, &client.name_format())?;
+    let id = close::worker_workspace(pane, agent)?;
     let row = client.query(&["workspace", "get", id])?;
     let mut worker = close::facts(name, pane, workspace, agent, &row["workspace"])?;
     if worker.kind == "agy" {

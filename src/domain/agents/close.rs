@@ -1,12 +1,12 @@
-use super::{Error, Result, Value, name_format::NameFormat, providers};
+use super::{Error, Result, Value, providers};
 pub(crate) use crate::domain::normalize_spaces as cell;
 
 pub(crate) fn safe(name: &str) -> bool {
     !matches!(name, "" | "." | "..") && !name.contains(['/', '\\', '\0'])
 }
 
-fn protected(agent: &Value, format: &NameFormat) -> bool {
-    super::coordinator::coordinator(agent) || super::architect::live_architect(agent, format)
+fn protected(agent: &Value) -> bool {
+    super::coordinator::coordinator(agent) || super::architect::live_architect(agent)
 }
 
 fn verify_pane(pane: &str, agent: &Value) -> Result<()> {
@@ -57,13 +57,9 @@ pub(crate) fn check_target(pane: &str, own: &str, workspace: &str) -> Result<()>
     Ok(())
 }
 
-pub(crate) fn worker_workspace<'a>(
-    pane: &str,
-    agent: &'a Value,
-    format: &NameFormat,
-) -> Result<&'a str> {
+pub(crate) fn worker_workspace<'a>(pane: &str, agent: &'a Value) -> Result<&'a str> {
     verify_pane(pane, agent)?;
-    if protected(agent, format) {
+    if protected(agent) {
         let role = text(&agent["tokens"]["role"], "an architect");
         return Err(Error::Message(format!("{pane} is {role}, not a worker")));
     }

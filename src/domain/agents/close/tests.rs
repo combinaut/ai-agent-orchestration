@@ -20,10 +20,7 @@ fn ownership() {
         "an architect never closes its own pane"
     );
     let agent = json!({"workspace_id":"work","name":"job","terminal_title_stripped":"Architect::lead status"});
-    assert_eq!(
-        worker_workspace("p", &agent, &NameFormat::default()).unwrap(),
-        "work"
-    );
+    assert_eq!(worker_workspace("p", &agent).unwrap(), "work");
     let row = json!({"tokens":{"owner":"team"}});
     assert!(facts(name.clone(), "p", "team", &agent, &row).is_ok());
     assert!(facts(name, "p", "other", &agent, &row).is_err());
@@ -54,6 +51,19 @@ fn invalid_caller() {
     );
 }
 #[test]
+fn custom_worker_titles_allow_close() {
+    for title in ["Auth", "A quick fix"] {
+        let mut row = json!({"workspace_id":"work","name":"job","terminal_title_stripped":title});
+        assert!(worker_workspace("p", &row).is_ok());
+        row["tokens"] = json!({"role":"architect"});
+        assert!(worker_workspace("p", &row).is_err());
+        row["tokens"] = json!({});
+        row["terminal_title_stripped"] = json!("Architect::Tooling");
+        assert!(worker_workspace("p", &row).is_err());
+    }
+}
+
+#[test]
 fn protected_workers() {
     for mut target in [
         json!({"name":"Architect::x"}),
@@ -61,7 +71,7 @@ fn protected_workers() {
         json!({"tokens":{"role":"architect"}}),
     ] {
         target["workspace_id"] = "work".into();
-        assert!(worker_workspace("p", &target, &NameFormat::default()).is_err());
+        assert!(worker_workspace("p", &target).is_err());
     }
 }
 
@@ -81,16 +91,9 @@ fn mismatched_panes_are_refused() {
     let agent =
         json!({"pane_id":"other","workspace_id":"w","name":"lead","tokens":{"role":"architect"}});
     assert!(caller("p", &agent, "w").is_err());
-    assert!(worker_workspace("p", &agent, &NameFormat::default()).is_err());
+    assert!(worker_workspace("p", &agent).is_err());
 }
 #[test]
 fn name_only_coordinator_is_protected() {
-    assert!(
-        worker_workspace(
-            "p",
-            &json!({"name":"coordinator","workspace_id":"w"}),
-            &NameFormat::default()
-        )
-        .is_err()
-    );
+    assert!(worker_workspace("p", &json!({"name":"coordinator","workspace_id":"w"})).is_err());
 }

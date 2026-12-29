@@ -32,11 +32,7 @@ impl Agent {
             &self.session
         }
     }
-    fn parse(
-        row: &Value,
-        owners: &BTreeMap<String, String>,
-        format: &crate::domain::agents::name_format::NameFormat,
-    ) -> Result<Self> {
+    fn parse(row: &Value, owners: &BTreeMap<String, String>) -> Result<Self> {
         let workspace = field(row, "workspace_id");
         let pane = field(row, "pane_id");
         if pane.is_empty() || pane.contains('/') {
@@ -44,7 +40,7 @@ impl Agent {
         }
         let mut name = field(row, "name");
         let mut role = field(&row["tokens"], "role");
-        if crate::domain::agents::architect::live_architect(row, format) {
+        if crate::domain::agents::architect::live_architect(row) {
             role = "architect".into();
         }
         if name.is_empty() && role == "architect" {
@@ -96,11 +92,10 @@ pub(crate) fn collect(cfg: &Values) -> Result<Roster> {
     let map = owners(&client);
     let owners_known = map.is_some();
     let map = map.unwrap_or_default();
-    let format = client.name_format();
     Ok(Roster {
         rows: rows
             .iter()
-            .map(|r| Agent::parse(r, &map, &format))
+            .map(|r| Agent::parse(r, &map))
             .collect::<Result<_>>()?,
         owners_known,
     })

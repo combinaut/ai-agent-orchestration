@@ -82,8 +82,8 @@ impl App {
                 draft.revert(setting);
             }
         }
-        self.draft.revert(row.setting);
         self.notice = self.store.save(&mut draft)?.into();
+        self.draft.revert(row.setting);
         self.store.reload(&mut self.draft)
     }
 }

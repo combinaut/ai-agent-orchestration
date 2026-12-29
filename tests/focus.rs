@@ -76,6 +76,21 @@ fn lead(id: &str, name: &str) -> Value {
 }
 
 #[test]
+fn focus_title_fallback() {
+    let mut s = Scan::new();
+    let mut pane = lead("a", "Agent::Tooling");
+    pane["terminal_title_stripped"] = json!("Claude Code");
+    s.rows(
+        &json!([{"workspace_id":"a","label":"Agent::Tooling"}]),
+        &json!([pane]),
+    );
+    write(s.status("Agent::Tooling"), WAIT);
+    s.check(BUSY);
+    s.cmd.env("ORCH_ARCHITECT_NAME_FORMAT", ">>{name}");
+    s.check(IDLE);
+}
+
+#[test]
 fn slots() {
     let mut s = Scan::new();
     write(s.status("Agent::Tooling"), WAIT);

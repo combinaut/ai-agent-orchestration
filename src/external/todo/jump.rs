@@ -65,7 +65,7 @@ fn matches_owner(row: &Value, target: &str, format: &NameFormat) -> bool {
 
 fn matches_architect(row: &Value, target: &str, format: &NameFormat) -> bool {
     use crate::external::status_file::{aliases, workspace};
-    if !crate::domain::agents::architect::live_architect(row, format) {
+    if !crate::domain::agents::architect::live_architect(row) {
         return false;
     }
     workspace(target).is_some_and(|space| row["workspace_id"] == space)

@@ -36,13 +36,16 @@ pub(crate) fn workspace(stem: &str) -> Option<&str> {
     stem.strip_prefix(PREFIX).filter(|id| workspace_id(id))
 }
 
-pub(crate) fn aliases(name: &str, format: &NameFormat) -> [String; 4] {
+pub(crate) fn aliases(name: &str, format: &NameFormat) -> [String; 6] {
     let area = format.read(name).unwrap_or_else(|| name.into());
+    let raw = NameFormat::legacy_body(name).unwrap_or(&area);
     [
         name.into(),
         NameFormat::default().show(&area),
         format!("architect-{area}"),
         format!("arch-{area}"),
+        format!("architect-{raw}"),
+        format!("arch-{raw}"),
     ]
 }
 
@@ -177,17 +180,13 @@ fn contains_lines(text: &str, body: &str) -> bool {
             .any(|window| window == lines)
 }
 
-#[cfg(test)]
 #[test]
 fn status_merge_preserves_line_prefixes() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("arch-lead.md");
     let target = dir.path().join("workspace-a.md");
-    fs::write(
-        &source,
-        "Paused: parked workspace=a\n## Waits on the user\n- merge PR 34",
-    )
-    .unwrap();
+    let parked = "Paused: parked workspace=a\n## Waits on the user\n- merge PR 34";
+    fs::write(&source, parked).unwrap();
     fs::write(&target, "## Waits on the user\n- merge PR 340\n").unwrap();
     migrate(&source, &target).unwrap();
     let merged = fs::read_to_string(target).unwrap();

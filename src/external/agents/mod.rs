@@ -130,7 +130,7 @@ pub(crate) fn repair(pane: &str) -> Result<()> {
         .ok_or(Error::Refused("agent not found".into()))?;
     questions::overlay(std::slice::from_mut(agent));
     if agent["agent"] != "claude"
-        || !live_architect(agent, &client.format)
+        || !live_architect(agent)
         || !matches!(agent["agent_status"].as_str(), Some("idle" | "done"))
         || composer_for(&client, pane)?.as_deref() != Some("")
         || questions::recorded(pane)?

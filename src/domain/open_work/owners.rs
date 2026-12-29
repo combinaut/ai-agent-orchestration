@@ -61,7 +61,7 @@ pub(crate) fn architects(client: &impl Herdr) -> Result<Owners> {
         if !row.is_object() {
             return Err(error());
         }
-        if live_architect(row, &format) {
+        if live_architect(row) {
             architect(&mut owners, row, &format);
         } else if format.is_bare() {
             exclude_worker_names(&mut owners, row);

@@ -1,5 +1,5 @@
 use crate::{
-    domain::agents::{Herdr, architect::live_architect, text},
+    domain::agents::{Herdr, architect::live_architect, name_format::NameFormat, text},
     external::{agents::Client, status_file},
 };
 use std::{
@@ -26,16 +26,17 @@ impl Labels {
             return Self::default();
         };
         let format = crate::external::settings::name_format();
+        let custom = format != NameFormat::default();
         Self(
             result["agents"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter(|row| live_architect(row, &format))
+                .filter(|row| live_architect(row))
                 .filter_map(|row| {
                     let key = status_file::stem(text(row, "workspace_id"))?;
                     let title = text(row, "terminal_title_stripped");
-                    let shown = if format.read(title).is_some() {
+                    let shown = if custom && format.read(title).is_some() {
                         title
                     } else {
                         text(row, "name")

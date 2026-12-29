@@ -25,10 +25,7 @@ fn session(row: &Value) -> Option<&str> {
     (!s.is_empty() && !s.contains('/') && !matches!(s, "." | "..")).then_some(s)
 }
 
-fn provider(
-    row: &Value,
-    format: &crate::domain::agents::name_format::NameFormat,
-) -> Option<Provider> {
+fn provider(row: &Value) -> Option<Provider> {
     if row["agent_status"] != "working"
         || matches!(
             row["tokens"]["role"].as_str(),
@@ -37,7 +34,7 @@ fn provider(
     {
         return None;
     }
-    if crate::domain::agents::architect::live_architect(row, format) {
+    if crate::domain::agents::architect::live_architect(row) {
         return None;
     }
     match row["agent"].as_str()? {
@@ -96,11 +93,10 @@ pub(crate) fn workers(
     stop: &dyn Fn() -> bool,
 ) -> Option<Vec<Worker>> {
     let agents = probe::list("agent", stop)?;
-    let format = crate::external::settings::name_format();
     let active: Vec<_> = agents["result"]["agents"]
         .as_array()?
         .iter()
-        .filter_map(|r| Some((r, provider(r, &format)?)))
+        .filter_map(|r| Some((r, provider(r)?)))
         .filter(|(_, p)| enabled.contains(p))
         .take(MAX + 1)
         .collect();
@@ -174,12 +170,11 @@ fn worker(
 
 #[test]
 fn untagged_bare_usage_keeps_its_label() {
-    let format = crate::domain::agents::name_format::NameFormat::parse("{name}", "::").unwrap();
     let mut row = serde_json::json!({
         "agent":"claude", "agent_status":"working", "name":"Tooling", "terminal_title_stripped":"Tooling"
     });
-    let kind = provider(&row, &format).unwrap();
+    let kind = provider(&row).unwrap();
     assert_eq!(worker(&row, kind, None, (None, None)).name, "Tooling");
     row["tokens"] = serde_json::json!({"role":"architect"});
-    assert!(provider(&row, &format).is_none());
+    assert!(provider(&row).is_none());
 }

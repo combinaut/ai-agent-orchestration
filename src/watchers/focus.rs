@@ -144,15 +144,19 @@ fn architects(
     format: &NameFormat,
 ) -> Result<(Vec<String>, Vec<String>)> {
     let mut pulls = prs::Pulls::new();
-    let mut idle = vec![];
-    let mut missing = vec![];
+    let default = *format == NameFormat::default();
+    let (mut idle, mut missing) = (Vec::new(), Vec::new());
     for p in work
         .panes
         .iter()
         .filter(|p| p.role.as_deref() == Some("architect"))
     {
         let Some(id) = &p.workspace else { continue };
-        let Some(name) = format.read(&p.title).or_else(|| work.architect_area(id)) else {
+        let Some(name) = (if default {
+            NameFormat::legacy_body(&p.title).map(str::to_owned)
+        } else {
+            format.read(&p.title).or_else(|| work.architect_area(id))
+        }) else {
             continue;
         };
         let Some(wait) = waiting(dir, statuses, id, &name)? else {

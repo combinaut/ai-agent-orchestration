@@ -13,10 +13,10 @@ impl Names {
     pub(crate) fn for_live(self, session: &str, client: &impl super::Herdr) -> Result<Self> {
         let mismatch = || Error::Usage("live architect session does not match area");
         if let Some(area) = self.format.read(session) {
-            return Self::new(&area, self.format)
-                .ok()
-                .filter(|live| live.agent == self.agent)
-                .ok_or_else(mismatch);
+            let live = self.matching(&area);
+            if live.is_some() || !self.format.is_bare() {
+                return live.ok_or_else(mismatch);
+            }
         }
         if session.is_empty() {
             return Err(mismatch());
@@ -28,9 +28,17 @@ impl Names {
                 && row["name"] == self.agent
                 && row["terminal_title_stripped"] == session
         }) {
-            return Ok(self);
+            return Ok(NameFormat::legacy(session)
+                .and_then(|area| self.matching(&area))
+                .unwrap_or(self));
         }
         Err(mismatch())
+    }
+
+    fn matching(&self, area: &str) -> Option<Self> {
+        Self::new(area, self.format.clone())
+            .ok()
+            .filter(|live| live.agent == self.agent)
     }
 
     pub(crate) fn new(area: &str, format: NameFormat) -> Result<Self> {
@@ -81,7 +89,7 @@ impl Names {
     fn conflicts(&self, row: &Value) -> bool {
         let name = text(row, "name");
         name == self.agent
-            || live_architect(row, &self.format)
+            || live_architect(row)
                 && ["terminal_title_stripped", "terminal_title", "name"]
                     .map(|key| text(row, key))
                     .into_iter()
@@ -98,12 +106,12 @@ impl Names {
     }
 }
 
-pub(crate) fn check_workspace(list: &Value, space: &str, format: &NameFormat) -> Result<()> {
+pub(crate) fn check_workspace(list: &Value, space: &str) -> Result<()> {
     let occupied = list["agents"]
         .as_array()
         .into_iter()
         .flatten()
-        .find(|row| row["workspace_id"] == space && live_architect(row, format));
+        .find(|row| row["workspace_id"] == space && live_architect(row));
     if let Some(row) = occupied {
         return Err(Error::Refused(format!(
             "workspace {space} already has an architect in pane {}",
@@ -113,13 +121,13 @@ pub(crate) fn check_workspace(list: &Value, space: &str, format: &NameFormat) ->
     Ok(())
 }
 
-pub(crate) fn live_architect(row: &Value, format: &NameFormat) -> bool {
+pub(crate) fn live_architect(row: &Value) -> bool {
     let role = text(&row["tokens"], "role");
     role == "architect"
         || role.is_empty()
             && ["terminal_title_stripped", "terminal_title", "name"]
                 .iter()
-                .any(|key| format.identify(text(row, key)).is_some())
+                .any(|key| NameFormat::legacy(text(row, key)).is_some())
 }
 
 fn part_name(part: &str) -> Result<String> {
@@ -138,17 +146,23 @@ fn part_name(part: &str) -> Result<String> {
 
 #[test]
 fn role_and_legacy_names() {
-    let format = NameFormat::parse("{name}", "::").unwrap();
     for role in ["", "worker"] {
         let worker = serde_json::json!({"name":"Tooling","tokens":{"role":role}});
-        assert!(!live_architect(&worker, &format));
+        assert!(!live_architect(&worker));
     }
     let former = serde_json::json!({"name":"Tooling","tokens":{"role":"worker"},"terminal_title_stripped":"Architect::Tooling"});
-    assert!(!live_architect(&former, &format));
+    assert!(!live_architect(&former));
     let leader = serde_json::json!({"name":"Tooling","tokens":{"role":"architect"}});
-    assert!(live_architect(&leader, &format));
+    assert!(live_architect(&leader));
     let legacy = serde_json::json!({"name":"Architect::Tooling"});
-    assert!(live_architect(&legacy, &format));
+    assert!(live_architect(&legacy));
+}
+
+#[test]
+fn custom_worker_titles_leave_workspace_free() {
+    let list =
+        serde_json::json!({"agents":[{"workspace_id":"w","terminal_title_stripped":"Auth"}]});
+    assert!(check_workspace(&list, "w").is_ok());
 }
 
 #[test]

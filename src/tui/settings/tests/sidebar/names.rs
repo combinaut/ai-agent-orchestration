@@ -51,6 +51,20 @@ fn clear(app: &mut App) {
 }
 
 #[test]
+fn failed_name_save_keeps_typed_value() {
+    let (mut app, _home) = popup();
+    for _ in 0..3 {
+        app.event(&key(Key::Down));
+    }
+    let setting = app.visible()[0].setting;
+    app.draft.stage(setting, ">>{name}").unwrap();
+    std::fs::create_dir(app.store.path()).unwrap();
+    let row = app.visible()[0];
+    assert!(app.save_name(row).is_err());
+    assert_eq!(app.draft.value(setting), ">>{name}");
+}
+
+#[test]
 fn saving_name_keeps_other_edits_pending() {
     let (mut app, _home) = popup();
     let setting = crate::domain::settings::settings()
