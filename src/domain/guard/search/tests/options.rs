@@ -61,6 +61,7 @@ fn rg_values() {
 #[test]
 fn fd_values() {
     check_cases(&[
+        ("/fixture/home", "fd --newer 1d . Projects", false),
         ("/fixture/home", "fd -d 2 . Projects", false),
         ("/fixture/home", "fd -t d -d 2 . Projects", false),
         ("/fixture/home", "fd --max-results 5 . Projects", false),

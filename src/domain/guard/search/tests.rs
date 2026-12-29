@@ -113,7 +113,6 @@ fn find_options() {
 fn scoped_searches() {
     check_cases(&[
         ("/fixture/repo", "find /tmp -name '*.log' -mmin -5", false),
-        ("/fixture/repo", "rg foo /tmp", false),
         ("/fixture/repo", "rg x /tmp", false),
         ("/fixture/repo", "rg x /private/tmp", false),
         ("/fixture/repo", "rg x src", false),
@@ -122,6 +121,28 @@ fn scoped_searches() {
         ("/fixture/repo", "rg x $HOME/src", false),
         ("/fixture/repo", "rg x ${HOME}/src", false),
         ("/fixture/repo", "rg x /fixture/home/src", false),
+    ]);
+}
+
+#[test]
+fn unknown_directory() {
+    check_cases(&[
+        ("/fixture/home", "git clone u r && cd r && rg foo .", false),
+        ("/fixture/home", "cd nope && rg foo", false),
+        ("/fixture/home", "cd nope && rg foo ~", true),
+        ("/fixture/home", "cd nope && rg foo $HOME", true),
+        ("/fixture/home", "cd nope && rg foo /", true),
+        ("/fixture/home", "(cd nope) && rg foo .", true),
+        (
+            "/fixture/home",
+            "cd nope && cd /fixture/home && rg foo .",
+            true,
+        ),
+        (
+            "/fixture/home",
+            "cd nope && (cd /fixture/home) && rg foo .",
+            false,
+        ),
     ]);
 }
 

@@ -5,7 +5,8 @@ use super::{
 use std::path::{Path, PathBuf};
 pub(super) struct Directories {
     pub current: Vec<PathBuf>,
-    stack: Vec<Vec<PathBuf>>,
+    pub unknown: bool,
+    stack: Vec<(Vec<PathBuf>, bool)>,
     conditional: Option<bool>,
     skip: bool,
 }
@@ -13,6 +14,7 @@ impl Directories {
     pub(super) fn new(cwd: &Path) -> Self {
         Self {
             current: vec![cwd.into()],
+            unknown: false,
             stack: vec![],
             conditional: None,
             skip: false,
@@ -26,8 +28,12 @@ impl Directories {
             self.change(f, args);
         }
         match s.end {
-            End::Open => self.stack.push(self.current.clone()),
-            End::Close => self.current = self.stack.pop().unwrap_or_else(|| self.current.clone()),
+            End::Open => self.stack.push((self.current.clone(), self.unknown)),
+            End::Close => {
+                if let Some(saved) = self.stack.pop() {
+                    (self.current, self.unknown) = saved;
+                }
+            }
             _ => {}
         }
         self.skip = matches!((s.end, s.name()), (End::And, "false") | (End::Or, "true"));
@@ -41,7 +47,8 @@ impl Directories {
             .iter()
             .filter_map(|d| f.directory(&path(f, d, name)))
             .collect();
-        if next.is_empty() {
+        self.unknown = next.is_empty();
+        if self.unknown {
             return;
         }
         if self.conditional == Some(true) {

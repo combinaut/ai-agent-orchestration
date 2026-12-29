@@ -17,9 +17,11 @@ const FD_LONG: &str = concat!(
     "--size --changed-within --changed-before --owner --format --batch-size ",
     "--ignore-file --color --ignore-contain --threads --max-results ",
     "--base-directory --path-separator --search-path",
+    " --maxdepth --mindepth --change-newer-than --newer --changed-after ",
+    "--change-older-than --older",
 );
 
-pub(super) fn check(f: &dyn Facts, cwd: &Path, name: &str, args: &[&str]) -> Denial {
+pub(super) fn check(f: &dyn Facts, cwd: Option<&Path>, name: &str, args: &[&str]) -> Denial {
     let (base, roots) = match name {
         "find" => (None, find(args)),
         "rg" | "fd" => paths(name, args),
@@ -28,7 +30,7 @@ pub(super) fn check(f: &dyn Facts, cwd: &Path, name: &str, args: &[&str]) -> Den
     let home = f.home();
     let broad =
         |root: &Path| root == home || matches!(root.to_str(), Some("/" | "/Users" | "/Volumes"));
-    let directory = resolve(f, cwd, base.unwrap_or("."));
+    let directory = resolve(f, cwd.unwrap_or(Path::new("")), base.unwrap_or("."));
     let blocked = roots.is_empty() && broad(&directory)
         || roots
             .iter()

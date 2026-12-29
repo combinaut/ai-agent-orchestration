@@ -131,7 +131,10 @@ impl Scan<'_> {
                 "orch" if args.starts_with(&["github", "poll"]) => github_poll(&args[2..]),
                 "git" => git::check(self.facts, cwd, args, raw, sequence, s.direct_git.is_some()),
                 "pkill" | "killall" => processes::direct(w),
-                "rg" | "fd" | "find" => search::check(self.facts, cwd, base(exe), args),
+                "rg" | "fd" | "find" => {
+                    let directory = (!sequence.unknown_cwd).then_some(cwd);
+                    search::check(self.facts, directory, base(exe), args)
+                }
                 "tmux" | "herdr" | "pi" | "agy" | "agent" | "cursor" | "cursor-agent" => {
                     self.agent(base(exe), args, cwd, depth, strict)
                 }
