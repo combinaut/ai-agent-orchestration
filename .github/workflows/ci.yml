@@ -149,7 +149,6 @@ jobs:
         if: matrix.part == 3
         env:
           TARGET: aarch64-apple-darwin
-          CARGO_PROFILE_RELEASE_STRIP: symbols
         run: |
           cargo build --release --locked --bin orch --target "$TARGET"
           tag="v$(jq -r '.["."]' .release-please-manifest.json)"
