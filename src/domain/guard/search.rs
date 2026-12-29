@@ -120,20 +120,22 @@ fn short_option<'a>(
     } else {
         "eEgt"
     };
-    for (index, flag) in word.char_indices().skip(1) {
-        if values.contains(flag) {
-            let key = match flag {
-                'e' => "-e",
-                'f' => "-f",
-                _ => word,
-            };
-            if index + 1 == word.len() {
-                words.next();
-            }
-            return (key, None);
-        }
+    let Some((index, flag)) = word
+        .char_indices()
+        .skip(1)
+        .find(|(_, flag)| values.contains(*flag))
+    else {
+        return (word, None);
+    };
+    if index + 1 == word.len() {
+        words.next();
     }
-    (word, None)
+    let key = match flag {
+        'e' => "-e",
+        'f' => "-f",
+        _ => word,
+    };
+    (key, None)
 }
 
 #[cfg(test)]
