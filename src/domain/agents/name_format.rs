@@ -82,8 +82,12 @@ impl NameFormat {
         default.decode(&default.show(&canonical))
     }
 
+    pub(crate) fn is_bare(&self) -> bool {
+        self.prefix.is_empty() && self.suffix.is_empty()
+    }
+
     pub(crate) fn read(&self, shown: &str) -> Option<String> {
-        if self.prefix.is_empty() && self.suffix.is_empty() {
+        if self.is_bare() {
             return Self::legacy(shown).or_else(|| self.decode(shown));
         }
         self.decode(shown).or_else(|| Self::legacy(shown))
@@ -93,7 +97,7 @@ impl NameFormat {
         if matches!(shown, "Coordinator" | "PR::Reviewer") {
             return None;
         }
-        if self.prefix.is_empty() && self.suffix.is_empty() {
+        if self.is_bare() {
             return Self::legacy(shown);
         }
         self.read(shown)

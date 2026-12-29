@@ -171,3 +171,15 @@ fn worker(
         tokens,
     }
 }
+
+#[test]
+fn untagged_bare_usage_keeps_its_label() {
+    let format = crate::domain::agents::name_format::NameFormat::parse("{name}", "::").unwrap();
+    let mut row = serde_json::json!({
+        "agent":"claude", "agent_status":"working", "name":"Tooling", "terminal_title_stripped":"Tooling"
+    });
+    let kind = provider(&row, &format).unwrap();
+    assert_eq!(worker(&row, kind, None, (None, None)).name, "Tooling");
+    row["tokens"] = serde_json::json!({"role":"architect"});
+    assert!(provider(&row, &format).is_none());
+}

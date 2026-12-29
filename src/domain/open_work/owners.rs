@@ -61,18 +61,28 @@ pub(crate) fn architects(client: &impl Herdr) -> Result<Owners> {
         if !row.is_object() {
             return Err(error());
         }
-        architect(&mut owners, row, &format);
+        if live_architect(row, &format) {
+            architect(&mut owners, row, &format);
+        } else if format.is_bare() {
+            exclude_worker_names(&mut owners, row);
+        }
     }
     Ok(owners)
+}
+fn exclude_worker_names(owners: &mut Owners, row: &serde_json::Value) {
+    for key in ["name", "terminal_title_stripped", "terminal_title"] {
+        let value = crate::domain::agents::text(row, key);
+        if !value.is_empty() {
+            owners.names.remove(value);
+            owners.ambiguous.insert(value.into());
+        }
+    }
 }
 fn architect(owners: &mut Owners, row: &serde_json::Value, format: &NameFormat) {
     let (Some(name), Some(id)) = (row["name"].as_str(), row["workspace_id"].as_str()) else {
         return;
     };
     if name.is_empty() || id.is_empty() {
-        return;
-    }
-    if !live_architect(row, format) {
         return;
     }
     owners.add(name, id);
