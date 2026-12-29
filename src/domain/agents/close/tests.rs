@@ -51,6 +51,19 @@ fn invalid_caller() {
     );
 }
 #[test]
+fn custom_worker_titles_allow_close() {
+    for title in ["Auth", "A quick fix"] {
+        let mut row = json!({"workspace_id":"work","name":"job","terminal_title_stripped":title});
+        assert!(worker_workspace("p", &row).is_ok());
+        row["tokens"] = json!({"role":"architect"});
+        assert!(worker_workspace("p", &row).is_err());
+        row["tokens"] = json!({});
+        row["terminal_title_stripped"] = json!("Architect::Tooling");
+        assert!(worker_workspace("p", &row).is_err());
+    }
+}
+
+#[test]
 fn protected_workers() {
     for mut target in [
         json!({"name":"Architect::x"}),

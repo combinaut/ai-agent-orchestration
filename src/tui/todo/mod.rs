@@ -42,6 +42,7 @@ enum Hit {
 }
 
 struct App {
+    format: crate::domain::agents::name_format::NameFormat,
     store: Store,
     items: Vec<Item>,
     index: usize,
@@ -61,6 +62,7 @@ struct App {
 
 pub(crate) fn run(store: Store) -> io::Result<ExitCode> {
     let mut app = App {
+        format: crate::external::settings::name_format(),
         store,
         items: vec![],
         index: 0,

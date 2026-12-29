@@ -80,6 +80,16 @@ impl From<RawPane> for PaneInfo {
         }
     }
 }
+impl Work {
+    pub(crate) fn architect_area(&self, id: &str) -> Option<String> {
+        use crate::domain::agents::{architect::Names, name_format::NameFormat};
+        let label = &self.workspaces.iter().find(|w| w.id == id)?.label;
+        Names::new(label, NameFormat::default())
+            .ok()
+            .map(|n| n.area)
+    }
+}
+
 pub(crate) fn load(client: &impl Herdr, git: &impl Git) -> Result<Work> {
     load_with_roots(client, git, true)
 }

@@ -98,3 +98,41 @@ fn unreadable_is_not_absent() {
     assert_eq!(partial.failed.len(), 3);
     assert_eq!(partial.found.repos, ["acme/tools", "ACME/Web"]);
 }
+
+#[test]
+fn bare_names_require_unambiguous_file_owners() {
+    struct Bare;
+    impl Herdr for Bare {
+        fn name_format(&self) -> agents::name_format::NameFormat {
+            agents::name_format::NameFormat::parse("{name}", "::").unwrap()
+        }
+        fn run(&self, _: &[String]) -> agents::Result<()> {
+            unreachable!()
+        }
+        fn query(&self, _: &[&str]) -> agents::Result<Value> {
+            Ok(json!({"agents":[
+                {"workspace_id":"d","name":"Ops","tokens":{"role":"worker"}},
+                {"workspace_id":"e","name":"ops","terminal_title_stripped":"Ops","tokens":{"role":"architect"}},
+                {"workspace_id":"a","name":"tooling","terminal_title_stripped":"Tooling","tokens":{"role":"architect"}},
+                {"workspace_id":"b","name":"Tooling"},
+                {"workspace_id":"c","name":"Unknown"}
+            ]}))
+        }
+    }
+    let owners = owners::architects(&Bare).unwrap();
+    assert!(!owners.names.contains_key("Ops"));
+    assert!(!owners.names.contains_key("Tooling"));
+    assert!(!owners.names.contains_key("Unknown"));
+    assert_eq!(owners.names["Architect::Tooling"], "a");
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["Tooling", "Unknown", "workspace-a"] {
+        std::fs::write(
+            dir.path().join(format!("{name}.md")),
+            format!("## Open PRs\nhttps://github.com/acme/{name}/pull/1"),
+        )
+        .unwrap();
+    }
+    let files = crate::external::open_work::statuses(dir.path(), &owners).unwrap();
+    assert_eq!(files.names.len(), 1);
+    assert_eq!(files.names["acme/workspace-a#1"], "a");
+}

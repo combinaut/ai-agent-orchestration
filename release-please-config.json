@@ -4,6 +4,7 @@
     ".": {
       "release-type": "rust",
       "draft": true,
+      "force-tag-creation": true,
       "include-component-in-tag": false,
       "initial-version": "1.0.0",
       "changelog-path": "CHANGELOG.md"

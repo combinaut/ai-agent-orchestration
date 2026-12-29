@@ -35,6 +35,7 @@ impl Layer {
             };
             layer.table(&table, fields, home, warnings)?;
         }
+        crate::domain::agents::name_format::NameFormat::settings(&layer.values)?;
         Ok(layer)
     }
 

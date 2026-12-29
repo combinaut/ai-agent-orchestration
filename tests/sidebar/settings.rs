@@ -154,7 +154,9 @@ fn change_rows(screen: &mut Screen, master: &mut fs::File) {
     press(screen, master, b"\x1b[B");
     press(screen, master, b"\r");
     press(screen, master, b"\x1b[1;2B");
-    press(screen, master, b"\x1b[B");
+    for _ in 0..3 {
+        press(screen, master, b"\x1b[B");
+    }
     press(screen, master, b" ");
     for count in [5, 7, 5] {
         next_page(screen, master);

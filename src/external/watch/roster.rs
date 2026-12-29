@@ -24,7 +24,6 @@ pub(crate) struct Agent {
 impl Agent {
     pub(crate) fn leader(&self) -> bool {
         matches!(self.role.as_str(), "architect" | "coordinator")
-            || self.name.starts_with("Architect::")
     }
     pub(crate) fn key(&self) -> &str {
         if self.session.is_empty() {
@@ -40,7 +39,11 @@ impl Agent {
             return Err(Error::Invalid("invalid agent pane".into()));
         }
         let mut name = field(row, "name");
-        if name.is_empty() && field(row, "terminal_title_stripped").starts_with("Architect::") {
+        let mut role = field(&row["tokens"], "role");
+        if crate::domain::agents::architect::live_architect(row) {
+            role = "architect".into();
+        }
+        if name.is_empty() && role == "architect" {
             name = field(row, "terminal_title_stripped");
         }
         Ok(Self {
@@ -50,7 +53,7 @@ impl Agent {
             workspace,
             session: field(&row["agent_session"], "value"),
             status: field(row, "agent_status"),
-            role: field(&row["tokens"], "role"),
+            role,
             name,
             provider: field(row, "agent"),
             seq: row["state_change_seq"].to_string(),

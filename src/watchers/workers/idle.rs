@@ -155,9 +155,10 @@ pub(super) fn paused(
     use crate::external::status_file;
     let dir = status_file::directory(paths.claude.root(), &cfg["ORCH_USER_TODO_STATUS_DIR"]);
     let mut paused = super::BTreeSet::new();
+    let format = crate::domain::agents::name_format::NameFormat::settings(cfg).unwrap_or_default();
     for row in roster.rows.iter().filter(|r| r.role == "architect") {
-        let name = row.name.strip_prefix("Architect::").unwrap_or(&row.name);
-        let status = crate::watchers::status_files(&row.workspace, name)
+        let name = format.read(&row.name).unwrap_or_else(|| row.name.clone());
+        let status = crate::watchers::status_files(&row.workspace, &name)
             .filter(|file| !file.contains('/'))
             .find_map(|file| super::watch::read(&dir.join(file), 256 * 1024).ok());
         if status.as_deref().is_some_and(crate::watchers::todo::paused) {

@@ -9,9 +9,9 @@ expression: page
    ▆ 2. Architect::Custom::Tools  2 workers
    ▆ 3. PR::Reviewer
 
+   Architect name  Architect::{name}
+   Name separator  ::
    Group colours  On
-
-
 
 
 

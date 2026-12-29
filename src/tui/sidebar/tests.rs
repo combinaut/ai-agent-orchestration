@@ -139,7 +139,11 @@ fn new_architect_label() {
     use crate::domain::agents::architect::Names;
 
     for area in ["Go", "go-test"] {
-        let names = Names::new(area).unwrap();
+        let names = Names::new(
+            area,
+            crate::domain::agents::name_format::NameFormat::default(),
+        )
+        .unwrap();
         let mut data: Snapshot = serde_json::from_value(json!({
             "workspaces":[{"workspace_id":"w","label":names.area}],
             "tabs":[{"tab_id":"t","label":names.session}],

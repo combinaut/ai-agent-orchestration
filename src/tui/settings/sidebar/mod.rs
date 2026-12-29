@@ -1,4 +1,5 @@
 mod colour;
+mod names;
 mod view;
 use super::{
     App, Error, Page, Result,
@@ -21,6 +22,7 @@ pub(super) struct Panel {
     edits: Option<Edits>,
     picker: Option<super::editor::pick::Picker>,
     index: usize,
+    format: crate::domain::agents::name_format::NameFormat,
 }
 
 impl App {
@@ -28,6 +30,18 @@ impl App {
         self.page.is_sidebar() && self.query.is_none()
     }
     pub(super) fn sidebar_key(&mut self, key: Key) {
+        if let Some(row) = self.name_row() {
+            if key == Key::Enter {
+                self.notice = self
+                    .open(row)
+                    .err()
+                    .map_or_else(String::new, |e| e.to_string());
+                return;
+            }
+            if key == Key::Char(' ') {
+                return;
+            }
+        }
         self.notice = self
             .sidebar
             .handle(self.page, key)
@@ -37,6 +51,9 @@ impl App {
 
 impl Panel {
     pub(super) fn hint(&self, page: Page) -> &'static str {
+        if page == Page::Order && self.name_index().is_some() {
+            return "Enter edit  / filter";
+        }
         if self.edits.is_none() {
             return "/ filter";
         }
@@ -106,6 +123,7 @@ impl Panel {
             return Ok(OFFLINE.into());
         };
         let (data, groups) = session.load()?;
+        self.format = crate::external::settings::name_format();
         self.index = 0;
         let icons = session.default_icons(&groups);
         self.set(&data, groups, icons);
@@ -116,15 +134,25 @@ impl Panel {
             return self.reset();
         }
         let architects = self.architect_count(page);
-        let count = architects + options(page).count();
+        let settings = Self::name_count(page);
+        let count = architects
+            + settings
+            + if self.edits.is_some() {
+                options(page).count()
+            } else {
+                0
+            };
+        if matches!(key, Key::Up | Key::Down) {
+            self.index = step(self.index, key, count);
+            return Ok(String::new());
+        }
         self.index = self.index.min(count.saturating_sub(1));
         let Some(edits) = &mut self.edits else {
             return Ok(OFFLINE.into());
         };
         match key {
-            Key::Up | Key::Down => self.index = step(self.index, key, count),
-            Key::Char(' ') | Key::Enter if self.index >= architects => {
-                if let Some(row) = options(page).nth(self.index - architects) {
+            Key::Char(' ') | Key::Enter if self.index >= architects + settings => {
+                if let Some(row) = options(page).nth(self.index - architects - settings) {
                     row.cycle(&mut edits.groups);
                 }
             }

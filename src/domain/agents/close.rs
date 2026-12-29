@@ -5,18 +5,8 @@ pub(crate) fn safe(name: &str) -> bool {
     !matches!(name, "" | "." | "..") && !name.contains(['/', '\\', '\0'])
 }
 
-fn architect(value: &Value) -> bool {
-    value
-        .as_str()
-        .and_then(|s| s.strip_prefix("Architect::"))
-        .is_some_and(|s| !s.is_empty() && !s.contains(char::is_whitespace))
-}
-
 fn protected(agent: &Value) -> bool {
-    super::coordinator::coordinator(agent)
-        || agent["tokens"]["role"] == "architect"
-        || architect(&agent["name"])
-        || architect(&agent["terminal_title_stripped"])
+    super::coordinator::coordinator(agent) || super::architect::live_architect(agent)
 }
 
 fn verify_pane(pane: &str, agent: &Value) -> Result<()> {

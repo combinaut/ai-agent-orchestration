@@ -20,12 +20,32 @@ fn plain_waits_jump_to_owner() {
     )
     .unwrap();
     run(home);
+    assert!(
+        fs::read_to_string(home.join("output"))
+            .unwrap()
+            .contains("## billing <!-- workspace-w4.md -->")
+    );
+    custom_heading(home);
     assert!(follow(home, b"1\n").contains("focused Kit (removed)"));
     assert!(follow(home, b"1\n").contains("focused billing (removed)"));
     let calls = fs::read_to_string(home.join("calls")).unwrap();
     assert!(
         calls.contains("agent focus Kit") && calls.contains("agent focus billing"),
         "{calls}"
+    );
+}
+
+fn custom_heading(home: &std::path::Path) {
+    let out = super::command(home)
+        .env("ORCH_ARCHITECT_NAME_FORMAT", ">>{name}")
+        .env("ORCH_ARCHITECT_NAME_SEPARATOR", "/")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(
+        fs::read_to_string(home.join("output"))
+            .unwrap()
+            .contains("## >>Billing <!-- workspace-w4.md -->")
     );
 }
 
@@ -49,7 +69,15 @@ fn dismissed_output_hides_escapes() {
 fn fake_herdr(herdr: &std::path::Path) {
     fs::write(
         herdr,
-        "#!/bin/sh\necho \"$*\" >> \"$HOME/calls\"\n[ \"$2\" != list ] || printf '%s\\n' '{\"result\":{\"agents\":[{\"workspace_id\":\"w1\",\"name\":\"Kit\",\"tokens\":{\"role\":\"architect\"}},{\"workspace_id\":\"w4\",\"name\":\"billing\",\"tokens\":{\"role\":\"architect\"}}]}}'\n",
+        r#"#!/bin/sh
+echo "$*" >> "$HOME/calls"
+title=Architect::Billing
+if [ -n "$ORCH_ARCHITECT_NAME_FORMAT" ]; then title='>>Billing'; fi
+[ "$2" != list ] || printf '%s\n' '{"result":{"agents":[
+    {"workspace_id":"w1","name":"Kit","tokens":{"role":"architect"}},
+    {"workspace_id":"w4","name":"billing","terminal_title_stripped":"'"$title"'","tokens":{"role":"architect"}}
+]}}'
+"#,
     )
     .unwrap();
     fs::set_permissions(herdr, fs::Permissions::from_mode(0o755)).unwrap();

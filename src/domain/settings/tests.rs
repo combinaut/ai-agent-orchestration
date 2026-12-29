@@ -71,6 +71,13 @@ fn exports_override_files_including_empty_strings() {
 }
 
 #[test]
+fn invalid_architect_names_are_rejected_in_files_and_exports() {
+    assert!(file("architects.name_format='fixed'").is_err());
+    let env = Values::from([("ORCH_ARCHITECT_NAME_SEPARATOR", "oo".into())]);
+    assert!(check_exports(&env).is_err());
+}
+
+#[test]
 fn exported_efforts_are_checked() {
     for name in [
         "ORCH_CONTROLLER_UNUSED",

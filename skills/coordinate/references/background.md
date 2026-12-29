@@ -3,7 +3,7 @@
 ```text
 User
  └─ Coordinator            ← you
-     ├─ Architect::<area>  ← one per initiative (/architect)
+     ├─ <shown architect name>  ← one per initiative (/architect)
      │   └─ workers        ← Herdr panes, one worktree each
      └─ …
 ```

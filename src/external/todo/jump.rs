@@ -1,3 +1,4 @@
+use crate::domain::agents::name_format::NameFormat;
 use serde_json::Value;
 use std::time::{Duration, Instant};
 use subprocess::{Exec, Redirection};
@@ -54,15 +55,15 @@ pub(super) fn report(herdr: &str, pane: &str, count: usize) {
     );
 }
 
-fn matches_owner(row: &Value, target: &str) -> bool {
+fn matches_owner(row: &Value, target: &str, format: &NameFormat) -> bool {
     row["name"] == target
         || row["terminal_title_stripped"] == target
         || row["tokens"]["session"] == target
         || (target == "Coordinator" && row["tokens"]["role"] == "coordinator")
-        || matches_architect(row, target)
+        || matches_architect(row, target, format)
 }
 
-fn matches_architect(row: &Value, target: &str) -> bool {
+fn matches_architect(row: &Value, target: &str, format: &NameFormat) -> bool {
     use crate::external::status_file::{aliases, workspace};
     if !crate::domain::agents::architect::live_architect(row) {
         return false;
@@ -72,10 +73,10 @@ fn matches_architect(row: &Value, target: &str) -> bool {
             .into_iter()
             .filter_map(|key| row[key].as_str())
             .chain(row["tokens"]["session"].as_str())
-            .any(|name| aliases(name).iter().any(|alias| alias == target))
+            .any(|name| aliases(name, format).iter().any(|alias| alias == target))
 }
 
-fn agent<'a>(rows: &'a Value, target: &str) -> Option<&'a str> {
+fn agent<'a>(rows: &'a Value, target: &str, format: &NameFormat) -> Option<&'a str> {
     let rows = rows["result"]["agents"].as_array()?;
     let direct = rows.iter().find(|r| {
         r["name"] == target
@@ -86,7 +87,7 @@ fn agent<'a>(rows: &'a Value, target: &str) -> Option<&'a str> {
     });
     direct.or_else(|| {
         rows.iter()
-            .filter(|r| matches_owner(r, target))
+            .filter(|r| matches_owner(r, target, format))
             .max_by_key(|r| r["revision"].as_u64().unwrap_or(0))
     })?["name"]
         .as_str()
@@ -113,7 +114,8 @@ pub(super) fn target(herdr: &str, dest: &str) -> Result<String, String> {
     }
     let bytes = run(herdr, &["agent", "list"]).ok_or("agent list failed")?;
     let list = serde_json::from_slice(&bytes).unwrap_or_default();
-    let name = agent(&list, target).ok_or_else(|| format!("not found: {target}"))?;
+    let name = agent(&list, target, &crate::external::settings::name_format())
+        .ok_or_else(|| format!("not found: {target}"))?;
     run(herdr, &["agent", "focus", name])
         .map(|_| format!("focused {name}"))
         .ok_or_else(|| format!("focus failed: {name}"))
@@ -130,7 +132,10 @@ fn workspace_stem_focuses_live_architect_in_that_workspace() {
             ]
         }
     });
-    assert_eq!(agent(&list, "workspace-w4"), Some("billing"));
+    assert_eq!(
+        agent(&list, "workspace-w4", &NameFormat::default()),
+        Some("billing")
+    );
 }
 
 #[test]
@@ -140,6 +145,9 @@ fn legacy_status_names_focus_live_architect() {
         {"name":"worker","tokens":{"role":"worker","session":"Billing"}}
     ]}});
     for target in ["architect-Billing", "arch-Billing"] {
-        assert_eq!(agent(&list, target), Some("billing"));
+        assert_eq!(
+            agent(&list, target, &NameFormat::default()),
+            Some("billing")
+        );
     }
 }

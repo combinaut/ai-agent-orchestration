@@ -2,7 +2,7 @@ mod buttons;
 mod footer;
 #[cfg(test)]
 mod tests;
-use super::{App, Hit, Item, Key, Mode};
+use super::{App, Hit, Item, Key, Mode, item::owner};
 use crate::{
     todo::follow::printable,
     tui::{theme, window},
@@ -48,13 +48,20 @@ impl Body {
             self.lines.push(line);
         }
     }
-    fn item(&mut self, item: &Item, i: usize, selected: bool, mode: &Mode, gone: bool) {
+    fn item(
+        &mut self,
+        item: &Item,
+        i: usize,
+        selected: bool,
+        mode: &Mode,
+        gone: bool,
+        owner: &str,
+    ) {
         let shortcut = if gone {
             String::new()
         } else {
             format!("  [{}]", i + 1)
         };
-        let owner = owner(item);
         let first = self.lines.len();
         let style = if selected {
             theme::active()
@@ -150,6 +157,7 @@ impl App {
                 self.index == i,
                 &self.mode,
                 self.gone && i == self.index,
+                &owner(item, &self.format),
             );
             if i == self.index {
                 range = start..body.lines.len().saturating_sub(1);
@@ -171,30 +179,4 @@ impl App {
 
 fn cell(n: usize) -> u16 {
     u16::try_from(n).unwrap_or(u16::MAX)
-}
-
-fn owner(item: &Item) -> String {
-    let row = &item.row;
-    let heading = crate::domain::todo::follow::visible_heading(&row.heading, &row.source);
-    let wait = row.wait();
-    if !heading.is_empty()
-        && heading != row.source
-        && heading.strip_suffix(".md") != Some(wait.owner)
-    {
-        return printable(heading);
-    }
-    printable(
-        wait.target()
-            .filter(|name| agent_name(name))
-            .unwrap_or(wait.owner),
-    )
-}
-
-fn agent_name(name: &str) -> bool {
-    use crate::domain::agents::{architect::Names, start::valid_name};
-    name == "Coordinator"
-        || valid_name(name)
-        || name
-            .strip_prefix("Architect::")
-            .is_some_and(|area| Names::new(area).is_ok())
 }

@@ -34,4 +34,8 @@ Follow the [independent review policy](models.md#independent-review) for reviewe
 
 Open **Panels** to configure to-do, usage, quota and update popups. Under **Sidebar**, open **Order & colours** to arrange architects and choose from 16 group colours with **c**. **Rows**, **Marks & timing**, and **Theme & tab bar** control the sidebar display. In **Status line**, press **Space** to toggle a block or **Shift+↑/↓** to move it. Press **r** to revert pending edits on the selected setting or in the sidebar editor.
 
+In **Order & colours**, press **Enter** on **Architect name** or **Name separator**. The list previews your edit. Press **Enter** to save or **Esc** to cancel. Running architects keep their names until restart.
+
+In `[architects]`, set `name_format` to a string containing `{name}` once. The default is `Architect::{name}`. Set `name_separator` to the text between parts, by default `::`. Include at least one character outside ASCII letters and digits. For example, `name_format = ">>{name}"` and `name_separator = "/"` show `Agent::Tooling` as `>>Agent/Tooling`.
+
 See [watchers](watchers.md) for service settings and the [Bash guard](bash-guard.md) for repository guard policy.

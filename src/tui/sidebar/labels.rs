@@ -1,4 +1,4 @@
-use crate::domain::agents::{Options, text};
+use crate::domain::agents::{Options, name_format::NameFormat, text};
 use serde_json::Value;
 use std::collections::HashMap;
 pub(super) struct Label<'a> {
@@ -31,10 +31,11 @@ impl Label<'_> {
         if self.worker && matches!(text(a, "agent"), "codex" | "claude") && !name.is_empty() {
             return first(&[text(a, "title"), name]);
         }
+        let format = NameFormat::default();
         let parts = [terminal, tab, self.pane, name, self.workspace];
         if !self.worker {
             if let Some(s) = parts.iter().find(|s| {
-                **s == "Coordinator" || s.starts_with("Architect::") || s.starts_with("PR::")
+                **s == "Coordinator" || format.identify(s).is_some() || s.starts_with("PR::")
             }) {
                 return s;
             }
@@ -42,7 +43,7 @@ impl Label<'_> {
                 return first(&parts);
             }
         }
-        let terminal = if terminal.starts_with("Architect::") {
+        let terminal = if format.identify(terminal).is_some() {
             ""
         } else {
             terminal

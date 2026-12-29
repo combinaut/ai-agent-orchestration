@@ -9,6 +9,8 @@ macro_rules! catalog {
 }
 
 catalog! { GENERAL;
+    Global "architects.name_format" => ORCH_ARCHITECT_NAME_FORMAT, Kind::Text, "Architect::{name}";
+    Global "architects.name_separator" => ORCH_ARCHITECT_NAME_SEPARATOR, Kind::Text, "::";
     Global "doctor.ai" => ORCH_DOCTOR_AI, Kind::Boolean, "1";
     Global "doctor.timeout_s" => ORCH_DOCTOR_TIMEOUT_S, Kind::Integer, "60";
     Global "statusline.blocks" => ORCH_STATUSLINE_BLOCKS, Kind::Blocks, "model,context,repo,worktree,branch,style,usage";

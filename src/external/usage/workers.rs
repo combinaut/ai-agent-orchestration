@@ -34,11 +34,7 @@ fn provider(row: &Value) -> Option<Provider> {
     {
         return None;
     }
-    if ["name", "terminal_title_stripped"].iter().any(|k| {
-        row[*k]
-            .as_str()
-            .is_some_and(|s| s.starts_with("Architect::") && !s.contains(char::is_whitespace))
-    }) {
+    if crate::domain::agents::architect::live_architect(row) {
         return None;
     }
     match row["agent"].as_str()? {
@@ -170,4 +166,15 @@ fn worker(
             .unwrap_or_else(|| "unknown model".into()),
         tokens,
     }
+}
+
+#[test]
+fn untagged_bare_usage_keeps_its_label() {
+    let mut row = serde_json::json!({
+        "agent":"claude", "agent_status":"working", "name":"Tooling", "terminal_title_stripped":"Tooling"
+    });
+    let kind = provider(&row).unwrap();
+    assert_eq!(worker(&row, kind, None, (None, None)).name, "Tooling");
+    row["tokens"] = serde_json::json!({"role":"architect"});
+    assert!(provider(&row).is_none());
 }

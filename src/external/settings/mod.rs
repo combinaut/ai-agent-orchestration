@@ -143,6 +143,12 @@ pub(crate) fn one_line(message: &str) -> String {
     line
 }
 
+pub(crate) fn name_format() -> crate::domain::agents::name_format::NameFormat {
+    resolved()
+        .and_then(|values| crate::domain::agents::name_format::NameFormat::settings(&values))
+        .unwrap_or_default()
+}
+
 pub(crate) fn resolved() -> Result<Values> {
     let files = Files::select(&[])?;
     let env = exports();

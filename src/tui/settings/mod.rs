@@ -144,7 +144,6 @@ impl App {
         app.visit(Page::Order);
         app
     }
-
     pub(super) fn refresh(&mut self) {
         if matches!(self.focus, Focus::Edit(..)) {
             return;
