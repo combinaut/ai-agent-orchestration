@@ -4,6 +4,7 @@ pub(crate) mod coordinator;
 pub(crate) mod family;
 pub(crate) mod first_run;
 pub(crate) mod initiative;
+pub(crate) mod name_format;
 pub mod providers;
 pub(crate) mod recycle;
 pub(crate) mod signals;
@@ -60,6 +61,9 @@ impl Error {
 }
 
 pub(crate) trait Herdr {
+    fn name_format(&self) -> name_format::NameFormat {
+        name_format::NameFormat::default()
+    }
     fn run(&self, args: &[String]) -> Result<()>;
     fn query(&self, args: &[&str]) -> Result<Value>;
 }

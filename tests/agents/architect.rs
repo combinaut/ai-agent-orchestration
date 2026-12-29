@@ -152,6 +152,21 @@ fn check_names(home: &Path) -> Result {
         ])
         .output()?;
     assert_eq!(ok(output)?, "ai-setup Architect::AI::Setup\n");
+    formatted_names(home)
+}
+
+fn formatted_names(home: &Path) -> Result {
+    let output = cmd(home)?
+        .env("ORCH_ARCHITECT_NAME_FORMAT", ">>{name}")
+        .env("ORCH_ARCHITECT_NAME_SEPARATOR", "/")
+        .args([
+            "names",
+            "ai-setup",
+            "--live-session",
+            "Architect::AI::Setup",
+        ])
+        .output()?;
+    assert_eq!(ok(output)?, "ai-setup >>AI/Setup\n");
     Ok(())
 }
 

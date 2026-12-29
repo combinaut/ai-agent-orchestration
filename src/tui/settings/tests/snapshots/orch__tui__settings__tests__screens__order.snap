@@ -9,9 +9,9 @@ expression: "picture(&mut app, 94, 28)"
      Theme & tab bar  │   ▆ 2. Architect::Custom::Tools  2 workers
    Status line        │   ▆ 3. PR::Reviewer
    Panels             │
-   Models             │   Group colours                       On
-   Source control     │
-   Doctor             │
+   Models             │   Architect name                      Architect::{name}
+   Source control     │   Name separator                      ::
+   Doctor             │   Group colours                       On
    Update             │
    Advanced           │
                       │

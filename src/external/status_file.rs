@@ -1,5 +1,5 @@
 use super::{agents::lock, publish};
-use crate::domain::agents::close::safe;
+use crate::domain::agents::{close::safe, name_format::NameFormat};
 use std::{
     fmt::Write,
     fs, io,
@@ -36,10 +36,11 @@ pub(crate) fn workspace(stem: &str) -> Option<&str> {
     stem.strip_prefix(PREFIX).filter(|id| workspace_id(id))
 }
 
-pub(crate) fn aliases(name: &str) -> [String; 3] {
-    let area = name.strip_prefix("Architect::").unwrap_or(name);
+pub(crate) fn aliases(name: &str, format: &NameFormat) -> [String; 4] {
+    let area = format.read(name).unwrap_or_else(|| name.into());
     [
         name.into(),
+        NameFormat::default().show(&area),
         format!("architect-{area}"),
         format!("arch-{area}"),
     ]

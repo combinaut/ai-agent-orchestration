@@ -52,14 +52,18 @@ impl Store for FileStore {
             self.write(draft, &changes)
                 .map_err(|e| self.file_error(&e))?;
         }
-        for s in changes {
+        for s in &changes {
             draft.revert(s);
-            if s.key != STATUS_BLOCKS && !draft.pending.contains(&s.key) {
+            if notify(s) && !draft.pending.contains(&s.key) {
                 draft.pending.push(s.key);
             }
         }
         if draft.pending.is_empty() {
-            return Ok("Saved status line");
+            return Ok(if changes.iter().any(|s| s.key == STATUS_BLOCKS) {
+                "Saved status line"
+            } else {
+                "Saved"
+            });
         }
         feed::send(&dir, &draft.pending)
             .map_err(|e| Error(format!("{}: not sent: {e}", dir.display())))?;
@@ -87,6 +91,13 @@ impl FileStore {
     }
 }
 
+fn notify(setting: &Setting) -> bool {
+    !matches!(
+        setting.key,
+        STATUS_BLOCKS | "architects.name_format" | "architects.name_separator"
+    )
+}
+
 fn needs_notification(draft: &Draft, changes: &[&Setting]) -> bool {
-    !draft.pending.is_empty() || changes.iter().any(|s| s.key != STATUS_BLOCKS)
+    !draft.pending.is_empty() || changes.iter().any(|s| notify(s))
 }

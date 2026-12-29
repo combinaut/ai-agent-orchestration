@@ -1,3 +1,4 @@
+use super::name_format::NameFormat;
 use super::{Error, Result, coordinator, start::valid_pane, text};
 use serde_json::Value;
 
@@ -5,23 +6,21 @@ pub(crate) struct Names {
     pub(crate) area: String,
     pub(crate) agent: String,
     pub(crate) session: String,
+    format: NameFormat,
 }
 
 impl Names {
-    pub(crate) fn for_live(area: &str, session: String) -> Result<Self> {
-        let mut names = Self::new(area)?;
-        let matches = session
-            .strip_prefix("Architect::")
-            .and_then(|area| Self::new(area).ok())
-            .is_some_and(|live| live.agent == names.agent);
-        if !matches {
-            return Err(Error::Usage("live architect session does not match area"));
-        }
-        names.session = session;
-        Ok(names)
+    pub(crate) fn for_live(area: &str, session: &str, format: NameFormat) -> Result<Self> {
+        let names = Self::new(area, format)?;
+        let live = names
+            .format
+            .read(session)
+            .and_then(|area| Self::new(&area, names.format.clone()).ok());
+        live.filter(|live| live.agent == names.agent)
+            .ok_or(Error::Usage("live architect session does not match area"))
     }
 
-    pub(crate) fn new(area: &str) -> Result<Self> {
+    pub(crate) fn new(area: &str, format: NameFormat) -> Result<Self> {
         let invalid = || {
             Error::Usage(
                 "area must form a Herdr name of up to 32 characters starting with a letter",
@@ -38,11 +37,12 @@ impl Names {
             return Err(invalid());
         }
         let area = parts.join("::");
-        let session = format!("Architect::{area}");
+        let session = format.show(&area);
         Ok(Self {
             area,
             agent,
             session,
+            format,
         })
     }
 
@@ -68,24 +68,29 @@ impl Names {
     fn conflicts(&self, row: &Value) -> bool {
         let name = text(row, "name");
         name == self.agent
-            || ["terminal_title_stripped", "terminal_title", "name"]
-                .map(|key| text(row, key))
-                .into_iter()
-                .filter_map(|title| title.strip_prefix("Architect::"))
-                .chain(
-                    name.strip_prefix("arch-")
-                        .filter(|_| row["tokens"]["role"] == "architect"),
-                )
-                .any(|area| Self::new(area).is_ok_and(|names| names.agent == self.agent))
+            || live_architect(row, &self.format)
+                && ["terminal_title_stripped", "terminal_title", "name"]
+                    .map(|key| text(row, key))
+                    .into_iter()
+                    .filter_map(|title| self.format.read(title))
+                    .chain(
+                        name.strip_prefix("arch-")
+                            .map(str::to_owned)
+                            .filter(|_| row["tokens"]["role"] == "architect"),
+                    )
+                    .any(|area| {
+                        Self::new(&area, self.format.clone())
+                            .is_ok_and(|names| names.agent == self.agent)
+                    })
     }
 }
 
-pub(crate) fn check_workspace(list: &Value, space: &str) -> Result<()> {
+pub(crate) fn check_workspace(list: &Value, space: &str, format: &NameFormat) -> Result<()> {
     let occupied = list["agents"]
         .as_array()
         .into_iter()
         .flatten()
-        .find(|row| row["workspace_id"] == space && live_architect(row));
+        .find(|row| row["workspace_id"] == space && live_architect(row, format));
     if let Some(row) = occupied {
         return Err(Error::Refused(format!(
             "workspace {space} already has an architect in pane {}",
@@ -95,11 +100,13 @@ pub(crate) fn check_workspace(list: &Value, space: &str) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn live_architect(row: &Value) -> bool {
-    row["tokens"]["role"] == "architect"
-        || ["terminal_title_stripped", "terminal_title", "name"]
-            .iter()
-            .any(|key| text(row, key).starts_with("Architect::"))
+pub(crate) fn live_architect(row: &Value, format: &NameFormat) -> bool {
+    let role = text(&row["tokens"], "role");
+    role == "architect"
+        || role.is_empty()
+            && ["terminal_title_stripped", "terminal_title", "name"]
+                .iter()
+                .any(|key| format.identify(text(row, key)).is_some())
 }
 
 fn part_name(part: &str) -> Result<String> {
@@ -114,4 +121,21 @@ fn part_name(part: &str) -> Result<String> {
     let mut name = part.to_owned();
     name[..1].make_ascii_uppercase();
     Ok(name)
+}
+
+#[test]
+fn role_and_legacy_names() {
+    let format = NameFormat::parse("{name}", "::").unwrap();
+    for role in ["", "worker"] {
+        let worker = serde_json::json!({"name":"Tooling","tokens":{"role":role}});
+        assert!(!live_architect(&worker, &format));
+    }
+    let former = serde_json::json!({"name":"Tooling","tokens":{"role":"worker"},"terminal_title_stripped":"Architect::Tooling"});
+    assert!(!live_architect(&former, &format));
+    let leader = serde_json::json!({"name":"Tooling","tokens":{"role":"architect"}});
+    assert!(live_architect(&leader, &format));
+    let legacy = serde_json::json!({"name":"Architect::Tooling"});
+    assert!(live_architect(&legacy, &format));
+    let names = Names::for_live("ai-setup", "Architect::AI::Setup", format).unwrap();
+    assert_eq!(names.session, "AI::Setup");
 }

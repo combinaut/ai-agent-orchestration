@@ -46,6 +46,9 @@ impl<'a> Client<'a> {
 }
 
 impl Herdr for Client<'_> {
+    fn name_format(&self) -> agents::name_format::NameFormat {
+        agents::name_format::NameFormat::settings(self.values).unwrap_or_default()
+    }
     fn query(&self, args: &[&str]) -> agents::Result<Value> {
         let output = command(self.exec(args.iter().copied()), &self.bin, self.end)
             .map_err(agents::Error::Message)?;

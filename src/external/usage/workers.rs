@@ -25,7 +25,10 @@ fn session(row: &Value) -> Option<&str> {
     (!s.is_empty() && !s.contains('/') && !matches!(s, "." | "..")).then_some(s)
 }
 
-fn provider(row: &Value) -> Option<Provider> {
+fn provider(
+    row: &Value,
+    format: &crate::domain::agents::name_format::NameFormat,
+) -> Option<Provider> {
     if row["agent_status"] != "working"
         || matches!(
             row["tokens"]["role"].as_str(),
@@ -34,11 +37,7 @@ fn provider(row: &Value) -> Option<Provider> {
     {
         return None;
     }
-    if ["name", "terminal_title_stripped"].iter().any(|k| {
-        row[*k]
-            .as_str()
-            .is_some_and(|s| s.starts_with("Architect::") && !s.contains(char::is_whitespace))
-    }) {
+    if crate::domain::agents::architect::live_architect(row, format) {
         return None;
     }
     match row["agent"].as_str()? {
@@ -97,10 +96,11 @@ pub(crate) fn workers(
     stop: &dyn Fn() -> bool,
 ) -> Option<Vec<Worker>> {
     let agents = probe::list("agent", stop)?;
+    let format = crate::external::settings::name_format();
     let active: Vec<_> = agents["result"]["agents"]
         .as_array()?
         .iter()
-        .filter_map(|r| Some((r, provider(r)?)))
+        .filter_map(|r| Some((r, provider(r, &format)?)))
         .filter(|(_, p)| enabled.contains(p))
         .take(MAX + 1)
         .collect();

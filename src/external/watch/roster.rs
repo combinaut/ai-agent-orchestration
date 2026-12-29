@@ -24,7 +24,6 @@ pub(crate) struct Agent {
 impl Agent {
     pub(crate) fn leader(&self) -> bool {
         matches!(self.role.as_str(), "architect" | "coordinator")
-            || self.name.starts_with("Architect::")
     }
     pub(crate) fn key(&self) -> &str {
         if self.session.is_empty() {
@@ -33,14 +32,22 @@ impl Agent {
             &self.session
         }
     }
-    fn parse(row: &Value, owners: &BTreeMap<String, String>) -> Result<Self> {
+    fn parse(
+        row: &Value,
+        owners: &BTreeMap<String, String>,
+        format: &crate::domain::agents::name_format::NameFormat,
+    ) -> Result<Self> {
         let workspace = field(row, "workspace_id");
         let pane = field(row, "pane_id");
         if pane.is_empty() || pane.contains('/') {
             return Err(Error::Invalid("invalid agent pane".into()));
         }
         let mut name = field(row, "name");
-        if name.is_empty() && field(row, "terminal_title_stripped").starts_with("Architect::") {
+        let mut role = field(&row["tokens"], "role");
+        if crate::domain::agents::architect::live_architect(row, format) {
+            role = "architect".into();
+        }
+        if name.is_empty() && role == "architect" {
             name = field(row, "terminal_title_stripped");
         }
         Ok(Self {
@@ -50,7 +57,7 @@ impl Agent {
             workspace,
             session: field(&row["agent_session"], "value"),
             status: field(row, "agent_status"),
-            role: field(&row["tokens"], "role"),
+            role,
             name,
             provider: field(row, "agent"),
             seq: row["state_change_seq"].to_string(),
@@ -89,10 +96,11 @@ pub(crate) fn collect(cfg: &Values) -> Result<Roster> {
     let map = owners(&client);
     let owners_known = map.is_some();
     let map = map.unwrap_or_default();
+    let format = client.name_format();
     Ok(Roster {
         rows: rows
             .iter()
-            .map(|r| Agent::parse(r, &map))
+            .map(|r| Agent::parse(r, &map, &format))
             .collect::<Result<_>>()?,
         owners_known,
     })

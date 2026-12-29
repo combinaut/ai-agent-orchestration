@@ -1,22 +1,12 @@
-use super::{Error, Result, Value, providers};
+use super::{Error, Result, Value, name_format::NameFormat, providers};
 pub(crate) use crate::domain::normalize_spaces as cell;
 
 pub(crate) fn safe(name: &str) -> bool {
     !matches!(name, "" | "." | "..") && !name.contains(['/', '\\', '\0'])
 }
 
-fn architect(value: &Value) -> bool {
-    value
-        .as_str()
-        .and_then(|s| s.strip_prefix("Architect::"))
-        .is_some_and(|s| !s.is_empty() && !s.contains(char::is_whitespace))
-}
-
-fn protected(agent: &Value) -> bool {
-    super::coordinator::coordinator(agent)
-        || agent["tokens"]["role"] == "architect"
-        || architect(&agent["name"])
-        || architect(&agent["terminal_title_stripped"])
+fn protected(agent: &Value, format: &NameFormat) -> bool {
+    super::coordinator::coordinator(agent) || super::architect::live_architect(agent, format)
 }
 
 fn verify_pane(pane: &str, agent: &Value) -> Result<()> {
@@ -67,9 +57,13 @@ pub(crate) fn check_target(pane: &str, own: &str, workspace: &str) -> Result<()>
     Ok(())
 }
 
-pub(crate) fn worker_workspace<'a>(pane: &str, agent: &'a Value) -> Result<&'a str> {
+pub(crate) fn worker_workspace<'a>(
+    pane: &str,
+    agent: &'a Value,
+    format: &NameFormat,
+) -> Result<&'a str> {
     verify_pane(pane, agent)?;
-    if protected(agent) {
+    if protected(agent, format) {
         let role = text(&agent["tokens"]["role"], "an architect");
         return Err(Error::Message(format!("{pane} is {role}, not a worker")));
     }

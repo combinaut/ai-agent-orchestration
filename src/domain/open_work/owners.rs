@@ -2,7 +2,7 @@ use super::{
     Error, Git, Result, Work,
     discovery::{Remote, remote},
 };
-use crate::domain::agents::Herdr;
+use crate::domain::agents::{Herdr, architect::live_architect, name_format::NameFormat};
 use regex::Regex;
 use serde::Serialize;
 use std::{
@@ -56,22 +56,23 @@ pub(crate) fn architects(client: &impl Herdr) -> Result<Owners> {
     let error = || Error::Unavailable("agents is not a list of records".into());
     let rows = data["agents"].as_array().ok_or_else(error)?;
     let mut owners = Owners::default();
+    let format = client.name_format();
     for row in rows {
         if !row.is_object() {
             return Err(error());
         }
-        architect(&mut owners, row);
+        architect(&mut owners, row, &format);
     }
     Ok(owners)
 }
-fn architect(owners: &mut Owners, row: &serde_json::Value) {
+fn architect(owners: &mut Owners, row: &serde_json::Value, format: &NameFormat) {
     let (Some(name), Some(id)) = (row["name"].as_str(), row["workspace_id"].as_str()) else {
         return;
     };
     if name.is_empty() || id.is_empty() {
         return;
     }
-    if row["tokens"]["role"] != "architect" && !name.starts_with("Architect::") {
+    if !live_architect(row, format) {
         return;
     }
     owners.add(name, id);
@@ -80,6 +81,14 @@ fn architect(owners: &mut Owners, row: &serde_json::Value) {
         .filter(|s| !s.is_empty())
     {
         owners.add(title, id);
+    }
+    if *format == NameFormat::default() {
+        return;
+    }
+    let title = crate::domain::agents::text(row, "terminal_title_stripped");
+    if let Some(area) = format.read(title).or_else(|| format.read(name)) {
+        owners.add(&NameFormat::default().show(&area), id);
+        owners.add(&format.show(&area), id);
     }
 }
 pub(crate) fn branches(work: &Work, git: &impl Git) -> Result<BTreeMap<String, String>> {

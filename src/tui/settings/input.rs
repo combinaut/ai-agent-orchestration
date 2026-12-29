@@ -97,6 +97,9 @@ impl App {
         } else if let Some(value) = editor.key(key)? {
             let row = *row;
             self.stage(row, &value)?;
+            if row.page == Page::Order {
+                self.save_name(row)?;
+            }
         } else {
             return Ok(());
         }
@@ -142,7 +145,7 @@ impl App {
         Ok(())
     }
 
-    fn open(&mut self, row: Row) -> Result<()> {
+    pub(super) fn open(&mut self, row: Row) -> Result<()> {
         self.store.reload(&mut self.draft)?;
         self.draft.writable(row.setting)?;
         self.focus = Focus::Edit(

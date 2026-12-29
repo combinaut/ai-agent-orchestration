@@ -3,6 +3,7 @@ use crate::domain::agents::Herdr;
 
 fn shell() -> Client {
     Client {
+        format: crate::domain::agents::name_format::NameFormat::default(),
         bin: "/bin/sh".into(),
         deadline: None,
         limit: std::time::Duration::from_secs(60),

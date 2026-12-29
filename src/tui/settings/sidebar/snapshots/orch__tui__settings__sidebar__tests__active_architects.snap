@@ -8,9 +8,9 @@ expression: "picture(&mut app, 94, 16)"
      Marks & timing   │ ▸ ▆ 1. Architect::A
      Theme & tab bar  │   ▆ 2. Architect::C
    Status line        │
-   Panels             │   Group colours                       On
-   Models             │
-   Source control     │
+   Panels             │   Architect name                      Architect::{name}
+   Models             │   Name separator                      ::
+   Source control     │   Group colours                       On
    Doctor             │
    Update             │
    Advanced           │

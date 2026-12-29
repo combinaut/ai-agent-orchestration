@@ -19,7 +19,7 @@ pub(crate) mod start;
 pub(crate) mod title;
 pub(crate) mod todo;
 use crate::domain::{
-    agents::{Error, Herdr, Result},
+    agents::{Error, Herdr, Result, name_format::NameFormat},
     settings::Values,
 };
 pub(crate) use caller::identity;
@@ -39,6 +39,7 @@ pub(crate) fn herdr_binary(fallback: impl FnOnce() -> Option<String>) -> String 
 }
 
 pub(crate) struct Client {
+    pub(crate) format: NameFormat,
     pub(crate) bin: String,
     pub(crate) deadline: Option<Instant>,
     pub(crate) limit: Duration,
@@ -46,10 +47,12 @@ pub(crate) struct Client {
 
 impl Client {
     pub(crate) fn new(values: &Values, deadline: Option<Instant>) -> Self {
-        Self::with_bin(
+        let mut client = Self::with_bin(
             herdr_binary(|| Some(values["ORCH_HERDR_BIN"].clone())),
             deadline,
-        )
+        );
+        client.format = NameFormat::settings(values).unwrap_or_default();
+        client
     }
 
     pub(crate) fn with_bin(bin: String, deadline: Option<Instant>) -> Self {
@@ -57,6 +60,7 @@ impl Client {
             bin,
             deadline,
             limit: DEFAULT_LIMIT,
+            format: NameFormat::default(),
         }
     }
 
@@ -65,6 +69,9 @@ impl Client {
     }
 }
 impl Herdr for Client {
+    fn name_format(&self) -> NameFormat {
+        self.format.clone()
+    }
     fn run(&self, args: &[String]) -> Result<()> {
         self.run_output(args)
     }
@@ -123,7 +130,7 @@ pub(crate) fn repair(pane: &str) -> Result<()> {
         .ok_or(Error::Refused("agent not found".into()))?;
     questions::overlay(std::slice::from_mut(agent));
     if agent["agent"] != "claude"
-        || !live_architect(agent)
+        || !live_architect(agent, &client.format)
         || !matches!(agent["agent_status"].as_str(), Some("idle" | "done"))
         || composer_for(&client, pane)?.as_deref() != Some("")
         || questions::recorded(pane)?

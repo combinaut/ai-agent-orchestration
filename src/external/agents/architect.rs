@@ -50,7 +50,7 @@ pub(crate) fn start(
         return Err(Error::Usage("choose an architect workspace id"));
     }
     if let Some(space) = workspace {
-        check_workspace(&listing, space)?;
+        check_workspace(&listing, space, &client.format)?;
     }
     let placement = Placement {
         workspace,

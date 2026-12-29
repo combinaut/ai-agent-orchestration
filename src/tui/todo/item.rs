@@ -1,4 +1,5 @@
 use super::{Row, Store};
+use crate::domain::agents::name_format::NameFormat;
 use crate::{todo::follow::printable, tui::readings::date};
 use serde_json::Value;
 use std::fmt::Write;
@@ -69,4 +70,30 @@ impl Item {
             queued: true,
         })
     }
+}
+
+pub(super) fn owner(item: &Item, format: &NameFormat) -> String {
+    let row = &item.row;
+    let heading = crate::domain::todo::follow::visible_heading(&row.heading, &row.source);
+    let wait = row.wait();
+    if !heading.is_empty()
+        && heading != row.source
+        && heading.strip_suffix(".md") != Some(wait.owner)
+    {
+        return printable(heading);
+    }
+    printable(
+        wait.target()
+            .filter(|name| agent_name(name, format))
+            .unwrap_or(wait.owner),
+    )
+}
+
+fn agent_name(name: &str, format: &NameFormat) -> bool {
+    use crate::domain::agents::{architect::Names, start::valid_name};
+    name == "Coordinator"
+        || valid_name(name)
+        || format
+            .identify(name)
+            .is_some_and(|area| Names::new(&area, format.clone()).is_ok())
 }
