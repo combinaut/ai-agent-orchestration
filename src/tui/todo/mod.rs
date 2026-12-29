@@ -78,7 +78,8 @@ pub(crate) fn run(store: Store) -> io::Result<ExitCode> {
         track: true,
     };
     app.reload();
-    window::show("todo", &mut app)
+    let session = (!app.store.is_demo()).then_some("todo");
+    window::show(session, &mut app)
 }
 
 impl App {

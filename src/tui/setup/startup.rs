@@ -166,3 +166,15 @@ pub(super) fn prepare(session: &super::Session) -> Result<App, Error> {
     app.configure(session);
     Ok(app)
 }
+
+pub(super) fn poll(
+    app: &mut App,
+    term: &mut super::DefaultTerminal,
+    input: &mut super::window::Input,
+) -> super::io::Result<Option<super::Event>> {
+    let event = input.next()?;
+    if event.is_none() && input.take_theme_changed() {
+        term.draw(|f| app.draw(f))?;
+    }
+    Ok(event)
+}

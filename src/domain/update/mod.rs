@@ -2,6 +2,9 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{io, path::Path};
 
+pub(crate) mod notes;
+pub(crate) use notes::ReleaseNotes;
+
 pub(crate) const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,76 +38,118 @@ pub(crate) fn asset(os: &str, arch: &str) -> io::Result<&'static str> {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct Release {
-    pub tag_name: String,
+#[derive(Deserialize)]
+struct RawRelease {
+    tag_name: String,
     #[serde(default)]
     body: Option<String>,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(from = "RawRelease")]
+pub(crate) struct Release {
+    pub tag_name: String,
+    body: Option<String>,
+    #[serde(skip)]
+    notes: ReleaseNotes,
+}
+
+impl From<RawRelease> for Release {
+    fn from(raw: RawRelease) -> Self {
+        Self::from_raw(raw.tag_name, raw.body)
+    }
+}
+
 impl Release {
-    pub(crate) fn from_version(version: &str) -> Self {
+    pub(crate) fn from_raw(tag_name: String, body: Option<String>) -> Self {
+        let notes = body.as_deref().map_or_default(notes::parse);
         Self {
-            tag_name: format!("v{version}"),
-            body: None,
+            tag_name,
+            body,
+            notes,
         }
+    }
+
+    pub(crate) fn from_version(version: &str) -> Self {
+        Self::from_raw(format!("v{version}"), None)
     }
 
     pub(crate) fn version(&self) -> &str {
         self.tag_name.strip_prefix('v').unwrap_or(&self.tag_name)
     }
+
+    pub(crate) fn headline(&self) -> String {
+        format!("Update available  {CURRENT} → {}", self.version())
+    }
+
+    pub(crate) fn notes(&self) -> &ReleaseNotes {
+        &self.notes
+    }
+
+    pub(crate) fn change_count(&self) -> usize {
+        self.notes.count()
+    }
+
     pub(crate) fn newer(&self) -> io::Result<bool> {
         let version = Version::parse(self.version()).map_err(io::Error::other)?;
         let current = Version::parse(CURRENT).map_err(io::Error::other)?;
         Ok(version.cmp_precedence(&current).is_gt())
     }
-    pub(crate) fn changes(&self) -> impl Iterator<Item = &str> {
-        self.body
-            .as_deref()
-            .unwrap_or_default()
-            .lines()
-            .map(str::trim)
-            .filter_map(|line| line.strip_prefix("* ").or_else(|| line.strip_prefix("- ")))
-    }
-    pub(crate) fn summary(&self, shown: usize) -> String {
-        let count = self.changes().count();
-        let mut lines = vec![format!("Update available: {CURRENT} → {}", self.tag_name)];
-        if count > 0 {
-            let noun = if count == 1 { "change" } else { "changes" };
-            lines.push(format!("{count} new {noun}"));
-            lines.extend(self.changes().take(shown).map(|s| {
-                format!(
-                    "- {}",
-                    s.replace(char::is_control, " ")
-                        .chars()
-                        .take(512)
-                        .collect::<String>()
-                )
-            }));
-        }
-        if count > shown {
-            lines.push(format!("and {} more", count - shown));
-        }
-        lines.join("\n")
+
+    pub(crate) fn summary(&self, notice: Option<&str>) -> String {
+        self.notes.format_plain(&self.headline(), notice)
     }
 }
 
 #[test]
-fn platform_and_tag_contract() {
+fn platform_asset_contract() {
     assert!(asset("macos", "x86_64").is_err());
     assert!(asset("macos", "arm").is_err());
     assert!(asset("macos", "aarch64").unwrap().ends_with("apple-darwin"));
-    for arch in ["aarch64", "x86_64"] {
-        assert!(asset("linux", arch).unwrap().contains(arch));
-    }
-    let mut r = Release {
-        tag_name: format!("v{CURRENT}"),
-        body: Some("- one\n* two".into()),
-    };
+    assert!(asset("linux", "aarch64").unwrap().contains("aarch64"));
+    assert!(asset("linux", "x86_64").unwrap().contains("x86_64"));
+}
+
+#[test]
+fn release_tag_contract() {
+    let mut r = Release::from_raw(format!("v{CURRENT}"), Some("- one\n* two".into()));
     assert!(!r.newer().unwrap());
     r.tag_name = "v999.0.0".into();
     assert!(r.newer().unwrap());
-    assert!(r.summary(1).ends_with("- one\nand 1 more"));
+    assert_eq!(r.change_count(), 2);
+    assert!(r.summary(None).ends_with("• one\n• two"));
     r.tag_name = "../latest".into();
     assert!(r.newer().is_err());
+}
+
+#[test]
+fn real_v140_release_cleans_markdown_links_and_entities() {
+    let body = "\
+## [1.4.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.3.1...v1.4.0) (2026-12-28)
+
+### Features
+
+* **doctor:** run every available fix from Settings &gt; Doctor ([#352](https://github.com/combinaut/ai-agent-orchestration/issues/352)) ([4d542b0](https://github.com/combinaut/ai-agent-orchestration/commit/4d542b09810ebaff8bc48a2e782c65f219f577f7))
+* **site:** add the project page and docs at orch.combinaut.com ([#345](https://github.com/combinaut/ai-agent-orchestration/issues/345)) ([60a708e](https://github.com/combinaut/ai-agent-orchestration/commit/60a708ef055e476828e222bff101dd278bb05f79))
+
+### Bug Fixes
+
+* **pr-tabs:** open the repo list at once and highlight the best match ([#351](https://github.com/combinaut/ai-agent-orchestration/issues/351)) ([a175d92](https://github.com/combinaut/ai-agent-orchestration/commit/a175d925d652d9490f307581bcab1f992d90c0ee))
+* **setup:** skip named pipes and sockets in moved folders ([#349](https://github.com/combinaut/ai-agent-orchestration/issues/349)) ([66cd911](https://github.com/combinaut/ai-agent-orchestration/commit/66cd911f7bcf7535c978d723afaff697695de246))";
+    let release: Release =
+        serde_json::from_value(serde_json::json!({"tag_name": "v1.4.0", "body": body})).unwrap();
+    let plain = release.summary(None);
+    assert!(
+        plain.starts_with(&format!("Update available  {CURRENT} → 1.4.0")),
+        "{plain}"
+    );
+    assert!(plain.contains("\n\nNew\n"), "{plain}");
+    assert!(plain.contains("\n\nFixed\n"), "{plain}");
+    assert!(plain.contains("Settings > Doctor #352"), "{plain}");
+    for banned in ["**", "https://", "&gt;", "4d542b0", "→ v1.4.0"] {
+        assert!(
+            !plain.contains(banned),
+            "unexpected {banned:?} in:\n{plain}"
+        );
+    }
 }

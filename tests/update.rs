@@ -78,7 +78,12 @@ fn direct_refreshes_after_verified_swap() {
     let kit = Kit::new(DIRECT);
     let old = kit.exe.metadata().unwrap().len();
     let check = kit.run("check", true);
-    assert!(String::from_utf8_lossy(&check.stdout).contains("2 new changes"));
+    let check_text = String::from_utf8_lossy(&check.stdout);
+    assert!(check_text.contains("→ 99.0.0"), "{check_text}");
+    assert!(
+        check_text.contains("• change one\n• change two"),
+        "{check_text}"
+    );
     let hook = kit.run("hook", true);
     let data: serde_json::Value = serde_json::from_slice(&hook.stdout).unwrap();
     assert_eq!(data["hookSpecificOutput"]["hookEventName"], "SessionStart");

@@ -42,13 +42,11 @@ enum Stage {
     Done,
     Exit,
 }
-
 #[derive(PartialEq, Eq)]
 enum Confirmation {
     None,
     Stop,
 }
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum InstallAttempt {
     Pending,
@@ -181,7 +179,9 @@ fn drive(
         {
             return Err(io::Error::from(io::ErrorKind::Interrupted).into());
         }
-        let Some(event) = input.next()? else { continue };
+        let Some(event) = startup::poll(app, term, input)? else {
+            continue;
+        };
         let previous = app.stage;
         app.event(&event);
         if app.stage == Stage::Plan && previous != Stage::Plan {

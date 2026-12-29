@@ -1,3 +1,4 @@
+mod document;
 mod input;
 mod screen;
 mod work;
@@ -14,8 +15,8 @@ use crate::{
     tui::window,
 };
 use crossterm::event::KeyCode as Key;
+use document::Document;
 use ratatui::layout::Rect;
-use std::fmt::Write as _;
 use std::{
     io,
     process::ExitCode,
@@ -26,7 +27,7 @@ use std::{
 pub(super) struct App {
     id: String,
     tag: Option<String>,
-    text: String,
+    doc: Document,
     check: Option<JoinHandle<io::Result<Offer>>>,
     advice: Option<JoinHandle<Advice>>,
     probes: Probes,
@@ -34,22 +35,25 @@ pub(super) struct App {
     job: Option<Job>,
     mode: Mode,
     scroll: u16,
+    page_height: u16,
     hits: Vec<(Rect, Key)>,
     picker: Picker,
     status: String,
     pending: bool,
     finished: bool,
 }
-#[derive(Default, PartialEq, Eq)]
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Mode {
     #[default]
     Tab,
     Popup,
     Demo,
 }
+
 pub(crate) fn run(demo: bool) -> io::Result<ExitCode> {
     let mut app = App::default().standalone(demo);
-    window::show("update", &mut app)
+    window::show((!demo).then_some("update"), &mut app)
 }
 
 impl App {
@@ -57,20 +61,21 @@ impl App {
         self.mode = if demo { Mode::Demo } else { Mode::Popup };
         self
     }
+
     pub(super) fn open(&mut self) {
         if self.check.is_some() || self.job.is_some() || self.finished {
             return;
         }
         self.scroll = 0;
         self.tag = None;
-        self.text = "Checking for updates...".into();
+        self.doc = Document::message("Checking for updates...");
         if self.mode == Mode::Demo {
             self.tag = Some("demo".into());
-            self.text = "New version: 2 new changes\n- Check orchestration health\n- Review tool upgrades\n\nNewer models:\n- Example model → new model\n\nTool updates (included in Update now):\n- Example tool".into();
+            self.doc = Document::demo();
             return;
         }
         match update::identity() {
-            Err(e) => self.text = e.to_string(),
+            Err(e) => self.doc = Document::message(e.to_string()),
             Ok(id) => {
                 self.id.clone_from(&id);
                 let popup = self.mode == Mode::Popup;
@@ -86,13 +91,13 @@ impl App {
     fn checked(&mut self, result: io::Result<Offer>) {
         let offer = match result {
             Err(e) => {
-                self.text = e.to_string();
+                self.doc = Document::message(e.to_string());
                 return;
             }
             Ok(offer) => offer,
         };
         let popup = self.mode == Mode::Popup;
-        self.text = offer.summary(if popup { 5 } else { 8 });
+        self.doc = Document::from_offer(&offer);
         self.tag = offer.release.map(|r| r.tag_name);
         if popup && let Some(tag) = self.tag.clone() {
             let probes = self.probes.clone();
@@ -102,15 +107,9 @@ impl App {
             }));
         }
     }
+
     fn advised(&mut self, advice: Advice) {
-        for (title, lines) in [
-            ("Newer models:", advice.models),
-            ("Tool updates (included in Update now):", advice.tools),
-        ] {
-            if !lines.is_empty() {
-                let _ = write!(self.text, "\n\n{title}\n{}", lines.join("\n"));
-            }
-        }
+        self.doc.append_advice(&advice);
         self.commands = advice.commands;
         if self.pending {
             self.apply();
@@ -135,10 +134,12 @@ impl App {
         self.tag = None;
         self.pending = false;
         self.picker = Picker::Closed;
-        self.text = "The installation or settings changed. Close and reopen this popup.".into();
+        self.doc =
+            Document::message("The installation or settings changed. Close and reopen this popup.");
         false
     }
 }
+
 impl Drop for App {
     fn drop(&mut self) {
         self.probes.close();
@@ -158,3 +159,6 @@ enum Picker {
     Closed,
     Open(Option<String>),
 }
+
+#[cfg(test)]
+mod tests;

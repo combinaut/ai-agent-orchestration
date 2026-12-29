@@ -56,9 +56,12 @@ impl App {
         false
     }
     pub(in crate::tui) fn scroll_key(&mut self, key: Key) -> bool {
+        let page = self.page_height.max(1);
         match key {
             Key::Down => self.scroll = self.scroll.saturating_add(1),
             Key::Up => self.scroll = self.scroll.saturating_sub(1),
+            Key::PageDown => self.scroll = self.scroll.saturating_add(page),
+            Key::PageUp => self.scroll = self.scroll.saturating_sub(page),
             _ => return false,
         }
         true

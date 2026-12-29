@@ -1,4 +1,4 @@
-use super::{App, Editor, Focus, Page, Result, Row, editor::choices};
+use super::{App, Editor, Focus, Hit, Page, Result, Row, editor::choices};
 use crate::tui::widgets::step;
 
 mod browse;
@@ -21,11 +21,38 @@ impl App {
             Event::Mouse(m) if m.kind == MouseEventKind::Down(MouseButton::Left) => {
                 self.click(m.column, m.row)
             }
+            Event::Mouse(m)
+                if matches!(
+                    m.kind,
+                    MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+                ) =>
+            {
+                self.scroll_update(m.kind);
+                Ok(())
+            }
             _ => return,
         };
         if let Err(e) = result {
             self.notice = e.to_string();
         }
+    }
+
+    fn scroll_update(&mut self, kind: MouseEventKind) {
+        if !self.update_open()
+            || !matches!(self.focus, Focus::Browse)
+            || !self
+                .hits
+                .iter()
+                .any(|(_, hit)| matches!(hit, Hit::PageHeading))
+        {
+            return;
+        }
+        let key = if kind == MouseEventKind::ScrollUp {
+            Key::Up
+        } else {
+            Key::Down
+        };
+        self.update.scroll_key(key);
     }
 
     fn key(&mut self, mut key: KeyEvent) -> Result<()> {

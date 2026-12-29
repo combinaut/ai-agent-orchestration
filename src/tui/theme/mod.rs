@@ -1,7 +1,7 @@
 use ratatui::style::{Color, Modifier, Style};
 
 mod herdr;
-pub(super) use herdr::initialize;
+pub(super) use herdr::{apply_mode, initialize};
 mod panel;
 pub(super) use panel::paint_popup;
 

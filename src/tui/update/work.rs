@@ -1,4 +1,5 @@
-use super::{App, Job, JoinHandle, Mode, Request, io};
+use super::{App, Document, Job, JoinHandle, Mode, Request, io};
+
 impl App {
     pub(in crate::tui) fn apply(&mut self) {
         if !self.valid() {
@@ -15,9 +16,9 @@ impl App {
         self.tag = None;
         self.finished = true;
         if self.mode == Mode::Demo {
-            self.text =
-                "Getting release... done\nInstalling... done\nUpdating tools... done\nUpdated."
-                    .into();
+            self.doc = Document::message(
+                "Getting release... done\nInstalling... done\nUpdating tools... done\nUpdated.",
+            );
             return;
         }
         let request = Request {
@@ -28,9 +29,9 @@ impl App {
         match Job::start(&request) {
             Ok(job) => {
                 self.job = Some(job);
-                self.text = "Updating...".into();
+                self.doc = Document::message("Updating...");
             }
-            Err(e) => self.text = e.to_string(),
+            Err(e) => self.doc = Document::message(e.to_string()),
         }
     }
 
@@ -40,10 +41,10 @@ impl App {
             if done {
                 self.job = None;
             }
-            if text.is_empty() || text == self.text {
+            if text.is_empty() || self.doc.is_same_message(&text) {
                 return false;
             }
-            self.text = text;
+            self.doc = Document::message(text);
             return true;
         }
         if self.finished || self.id.is_empty() {

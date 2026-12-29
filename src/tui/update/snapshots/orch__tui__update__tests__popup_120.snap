@@ -1,0 +1,25 @@
+---
+source: src/tui/update/tests.rs
+expression: "render(&mut app, width, height)"
+---
+
+  Update available  1.3.1 → 1.4.0
+
+  New
+  • doctor: run every available fix from Settings > Doctor #352
+  • site: add the project page and docs at orch.combinaut.com #345
+
+  Fixed
+  • pr-tabs: open the repo list at once and highlight the best match #351
+  • setup: skip named pipes and sockets in moved folders #349
+
+  Newer models
+  • models.claude: claude-opus-4-5 → claude-opus-4-6
+
+  Tool updates (included in Update now)
+  • Herdr: 0.9.4 → 0.9.5
+    $ brew upgrade herdr
+
+
+
+   u Update now    r Remind    esc close

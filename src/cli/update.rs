@@ -19,7 +19,7 @@ pub(super) enum Action {
 pub(super) fn run(action: Option<Action>) -> io::Result<ExitCode> {
     settings::resolved().map_err(io::Error::other)?;
     match action.unwrap_or(Action::Check) {
-        Action::Check => println!("{}", update::check()?.summary(8)),
+        Action::Check => println!("{}", update::check()?.summary()),
         Action::Apply => {
             if let Some((release, _)) = update::apply(None, |s| println!("{s}"))? {
                 println!("Updated to {}.", release.tag_name);

@@ -44,7 +44,7 @@ impl Drop for Paste {
     }
 }
 
-pub(in crate::tui) fn show(name: &str, app: &mut impl Panel) -> io::Result<ExitCode> {
+pub(in crate::tui) fn show(name: Option<&str>, app: &mut impl Panel) -> io::Result<ExitCode> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other("popup requires a terminal"));
     }
@@ -53,7 +53,7 @@ pub(in crate::tui) fn show(name: &str, app: &mut impl Panel) -> io::Result<ExitC
     let _paste = Paste;
     execute!(io::stdout(), EnableBracketedPaste, BeginSynchronizedUpdate)?;
     super::draw(&mut terminal, |f| app.draw(f))?;
-    let session = Session::register(name)?;
+    let session = name.map(Session::register).transpose()?.flatten();
     if !app.ready()? {
         return Ok(ExitCode::SUCCESS);
     }
@@ -86,11 +86,12 @@ fn drive(
             return Err(io::Error::other("terminal closed"));
         }
         let event = input.next()?;
+        let theme = input.take_theme_changed();
         if event.as_ref().is_some_and(|e| app.event(e)) {
             return Ok(());
         }
         let tick = last.elapsed() >= Duration::from_millis(200);
-        if event.is_none() && !tick {
+        if event.is_none() && !theme && !tick {
             continue;
         }
         if tick && app.tick() {

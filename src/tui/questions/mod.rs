@@ -116,10 +116,11 @@ impl App {
                 break;
             }
             let input = guard.0.next()?;
+            let mut changed = guard.0.take_theme_changed();
             if let Some(event) = &input {
                 self.event(event);
             }
-            let mut changed = self.poll()?;
+            changed |= self.poll()?;
             if last.elapsed() >= Duration::from_secs(1) {
                 changed |= self.refresh();
                 last = std::time::Instant::now();

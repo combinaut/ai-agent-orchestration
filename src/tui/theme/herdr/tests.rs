@@ -1,4 +1,6 @@
 use super::*;
+use ratatui::style::Color;
+use toml::Value;
 
 #[test]
 fn theme_accent_uses_current_mode_and_overrides() {
@@ -90,5 +92,41 @@ fn button_background_uses_the_herdr_surface_for_each_mode() {
     assert_eq!(
         configured(Some(&config), Some("dark")).surface0,
         Color::Rgb(18, 52, 86)
+    );
+}
+
+#[test]
+fn state_switches_between_dark_and_light_palettes() {
+    let config: Table = toml::from_str(
+        r#"
+        [theme]
+        name = "gruvbox"
+        auto_switch = true
+        light_name = "gruvbox-light"
+        dark_name = "gruvbox"
+    "#,
+    )
+    .unwrap();
+    let mut state = State {
+        auto: true,
+        palette: Some(configured(Some(&config), Some("dark"))),
+        config: Some(config),
+        mode: Some("dark"),
+    };
+    assert!(!state.update_mode("dark"));
+    assert_eq!(
+        state.palette.unwrap().panel_bg,
+        Some(Color::Rgb(40, 40, 40))
+    );
+    assert!(state.update_mode("light"));
+    assert_eq!(
+        state.palette.unwrap().panel_bg,
+        Some(Color::Rgb(251, 241, 199))
+    );
+    assert_eq!(state.palette.unwrap().accent, Color::Rgb(7, 102, 120));
+    assert!(state.update_mode("dark"));
+    assert_eq!(
+        state.palette.unwrap().panel_bg,
+        Some(Color::Rgb(40, 40, 40))
     );
 }
