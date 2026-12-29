@@ -4,20 +4,21 @@ use ratatui::{
     buffer::Cell,
     style::{Color, Modifier},
 };
-use std::{env, sync::LazyLock};
+use std::env;
 
 pub(in crate::tui) fn paint_popup(frame: &mut Frame) {
-    static PANEL: LazyLock<Option<Surface>> = LazyLock::new(|| {
-        // Herdr omits the pane ID from popup processes.
-        if env::var("HERDR_ENV").as_deref() != Ok("1") || env::var_os("HERDR_PANE_ID").is_some() {
-            return None;
-        }
-        herdr::palette()?.panel_bg.map(Surface::new)
-    });
-    if let Some(surface) = &*PANEL {
-        for cell in &mut frame.buffer_mut().content {
-            surface.paint(cell);
-        }
+    // Herdr omits the pane ID from popup processes.
+    if env::var("HERDR_ENV").as_deref() != Ok("1") || env::var_os("HERDR_PANE_ID").is_some() {
+        return;
+    }
+    let Some(surface) = herdr::palette()
+        .and_then(|palette| palette.panel_bg)
+        .map(Surface::new)
+    else {
+        return;
+    };
+    for cell in &mut frame.buffer_mut().content {
+        surface.paint(cell);
     }
 }
 

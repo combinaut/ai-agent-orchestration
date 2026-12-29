@@ -14,24 +14,25 @@ use std::{
 const LIMIT: usize = 4096;
 const PASTE_START: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
+const WATCH_AND_QUERY: &[u8] = b"\x1b[?2031h\x1b[?996n";
+const WATCH_OFF: &[u8] = b"\x1b[?2031l";
 const LIGHT: &[u8] = b"\x1b[?997;2n";
 const DARK: &[u8] = b"\x1b[?997;1n";
 
 #[derive(Default)]
 pub(in crate::tui) struct Input {
     bytes: Vec<u8>,
-    pending: bool,
+    watching: bool,
     pasting: bool,
     size: Option<(u16, u16)>,
+    theme_changed: bool,
 }
 
 impl Input {
-    pub(in crate::tui) fn scheme(&mut self) -> Option<&'static str> {
+    pub(in crate::tui) fn watch_scheme(&mut self) -> Option<&'static str> {
         self.size = terminal::size().ok();
-        let mut output = io::stdout().lock();
-        output.write_all(b"\x1b[?996n").ok()?;
-        output.flush().ok()?;
-        self.pending = true;
+        write_ctrl(WATCH_AND_QUERY)?;
+        self.watching = true;
         let deadline = Instant::now() + Duration::from_millis(100);
         while self.bytes.len() < LIMIT && self.receive(deadline).ok()? {
             if let Some(mode) = self.reply() {
@@ -39,6 +40,27 @@ impl Input {
             }
         }
         None
+    }
+
+    pub(in crate::tui) fn stop_watching(&mut self) {
+        if std::mem::take(&mut self.watching) {
+            let _ = write_ctrl(WATCH_OFF);
+        }
+    }
+
+    pub(in crate::tui) fn take_theme_changed(&mut self) -> bool {
+        std::mem::take(&mut self.theme_changed)
+    }
+
+    fn drain_replies(&mut self) -> bool {
+        let mut changed = false;
+        while let Some(mode) = self.reply() {
+            changed |= crate::tui::theme::apply_mode(mode);
+        }
+        if changed {
+            self.theme_changed = true;
+        }
+        changed
     }
 
     fn reply(&mut self) -> Option<&'static str> {
@@ -59,7 +81,6 @@ impl Input {
             "dark"
         };
         self.bytes.drain(pos..pos + LIGHT.len());
-        self.pending = false;
         Some(mode)
     }
 
@@ -89,7 +110,7 @@ impl Input {
     }
 
     pub(in crate::tui) fn next_for(&mut self, wait: Duration) -> io::Result<Option<Event>> {
-        if !self.pending && self.bytes.is_empty() {
+        if !self.watching && self.bytes.is_empty() {
             return event::poll(wait)?.then(event::read).transpose();
         }
         if let Ok((w, h)) = terminal::size()
@@ -99,9 +120,12 @@ impl Input {
         }
         let deadline = Instant::now() + wait;
         loop {
-            self.reply();
+            let changed = self.drain_replies();
             if let Some(event) = self.buffered(false) {
                 return Ok(Some(event));
+            }
+            if changed {
+                return Ok(None);
             }
             if !self.receive(deadline)? {
                 return Ok(self.buffered(true));
@@ -166,33 +190,10 @@ impl Input {
     }
 }
 
-#[test]
-fn paste_chunks_preserve_utf8_and_embedded_colour_bytes() {
-    let text = format!(
-        "{}界{}{}",
-        "x".repeat(LIMIT - 6),
-        "\x1b[?997;2n",
-        "y".repeat(LIMIT)
-    );
-    let stream = format!("\x1b[200~{text}\x1b[201~");
-    let mut input = Input {
-        pending: true,
-        ..Input::default()
-    };
-    let mut result = String::new();
-    let mut rest = stream.as_bytes();
-    while !rest.is_empty() {
-        let count = rest.len().min(LIMIT - input.bytes.len());
-        input.bytes.extend_from_slice(&rest[..count]);
-        rest = &rest[count..];
-        assert_eq!(input.reply(), None);
-        if let Some(Event::Paste(part)) = input.buffered(false) {
-            result.push_str(&part);
-        } else {
-            assert!(input.bytes.len() < LIMIT);
-        }
-    }
-    assert_eq!(result, text);
-    assert_eq!(input.bytes, Vec::<u8>::new());
-    assert!(!input.pasting);
+#[cfg(test)]
+mod tests;
+
+fn write_ctrl(bytes: &[u8]) -> Option<()> {
+    let mut output = io::stdout().lock();
+    output.write_all(bytes).and_then(|()| output.flush()).ok()
 }

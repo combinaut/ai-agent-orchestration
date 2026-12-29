@@ -86,11 +86,12 @@ fn drive(
             return Err(io::Error::other("terminal closed"));
         }
         let event = input.next()?;
+        let theme = input.take_theme_changed();
         if event.as_ref().is_some_and(|e| app.event(e)) {
             return Ok(());
         }
         let tick = last.elapsed() >= Duration::from_millis(200);
-        if event.is_none() && !tick {
+        if event.is_none() && !theme && !tick {
             continue;
         }
         if tick && app.tick() {

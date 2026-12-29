@@ -49,6 +49,7 @@ impl Screen {
 
 impl Drop for Screen {
     fn drop(&mut self) {
+        self.0.stop_watching();
         let _ = execute!(
             io::stdout(),
             terminal::EndSynchronizedUpdate,
@@ -125,9 +126,11 @@ fn drive(
             app.refresh();
             last = Instant::now();
         }
-        if let Some(event) = input.next()? {
+        let event = input.next()?;
+        let theme = input.take_theme_changed();
+        if let Some(event) = event {
             app.event(&event);
-        } else if !refresh && !app.poll_doctor() && !app.poll_update() {
+        } else if !theme && !refresh && !app.poll_doctor() && !app.poll_update() {
             continue;
         }
         if !app.finished() {
