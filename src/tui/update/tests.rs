@@ -1,6 +1,8 @@
 use super::{App, Mode};
 use crate::tui::window::Panel;
-use crossterm::event::{Event, KeyCode as Key, KeyModifiers, MouseEvent, MouseEventKind};
+use crossterm::event::{
+    Event, KeyCode as Key, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use ratatui::{Terminal, backend::TestBackend};
 use unicode_width::UnicodeWidthStr;
 
@@ -27,6 +29,32 @@ fn scroll_event(kind: MouseEventKind) -> Event {
         row: 5,
         modifiers: KeyModifiers::NONE,
     })
+}
+
+fn click_event(column: u16, row: u16) -> Event {
+    Event::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    })
+}
+
+fn button_pos(screen: &str, width: u16, label: &str) -> (u16, u16) {
+    let (row, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains(label))
+        .expect("button row present");
+    let trimmed = line.trim_start();
+    let left = line[..line.len() - trimmed.len()].width();
+    let right = usize::from(width) - left - trimmed.width();
+    assert!(
+        left.abs_diff(right) <= 1,
+        "button row for {label:?} not centred (left={left}, right={right}):\n{screen}"
+    );
+    let col = line[..line.find(label).unwrap()].width();
+    (u16::try_from(col).unwrap(), u16::try_from(row).unwrap())
 }
 
 #[test]
@@ -137,4 +165,22 @@ fn headline_sanitizes_control_bytes_in_release_tag() {
         headline.contains("9.9.9\u{fffd}[31m\u{fffd}"),
         "{headline:?}"
     );
+}
+
+#[test]
+fn clicking_drawn_close_button_closes_and_lone_close_is_centred() {
+    for (width, height) in [(80, 22), (32, 22)] {
+        let mut app = super::demo_offer();
+        let screen = render(&mut app, width, height);
+        let (col, row) = button_pos(&screen, width, "esc close");
+        assert!(
+            app.event(&click_event(col, row)),
+            "width={width}:\n{screen}"
+        );
+    }
+
+    let mut lone = App::default().standalone(false);
+    let screen = render(&mut lone, 60, 10);
+    let (col, row) = button_pos(&screen, 60, "esc close");
+    assert!(lone.event(&click_event(col, row)), "{screen}");
 }
