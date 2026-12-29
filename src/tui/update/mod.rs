@@ -19,15 +19,25 @@ use document::Document;
 use ratatui::layout::Rect;
 use std::{
     io,
+    path::{Path, PathBuf},
     process::ExitCode,
     thread::{self, JoinHandle},
 };
+
+type Opener = Box<dyn FnMut(&str) -> Result<(), String>>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::tui) enum Hit {
+    Key(Key),
+    Link(String),
+}
 
 #[derive(Default)]
 pub(super) struct App {
     id: String,
     tag: Option<String>,
     doc: Document,
+    demo_offer: Option<PathBuf>,
     check: Option<JoinHandle<io::Result<Offer>>>,
     advice: Option<JoinHandle<Advice>>,
     probes: Probes,
@@ -36,11 +46,12 @@ pub(super) struct App {
     mode: Mode,
     scroll: u16,
     page_height: u16,
-    hits: Vec<(Rect, Key)>,
+    hits: Vec<(Rect, Hit)>,
     picker: Picker,
     status: String,
     pending: bool,
     finished: bool,
+    opener: Option<Opener>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -51,8 +62,9 @@ enum Mode {
     Demo,
 }
 
-pub(crate) fn run(demo: bool) -> io::Result<ExitCode> {
+pub(crate) fn run(demo: bool, demo_offer: Option<&Path>) -> io::Result<ExitCode> {
     let mut app = App::default().standalone(demo);
+    app.demo_offer = demo_offer.map(Path::to_path_buf);
     window::show((!demo).then_some("update"), &mut app)
 }
 
@@ -70,8 +82,13 @@ impl App {
         self.tag = None;
         self.doc = Document::message("Checking for updates...");
         if self.mode == Mode::Demo {
-            self.tag = Some("demo".into());
-            self.doc = Document::demo();
+            match document::demo::load(self.demo_offer.as_deref()) {
+                Ok((tag, doc)) => {
+                    self.tag = Some(tag);
+                    self.doc = doc;
+                }
+                Err(e) => self.doc = Document::message(e.to_string()),
+            }
             return;
         }
         match update::identity() {
@@ -153,6 +170,17 @@ pub(super) fn demo_offer() -> App {
     app
 }
 
+#[cfg(test)]
+impl App {
+    pub(super) fn set_opener(&mut self, open: impl FnMut(&str) -> Result<(), String> + 'static) {
+        self.opener = Some(Box::new(open));
+    }
+
+    pub(super) fn tab_mode(&mut self) {
+        self.mode = Mode::Tab;
+    }
+}
+
 #[derive(Default)]
 enum Picker {
     #[default]
@@ -160,5 +188,7 @@ enum Picker {
     Open(Option<String>),
 }
 
+#[cfg(test)]
+mod link_tests;
 #[cfg(test)]
 mod tests;

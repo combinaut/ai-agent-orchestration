@@ -16,4 +16,4 @@ expression: "render(&mut app, width, height)"
     best match #351
                                                     ↓ more
 
-           u Update now    r Remind    esc close
+     u Update now    r Remind    g GitHub    esc close

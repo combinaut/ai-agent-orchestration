@@ -1,34 +1,32 @@
+pub(super) mod demo;
+mod links;
+
 use crate::{
     domain::update::{
         CURRENT, Release,
         notes::{Entry, Section},
+        release_url,
     },
     external::update::{Offer, advisor::Advice},
     tui::{
-        theme::{BOLD, HINT, accent, clean},
+        theme::{BOLD, HINT, accent, clean, link},
         widgets::wrap,
     },
 };
+pub(super) use links::LinkSpan;
+use links::collect_links;
 use ratatui::text::{Line, Span};
 
-const DEMO_FROM: &str = "1.3.1";
-const DEMO_TAG: &str = "v1.4.0";
-const DEMO_BODY: &str = "\
-## [1.4.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.3.1...v1.4.0) (2026-12-28)
-
-### Features
-
-* **doctor:** run every available fix from Settings &gt; Doctor ([#352](https://github.com/combinaut/ai-agent-orchestration/issues/352)) ([4d542b0](https://github.com/combinaut/ai-agent-orchestration/commit/4d542b09810ebaff8bc48a2e782c65f219f577f7))
-* **site:** add the project page and docs at orch.combinaut.com ([#345](https://github.com/combinaut/ai-agent-orchestration/issues/345)) ([60a708e](https://github.com/combinaut/ai-agent-orchestration/commit/60a708ef055e476828e222bff101dd278bb05f79))
-
-### Bug Fixes
-
-* **pr-tabs:** open the repo list at once and highlight the best match ([#351](https://github.com/combinaut/ai-agent-orchestration/issues/351)) ([a175d92](https://github.com/combinaut/ai-agent-orchestration/commit/a175d925d652d9490f307581bcab1f992d90c0ee))
-* **setup:** skip named pipes and sockets in moved folders ([#349](https://github.com/combinaut/ai-agent-orchestration/issues/349)) ([66cd911](https://github.com/combinaut/ai-agent-orchestration/commit/66cd911f7bcf7535c978d723afaff697695de246))";
+#[derive(Default)]
+pub(super) struct Rendered {
+    pub(super) lines: Vec<Line<'static>>,
+    pub(super) links: Vec<LinkSpan>,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Document {
     headline: Option<(String, String)>,
+    release_url: Option<String>,
     sections: Vec<Section>,
     notice: Option<String>,
     message: String,
@@ -46,31 +44,26 @@ impl Document {
         self.headline.is_none() && self.sections.is_empty() && self.message == text
     }
 
-    pub(super) fn from_offer(offer: &Offer) -> Self {
-        let Some(release) = offer.release.as_ref().filter(|r| r.version() != CURRENT) else {
-            return Self::message(offer.summary());
-        };
+    pub(super) fn release_url(&self) -> Option<&str> {
+        self.release_url.as_deref()
+    }
+
+    pub(super) fn from_release(from: String, release: &Release) -> Self {
         Self {
-            headline: Some((CURRENT.into(), release.version().to_owned())),
+            headline: Some((from, release.version().to_owned())),
+            release_url: release_url(&release.tag_name),
             sections: release.notes().sections.clone(),
-            notice: offer.notice.clone(),
+            notice: None,
             message: String::new(),
         }
     }
 
-    pub(super) fn demo() -> Self {
-        let release = Release::from_raw(DEMO_TAG.into(), Some(DEMO_BODY.into()));
-        let mut doc = Self {
-            headline: Some((DEMO_FROM.into(), release.version().to_owned())),
-            sections: release.notes().sections.clone(),
-            notice: None,
-            message: String::new(),
+    pub(super) fn from_offer(offer: &Offer) -> Self {
+        let Some(release) = offer.release.as_ref().filter(|r| r.version() != CURRENT) else {
+            return Self::message(offer.summary());
         };
-        doc.append_advice(&Advice {
-            models: vec!["- models.claude: claude-opus-4-5 → claude-opus-4-6".into()],
-            tools: vec!["- Herdr: 0.9.4 → 0.9.5\n    $ brew upgrade herdr".into()],
-            commands: Vec::new(),
-        });
+        let mut doc = Self::from_release(CURRENT.into(), release);
+        doc.notice.clone_from(&offer.notice);
         doc
     }
 
@@ -87,23 +80,25 @@ impl Document {
         }
     }
 
-    pub(super) fn render(&self, width: u16) -> Vec<Line<'static>> {
+    pub(super) fn render(&self, width: u16) -> Rendered {
+        let mut out = Rendered::default();
         if self.headline.is_none() && self.sections.is_empty() && self.message.is_empty() {
-            return render_message("Checking for updates...", width);
+            out.lines = render_message("Checking for updates...", width);
+            return out;
         }
-        let mut lines = Vec::new();
         if let Some((from, to)) = &self.headline {
             let title = Line::from(vec![
                 Span::styled("Update available", BOLD.fg(accent())),
                 Span::raw("  "),
                 Span::styled(clean(&format!("{from} → {to}")), BOLD),
             ]);
-            lines.extend(wrap::wrap_indented(&Line::default(), title, 0, width));
+            out.lines
+                .extend(wrap::wrap_indented(&Line::default(), title, 0, width));
         } else if !self.message.is_empty() {
-            lines.extend(render_message(&self.message, width));
+            out.lines.extend(render_message(&self.message, width));
         }
         for section in &self.sections {
-            render_section(section, width, &mut lines);
+            render_section(section, width, &mut out);
         }
         if let Some(notice) = self
             .notice
@@ -111,21 +106,21 @@ impl Document {
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            if !lines.is_empty() {
-                lines.push(Line::default());
+            if !out.lines.is_empty() {
+                out.lines.push(Line::default());
             }
-            lines.extend(render_message(notice, width));
+            out.lines.extend(render_message(notice, width));
         }
-        lines
+        out
     }
 }
 
-fn render_section(section: &Section, width: u16, out: &mut Vec<Line<'static>>) {
+fn render_section(section: &Section, width: u16, out: &mut Rendered) {
     if section.items.is_empty() {
         return;
     }
-    if !out.is_empty() {
-        out.push(Line::default());
+    if !out.lines.is_empty() {
+        out.lines.push(Line::default());
     }
     if let Some(title) = &section.title {
         let mut spans = vec![Span::styled(clean(title), BOLD.fg(accent()))];
@@ -133,7 +128,7 @@ fn render_section(section: &Section, width: u16, out: &mut Vec<Line<'static>>) {
             spans.push(Span::raw(" "));
             spans.push(Span::styled(clean(sub), HINT));
         }
-        out.extend(wrap::wrap_indented(
+        out.lines.extend(wrap::wrap_indented(
             &Line::default(),
             Line::from(spans),
             0,
@@ -145,22 +140,39 @@ fn render_section(section: &Section, width: u16, out: &mut Vec<Line<'static>>) {
     }
 }
 
-fn render_entry(entry: &Entry, width: u16, out: &mut Vec<Line<'static>>) {
+fn render_entry(entry: &Entry, width: u16, out: &mut Rendered) {
+    let link_style = link();
     let mut spans = Vec::new();
     if let Some(scope) = &entry.scope {
         spans.push(Span::styled(format!("{}:", clean(scope)), BOLD));
         spans.push(Span::raw(" "));
     }
     spans.push(Span::raw(clean(&entry.text)));
-    if let Some(reference) = &entry.reference {
+    for reference in &entry.refs {
         spans.push(Span::raw(" "));
-        spans.push(Span::styled(clean(reference), HINT));
+        let style = if reference.url.is_some() {
+            link_style
+        } else {
+            HINT
+        };
+        spans.push(Span::styled(clean(&reference.label), style));
     }
     let prefix = Line::from(Span::styled("• ", HINT));
-    out.extend(wrap::wrap_indented(&prefix, Line::from(spans), 2, width));
+    let start_line = out.lines.len();
+    let wrapped = wrap::wrap_indented(&prefix, Line::from(spans), 2, width);
+    collect_links(
+        &wrapped,
+        start_line,
+        width,
+        &entry.refs,
+        link_style,
+        &mut out.links,
+    );
+    out.lines.extend(wrapped);
     if let Some(detail) = &entry.detail {
         let line = Line::styled(clean(detail), HINT);
-        out.extend(wrap::wrap_indented(&Line::from("  "), line, 2, width));
+        out.lines
+            .extend(wrap::wrap_indented(&Line::from("  "), line, 2, width));
     }
 }
 

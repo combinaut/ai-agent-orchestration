@@ -15,11 +15,28 @@ const V140_BODY: &str = "\
 * **pr-tabs:** open the repo list at once and highlight the best match ([#351](https://github.com/combinaut/ai-agent-orchestration/issues/351)) ([a175d92](https://github.com/combinaut/ai-agent-orchestration/commit/a175d925d652d9490f307581bcab1f992d90c0ee))
 * **setup:** skip named pipes and sockets in moved folders ([#349](https://github.com/combinaut/ai-agent-orchestration/issues/349)) ([66cd911](https://github.com/combinaut/ai-agent-orchestration/commit/66cd911f7bcf7535c978d723afaff697695de246))";
 
-fn item(scope: Option<&str>, text: &str, reference: Option<&str>) -> Entry {
+fn issue_ref(label: &str) -> Reference {
+    let number = label.trim_start_matches('#');
+    Reference {
+        label: label.to_owned(),
+        url: Some(format!(
+            "https://github.com/combinaut/ai-agent-orchestration/issues/{number}"
+        )),
+    }
+}
+
+fn plain_ref(label: &str) -> Reference {
+    Reference {
+        label: label.to_owned(),
+        url: None,
+    }
+}
+
+fn item(scope: Option<&str>, text: &str, refs: Vec<Reference>) -> Entry {
     Entry {
         scope: scope.map(str::to_owned),
         text: text.to_owned(),
-        reference: reference.map(str::to_owned),
+        refs,
         detail: None,
     }
 }
@@ -39,24 +56,24 @@ fn real_v140_release_parses_sections_scopes_entities_and_pr_numbers() {
         item(
             Some("doctor"),
             "run every available fix from Settings > Doctor",
-            Some("#352"),
+            vec![issue_ref("#352")],
         ),
         item(
             Some("site"),
             "add the project page and docs at orch.combinaut.com",
-            Some("#345"),
+            vec![issue_ref("#345")],
         ),
     ];
     let fixed = vec![
         item(
             Some("pr-tabs"),
             "open the repo list at once and highlight the best match",
-            Some("#351"),
+            vec![issue_ref("#351")],
         ),
         item(
             Some("setup"),
             "skip named pipes and sockets in moved folders",
-            Some("#349"),
+            vec![issue_ref("#349")],
         ),
     ];
     assert_eq!(notes.count(), 4);
@@ -103,12 +120,12 @@ fn custom_sections_keep_titles_and_unscoped_items_work() {
                 vec![item(
                     None,
                     "include SQLite in the orch binary",
-                    Some("#347")
+                    vec![issue_ref("#347")],
                 )]
             ),
             section(
                 Some("Performance Improvements"),
-                vec![item(Some("cache"), "cut lookup time in half", None)]
+                vec![item(Some("cache"), "cut lookup time in half", vec![])]
             ),
         ]
     );
@@ -122,8 +139,8 @@ fn plain_lines_and_empty_bodies_never_fail() {
         vec![section(
             None,
             vec![
-                item(None, "First plain line & more", None),
-                item(None, "Second line with", None),
+                item(None, "First plain line & more", vec![]),
+                item(None, "Second line with", vec![]),
             ],
         )]
     );
@@ -140,8 +157,8 @@ fn plain_refs_github_urls_and_changelog_noise_are_cleaned() {
         vec![section(
             None,
             vec![
-                item(None, "one", Some("#12")),
-                item(None, "two", Some("#34")),
+                item(None, "one", vec![plain_ref("#12")]),
+                item(None, "two", vec![plain_ref("#34")]),
             ],
         )]
     );
@@ -164,7 +181,7 @@ fn advice_sections_match_release_entry_structure() {
         Entry {
             scope: Some("Herdr".into()),
             text: "0.9.4 → 0.9.5".into(),
-            reference: None,
+            refs: Vec::new(),
             detail: Some("$ brew upgrade herdr".into()),
         }
     );

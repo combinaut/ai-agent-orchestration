@@ -13,6 +13,10 @@ pub(super) fn accent() -> Color {
     herdr::palette().map_or(Color::Blue, |palette| palette.accent)
 }
 
+pub(super) fn link() -> Style {
+    Style::new().fg(accent()).add_modifier(Modifier::UNDERLINED)
+}
+
 pub(super) fn active() -> Style {
     let bg = accent();
     let fg = match bg {

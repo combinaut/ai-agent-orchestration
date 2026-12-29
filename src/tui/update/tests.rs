@@ -117,6 +117,7 @@ fn settings_tab_uses_same_cleaned_layout_and_scrolls() {
     assert!(tall.contains("Update available  1.3.1 → 1.4.0"), "{tall}");
     assert!(tall.contains("↓ more"), "{tall}");
     assert!(tall.contains("u Update now"), "{tall}");
+    assert!(tall.contains("g GitHub"), "{tall}");
     assert!(!tall.contains("r Remind"), "{tall}");
     assert!(app.scroll_key(Key::Down));
     let scrolled = render(&mut app, 72, 12);
@@ -142,6 +143,7 @@ fn refresh_only_offer_keeps_notice_after_advice_arrives() {
     });
     let text: String = doc
         .render(80)
+        .lines
         .into_iter()
         .map(|line| line.to_string())
         .collect::<Vec<_>>()
@@ -159,7 +161,7 @@ fn headline_sanitizes_control_bytes_in_release_tag() {
         notice: None,
     };
     let doc = super::document::Document::from_offer(&offer);
-    let headline = doc.render(80)[0].to_string();
+    let headline = doc.render(80).lines[0].to_string();
     assert!(!headline.chars().any(char::is_control), "{headline:?}");
     assert!(
         headline.contains("9.9.9\u{fffd}[31m\u{fffd}"),

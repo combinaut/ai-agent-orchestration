@@ -1,5 +1,5 @@
 use super::{Release, run};
-use crate::domain::update::asset;
+use crate::domain::update::{REPO, asset};
 use sha2::{Digest, Sha256};
 use std::{
     env::consts::{ARCH, OS},
@@ -7,7 +7,6 @@ use std::{
 };
 use subprocess::Exec;
 
-const REPO: &str = "combinaut/ai-agent-orchestration";
 const MAX_BINARY: usize = 16 * 1024 * 1024;
 
 fn download(url: &str, seconds: u64, max: usize) -> io::Result<Vec<u8>> {

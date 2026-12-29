@@ -1,5 +1,5 @@
 use super::links::{extract_reference, is_commit_link, is_pr_tag, is_url, url_reference};
-use crate::domain::update::notes::{Entry, cap_entry, clean_whitespace};
+use crate::domain::update::notes::{Entry, Reference, cap_entry, clean_whitespace};
 
 #[derive(Default, PartialEq, Eq)]
 enum StrongState {
@@ -13,7 +13,7 @@ enum StrongState {
 pub(super) struct ItemBuilder {
     scope: Option<String>,
     text: String,
-    refs: Vec<String>,
+    refs: Vec<Reference>,
     strong: StrongState,
     strong_buf: String,
     trim_close_paren: bool,
@@ -119,10 +119,8 @@ impl ItemBuilder {
         }
     }
 
-    fn push_ref(&mut self, reference: String) {
-        if !self.refs.contains(&reference) {
-            self.refs.push(reference);
-        }
+    fn push_ref(&mut self, reference: Reference) {
+        push_unique_ref(&mut self.refs, reference);
     }
 
     pub(super) fn take(&mut self) -> Option<Entry> {
@@ -138,12 +136,21 @@ impl ItemBuilder {
         if text.is_empty() || is_changelog_noise(scope.as_deref(), &text) {
             return None;
         }
-        let reference = (!refs.is_empty()).then(|| refs.join(" "));
-        Some(cap_entry(scope.as_deref(), &text, reference.as_deref()))
+        Some(cap_entry(scope.as_deref(), &text, refs))
     }
 }
 
-fn sanitize_body(raw: &str, refs: &mut Vec<String>) -> String {
+fn push_unique_ref(refs: &mut Vec<Reference>, reference: Reference) {
+    if let Some(existing) = refs.iter_mut().find(|r| r.label == reference.label) {
+        if existing.url.is_none() {
+            existing.url = reference.url;
+        }
+        return;
+    }
+    refs.push(reference);
+}
+
+fn sanitize_body(raw: &str, refs: &mut Vec<Reference>) -> String {
     let mut words: Vec<&str> = Vec::new();
     for token in raw.split_whitespace() {
         if let Some(reference) = url_reference(token) {
@@ -156,16 +163,14 @@ fn sanitize_body(raw: &str, refs: &mut Vec<String>) -> String {
     strip_trailing_plain_ref(&joined, refs).to_owned()
 }
 
-fn record_url_reference(words: &mut Vec<&str>, refs: &mut Vec<String>, reference: String) {
+fn record_url_reference(words: &mut Vec<&str>, refs: &mut Vec<Reference>, reference: Reference) {
     if words.last().is_some_and(|w| w.eq_ignore_ascii_case("in")) {
         words.pop();
     }
-    if !refs.contains(&reference) {
-        refs.push(reference);
-    }
+    push_unique_ref(refs, reference);
 }
 
-fn strip_trailing_plain_ref<'a>(text: &'a str, refs: &mut Vec<String>) -> &'a str {
+fn strip_trailing_plain_ref<'a>(text: &'a str, refs: &mut Vec<Reference>) -> &'a str {
     let Some(prefix) = text.strip_suffix(')') else {
         return text;
     };
@@ -173,9 +178,13 @@ fn strip_trailing_plain_ref<'a>(text: &'a str, refs: &mut Vec<String>) -> &'a st
         return text;
     };
     if is_pr_tag(inner) {
-        if !refs.iter().any(|r| r == inner) {
-            refs.push(inner.to_owned());
-        }
+        push_unique_ref(
+            refs,
+            Reference {
+                label: inner.to_owned(),
+                url: None,
+            },
+        );
         return head.trim_end();
     }
     text
