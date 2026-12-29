@@ -1,21 +1,26 @@
-use super::Picker;
-use super::{App, Key, Mode};
+use super::{App, Key, Mode, Picker};
 use crate::tui::{
-    theme::{HINT, accent, clean},
-    widgets::wrap,
+    theme::{HINT, clean},
     window,
 };
-use ratatui::{Frame, layout::Rect, style::Stylize, text::Line, widgets::Paragraph};
+use ratatui::{
+    Frame,
+    layout::{Margin, Rect},
+    text::Line,
+    widgets::Paragraph,
+};
 
 impl App {
     pub(in crate::tui) fn rows(&self, width: u16) -> u16 {
         if self.advice.is_some() || !self.status.is_empty() {
             return u16::MAX;
         }
-        u16::try_from(self.summary(width).len())
-            .unwrap_or(u16::MAX)
-            .saturating_add(u16::from(self.offered()))
+        let inner_width = padded(Rect::new(0, 0, width, 1), self.mode).width;
+        let content = u16::try_from(self.doc.render(inner_width).len()).unwrap_or(u16::MAX);
+        let controls = if self.offered() { 2 } else { 0 };
+        content.saturating_add(controls)
     }
+
     fn buttons(&self) -> Vec<(&'static str, Key)> {
         if self.mode == Mode::Tab {
             return if self.offered() {
@@ -44,7 +49,7 @@ impl App {
         }
     }
 
-    fn controls(&mut self, f: &mut Frame, area: &mut Rect) {
+    fn controls(&mut self, f: &mut Frame, area: &mut Rect) -> bool {
         self.hits.clear();
         let bottom = area.bottom();
         let mut x = 0;
@@ -55,7 +60,7 @@ impl App {
             let width = u16::try_from(line.width())
                 .unwrap_or_default()
                 .min(area.width);
-            if x + width > area.width {
+            if x > 0 && x + width > area.width {
                 row += 1;
                 x = 0;
             }
@@ -63,7 +68,7 @@ impl App {
             x += width + 2;
         }
         if buttons.is_empty() || area.is_empty() {
-            return;
+            return false;
         }
         area.height = area.height.saturating_sub(row + 1);
         for (mut rect, line, key) in buttons {
@@ -75,46 +80,68 @@ impl App {
             f.render_widget(line, rect);
             self.hits.push((rect, key));
         }
+        true
     }
 
-    pub(in crate::tui) fn paint(&mut self, f: &mut Frame, mut area: Rect) {
-        self.controls(f, &mut area);
+    pub(in crate::tui) fn paint(&mut self, f: &mut Frame, area: Rect) {
+        let mut inner = padded(area, self.mode);
+        if inner.is_empty() {
+            return;
+        }
+        if self.controls(f, &mut inner) && inner.height > 1 {
+            inner.height -= 1;
+        }
         if let Picker::Open(Some(entry)) = &self.picker {
-            bottom(f, &mut area, &format!("Remind in (30m, 3h): {entry}▏"));
+            bottom(f, &mut inner, &format!("Remind in (30m, 3h): {entry}▏"));
         }
         if !self.status.is_empty() {
-            bottom(f, &mut area, &self.status);
+            bottom(f, &mut inner, &self.status);
         }
         if self.advice.is_some() {
-            bottom(f, &mut area, "Checking model and tool updates...");
+            bottom(f, &mut inner, "Checking model and tool updates...");
         }
-        let lines = self.summary(area.width);
-        let rows = u16::try_from(lines.len()).unwrap_or(u16::MAX);
-        self.scroll = self.scroll.min(rows.saturating_sub(area.height));
-        f.render_widget(Paragraph::new(lines).scroll((self.scroll, 0)), area);
+        let lines = self.doc.render(inner.width);
+        let total = u16::try_from(lines.len()).unwrap_or(u16::MAX);
+        let indicator = (total > inner.height && inner.height > 1).then(|| {
+            inner.height -= 1;
+            Rect::new(inner.x, inner.bottom(), inner.width, 1)
+        });
+        self.page_height = inner.height.max(1);
+        self.scroll = self.scroll.min(total.saturating_sub(inner.height));
+        f.render_widget(Paragraph::new(lines).scroll((self.scroll, 0)), inner);
+        if let Some(row) = indicator {
+            scroll_indicator(f, row, self.scroll, inner.height, total);
+        }
     }
+}
 
-    fn summary(&self, width: u16) -> Vec<Line<'static>> {
-        let text = if self.text.is_empty() {
-            "Checking for updates..."
+fn padded(area: Rect, mode: Mode) -> Rect {
+    if mode == Mode::Tab {
+        return if area.width > 2 {
+            area.inner(Margin::new(1, 0))
         } else {
-            &self.text
+            area
         };
-        let mut lines = Vec::new();
-        for (i, line) in text.lines().enumerate() {
-            if line.is_empty() {
-                lines.push(Line::default());
-                continue;
-            }
-            let styled = if i == 0 || line.ends_with(':') {
-                Line::from(clean(line)).bold().fg(accent())
-            } else {
-                Line::from(clean(line))
-            };
-            lines.extend(wrap::wrap_indented(&" ".into(), styled, 1, width));
-        }
-        lines
     }
+    let horizontal = if area.width >= 8 {
+        2
+    } else {
+        u16::from(area.width > 2)
+    };
+    let vertical = u16::from(area.height >= 5);
+    area.inner(Margin::new(horizontal, vertical))
+}
+
+fn scroll_indicator(f: &mut Frame, row: Rect, offset: u16, visible: u16, total: u16) {
+    let above = offset > 0;
+    let below = offset.saturating_add(visible) < total;
+    let text = match (above, below) {
+        (true, true) => "↑ earlier · ↓ more",
+        (true, false) => "↑ earlier",
+        (false, true) => "↓ more",
+        (false, false) => return,
+    };
+    f.render_widget(Line::from(text).right_aligned().style(HINT), row);
 }
 
 fn bottom(f: &mut Frame, area: &mut Rect, text: &str) {
@@ -123,6 +150,5 @@ fn bottom(f: &mut Frame, area: &mut Rect, text: &str) {
     }
     area.height -= 1;
     let row = Rect::new(area.x, area.bottom(), area.width, 1);
-    let row = crate::tui::window::text_area(row);
     f.render_widget(Line::from(clean(text)).style(HINT), row);
 }

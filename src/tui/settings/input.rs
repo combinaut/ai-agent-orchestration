@@ -21,6 +21,22 @@ impl App {
             Event::Mouse(m) if m.kind == MouseEventKind::Down(MouseButton::Left) => {
                 self.click(m.column, m.row)
             }
+            Event::Mouse(m)
+                if self.update_open()
+                    && matches!(self.focus, Focus::Browse)
+                    && matches!(
+                        m.kind,
+                        MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+                    ) =>
+            {
+                let key = if m.kind == MouseEventKind::ScrollUp {
+                    Key::Up
+                } else {
+                    Key::Down
+                };
+                self.update.scroll_key(key);
+                Ok(())
+            }
             _ => return,
         };
         if let Err(e) = result {
