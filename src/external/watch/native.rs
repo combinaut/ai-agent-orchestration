@@ -20,6 +20,7 @@ fn fallback(text: &str) -> bool {
         "RECYCLE-WORKER-SOFT ",
         "RECYCLE-WORKER-HARD ",
         "WORKER IDLE ",
+        "WORKER REVIEW ",
         "WORKER DONE ",
         "WORKER QUESTION ",
         "WORKER ANSWER ",

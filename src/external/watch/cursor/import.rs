@@ -44,9 +44,14 @@ pub(super) fn parse(name: &str, s: &str) -> Alert {
     let owner_index = match name {
         "context" if s.starts_with("RECYCLE-WORKER") => 2,
         "workers"
-            if ["WORKER IDLE ", "WORKER QUESTION ", "WORKER DONE "]
-                .iter()
-                .any(|p| s.starts_with(p)) =>
+            if [
+                "WORKER IDLE ",
+                "WORKER REVIEW ",
+                "WORKER QUESTION ",
+                "WORKER DONE ",
+            ]
+            .iter()
+            .any(|p| s.starts_with(p)) =>
         {
             3
         }
@@ -61,4 +66,10 @@ pub(super) fn parse(name: &str, s: &str) -> Alert {
         .filter(|id| !id.is_empty() && super::super::owner_chars(id))
         .map(str::to_owned);
     a
+}
+
+#[test]
+fn review_replay_recovers_owner() {
+    let line = "WORKER REVIEW p1 owner=w1 waiting on review";
+    assert_eq!(parse("workers", line).owner.as_deref(), Some("w1"));
 }
