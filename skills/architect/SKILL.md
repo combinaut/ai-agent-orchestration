@@ -210,10 +210,10 @@ Before you report a task complete, every line must hold:
 4. **Linter and formatter both ran**, with their real output. Lint passing is not CI passing.
 5. **CI is green on the actual head commit**, not on an earlier one.
 6. **Any claim that decides behaviour on live pages, you verified yourself** — read-only, from the code.
-7. **An independent review pass** by an agent that did not write the code, from the other family where one is enabled, briefed with [references/reviewer.md](references/reviewer.md). The author reviewing its own work is not a review.
+7. **An independent review pass** by an agent that did not write the code, from the other family where one is enabled, briefed with [references/reviewer.md](references/reviewer.md). The author reviewing its own work is not a review. With `review.acceptance_gate` enabled (the default), the reviewer must be allowed to publish the sweep and post the verdict; see [the acceptance gate guide](../../docs/orch-gate.md).
 8. **Anything removed has a removal audit** covering every remaining reference in the whole repo.
-9. **The repo's finalize commands ran on the current head, after the last merge or rebase of the base, their approved findings are applied, and the findings comment is on the PR.** With `/finalize-sweep`, `orch-sweep-record check` on the worker's record must pass.
-10. **`/pr-defend` ran on the current head** before you call the PR ready or report it complete, and each gap it lists is closed or named in the report.
+9. **The repo's finalize commands ran on the current head, after the last merge or rebase of the base, their approved findings are applied, and the findings comment is on the PR.** With `review.acceptance_gate` enabled (the default), the checker runs `orch-sweep run` instead of the author running `/finalize-sweep`; see [the acceptance gate guide](../../docs/orch-gate.md). When `review.acceptance_gate = false` and commands include `/finalize-sweep`, `orch-sweep-record check` on the worker's record must pass.
+10. **`/pr-defend` ran on the current head** before you call the PR ready or report it complete, and each gap it lists is closed or named in the report. With `review.acceptance_gate` enabled (the default), the author records it with `orch-gate record-defend` (and records authorship with `orch-gate record-author`); see [the acceptance gate guide](../../docs/orch-gate.md).
 
 Run `orch-gate check <pr-url>` in the PR clone. It checks independent approval, the published sweep, and the defense record for the current head. See the [acceptance gate command](../../docs/orch-gate.md).
 
