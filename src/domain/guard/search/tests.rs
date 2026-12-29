@@ -125,6 +125,32 @@ fn scoped_searches() {
 }
 
 #[test]
+fn home_directory_changes() {
+    check_cases(&[
+        ("/fixture/home", "cd \"$HOME\" && rg foo", true),
+        ("/fixture/home", "cd $HOME && rg foo", true),
+        ("/fixture/home", "cd ${HOME} && fd foo", true),
+        ("/fixture/home", "cd \"${HOME}\" && fd foo", true),
+        ("/fixture/home", "cd $HOME/// && rg foo", true),
+        ("/fixture/home", "cd \"${HOME}/\" && fd foo", true),
+    ]);
+}
+
+#[test]
+fn directory_change_boundaries() {
+    check_cases(&[
+        ("/fixture/home", "cd nope; rg foo", true),
+        ("/fixture/home", "cd nope\nrg foo", true),
+        ("/fixture/home", "cd nope || rg foo", true),
+        ("/fixture/home", "[ -d x ] && cd x; rg foo", true),
+        ("/fixture/home", "cd nope | rg foo", true),
+        ("/fixture/home", "cd nope & rg foo", true),
+        ("/fixture/home", "cd nope && true; rg foo", true),
+        ("/fixture/repo", "cd nope; rg foo", false),
+    ]);
+}
+
+#[test]
 fn unknown_directory() {
     check_cases(&[
         ("/fixture/home", "git clone u r && cd r && rg foo .", false),

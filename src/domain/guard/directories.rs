@@ -34,7 +34,8 @@ impl Directories {
                     (self.current, self.unknown) = saved;
                 }
             }
-            _ => {}
+            End::And => {}
+            _ => self.unknown = false,
         }
         self.skip = matches!((s.end, s.name()), (End::And, "false") | (End::Or, "true"));
         self.conditional =
@@ -47,8 +48,9 @@ impl Directories {
             .iter()
             .filter_map(|d| f.directory(&path(f, d, name)))
             .collect();
-        self.unknown = next.is_empty();
-        if self.unknown {
+        self.unknown =
+            next.is_empty() && !matches!(name.trim_end_matches('/'), "$HOME" | "${HOME}");
+        if next.is_empty() {
             return;
         }
         if self.conditional == Some(true) {
