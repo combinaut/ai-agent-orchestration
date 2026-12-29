@@ -1087,6 +1087,7 @@ dependencies = [
  "bigdecimal",
  "brush-parser",
  "clap",
+ "clap_lex",
  "crossterm",
  "crumbkit-signal",
  "csv",
