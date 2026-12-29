@@ -12,11 +12,10 @@ pub(crate) struct Names {
 impl Names {
     pub(crate) fn for_live(self, session: &str, client: &impl super::Herdr) -> Result<Self> {
         let mismatch = || Error::Usage("live architect session does not match area");
-        if let Some(area) = self.format.read(session) {
-            let live = self.matching(&area);
-            if live.is_some() || !self.format.is_bare() {
-                return live.ok_or_else(mismatch);
-            }
+        if let Some(area) = self.format.read(session)
+            && let Some(live) = self.matching(&area)
+        {
+            return Ok(live);
         }
         if session.is_empty() {
             return Err(mismatch());

@@ -93,6 +93,11 @@ fn changed_format(home: &Path) -> Result {
     };
     let live = ">>Agent/Tooling";
     let agent = "agent-tooling";
+    let overlap = "A.Agent.Agent.Tooling";
+    assert_eq!(
+        ok(recycle("architect", agent, overlap, overlap)?)?,
+        "agent-tooling A.Agent.Tooling\n"
+    );
     assert_eq!(
         ok(recycle("architect", agent, live, live)?)?,
         "agent-tooling A.Agent.Tooling\n"
@@ -102,7 +107,7 @@ fn changed_format(home: &Path) -> Result {
         ("architect", "agent-other", live, live),
         ("architect", agent, ">>Agent/Other", live),
         ("architect", agent, "", ""),
-        ("architect", agent, "A.Agent.Other", "A.Agent.Other"),
+        ("architect", agent, "A.Agent.Tooling", "A.Agent.Other"),
         ("architect", "agent-other", "A.Agent.Other", "A.Agent.Other"),
     ] {
         let output = recycle(role, name, title, session)?;
