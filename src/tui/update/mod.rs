@@ -15,14 +15,12 @@ use crate::{
     tui::window,
 };
 use crossterm::event::KeyCode as Key;
-use document::{Document, demo::DemoJob};
+use document::Document;
 use ratatui::layout::Rect;
 use std::{
     io,
-    path::{Path, PathBuf},
     process::ExitCode,
     thread::{self, JoinHandle},
-    time::Duration,
 };
 
 type Opener = Box<dyn FnMut(&str) -> Result<(), String>>;
@@ -38,14 +36,11 @@ pub(super) struct App {
     id: String,
     tag: Option<String>,
     doc: Document,
-    demo_offer: Option<PathBuf>,
     check: Option<JoinHandle<io::Result<Offer>>>,
     advice: Option<JoinHandle<Advice>>,
     probes: Probes,
     commands: Vec<Vec<String>>,
     job: Option<Job>,
-    demo_slow: Option<Duration>,
-    demo_job: Option<DemoJob>,
     mode: Mode,
     scroll: u16,
     page_height: u16,
@@ -65,9 +60,8 @@ enum Mode {
     Demo,
 }
 
-pub(crate) fn run(demo: bool, demo_offer: Option<&Path>) -> io::Result<ExitCode> {
+pub(crate) fn run(demo: bool) -> io::Result<ExitCode> {
     let mut app = App::default().standalone(demo);
-    app.demo_offer = demo_offer.map(Path::to_path_buf);
     window::show((!demo).then_some("update"), &mut app)
 }
 
@@ -85,14 +79,8 @@ impl App {
         self.tag = None;
         self.doc = Document::message("Checking for updates...");
         if self.mode == Mode::Demo {
-            match document::demo::load(self.demo_offer.as_deref()) {
-                Ok(loaded) => {
-                    self.tag = Some(loaded.tag);
-                    self.doc = loaded.doc;
-                    self.demo_slow = loaded.slow_update;
-                }
-                Err(e) => self.doc = Document::message(e.to_string()),
-            }
+            self.tag = Some(document::demo::DEMO_TAG.into());
+            self.doc = document::demo::default_demo();
             return;
         }
         match update::identity() {
@@ -142,7 +130,7 @@ impl App {
     }
 
     pub(super) fn updating(&self) -> bool {
-        self.job.is_some() || self.demo_job.is_some()
+        self.job.is_some()
     }
 }
 

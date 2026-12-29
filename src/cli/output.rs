@@ -108,8 +108,6 @@ pub(super) enum Popup {
         /// Preview the update screen with sample data.
         #[arg(long)]
         demo: bool,
-        #[arg(long, hide = true, requires = "demo")]
-        demo_offer: Option<std::path::PathBuf>,
     },
     /// Answer a Markdown question.
     Questions {
@@ -137,9 +135,7 @@ pub(super) fn slot_status(args: Vec<OsString>) -> ExitCode {
 impl Popup {
     pub(super) fn run(self) -> ExitCode {
         match self {
-            Self::Update { demo, demo_offer } => {
-                panel(crate::tui::update::run(demo, demo_offer.as_deref()))
-            }
+            Self::Update { demo } => panel(crate::tui::update::run(demo)),
             Self::Questions { path } => crate::tui::questions::run(&path),
             Self::Settings(args) => args.run(),
         }

@@ -1,4 +1,4 @@
-use super::{App, DemoJob, Document, Job, JoinHandle, Mode, Request, io};
+use super::{App, Document, Job, JoinHandle, Mode, Request, io};
 
 impl App {
     pub(in crate::tui) fn apply(&mut self) {
@@ -16,7 +16,9 @@ impl App {
         self.tag = None;
         self.finished = true;
         if self.mode == Mode::Demo {
-            self.apply_demo();
+            self.doc = Document::message(
+                "Getting release... done\nInstalling... done\nUpdating tools... done\nUpdated.",
+            );
             return;
         }
         let request = Request {
@@ -31,17 +33,6 @@ impl App {
             }
             Err(e) => self.doc = Document::message(e.to_string()),
         }
-    }
-
-    fn apply_demo(&mut self) {
-        if let Some(duration) = self.demo_slow {
-            self.demo_job = Some(DemoJob::start(duration));
-            self.doc = Document::message("Getting and verifying the release...");
-            return;
-        }
-        self.doc = Document::message(
-            "Getting release... done\nInstalling... done\nUpdating tools... done\nUpdated.",
-        );
     }
 
     pub(in crate::tui) fn poll(&mut self) -> bool {
@@ -73,17 +64,6 @@ impl App {
     }
 
     fn poll_job(&mut self) -> Option<bool> {
-        if let Some(job) = &self.demo_job {
-            let (text, done) = job.poll();
-            if done {
-                self.demo_job = None;
-            }
-            if !self.doc.is_same_message(text) {
-                self.doc = Document::message(text);
-                return Some(true);
-            }
-            return Some(done);
-        }
         let job = self.job.as_mut()?;
         let (text, done) = job.poll().unwrap_or_else(|e| (e.to_string(), true));
         if done {
