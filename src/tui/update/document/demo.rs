@@ -5,6 +5,7 @@ use std::{
     fs,
     io::{self, Read},
     path::Path,
+    time::{Duration, Instant},
 };
 
 pub(in crate::tui::update) const DEMO_TAG: &str = "v1.4.0";
@@ -29,6 +30,48 @@ struct DemoOffer {
     tag_name: String,
     #[serde(default)]
     body: Option<String>,
+    #[serde(default)]
+    slow_update_ms: Option<u64>,
+}
+
+pub(in crate::tui::update) struct Loaded {
+    pub(in crate::tui::update) tag: String,
+    pub(in crate::tui::update) doc: Document,
+    pub(in crate::tui::update) slow_update: Option<Duration>,
+}
+
+pub(in crate::tui::update) struct DemoJob {
+    started: Instant,
+    duration: Duration,
+}
+
+impl DemoJob {
+    pub(in crate::tui::update) fn start(duration: Duration) -> Self {
+        Self {
+            started: Instant::now(),
+            duration,
+        }
+    }
+
+    pub(in crate::tui::update) fn poll(&self) -> (&'static str, bool) {
+        let elapsed = self.started.elapsed();
+        if elapsed >= self.duration {
+            return (
+                "Getting release... done\nInstalling... done\nUpdating tools... done\nUpdated.",
+                true,
+            );
+        }
+        if elapsed * 3 < self.duration {
+            ("Getting and verifying the release...", false)
+        } else if elapsed * 3 < self.duration * 2 {
+            ("Getting and verifying the release...\nInstalling...", false)
+        } else {
+            (
+                "Getting and verifying the release...\nInstalling...\nRefreshing skills and hooks...",
+                false,
+            )
+        }
+    }
 }
 
 pub(in crate::tui::update) fn default_demo() -> Document {
@@ -42,9 +85,13 @@ pub(in crate::tui::update) fn default_demo() -> Document {
     doc
 }
 
-pub(in crate::tui::update) fn load(path: Option<&Path>) -> io::Result<(String, Document)> {
+pub(in crate::tui::update) fn load(path: Option<&Path>) -> io::Result<Loaded> {
     let Some(path) = path else {
-        return Ok((DEMO_TAG.into(), default_demo()));
+        return Ok(Loaded {
+            tag: DEMO_TAG.into(),
+            doc: default_demo(),
+            slow_update: None,
+        });
     };
     let mut text = String::new();
     fs::File::open(path)?
@@ -53,5 +100,12 @@ pub(in crate::tui::update) fn load(path: Option<&Path>) -> io::Result<(String, D
     let raw: DemoOffer = serde_json::from_str(&text).map_err(io::Error::other)?;
     let release = Release::from_raw(raw.tag_name, raw.body);
     let tag = release.tag_name.clone();
-    Ok((tag, Document::from_release(raw.from, &release)))
+    Ok(Loaded {
+        tag,
+        doc: Document::from_release(raw.from, &release),
+        slow_update: raw
+            .slow_update_ms
+            .filter(|&ms| ms > 0)
+            .map(Duration::from_millis),
+    })
 }

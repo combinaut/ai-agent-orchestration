@@ -60,6 +60,11 @@ impl Job {
         }
         Ok((super::progress::display(&text), done.is_some()))
     }
+
+    #[cfg(test)]
+    pub(crate) fn spawn_test(child: Child, log: File) -> Self {
+        Self { child, log }
+    }
 }
 
 pub(crate) fn run() -> io::Result<()> {

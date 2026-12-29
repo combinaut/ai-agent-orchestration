@@ -4,9 +4,11 @@ use super::{App, Hit, Key, Mode, Picker, document::LinkSpan};
 use layout::{bottom, layout_buttons, padded, scroll_indicator};
 use ratatui::{Frame, layout::Rect, widgets::Paragraph};
 
+const KEEP_GOING: &str = "You can close this. The update keeps going.";
+
 impl App {
     pub(in crate::tui) fn rows(&self, width: u16) -> u16 {
-        if self.advice.is_some() || !self.status.is_empty() {
+        if self.advice.is_some() || self.updating() || !self.status.is_empty() {
             return u16::MAX;
         }
         let inner_width = padded(Rect::new(0, 0, width, 1), self.mode).width;
@@ -95,15 +97,7 @@ impl App {
         if self.controls(f, &mut inner) && inner.height > 1 {
             inner.height -= 1;
         }
-        if let Picker::Open(Some(entry)) = &self.picker {
-            bottom(f, &mut inner, &format!("Remind in (30m, 3h): {entry}▏"));
-        }
-        if !self.status.is_empty() {
-            bottom(f, &mut inner, &self.status);
-        }
-        if self.advice.is_some() {
-            bottom(f, &mut inner, "Checking model and tool updates...");
-        }
+        self.paint_status(f, &mut inner);
         let rendered = self.doc.render(inner.width);
         let total = u16::try_from(rendered.lines.len()).unwrap_or(u16::MAX);
         let indicator = (total > inner.height && inner.height > 1).then(|| {
@@ -119,6 +113,21 @@ impl App {
         self.record_links(&rendered.links, inner);
         if let Some(row) = indicator {
             scroll_indicator(f, row, self.scroll, inner.height, total);
+        }
+    }
+
+    fn paint_status(&self, f: &mut Frame, inner: &mut Rect) {
+        if let Picker::Open(Some(entry)) = &self.picker {
+            bottom(f, inner, &format!("Remind in (30m, 3h): {entry}▏"));
+        }
+        if !self.status.is_empty() {
+            bottom(f, inner, &self.status);
+        }
+        if self.advice.is_some() {
+            bottom(f, inner, "Checking model and tool updates...");
+        }
+        if self.updating() {
+            bottom(f, inner, KEEP_GOING);
         }
     }
 

@@ -15,13 +15,14 @@ use crate::{
     tui::window,
 };
 use crossterm::event::KeyCode as Key;
-use document::Document;
+use document::{Document, demo::DemoJob};
 use ratatui::layout::Rect;
 use std::{
     io,
     path::{Path, PathBuf},
     process::ExitCode,
     thread::{self, JoinHandle},
+    time::Duration,
 };
 
 type Opener = Box<dyn FnMut(&str) -> Result<(), String>>;
@@ -43,6 +44,8 @@ pub(super) struct App {
     probes: Probes,
     commands: Vec<Vec<String>>,
     job: Option<Job>,
+    demo_slow: Option<Duration>,
+    demo_job: Option<DemoJob>,
     mode: Mode,
     scroll: u16,
     page_height: u16,
@@ -83,9 +86,10 @@ impl App {
         self.doc = Document::message("Checking for updates...");
         if self.mode == Mode::Demo {
             match document::demo::load(self.demo_offer.as_deref()) {
-                Ok((tag, doc)) => {
-                    self.tag = Some(tag);
-                    self.doc = doc;
+                Ok(loaded) => {
+                    self.tag = Some(loaded.tag);
+                    self.doc = loaded.doc;
+                    self.demo_slow = loaded.slow_update;
                 }
                 Err(e) => self.doc = Document::message(e.to_string()),
             }
@@ -137,23 +141,8 @@ impl App {
         self.tag.is_some() && !self.pending
     }
 
-    fn valid(&mut self) -> bool {
-        if self.finished || self.mode == Mode::Demo || self.id.is_empty() {
-            return true;
-        }
-        if update::identity().is_ok_and(|id| id == self.id) {
-            return true;
-        }
-        self.finished = true;
-        self.probes.close();
-        self.advice = None;
-        self.check = None;
-        self.tag = None;
-        self.pending = false;
-        self.picker = Picker::Closed;
-        self.doc =
-            Document::message("The installation or settings changed. Close and reopen this popup.");
-        false
+    pub(super) fn updating(&self) -> bool {
+        self.job.is_some() || self.demo_job.is_some()
     }
 }
 
@@ -188,6 +177,8 @@ enum Picker {
     Open(Option<String>),
 }
 
+#[cfg(test)]
+mod keep_going_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]
