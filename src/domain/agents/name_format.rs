@@ -132,15 +132,19 @@ fn round_trips() {
 
 #[test]
 fn invalid_formats() {
-    for (format, separator) in [
-        ("A", "::"),
-        ("{name}", ""),
-        ("{name}", "oo"),
-        ("{name}{name}", "/"),
-        ("\n{name}", "/"),
-        ("{name}", "\t"),
+    for (format, separator, message) in [
+        ("A", "::", MISSING),
+        ("{name}", "", "Name separator cannot be empty"),
+        (
+            "{name}",
+            "oo",
+            "Name separator can occur inside a name part",
+        ),
+        ("{name}{name}", "/", "Use {name} once"),
+        ("\n{name}", "/", "Use printable characters"),
+        ("{name}", "\t", "Use printable characters"),
     ] {
-        assert!(NameFormat::parse(format, separator).is_err());
+        assert_eq!(NameFormat::parse(format, separator).unwrap_err().0, message);
     }
 }
 
