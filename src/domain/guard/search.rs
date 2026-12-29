@@ -1,6 +1,24 @@
 use super::{Denial, Facts, path, reasons::SEARCH_ROOT};
 use std::path::{Component, Path, PathBuf};
 
+const RG_SHORT: &str = "efEmjgGdtTABCMr";
+const RG_LONG: &str = concat!(
+    "--regexp --file --in --in0 --pre --pre-glob --dfa-size-limit --encoding ",
+    "--engine --max-bytes --max-count --regex-size-limit --threads --glob ",
+    "--glob-not --iglob --ignore-file --max-depth --max-filesize --type ",
+    "--type-not --type-add --type-clear --after-context --before-context --color ",
+    "--colors --context --context-separator --field-context-separator ",
+    "--field-match-separator --hostname-bin --hyperlink-format --max-columns ",
+    "--path-separator --replace --sort --sortr --generate",
+);
+const FD_SHORT: &str = "xXdEteSocjC";
+const FD_LONG: &str = concat!(
+    "--and --max-depth --min-depth --exact-depth --exclude --type --extension ",
+    "--size --changed-within --changed-before --owner --format --batch-size ",
+    "--ignore-file --color --ignore-contain --threads --max-results ",
+    "--base-directory --path-separator --search-path",
+);
+
 pub(super) fn check(f: &dyn Facts, cwd: &Path, name: &str, args: &[&str]) -> Denial {
     let (base, roots) = match name {
         "find" => (None, find(args)),
@@ -11,7 +29,7 @@ pub(super) fn check(f: &dyn Facts, cwd: &Path, name: &str, args: &[&str]) -> Den
     let broad =
         |root: &Path| root == home || matches!(root.to_str(), Some("/" | "/Users" | "/Volumes"));
     let directory = resolve(f, cwd, base.unwrap_or("."));
-    let blocked = (base.is_some() || roots.is_empty()) && broad(&directory)
+    let blocked = roots.is_empty() && broad(&directory)
         || roots
             .iter()
             .any(|root| broad(&resolve(f, &directory, root)));
@@ -74,8 +92,11 @@ fn paths<'a>(name: &str, args: &[&'a str]) -> (Option<&'a str>, Vec<&'a str>) {
         };
         match (name, option) {
             ("rg", "-e" | "-f" | "--file" | "--regexp" | "--files") => positional_pattern = false,
-            ("fd", "--base-directory") => base = value,
+            ("fd", "-C" | "--base-directory") => base = value,
             ("fd", "--search-path") => roots.extend(value),
+            ("fd", "-x" | "-X" | "--exec" | "--exec-batch") => {
+                words.find(|arg| *arg == ";");
+            }
             _ => {}
         }
     }
@@ -95,11 +116,7 @@ fn option<'a>(
         if let Some((key, value)) = word.split_once('=') {
             return Some((key, Some(value)));
         }
-        let values = if name == "rg" {
-            "--regexp --file --glob --iglob --type --type-not --max-count --after-context --before-context --context --threads --max-filesize --pre --pre-glob --replace --sort --sortr --type-add --color --colors --engine --path-separator"
-        } else {
-            "--extension --exclude --glob --type --max-depth --min-depth --size --changed-within --changed-before --owner --exec --search-path --base-directory"
-        };
+        let values = if name == "rg" { RG_LONG } else { FD_LONG };
         let value = if values.split_whitespace().any(|key| key == word) {
             words.next()
         } else {
@@ -115,11 +132,7 @@ fn short_option<'a>(
     word: &'a str,
     words: &mut impl Iterator<Item = &'a str>,
 ) -> (&'a str, Option<&'a str>) {
-    let values = if name == "rg" {
-        "efgtTmABCjdME"
-    } else {
-        "eEgt"
-    };
+    let values = if name == "rg" { RG_SHORT } else { FD_SHORT };
     let Some((index, flag)) = word
         .char_indices()
         .skip(1)
@@ -127,15 +140,21 @@ fn short_option<'a>(
     else {
         return (word, None);
     };
-    if index + 1 == word.len() {
-        words.next();
-    }
+    let attached = &word[index + 1..];
+    let value = if attached.is_empty() {
+        words.next()
+    } else {
+        Some(attached)
+    };
     let key = match flag {
         'e' => "-e",
         'f' => "-f",
+        'C' => "-C",
+        'x' => "-x",
+        'X' => "-X",
         _ => word,
     };
-    (key, None)
+    (key, value)
 }
 
 #[cfg(test)]

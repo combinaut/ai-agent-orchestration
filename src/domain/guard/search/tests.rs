@@ -125,6 +125,8 @@ fn scoped_searches() {
     ]);
 }
 
+mod options;
+
 fn check_cases(cases: &[(&str, &str, bool)]) {
     let mut failures = Vec::new();
     for &(cwd, command, blocked) in cases {
