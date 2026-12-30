@@ -1,8 +1,7 @@
 use super::*;
-use crate::external::remote::clock;
 
 /// Seconds until the page goes back to the start.
-fn refresh(page: &str) -> u64 {
+pub(super) fn refresh(page: &str) -> u64 {
     let (_, rest) = page
         .split_once("http-equiv=\"refresh\" content=\"")
         .unwrap();
@@ -10,12 +9,8 @@ fn refresh(page: &str) -> u64 {
 }
 
 fn make_idle(own: &Own, seconds: u64) {
-    let then = clock::now().checked_sub(Duration::from_secs(seconds));
-    own.app
-        .sessions
-        .sessions()
-        .unwrap()
-        .idle_since(then.unwrap());
+    let by = Duration::from_secs(seconds);
+    own.app.sessions.sessions().unwrap().age(by);
 }
 
 #[test]
@@ -59,6 +54,25 @@ fn only_the_start_page_leaves_the_idle_time_running() {
         for path in ["devices", "log"] {
             make_idle(own, 100);
             assert!(refresh(&browser.get(path)) > 295, "{path}");
+        }
+    });
+}
+
+#[test]
+fn only_visits_from_the_own_pages_or_the_owner_count_as_activity() {
+    run(|addr, own| {
+        let browser = Browser::signed_in(addr, own);
+        for path in ["devices", "log"] {
+            for (site, counts) in [
+                ("same-site", false),
+                ("cross-site", false),
+                ("same-origin", true),
+                ("none", true),
+            ] {
+                make_idle(own, 50);
+                let left = refresh(&browser.get_from(site, path));
+                assert_eq!(left > 295, counts, "{path} {site}: {left}");
+            }
         }
     });
 }
