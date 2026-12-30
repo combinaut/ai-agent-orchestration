@@ -14,10 +14,15 @@ use subprocess::Exec;
 const STATE: &str = ".claude/coordinator/update-popup/update.json";
 
 pub(super) fn start(kit: &Kit, page: &str, slave: &fs::File) -> Popup {
+    let start = (page == "settings").then_some("Update");
+    start_page(kit, page, start, slave)
+}
+
+pub(super) fn start_page(kit: &Kit, page: &str, start: Option<&str>, slave: &fs::File) -> Popup {
     Popup(
         Exec::cmd(&kit.exe)
             .args(["popup", page])
-            .args((page == "settings").then_some("Update"))
+            .args(start)
             .env_clear()
             .env("HOME", kit.dir.path())
             .env("PATH", kit.dir.path())
@@ -124,7 +129,7 @@ fn disabled_and_backed_off_checks() {
     assert_eq!(kit.calls().matches("opened").count(), 1);
 }
 
-fn pause_release_check(kit: &Kit) {
+pub(super) fn pause_release_check(kit: &Kit) {
     script(
         &kit.file("curl"),
         &format!(
@@ -140,11 +145,11 @@ done
     );
 }
 
-fn wait_for_check(checking: &Path) {
+pub(super) fn wait_for_check(checking: &Path) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while !checking.exists() {
         let remaining = deadline.saturating_duration_since(Instant::now());
-        assert!(!remaining.is_zero(), "hook did not start the release check");
+        assert!(!remaining.is_zero(), "release check did not start");
         std::thread::park_timeout(remaining.min(Duration::from_millis(10)));
     }
 }

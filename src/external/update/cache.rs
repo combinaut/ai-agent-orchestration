@@ -16,12 +16,18 @@ pub(super) enum Fetch {
 }
 
 impl Fetch {
-    fn lock(self, dir: &Path) -> io::Result<Option<fs::File>> {
-        let lock = match self {
-            Self::Wait => locks::wait(dir, "update-fetch.lock", locks::CHECK_WAIT),
-            Self::SkipBusy => locks::try_lock(dir, "update-fetch.lock"),
-        };
-        available(lock, self)
+    fn check(self) -> io::Result<Option<fs::File>> {
+        available(
+            locks::check_with_wait(&locks::folder()?, self.timeout()),
+            self,
+        )
+    }
+
+    fn timeout(self) -> std::time::Duration {
+        match self {
+            Self::Wait => locks::CHECK_WAIT,
+            Self::SkipBusy => std::time::Duration::ZERO,
+        }
     }
 }
 
@@ -125,7 +131,7 @@ pub(super) fn offer(id: &str, seconds: u64, fetch: Fetch) -> io::Result<Option<O
     }
     let install = installation()?;
     fs::create_dir_all(&dir)?;
-    let Some(_fetch) = fetch.lock(&dir)? else {
+    let Some(_fetch) = available(locks::fetch(&dir, fetch.timeout()), fetch)? else {
         return Ok(None);
     };
     let snapshot = Snapshot::read(&path);
@@ -140,7 +146,7 @@ pub(super) fn offer(id: &str, seconds: u64, fetch: Fetch) -> io::Result<Option<O
             "Installation changed while checking for updates.",
         ));
     }
-    let Some(_check) = available(locks::check(&locks::folder()?), fetch)? else {
+    let Some(_check) = fetch.check()? else {
         return Ok(None);
     };
     let snapshot = match snapshot {
@@ -153,6 +159,6 @@ pub(super) fn offer(id: &str, seconds: u64, fetch: Fetch) -> io::Result<Option<O
 fn available(lock: io::Result<fs::File>, fetch: Fetch) -> io::Result<Option<fs::File>> {
     match lock {
         Err(e) if e.kind() == io::ErrorKind::WouldBlock && fetch == Fetch::SkipBusy => Ok(None),
-        result => result.map(Some).map_err(locks::busy),
+        result => result.map(Some),
     }
 }
