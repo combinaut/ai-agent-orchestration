@@ -16,9 +16,8 @@ fn an_old_page_is_told_apart_from_a_wrong_code_and_spends_no_code() {
         let mut restarted = Browser::open(addr);
         restarted.cookie = "__Host-orch=AAAAAAAAAAAAAAAAAAAAAA".into();
         for browser in [&mut old, &mut restarted] {
-            for body in [&code, &json!("login")] {
-                assert_eq!(status(&browser.post(body)), "410", "{body}");
-            }
+            assert_eq!(status(&browser.post(&code)), "410");
+            assert_eq!(status(&browser.post(&json!("login"))), "410");
         }
         old.reload();
         assert_eq!(status(&old.post(&code)), "200");

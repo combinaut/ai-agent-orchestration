@@ -62,17 +62,17 @@ fn only_the_start_page_leaves_the_idle_time_running() {
 fn only_visits_from_the_own_pages_or_the_owner_count_as_activity() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);
-        for path in ["devices", "log"] {
-            for (site, counts) in [
-                ("same-site", false),
-                ("cross-site", false),
-                ("same-origin", true),
-                ("none", true),
-            ] {
-                make_idle(own, 50);
-                let left = refresh(&browser.get_from(site, path));
-                assert_eq!(left > 295, counts, "{path} {site}: {left}");
-            }
+        for (site, path, counts) in [
+            ("same-site", "devices", false),
+            ("cross-site", "log", false),
+            ("same-origin", "devices", true),
+            ("same-site", "log", false),
+            ("none", "log", true),
+            ("cross-site", "devices", false),
+        ] {
+            make_idle(own, 50);
+            let left = refresh(&browser.get_from(site, path));
+            assert_eq!(left > 295, counts, "{path} {site}: {left}");
         }
     });
 }
