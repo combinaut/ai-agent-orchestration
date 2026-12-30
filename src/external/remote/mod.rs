@@ -43,3 +43,6 @@ fn code() -> io::Result<Code> {
 
 #[cfg(test)]
 mod tailscale;
+
+#[cfg(test)]
+mod route;
