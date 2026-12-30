@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.7.0...v1.8.0) (2026-12-30)
+
+
+### Features
+
+* **update:** show the progress of slow downloads ([#376](https://github.com/combinaut/ai-agent-orchestration/issues/376)) ([c837d0a](https://github.com/combinaut/ai-agent-orchestration/commit/c837d0ab4778e5aa3451dcfc63ac2df6c3eed376))
+
 ## [1.7.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.6.2...v1.7.0) (2026-12-30)
 
 
