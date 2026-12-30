@@ -29,7 +29,7 @@ fn extract(text: &mut String, name: &str) -> io::Result<Option<(usize, String)>>
         .find(|s| text[finish..].starts_with(s))
         .unwrap_or("");
     let body = &text[left + start.len()..right];
-    let manual = name == "theme" && manual_theme(text)?;
+    let manual = name == "theme" && manual_theme(text);
     let personal = ownership::personal(
         name,
         &body.trim_start_matches(['\r', '\n']).replace("\r\n", "\n"),
@@ -43,12 +43,13 @@ fn extract(text: &mut String, name: &str) -> io::Result<Option<(usize, String)>>
     };
     Ok(Some((left, personal)))
 }
-fn manual_theme(text: &str) -> io::Result<bool> {
-    Ok(parse(text)?
-        .get("theme")
-        .and_then(|theme| theme.get("auto_switch"))
-        .and_then(toml::Value::as_bool)
-        == Some(false))
+fn manual_theme(text: &str) -> bool {
+    parse(text).is_ok_and(|data| {
+        data.get("theme")
+            .and_then(|theme| theme.get("auto_switch"))
+            .and_then(toml::Value::as_bool)
+            == Some(false)
+    })
 }
 fn insert(text: &mut String, table: &str, content: &str) {
     let key = format!("[{table}]");

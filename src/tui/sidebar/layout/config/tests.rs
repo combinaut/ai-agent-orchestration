@@ -1,8 +1,8 @@
 use super::*;
+mod ownership;
 use crate::domain::agents::Groups;
 
 const LEGACY: &str = include_str!("../../../../../tests/fixtures/sidebar-legacy.toml");
-
 fn refresh(old: &str, theme: &str, palette: &str) -> String {
     let mut groups = Groups::default();
     groups.options.insert("theme".into(), theme.into());
