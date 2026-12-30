@@ -20,6 +20,9 @@ pub(super) fn run() -> ExitCode {
 
 #[derive(clap::Subcommand)]
 pub(super) enum Session {
+    /// Run the loopback passkey proof.
+    #[cfg(feature = "remote")]
+    Remote(super::remote::Options),
     /// Open Herdr with the Coordinator ready for a goal.
     Start,
     /// Read watcher alerts with a private persistent cursor.
@@ -70,6 +73,8 @@ pub(super) enum Session {
 impl Session {
     pub(super) fn run(self) -> ExitCode {
         match self {
+            #[cfg(feature = "remote")]
+            Self::Remote(options) => super::panel(options.run()),
             Self::Start => super::status("orch start", crate::external::agents::coordinator::run()),
             Self::ReadAlerts {
                 state_dir,

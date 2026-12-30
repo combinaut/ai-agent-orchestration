@@ -18,3 +18,5 @@ pub(crate) mod usage;
 pub(crate) fn normalize_spaces(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
+#[cfg(feature = "remote")]
+pub(crate) mod remote;
