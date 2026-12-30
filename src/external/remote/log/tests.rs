@@ -109,6 +109,27 @@ fn damaged_or_unknown_log_is_refused_and_kept() {
 }
 
 #[test]
+fn a_look_refuses_what_a_write_refuses() {
+    let home = home(MAX_PAGES);
+    home.log.write(Event::Started).unwrap();
+    let path = home.path.join(FILE);
+    let share = |mode| fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+    let refused = || home.log.read().is_err() && home.log.write(Event::Started).is_err();
+    share(0o644);
+    assert!(refused(), "shared");
+    share(0o600);
+    let db = Connection::open(&path).unwrap();
+    db.pragma_update(None, "user_version", 2).unwrap();
+    assert!(refused(), "newer");
+    db.pragma_update(None, "user_version", 1).unwrap();
+    assert!(home.log.read().is_ok());
+    let real = home.path.join("real.db");
+    fs::rename(&path, &real).unwrap();
+    std::os::unix::fs::symlink(real, &path).unwrap();
+    assert!(refused(), "linked");
+}
+
+#[test]
 fn second_writer_waits_for_a_moment_only() {
     let home = home(MAX_PAGES);
     home.log.write(Event::Started).unwrap();
@@ -137,10 +158,13 @@ fn a_look_shows_the_newest_events_and_the_fill_level() {
     let first = home.log.read().unwrap();
     assert_eq!(first.entries.len(), 1);
     assert!((1..100).contains(&first.percent), "{}", first.percent);
+    assert!(!first.full);
     let write = || home.log.write(Event::SignedIn(id())).is_ok();
     assert!((0..2000).any(|_| !write()));
     let full = home.log.read().unwrap();
     assert_eq!((full.entries.len(), full.percent), (50, 100));
+    assert!(full.full);
+    assert!(!write());
     let age = OffsetDateTime::now_utc() - full.entries[0].time;
     assert!(age.whole_seconds() < 60);
 }
