@@ -2,7 +2,7 @@ mod browser;
 
 use super::*;
 use crate::external::remote::phone::Phone;
-use browser::{Browser, HOST, LOGIN, ORIGIN, connect, get, json_body, run, status};
+use browser::{Browser, HOST, LOGIN, connect, get, json_body, phone, run, status};
 use serde_json::{Value, json};
 use std::{
     io::{Read, Write},
@@ -11,15 +11,10 @@ use std::{
 
 #[test]
 fn registering_does_not_sign_in() {
-    run(|addr| {
+    run(|addr, code| {
         let mut browser = Browser::open(addr);
-        let phone = Phone {
-            seed: 1,
-            rp: HOST,
-            origin: ORIGIN,
-        };
-        let options = json_body(&browser.post(&json!({"pair": "code"})));
-        let key: Value = phone.register(&options);
+        let options = json_body(&browser.post(&json!({"pair": code})));
+        let key: Value = phone(1).register(&options);
         assert_eq!(status(&browser.post(&json!({"register": key}))), "200");
         assert_eq!(status(&browser.get("hello")), "403");
     });
@@ -27,8 +22,8 @@ fn registering_does_not_sign_in() {
 
 #[test]
 fn pairing_code_authorizes_one_start() {
-    run(|addr| {
-        for (code, status) in [("fail", 403), ("code", 200), ("code", 403)] {
+    run(|addr, code| {
+        for (code, status) in [("fail", 403), (code, 200), (code, 403)] {
             let response = Browser::open(addr).post(&json!({"pair": code}));
             assert!(response.starts_with(&format!("HTTP/1.1 {status}")));
         }
@@ -37,30 +32,30 @@ fn pairing_code_authorizes_one_start() {
 
 #[test]
 fn wrong_origin_fails() {
-    run(|addr| {
+    run(|addr, code| {
         let mut browser = Browser::open(addr);
         browser.origin = "https://other.example.ts.net";
-        assert_eq!(status(&browser.post(&json!({"pair": "code"}))), "403");
+        assert_eq!(status(&browser.post(&json!({"pair": code}))), "403");
     });
 }
 
 #[test]
 fn wrong_csrf_fails() {
-    run(|addr| {
+    run(|addr, code| {
         let mut browser = Browser::open(addr);
         browser.token = "bad".into();
-        assert_eq!(status(&browser.post(&json!({"pair": "code"}))), "403");
+        assert_eq!(status(&browser.post(&json!({"pair": code}))), "403");
     });
 }
 
 #[test]
 fn forged_identity_cannot_read_hello() {
-    run(|addr| assert!(get(addr, "hello", HOST, LOGIN).starts_with("HTTP/1.1 403")));
+    run(|addr, _| assert!(get(addr, "hello", HOST, LOGIN).starts_with("HTTP/1.1 403")));
 }
 
 #[test]
 fn duplicate_login_is_forbidden() {
-    run(|addr| {
+    run(|addr, _| {
         let response = get(addr, "", HOST, &format!("{LOGIN}{LOGIN}"));
         assert!(response.starts_with("HTTP/1.1 403"));
     });
@@ -68,7 +63,7 @@ fn duplicate_login_is_forbidden() {
 
 #[test]
 fn host_and_login_are_exact() {
-    run(|addr| {
+    run(|addr, _| {
         for (host, login) in [
             ("other.example.ts.net", LOGIN),
             (HOST, ""),
@@ -81,7 +76,7 @@ fn host_and_login_are_exact() {
 
 #[test]
 fn page_disallows_external_scripts_and_framing() {
-    run(|addr| {
+    run(|addr, _| {
         let page = get(addr, "", HOST, LOGIN);
         assert!(page.contains("content-security-policy: default-src 'none'; script-src 'self';"));
         assert!(page.contains("frame-ancestors 'none'"));
@@ -90,7 +85,7 @@ fn page_disallows_external_scripts_and_framing() {
 
 #[test]
 fn overload_refuses_excess_then_recovers() {
-    run(|addr| {
+    run(|addr, _| {
         let held: Vec<_> = (0..16).map(|_| connect(addr)).collect();
         for _ in 0..16 {
             let mut extra = connect(addr);
@@ -111,7 +106,7 @@ fn overload_refuses_excess_then_recovers() {
 
 #[test]
 fn idle_headers_time_out() {
-    run(|addr| {
+    run(|addr, _| {
         let mut stream = connect(addr);
         stream.write_all(b"GET / HTTP/1.1\r\n").unwrap();
         assert_eq!(stream.read(&mut [0]).unwrap(), 0);
@@ -120,7 +115,7 @@ fn idle_headers_time_out() {
 
 #[test]
 fn stalled_body_times_out() {
-    run(|addr| {
+    run(|addr, _| {
         let mut stream = connect(addr);
         stream
             .set_read_timeout(Some(Duration::from_secs(13)))
@@ -132,7 +127,7 @@ fn stalled_body_times_out() {
 
 #[test]
 fn oversized_auth_body_is_rejected() {
-    run(|addr| {
+    run(|addr, _| {
         let response = Browser::open(addr).post(&json!({"pair": "a".repeat(32768)}));
         assert_eq!(status(&response), "413");
     });

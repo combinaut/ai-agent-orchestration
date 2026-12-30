@@ -4,6 +4,7 @@ use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use webauthn_rs::prelude::{Passkey, Url, Uuid, Webauthn, WebauthnBuilder};
 
 pub(super) const PRESENT: u8 = 1;
 pub(super) const VERIFIED: u8 = 5;
@@ -22,6 +23,23 @@ impl Phone {
             rp: "localhost",
             origin: "http://localhost:8765",
         }
+    }
+
+    pub(super) fn site(&self) -> Webauthn {
+        let url = Url::parse(self.origin).unwrap();
+        let builder = WebauthnBuilder::new(self.rp, &url).unwrap();
+        builder.build().unwrap()
+    }
+
+    pub(super) fn passkey(&self) -> Passkey {
+        let site = self.site();
+        let (options, state) = site
+            .start_passkey_registration(Uuid::nil(), "phone", "Phone", None)
+            .unwrap();
+        let options = serde_json::to_value(options).unwrap();
+        let credential = self.register(&options);
+        site.finish_passkey_registration(&credential, &state)
+            .unwrap()
     }
 
     fn id(&self) -> String {

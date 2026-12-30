@@ -1,5 +1,11 @@
-use super::{auth, http, secret, site::Site};
-use crate::domain::remote::Window;
+use super::{
+    auth,
+    devices::{DeviceFile, Error},
+    folder::Folder,
+    http,
+    site::Site,
+};
+use crate::domain::remote::{DeviceName, Window};
 use axum::Router;
 use hyper::server::conn::http1;
 use hyper_util::{
@@ -8,6 +14,7 @@ use hyper_util::{
 };
 use std::{
     io,
+    path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -22,9 +29,18 @@ async fn bind(port: u16) -> io::Result<TcpListener> {
     TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await
 }
 
-pub(crate) async fn serve(port: u16, serve: Option<(String, String)>) -> io::Result<()> {
-    let listener = bind(port).await?;
-    let site = Site::new(listener.local_addr()?.port(), serve)?;
+pub(crate) struct Options {
+    pub(crate) port: u16,
+    /// Host name and login of Tailscale Serve. Without them the server is for localhost.
+    pub(crate) serve: Option<(String, String)>,
+    /// The device to make a pairing code for.
+    pub(crate) add: Option<DeviceName>,
+    pub(crate) state: PathBuf,
+}
+
+pub(crate) async fn serve(options: Options) -> Result<(), Error> {
+    let listener = bind(options.port).await?;
+    let site = Site::new(listener.local_addr()?.port(), options.serve)?;
     let url = Url::parse(&site.origin).map_err(io::Error::other)?;
     let rp = url
         .domain()
@@ -32,11 +48,14 @@ pub(crate) async fn serve(port: u16, serve: Option<(String, String)>) -> io::Res
     let webauthn = WebauthnBuilder::new(rp, &url)
         .and_then(WebauthnBuilder::build)
         .map_err(io::Error::other)?;
-    let code = secret()?;
-    let origin = site.origin.clone();
-    let app = http::router(site, auth::Auth::new(webauthn, code.clone()));
-    eprintln!("Open {origin}\nPairing code: {code}");
-    accept(listener, app).await
+    let devices = DeviceFile::new(Folder::open(options.state)?, rp.into());
+    let (auth, code) = auth::Auth::new(webauthn, devices, options.add)?;
+    eprintln!("Open {}", site.origin);
+    if let Some(code) = code {
+        eprintln!("Pairing code: {code}");
+    }
+    accept(listener, http::router(site, auth)).await?;
+    Ok(())
 }
 
 async fn accept(listener: TcpListener, app: Router) -> io::Result<()> {

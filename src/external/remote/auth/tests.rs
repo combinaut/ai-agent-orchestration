@@ -3,8 +3,9 @@ mod limits;
 
 use super::*;
 use crate::external::remote::phone::{PRESENT, Phone, VERIFIED};
-use fixture::{paired, start};
-use serde_json::json;
+use crate::external::remote::{devices::tests::device, folder::Folder};
+use fixture::{open, pair, paired, start};
+use std::time::Duration;
 
 fn verify(
     auth: &mut Auth,
@@ -114,14 +115,59 @@ fn failed_verification_consumes_only_its_challenge() {
 
 #[test]
 fn registration_is_bound_to_its_browser_and_single_use() {
-    let mut auth = paired();
-    auth.pairing = Pairing::new("code".into(), Instant::now());
+    let home = tempfile::tempdir().unwrap();
+    let (mut auth, code) = open(&home, Some("Phone 1"));
     let options = auth
-        .process("owner".into(), Request::Pair("code".into()))
+        .process("owner".into(), Request::Pair(code.unwrap()))
         .unwrap();
-    let client = json!({"type":"webauthn.create", "origin":"http://localhost:8765", "challenge":options["publicKey"]["challenge"]}).to_string();
-    let now = Instant::now();
-    assert!(auth.take("other", now, client.as_bytes()).is_err());
-    assert!(auth.take("owner", now, client.as_bytes()).is_ok());
-    assert!(auth.take("owner", now, client.as_bytes()).is_err());
+    for (owner, accepted) in [("other", false), ("owner", true), ("owner", false)] {
+        let key = Phone::local(1).register(&options);
+        let result = auth.process(owner.into(), Request::Register(key));
+        assert_eq!(result.is_ok(), accepted, "{owner}");
+    }
+}
+
+#[test]
+fn paired_devices_sign_in_after_a_restart() {
+    let first = paired();
+    let (mut auth, code) = open(&first.home, Some("Phone 2"));
+    pair(&mut auth, &code.unwrap(), 2).unwrap();
+    let (mut auth, code) = open(&first.home, None);
+    assert!(code.is_none());
+    for seed in [1, 2] {
+        let challenge = start(&mut auth, "owner");
+        let response = Phone::local(seed).sign(&challenge, 1, VERIFIED);
+        auth.process("owner".into(), Request::Verify(response))
+            .unwrap();
+    }
+}
+
+#[test]
+fn an_unsaved_device_is_not_paired() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut auth, code) = open(&home, Some("Phone 1"));
+    std::fs::create_dir_all(home.path().join("remote/devices.json/full")).unwrap();
+    let refused = Err(StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(pair(&mut auth, &code.unwrap(), 1), refused);
+    assert_eq!(
+        auth.process("owner".into(), Request::Login),
+        Err(StatusCode::FORBIDDEN)
+    );
+}
+
+#[test]
+fn no_code_for_a_taken_name_or_a_ninth_device() {
+    let first = paired();
+    let folder = || Folder::open(first.home.path().join("remote")).unwrap();
+    let file = || DeviceFile::new(folder(), "localhost".into());
+    let add = |name: &str| {
+        let name = Some(name.parse().unwrap());
+        Auth::new(Phone::local(1).site(), file(), name).map(|_| ())
+    };
+    assert!(matches!(add("phone 1"), Err(devices::Error::Duplicate)));
+    for seed in 2..=8 {
+        add("New").unwrap();
+        file().add(device(seed)).unwrap();
+    }
+    assert!(matches!(add("New"), Err(devices::Error::Full)));
 }

@@ -1,0 +1,64 @@
+use super::registration::Registration;
+use axum::http::StatusCode;
+use std::time::{Duration, Instant};
+use webauthn_rs::prelude::PasskeyAuthentication;
+use webauthn_rs_proto::CollectedClientData;
+
+const MAX_OPEN: usize = 16;
+const MAX_PER_BROWSER: usize = 4;
+const LIFETIME: Duration = Duration::from_secs(60);
+
+pub(super) enum Challenge {
+    Register(Registration),
+    Login(PasskeyAuthentication),
+}
+
+struct Open {
+    owner: String,
+    started: Instant,
+    challenge: Vec<u8>,
+    state: Challenge,
+}
+
+/// The challenges that wait for an answer, each bound to one browser.
+#[derive(Default)]
+pub(super) struct Challenges(Vec<Open>);
+
+impl Challenges {
+    /// Drops expired challenges first.
+    pub(super) fn has_room(&mut self, owner: &str, now: Instant) -> bool {
+        self.0
+            .retain(|entry| now.duration_since(entry.started) < LIFETIME);
+        let own = self.0.iter().filter(|entry| entry.owner == owner);
+        own.count() < MAX_PER_BROWSER && self.0.len() < MAX_OPEN
+    }
+
+    pub(super) fn open(&mut self, owner: String, now: Instant, challenge: &[u8], state: Challenge) {
+        self.0.push(Open {
+            owner,
+            started: now,
+            challenge: challenge.to_vec(),
+            state,
+        });
+    }
+
+    pub(super) fn take(
+        &mut self,
+        owner: &str,
+        now: Instant,
+        client_data: &[u8],
+    ) -> Result<Challenge, StatusCode> {
+        let client: CollectedClientData =
+            serde_json::from_slice(client_data).map_err(|_| StatusCode::FORBIDDEN)?;
+        let index = self
+            .0
+            .iter()
+            .position(|entry| {
+                entry.owner == owner
+                    && entry.challenge == client.challenge
+                    && now.duration_since(entry.started) < LIFETIME
+            })
+            .ok_or(StatusCode::FORBIDDEN)?;
+        Ok(self.0.swap_remove(index).state)
+    }
+}

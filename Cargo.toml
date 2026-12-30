@@ -73,6 +73,7 @@ webauthn-rs-proto = { version = "=0.6.3", optional = true, default-features = fa
 remote = [
     "dep:async-trait", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:subtle",
     "dep:p256", "dep:time", "dep:tokio", "dep:tower-sessions", "dep:webauthn-rs", "dep:webauthn-rs-proto",
+    "uuid/serde",
 ]
 
 [dev-dependencies]

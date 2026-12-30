@@ -1,32 +1,66 @@
+use super::DeviceName;
 use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
 
+const ALPHABET: &[u8; 31] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+const CODE_LENGTH: usize = 8;
+
+/// Eight symbols of an alphabet without look-alikes.
+#[derive(Clone)]
+pub(crate) struct Code(String);
+
+impl Code {
+    /// Skips the bytes that would favour some symbols. Too few bytes give no code.
+    pub(crate) fn from_random(bytes: &[u8]) -> Option<Self> {
+        let fair = bytes.iter().filter(|byte| **byte < 248);
+        let code: String = fair
+            .map(|byte| char::from(ALPHABET[usize::from(byte % 31)]))
+            .take(CODE_LENGTH)
+            .collect();
+        (code.len() == CODE_LENGTH).then_some(Self(code))
+    }
+
+    fn matches(&self, input: &str) -> bool {
+        let typed: String = input
+            .chars()
+            .filter(|c| !matches!(c, ' ' | '-'))
+            .map(|c| c.to_ascii_uppercase())
+            .collect();
+        self.0.as_bytes().ct_eq(typed.as_bytes()).into()
+    }
+}
+
+impl std::fmt::Display for Code {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (first, second) = self.0.split_at(CODE_LENGTH / 2);
+        write!(f, "{first}-{second}")
+    }
+}
+
 pub(crate) struct Pairing {
-    code: Option<String>,
+    open: Option<(Code, DeviceName)>,
     expires: Instant,
     attempts: u8,
 }
 
 impl Pairing {
-    pub(crate) fn new(code: String, now: Instant) -> Self {
+    pub(crate) fn new(open: Option<(Code, DeviceName)>, now: Instant) -> Self {
         Self {
-            code: Some(code),
+            open,
             expires: now + Duration::from_secs(300),
             attempts: 5,
         }
     }
 
-    pub(crate) fn redeem(&mut self, input: &str, now: Instant) -> bool {
-        let Some(code) = &self.code else { return false };
+    /// Returns the name of the device that the code was made for.
+    pub(crate) fn redeem(&mut self, input: &str, now: Instant) -> Option<DeviceName> {
         if now >= self.expires || self.attempts == 0 {
-            return false;
+            return None;
         }
         self.attempts -= 1;
-        if !bool::from(code.as_bytes().ct_eq(input.as_bytes())) {
-            return false;
-        }
-        self.code = None;
-        true
+        self.open
+            .take_if(|(code, _)| code.matches(input))
+            .map(|(_, name)| name)
     }
 }
 
@@ -34,33 +68,62 @@ impl Pairing {
 mod tests {
     use super::*;
 
+    const RIGHT: &str = "2222-2222";
+    const WRONG: &str = "2222-2223";
+
+    fn pairing(now: Instant) -> Pairing {
+        let code = Code::from_random(&[0; 8]).unwrap();
+        Pairing::new(Some((code, "iPhone".parse().unwrap())), now)
+    }
+
     #[test]
     fn wrong_code_fails() {
         let now = Instant::now();
-        assert!(!Pairing::new("a".into(), now).redeem("b", now));
+        assert!(pairing(now).redeem(WRONG, now).is_none());
+    }
+
+    #[test]
+    fn typed_spelling_is_free() {
+        let now = Instant::now();
+        let code = Code::from_random(&[8, 9, 10, 11, 12, 13, 14, 15]).unwrap();
+        assert_eq!(code.to_string(), "ABCD-EFGH");
+        for typed in ["ABCD-EFGH", "abcdefgh", " abcd efgh "] {
+            let open = Some((code.clone(), "iPhone".parse().unwrap()));
+            let name = Pairing::new(open, now).redeem(typed, now).unwrap();
+            assert_eq!(name.as_str(), "iPhone");
+        }
+    }
+
+    #[test]
+    fn code_uses_only_fair_bytes() {
+        let bytes: Vec<u8> = (240..=255).collect();
+        let code = Code::from_random(&bytes).unwrap();
+        assert_eq!(code.to_string(), "STUV-WXYZ");
+        assert!(Code::from_random(&bytes[1..]).is_none());
     }
 
     #[test]
     fn code_is_single_use() {
         let now = Instant::now();
-        let mut pairing = Pairing::new("a".into(), now);
-        assert!(pairing.redeem("a", now));
-        assert!(!pairing.redeem("a", now));
+        let mut pairing = pairing(now);
+        assert!(pairing.redeem(RIGHT, now).is_some());
+        assert!(pairing.redeem(RIGHT, now).is_none());
     }
 
     #[test]
     fn expired_code_fails() {
         let now = Instant::now();
-        assert!(!Pairing::new("a".into(), now).redeem("a", now + Duration::from_secs(300)));
+        let late = now + Duration::from_secs(300);
+        assert!(pairing(now).redeem(RIGHT, late).is_none());
     }
 
     #[test]
     fn five_failures_lock_pairing() {
         let now = Instant::now();
-        let mut pairing = Pairing::new("a".into(), now);
+        let mut pairing = pairing(now);
         for _ in 0..5 {
-            assert!(!pairing.redeem("b", now));
+            assert!(pairing.redeem(WRONG, now).is_none());
         }
-        assert!(!pairing.redeem("a", now));
+        assert!(pairing.redeem(RIGHT, now).is_none());
     }
 }

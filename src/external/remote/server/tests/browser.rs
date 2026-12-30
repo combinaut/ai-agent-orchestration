@@ -4,7 +4,15 @@ pub(super) const HOST: &str = "test.example.ts.net";
 pub(super) const ORIGIN: &str = "https://test.example.ts.net";
 pub(super) const LOGIN: &str = "Tailscale-User-Login: owner@example.org\r\n";
 
-pub(super) fn run(test: impl FnOnce(SocketAddr) + Send + 'static) {
+pub(super) fn phone(seed: u8) -> Phone {
+    Phone {
+        seed,
+        rp: HOST,
+        origin: ORIGIN,
+    }
+}
+
+pub(super) fn run(test: impl FnOnce(SocketAddr, &str) + Send + 'static) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -13,11 +21,15 @@ pub(super) fn run(test: impl FnOnce(SocketAddr) + Send + 'static) {
         let listener = bind(0).await.unwrap();
         let addr = listener.local_addr().unwrap();
         let site = Site::new(addr.port(), Some((HOST.into(), "owner@example.org".into()))).unwrap();
-        let url = Url::parse(&site.origin).unwrap();
-        let rp = WebauthnBuilder::new(HOST, &url).unwrap().build().unwrap();
-        let router = http::router(site, auth::Auth::new(rp, "code".into()));
+        let home = tempfile::tempdir().unwrap();
+        let folder = Folder::open(home.path().join("remote")).unwrap();
+        let file = DeviceFile::new(folder, HOST.into());
+        let name = Some("Phone 1".parse().unwrap());
+        let (auth, code) = auth::Auth::new(phone(1).site(), file, name).unwrap();
+        let code = code.unwrap().to_string();
+        let router = http::router(site, auth);
         let server = tokio::spawn(accept(listener, router));
-        tokio::task::spawn_blocking(move || test(addr))
+        tokio::task::spawn_blocking(move || test(addr, &code))
             .await
             .unwrap();
         server.abort();
