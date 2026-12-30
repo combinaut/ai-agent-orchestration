@@ -36,7 +36,7 @@ cargo test --locked --no-fail-fast
 '''
 
 [tasks.deny]
-run = "cargo deny --locked check advisories licenses"
+run = "cargo deny --locked --all-features check advisories licenses"
 
 [tasks.mutants]
 run = '''
