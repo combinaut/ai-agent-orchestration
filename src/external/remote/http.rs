@@ -22,8 +22,17 @@ use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::SameSite};
 
 const CSP: &str = "default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct Progress {
+    pub page: bool,
+    pub wrong: bool,
+    pub passkey: bool,
+    pub signed: bool,
+}
+
 #[derive(Clone)]
 pub(super) struct App {
+    progress: Arc<std::sync::Mutex<Progress>>,
     site: Arc<Site>,
     auth: Arc<Auth>,
     jobs: Jobs,
@@ -33,11 +42,17 @@ pub(super) struct App {
 impl App {
     pub(super) fn new(site: Site, auth: Auth) -> Self {
         Self {
+            progress: Default::default(),
             site: Arc::new(site),
             auth: Arc::new(auth),
             jobs: Jobs::default(),
             sessions: Store::default(),
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn progress(&self) -> Progress {
+        self.progress.lock().map(|p| *p).unwrap_or_default()
     }
 
     /// Ends the sessions of devices that left, once per second.
@@ -92,21 +107,35 @@ fn exact(headers: &HeaderMap, key: &str, value: &str) -> bool {
 }
 
 async fn guard(
-    State(App { site, auth, .. }): State<App>,
+    State(App {
+        site,
+        auth,
+        progress,
+        ..
+    }): State<App>,
     req: HttpRequest,
     next: Next,
 ) -> Result<Response, StatusCode> {
     let headers = req.headers();
+    let wrong = site
+        .login
+        .as_ref()
+        .is_some_and(|v| !exact(headers, "tailscale-user-login", v));
+    if let Ok(mut p) = progress.lock() {
+        p.wrong = wrong;
+    }
     if !exact(headers, "host", &site.host)
-        || site
-            .login
-            .as_ref()
-            .is_some_and(|v| !exact(headers, "tailscale-user-login", v))
+        || wrong
         || (req.method() == Method::POST && !exact(headers, "origin", &site.origin))
     {
         return Err(StatusCode::FORBIDDEN);
     }
     auth.check()?;
+    if matches!(req.uri().path(), "/" | "/pair")
+        && let Ok(mut p) = progress.lock()
+    {
+        p.page = true;
+    }
     let mut response = next.run(req).await;
     for (key, value) in [
         ("content-security-policy", CSP),
@@ -134,11 +163,20 @@ async fn authenticate(
     Json(request): Json<Request>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let csrf = checked_csrf(&session, &headers).await?;
+    let register = matches!(request, Request::Register(_));
     let work = move || app.auth.process(csrf, request, clock::now());
     match app.jobs.run(work).await?? {
-        Reply::Json(value) => Ok(Json(value)),
+        Reply::Json(value) => {
+            if register && let Ok(mut p) = app.progress.lock() {
+                p.passkey = true;
+            }
+            Ok(Json(value))
+        }
         Reply::SignedIn(device) => {
             login::sign_in(&session, device).await?;
+            if let Ok(mut p) = app.progress.lock() {
+                p.signed = true;
+            }
             Ok(Json(serde_json::Value::Null))
         }
     }

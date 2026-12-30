@@ -59,6 +59,27 @@ impl Pairing {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn replace(&mut self, open: (Code, DeviceName), now: Duration) -> bool {
+        if now >= self.expires || self.attempts == 5 {
+            *self = Self::new(Some(open), now);
+            return true;
+        }
+        if self.attempts == 0 {
+            return false;
+        }
+        self.open = Some(open);
+        true
+    }
+
+    #[cfg(test)]
+    pub(crate) fn remaining(&self, now: Duration) -> u64 {
+        if self.open.is_none() || self.attempts == 0 {
+            return 0;
+        }
+        self.expires.saturating_sub(now).as_secs()
+    }
+
     pub(crate) fn close(&mut self) {
         self.open = None;
     }

@@ -94,3 +94,35 @@ fn registration_is_bound_to_its_browser_and_single_use() {
         assert_eq!(result.is_ok(), accepted, "{owner}");
     }
 }
+
+#[test]
+fn changing_code_preserves_attempts_until_expiry() {
+    let (auth, old) = fixture::paired_with_open_code();
+    let name = || "Watch".parse().unwrap();
+    let code = auth.issue(name(), NOW).unwrap();
+    assert_eq!(pair(&auth, &old, 2), FORBIDDEN);
+    for _ in 0..4 {
+        assert_eq!(pair(&auth, "bad", 2), FORBIDDEN);
+    }
+    assert!(auth.issue(name(), NOW).is_err());
+    assert_eq!(pair(&auth, &code.to_string(), 2), FORBIDDEN);
+    let later = NOW + Duration::from_secs(300);
+    assert!(auth.issue(name(), later).is_ok());
+    assert!(auth.remaining(later) > 0);
+}
+
+#[test]
+fn changing_host_requires_consent_and_logs_each_removal() {
+    use crate::external::remote::instance::Instance;
+    let auth = paired();
+    let folder =
+        crate::external::remote::folder::Folder::open(auth.home.path().join("remote")).unwrap();
+    let instance = Instance::take(&folder).unwrap().unwrap();
+    let file = DeviceFile::of_any_host(folder);
+    assert!(file.accept(&instance, "other", None).is_err());
+    assert_eq!(file.load().unwrap().len(), 1);
+    file.accept(&instance, "other", Some("localhost")).unwrap();
+    assert!(file.load().unwrap().is_empty());
+    assert_eq!(file.host().unwrap(), "other");
+    assert_eq!(fixture::events(&auth.home).last().unwrap().0, "locked out");
+}

@@ -1,4 +1,6 @@
 mod error;
+#[cfg(test)]
+mod host;
 mod listed;
 
 use super::folder::{Folder, Identity};

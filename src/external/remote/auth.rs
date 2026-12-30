@@ -98,6 +98,29 @@ impl Auth {
         ))
     }
 
+    #[cfg(test)]
+    pub(super) fn issue(&self, name: DeviceName, now: Duration) -> Result<Code, devices::Error> {
+        let mut state = self.state().map_err(|_| devices::Error::Busy)?;
+        let open = registration::new_code(&state.registry.devices, name)?;
+        let code = open.0.clone();
+        if !state.pairing.replace(open, now) {
+            return Err(
+                std::io::Error::other("Too many tries. Wait for the five minutes to end.").into(),
+            );
+        }
+        state.pending.clear();
+        if let Err(e) = self.log.write(Event::CodeMade) {
+            state.pairing.close();
+            return Err(e.into());
+        }
+        Ok(code)
+    }
+
+    #[cfg(test)]
+    pub(super) fn remaining(&self, now: Duration) -> u64 {
+        self.state().map_or(0, |state| state.pairing.remaining(now))
+    }
+
     pub(super) fn process(
         &self,
         csrf: String,
