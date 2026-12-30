@@ -115,3 +115,17 @@ fn update_job_outlives_popup_closed_with_escape() {
     let notes = fs::read_to_string(&notes_path).unwrap();
     assert!(notes.contains("orch updated to v99.0.0"), "{notes}");
 }
+
+#[test]
+fn equal_length_different_content_is_installed() {
+    let kit = Kit::new(DIRECT);
+    let download = kit.file("download");
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&download)
+        .unwrap()
+        .set_len(kit.exe.metadata().unwrap().len())
+        .unwrap();
+    kit.run("apply", true);
+    assert!(fs::read(&kit.exe).unwrap() == fs::read(download).unwrap());
+}

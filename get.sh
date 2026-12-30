@@ -2,23 +2,64 @@
 # curl -fsSL https://orch.combinaut.com/install | bash
 main() {
   set -eu
+  clear_progress() {
+    if [ "$shown" = terminal ]; then printf '\r\033[K' >&2; fi
+  }
+
+  show_progress() {
+    if [ ! -t 2 ]; then
+      if [ -z "$shown" ]; then echo 'Downloading orch...' >&2; fi
+      shown=plain
+      return
+    fi
+    local size=0
+    if [ -f "$stage/orch" ]; then size=$(wc -c < "$stage/orch"); fi
+    if [ "$size" -gt 0 ] && [ -z "$total" ]; then
+      total=$(awk '
+        /^HTTP\// { length_bytes=0; chunked=0 }
+        tolower($1) == "transfer-encoding:" { chunked=1 }
+        tolower($1) == "content-length:" { sub(/\r$/, "", $2); length_bytes=($2 ~ /^[0-9]+$/ ? $2 : 0) }
+        END { if (!chunked && length_bytes + 0 > 0 && length_bytes + 0 <= 209715200) printf "%.0f", length_bytes }
+      ' "$stage/headers" 2> /dev/null) || total=0
+      total=${total:-0}
+    fi
+    shown=terminal
+    printf '\r\033[KDownloading orch  ' >&2
+    if [ "${total:-0}" -ge "$size" ] && [ "${total:-0}" -gt 0 ]; then
+      printf '%d%%  (%d of %d MB)' "$((size * 100 / total))" "$((size / 1000000))" "$((total / 1000000))" >&2
+    else
+      printf '%d MB' "$((size / 1000000))" >&2
+    fi
+  }
+
   cancel_download() {
+    clear_progress
     kill -TERM "$pid" 2> /dev/null || :
     wait "$pid" || :
     exit "$1"
   }
 
   download_binary() {
-    local pid status
+    local pid status shown='' total='' next=3
+    SECONDS=0
     curl -qfsSL --proto '=https' --max-redirs 5 --connect-timeout 30 --speed-limit 1024 --speed-time 60 \
-      --max-filesize 209715200 -o "$stage/orch" "$url" &
+      --dump-header "$stage/headers" --max-filesize 209715200 -o "$stage/orch" "$url" 2> "$stage/error" &
     pid=$!
     trap 'cancel_download 129' HUP
     trap 'cancel_download 130' INT
     trap 'cancel_download 143' TERM
+    while kill -0 "$pid" 2> /dev/null; do
+      if [ "$SECONDS" -ge "$next" ]; then
+        show_progress
+        next=$((SECONDS + 1))
+      fi
+      sleep 0.1
+    done
     status=0
     wait "$pid" || status=$?
     trap - HUP INT TERM
+    clear_progress
+    cat "$stage/error" >&2
     if [ "$status" = 28 ]; then
       echo 'The download stalled or could not connect. Check your connection and run it again.' >&2
     fi
@@ -98,7 +139,7 @@ main() {
   url="https://github.com/combinaut/ai-agent-orchestration/releases/latest/download/orch-$target"
   mkdir -p "$bin"
   stage=$(mktemp -d "$bin/.orch-get.XXXXXXXX")
-  trap 'rm -f "$stage/orch" "$stage/checksum" "$stage/previous" "$stage/owner" "$stage/installed"; rmdir "$stage"' EXIT
+  trap 'rm -f "$stage/headers" "$stage/error" "$stage/orch" "$stage/checksum" "$stage/previous" "$stage/owner" "$stage/installed"; rmdir "$stage"' EXIT
   curl -qfsSL --proto '=https' --max-redirs 5 --max-time 90 --max-filesize 4096 -o "$stage/checksum" "$url.sha256"
   test -s "$stage/checksum"
   download_binary
