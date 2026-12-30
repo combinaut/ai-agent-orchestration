@@ -1,12 +1,13 @@
 use super::{clock, folder::Folder};
 use crate::domain::remote::Event;
-use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
+use rusqlite::{Connection, OpenFlags, Row, Transaction, TransactionBehavior};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, mpsc},
     thread,
     time::Duration,
 };
+use time::OffsetDateTime;
 
 const FILE: &str = "log.db";
 const VERSION: i64 = 1;
@@ -24,6 +25,22 @@ const SCHEMA: &str = "
         BEGIN SELECT RAISE(ABORT, 'events cannot be deleted'); END;
     PRAGMA user_version = 1;
 ";
+
+/// How many events one look at the log shows.
+const SHOWN: u32 = 50;
+
+pub(super) struct Entry {
+    pub(super) time: OffsetDateTime,
+    pub(super) event: String,
+    pub(super) device: Option<String>,
+}
+
+pub(super) struct Glance {
+    /// Newest first.
+    pub(super) entries: Vec<Entry>,
+    /// The used part of the room for events.
+    pub(super) percent: u32,
+}
 
 #[derive(Debug, thiserror::Error)]
 #[error("cannot write the log {0}: {1}. Nobody can sign in. Move the file away and start again")]
@@ -64,6 +81,23 @@ impl Log {
         written.map_err(|e| failed(e.to_string()))
     }
 
+    pub(super) fn read(&self) -> Result<Glance, Error> {
+        let failed = |reason: String| Error(self.folder.path(FILE), reason);
+        let _writer = self.writer.lock().map_err(|e| failed(e.to_string()))?;
+        let read = self.connect().and_then(|db| self.newest(&db));
+        read.map_err(|e| failed(e.to_string()))
+    }
+
+    fn newest(&self, db: &Connection) -> rusqlite::Result<Glance> {
+        let query = "SELECT time, event, device FROM events ORDER BY id DESC LIMIT ?1";
+        let mut rows = db.prepare(query)?;
+        let entries = rows.query_map([SHOWN], entry)?;
+        let entries = entries.collect::<rusqlite::Result<_>>()?;
+        let pages: u32 = db.pragma_query_value(None, "page_count", |row| row.get(0))?;
+        let percent = (pages * 100).div_ceil(self.max_pages);
+        Ok(Glance { entries, percent })
+    }
+
     /// Waits for a short time only, so a stuck log cannot keep the server running.
     pub(super) fn write_stopped(self: Arc<Self>) {
         let (done, written) = mpsc::channel();
@@ -87,6 +121,14 @@ impl Log {
         )?;
         Ok(db)
     }
+}
+
+fn entry(row: &Row<'_>) -> rusqlite::Result<Entry> {
+    Ok(Entry {
+        time: clock::utc(row.get::<_, i64>(0)?.unsigned_abs()),
+        event: row.get(1)?,
+        device: row.get(2)?,
+    })
 }
 
 fn insert(db: &mut Connection, event: Event) -> rusqlite::Result<()> {

@@ -4,8 +4,8 @@ mod registry;
 mod sign_in;
 
 use super::{
-    devices::{self, DeviceFile},
-    log::Log,
+    devices::{self, DeviceFile, Listed},
+    log::{Glance, Log},
 };
 use crate::domain::remote::{Code, DeviceId, DeviceName, Event, Pairing, Tries, Window};
 use axum::http::StatusCode;
@@ -126,6 +126,16 @@ impl Auth {
     pub(super) fn paired(&self) -> Result<Vec<DeviceId>, StatusCode> {
         let state = self.state()?;
         Ok(state.registry.devices.iter().map(|one| one.id).collect())
+    }
+
+    pub(super) fn devices(&self) -> Result<Vec<Listed>, StatusCode> {
+        let state = self.state()?;
+        Ok(state.registry.devices.iter().map(Listed::from).collect())
+    }
+
+    /// Returns `None` when the log cannot be read.
+    pub(super) fn glance(&self) -> Option<Glance> {
+        self.log.read().ok()
     }
 
     /// Fails while the device file cannot be read.

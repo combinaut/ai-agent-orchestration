@@ -15,6 +15,9 @@ struct Row {
     deadline: Deadline,
 }
 
+/// Finds the time left of a session.
+pub(super) type Look = fn(&mut Sessions, Id, Duration) -> Option<Duration>;
+
 /// All sessions, oldest first.
 #[derive(Debug, Default)]
 pub(super) struct Sessions(Vec<Row>);
@@ -77,10 +80,15 @@ impl Sessions {
         self.live(id, now).map(|row| &row.record)
     }
 
-    /// Counts as activity. Returns false when the session is over.
-    pub(super) fn touch(&mut self, id: Id, now: Duration) -> bool {
-        let row = self.live(id, now);
-        row.map(|row| row.deadline.touch(now)).is_some()
+    /// Counts as activity. Returns the time left, or `None` when the session is over.
+    pub(super) fn touch(&mut self, id: Id, now: Duration) -> Option<Duration> {
+        self.live(id, now)?.deadline.touch(now);
+        self.remaining(id, now)
+    }
+
+    /// Like `touch`, but does not count as activity.
+    pub(super) fn remaining(&mut self, id: Id, now: Duration) -> Option<Duration> {
+        self.live(id, now).map(|row| row.deadline.remaining(now))
     }
 
     pub(super) fn delete(&mut self, id: Id) {
@@ -92,6 +100,12 @@ impl Sessions {
         let stays = |device: DeviceId| paired.contains(&device);
         self.0
             .retain(|row| !row.deadline.is_over(now) && row.device.is_none_or(stays));
+    }
+
+    #[cfg(test)]
+    pub(super) fn idle_since(&mut self, then: Duration) {
+        let rows = self.0.iter_mut();
+        rows.for_each(|row| row.deadline.touch(then));
     }
 
     #[cfg(test)]

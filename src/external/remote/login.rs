@@ -1,4 +1,8 @@
-use super::{secret, sessions::DEVICE, store::Store};
+use super::{
+    secret,
+    sessions::{DEVICE, Look},
+    store::Store,
+};
 use crate::domain::remote::DeviceId;
 use axum::http::StatusCode;
 use std::time::Duration;
@@ -52,19 +56,26 @@ pub(super) async fn device(session: &Session) -> Result<DeviceId, StatusCode> {
     device.ok_or(StatusCode::FORBIDDEN)
 }
 
-/// Counts as activity of a signed-in session.
-pub(super) fn renew(session: &Session, store: &Store, now: Duration) -> Result<(), StatusCode> {
-    let mut sessions = store
-        .sessions()
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    let renewed = session.id().is_some_and(|id| sessions.touch(id, now));
-    renewed.then_some(()).ok_or(StatusCode::FORBIDDEN)
+pub(super) async fn end(session: &Session) -> Result<(), StatusCode> {
+    let ended = session.flush().await;
+    ended.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
+}
+
+/// Returns `None` when the session is over.
+pub(super) fn time_left(
+    session: &Session,
+    store: &Store,
+    now: Duration,
+    look: Look,
+) -> Result<Option<Duration>, StatusCode> {
+    let sessions = store.sessions();
+    let mut sessions = sessions.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(session.id().and_then(|id| look(&mut sessions, id, now)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::external::remote::clock;
     use std::sync::Arc;
 
     fn run(test: impl Future<Output = ()>) {
@@ -89,22 +100,6 @@ mod tests {
             assert_ne!(csrf(&current).await.unwrap(), token);
             let old = Session::new(old, store, None);
             assert_eq!(device(&old).await, Err(StatusCode::FORBIDDEN));
-        });
-    }
-
-    #[test]
-    fn renewing_moves_the_idle_limit() {
-        run(async {
-            let store = Store::default();
-            let session = Session::new(None, Arc::new(store.clone()), None);
-            open(&session).await.unwrap();
-            session.save().await.unwrap();
-            let after = |seconds| clock::now() + Duration::from_secs(seconds);
-            renew(&session, &store, after(240)).unwrap();
-            let id = session.id().unwrap();
-            assert!(store.sessions().unwrap().load(id, after(500)).is_some());
-            let late = renew(&session, &store, after(600));
-            assert_eq!(late, Err(StatusCode::FORBIDDEN));
         });
     }
 }

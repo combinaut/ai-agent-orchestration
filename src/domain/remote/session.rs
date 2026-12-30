@@ -22,8 +22,14 @@ impl Deadline {
         self.active = now;
     }
 
+    /// The time until the first of both limits.
+    pub(crate) fn remaining(&self, now: Duration) -> Duration {
+        let idle = IDLE.saturating_sub(now.saturating_sub(self.active));
+        idle.min(LONGEST.saturating_sub(now.saturating_sub(self.started)))
+    }
+
     pub(crate) fn is_over(&self, now: Duration) -> bool {
-        now.saturating_sub(self.active) >= IDLE || now.saturating_sub(self.started) >= LONGEST
+        self.remaining(now).is_zero()
     }
 }
 
@@ -45,6 +51,16 @@ mod tests {
         deadline.touch(after(299));
         assert!(!deadline.is_over(after(598)));
         assert!(deadline.is_over(after(599)));
+    }
+
+    #[test]
+    fn the_nearer_limit_counts() {
+        let mut deadline = Deadline::new(START);
+        for (active, now, left) in [(0, 0, 300), (0, 200, 100), (0, 400, 0), (800, 850, 50)] {
+            deadline.touch(after(active));
+            let expected = Duration::from_secs(left);
+            assert_eq!(deadline.remaining(after(now)), expected, "{now}");
+        }
     }
 
     #[test]

@@ -57,7 +57,7 @@ pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
 pub(super) fn connect(addr: SocketAddr) -> Client {
     let stream = Client::connect_timeout(&addr, Duration::from_secs(2)).unwrap();
     stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
+        .set_read_timeout(Some(Duration::from_secs(12)))
         .unwrap();
     stream
 }

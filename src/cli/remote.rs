@@ -4,7 +4,6 @@ use std::{
     path::PathBuf,
     process::ExitCode,
 };
-use time::OffsetDateTime;
 
 #[derive(clap::Subcommand)]
 enum Action {
@@ -77,10 +76,8 @@ impl Options {
 
 fn list(state: PathBuf) -> io::Result<()> {
     for device in remote::devices(state).map_err(io::Error::other)? {
-        let paired = i64::try_from(device.paired).map_err(io::Error::other)?;
-        let paired = OffsetDateTime::from_unix_timestamp(paired).map_err(io::Error::other)?;
         let (name, id) = (device.name.as_str(), device.id.uuid());
-        println!("{name}  {id}  paired {}", paired.date());
+        println!("{name}  {id}  paired {}", device.paired);
     }
     Ok(())
 }

@@ -1,3 +1,5 @@
+mod visits;
+
 use super::{
     auth::{Auth, Reply, Request},
     clock,
@@ -12,7 +14,7 @@ use axum::{
     extract::{DefaultBodyLimit, Request as HttpRequest, State},
     http::{HeaderMap, Method, StatusCode},
     middleware::{Next, from_fn_with_state},
-    response::{Html, Response},
+    response::Response,
     routing::{get, post},
 };
 use std::{sync::Arc, time::Duration};
@@ -57,13 +59,13 @@ impl App {
 
 pub(super) fn router(app: App) -> Router {
     let sessions = SessionManagerLayer::new(app.sessions.clone())
-        .with_name("__Host-hello")
+        .with_name("__Host-orch")
         .with_secure(true)
         .with_http_only(true)
         .with_same_site(SameSite::Strict)
         .with_expiry(Expiry::OnSessionEnd);
     Router::new()
-        .route("/", get(page))
+        .route("/", get(visits::start))
         .route(
             "/app.js",
             get(|| async {
@@ -75,7 +77,9 @@ pub(super) fn router(app: App) -> Router {
         )
         .route("/auth", post(authenticate))
         .route("/signout", post(sign_out))
-        .route("/hello", get(hello))
+        .route("/pair", get(visits::pair))
+        .route("/devices", get(visits::devices))
+        .route("/log", get(visits::log))
         .layer(DefaultBodyLimit::max(32768))
         .layer(sessions)
         .layer(from_fn_with_state(app.clone(), guard))
@@ -117,13 +121,6 @@ async fn guard(
     Ok(response)
 }
 
-async fn page(session: Session) -> Result<Html<String>, StatusCode> {
-    let csrf = login::open(&session).await?;
-    Ok(Html(
-        include_str!("index.html").replace("CSRF_TOKEN", &csrf),
-    ))
-}
-
 async fn checked_csrf(session: &Session, headers: &HeaderMap) -> Result<String, StatusCode> {
     let csrf = login::csrf(session).await?;
     let sent = exact(headers, "x-csrf", &csrf);
@@ -154,18 +151,8 @@ async fn sign_out(
 ) -> Result<Json<()>, StatusCode> {
     let device = login::device(&session).await?;
     checked_csrf(&session, &headers).await?;
-    let ended = session.flush().await;
-    ended.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    login::end(&session).await?;
     let note = move || app.auth.note(Event::SignedOut(device));
     app.jobs.run_later(note).await?;
     Ok(Json(()))
-}
-
-async fn hello(State(app): State<App>, session: Session) -> Result<&'static str, StatusCode> {
-    let device = login::device(&session).await?;
-    if !app.auth.paired()?.contains(&device) {
-        return Err(StatusCode::FORBIDDEN);
-    }
-    login::renew(&session, &app.sessions, clock::now())?;
-    Ok("hello")
 }

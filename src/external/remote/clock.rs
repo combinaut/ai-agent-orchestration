@@ -1,5 +1,6 @@
 use rustix::time::{ClockId, clock_gettime};
 use std::time::{Duration, SystemTime};
+use time::OffsetDateTime;
 
 #[cfg(target_os = "macos")]
 const CLOCK: ClockId = ClockId::Monotonic;
@@ -15,6 +16,13 @@ pub(super) fn now() -> Duration {
 pub(super) fn since_1970() -> u64 {
     let elapsed = SystemTime::UNIX_EPOCH.elapsed();
     elapsed.unwrap_or_default().as_secs()
+}
+
+/// Seconds of the calendar clock as a date and time in UTC.
+pub(super) fn utc(since_1970: u64) -> OffsetDateTime {
+    let seconds = i64::try_from(since_1970).ok();
+    let time = seconds.and_then(|seconds| OffsetDateTime::from_unix_timestamp(seconds).ok());
+    time.unwrap_or(OffsetDateTime::UNIX_EPOCH)
 }
 
 #[cfg(test)]

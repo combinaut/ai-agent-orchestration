@@ -32,9 +32,16 @@ fn only_activity_keeps_a_session() {
     let mut sessions = Sessions::default();
     let [read, used] = [1, 2].map(|seed| add(&mut sessions, Some(seed), NOW).unwrap());
     assert!(sessions.load(read, after(299)).is_some());
-    assert!(sessions.touch(used, after(299)));
+    assert_eq!(
+        sessions.remaining(used, after(299)),
+        Some(Duration::from_secs(1))
+    );
+    assert_eq!(
+        sessions.touch(used, after(299)),
+        Some(Duration::from_secs(300))
+    );
     assert!(sessions.load(read, after(300)).is_none());
-    assert!(!sessions.touch(read, after(300)));
+    assert!(sessions.touch(read, after(300)).is_none());
     assert!(sessions.load(used, after(598)).is_some());
 }
 

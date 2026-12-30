@@ -1,4 +1,5 @@
 mod error;
+mod listed;
 
 use super::folder::{Folder, Identity};
 use crate::domain::remote::{DeviceId, DeviceName, MAX_DEVICES, counter_advances};
@@ -11,6 +12,7 @@ use std::{
 use webauthn_rs::prelude::{AuthenticationResult, Passkey};
 
 pub(crate) use error::Error;
+pub(crate) use listed::Listed;
 
 const FILE: &str = "devices.json";
 const LOCK: &str = "devices.lock";

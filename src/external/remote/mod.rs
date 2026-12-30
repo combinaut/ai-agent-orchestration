@@ -8,6 +8,7 @@ mod instance;
 mod jobs;
 mod log;
 mod login;
+mod pages;
 #[cfg(test)]
 mod phone;
 mod server;

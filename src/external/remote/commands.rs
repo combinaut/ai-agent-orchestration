@@ -1,28 +1,16 @@
 //! What the owner does on the machine, with or without a running server.
 use super::{
-    devices::{DeviceFile, Error},
+    devices::{DeviceFile, Error, Listed},
     folder::Folder,
     instance::{self, Off},
     log::{Log, MAX_PAGES},
 };
-use crate::domain::remote::{DeviceId, DeviceName, Event};
+use crate::domain::remote::{DeviceName, Event};
 use std::{io, path::PathBuf, sync::Arc};
-
-pub(crate) struct Listed {
-    pub(crate) name: DeviceName,
-    pub(crate) id: DeviceId,
-    /// Seconds since 1970.
-    pub(crate) paired: u64,
-}
 
 pub(crate) fn devices(state: PathBuf) -> Result<Vec<Listed>, Error> {
     let devices = DeviceFile::of_any_host(Folder::open(state)?).load()?;
-    let listed = devices.into_iter().map(|device| Listed {
-        name: device.name,
-        id: device.id,
-        paired: device.paired,
-    });
-    Ok(listed.collect())
+    Ok(devices.iter().map(Listed::from).collect())
 }
 
 /// A log that cannot be written does not stop a lock-out.

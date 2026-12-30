@@ -129,3 +129,37 @@ fn second_writer_waits_for_a_moment_only() {
     other.join().unwrap();
     assert_eq!(events(&home.path).len(), 2);
 }
+
+#[test]
+fn a_look_shows_the_newest_events_and_the_fill_level() {
+    let home = home(8);
+    home.log.write(Event::Started).unwrap();
+    let first = home.log.read().unwrap();
+    assert_eq!(first.entries.len(), 1);
+    assert!((1..100).contains(&first.percent), "{}", first.percent);
+    while home.log.write(Event::SignedIn(id())).is_ok() {}
+    let full = home.log.read().unwrap();
+    assert_eq!((full.entries.len(), full.percent), (50, 100));
+    let age = OffsetDateTime::now_utc() - full.entries[0].time;
+    assert!(age.whole_seconds() < 60);
+}
+
+#[test]
+fn a_look_starts_with_the_last_event() {
+    let home = home(MAX_PAGES);
+    home.log.write(Event::SignedIn(id())).unwrap();
+    home.log.write(Event::Stopped).unwrap();
+    let entries = home.log.read().unwrap().entries;
+    let shown = entries.into_iter().map(|one| (one.event, one.device));
+    let device = Some(id().uuid().to_string());
+    let expected = [("stopped".into(), None), ("signed in".into(), device)];
+    assert_eq!(shown.collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn a_broken_log_shows_nothing() {
+    let home = home(MAX_PAGES);
+    home.log.write(Event::Started).unwrap();
+    fs::write(home.path.join(FILE), b"no database, ".repeat(99)).unwrap();
+    assert!(home.log.read().is_err());
+}
