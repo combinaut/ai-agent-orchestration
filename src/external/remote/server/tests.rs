@@ -1,7 +1,10 @@
 mod browser;
 
 use super::*;
-use crate::external::remote::phone::Phone;
+use crate::external::remote::{
+    devices::tests::remove,
+    phone::{Phone, VERIFIED, challenge},
+};
 use browser::{Browser, HOST, LOGIN, connect, get, json_body, phone, run, status};
 use serde_json::{Value, json};
 use std::{
@@ -11,9 +14,9 @@ use std::{
 
 #[test]
 fn registering_does_not_sign_in() {
-    run(|addr, code| {
+    run(|addr, own| {
         let mut browser = Browser::open(addr);
-        let options = json_body(&browser.post(&json!({"pair": code})));
+        let options = json_body(&browser.post(&json!({"pair": own.code})));
         let key: Value = phone(1).register(&options);
         assert_eq!(status(&browser.post(&json!({"register": key}))), "200");
         assert_eq!(status(&browser.get("hello")), "403");
@@ -21,9 +24,33 @@ fn registering_does_not_sign_in() {
 }
 
 #[test]
+fn lock_out_ends_a_session_at_the_next_request() {
+    run(|addr, own| {
+        let browser = Browser::signed_in(addr, own);
+        assert_eq!(status(&browser.get("hello")), "200");
+        remove(&own.file, "Phone 1");
+        assert_eq!(status(&browser.get("hello")), "403");
+    });
+}
+
+#[test]
+fn damaged_device_file_stops_every_page() {
+    run(|addr, own| {
+        let browser = Browser::signed_in(addr, own);
+        let saved = std::fs::read(&own.path).unwrap();
+        std::fs::write(&own.path, "half").unwrap();
+        for path in ["", "app.js", "hello"] {
+            assert_eq!(status(&browser.get(path)), "503");
+        }
+        std::fs::write(&own.path, saved).unwrap();
+        assert_eq!(status(&browser.get("hello")), "200");
+    });
+}
+
+#[test]
 fn pairing_code_authorizes_one_start() {
-    run(|addr, code| {
-        for (code, status) in [("fail", 403), (code, 200), (code, 403)] {
+    run(|addr, own| {
+        for (code, status) in [("fail", 403), (&own.code, 200), (&own.code, 403)] {
             let response = Browser::open(addr).post(&json!({"pair": code}));
             assert!(response.starts_with(&format!("HTTP/1.1 {status}")));
         }
@@ -32,19 +59,19 @@ fn pairing_code_authorizes_one_start() {
 
 #[test]
 fn wrong_origin_fails() {
-    run(|addr, code| {
+    run(|addr, own| {
         let mut browser = Browser::open(addr);
         browser.origin = "https://other.example.ts.net";
-        assert_eq!(status(&browser.post(&json!({"pair": code}))), "403");
+        assert_eq!(status(&browser.post(&json!({"pair": own.code}))), "403");
     });
 }
 
 #[test]
 fn wrong_csrf_fails() {
-    run(|addr, code| {
+    run(|addr, own| {
         let mut browser = Browser::open(addr);
         browser.token = "bad".into();
-        assert_eq!(status(&browser.post(&json!({"pair": code}))), "403");
+        assert_eq!(status(&browser.post(&json!({"pair": own.code}))), "403");
     });
 }
 

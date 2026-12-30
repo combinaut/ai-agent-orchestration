@@ -11,8 +11,17 @@ pub(in crate::external::remote) fn device(seed: u8) -> Device {
         id: DeviceId::from_random([seed; 16]),
         name: format!("Phone {seed}").parse().unwrap(),
         paired: 1,
+        counter: 0,
         key: Phone::local(seed).passkey(),
     }
+}
+
+pub(in crate::external::remote) fn remove(file: &DeviceFile, name: &str) {
+    file.change(|devices| {
+        devices.retain(|device| device.name.as_str() != name);
+        Ok(true)
+    })
+    .unwrap();
 }
 
 fn file(home: &TempDir) -> DeviceFile {

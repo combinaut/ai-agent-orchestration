@@ -4,7 +4,7 @@ use uuid::Uuid;
 pub(crate) const MAX_DEVICES: usize = 8;
 const MAX_NAME: usize = 32;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub(crate) struct DeviceId(Uuid);
 
@@ -16,6 +16,11 @@ impl DeviceId {
     pub(crate) fn uuid(self) -> Uuid {
         self.0
     }
+}
+
+/// Passkeys without a counter always send zero.
+pub(crate) fn counter_advances(stored: u32, sent: u32) -> bool {
+    sent > stored || (stored == 0 && sent == 0)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -68,6 +73,20 @@ impl From<DeviceName> for String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counter_moves_forward_or_stays_zero() {
+        for (stored, sent, accepted) in [
+            (0, 0, true),
+            (0, 1, true),
+            (5, 6, true),
+            (5, 5, false),
+            (5, 4, false),
+            (5, 0, false),
+        ] {
+            assert_eq!(counter_advances(stored, sent), accepted, "{stored} {sent}");
+        }
+    }
 
     #[test]
     fn names_are_short_and_printable() {

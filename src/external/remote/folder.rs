@@ -9,6 +9,25 @@ use std::{
 const PRIVATE_FILE: u32 = 0o600;
 const PRIVATE_FOLDER: u32 = 0o700;
 
+#[derive(PartialEq, Eq)]
+pub(super) struct Identity {
+    inode: u64,
+    size: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl Identity {
+    fn of(meta: &Metadata) -> Self {
+        Self {
+            inode: meta.ino(),
+            size: meta.size(),
+            modified: (meta.mtime(), meta.mtime_nsec()),
+            changed: (meta.ctime(), meta.ctime_nsec()),
+        }
+    }
+}
+
 /// A folder that only its owner can open, holding files that only their owner can open.
 #[derive(Clone)]
 pub(super) struct Folder(PathBuf);
@@ -77,6 +96,14 @@ impl Folder {
             return Err(refuse(&self.path(name), "is too large"));
         }
         Ok(Some(bytes))
+    }
+
+    /// Returns `None` for a missing file.
+    pub(super) fn identity(&self, name: &str) -> io::Result<Option<Identity>> {
+        match self.path(name).symlink_metadata() {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            meta => Ok(Some(Identity::of(&meta?))),
+        }
     }
 
     /// The caller holds the lock of the file, so one temporary name is enough.

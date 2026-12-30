@@ -1,5 +1,5 @@
-use super::folder::Folder;
-use crate::domain::remote::{DeviceId, DeviceName, MAX_DEVICES};
+use super::folder::{Folder, Identity};
+use crate::domain::remote::{DeviceId, DeviceName, MAX_DEVICES, counter_advances};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{File, TryLockError},
@@ -7,7 +7,7 @@ use std::{
     path::PathBuf,
     time::{Duration, Instant},
 };
-use webauthn_rs::prelude::Passkey;
+use webauthn_rs::prelude::{AuthenticationResult, Passkey};
 
 const FILE: &str = "devices.json";
 const LOCK: &str = "devices.lock";
@@ -25,6 +25,8 @@ pub(crate) enum Error {
     Full,
     #[error("a device with this name or passkey is paired already")]
     Duplicate,
+    #[error("the device is no longer paired or its counter went back")]
+    Rejected,
     #[error("the device file would be too large")]
     TooLarge,
     #[error(transparent)]
@@ -38,6 +40,8 @@ pub(super) struct Device {
     pub(super) name: DeviceName,
     /// Seconds since 1970.
     pub(super) paired: u64,
+    /// The last counter that the passkey sent.
+    pub(super) counter: u32,
     pub(super) key: Passkey,
 }
 
@@ -97,21 +101,51 @@ impl DeviceFile {
         Ok(stored.devices)
     }
 
-    /// Returns the devices as saved.
-    pub(super) fn add(&self, device: Device) -> Result<Vec<Device>, Error> {
+    /// Saves when the edit reports a change.
+    fn change(
+        &self,
+        edit: impl FnOnce(&mut Vec<Device>) -> Result<bool, Error>,
+    ) -> Result<(), Error> {
         let _lock = self.lock()?;
         let mut devices = self.load()?;
-        if devices.len() >= MAX_DEVICES {
-            return Err(Error::Full);
+        if edit(&mut devices)? {
+            self.save(devices)?;
         }
-        if devices.iter().any(|other| conflicts(&device, other)) {
-            return Err(Error::Duplicate);
-        }
-        devices.push(device);
-        self.save(devices)
+        Ok(())
     }
 
-    fn save(&self, devices: Vec<Device>) -> Result<Vec<Device>, Error> {
+    pub(super) fn add(&self, device: Device) -> Result<(), Error> {
+        self.change(|devices| {
+            if devices.len() >= MAX_DEVICES {
+                return Err(Error::Full);
+            }
+            if devices.iter().any(|other| conflicts(&device, other)) {
+                return Err(Error::Duplicate);
+            }
+            devices.push(device);
+            Ok(true)
+        })
+    }
+
+    /// Returns the device that signed in.
+    pub(super) fn record(&self, result: &AuthenticationResult) -> Result<DeviceId, Error> {
+        let mut signed_in = Err(Error::Rejected);
+        self.change(|devices| {
+            let mut all = devices.iter_mut();
+            let device = all
+                .find(|device| device.key.cred_id() == result.cred_id())
+                .filter(|device| counter_advances(device.counter, result.counter()))
+                .ok_or(Error::Rejected)?;
+            signed_in = Ok(device.id);
+            let changed = device.key.update_credential(result);
+            let advanced = device.counter != result.counter();
+            device.counter = result.counter();
+            Ok(advanced || changed == Some(true))
+        })?;
+        signed_in
+    }
+
+    fn save(&self, devices: Vec<Device>) -> Result<(), Error> {
         let stored = Stored {
             version: VERSION,
             host: self.host.clone(),
@@ -122,7 +156,12 @@ impl DeviceFile {
             return Err(Error::TooLarge);
         }
         self.folder.replace(FILE, &bytes)?;
-        Ok(stored.devices)
+        Ok(())
+    }
+
+    /// Changes with every save.
+    pub(super) fn identity(&self) -> io::Result<Option<Identity>> {
+        self.folder.identity(FILE)
     }
 
     fn lock(&self) -> Result<File, Error> {

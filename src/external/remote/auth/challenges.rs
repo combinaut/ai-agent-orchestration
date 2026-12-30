@@ -1,6 +1,6 @@
 use super::registration::Registration;
 use axum::http::StatusCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use webauthn_rs::prelude::PasskeyAuthentication;
 use webauthn_rs_proto::CollectedClientData;
 
@@ -15,7 +15,7 @@ pub(super) enum Challenge {
 
 struct Open {
     owner: String,
-    started: Instant,
+    started: Duration,
     challenge: Vec<u8>,
     state: Challenge,
 }
@@ -26,14 +26,24 @@ pub(super) struct Challenges(Vec<Open>);
 
 impl Challenges {
     /// Drops expired challenges first.
-    pub(super) fn has_room(&mut self, owner: &str, now: Instant) -> bool {
+    pub(super) fn has_room(&mut self, owner: &str, now: Duration) -> bool {
         self.0
-            .retain(|entry| now.duration_since(entry.started) < LIFETIME);
+            .retain(|entry| now.saturating_sub(entry.started) < LIFETIME);
         let own = self.0.iter().filter(|entry| entry.owner == owner);
         own.count() < MAX_PER_BROWSER && self.0.len() < MAX_OPEN
     }
 
-    pub(super) fn open(&mut self, owner: String, now: Instant, challenge: &[u8], state: Challenge) {
+    pub(super) fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    pub(super) fn open(
+        &mut self,
+        owner: String,
+        now: Duration,
+        challenge: &[u8],
+        state: Challenge,
+    ) {
         self.0.push(Open {
             owner,
             started: now,
@@ -45,7 +55,7 @@ impl Challenges {
     pub(super) fn take(
         &mut self,
         owner: &str,
-        now: Instant,
+        now: Duration,
         client_data: &[u8],
     ) -> Result<Challenge, StatusCode> {
         let client: CollectedClientData =
@@ -56,7 +66,7 @@ impl Challenges {
             .position(|entry| {
                 entry.owner == owner
                     && entry.challenge == client.challenge
-                    && now.duration_since(entry.started) < LIFETIME
+                    && now.saturating_sub(entry.started) < LIFETIME
             })
             .ok_or(StatusCode::FORBIDDEN)?;
         Ok(self.0.swap_remove(index).state)

@@ -1,5 +1,5 @@
 use super::DeviceName;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use subtle::ConstantTimeEq;
 
 const ALPHABET: &[u8; 31] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -39,12 +39,12 @@ impl std::fmt::Display for Code {
 
 pub(crate) struct Pairing {
     open: Option<(Code, DeviceName)>,
-    expires: Instant,
+    expires: Duration,
     attempts: u8,
 }
 
 impl Pairing {
-    pub(crate) fn new(open: Option<(Code, DeviceName)>, now: Instant) -> Self {
+    pub(crate) fn new(open: Option<(Code, DeviceName)>, now: Duration) -> Self {
         Self {
             open,
             expires: now + Duration::from_secs(300),
@@ -52,8 +52,12 @@ impl Pairing {
         }
     }
 
+    pub(crate) fn close(&mut self) {
+        self.open = None;
+    }
+
     /// Returns the name of the device that the code was made for.
-    pub(crate) fn redeem(&mut self, input: &str, now: Instant) -> Option<DeviceName> {
+    pub(crate) fn redeem(&mut self, input: &str, now: Duration) -> Option<DeviceName> {
         if now >= self.expires || self.attempts == 0 {
             return None;
         }
@@ -71,20 +75,20 @@ mod tests {
     const RIGHT: &str = "2222-2222";
     const WRONG: &str = "2222-2223";
 
-    fn pairing(now: Instant) -> Pairing {
+    fn pairing(now: Duration) -> Pairing {
         let code = Code::from_random(&[0; 8]).unwrap();
         Pairing::new(Some((code, "iPhone".parse().unwrap())), now)
     }
 
     #[test]
     fn wrong_code_fails() {
-        let now = Instant::now();
+        let now = Duration::from_secs(1000);
         assert!(pairing(now).redeem(WRONG, now).is_none());
     }
 
     #[test]
     fn typed_spelling_is_free() {
-        let now = Instant::now();
+        let now = Duration::from_secs(1000);
         let code = Code::from_random(&[8, 9, 10, 11, 12, 13, 14, 15]).unwrap();
         assert_eq!(code.to_string(), "ABCD-EFGH");
         for typed in ["ABCD-EFGH", "abcdefgh", " abcd efgh "] {
@@ -104,7 +108,7 @@ mod tests {
 
     #[test]
     fn code_is_single_use() {
-        let now = Instant::now();
+        let now = Duration::from_secs(1000);
         let mut pairing = pairing(now);
         assert!(pairing.redeem(RIGHT, now).is_some());
         assert!(pairing.redeem(RIGHT, now).is_none());
@@ -112,14 +116,14 @@ mod tests {
 
     #[test]
     fn expired_code_fails() {
-        let now = Instant::now();
+        let now = Duration::from_secs(1000);
         let late = now + Duration::from_secs(300);
         assert!(pairing(now).redeem(RIGHT, late).is_none());
     }
 
     #[test]
     fn five_failures_lock_pairing() {
-        let now = Instant::now();
+        let now = Duration::from_secs(1000);
         let mut pairing = pairing(now);
         for _ in 0..5 {
             assert!(pairing.redeem(WRONG, now).is_none());

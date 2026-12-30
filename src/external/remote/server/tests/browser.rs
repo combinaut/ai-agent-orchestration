@@ -12,7 +12,14 @@ pub(super) fn phone(seed: u8) -> Phone {
     }
 }
 
-pub(super) fn run(test: impl FnOnce(SocketAddr, &str) + Send + 'static) {
+/// What only the owner of the machine has.
+pub(super) struct Own {
+    pub(super) code: String,
+    pub(super) file: DeviceFile,
+    pub(super) path: PathBuf,
+}
+
+pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -23,13 +30,17 @@ pub(super) fn run(test: impl FnOnce(SocketAddr, &str) + Send + 'static) {
         let site = Site::new(addr.port(), Some((HOST.into(), "owner@example.org".into()))).unwrap();
         let home = tempfile::tempdir().unwrap();
         let folder = Folder::open(home.path().join("remote")).unwrap();
-        let file = DeviceFile::new(folder, HOST.into());
+        let file = || DeviceFile::new(folder.clone(), HOST.into());
         let name = Some("Phone 1".parse().unwrap());
-        let (auth, code) = auth::Auth::new(phone(1).site(), file, name).unwrap();
-        let code = code.unwrap().to_string();
+        let (auth, code) = auth::Auth::new(phone(1).site(), file(), name, clock::now()).unwrap();
+        let own = Own {
+            code: code.unwrap().to_string(),
+            file: file(),
+            path: home.path().join("remote/devices.json"),
+        };
         let router = http::router(site, auth);
         let server = tokio::spawn(accept(listener, router));
-        tokio::task::spawn_blocking(move || test(addr, &code))
+        tokio::task::spawn_blocking(move || test(addr, &own))
             .await
             .unwrap();
         server.abort();
@@ -105,6 +116,20 @@ impl Browser {
             self.cookie = cookie.into();
         }
         response
+    }
+}
+
+impl Browser {
+    /// Pairs phone 1 and signs in with it.
+    pub(super) fn signed_in(addr: SocketAddr, own: &Own) -> Self {
+        let mut browser = Self::open(addr);
+        let options = json_body(&browser.post(&json!({"pair": own.code})));
+        let key: Value = phone(1).register(&options);
+        assert_eq!(status(&browser.post(&json!({"register": key}))), "200");
+        let options = json_body(&browser.post(&json!("login")));
+        let answer: Value = phone(1).sign(challenge(&options), 1, VERIFIED);
+        assert_eq!(status(&browser.post(&json!({"verify": answer}))), "200");
+        browser
     }
 }
 

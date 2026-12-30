@@ -1,7 +1,9 @@
 mod auth;
+mod clock;
 mod devices;
 mod folder;
 mod http;
+mod jobs;
 #[cfg(test)]
 mod phone;
 mod server;

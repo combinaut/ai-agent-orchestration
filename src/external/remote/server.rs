@@ -1,5 +1,5 @@
 use super::{
-    auth,
+    auth, clock,
     devices::{DeviceFile, Error},
     folder::Folder,
     http,
@@ -12,12 +12,7 @@ use hyper_util::{
     rt::{TokioIo, TokioTimer},
     service::TowerToHyperService,
 };
-use std::{
-    io,
-    path::PathBuf,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{io, path::PathBuf, sync::Arc, time::Duration};
 use tokio::{
     net::{TcpListener, TcpStream},
     sync::Semaphore,
@@ -49,7 +44,7 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
         .and_then(WebauthnBuilder::build)
         .map_err(io::Error::other)?;
     let devices = DeviceFile::new(Folder::open(options.state)?, rp.into());
-    let (auth, code) = auth::Auth::new(webauthn, devices, options.add)?;
+    let (auth, code) = auth::Auth::new(webauthn, devices, options.add, clock::now())?;
     eprintln!("Open {}", site.origin);
     if let Some(code) = code {
         eprintln!("Pairing code: {code}");
@@ -66,7 +61,7 @@ async fn accept(listener: TcpListener, app: Router) -> io::Result<()> {
         let Ok(permit) = permits.clone().try_acquire_owned() else {
             continue;
         };
-        if !rate.allow(Instant::now()) {
+        if !rate.allow(clock::now()) {
             continue;
         }
         let router = app.clone();

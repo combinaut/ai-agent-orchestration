@@ -1,0 +1,72 @@
+use super::{Auth, Challenge, refusal};
+use crate::domain::remote::DeviceId;
+use axum::http::StatusCode;
+use serde_json::{Value, to_value};
+use std::time::Duration;
+use webauthn_rs::prelude::{
+    AuthenticationResult, Passkey, PasskeyAuthentication, PublicKeyCredential,
+};
+
+impl Auth {
+    pub(super) fn login(&self, csrf: String, now: Duration) -> Result<Value, StatusCode> {
+        let mut state = self.state()?;
+        let keys: Vec<Passkey> = state.registry.keys().cloned().collect();
+        if keys.is_empty() {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        if !state.pending.has_room(&csrf, now) || !state.starts.allow(now) {
+            return Err(StatusCode::TOO_MANY_REQUESTS);
+        }
+        let (options, login) = self
+            .rp
+            .start_passkey_authentication(&keys)
+            .map_err(|_| StatusCode::FORBIDDEN)?;
+        let challenge = &options.public_key.challenge;
+        let login = Challenge::Login(login);
+        state.pending.open(csrf, now, challenge, login);
+        to_value(options).map_err(|_| StatusCode::FORBIDDEN)
+    }
+
+    /// Returns the device that signed in.
+    pub(super) fn verify(
+        &self,
+        csrf: &str,
+        response: &PublicKeyCredential,
+        now: Duration,
+    ) -> Result<DeviceId, StatusCode> {
+        let login = self.count_try(csrf, response, now)?;
+        let result = self
+            .rp
+            .finish_passkey_authentication(response, &login)
+            .map_err(|_| StatusCode::FORBIDDEN)?;
+        self.accept(&result)
+    }
+
+    pub(super) fn count_try(
+        &self,
+        csrf: &str,
+        response: &PublicKeyCredential,
+        now: Duration,
+    ) -> Result<PasskeyAuthentication, StatusCode> {
+        let mut state = self.state()?;
+        let client = &response.response.client_data_json;
+        let Challenge::Login(login) = state.pending.take(csrf, now, client)? else {
+            return Err(StatusCode::FORBIDDEN);
+        };
+        let mut devices = state.registry.devices.iter();
+        let device = devices
+            .find(|device| device.key.cred_id() == response.get_credential_id())
+            .map(|device| device.id);
+        if !state.tries.allow(device, now) {
+            return Err(StatusCode::TOO_MANY_REQUESTS);
+        }
+        Ok(login)
+    }
+
+    /// Reads the device file again, so a device that left during the check stays out.
+    pub(super) fn accept(&self, result: &AuthenticationResult) -> Result<DeviceId, StatusCode> {
+        let device = self.file.record(result).map_err(|e| refusal(&e))?;
+        self.state()?.tries.forget(device);
+        Ok(device)
+    }
+}
