@@ -121,17 +121,20 @@ fn extract_rows(text: &mut String) -> io::Result<String> {
     let Some((left, body)) = extract(text, "rows")? else {
         return Ok(String::new());
     };
-    let mut rows = body
+    let mut fields = body
         .parse::<toml_edit::DocumentMut>()
         .map_err(io::Error::other)?;
-    let mut fields = toml_edit::DocumentMut::new();
-    rows.retain(|key, item| {
-        if item.is_table() || item.is_array_of_tables() {
-            return true;
-        }
-        fields.insert(key, item.clone());
-        false
-    });
+    let mut rows = toml_edit::DocumentMut::new();
+    if let Some(sidebar) = fields
+        .get_mut("ui")
+        .and_then(toml_edit::Item::as_table_mut)
+        .and_then(|ui| ui.remove("sidebar"))
+    {
+        let mut ui = toml_edit::Table::new();
+        ui.set_implicit(true);
+        ui.insert("sidebar", sidebar);
+        rows.insert("ui", toml_edit::Item::Table(ui));
+    }
     text.insert_str(left, &fields.to_string());
     Ok(rows.to_string())
 }
@@ -141,7 +144,8 @@ fn extract_colours(text: &mut String) -> io::Result<String> {
         return Ok(String::new());
     };
     let data = parse(&body)?;
-    if data.len() == 1 && data.get("theme").and_then(|t| t.get("custom")).is_some() {
+    let theme = data.get("theme").and_then(toml::Value::as_table);
+    if data.len() == 1 && theme.is_some_and(|t| t.len() == 1 && t.contains_key("custom")) {
         return Ok(body);
     }
     text.insert_str(left, &body);

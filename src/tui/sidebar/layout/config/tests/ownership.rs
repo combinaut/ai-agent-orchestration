@@ -20,6 +20,7 @@ fn duplicates() -> impl Iterator<Item = (String, &'static str)> {
     [
         ("System", "auto_switch = false\nname = 'nord'"),
         ("Dark", "name = 'nord'"),
+        ("Dark", "auto_switch = true"),
     ]
     .into_iter()
     .flat_map(|(theme, user)| {
@@ -41,6 +42,42 @@ fn without_records(text: &str) -> String {
     text.split_inclusive('\n')
         .filter(|line| !line.starts_with("# orch values: "))
         .collect()
+}
+
+#[test]
+fn palette_keeps_personal_theme_and_colour_together() {
+    let old = "# >>> combinaut.agents palette\n[theme]\nname = 'nord'\n[theme.custom]\nsidebar_bg = '#123456'\n# <<< combinaut.agents palette\n";
+    let expected = parse(old).unwrap();
+    for theme in ["Dark", "Light", "System"] {
+        let result = refresh(old, theme, "Slate");
+        assert_eq!(parse(&result).unwrap()["theme"], expected["theme"]);
+    }
+}
+
+#[test]
+fn rows_expose_personal_theme_before_appearance() {
+    let old = "# >>> combinaut.agents rows\n[theme]\nname = 'nord'\n[ui.sidebar.agents]\nrow_gap = 3\n# <<< combinaut.agents rows\n";
+    let result = refresh(old, "Dark", "Slate");
+    let data = parse(&result).unwrap();
+    assert_eq!(data["theme"]["name"].as_str(), Some("nord"));
+    assert!(data["theme"].get("custom").is_none());
+    assert_eq!(
+        data["ui"]["sidebar"]["agents"]["row_gap"].as_integer(),
+        Some(3)
+    );
+}
+
+#[test]
+fn rows_expose_personal_ui_settings_before_tabs() {
+    let old = "# >>> combinaut.agents rows\n[ui]\nsidebar_width = 40\n[ui.sidebar.agents]\nrow_gap = 3\n# <<< combinaut.agents rows\n";
+    let result = refresh(old, "Dark", "Slate");
+    let data = parse(&result).unwrap();
+    assert_eq!(data["ui"]["sidebar_width"].as_integer(), Some(40));
+    assert_eq!(
+        data["ui"]["sidebar"]["agents"]["row_gap"].as_integer(),
+        Some(3)
+    );
+    assert!(data["ui"].get("tab_bar_right").is_some());
 }
 
 #[test]
