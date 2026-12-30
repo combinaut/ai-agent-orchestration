@@ -1,4 +1,6 @@
 use super::{DIRECT, Kit, script};
+#[path = "update_transfer/output.rs"]
+mod output;
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use std::{
     fs,
@@ -49,6 +51,24 @@ impl Drop for Transfer {
 }
 
 fn launch(installer: bool, stall: &str, stderr: Stdio) -> Transfer {
+    respond(start(installer, stall, stderr, |_, _| {}))
+}
+
+fn respond(mut transfer: Transfer) -> Transfer {
+    write!(
+        transfer.stream,
+        "HTTP/1.1 200 OK\r\nContent-Length: 12288\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    transfer
+}
+
+fn start(
+    installer: bool,
+    stall: &str,
+    stderr: Stdio,
+    configure: impl FnOnce(&Kit, &mut Command),
+) -> Transfer {
     let kit = Kit::new(DIRECT);
     let mut bytes = fs::read(kit.file("download")).unwrap();
     bytes.resize(12288, b' ');
@@ -57,15 +77,17 @@ fn launch(installer: bool, stall: &str, stderr: Stdio) -> Transfer {
     let address = listener.local_addr().unwrap();
     let mut cmd = command(&kit, installer);
     script(&kit.file("curl"), CURL);
-    let child = cmd
-        .env("STALL", stall)
+    cmd.env("STALL", stall)
         .env("SERVER", format!("http://{address}/orch"))
         .stdout(Stdio::null())
-        .stderr(stderr)
-        .spawn()
-        .unwrap();
-    let stream = accept(&listener);
-    Transfer { kit, child, stream }
+        .stderr(stderr);
+    configure(&kit, &mut cmd);
+    let child = cmd.spawn().unwrap();
+    Transfer {
+        kit,
+        child,
+        stream: accept(&listener),
+    }
 }
 
 fn command(kit: &Kit, installer: bool) -> Command {
@@ -88,7 +110,7 @@ fn command(kit: &Kit, installer: bool) -> Command {
 fn accept(listener: &TcpListener) -> TcpStream {
     listener.set_nonblocking(true).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
-    let mut stream = loop {
+    let stream = loop {
         match listener.accept() {
             Ok((connection, _)) => break connection,
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => (),
@@ -105,11 +127,6 @@ fn accept(listener: &TcpListener) -> TcpStream {
     while lines.read_line(&mut line).unwrap() > 2 {
         line.clear();
     }
-    write!(
-        stream,
-        "HTTP/1.1 200 OK\r\nContent-Length: 12288\r\nConnection: close\r\n\r\n"
-    )
-    .unwrap();
     stream
 }
 
@@ -140,25 +157,6 @@ impl Transfer {
             );
         }
         stderr
-    }
-}
-
-#[test]
-fn slow_transfer_finishes() {
-    for installer in [true, false] {
-        let mut transfer = launch(installer, "2", Stdio::piped());
-        let started = Instant::now();
-        let bytes = fs::read(transfer.kit.file("download")).unwrap();
-        transfer.stream.write_all(&bytes).unwrap();
-        let output = transfer.finish(true);
-        assert_eq!(
-            output.matches("Downloading orch").count(),
-            1,
-            "installer={installer}: {output}"
-        );
-        assert!(!output.contains(['\r', '\x1b']));
-        assert!(started.elapsed() > Duration::from_secs(3));
-        assert_eq!(fs::read(&transfer.kit.exe).unwrap(), bytes);
     }
 }
 

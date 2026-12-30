@@ -2,7 +2,7 @@ use crate::external::{settings, update};
 use serde_json::json;
 use std::{
     cell::Cell,
-    io::{self, IsTerminal},
+    io::{self, IsTerminal, Write},
     process::ExitCode,
 };
 
@@ -39,23 +39,23 @@ fn apply() -> io::Result<()> {
     let active = Cell::new(false);
     let clear = || {
         if active.replace(false) && terminal {
-            eprint!("\r\x1b[K");
+            let _ = write!(io::stderr(), "\r\x1b[K");
         }
     };
     let result = update::apply(None, |line| {
         if !line.starts_with("Downloading orch  ") {
             clear();
-            println!("{line}");
+            let _ = writeln!(io::stdout(), "{line}");
         } else if terminal {
             active.set(true);
-            eprint!("\r\x1b[K{line}");
+            let _ = write!(io::stderr(), "\r\x1b[K{line}");
         } else if !active.replace(true) {
-            eprintln!("Downloading orch...");
+            let _ = writeln!(io::stderr(), "Downloading orch...");
         }
     });
     clear();
     if let Some((release, _)) = result? {
-        println!("Updated to {}.", release.tag_name);
+        let _ = writeln!(io::stdout(), "Updated to {}.", release.tag_name);
     }
     Ok(())
 }

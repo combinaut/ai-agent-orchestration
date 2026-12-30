@@ -3,7 +3,7 @@
 main() {
   set -eu
   clear_progress() {
-    if [ "$shown" = terminal ]; then printf '\r\033[K' >&2; fi
+    if [ "$shown" = terminal ]; then printf '\r\033[K' >&2 || :; fi
   }
 
   show_progress() {
@@ -13,7 +13,7 @@ main() {
       return
     fi
     local size=0
-    if [ -f "$stage/orch" ]; then size=$(wc -c < "$stage/orch"); fi
+    if [ -f "$stage/orch" ]; then size=$(wc -c < "$stage/orch") || size=0; fi
     if [ "$size" -gt 0 ] && [ -z "$total" ]; then
       total=$(awk '
         /^HTTP\// { length_bytes=0; chunked=0 }
@@ -45,24 +45,26 @@ main() {
     curl -qfsSL --proto '=https' --max-redirs 5 --connect-timeout 30 --speed-limit 1024 --speed-time 60 \
       --dump-header "$stage/headers" --max-filesize 209715200 -o "$stage/orch" "$url" 2> "$stage/error" &
     pid=$!
+    trap '' PIPE
     trap 'cancel_download 129' HUP
     trap 'cancel_download 130' INT
     trap 'cancel_download 143' TERM
     while kill -0 "$pid" 2> /dev/null; do
       if [ "$SECONDS" -ge "$next" ]; then
-        show_progress
+        show_progress || :
         next=$((SECONDS + 1))
       fi
-      sleep 0.1
+      sleep 0.1 || sleep 1 || break
     done
     status=0
     wait "$pid" || status=$?
     trap - HUP INT TERM
     clear_progress
-    cat "$stage/error" >&2
+    cat "$stage/error" >&2 || :
     if [ "$status" = 28 ]; then
-      echo 'The download stalled or could not connect. Check your connection and run it again.' >&2
+      echo 'The download stalled or could not connect. Check your connection and run it again.' >&2 || :
     fi
+    trap - PIPE
     return "$status"
   }
 

@@ -10,6 +10,25 @@ use std::{
 const LINE: &str = "You can close this. The update keeps going.";
 const CHECKING: &str = "Checking model and tool updates...";
 
+#[test]
+fn hint_stays_inside_the_settings_page_beside_the_sidebar() {
+    use ratatui::{Terminal, backend::TestBackend, layout::Rect};
+    let mut app = super::demo_offer();
+    let (job, gate) = gated_job("read _");
+    app.job = Some(job);
+    let mut terminal = Terminal::new(TestBackend::new(72, 14)).unwrap();
+    terminal
+        .draw(|frame| app.paint_tab(frame, Rect::new(23, 0, 49, 14)))
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    let row = (0..72)
+        .map(|x| buffer[(x, 13)].symbol())
+        .collect::<String>();
+    assert_eq!(row.trim_end(), format!("{}{}", " ".repeat(24), LINE));
+    drop(gate);
+    wait_done(&mut app);
+}
+
 fn midpoint_twice(screen: &str, label: &str) -> usize {
     let row = screen.lines().find(|row| row.contains(label)).unwrap();
     2 * row.find(label).unwrap() + label.len()
