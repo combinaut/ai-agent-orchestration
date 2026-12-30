@@ -62,8 +62,12 @@ impl Site {
     }
 }
 
+async fn bind(port: u16) -> io::Result<TcpListener> {
+    TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await
+}
+
 pub(crate) async fn serve(port: u16, serve: Option<(String, String)>) -> io::Result<()> {
-    let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+    let listener = bind(port).await?;
     let site = Site::new(listener.local_addr()?.port(), serve)?;
     let url = Url::parse(&site.origin).map_err(io::Error::other)?;
     let rp = url
@@ -111,3 +115,13 @@ async fn connection(stream: TcpStream, router: Router) {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn listener_binds_loopback() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let listener = runtime.block_on(bind(0)).unwrap();
+    assert!(listener.local_addr().unwrap().ip().is_loopback());
+}

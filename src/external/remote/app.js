@@ -33,9 +33,18 @@ async function login() {
     document.querySelector("main").textContent = await result.text();
 }
 
-for (const [selector, action] of [["#pair", pair], ["#login", login]]) {
-    document.querySelector(selector).onclick = () => {
+const pairButton = document.querySelector("#pair");
+const loginButton = document.querySelector("#login");
+for (const [button, action] of [[pairButton, pair], [loginButton, login]]) {
+    button.onclick = async () => {
+        pairButton.disabled = loginButton.disabled = true;
         statusLine.textContent = "";
-        action().catch(() => { statusLine.textContent = "Could not verify. Check the code or retry sign-in."; });
+        try {
+            await action();
+        } catch {
+            statusLine.textContent = "Could not verify. Check the code or retry sign-in.";
+        } finally {
+            pairButton.disabled = loginButton.disabled = false;
+        }
     };
 }

@@ -120,16 +120,20 @@ async fn authenticate(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)??;
     if verify {
-        session
-            .cycle_id()
-            .await
-            .map_err(|_| StatusCode::FORBIDDEN)?;
-        session
-            .insert("verified", true)
-            .await
-            .map_err(|_| StatusCode::FORBIDDEN)?;
+        finish_login(&session).await?;
     }
     Ok(Json(value))
+}
+
+async fn finish_login(session: &Session) -> Result<(), StatusCode> {
+    session
+        .cycle_id()
+        .await
+        .map_err(|_| StatusCode::FORBIDDEN)?;
+    session
+        .insert("verified", true)
+        .await
+        .map_err(|_| StatusCode::FORBIDDEN)
 }
 
 async fn hello(session: Session) -> Result<&'static str, StatusCode> {
@@ -142,4 +146,30 @@ async fn hello(session: Session) -> Result<&'static str, StatusCode> {
         return Err(StatusCode::FORBIDDEN);
     }
     Ok("hello")
+}
+
+#[test]
+fn sign_in_rotates_session_and_rejects_old_cookie() {
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let store = Arc::new(Store::default());
+            let session = Session::new(None, store.clone(), None);
+            session.insert("csrf", "token").await.unwrap();
+            session.save().await.unwrap();
+            let old = session.id().unwrap();
+            finish_login(&session).await.unwrap();
+            session.save().await.unwrap();
+            let current = session.id().unwrap();
+            assert_ne!(old, current);
+            assert_eq!(
+                hello(Session::new(Some(current), store.clone(), None)).await,
+                Ok("hello")
+            );
+            assert_eq!(
+                hello(Session::new(Some(old), store, None)).await,
+                Err(StatusCode::FORBIDDEN)
+            );
+        });
 }

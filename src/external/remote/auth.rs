@@ -142,6 +142,34 @@ mod tests {
     }
 
     #[test]
+    fn sixth_failed_verification_is_rate_limited() {
+        let mut auth = pending();
+        auth.key = Some(
+            serde_json::from_value(serde_json::json!({"cred": {
+                "cred_id": "AQ", "counter": 0, "user_verified": true,
+                "backup_eligible": false, "backup_state": false,
+                "registration_policy": "required", "extensions": {},
+                "attestation": {"data": "None", "metadata": "None"},
+                "attestation_format": "none",
+                "cred": {"type_": "ES256", "key": {"EC_EC2": {
+                    "curve": "SECP256R1", "x": [0], "y": [0]
+                }}}
+            }}))
+            .unwrap(),
+        );
+        let assertion: PublicKeyCredential = serde_json::from_value(serde_json::json!({
+            "id": "AQ", "rawId": "AQ", "type": "public-key",
+            "response": {"clientDataJSON": "AQ", "authenticatorData": "AQ", "signature": "AQ"}
+        }))
+        .unwrap();
+        for expected in [403, 403, 403, 403, 403, 429] {
+            auth.process("owner".into(), Request::Login).unwrap();
+            let result = auth.process("owner".into(), Request::Verify(Box::new(assertion.clone())));
+            assert_eq!(result.unwrap_err().as_u16(), expected);
+        }
+    }
+
+    #[test]
     fn challenge_is_bound_to_its_browser() {
         let mut auth = pending();
         assert!(auth.take("other", Instant::now()).is_err());

@@ -13,7 +13,7 @@ fn run(test: impl FnOnce(SocketAddr) + Send + 'static) {
         .build()
         .unwrap();
     runtime.block_on(async {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener = bind(0).await.unwrap();
         let addr = listener.local_addr().unwrap();
         let site = Site::new(addr.port(), Some((HOST.into(), "owner@example.org".into()))).unwrap();
         let url = Url::parse(&site.origin).unwrap();
@@ -108,6 +108,14 @@ fn wrong_csrf_fails() {
 #[test]
 fn forged_identity_cannot_read_hello() {
     run(|addr| assert!(get(addr, "hello", HOST, LOGIN).starts_with("HTTP/1.1 403")));
+}
+
+#[test]
+fn duplicate_login_is_forbidden() {
+    run(|addr| {
+        let response = get(addr, "", HOST, &format!("{LOGIN}{LOGIN}"));
+        assert!(response.starts_with("HTTP/1.1 403"));
+    });
 }
 
 #[test]
