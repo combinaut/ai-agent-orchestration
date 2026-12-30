@@ -1,0 +1,105 @@
+use super::*;
+
+pub(super) const HOST: &str = "test.example.ts.net";
+pub(super) const ORIGIN: &str = "https://test.example.ts.net";
+pub(super) const LOGIN: &str = "Tailscale-User-Login: owner@example.org\r\n";
+
+pub(super) fn run(test: impl FnOnce(SocketAddr) + Send + 'static) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let listener = bind(0).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let site = Site::new(addr.port(), Some((HOST.into(), "owner@example.org".into()))).unwrap();
+        let url = Url::parse(&site.origin).unwrap();
+        let rp = WebauthnBuilder::new(HOST, &url).unwrap().build().unwrap();
+        let router = http::router(site, auth::Auth::new(rp, "code".into()));
+        let server = tokio::spawn(accept(listener, router));
+        tokio::task::spawn_blocking(move || test(addr))
+            .await
+            .unwrap();
+        server.abort();
+    });
+}
+
+pub(super) fn connect(addr: SocketAddr) -> Client {
+    let stream = Client::connect_timeout(&addr, Duration::from_secs(2)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    stream
+}
+
+pub(super) fn exchange(addr: SocketAddr, request: &str) -> String {
+    let mut stream = connect(addr);
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    response
+}
+
+pub(super) fn get(addr: SocketAddr, path: &str, host: &str, login: &str) -> String {
+    exchange(
+        addr,
+        &format!("GET /{path} HTTP/1.1\r\nHost: {host}\r\n{login}\r\n"),
+    )
+}
+
+pub(super) struct Browser {
+    pub(super) addr: SocketAddr,
+    pub(super) origin: &'static str,
+    pub(super) cookie: String,
+    pub(super) token: String,
+}
+
+fn between<'a>(text: &'a str, start: &str, end: char) -> Option<&'a str> {
+    text.split_once(start)?.1.split(end).next()
+}
+
+impl Browser {
+    pub(super) fn open(addr: SocketAddr) -> Self {
+        let page = get(addr, "", HOST, LOGIN);
+        let part = |start, end| between(&page, start, end).unwrap().to_owned();
+        Self {
+            addr,
+            origin: ORIGIN,
+            cookie: part("set-cookie: ", ';'),
+            token: part("name=\"csrf\" content=\"", '"'),
+        }
+    }
+
+    pub(super) fn get(&self, path: &str) -> String {
+        get(
+            self.addr,
+            path,
+            HOST,
+            &format!("{LOGIN}Cookie: {}\r\n", self.cookie),
+        )
+    }
+
+    pub(super) fn post(&mut self, body: &Value) -> String {
+        let (origin, cookie, token) = (self.origin, &self.cookie, &self.token);
+        let body = body.to_string();
+        let response = exchange(
+            self.addr,
+            &format!(
+                "POST /auth HTTP/1.1\r\nHost: {HOST}\r\n{LOGIN}Cookie: {cookie}\r\nOrigin: {origin}\r\nX-CSRF: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            ),
+        );
+        if let Some(cookie) = between(&response, "set-cookie: ", ';') {
+            self.cookie = cookie.into();
+        }
+        response
+    }
+}
+
+pub(super) fn status(response: &str) -> &str {
+    response.split(' ').nth(1).unwrap()
+}
+
+pub(super) fn json_body(response: &str) -> Value {
+    serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
