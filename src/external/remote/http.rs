@@ -2,11 +2,10 @@ use super::{
     auth::{Auth, Reply, Request},
     clock,
     jobs::Jobs,
-    secret,
+    login,
     site::Site,
     store::Store,
 };
-use crate::domain::remote::DeviceId;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Request as HttpRequest, State},
@@ -15,30 +14,53 @@ use axum::{
     response::{Html, Response},
     routing::{get, post},
 };
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::SameSite};
 
 const CSP: &str = "default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
 #[derive(Clone)]
-struct App {
+pub(super) struct App {
     site: Arc<Site>,
     auth: Arc<Auth>,
     jobs: Jobs,
+    pub(super) sessions: Store,
 }
 
-pub(super) fn router(site: Site, auth: Auth) -> Router {
-    let app = App {
-        site: Arc::new(site),
-        auth: Arc::new(auth),
-        jobs: Jobs::default(),
-    };
-    let sessions = SessionManagerLayer::new(Store::default())
+impl App {
+    pub(super) fn new(site: Site, auth: Auth) -> Self {
+        Self {
+            site: Arc::new(site),
+            auth: Arc::new(auth),
+            jobs: Jobs::default(),
+            sessions: Store::default(),
+        }
+    }
+
+    /// Ends the sessions of devices that left, once per second.
+    pub(super) async fn follow_devices(self) {
+        loop {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            self.end_left_sessions();
+        }
+    }
+
+    /// Changes nothing while the device file cannot be read; every request is refused then.
+    fn end_left_sessions(&self) {
+        let (Ok(paired), Ok(mut sessions)) = (self.auth.paired(), self.sessions.sessions()) else {
+            return;
+        };
+        sessions.sweep(&paired, clock::now());
+    }
+}
+
+pub(super) fn router(app: App) -> Router {
+    let sessions = SessionManagerLayer::new(app.sessions.clone())
         .with_name("__Host-hello")
         .with_secure(true)
         .with_http_only(true)
         .with_same_site(SameSite::Strict)
-        .with_expiry(Expiry::OnInactivity(time::Duration::minutes(5)));
+        .with_expiry(Expiry::OnSessionEnd);
     Router::new()
         .route("/", get(page))
         .route(
@@ -51,6 +73,7 @@ pub(super) fn router(site: Site, auth: Auth) -> Router {
             }),
         )
         .route("/auth", post(authenticate))
+        .route("/signout", post(sign_out))
         .route("/hello", get(hello))
         .layer(DefaultBodyLimit::max(32768))
         .layer(sessions)
@@ -94,23 +117,16 @@ async fn guard(
 }
 
 async fn page(session: Session) -> Result<Html<String>, StatusCode> {
-    let csrf = if let Some(value) = session
-        .get::<String>("csrf")
-        .await
-        .map_err(|_| StatusCode::FORBIDDEN)?
-    {
-        value
-    } else {
-        let token = secret().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        session
-            .insert("csrf", &token)
-            .await
-            .map_err(|_| StatusCode::FORBIDDEN)?;
-        token
-    };
+    let csrf = login::open(&session).await?;
     Ok(Html(
         include_str!("index.html").replace("CSRF_TOKEN", &csrf),
     ))
+}
+
+async fn checked_csrf(session: &Session, headers: &HeaderMap) -> Result<String, StatusCode> {
+    let csrf = login::csrf(session).await?;
+    let sent = exact(headers, "x-csrf", &csrf);
+    sent.then_some(csrf).ok_or(StatusCode::FORBIDDEN)
 }
 
 async fn authenticate(
@@ -119,71 +135,30 @@ async fn authenticate(
     headers: HeaderMap,
     Json(request): Json<Request>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let csrf = session
-        .get::<String>("csrf")
-        .await
-        .map_err(|_| StatusCode::FORBIDDEN)?
-        .ok_or(StatusCode::FORBIDDEN)?;
-    if !exact(&headers, "x-csrf", &csrf) {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    let csrf = checked_csrf(&session, &headers).await?;
     let work = move || app.auth.process(csrf, request, clock::now());
     match app.jobs.run(work).await?? {
         Reply::Json(value) => Ok(Json(value)),
         Reply::SignedIn(device) => {
-            finish_login(&session, device).await?;
+            login::sign_in(&session, device).await?;
             Ok(Json(serde_json::Value::Null))
         }
     }
 }
 
-async fn finish_login(session: &Session, device: DeviceId) -> Result<(), StatusCode> {
-    session
-        .cycle_id()
-        .await
-        .map_err(|_| StatusCode::FORBIDDEN)?;
-    session
-        .insert("device", device)
-        .await
-        .map_err(|_| StatusCode::FORBIDDEN)
-}
-
-async fn signed_in(session: &Session) -> Result<DeviceId, StatusCode> {
-    let device = session.get::<DeviceId>("device").await;
-    device.ok().flatten().ok_or(StatusCode::FORBIDDEN)
+async fn sign_out(session: Session, headers: HeaderMap) -> Result<Json<()>, StatusCode> {
+    login::device(&session).await?;
+    checked_csrf(&session, &headers).await?;
+    let ended = session.flush().await;
+    ended.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(()))
 }
 
 async fn hello(State(app): State<App>, session: Session) -> Result<&'static str, StatusCode> {
-    let device = signed_in(&session).await?;
-    if !app.auth.is_paired(device)? {
+    let device = login::device(&session).await?;
+    if !app.auth.paired()?.contains(&device) {
         return Err(StatusCode::FORBIDDEN);
     }
+    login::renew(&session, &app.sessions, clock::now())?;
     Ok("hello")
-}
-
-#[test]
-fn sign_in_rotates_session_and_rejects_old_cookie() {
-    tokio::runtime::Builder::new_current_thread()
-        .build()
-        .unwrap()
-        .block_on(async {
-            let device = DeviceId::from_random([1; 16]);
-            let store = Arc::new(Store::default());
-            let session = Session::new(None, store.clone(), None);
-            session.insert("csrf", "token").await.unwrap();
-            session.save().await.unwrap();
-            let old = session.id().unwrap();
-            finish_login(&session, device).await.unwrap();
-            session.save().await.unwrap();
-            let current = session.id().unwrap();
-            assert_ne!(old, current);
-            assert_eq!(
-                signed_in(&Session::new(Some(current), store.clone(), None)).await,
-                Ok(device)
-            );
-            assert_eq!(
-                signed_in(&Session::new(Some(old), store, None)).await,
-                Err(StatusCode::FORBIDDEN)
-            );
-        });
 }

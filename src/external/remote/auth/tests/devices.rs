@@ -46,9 +46,27 @@ fn device_locked_out_during_its_check_stays_out() {
 }
 
 #[test]
+fn lock_out_during_a_registration_check_keeps_the_new_device_out() {
+    let (auth, code) = paired_with_open_code();
+    let options = options(
+        auth.process("owner".into(), Request::Pair(code), NOW)
+            .unwrap(),
+    );
+    let key: RegisterPublicKeyCredential = Phone::local(2).register(&options);
+    let (registration, seen) = auth.take_registration("owner", &key, NOW).unwrap();
+    let checked = auth
+        .rp
+        .finish_passkey_registration(&key, &registration.state);
+    remove(&auth.file, "Phone 1");
+    let saved = auth.save_device(registration, checked.unwrap(), &seen);
+    assert_eq!(saved, Err(StatusCode::FORBIDDEN));
+    assert!(auth.file.load().unwrap().is_empty());
+}
+
+#[test]
 fn lock_out_ends_open_challenges_and_the_code() {
     let (auth, code) = paired_with_open_code();
-    auth.file.add(device(3)).unwrap();
+    auth.file.add(device(3), &[]).unwrap();
     let challenge = start(&auth, "owner");
     remove(&auth.file, "Phone 3");
     assert_eq!(verify(&auth, "owner", &challenge, 1), FORBIDDEN);
@@ -93,7 +111,7 @@ fn no_code_for_a_taken_name_or_a_ninth_device() {
     assert!(matches!(add("phone 1"), Err(Error::Duplicate)));
     for seed in 2..=8 {
         add("New").unwrap();
-        file(&first.home).add(device(seed)).unwrap();
+        file(&first.home).add(device(seed), &[]).unwrap();
     }
     assert!(matches!(add("New"), Err(Error::Full)));
 }

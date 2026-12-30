@@ -1,4 +1,5 @@
 mod browser;
+mod sessions;
 
 use super::*;
 use crate::external::remote::{
@@ -127,7 +128,7 @@ fn overload_refuses_excess_then_recovers() {
             stream.read_to_string(&mut response).unwrap();
             assert!(response.starts_with("HTTP/1.1 200"));
         }
-        assert!(get(addr, "", HOST, LOGIN).starts_with("HTTP/1.1 200"));
+        assert!(get(addr, "app.js", HOST, LOGIN).starts_with("HTTP/1.1 200"));
     });
 }
 

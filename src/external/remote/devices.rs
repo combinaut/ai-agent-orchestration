@@ -114,8 +114,13 @@ impl DeviceFile {
         Ok(())
     }
 
-    pub(super) fn add(&self, device: Device) -> Result<(), Error> {
+    /// Refuses when one of the `seen` devices is gone.
+    pub(super) fn add(&self, device: Device, seen: &[DeviceId]) -> Result<(), Error> {
         self.change(|devices| {
+            let paired = |id: &DeviceId| devices.iter().any(|device| device.id == *id);
+            if !seen.iter().all(paired) {
+                return Err(Error::Rejected);
+            }
             if devices.len() >= MAX_DEVICES {
                 return Err(Error::Full);
             }

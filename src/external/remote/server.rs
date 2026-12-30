@@ -49,7 +49,9 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     if let Some(code) = code {
         eprintln!("Pairing code: {code}");
     }
-    accept(listener, http::router(site, auth)).await?;
+    let app = http::App::new(site, auth);
+    tokio::spawn(app.clone().follow_devices());
+    accept(listener, http::router(app)).await?;
     Ok(())
 }
 

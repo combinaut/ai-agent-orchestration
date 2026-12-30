@@ -4,7 +4,7 @@ use crate::external::remote::devices::tests::device;
 #[test]
 fn failed_tries_block_one_device_only() {
     let auth = paired();
-    auth.file.add(device(2)).unwrap();
+    auth.file.add(device(2), &[]).unwrap();
     for n in 0..10 {
         let challenge = start(&auth, "owner");
         let mut credential: PublicKeyCredential = Phone::local(1).sign(&challenge, 1, VERIFIED);

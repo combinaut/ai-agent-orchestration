@@ -93,9 +93,9 @@ impl Auth {
         }
     }
 
-    pub(super) fn is_paired(&self, device: DeviceId) -> Result<bool, StatusCode> {
+    pub(super) fn paired(&self) -> Result<Vec<DeviceId>, StatusCode> {
         let state = self.state()?;
-        Ok(state.registry.devices.iter().any(|one| one.id == device))
+        Ok(state.registry.devices.iter().map(|one| one.id).collect())
     }
 
     /// Fails while the device file cannot be read.

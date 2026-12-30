@@ -4,9 +4,11 @@ mod devices;
 mod folder;
 mod http;
 mod jobs;
+mod login;
 #[cfg(test)]
 mod phone;
 mod server;
+mod sessions;
 mod site;
 mod store;
 

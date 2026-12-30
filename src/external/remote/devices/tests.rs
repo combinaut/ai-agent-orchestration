@@ -35,7 +35,7 @@ fn names(devices: &[Device]) -> Vec<&str> {
 
 fn one_saved(home: &TempDir) -> (DeviceFile, Value) {
     let file = file(home);
-    file.add(device(1)).unwrap();
+    file.add(device(1), &[]).unwrap();
     let text = fs::read(file.folder.path(FILE)).unwrap();
     (file, serde_json::from_slice(&text).unwrap())
 }
@@ -44,8 +44,8 @@ fn one_saved(home: &TempDir) -> (DeviceFile, Value) {
 fn devices_survive_a_restart() {
     let home = tempfile::tempdir().unwrap();
     assert!(file(&home).load().unwrap().is_empty());
-    file(&home).add(device(1)).unwrap();
-    file(&home).add(device(2)).unwrap();
+    file(&home).add(device(1), &[]).unwrap();
+    file(&home).add(device(2), &[]).unwrap();
     assert_eq!(names(&file(&home).load().unwrap()), ["Phone 1", "Phone 2"]);
 }
 
@@ -55,7 +55,7 @@ fn a_change_leaves_the_old_file_whole() {
     let (file, before) = one_saved(&home);
     let mut old = file.folder.open_or_create(FILE).unwrap();
     fs::write(file.folder.path("devices.json.tmp"), "half").unwrap();
-    file.add(device(2)).unwrap();
+    file.add(device(2), &[]).unwrap();
     let mut text = String::new();
     old.read_to_string(&mut text).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), before);
@@ -67,7 +67,7 @@ fn eight_devices_are_the_limit() {
     let home = tempfile::tempdir().unwrap();
     let file = file(&home);
     for seed in 1..=16 {
-        let added = file.add(device(seed));
+        let added = file.add(device(seed), &[]);
         assert_eq!(added.is_ok(), seed <= 8, "{seed}");
         assert!(seed <= 8 || matches!(added, Err(Error::Full)));
     }
@@ -87,7 +87,7 @@ fn a_name_or_key_is_paired_once() {
         ..device(2)
     };
     for other in [same_name, same_key] {
-        assert!(matches!(file.add(other), Err(Error::Duplicate)));
+        assert!(matches!(file.add(other, &[]), Err(Error::Duplicate)));
     }
 }
 
@@ -108,7 +108,7 @@ fn changed_content_is_refused_and_kept() {
         let text = changed.to_string();
         fs::write(file.folder.path(FILE), &text).unwrap();
         assert!(matches!(file.load(), Err(Error::Damaged(..))), "{key}");
-        assert!(matches!(file.add(device(2)), Err(Error::Damaged(..))));
+        assert!(matches!(file.add(device(2), &[]), Err(Error::Damaged(..))));
         assert_eq!(fs::read_to_string(file.folder.path(FILE)).unwrap(), text);
     }
 }
@@ -137,7 +137,7 @@ fn a_blocked_change_gives_up() {
     let home = tempfile::tempdir().unwrap();
     let (file, _) = one_saved(&home);
     let held = file.lock().unwrap();
-    assert!(matches!(file.add(device(2)), Err(Error::Busy)));
+    assert!(matches!(file.add(device(2), &[]), Err(Error::Busy)));
     drop(held);
-    file.add(device(2)).unwrap();
+    file.add(device(2), &[]).unwrap();
 }

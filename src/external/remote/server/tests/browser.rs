@@ -17,6 +17,7 @@ pub(super) struct Own {
     pub(super) code: String,
     pub(super) file: DeviceFile,
     pub(super) path: PathBuf,
+    pub(super) app: http::App,
 }
 
 pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
@@ -33,17 +34,21 @@ pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
         let file = || DeviceFile::new(folder.clone(), HOST.into());
         let name = Some("Phone 1".parse().unwrap());
         let (auth, code) = auth::Auth::new(phone(1).site(), file(), name, clock::now()).unwrap();
+        let app = http::App::new(site, auth);
+        let follow = tokio::spawn(app.clone().follow_devices());
         let own = Own {
             code: code.unwrap().to_string(),
             file: file(),
             path: home.path().join("remote/devices.json"),
+            app: app.clone(),
         };
-        let router = http::router(site, auth);
+        let router = http::router(app);
         let server = tokio::spawn(accept(listener, router));
         tokio::task::spawn_blocking(move || test(addr, &own))
             .await
             .unwrap();
         server.abort();
+        follow.abort();
     });
 }
 
@@ -93,6 +98,14 @@ impl Browser {
         }
     }
 
+    /// Takes the token of the page as it is now.
+    pub(super) fn reload(&mut self) {
+        let page = self.get("");
+        self.token = between(&page, "name=\"csrf\" content=\"", '"')
+            .unwrap()
+            .into();
+    }
+
     pub(super) fn get(&self, path: &str) -> String {
         get(
             self.addr,
@@ -103,12 +116,16 @@ impl Browser {
     }
 
     pub(super) fn post(&mut self, body: &Value) -> String {
+        self.post_to("auth", body)
+    }
+
+    pub(super) fn post_to(&mut self, path: &str, body: &Value) -> String {
         let (origin, cookie, token) = (self.origin, &self.cookie, &self.token);
         let body = body.to_string();
         let response = exchange(
             self.addr,
             &format!(
-                "POST /auth HTTP/1.1\r\nHost: {HOST}\r\n{LOGIN}Cookie: {cookie}\r\nOrigin: {origin}\r\nX-CSRF: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                "POST /{path} HTTP/1.1\r\nHost: {HOST}\r\n{LOGIN}Cookie: {cookie}\r\nOrigin: {origin}\r\nX-CSRF: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
                 body.len()
             ),
         );

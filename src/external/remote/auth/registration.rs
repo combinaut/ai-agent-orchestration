@@ -10,12 +10,14 @@ use crate::{
 use axum::http::StatusCode;
 use serde_json::{Value, to_value};
 use std::time::{Duration, SystemTime};
-use webauthn_rs::prelude::{CredentialID, PasskeyRegistration, RegisterPublicKeyCredential};
+use webauthn_rs::prelude::{
+    CredentialID, Passkey, PasskeyRegistration, RegisterPublicKeyCredential,
+};
 
 pub(super) struct Registration {
     id: DeviceId,
     name: DeviceName,
-    state: PasskeyRegistration,
+    pub(super) state: PasskeyRegistration,
 }
 
 fn since_1970() -> u64 {
@@ -73,17 +75,37 @@ impl Auth {
         credential: &RegisterPublicKeyCredential,
         now: Duration,
     ) -> Result<Value, StatusCode> {
-        let Challenge::Register(Registration { id, name, state }) =
-            self.state()?
-                .pending
-                .take(csrf, now, &credential.response.client_data_json)?
-        else {
-            return Err(StatusCode::FORBIDDEN);
-        };
+        let (registration, seen) = self.take_registration(csrf, credential, now)?;
         let key = self
             .rp
-            .finish_passkey_registration(credential, &state)
+            .finish_passkey_registration(credential, &registration.state)
             .map_err(|_| StatusCode::FORBIDDEN)?;
+        self.save_device(registration, key, &seen)?;
+        Ok(Value::Null)
+    }
+
+    /// Also returns the devices that are paired now.
+    pub(super) fn take_registration(
+        &self,
+        csrf: &str,
+        credential: &RegisterPublicKeyCredential,
+        now: Duration,
+    ) -> Result<(Registration, Vec<DeviceId>), StatusCode> {
+        let mut state = self.state()?;
+        let client = &credential.response.client_data_json;
+        let Challenge::Register(registration) = state.pending.take(csrf, now, client)? else {
+            return Err(StatusCode::FORBIDDEN);
+        };
+        let seen = state.registry.devices.iter().map(|device| device.id);
+        Ok((registration, seen.collect()))
+    }
+
+    pub(super) fn save_device(
+        &self,
+        Registration { id, name, .. }: Registration,
+        key: Passkey,
+        seen: &[DeviceId],
+    ) -> Result<(), StatusCode> {
         let device = Device {
             id,
             name,
@@ -91,7 +113,6 @@ impl Auth {
             counter: 0,
             key,
         };
-        self.file.add(device).map_err(|e| refusal(&e))?;
-        Ok(Value::Null)
+        self.file.add(device, seen).map_err(|e| refusal(&e))
     }
 }
