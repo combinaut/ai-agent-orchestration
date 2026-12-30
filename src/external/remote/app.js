@@ -1,15 +1,30 @@
 "use strict";
 const statusLine = document.querySelector('[role="status"]');
 
-function post(path, body) {
+/** An error with a text for the person. */
+class Told extends Error {}
+
+function token(page) {
+    return page.querySelector('meta[name="csrf"]').content;
+}
+
+let csrf = token(document);
+
+function send(path, body) {
     return fetch(path, {
         method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "X-CSRF": document.querySelector('meta[name="csrf"]').content,
-        },
+        headers: { "Content-Type": "application/json", "X-CSRF": csrf },
         body: JSON.stringify(body),
     });
+}
+
+/** 410 means that the token of this page is too old. The start page has a new one. */
+async function post(path, body) {
+    const response = await send(path, body);
+    if (response.status !== 410) return response;
+    const start = await (await fetch("/")).text();
+    csrf = token(new DOMParser().parseFromString(start, "text/html"));
+    return send(path, body);
 }
 
 async function auth(body) {
@@ -18,13 +33,19 @@ async function auth(body) {
     return response.json();
 }
 
-async function pair() {
-    const code = document.querySelector("input");
-    const start = auth({ pair: code.value });
-    code.value = "";
-    const options = PublicKeyCredential.parseCreationOptionsFromJSON((await start).publicKey);
+async function createPasskey(start) {
+    const options = PublicKeyCredential.parseCreationOptionsFromJSON(start.publicKey);
     const key = await navigator.credentials.create({ publicKey: options });
     await auth({ register: key.toJSON() });
+}
+
+async function pair() {
+    const code = document.querySelector("input");
+    const start = await auth({ pair: code.value });
+    code.value = "";
+    await createPasskey(start).catch(() => {
+        throw new Told("Could not pair. This code is used up. The Mac shows how to get a new one.");
+    });
 }
 
 async function login() {
@@ -35,8 +56,7 @@ async function login() {
 
 async function signOut() {
     const response = await post("/signout", null);
-    // 403 means that the session is over.
-    if (!response.ok && response.status !== 403) throw new Error();
+    if (!response.ok) throw new Error();
 }
 
 for (const [id, action, failure] of [
@@ -52,8 +72,8 @@ for (const [id, action, failure] of [
         try {
             await action();
             location.replace("/");
-        } catch {
-            statusLine.textContent = failure;
+        } catch (error) {
+            statusLine.textContent = error instanceof Told ? error.message : failure;
         } finally {
             button.disabled = false;
         }

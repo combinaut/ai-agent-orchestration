@@ -22,6 +22,12 @@ impl Deadline {
         self.active = now;
     }
 
+    #[cfg(test)]
+    pub(crate) fn age(&mut self, by: Duration) {
+        self.started = self.started.checked_sub(by).unwrap();
+        self.active = self.active.checked_sub(by).unwrap();
+    }
+
     /// The time until the first of both limits.
     pub(crate) fn remaining(&self, now: Duration) -> Duration {
         let idle = IDLE.saturating_sub(now.saturating_sub(self.active));

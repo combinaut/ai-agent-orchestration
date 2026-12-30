@@ -86,6 +86,17 @@ impl Sessions {
         self.remaining(id, now)
     }
 
+    /// Starts the time of a signed-out browser again. Returns whether the session is live.
+    pub(super) fn renew(&mut self, id: Id, now: Duration) -> bool {
+        let Some(row) = self.live(id, now) else {
+            return false;
+        };
+        if row.device.is_none() {
+            row.deadline = Deadline::new(now);
+        }
+        true
+    }
+
     /// Like `touch`, but does not count as activity.
     pub(super) fn remaining(&mut self, id: Id, now: Duration) -> Option<Duration> {
         self.live(id, now).map(|row| row.deadline.remaining(now))
@@ -103,9 +114,9 @@ impl Sessions {
     }
 
     #[cfg(test)]
-    pub(super) fn idle_since(&mut self, then: Duration) {
+    pub(super) fn age(&mut self, by: Duration) {
         let rows = self.0.iter_mut();
-        rows.for_each(|row| row.deadline.touch(then));
+        rows.for_each(|row| row.deadline.age(by));
     }
 
     #[cfg(test)]

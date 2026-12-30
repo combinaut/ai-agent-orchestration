@@ -1,4 +1,4 @@
-use super::{Auth, Challenge, refusal};
+use super::{Auth, Challenge, challenges::SIGN_IN, refusal};
 use crate::domain::remote::{DeviceId, Event, Try};
 use axum::http::StatusCode;
 use serde_json::{Value, to_value};
@@ -17,10 +17,11 @@ impl Auth {
         if !state.pending.has_room(&csrf, now) || !state.starts.allow(now) {
             return Err(StatusCode::TOO_MANY_REQUESTS);
         }
-        let (options, login) = self
+        let (mut options, login) = self
             .rp
             .start_passkey_authentication(&keys)
             .map_err(|_| StatusCode::FORBIDDEN)?;
+        options.public_key.timeout = u32::try_from(SIGN_IN.as_millis()).ok();
         let challenge = &options.public_key.challenge;
         let login = Challenge::Login(login);
         state.pending.open(csrf, now, challenge, login);

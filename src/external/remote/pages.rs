@@ -91,9 +91,14 @@ fn named(id: &str, devices: &[Listed]) -> String {
     device.map_or("a removed device".into(), |one| one.name.as_str().into())
 }
 
+const NEW_LOG: &str = "On the Mac, run orch remote off, move the log away and start again.";
+
 fn entries(glance: &Glance, devices: &[Listed]) -> Html {
     html! {
         p { "The log is " (glance.percent) "% full. Newest first, times in UTC." }
+        @if glance.full {
+            p { "Sign-in and pairing are paused, because the log has no room. " (NEW_LOG) }
+        }
         ul {
             @for entry in &glance.entries {
                 li {
@@ -112,65 +117,11 @@ pub(super) fn log(signed: &Signed<'_>, glance: Option<&Glance>, devices: &[Liste
         @if let Some(glance) = glance {
             (entries(glance, devices))
         } @else {
-            p { "The log cannot be read, so nobody can sign in. On the Mac, run orch remote off, move the log away and start again." }
+            p { "The log cannot be read, so nobody can sign in. " (NEW_LOG) }
         }
     };
     signed_in("Log", signed, &content)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::external::remote::{clock, log::Entry};
-
-    const SIGNED: Signed<'_> = Signed {
-        csrf: "token",
-        left: Duration::from_secs(9),
-    };
-
-    fn device(seed: u8, name: &str) -> Listed {
-        Listed {
-            name: name.parse().unwrap(),
-            id: DeviceId::from_random([seed; 16]),
-            paired: clock::utc(0).date(),
-        }
-    }
-
-    #[test]
-    fn names_are_shown_as_text() {
-        let device = device(1, "<b>\"me\"</b>");
-        for page in [
-            start(&SIGNED, &device.name),
-            devices(&SIGNED, &[device], DeviceId::from_random([2; 16])),
-        ] {
-            let page = page.into_string();
-            assert!(page.contains("&lt;b&gt;&quot;me&quot;&lt;/b&gt;"), "{page}");
-            assert!(!page.contains("<b>"));
-            assert!(!page.contains("this device"));
-        }
-    }
-
-    #[test]
-    fn log_entries_name_their_device() {
-        let device = device(1, "iPhone");
-        let entry = |id: Option<String>| Entry {
-            time: clock::utc(3900),
-            event: "signed in".into(),
-            device: id,
-        };
-        let known = device.id.uuid().to_string();
-        let glance = Glance {
-            entries: vec![entry(Some(known)), entry(Some("gone".into())), entry(None)],
-            percent: 7,
-        };
-        let page = log(&SIGNED, Some(&glance), &[device]).into_string();
-        for text in [
-            "7% full",
-            "<li>1970-01-01 01:05 signed in, iPhone</li>",
-            "signed in, a removed device</li>",
-            "signed in</li>",
-        ] {
-            assert!(page.contains(text), "{text}: {page}");
-        }
-    }
-}
+mod tests;

@@ -7,13 +7,14 @@ fn sign_out_ends_the_session_and_needs_the_new_token() {
     run(|addr, own| {
         let mut browser = Browser::signed_in(addr, own);
         let null = Value::Null;
-        assert_eq!(status(&browser.post_to("signout", &null)), "403");
+        assert_eq!(status(&browser.post_to("signout", &null)), "410");
         assert_eq!(status(&browser.get("devices")), "200");
         browser.reload();
         let cookie = browser.cookie.clone();
         assert_eq!(status(&browser.post_to("signout", &null)), "200");
         browser.cookie = cookie;
         assert_eq!(status(&browser.get("devices")), "303");
+        assert_eq!(status(&browser.post_to("signout", &null)), "200");
         assert_eq!(own.app.sessions.sessions().unwrap().signed_in(), 0);
     });
 }

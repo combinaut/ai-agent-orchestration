@@ -28,3 +28,16 @@ impl Progress {
         !matches!(self.stage, Stage::Waiting)
     }
 }
+
+impl super::App {
+    pub(in crate::external::remote) fn clear_progress(&self) {
+        if let Ok(mut p) = self.progress.lock() {
+            *p = Progress::default();
+        }
+    }
+    pub(in crate::external::remote) fn progress(&self) -> Progress {
+        self.progress
+            .lock()
+            .map_or_else(|_| Progress::default(), |p| *p)
+    }
+}

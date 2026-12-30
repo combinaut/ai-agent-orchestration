@@ -11,6 +11,7 @@ use flood::Flood;
 use home::{DEVICES, Home};
 use rustix::process::Signal;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+use subprocess::Redirection;
 
 fn events(home: &Path) -> Vec<String> {
     let db = rusqlite::Connection::open(home).unwrap();
@@ -102,6 +103,25 @@ fn no_code_without_a_terminal() {
     assert_eq!(refused.code, Some(1), "{}", refused.text);
     assert!(refused.text.contains("terminal"), "{}", refused.text);
     assert!(!home.state("log.db").exists());
+}
+
+#[test]
+fn no_code_into_a_file() {
+    let home = Home::new();
+    let (_screen, keyboard) = terminal::terminal();
+    let refused = home.run_with(
+        Redirection::File(keyboard),
+        &["--local", "--port", "0", "--add", "Phone 2"],
+    );
+    assert_eq!(refused.code, Some(1), "{}", refused.text);
+    assert!(refused.text.contains("terminal"), "{}", refused.text);
+    assert!(!home.state("log.db").exists());
+}
+
+#[test]
+fn the_mac_shows_how_to_get_a_new_code() {
+    let server = Home::new().start_with(&["--add", "Phone 2"], "start again with --add");
+    assert!(server.shown.contains("Pairing code: "), "{}", server.shown);
 }
 
 #[test]

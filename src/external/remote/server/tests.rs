@@ -3,6 +3,7 @@ mod limits;
 mod pages;
 mod progress;
 mod sessions;
+mod stale;
 
 use super::*;
 use crate::external::remote::{
@@ -71,11 +72,11 @@ fn wrong_origin_fails() {
 }
 
 #[test]
-fn wrong_csrf_fails() {
+fn wrong_csrf_is_refused() {
     run(|addr, own| {
         let mut browser = Browser::open(addr);
         browser.token = "bad".into();
-        assert_eq!(status(&browser.post(&json!({"pair": own.code}))), "403");
+        assert_eq!(status(&browser.post(&json!({"pair": own.code}))), "410");
     });
 }
 

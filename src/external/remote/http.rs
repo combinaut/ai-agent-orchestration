@@ -45,17 +45,6 @@ impl App {
         }
     }
 
-    pub(super) fn clear_progress(&self) {
-        if let Ok(mut p) = self.progress.lock() {
-            *p = Progress::default();
-        }
-    }
-    pub(super) fn progress(&self) -> Progress {
-        self.progress
-            .lock()
-            .map_or_else(|_| Progress::default(), |p| *p)
-    }
-
     /// Ends the sessions of devices that left, once per second.
     pub(super) async fn follow_devices(self) {
         loop {
@@ -151,10 +140,11 @@ async fn guard(
     Ok(response)
 }
 
+/// Answers 410 to a page that is older than the session of its browser.
 async fn checked_csrf(session: &Session, headers: &HeaderMap) -> Result<String, StatusCode> {
-    let csrf = login::csrf(session).await?;
+    let csrf = login::csrf(session).await.map_err(|_| StatusCode::GONE)?;
     let sent = exact(headers, "x-csrf", &csrf);
-    sent.then_some(csrf).ok_or(StatusCode::FORBIDDEN)
+    sent.then_some(csrf).ok_or(StatusCode::GONE)
 }
 
 async fn authenticate(
@@ -164,6 +154,7 @@ async fn authenticate(
     Json(request): Json<Request>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let csrf = checked_csrf(&session, &headers).await?;
+    login::renew(&session, &app.sessions, clock::now())?;
     let register = matches!(request, Request::Register(_));
     let auth = app.auth.clone();
     let work = move || auth.process(csrf, request, clock::now());
@@ -186,12 +177,15 @@ async fn authenticate(
     }
 }
 
+/// Succeeds for a browser that is not signed in.
 async fn sign_out(
     State(app): State<App>,
     session: Session,
     headers: HeaderMap,
 ) -> Result<Json<()>, StatusCode> {
-    let device = login::device(&session).await?;
+    let Ok(device) = login::device(&session).await else {
+        return Ok(Json(()));
+    };
     checked_csrf(&session, &headers).await?;
     login::end(&session).await?;
     let note = move || app.auth.note(Event::SignedOut(device));

@@ -100,21 +100,26 @@ impl Browser {
         }
     }
 
-    /// Takes the token of the page as it is now.
+    /// Takes the cookie and the token of the page as it is now.
     pub(super) fn reload(&mut self) {
         let page = self.get("");
+        if let Some(cookie) = between(&page, "set-cookie: ", ';') {
+            self.cookie = cookie.into();
+        }
         self.token = between(&page, "name=\"csrf\" content=\"", '"')
             .unwrap()
             .into();
     }
 
     pub(super) fn get(&self, path: &str) -> String {
-        get(
-            self.addr,
-            path,
-            HOST,
-            &format!("{LOGIN}Cookie: {}\r\n", self.cookie),
-        )
+        self.get_from("none", path)
+    }
+
+    /// `site` says where the request comes from, as in Sec-Fetch-Site.
+    pub(super) fn get_from(&self, site: &str, path: &str) -> String {
+        let cookie = &self.cookie;
+        let headers = format!("{LOGIN}Cookie: {cookie}\r\nSec-Fetch-Site: {site}\r\n");
+        get(self.addr, path, HOST, &headers)
     }
 
     pub(super) fn post(&mut self, body: &Value) -> String {
