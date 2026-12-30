@@ -1,8 +1,29 @@
 use crate::{domain::remote::DeviceName, external::remote, paths::Paths};
-use std::{io, process::ExitCode};
+use std::{
+    io::{self, IsTerminal},
+    path::PathBuf,
+    process::ExitCode,
+};
+use time::OffsetDateTime;
+
+#[derive(clap::Subcommand)]
+enum Action {
+    /// List the paired devices.
+    Devices,
+    /// Remove a device and end its sessions.
+    LockOut {
+        /// Name of the device.
+        name: DeviceName,
+    },
+    /// Stop the server and end all sessions.
+    Off,
+}
 
 #[derive(clap::Args)]
+#[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
 pub(super) struct Options {
+    #[command(subcommand)]
+    action: Option<Action>,
     /// Exact machine.tailnet.ts.net name for Tailscale Serve.
     #[arg(long, requires = "login", required_unless_present = "local")]
     host: Option<String>,
@@ -23,6 +44,20 @@ pub(super) struct Options {
 impl Options {
     pub(super) fn run(self) -> io::Result<ExitCode> {
         let paths = Paths::from_env().map_err(io::Error::other)?;
+        let state = paths.orch.state("remote");
+        match self.action {
+            None => self.serve(state)?,
+            Some(Action::Devices) => list(state)?,
+            Some(Action::LockOut { name }) => lock_out(state, &name)?,
+            Some(Action::Off) => off(state)?,
+        }
+        Ok(ExitCode::SUCCESS)
+    }
+
+    fn serve(self, state: PathBuf) -> io::Result<()> {
+        if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
+            return Err(io::Error::other("orch remote needs a terminal"));
+        }
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .max_blocking_threads(2)
@@ -31,11 +66,44 @@ impl Options {
             port: self.port,
             serve: self.host.zip(self.login),
             add: self.add,
-            state: paths.orch.state("remote"),
+            state,
         };
-        runtime
-            .block_on(remote::serve(options))
-            .map_err(io::Error::other)?;
-        Ok(ExitCode::SUCCESS)
+        let served = runtime.block_on(remote::serve(options));
+        // A normal drop waits for blocking work.
+        runtime.shutdown_background();
+        served.map_err(io::Error::other)
     }
+}
+
+fn list(state: PathBuf) -> io::Result<()> {
+    for device in remote::devices(state).map_err(io::Error::other)? {
+        let paired = i64::try_from(device.paired).map_err(io::Error::other)?;
+        let paired = OffsetDateTime::from_unix_timestamp(paired).map_err(io::Error::other)?;
+        let (name, id) = (device.name.as_str(), device.id.uuid());
+        println!("{name}  {id}  paired {}", paired.date());
+    }
+    Ok(())
+}
+
+fn lock_out(state: PathBuf, name: &DeviceName) -> io::Result<()> {
+    remote::lock_out(state, name).map_err(|e| {
+        let name = name.as_str();
+        io::Error::other(format!(
+            "{name} is NOT locked out: {e}. To end all sessions run: orch remote off"
+        ))
+    })?;
+    println!("{} is locked out.", name.as_str());
+    Ok(())
+}
+
+fn off(state: PathBuf) -> io::Result<()> {
+    println!(
+        "{}",
+        match remote::off(state)? {
+            remote::Off::Already => "The server is off already.",
+            remote::Off::Stopped => "The server is off. All sessions ended.",
+            remote::Off::Killed => "The server did not answer and was killed. All sessions ended.",
+        }
+    );
+    Ok(())
 }

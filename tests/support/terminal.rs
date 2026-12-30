@@ -122,6 +122,7 @@ impl Screen {
     }
 }
 
+#[allow(dead_code)]
 pub(crate) fn restored(slave: &File, before: &rustix::termios::Termios) {
     let after = tcgetattr(slave).unwrap();
     assert_eq!(

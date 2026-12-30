@@ -1,7 +1,12 @@
 use super::{clock, folder::Folder};
 use crate::domain::remote::Event;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
-use std::{path::PathBuf, sync::Mutex, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, mpsc},
+    thread,
+    time::Duration,
+};
 
 const FILE: &str = "log.db";
 const VERSION: i64 = 1;
@@ -57,6 +62,16 @@ impl Log {
         drop(file.map_err(|e| failed(e.to_string()))?);
         let written = self.connect().and_then(|mut db| insert(&mut db, event));
         written.map_err(|e| failed(e.to_string()))
+    }
+
+    /// Waits for a short time only, so a stuck log cannot keep the server running.
+    pub(super) fn write_stopped(self: Arc<Self>) {
+        let (done, written) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = self.write(Event::Stopped);
+            let _ = done.send(());
+        });
+        let _ = written.recv_timeout(WRITER_WAIT);
     }
 
     fn connect(&self) -> rusqlite::Result<Connection> {

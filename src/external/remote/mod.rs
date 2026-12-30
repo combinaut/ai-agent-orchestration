@@ -1,8 +1,10 @@
 mod auth;
 mod clock;
+mod commands;
 mod devices;
 mod folder;
 mod http;
+mod instance;
 mod jobs;
 mod log;
 mod login;
@@ -11,9 +13,12 @@ mod phone;
 mod server;
 mod sessions;
 mod site;
+mod stop;
 mod store;
 
 use crate::domain::remote::Code;
+pub(crate) use commands::{devices, lock_out, off};
+pub(crate) use instance::Off;
 pub(crate) use server::{Options, serve};
 use std::io;
 

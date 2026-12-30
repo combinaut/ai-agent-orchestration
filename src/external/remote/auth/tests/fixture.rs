@@ -38,8 +38,8 @@ pub(super) fn file(home: &TempDir) -> DeviceFile {
     DeviceFile::new(folder(home), "localhost".into())
 }
 
-pub(super) fn log(home: &TempDir) -> Log {
-    Log::new(folder(home), MAX_PAGES)
+pub(super) fn log(home: &TempDir) -> Arc<Log> {
+    Log::new(folder(home), MAX_PAGES).into()
 }
 
 pub(super) fn events(home: &TempDir) -> Vec<(String, Option<String>)> {

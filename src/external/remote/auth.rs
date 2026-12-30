@@ -14,7 +14,7 @@ use registry::Registry;
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
-    sync::{Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
 use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential, Webauthn};
@@ -38,7 +38,7 @@ pub(super) enum Reply {
 pub(super) struct Auth {
     rp: Webauthn,
     file: DeviceFile,
-    log: Log,
+    log: Arc<Log>,
     state: Mutex<State>,
 }
 
@@ -53,9 +53,9 @@ struct State {
 fn refusal(error: &devices::Error) -> StatusCode {
     use devices::Error;
     match error {
-        Error::Rejected => StatusCode::FORBIDDEN,
+        Error::Rejected | Error::Unknown => StatusCode::FORBIDDEN,
         Error::Full | Error::Duplicate | Error::TooLarge => StatusCode::CONFLICT,
-        Error::Damaged(..) | Error::Busy | Error::Log(_) | Error::Io(_) => {
+        Error::Damaged(..) | Error::Running | Error::Busy | Error::Log(_) | Error::Io(_) => {
             StatusCode::SERVICE_UNAVAILABLE
         }
     }
@@ -66,7 +66,7 @@ impl Auth {
     pub(super) fn new(
         rp: Webauthn,
         file: DeviceFile,
-        log: Log,
+        log: Arc<Log>,
         name: Option<DeviceName>,
         now: Duration,
     ) -> Result<(Self, Option<Code>), devices::Error> {

@@ -32,7 +32,7 @@ pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
         let home = tempfile::tempdir().unwrap();
         let folder = Folder::open(home.path().join("remote")).unwrap();
         let file = || DeviceFile::new(folder.clone(), HOST.into());
-        let log = Log::new(folder.clone(), MAX_PAGES);
+        let log = Log::new(folder.clone(), MAX_PAGES).into();
         let name = Some("Phone 1".parse().unwrap());
         let (auth, code) =
             auth::Auth::new(phone(1).site(), file(), log, name, clock::now()).unwrap();

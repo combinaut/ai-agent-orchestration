@@ -17,11 +17,7 @@ pub(in crate::external::remote) fn device(seed: u8) -> Device {
 }
 
 pub(in crate::external::remote) fn remove(file: &DeviceFile, name: &str) {
-    file.change(|devices| {
-        devices.retain(|device| device.name.as_str() != name);
-        Ok(true)
-    })
-    .unwrap();
+    file.remove(&name.parse().unwrap()).unwrap();
 }
 
 fn file(home: &TempDir) -> DeviceFile {

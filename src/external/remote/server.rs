@@ -3,8 +3,10 @@ use super::{
     devices::{DeviceFile, Error},
     folder::Folder,
     http,
+    instance::Instance,
     log::{Log, MAX_PAGES},
     site::Site,
+    stop,
 };
 use crate::domain::remote::{DeviceName, Window};
 use axum::Router;
@@ -19,7 +21,10 @@ use tokio::{
     sync::Semaphore,
     time::timeout,
 };
-use webauthn_rs::prelude::{Url, WebauthnBuilder};
+use webauthn_rs::prelude::{Url, Webauthn, WebauthnBuilder};
+
+/// The pause after a failed accept, for example without free file handles.
+const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
 async fn bind(port: u16) -> io::Result<TcpListener> {
     TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await
@@ -34,35 +39,48 @@ pub(crate) struct Options {
     pub(crate) state: PathBuf,
 }
 
+fn webauthn(origin: &str) -> io::Result<(Webauthn, String)> {
+    let url = Url::parse(origin).map_err(io::Error::other)?;
+    let host = url.domain();
+    let host = host.ok_or_else(|| io::Error::other("invalid origin"))?;
+    let webauthn = WebauthnBuilder::new(host, &url).and_then(WebauthnBuilder::build);
+    Ok((webauthn.map_err(io::Error::other)?, host.into()))
+}
+
+/// Runs until the process gets a stop signal.
 pub(crate) async fn serve(options: Options) -> Result<(), Error> {
+    let folder = Folder::open(options.state)?;
+    let Some(_instance) = Instance::take(&folder)? else {
+        return Err(Error::Running);
+    };
+    let mut stop = stop::requests()?;
     let listener = bind(options.port).await?;
     let site = Site::new(listener.local_addr()?.port(), options.serve)?;
-    let url = Url::parse(&site.origin).map_err(io::Error::other)?;
-    let rp = url
-        .domain()
-        .ok_or_else(|| io::Error::other("invalid origin"))?;
-    let webauthn = WebauthnBuilder::new(rp, &url)
-        .and_then(WebauthnBuilder::build)
-        .map_err(io::Error::other)?;
-    let folder = Folder::open(options.state)?;
-    let devices = DeviceFile::new(folder.clone(), rp.into());
-    let log = Log::new(folder, MAX_PAGES);
-    let (auth, code) = auth::Auth::new(webauthn, devices, log, options.add, clock::now())?;
+    let (webauthn, host) = webauthn(&site.origin)?;
+    let devices = DeviceFile::new(folder.clone(), host);
+    let log = Arc::new(Log::new(folder, MAX_PAGES));
+    let (auth, code) = auth::Auth::new(webauthn, devices, log.clone(), options.add, clock::now())?;
     eprintln!("Open {}", site.origin);
     if let Some(code) = code {
         eprintln!("Pairing code: {code}");
     }
     let app = http::App::new(site, auth);
     tokio::spawn(app.clone().follow_devices());
-    accept(listener, http::router(app)).await?;
+    let server = tokio::spawn(accept(listener, http::router(app)));
+    stop.recv().await;
+    server.abort();
+    log.write_stopped();
     Ok(())
 }
 
-async fn accept(listener: TcpListener, app: Router) -> io::Result<()> {
+async fn accept(listener: TcpListener, app: Router) {
     let permits = Arc::new(Semaphore::new(16));
     let mut rate = Window::new(32, 1);
     loop {
-        let (stream, _) = listener.accept().await?;
+        let Ok((stream, _)) = listener.accept().await else {
+            tokio::time::sleep(ACCEPT_PAUSE).await;
+            continue;
+        };
         let Ok(permit) = permits.clone().try_acquire_owned() else {
             continue;
         };
