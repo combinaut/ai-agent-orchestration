@@ -1,9 +1,11 @@
 mod ask;
+mod asking;
 use crate::external::now;
 mod questions;
 use super::{Error, Result, Value, env, io};
 use crate::domain::agents::signals::{self, Update};
 pub(crate) use ask::Ask;
+pub(crate) use asking::asking;
 use std::{
     fs::{self, File},
     io::Write,

@@ -98,7 +98,7 @@ pub(crate) fn pane(row: &Value) -> Result<&str> {
     Ok(id)
 }
 
-pub(super) fn coordinator(agent: &Value) -> bool {
+pub(crate) fn coordinator(agent: &Value) -> bool {
     agent["tokens"]["role"] == "coordinator"
         || (matches!(text(agent, "agent"), "" | "claude")
             && (matches!(text(agent, "name"), "coordinator" | "Coordinator")

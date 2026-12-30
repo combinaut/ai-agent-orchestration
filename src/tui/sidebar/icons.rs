@@ -36,20 +36,7 @@ pub(crate) fn provider_glyph(p: crate::Provider) -> char {
     };
     glyph(key).unwrap_or('?')
 }
-pub(super) fn title(name: &str) -> String {
-    let mut start = true;
-    name.chars()
-        .map(|c| {
-            let upper = start;
-            start = !c.is_alphabetic();
-            if upper {
-                c.to_ascii_uppercase()
-            } else {
-                c.to_ascii_lowercase()
-            }
-        })
-        .collect()
-}
+pub(super) use crate::domain::agents::label::title;
 pub(crate) fn icon(name: &str, choice: &str) -> String {
     let vendor = name.split('-').next().unwrap_or_default().to_lowercase();
     match choice {

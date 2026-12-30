@@ -4,6 +4,7 @@ pub(crate) mod coordinator;
 pub(crate) mod family;
 pub(crate) mod first_run;
 pub(crate) mod initiative;
+pub(crate) mod label;
 pub(crate) mod name_format;
 pub mod providers;
 pub(crate) mod recycle;
