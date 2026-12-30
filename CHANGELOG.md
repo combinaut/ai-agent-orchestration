@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1](https://github.com/combinaut/ai-agent-orchestration/compare/v1.6.0...v1.6.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **update:** wait for a running check instead of reporting an update ([#368](https://github.com/combinaut/ai-agent-orchestration/issues/368)) ([f04409e](https://github.com/combinaut/ai-agent-orchestration/commit/f04409ea0d2ff397397479d34541b61216514afa))
+
 ## [1.6.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.5.1...v1.6.0) (2026-12-29)
 
 
