@@ -119,3 +119,26 @@ fn changed_backup_is_preserved() {
     );
     assert!(bin.join("orch.previous.1").exists());
 }
+
+#[test]
+fn installer_download_limit() {
+    for (size, accepted) in [(16, true), (200, false)] {
+        let home = Home::new();
+        let root = home.0.path();
+        let bytes = size * 1024 * 1024 + 1;
+        let release = fs::OpenOptions::new()
+            .write(true)
+            .open(root.join("release"))
+            .unwrap();
+        release.set_len(bytes).unwrap();
+        let out = home.run("bash get.sh --no-setup", "ok", false);
+        let binary = root.join(".local/bin/orch");
+        if accepted {
+            assert!(out.status.success(), "{out:?}");
+            assert_eq!(binary.metadata().unwrap().len(), bytes);
+        } else {
+            assert_eq!(out.status.code(), Some(63));
+            assert!(!binary.exists());
+        }
+    }
+}

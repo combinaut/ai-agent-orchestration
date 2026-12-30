@@ -3,28 +3,27 @@ use crate::domain::update::{REPO, asset};
 use sha2::{Digest, Sha256};
 use std::{
     env::consts::{ARCH, OS},
-    io,
+    fs::File,
+    io::{self, Read},
+    path::Path,
 };
 use subprocess::Exec;
 
-const MAX_BINARY: usize = 16 * 1024 * 1024;
+mod transfer;
 
-fn download(url: &str, seconds: u64, max: usize) -> io::Result<Vec<u8>> {
-    let cmd = Exec::cmd("curl").args([
-        "-q",
-        "-fsSL",
-        "--proto",
-        "=https",
-        "--max-redirs",
-        "5",
-        "--max-time",
-        &seconds.to_string(),
-        "--max-filesize",
-        &max.to_string(),
-        url,
-    ]);
+const MAX_BINARY: u64 = 200 * 1024 * 1024;
+
+fn curl(max: u64, options: &[&str]) -> Exec {
+    Exec::cmd("curl")
+        .args(["-q", "-fsSL", "--proto", "=https", "--max-redirs", "5"])
+        .args(options)
+        .args(["--max-filesize", &max.to_string()])
+}
+
+fn download(url: &str, seconds: u64, max: u64) -> io::Result<Vec<u8>> {
+    let cmd = curl(max, &["--max-time", &seconds.to_string()]).arg(url);
     let bytes = run(cmd, seconds, "Release download")?;
-    if bytes.is_empty() || bytes.len() > max {
+    if bytes.is_empty() || bytes.len() as u64 > max {
         return Err(io::Error::other("Invalid download size"));
     }
     Ok(bytes)
@@ -48,19 +47,31 @@ pub(super) fn latest(seconds: u64) -> io::Result<Release> {
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-pub(super) fn verified(release: &Release) -> io::Result<Vec<u8>> {
+pub(super) fn verified(release: &Release, stage: &Path) -> io::Result<String> {
     let name = asset(OS, ARCH)?;
     let url = format!(
         "https://github.com/{REPO}/releases/download/{}/{name}",
         release.tag_name
     );
     let checksum = download(&format!("{url}.sha256"), 10, 4096)?;
-    let bytes = download(
-        &url,
-        crate::external::setup::child::DOWNLOAD.as_secs(),
+    let cmd = curl(
         MAX_BINARY,
-    )?;
-    let hash = hex::encode(Sha256::digest(&bytes));
+        &[
+            "--connect-timeout",
+            "30",
+            "--speed-limit",
+            "1024",
+            "--speed-time",
+            "60",
+        ],
+    );
+    transfer::run(cmd.arg("-o").arg(stage).arg(url))?;
+    let mut file = File::open(stage)?;
+    let size = file.metadata()?.len();
+    if size == 0 || size > MAX_BINARY {
+        return Err(io::Error::other("Invalid download size"));
+    }
+    let hash = digest(&mut file)?;
     if !String::from_utf8_lossy(&checksum)
         .split_whitespace()
         .next()
@@ -68,5 +79,18 @@ pub(super) fn verified(release: &Release) -> io::Result<Vec<u8>> {
     {
         return Err(io::Error::other("Release checksum mismatch"));
     }
-    Ok(bytes)
+    Ok(hash)
+}
+
+pub(super) fn digest(file: &mut File) -> io::Result<String> {
+    let mut digest = Sha256::new();
+    let mut buffer = [0; 8192];
+    loop {
+        let count = file.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        digest.update(&buffer[..count]);
+    }
+    Ok(hex::encode(digest.finalize()))
 }
