@@ -110,14 +110,14 @@ pub(crate) fn is_homebrew() -> bool {
 
 pub(crate) fn check() -> io::Result<Offer> {
     asset(env::consts::OS, env::consts::ARCH)?;
-    let _lock = locks::check(&locks::folder()?).map_err(locks::busy)?;
+    let _lock = locks::check(&locks::folder()?)?;
     installation()?.offer(CHECK_SECONDS, false)
 }
 
 pub(crate) fn doctor_offer() -> Option<io::Result<Offer>> {
     let install = installation().ok()?;
     let offer = locks::folder()
-        .and_then(|dir| locks::check(&dir).map_err(locks::busy))
+        .and_then(|dir| locks::check(&dir))
         .and_then(|_lock| install.release_offer(CHECK_SECONDS, false));
     Some(offer)
 }

@@ -25,7 +25,7 @@ pub(super) fn refresh(
     let repo = repository(root, name, seconds)?;
     let dir = state::home_folder()?;
     fs::create_dir_all(&dir)?;
-    let _lock = locks::wait(&dir, "update-tap.lock", locks::TAP_WAIT).map_err(locks::busy)?;
+    let _lock = locks::tap(&dir)?;
     let path = dir.join("update-taps.json");
     let at = now();
     let mut entries = recent_refreshes(&path, at);

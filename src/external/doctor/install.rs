@@ -33,7 +33,7 @@ impl Context {
         let offer = match result {
             Ok(offer) => offer,
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                return Finding::bad("An update is already running.");
+                return Finding::bad(e.to_string());
             }
             Err(e) => return Finding::bad(format!("Could not check for updates: {e}")),
         };

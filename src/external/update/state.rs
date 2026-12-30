@@ -102,7 +102,7 @@ pub(crate) fn offer(id: &str) -> io::Result<Offer> {
 
 fn popup_offer(id: &str) -> io::Result<Offer> {
     let cached = cache::offer(id, super::CHECK_SECONDS, Fetch::Wait);
-    let _check = super::locks::check(&super::locks::folder()?).map_err(super::locks::busy)?;
+    let _check = super::locks::check(&super::locks::folder()?)?;
     if let Some(release) = super::installed::pending()? {
         return Offer::refresh(release).with_refresh();
     }

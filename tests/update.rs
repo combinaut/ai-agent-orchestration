@@ -180,3 +180,6 @@ fn hook_rejects_invalid_config_before_fetch() {
 mod backup;
 #[path = "support/update_outlive.rs"]
 mod outlive;
+
+#[path = "support/update_contention.rs"]
+mod contention;
