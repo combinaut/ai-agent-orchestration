@@ -102,7 +102,7 @@ fn direct_refreshes_after_verified_swap() {
     );
     assert!(!kit.exe.with_file_name(".orch.previous.owner").exists());
     let calls = kit.calls();
-    assert!(calls.contains("--max-time 300 --max-filesize 209715200"));
+    assert!(calls.contains("--speed-time 60 --max-filesize 209715200"));
     assert!(calls.ends_with("refreshed\n"));
 }
 
@@ -167,7 +167,6 @@ mod job;
 mod popup;
 #[path = "support/terminal.rs"]
 mod terminal;
-
 #[test]
 fn hook_rejects_invalid_config_before_fetch() {
     let kit = Kit::new(DIRECT);
@@ -193,8 +192,9 @@ fn hook_rejects_invalid_config_before_fetch() {
 
 #[path = "support/update_backup.rs"]
 mod backup;
-#[path = "support/update_outlive.rs"]
-mod outlive;
-
 #[path = "support/update_contention.rs"]
 mod contention;
+#[path = "support/update_outlive.rs"]
+mod outlive;
+#[path = "support/update_transfer.rs"]
+mod transfer;

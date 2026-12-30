@@ -9,25 +9,19 @@ use std::{
 };
 use subprocess::Exec;
 
+mod transfer;
+
 const MAX_BINARY: u64 = 200 * 1024 * 1024;
 
-fn curl(seconds: u64, max: u64) -> Exec {
-    Exec::cmd("curl").args([
-        "-q",
-        "-fsSL",
-        "--proto",
-        "=https",
-        "--max-redirs",
-        "5",
-        "--max-time",
-        &seconds.to_string(),
-        "--max-filesize",
-        &max.to_string(),
-    ])
+fn curl(max: u64, options: &[&str]) -> Exec {
+    Exec::cmd("curl")
+        .args(["-q", "-fsSL", "--proto", "=https", "--max-redirs", "5"])
+        .args(options)
+        .args(["--max-filesize", &max.to_string()])
 }
 
 fn download(url: &str, seconds: u64, max: u64) -> io::Result<Vec<u8>> {
-    let cmd = curl(seconds, max).arg(url);
+    let cmd = curl(max, &["--max-time", &seconds.to_string()]).arg(url);
     let bytes = run(cmd, seconds, "Release download")?;
     if bytes.is_empty() || bytes.len() as u64 > max {
         return Err(io::Error::other("Invalid download size"));
@@ -60,9 +54,18 @@ pub(super) fn verified(release: &Release, stage: &Path) -> io::Result<String> {
         release.tag_name
     );
     let checksum = download(&format!("{url}.sha256"), 10, 4096)?;
-    let seconds = crate::external::setup::child::DOWNLOAD.as_secs();
-    let cmd = curl(seconds, MAX_BINARY).arg("-o").arg(stage).arg(url);
-    run(cmd, seconds, "Release download")?;
+    let cmd = curl(
+        MAX_BINARY,
+        &[
+            "--connect-timeout",
+            "30",
+            "--speed-limit",
+            "1024",
+            "--speed-time",
+            "60",
+        ],
+    );
+    transfer::run(cmd.arg("-o").arg(stage).arg(url))?;
     let mut file = File::open(stage)?;
     let size = file.metadata()?.len();
     if size == 0 || size > MAX_BINARY {
