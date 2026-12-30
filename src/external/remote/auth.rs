@@ -40,6 +40,7 @@ pub(super) struct Auth {
     file: DeviceFile,
     log: Arc<Log>,
     state: Mutex<State>,
+    registered: Mutex<Option<DeviceId>>,
 }
 
 struct State {
@@ -93,12 +94,12 @@ impl Auth {
                 file,
                 log,
                 state,
+                registered: Mutex::default(),
             },
             code,
         ))
     }
 
-    #[cfg(test)]
     pub(super) fn issue(&self, name: DeviceName, now: Duration) -> Result<Code, devices::Error> {
         let mut state = self.state().map_err(|_| devices::Error::Busy)?;
         let open = registration::new_code(&state.registry.devices, name)?;
@@ -108,7 +109,7 @@ impl Auth {
                 std::io::Error::other("Too many tries. Wait for the five minutes to end.").into(),
             );
         }
-        state.pending.clear();
+        state.pending.cancel_registration();
         if let Err(e) = self.log.write(Event::CodeMade) {
             state.pairing.close();
             return Err(e.into());
@@ -116,7 +117,10 @@ impl Auth {
         Ok(code)
     }
 
-    #[cfg(test)]
+    pub(super) fn just_registered(&self, id: DeviceId) -> bool {
+        self.registered.lock().is_ok_and(|saved| *saved == Some(id))
+    }
+
     pub(super) fn remaining(&self, now: Duration) -> u64 {
         self.state().map_or(0, |state| state.pairing.remaining(now))
     }

@@ -64,7 +64,7 @@ pub(super) fn read(data: &Value, host: &str) -> io::Result<Route> {
     }
     if let Some(children) = data.get("Foreground") {
         let children = children.as_object().ok_or_else(unknown)?;
-        if children.len() != 1 || data.as_object().map(|map| map.len()) != Some(1) {
+        if children.len() != 1 || data.as_object().map(serde_json::Map::len) != Some(1) {
             return Err(unknown());
         }
         let config = children.values().next().ok_or_else(unknown)?;
@@ -111,21 +111,33 @@ pub(super) fn open<C: Control>(
     ctl.start(port)
 }
 
+fn previous(saved: Option<String>) -> io::Result<Route> {
+    match saved {
+        Some(url) if plain(&url) => Ok(Route::Private(url)),
+        Some(_) => Err(unknown()),
+        None => Ok(Route::Free),
+    }
+}
+
 pub(super) fn recover(folder: &Folder, ctl: &impl Control) -> io::Result<()> {
     let Some(bytes) = folder.read(FILE, 4096)? else {
         return Ok(());
     };
     let saved: Saved = serde_json::from_slice(&bytes)?;
     let inspect = || ctl.status(&saved.host);
-    let expected = match saved.previous {
-        Some(url) if plain(&url) => Route::Private(url),
-        Some(_) => return Err(unknown()),
-        None => Route::Free,
-    };
+    let expected = previous(saved.previous)?;
     let mut current = inspect()?;
-    if current != expected && current == Route::Private(target(saved.port)) {
-        ctl.off()?;
+    if current == Route::Live(target(saved.port)) {
+        std::thread::sleep(std::time::Duration::from_secs(2));
         current = inspect()?;
+    }
+    if current != expected && current == Route::Private(target(saved.port)) {
+        let incomplete = || io::Error::other(crate::tui::remote::Problem::Off.text());
+        ctl.off().map_err(|_| incomplete())?;
+        current = inspect()?;
+        if current == Route::Private(target(saved.port)) {
+            return Err(incomplete());
+        }
     }
     if current == Route::Free
         && let Route::Private(url) = &expected

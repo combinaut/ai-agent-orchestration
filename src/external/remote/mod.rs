@@ -41,8 +41,9 @@ fn code() -> io::Result<Code> {
     }
 }
 
-#[cfg(test)]
+mod guide;
+pub(crate) use guide::guide;
 mod tailscale;
+pub(crate) use tailscale::control::watch;
 
-#[cfg(test)]
 mod route;

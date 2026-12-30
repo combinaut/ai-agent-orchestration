@@ -126,3 +126,11 @@ fn changing_host_requires_consent_and_logs_each_removal() {
     assert_eq!(file.host().unwrap(), "other");
     assert_eq!(fixture::events(&auth.home).last().unwrap().0, "locked out");
 }
+
+#[test]
+fn a_new_pairing_code_leaves_sign_in_challenges_open() {
+    let auth = paired();
+    let challenge = start(&auth, "owner");
+    auth.issue("Phone 2".parse().unwrap(), NOW).unwrap();
+    verify(&auth, "owner", &challenge, 1).unwrap();
+}

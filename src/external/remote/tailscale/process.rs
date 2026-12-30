@@ -55,21 +55,23 @@ fn drain(pipe: &mut impl Read, child: &mut Child, deadline: Instant) -> io::Resu
     let mut bytes = Vec::new();
     let mut block = [0; 16384];
     while Instant::now() < deadline {
-        match pipe.read(&mut block) {
-            Ok(0) => {
-                if let Some(status) = child.try_wait()? {
-                    return success(status, bytes);
-                }
-            }
-            Ok(n) => {
-                if bytes.len() + n > 1024 * 1024 {
-                    return Err(io::Error::other("Too much Tailscale output"));
-                }
-                bytes.extend_from_slice(&block[..n]);
+        let n = match pipe.read(&mut block) {
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(10));
                 continue;
             }
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
             Err(e) => return Err(e),
+        };
+        if bytes.len() + n > 1024 * 1024 {
+            return Err(io::Error::other("Too much Tailscale output"));
+        }
+        if n > 0 {
+            bytes.extend_from_slice(&block[..n]);
+            continue;
+        }
+        if let Some(status) = child.try_wait()? {
+            return success(status, bytes);
         }
         std::thread::sleep(Duration::from_millis(10));
     }

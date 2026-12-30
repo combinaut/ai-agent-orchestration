@@ -7,9 +7,16 @@ pub(crate) enum Name {
 }
 
 #[derive(Default)]
+pub(crate) enum Mac {
+    #[default]
+    Missing,
+    Login,
+    Ready,
+}
+
+#[derive(Default)]
 pub(crate) struct Facts {
-    pub(crate) installed: bool,
-    pub(crate) signed_in: bool,
+    pub(crate) mac: Mac,
     pub(crate) phone: bool,
     pub(crate) name: Name,
     pub(crate) https: bool,
@@ -30,10 +37,10 @@ impl Facts {
     pub(crate) fn next(&self) -> Step {
         match self {
             Self {
-                installed: false, ..
+                mac: Mac::Missing, ..
             } => Step::Install,
             Self {
-                signed_in: false, ..
+                mac: Mac::Login, ..
             } => Step::Login,
             Self { phone: false, .. } => Step::Phone,
             Self {

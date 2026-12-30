@@ -32,7 +32,7 @@ fn pairing_symbol_encodes_only_the_address_and_falls_back_to_text() {
 
 #[test]
 fn links_are_fixed() {
-    for url in [MAC, DNS] {
+    for url in [MAC, DNS, "https://login.tailscale.com/a/abcdef123456"] {
         assert!(allowed(url));
     }
     for url in [

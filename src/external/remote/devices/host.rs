@@ -1,4 +1,4 @@
-use super::*;
+use super::{DeviceFile, Error};
 use crate::domain::remote::Event;
 use crate::external::remote::{
     instance::Instance,

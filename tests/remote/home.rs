@@ -46,12 +46,13 @@ impl Home {
         self.0.path().join(".orch/state/remote").join(name)
     }
 
-    fn orch(&self, args: &[&str]) -> Exec {
+    pub(crate) fn orch(&self, args: &[&str]) -> Exec {
         Exec::cmd(env!("CARGO_BIN_EXE_orch"))
             .arg("remote")
             .args(args)
             .env_clear()
             .env("HOME", self.0.path())
+            .env("PATH", self.state(""))
     }
 
     pub(crate) fn run(&self, args: &[&str]) -> Outcome {

@@ -1,10 +1,20 @@
+mod ui;
 use qrcode::{QrCode, render::unicode::Dense1x2};
+pub(crate) use ui::Ui;
 
 pub(crate) const MAC: &str = "https://tailscale.com/download/mac";
 pub(crate) const DNS: &str = "https://console.tailscale.com/admin/dns";
 
 pub(crate) fn allowed(url: &str) -> bool {
     matches!(url, MAC | DNS)
+        || url
+            .strip_prefix("https://login.tailscale.com/a/")
+            .is_some_and(|token| {
+                (1..=128).contains(&token.len())
+                    && token
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            })
 }
 
 pub(crate) enum Problem<'a> {
@@ -23,18 +33,18 @@ pub(crate) enum Problem<'a> {
 
 impl Problem<'_> {
     pub(crate) fn text(&self) -> String {
-        match self{
-            Self::Phone=>"Your phone is not connected. Open Tailscale on the phone, switch it on, then scan again.".into(),
-            Self::Port=>"Another program uses port 8765. Close it, then press r to try again.".into(),
-            Self::Replace(url)=>format!("This Mac already shares {url} at this address. orch can replace it and put it back when you switch off. Replace it?"),
-            Self::Unknown=>"This address is public or has a setup orch does not know. orch changes nothing. Turn it off in Tailscale, then press r.".into(),
-            Self::Login(login)=>format!("A device signed in as someone else tried to connect. Sign in on the phone as {login}."),
-            Self::Https=>"HTTPS is still off. Click Enable HTTPS on the page in your browser.".into(),
-            Self::Changed=>"This Mac has a new name. Old pairings no longer work. Remove them and pair again?".into(),
-            Self::Expired=>"This code no longer works. Press n for a new one.".into(),
-            Self::Damaged(path)=>format!("orch cannot read {path}. Nobody can sign in. Move the file away and pair your devices again."),
-            Self::Log(path)=>format!("The log cannot be written, so sign-in is paused. Switch off, move {path} away, start again."),
-            Self::Off=>"The route is still open. Run: tailscale serve --https=443 off".into(),
+        match self {
+            Self::Phone => "Your phone is not connected. Open Tailscale on the phone, switch it on, then scan again.".into(),
+            Self::Port => "Another program uses port 8765. Close it, then press r to try again.".into(),
+            Self::Replace(url) => format!("This Mac already shares {url} at this address. orch can replace it and put it back when you switch off. Replace it?"),
+            Self::Unknown => "This address is public or has a setup orch does not know. orch changes nothing. Turn it off in Tailscale, then press r.".into(),
+            Self::Login(login) => format!("A device signed in as someone else tried to connect. Sign in on the phone as {login}."),
+            Self::Https => "HTTPS is still off. Click Enable HTTPS on the page in your browser.".into(),
+            Self::Changed => "This Mac has a new name. Old pairings no longer work. Remove them and pair again?".into(),
+            Self::Expired => "This code no longer works. Press n for a new one.".into(),
+            Self::Damaged(path) => format!("orch cannot read {path}. Nobody can sign in. Move the file away and pair your devices again."),
+            Self::Log(path) => format!("The log cannot be written, so sign-in is paused. Switch off, move {path} away, start again."),
+            Self::Off => "The route is still open. Run: tailscale serve --https=443 off".into(),
         }
     }
 }
@@ -98,7 +108,7 @@ fn layout<'a>(title: &'a str, body: &'a str, keys: &'a str, width: u16, height: 
         .sum::<usize>()
         + 4;
     let logo = LOGO.split("\n\n  one").next().unwrap_or_default();
-    if width >= 56 && usize::from(height) >= used + logo.lines().count() + 1 {
+    if width >= 56 && usize::from(height) > used + logo.lines().count() {
         lines.extend(logo.lines().map(|s| Line::from(s).bold()));
         lines.push(Line::default());
     }

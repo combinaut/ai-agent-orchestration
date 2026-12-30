@@ -33,6 +33,11 @@ impl Challenges {
         own.count() < MAX_PER_BROWSER && self.0.len() < MAX_OPEN
     }
 
+    pub(super) fn cancel_registration(&mut self) {
+        self.0
+            .retain(|entry| matches!(entry.state, Challenge::Login(_)));
+    }
+
     pub(super) fn clear(&mut self) {
         self.0.clear();
     }

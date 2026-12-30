@@ -1,5 +1,4 @@
 mod error;
-#[cfg(test)]
 mod host;
 mod listed;
 

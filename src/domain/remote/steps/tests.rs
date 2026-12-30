@@ -4,9 +4,9 @@ use super::*;
 fn setup_resumes_at_the_first_unfinished_step() {
     let mut facts = Facts::default();
     assert_eq!(facts.next(), Step::Install);
-    facts.installed = true;
+    facts.mac = Mac::Login;
     assert_eq!(facts.next(), Step::Login);
-    facts.signed_in = true;
+    facts.mac = Mac::Ready;
     assert_eq!(facts.next(), Step::Phone);
     facts.phone = true;
     assert_eq!(facts.next(), Step::Name);

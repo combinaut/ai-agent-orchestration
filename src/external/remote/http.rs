@@ -22,19 +22,14 @@ use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::SameSite};
 
 const CSP: &str = "default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
-#[derive(Clone, Copy, Default)]
-pub(super) struct Progress {
-    pub page: bool,
-    pub wrong: bool,
-    pub passkey: bool,
-    pub signed: bool,
-}
+mod progress;
+pub(super) use progress::Progress;
 
 #[derive(Clone)]
 pub(super) struct App {
     progress: Arc<std::sync::Mutex<Progress>>,
-    site: Arc<Site>,
-    auth: Arc<Auth>,
+    pub(super) site: Arc<Site>,
+    pub(super) auth: Arc<Auth>,
     jobs: Jobs,
     pub(super) sessions: Store,
 }
@@ -42,7 +37,7 @@ pub(super) struct App {
 impl App {
     pub(super) fn new(site: Site, auth: Auth) -> Self {
         Self {
-            progress: Default::default(),
+            progress: Arc::default(),
             site: Arc::new(site),
             auth: Arc::new(auth),
             jobs: Jobs::default(),
@@ -50,9 +45,15 @@ impl App {
         }
     }
 
-    #[cfg(test)]
+    pub(super) fn clear_progress(&self) {
+        if let Ok(mut p) = self.progress.lock() {
+            *p = Progress::default();
+        }
+    }
     pub(super) fn progress(&self) -> Progress {
-        self.progress.lock().map(|p| *p).unwrap_or_default()
+        self.progress
+            .lock()
+            .map_or_else(|_| Progress::default(), |p| *p)
     }
 
     /// Ends the sessions of devices that left, once per second.
@@ -164,18 +165,21 @@ async fn authenticate(
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let csrf = checked_csrf(&session, &headers).await?;
     let register = matches!(request, Request::Register(_));
-    let work = move || app.auth.process(csrf, request, clock::now());
+    let auth = app.auth.clone();
+    let work = move || auth.process(csrf, request, clock::now());
     match app.jobs.run(work).await?? {
         Reply::Json(value) => {
             if register && let Ok(mut p) = app.progress.lock() {
-                p.passkey = true;
+                p.register();
             }
             Ok(Json(value))
         }
         Reply::SignedIn(device) => {
             login::sign_in(&session, device).await?;
-            if let Ok(mut p) = app.progress.lock() {
-                p.signed = true;
+            if app.auth.just_registered(device)
+                && let Ok(mut p) = app.progress.lock()
+            {
+                p.sign_in();
             }
             Ok(Json(serde_json::Value::Null))
         }

@@ -26,7 +26,7 @@ use webauthn_rs::prelude::{Url, Webauthn, WebauthnBuilder};
 /// The pause after a failed accept, for example without free file handles.
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
-async fn bind(port: u16) -> io::Result<TcpListener> {
+pub(super) async fn bind(port: u16) -> io::Result<TcpListener> {
     TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await
 }
 
@@ -39,7 +39,7 @@ pub(crate) struct Options {
     pub(crate) state: PathBuf,
 }
 
-fn webauthn(origin: &str) -> io::Result<(Webauthn, String)> {
+pub(super) fn webauthn(origin: &str) -> io::Result<(Webauthn, String)> {
     let url = Url::parse(origin).map_err(io::Error::other)?;
     let host = url.domain();
     let host = host.ok_or_else(|| io::Error::other("invalid origin"))?;
@@ -73,7 +73,7 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     Ok(())
 }
 
-async fn accept(listener: TcpListener, app: Router) {
+pub(super) async fn accept(listener: TcpListener, app: Router) {
     let permits = Arc::new(Semaphore::new(16));
     let mut rate = Window::new(32, 1);
     loop {

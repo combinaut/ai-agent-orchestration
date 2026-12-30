@@ -9,13 +9,19 @@ fn running_requires_complete_identity_phone_and_certificate_facts() {
     };
     assert_eq!(id.host, "mac.demo.ts.net");
     assert_eq!(id.login, "person@example.org");
-    assert!(id.phone && id.https);
+    assert!(id.phone);
+    assert!(id.https);
     data["Peer"]["p"]["UserID"] = json!(2);
     data["CertDomains"] = json!(null);
     let Status::Ready(id) = parse(&data).unwrap() else {
         panic!()
     };
-    assert!(!id.phone && !id.https);
+    assert!(!id.phone);
+    assert!(!id.https);
+    reject_incomplete(data);
+}
+
+fn reject_incomplete(mut data: Value) {
     for key in ["BackendState", "Self", "Peer", "User", "CertDomains"] {
         let mut changed = data.clone();
         changed.as_object_mut().unwrap().remove(key);

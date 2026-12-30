@@ -1,6 +1,7 @@
 mod browser;
 mod limits;
 mod pages;
+mod progress;
 mod sessions;
 
 use super::*;
@@ -183,11 +184,11 @@ fn progress_tracks_login_page_registration_and_sign_in() {
         let options = json_body(&browser.post(&json!({"pair":own.code})));
         let key: Value = phone(1).register(&options);
         browser.post(&json!({"register":key}));
-        assert!(own.app.progress().passkey);
-        assert!(!own.app.progress().signed);
+        assert!(own.app.progress().passkey());
+        assert!(!own.app.progress().signed());
         let options = json_body(&browser.post(&json!("login")));
         let answer: Value = phone(1).sign(challenge(&options), 1, VERIFIED);
         browser.post(&json!({"verify": answer}));
-        assert!(own.app.progress().signed);
+        assert!(own.app.progress().signed());
     });
 }

@@ -1,8 +1,11 @@
+pub(super) mod control;
 pub(super) mod process;
 use super::site::Site;
 use crate::domain::remote::steps::valid_name;
 use serde_json::Value;
-use std::{io, time::Duration};
+use std::io;
+#[cfg(test)]
+use std::time::Duration;
 
 pub(super) struct Identity {
     pub host: String,

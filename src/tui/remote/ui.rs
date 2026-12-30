@@ -1,0 +1,152 @@
+use super::layout;
+use crate::tui::window;
+use crossterm::event::{Event, KeyCode as Key, KeyModifiers};
+use ratatui::{
+    DefaultTerminal,
+    layout::Margin,
+    widgets::{Paragraph, Wrap},
+};
+use std::{
+    io,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Instant,
+};
+
+pub(crate) struct Ui {
+    screen: window::Screen,
+    terminal: DefaultTerminal,
+    stop: Arc<AtomicBool>,
+}
+
+pub(crate) fn quit() -> io::Error {
+    io::ErrorKind::Interrupted.into()
+}
+
+impl Ui {
+    pub(crate) fn enter() -> io::Result<Self> {
+        let stop = window::signals()?;
+        let (screen, terminal) = window::Screen::enter()?;
+        Ok(Self {
+            screen,
+            terminal,
+            stop,
+        })
+    }
+
+    pub(crate) fn size(&self) -> io::Result<(u16, u16)> {
+        let size = self.terminal.size()?;
+        Ok((size.width, size.height))
+    }
+
+    pub(crate) fn draw(&mut self, title: &str, body: &str, keys: &str) -> io::Result<()> {
+        crossterm::execute!(io::stdout(), crossterm::terminal::BeginSynchronizedUpdate)?;
+        self.terminal.draw(|frame| {
+            let area = frame.area().inner(Margin {
+                horizontal: 2,
+                vertical: 0,
+            });
+            let text = layout(title, body, keys, area.width, area.height);
+            frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }), area);
+        })?;
+        crossterm::execute!(io::stdout(), crossterm::terminal::EndSynchronizedUpdate)
+    }
+
+    fn key(&mut self) -> io::Result<Option<Key>> {
+        if self.stop.load(Ordering::Relaxed) || !window::connected() {
+            return Err(quit());
+        }
+        let Some(Event::Key(key)) = self.screen.0.next()? else {
+            return Ok(None);
+        };
+        let ctrl_c = key.modifiers.contains(KeyModifiers::CONTROL) && key.code == Key::Char('c');
+        if key.code == Key::Esc || ctrl_c {
+            return Err(quit());
+        }
+        Ok(Some(key.code))
+    }
+
+    pub(crate) fn wait(&mut self, until: Instant) -> io::Result<Option<char>> {
+        while Instant::now() < until {
+            match self.key()? {
+                Some(Key::Char('q')) => return Err(quit()),
+                Some(Key::Char(c)) => return Ok(Some(c)),
+                _ => {}
+            }
+        }
+        Ok(None)
+    }
+
+    pub(crate) fn retry(&mut self, message: &str) -> io::Result<()> {
+        loop {
+            self.draw("Check setup", message, "r try again   Esc quit")?;
+            match self.key()? {
+                Some(Key::Char('r')) => return Ok(()),
+                Some(Key::Char('q')) => return Err(quit()),
+                _ => {}
+            }
+        }
+    }
+
+    pub(crate) fn choose(
+        &mut self,
+        title: &str,
+        message: &str,
+        yes: &str,
+        no: &str,
+    ) -> io::Result<bool> {
+        let mut first = true;
+        loop {
+            let (a, b) = if first { ("›", " ") } else { (" ", "›") };
+            let body = format!("{message}\n\n{a} {yes}\n{b} {no}");
+            self.draw(title, &body, "↑↓ move   Enter pick   Esc quit")?;
+            match self.key()? {
+                Some(Key::Up | Key::Down) => first = !first,
+                Some(Key::Enter) => return Ok(first),
+                Some(Key::Char('q')) => return Err(quit()),
+                _ => {}
+            }
+        }
+    }
+
+    pub(crate) fn confirm(&mut self, title: &str, message: &str, yes: &str) -> io::Result<()> {
+        if self.choose(title, message, yes, "No, stop here")? {
+            Ok(())
+        } else {
+            Err(quit())
+        }
+    }
+
+    pub(crate) fn input(&mut self, title: &str, initial: &str) -> io::Result<String> {
+        let mut value = initial.to_owned();
+        let mut fresh = true;
+        loop {
+            self.draw(
+                title,
+                &format!("› {value}▏"),
+                "Type to replace   Enter accept   Esc quit",
+            )?;
+            match self.key()? {
+                Some(Key::Enter) => return Ok(value),
+                Some(Key::Backspace) => {
+                    value.pop();
+                }
+                Some(Key::Char(c)) if !c.is_control() && value.len() < 128 => {
+                    value = append(value, fresh, c);
+                }
+                _ => continue,
+            }
+            fresh = false;
+        }
+    }
+}
+
+fn append(mut value: String, fresh: bool, c: char) -> String {
+    if fresh {
+        value.clear();
+    }
+    value.push(c);
+    value
+}

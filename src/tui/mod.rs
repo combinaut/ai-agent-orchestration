@@ -11,5 +11,5 @@ pub(crate) mod usage;
 mod widgets;
 mod window;
 
-#[cfg(all(test, feature = "remote"))]
+#[cfg(feature = "remote")]
 pub(crate) mod remote;
