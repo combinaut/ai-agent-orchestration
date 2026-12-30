@@ -121,7 +121,9 @@ fn settings_tab_uses_same_cleaned_layout_and_scrolls() {
     let tall = render(&mut app, 72, 12);
     assert!(tall.contains("Update available  1.3.1 → 1.4.0"), "{tall}");
     assert!(tall.contains("↓ more"), "{tall}");
-    assert!(tall.contains("u Update now"), "{tall}");
+    assert!(!tall.contains("u Update now"), "{tall}");
+    let content = app.doc.render(70).lines.len();
+    assert_eq!(usize::from(app.rows(72)), content);
     assert!(!tall.contains("g GitHub"), "{tall}");
     assert!(!tall.contains("r Remind"), "{tall}");
     assert!(app.scroll_key(Key::Down));

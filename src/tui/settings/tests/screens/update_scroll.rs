@@ -82,3 +82,84 @@ fn settings_update_tab_opens_pr_links_and_github_release() {
         ]
     );
 }
+
+fn offered(side: Side) -> (App, tempfile::TempDir) {
+    let (mut app, home) = setup(Page::Update);
+    app.update = crate::tui::update::demo_offer();
+    app.side = side;
+    (app, home)
+}
+
+fn footer(app: &mut App, width: u16, expected: &str) -> String {
+    let screen = picture(app, width, 28);
+    let row = screen.lines().last().unwrap();
+    assert_eq!(row.trim(), expected, "{screen}");
+    let left = (usize::from(width) - expected.len()) / 2;
+    assert_eq!(row.len() - row.trim_start().len(), left, "{screen}");
+    assert_eq!(
+        screen.matches("u Update now").count(),
+        usize::from(expected.contains("Update now")),
+        "{screen}"
+    );
+    screen
+}
+
+#[test]
+fn update_footer_works_from_both_sides() {
+    for (side, mouse) in [
+        (Side::List, true),
+        (Side::Page, true),
+        (Side::List, false),
+        (Side::Page, false),
+    ] {
+        let (mut app, _home) = offered(side);
+        let screen = footer(&mut app, 94, "u Update now    esc close");
+        if mouse {
+            click_label(&mut app, &screen, "u Update now");
+            assert!(app.side == Side::Page);
+        } else {
+            type_text(&mut app, "u");
+        }
+        let done = footer(&mut app, 94, "esc close");
+        assert!(done.contains("Getting release... done"), "{done}");
+    }
+}
+
+#[test]
+fn update_footer_keeps_pending_actions_on_one_row() {
+    let (mut app, _home) = offered(Side::Page);
+    let feed = super::super::writes::monitor(&app);
+    app.draft.pending.push("herdr.todo_popup");
+    footer(&mut app, 44, "u Update now    a retry    esc close");
+    app.visit(Page::Panels);
+    type_text(&mut app, " ");
+    app.visit(Page::Update);
+    footer(&mut app, 38, "u Update now    a apply    esc close");
+    footer(&mut app, 34, "u Update    a apply    esc close");
+    footer(&mut app, 32, "u Update    a    esc close");
+    footer(&mut app, 15, "u    a    esc");
+    footer(&mut app, 12, "u a esc");
+    let screen = footer(&mut app, 24, "u    a    esc close");
+    click_label(&mut app, &screen, "a    esc");
+    assert!(app.draft.edits.is_empty());
+    assert!(feed.exists());
+}
+
+#[test]
+fn no_offer_has_only_close() {
+    let (mut app, _home) = setup(Page::Update);
+    let screen = footer(&mut app, 94, "esc close");
+    click_label(&mut app, &screen, "esc close");
+    assert!(app.finished());
+}
+
+#[test]
+fn update_offer_is_hidden_on_other_pages_and_in_search() {
+    let (mut app, _home) = offered(Side::List);
+    app.visit(Page::Panels);
+    footer(&mut app, 94, "esc close");
+    app.visit(Page::Update);
+    type_text(&mut app, "/quota");
+    app.event(&key(Key::Enter));
+    footer(&mut app, 94, "esc close");
+}

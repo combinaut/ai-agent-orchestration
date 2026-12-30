@@ -10,6 +10,7 @@ struct MeasuredRow {
     height: u16,
 }
 
+pub(super) mod buttons;
 mod layout;
 mod navigation;
 use layout::{inset, take};
@@ -36,7 +37,7 @@ impl App {
             return;
         }
         if self.update_open() {
-            self.update.paint(frame, area);
+            self.update.paint_tab(frame, area);
         } else if self.doctor_open() {
             self.doctor
                 .draw(frame, area, &mut self.hits, self.side == Side::Page);

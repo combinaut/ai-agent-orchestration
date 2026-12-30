@@ -1,6 +1,5 @@
 use super::super::Hit;
 use super::{Button, Mode, Panel};
-use crate::tui::window;
 use ratatui::{Frame, layout::Rect};
 
 impl Panel {
@@ -11,26 +10,7 @@ impl Panel {
         hits: &mut Vec<(Rect, Hit)>,
         pending: bool,
     ) {
-        let buttons = self.buttons(pending);
-        let width = |label, primary| {
-            u16::try_from(window::button(label, primary, true).width()).unwrap_or_default()
-        };
-        let total = buttons
-            .iter()
-            .map(|(label, primary, _)| width(label, *primary) + 2)
-            .sum::<u16>()
-            .saturating_sub(2);
-        let mut x = area.x + area.width.saturating_sub(total) / 2;
-        for (label, primary, hit) in buttons {
-            let w = width(label, primary);
-            if x + w > area.right() {
-                break;
-            }
-            let rect = Rect::new(x, area.y, w, 1);
-            frame.render_widget(window::button(label, primary, true), rect);
-            hits.push((rect, hit));
-            x += w + 2;
-        }
+        super::super::screen::buttons::draw(frame, area, hits, self.buttons(pending));
     }
 
     fn buttons(&self, pending: bool) -> Vec<(&'static str, bool, Hit)> {

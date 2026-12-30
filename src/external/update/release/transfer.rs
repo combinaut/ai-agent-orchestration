@@ -1,3 +1,4 @@
+use super::download::Download;
 use signal_hook::{
     consts::{SIGHUP, SIGINT, SIGKILL, SIGTERM},
     iterator::Signals,
@@ -8,7 +9,7 @@ use subprocess::{Exec, ExecExt, Job, Redirection, unix::JobExt};
 const POLL: Duration = Duration::from_millis(100);
 const MAX_ERROR: usize = 16 * 1024;
 
-pub(super) fn run(cmd: Exec) -> io::Result<()> {
+pub(super) fn run(cmd: Exec, mut download: Download<'_>) -> io::Result<()> {
     let mut signals = Signals::new([SIGHUP, SIGINT, SIGTERM])?;
     let mut job = cmd
         .setpgid()
@@ -16,7 +17,7 @@ pub(super) fn run(cmd: Exec) -> io::Result<()> {
         .stdout(Redirection::Null)
         .stderr(Redirection::Pipe)
         .start()?;
-    let result = collect(&mut job, &mut signals);
+    let result = collect(&mut job, &mut signals, &mut download);
     if result.is_err() && job.poll().is_none() {
         let _ = job.send_signal_group(SIGKILL);
         job.wait()?;
@@ -24,11 +25,12 @@ pub(super) fn run(cmd: Exec) -> io::Result<()> {
     result
 }
 
-fn collect(job: &mut Job, signals: &mut Signals) -> io::Result<()> {
+fn collect(job: &mut Job, signals: &mut Signals, download: &mut Download<'_>) -> io::Result<()> {
     let mut reader = job.communicate()?.limit_time(POLL).limit_size(MAX_ERROR);
     let mut stderr = Vec::new();
     loop {
         cancelled(signals)?;
+        download.tick();
         let result = reader.read_to(io::sink(), &mut stderr);
         if stderr.len() >= MAX_ERROR {
             return Err(io::Error::other("Release download error output too large"));
@@ -41,6 +43,7 @@ fn collect(job: &mut Job, signals: &mut Signals) -> io::Result<()> {
     }
     loop {
         cancelled(signals)?;
+        download.tick();
         if let Some(status) = job.wait_timeout(POLL)? {
             return finish(status, &stderr);
         }

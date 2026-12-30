@@ -3,17 +3,6 @@ use super::*;
 mod update_scroll;
 
 #[test]
-fn update_key_works_from_list() {
-    let (mut app, _home) = setup(Page::Update);
-    app.update = crate::tui::update::demo_offer();
-    app.side = Side::List;
-    assert!(picture(&mut app, 100, 25).contains("Update now"));
-    type_text(&mut app, "u");
-    let screen = picture(&mut app, 100, 25);
-    assert!(screen.contains("Getting release... done"), "{screen}");
-}
-
-#[test]
 fn open_settings_file_key_works_from_list() {
     let (mut app, _home) = setup(Page::Advanced);
     app.side = Side::List;

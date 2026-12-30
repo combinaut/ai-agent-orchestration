@@ -20,7 +20,8 @@ pub(super) fn trailing(args: &[String], run: fn(&[String]) -> ExitCode) -> ExitC
 }
 
 pub(super) fn report_error(code: ExitCode, error: impl Display) -> ExitCode {
-    eprintln!("orch: {error}");
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr(), "orch: {error}");
     code
 }
 

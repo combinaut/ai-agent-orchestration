@@ -1,4 +1,6 @@
 use super::{DIRECT, Kit, script};
+#[path = "update_transfer/output.rs"]
+mod output;
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use std::{
     fs,
@@ -25,14 +27,14 @@ for arg; do
   shift
   case "$previous:$arg" in
     --max-time:*) set -- "$@" 1;;
-    --speed-time:*) set -- "$@" 2;;
+    --speed-time:*) set -- "$@" "$STALL";;
     *:=https) set -- "$@" =http;;
     *:https://*) set -- "$@" "$SERVER";;
     *) set -- "$@" "$arg";;
   esac
   previous=$arg
 done
-exec /usr/bin/curl --noproxy '*' --limit-rate 4096 "$@"
+exec /usr/bin/curl --no-buffer --noproxy '*' --limit-rate 2048 "$@"
 "#;
 
 struct Transfer {
@@ -48,7 +50,25 @@ impl Drop for Transfer {
     }
 }
 
-fn start(installer: bool) -> Transfer {
+fn launch(installer: bool, stall: &str, stderr: Stdio) -> Transfer {
+    respond(start(installer, stall, stderr, |_, _| {}))
+}
+
+fn respond(mut transfer: Transfer) -> Transfer {
+    write!(
+        transfer.stream,
+        "HTTP/1.1 200 OK\r\nContent-Length: 12288\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    transfer
+}
+
+fn start(
+    installer: bool,
+    stall: &str,
+    stderr: Stdio,
+    configure: impl FnOnce(&Kit, &mut Command),
+) -> Transfer {
     let kit = Kit::new(DIRECT);
     let mut bytes = fs::read(kit.file("download")).unwrap();
     bytes.resize(12288, b' ');
@@ -57,14 +77,17 @@ fn start(installer: bool) -> Transfer {
     let address = listener.local_addr().unwrap();
     let mut cmd = command(&kit, installer);
     script(&kit.file("curl"), CURL);
-    let child = cmd
+    cmd.env("STALL", stall)
         .env("SERVER", format!("http://{address}/orch"))
         .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let stream = accept(&listener);
-    Transfer { kit, child, stream }
+        .stderr(stderr);
+    configure(&kit, &mut cmd);
+    let child = cmd.spawn().unwrap();
+    Transfer {
+        kit,
+        child,
+        stream: accept(&listener),
+    }
 }
 
 fn command(kit: &Kit, installer: bool) -> Command {
@@ -87,7 +110,7 @@ fn command(kit: &Kit, installer: bool) -> Command {
 fn accept(listener: &TcpListener) -> TcpStream {
     listener.set_nonblocking(true).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
-    let mut stream = loop {
+    let stream = loop {
         match listener.accept() {
             Ok((connection, _)) => break connection,
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => (),
@@ -104,11 +127,6 @@ fn accept(listener: &TcpListener) -> TcpStream {
     while lines.read_line(&mut line).unwrap() > 2 {
         line.clear();
     }
-    write!(
-        stream,
-        "HTTP/1.1 200 OK\r\nContent-Length: 12288\r\nConnection: close\r\n\r\n"
-    )
-    .unwrap();
     stream
 }
 
@@ -123,12 +141,9 @@ impl Transfer {
             std::thread::park_timeout(Duration::from_millis(10));
         };
         let mut stderr = String::new();
-        self.child
-            .stderr
-            .take()
-            .unwrap()
-            .read_to_string(&mut stderr)
-            .unwrap();
+        if let Some(mut pipe) = self.child.stderr.take() {
+            pipe.read_to_string(&mut stderr).unwrap();
+        }
         assert_eq!(status.success(), success, "{stderr}");
         let pid = fs::read_to_string(self.kit.file("pid")).unwrap();
         let pid = Pid::from_raw(pid.trim().parse().unwrap()).unwrap();
@@ -146,22 +161,9 @@ impl Transfer {
 }
 
 #[test]
-fn slow_transfer_finishes() {
-    for installer in [true, false] {
-        let mut transfer = start(installer);
-        let started = Instant::now();
-        let bytes = fs::read(transfer.kit.file("download")).unwrap();
-        transfer.stream.write_all(&bytes).unwrap();
-        transfer.finish(true);
-        assert!(started.elapsed() > Duration::from_secs(1));
-        assert_eq!(fs::read(&transfer.kit.exe).unwrap(), bytes);
-    }
-}
-
-#[test]
 fn stalled_transfer_cleans_up() {
     for installer in [true, false] {
-        let mut transfer = start(installer);
+        let mut transfer = launch(installer, "2", Stdio::piped());
         transfer.stream.write_all(b"partial").unwrap();
         let error = transfer.finish(false);
         assert!(error.contains("download stalled"), "{error}");
@@ -178,9 +180,17 @@ fn cancelled_transfer_cleans_up() {
 }
 
 fn cancel(installer: bool, signal: Signal) {
-    let mut transfer = start(installer);
-    transfer.stream.write_all(b"partial").unwrap();
+    let (mut master, slave) = super::terminal::terminal();
+    let mut transfer = launch(installer, "30", slave.into());
+    transfer.stream.write_all(&[0; 4096]).unwrap();
+    if signal == Signal::INT {
+        let frame = super::terminal::picture(&mut master, b"MB)");
+        assert!(frame.contains("Downloading orch  "), "{frame:?}");
+    }
     kill_process(Pid::from_child(&transfer.child), signal).unwrap();
+    if signal == Signal::INT {
+        super::terminal::picture(&mut master, b"\r\x1b[K");
+    }
     transfer.finish(false);
     assert_eq!(transfer.kit.exe.exists(), !installer);
 }

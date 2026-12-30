@@ -123,7 +123,12 @@ fn capture(
 pub(super) fn display(text: &str) -> String {
     let mut steps: Vec<(&str, &str)> = Vec::new();
     let mut lines = Vec::new();
+    let mut download = None;
     for line in text.lines() {
+        if line.starts_with("Downloading orch  ") {
+            record_download(&mut lines, &mut download, line);
+            continue;
+        }
         let Some((status, name)) = line.strip_prefix("@step ").and_then(|s| s.split_once(' '))
         else {
             lines.push(line.to_owned());
@@ -148,6 +153,15 @@ pub(super) fn display(text: &str) -> String {
     lines.join("\n")
 }
 
+fn record_download(lines: &mut Vec<String>, position: &mut Option<usize>, line: &str) {
+    if let Some(index) = *position {
+        line.clone_into(&mut lines[index]);
+        return;
+    }
+    *position = Some(lines.len());
+    lines.push(line.to_owned());
+}
+
 fn setup(binary: &Path) -> io::Result<subprocess::Job> {
     Exec::cmd(binary)
         .arg("setup")
@@ -157,4 +171,13 @@ fn setup(binary: &Path) -> io::Result<subprocess::Job> {
         .stdout(Redirection::Pipe)
         .stderr(Redirection::Merge)
         .start()
+}
+
+#[test]
+fn popup_shows_latest_download_once() {
+    let log = "Getting release...\nDownloading orch  12%\nDownloading orch  42%\nRefreshing...\n";
+    assert_eq!(
+        display(log),
+        "Getting release...\nDownloading orch  42%\nRefreshing..."
+    );
 }

@@ -9,6 +9,7 @@ use std::{
 };
 use subprocess::Exec;
 
+mod download;
 mod transfer;
 
 const MAX_BINARY: u64 = 200 * 1024 * 1024;
@@ -47,25 +48,18 @@ pub(super) fn latest(seconds: u64) -> io::Result<Release> {
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-pub(super) fn verified(release: &Release, stage: &Path) -> io::Result<String> {
+pub(super) fn verified(
+    release: &Release,
+    stage: &Path,
+    publish: &impl Fn(&str),
+) -> io::Result<String> {
     let name = asset(OS, ARCH)?;
     let url = format!(
         "https://github.com/{REPO}/releases/download/{}/{name}",
         release.tag_name
     );
     let checksum = download(&format!("{url}.sha256"), 10, 4096)?;
-    let cmd = curl(
-        MAX_BINARY,
-        &[
-            "--connect-timeout",
-            "30",
-            "--speed-limit",
-            "1024",
-            "--speed-time",
-            "60",
-        ],
-    );
-    transfer::run(cmd.arg("-o").arg(stage).arg(url))?;
+    binary(&url, stage, publish)?;
     let mut file = File::open(stage)?;
     let size = file.metadata()?.len();
     if size == 0 || size > MAX_BINARY {
@@ -80,6 +74,32 @@ pub(super) fn verified(release: &Release, stage: &Path) -> io::Result<String> {
         return Err(io::Error::other("Release checksum mismatch"));
     }
     Ok(hash)
+}
+
+fn binary(url: &str, stage: &Path, publish: &impl Fn(&str)) -> io::Result<()> {
+    let cmd = curl(
+        MAX_BINARY,
+        &[
+            "--connect-timeout",
+            "30",
+            "--speed-limit",
+            "1024",
+            "--speed-time",
+            "60",
+        ],
+    );
+    let headers = tempfile::NamedTempFile::new_in(
+        stage
+            .parent()
+            .ok_or_else(|| io::Error::other("Missing stage directory"))?,
+    )?;
+    let cmd = cmd
+        .arg("--dump-header")
+        .arg(headers.path())
+        .arg("-o")
+        .arg(stage)
+        .arg(url);
+    transfer::run(cmd, download::Download::new(stage, headers.path(), publish))
 }
 
 pub(super) fn digest(file: &mut File) -> io::Result<String> {

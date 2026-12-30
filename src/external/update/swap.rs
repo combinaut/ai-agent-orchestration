@@ -13,7 +13,7 @@ pub(super) fn swap(
 ) -> io::Result<()> {
     let parent = exe.parent().ok_or_else(|| io::Error::other(UNKNOWN))?;
     let temp = tempfile::NamedTempFile::new_in(parent)?;
-    let hash = release::verified(release, temp.path())?;
+    let hash = release::verified(release, temp.path(), progress)?;
     if exe.metadata()?.len() == temp.as_file().metadata()?.len()
         && release::digest(&mut fs::File::open(exe)?)? == hash
     {

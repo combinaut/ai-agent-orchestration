@@ -48,6 +48,10 @@ impl App {
                 self.side = Side::Page;
                 self.open_editor = true;
             }
+            Hit::Update => {
+                self.side = Side::Page;
+                return self.browse(Key::Char('u'));
+            }
             Hit::Apply => return self.browse(Key::Char('a')),
             Hit::Close => return self.browse(Key::Esc),
             Hit::Row(index) => return self.click_row(index, false),

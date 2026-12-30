@@ -67,6 +67,7 @@ enum Hit {
     Swatch(usize),
     Pick(usize),
     Open,
+    Update,
     Apply,
     Close,
 }

@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::{
     env,
     fs::File,
-    io::{self, Read, Seek},
+    io::{self, Read, Seek, Write},
     os::unix::process::CommandExt,
     process::{Child, Command},
 };
@@ -69,21 +69,25 @@ impl Job {
 
 pub(crate) fn run() -> io::Result<()> {
     let request: Request = serde_json::from_reader(io::stdin().take(65536))?;
-    let Some((release, binary)) =
-        apply(Some((&request.tag, &request.identity)), |s| println!("{s}"))?
+    let Some((release, binary)) = apply(Some((&request.tag, &request.identity)), |s| {
+        let _ = writeln!(io::stdout(), "{s}");
+    })?
     else {
         return Ok(());
     };
     if let Some(commands) = request.tools {
         if let Err(e) = super::state::applied(&release.tag_name) {
-            println!("Reminder: {e}");
+            let _ = writeln!(io::stdout(), "Reminder: {e}");
         }
         if let Err(e) = notify::completed(&release) {
-            println!("Coordinator notice: {e}");
+            let _ = writeln!(io::stdout(), "Coordinator notice: {e}");
         }
         tools(&commands, &binary);
     }
-    println!("Updated. Close and reopen this popup to use the new version.");
+    let _ = writeln!(
+        io::stdout(),
+        "Updated. Close and reopen this popup to use the new version."
+    );
     Ok(())
 }
 
@@ -91,18 +95,21 @@ fn tools(commands: &[Vec<String>], binary: &std::path::Path) {
     if commands.is_empty() {
         return;
     }
-    println!("Updating tools...");
+    let _ = writeln!(io::stdout(), "Updating tools...");
     let commands = commands.iter().map(Vec::as_slice).collect::<Vec<_>>();
     match batch::start_with(&commands, binary) {
         Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-            println!("Another tool update batch is running.");
+            let _ = writeln!(io::stdout(), "Another tool update batch is running.");
         }
         result => {
             if !result
                 .and_then(|mut child| child.wait())
                 .is_ok_and(|status| status.success())
             {
-                println!("Tool updates failed. See the Doctor update log.");
+                let _ = writeln!(
+                    io::stdout(),
+                    "Tool updates failed. See the Doctor update log."
+                );
             }
         }
     }
