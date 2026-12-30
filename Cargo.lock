@@ -2095,6 +2095,7 @@ dependencies = [
  "jiff 1.0.2",
  "nix",
  "notify",
+ "p256",
  "percent-encoding",
  "proc_pidinfo",
  "proptest",
@@ -2131,6 +2132,7 @@ dependencies = [
  "vt100",
  "walkdir",
  "webauthn-rs",
+ "webauthn-rs-proto",
  "which",
 ]
 
