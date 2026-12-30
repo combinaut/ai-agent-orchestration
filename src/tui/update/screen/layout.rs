@@ -6,7 +6,7 @@ use crate::tui::{
 use crossterm::event::KeyCode as Key;
 use ratatui::{
     Frame,
-    layout::{Margin, Rect},
+    layout::{Alignment, Margin, Rect},
     text::Line,
 };
 
@@ -64,11 +64,19 @@ pub(super) fn scroll_indicator(f: &mut Frame, row: Rect, offset: u16, visible: u
     f.render_widget(Line::from(text).right_aligned().style(HINT), row);
 }
 
-pub(super) fn bottom(f: &mut Frame, area: &mut Rect, text: &str) {
+pub(super) fn bottom(f: &mut Frame, area: &mut Rect, text: &str, alignment: Alignment) {
     if area.height == 0 {
         return;
     }
     area.height -= 1;
-    let row = Rect::new(area.x, area.bottom(), area.width, 1);
-    f.render_widget(Line::from(clean(text)).style(HINT), row);
+    let mut row = Rect::new(area.x, area.bottom(), area.width, 1);
+    let line = Line::from(clean(text)).style(HINT);
+    if alignment == Alignment::Center && line.width() <= usize::from(row.width) {
+        let width = u16::try_from(line.width()).unwrap_or_default();
+        let frame = f.area();
+        let x = frame.x + (frame.width - width) / 2;
+        row.x = x.clamp(row.x, row.right() - width);
+        row.width = width;
+    }
+    f.render_widget(line, row);
 }

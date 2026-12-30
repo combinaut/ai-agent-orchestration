@@ -2,7 +2,11 @@ mod layout;
 
 use super::{App, Hit, Key, Mode, Picker, document::LinkSpan};
 use layout::{bottom, layout_buttons, padded, scroll_indicator};
-use ratatui::{Frame, layout::Rect, widgets::Paragraph};
+use ratatui::{
+    Frame,
+    layout::{Alignment, Rect},
+    widgets::Paragraph,
+};
 
 const KEEP_GOING: &str = "You can close this. The update keeps going.";
 
@@ -95,16 +99,26 @@ impl App {
 
     fn paint_status(&self, f: &mut Frame, inner: &mut Rect) {
         if let Picker::Open(Some(entry)) = &self.picker {
-            bottom(f, inner, &format!("Remind in (30m, 3h): {entry}▏"));
+            bottom(
+                f,
+                inner,
+                &format!("Remind in (30m, 3h): {entry}▏"),
+                Alignment::Left,
+            );
         }
         if !self.status.is_empty() {
-            bottom(f, inner, &self.status);
+            bottom(f, inner, &self.status, Alignment::Left);
         }
         if self.advice.is_some() {
-            bottom(f, inner, "Checking model and tool updates...");
+            bottom(
+                f,
+                inner,
+                "Checking model and tool updates...",
+                Alignment::Center,
+            );
         }
         if self.updating() {
-            bottom(f, inner, KEEP_GOING);
+            bottom(f, inner, KEEP_GOING, Alignment::Center);
         }
     }
 
