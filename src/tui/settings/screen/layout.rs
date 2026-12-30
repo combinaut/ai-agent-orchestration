@@ -159,6 +159,10 @@ impl App {
         } else {
             Some("a retry")
         };
+        if self.update_open() && self.update.offered() {
+            super::buttons::update(frame, row, &mut self.hits, label);
+            return;
+        }
         let (apply, close) = window::buttons(frame, row, label, "esc close", true);
         if let Some(rect) = apply {
             self.hits.push((rect, Hit::Apply));

@@ -11,20 +11,11 @@ impl App {
         if self.advice.is_some() || self.updating() || !self.status.is_empty() {
             return u16::MAX;
         }
-        let inner_width = padded(Rect::new(0, 0, width, 1), self.mode).width;
-        let content = u16::try_from(self.doc.render(inner_width).lines.len()).unwrap_or(u16::MAX);
-        let controls = if self.offered() { 2 } else { 0 };
-        content.saturating_add(controls)
+        let inner_width = padded(Rect::new(0, 0, width, 1), Mode::Tab).width;
+        u16::try_from(self.doc.render(inner_width).lines.len()).unwrap_or(u16::MAX)
     }
 
     fn buttons(&self) -> Vec<(&'static str, Key)> {
-        if self.mode == Mode::Tab {
-            return if self.offered() {
-                vec![(" u Update now ", Key::Char('u'))]
-            } else {
-                vec![]
-            };
-        }
         match self.picker {
             Picker::Open(None) => vec![
                 (" 1 15m ", Key::Char('1')),
@@ -67,12 +58,20 @@ impl App {
     }
 
     pub(in crate::tui) fn paint(&mut self, f: &mut Frame, area: Rect) {
+        self.paint_content(f, area, self.mode);
+    }
+
+    pub(in crate::tui) fn paint_tab(&mut self, f: &mut Frame, area: Rect) {
+        self.paint_content(f, area, Mode::Tab);
+    }
+
+    fn paint_content(&mut self, f: &mut Frame, area: Rect, mode: Mode) {
         self.hits.clear();
-        let mut inner = padded(area, self.mode);
+        let mut inner = padded(area, mode);
         if inner.is_empty() {
             return;
         }
-        if self.controls(f, &mut inner) && inner.height > 1 {
+        if mode != Mode::Tab && self.controls(f, &mut inner) && inner.height > 1 {
             inner.height -= 1;
         }
         self.paint_status(f, &mut inner);
