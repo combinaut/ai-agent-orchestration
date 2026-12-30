@@ -3,7 +3,7 @@
 main() {
   set -eu
   download() {
-    curl -qfsSL --proto '=https' --max-redirs 5 --max-time 90 --max-filesize "$3" -o "$2" "$1"
+    curl -qfsSL --proto '=https' --max-redirs 5 --max-time 300 --max-filesize "$3" -o "$2" "$1"
     test -s "$2"
   }
 
@@ -82,7 +82,7 @@ main() {
   stage=$(mktemp -d "$bin/.orch-get.XXXXXXXX")
   trap 'rm -f "$stage/orch" "$stage/checksum" "$stage/previous" "$stage/owner" "$stage/installed"; rmdir "$stage"' EXIT
   download "$url.sha256" "$stage/checksum" 4096
-  download "$url" "$stage/orch" 16777216
+  download "$url" "$stage/orch" 209715200
   if command -v sha256sum > /dev/null; then
     digest=$(sha256sum "$stage/orch")
   else

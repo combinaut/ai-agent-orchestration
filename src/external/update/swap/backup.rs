@@ -1,4 +1,4 @@
-use sha2::{Digest, Sha256};
+use super::release;
 use std::{
     fs::{self, File},
     io::{self, Read},
@@ -14,20 +14,11 @@ pub(super) struct Backup {
 fn fingerprint(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;
     let metadata = file.metadata()?;
-    let mut digest = Sha256::new();
-    let mut buffer = [0; 8192];
-    loop {
-        let count = file.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        digest.update(&buffer[..count]);
-    }
     Ok(format!(
         "orch-v2:{}:{}:{}\n",
         metadata.dev(),
         metadata.ino(),
-        hex::encode(digest.finalize())
+        release::digest(&mut file)?
     ))
 }
 

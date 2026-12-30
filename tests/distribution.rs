@@ -21,10 +21,12 @@ for arg do
       cat "$HOME/get.sh"; exit;;
   esac
 done
-while [ "$1" != -o ]; do shift; done
+while [ "$1" != --max-filesize ]; do shift; done
+limit=$2
+shift 2
 case "$3" in
   *.sha256) shasum -a 256 "$HOME/release" > "$2";;
-  */orch-*) cp "$HOME/release" "$2";;
+  */orch-*) [ "$(wc -c < "$HOME/release")" -le "$limit" ] || exit 63; cp "$HOME/release" "$2";;
   *) exit 1;;
 esac
 case "$CASE" in
