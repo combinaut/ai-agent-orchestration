@@ -69,12 +69,13 @@ fn detached_output_writer_cannot_hold_the_reader() {
         );
         let start = Instant::now();
         let result = client().execute(shell(&script, dir.path()), super::super::now().after(0.4));
+        let elapsed = start.elapsed();
         wait_for_pid(dir.path());
         let raw = fs::read_to_string(dir.path().join("pid")).unwrap();
         let pid = Pid::from_raw(raw.parse().unwrap()).unwrap();
         let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);
         assert!(matches!(result, Err(Error::Deadline(_))));
-        assert!(start.elapsed() < Duration::from_secs(2));
+        assert!(elapsed < Duration::from_secs(2));
     }
 }
 
@@ -88,6 +89,7 @@ fn wait_for_pid(dir: &Path) {
         std::thread::yield_now();
     }
 }
+
 fn cancel_running(client: &Client, dir: &Path) {
     wait_for_pid(dir);
     client
