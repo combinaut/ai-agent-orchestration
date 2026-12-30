@@ -7,6 +7,8 @@ mod guard;
 mod open_work;
 mod pane;
 mod pr_tabs;
+#[cfg(feature = "remote")]
+mod remote;
 mod reviews;
 mod sidebar;
 mod slot;
