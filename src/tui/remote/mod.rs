@@ -53,6 +53,7 @@ fn symbol(url: &str) -> Option<String> {
     let qr = QrCode::new(url).ok()?;
     Some(
         qr.render::<Dense1x2>()
+            .quiet_zone(true)
             .dark_color(Dense1x2::Dark)
             .light_color(Dense1x2::Light)
             .build(),
@@ -60,6 +61,9 @@ fn symbol(url: &str) -> Option<String> {
 }
 
 pub(crate) fn scan(url: &str, width: u16, height: u16) -> String {
+    if width == 0 {
+        return url.into();
+    }
     symbol(url)
         .filter(|qr| {
             qr.lines().count() + 10 <= usize::from(height)
@@ -72,6 +76,11 @@ pub(crate) fn scan(url: &str, width: u16, height: u16) -> String {
 
 pub(crate) fn pair(url: &str, code: &str, width: u16, height: u16) -> String {
     let image = scan(url, width, height);
+    if image == url {
+        return format!(
+            "1 Open this address on your phone.\n{url}\n2 Type this on the phone:\n    {code}"
+        );
+    }
     format!("1 Scan this code.\n{image}\n2 Type this on the phone:\n    {code}")
 }
 
@@ -80,7 +89,7 @@ mod tests;
 
 use super::{setup::view::LOGO, theme};
 use ratatui::{
-    style::Stylize,
+    style::{Color, Stylize},
     text::{Line, Text},
 };
 
@@ -90,7 +99,7 @@ fn row(line: &str) -> Line<'_> {
         return text.style(theme::active());
     }
     if line.len() > 8 && line.chars().all(|c| matches!(c, ' ' | '▀' | '▄' | '█')) {
-        return text.black().on_white();
+        return text.fg(Color::Rgb(0, 0, 0)).bg(Color::Rgb(255, 255, 255));
     }
     text
 }

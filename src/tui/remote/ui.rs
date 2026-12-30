@@ -36,7 +36,10 @@ impl Ui {
         })
     }
 
-    pub(crate) fn size(&self) -> io::Result<(u16, u16)> {
+    pub(crate) fn qr_size(&self) -> io::Result<(u16, u16)> {
+        if std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty()) {
+            return Ok((0, 0));
+        }
         let size = self.terminal.size()?;
         Ok((size.width, size.height))
     }

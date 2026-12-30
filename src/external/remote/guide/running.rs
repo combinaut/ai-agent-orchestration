@@ -57,7 +57,7 @@ fn mark(done: bool) -> char {
 }
 
 fn pairing(ui: &mut Ui, app: &App, current: &Pair) -> io::Result<()> {
-    let (w, h) = ui.size()?;
+    let (w, h) = ui.qr_size()?;
     let p = app.progress();
     let seconds = app.auth.remaining(clock::now());
     let body = if p.passkey() {
@@ -110,7 +110,7 @@ fn running(
     let url = &app.site.origin;
     let percent = log.percent;
     let body = format!(
-        "✔ {url}\n{line}\n{count} of 8 devices · log {percent}% full\n\nKeep this window open.\nLost a phone? orch remote lock-out iPhone"
+        "✔ {url}\n{line}\n{count} of 8 devices · log {percent}% full\n\nYou can leave this window open. To come back later, run orch remote again.\nLost a phone? orch remote lock-out iPhone"
     );
     ui.draw("Remote is on", &body, "a add a device   q switch off")
 }

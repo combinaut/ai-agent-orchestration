@@ -60,3 +60,27 @@ fn setup_logo_gives_way_to_content() {
     assert!(!view(5).contains("▄▀█"));
     assert!(view(5).contains("q switch off"));
 }
+
+#[test]
+fn qr_field_includes_the_quiet_zone_in_true_color() {
+    use ratatui::{
+        buffer::Buffer,
+        layout::Rect,
+        style::Color,
+        widgets::{Paragraph, Widget, Wrap},
+    };
+    let url = "https://mac.demo.ts.net";
+    let width = u16::try_from(QrCode::new(url).unwrap().width() + 8).unwrap();
+    let area = Rect::new(0, 0, 50, 40);
+    let mut buffer = Buffer::empty(area);
+    let image = symbol(url).unwrap();
+    let text = layout("Pair", &image, "", area.width, area.height);
+    Paragraph::new(text)
+        .wrap(Wrap { trim: false })
+        .render(area, &mut buffer);
+    for position in Rect::new(0, 2, width, width.div_ceil(2)).positions() {
+        let cell = &buffer[position];
+        assert_eq!(cell.bg, Color::Rgb(255, 255, 255));
+        assert_eq!(cell.fg, Color::Rgb(0, 0, 0));
+    }
+}

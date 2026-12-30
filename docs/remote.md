@@ -9,6 +9,7 @@ Use a build with the optional `remote` feature. Releases leave it out.
 5. Accept a device name. Scan the address, enter the separate code on the phone, save the passkey and sign in.
 
 Keep the window open. Press **a** to add another device or **q** to switch off.
+To come back later, run `orch remote` again. If the terminal is too small or `NO_COLOR` is set, open the printed address on your phone.
 From another terminal, `orch remote off` ends the sessions and restores the previous private route.
 After a crash, run `orch remote` again. If another program changed the route, check Tailscale before retrying.
 
