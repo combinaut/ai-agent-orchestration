@@ -1,8 +1,11 @@
 //! The commands of the remote server, run on localhost with a temporary home.
+#[path = "remote/flood.rs"]
+mod flood;
 #[path = "remote/home.rs"]
 mod home;
 #[path = "support/terminal.rs"]
 mod terminal;
+use flood::Flood;
 use home::{DEVICES, Home};
 use rustix::process::Signal;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path};
@@ -43,6 +46,19 @@ fn off_ends_a_hung_server() {
     assert_eq!(off.code, Some(0), "{}", off.text);
     assert!(server.has_ended());
     assert_eq!(events(&home.state("log.db")), ["started", "stopped"]);
+}
+
+#[test]
+fn off_works_while_300_clients_reconnect() {
+    let home = Home::new();
+    let server = home.start("\r\n");
+    let flood = Flood::start(&server.shown);
+    let off = home.run(&["off"]);
+    let clients = flood.stop();
+    assert_eq!(off.code, Some(0), "{}", off.text);
+    assert!(off.text.contains("The server is off."), "{}", off.text);
+    assert!(server.has_ended());
+    assert!(clients >= 300, "{clients}");
 }
 
 #[test]

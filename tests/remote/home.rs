@@ -20,6 +20,8 @@ pub(crate) struct Outcome {
 
 pub(crate) struct Server {
     pub(crate) process: Popup,
+    /// The first lines on the screen.
+    pub(crate) shown: String,
     _screen: File,
 }
 
@@ -83,9 +85,10 @@ impl Home {
             .start()
             .unwrap();
         let process = Popup(process);
-        picture(&mut screen, marker.as_bytes());
+        let shown = picture(&mut screen, marker.as_bytes());
         Server {
             process,
+            shown,
             _screen: screen,
         }
     }

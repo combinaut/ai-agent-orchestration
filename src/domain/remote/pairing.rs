@@ -133,8 +133,13 @@ mod tests {
     fn five_failures_lock_pairing() {
         let now = Duration::from_secs(1000);
         let mut pairing = pairing(now);
-        for _ in 0..5 {
-            assert!(pairing.redeem(WRONG, now).is_err());
+        for n in 0..10 {
+            let expected = if n < 5 {
+                Refused::Wrong
+            } else {
+                Refused::Closed
+            };
+            assert_eq!(pairing.redeem(WRONG, now).unwrap_err(), expected);
         }
         assert!(pairing.redeem(RIGHT, now).is_err());
     }

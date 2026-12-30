@@ -31,13 +31,15 @@ fn unknown_challenges_do_not_spend_tries() {
 }
 
 #[test]
-fn twenty_first_login_start_is_rate_limited() {
+fn twenty_login_starts_per_minute_are_the_limit() {
     let auth = paired();
     for counter in 1..=20 {
         let challenge = start(&auth, "owner");
         verify(&auth, "owner", &challenge, counter).unwrap();
     }
-    assert_eq!(try_start(&auth, "owner", NOW), Err(TOO_MANY));
+    for _ in 0..20 {
+        assert_eq!(try_start(&auth, "owner", NOW), Err(TOO_MANY));
+    }
 }
 
 #[test]
@@ -65,7 +67,9 @@ fn full_set_keeps_live_challenges_and_drops_expired_ones() {
     for n in 2..16 {
         try_start(&auth, &(n / 4).to_string(), live).unwrap();
     }
-    assert_eq!(try_start(&auth, "new", live), Err(TOO_MANY));
+    for _ in 0..16 {
+        assert_eq!(try_start(&auth, "new", live), Err(TOO_MANY));
+    }
     let expiry = NOW + Duration::from_secs(60);
     try_start(&auth, "new", expiry).unwrap();
     assert_eq!(try_start(&auth, "new", expiry), Err(TOO_MANY));

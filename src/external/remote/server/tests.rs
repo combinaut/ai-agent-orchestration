@@ -1,4 +1,5 @@
 mod browser;
+mod limits;
 mod pages;
 mod sessions;
 
