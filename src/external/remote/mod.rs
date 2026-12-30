@@ -40,3 +40,6 @@ fn code() -> io::Result<Code> {
         }
     }
 }
+
+#[cfg(test)]
+mod tailscale;
