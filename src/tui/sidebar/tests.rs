@@ -66,6 +66,7 @@ fn custom_layout() {
     let o = Options::new(&g, "Text");
     let cfg = render(user, &o).unwrap();
     assert!(cfg.contains("sidebar_width = 40\r\n[theme]\r\nname = \"custom\""));
+    assert!(!cfg.contains("sidebar_bg"));
     assert_eq!(render(&cfg, &o).unwrap(), cfg);
     assert!(render("# >>> combinaut.agents rows", &o).is_err());
 }
