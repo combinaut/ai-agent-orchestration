@@ -137,7 +137,8 @@ fn a_look_shows_the_newest_events_and_the_fill_level() {
     let first = home.log.read().unwrap();
     assert_eq!(first.entries.len(), 1);
     assert!((1..100).contains(&first.percent), "{}", first.percent);
-    while home.log.write(Event::SignedIn(id())).is_ok() {}
+    let write = || home.log.write(Event::SignedIn(id())).is_ok();
+    assert!((0..2000).any(|_| !write()));
     let full = home.log.read().unwrap();
     assert_eq!((full.entries.len(), full.percent), (50, 100));
     let age = OffsetDateTime::now_utc() - full.entries[0].time;
