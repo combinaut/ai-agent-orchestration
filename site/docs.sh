@@ -8,7 +8,7 @@ mkdir -p "$stage/docs"
 cp site/book.toml site/docs.css "$stage/"
 cp -R docs/. "$stage/docs/"
 
-order="installer screens architecture workers models settings usage updater todo questions status-line pr-reviews pr-tabs orch-gate bash-guard watchers github-polling heavy-slot sweep-script ci contributing"
+order="installer screens architecture workers models settings usage remote updater todo questions status-line pr-reviews pr-tabs orch-gate bash-guard watchers github-polling heavy-slot sweep-script ci contributing"
 title() { sed -n 's/^# //p' "$1" | head -n 1; }
 
 {
