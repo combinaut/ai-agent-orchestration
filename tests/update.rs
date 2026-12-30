@@ -10,12 +10,15 @@ use tempfile::TempDir;
 const DIRECT: &str = ".local/bin/orch";
 const BREW: &str = "brew/Cellar/orch/1.0/bin/orch";
 const CURL: &str = r#"
-for url; do :; done
+for url; do
+  if [ "$previous" = -o ]; then output=$url; fi
+  previous=$url
+done
 echo "$*" >> "$HOME/calls"
 case "$url" in
   */releases/latest) printf '%s' '{"tag_name":"v99.0.0","body":"* change one\n- change two"}';;
   *.sha256) /usr/bin/shasum -a 256 "$HOME/download" || /usr/bin/sha256sum "$HOME/download";;
-  */orch-*) /bin/cat "$HOME/download";;
+  */orch-*) /bin/cat "$HOME/download" > "$output";;
   *) exit 1;;
 esac"#;
 const NEW: &str = r#"
@@ -87,14 +90,19 @@ fn direct_refreshes_after_verified_swap() {
     let hook = kit.run("hook", true);
     let data: serde_json::Value = serde_json::from_slice(&hook.stdout).unwrap();
     assert_eq!(data["hookSpecificOutput"]["hookEventName"], "SessionStart");
+    let bytes = 16 * 1024 * 1024 + 1;
+    let download = kit.file("download");
+    let file = fs::File::options().write(true).open(download).unwrap();
+    file.set_len(bytes).unwrap();
     kit.run("apply", true);
+    assert_eq!(kit.exe.metadata().unwrap().len(), bytes);
     assert_eq!(
         kit.exe.with_extension("previous").metadata().unwrap().len(),
         old
     );
     assert!(!kit.exe.with_file_name(".orch.previous.owner").exists());
     let calls = kit.calls();
-    assert!(calls.contains("--max-time 300 --max-filesize 16777216"));
+    assert!(calls.contains("--speed-time 60 --max-filesize 209715200"));
     assert!(calls.ends_with("refreshed\n"));
 }
 
@@ -109,12 +117,19 @@ fn rollback_restores_executable() {
 }
 
 #[test]
-fn checksum_failure_never_swaps() {
-    let kit = Kit::new(DIRECT);
-    script(&kit.file("curl"), &CURL.replace("/bin/cat", "echo"));
-    let out = kit.run("apply", false);
-    assert!(String::from_utf8_lossy(&out.stderr).contains("checksum mismatch"));
-    assert!(!kit.exe.with_extension("previous").exists());
+fn invalid_download_never_swaps() {
+    let oversized = "printf x | /bin/dd bs=1 seek=209715200";
+    for (command, error) in [
+        ("echo", "checksum mismatch"),
+        (oversized, "Invalid download size"),
+    ] {
+        let kit = Kit::new(DIRECT);
+        let fake = CURL.replace(r#"/bin/cat "$HOME/download""#, command);
+        script(&kit.file("curl"), &fake);
+        let out = kit.run("apply", false);
+        assert!(String::from_utf8_lossy(&out.stderr).contains(error));
+        assert!(!kit.exe.with_extension("previous").exists());
+    }
 }
 
 #[test]
@@ -152,7 +167,6 @@ mod job;
 mod popup;
 #[path = "support/terminal.rs"]
 mod terminal;
-
 #[test]
 fn hook_rejects_invalid_config_before_fetch() {
     let kit = Kit::new(DIRECT);
@@ -178,8 +192,9 @@ fn hook_rejects_invalid_config_before_fetch() {
 
 #[path = "support/update_backup.rs"]
 mod backup;
-#[path = "support/update_outlive.rs"]
-mod outlive;
-
 #[path = "support/update_contention.rs"]
 mod contention;
+#[path = "support/update_outlive.rs"]
+mod outlive;
+#[path = "support/update_transfer.rs"]
+mod transfer;

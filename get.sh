@@ -2,9 +2,27 @@
 # curl -fsSL https://orch.combinaut.com/install | bash
 main() {
   set -eu
-  download() {
-    curl -qfsSL --proto '=https' --max-redirs 5 --max-time 90 --max-filesize "$3" -o "$2" "$1"
-    test -s "$2"
+  cancel_download() {
+    kill -TERM "$pid" 2> /dev/null || :
+    wait "$pid" || :
+    exit "$1"
+  }
+
+  download_binary() {
+    local pid status
+    curl -qfsSL --proto '=https' --max-redirs 5 --connect-timeout 30 --speed-limit 1024 --speed-time 60 \
+      --max-filesize 209715200 -o "$stage/orch" "$url" &
+    pid=$!
+    trap 'cancel_download 129' HUP
+    trap 'cancel_download 130' INT
+    trap 'cancel_download 143' TERM
+    status=0
+    wait "$pid" || status=$?
+    trap - HUP INT TERM
+    if [ "$status" = 28 ]; then
+      echo 'The download stalled or could not connect. Check your connection and run it again.' >&2
+    fi
+    return "$status"
   }
 
   fingerprint() {
@@ -81,8 +99,10 @@ main() {
   mkdir -p "$bin"
   stage=$(mktemp -d "$bin/.orch-get.XXXXXXXX")
   trap 'rm -f "$stage/orch" "$stage/checksum" "$stage/previous" "$stage/owner" "$stage/installed"; rmdir "$stage"' EXIT
-  download "$url.sha256" "$stage/checksum" 4096
-  download "$url" "$stage/orch" 16777216
+  curl -qfsSL --proto '=https' --max-redirs 5 --max-time 90 --max-filesize 4096 -o "$stage/checksum" "$url.sha256"
+  test -s "$stage/checksum"
+  download_binary
+  test -s "$stage/orch"
   if command -v sha256sum > /dev/null; then
     digest=$(sha256sum "$stage/orch")
   else

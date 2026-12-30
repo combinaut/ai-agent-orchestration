@@ -58,24 +58,40 @@ fn detached_output_writer_cannot_hold_the_reader() {
     for tail in ["wait", "exit 0"] {
         let dir = tempfile::tempdir().unwrap();
         let script = format!(
-            r#"/usr/bin/perl -e 'setpgrp(0,0) or die; open(F,">pid");print F $$; close F; sleep 5' & {tail}"#
+            r#"/usr/bin/perl -e '
+                setpgrp(0,0) or die;
+                open(F,">pid.tmp") or die;
+                print F $$;
+                close F or die;
+                rename "pid.tmp", "pid" or die;
+                sleep 5
+            ' & {tail}"#
         );
         let start = Instant::now();
         let result = client().execute(shell(&script, dir.path()), super::super::now().after(0.4));
+        let elapsed = start.elapsed();
+        wait_for_pid(dir.path());
         let raw = fs::read_to_string(dir.path().join("pid")).unwrap();
         let pid = Pid::from_raw(raw.parse().unwrap()).unwrap();
         let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);
         assert!(matches!(result, Err(Error::Deadline(_))));
-        assert!(start.elapsed() < Duration::from_secs(2));
+        assert!(elapsed < Duration::from_secs(2));
+    }
+}
+
+fn wait_for_pid(dir: &Path) {
+    let start = Instant::now();
+    while !dir.join("pid").exists() {
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "child did not publish its pid"
+        );
+        std::thread::yield_now();
     }
 }
 
 fn cancel_running(client: &Client, dir: &Path) {
-    let start = Instant::now();
-    while !dir.join("pid").exists() {
-        assert!(start.elapsed() < Duration::from_secs(3));
-        std::thread::yield_now();
-    }
+    wait_for_pid(dir);
     client
         .cancel
         .store(SIGTERM.try_into().unwrap(), Ordering::Release);

@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.7.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.6.2...v1.7.0) (2026-12-30)
+
+
+### Features
+
+* **update:** accept larger orch downloads and stop only when they stall ([#373](https://github.com/combinaut/ai-agent-orchestration/issues/373)) ([12096f9](https://github.com/combinaut/ai-agent-orchestration/commit/12096f9719faa232f7f2db0c34a7ff7f85c8fdab))
+
+## [1.6.2](https://github.com/combinaut/ai-agent-orchestration/compare/v1.6.1...v1.6.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **sidebar:** keep the Herdr theme a user picked ([#370](https://github.com/combinaut/ai-agent-orchestration/issues/370)) ([d9f0795](https://github.com/combinaut/ai-agent-orchestration/commit/d9f0795f534c899be57e996434c8d1dcf603fa1c))
+
 ## [1.6.1](https://github.com/combinaut/ai-agent-orchestration/compare/v1.6.0...v1.6.1) (2026-12-30)
 
 

@@ -1,10 +1,5 @@
 use super::{Release, UNKNOWN, identity, release, run};
-use std::{
-    fs,
-    io::{self, Write},
-    os::unix::fs::PermissionsExt,
-    path::Path,
-};
+use std::{fs, io, os::unix::fs::PermissionsExt, path::Path};
 use subprocess::Exec;
 
 mod backup;
@@ -16,13 +11,14 @@ pub(super) fn swap(
     original: &str,
     progress: &impl Fn(&str),
 ) -> io::Result<()> {
-    let bytes = release::verified(release)?;
-    if exe.metadata()?.len() == bytes.len() as u64 && fs::read(exe)? == bytes {
+    let parent = exe.parent().ok_or_else(|| io::Error::other(UNKNOWN))?;
+    let temp = tempfile::NamedTempFile::new_in(parent)?;
+    let hash = release::verified(release, temp.path())?;
+    if exe.metadata()?.len() == temp.as_file().metadata()?.len()
+        && release::digest(&mut fs::File::open(exe)?)? == hash
+    {
         return Ok(());
     }
-    let parent = exe.parent().ok_or_else(|| io::Error::other(UNKNOWN))?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    temp.write_all(&bytes)?;
     temp.as_file()
         .set_permissions(fs::Permissions::from_mode(0o755))?;
     temp.as_file().sync_all()?;

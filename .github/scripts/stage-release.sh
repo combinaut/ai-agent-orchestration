@@ -8,7 +8,7 @@ binary="target/$target/release/orch"
 
 size=$(wc -c < "$binary")
 if ((size == 0 || size > 16777216)); then
-  echo 'The release binary must fit the 16 MiB download limit.' >&2
+  echo 'The release binary must fit within 16 MiB until installed copies of orch through v1.6.2 accept 200 MiB.' >&2
   exit 1
 fi
 if [ "$("$binary" --version)" != "orch ${tag#v}" ]; then
