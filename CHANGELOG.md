@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.2](https://github.com/combinaut/ai-agent-orchestration/compare/v1.6.1...v1.6.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **sidebar:** keep the Herdr theme a user picked ([#370](https://github.com/combinaut/ai-agent-orchestration/issues/370)) ([d9f0795](https://github.com/combinaut/ai-agent-orchestration/commit/d9f0795f534c899be57e996434c8d1dcf603fa1c))
+
 ## [1.6.1](https://github.com/combinaut/ai-agent-orchestration/compare/v1.6.0...v1.6.1) (2026-12-30)
 
 
