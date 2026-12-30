@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.6.2...v1.7.0) (2026-12-30)
+
+
+### Features
+
+* **update:** accept larger orch downloads and stop only when they stall ([#373](https://github.com/combinaut/ai-agent-orchestration/issues/373)) ([12096f9](https://github.com/combinaut/ai-agent-orchestration/commit/12096f9719faa232f7f2db0c34a7ff7f85c8fdab))
+
 ## [1.6.2](https://github.com/combinaut/ai-agent-orchestration/compare/v1.6.1...v1.6.2) (2026-12-30)
 
 
