@@ -38,7 +38,7 @@ fn uninstall_prunes_empty_codex_hook_groups() {
     setup(root, &["--env", "herdr"]);
     let config = root.join("home/.config/herdr/config.toml");
     let mut text = fs::read_to_string(&config).unwrap();
-    text.push_str("[ui]\n# >>> combinaut.agents tabs\ntab_bar_right = []\n# <<< combinaut.agents tabs\n[theme]\n# >>> combinaut.agents theme\nname = 'dark'\n# <<< combinaut.agents theme\n");
+    text.push_str(include_str!("../fixtures/sidebar-legacy.toml"));
     fs::write(&config, text).unwrap();
     let path = root.join("home/.codex/hooks.json");
     let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
