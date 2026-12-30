@@ -13,7 +13,8 @@ const CLIENTS: usize = 300;
 
 /// Clients that connect all at once, over and over.
 pub(crate) struct Flood {
-    connected: Arc<AtomicUsize>,
+    /// The most connections that were open at the same time.
+    most: Arc<AtomicUsize>,
     over: Arc<AtomicBool>,
     clients: JoinHandle<()>,
 }
@@ -28,7 +29,7 @@ fn allow_open_files(count: u64) {
 }
 
 impl Flood {
-    /// Returns when every client has been connected once. `shown` names the port at its end.
+    /// Returns when all clients are connected at the same time. `shown` names the port at its end.
     pub(crate) fn start(shown: &str) -> Self {
         let port: u16 = shown
             .trim_end()
@@ -38,30 +39,31 @@ impl Flood {
             .parse()
             .unwrap();
         allow_open_files(1024);
-        let connected = Arc::new(AtomicUsize::new(0));
+        let most = Arc::new(AtomicUsize::new(0));
         let over = Arc::new(AtomicBool::new(false));
-        let (count, stop) = (connected.clone(), over.clone());
+        let (count, stop) = (most.clone(), over.clone());
         let clients = thread::spawn(move || {
             while !stop.load(SeqCst) {
                 let open = (0..CLIENTS).map_while(|_| TcpStream::connect(("127.0.0.1", port)).ok());
-                count.fetch_add(open.collect::<Vec<_>>().len(), SeqCst);
+                let open: Vec<_> = open.collect();
+                count.fetch_max(open.len(), SeqCst);
             }
         });
         let until = Instant::now() + Duration::from_secs(20);
-        while connected.load(SeqCst) < CLIENTS && Instant::now() < until {
+        while most.load(SeqCst) < CLIENTS && Instant::now() < until {
             thread::yield_now();
         }
         Self {
-            connected,
+            most,
             over,
             clients,
         }
     }
 
-    /// Returns how many connections were made.
+    /// Returns how many clients were connected at the same time.
     pub(crate) fn stop(self) -> usize {
         self.over.store(true, SeqCst);
         self.clients.join().unwrap();
-        self.connected.load(SeqCst)
+        self.most.load(SeqCst)
     }
 }

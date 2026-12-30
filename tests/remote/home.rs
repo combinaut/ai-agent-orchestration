@@ -55,10 +55,15 @@ impl Home {
     }
 
     pub(crate) fn run(&self, args: &[&str]) -> Outcome {
+        self.run_with(Redirection::Null, args)
+    }
+
+    /// Output and errors go to a file.
+    pub(crate) fn run_with(&self, stdin: Redirection, args: &[&str]) -> Outcome {
         let shown = tempfile::NamedTempFile::new().unwrap();
         let process = self
             .orch(args)
-            .stdin(Redirection::Null)
+            .stdin(stdin)
             .stdout(shown.reopen().unwrap())
             .stderr(Redirection::Merge)
             .start()
@@ -75,10 +80,15 @@ impl Home {
     }
 
     pub(crate) fn start(&self, marker: &str) -> Server {
+        self.start_with(&[], marker)
+    }
+
+    pub(crate) fn start_with(&self, args: &[&str], marker: &str) -> Server {
         let (mut screen, slave) = terminal();
         let same = || slave.try_clone().unwrap();
         let process = self
             .orch(&["--local", "--port", "0"])
+            .args(args)
             .stdin(same())
             .stdout(same())
             .stderr(same())
