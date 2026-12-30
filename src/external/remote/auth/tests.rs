@@ -1,6 +1,7 @@
 mod devices;
 mod fixture;
 mod limits;
+mod log;
 
 use super::*;
 use crate::external::remote::phone::{PRESENT, Phone, VERIFIED};

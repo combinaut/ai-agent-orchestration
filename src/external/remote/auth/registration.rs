@@ -1,15 +1,15 @@
 use super::{Auth, Challenge, refusal};
 use crate::{
-    domain::remote::{Code, DeviceId, DeviceName, MAX_DEVICES},
+    domain::remote::{Code, DeviceId, DeviceName, Event, MAX_DEVICES, Refused},
     external::remote::{
-        code,
+        clock, code,
         devices::{Device, Error},
         random,
     },
 };
 use axum::http::StatusCode;
 use serde_json::{Value, to_value};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 use webauthn_rs::prelude::{
     CredentialID, Passkey, PasskeyRegistration, RegisterPublicKeyCredential,
 };
@@ -18,11 +18,6 @@ pub(super) struct Registration {
     id: DeviceId,
     name: DeviceName,
     pub(super) state: PasskeyRegistration,
-}
-
-fn since_1970() -> u64 {
-    let elapsed = SystemTime::UNIX_EPOCH.elapsed();
-    elapsed.unwrap_or_default().as_secs()
 }
 
 pub(super) fn new_code(devices: &[Device], name: DeviceName) -> Result<(Code, DeviceName), Error> {
@@ -43,10 +38,14 @@ impl Auth {
         now: Duration,
     ) -> Result<Value, StatusCode> {
         let mut state = self.state()?;
-        let name = state
-            .pairing
-            .redeem(typed, now)
-            .ok_or(StatusCode::FORBIDDEN)?;
+        let name = match state.pairing.redeem(typed, now) {
+            Ok(name) => name,
+            Err(refused) => {
+                drop(state);
+                self.note_wrong_code(&refused);
+                return Err(StatusCode::FORBIDDEN);
+            }
+        };
         let id = random().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         let id = DeviceId::from_random(id);
         let known: Vec<CredentialID> = state
@@ -76,12 +75,21 @@ impl Auth {
         now: Duration,
     ) -> Result<Value, StatusCode> {
         let (registration, seen) = self.take_registration(csrf, credential, now)?;
-        let key = self
+        let checked = self
             .rp
-            .finish_passkey_registration(credential, &registration.state)
-            .map_err(|_| StatusCode::FORBIDDEN)?;
+            .finish_passkey_registration(credential, &registration.state);
+        let key = checked.map_err(|_| {
+            self.note(Event::PairingFailed);
+            StatusCode::FORBIDDEN
+        })?;
         self.save_device(registration, key, &seen)?;
         Ok(Value::Null)
+    }
+
+    fn note_wrong_code(&self, refused: &Refused) {
+        if *refused == Refused::Wrong {
+            self.note(Event::PairingFailed);
+        }
     }
 
     /// Also returns the devices that are paired now.
@@ -109,10 +117,14 @@ impl Auth {
         let device = Device {
             id,
             name,
-            paired: since_1970(),
+            paired: clock::since_1970(),
             counter: 0,
             key,
         };
-        self.file.add(device, seen).map_err(|e| refusal(&e))
+        self.write(Event::Paired(id))?;
+        self.file.add(device, seen).map_err(|e| {
+            self.note(Event::PairingFailed);
+            refusal(&e)
+        })
     }
 }

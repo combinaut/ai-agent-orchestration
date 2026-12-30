@@ -3,8 +3,11 @@ mod registration;
 mod registry;
 mod sign_in;
 
-use super::devices::{self, DeviceFile};
-use crate::domain::remote::{Code, DeviceId, DeviceName, Pairing, Tries, Window};
+use super::{
+    devices::{self, DeviceFile},
+    log::Log,
+};
+use crate::domain::remote::{Code, DeviceId, DeviceName, Event, Pairing, Tries, Window};
 use axum::http::StatusCode;
 use challenges::{Challenge, Challenges};
 use registry::Registry;
@@ -35,6 +38,7 @@ pub(super) enum Reply {
 pub(super) struct Auth {
     rp: Webauthn,
     file: DeviceFile,
+    log: Log,
     state: Mutex<State>,
 }
 
@@ -51,7 +55,9 @@ fn refusal(error: &devices::Error) -> StatusCode {
     match error {
         Error::Rejected => StatusCode::FORBIDDEN,
         Error::Full | Error::Duplicate | Error::TooLarge => StatusCode::CONFLICT,
-        Error::Damaged(..) | Error::Busy | Error::Io(_) => StatusCode::SERVICE_UNAVAILABLE,
+        Error::Damaged(..) | Error::Busy | Error::Log(_) | Error::Io(_) => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
     }
 }
 
@@ -60,6 +66,7 @@ impl Auth {
     pub(super) fn new(
         rp: Webauthn,
         file: DeviceFile,
+        log: Log,
         name: Option<DeviceName>,
         now: Duration,
     ) -> Result<(Self, Option<Code>), devices::Error> {
@@ -68,6 +75,10 @@ impl Auth {
         let open = name
             .map(|name| registration::new_code(&registry.devices, name))
             .transpose()?;
+        log.write(Event::Started)?;
+        if open.is_some() {
+            log.write(Event::CodeMade)?;
+        }
         let code = open.as_ref().map(|(code, _)| code.clone());
         let state = Mutex::new(State {
             pairing: Pairing::new(open, now),
@@ -76,7 +87,15 @@ impl Auth {
             starts: Window::new(20, 60),
             tries: Tries::default(),
         });
-        Ok((Self { rp, file, state }, code))
+        Ok((
+            Self {
+                rp,
+                file,
+                log,
+                state,
+            },
+            code,
+        ))
     }
 
     pub(super) fn process(
@@ -91,6 +110,17 @@ impl Auth {
             Request::Login => self.login(csrf, now).map(Reply::Json),
             Request::Verify(answer) => self.verify(&csrf, &answer, now).map(Reply::SignedIn),
         }
+    }
+
+    /// Logs what goes on also without a log.
+    pub(super) fn note(&self, event: Event) {
+        let _ = self.log.write(event);
+    }
+
+    /// Logs what must not happen without a log.
+    fn write(&self, event: Event) -> Result<(), StatusCode> {
+        let written = self.log.write(event);
+        written.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
     }
 
     pub(super) fn paired(&self) -> Result<Vec<DeviceId>, StatusCode> {

@@ -3,6 +3,7 @@ use super::{
     devices::{DeviceFile, Error},
     folder::Folder,
     http,
+    log::{Log, MAX_PAGES},
     site::Site,
 };
 use crate::domain::remote::{DeviceName, Window};
@@ -43,8 +44,10 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     let webauthn = WebauthnBuilder::new(rp, &url)
         .and_then(WebauthnBuilder::build)
         .map_err(io::Error::other)?;
-    let devices = DeviceFile::new(Folder::open(options.state)?, rp.into());
-    let (auth, code) = auth::Auth::new(webauthn, devices, options.add, clock::now())?;
+    let folder = Folder::open(options.state)?;
+    let devices = DeviceFile::new(folder.clone(), rp.into());
+    let log = Log::new(folder, MAX_PAGES);
+    let (auth, code) = auth::Auth::new(webauthn, devices, log, options.add, clock::now())?;
     eprintln!("Open {}", site.origin);
     if let Some(code) = code {
         eprintln!("Pairing code: {code}");

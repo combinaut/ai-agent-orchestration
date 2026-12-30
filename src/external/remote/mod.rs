@@ -4,6 +4,7 @@ mod devices;
 mod folder;
 mod http;
 mod jobs;
+mod log;
 mod login;
 #[cfg(test)]
 mod phone;

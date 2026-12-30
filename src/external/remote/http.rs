@@ -6,6 +6,7 @@ use super::{
     site::Site,
     store::Store,
 };
+use crate::domain::remote::Event;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Request as HttpRequest, State},
@@ -146,11 +147,17 @@ async fn authenticate(
     }
 }
 
-async fn sign_out(session: Session, headers: HeaderMap) -> Result<Json<()>, StatusCode> {
-    login::device(&session).await?;
+async fn sign_out(
+    State(app): State<App>,
+    session: Session,
+    headers: HeaderMap,
+) -> Result<Json<()>, StatusCode> {
+    let device = login::device(&session).await?;
     checked_csrf(&session, &headers).await?;
     let ended = session.flush().await;
     ended.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let note = move || app.auth.note(Event::SignedOut(device));
+    app.jobs.run_later(note).await?;
     Ok(Json(()))
 }
 

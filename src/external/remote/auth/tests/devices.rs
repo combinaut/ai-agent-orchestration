@@ -3,7 +3,7 @@ use crate::external::remote::devices::{
     Error,
     tests::{device, remove},
 };
-use fixture::{file, paired_with_open_code};
+use fixture::{file, log, paired_with_open_code};
 
 #[test]
 fn counter_must_advance_also_after_a_restart() {
@@ -39,7 +39,7 @@ fn device_locked_out_during_its_check_stays_out() {
     let auth = paired();
     let challenge = start(&auth, "owner");
     let credential: PublicKeyCredential = Phone::local(1).sign(&challenge, 1, VERIFIED);
-    let login = auth.count_try("owner", &credential, NOW).unwrap();
+    let (login, _) = auth.count_try("owner", &credential, NOW).unwrap();
     let result = auth.rp.finish_passkey_authentication(&credential, &login);
     remove(&auth.file, "Phone 1");
     assert_eq!(auth.accept(&result.unwrap()), Err(StatusCode::FORBIDDEN));
@@ -106,7 +106,14 @@ fn no_code_for_a_taken_name_or_a_ninth_device() {
     let first = paired();
     let add = |name: &str| {
         let name = Some(name.parse().unwrap());
-        Auth::new(Phone::local(1).site(), file(&first.home), name, NOW).map(drop)
+        Auth::new(
+            Phone::local(1).site(),
+            file(&first.home),
+            log(&first.home),
+            name,
+            NOW,
+        )
+        .map(drop)
     };
     assert!(matches!(add("phone 1"), Err(Error::Duplicate)));
     for seed in 2..=8 {

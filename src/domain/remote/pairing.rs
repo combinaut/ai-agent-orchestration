@@ -37,6 +37,13 @@ impl std::fmt::Display for Code {
     }
 }
 
+#[derive(Debug, PartialEq)]
+pub(crate) enum Refused {
+    /// A try at an open code.
+    Wrong,
+    Closed,
+}
+
 pub(crate) struct Pairing {
     open: Option<(Code, DeviceName)>,
     expires: Duration,
@@ -57,14 +64,15 @@ impl Pairing {
     }
 
     /// Returns the name of the device that the code was made for.
-    pub(crate) fn redeem(&mut self, input: &str, now: Duration) -> Option<DeviceName> {
-        if now >= self.expires || self.attempts == 0 {
-            return None;
+    pub(crate) fn redeem(&mut self, input: &str, now: Duration) -> Result<DeviceName, Refused> {
+        if now >= self.expires || self.attempts == 0 || self.open.is_none() {
+            return Err(Refused::Closed);
         }
         self.attempts -= 1;
         self.open
             .take_if(|(code, _)| code.matches(input))
             .map(|(_, name)| name)
+            .ok_or(Refused::Wrong)
     }
 }
 
@@ -83,7 +91,7 @@ mod tests {
     #[test]
     fn wrong_code_fails() {
         let now = Duration::from_secs(1000);
-        assert!(pairing(now).redeem(WRONG, now).is_none());
+        assert!(pairing(now).redeem(WRONG, now).is_err());
     }
 
     #[test]
@@ -110,15 +118,15 @@ mod tests {
     fn code_is_single_use() {
         let now = Duration::from_secs(1000);
         let mut pairing = pairing(now);
-        assert!(pairing.redeem(RIGHT, now).is_some());
-        assert!(pairing.redeem(RIGHT, now).is_none());
+        assert!(pairing.redeem(RIGHT, now).is_ok());
+        assert!(pairing.redeem(RIGHT, now).is_err());
     }
 
     #[test]
     fn expired_code_fails() {
         let now = Duration::from_secs(1000);
         let late = now + Duration::from_secs(300);
-        assert!(pairing(now).redeem(RIGHT, late).is_none());
+        assert!(pairing(now).redeem(RIGHT, late).is_err());
     }
 
     #[test]
@@ -126,8 +134,8 @@ mod tests {
         let now = Duration::from_secs(1000);
         let mut pairing = pairing(now);
         for _ in 0..5 {
-            assert!(pairing.redeem(WRONG, now).is_none());
+            assert!(pairing.redeem(WRONG, now).is_err());
         }
-        assert!(pairing.redeem(RIGHT, now).is_none());
+        assert!(pairing.redeem(RIGHT, now).is_err());
     }
 }

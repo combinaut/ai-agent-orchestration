@@ -30,6 +30,8 @@ pub(crate) enum Error {
     #[error("the device file would be too large")]
     TooLarge,
     #[error(transparent)]
+    Log(#[from] super::log::Error),
+    #[error(transparent)]
     Io(#[from] io::Error),
 }
 

@@ -1,5 +1,5 @@
 use rustix::time::{ClockId, clock_gettime};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 #[cfg(target_os = "macos")]
 const CLOCK: ClockId = ClockId::Monotonic;
@@ -11,10 +11,15 @@ pub(super) fn now() -> Duration {
     Duration::try_from(clock_gettime(CLOCK)).unwrap_or_default()
 }
 
+/// Seconds of the calendar clock.
+pub(super) fn since_1970() -> u64 {
+    let elapsed = SystemTime::UNIX_EPOCH.elapsed();
+    elapsed.unwrap_or_default().as_secs()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::SystemTime;
 
     #[cfg(target_os = "macos")]
     fn since_boot() -> f64 {

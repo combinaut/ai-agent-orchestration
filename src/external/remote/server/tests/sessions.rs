@@ -1,4 +1,5 @@
 use super::*;
+use crate::external::remote::log::tests::events;
 use std::time::Instant;
 
 #[test]
@@ -41,5 +42,27 @@ fn lock_out_drops_sessions_without_a_request() {
             std::thread::yield_now();
         }
         assert_eq!(count(), 0);
+    });
+}
+
+#[test]
+fn sign_out_is_logged() {
+    run(|addr, own| {
+        let mut browser = Browser::signed_in(addr, own);
+        browser.reload();
+        assert_eq!(status(&browser.post_to("signout", &Value::Null)), "200");
+        let events = events(own.path.parent().unwrap());
+        assert_eq!(events.last().unwrap().0, "signed out");
+    });
+}
+
+#[test]
+fn sign_out_works_with_a_broken_log() {
+    run(|addr, own| {
+        let mut browser = Browser::signed_in(addr, own);
+        browser.reload();
+        std::fs::write(own.path.with_file_name("log.db"), "broken".repeat(99)).unwrap();
+        assert_eq!(status(&browser.post_to("signout", &Value::Null)), "200");
+        assert_eq!(own.app.sessions.sessions().unwrap().signed_in(), 0);
     });
 }

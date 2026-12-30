@@ -1,6 +1,7 @@
 use super::*;
 use crate::external::remote::{
     folder::Folder,
+    log::{self, MAX_PAGES},
     phone::{Phone, challenge},
 };
 use std::ops::Deref;
@@ -29,14 +30,33 @@ impl Deref for Fixture {
     }
 }
 
+fn folder(home: &TempDir) -> Folder {
+    Folder::open(home.path().join("remote")).unwrap()
+}
+
 pub(super) fn file(home: &TempDir) -> DeviceFile {
-    let folder = Folder::open(home.path().join("remote")).unwrap();
-    DeviceFile::new(folder, "localhost".into())
+    DeviceFile::new(folder(home), "localhost".into())
+}
+
+pub(super) fn log(home: &TempDir) -> Log {
+    Log::new(folder(home), MAX_PAGES)
+}
+
+pub(super) fn events(home: &TempDir) -> Vec<(String, Option<String>)> {
+    log::tests::events(&home.path().join("remote"))
+}
+
+pub(super) fn break_log(home: &TempDir) {
+    std::fs::write(
+        home.path().join("remote/log.db"),
+        b"no database, ".repeat(99),
+    )
+    .unwrap();
 }
 
 pub(super) fn open(home: &TempDir, add: Option<&str>) -> (Auth, Option<String>) {
     let name = add.map(|name| name.parse().unwrap());
-    let (auth, code) = Auth::new(Phone::local(1).site(), file(home), name, NOW).unwrap();
+    let (auth, code) = Auth::new(Phone::local(1).site(), file(home), log(home), name, NOW).unwrap();
     (auth, code.map(|code| code.to_string()))
 }
 

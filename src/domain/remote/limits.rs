@@ -1,6 +1,14 @@
 use super::DeviceId;
 use std::{collections::HashMap, time::Duration};
 
+/// The answer to one use of a limited thing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Try {
+    Allowed,
+    FirstRefused,
+    Refused,
+}
+
 /// Counts uses in a span of time. All times are measured since the machine started.
 pub(crate) struct Window {
     start: Duration,
@@ -20,15 +28,25 @@ impl Window {
     }
 
     pub(crate) fn allow(&mut self, now: Duration) -> bool {
+        self.count(now) == Try::Allowed
+    }
+
+    pub(crate) fn count(&mut self, now: Duration) -> Try {
         if now.saturating_sub(self.start) >= self.span {
             self.start = now;
             self.used = 0;
         }
         if self.used >= self.limit {
-            return false;
+            let first = self.used == self.limit;
+            self.used = self.limit + 1;
+            return if first {
+                Try::FirstRefused
+            } else {
+                Try::Refused
+            };
         }
         self.used += 1;
-        true
+        Try::Allowed
     }
 }
 
@@ -52,12 +70,12 @@ impl Default for Tries {
 }
 
 impl Tries {
-    pub(crate) fn allow(&mut self, device: Option<DeviceId>, now: Duration) -> bool {
+    pub(crate) fn count(&mut self, device: Option<DeviceId>, now: Duration) -> Try {
         let window = match device {
             Some(id) => self.devices.entry(id).or_insert_with(five_per_quarter_hour),
             None => &mut self.unknown,
         };
-        window.allow(now)
+        window.count(now)
     }
 
     pub(crate) fn forget(&mut self, device: DeviceId) {
@@ -80,15 +98,27 @@ mod tests {
     }
 
     #[test]
+    fn one_refusal_per_span_is_the_first() {
+        let mut rate = Window::new(1, 60);
+        for start in [1000, 1060] {
+            let now = Duration::from_secs(start);
+            let answers = [(); 4].map(|()| rate.count(now));
+            let expected = [Try::Allowed, Try::FirstRefused, Try::Refused, Try::Refused];
+            assert_eq!(answers, expected);
+        }
+    }
+
+    #[test]
     fn tries_count_per_device() {
         let mut tries = Tries::default();
         let now = Duration::from_secs(1000);
         let [first, second] = [1, 2].map(|n| Some(DeviceId::from_random([n; 16])));
         for bucket in [first, None] {
-            let allowed = (0..10).filter(|_| tries.allow(bucket, now));
+            let allowed = (0..10).filter(|_| tries.count(bucket, now) == Try::Allowed);
             assert_eq!(allowed.count(), 5);
         }
-        assert!(tries.allow(second, now));
-        assert!(tries.allow(first, now + Duration::from_mins(15)));
+        assert_eq!(tries.count(second, now), Try::Allowed);
+        let later = now + Duration::from_mins(15);
+        assert_eq!(tries.count(first, later), Try::Allowed);
     }
 }
