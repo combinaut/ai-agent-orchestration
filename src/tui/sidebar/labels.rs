@@ -1,5 +1,5 @@
-pub(super) use crate::domain::agents::label::Label;
 use crate::domain::agents::Options;
+pub(super) use crate::domain::agents::label::Label;
 use std::collections::HashMap;
 
 pub(crate) fn order_labels(

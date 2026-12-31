@@ -75,9 +75,7 @@ pub(super) fn state_of(
 ) -> AgentState {
     let ws = text(agent, "workspace_id");
     let pane = text(agent, "pane_id");
-    if !ws.is_empty()
-        && !pane.is_empty()
-        && asking.contains(&(Some(ws.into()), Some(pane.into())))
+    if !ws.is_empty() && !pane.is_empty() && asking.contains(&(Some(ws.into()), Some(pane.into())))
     {
         return AgentState::Waiting;
     }

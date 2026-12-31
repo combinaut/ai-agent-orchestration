@@ -67,7 +67,11 @@ async fn next_stale(updates: &mut watch::Receiver<Arc<Published>>, expected_ok: 
     loop {
         updates.changed().await.unwrap();
         let status = &updates.borrow().snapshot.status;
-        if *status == (SourceStatus::Stale { last_ok_utc: expected_ok }) {
+        if *status
+            == (SourceStatus::Stale {
+                last_ok_utc: expected_ok,
+            })
+        {
             return true;
         }
     }
@@ -102,7 +106,9 @@ fn coalesces_concurrent_cold_reads_and_tracks_stale_transitions() {
         let mut lease = hub.subscribe(device(1)).unwrap();
         fail.store(true, Ordering::SeqCst);
         clock.store(1020, Ordering::SeqCst);
-        let found = tokio::time::timeout(Duration::from_secs(2), next_stale(&mut lease.updates, 1000)).await;
+        let found =
+            tokio::time::timeout(Duration::from_secs(2), next_stale(&mut lease.updates, 1000))
+                .await;
         assert_eq!(found, Ok(true));
         hub.on_lockout();
         assert!(lease.lockout.has_changed().unwrap());
