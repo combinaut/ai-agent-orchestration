@@ -8,9 +8,8 @@ import type { Role } from "#app/types/Role.ts";
 
 export type StateDot = "ok" | "warn" | "err" | "idle";
 export type FamilyShape = "claude" | "codex" | "gemini" | "pi" | "other";
-export type AgentRowWithTask = AgentRow & { task?: string | null };
 
-export function taskOf(row: AgentRowWithTask): string | undefined {
+export function taskOf(row: AgentRow): string | undefined {
   const text = row.task?.trim();
 
   return text ? text : undefined;

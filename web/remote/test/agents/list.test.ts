@@ -1,14 +1,7 @@
 import AgentsDetail from "#app/agents/AgentsDetail.vue";
 import AgentsList from "#app/agents/AgentsList.vue";
-import {
-  type AgentRowWithTask,
-  aiText,
-  bandOf,
-  familyOf,
-  roleText,
-  stateOf,
-  taskOf,
-} from "#app/agents/words.ts";
+import { aiText, bandOf, familyOf, roleText, stateOf, taskOf } from "#app/agents/words.ts";
+import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { AgentState } from "#app/types/AgentState.ts";
 import type { AiFamily } from "#app/types/AiFamily.ts";
@@ -25,7 +18,7 @@ const ROOT = resolve(process.cwd(), "../..");
 const read = (path: string) => readFileSync(resolve(ROOT, path), "utf8");
 const listOf = (list: AgentsSnapshot, paused = false) =>
   mountInApp(() => h(AgentsList, { list, paused }));
-const detailOf = (item: AgentRowWithTask, list = full, paused = false) =>
+const detailOf = (item: AgentRow, list = full, paused = false) =>
   mountInApp(() => h(AgentsDetail, { list, item, paused }));
 
 test("the list groups agents like the sidebar and counts working rows", () => {
@@ -126,7 +119,7 @@ test("the detail shows role, state, AI, and update time only when known", () => 
 });
 
 test("hostile text in every field stays text", () => {
-  const bad: AgentRowWithTask = {
+  const bad: AgentRow = {
     ...tide,
     name: HOSTILE,
     owner_name: HOSTILE,
@@ -150,6 +143,24 @@ test("agent task renders when present and leaves no line or gap when missing", (
   assert.equal(detailOf(tide).find(".agent-task-card").text(), "Waiting for a date picker choice");
   assert.equal(detailOf(meadow).find(".agent-task-card").exists(), false);
   assert.equal(taskOf({ ...meadow, task: "   " }), undefined);
+});
+
+test("the task in what the Mac sends stands in the row and on the page", () => {
+  const sent: AgentsSnapshot = JSON.parse(read("tests/fixtures/remote/agents.json"));
+  const [group] = sent.groups;
+  const [worker] = group?.workers ?? [];
+  assert.ok(sent.coordinator && worker);
+
+  const rows = listOf(sent).findAll(".agent-row");
+  const tasks = rows.map((row) => row.findAll(".agent-task").map((line) => line.text()));
+  assert.deepEqual(tasks, [[], [], ["Building the date picker"], []]);
+  assert.deepEqual(
+    rows.map((row) => row.find(".mt-0\\.5.gap-1\\.5:not(.inline-flex)").exists()),
+    [false, false, true, false],
+  );
+
+  assert.equal(detailOf(worker, sent).find(".agent-task-card").text(), "Building the date picker");
+  assert.equal(detailOf(sent.coordinator, sent).find(".agent-task-card").exists(), false);
 });
 
 const STATES: [AgentState["kind"], string, string][] = [

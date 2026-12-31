@@ -20,13 +20,13 @@ test("focus goes into the sheet and back to the row", async () => {
 
   await view.setProps({ opened: true });
   await view.vm.$nextTick();
-  assert.equal(document.activeElement, view.find("h2").element);
+  assert.ok(document.activeElement === view.find("h2").element);
   assert.equal(document.documentElement.classList.contains("kit-sheet-open"), true);
   assert.notEqual(opener.closest("[inert]"), null);
 
   await view.setProps({ opened: false });
   await view.vm.$nextTick();
-  assert.equal(document.activeElement, opener);
+  assert.ok(document.activeElement === opener);
   assert.equal(document.documentElement.classList.contains("kit-sheet-open"), false);
   assert.notEqual(view.find("[role=dialog]").attributes("inert"), undefined);
 });
@@ -54,4 +54,28 @@ test("Escape, the Close button and a long drag down close the sheet", async () =
   await grab.trigger("pointerdown", { clientY: 100 });
   await grab.trigger("pointerup", { clientY: 200 });
   assert.equal(view.emitted("close")?.length, 3);
+});
+
+test("focus goes to the list when the row is gone", async () => {
+  const view = mount(KitSheet, {
+    attachTo: document.body,
+    props: { opened: false, title: "Merge" },
+    slots: { page: "<main tabindex='-1'><button id='opener'>Open</button></main>" },
+  });
+  const opener = view.find<HTMLElement>("#opener").element;
+  opener.focus();
+  await view.setProps({ opened: true });
+  await view.vm.$nextTick();
+
+  opener.remove();
+  await view.setProps({ opened: false });
+  await view.vm.$nextTick();
+  assert.ok(document.activeElement === view.find("main").element);
+});
+
+test("a sheet that is removed while open leaves no dimmed page behind", async () => {
+  const view = sheet();
+  await view.setProps({ opened: true });
+  view.unmount();
+  assert.equal(document.documentElement.classList.contains("kit-sheet-open"), false);
 });

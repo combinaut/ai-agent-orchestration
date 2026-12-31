@@ -70,3 +70,11 @@ fn task_redacts_paths_replaces_controls_and_caps_unicode() {
         format!("file��{}…", "界".repeat(89))
     );
 }
+
+#[test]
+fn the_page_tests_read_what_the_server_sends() {
+    let mut data = sample_snapshot();
+    data.workspaces[1].label = Some("PR 12 · Building the date picker".into());
+    let file = include_str!("../../../../../tests/fixtures/remote/agents.json");
+    assert_eq!(view(&data), serde_json::from_str::<Value>(file).unwrap());
+}

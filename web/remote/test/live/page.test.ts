@@ -1,6 +1,7 @@
 import App from "#app/App.vue";
 import { fakeMac, type Reply, signedIn, signedOut } from "#test/fakeMac.ts";
 import { FakeStream, fakeStreams } from "#test/fakeStream.ts";
+import { full as fullAgents } from "#test/agents/sample.ts";
 import { full as fullPrs } from "#test/prs/sample.ts";
 import { empty, full } from "#test/todo/sample.ts";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
@@ -121,7 +122,7 @@ test("rows and an open detail go when the session time ends, also without a netw
   assert.equal(app.find("[role=dialog]").exists(), false);
 });
 
-/** A narrow page with a check mark, a badge, an open detail and its focus. */
+/** A narrow PR page with a check mark, a badge and its focus. */
 async function openPrDetail(answers: Reply[], secondsLeft?: number) {
   history.replaceState(null, "", "/prs");
   const { app, newest } = await openApp(
@@ -140,13 +141,13 @@ async function openPrDetail(answers: Reply[], secondsLeft?: number) {
 
   /** What of the first snapshots is still on the page. */
   function look() {
-    const dialog = app.find("[role=dialog]");
+    const page = app.find(".kit-push");
 
     return {
       rows: app.find(".kit-row").exists(),
-      detail: dialog.exists() && dialog.attributes("inert") === undefined,
+      detail: page.exists() && page.attributes("inert") === undefined,
       focus: document.activeElement === focused,
-      mark: /Showing data from/.test(app.text()),
+      mark: page.exists() && /Showing data from/.test(page.text()),
       checks: app.text().includes("✓"),
       badge: /99\+/.test(app.text()),
       signIn: app.text().includes("Sign in"),
@@ -239,6 +240,76 @@ test("a return without a network keeps the marked rows until the limit is over",
   assert.deepEqual(look(), OLD);
   await vi.advanceTimersByTimeAsync(1);
   assert.deepEqual(look(), CLEARED);
+});
+
+/** The narrow agent page of tide, opened from its row. */
+async function openAgentPage(answers: Reply[]) {
+  history.replaceState(null, "", "/agents");
+  const { app, newest } = await openApp(
+    { [CHECK]: [signedIn(), ...answers] },
+    { wide: false, attachTo: document.body },
+  );
+  newest().send("agents", fullAgents);
+  await flushPromises();
+  await app
+    .findAll(".kit-row button")
+    .find((row) => row.text().includes("tide"))
+    ?.trigger("click");
+  await flushPromises();
+
+  return { app, newest, page: app.find(".kit-push"), focused: document.activeElement };
+}
+
+test("a return in time keeps the agent page and its focus, marked until new data", async () => {
+  const { newest, page, focused } = await openAgentPage([signedIn()]);
+  assert.equal(focused?.textContent?.trim(), "tide");
+  assert.equal(page.find(".kit-stale").exists(), false);
+
+  await show("hidden");
+  moveClock(299_000);
+  await show("visible");
+  assert.equal(page.attributes("inert"), undefined);
+  assert.match(page.text(), /Showing data from.*Waiting for a date picker choice/s);
+  assert.equal(page.find(".kit-stale").exists(), true);
+  assert.ok(document.activeElement === focused);
+
+  newest().send("agents", fullAgents);
+  await flushPromises();
+  assert.doesNotMatch(page.text(), /Showing data from/);
+  assert.equal(page.find(".kit-stale").exists(), false);
+  assert.ok(document.activeElement === focused);
+});
+
+test("a return after the limit clears the agent page at once", async () => {
+  const { app } = await openAgentPage(["silent"]);
+  await show("hidden");
+  moveClock(301_000);
+  await show("visible");
+  assert.equal(app.find(".kit-push").exists(), false);
+  assert.doesNotMatch(app.text(), /tide|date picker/);
+  assert.match(app.text(), /Sign in/);
+});
+
+const dimmed = () => document.documentElement.classList.contains("kit-sheet-open");
+
+test("the limit ends an open sheet without a dimmed page behind the sign-in", async () => {
+  const { app, newest } = await openApp(
+    { [CHECK]: [signedIn(), "silent"] },
+    { wide: false, attachTo: document.body },
+  );
+  history.replaceState(null, "", "/");
+  await app.find("nav button").trigger("click");
+  newest().send("todo", full);
+  await flushPromises();
+  await app.findAll(".kit-row button")[1]?.trigger("click");
+  await flushPromises();
+  assert.equal(dimmed(), true);
+
+  await show("hidden");
+  moveClock(301_000);
+  await show("visible");
+  assert.match(app.text(), /Sign in/);
+  assert.equal(dimmed(), false);
 });
 
 test("two quick hops end with one open stream and fresh data", async () => {

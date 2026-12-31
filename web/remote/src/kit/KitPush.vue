@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { returnFocus } from "#app/kit/returnFocus.ts";
 import { kGlass, kNavbarBackLink, kPage } from "konsta/vue";
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
@@ -18,6 +19,7 @@ const heading = useTemplateRef<HTMLElement>("heading");
 const panel = useTemplateRef<HTMLElement>("panel");
 const id = useId();
 const dragX = ref(0);
+let finger: number | undefined;
 let startX: number | undefined;
 let startY: number | undefined;
 let locked = false;
@@ -35,16 +37,18 @@ async function open() {
 }
 
 async function close() {
-  dragX.value = 0;
-  startX = undefined;
-  locked = false;
+  endSwipe();
   await nextTick();
-
-  if (back instanceof HTMLElement && back.isConnected) {
-    back.focus({ preventScroll: true });
-  }
-
+  returnFocus(back, panel.value?.closest("main"));
   back = null;
+}
+
+function endSwipe() {
+  finger = undefined;
+  startX = undefined;
+  startY = undefined;
+  locked = false;
+  dragX.value = 0;
 }
 
 watch(
@@ -56,13 +60,21 @@ watch(
 );
 
 function onDown(event: PointerEvent) {
-  if (!props.opened || event.clientX > EDGE_PX) {
+  if (!props.opened || !event.isPrimary || event.clientX > EDGE_PX) {
     return;
   }
 
+  finger = event.pointerId;
   startX = event.clientX;
   startY = event.clientY;
   locked = false;
+}
+
+/** The browser takes a swipe over for its own back gesture or for a scroll. */
+function onCancel(event: PointerEvent) {
+  if (event.pointerId === finger) {
+    endSwipe();
+  }
 }
 
 function lockGesture(dx: number, dy: number) {
@@ -79,7 +91,7 @@ function lockGesture(dx: number, dy: number) {
 }
 
 function onMove(event: PointerEvent) {
-  if (startX === undefined || startY === undefined) {
+  if (event.pointerId !== finger || startX === undefined || startY === undefined) {
     return;
   }
 
@@ -88,6 +100,10 @@ function onMove(event: PointerEvent) {
 
   if (!locked) {
     lockGesture(dx, dy);
+
+    if (locked) {
+      panel.value?.setPointerCapture(event.pointerId);
+    }
   }
 
   if (locked) {
@@ -95,12 +111,13 @@ function onMove(event: PointerEvent) {
   }
 }
 
-function onUp() {
+function onUp(event: PointerEvent) {
+  if (event.pointerId !== finger) {
+    return;
+  }
+
   const shouldClose = locked && dragX.value >= CLOSE_AFTER_PX;
-  startX = undefined;
-  startY = undefined;
-  locked = false;
-  dragX.value = 0;
+  endSwipe();
 
   if (shouldClose) {
     emit("close");
@@ -123,7 +140,7 @@ function onUp() {
     @pointerdown="onDown"
     @pointermove="onMove"
     @pointerup="onUp"
-    @pointercancel="onUp"
+    @pointercancel="onCancel"
   >
     <k-page>
       <header

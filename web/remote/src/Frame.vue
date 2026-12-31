@@ -17,6 +17,7 @@ import KitScreen from "#app/kit/KitScreen.vue";
 import KitSheet from "#app/kit/KitSheet.vue";
 import KitSplit from "#app/kit/KitSplit.vue";
 import KitTabs from "#app/kit/KitTabs.vue";
+import { useLeaving } from "#app/kit/useLeaving.ts";
 import { useSelection } from "#app/kit/useSelection.ts";
 import { useWide } from "#app/kit/useWide.ts";
 import type { Live } from "#app/live/Live.ts";
@@ -25,7 +26,7 @@ import MachineDetail from "#app/machine/MachineDetail.vue";
 import MachineList from "#app/machine/MachineList.vue";
 import { emptyTitle as machineEmptyTitle, itemsOf as machineItemsOf } from "#app/machine/words.ts";
 import MoreList from "#app/more/MoreList.vue";
-import { moreHasProblem } from "#app/more/words.ts";
+import { machineProblem, safetyProblem } from "#app/more/words.ts";
 import PrsDetail from "#app/prs/PrsDetail.vue";
 import PrsList from "#app/prs/PrsList.vue";
 import { emptyTitle as prsEmptyTitle, refOf as prRefOf } from "#app/prs/words.ts";
@@ -76,8 +77,10 @@ const safety = useSafety(session);
 const todoCount = computed(() =>
   todo.value && !live.pauses.todo.value ? openCount(todo.value) : 0,
 );
-const moreAlert = computed(() =>
-  moreHasProblem(machine.value, live.pauses.machine.value !== undefined, safety.state.value),
+const moreAlert = computed(
+  () =>
+    machineProblem(machine.value, live.pauses.machine.value !== undefined) ||
+    safetyProblem(safety.state.value, safety.pause.value !== undefined),
 );
 const tabs = computed(() => {
   const source = wide.value ? ALL_TABS : NARROW_TABS;
@@ -164,24 +167,31 @@ const safetyPick = useSelection(() =>
   active.value === "safety" ? safetyItemsOf(safety.state.value) : [],
 );
 
+const shownTodo = useLeaving(() => todoPick.picked.value);
+const shownMachine = useLeaving(() => machinePick.picked.value);
+const shownSafety = useLeaving(() => safetyPick.picked.value);
+const sheetOpened = computed(
+  () =>
+    !wide.value &&
+    [todoPick, machinePick, safetyPick].some(({ picked }) => picked.value !== undefined),
+);
 const sheetTitle = computed(() => {
   const titles: Partial<Record<View, string | undefined>> = {
-    todo: todoPick.picked.value?.title,
-    machine: machinePick.picked.value?.title,
-    safety: safetyPick.picked.value?.title,
+    todo: shownTodo.value?.title,
+    machine: shownMachine.value?.title,
+    safety: shownSafety.value?.title,
   };
 
-  return titles[active.value];
+  return titles[active.value] ?? "";
 });
 
-const pushedAgent = computed(() =>
-  !wide.value && active.value === "agents" ? agentPick.picked.value : undefined,
+const pushOpened = computed(
+  () => !wide.value && (agentPick.picked.value !== undefined || prPick.picked.value !== undefined),
 );
-const pushedPr = computed(() =>
-  !wide.value && active.value === "prs" ? prPick.picked.value : undefined,
-);
-const pushOpened = computed(() => pushedAgent.value !== undefined || pushedPr.value !== undefined);
-const pushBack = computed(() => (pushedAgent.value ? "Agents" : "PRs"));
+const leavingAgent = useLeaving(() => agentPick.picked.value);
+const leavingPr = useLeaving(() => prPick.picked.value);
+const pushedAgent = computed(() => (active.value === "agents" ? leavingAgent.value : undefined));
+const pushedPr = computed(() => (active.value === "prs" ? leavingPr.value : undefined));
 const pushTitle = computed(() => {
   if (pushedAgent.value) {
     return pushedAgent.value.name;
@@ -191,6 +201,15 @@ const pushTitle = computed(() => {
 });
 const pushSubtitle = computed(() => (pushedAgent.value ? roleText(pushedAgent.value) : undefined));
 const pushBand = computed(() => (pushedAgent.value ? agentBandOf(pushedAgent.value) : undefined));
+
+/** Safari leaves the focus where it is when a button is tapped. */
+function tap(event: MouseEvent) {
+  if (event.target instanceof Element) {
+    event.target.closest("button")?.focus({ preventScroll: true });
+  }
+
+  void session.tapped(event);
+}
 
 function closeDetail() {
   todoPick.pick();
@@ -207,12 +226,8 @@ function pickTab(next: View) {
 </script>
 
 <template>
-  <div class="h-full" @click.capture="session.tapped($event)">
-    <kit-sheet
-      :opened="!wide && sheetTitle !== undefined"
-      :title="sheetTitle ?? ''"
-      @close="closeDetail"
-    >
+  <div class="h-full" @click.capture="tap">
+    <kit-sheet :opened="sheetOpened" :title="sheetTitle" @close="closeDetail">
       <template #page>
         <kit-split :label="label" detail-label="Selected item" :pushed="pushOpened">
           <template #list>
@@ -228,6 +243,7 @@ function pickTab(next: View) {
                 :machine="machine"
                 :machine-paused="live.pauses.machine.value !== undefined"
                 :safety="safety.state.value"
+                :safety-paused="safety.pause.value !== undefined"
                 @pick="pickTab"
               />
               <safety-list
@@ -280,8 +296,9 @@ function pickTab(next: View) {
           <template #push>
             <kit-push
               v-if="!wide"
+              :key="active"
               :opened="pushOpened"
-              :back-label="pushBack"
+              :back-label="label"
               :title="pushTitle"
               :subtitle="pushSubtitle"
               :band="pushBand"
@@ -291,7 +308,7 @@ function pickTab(next: View) {
                 <ai-icon :family="pushedAgent.family" />
                 <span class="truncate">{{ aiText(pushedAgent) }}</span>
               </template>
-              <live-pause v-if="pause && pushOpened" :pause="pause" :data-from="dataFrom" />
+              <live-pause v-if="pause && pushTitle" :pause="pause" :data-from="dataFrom" />
               <agents-detail
                 v-if="pushedAgent && agents"
                 :list="agents"
@@ -373,23 +390,23 @@ function pickTab(next: View) {
           </template>
         </kit-split>
       </template>
-      <live-pause v-if="pause && sheetTitle !== undefined" :pause="pause" :data-from="dataFrom" />
+      <live-pause v-if="pause && sheetTitle" :pause="pause" :data-from="dataFrom" />
       <todo-detail
-        v-if="active === 'todo' && todo && todoPick.picked.value"
+        v-if="active === 'todo' && todo && shownTodo"
         :list="todo"
-        :item="todoPick.picked.value"
+        :item="shownTodo"
         :paused="pause !== undefined"
       />
       <machine-detail
-        v-else-if="active === 'machine' && machine && machinePick.picked.value"
+        v-else-if="active === 'machine' && machine && shownMachine"
         :list="machine"
-        :item="machinePick.picked.value"
+        :item="shownMachine"
         :paused="pause !== undefined"
       />
       <safety-detail
-        v-else-if="active === 'safety' && safetyPick.picked.value"
+        v-else-if="active === 'safety' && shownSafety"
         :state="safety.state.value"
-        :item="safetyPick.picked.value"
+        :item="shownSafety"
       />
     </kit-sheet>
   </div>

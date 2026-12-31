@@ -3,7 +3,7 @@ import { approved, failing, full, threads } from "#test/prs/sample.ts";
 import { openFeed } from "#test/selection.ts";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import assert from "node:assert/strict";
-import { afterEach, test, vi } from "vitest";
+import { afterEach, onTestFinished, test, vi } from "vitest";
 
 enableAutoUnmount(afterEach);
 afterEach(() => vi.unstubAllGlobals());
@@ -60,4 +60,17 @@ test("opening PRs while the stream is down shows the pause banner and drops gree
   assert.match(page.app.text(), /Showing data from/);
   assert.equal(page.app.find(".band-11").exists(), false);
   assert.doesNotMatch(page.app.text(), /✓/);
+});
+
+test("a closed page keeps its content until it has slid out, then holds none", async () => {
+  const page = await openFeed("prs", false, full);
+  await page.pick(0);
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  await page.push().find("button.kit-push-back").trigger("click");
+  assert.notEqual(page.push().attributes("inert"), undefined);
+  assert.match(page.push().text(), /PRs.*example\/shop#214.*lint, unit-tests/s);
+
+  await vi.advanceTimersByTimeAsync(450);
+  assert.doesNotMatch(page.push().text(), /example|lint/);
 });

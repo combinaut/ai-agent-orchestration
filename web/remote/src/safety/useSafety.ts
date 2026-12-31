@@ -51,15 +51,11 @@ class SafetyFeed {
 
   /** What is shown stays, marked as old, until the Mac has confirmed the session and answered. */
   follow(isConfirmed: boolean) {
-    if (!this.isOpen) {
-      return;
-    }
-
-    if (isConfirmed) {
-      void this.read();
-    } else {
+    if (!isConfirmed) {
       this.abort();
       this.note.value = PAUSED;
+    } else if (this.isOpen) {
+      void this.read();
     }
   }
 

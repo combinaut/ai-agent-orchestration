@@ -6,15 +6,16 @@ import type { MachineSnapshot } from "#app/types/MachineSnapshot.ts";
 import { kList, kListItem } from "konsta/vue";
 import { computed } from "vue";
 
-const { machine, machinePaused, safety } = defineProps<{
+const { machine, machinePaused, safety, safetyPaused } = defineProps<{
   machine?: MachineSnapshot;
   machinePaused: boolean;
   safety: SafetyLoad;
+  safetyPaused: boolean;
 }>();
 const emit = defineEmits<{ pick: [screen: "machine" | "safety"] }>();
 
 const machineAlert = computed(() => machineProblem(machine, machinePaused));
-const safetyAlert = computed(() => safetyProblem(safety));
+const safetyAlert = computed(() => safetyProblem(safety, safetyPaused));
 const items = computed(
   () =>
     [
@@ -29,7 +30,7 @@ const items = computed(
       {
         name: "safety" as const,
         title: "Safety",
-        subtitle: safetySummary(safety),
+        subtitle: safetySummary(safety, safetyPaused),
         icon: "safety" as const,
         badgeClass: "kit-more-badge-safety",
         alert: safetyAlert.value,

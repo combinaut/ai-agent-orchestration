@@ -28,7 +28,11 @@ export function machineProblem(list: MachineSnapshot | undefined, paused: boolea
   }
 }
 
-export function safetyProblem(state: SafetyLoad): boolean {
+export function safetyProblem(state: SafetyLoad, paused: boolean): boolean {
+  if (paused) {
+    return false;
+  }
+
   switch (state.kind) {
     case "Loading": {
       return false;
@@ -41,12 +45,6 @@ export function safetyProblem(state: SafetyLoad): boolean {
     }
   }
 }
-
-export const moreHasProblem = (
-  machine: MachineSnapshot | undefined,
-  machinePaused: boolean,
-  safety: SafetyLoad,
-): boolean => machineProblem(machine, machinePaused) || safetyProblem(safety);
 
 export function machineSummary(list: MachineSnapshot | undefined, paused: boolean): string {
   if (!list || paused || list.status.kind === "Stale") {
@@ -64,12 +62,12 @@ export function machineSummary(list: MachineSnapshot | undefined, paused: boolea
   return "AI usage, Mac health, watchers";
 }
 
-export function safetySummary(state: SafetyLoad): string {
-  if (state.kind === "Failed") {
+export function safetySummary(state: SafetyLoad, paused: boolean): string {
+  if (!paused && state.kind === "Failed") {
     return "Safety data unavailable";
   }
 
-  if (safetyProblem(state)) {
+  if (safetyProblem(state, paused)) {
     return "Needs attention";
   }
 

@@ -1,7 +1,7 @@
-import type { AgentRowWithTask } from "#app/agents/words.ts";
+import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 
-export const coord: AgentRowWithTask = {
+export const coord: AgentRow = {
   id: "coord-1",
   name: "Coordinator",
   role: { kind: "Coordinator" },
@@ -13,10 +13,9 @@ export const coord: AgentRowWithTask = {
   task: "Watching two architects",
 };
 
-export const harbor: AgentRowWithTask = {
+export const harbor: AgentRow = {
   id: "arch-1",
   name: "Harbor",
-  task: "Reviewing the release plan",
   role: { kind: "Architect" },
   owner_name: null,
   state: { kind: "Working" },
@@ -26,10 +25,9 @@ export const harbor: AgentRowWithTask = {
   task: "Keeping the theme on tab change",
 };
 
-export const tide: AgentRowWithTask = {
+export const tide: AgentRow = {
   id: "work-1",
   name: "tide",
-  task: "Building the date picker",
   role: { kind: "Worker" },
   owner_name: "Harbor",
   state: { kind: "Waiting" },
@@ -39,7 +37,7 @@ export const tide: AgentRowWithTask = {
   task: "Waiting for a date picker choice",
 };
 
-export const scout: AgentRowWithTask = {
+export const scout: AgentRow = {
   id: "work-2",
   name: "scout",
   role: { kind: "Worker" },
@@ -51,7 +49,7 @@ export const scout: AgentRowWithTask = {
   task: "Checking image upload tests",
 };
 
-export const meadow: AgentRowWithTask = {
+export const meadow: AgentRow = {
   id: "arch-2",
   name: "Meadow",
   role: { kind: "Architect" },
@@ -62,7 +60,7 @@ export const meadow: AgentRowWithTask = {
   band: 0,
 };
 
-export const lone: AgentRowWithTask = {
+export const lone: AgentRow = {
   id: "other-1",
   name: "stray",
   role: { kind: "Worker" },

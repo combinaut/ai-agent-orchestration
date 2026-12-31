@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import AiIcon from "#app/agents/AiIcon.vue";
-import { type AgentRowWithTask, aiText, bandOf, stateOf, taskOf } from "#app/agents/words.ts";
+import { aiText, bandOf, stateOf, taskOf } from "#app/agents/words.ts";
+import type { AgentRow } from "#app/types/AgentRow.ts";
 import { kListItem } from "konsta/vue";
 import { computed } from "vue";
 
-const { row } = defineProps<{ row: AgentRowWithTask; selected?: boolean; stale?: boolean }>();
+const { row } = defineProps<{ row: AgentRow; selected?: boolean; stale?: boolean }>();
 const emit = defineEmits<{ pick: [] }>();
 
 const state = computed(() => stateOf(row.state));

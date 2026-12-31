@@ -1,23 +1,17 @@
 <script setup lang="ts">
 import AiIcon from "#app/agents/AiIcon.vue";
-import {
-  type AgentRowWithTask,
-  aiText,
-  bandOf,
-  roleText,
-  stateOf,
-  taskOf,
-} from "#app/agents/words.ts";
+import { aiText, bandOf, roleText, stateOf, taskOf } from "#app/agents/words.ts";
 import KitFact from "#app/kit/KitFact.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import { isStale, updatedOf } from "#app/kit/source.ts";
 import KitTime from "#app/kit/KitTime.vue";
+import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import { computed } from "vue";
 
 const { list, item, paused, inPush } = defineProps<{
   list: AgentsSnapshot;
-  item?: AgentRowWithTask;
+  item?: AgentRow;
   paused?: boolean;
   inPush?: boolean;
 }>();

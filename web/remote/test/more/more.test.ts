@@ -1,10 +1,4 @@
-import {
-  machineProblem,
-  machineSummary,
-  moreHasProblem,
-  safetyProblem,
-  safetySummary,
-} from "#app/more/words.ts";
+import { machineProblem, machineSummary, safetyProblem, safetySummary } from "#app/more/words.ts";
 import type { MachineSnapshot } from "#app/types/MachineSnapshot.ts";
 import { json, signedIn } from "#test/fakeMac.ts";
 import { FakeStream } from "#test/fakeStream.ts";
@@ -54,11 +48,13 @@ test("machineProblem detects live and failed problems, never stale or paused dat
 });
 
 test("safetyProblem detects failed, full log, and unreadable log", () => {
-  assert.equal(safetyProblem({ kind: "Loading" }), false);
-  assert.equal(safetyProblem({ kind: "Loaded", data: fullSafety }), false);
-  assert.equal(safetyProblem({ kind: "Failed" }), true);
-  assert.equal(safetyProblem({ kind: "Loaded", data: fullLog }), true);
-  assert.equal(safetyProblem({ kind: "Loaded", data: unreadableLog }), true);
+  assert.equal(safetyProblem({ kind: "Loading" }, false), false);
+  assert.equal(safetyProblem({ kind: "Loaded", data: fullSafety }, false), false);
+  assert.equal(safetyProblem({ kind: "Failed" }, false), true);
+  assert.equal(safetyProblem({ kind: "Loaded", data: fullLog }, false), true);
+  assert.equal(safetyProblem({ kind: "Loaded", data: unreadableLog }, false), true);
+  assert.equal(safetyProblem({ kind: "Loaded", data: fullLog }, true), false);
+  assert.equal(safetyProblem({ kind: "Failed" }, true), false);
 });
 
 test("summaries reflect live problems, failures, and normal states", () => {
@@ -72,13 +68,11 @@ test("summaries reflect live problems, failures, and normal states", () => {
   assert.equal(machineSummary(fullMachine, true), "AI usage, Mac health, watchers");
   assert.equal(machineSummary(unavailable, false), "Machine data unavailable");
   assert.equal(
-    safetySummary({ kind: "Loaded", data: fullSafety }),
+    safetySummary({ kind: "Loaded", data: fullSafety }, false),
     "Devices, session, activity log",
   );
-  assert.equal(safetySummary({ kind: "Loaded", data: fullLog }), "Needs attention");
-  assert.equal(safetySummary({ kind: "Failed" }), "Safety data unavailable");
-  assert.equal(moreHasProblem(healthyMachine, false, { kind: "Loading" }), false);
-  assert.equal(moreHasProblem(healthyMachine, false, { kind: "Failed" }), true);
+  assert.equal(safetySummary({ kind: "Loaded", data: fullLog }, false), "Needs attention");
+  assert.equal(safetySummary({ kind: "Failed" }, false), "Safety data unavailable");
 });
 
 test("narrow shows four tabs with More navigating to Machine, Safety and back", async () => {
@@ -172,4 +166,37 @@ test("More tab mark tracks failed, problem, and recovered Safety data", async ()
   await click(app.find("button.k-navbar-back-link"));
   await click(app.findAll(".kit-row button")[1]);
   assert.equal(hasMark(), false);
+});
+
+async function show(state: DocumentVisibilityState) {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+  document.dispatchEvent(new Event("visibilitychange"));
+  await flushPromises();
+}
+
+test("More and its mark show no problem from old data after a return", async () => {
+  history.replaceState(null, "", "/");
+  const { app, newest } = await openApp(
+    { "/api/session": [signedIn(), signedIn()], "/api/safety": [json(fullLog)] },
+    { wide: false },
+  );
+  const marks = () => app.findAll("nav .kit-alert-dot, .kit-more-dot").length;
+  newest().send("machine", fullMachine);
+  await flushPromises();
+  await click(app.findAll("nav button")[3]);
+  await click(app.findAll(".kit-row button")[1]);
+  await click(app.find("button.k-navbar-back-link"));
+  assert.equal(marks(), 3);
+  assert.equal(app.text().match(/Needs attention/g)?.length, 2);
+
+  await show("hidden");
+  await show("visible");
+  assert.equal(marks(), 0);
+  assert.doesNotMatch(app.text(), /Needs attention/);
+  assert.match(app.text(), /Showing data from/);
+
+  newest().send("machine", healthyMachine);
+  await flushPromises();
+  assert.equal(marks(), 0);
+  assert.doesNotMatch(app.text(), /Showing data from/);
 });

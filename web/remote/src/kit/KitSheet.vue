@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { returnFocus } from "#app/kit/returnFocus.ts";
 import { kSheet } from "konsta/vue";
 import { nextTick, onScopeDispose, ref, useId, useTemplateRef, watch } from "vue";
 
@@ -10,6 +11,7 @@ const props = defineProps<{ opened: boolean; title: string }>();
 const emit = defineEmits<{ close: [] }>();
 const heading = useTemplateRef<HTMLElement>("heading");
 const body = useTemplateRef<HTMLElement>("body");
+const page = useTemplateRef<HTMLElement>("page");
 const id = useId();
 const grabbedAt = ref<number>();
 let back: Element | null = null;
@@ -36,11 +38,7 @@ async function open() {
 async function close() {
   syncChrome(false);
   await nextTick();
-
-  if (back instanceof HTMLElement && back.isConnected) {
-    back.focus({ preventScroll: true });
-  }
-
+  returnFocus(back, page.value?.querySelector("main"));
   back = null;
 }
 
@@ -73,7 +71,9 @@ function release(event: PointerEvent) {
 </script>
 
 <template>
-  <div class="h-full" :inert="opened"><slot name="page" /></div>
+  <div ref="page" class="kit-under h-full" :class="{ 'kit-covered': opened }" :inert="opened">
+    <slot name="page" />
+  </div>
   <div
     role="dialog"
     aria-modal="true"
