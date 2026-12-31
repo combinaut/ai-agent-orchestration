@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import KitTime from "#app/kit/KitTime.vue";
 import type { Pause } from "#app/live/Live.ts";
+import { useKeepPlace } from "#app/live/useKeepPlace.ts";
+import { useTemplateRef } from "vue";
 
 defineProps<{ pause: Pause; dataFrom?: number }>();
+const banner = useTemplateRef<HTMLElement>("banner");
+useKeepPlace(banner);
 const reload = () => location.reload();
 </script>
 
 <template>
-  <div class="kit-banner" role="status">
+  <div ref="banner" class="kit-banner" role="status">
     {{ pause.text }}
     <template v-if="dataFrom">
       Showing data from
