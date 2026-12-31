@@ -21,6 +21,7 @@ test("tabs are buttons with the open one marked and a count up to 99", async () 
   const tabs = mountInApp(() => h(KitTabs, { tabs: TABS, active: "todo", onPick }));
   const [todo, agents] = tabs.findAll("button");
 
+  assert.equal(tabs.findAll("button").length, TABS.length);
   assert.equal(tabs.find("nav").attributes("aria-label"), "Screens");
   assert.equal(todo?.attributes("aria-current"), "page");
   assert.equal(agents?.attributes("aria-current"), undefined);

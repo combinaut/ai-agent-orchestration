@@ -1,30 +1,32 @@
-import App from "#app/App.vue";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { MachineSnapshot } from "#app/types/MachineSnapshot.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
-import { fakeMac, signedIn } from "#test/fakeMac.ts";
-import { fakeStreams } from "#test/fakeStream.ts";
-import { flushPromises, mount } from "@vue/test-utils";
-import { vi } from "vitest";
+import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
+import { signedIn } from "#test/fakeMac.ts";
+import { flushPromises } from "@vue/test-utils";
+import { openApp } from "#test/openApp.ts";
 
-type Snapshots = { agents: AgentsSnapshot; prs: PrsSnapshot; machine: MachineSnapshot };
+type Snapshots = {
+  todo: TodoSnapshot;
+  agents: AgentsSnapshot;
+  prs: PrsSnapshot;
+  machine: MachineSnapshot;
+};
 
-const TABS = { agents: 1, prs: 2, machine: 3 } as const;
+const TABS = { todo: 0, agents: 1, prs: 2, machine: 3 } as const;
 
-/** Opens the signed-in app on the tab of the feed and sends the initial snapshot, if given. */
+/** Opens the signed-in app on the screen of the feed and sends the initial snapshot, if given. */
 export async function openFeed<Feed extends keyof Snapshots>(
   feed: Feed,
   wide: boolean,
   initial?: Snapshots[Feed],
 ) {
-  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: wide }));
-  fakeMac({ "/api/session": [signedIn(), signedIn()] });
-  const newest = fakeStreams();
-  const app = mount(App);
-  await flushPromises();
+  const { app, newest } = await openApp({ "/api/session": [signedIn()] }, { wide });
 
-  await app.findAll("nav button")[TABS[feed]]?.trigger("click");
-  await flushPromises();
+  if (TABS[feed]) {
+    await app.findAll("nav button")[TABS[feed]]?.trigger("click");
+    await flushPromises();
+  }
 
   async function send(snapshot: Snapshots[Feed]) {
     newest().send(feed, snapshot);

@@ -6,6 +6,7 @@ import { empty, full } from "#test/todo/sample.ts";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, onTestFinished, test, vi } from "vitest";
+import { openApp } from "#test/openApp.ts";
 
 const CHECK = "/api/session";
 const list = { ...full, omitted: 99 };
@@ -20,10 +21,7 @@ async function show(state: DocumentVisibilityState) {
 }
 
 test("the To do tab counts all open items", async () => {
-  fakeMac({ [CHECK]: [signedIn()] });
-  const newest = fakeStreams();
-  const app = mount(App);
-  await flushPromises();
+  const { app, newest } = await openApp({ [CHECK]: [signedIn()] });
 
   newest().send("todo", list);
   await flushPromises();
@@ -36,10 +34,7 @@ test("the To do tab counts all open items", async () => {
 
 test("old gate marks stay hidden while a new stream has sent only another screen", async () => {
   history.replaceState(null, "", "/prs");
-  fakeMac({ [CHECK]: [signedIn(), signedIn()] });
-  const newest = fakeStreams();
-  const app = mount(App);
-  await flushPromises();
+  const { app, newest } = await openApp({ [CHECK]: [signedIn(), signedIn()] });
   newest().send("prs", fullPrs);
   await flushPromises();
   assert.match(app.text(), /Review ✓/);
@@ -61,10 +56,7 @@ async function reconnect(newest: () => FakeStream) {
 
 test("the To do badge waits for its own feed, also beside a fresh screen", async () => {
   history.replaceState(null, "", "/prs");
-  fakeMac({ [CHECK]: [signedIn(), signedIn()] });
-  const newest = fakeStreams();
-  const app = mount(App);
-  await flushPromises();
+  const { app, newest } = await openApp({ [CHECK]: [signedIn(), signedIn()] });
   newest().send("todo", list);
   newest().send("prs", fullPrs);
   await flushPromises();
@@ -83,11 +75,8 @@ test("the To do badge waits for its own feed, also beside a fresh screen", async
 });
 
 test("an open detail and its focus stay across a normal reconnect, marked as paused", async () => {
-  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
-  fakeMac({ [CHECK]: [signedIn(), signedIn()] });
-  const newest = fakeStreams();
-  const app = mount(App, { attachTo: document.body });
-  await flushPromises();
+  const replies = { [CHECK]: [signedIn(), signedIn()] };
+  const { app, newest } = await openApp(replies, { wide: false, attachTo: document.body });
   newest().send("todo", full);
   await flushPromises();
   await app.findAll(".kit-row button")[1]?.trigger("click");
@@ -137,10 +126,7 @@ const ROW = /Harbor/;
 /** The next session check stays pending until resolve or reject is called. */
 async function openWithRows() {
   const { promise, resolve, reject } = Promise.withResolvers<Response>();
-  fakeMac({ [CHECK]: [signedIn(), promise] });
-  const newest = fakeStreams();
-  const app = mount(App);
-  await flushPromises();
+  const { app, newest } = await openApp({ [CHECK]: [signedIn(), promise] });
   newest().send("todo", list);
   await flushPromises();
   assert.match(app.text(), ROW);
@@ -207,10 +193,7 @@ test("a page from the back cache holds no rows", async () => {
 });
 
 test("a lock-out shows the sign-in at once", async () => {
-  fakeMac({ [CHECK]: [signedIn(), "silent"] });
-  const newest = fakeStreams();
-  const app = mount(App);
-  await flushPromises();
+  const { app, newest } = await openApp({ [CHECK]: [signedIn(), "silent"] });
 
   newest().send("locked");
   await app.vm.$nextTick();

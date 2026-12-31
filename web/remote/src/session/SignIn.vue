@@ -24,6 +24,8 @@ function showForm(forPairing: boolean) {
 
 function switchForm() {
   forgetCode();
+  forgetSignInError();
+  forgetPairError();
   showForm(!pairing.value);
 }
 
@@ -31,12 +33,14 @@ const {
   busy: signingIn,
   error: signInError,
   run: runSignIn,
+  forget: forgetSignInError,
 } = useAction(() => session.alone(() => signIn(session)), "Could not sign in. Try again.");
 
 const {
   busy: creating,
   error: pairError,
   run: runPair,
+  forget: forgetPairError,
 } = useAction(async () => {
   await session.alone(() => pair(session, code.value.trim(), forgetCode));
   paired.value = true;

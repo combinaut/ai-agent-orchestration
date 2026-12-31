@@ -2,8 +2,12 @@ import type { Locator, Page } from "playwright-core";
 
 /** Names each tab that is cut off, covered or outside of the window. */
 export const hiddenTabs = (page: Page) =>
-  page.locator("nav button").evaluateAll((tabs) =>
-    tabs
+  page.locator("nav button").evaluateAll((tabs) => {
+    if (tabs.length === 0) {
+      return ["no tab to measure"];
+    }
+
+    return tabs
       .filter((tab) => {
         const { left, right, top, bottom } = tab.getBoundingClientRect();
         const gaps = [left, top, innerWidth - right, innerHeight - bottom];
@@ -18,8 +22,8 @@ export const hiddenTabs = (page: Page) =>
           points.some((x) => !tab.contains(document.elementFromPoint(x, (top + bottom) / 2)))
         );
       })
-      .map((tab) => tab.textContent),
-  );
+      .map((tab) => tab.textContent);
+  });
 
 /** Names each visible part that runs off the side of the window. */
 export const cutOff = (page: Page) =>
@@ -123,18 +127,20 @@ export const brightness = (page: Page) =>
 
 /** Names each visible text of the screen that starts within `inset` px of the left window edge. */
 export const underInset = (page: Page, inset: number) =>
-  page.locator("main p, main h2, main .kit-banner").evaluateAll(
-    (parts, edge) =>
-      parts
-        .filter((part) => {
-          const text = document.createRange();
-          text.selectNodeContents(part);
+  page.locator("main p, main h2, main .kit-banner").evaluateAll((parts, edge) => {
+    if (!parts.some((part) => part.checkVisibility())) {
+      return ["no text to measure"];
+    }
 
-          return part.checkVisibility() && text.getBoundingClientRect().left < edge;
-        })
-        .map((part) => part.textContent.trim()),
-    inset,
-  );
+    return parts
+      .filter((part) => {
+        const text = document.createRange();
+        text.selectNodeContents(part);
+
+        return part.checkVisibility() && text.getBoundingClientRect().left < edge;
+      })
+      .map((part) => part.textContent.trim());
+  }, inset);
 
 const linear = (part: number) =>
   part <= 10 ? part / 3294.6 : ((part / 255 + 0.055) / 1.055) ** 2.4;

@@ -1,13 +1,12 @@
-import App from "#app/App.vue";
 import { empty as noAgents } from "#test/agents/sample.ts";
-import { fakeMac, signedIn } from "#test/fakeMac.ts";
-import { fakeStreams } from "#test/fakeStream.ts";
+import { signedIn } from "#test/fakeMac.ts";
 import { empty as noUsage } from "#test/machine/sample.ts";
 import { empty as noPrs } from "#test/prs/sample.ts";
 import { empty as noTodo } from "#test/todo/sample.ts";
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
+import { openApp } from "#test/openApp.ts";
 
 enableAutoUnmount(afterEach);
 afterEach(() => vi.unstubAllGlobals());
@@ -50,11 +49,10 @@ const SCREENS = [
 test.each(SCREENS)(
   "an empty $tab screen names its last update while updates are paused",
   async ({ tab, event, list, now, paused, panes }) => {
-    vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: true }));
-    fakeMac({ "/api/session": [signedIn(), new Error("offline")] });
-    const newest = fakeStreams();
-    const app = mount(App);
-    await flushPromises();
+    const { app, newest } = await openApp(
+      { "/api/session": [signedIn(), new Error("offline")] },
+      { wide: true },
+    );
     newest().send(event, list);
     await app
       .findAll("nav button")

@@ -14,7 +14,7 @@ import type { Browser, Page, Route } from "playwright-core";
 const WIDTHS = [390, 820];
 const SCHEMES = ["light", "dark"] as const;
 
-async function checkLook(page: Page, dark: boolean) {
+async function checkLook(page: Page, dark: boolean, headings = true) {
   const { backgrounds, titles } = await brightness(page);
   const right = (light: number) => (dark ? light < 0.3 : light > 0.7);
 
@@ -23,6 +23,7 @@ async function checkLook(page: Page, dark: boolean) {
     backgrounds.filter((light) => !right(light)),
     [],
   );
+  assert.equal(titles.length > 0, headings);
   assert.deepEqual(titles.filter(right), []);
   assert.deepEqual(await cutOff(page), []);
 }
@@ -111,7 +112,7 @@ async function visitSignIn(page: Page, { colorScheme }: Setting) {
 
   await page.getByRole("button", { name: "Pair this device" }).click();
   await page.getByLabel("Pairing code").fill("ABCD");
-  await checkLook(page, colorScheme === "dark");
+  await checkLook(page, colorScheme === "dark", false);
 }
 
 const ROW = "date picker";

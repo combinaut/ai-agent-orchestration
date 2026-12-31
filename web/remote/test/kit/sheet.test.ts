@@ -33,6 +33,7 @@ test("the dialog is named by its title", () => {
   const view = sheet();
   const id = view.find("[role=dialog]").attributes("aria-labelledby");
 
+  assert.ok(id);
   assert.equal(view.find("h2").attributes("id"), id);
 });
 

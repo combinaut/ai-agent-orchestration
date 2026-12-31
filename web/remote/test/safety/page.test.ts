@@ -1,20 +1,19 @@
-import App from "#app/App.vue";
-import { fakeMac, json, signedIn, signedOut } from "#test/fakeMac.ts";
-import { FakeStream, fakeStreams } from "#test/fakeStream.ts";
+import { type fakeMac, json, signedIn, signedOut } from "#test/fakeMac.ts";
+import { FakeStream } from "#test/fakeStream.ts";
 import { full, phone } from "#test/safety/sample.ts";
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
+import { openApp } from "#test/openApp.ts";
 
 enableAutoUnmount(afterEach);
 afterEach(() => vi.unstubAllGlobals());
 
 async function open(wide: boolean, replies: Parameters<typeof fakeMac>[0]) {
-  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: wide }));
-  fakeMac({ "/api/session": [signedIn(), signedIn()], ...replies });
-  const newest = fakeStreams();
-  const app = mount(App);
-  await flushPromises();
+  const { app, newest } = await openApp(
+    { "/api/session": [signedIn(), signedIn()], ...replies },
+    { wide },
+  );
 
   async function goTab(index: number) {
     await app.findAll("nav button")[index]?.trigger("click");
