@@ -85,6 +85,8 @@ const wide = useWide();
 const screen = useTemplateRef<InstanceType<typeof KitScreen>>("screen");
 const push = useTemplateRef<InstanceType<typeof KitPush>>("push");
 const places: Places = new Map();
+/** The cards of Agents whose finished agents are shown. */
+const openCards = ref(new Set<string>());
 /** What More shows when its tab is picked again. */
 let morePage: View = "more";
 const safety = useSafety(session);
@@ -277,6 +279,12 @@ async function changeTab(next: View) {
   (pushOpened.value ? push.value : screen.value)?.comeIn();
 }
 
+function foldCard(card: string) {
+  if (!openCards.value.delete(card)) {
+    openCards.value.add(card);
+  }
+}
+
 async function openAgent(id: string) {
   agentPick.pick(id);
   await changeTab("agents");
@@ -352,9 +360,11 @@ async function pickTab(next: View) {
                 <agents-list
                   v-if="agents"
                   :list="agents"
+                  :open="openCards"
                   :selected="wide ? agentPick.pickedOrFirst.value?.id : undefined"
                   :paused="pause !== undefined"
                   @pick="agentPick.pick"
+                  @fold="foldCard"
                 />
               </template>
               <template v-else-if="activeTab === 'prs'">

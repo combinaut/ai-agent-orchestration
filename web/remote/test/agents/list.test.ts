@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "vitest";
-import { h } from "vue";
+import { h, nextTick, ref } from "vue";
 
 const HOSTILE = "<img src=x onerror=alert(1)>";
 const ROOT = resolve(process.cwd(), "../..");
@@ -21,24 +21,54 @@ const listOf = (list: AgentsSnapshot, paused = false) =>
 const detailOf = (item: AgentRow, list = full, paused = false) =>
   mountInApp(() => h(AgentsDetail, { list, item, paused }));
 
-test("the list groups agents like the sidebar and counts working rows", () => {
-  const list = listOf(full);
+test("the list shows one card per group, workers set in, finished agents folded", async () => {
+  const folds: string[] = [];
+  const open = ref(new Set<string>());
+  const onFold = (card: string) => folds.push(card);
+  const list = mountInApp(() =>
+    h(AgentsList, { list: full, open: open.value, paused: false, onFold }),
+  );
+  const names = () => list.findAll(".agent-name").map((name) => name.text());
 
   assert.deepEqual(
     list.findAll("h2").map((title) => title.text()),
-    ["Architects and their workers", "Other agents"],
+    ["Other agents"],
   );
   assert.equal(list.findAll("ul").length, 4);
   assert.doesNotMatch(list.text(), /\d working|Updated/);
+  assert.deepEqual(
+    list.findAll(".agent-sub .agent-name").map((name) => name.text()),
+    [tide.name, scout.name],
+  );
+  assert.equal(names().includes(lone.name), false);
 
-  const stripes = list.findAll(".agent-stripe");
-  assert.equal(stripes.length, 6);
-  assert.equal(stripes[0]?.classes().includes("agent-sub"), false);
-  assert.equal(stripes[1]?.classes().includes("agent-sub"), false);
-  assert.equal(stripes[2]?.classes().includes("agent-sub"), true);
-  assert.equal(stripes[3]?.classes().includes("agent-sub"), true);
-  assert.equal(stripes[4]?.classes().includes("agent-sub"), false);
-  assert.equal(stripes[5]?.classes().includes("agent-sub"), true);
+  const fold = list.find(".agent-fold button");
+  assert.match(fold.text(), /1 finished/);
+  assert.equal(fold.attributes("aria-expanded"), "false");
+  await fold.trigger("click");
+  assert.deepEqual(folds, ["others"]);
+
+  open.value = new Set(folds);
+  await nextTick();
+  assert.equal(list.find(".agent-fold button").attributes("aria-expanded"), "true");
+  assert.equal(names().at(-1), lone.name);
+});
+
+const WORDS: [AgentRow, RegExp, string | undefined][] = [
+  [harbor, /Working$/, undefined],
+  [{ ...harbor, state: { kind: "Waiting" } }, /Asks you$/, ".kit-mark-asks"],
+  [tide, /Waiting$/, ".kit-mark-asks"],
+  [scout, /Error$/, ".kit-mark-fail"],
+  [meadow, /Idle$/, undefined],
+];
+
+test.each(WORDS)("the row of %o ends with its state", (row, word, mark) => {
+  const shown = listOf({ ...empty, coordinator: row }).find(".agent-row");
+
+  assert.match(shown.text(), word);
+  assert.equal(shown.find(".kit-work").exists(), row.state.kind === "Working");
+  assert.equal(shown.find(".kit-mark").exists(), mark !== undefined);
+  assert.equal(mark === undefined || shown.find(mark).exists(), true);
 });
 
 test("sidebar swatches and family colours match the values from Rust", () => {
@@ -62,7 +92,6 @@ test("sidebar swatches and family colours match the values from Rust", () => {
   }
 
   assert.match(agentsCss, /width:\s*0\.3rem/);
-  assert.match(agentsCss, /\.agent-sub\s*\{\s*width:\s*0\.15rem/);
   assert.doesNotMatch(agentsCss, /white-space:\s*nowrap/);
 });
 
@@ -153,10 +182,6 @@ test("the task in what the Mac sends stands in the row and on the page", () => {
   const rows = listOf(sent).findAll(".agent-row");
   const tasks = rows.map((row) => row.findAll(".agent-task").map((line) => line.text()));
   assert.deepEqual(tasks, [[], [], ["Building the date picker"], []]);
-  assert.deepEqual(
-    rows.map((row) => row.find(".mt-0\\.5.gap-1\\.5:not(.inline-flex)").exists()),
-    [false, false, true, false],
-  );
 
   assert.equal(detailOf(worker, sent).find(".agent-task-card").text(), "Building the date picker");
   assert.equal(detailOf(sent.coordinator, sent).find(".agent-task-card").exists(), false);

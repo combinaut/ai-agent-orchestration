@@ -1,8 +1,27 @@
 .agent-row > button,
-.k-material .agent-row > button {
+.agent-fold > button,
+.k-material .agent-row > button,
+.k-material .agent-fold > button {
   position: relative;
   overflow: hidden;
   padding-inline-start: 1.25rem;
+}
+
+.agent-row > button > div.relative {
+  padding-inline-end: 1rem;
+}
+
+.agent-sub > button,
+.k-material .agent-sub > button {
+  padding-inline-start: 2.1rem;
+}
+
+.agent-fold svg.opacity-20 {
+  transition: transform 0.25s;
+}
+
+.agent-fold-open > button svg.opacity-20 {
+  transform: translateY(-50%) rotate(90deg);
 }
 
 @layer components {
@@ -14,12 +33,36 @@
     background: var(--band);
   }
 
-  .agent-stripe.agent-sub {
-    width: 0.15rem;
-  }
-
   .kit-stale .agent-stripe {
     opacity: 0.45;
+  }
+
+  .agent-line {
+    @apply flex items-center gap-3;
+  }
+
+  .agent-name {
+    @apply block truncate text-[1.0625rem] font-semibold;
+
+    .agent-sub & {
+      @apply font-medium;
+    }
+  }
+
+  .agent-state {
+    @apply flex flex-none items-center gap-1.5 text-[0.89rem] text-(--kit-soft);
+  }
+
+  .agent-state-warn {
+    @apply text-(--kit-warn);
+  }
+
+  .agent-state-err {
+    @apply text-(--kit-bad);
+  }
+
+  .agent-fold-text {
+    @apply text-[0.89rem] text-(--kit-soft);
   }
 
   .agent-task {

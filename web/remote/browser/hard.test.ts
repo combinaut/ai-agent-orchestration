@@ -41,7 +41,7 @@ async function afterOpening(page: Page, posts: () => number) {
 }
 
 const TOUCHES = [
-  { part: "a tab", before: [], name: "Agents", shows: "Architects and their workers" },
+  { part: "a tab", before: [], name: "Agents", shows: "Other agents" },
   { part: "a row", before: [], name: /date picker/, shows: "First free day" },
   { part: "Close", before: [/date picker/], name: "Close", shows: "snoozed on Mac" },
   { part: "Sign out", before: [/^More/, /^Safety/], name: "Sign out", shows: "Remote app is on" },
@@ -90,7 +90,7 @@ async function touchTwice(page: Page) {
   assert.equal(posts(), opening);
 
   await button(page, "Agents").tap();
-  await page.getByText("Architects and their workers").waitFor();
+  await page.getByText("Other agents").waitFor();
   await page.locator("nav button").last().tap();
   await page.getByText("Devices, session, activity log").first().waitFor();
   assert.equal(posts(), opening + 1);
@@ -154,13 +154,13 @@ async function visitNarrow(page: Page) {
 }
 
 async function loseFiles(page: Page) {
-  await page.getByText("Architects and their workers").waitFor();
+  await page.getByText("Other agents").waitFor();
   await page.route(/app\.(js|css)$/, (route) => route.abort());
   await page.reload();
   await page.getByText("Connecting…").waitFor();
   await page.unroute(/app\.(js|css)$/);
   await page.getByRole("link", { name: "Reload" }).tap();
-  await page.getByText("Architects and their workers").waitFor();
+  await page.getByText("Other agents").waitFor();
   assert.equal(new URL(page.url()).pathname, "/agents");
 }
 

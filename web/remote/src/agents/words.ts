@@ -55,6 +55,17 @@ export const stateOf = (state: AgentState) => STATES[state.kind];
 
 export const isWorking = ({ state }: AgentRow) => state.kind === "Working";
 
+export const isDone = ({ state }: AgentRow) => state.kind === "Done";
+
+/** The word at the end of a row. A worker waits for its architect, the others for you. */
+export function rowWord({ role, state }: AgentRow): string {
+  if (state.kind === "Waiting") {
+    return role.kind === "Worker" ? "Waiting" : "Asks you";
+  }
+
+  return stateOf(state).label;
+}
+
 export function familyOf(family: AiFamily): { label: string; tone: string; shape: FamilyShape } {
   if (family.kind === "Other") {
     return { label: family.data, tone: "ai-other", shape: "other" };

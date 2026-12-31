@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { isWorking, rowsOf, taskOf } from "#app/agents/words.ts";
+import { bandOf, isWorking, rowsOf, taskOf } from "#app/agents/words.ts";
 import KitMark from "#app/kit/KitMark.vue";
 import KitRow from "#app/kit/KitRow.vue";
+import KitWork from "#app/kit/KitWork.vue";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import { kList } from "konsta/vue";
 import { computed } from "vue";
@@ -28,10 +29,11 @@ const working = computed(() =>
     <kit-row
       v-for="agent in working"
       :key="agent.id"
-      sign="work"
       :title="agent.name"
       :text="taskOf(agent) ?? ''"
       @pick="emit('agent', agent.id)"
-    />
+    >
+      <template #media><kit-work :band="bandOf(agent)" /></template>
+    </kit-row>
   </k-list>
 </template>

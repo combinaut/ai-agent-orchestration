@@ -112,7 +112,7 @@ const SCREENS: ScreenCheck[] = [
   {
     tab: "Agents",
     push: true,
-    ready: "Architects and their workers",
+    ready: "Other agents",
     row: /tide/,
     detail: "Worker of Harbor",
   },
@@ -282,7 +282,7 @@ function testReturns(look: Setting["look"], browser: () => Browser) {
 const ADDRESSES = [
   { address: "/pair", signedIn: false, shows: "Pairing code", opens: "/pair" },
   { address: "/pair", signedIn: true, shows: "snoozed on Mac", opens: "/todo" },
-  { address: "/agents", signedIn: true, shows: "Architects and their workers", opens: "/agents" },
+  { address: "/agents", signedIn: true, shows: "Other agents", opens: "/agents" },
   { address: "/machine", signedIn: true, shows: "Background watchers", opens: "/machine" },
   { address: "/safety", signedIn: true, shows: "Remote app is on", opens: "/safety" },
 ];

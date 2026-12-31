@@ -64,3 +64,17 @@ test("opening Agents while the stream is down shows the pause banner and never a
   assert.match(page.app.text(), /Showing data from/);
   assert.equal(page.app.findAll(".kit-stale").length, 6);
 });
+
+test("an open fold stays open over a tab change", async () => {
+  const { app } = await open(false);
+  const tabs = app.findAll("nav button");
+
+  await app.find(".agent-fold button").trigger("click");
+  await tabs[2]?.trigger("click");
+  await flushPromises();
+  assert.equal(app.find(".agent-fold").exists(), false);
+
+  await tabs[1]?.trigger("click");
+  await flushPromises();
+  assert.equal(app.find(".agent-fold button").attributes("aria-expanded"), "true");
+});

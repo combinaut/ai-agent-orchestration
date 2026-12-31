@@ -53,8 +53,5 @@ const task = computed(() => (item ? taskOf(item) : undefined));
         <kit-time :utc="updated" />
       </kit-fact>
     </dl>
-    <p class="kit-soft mt-3 px-2 text-sm">
-      Read-only view. Live updates pause when you lock or leave this screen.
-    </p>
   </div>
 </template>

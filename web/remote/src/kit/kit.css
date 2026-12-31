@@ -56,6 +56,38 @@
     background: var(--band);
   }
 
+  .kit-work {
+    @apply inline-grid size-4 flex-none grid-cols-[repeat(3,0.19rem)] items-center justify-center gap-[0.17rem];
+
+    & i {
+      height: 0.5rem;
+      border-radius: 1rem;
+      background: var(--band);
+      animation: kit-beat 1s ease-in-out infinite alternate;
+    }
+
+    & i:nth-child(2) {
+      height: 0.95rem;
+      animation-delay: -0.6s;
+    }
+
+    & i:last-child {
+      height: 0.65rem;
+      animation-delay: -0.3s;
+    }
+
+    .kit-stale & i {
+      background: var(--kit-soft);
+      animation: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      & i {
+        animation: none;
+      }
+    }
+  }
+
   .kit-mark {
     width: 1.05rem;
     height: 1.05rem;
@@ -773,4 +805,11 @@ body,
 }
 .band-15 {
   --band: #d63535;
+}
+
+@keyframes kit-beat {
+  to {
+    transform: scaleY(0.4);
+    opacity: 0.55;
+  }
 }

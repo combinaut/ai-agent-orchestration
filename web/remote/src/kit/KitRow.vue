@@ -28,7 +28,9 @@ const emit = defineEmits<{ pick: [] }>();
     title-font-size-material="text-base"
     @click="emit('pick')"
   >
-    <template v-if="sign" #media><kit-mark :sign="sign" /></template>
+    <template v-if="sign || $slots.media" #media>
+      <slot name="media"><kit-mark v-if="sign" :sign="sign" /></slot>
+    </template>
     <template #title>
       <span class="line-clamp-2">{{ title }}</span>
     </template>
