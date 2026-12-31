@@ -4,6 +4,7 @@ mod cache;
 mod codex;
 mod gemini;
 mod ledger;
+pub(crate) mod pace;
 mod quota;
 mod samples;
 mod snapshot;

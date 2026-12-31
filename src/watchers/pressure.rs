@@ -7,8 +7,10 @@ use super::{
         machine::{self, Metrics},
     },
 };
-use crate::domain::settings::Values;
-type Limit = (&'static str, &'static str, f64);
+use crate::domain::{
+    pressure::{Limit, balance_limits, flag, host_limits},
+    settings::Values,
+};
 
 pub(super) fn scan(mode: Mode, db: &mut Store, old: &State, now: i64) -> Result<()> {
     let cfg = values()?;
@@ -50,22 +52,11 @@ struct Snapshot {
     top: String,
 }
 fn limits(mode: Mode, cfg: &Values) -> Vec<Limit> {
-    let n = |k: &str| cfg[k].parse().unwrap_or_default();
     if mode == Mode::Balance {
-        return vec![
-            ("load5", "LOAD5", 20.),
-            ("slots", "SLOTS", n("ORCH_HEAVY_SLOTS_MAX")),
-            ("heavy", "HEAVYWT", 4.),
-            ("free", "MEMFREE", 30.),
-        ];
+        balance_limits(cfg)
+    } else {
+        host_limits(cfg)
     }
-    vec![
-        ("free", "PRESSURE", n("ORCH_HOST_PRESSURE_MIN_PCT")),
-        ("swap", "SWAP", n("ORCH_HOST_SWAP_MAX_MB")),
-        ("procs", "PROCS", n("ORCH_HOST_PROCS_MAX")),
-        ("files", "FILES", n("ORCH_HOST_FILES_MAX")),
-        ("load", "LOAD", n("ORCH_HOST_LOAD_MAX")),
-    ]
 }
 fn detail(label: &str, v: f64) -> String {
     match label {
@@ -75,25 +66,6 @@ fn detail(label: &str, v: f64) -> String {
         "MEMFREE" => format!("{v}%"),
         _ => v.to_string(),
     }
-}
-fn flag(key: &str, v: f64, limit: f64, ratio: f64) -> Option<String> {
-    let lower = key == "free";
-    if (lower && v >= limit) || (!lower && v <= limit) {
-        return None;
-    }
-    let band = if lower { limit / v } else { v / limit };
-    let step = match key {
-        "swap" => 1000.,
-        "files" => 10000.,
-        "load5" => 10.,
-        "slots" => return Some(format!("0:{v}")),
-        _ => f64::INFINITY,
-    };
-    Some(format!(
-        "{}:{}",
-        band.log(ratio).floor(),
-        (v / step).floor()
-    ))
 }
 fn step(old: &State, s: &Snapshot) -> (State, Vec<Alert>) {
     let mut next = State {

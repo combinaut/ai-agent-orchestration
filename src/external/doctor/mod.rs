@@ -33,10 +33,10 @@ pub(crate) use local::binding;
 pub(crate) fn watcher_health() -> std::result::Result<Finding, String> {
     let paths = crate::paths::Paths::from_env().map_err(|e| e.to_string())?;
     let values = settings::resolved().map_err(|e| e.to_string())?;
-    Ok(local::watcher_health(
-        &values,
-        &paths.orch.state("watchers"),
-    ))
+    Ok(watcher_health_in(&values, &paths.orch.state("watchers")))
+}
+pub(crate) fn watcher_health_in(values: &Values, watchers_dir: &Path) -> Finding {
+    local::watcher_health(values, watchers_dir)
 }
 pub(crate) use advice::ask;
 type Result<T> = std::result::Result<T, Error>;
