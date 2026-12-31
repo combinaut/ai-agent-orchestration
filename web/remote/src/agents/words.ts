@@ -86,9 +86,6 @@ export const rowsOf = ({ coordinator, groups, others }: AgentsSnapshot): AgentRo
   ...others,
 ];
 
-export const workingCount = (list: AgentsSnapshot) =>
-  rowsOf(list).filter(({ state }) => state.kind === "Working").length;
-
 export function emptyTitle(list: AgentsSnapshot, paused = false): string | undefined {
   if (rowsOf(list).length > 0 || list.omitted > 0) {
     return undefined;

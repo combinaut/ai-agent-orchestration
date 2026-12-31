@@ -3,7 +3,6 @@ import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitList from "#app/kit/KitList.vue";
 import KitRow from "#app/kit/KitRow.vue";
 import KitSource from "#app/kit/KitSource.vue";
-import KitTime from "#app/kit/KitTime.vue";
 import {
   emptyText,
   emptyTitle,
@@ -12,7 +11,6 @@ import {
   signFor,
   stateOf,
   subtitleOf,
-  totalCount,
 } from "#app/prs/words.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
 import { computed } from "vue";
@@ -23,24 +21,10 @@ const emit = defineEmits<{ pick: [id: string] }>();
 const fresh = computed(() => isFresh(list, paused));
 const stale = computed(() => !fresh.value);
 const empty = computed(() => emptyTitle(list, paused));
-const count = computed(() => `${totalCount(list)} ${list.unreadable > 0 ? "readable" : "open"}`);
 const showNote = computed(() => list.status.kind === "Live" || list.status.kind === "Stale");
-const partial = computed(() => list.unreadable > 0 || list.failures.length > 0);
 </script>
 
 <template>
-  <p v-if="list.status.kind === 'Live'" class="kit-screen-sub" aria-live="polite">
-    {{ count }} · {{ partial ? "Partial data ·" : "Updated" }}
-    <kit-time :utc="list.captured_utc" />
-  </p>
-  <p v-else-if="list.status.kind === 'Stale'" class="kit-screen-sub" aria-live="polite">
-    {{ count }} · PR data from
-    <kit-time :utc="list.status.data.last_ok_utc" />
-  </p>
-  <p v-else-if="list.status.kind === 'Unconfigured'" class="kit-screen-sub">
-    Setup ·
-    <kit-time :utc="list.captured_utc" />
-  </p>
   <kit-source name="PR data" :status="list.status" :failures="list.failures" />
   <p v-if="list.unreadable > 0" class="kit-banner" role="alert">
     {{ list.unreadable }} unreadable · excluded from the list

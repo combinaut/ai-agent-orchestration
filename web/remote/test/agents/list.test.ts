@@ -29,7 +29,7 @@ test("the list groups agents like the sidebar and counts working rows", () => {
     ["Architects and their workers", "Other agents"],
   );
   assert.equal(list.findAll("ul").length, 4);
-  assert.match(list.text(), /2 working · Updated/);
+  assert.doesNotMatch(list.text(), /\d working|Updated/);
 
   const stripes = list.findAll(".agent-stripe");
   assert.equal(stripes.length, 6);
@@ -72,7 +72,6 @@ const lost: AgentsSnapshot = { ...empty, status: { kind: "Unavailable", data: { 
 test("an empty live list says no agents are running", () => {
   const shown = listOf({ ...empty, order_degraded: true }).text();
 
-  assert.match(shown, /0 working · Updated/);
   assert.match(shown, /Sidebar order unavailable; showing default colours\./);
   assert.match(shown, /No agents running/);
   assert.match(shown, /Running agents appear here automatically\./);

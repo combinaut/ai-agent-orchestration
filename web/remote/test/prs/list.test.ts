@@ -21,7 +21,7 @@ test("the list shows gate words, quiet merge note, and live green mark on approv
   const list = listOf(full);
   const shown = list.text();
 
-  assert.match(shown, /3 open · Updated/);
+  assert.doesNotMatch(shown, /\d open|Updated/);
   assert.match(shown, /Review ✓ · Defense ✓/);
   assert.match(shown, /CI and the sweep are checked again at the merge\./);
   assert.doesNotMatch(shown, /sweep on Mac/);
@@ -72,22 +72,14 @@ test("an empty live list says there are no open pull requests", () => {
 });
 
 const DISTINCT_EMPTY: [string, PrsSnapshot, RegExp][] = [
-  ["stale", oldEmpty, /PR data from.*Pull requests unavailable/s],
+  ["stale", oldEmpty, /PR data unreachable — last updated.*Pull requests unavailable/s],
   ["unavailable", downEmpty, /PR data unavailable since.*Pull requests unavailable/s],
-  [
-    "unconfigured",
-    setupEmpty,
-    /Setup ·.*Pull requests not set up.*Set pr\.author in orch settings/s,
-  ],
-  [
-    "unreadable",
-    { ...empty, unreadable: 1 },
-    /0 readable.*1 unreadable.*Pull requests unavailable/s,
-  ],
+  ["unconfigured", setupEmpty, /Pull requests not set up.*Set pr\.author in orch settings/s],
+  ["unreadable", { ...empty, unreadable: 1 }, /1 unreadable.*Pull requests unavailable/s],
   [
     "partial",
     { ...empty, failures: [["PR owners", 0]] },
-    /Partial data.*PR owners unavailable since.*Pull requests unavailable/s,
+    /PR owners unavailable since.*Pull requests unavailable/s,
   ],
   ["cap reached", { ...empty, omitted: 2 }, /\+2 more PRs not shown/],
 ];
@@ -99,17 +91,16 @@ test.each(DISTINCT_EMPTY)("a %s snapshot never claims no open pull requests", (_
   assert.doesNotMatch(shown, /No open pull requests/);
 });
 
-test("stale snapshots say PR data from without Updated, and unreadable never says 0 open", () => {
+test("stale snapshots say when the PR data was last updated, and unreadable never says 0 open", () => {
   const staleText = listOf(staleSnap).text();
-  assert.match(staleText, /3 open · PR data from/);
-  assert.doesNotMatch(staleText, /Updated/);
+  assert.match(staleText, /PR data unreachable — last updated/);
 
   const unreadableText = listOf({ ...empty, unreadable: 1 }).text();
   assert.match(unreadableText, /1 unreadable · excluded from the list/);
   assert.doesNotMatch(unreadableText, /0 open/);
 
   const oldUnreadable = listOf({ ...oldEmpty, unreadable: 1 }).text();
-  assert.match(oldUnreadable, /0 readable · PR data from/);
+  assert.match(oldUnreadable, /PR data unreachable — last updated/);
   assert.doesNotMatch(oldUnreadable, /0 open/);
 });
 

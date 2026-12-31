@@ -274,7 +274,7 @@ function testReturns(look: Setting["look"], browser: () => Browser) {
 const ADDRESSES = [
   { address: "/pair", signedIn: false, shows: "Pairing code", opens: "/pair" },
   { address: "/pair", signedIn: true, shows: "Merges to approve", opens: "/todo" },
-  { address: "/agents", signedIn: true, shows: "2 working", opens: "/agents" },
+  { address: "/agents", signedIn: true, shows: "Architects and their workers", opens: "/agents" },
   { address: "/machine", signedIn: true, shows: "Background watchers", opens: "/machine" },
   { address: "/safety", signedIn: true, shows: "Remote app is on", opens: "/safety" },
 ];

@@ -23,7 +23,8 @@ test("the list shows each section with its rows and the short facts", () => {
     list.findAll("h2").map((title) => title.text()),
     ["Merges to approve", "Questions", "Stuck agents"],
   );
-  assert.match(list.text(), /3 items need you · Updated .*1 snoozed on Mac/s);
+  assert.match(list.text(), /1 snoozed on Mac/);
+  assert.doesNotMatch(list.text(), /need you|Updated/);
   assert.match(rows[0] ?? "", /Harbor.*example\/shop#214/s);
   assert.match(rows[1] ?? "", /5m.*Reminder due · 2 choices · Answer queued on Mac/s);
   assert.match(rows[2] ?? "", /Meadow.*Waiting 22m/s);
@@ -35,8 +36,8 @@ const partial: TodoSnapshot = { ...empty, failures: [["Questions", 0]] };
 const EMPTY: [string, TodoSnapshot, RegExp][] = [
   ["unavailable", lost, /To-do data unavailable since.*To-do list unavailable/s],
   ["stale", old, /To-do data unreachable — last updated.*To-do list unavailable/s],
-  ["partial", partial, /Partial data.*Questions unavailable since.*To-do list unavailable/s],
-  ["cut", { ...empty, omitted: 1 }, /1 item needs you.*\+1 more items not shown/s],
+  ["partial", partial, /Questions unavailable since.*To-do list unavailable/s],
+  ["cut", { ...empty, omitted: 1 }, /\+1 more items not shown/s],
 ];
 
 test("an empty live list says that nothing is needed", () => {

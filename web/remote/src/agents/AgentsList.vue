@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import AgentRowItem from "#app/agents/AgentRowItem.vue";
-import { emptyTitle, groupRows, isFilled, workingCount } from "#app/agents/words.ts";
+import { emptyTitle, groupRows, isFilled } from "#app/agents/words.ts";
 import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import { isStale } from "#app/kit/source.ts";
-import KitTime from "#app/kit/KitTime.vue";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import { kBlockTitle, kList } from "konsta/vue";
 import { computed } from "vue";
@@ -22,10 +21,6 @@ const groups = computed(() => list.groups.map(groupRows).filter(isFilled));
 </script>
 
 <template>
-  <p v-if="list.status.kind === 'Live'" class="kit-screen-sub" aria-live="polite">
-    {{ workingCount(list) }} working · Updated
-    <kit-time :utc="list.captured_utc" />
-  </p>
   <kit-source name="Herdr" :status="list.status" />
   <p v-if="list.order_degraded" class="kit-banner" role="status">
     Sidebar order unavailable; showing default colours.
