@@ -100,14 +100,19 @@ fn bullet(line: &str, waits: &mut bool) -> Option<String> {
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
+    (!text.is_empty() && !empty_note(&text)).then_some(text)
+}
+
+fn empty_note(text: &str) -> bool {
     let marker = text
-        .trim_matches(|c| " ()[]{}.,;:!".contains(c))
+        .trim_matches(|c| " ()[]{}.,;:!…".contains(c))
         .to_ascii_lowercase();
-    let empty = matches!(
-        marker.as_str(),
-        "none" | "none yet" | "nothing" | "nothing yet" | "n/a" | "-"
-    );
-    (!text.is_empty() && !empty).then_some(text)
+    let (word, qualifier) = marker.split_once(' ').unwrap_or((&marker, ""));
+    matches!(word, "none" | "nothing" | "n/a" | "-")
+        && matches!(
+            qualifier,
+            "" | "now" | "yet" | "open" | "right now" | "at the moment" | "from the user"
+        )
 }
 
 pub(super) fn space(c: char) -> bool {
