@@ -8,7 +8,7 @@ fn stale_list_or_heartbeat_never_proves_a_gate() {
     let mut cache = Readings::default();
     write_gate(root.path(), "example/shop", 2, &head, "other", true);
     for file in ["pulls.json", "pulls.heartbeat"] {
-        write_pulls(&paths, &body, true);
+        write_pulls(&paths, &body);
         let now =
             crate::external::remote::reading::heartbeat(&dir.join("pulls.heartbeat")).unwrap() + 1;
         let mut poll = |t| cache.collect(&paths, &Values::default(), t);
@@ -36,7 +36,6 @@ fn mismatched_gate_head_never_earns_a_check() {
     write_pulls(
         &paths,
         &json!({"before":{"prs":{"example/shop#2":{"title":"Ship","head":head,"base":"main","lines":{}}}}}),
-        true,
     );
     let snap = Readings::default().collect(
         &paths,
@@ -58,7 +57,6 @@ fn review_and_defense_fail_independently_on_the_same_head() {
     write_pulls(
         &paths,
         &json!({"before":{"prs":{"example/shop#2":{"title":"Ship","head":head,"base":"main","lines":{}}}}}),
-        true,
     );
     let mut cache = Readings::default();
     let mut poll = || {
@@ -89,7 +87,6 @@ fn review_head_and_author_head_match_the_pull() {
     write_pulls(
         &paths,
         &json!({"before":{"prs":{"example/shop#2":{"title":"Ship","head":head,"base":"main","lines":{}}}}}),
-        true,
     );
     for file in ["reviews/PRR_1.json", "author.json"] {
         write_gate(root.path(), "example/shop", 2, &head, "other", true);
@@ -129,7 +126,6 @@ fn owners_follow_the_same_roster_through_herdr_outages() {
     write_pulls(
         &paths,
         &json!({"before":{"prs":{"example/shop#2":{"title":"Ship","owner":"w1","head":"a".repeat(40),"base":"main","lines":{}}}}}),
-        true,
     );
     let values = Values::default();
     let mut roster = todo::Readings::default();

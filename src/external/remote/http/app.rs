@@ -8,7 +8,7 @@ use crate::{
         settings,
     },
     paths::Paths,
-    watchers::remote::{AgentsHub, Collected, MultiSource, POLL_INTERVAL, Renderers},
+    watchers::remote::{AgentsHub, Collected, MultiSource, POLL_INTERVAL},
 };
 use std::{sync::Arc, time::Duration};
 
@@ -67,15 +67,9 @@ impl App {
         let mut readings = Readings::default();
         let source: MultiSource =
             Box::new(move |now, medium| collect_all(&mut readings, now, medium));
-        let renderers = Renderers {
-            agents: Arc::new(pages::agents::fragment),
-            todo: Arc::new(pages::todo::fragment),
-            prs: Arc::new(pages::prs::fragment),
-            machine: Arc::new(pages::machine::fragment),
-        };
         let agents = AgentsHub::start_all(
             source,
-            renderers,
+            pages::renderers(),
             POLL_INTERVAL,
             Arc::new(clock::since_1970),
         );

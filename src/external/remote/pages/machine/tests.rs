@@ -79,7 +79,8 @@ fn unavailable_and_full_page_render_distinctly_without_buttons() {
         csrf: "tok",
         left: Duration::from_secs(200),
     };
-    let full = page(&signed, &sample_snapshot(), 2, fragment(&sample_snapshot())).into_string();
+    let snap = sample_snapshot();
+    let full = page(&signed, &snap, 2, fragment(&snap)).into_string();
     assert!(full.contains("id=\"d\""));
     assert!(full.contains("512 MB · warns above 1 GB"));
     assert!(!full.contains("<button"));

@@ -95,6 +95,16 @@ pub(super) fn heartbeat_at(path: &Path, now: u64) -> Option<u64> {
 }
 
 #[cfg(test)]
+pub(super) fn setup_home() -> (tempfile::TempDir, crate::paths::Paths) {
+    use crate::paths::Paths;
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().as_os_str().to_os_string();
+    let paths = Paths::resolve(|k| (k == "HOME").then(|| home.clone())).unwrap();
+    fs::create_dir_all(paths.orch.state("watchers")).unwrap();
+    (root, paths)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::os::unix::{fs::PermissionsExt, net::UnixListener};

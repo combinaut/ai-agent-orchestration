@@ -63,7 +63,7 @@ fn pulls(path: &Path, stamp: u64, cached: bool) -> Option<PrsSnapshot> {
     if file.fails > 0 {
         list.failures.push(("Pull request list", stamp));
     } else if owners_failed {
-        list.failures.push(("PR owners", stamp));
+        list.failures.push(("Watcher owners", stamp));
     }
     list.unreadable = dropped;
     Some(list)

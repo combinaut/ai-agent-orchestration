@@ -2,25 +2,15 @@ mod partial;
 mod recovery;
 use super::*;
 use crate::domain::remote::prs::{PrState, PrsStatus};
-use crate::external::remote::reading::heartbeat;
+use crate::external::remote::reading::{heartbeat, setup_home};
 use serde_json::json;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
-fn setup_home() -> (tempfile::TempDir, Paths) {
-    let root = tempfile::tempdir().unwrap();
-    let home = root.path().as_os_str().to_os_string();
-    let paths = Paths::resolve(|k| (k == "HOME").then(|| home.clone())).unwrap();
-    fs::create_dir_all(paths.orch.state("watchers")).unwrap();
-    (root, paths)
-}
-
-fn write_pulls(paths: &Paths, body: &serde_json::Value, heartbeat: bool) {
+fn write_pulls(paths: &Paths, body: &serde_json::Value) {
     let dir = paths.orch.state("watchers");
     write_json(&dir.join("pulls.json"), body);
-    if heartbeat {
-        fs::write(dir.join("pulls.heartbeat"), b"").unwrap();
-    }
+    fs::write(dir.join("pulls.heartbeat"), b"").unwrap();
 }
 
 fn write_json(path: &Path, body: &serde_json::Value) {
@@ -71,7 +61,6 @@ fn collects_disk_prs_and_independent_gate_records_read_only() {
                 "unreadable": []
             }
         }),
-        true,
     );
     write_gate(root.path(), "example/shop", 42, &head, "reviewer-2", true);
     let watchers_dir = paths.orch.state("watchers");
@@ -103,7 +92,6 @@ fn self_review_does_not_prove_independent_review_gate() {
                 }
             }
         }),
-        true,
     );
     write_gate(root.path(), "example/shop", 9, &head, "author-1", false);
     let now = heartbeat(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
@@ -143,7 +131,6 @@ fn expired_heartbeat_marks_snapshot_stale() {
                 "unreadable": []
             }
         }),
-        true,
     );
     let hb = heartbeat(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
     let snap = Readings::default().collect(&paths, &Values::default(), hb + 900);

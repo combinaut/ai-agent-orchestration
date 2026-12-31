@@ -1,9 +1,7 @@
 use crate::Provider;
 use std::time::Duration;
 
-pub(super) fn duration(seconds: f64) -> String {
-    crate::domain::usage::pace::duration(seconds)
-}
+pub(super) use crate::domain::usage::pace::duration;
 
 pub(super) fn date(seconds: f64, format: &str) -> String {
     let stamp = Duration::try_from_secs_f64(seconds)

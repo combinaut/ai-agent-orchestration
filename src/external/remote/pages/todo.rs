@@ -119,12 +119,11 @@ fn section_html(heading: &str, items: &[TodoItem], first: Option<&str>, stale: b
 }
 
 fn empty_title(snap: &TodoSnapshot) -> Option<&'static str> {
-    super::empty_title(
-        snap.total_count(),
-        !snap.is_stale(),
-        "Nothing needs you right now",
-        "To-do list unavailable",
-    )
+    (snap.total_count() == 0).then_some(if snap.is_stale() {
+        "To-do list unavailable"
+    } else {
+        "Nothing needs you right now"
+    })
 }
 
 fn render_fragment(snap: &TodoSnapshot) -> Html {

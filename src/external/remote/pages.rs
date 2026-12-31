@@ -4,8 +4,18 @@ pub(super) mod prs;
 pub(super) mod safety;
 pub(super) mod todo;
 
+use crate::watchers::remote::Renderers;
 use maud::{DOCTYPE, Html, html};
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
+
+pub(super) fn renderers() -> Renderers {
+    Renderers {
+        agents: Arc::new(agents::fragment),
+        todo: Arc::new(todo::fragment),
+        prs: Arc::new(prs::fragment),
+        machine: Arc::new(machine::fragment),
+    }
+}
 
 /// What every page of a signed-in browser needs.
 pub(super) struct Signed<'a> {
@@ -156,13 +166,4 @@ fn failures(rows: &[(&str, u64)]) -> Html {
             p class="banner" role="alert" { (name) " unavailable since " (agents::time_tag(*since)) }
         }
     }
-}
-
-fn empty_title(
-    total: usize,
-    live: bool,
-    clear: &'static str,
-    unknown: &'static str,
-) -> Option<&'static str> {
-    (total == 0).then_some(if live { clear } else { unknown })
 }

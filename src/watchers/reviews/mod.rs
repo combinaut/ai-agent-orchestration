@@ -130,8 +130,7 @@ fn step(old: &State, s: &Snapshot, now: i64) -> Result<(State, Vec<Alert>)> {
     }
     if s.mode == Mode::Pulls {
         departures::apply(s, &mut state, &mut alerts);
-        authored::finish(&mut state, old, &mut alerts);
-        state.before["captured_utc"] = now.into();
+        authored::finish(&mut state, old, &mut alerts, now);
         state.before["owners"] = serde_json::to_value(&s.scope.owners)?;
         failures::report(&failed, &mut state, old, &mut alerts);
     }

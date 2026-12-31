@@ -43,12 +43,7 @@ fn build_own(
     let (auth, code) = auth::Auth::new(phone(1).site(), file(), log, name, clock::now()).unwrap();
     let hub = AgentsHub::start_all(
         source,
-        crate::watchers::remote::Renderers {
-            agents: Arc::new(pages::agents::fragment),
-            todo: Arc::new(pages::todo::fragment),
-            prs: Arc::new(pages::prs::fragment),
-            machine: Arc::new(pages::machine::fragment),
-        },
+        pages::renderers(),
         Duration::from_millis(50),
         Arc::new(|| 1_767_180_000),
     );

@@ -83,7 +83,7 @@ fn render_fragment(snap: &MachineSnapshot, max_slots: usize) -> Html {
     }
 }
 
-/// Renders the Machine HTML fragment capped at 6 KiB for SSE delivery.
+/// Trims slot names until the fragment fits or no slots remain.
 pub(crate) fn fragment(snap: &MachineSnapshot) -> String {
     let mut max_slots = snap.active_slots.len();
     loop {

@@ -4,11 +4,8 @@ use crate::domain::remote::machine::MachineStatus;
 use std::{fs, os::unix::fs::PermissionsExt};
 
 fn setup_home() -> (tempfile::TempDir, Paths) {
-    let root = tempfile::tempdir().unwrap();
-    let home = root.path().as_os_str().to_os_string();
-    let paths = Paths::resolve(|k| (k == "HOME").then(|| home.clone())).unwrap();
+    let (root, paths) = crate::external::remote::reading::setup_home();
     fs::create_dir_all(paths.claude.usage_dir()).unwrap();
-    fs::create_dir_all(paths.orch.state("watchers")).unwrap();
     (root, paths)
 }
 
