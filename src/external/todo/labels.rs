@@ -1,14 +1,15 @@
 use crate::{
-    domain::agents::{Herdr, architect::live_architect, name_format::NameFormat, text},
-    external::{agents::Client, status_file},
+    domain::{
+        agents::{architect::live_architect, name_format::NameFormat, text},
+        open_work::owners,
+        todo::presence::Roster,
+    },
+    external::status_file,
 };
-use std::{
-    collections::BTreeMap,
-    time::{Duration, Instant},
-};
+use serde_json::Value;
 
 #[derive(Default)]
-pub(crate) struct Labels(BTreeMap<String, String>);
+pub(crate) struct Labels(pub(crate) Option<Roster>);
 
 impl Labels {
     pub(crate) fn read(herdr: &str, sources: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
@@ -18,42 +19,57 @@ impl Labels {
         }) {
             return Self::default();
         }
-        let client = Client::with_bin(
-            herdr.to_owned(),
-            Some(Instant::now() + Duration::from_millis(500)),
-        );
-        let Ok(result) = client.query(&["agent", "list"]) else {
-            return Self::default();
-        };
+        Self::from_agents(super::live::agents(herdr).as_deref())
+    }
+
+    pub(crate) fn from_agents(agents: Option<&[Value]>) -> Self {
+        Self(agents.and_then(Self::roster))
+    }
+
+    fn roster(agents: &[Value]) -> Option<Roster> {
+        if agents
+            .iter()
+            .any(|row| text(row, "workspace_id").is_empty())
+        {
+            return None;
+        }
         let format = crate::external::settings::name_format();
         let custom = format != NameFormat::default();
-        Self(
-            result["agents"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|row| live_architect(row))
-                .filter_map(|row| {
-                    let key = status_file::stem(text(row, "workspace_id"))?;
-                    let title = text(row, "terminal_title_stripped");
-                    let shown = if custom && format.read(title).is_some() {
-                        title
-                    } else {
-                        text(row, "name")
-                    };
-                    let name = crate::domain::todo::follow::printable(shown);
-                    (!name.is_empty()).then_some((key, name))
-                })
-                .collect(),
-        )
+        let names = owners::from_agents(agents, &format)?;
+        let mut workspaces = std::collections::BTreeMap::new();
+        for row in agents.iter().filter(|row| live_architect(row)) {
+            let key = status_file::stem(text(row, "workspace_id"))?;
+            let title = text(row, "terminal_title_stripped");
+            let shown = if custom && format.read(title).is_some() {
+                title
+            } else {
+                text(row, "name")
+            };
+            let name = crate::domain::todo::follow::printable(shown);
+            workspaces.insert(key, name);
+        }
+        Some(Roster {
+            names,
+            workspaces,
+            format,
+        })
+    }
+
+    fn label(&self, stem: &str) -> Option<&str> {
+        self.0
+            .as_ref()?
+            .workspaces
+            .get(stem)
+            .map(String::as_str)
+            .filter(|s| !s.is_empty())
     }
 
     pub(super) fn name<'a>(&'a self, stem: &'a str) -> &'a str {
-        self.0.get(stem).map_or(stem, String::as_str)
+        self.label(stem).unwrap_or(stem)
     }
 
     pub(crate) fn heading(&self, source: &str) -> String {
-        let label = source.strip_suffix(".md").and_then(|stem| self.0.get(stem));
+        let label = source.strip_suffix(".md").and_then(|stem| self.label(stem));
         let title = label.map_or_else(
             || source.to_owned(),
             |name| crate::domain::todo::follow::labeled_heading(name, source),

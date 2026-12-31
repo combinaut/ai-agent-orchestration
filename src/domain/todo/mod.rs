@@ -6,6 +6,7 @@ pub(crate) mod follow;
 mod follow_wrap;
 pub(crate) mod item;
 mod merge;
+pub(crate) mod presence;
 mod reminders;
 mod status;
 pub(crate) mod target;

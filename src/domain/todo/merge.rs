@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct State {
+    #[serde(flatten)]
+    pub(crate) presence: super::presence::Presence,
     pub(super) first_seen: BTreeMap<String, serde_json::Number>,
     items: BTreeMap<String, Item>,
     parked_sources: BTreeSet<String>,
@@ -31,6 +33,10 @@ impl State {
             return Self::default();
         };
         Self {
+            presence: super::presence::Presence {
+                absent_since: field(fields.remove("absent_since")),
+                inactive_sources: field(fields.remove("inactive_sources")),
+            },
             first_seen: field(fields.remove("first_seen")),
             items: field(fields.remove("items")),
             parked_sources: field(fields.remove("parked_sources")),
@@ -131,7 +137,10 @@ impl State {
         let mut out = String::new();
         let mut source = None;
         for item in current {
-            if self.dismissed.contains(&item.id) || self.parked_sources.contains(&item.source) {
+            if self.dismissed.contains(&item.id)
+                || self.parked_sources.contains(&item.source)
+                || !self.presence.visible(&item.source)
+            {
                 continue;
             }
             if source != Some(&item.source) {

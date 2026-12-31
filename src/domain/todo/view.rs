@@ -54,7 +54,7 @@ pub(super) fn entries(markdown: &str) -> impl Iterator<Item = (&str, &str, &str,
     })
 }
 
-fn is_workspace_file(name: &str) -> bool {
+pub(super) fn is_workspace_file(name: &str) -> bool {
     name.strip_prefix("workspace-")
         .and_then(|id| id.strip_suffix(".md"))
         .is_some_and(|id| {

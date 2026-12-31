@@ -26,10 +26,11 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     let statuses = &snapshot.statuses;
     let data = panel::load(&state)?;
     let (mut new, mut alerts) = step(old, statuses, now);
+    let labels = crate::external::todo::Labels::from_agents(snapshot.agents.as_deref());
+    let presence = panel::observe(&data, &mut new, &labels, now)?;
     panel::restore(&data, &mut new);
     alerts.extend(links::refresh(old, &mut new, now, &data, statuses));
     if !db.preview {
-        let labels = crate::external::todo::Labels::read(&herdr, statuses.keys());
         let questions = path("ORCH_USER_QUESTIONS_DIR", "questions");
         let _guard = watch::lock(&questions, ".answers")?;
         alerts.extend(submissions::collect(
@@ -37,7 +38,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
         )?);
         added(old, &new, &mut alerts);
         db.save(Mode::Todo, new.clone(), &alerts, now)?;
-        panel::save(&state, &output, &new, statuses, now, &labels)?;
+        panel::save(&state, &output, &new, statuses, now, &labels, &presence)?;
         return submissions::prune(&base, &new, now);
     }
     added(old, &new, &mut alerts);
@@ -114,7 +115,8 @@ fn added(old: &State, next: &State, alerts: &mut Vec<Alert>) {
         .active
         .iter()
         .filter(|(k, _)| {
-            !baseline(old, k)
+            !inactive(next, k)
+                && !baseline(old, k)
                 && (!old.active.contains_key(*k) || old.since.contains_key(&format!("closed:{k}")))
                 && !next.since.contains_key(&format!("closed:{k}"))
                 && !next.since.contains_key(&format!("hidden:{k}"))
@@ -129,6 +131,10 @@ fn added(old: &State, next: &State, alerts: &mut Vec<Alert>) {
             new.join("; ")
         )));
     }
+}
+fn inactive(state: &State, id: &str) -> bool {
+    id.split_once('\0')
+        .is_some_and(|(source, _)| state.since.contains_key(&format!("inactive:{source}")))
 }
 fn add(next: &mut State, old: &State, items: &[String], name: &str, now: i64) {
     for item in items {

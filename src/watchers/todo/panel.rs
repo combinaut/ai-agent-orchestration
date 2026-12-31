@@ -1,5 +1,6 @@
 use super::{BTreeMap, Path, Result, State, Status, watch};
-use crate::external::todo::Labels;
+use crate::{domain::todo::presence::Presence, external::todo::Labels};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs};
 fn age(seconds: i64) -> String {
@@ -10,6 +11,24 @@ fn age(seconds: i64) -> String {
         _ => format!("{}d", seconds / 86400),
     }
 }
+pub(super) fn observe(
+    data: &Value,
+    state: &mut State,
+    labels: &Labels,
+    now: i64,
+) -> Result<Presence> {
+    let mut presence = Presence::deserialize(data)?;
+    let sources = state
+        .active
+        .keys()
+        .filter_map(|id| id.split_once('\0').map(|(source, _)| source));
+    presence.observe(sources, labels.0.as_ref(), now.unsigned_abs());
+    for source in &presence.inactive_sources {
+        state.since.insert(format!("inactive:{source}"), now);
+    }
+    Ok(presence)
+}
+
 pub(super) fn save(
     path: &Path,
     out: &Path,
@@ -17,6 +36,7 @@ pub(super) fn save(
     rows: &BTreeMap<String, Status>,
     now: i64,
     labels: &Labels,
+    presence: &Presence,
 ) -> Result<()> {
     let parent = path.parent().unwrap_or(Path::new("."));
     let _lock = watch::lock(
@@ -24,6 +44,8 @@ pub(super) fn save(
         &path.file_name().unwrap_or_default().to_string_lossy(),
     )?;
     let mut data = load(path)?;
+    data["absent_since"] = json!(presence.absent_since);
+    data["inactive_sources"] = json!(presence.inactive_sources);
     let dismissed = hidden(&data, state);
     let mut parked = rows
         .iter()
@@ -72,7 +94,8 @@ fn render(
         } else {
             seen.into()
         };
-        if dismissed.contains(key)
+        if super::inactive(state, key)
+            || dismissed.contains(key)
             || parked.contains(source)
             || state.since.contains_key(&format!("closed:{key}"))
         {

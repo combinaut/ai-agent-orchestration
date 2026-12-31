@@ -79,6 +79,7 @@ impl Readings {
             self.roster
                 .collect(live, &dir, now, &mut failures, waits.open.clone());
         let queued = merge_queue(&mut open, queue);
+        open.retain(|row| row.in_pane() || !waits.inactive_sources.contains(&row.source));
         let mut snap = project(&TodoInputs {
             open_rows: &open,
             due_ids: &waits.due,
