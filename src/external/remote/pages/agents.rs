@@ -148,7 +148,7 @@ fn render_fragment(snap: &AgentsSnapshot) -> Html {
                     @for other in &snap.others { (row_html(other, first_id == Some(other.id.as_str()))) }
                 }
             }
-            @if snap.total_shown() == 0 && !matches!(snap.status, SourceStatus::Unavailable { .. }) {
+            @if snap.total_shown() == 0 && snap.omitted == 0 && !matches!(snap.status, SourceStatus::Unavailable { .. }) {
                 article class="card" {
                     h2 { "No agents running" }
                     p class="s" { "Running agents appear here automatically." }
@@ -182,8 +182,14 @@ fn shrink(snap: &mut AgentsSnapshot) -> bool {
         snap.omitted += 1;
         return true;
     }
+    if let Some(group) = snap.groups.last_mut()
+        && group.workers.pop().is_some()
+    {
+        snap.omitted += 1;
+        return true;
+    }
     if let Some(group) = snap.groups.pop() {
-        snap.omitted += usize::from(group.architect.is_some()) + group.workers.len();
+        snap.omitted += usize::from(group.architect.is_some());
         return true;
     }
     false

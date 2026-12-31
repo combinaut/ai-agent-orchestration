@@ -32,6 +32,7 @@ fn enforces_one_stream_per_device_and_eight_total() {
     });
     let render: Render = Arc::new(|s| format!("r{}", s.rev));
     let hub = AgentsHub::start(source, render, POLL_INTERVAL, Arc::new(|| 1000));
+    assert!(hub.wait_idle(Duration::from_secs(2)));
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 
     let first = hub.subscribe(device(1)).unwrap();

@@ -2,13 +2,67 @@ use super::*;
 use std::time::{Duration, SystemTime};
 
 #[test]
-fn missing_agents_array_returns_error() {
+fn damaged_agents_answers_return_error() {
+    let cases = [
+        json!({"workspaces": [], "panes": []}),
+        json!({"workspaces": [], "panes": [], "agents": null}),
+        json!({"workspaces": [], "panes": [], "agents": [null]}),
+        json!({"workspaces": [], "panes": [], "agents": [42]}),
+        json!({"workspaces": [], "panes": [], "agents": [{}]}),
+        json!({"workspaces": [], "panes": [], "agents": [{"name": "no-pane"}]}),
+        json!({"workspaces": [], "panes": [], "agents": [{"pane_id": ""}]}),
+        json!({"workspaces": [], "panes": [], "agents": [{"pane_id": "   "}]}),
+        json!({"workspaces": [], "panes": [], "agents": [{"pane_id": 123}]}),
+    ];
+    for snap in cases {
+        let home = tempfile::tempdir().unwrap();
+        let (sock, handle) = fake_herdr(home.path(), snap.clone(), None, 1);
+        let result = Collector::new(temp_paths(home.path()), sock).collect(1700);
+        handle.join().unwrap();
+        assert!(result.is_err(), "expected error for {snap}");
+    }
     let home = tempfile::tempdir().unwrap();
-    let snap = json!({"workspaces": [], "panes": []});
-    let (sock, handle) = fake_herdr(home.path(), snap, None, 1);
+    let empty = json!({"workspaces": [], "panes": [], "agents": []});
+    let (sock, handle) = fake_herdr(home.path(), empty, None, 1);
     let result = Collector::new(temp_paths(home.path()), sock).collect(1700);
     handle.join().unwrap();
-    assert!(result.is_err());
+    assert_eq!(result.unwrap().total_shown(), 0);
+}
+
+#[test]
+fn damaged_answer_retains_last_good_as_stale_and_recovers_on_next_valid_poll() {
+    let home = tempfile::tempdir().unwrap();
+    let good = json!({
+        "workspaces": [{"workspace_id": "w1", "label": "Harbor"}],
+        "panes": [],
+        "agents": [{"workspace_id": "w1", "pane_id": "p1", "name": "fix/reader", "agent": "claude", "agent_status": "working", "agent_session": {"value": "s1"}, "tokens": {}}]
+    });
+    let bad = json!({"workspaces": [], "panes": [], "agents": [null]});
+    let sock = home.path().join("herdr.sock");
+    let listener = UnixListener::bind(&sock).unwrap();
+    let replies = [good.clone(), bad, good];
+    let handle = thread::spawn(move || {
+        for snap in replies {
+            assert!(serve_one(&listener, &snap, None));
+        }
+    });
+    let collector = Collector::new(temp_paths(home.path()), sock);
+    let first = collector.collect(1000).unwrap();
+    assert_eq!(first.others[0].name, "fix/reader");
+    assert!(collector.collect(1010).is_err());
+    let stale = crate::domain::remote::agents::mark_stale(&first, 1010);
+    assert_eq!(
+        stale.status,
+        crate::domain::remote::agents::SourceStatus::Stale { last_ok_utc: 1000 }
+    );
+    assert_eq!(stale.others[0].name, "fix/reader");
+    let recovered = collector.collect(1020).unwrap();
+    handle.join().unwrap();
+    assert_eq!(
+        recovered.status,
+        crate::domain::remote::agents::SourceStatus::Live
+    );
+    assert_eq!(recovered.others[0].name, "fix/reader");
 }
 
 fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, SystemTime)> {

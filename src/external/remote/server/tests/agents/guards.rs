@@ -94,6 +94,21 @@ fn awaited_agents_page_redirects_after_lockout_during_refresh() {
 }
 
 #[test]
+fn sign_out_during_initial_refresh_sends_locked_before_release() {
+    let (source, entered, release) = gated_source();
+    run_agents(source, Duration::from_secs(30), move |addr, own| {
+        let mut browser = Browser::signed_in(addr, own);
+        let mut stream = open_stream(addr, &browser.cookie);
+        entered.recv_timeout(Duration::from_secs(2)).unwrap();
+        end_session(&mut browser, own, true);
+        let body = read_until(&mut stream, "event: locked");
+        let _ = release.send(());
+        assert!(body.contains("event: locked\n"), "{body}");
+        assert!(!body.contains("Coordinator"), "{body}");
+    });
+}
+
+#[test]
 fn dropped_quiet_stream_releases_lease_promptly() {
     let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
     run_agents(source, Duration::from_secs(30), |addr, own| {
@@ -102,7 +117,11 @@ fn dropped_quiet_stream_releases_lease_promptly() {
         let first = read_until(&mut s1, "Coordinator");
         assert!(first.starts_with("HTTP/1.1 200"), "{first}");
         drop(s1);
-        std::thread::sleep(Duration::from_millis(150));
+        assert!(
+            own.app
+                .agents
+                .wait_active_streams(0, Duration::from_secs(2))
+        );
         let mut s2 = open_stream(addr, &browser.cookie);
         let second = read_until(&mut s2, "Coordinator");
         assert!(second.starts_with("HTTP/1.1 200"), "{second}");

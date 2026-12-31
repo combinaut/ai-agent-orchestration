@@ -11,7 +11,7 @@ use crate::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{self, Write};
-use std::{env, fs, fs::File, io::Read, path::Path};
+use std::{env, fs, fs::File, path::Path};
 
 const CACHE_TTL: f64 = 30.;
 const CACHE_BYTES: u64 = 1024 * 1024;
@@ -120,24 +120,8 @@ fn retire_old_files(dir: &Path) {
     }
 }
 
-pub(super) fn read(path: &Path, limit: u64) -> Option<Value> {
-    if !path.metadata().ok()?.is_file() {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    File::open(path)
-        .ok()?
-        .take(limit + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    if bytes.len() as u64 > limit {
-        return None;
-    }
-    serde_json::from_slice(&bytes).ok()
-}
-
 fn cached(path: &Path, key: &str) -> Option<Value> {
-    let mut data = read(path, CACHE_BYTES)?;
+    let mut data = crate::external::files::read_json(path, CACHE_BYTES)?;
     let age = now() - data["time"].as_f64()?;
     if data["key"] != key || !(0. ..CACHE_TTL).contains(&age) {
         return None;

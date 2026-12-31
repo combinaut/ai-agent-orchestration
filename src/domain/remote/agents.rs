@@ -1,5 +1,6 @@
 mod lookup;
 mod project;
+mod redact;
 mod types;
 
 use crate::domain::agents::{Groups, Snapshot};

@@ -142,6 +142,11 @@ fn wait_for_work(shared: &Shared) -> bool {
         return false;
     };
     while !state.shutdown && state.active.is_empty() && !state.refresh_requested {
+        #[cfg(test)]
+        {
+            state.idle_waits += 1;
+            shared.test_wake.notify_all();
+        }
         let Ok(next) = shared.wake.wait(state) else {
             return false;
         };
