@@ -60,6 +60,8 @@ function release(event: PointerEvent) {
     aria-modal="true"
     :aria-labelledby="id"
     :inert="!opened"
+    tabindex="-1"
+    class="outline-none"
     @keydown.esc="emit('close')"
   >
     <k-sheet

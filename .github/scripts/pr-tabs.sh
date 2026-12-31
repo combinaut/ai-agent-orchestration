@@ -34,6 +34,11 @@ fail_when_stale() {
 }
 fail_when_stale web/remote/dist
 
+if [ -n "${CI:-}" ]; then
+  pnpm --dir web/remote exec playwright-core install --with-deps webkit chromium-headless-shell
+fi
+pnpm --dir web/remote test:browser
+
 cd chrome/pr-tabs || exit 1
 pnpm lint
 pnpm typecheck

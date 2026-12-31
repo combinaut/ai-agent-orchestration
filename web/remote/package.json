@@ -3,12 +3,14 @@
   "type": "module",
   "imports": {
     "#app/*": "./src/*",
+    "#browser/*": "./browser/*",
     "#build/*": "./build/*",
     "#test/*": "./test/*"
   },
   "scripts": {
     "build": "vite build",
     "test": "vitest run --maxWorkers=1",
+    "test:browser": "node --test --test-timeout=60000 browser/app.test.ts",
     "lint": "oxlint && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "vue-tsc --noEmit"

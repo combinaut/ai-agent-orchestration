@@ -32,7 +32,7 @@
   }
 
   .kit-count {
-    @apply absolute -top-1.5 left-3.5 min-w-5 rounded-full bg-[#d70015] px-1 text-center font-semibold text-white;
+    @apply absolute -top-[6px] left-[14px] min-w-[1.7em] rounded-full bg-[#d70015] px-[4px] text-center leading-[1.5] font-semibold text-white;
   }
 
   .kit-stale {
@@ -69,8 +69,31 @@
   min-width: 0;
 }
 
+.kit-split {
+  @apply bg-ios-light-surface dark:bg-ios-dark-surface;
+
+  .k-material & {
+    @apply bg-md-light-surface dark:bg-md-dark-surface;
+  }
+}
+
 .kit-tabs * {
   font-size: clamp(10px, 0.7rem, 13px);
+}
+
+/* Five tabs share 360 px, so icons grow less than the text of the page. */
+.kit-tabs svg {
+  width: clamp(24px, 1.5rem, 30px);
+  height: clamp(24px, 1.5rem, 30px);
+}
+
+.kit-tabs .k-tabbar-link-icon {
+  width: clamp(28px, 1.75rem, 32px);
+  height: clamp(28px, 1.75rem, 32px);
+
+  .k-material & {
+    width: clamp(52px, 4rem, 60px);
+  }
 }
 
 .kit-tabs button {

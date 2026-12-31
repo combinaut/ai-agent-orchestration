@@ -6,7 +6,7 @@ const wide = useWide();
 </script>
 
 <template>
-  <div class="grid h-full min-[700px]:grid-cols-[minmax(280px,390px)_minmax(0,1fr)]">
+  <div class="kit-split grid h-full min-[700px]:grid-cols-[minmax(280px,390px)_minmax(0,1fr)]">
     <div class="flex min-h-0 min-w-0 flex-col">
       <main class="relative min-h-0 flex-1" :aria-label="label"><slot name="list" /></main>
       <slot name="tabs" />

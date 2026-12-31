@@ -29,7 +29,7 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <p v-if="list.status.kind === 'Live'" class="kit-soft px-4 text-sm" aria-live="polite">
+  <p v-if="list.status.kind === 'Live'" class="kit-soft px-4 pt-2 text-sm" aria-live="polite">
     {{ summary }}Updated
     <kit-time :utc="list.captured_utc" />
   </p>
