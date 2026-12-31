@@ -4,6 +4,7 @@ mod answers;
 pub(crate) mod editor;
 pub(crate) mod follow;
 mod follow_wrap;
+pub(crate) mod item;
 mod merge;
 mod reminders;
 mod status;

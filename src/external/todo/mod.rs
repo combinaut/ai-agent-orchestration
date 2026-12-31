@@ -163,4 +163,5 @@ mod tests {
 }
 
 mod panel;
+pub(crate) mod read;
 pub(crate) use panel::Store;
