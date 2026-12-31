@@ -52,9 +52,9 @@ function longSnapshots(now: number) {
     repo: `example/${long(60)}`,
     owner: long(48),
   }));
-  const [architect, ...others] = fullAgents.others;
+  const [loneWorker, ...others] = fullAgents.others;
   const worker = fullAgents.groups[0]?.workers[0];
-  const named = { ...architect, ...worker, id: architect?.id, owner_name: LONG_OWNER };
+  const named = { ...worker, id: loneWorker?.id, owner_name: LONG_OWNER };
 
   return {
     todo: {
@@ -120,8 +120,12 @@ async function file(response: ServerResponse, path: string) {
     return;
   }
 
-  response.writeHead(200, { "content-type": type });
-  response.end(await read(`web/remote/dist/${name}`));
+  try {
+    const text = await read(`web/remote/dist/${name}`);
+    response.writeHead(200, { "content-type": type }).end(text);
+  } catch {
+    response.writeHead(500).end();
+  }
 }
 
 function route(
