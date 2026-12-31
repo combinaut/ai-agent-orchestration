@@ -2,6 +2,13 @@ use super::{stale::age, *};
 
 const PAGES: [&str; 7] = ["", "todo", "agents", "prs", "machine", "safety", "pair"];
 
+fn check_page(page: &str, app: &str) {
+    assert_eq!(status(page), "200", "{page}");
+    assert!(page.contains("cache-control: no-store"), "{page}");
+    assert!(!page.contains("set-cookie"), "{page}");
+    assert!(page.ends_with(app), "{page}");
+}
+
 #[test]
 fn every_address_serves_the_same_page_without_data_or_a_session() {
     run(|addr, own| {
@@ -10,12 +17,8 @@ fn every_address_serves_the_same_page_without_data_or_a_session() {
         assert!(app.contains("<div id=\"app\"></div>"), "{app}");
         let browser = Browser::signed_in(addr, own);
         for path in PAGES {
-            for page in [browser.get(path), get(addr, path, HOST, LOGIN)] {
-                assert_eq!(status(&page), "200", "{path}");
-                assert!(page.contains("cache-control: no-store"), "{path}");
-                assert!(!page.contains("set-cookie"), "{path}");
-                assert!(page.ends_with(app), "{path}");
-            }
+            check_page(&browser.get(path), app);
+            check_page(&get(addr, path, HOST, LOGIN), app);
         }
     });
 }
