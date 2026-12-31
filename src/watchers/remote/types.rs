@@ -1,4 +1,6 @@
-use crate::domain::remote::{agents::AgentsSnapshot, prs::PrsSnapshot, todo::TodoSnapshot};
+use crate::domain::remote::{
+    agents::AgentsSnapshot, machine::MachineSnapshot, prs::PrsSnapshot, todo::TodoSnapshot,
+};
 use std::sync::Arc;
 
 #[cfg(test)]
@@ -7,18 +9,21 @@ pub(crate) type MultiSource = Arc<dyn Fn(u64, bool) -> Collected + Send + Sync>;
 pub(crate) type Render = Arc<dyn Fn(&AgentsSnapshot) -> String + Send + Sync>;
 pub(crate) type TodoRender = Arc<dyn Fn(&TodoSnapshot) -> String + Send + Sync>;
 pub(crate) type PrsRender = Arc<dyn Fn(&PrsSnapshot) -> String + Send + Sync>;
+pub(crate) type MachineRender = Arc<dyn Fn(&MachineSnapshot) -> String + Send + Sync>;
 pub(crate) type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
 
 pub(crate) struct Renderers {
     pub(crate) agents: Render,
     pub(crate) todo: TodoRender,
     pub(crate) prs: PrsRender,
+    pub(crate) machine: MachineRender,
 }
 
 pub(crate) struct Collected {
     pub(crate) agents: Result<AgentsSnapshot, String>,
     pub(crate) todo: Result<TodoSnapshot, String>,
     pub(crate) prs: Option<Result<PrsSnapshot, String>>,
+    pub(crate) machine: Option<Result<MachineSnapshot, String>>,
 }
 
 #[derive(Clone, Debug)]
@@ -29,4 +34,6 @@ pub(crate) struct Published {
     pub(crate) todo_fragment: String,
     pub(crate) prs: PrsSnapshot,
     pub(crate) prs_fragment: String,
+    pub(crate) machine: MachineSnapshot,
+    pub(crate) machine_fragment: String,
 }

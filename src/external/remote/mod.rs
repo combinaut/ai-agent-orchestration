@@ -9,6 +9,7 @@ mod instance;
 mod jobs;
 mod log;
 mod login;
+pub(crate) mod machine;
 mod pages;
 #[cfg(test)]
 mod phone;

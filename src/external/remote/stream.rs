@@ -30,6 +30,7 @@ pub(super) enum Screen {
     Todo,
     Agents,
     Prs,
+    Machine,
     Safety,
 }
 
@@ -73,6 +74,7 @@ pub(super) async fn unified(
         Some("screen=todo") => Screen::Todo,
         Some("screen=agents") => Screen::Agents,
         Some("screen=prs") => Screen::Prs,
+        Some("screen=machine") => Screen::Machine,
         Some("screen=safety") => Screen::Safety,
         _ => return Err(StatusCode::BAD_REQUEST),
     };

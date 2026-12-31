@@ -2,6 +2,7 @@ pub(crate) mod agents;
 mod device;
 mod event;
 mod limits;
+pub(crate) mod machine;
 mod pairing;
 pub(crate) mod prs;
 mod session;

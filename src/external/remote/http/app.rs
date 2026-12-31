@@ -2,8 +2,8 @@ use crate::{
     domain::{agents::name_format::NameFormat, settings::Values},
     external::{
         remote::{
-            agents::Collector, auth::Auth, clock, jobs::Jobs, pages, prs, site::Site, store::Store,
-            stream, todo,
+            agents::Collector, auth::Auth, clock, jobs::Jobs, machine, pages, prs, site::Site,
+            store::Store, stream, todo,
         },
         settings,
     },
@@ -28,6 +28,7 @@ fn collect_all(now_utc: u64, include_medium: bool) -> Collected {
             agents: Err("missing HOME".into()),
             todo: Err("missing HOME".into()),
             prs: include_medium.then(|| Err("missing HOME".into())),
+            machine: include_medium.then(|| Err("missing HOME".into())),
         };
     };
     let values = settings::values().unwrap_or_else(|_| Values::default());
@@ -41,10 +42,12 @@ fn collect_all(now_utc: u64, include_medium: bool) -> Collected {
     };
     let todo_snap = todo::collect(&paths, &values, &format, raw.as_deref(), now_utc);
     let prs_snap = include_medium.then(|| prs::collect(&paths, &values, now_utc));
+    let machine_snap = include_medium.then(|| machine::collect(&paths, &values, now_utc));
     Collected {
         agents,
         todo: todo_snap,
         prs: prs_snap,
+        machine: machine_snap,
     }
 }
 
@@ -55,6 +58,7 @@ impl App {
             agents: Arc::new(pages::agents::fragment),
             todo: Arc::new(pages::todo::fragment),
             prs: Arc::new(pages::prs::fragment),
+            machine: Arc::new(pages::machine::fragment),
         };
         let agents = AgentsHub::start_all(
             source,

@@ -133,12 +133,19 @@ fn unified_stream_enforces_screen_validation_and_cross_screen_device_cap() {
         let first = read_until(&mut todo_stream, "event: badge");
         assert!(first.contains("event: todo\n") && first.contains("event: badge\n"));
         assert_eq!(status(&browser.get("stream?screen=agents")), "429");
+        assert_eq!(status(&browser.get("stream?screen=prs")), "429");
+        assert_eq!(status(&browser.get("stream?screen=machine")), "429");
         assert_eq!(status(&browser.get("stream?screen=safety")), "429");
 
         drop(todo_stream);
         std::thread::sleep(Duration::from_millis(150));
-        let mut safety_stream = open_screen_stream(addr, &browser.cookie, "safety");
-        let safety_ev = read_until(&mut safety_stream, "event: badge");
-        assert!(safety_ev.contains("event: badge\n") && !safety_ev.contains("event: agents\n"));
+        let mut prs_stream = open_screen_stream(addr, &browser.cookie, "prs");
+        let prs_ev = read_until(&mut prs_stream, "event: badge");
+        assert!(prs_ev.contains("event: prs\n") && prs_ev.contains("event: badge\n"));
+        drop(prs_stream);
+        std::thread::sleep(Duration::from_millis(150));
+        let mut machine_stream = open_screen_stream(addr, &browser.cookie, "machine");
+        let mach_ev = read_until(&mut machine_stream, "event: badge");
+        assert!(mach_ev.contains("event: machine\n") && mach_ev.contains("event: badge\n"));
     });
 }

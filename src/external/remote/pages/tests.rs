@@ -40,6 +40,17 @@ fn safety_page_escapes_names_and_shares_stylesheet_and_tab_bar() {
     assert!(html.contains("aria-label=\"Screens\""));
     assert!(html.contains("href=\"/safety\" aria-current=\"page\""));
     assert!(html.contains("id=\"todo-badge\">3<"));
+    let order: Vec<usize> = [
+        "href=\"/todo\"",
+        "href=\"/agents\"",
+        "href=\"/prs\"",
+        "href=\"/machine\"",
+        "href=\"/safety\"",
+    ]
+    .into_iter()
+    .map(|needle| html.find(needle).unwrap())
+    .collect();
+    assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
 }
 
 #[test]

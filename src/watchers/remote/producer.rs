@@ -4,6 +4,9 @@ use super::{
 };
 use crate::domain::remote::{
     agents::{AgentsSnapshot, mark_stale, unavailable},
+    machine::{
+        MachineSnapshot, mark_stale as mark_machine_stale, unavailable as machine_unavailable,
+    },
     prs::{PrsSnapshot, mark_stale as mark_prs_stale, unavailable as prs_unavailable},
     todo::{TodoSnapshot, mark_stale as mark_todo_stale, unavailable as todo_unavailable},
 };
@@ -54,10 +57,26 @@ impl ScreenSnap for PrsSnapshot {
     }
 }
 
+impl ScreenSnap for MachineSnapshot {
+    fn set_rev(&mut self, rev: u64) {
+        self.rev = rev;
+    }
+    fn same_view(&self, other: &Self) -> bool {
+        Self::same_view(self, other)
+    }
+    fn stale_from(&self, now: u64) -> Self {
+        mark_machine_stale(self, now)
+    }
+    fn unavailable_at(since: u64) -> Self {
+        machine_unavailable(since)
+    }
+}
+
 struct Producer {
     agents: ScreenSlot<AgentsSnapshot>,
     todo: ScreenSlot<TodoSnapshot>,
     prs: ScreenSlot<PrsSnapshot>,
+    machine: ScreenSlot<MachineSnapshot>,
     last_medium: Option<Instant>,
 }
 
@@ -67,6 +86,7 @@ impl Producer {
             agents: ScreenSlot::new(),
             todo: ScreenSlot::new(),
             prs: ScreenSlot::new(),
+            machine: ScreenSlot::new(),
             last_medium: None,
         }
     }
@@ -87,6 +107,9 @@ impl Producer {
         if let Some(prs) = collected.prs {
             changed |= self.prs.update(prs, &*renderers.prs, now);
         }
+        if let Some(machine) = collected.machine {
+            changed |= self.machine.update(machine, &*renderers.machine, now);
+        }
         if !changed {
             mark_published(shared);
             return;
@@ -98,6 +121,8 @@ impl Producer {
             todo_fragment: self.todo.html(),
             prs: self.prs.snapshot(now),
             prs_fragment: self.prs.html(),
+            machine: self.machine.snapshot(now),
+            machine_fragment: self.machine.html(),
         });
         shared.tx.send_replace(published);
         mark_published(shared);

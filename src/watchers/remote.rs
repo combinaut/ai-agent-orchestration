@@ -3,8 +3,8 @@ mod slot;
 mod types;
 
 use crate::domain::remote::{
-    DeviceId, agents::unavailable, prs::unavailable as prs_unavailable,
-    todo::unavailable as todo_unavailable,
+    DeviceId, agents::unavailable, machine::unavailable as machine_unavailable,
+    prs::unavailable as prs_unavailable, todo::unavailable as todo_unavailable,
 };
 use std::{
     collections::HashSet,
@@ -72,11 +72,13 @@ impl AgentsHub {
             agents: source(now),
             todo: Ok(crate::domain::remote::todo::empty(now)),
             prs: include_medium.then(|| Ok(crate::domain::remote::prs::empty(now))),
+            machine: include_medium.then(|| Ok(crate::domain::remote::machine::empty(now))),
         });
         let renderers = Renderers {
             agents: render,
             todo: Arc::new(|_| String::new()),
             prs: Arc::new(|_| String::new()),
+            machine: Arc::new(|_| String::new()),
         };
         Self::start_all(multi, renderers, poll_interval, clock)
     }
@@ -94,6 +96,8 @@ impl AgentsHub {
             todo_fragment: String::new(),
             prs: prs_unavailable(0),
             prs_fragment: String::new(),
+            machine: machine_unavailable(0),
+            machine_fragment: String::new(),
         });
         let (tx, _) = watch::channel(initial);
         let (completed, _) = watch::channel(0);
@@ -179,5 +183,7 @@ impl AgentsHub {
     }
 }
 
+#[cfg(test)]
+mod cadence_tests;
 #[cfg(test)]
 mod tests;

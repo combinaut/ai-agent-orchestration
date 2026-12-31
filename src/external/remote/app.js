@@ -95,9 +95,10 @@ const $ = (id) => document.getElementById(id);
 const todoRoot = $("todo-root");
 const agentsRoot = $("agents-root");
 const prsRoot = $("prs-root");
+const machineRoot = $("machine-root");
 const safetyRoot = $("safety-root");
-const activeRoot = todoRoot || agentsRoot || prsRoot || safetyRoot;
-const screenName = todoRoot ? "todo" : agentsRoot ? "agents" : prsRoot ? "prs" : safetyRoot ? "safety" : null;
+const activeRoot = todoRoot || agentsRoot || prsRoot || machineRoot || safetyRoot;
+const screenName = todoRoot ? "todo" : agentsRoot ? "agents" : prsRoot ? "prs" : machineRoot ? "machine" : safetyRoot ? "safety" : null;
 
 if (activeRoot && screenName) {
     const wide = matchMedia("(min-width:700px)");
@@ -216,6 +217,32 @@ if (activeRoot && screenName) {
         if (stamp) appendMeta(dMeta, "Updated", stamp.cloneNode(true));
     }
 
+    function syncMachineDetail() {
+        if (!dTop || !dMeta) return;
+        const stamp = machineRoot.querySelector("header time[datetime]");
+        const alertBanner = syncBanner(machineRoot);
+        const rows = machineRoot.querySelectorAll("li[data-id]");
+        if (!rows.length) {
+            dName.textContent = "Machine unavailable";
+            dRole.textContent = "Check the Mac";
+            dMeta.hidden = true;
+            return;
+        }
+        dMeta.hidden = false;
+        dName.textContent = "This Mac";
+        dRole.textContent = alertBanner ? "Showing last known readings" : "Usage, load and watchers";
+        dMeta.replaceChildren();
+        for (const li of rows) {
+            const label = li.querySelector(".mrow b")?.textContent?.trim() || "";
+            const val = li.querySelector(".mrow .s")?.textContent?.trim() || "";
+            const extra = li.querySelector(":scope > p.s")?.textContent?.trim() || "";
+            if (label) appendMeta(dMeta, label, extra ? `${val} · ${extra}` : val);
+        }
+        const watcher = machineRoot.querySelector("article .tag span")?.textContent?.trim();
+        if (watcher) appendMeta(dMeta, "Watchers", watcher);
+        if (stamp) appendMeta(dMeta, "Updated", stamp.cloneNode(true));
+    }
+
     function selectItem(el) {
         for (const cur of activeRoot.querySelectorAll(".on[data-id]")) {
             cur.classList.remove("on");
@@ -225,6 +252,7 @@ if (activeRoot && screenName) {
         if (agentsRoot) syncAgentDetail(el);
         else if (todoRoot) syncTodoDetail(el);
         else if (prsRoot) syncPrDetail(el);
+        else if (machineRoot) syncMachineDetail();
     }
 
     if (todoRoot || agentsRoot || prsRoot) {
@@ -286,6 +314,7 @@ if (activeRoot && screenName) {
         if (agentsRoot) source.addEventListener("agents", (e) => applyFragment(agentsRoot, "agents-root", e.data));
         if (todoRoot) source.addEventListener("todo", (e) => applyFragment(todoRoot, "todo-root", e.data));
         if (prsRoot) source.addEventListener("prs", (e) => applyFragment(prsRoot, "prs-root", e.data));
+        if (machineRoot) source.addEventListener("machine", (e) => applyFragment(machineRoot, "machine-root", e.data));
         source.addEventListener("locked", () => { closeStream(); location.replace("/"); });
         source.onerror = async () => {
             if (source !== es || source.readyState !== EventSource.CLOSED) return;

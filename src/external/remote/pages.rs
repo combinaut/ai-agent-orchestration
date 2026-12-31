@@ -1,4 +1,5 @@
 pub(super) mod agents;
+pub(super) mod machine;
 pub(super) mod prs;
 pub(super) mod safety;
 pub(super) mod todo;
@@ -73,6 +74,11 @@ pub(super) fn nav_html(active: &str, todo_count: usize) -> Html {
                 circle cx="6" cy="18" r="2.5" {}
                 circle cx="18" cy="18" r="2.5" {}
                 path d="M6 8.5v7M13 6h3a2 2 0 0 1 2 2v7.5M15 4l-2 2 2 2" {}
+            }, None))
+            (nav_tab(active, "/machine", "Machine", &html! {
+                rect x="4" y="4" width="16" height="16" rx="2" {}
+                rect x="9" y="9" width="6" height="6" {}
+                path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3" {}
             }, None))
             (nav_tab(active, "/safety", "Safety", &html! {
                 path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" {}
