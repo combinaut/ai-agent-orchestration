@@ -67,8 +67,11 @@ svg.ic{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;str
 .top h2{font-size:24px;font-weight:700;letter-spacing:-.2px;margin:0;overflow-wrap:anywhere}
 .top .role{color:var(--soft);font-size:15px;margin:4px 0 0;overflow-wrap:anywhere}
 .meta{margin:0;display:grid;grid-template-columns:100px minmax(0,1fr);gap:12px 16px;padding:16px;border-radius:14px;background:var(--bg)}
+.meta[hidden]{display:none}
+.meta.stale{opacity:.68}
 .meta dt{color:var(--soft);font-size:15px}
-.meta dd{margin:0;font-size:15px;display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}
+.meta dd{margin:0;font-size:15px;display:flex;align-items:flex-start;gap:7px;overflow-wrap:anywhere}
+.meta dd .aic{margin-top:3px}
 .ro{margin:16px 4px 0;font-size:14px;color:var(--soft)}
 @media(min-width:700px){
   #app{max-width:none;display:grid;grid-template:minmax(0,1fr)/minmax(320px,390px) minmax(0,1fr)}

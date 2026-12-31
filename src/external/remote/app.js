@@ -67,6 +67,7 @@ if (agentsRoot) {
     const dTop = document.getElementById("d-top");
     const dName = document.getElementById("d-name");
     const dRole = document.getElementById("d-role");
+    const dBanner = document.getElementById("d-banner");
     const dMeta = document.getElementById("d-meta");
     const dDot = document.getElementById("d-dot");
     const dState = document.getElementById("d-state");
@@ -85,6 +86,12 @@ if (agentsRoot) {
     function syncDetail(row) {
         if (!dTop || !dMeta) return;
         const stamp = agentsRoot.querySelector("header time[datetime]");
+        const alertBanner = agentsRoot.querySelector('p.banner[role="alert"]');
+        if (dBanner) {
+            if (alertBanner) dBanner.replaceChildren(...Array.from(alertBanner.childNodes, (n) => n.cloneNode(true)));
+            else dBanner.replaceChildren();
+        }
+        dMeta.classList.toggle("stale", Boolean(alertBanner));
         if (dTime) {
             if (stamp) dTime.replaceChildren(stamp.cloneNode(true));
             else dTime.replaceChildren();

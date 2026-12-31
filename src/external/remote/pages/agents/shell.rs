@@ -21,13 +21,23 @@ fn detail_html(snap: &AgentsSnapshot) -> Html {
     let ai_text = first.map_or_else(String::new, |row| {
         format!("{} · {}", row.family.label(), row.model_text())
     });
+    let meta_class = if snap.is_stale() {
+        "meta stale"
+    } else {
+        "meta"
+    };
     html! {
         section id="d" aria-label="Agent details" {
             div class={ "top b" (top_band) } id="d-top" {
                 h2 id="d-name" { (name) }
                 p class="role" id="d-role" { (role) }
             }
-            dl class="meta" id="d-meta" hidden[first.is_none()] {
+            p class="banner" id="d-banner" role="alert" {
+                @if let SourceStatus::Stale { last_ok_utc } = snap.status {
+                    "Herdr unreachable — last updated " (time_tag(last_ok_utc))
+                }
+            }
+            dl class=(meta_class) id="d-meta" hidden[first.is_none()] {
                 dt { "State" }
                 dd {
                     span class="tag" {
