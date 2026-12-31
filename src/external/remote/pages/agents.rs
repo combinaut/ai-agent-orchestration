@@ -7,7 +7,7 @@ use jiff::{Timestamp, tz::TimeZone};
 use maud::{Html, html};
 pub(crate) use shell::page;
 
-pub(crate) const MAX_FRAGMENT_BYTES: usize = 65_536;
+pub(crate) const MAX_FRAGMENT_BYTES: usize = 36_864;
 
 pub(super) fn ai_icon(family: &AiFamily) -> Html {
     html! {

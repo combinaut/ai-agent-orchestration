@@ -4,7 +4,6 @@ mod event;
 mod limits;
 mod pairing;
 mod session;
-#[cfg(test)]
 pub(crate) mod todo;
 
 pub(crate) use device::{DeviceId, DeviceName, MAX_DEVICES, counter_advances};

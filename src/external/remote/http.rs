@@ -46,6 +46,7 @@ pub(super) fn router(app: App) -> Router {
         .route("/app.css", get(style))
         .route("/agents", get(visits::agents))
         .route("/agents/stream", get(stream::agents))
+        .route("/stream", get(stream::unified))
         .route("/auth", post(authenticate))
         .route("/signout", post(sign_out))
         .route("/pair", get(visits::pair))

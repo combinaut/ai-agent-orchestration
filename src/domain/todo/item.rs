@@ -31,13 +31,13 @@ pub(crate) fn owner(row: &Row, format: &NameFormat) -> String {
     )
 }
 
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 pub(crate) fn strip_target(text: &str) -> &str {
     text.rsplit_once(" -> ")
         .map_or(text, |(body, _)| body.trim_end())
 }
 
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 pub(crate) fn age_tag(display: &str) -> Option<&str> {
     let rest = display.strip_prefix('[')?;
     let (tag, _) = rest.split_once("] ")?;

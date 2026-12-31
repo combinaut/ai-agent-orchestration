@@ -1,7 +1,9 @@
+#[cfg(test)]
 mod detail;
 
 use super::agents::time_tag;
 use crate::domain::remote::todo::{TodoItem, TodoKind, TodoSnapshot, TodoStatus};
+#[cfg(test)]
 pub(crate) use detail::detail_html;
 use maud::{Html, html};
 
@@ -168,6 +170,7 @@ pub(crate) fn fragment(snap: &TodoSnapshot) -> String {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn bounded_html(snap: &TodoSnapshot) -> Html {
     Html::from_already_escaped(fragment(snap))
 }

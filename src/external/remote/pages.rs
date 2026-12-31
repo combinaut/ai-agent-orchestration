@@ -1,7 +1,6 @@
 pub(super) mod agents;
 #[cfg(test)]
 pub(super) mod safety;
-#[cfg(test)]
 pub(super) mod todo;
 
 use super::{devices::Listed, log::Glance};

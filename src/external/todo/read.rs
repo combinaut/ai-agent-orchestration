@@ -1,7 +1,7 @@
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 use super::decode_state;
 use crate::domain::todo::{Error, Hidden};
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 use crate::{
     domain::{
         settings::Values,
@@ -9,9 +9,9 @@ use crate::{
     },
     paths::Paths,
 };
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 use serde_json::Value;
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 use std::{collections::HashSet, fs, path::PathBuf};
 use std::{
     fs::File,
@@ -20,12 +20,12 @@ use std::{
 };
 
 const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 const MAX_QUEUED_FILES: usize = 128;
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 const MAX_QUEUED_BYTES: u64 = 64 * 1024;
 
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 pub(crate) struct ReadPaths {
     pub output: PathBuf,
     pub state: PathBuf,
@@ -33,7 +33,7 @@ pub(crate) struct ReadPaths {
     pub queue: PathBuf,
 }
 
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 #[derive(Default)]
 pub(crate) struct ReadRows {
     pub open: Vec<Row>,
@@ -41,7 +41,7 @@ pub(crate) struct ReadRows {
     pub snoozed: usize,
 }
 
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 pub(crate) fn paths(paths: &Paths, values: &Values) -> ReadPaths {
     let coordinator = paths.claude.root().join("coordinator");
     let resolve = |key: &str, default: &str| {
@@ -87,7 +87,7 @@ pub(crate) fn read_hidden(path: &Path) -> Result<Hidden, Error> {
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 fn read_state(path: &Path) -> Result<State, Error> {
     let Some(bytes) = read_bounded(path, MAX_FILE_BYTES)? else {
         return Ok(State::default());
@@ -95,7 +95,7 @@ fn read_state(path: &Path) -> Result<State, Error> {
     Ok(decode_state(path, &bytes))
 }
 
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 pub(crate) fn read_rows(paths: &ReadPaths, now: f64) -> Result<ReadRows, Error> {
     let Some(raw) = read_bounded(&paths.output, MAX_FILE_BYTES)? else {
         return Ok(ReadRows::default());
@@ -107,7 +107,7 @@ pub(crate) fn read_rows(paths: &ReadPaths, now: f64) -> Result<ReadRows, Error> 
     Ok(collect_visible(rows, &hidden, now))
 }
 
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 fn collect_visible(rows: Vec<Row>, hidden: &Hidden, now: f64) -> ReadRows {
     let mut out = ReadRows::default();
     let mut seen = HashSet::new();
@@ -128,7 +128,7 @@ fn collect_visible(rows: Vec<Row>, hidden: &Hidden, now: f64) -> ReadRows {
     out
 }
 
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 pub(crate) fn read_queued(dir: &Path) -> io::Result<Vec<Value>> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -153,7 +153,7 @@ pub(crate) fn read_queued(dir: &Path) -> io::Result<Vec<Value>> {
     Ok(rows)
 }
 
-#[cfg(test)]
+#[cfg(any(feature = "remote", test))]
 fn parse_queued(path: &Path) -> Option<Value> {
     let bytes = read_bounded(path, MAX_QUEUED_BYTES).ok()??;
     let value: Value = serde_json::from_slice(&bytes).ok()?;

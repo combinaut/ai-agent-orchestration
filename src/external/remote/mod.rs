@@ -18,7 +18,6 @@ mod site;
 mod stop;
 mod store;
 mod stream;
-#[cfg(test)]
 pub(crate) mod todo;
 
 use crate::domain::remote::Code;

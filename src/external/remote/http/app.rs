@@ -1,8 +1,14 @@
 use crate::{
-    external::remote::{
-        agents::Collector, auth::Auth, clock, jobs::Jobs, pages, site::Site, store::Store, stream,
+    domain::{agents::name_format::NameFormat, settings::Values},
+    external::{
+        remote::{
+            agents::Collector, auth::Auth, clock, jobs::Jobs, pages, site::Site, store::Store,
+            stream, todo,
+        },
+        settings,
     },
-    watchers::remote::{AgentsHub, POLL_INTERVAL, Source},
+    paths::Paths,
+    watchers::remote::{AgentsHub, Collected, MultiSource, POLL_INTERVAL},
 };
 use std::{sync::Arc, time::Duration};
 
@@ -16,15 +22,36 @@ pub(in crate::external::remote) struct App {
     pub(in crate::external::remote) stream_max: Duration,
 }
 
+fn collect_all(now_utc: u64) -> Collected {
+    let Ok(paths) = Paths::from_env() else {
+        return Collected {
+            agents: Err("missing HOME".into()),
+            todo: Err("missing HOME".into()),
+        };
+    };
+    let values = settings::values().unwrap_or_else(|_| Values::default());
+    let format = NameFormat::settings(&values).unwrap_or_default();
+    let (agents, raw) = match Collector::from_env() {
+        Some(collector) => match collector.collect_with_raw(now_utc) {
+            Ok((snap, raw)) => (Ok(snap), Some(raw)),
+            Err(err) => (Err(err), None),
+        },
+        None => (Err("missing HOME".into()), None),
+    };
+    let todo_snap = todo::collect(&paths, &values, &format, raw.as_deref(), now_utc);
+    Collected {
+        agents,
+        todo: todo_snap,
+    }
+}
+
 impl App {
     pub(in crate::external::remote) fn new(site: Site, auth: Auth) -> Self {
-        let source: Source = Arc::new(|now_utc| {
-            let collector = Collector::from_env().ok_or_else(|| "missing HOME".to_owned())?;
-            collector.collect(now_utc)
-        });
-        let agents = AgentsHub::start(
+        let source: MultiSource = Arc::new(collect_all);
+        let agents = AgentsHub::start_all(
             source,
             Arc::new(pages::agents::fragment),
+            Arc::new(pages::todo::fragment),
             POLL_INTERVAL,
             Arc::new(clock::since_1970),
         );

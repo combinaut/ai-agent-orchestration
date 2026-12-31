@@ -25,6 +25,7 @@ pub(super) fn collect(
         push_waiting(before, &live_status, now_utc, &mut seen_panes, &mut out);
         push_bad(before, &live_status, &mut seen_panes, &mut out);
         push_arch_idle(before, &live_status, now_utc, &mut seen_panes, &mut out);
+        push_unreadable(before, &live_status, &mut seen_panes, &mut out);
     }
     if let Some(agents) = live_agents {
         push_live_stuck(agents, &mut seen_panes, &mut out);
@@ -148,6 +149,29 @@ fn find_present_name(before: &Value, pane: &str) -> String {
         .flatten()
         .find_map(|(_, row)| (text(row, "pane_id") == pane).then(|| text(row, "name").to_owned()))
         .unwrap_or_default()
+}
+
+fn push_unreadable(
+    before: &Value,
+    live: &HashMap<&str, &str>,
+    seen: &mut HashSet<String>,
+    out: &mut Vec<StuckInput>,
+) {
+    for raw in before["unreadable"].as_array().into_iter().flatten() {
+        let Some(entry) = raw.as_str() else { continue };
+        let pane = entry.split('(').next().unwrap_or(entry).trim();
+        if pane.is_empty() || pane_recovered(pane, live) || !seen.insert(pane.to_owned()) {
+            continue;
+        }
+        let name = find_present_name(before, pane);
+        out.push(StuckInput {
+            key: format!("unreadable:{pane}"),
+            name,
+            owner: String::new(),
+            reason: StuckReason::Unreadable,
+            minutes: None,
+        });
+    }
 }
 
 fn push_live_stuck(agents: &[Value], seen: &mut HashSet<String>, out: &mut Vec<StuckInput>) {

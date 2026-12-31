@@ -4,7 +4,7 @@ use super::{clock, http::App, login, sessions::Sessions};
 use axum::{
     body::Body,
     extract::{Extension, State},
-    http::{HeaderValue, StatusCode},
+    http::{HeaderValue, StatusCode, Uri},
     response::{IntoResponse, Response},
 };
 use hyper::body::{Body as HttpBody, Bytes, Frame};
@@ -24,6 +24,13 @@ use tower_sessions::Session;
 
 pub(super) const STREAM_MAX: Duration = Duration::from_secs(60);
 pub(super) const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Screen {
+    Todo,
+    Agents,
+    Safety,
+}
 
 /// Per-connection marker so `server.rs` grants the 60 s stream timeout only to SSE responses.
 #[derive(Clone, Default)]
@@ -55,8 +62,32 @@ impl HttpBody for ChannelBody {
     }
 }
 
+pub(super) async fn unified(
+    State(app): State<App>,
+    uri: Uri,
+    flag: Option<Extension<StreamFlag>>,
+    session: Session,
+) -> Result<Response, StatusCode> {
+    let screen = match uri.query() {
+        Some("screen=todo") => Screen::Todo,
+        Some("screen=agents") => Screen::Agents,
+        Some("screen=safety") => Screen::Safety,
+        _ => return Err(StatusCode::BAD_REQUEST),
+    };
+    open_stream(app, screen, flag, session).await
+}
+
 pub(super) async fn agents(
     State(app): State<App>,
+    flag: Option<Extension<StreamFlag>>,
+    session: Session,
+) -> Result<Response, StatusCode> {
+    open_stream(app, Screen::Agents, flag, session).await
+}
+
+async fn open_stream(
+    app: App,
+    screen: Screen,
     flag: Option<Extension<StreamFlag>>,
     session: Session,
 ) -> Result<Response, StatusCode> {
@@ -80,7 +111,7 @@ pub(super) async fn agents(
     let (tx, rx) = mpsc::channel(1);
     let lifetime = left.min(app.stream_max);
     tokio::spawn(SessionStream::new_run(
-        app, session, device, lease, tx, lifetime,
+        app, session, device, screen, lease, tx, lifetime,
     ));
     Ok(sse_response(rx))
 }

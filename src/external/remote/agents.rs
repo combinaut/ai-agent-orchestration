@@ -36,7 +36,15 @@ impl Collector {
         Self { paths, socket }
     }
 
+    #[cfg(test)]
     pub(crate) fn collect(&self, now_utc: u64) -> Result<AgentsSnapshot, String> {
+        self.collect_with_raw(now_utc).map(|(snap, _)| snap)
+    }
+
+    pub(crate) fn collect_with_raw(
+        &self,
+        now_utc: u64,
+    ) -> Result<(AgentsSnapshot, Vec<Value>), String> {
         let session = Session::read_only(&self.paths, self.socket.clone());
         let (mut data, groups, degraded) = session
             .load_read_only(&self.paths)
@@ -47,7 +55,8 @@ impl Collector {
         let models = read_models(&self.paths, &data.agents);
         let signals_dir = self.paths.claude.root().join("coordinator/worker-signals");
         let asking = signals::asking(&signals_dir);
-        Ok(project(&data, &groups, &models, &asking, now_utc, degraded))
+        let snap = project(&data, &groups, &models, &asking, now_utc, degraded);
+        Ok((snap, data.agents))
     }
 }
 

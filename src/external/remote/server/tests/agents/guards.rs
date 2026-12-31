@@ -108,3 +108,37 @@ fn dropped_quiet_stream_releases_lease_promptly() {
         assert!(second.starts_with("HTTP/1.1 200"), "{second}");
     });
 }
+
+fn open_screen_stream(addr: SocketAddr, cookie: &str, screen: &str) -> Client {
+    let mut stream = connect(addr);
+    stream
+        .set_read_timeout(Some(Duration::from_secs(4)))
+        .unwrap();
+    let req = format!(
+        "GET /stream?screen={screen} HTTP/1.1\r\nHost: {HOST}\r\n{LOGIN}Cookie: {cookie}\r\n\r\n"
+    );
+    stream.write_all(req.as_bytes()).unwrap();
+    stream
+}
+
+#[test]
+fn unified_stream_enforces_screen_validation_and_cross_screen_device_cap() {
+    let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
+    run_agents(source, Duration::from_secs(30), |addr, own| {
+        let browser = Browser::signed_in(addr, own);
+        assert_eq!(status(&browser.get("stream?screen=bogus")), "400");
+        assert_eq!(status(&browser.get("stream")), "400");
+
+        let mut todo_stream = open_screen_stream(addr, &browser.cookie, "todo");
+        let first = read_until(&mut todo_stream, "event: badge");
+        assert!(first.contains("event: todo\n") && first.contains("event: badge\n"));
+        assert_eq!(status(&browser.get("stream?screen=agents")), "429");
+        assert_eq!(status(&browser.get("stream?screen=safety")), "429");
+
+        drop(todo_stream);
+        std::thread::sleep(Duration::from_millis(150));
+        let mut safety_stream = open_screen_stream(addr, &browser.cookie, "safety");
+        let safety_ev = read_until(&mut safety_stream, "event: badge");
+        assert!(safety_ev.contains("event: badge\n") && !safety_ev.contains("event: agents\n"));
+    });
+}

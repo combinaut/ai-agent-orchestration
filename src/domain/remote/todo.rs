@@ -93,6 +93,14 @@ pub(crate) fn project(inputs: &TodoInputs<'_>) -> TodoSnapshot {
     project::build(inputs)
 }
 
+#[cfg(test)]
+pub(crate) fn empty(now_utc: u64) -> TodoSnapshot {
+    TodoSnapshot {
+        status: TodoStatus::Live,
+        ..unavailable(now_utc)
+    }
+}
+
 pub(crate) fn unavailable(since_utc: u64) -> TodoSnapshot {
     TodoSnapshot {
         rev: 0,
