@@ -23,9 +23,9 @@ test("renders progress bars only when a limit exists and always shows warning li
   assert.equal(bars.length, 5);
   assert.equal(bars[1]?.classes().includes("bar-warn"), true);
   assert.equal(bars[4]?.classes().includes("bar-over"), true);
-  assert.match(list.text(), /512 MB · warns above 1 GB/);
-  assert.match(list.text(), /18,400 · warns above 150,000/);
-  assert.match(list.text(), /Running: tooling-vue2, orch-tests/);
+  assert.match(list.text(), /Swap\s*512 MB\s*Warns above 1 GB · Normal pressure/);
+  assert.match(list.text(), /18,400\s*Warns above 150,000/);
+  assert.match(list.text(), /Heavy jobs\s*tooling-vue2, orch-tests/);
   assert.match(list.text(), /All fresh/);
   assert.equal(list.find(".kit-mark-okay").exists(), true);
   assert.doesNotMatch(list.text(), /Run orch doctor/);
@@ -113,11 +113,11 @@ test("unavailable and partial states never look like an empty healthy machine", 
 
 test("cap notices show omitted readings and omitted active slots", () => {
   const capped = listOf({ ...full, omitted: 2, slots_omitted: 3 });
-  assert.match(capped.text(), /Running: tooling-vue2, orch-tests · \+3 more/);
+  assert.match(capped.text(), /Heavy jobs\s*tooling-vue2, orch-tests · \+3 more/);
   assert.match(capped.text(), /\+2 more readings not shown/);
 
   const onlyOmittedSlots = listOf({ ...empty, active_slots: [], slots_omitted: 4 });
-  assert.match(onlyOmittedSlots.text(), /Running: \+4 more/);
+  assert.match(onlyOmittedSlots.text(), /Heavy jobs\s*\+4 more/);
 });
 
 test("detail shows host metric with warning limit, active runs, and Data from only when known", () => {

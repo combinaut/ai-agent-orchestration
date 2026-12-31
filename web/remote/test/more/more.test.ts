@@ -64,14 +64,14 @@ test("summaries reflect live problems, failures, and normal states", () => {
   };
 
   assert.equal(machineSummary(healthyMachine, false), "AI usage, Mac health, watchers");
-  assert.equal(machineSummary(fullMachine, false), "Needs attention");
+  assert.equal(machineSummary(fullMachine, false), "Load over its limit, Gemini near its limit");
   assert.equal(machineSummary(fullMachine, true), "AI usage, Mac health, watchers");
   assert.equal(machineSummary(unavailable, false), "Machine data unavailable");
   assert.equal(
     safetySummary({ kind: "Loaded", data: fullSafety }, false),
     "Devices, session, activity log",
   );
-  assert.equal(safetySummary({ kind: "Loaded", data: fullLog }, false), "Needs attention");
+  assert.equal(safetySummary({ kind: "Loaded", data: fullLog }, false), "The log is full");
   assert.equal(safetySummary({ kind: "Failed" }, false), "Safety data unavailable");
 });
 
@@ -180,19 +180,19 @@ test("More and its mark show no problem from old data after a return", async () 
     { "/api/session": [signedIn(), signedIn()], "/api/safety": [json(fullLog)] },
     { wide: false },
   );
-  const marks = () => app.findAll("nav .kit-alert-dot, .kit-more-dot").length;
+  const marks = () => app.findAll("nav .kit-alert-dot, .kit-warn-text").length;
   newest().send("machine", fullMachine);
   await flushPromises();
   await click(app.findAll("nav button")[3]);
   await click(app.findAll(".kit-row button")[1]);
   await click(app.find("button.kit-push-back"));
   assert.equal(marks(), 3);
-  assert.equal(app.text().match(/Needs attention/g)?.length, 2);
+  assert.match(app.text(), /Load over its limit.*The log is full/s);
 
   await show("hidden");
   await show("visible");
   assert.equal(marks(), 0);
-  assert.doesNotMatch(app.text(), /Needs attention/);
+  assert.doesNotMatch(app.text(), /over its limit|log is full/);
   assert.match(app.text(), /Showing data from/);
 
   newest().send("machine", healthyMachine);

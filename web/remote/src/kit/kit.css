@@ -441,8 +441,20 @@
     height: 0.5em;
   }
 
-  .kit-more-dot {
-    @apply inline-block size-2.5 flex-none rounded-full bg-(--kit-bad-key);
+  .kit-line {
+    @apply flex items-center gap-3 text-[1.0625rem];
+  }
+
+  .kit-line-end {
+    @apply flex max-w-[60%] flex-none items-center gap-1.5 text-end wrap-anywhere text-(--kit-soft);
+  }
+
+  .kit-line-text {
+    @apply block text-[0.89rem] wrap-anywhere text-(--kit-soft);
+  }
+
+  .kit-warn-text {
+    @apply text-(--kit-warn);
   }
 
   .kit-more-badge {
@@ -506,6 +518,10 @@
 
 .kit-row > button > div.relative {
   padding-inline-end: 2.25rem;
+}
+
+.kit-line-row > button > div.relative {
+  padding-inline-end: 1rem;
 }
 
 .kit-row > button svg.opacity-20 {
@@ -745,6 +761,14 @@ button:not(.kit-tab-on) .kit-tab-full {
 
 .k-ios .kit-screen .k-block {
   margin-block: 0.75rem 1.25rem;
+}
+
+.k-material .k-block-title {
+  color: var(--kit-soft);
+}
+
+.kit-app .kit-push .k-page > .k-block-title:first-child {
+  margin-top: 0;
 }
 
 .k-ios .kit-screen .k-block-title {

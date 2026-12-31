@@ -1,3 +1,4 @@
+import { capitalize } from "#app/kit/text.ts";
 import type { SafetyLoad } from "#app/safety/words.ts";
 import type { MachineSnapshot } from "#app/types/MachineSnapshot.ts";
 
@@ -46,6 +47,36 @@ export function safetyProblem(state: SafetyLoad, paused: boolean): boolean {
   }
 }
 
+interface Limited {
+  name: string;
+  bar: { level: { kind: string } } | null;
+}
+
+/** What is wrong on the Mac, the worst first. */
+function problemsOf({ failures, watchers, usage, host }: MachineSnapshot): string[] {
+  const limited: Limited[] = [
+    ...host.map(({ label, bar }) => ({ name: label, bar })),
+    ...usage.map(({ provider, bar }) => ({ name: provider, bar })),
+  ];
+  const namesAt = (kind: string) => [
+    ...new Set(limited.filter(({ bar }) => bar?.level.kind === kind).map(({ name }) => name)),
+  ];
+
+  return [
+    ...namesAt("Over").map((name) => `${name} over its limit`),
+    ...(watchers.kind === "Stale" ? ["watchers stale"] : []),
+    ...(failures.length > 0 ? ["some data missing"] : []),
+    ...namesAt("Warn").map((name) => `${name} near its limit`),
+  ];
+}
+
+function problemText(list: MachineSnapshot): string {
+  const problems = problemsOf(list);
+  const more = problems.length > 2 ? `, +${problems.length - 2} more` : "";
+
+  return capitalize(`${problems.slice(0, 2).join(", ")}${more}`);
+}
+
 export function machineSummary(list: MachineSnapshot | undefined, paused: boolean): string {
   if (!list || paused || list.status.kind === "Stale") {
     return "AI usage, Mac health, watchers";
@@ -56,7 +87,7 @@ export function machineSummary(list: MachineSnapshot | undefined, paused: boolea
   }
 
   if (machineProblem(list, paused)) {
-    return "Needs attention";
+    return problemText(list);
   }
 
   return "AI usage, Mac health, watchers";
@@ -67,8 +98,8 @@ export function safetySummary(state: SafetyLoad, paused: boolean): string {
     return "Safety data unavailable";
   }
 
-  if (safetyProblem(state, paused)) {
-    return "Needs attention";
+  if (state.kind === "Loaded" && safetyProblem(state, paused)) {
+    return state.data.log ? "The log is full" : "The log cannot be read";
   }
 
   return "Devices, session, activity log";

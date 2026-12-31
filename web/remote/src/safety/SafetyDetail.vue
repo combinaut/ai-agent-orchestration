@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import KitFact from "#app/kit/KitFact.vue";
+import { capitalize } from "#app/kit/text.ts";
 import KitTime from "#app/kit/KitTime.vue";
 import {
   DEVICE_CAP,
@@ -8,7 +9,6 @@ import {
   SWITCH_OFF,
   type SafetyItem,
   type SafetyLoad,
-  capitalize,
   logSpaceText,
 } from "#app/safety/words.ts";
 

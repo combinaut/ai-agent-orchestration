@@ -1,6 +1,7 @@
 import SafetyDetail from "#app/safety/SafetyDetail.vue";
 import SafetyList from "#app/safety/SafetyList.vue";
-import { capitalize, detailTitle, itemsOf, type SafetyLoad } from "#app/safety/words.ts";
+import { capitalize } from "#app/kit/text.ts";
+import { detailTitle, itemsOf, type SafetyLoad } from "#app/safety/words.ts";
 import { Session } from "#app/session/Session.ts";
 import type { Safety } from "#app/types/Safety.ts";
 import { mountInApp } from "#test/inApp.ts";
@@ -37,7 +38,7 @@ test("loading, failed, empty and full are four distinct pictures", () => {
 
   const fullText = listOf({ kind: "Loaded", data: full }).text();
   assert.match(fullText, /Work iPhone.*This device.*Studio iPad.*Paired/s);
-  assert.match(fullText, /Remote app is on.*5 min without use.*Running/s);
+  assert.match(fullText, /Remote app is on.*Running.*5 min without use/s);
   assert.match(fullText, /Signed in.*Locked out.*A removed device.*Started/s);
   assert.match(fullText, /orch remote lock-out NAME.*orch remote off/s);
 });

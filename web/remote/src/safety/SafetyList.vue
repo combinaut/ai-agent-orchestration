@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import KitEmpty from "#app/kit/KitEmpty.vue";
+import KitLine from "#app/kit/KitLine.vue";
 import KitList from "#app/kit/KitList.vue";
 import KitMark from "#app/kit/KitMark.vue";
+import { capitalize } from "#app/kit/text.ts";
 import KitTime from "#app/kit/KitTime.vue";
 import {
   DEVICE_CAP,
@@ -11,12 +13,11 @@ import {
   SWITCH_OFF,
   type SafetyLoad,
   activityId,
-  capitalize,
   deviceId,
 } from "#app/safety/words.ts";
 import type { Session } from "#app/session/Session.ts";
 import SignOut from "#app/session/SignOut.vue";
-import { kBlock, kBlockTitle, kList, kListItem } from "konsta/vue";
+import { kBlock, kBlockTitle, kList } from "konsta/vue";
 
 defineProps<{ state: SafetyLoad; session: Session; selected?: string; paused: boolean }>();
 const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
@@ -41,36 +42,18 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
     <sign-out :session="session" />
   </template>
   <template v-else>
-    <p class="kit-screen-sub">
-      Devices, session, and activity log · Captured
-      <kit-time :utc="state.data.captured_utc" />
-    </p>
-
     <kit-list v-if="state.data.devices.length > 0" title="Devices">
-      <k-list-item
+      <kit-line
         v-for="device in state.data.devices"
         :key="deviceId(device)"
-        link
-        link-component="button"
-        :link-props="{
-          type: 'button',
-          'aria-current': selected === deviceId(device) ? 'true' : undefined,
-        }"
-        class="kit-row"
         :title="device.name"
-        :subtitle="`Paired ${device.paired}`"
-        title-wrap-class="items-start!"
-        title-font-size-ios="text-[1.0625rem]"
-        title-font-size-material="text-base"
-        @click="emit('pick', deviceId(device))"
+        tappable
+        :selected="selected === deviceId(device)"
+        @pick="emit('pick', deviceId(device))"
       >
-        <template #footer>
-          <span class="inline-flex items-center gap-1.5 text-sm">
-            <kit-mark v-if="device.current && !paused" sign="okay" />
-            <span>{{ device.current ? "This device" : "Paired" }}</span>
-          </span>
-        </template>
-      </k-list-item>
+        <template v-if="device.current && !paused" #end><kit-mark sign="okay" /></template>
+        {{ device.current ? "This device · " : "" }}Paired {{ device.paired }}
+      </kit-line>
     </kit-list>
     <template v-else>
       <k-block-title component="h2">Devices</k-block-title>
@@ -86,21 +69,13 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
       <code class="safety-code">{{ LOCK_OUT }}</code>
     </p>
 
-    <k-block-title component="h2">Remote app</k-block-title>
     <k-list strong inset>
-      <k-list-item
-        title="Remote app is on"
-        :subtitle="`Locks after ${SESSION_POLICY}`"
-        title-font-size-ios="text-[1.0625rem]"
-        title-font-size-material="text-base"
-      >
-        <template #footer>
-          <span class="inline-flex items-center gap-1.5 text-sm">
-            <kit-mark v-if="!paused" sign="okay" />
-            <span>Running</span>
-          </span>
+      <kit-line title="Remote app is on">
+        <template #end>
+          <kit-mark v-if="!paused" sign="okay" />
         </template>
-      </k-list-item>
+        Running · Locks after {{ SESSION_POLICY }}
+      </kit-line>
     </k-list>
     <p class="kit-footnote">
       To switch off from the Mac:
@@ -121,28 +96,22 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
         <p class="kit-soft">No events recorded.</p>
       </k-block>
       <k-list v-else strong inset>
-        <k-list-item
+        <kit-line
           v-for="(entry, index) in state.data.log.entries"
           :key="activityId(entry, index)"
-          link
-          link-component="button"
-          :link-props="{
-            type: 'button',
-            'aria-current': selected === activityId(entry, index) ? 'true' : undefined,
-          }"
-          class="kit-row"
           :title="capitalize(entry.event)"
-          :subtitle="entry.device ?? undefined"
-          title-wrap-class="items-start!"
-          title-font-size-ios="text-[1.0625rem]"
-          title-font-size-material="text-base"
-          @click="emit('pick', activityId(entry, index))"
+          tappable
+          :selected="selected === activityId(entry, index)"
+          @pick="emit('pick', activityId(entry, index))"
         >
-          <template #footer>
-            <kit-time :utc="entry.time_utc" />
-          </template>
-        </k-list-item>
+          <template #end><kit-time :utc="entry.time_utc" class="text-[0.89rem]" /></template>
+          <template v-if="entry.device" #default>{{ entry.device }}</template>
+        </kit-line>
       </k-list>
     </template>
+    <p class="kit-footnote">
+      Read from the Mac
+      <kit-time :utc="state.data.captured_utc" />
+    </p>
   </template>
 </template>

@@ -1,3 +1,4 @@
+import { capitalize } from "#app/kit/text.ts";
 import type { Activity } from "#app/types/Activity.ts";
 import type { ActivityLog } from "#app/types/ActivityLog.ts";
 import type { PairedDevice } from "#app/types/PairedDevice.ts";
@@ -15,12 +16,6 @@ export type SafetyLoad =
 export type SafetyItem =
   | { kind: "device"; id: string; title: string; device: PairedDevice }
   | { kind: "activity"; id: string; title: string; entry: Activity };
-
-export function capitalize(text: string): string {
-  const [first, ...rest] = [...text];
-
-  return first ? `${first.toUpperCase()}${rest.join("")}` : "";
-}
 
 export const deviceId = (device: PairedDevice) => `device:${device.name}:${device.paired}`;
 

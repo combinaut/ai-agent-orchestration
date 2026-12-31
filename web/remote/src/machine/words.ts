@@ -1,3 +1,4 @@
+import { capitalize } from "#app/kit/text.ts";
 import type { Sign } from "#app/kit/marks.ts";
 import type { BarLevel } from "#app/types/BarLevel.ts";
 import type { HostMetric } from "#app/types/HostMetric.ts";
@@ -25,6 +26,21 @@ const BAR_TONES = {
 } as const satisfies Record<BarLevel["kind"], string>;
 
 export const barTone = (level: BarLevel) => BAR_TONES[level.kind];
+
+const TEXT_TONES = {
+  Normal: "",
+  Warn: "machine-warn",
+  Over: "machine-over",
+} as const satisfies Record<BarLevel["kind"], string>;
+
+export const textTone = (level: BarLevel) => TEXT_TONES[level.kind];
+
+/** The number of "512 MB · warns above 1 GB" and of "68% used". */
+export const numberOf = (value: string) => (value.split(" · ")[0] ?? "").replace(/ used$/, "");
+
+/** What a reading says beside its number, like "Warns above 1 GB". */
+export const notesOf = ({ value_text, detail_text }: HostMetric): string =>
+  [...value_text.split(" · ").slice(1), detail_text].filter(Boolean).map(capitalize).join(" · ");
 
 export function watcherText(health: WatcherHealth, stale: boolean): string {
   switch (health.kind) {

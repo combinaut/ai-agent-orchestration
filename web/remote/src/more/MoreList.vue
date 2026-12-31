@@ -47,19 +47,20 @@ const items = computed(
       :link-props="{ type: 'button' }"
       class="kit-row"
       :title="item.title"
-      :subtitle="item.subtitle"
       title-wrap-class="items-center!"
       title-font-size-ios="text-[1.0625rem]"
       title-font-size-material="text-base"
       @click="emit('pick', item.name)"
     >
+      <template #subtitle>
+        <span class="text-[0.89rem]" :class="item.alert ? 'kit-warn-text' : 'kit-soft'">
+          {{ item.subtitle }}
+        </span>
+      </template>
       <template #media>
         <span class="kit-more-badge" aria-hidden="true">
           <kit-icon :name="item.icon" />
         </span>
-      </template>
-      <template v-if="item.alert" #after>
-        <span class="kit-more-dot" aria-hidden="true" />
       </template>
     </k-list-item>
   </k-list>
