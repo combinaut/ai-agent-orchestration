@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.1](https://github.com/combinaut/ai-agent-orchestration/compare/v1.8.0...v1.8.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **todo:** ignore qualified empty wait notes ([#385](https://github.com/combinaut/ai-agent-orchestration/issues/385)) ([606406f](https://github.com/combinaut/ai-agent-orchestration/commit/606406f2e7167644421c03a079b47a93f60610cc))
+
 ## [1.8.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.7.0...v1.8.0) (2026-12-30)
 
 
