@@ -1,15 +1,15 @@
-use super::{Alert, Path, Paths, Result, Store, values, watch};
+use super::{Alert, Paths, Result, Store, values, watch};
 use crate::{
     domain::todo::{State, review::Question},
     external::todo::{Labels, live, review, state_lock},
 };
 use std::fmt::Write;
 
-pub(super) fn observe(state: &mut State, labels: &Labels, dir: &Path, now: i64) -> Vec<Alert> {
+pub(super) fn observe(state: &mut State, labels: &Labels, now: i64) -> Vec<Alert> {
     state
         .review
         .retain(|id| state.items.contains_key(id) && !state.dismissed.contains(id));
-    let live = review::questions(state, labels, dir);
+    let live = review::questions(state, labels);
     state
         .review
         .observe(&live, now)
@@ -49,7 +49,7 @@ fn send(paths: &Paths, owner: &str, now: i64) -> Result<()> {
     let mut state: State = serde_json::from_value(super::panel::read_state(&path)?)?;
     let herdr = crate::external::agents::herdr_binary(|| cfg.get("ORCH_HERDR_BIN").cloned());
     let labels = Labels::from_agents(live::agents(&herdr).as_deref());
-    let mut batch = review::questions(&state, &labels, &dir)
+    let mut batch = review::questions(&state, &labels)
         .into_iter()
         .filter(|q| q.owner == owner && state.review.due(q, now))
         .collect::<Vec<_>>();

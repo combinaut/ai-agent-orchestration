@@ -55,17 +55,17 @@ fn visible(root: &Path) -> bool {
         .contains("Deploy?")
 }
 
+fn rewrite(root: &Path, text: &str) {
+    fs::write(root.join(".claude/coordinator/status/workspace-w1.md"), text).unwrap();
+}
+
 fn due(root: &Path) {
     peers(root);
     let coord = root.join(".claude/coordinator");
     let status = coord.join("status");
     fs::create_dir_all(coord.join("todo-answers")).unwrap();
     fs::create_dir_all(&status).unwrap();
-    fs::write(
-        status.join("workspace-w1.md"),
-        "## Waits on the user\n- Deploy?\n",
-    )
-    .unwrap();
+    rewrite(root, "## Waits on the user\n- Deploy?\n");
     let bindings = coord.join("watchers/bindings");
     fs::create_dir_all(&bindings).unwrap();
     let dest = bindings.join("architect-w1.json");
@@ -100,11 +100,8 @@ pub(super) fn near_expiry(root: &Path) {
 
 #[test]
 fn restart_preserves_the_delivered_clock_and_daily_limit() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = expired();
     let root = dir.path();
-    delivered(root);
-    near_expiry(root);
-    run(root, "todo");
     run(root, "inbox");
     assert!(!visible(root));
     assert_eq!(
@@ -119,10 +116,8 @@ fn restart_preserves_the_delivered_clock_and_daily_limit() {
 
 #[test]
 fn unreadable_herdr_pauses_the_clock_until_the_next_live_scan() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = pending();
     let root = dir.path();
-    delivered(root);
-    near_expiry(root);
     fs::write(root.join("herdr"), "#!/bin/sh\nexit 1\n").unwrap();
     run(root, "todo");
     assert!(visible(root));
@@ -134,10 +129,8 @@ fn unreadable_herdr_pauses_the_clock_until_the_next_live_scan() {
 
 #[test]
 fn queued_answer_wins_at_expiry() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = pending();
     let root = dir.path();
-    delivered(root);
-    near_expiry(root);
     let path = queue(root, "workspace-w1", "key", "todo-abc");
     run(root, "inbox");
     assert!(fs::read_to_string(path).unwrap().contains("delivered_at"));
@@ -165,16 +158,41 @@ fn failed_delivery_starts_no_clock_and_waits_before_retrying() {
     assert!(read(root)["review"]["entries"][ITEM].is_null());
 }
 
-#[test]
-fn changed_text_is_a_new_wait_after_expiry() {
+fn pending() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    delivered(root);
-    near_expiry(root);
+    delivered(dir.path());
+    near_expiry(dir.path());
+    dir
+}
+
+fn expired() -> tempfile::TempDir {
+    let dir = pending();
+    run(dir.path(), "todo");
+    assert!(!visible(dir.path()));
+    dir
+}
+
+#[test]
+fn unrelated_edit_keeps_an_expired_wait_hidden() {
+    edit_progress(expired().path());
+}
+
+#[test]
+fn unrelated_edit_preserves_the_live_clock() {
+    edit_progress(pending().path());
+}
+
+fn edit_progress(root: &Path) {
+    rewrite(root, "## Progress\nBuilt.\n## Waits on the user\n- Deploy?\n");
     run(root, "todo");
     assert!(!visible(root));
-    let source = root.join(".claude/coordinator/status/workspace-w1.md");
-    fs::write(source, "## Waits on the user\n- Ship?\n").unwrap();
+}
+
+#[test]
+fn changed_text_is_a_new_wait_after_expiry() {
+    let dir = expired();
+    let root = dir.path();
+    rewrite(root, "## Waits on the user\n- Ship?\n");
     run(root, "todo");
     let alerts = fs::read_to_string(root.join("todo.alerts")).unwrap();
     assert!(alerts.contains("TODO 1 new: workspace-w1.md: Ship?"));

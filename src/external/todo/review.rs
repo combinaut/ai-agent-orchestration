@@ -9,14 +9,13 @@ use crate::{
 use std::{
     collections::BTreeMap,
     path::Path,
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, Instant},
 };
 
-pub(crate) fn questions(state: &State, labels: &Labels, dir: &Path) -> Vec<Question> {
+pub(crate) fn questions(state: &State, labels: &Labels) -> Vec<Question> {
     let Some(roster) = &labels.0 else {
         return Vec::new();
     };
-    let mut revisions = BTreeMap::new();
     state
         .items
         .values()
@@ -33,28 +32,13 @@ pub(crate) fn questions(state: &State, labels: &Labels, dir: &Path) -> Vec<Quest
             let owner = roster.owner(source)?;
             let generation =
                 Duration::try_from_secs_f64(state.first_seen.get(&item.id)?.as_f64()?).ok()?;
-            let revision = *revisions
-                .entry(source)
-                .or_insert_with(|| revision(&dir.join(source)));
             Some(Question {
                 id: item.id.clone(),
                 owner: owner.into(),
                 generation: i64::try_from(generation.as_secs()).ok()?,
-                revision: revision?,
             })
         })
         .collect()
-}
-
-fn revision(path: &Path) -> Option<u64> {
-    let modified = path.metadata().ok()?.modified().ok()?;
-    u64::try_from(
-        modified
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .ok()?
-            .as_nanos(),
-    )
-    .ok()
 }
 
 pub(crate) fn current(dir: &Path, questions: &mut Vec<Question>) {
@@ -69,11 +53,11 @@ pub(crate) fn current(dir: &Path, questions: &mut Vec<Question>) {
             let waits = Source::waits(&raw)?
                 .into_iter()
                 .collect::<std::collections::BTreeSet<_>>();
-            Some((revision(&path)?, waits))
+            Some(waits)
         });
         items
             .as_ref()
-            .is_some_and(|(stamp, waits)| *stamp == q.revision && waits.contains(text))
+            .is_some_and(|waits| waits.contains(text))
     });
 }
 
@@ -93,7 +77,7 @@ pub(crate) fn keep(files: &Files, herdr: &str, token: &str) -> Result<(), Error>
     let labels = Labels::from_agents(Some(&agents));
     let _guard = state_lock(&files.state)?;
     let mut state = load(&files.state)?;
-    let mut matches = questions(&state, &labels, &files.status)
+    let mut matches = questions(&state, &labels)
         .into_iter()
         .filter(|q| q.owner == owner && q.token() == token)
         .collect::<Vec<_>>();

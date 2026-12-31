@@ -55,7 +55,7 @@ pub(super) fn save(
     data["dismissed"] = json!(dismissed);
     data["parked_sources"] = json!(parked);
     let mut saved: crate::domain::todo::State = serde_json::from_value(data)?;
-    let checks = super::review::observe(&mut saved, labels, &files.status, now);
+    let checks = super::review::observe(&mut saved, labels, now);
     let mut lines = render::lines(&saved, state, now, labels);
     watch::atomic(path, &serde_json::to_vec(&saved)?)?;
     if lines.is_empty() {

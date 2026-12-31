@@ -5,7 +5,6 @@ fn wait(id: &str, generation: i64) -> Question {
         id: id.into(),
         owner: "w1".into(),
         generation,
-        revision: 1,
     }
 }
 

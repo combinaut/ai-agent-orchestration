@@ -17,7 +17,6 @@ pub(crate) struct Review {
 #[derive(Serialize, Deserialize)]
 struct Entry {
     generation: i64,
-    revision: u64,
     confirmed: Option<i64>,
     elapsed: i64,
     last_live: Option<i64>,
@@ -27,7 +26,6 @@ pub(crate) struct Question {
     pub id: String,
     pub owner: String,
     pub generation: i64,
-    pub revision: u64,
 }
 
 impl Question {
@@ -41,7 +39,6 @@ impl Entry {
     fn new(q: &Question, now: i64) -> Self {
         Self {
             generation: q.generation,
-            revision: q.revision,
             confirmed: None,
             elapsed: 0,
             last_live: Some(now),
@@ -110,12 +107,6 @@ impl Review {
             self.entries.remove(&q.id);
             return;
         }
-        if entry.revision != q.revision {
-            entry.revision = q.revision;
-            if entry.elapsed >= DAY {
-                entry.confirm(now);
-            }
-        }
         entry.tick(now);
     }
 
@@ -159,7 +150,6 @@ impl Review {
         if entry.generation != q.generation {
             return false;
         }
-        entry.revision = q.revision;
         entry.confirm(now);
         true
     }
