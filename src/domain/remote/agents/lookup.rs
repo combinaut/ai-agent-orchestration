@@ -1,6 +1,7 @@
-use super::{AgentState, AiFamily, MAX_FAMILY, MAX_NAME, sanitize};
+use super::{AgentState, AiFamily, MAX_FAMILY, MAX_NAME, redact::redact_label, sanitize};
 use crate::domain::agents::{
     Groups, Options, Snapshot,
+    coordinator::coordinator,
     label::{Label, title},
     text,
 };
@@ -44,78 +45,43 @@ impl<'a> Lookup<'a> {
             .spaces
             .get(ws)
             .copied()
-            .filter(|v| *v != ws && is_safe_label(v))
-            .unwrap_or(&fallback);
-        let safe_tab = safe_text(self.tabs.get(text(agent, "tab_id")).copied());
-        let safe_pane = safe_text(self.panes.get(text(agent, "pane_id")).copied());
-        let filtered = filter_agent_labels(agent);
+            .filter(|v| *v != ws)
+            .map(redact_label)
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| fallback.clone());
+        let safe_tab = redact_opt(self.tabs.get(text(agent, "tab_id")).copied());
+        let safe_pane = redact_opt(self.panes.get(text(agent, "pane_id")).copied());
+        let filtered = redact_agent_labels(agent);
         let raw = Label {
             agent: &filtered,
-            tab: safe_tab,
-            pane: safe_pane,
-            workspace,
+            tab: &safe_tab,
+            pane: &safe_pane,
+            workspace: &workspace,
             worker,
         }
         .render(&self.options);
-        let chosen = if is_safe_label(&raw) {
-            raw.as_str()
-        } else {
+        let cleaned = redact_label(&raw);
+        let chosen = if cleaned.is_empty() {
             fallback.as_str()
+        } else {
+            cleaned.as_str()
         };
         sanitize(chosen, MAX_NAME)
     }
 }
 
-const SECRET_PREFIXES: &[&str] = &[
-    "sk-",
-    "ghp_",
-    "gho_",
-    "ghs_",
-    "ghu_",
-    "github_pat_",
-    "xoxb-",
-    "xoxp-",
-    "xoxa-",
-    "aiza",
-    "akia",
-    "bearer",
-    "basic",
-    "-----begin",
-];
-
-fn safe_text(value: Option<&str>) -> &str {
-    value.filter(|v| is_safe_label(v)).unwrap_or("")
+fn redact_opt(value: Option<&str>) -> String {
+    value.map_or_default(redact_label)
 }
 
-fn is_safe_label(raw: &str) -> bool {
-    let trimmed = raw.trim();
-    if trimmed.is_empty()
-        || trimmed.starts_with('~')
-        || trimmed.contains(['/', '\\', '='])
-        || (trimmed.contains('@') && trimmed.contains([':', '.']))
-    {
-        return false;
-    }
-    let lower = trimmed.to_ascii_lowercase();
-    !lower.split_whitespace().any(|word| {
-        SECRET_PREFIXES
-            .iter()
-            .any(|prefix| word.starts_with(prefix))
-    })
-}
-
-fn filter_agent_labels(agent: &Value) -> Value {
+fn redact_agent_labels(agent: &Value) -> Value {
     let mut copy = agent.clone();
     let Some(obj) = copy.as_object_mut() else {
         return copy;
     };
     for key in ["name", "title", "terminal_title", "terminal_title_stripped"] {
-        let unsafe_val = obj
-            .get(key)
-            .and_then(Value::as_str)
-            .is_some_and(|v| !is_safe_label(v));
-        if unsafe_val {
-            obj.insert(key.into(), Value::String(String::new()));
+        if let Some(val) = obj.get(key).and_then(Value::as_str) {
+            obj.insert(key.into(), Value::String(redact_label(val)));
         }
     }
     copy
@@ -166,18 +132,52 @@ pub(super) fn ordered_agents<'a>(data: &'a Snapshot, groups: &'a Groups) -> Vec<
         .enumerate()
         .map(|(i, id)| (id, i))
         .collect();
-    let mut indexed: Vec<(usize, usize, &Value)> = data
-        .agents
+    let mut ordered: Vec<&Value> = data.agents.iter().collect();
+    ordered.sort_by_key(|a| {
+        rank.get(text(a, "workspace_id"))
+            .copied()
+            .unwrap_or(usize::MAX)
+    });
+    ordered
+}
+
+pub(super) fn panes_with_role<'a>(panes: &'a [Value], role: &str) -> HashSet<&'a str> {
+    panes
         .iter()
-        .enumerate()
-        .map(|(i, a)| {
-            let pos = rank
-                .get(text(a, "workspace_id"))
-                .copied()
-                .unwrap_or(usize::MAX);
-            (pos, i, a)
+        .filter(|p| text(&p["tokens"], "role") == role)
+        .map(|p| text(p, "pane_id"))
+        .filter(|id| !id.is_empty())
+        .collect()
+}
+
+fn is_worker_agent(agent: &Value, worker_panes: &HashSet<&str>) -> bool {
+    text(&agent["tokens"], "role") == "worker" || worker_panes.contains(text(agent, "pane_id"))
+}
+
+fn is_tagged_coordinator(
+    agent: &Value,
+    coord_panes: &HashSet<&str>,
+    worker_panes: &HashSet<&str>,
+) -> bool {
+    if is_worker_agent(agent, worker_panes) {
+        return false;
+    }
+    let pane = text(agent, "pane_id");
+    text(&agent["tokens"], "role") == "coordinator"
+        || (!pane.is_empty() && coord_panes.contains(pane))
+}
+
+pub(super) fn coordinator_index(
+    agents: &[&Value],
+    coord_panes: &HashSet<&str>,
+    worker_panes: &HashSet<&str>,
+) -> Option<usize> {
+    agents
+        .iter()
+        .position(|a| is_tagged_coordinator(a, coord_panes, worker_panes))
+        .or_else(|| {
+            agents
+                .iter()
+                .position(|a| !is_worker_agent(a, worker_panes) && coordinator(a))
         })
-        .collect();
-    indexed.sort_by_key(|(pos, i, _)| (*pos, *i));
-    indexed.into_iter().map(|(_, _, a)| a).collect()
 }

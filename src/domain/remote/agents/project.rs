@@ -1,11 +1,9 @@
 use super::{
     AgentGroup, AgentRow, AgentsSnapshot, MAX_AGENTS, MAX_MODEL, ORPHAN_BAND, Role, SourceStatus,
-    lookup::{Lookup, family_of, ordered_agents, state_of},
+    lookup::{Lookup, coordinator_index, family_of, ordered_agents, panes_with_role, state_of},
     sanitize,
 };
-use crate::domain::agents::{
-    COORDINATOR_BAND, Groups, Snapshot, coordinator::coordinator, label::is_worker, text,
-};
+use crate::domain::agents::{COORDINATOR_BAND, Groups, Snapshot, label::is_worker, text};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -52,6 +50,23 @@ impl<'a> Collector<'a> {
         }
     }
 
+    fn add(
+        &mut self,
+        agent: &'a Value,
+        is_coord: bool,
+        lookup: &Lookup<'_>,
+        inputs: &'a Inputs<'a>,
+        seen: &mut HashMap<String, usize>,
+    ) {
+        let owner = inputs.groups.owner(text(agent, "workspace_id"));
+        let is_group = inputs.groups.order.iter().any(|o| o == owner);
+        let role = role_for(agent, owner, is_coord);
+        let band = band_for(inputs.groups, owner, is_coord, is_group);
+        let id = stable_id(agent, seen);
+        let row = make_row(id, agent, lookup, inputs, role, band);
+        self.push(row, owner, is_coord, is_group);
+    }
+
     fn finish(mut self) -> (Option<AgentRow>, Vec<AgentGroup>, Vec<AgentRow>) {
         let groups = self
             .order
@@ -70,21 +85,15 @@ impl<'a> Collector<'a> {
 
 pub(super) fn build(inputs: &Inputs<'_>) -> AgentsSnapshot {
     let lookup = Lookup::new(inputs.data, inputs.groups);
-    let coord_panes = coordinator_panes(&inputs.data.panes);
     let ordered = ordered_agents(inputs.data, inputs.groups);
     let omitted = ordered.len().saturating_sub(MAX_AGENTS);
-    let mut collector = Collector::default();
-    let mut seen = HashMap::new();
-    for agent in ordered.into_iter().take(MAX_AGENTS) {
-        let ws = text(agent, "workspace_id");
-        let owner = inputs.groups.owner(ws);
-        let is_coord = collector.coordinator.is_none() && is_coordinator(agent, &coord_panes);
-        let is_group = inputs.groups.order.iter().any(|o| o == owner);
-        let role = role_for(agent, owner, is_coord);
-        let band = band_for(inputs.groups, owner, is_coord, is_group);
-        let id = stable_id(agent, &mut seen);
-        let row = make_row(id, agent, &lookup, inputs, role, band);
-        collector.push(row, owner, is_coord, is_group);
+    let capped = &ordered[..ordered.len().min(MAX_AGENTS)];
+    let coord_panes = panes_with_role(&inputs.data.panes, "coordinator");
+    let worker_panes = panes_with_role(&inputs.data.panes, "worker");
+    let coord_idx = coordinator_index(capped, &coord_panes, &worker_panes);
+    let (mut collector, mut seen) = (Collector::default(), HashMap::new());
+    for (idx, agent) in capped.iter().copied().enumerate() {
+        collector.add(agent, coord_idx == Some(idx), &lookup, inputs, &mut seen);
     }
     let (coordinator, groups, others) = collector.finish();
     AgentsSnapshot {
@@ -97,23 +106,6 @@ pub(super) fn build(inputs: &Inputs<'_>) -> AgentsSnapshot {
         omitted,
         order_degraded: inputs.order_degraded,
     }
-}
-
-fn coordinator_panes(panes: &[Value]) -> HashSet<&str> {
-    panes
-        .iter()
-        .filter(|p| text(&p["tokens"], "role") == "coordinator")
-        .map(|p| text(p, "pane_id"))
-        .filter(|id| !id.is_empty())
-        .collect()
-}
-
-fn is_coordinator(agent: &Value, coord_panes: &HashSet<&str>) -> bool {
-    if text(&agent["tokens"], "role") == "worker" {
-        return false;
-    }
-    let pane = text(agent, "pane_id");
-    (!pane.is_empty() && coord_panes.contains(pane)) || coordinator(agent)
 }
 
 fn stable_id(agent: &Value, seen: &mut HashMap<String, usize>) -> String {

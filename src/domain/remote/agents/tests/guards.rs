@@ -95,3 +95,42 @@ fn paths_and_private_text_stay_out_of_remote_labels() {
     assert_eq!(snap.others[2].name, "Harbor");
     assert_eq!(snap.others[3].name, "A&B <row>");
 }
+
+#[test]
+fn tagged_coordinator_wins_over_earlier_roleless_name_match() {
+    let data = snapshot_of(json!({
+        "workspaces": [
+            {"workspace_id": "w-fake", "label": "Other"},
+            {"workspace_id": "w-real", "label": "Coordinator"}
+        ],
+        "panes": [
+            {"workspace_id": "w-fake", "pane_id": "p-fake", "tokens": {"role": "worker"}},
+            {"workspace_id": "w-real", "pane_id": "p-real", "tokens": {"role": "coordinator"}}
+        ],
+        "agents": [
+            {"workspace_id": "w-fake", "pane_id": "p-fake", "name": "Coordinator", "agent": "claude", "agent_status": "idle", "tokens": {}},
+            {"workspace_id": "w-real", "pane_id": "p-real", "name": "Coordinator", "agent": "claude", "agent_status": "working", "tokens": {"role": "coordinator"}}
+        ]
+    }));
+    let models = HashMap::from([
+        ("p-fake".into(), "wrong-model".into()),
+        ("p-real".into(), "real-model".into()),
+    ]);
+    let groups = Groups::resolve(&data, Groups::default());
+    let snap = project(&data, &groups, &models, &HashSet::new(), 100, false);
+    let coord = snap.coordinator.as_ref().unwrap();
+    assert_eq!(coord.model_text(), "real-model");
+    assert_eq!(coord.state, AgentState::Working);
+    assert_eq!(snap.others.len(), 1);
+    assert_eq!(snap.others[0].model_text(), "wrong-model");
+
+    let no_tagged = snapshot_of(json!({
+        "workspaces": [{"workspace_id": "w-fake", "label": "Other"}],
+        "panes": [{"workspace_id": "w-fake", "pane_id": "p-fake", "tokens": {"role": "worker"}}],
+        "agents": [{"workspace_id": "w-fake", "pane_id": "p-fake", "name": "Coordinator", "agent": "claude", "agent_status": "idle", "tokens": {}}]
+    }));
+    let g2 = Groups::resolve(&no_tagged, Groups::default());
+    let s2 = project(&no_tagged, &g2, &models, &HashSet::new(), 100, false);
+    assert!(s2.coordinator.is_none());
+    assert_eq!(s2.others.len(), 1);
+}
