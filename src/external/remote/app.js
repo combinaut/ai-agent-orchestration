@@ -48,14 +48,118 @@ for (const [id, action, failure] of [
     if (!button) continue;
     button.onclick = async () => {
         button.disabled = true;
-        statusLine.textContent = "";
+        if (statusLine) statusLine.textContent = "";
         try {
             await action();
             location.replace("/");
         } catch {
-            statusLine.textContent = failure;
+            if (statusLine) statusLine.textContent = failure;
         } finally {
             button.disabled = false;
         }
     };
+}
+
+const agentsRoot = document.getElementById("agents-root");
+if (agentsRoot) {
+    const wide = matchMedia("(min-width:700px)");
+    const note = document.getElementById("stream-note");
+    const dTop = document.getElementById("d-top");
+    const dName = document.getElementById("d-name");
+    const dRole = document.getElementById("d-role");
+    const dMeta = document.getElementById("d-meta");
+    const dDot = document.getElementById("d-dot");
+    const dState = document.getElementById("d-state");
+    const dAi = document.getElementById("d-ai");
+    const dTime = document.getElementById("d-time");
+    const fmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+    let selectedId = agentsRoot.querySelector(".row.on")?.dataset.id || null;
+
+    function formatTimes(root) {
+        for (const el of root.querySelectorAll("time[datetime]")) {
+            const parsed = new Date(el.dateTime);
+            if (!Number.isNaN(parsed.getTime())) el.textContent = fmt.format(parsed);
+        }
+    }
+
+    function syncDetail(row) {
+        if (!dTop || !dMeta) return;
+        const stamp = agentsRoot.querySelector("header time[datetime]");
+        if (dTime) {
+            if (stamp) dTime.replaceChildren(stamp.cloneNode(true));
+            else dTime.replaceChildren();
+        }
+        if (!row) {
+            dTop.className = "top b14";
+            dName.textContent = "No agents running";
+            dRole.textContent = "";
+            dMeta.hidden = true;
+            return;
+        }
+        dMeta.hidden = false;
+        dTop.className = "top " + (row.dataset.band || "b14");
+        dName.textContent = row.dataset.name || "";
+        dRole.textContent = row.dataset.role || "";
+        dDot.className = row.dataset.dot || "";
+        dState.textContent = row.dataset.state || "";
+        const icon = row.querySelector("svg.aic");
+        const label = document.createElement("span");
+        label.textContent = row.dataset.ai || "";
+        if (icon) dAi.replaceChildren(icon.cloneNode(true), label);
+        else dAi.replaceChildren(label);
+    }
+
+    function selectRow(row) {
+        for (const el of agentsRoot.querySelectorAll(".row.on")) {
+            el.classList.remove("on");
+            el.removeAttribute("aria-current");
+        }
+        if (row) {
+            row.classList.add("on");
+            row.setAttribute("aria-current", "true");
+            selectedId = row.dataset.id || null;
+        } else {
+            selectedId = null;
+        }
+        syncDetail(row);
+    }
+
+    agentsRoot.addEventListener("click", (e) => {
+        if (!wide.matches) return;
+        const row = e.target.closest(".row[data-id]");
+        if (row) selectRow(row);
+    });
+
+    formatTimes(document);
+
+    const es = new EventSource("/agents/stream");
+    es.addEventListener("agents", (e) => {
+        const parsed = new DOMParser().parseFromString(e.data, "text/html");
+        const next = parsed.getElementById("agents-root");
+        if (!next) return;
+        agentsRoot.replaceChildren(...next.childNodes);
+        formatTimes(agentsRoot);
+        const match = (selectedId && agentsRoot.querySelector(`.row[data-id="${CSS.escape(selectedId)}"]`))
+            || agentsRoot.querySelector(".row[data-id]");
+        selectRow(match);
+        if (note) note.textContent = "";
+    });
+    es.addEventListener("locked", () => {
+        es.close();
+        location.replace("/");
+    });
+    es.onerror = async () => {
+        if (es.readyState !== EventSource.CLOSED) return;
+        try {
+            const probe = await fetch("/", { redirect: "manual", cache: "no-store" });
+            if (probe.type !== "opaqueredirect" && probe.status === 200) {
+                location.replace("/");
+                return;
+            }
+            if (note) note.textContent = "Live updates paused (another tab is open on this device).";
+        } catch {
+            if (note) note.textContent = "Live updates paused.";
+        }
+    };
+    window.addEventListener("pagehide", () => es.close());
 }

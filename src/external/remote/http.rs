@@ -1,14 +1,12 @@
+mod app;
 mod visits;
 
 use super::{
-    auth::{Auth, Reply, Request},
-    clock,
-    jobs::Jobs,
-    login,
-    site::Site,
-    store::Store,
+    auth::{Reply, Request},
+    clock, login, stream,
 };
 use crate::domain::remote::Event;
+pub(super) use app::App;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Request as HttpRequest, State},
@@ -17,45 +15,9 @@ use axum::{
     response::Response,
     routing::{get, post},
 };
-use std::{sync::Arc, time::Duration};
 use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::SameSite};
 
-const CSP: &str = "default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
-
-#[derive(Clone)]
-pub(super) struct App {
-    site: Arc<Site>,
-    auth: Arc<Auth>,
-    jobs: Jobs,
-    pub(super) sessions: Store,
-}
-
-impl App {
-    pub(super) fn new(site: Site, auth: Auth) -> Self {
-        Self {
-            site: Arc::new(site),
-            auth: Arc::new(auth),
-            jobs: Jobs::default(),
-            sessions: Store::default(),
-        }
-    }
-
-    /// Ends the sessions of devices that left, once per second.
-    pub(super) async fn follow_devices(self) {
-        loop {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            self.end_left_sessions();
-        }
-    }
-
-    /// Changes nothing while the device file cannot be read; every request is refused then.
-    fn end_left_sessions(&self) {
-        let (Ok(paired), Ok(mut sessions)) = (self.auth.paired(), self.sessions.sessions()) else {
-            return;
-        };
-        sessions.sweep(&paired, clock::now());
-    }
-}
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
 pub(super) fn router(app: App) -> Router {
     let sessions = SessionManagerLayer::new(app.sessions.clone())
@@ -75,6 +37,17 @@ pub(super) fn router(app: App) -> Router {
                 )
             }),
         )
+        .route(
+            "/app.css",
+            get(|| async {
+                (
+                    [("content-type", "text/css; charset=utf-8")],
+                    include_str!("app.css"),
+                )
+            }),
+        )
+        .route("/agents", get(visits::agents))
+        .route("/agents/stream", get(stream::agents))
         .route("/auth", post(authenticate))
         .route("/signout", post(sign_out))
         .route("/pair", get(visits::pair))

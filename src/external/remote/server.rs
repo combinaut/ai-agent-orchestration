@@ -7,9 +7,10 @@ use super::{
     log::{Log, MAX_PAGES},
     site::Site,
     stop,
+    stream::StreamFlag,
 };
 use crate::domain::remote::{DeviceName, Window};
-use axum::Router;
+use axum::{Extension, Router};
 use hyper::server::conn::http1;
 use hyper_util::{
     rt::{TokioIo, TokioTimer},
@@ -65,10 +66,12 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
         eprintln!("Pairing code: {code}");
     }
     let app = http::App::new(site, auth);
+    let agents = app.agents.clone();
     tokio::spawn(app.clone().follow_devices());
     let server = tokio::spawn(accept(listener, http::router(app)));
     stop.recv().await;
     server.abort();
+    agents.stop();
     log.write_stopped();
     Ok(())
 }
@@ -90,8 +93,21 @@ async fn accept(listener: TcpListener, app: Router) {
         let router = app.clone();
         tokio::spawn(async move {
             let _permit = permit;
-            let _ = timeout(Duration::from_secs(10), connection(stream, router)).await;
+            serve_connection(stream, router).await;
         });
+    }
+}
+
+async fn serve_connection(stream: TcpStream, router: Router) {
+    let flag = StreamFlag::default();
+    let router = router.layer(Extension(flag.clone()));
+    let conn = connection(stream, router);
+    tokio::pin!(conn);
+    if timeout(Duration::from_secs(10), &mut conn).await.is_ok() {
+        return;
+    }
+    if flag.is_marked() {
+        let _ = timeout(Duration::from_secs(55), conn).await;
     }
 }
 

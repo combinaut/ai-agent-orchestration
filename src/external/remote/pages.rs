@@ -1,5 +1,7 @@
+pub(super) mod agents;
+
 use super::{devices::Listed, log::Glance};
-use crate::domain::remote::{DeviceId, DeviceName};
+use crate::domain::remote::DeviceId;
 use maud::{DOCTYPE, Html, html};
 use std::time::Duration;
 
@@ -37,7 +39,7 @@ fn page(title: &str, csrf: &str, back: Option<Duration>, content: &Html) -> Html
 
 fn signed_in(title: &str, signed: &Signed<'_>, content: &Html) -> Html {
     let content = html! {
-        nav { a href="/" { "Start" } " " a href="/devices" { "Devices" } " " a href="/log" { "Log" } }
+        nav { a href="/agents" { "Agents" } " " a href="/devices" { "Devices" } " " a href="/log" { "Log" } }
         (content)
         button id="signout" { "Sign out" }
     };
@@ -63,11 +65,6 @@ pub(super) fn pair(csrf: &str) -> Html {
         p { a href="/" { "Sign in" } }
     };
     page("Pair this device", csrf, None, &content)
-}
-
-pub(super) fn start(signed: &Signed<'_>, name: &DeviceName) -> Html {
-    let content = html! { p { "Signed in as " (name.as_str()) } };
-    signed_in("Start", signed, &content)
 }
 
 pub(super) fn devices(signed: &Signed<'_>, devices: &[Listed], own: DeviceId) -> Html {
@@ -139,15 +136,10 @@ mod tests {
     #[test]
     fn names_are_shown_as_text() {
         let device = device(1, "<b>\"me\"</b>");
-        for page in [
-            start(&SIGNED, &device.name),
-            devices(&SIGNED, &[device], DeviceId::from_random([2; 16])),
-        ] {
-            let page = page.into_string();
-            assert!(page.contains("&lt;b&gt;&quot;me&quot;&lt;/b&gt;"), "{page}");
-            assert!(!page.contains("<b>"));
-            assert!(!page.contains("this device"));
-        }
+        let page = devices(&SIGNED, &[device], DeviceId::from_random([2; 16])).into_string();
+        assert!(page.contains("&lt;b&gt;&quot;me&quot;&lt;/b&gt;"), "{page}");
+        assert!(!page.contains("<b>"));
+        assert!(!page.contains("this device"));
     }
 
     #[test]

@@ -37,6 +37,7 @@ pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
         let (auth, code) =
             auth::Auth::new(phone(1).site(), file(), log, name, clock::now()).unwrap();
         let app = http::App::new(site, auth);
+        let agents = app.agents.clone();
         let follow = tokio::spawn(app.clone().follow_devices());
         let own = Own {
             code: code.unwrap().to_string(),
@@ -51,6 +52,7 @@ pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
             .unwrap();
         server.abort();
         follow.abort();
+        agents.stop();
     });
 }
 
@@ -102,7 +104,7 @@ impl Browser {
 
     /// Takes the token of the page as it is now.
     pub(super) fn reload(&mut self) {
-        let page = self.get("");
+        let page = self.get("agents");
         self.token = between(&page, "name=\"csrf\" content=\"", '"')
             .unwrap()
             .into();

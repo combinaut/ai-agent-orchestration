@@ -19,11 +19,14 @@ fn make_idle(own: &Own, seconds: u64) {
 }
 
 #[test]
-fn signed_in_pages_show_devices_and_log() {
+fn signed_in_pages_show_agents_devices_and_log() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);
+        let start = browser.get("");
+        assert_eq!(status(&start), "303", "{start}");
+        assert!(start.contains("location: /agents\r\n"), "{start}");
         for (path, shown) in [
-            ("", "Signed in as Phone 1"),
+            ("agents", "<h1>Agents</h1>"),
             ("devices", "Phone 1 (this device)"),
             ("log", "signed in"),
         ] {
@@ -38,25 +41,26 @@ fn signed_in_pages_show_devices_and_log() {
 fn signed_out_browsers_see_only_sign_in_and_pairing() {
     run(|addr, _| {
         let browser = Browser::open(addr);
-        for path in ["devices", "log"] {
+        for path in ["agents", "devices", "log"] {
             let page = browser.get(path);
             assert_eq!(status(&page), "303", "{path}");
             assert!(page.contains("location: /\r\n"), "{page}");
         }
+        assert_eq!(status(&browser.get("agents/stream")), "401");
         assert!(browser.get("").contains("id=\"login\""));
         assert!(browser.get("pair").contains("id=\"pair\""));
     });
 }
 
 #[test]
-fn only_the_start_page_leaves_the_idle_time_running() {
+fn only_the_start_redirect_leaves_the_idle_time_running() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);
         make_idle(own, 100);
-        for _ in 0..2 {
-            assert!((195..=201).contains(&refresh(&browser.get(""))));
-        }
-        for path in ["devices", "log"] {
+        assert_eq!(status(&browser.get("")), "303");
+        let left = own.app.sessions.sessions().unwrap().signed_in();
+        assert_eq!(left, 1);
+        for path in ["agents", "devices", "log"] {
             make_idle(own, 100);
             assert!(refresh(&browser.get(path)) > 295, "{path}");
         }
