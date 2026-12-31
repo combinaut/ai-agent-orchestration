@@ -35,6 +35,38 @@
     @apply absolute -top-[6px] -right-[12px] min-w-[1.7em] rounded-full bg-[#d70015] px-[4px] text-center leading-[1.5] font-semibold text-white;
   }
 
+  .kit-alert-dot {
+    @apply absolute -top-[2px] -right-[5px] size-2.5 rounded-full bg-[#d70015] dark:bg-[#ff453a];
+  }
+
+  .kit-more-dot {
+    @apply inline-block size-2.5 flex-none rounded-full bg-[#d70015] dark:bg-[#ff453a];
+  }
+
+  .kit-more-badge {
+    @apply grid size-[30px] flex-none place-items-center rounded-[8px] text-white;
+
+    & svg {
+      @apply size-[18px];
+    }
+
+    .k-material & {
+      @apply size-6 rounded-none bg-transparent text-black/70 dark:text-white/75;
+
+      & svg {
+        @apply size-6;
+      }
+    }
+  }
+
+  .kit-more-badge-machine {
+    @apply bg-[#007aff] dark:bg-[#0a84ff];
+  }
+
+  .kit-more-badge-safety {
+    @apply bg-[#34c759] dark:bg-[#30d158];
+  }
+
   .kit-stale {
     @apply bg-black/5 dark:bg-white/5;
   }

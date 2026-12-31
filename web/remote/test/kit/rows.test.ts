@@ -32,6 +32,15 @@ test("tabs are buttons with the open one marked and a count up to 99", async () 
   assert.deepEqual(picked, ["agents"]);
 });
 
+test("a tab with alert shows a problem dot", () => {
+  const withAlert = [{ name: "more", label: "More", icon: "more", alert: true }] as const;
+  const tabs = mountInApp(() => h(KitTabs, { tabs: withAlert, active: "more" }));
+  const more = tabs.find("button");
+
+  assert.equal(more.find(".kit-alert-dot").exists(), true);
+  assert.match(more.text(), /needs attention/);
+});
+
 test("a row is a button, shows hostile text as text and says when it is selected", async () => {
   const title = "<img src=x onerror=alert(1)>";
   const props = { title, text: "Coordinator", band: 3, selected: true };

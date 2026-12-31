@@ -8,6 +8,7 @@ export interface Tab<Of extends string> {
   label: string;
   icon: IconName;
   count?: number;
+  alert?: boolean;
 }
 
 defineProps<{ tabs: readonly Tab<Name>[]; active: Name }>();
@@ -44,6 +45,9 @@ const countText = (count: number) => (count > 99 ? "99+" : String(count));
             <span v-if="tab.count" class="kit-count">
               {{ countText(tab.count) }}
               <span class="sr-only">open</span>
+            </span>
+            <span v-else-if="tab.alert" class="kit-alert-dot">
+              <span class="sr-only">needs attention</span>
             </span>
           </span>
         </template>

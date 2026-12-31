@@ -16,6 +16,14 @@ async function open(wide: boolean, replies: Parameters<typeof fakeMac>[0]) {
   );
 
   async function goTab(index: number) {
+    if (!wide && index === 4) {
+      await app.findAll("nav button")[3]?.trigger("click");
+      await flushPromises();
+      await app.findAll(".kit-row button")[1]?.trigger("click");
+      await flushPromises();
+      return;
+    }
+
     await app.findAll("nav button")[index]?.trigger("click");
     await flushPromises();
   }

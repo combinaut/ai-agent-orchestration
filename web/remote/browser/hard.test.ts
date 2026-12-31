@@ -7,10 +7,21 @@ import type { Browser, Page } from "playwright-core";
 
 const ACTIVITY = "/api/activity";
 const TABS = ["Agents", "PRs", "Machine", "Safety"];
+const MORE_SCREENS = new Set(["Machine", "Safety"]);
 
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).first();
 const scripted = (page: Page, name: string | RegExp) =>
   button(page, name).evaluate((part: HTMLElement) => part.click());
+
+async function openTab(page: Page, tab: string) {
+  if (MORE_SCREENS.has(tab) && (await page.locator("nav button").count()) === 4) {
+    await page.locator("nav button").last().click();
+    await button(page, new RegExp(`^${tab}`)).click();
+    return;
+  }
+
+  await button(page, tab).click();
+}
 
 function countActivity(page: Page) {
   let count = 0;
@@ -25,7 +36,7 @@ const TOUCHES = [
   { part: "a tab", before: [], name: "Agents", shows: "Architects and their workers" },
   { part: "a row", before: [], name: /date picker/, shows: "First free day" },
   { part: "Close", before: [/date picker/], name: "Close", shows: "Merges to approve" },
-  { part: "Sign out", before: ["Safety"], name: "Sign out", shows: "Remote app is on" },
+  { part: "Sign out", before: [/^More/, /^Safety/], name: "Sign out", shows: "Remote app is on" },
 ];
 
 async function touchOnce(page: Page, { before: steps, name, shows }: (typeof TOUCHES)[number]) {
@@ -55,8 +66,8 @@ async function touchTwice(page: Page) {
 
   await button(page, "Agents").tap();
   await page.getByText("Architects and their workers").waitFor();
-  await button(page, "Machine").tap();
-  await page.getByText("Background watchers").first().waitFor();
+  await page.locator("nav button").last().tap();
+  await page.getByText("Devices, session, activity log").first().waitFor();
   assert.equal(posts(), 1);
 }
 
@@ -81,7 +92,7 @@ async function readLongDetails(page: Page) {
 }
 
 async function findsNoCut(page: Page, tab: string) {
-  await button(page, tab).click();
+  await openTab(page, tab);
   await page.locator(".kit-row button").last().click();
   if (tab === "Agents") {
     const detail = await page.getByRole("dialog").innerText();
@@ -139,7 +150,7 @@ async function visitWithNotch(page: Page) {
 
   for (const tab of TABS) {
     // oxlint-disable-next-line no-await-in-loop
-    await button(page, tab).click();
+    await openTab(page, tab);
     // oxlint-disable-next-line no-await-in-loop
     await page.locator(".kit-row").first().waitFor();
     // oxlint-disable-next-line no-await-in-loop

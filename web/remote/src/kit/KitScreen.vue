@@ -1,12 +1,23 @@
 <script setup lang="ts">
-import { kNavbar, kPage } from "konsta/vue";
+import { kNavbar, kNavbarBackLink, kPage } from "konsta/vue";
 
-defineProps<{ title: string }>();
+defineProps<{ title: string; backLabel?: string }>();
+const emit = defineEmits<{ back: [] }>();
 </script>
 
 <template>
   <k-page>
-    <k-navbar :title="title" />
+    <k-navbar :title="title">
+      <template v-if="backLabel" #left>
+        <k-navbar-back-link
+          component="button"
+          type="button"
+          :text="backLabel"
+          show-text
+          @click="emit('back')"
+        />
+      </template>
+    </k-navbar>
     <slot />
   </k-page>
 </template>

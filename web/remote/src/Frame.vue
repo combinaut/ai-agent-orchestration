@@ -3,6 +3,7 @@ import { showAddress, type TabName, tabHere } from "#app/address.ts";
 import AgentsDetail from "#app/agents/AgentsDetail.vue";
 import AgentsList from "#app/agents/AgentsList.vue";
 import { emptyTitle as agentsEmptyTitle, rowsOf as agentRowsOf } from "#app/agents/words.ts";
+import type { IconName } from "#app/kit/icons.ts";
 import KitDetail from "#app/kit/KitDetail.vue";
 import KitScreen from "#app/kit/KitScreen.vue";
 import KitSheet from "#app/kit/KitSheet.vue";
@@ -15,6 +16,8 @@ import LivePause from "#app/live/LivePause.vue";
 import MachineDetail from "#app/machine/MachineDetail.vue";
 import MachineList from "#app/machine/MachineList.vue";
 import { emptyTitle as machineEmptyTitle, itemsOf as machineItemsOf } from "#app/machine/words.ts";
+import MoreList from "#app/more/MoreList.vue";
+import { moreHasProblem } from "#app/more/words.ts";
 import PrsDetail from "#app/prs/PrsDetail.vue";
 import PrsList from "#app/prs/PrsList.vue";
 import { emptyTitle as prsEmptyTitle } from "#app/prs/words.ts";
@@ -28,43 +31,102 @@ import TodoList from "#app/todo/TodoList.vue";
 import { emptyTitle as todoEmptyTitle, itemsOf, openCount } from "#app/todo/words.ts";
 import { computed, ref, watch } from "vue";
 
+type View = TabName | "more";
+type NarrowTab = "todo" | "agents" | "prs" | "more";
+
 const { session, live } = defineProps<{ session: Session; live: Live }>();
 const { todo, agents, prs, machine } = live.data;
 
-const TABS = [
+const ALL_TABS = [
   { name: "todo", label: "To do", icon: "todo" },
   { name: "agents", label: "Agents", icon: "agents" },
   { name: "prs", label: "PRs", icon: "prs" },
   { name: "machine", label: "Machine", icon: "machine" },
   { name: "safety", label: "Safety", icon: "safety" },
-] as const satisfies { name: TabName; label: string; icon: string }[];
+] as const satisfies { name: TabName; label: string; icon: IconName }[];
 
-const active = ref<TabName>(tabHere());
+const NARROW_TABS = [
+  { name: "todo", label: "To do", icon: "todo" },
+  { name: "agents", label: "Agents", icon: "agents" },
+  { name: "prs", label: "PRs", icon: "prs" },
+  { name: "more", label: "More", icon: "more" },
+] as const satisfies { name: NarrowTab; label: string; icon: IconName }[];
+
+const LABELS: Record<View, string> = {
+  todo: "To do",
+  agents: "Agents",
+  prs: "PRs",
+  machine: "Machine",
+  safety: "Safety",
+  more: "More",
+};
+
+const active = ref<View>(tabHere());
+const wide = useWide();
 const safety = useSafety(session);
+
 const todoCount = computed(() =>
   todo.value && !live.pauses.todo.value ? openCount(todo.value) : 0,
 );
-const tabs = computed(() =>
-  TABS.map((tab) => ({
-    ...tab,
-    count: tab.name === "todo" ? todoCount.value : 0,
-  })),
+const moreAlert = computed(() =>
+  moreHasProblem(machine.value, live.pauses.machine.value !== undefined, safety.state.value),
 );
-const pause = computed(() =>
-  active.value === "safety" ? safety.pause.value : live.pauses[active.value].value,
-);
+const tabs = computed(() => {
+  const source = wide.value ? ALL_TABS : NARROW_TABS;
+
+  return source.map(({ name, label: text, icon }) => ({
+    name,
+    label: text,
+    icon,
+    count: name === "todo" ? todoCount.value : 0,
+    alert: name === "more" ? moreAlert.value : false,
+  }));
+});
+const activeTab = computed<View>(() => {
+  if (!wide.value && (active.value === "machine" || active.value === "safety")) {
+    return "more";
+  }
+
+  return active.value;
+});
+const pause = computed(() => {
+  switch (active.value) {
+    case "safety": {
+      return safety.pause.value;
+    }
+    case "more": {
+      return live.pauses.machine.value;
+    }
+    default: {
+      return live.pauses[active.value].value;
+    }
+  }
+});
 const safetyFrom = computed(() =>
   safety.state.value.kind === "Loaded" ? safety.state.value.data.captured_utc : undefined,
 );
-const dataFrom = computed(() =>
-  active.value === "safety" ? safetyFrom.value : live.data[active.value].value?.captured_utc,
+const dataFrom = computed(() => {
+  switch (active.value) {
+    case "safety": {
+      return safetyFrom.value;
+    }
+    case "more": {
+      return machine.value?.captured_utc;
+    }
+    default: {
+      return live.data[active.value].value?.captured_utc;
+    }
+  }
+});
+const label = computed(() => LABELS[active.value]);
+const backLabel = computed(() =>
+  !wide.value && (active.value === "machine" || active.value === "safety") ? "More" : undefined,
 );
-const label = computed(() => TABS.find((tab) => tab.name === active.value)?.label ?? "");
 
-const wide = useWide();
-
-function openTab(next: TabName) {
-  showAddress(next);
+function openView(next: View) {
+  if (next !== "more") {
+    showAddress(next);
+  }
 
   if (next === "safety") {
     void safety.load();
@@ -73,7 +135,12 @@ function openTab(next: TabName) {
   }
 }
 
-watch(active, openTab, { immediate: true });
+watch(active, openView, { immediate: true });
+watch(wide, (isWide) => {
+  if (isWide && active.value === "more") {
+    active.value = "machine";
+  }
+});
 
 const todoPick = useSelection(() =>
   active.value === "todo" && todo.value ? itemsOf(todo.value) : [],
@@ -90,12 +157,13 @@ const safetyPick = useSelection(() =>
 );
 
 const sheetTitle = computed(() => {
-  const titles = {
+  const titles: Record<View, string | undefined> = {
     todo: todoPick.picked.value?.title,
     agents: agentPick.picked.value?.name,
     prs: prPick.picked.value?.title,
     machine: machinePick.picked.value?.title,
     safety: safetyPick.picked.value?.title,
+    more: undefined,
   };
 
   return titles[active.value];
@@ -107,6 +175,11 @@ function closeSheet() {
   prPick.pick();
   machinePick.pick();
   safetyPick.pick();
+}
+
+function pickTab(next: View) {
+  closeSheet();
+  active.value = next;
 }
 </script>
 
@@ -120,10 +193,22 @@ function closeSheet() {
       <template #page>
         <kit-split :label="label" detail-label="Selected item">
           <template #list>
-            <kit-screen :key="active" :title="label">
+            <kit-screen
+              :key="active"
+              :title="label"
+              :back-label="backLabel"
+              @back="pickTab('more')"
+            >
               <live-pause v-if="pause" :pause="pause" :data-from="dataFrom" />
+              <more-list
+                v-if="active === 'more'"
+                :machine="machine"
+                :machine-paused="live.pauses.machine.value !== undefined"
+                :safety="safety.state.value"
+                @pick="pickTab"
+              />
               <safety-list
-                v-if="active === 'safety'"
+                v-else-if="active === 'safety'"
                 :state="safety.state.value"
                 :session="session"
                 :selected="wide ? safetyPick.picked.value?.id : undefined"
@@ -170,7 +255,7 @@ function closeSheet() {
             </kit-screen>
           </template>
           <template #tabs>
-            <kit-tabs :tabs="tabs" :active="active" @pick="active = $event" />
+            <kit-tabs :tabs="tabs" :active="activeTab" @pick="pickTab" />
           </template>
           <template #detail>
             <kit-detail

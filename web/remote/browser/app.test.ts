@@ -54,17 +54,30 @@ async function checkFrameDetails(page: Page, { width }: Setting) {
 }
 
 async function visitScreen(page: Page, setting: Setting, screen: ScreenCheck) {
-  if (screen.tab) {
+  if (screen.viaMore && setting.width < 700) {
+    await page.locator("nav button").last().click();
+    await page.getByRole("button", { name: new RegExp(`^${screen.tab}`) }).click();
+  } else if (screen.tab) {
     await page.getByRole("button", { name: screen.tab, exact: true }).click();
   }
 
   await page.getByText(screen.ready).waitFor();
   await checkLook(page, setting.colorScheme === "dark");
   await openRow(page, setting, screen);
+
+  if (screen.viaMore && setting.width < 700) {
+    await page.locator("button.k-navbar-back-link").click();
+    await page
+      .getByText("AI usage, Mac health, watchers")
+      .or(page.getByText("Needs attention"))
+      .first()
+      .waitFor();
+  }
 }
 
 interface ScreenCheck {
   tab?: string;
+  viaMore?: boolean;
   ready: string;
   row: RegExp;
   detail: string;
@@ -74,13 +87,25 @@ const SCREENS: ScreenCheck[] = [
   { ready: "Merges to approve", row: /date picker/, detail: "First free day" },
   { tab: "Agents", ready: "Architects and their workers", row: /tide/, detail: "Worker of Harbor" },
   { tab: "PRs", ready: "Open pull requests", row: /Keep the theme/, detail: "Open on GitHub" },
-  { tab: "Machine", ready: "Background watchers", row: /Swap/, detail: "Normal pressure" },
-  { tab: "Safety", ready: "Remote app is on", row: /Studio iPad/, detail: "2026-12-10" },
+  {
+    tab: "Machine",
+    viaMore: true,
+    ready: "Background watchers",
+    row: /Swap/,
+    detail: "Normal pressure",
+  },
+  {
+    tab: "Safety",
+    viaMore: true,
+    ready: "Remote app is on",
+    row: /Studio iPad/,
+    detail: "2026-12-10",
+  },
 ];
 
 async function visitAllScreens(page: Page, setting: Setting) {
   await page.getByText("Merges to approve").waitFor();
-  assert.equal(await page.locator("nav button").count(), 5);
+  assert.equal(await page.locator("nav button").count(), setting.width < 700 ? 4 : 5);
   assert.deepEqual(await hiddenTabs(page), []);
   await checkFrameDetails(page, setting);
 
@@ -230,6 +255,8 @@ const ADDRESSES = [
   { address: "/pair", signedIn: false, shows: "Pairing code", opens: "/pair" },
   { address: "/pair", signedIn: true, shows: "Merges to approve", opens: "/todo" },
   { address: "/agents", signedIn: true, shows: "2 working", opens: "/agents" },
+  { address: "/machine", signedIn: true, shows: "Background watchers", opens: "/machine" },
+  { address: "/safety", signedIn: true, shows: "Remote app is on", opens: "/safety" },
 ];
 
 function testAddresses(look: Setting["look"], browser: () => Browser) {
