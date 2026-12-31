@@ -43,6 +43,7 @@ test("focus moves into the pushed page heading and back to the row button", asyn
   await view.vm.$nextTick();
   assert.equal(document.activeElement, view.find("h2").element);
   assert.equal(view.find(".kit-push").attributes("inert"), undefined);
+  assert.equal(view.find(".kit-push-back-pill.k-glass").exists(), true);
 
   await view.setProps({ opened: false });
   await view.vm.$nextTick();

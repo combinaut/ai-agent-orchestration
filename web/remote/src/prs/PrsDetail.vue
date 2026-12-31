@@ -25,7 +25,10 @@ const updated = computed(() => updatedOf(list));
     {{ list.unreadable }} unreadable · excluded from the list
   </p>
   <div class="px-safe-4 pb-4">
-    <h3 v-if="item && inPush" class="mt-3 px-1 text-[1.25rem] leading-snug font-bold wrap-anywhere">
+    <h3
+      v-if="item && inPush"
+      class="mt-3 text-start text-[1.5rem] leading-tight font-bold tracking-tight wrap-anywhere"
+    >
       {{ item.title }}
     </h3>
     <p v-if="item && !inPush" class="mt-1 flex items-center gap-2 wrap-anywhere">

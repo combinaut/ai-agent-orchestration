@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { kNavbarBackLink, kPage } from "konsta/vue";
+import { kGlass, kNavbarBackLink, kPage } from "konsta/vue";
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
 const EDGE_PX = 36;
@@ -131,14 +131,16 @@ function onUp() {
         :class="band !== undefined ? ['kit-push-banded', `band-${band}`] : undefined"
       >
         <div class="kit-push-bar">
-          <k-navbar-back-link
-            component="button"
-            type="button"
-            :text="backLabel"
-            show-text
-            class="kit-push-back"
-            @click="emit('close')"
-          />
+          <k-glass class="kit-push-back-pill">
+            <k-navbar-back-link
+              component="button"
+              type="button"
+              :text="backLabel"
+              show-text
+              class="kit-push-back"
+              @click="emit('close')"
+            />
+          </k-glass>
           <div class="kit-push-title-wrap">
             <h2 :id="id" ref="heading" tabindex="-1" class="kit-focus-target kit-push-title">
               {{ title }}

@@ -121,9 +121,13 @@
     position: sticky;
     top: 0;
     z-index: 20;
-    padding-top: max(12px, var(--k-safe-area-top));
+    padding-top: calc(var(--k-safe-area-top) + 8px);
     background-color: var(--kit-surface);
     border-bottom: 0.5px solid var(--k-hairline-color);
+
+    .k-material & {
+      padding-top: max(8px, var(--k-safe-area-top));
+    }
   }
 
   .kit-push-banded {
@@ -131,23 +135,31 @@
   }
 
   .kit-push-bar {
-    @apply grid min-h-11 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 px-safe-2 pb-2;
+    @apply grid min-h-11 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2 px-safe-4 pb-2;
 
     .k-material & {
       @apply flex min-h-14 items-center gap-2 px-safe-2 pb-2;
     }
   }
 
-  .kit-push-back {
-    @apply relative z-10 flex-none justify-self-start text-[#0065d4] dark:text-[#409cff];
+  .kit-push-back-pill {
+    @apply relative z-10 flex h-11 flex-none items-center justify-center justify-self-start rounded-full;
 
     .k-material & {
-      @apply text-md-light-on-surface dark:text-md-dark-on-surface;
+      display: contents;
+    }
+  }
+
+  .kit-push-back {
+    @apply h-full px-4 text-black dark:text-white;
+
+    .k-material & {
+      @apply px-2 text-md-light-on-surface dark:text-md-dark-on-surface;
     }
   }
 
   .kit-push-title-wrap {
-    @apply min-w-0 overflow-hidden text-center;
+    @apply flex min-h-11 min-w-0 flex-col justify-center overflow-hidden text-center;
 
     .k-material & {
       @apply flex-1 text-start;
@@ -171,7 +183,7 @@
   }
 
   .kit-push-spacer {
-    @apply hidden w-14 min-[360px]:block;
+    @apply hidden w-12 min-[380px]:block;
 
     .k-material & {
       display: none;
@@ -372,7 +384,18 @@ html.kit-sheet-open .kit-app {
 }
 
 .k-ios .kit-screen .k-navbar {
+  padding-top: calc(var(--k-safe-area-top) + 8px);
   letter-spacing: -0.02em;
+}
+
+.k-ios .kit-push-back {
+  color: #000;
+}
+
+@media (prefers-color-scheme: dark) {
+  .k-ios .kit-push-back {
+    color: #fff;
+  }
 }
 
 .k-ios .kit-screen .k-list {
