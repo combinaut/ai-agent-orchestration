@@ -107,10 +107,11 @@ if (activeRoot && screenName) {
     let selectedId = activeRoot.querySelector(".on[data-id]")?.dataset.id || null;
 
     function syncBanner(root) {
-        const alertBanner = root.querySelector('p.banner[role="alert"]');
+        const banners = root.querySelectorAll("p.banner");
+        const alertBanner = banners.length > 0;
         if (dBanner) {
-            const nodes = alertBanner ? Array.from(alertBanner.childNodes, (n) => n.cloneNode(true)) : [];
-            dBanner.replaceChildren(...nodes);
+            const nodes = agentsRoot ? Array.from(banners[0]?.childNodes || []) : Array.from(banners);
+            dBanner.replaceChildren(...nodes.map((node) => node.cloneNode(true)));
         }
         if (dMeta) dMeta.classList.toggle("stale", Boolean(alertBanner));
         return alertBanner;
@@ -152,11 +153,11 @@ if (activeRoot && screenName) {
     function syncTodoDetail(card) {
         if (!dTop || !dMeta) return;
         const stamp = todoRoot.querySelector("header time[datetime]");
-        const alertBanner = syncBanner(todoRoot);
+        syncBanner(todoRoot);
         if (!card) {
             dTop.className = "top b14";
-            dName.textContent = alertBanner ? "To-do list unavailable" : "Nothing needs you right now";
-            dRole.textContent = alertBanner ? "Check the Mac" : "All clear";
+            dName.textContent = todoRoot.querySelector(".empty-title")?.textContent || "Select an item";
+            dRole.textContent = "";
             dMeta.hidden = true;
             return;
         }
@@ -169,6 +170,9 @@ if (activeRoot && screenName) {
         if (card.dataset.age) appendMeta(dMeta, "Waiting", card.dataset.age);
         const choices = card.querySelector("ol.choices");
         if (choices) appendMeta(dMeta, "Choices", choices.cloneNode(true));
+        for (const hint of card.querySelectorAll("[data-field]")) {
+            appendMeta(dMeta, hint.dataset.field, hint.textContent);
+        }
         const tag = card.querySelector("p.tag");
         if (tag) {
             const span = document.createElement("span");
@@ -225,6 +229,7 @@ if (activeRoot && screenName) {
     function connected() {
         clearOpenTimer();
         retries = 0;
+        activeRoot.classList.remove("paused");
         setNote("", false);
     }
 
@@ -249,7 +254,7 @@ if (activeRoot && screenName) {
 
     function markReconnecting(text, withReload) {
         const stamp = activeRoot.querySelector("header time")?.textContent;
-        for (const el of activeRoot.querySelectorAll(".group, .card")) el.classList.add("stale");
+        activeRoot.classList.add("paused");
         if (dMeta) dMeta.classList.add("stale");
         setNote(stamp ? `${text} Showing data from ${stamp}.` : text, withReload);
     }

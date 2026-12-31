@@ -111,7 +111,7 @@ fn css_preserves_contrast_wrap_and_stripe_widths() {
 }
 
 #[test]
-fn fragment_caps_large_agent_lists_within_64_kib() {
+fn fragment_caps_large_agent_lists_within_36_kib() {
     let groups: Vec<_> = (0..128)
         .map(|i| AgentGroup {
             band: u8::try_from(i % 16).unwrap(),

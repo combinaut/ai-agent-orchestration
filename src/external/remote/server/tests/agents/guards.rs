@@ -142,22 +142,42 @@ fn open_screen_stream(addr: SocketAddr, cookie: &str, screen: &str) -> Client {
 
 #[test]
 fn unified_stream_enforces_screen_validation_and_cross_screen_device_cap() {
-    let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
-    run_agents(source, Duration::from_secs(30), |addr, own| {
+    let count = Arc::new(std::sync::atomic::AtomicUsize::new(3));
+    let source = badge_source(count.clone());
+    run_multi(source, Duration::from_secs(30), move |addr, own| {
         let browser = Browser::signed_in(addr, own);
         assert_eq!(status(&browser.get("stream?screen=bogus")), "400");
         assert_eq!(status(&browser.get("stream")), "400");
 
         let mut todo_stream = open_screen_stream(addr, &browser.cookie, "todo");
-        let first = read_until(&mut todo_stream, "event: badge");
+        let first = read_until(&mut todo_stream, "event: badge\ndata: 3\n");
+        assert!(first.contains("event: badge\ndata: 3\n"));
+        count.store(0, std::sync::atomic::Ordering::Relaxed);
+        let next = read_until(&mut todo_stream, "event: badge\ndata: 0\n");
+        assert!(next.contains("event: badge\ndata: 0\n"));
         assert!(first.contains("event: todo\n") && first.contains("event: badge\n"));
         assert_eq!(status(&browser.get("stream?screen=agents")), "429");
         assert_eq!(status(&browser.get("stream?screen=safety")), "429");
 
         drop(todo_stream);
-        std::thread::sleep(Duration::from_millis(150));
+        assert!(
+            own.app
+                .agents
+                .wait_active_streams(0, Duration::from_secs(2))
+        );
         let mut safety_stream = open_screen_stream(addr, &browser.cookie, "safety");
         let safety_ev = read_until(&mut safety_stream, "event: badge");
         assert!(safety_ev.contains("event: badge\n") && !safety_ev.contains("event: agents\n"));
     });
+}
+
+fn badge_source(current: Arc<std::sync::atomic::AtomicUsize>) -> MultiSource {
+    Box::new(move |now| {
+        let mut todo = crate::domain::remote::todo::empty(now);
+        todo.omitted = current.load(std::sync::atomic::Ordering::Relaxed);
+        Collected {
+            agents: Ok(sample_snapshot("Coordinator", now)),
+            todo: Ok(todo),
+        }
+    })
 }

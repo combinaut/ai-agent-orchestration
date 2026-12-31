@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     domain::remote::agents::{AgentRow, AgentState, AgentsSnapshot, AiFamily, Role, SourceStatus},
     external::remote::pages,
-    watchers::remote::{AgentsHub, Source},
+    watchers::remote::{AgentsHub, Collected, MultiSource, Source},
 };
 
 fn sample_snapshot(name: &str, now_utc: u64) -> AgentsSnapshot {
@@ -32,7 +32,7 @@ fn sample_snapshot(name: &str, now_utc: u64) -> AgentsSnapshot {
 fn build_own(
     addr: SocketAddr,
     home: &tempfile::TempDir,
-    source: Source,
+    source: MultiSource,
     stream_max: Duration,
 ) -> (Own, AgentsHub) {
     let site = Site::new(addr.port(), Some((HOST.into(), "owner@example.org".into()))).unwrap();
@@ -41,9 +41,10 @@ fn build_own(
     let log = Log::new(folder.clone(), MAX_PAGES).into();
     let name = Some("Phone 1".parse().unwrap());
     let (auth, code) = auth::Auth::new(phone(1).site(), file(), log, name, clock::now()).unwrap();
-    let hub = AgentsHub::start(
+    let hub = AgentsHub::start_all(
         source,
         Arc::new(pages::agents::fragment),
+        Arc::new(pages::todo::fragment),
         Duration::from_millis(50),
         Arc::new(|| 1_767_180_000),
     );
@@ -59,6 +60,21 @@ fn build_own(
 
 fn run_agents(
     source: Source,
+    stream_max: Duration,
+    test: impl FnOnce(SocketAddr, &Own) + Send + 'static,
+) {
+    run_multi(
+        Box::new(move |now| Collected {
+            agents: source(now),
+            todo: Ok(crate::domain::remote::todo::empty(now)),
+        }),
+        stream_max,
+        test,
+    )
+}
+
+fn run_multi(
+    source: MultiSource,
     stream_max: Duration,
     test: impl FnOnce(SocketAddr, &Own) + Send + 'static,
 ) {

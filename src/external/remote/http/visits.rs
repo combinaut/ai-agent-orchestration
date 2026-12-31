@@ -83,7 +83,7 @@ pub(super) async fn todo(
     let Some(visitor) = visitor(&app, &session, Sessions::remaining).await? else {
         return Ok(to_start());
     };
-    let page = pages::todo::page(&visitor.signed(), &published.todo);
+    let page = pages::todo::page(&visitor.signed(), &published);
     Ok(answer(page))
 }
 

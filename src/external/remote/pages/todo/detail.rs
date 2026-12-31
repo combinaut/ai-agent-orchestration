@@ -56,25 +56,8 @@ fn detail_meta(first: Option<&TodoItem>, updated: Option<u64>) -> Html {
     }
 }
 
-fn detail_banner(status: TodoStatus) -> Html {
-    html! {
-        p class="banner" id="d-banner" role="alert" {
-            @match status {
-                TodoStatus::Stale { last_ok_utc } => {
-                    "To-do data unreachable — last updated " (time_tag(last_ok_utc))
-                }
-                TodoStatus::Unavailable { since_utc } => {
-                    "Cannot read to-do data (since " (time_tag(since_utc)) ")"
-                }
-                TodoStatus::Live => {}
-            }
-        }
-    }
-}
-
 pub(crate) fn detail_html(snap: &TodoSnapshot) -> Html {
     let first = snap.all_items().next();
-    let unavailable = matches!(snap.status, TodoStatus::Unavailable { .. });
     let updated = match snap.status {
         TodoStatus::Live => Some(snap.captured_utc),
         TodoStatus::Stale { last_ok_utc } => Some(last_ok_utc),
@@ -86,8 +69,11 @@ pub(crate) fn detail_html(snap: &TodoSnapshot) -> Html {
             item.title.as_str(),
             format!("{} · {}", item.kind.label(), item.owner),
         ),
-        None if unavailable => ("b14", "To-do list unavailable", "Check the Mac".into()),
-        None => ("b14", "Nothing needs you right now", "All clear".into()),
+        None => (
+            "b14",
+            super::empty_title(snap).unwrap_or("Select an item"),
+            String::new(),
+        ),
     };
     html! {
         section id="d" aria-label="To-do details" {
@@ -95,7 +81,7 @@ pub(crate) fn detail_html(snap: &TodoSnapshot) -> Html {
                 h2 id="d-name" { (title) }
                 p class="role" id="d-role" { (role) }
             }
-            (detail_banner(snap.status))
+            div id="d-banner" { (super::banners_html(snap)) }
             (detail_meta(first, updated))
             p class="ro" { "Read-only view. Answer questions or approve merges on the Mac." }
         }

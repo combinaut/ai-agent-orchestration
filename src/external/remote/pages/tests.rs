@@ -13,7 +13,7 @@ const SIGNED: Signed<'_> = Signed {
     left: Duration::from_secs(9),
 };
 
-fn device(seed: u8, name: &str) -> Listed {
+pub(super) fn device(seed: u8, name: &str) -> Listed {
     Listed {
         name: name.parse().unwrap(),
         id: DeviceId::from_random([seed; 16]),
@@ -21,7 +21,7 @@ fn device(seed: u8, name: &str) -> Listed {
     }
 }
 
-fn entry(secs: u64, event: &str, device: Option<String>) -> Entry {
+pub(super) fn entry(secs: u64, event: &str, device: Option<String>) -> Entry {
     Entry {
         time: clock::utc(secs),
         event: event.into(),

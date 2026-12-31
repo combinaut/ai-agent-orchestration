@@ -161,7 +161,7 @@ fn render_fragment(snap: &AgentsSnapshot) -> Html {
     }
 }
 
-/// Renders the agents HTML fragment capped at 64 KiB for SSE delivery.
+/// Renders the agents HTML fragment capped at 36 KiB for SSE delivery.
 pub(crate) fn fragment(snap: &AgentsSnapshot) -> String {
     let mut trimmed = snap.clone();
     loop {
