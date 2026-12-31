@@ -55,7 +55,7 @@ async function reconnect(newest: () => FakeStream) {
   vi.useRealTimers();
 }
 
-test("the To do badge waits for its own feed, also beside a fresh screen", async () => {
+test("the To do badge keeps its last number until its own feed sends a new one", async () => {
   history.replaceState(null, "", "/prs");
   const { app, newest } = await openApp({ [CHECK]: [signedIn(), signedIn()] });
   newest().send("todo", list);
@@ -68,11 +68,11 @@ test("the To do badge waits for its own feed, also beside a fresh screen", async
   newest().send("prs", fullPrs);
   await flushPromises();
   assert.equal(app.find(".kit-mark-okay").exists(), true);
-  assert.equal(badge(), false);
-
-  newest().send("todo", list);
-  await flushPromises();
   assert.equal(badge(), true);
+
+  newest().send("todo", empty);
+  await flushPromises();
+  assert.equal(app.find("nav button").text(), "To do");
 });
 
 test("an open detail and its focus stay across a normal reconnect, marked as paused", async () => {
@@ -163,10 +163,18 @@ const OLD = {
   focus: true,
   mark: true,
   checks: false,
-  badge: false,
+  badge: true,
   signIn: false,
 };
-const CLEARED = { ...OLD, rows: false, detail: false, focus: false, mark: false, signIn: true };
+const CLEARED = {
+  ...OLD,
+  badge: false,
+  rows: false,
+  detail: false,
+  focus: false,
+  mark: false,
+  signIn: true,
+};
 
 /** Moves the wall clock alone, as a sleeping phone does. */
 function moveClock(ms: number) {
@@ -194,7 +202,7 @@ test("a return in time keeps rows, detail and focus, marked until new data", asy
   newest().send("prs", fullPrs);
   await flushPromises();
   assert.equal(app.find(".kit-mark-okay").exists(), true);
-  assert.equal(app.find("nav button").text(), "To do");
+  assert.match(app.find("nav button").text(), /99\+/);
   newest().send("todo", list);
   await flushPromises();
   assert.match(app.find("nav button").text(), /99\+/);

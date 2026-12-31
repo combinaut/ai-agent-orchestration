@@ -95,13 +95,10 @@ const openCards = ref(new Set<string>());
 let morePage: View = "more";
 const safety = useSafety(session);
 
-const todoCount = computed(() =>
-  todo.value && !live.pauses.todo.value ? openCount(todo.value) : 0,
-);
+/** The count and the red dot keep their last value while the stream is paused. */
+const todoCount = computed(() => (todo.value ? openCount(todo.value) : 0));
 const moreAlert = computed(
-  () =>
-    machineProblem(machine.value, live.pauses.machine.value !== undefined) ||
-    safetyProblem(safety.state.value, safety.pause.value !== undefined),
+  () => machineProblem(machine.value, false) || safetyProblem(safety.state.value, false),
 );
 const tabs = computed(() => {
   const source = wide.value ? ALL_TABS : NARROW_TABS;

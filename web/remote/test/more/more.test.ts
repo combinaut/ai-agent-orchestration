@@ -140,7 +140,7 @@ test("More tab mark tracks live, stale, paused, and unavailable Machine data", a
 
   newest().fail(FakeStream.CONNECTING);
   await flushPromises();
-  assert.equal(hasMark(), false);
+  assert.equal(hasMark(), true);
 });
 
 test("More tab mark tracks failed, problem, and recovered Safety data", async () => {
@@ -174,7 +174,7 @@ async function show(state: DocumentVisibilityState) {
   await flushPromises();
 }
 
-test("More and its mark show no problem from old data after a return", async () => {
+test("More names no problem from old data after a return, and its mark keeps the last known one", async () => {
   history.replaceState(null, "", "/");
   const { app, newest } = await openApp(
     { "/api/session": [signedIn(), signedIn()], "/api/safety": [json(fullLog)] },
@@ -191,12 +191,13 @@ test("More and its mark show no problem from old data after a return", async () 
 
   await show("hidden");
   await show("visible");
-  assert.equal(marks(), 0);
+  assert.equal(app.findAll(".kit-warn-text").length, 0);
+  assert.equal(marks(), 1);
   assert.doesNotMatch(app.text(), /over its limit|log is full/);
   assert.match(app.text(), /Showing data from/);
 
   newest().send("machine", healthyMachine);
   await flushPromises();
-  assert.equal(marks(), 0);
+  assert.equal(marks(), 1);
   assert.doesNotMatch(app.text(), /Showing data from/);
 });
