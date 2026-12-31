@@ -192,3 +192,6 @@ fn reopen_requires_the_same_login() {
     g.key(b'q');
     assert_eq!(g.end(), Some(0));
 }
+
+#[path = "monitor.rs"]
+mod monitor;

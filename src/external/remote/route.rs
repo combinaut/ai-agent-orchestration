@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io;
 
-const FILE: &str = "route.json";
+pub(super) const FILE: &str = "route.json";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Route {
@@ -56,16 +56,40 @@ fn proxy(data: &Value, host: &str) -> io::Result<String> {
     Ok(url.into())
 }
 
+fn check_sharing(data: &Value) -> io::Result<()> {
+    if data["AllowFunnel"]
+        .as_object()
+        .is_some_and(|flags| flags.values().any(|v| v == true))
+    {
+        return Err(io::Error::other(
+            "Tailscale Funnel is on. Turn off Funnel before retrying, or quit.",
+        ));
+    }
+    if let Some(port) = data["TCP"].as_object().and_then(|ports| {
+        ports
+            .keys()
+            .filter_map(|key| key.parse::<u16>().ok())
+            .find(|port| *port != 443)
+    }) {
+        return Err(io::Error::other(format!(
+            "Tailscale Serve also uses port {port}. Stop that service before retrying, or quit."
+        )));
+    }
+    Ok(())
+}
+
 pub(super) fn read(data: &Value, host: &str) -> io::Result<Route> {
     if data.is_null() || data == &json!({}) {
         return Ok(Route::Free);
     }
+    check_sharing(data)?;
     if let Some(children) = data.get("Foreground") {
         let children = children.as_object().ok_or_else(unknown)?;
         if children.len() != 1 || data.as_object().map(serde_json::Map::len) != Some(1) {
             return Err(unknown());
         }
         let config = children.values().next().ok_or_else(unknown)?;
+        check_sharing(config)?;
         return proxy(config, host).map(Route::Live);
     }
     proxy(data, host).map(Route::Private)

@@ -1,5 +1,8 @@
 use super::{App, Control, Route, Serve, Site, Status, Ui, io, route, status};
-use crate::external::remote::tailscale::control::Lease;
+use crate::external::remote::tailscale::control::{
+    Lease, ProbeError,
+    ProbeError::{Changed, Miss},
+};
 use std::time::{Duration, Instant};
 
 pub(super) fn identity(site: &Site) -> io::Result<()> {
@@ -25,39 +28,38 @@ pub(super) fn install(ui: &mut Ui, lease: Lease, app: &App, port: u16) {
         if Instant::now() < next {
             return Ok(());
         }
-        missed = match check(&mut live, &site, port) {
-            Ok(true) => 0,
-            Ok(false) => missed.saturating_add(1),
-            Err(error) => {
-                ui.route_warning = false;
+        ui.route_warning = None;
+        match check(&mut live, &site, port) {
+            Ok(()) => missed = 0,
+            Err(Miss(error)) => {
+                missed = missed.saturating_add(1);
+                ui.route_warning = (missed >= 3).then(|| error.to_string());
+            }
+            Err(Changed(error)) => {
                 drop(live.take());
                 live = Some(reopen(ui, &site, port, error)?);
-                0
+                missed = 0;
             }
-        };
-        ui.route_warning = missed >= 3;
+        }
         next = Instant::now() + Duration::from_secs(2);
         Ok(())
     }));
 }
 
-fn check(lease: &mut Option<Lease>, site: &Site, port: u16) -> io::Result<bool> {
+fn check(lease: &mut Option<Lease>, site: &Site, port: u16) -> Result<(), ProbeError> {
     if let Some(child) = lease
-        && child.ended()?
+        && child.ended().map_err(Changed)?
     {
-        return Err(io::Error::other(
+        return Err(Changed(io::Error::other(
             "Tailscale Serve stopped. Press r to reopen the private route.",
-        ));
+        )));
     }
-    let Ok(current) = Serve.status(&site.host) else {
-        return Ok(false);
-    };
-    if current != Route::Live(route::target(port)) {
-        return Err(io::Error::other(
+    if Serve::probe(&site.host)? != Route::Live(route::target(port)) {
+        return Err(Changed(io::Error::other(
             "The private route changed or closed. Press r to reopen it if free.",
-        ));
+        )));
     }
-    Ok(true)
+    Ok(())
 }
 
 fn reopen(ui: &mut Ui, site: &Site, port: u16, mut error: io::Error) -> io::Result<Lease> {

@@ -87,5 +87,14 @@ pub(super) fn parse(data: &Value) -> io::Result<Status> {
     }))
 }
 
+fn serve_config(bytes: &[u8]) -> io::Result<Value> {
+    serde_json::from_slice::<Value>(bytes)
+        .ok()
+        .filter(|value| value.is_object() || value.is_null())
+        .ok_or_else(|| {
+            io::Error::other("Cannot read Tailscale Serve status. Check Tailscale and try again.")
+        })
+}
+
 #[cfg(test)]
 mod tests;

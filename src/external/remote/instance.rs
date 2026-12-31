@@ -69,7 +69,7 @@ pub(super) fn end(folder: &Folder) -> io::Result<Off> {
             Ok(()) | Err(Errno::SRCH) => off = done,
             Err(e) => return Err(e.into()),
         }
-        let wait = if signal == Signal::TERM && folder.path("route.json").exists() {
+        let wait = if signal == Signal::TERM && folder.path(super::route::FILE).exists() {
             Duration::from_secs(12)
         } else {
             END_WAIT

@@ -81,21 +81,38 @@ pub(crate) fn watch() -> io::Result<()> {
     Ok(())
 }
 
+pub(in crate::external::remote) enum ProbeError {
+    Miss(io::Error),
+    Changed(io::Error),
+}
+
+impl Serve {
+    pub(in crate::external::remote) fn probe(host: &str) -> Result<Route, ProbeError> {
+        use ProbeError::{Changed, Miss};
+        let Status::Ready(id) = status().map_err(Miss)? else {
+            return Err(Changed(io::Error::other(
+                "Sign in to Tailscale and try again.",
+            )));
+        };
+        if id.host != host {
+            return Err(Changed(io::Error::other(format!(
+                "The Mac name changed. Restore {host:?} in Tailscale, then run orch remote off. To keep the new name, check Serve, restore any previous proxy manually and move {} aside.",
+                route::FILE
+            ))));
+        }
+        let bytes = command(&["serve", "status", "--json"]).map_err(Miss)?;
+        let config = super::serve_config(&bytes).map_err(Miss)?;
+        route::read(&config, host).map_err(Changed)
+    }
+}
+
 impl Control for Serve {
     type Guard = Lease;
 
     fn status(&self, host: &str) -> io::Result<Route> {
-        let Status::Ready(id) = status()? else {
-            return Err(io::Error::other("Sign in to Tailscale and try again."));
-        };
-        if id.host != host {
-            return Err(io::Error::other(format!(
-                "The Mac name changed. Restore {host:?} in Tailscale, then run orch remote off. To keep the new name, check Serve, restore any previous proxy manually and move route.json aside."
-            )));
-        }
-        let bytes = command(&["serve", "status", "--json"])?;
-        let config = serde_json::from_slice(&bytes).map_err(|_| route::unknown())?;
-        route::read(&config, host)
+        Self::probe(host).map_err(|error| match error {
+            ProbeError::Changed(e) | ProbeError::Miss(e) => e,
+        })
     }
 
     fn off(&self) -> io::Result<()> {

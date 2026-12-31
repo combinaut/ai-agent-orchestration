@@ -150,7 +150,11 @@ fn active(ui: &mut Ui, folder: &Folder, app: &App, approved: &Route, port: u16) 
 }
 
 fn finish(close: impl FnOnce() -> io::Result<()>, stop: impl FnOnce()) -> io::Result<()> {
-    let result = close();
+    let result = close().map_err(|error| {
+        io::Error::other(format!(
+            "{error} When Tailscale works again, run orch remote off to finish recovery."
+        ))
+    });
     stop();
     result
 }
