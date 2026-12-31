@@ -30,7 +30,7 @@ impl Live {
         paths: &Paths,
         agents: &mut [Value],
     ) -> Result<Self, String> {
-        Self::poll(paths, agents, &Default::default())
+        Self::poll(paths, agents, &questions::remote::Context::default())
     }
 
     pub(in crate::external::remote) fn poll(
@@ -58,7 +58,7 @@ impl Live {
         Ok(Self {
             panes: super::stuck::Panes {
                 rows: panes,
-                owners: Default::default(),
+                owners: std::collections::HashMap::new(),
             },
             questions: complete.then_some(rows),
         })

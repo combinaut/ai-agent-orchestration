@@ -160,7 +160,10 @@ fn stuck_workers_use_roster_names_and_owner_labels() {
     let mut cache = crate::external::remote::todo::Readings::default();
     let snap = cache.collect(
         &paths,
-        Some((&Default::default(), Default::default())),
+        Some((
+            &crate::domain::settings::Values::new(),
+            crate::domain::agents::name_format::NameFormat::default(),
+        )),
         Some(live),
         10,
     );

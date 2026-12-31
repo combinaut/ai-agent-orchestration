@@ -13,11 +13,17 @@ fn parked_and_cancelled_questions_leave_the_record_intact() {
     fs::create_dir_all(&dir).unwrap();
     let status = dir.join("workspace-w3.md");
     fs::write(&status, "Paused: parked workspace=w3\n").unwrap();
-    assert!(ctx.checks().read(&paths, &agent).unwrap().is_empty());
+    assert_eq!(
+        ctx.checks().read(&paths, &agent).unwrap(),
+        Vec::<String>::new()
+    );
     fs::write(status, "Active\n").unwrap();
     fs::write(&bin, "#!/bin/sh\nprintf '───\\n❯ draft\\n───\\n'\n").unwrap();
     fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
-    assert!(ctx.checks().read(&paths, &agent).unwrap().is_empty());
+    assert_eq!(
+        ctx.checks().read(&paths, &agent).unwrap(),
+        Vec::<String>::new()
+    );
     assert!(file.exists());
 }
 

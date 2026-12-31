@@ -47,14 +47,18 @@ function visibilityFor(window: Window) {
   };
 }
 
+function pageMarkup(screen: string) {
+  return `<meta name="csrf"><nav><a href="/agents">Agents</a></nav>
+    <div id="${screen}-root">${rows}</div><span id="todo-badge"></span>
+    <div id="stream-note" role="status"></div>
+    <button id="signout"></button><p id="signout-status" role="status"></p>${["top", "name", "role", "meta", "dot", "state", "ai", "time"].map((id) => `<div id="d-${id}"></div>`).join("")}`;
+}
+
 function start(screen = "agents") {
   vi.useFakeTimers();
   const window = new Window();
   const { document, DOMParser, CSS } = window;
-  document.body.innerHTML = `<meta name="csrf"><nav><a href="/agents">Agents</a></nav>
-    <div id="${screen}-root">${rows}</div><span id="todo-badge"></span>
-    <div id="stream-note" role="status"></div>
-    <button id="signout"></button><p id="signout-status" role="status"></p>${["top", "name", "role", "meta", "dot", "state", "ai", "time"].map((id) => `<div id="d-${id}"></div>`).join("")}`;
+  document.body.innerHTML = pageMarkup(screen);
   const { Source, streams } = sources(window);
   const reload = vi.fn<() => void>();
   const replace = vi.fn<(url: string) => void>();

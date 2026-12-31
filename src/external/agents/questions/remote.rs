@@ -15,6 +15,7 @@ use std::{
 pub(crate) struct Context {
     status: Option<PathBuf>,
     probe: Option<(String, PathBuf)>,
+    budget: Duration,
 }
 
 impl Context {
@@ -26,6 +27,7 @@ impl Context {
         Self {
             status: Some(status_file::directory(paths.claude.root(), dir)),
             probe: Some((bin, socket.into())),
+            budget: Duration::from_millis(200),
         }
     }
 
@@ -33,6 +35,7 @@ impl Context {
     pub(crate) fn for_test(paths: &Paths, bin: String) -> Self {
         Self {
             status: Some(status_file::directory(paths.claude.root(), "")),
+            budget: Duration::from_secs(5),
             probe: Some((bin, paths.claude.home().join("fake.sock"))),
         }
     }
@@ -40,7 +43,7 @@ impl Context {
     pub(crate) fn checks(&self) -> Checks<'_> {
         Checks {
             context: self,
-            end: Instant::now() + Duration::from_millis(200),
+            end: Instant::now() + self.budget,
             remaining: 8,
         }
     }
@@ -91,8 +94,7 @@ impl Checks<'_> {
         let command = subprocess::Exec::cmd(bin)
             .env("HERDR_SOCKET_PATH", socket)
             .args(["pane", "read", pane, "--source", "visible", "--ansi"]);
-        let bytes = super::super::command::read(command, timeout)
-            .map_err(|_| io::Error::other("pane unavailable"))?;
+        let bytes = super::super::command::read(command, timeout).map_err(io::Error::other)?;
         let screen = std::str::from_utf8(&bytes).map_err(io::Error::other)?;
         Ok(crate::domain::agents::composer::typed(screen).is_some())
     }

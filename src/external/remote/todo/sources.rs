@@ -54,12 +54,16 @@ fn watcher_failures_recover_independently() {
         fs::File::create(dir.join(format!("{name}.heartbeat")))
             .unwrap()
             .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(at))
-            .unwrap()
+            .unwrap();
     };
     touch("todo", 1000);
     touch("workers", 1);
-    assert!(!poll(901).is_stale());
-    assert_eq!(poll(902).failures, [("Worker watcher", 902)]);
+    let fresh = poll(901);
+    let late = poll(902);
+    assert!(!fresh.is_stale());
+    assert!(late.is_stale());
+    assert!(!fresh.same_view(&late));
+    assert_eq!(late.failures, [("Worker watcher", 902)]);
     assert_eq!(poll(1901).failures.len(), 2);
     touch("workers", 1902);
     assert_eq!(poll(1902).failures, [("To-do watcher", 1901)]);

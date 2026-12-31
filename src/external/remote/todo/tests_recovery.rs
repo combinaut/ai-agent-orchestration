@@ -74,6 +74,10 @@ fn one_question_per_pane_across_live_and_published_rows() {
     let snap = poll(&mut cache, &paths, Some(live), 6);
     assert_eq!(snap.failures, [("Pane questions", 6)]);
     assert_eq!(snap.questions[0].title, "Proceed?");
+    let mut closed = Live::read(&paths, &mut []).unwrap();
+    closed.questions = None;
+    let snap = poll(&mut cache, &paths, Some(closed), 7);
+    assert_eq!(snap.total_count(), 0);
 }
 
 #[test]

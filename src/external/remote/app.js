@@ -62,7 +62,7 @@ async function signOut() {
 for (const [id, action, failure] of [
     ["pair", pair, "Could not pair. Check the code and try again."],
     ["login", login, "Could not sign in. Try again."],
-    ["signout", signOut, "Could NOT sign out. Try again, or run orch remote off on the Mac."],
+    ["signout", signOut, "Could not sign out. Try again, or run orch remote off on the Mac."],
 ]) {
     const button = document.getElementById(id);
     if (!button) continue;

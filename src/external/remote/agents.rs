@@ -44,7 +44,7 @@ impl Collector {
         Self {
             paths,
             socket,
-            questions: Default::default(),
+            questions: questions::remote::Context::default(),
         }
     }
 

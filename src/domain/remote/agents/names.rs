@@ -25,7 +25,7 @@ impl Names {
             let role = role_for(agent, group, false, lookup);
             let name = lookup.name(agent, role == Role::Worker);
             let tagged = text(&agent["tokens"], "owner");
-            let owner = if group != ws { group } else { tagged };
+            let owner = if group == ws { tagged } else { group };
             if role == Role::Architect && !ws.is_empty() {
                 leads.entry(ws.to_owned()).or_insert_with(|| name.clone());
             }
