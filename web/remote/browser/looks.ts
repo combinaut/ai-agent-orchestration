@@ -109,37 +109,33 @@ export const rootFilled = (page: Page) =>
 /** The brightness from 0 to 1 of each large part's background color, and of each h2's text color. */
 export const brightness = (page: Page) =>
   page.evaluate(() => {
-    const canvas = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
-    if (!canvas) {
+    const brush = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+    if (!brush) {
       throw new Error("no canvas");
     }
-
     const measure = (color: string) => {
-      canvas.clearRect(0, 0, 1, 1);
-      canvas.fillStyle = color;
-      canvas.fillRect(0, 0, 1, 1);
-      const [red = 0, green = 0, blue = 0, alpha = 0] = canvas.getImageData(0, 0, 1, 1).data;
-
+      brush.clearRect(0, 0, 1, 1);
+      brush.fillStyle = color;
+      brush.fillRect(0, 0, 1, 1);
+      const [red = 0, green = 0, blue = 0, alpha = 0] = brush.getImageData(0, 0, 1, 1).data;
       return { light: (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255, alpha };
     };
-
+    const open = document.documentElement.classList.contains("kit-sheet-open");
     const shown = [...document.querySelectorAll("#app *")].filter(
       (part) => part.checkVisibility() && !part.closest("[inert]"),
     );
-    const large = shown.filter((part) => part.clientWidth * part.clientHeight > 20_000);
-    if (!document.documentElement.classList.contains("kit-sheet-open")) {
-      large.push(document.documentElement, document.body);
-    }
-
-    return {
-      backgrounds: large
-        .map((part) => measure(getComputedStyle(part).backgroundColor))
-        .filter(({ alpha }) => alpha > 200)
-        .map(({ light }) => light),
-      titles: shown
-        .filter((part) => part.matches("h2"))
-        .map((part) => measure(getComputedStyle(part).color).light),
-    };
+    const large = shown.filter(
+      (p) => p.clientWidth * p.clientHeight > 20_000 && !(open && p.matches(".kit-app")),
+    );
+    const parts = open ? large : [...large, document.documentElement, document.body];
+    const backgrounds = parts
+      .map((p) => measure(getComputedStyle(p).backgroundColor))
+      .filter(({ alpha }) => alpha > 200)
+      .map(({ light }) => light);
+    const titles = shown
+      .filter((p) => p.matches("h2"))
+      .map((p) => measure(getComputedStyle(p).color).light);
+    return { backgrounds, titles };
   });
 
 /** Names each visible text of the screen that starts within `inset` px of the left window edge. */

@@ -29,7 +29,7 @@ const summaryPrefix = computed(() => (list.failures.length > 0 ? "Partial data Â
 </script>
 
 <template>
-  <p v-if="list.status.kind === 'Live'" class="kit-soft pt-2 px-safe-4 text-sm" aria-live="polite">
+  <p v-if="list.status.kind === 'Live'" class="kit-screen-sub" aria-live="polite">
     {{ summaryPrefix }}
     <kit-time :utc="list.captured_utc" />
   </p>
@@ -107,7 +107,7 @@ const summaryPrefix = computed(() => (list.failures.length > 0 ? "Partial data Â
         </template>
       </k-list-item>
     </kit-list>
-    <p v-if="runs" class="kit-soft px-safe-4 pb-2 text-sm wrap-anywhere">Running: {{ runs }}</p>
+    <p v-if="runs" class="kit-footnote wrap-anywhere">Running: {{ runs }}</p>
 
     <kit-list title="Background watchers">
       <k-list-item
@@ -132,8 +132,6 @@ const summaryPrefix = computed(() => (list.failures.length > 0 ? "Partial data Â
       </k-list-item>
     </kit-list>
 
-    <p v-if="list.omitted > 0" class="kit-soft px-safe-4 pb-4 text-sm">
-      +{{ list.omitted }} more readings not shown
-    </p>
+    <p v-if="list.omitted > 0" class="kit-footnote">+{{ list.omitted }} more readings not shown</p>
   </template>
 </template>

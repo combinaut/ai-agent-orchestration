@@ -4,7 +4,7 @@ import { nextTick, onScopeDispose, ref, useId, useTemplateRef, watch } from "vue
 
 const CLOSE_AFTER_PX = 80;
 const LIGHT_SURFACE = "#f2f2f7";
-const LIGHT_DIMMED = "#858588";
+const LIGHT_DIMMED = "#79797c";
 
 const props = defineProps<{ opened: boolean; title: string }>();
 const emit = defineEmits<{ close: [] }>();
@@ -19,7 +19,9 @@ function syncChrome(opened: boolean) {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"][media*="light"]');
 
   if (meta) {
-    meta.content = opened ? LIGHT_DIMMED : LIGHT_SURFACE;
+    const next = meta.cloneNode(false) as HTMLMetaElement;
+    next.content = opened ? LIGHT_DIMMED : LIGHT_SURFACE;
+    meta.replaceWith(next);
   }
 }
 
@@ -28,7 +30,7 @@ async function open() {
   syncChrome(true);
   await nextTick();
   body.value?.scrollTo(0, 0);
-  heading.value?.focus();
+  heading.value?.focus({ preventScroll: true });
 }
 
 async function close() {
@@ -36,7 +38,7 @@ async function close() {
   await nextTick();
 
   if (back instanceof HTMLElement && back.isConnected) {
-    back.focus();
+    back.focus({ preventScroll: true });
   }
 
   back = null;

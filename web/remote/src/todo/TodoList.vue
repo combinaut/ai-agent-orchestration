@@ -36,7 +36,7 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <p v-if="list.status.kind === 'Live'" class="kit-soft pt-2 px-safe-4 text-sm" aria-live="polite">
+  <p v-if="list.status.kind === 'Live'" class="kit-screen-sub" aria-live="polite">
     {{ summary }}Updated
     <kit-time :utc="list.captured_utc" />
   </p>
@@ -59,8 +59,6 @@ const summary = computed(() => {
     </kit-row>
   </kit-list>
   <kit-empty v-if="empty" :title="empty" :text="emptyText" />
-  <p v-if="list.omitted > 0" class="kit-soft px-safe-4 pb-2">
-    +{{ list.omitted }} more items not shown
-  </p>
-  <p v-if="list.snoozed > 0" class="kit-soft px-safe-4 pb-4">{{ list.snoozed }} snoozed on Mac</p>
+  <p v-if="list.omitted > 0" class="kit-footnote">+{{ list.omitted }} more items not shown</p>
+  <p v-if="list.snoozed > 0" class="kit-footnote">{{ list.snoozed }} snoozed on Mac</p>
 </template>

@@ -10,8 +10,8 @@ const wide = useWide();
     <div
       class="kit-split-left relative flex min-h-0 min-w-0 flex-col overflow-hidden min-[700px]:no-safe-areas-right"
     >
-      <main class="relative min-h-0 flex-1" :aria-label="label">
-        <div class="h-full" :inert="pushed">
+      <main class="relative min-h-0 min-w-0 flex-1 overflow-hidden" :aria-label="label">
+        <div class="relative isolate z-0 h-full" :inert="pushed">
           <slot name="list" />
         </div>
         <slot name="push" />

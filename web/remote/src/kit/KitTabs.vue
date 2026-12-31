@@ -35,7 +35,6 @@ const countText = (count: number) => (count > 99 ? "99+" : String(count));
         component="button"
         :colors="COLORS"
         :active="tab.name === active"
-        :label="tab.label"
         :link-props="{ type: 'button', 'aria-current': tab.name === active ? 'page' : undefined }"
         @click="emit('pick', tab.name)"
       >
@@ -46,10 +45,12 @@ const countText = (count: number) => (count > 99 ? "99+" : String(count));
               {{ countText(tab.count) }}
               <span class="sr-only">open</span>
             </span>
-            <span v-else-if="tab.alert" class="kit-alert-dot">
-              <span class="sr-only">needs attention</span>
-            </span>
+            <span v-else-if="tab.alert" class="kit-alert-dot" aria-hidden="true" />
           </span>
+        </template>
+        <template #label>
+          {{ tab.label }}
+          <span v-if="tab.alert" class="sr-only">needs attention</span>
         </template>
       </k-tabbar-link>
     </k-toolbar-pane>

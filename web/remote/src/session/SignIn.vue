@@ -2,6 +2,7 @@
 import { isPairHere, showAddress } from "#app/address.ts";
 import KitAction from "#app/kit/KitAction.vue";
 import KitField from "#app/kit/KitField.vue";
+import KitIcon from "#app/kit/KitIcon.vue";
 import KitScreen from "#app/kit/KitScreen.vue";
 import { pair, signIn } from "#app/session/passkey.ts";
 import type { Session } from "#app/session/Session.ts";
@@ -52,7 +53,7 @@ const busy = computed(() => signingIn.value || creating.value || isChecking.valu
 
 <template>
   <kit-screen :title="pairing ? 'Pair this device' : 'Sign in'">
-    <main class="mx-auto flex max-w-md flex-col gap-4 p-4">
+    <main class="mx-auto flex max-w-md flex-col gap-4 pt-3 px-safe-4 pb-safe-4">
       <div v-if="unreachable" class="kit-banner mx-0! mt-0!" role="alert">
         The Mac does not answer.
         <button
@@ -64,19 +65,28 @@ const busy = computed(() => signingIn.value || creating.value || isChecking.valu
           Try again
         </button>
       </div>
-      <form v-if="pairing" class="flex flex-col gap-4" @submit.prevent="runPair">
-        <p>Type the code that the Mac shows.</p>
-        <kit-field v-model="code" label="Pairing code" :maxlength="16" />
-        <kit-action label="Create passkey" submit :busy="busy" :error="pairError" />
-      </form>
-      <template v-else>
-        <p v-if="paired" role="status">This device is paired. Now sign in.</p>
-        <p v-else>Sign in with the passkey of this device.</p>
-        <kit-action label="Sign in" :busy="busy" :error="signInError" @run="runSignIn" />
-      </template>
+      <div class="kit-signin-card">
+        <div class="kit-signin-icon" aria-hidden="true">
+          <kit-icon name="safety" />
+        </div>
+        <form v-if="pairing" class="flex flex-col gap-4" @submit.prevent="runPair">
+          <p class="kit-soft text-center text-[15px]">Type the code that the Mac shows.</p>
+          <kit-field v-model="code" label="Pairing code" :maxlength="16" />
+          <kit-action label="Create passkey" submit :busy="busy" :error="pairError" />
+        </form>
+        <template v-else>
+          <p v-if="paired" class="text-center text-[15px] font-medium" role="status">
+            This device is paired. Now sign in.
+          </p>
+          <p v-else class="kit-soft text-center text-[15px]">
+            Sign in with the passkey of this device.
+          </p>
+          <kit-action label="Sign in" :busy="busy" :error="signInError" @run="runSignIn" />
+        </template>
+      </div>
       <button
         type="button"
-        class="kit-link min-h-11 self-center px-3"
+        class="kit-link min-h-11 self-center px-3 text-[15px]"
         :disabled="busy"
         @click="switchForm"
       >

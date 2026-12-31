@@ -22,7 +22,7 @@ const groups = computed(() => list.groups.map(groupRows).filter(isFilled));
 </script>
 
 <template>
-  <p v-if="list.status.kind === 'Live'" class="kit-soft pt-2 px-safe-4 text-sm" aria-live="polite">
+  <p v-if="list.status.kind === 'Live'" class="kit-screen-sub" aria-live="polite">
     {{ workingCount(list) }} working · Updated
     <kit-time :utc="list.captured_utc" />
   </p>
@@ -73,7 +73,5 @@ const groups = computed(() => list.groups.map(groupRows).filter(isFilled));
         : 'Running agents appear here automatically.'
     "
   />
-  <p v-if="list.omitted > 0" class="kit-soft px-safe-4 pb-4">
-    +{{ list.omitted }} more agents not shown
-  </p>
+  <p v-if="list.omitted > 0" class="kit-footnote">+{{ list.omitted }} more agents not shown</p>
 </template>

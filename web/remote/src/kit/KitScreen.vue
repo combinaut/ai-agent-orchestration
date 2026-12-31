@@ -6,8 +6,8 @@ const emit = defineEmits<{ back: [] }>();
 </script>
 
 <template>
-  <k-page>
-    <k-navbar :title="title">
+  <k-page class="kit-screen">
+    <k-navbar large :title="title">
       <template v-if="backLabel" #left>
         <k-navbar-back-link
           component="button"

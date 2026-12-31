@@ -41,6 +41,9 @@ async function openRow(page: Page, { width, colorScheme }: Setting, screen: Scre
   if (screen.push) {
     const push = page.locator(".kit-push");
     await push.getByText(screen.detail, { exact: true }).waitFor();
+    await page.evaluate(() =>
+      Promise.all(document.getAnimations().map(({ finished }) => finished)),
+    );
     await checkLook(page, colorScheme === "dark");
     await push.locator("button.kit-push-back").click();
     await page.locator(".kit-push[inert]").waitFor({ state: "attached" });
@@ -86,7 +89,7 @@ async function visitScreen(page: Page, setting: Setting, screen: ScreenCheck) {
   await openRow(page, setting, screen);
 
   if (screen.viaMore && setting.width < 700) {
-    await page.locator("button.k-navbar-back-link").click();
+    await page.locator(".k-navbar button.k-navbar-back-link").click();
     await page
       .getByText("AI usage, Mac health, watchers")
       .or(page.getByText("Needs attention"))

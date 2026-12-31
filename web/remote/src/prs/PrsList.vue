@@ -29,19 +29,15 @@ const partial = computed(() => list.unreadable > 0 || list.failures.length > 0);
 </script>
 
 <template>
-  <p v-if="list.status.kind === 'Live'" class="kit-soft pt-2 px-safe-4 text-sm" aria-live="polite">
+  <p v-if="list.status.kind === 'Live'" class="kit-screen-sub" aria-live="polite">
     {{ count }} · {{ partial ? "Partial data ·" : "Updated" }}
     <kit-time :utc="list.captured_utc" />
   </p>
-  <p
-    v-else-if="list.status.kind === 'Stale'"
-    class="kit-soft pt-2 px-safe-4 text-sm"
-    aria-live="polite"
-  >
+  <p v-else-if="list.status.kind === 'Stale'" class="kit-screen-sub" aria-live="polite">
     {{ count }} · PR data from
     <kit-time :utc="list.status.data.last_ok_utc" />
   </p>
-  <p v-else-if="list.status.kind === 'Unconfigured'" class="kit-soft pt-2 px-safe-4 text-sm">
+  <p v-else-if="list.status.kind === 'Unconfigured'" class="kit-screen-sub">
     Setup ·
     <kit-time :utc="list.captured_utc" />
   </p>
@@ -64,10 +60,6 @@ const partial = computed(() => list.unreadable > 0 || list.failures.length > 0);
     </kit-row>
   </kit-list>
   <kit-empty v-if="empty" :title="empty" :text="emptyText(list)" />
-  <p v-if="list.omitted > 0" class="kit-soft px-safe-4 pb-2">
-    +{{ list.omitted }} more PRs not shown
-  </p>
-  <p v-if="showNote" class="kit-soft px-safe-4 pb-4 text-sm">
-    CI and the sweep are checked again at the merge.
-  </p>
+  <p v-if="list.omitted > 0" class="kit-footnote">+{{ list.omitted }} more PRs not shown</p>
+  <p v-if="showNote" class="kit-footnote">CI and the sweep are checked again at the merge.</p>
 </template>

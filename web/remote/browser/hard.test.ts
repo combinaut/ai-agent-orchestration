@@ -100,6 +100,9 @@ async function findsNoCut(page: Page, tab: string) {
 
   if (PUSH_SCREENS.has(tab)) {
     const push = page.locator(".kit-push");
+    await page.evaluate(() =>
+      Promise.all(document.getAnimations().map(({ finished }) => finished)),
+    );
     if (tab === "Agents") {
       assert.ok((await push.innerText()).includes(LONG_OWNER), "long owner");
     }

@@ -31,7 +31,7 @@ async function open() {
   back = document.activeElement;
   await nextTick();
   panel.value?.querySelector(".k-page")?.scrollTo(0, 0);
-  heading.value?.focus();
+  heading.value?.focus({ preventScroll: true });
 }
 
 async function close() {
@@ -41,7 +41,7 @@ async function close() {
   await nextTick();
 
   if (back instanceof HTMLElement && back.isConnected) {
-    back.focus();
+    back.focus({ preventScroll: true });
   }
 
   back = null;
