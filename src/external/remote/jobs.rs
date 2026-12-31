@@ -15,6 +15,11 @@ impl Default for Jobs {
 }
 
 impl Jobs {
+    #[cfg(test)]
+    pub(super) fn full(&self) -> bool {
+        self.0.available_permits() == 0
+    }
+
     pub(super) async fn run<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> T + Send + 'static,

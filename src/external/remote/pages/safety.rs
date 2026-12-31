@@ -1,3 +1,5 @@
+pub(in crate::external::remote) mod data;
+
 use super::{Signed, split_page};
 use crate::{
     domain::remote::DeviceId,
@@ -6,6 +8,7 @@ use crate::{
         log::{Entry, Glance},
     },
 };
+use data::{device_label, named};
 use maud::{Html, html};
 use time::OffsetDateTime;
 
@@ -23,15 +26,6 @@ fn capitalize_first(text: &str) -> String {
     out.extend(first.to_uppercase());
     out.push_str(chars.as_str());
     out
-}
-
-fn device_label(device: &Listed) -> String {
-    crate::domain::remote::agents::safe_name(device.name.as_str(), "Device", 64)
-}
-
-fn named(id: &str, devices: &[Listed]) -> String {
-    let device = devices.iter().find(|one| one.id.uuid().to_string() == id);
-    device.map_or_else(|| "A removed device".into(), device_label)
 }
 
 fn entry_time(dt: OffsetDateTime) -> Html {

@@ -1,4 +1,6 @@
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", content = "data")]
 pub(crate) enum BarLevel {
     Normal,
     Warn,
@@ -15,20 +17,24 @@ impl BarLevel {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct LimitBar {
     pub pct: u8,
     pub level: BarLevel,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", content = "data")]
 pub(crate) enum MachineStatus {
     Live,
     Stale { last_ok_utc: u64 },
     Unavailable { since_utc: u64 },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct UsageRow {
     pub id: String,
     pub provider: String,
@@ -40,7 +46,8 @@ pub(crate) struct UsageRow {
     pub bar: Option<LimitBar>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct HostMetric {
     pub id: String,
     pub label: String,
@@ -49,7 +56,9 @@ pub(crate) struct HostMetric {
     pub bar: Option<LimitBar>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", content = "data")]
 pub(crate) enum WatcherHealth {
     Fresh,
     Unavailable,
@@ -57,7 +66,9 @@ pub(crate) enum WatcherHealth {
     Stale(Vec<String>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(remote = "Self")]
 pub(crate) struct MachineSnapshot {
     pub rev: u64,
     pub captured_utc: u64,
@@ -66,6 +77,7 @@ pub(crate) struct MachineSnapshot {
     pub usage: Vec<UsageRow>,
     pub host: Vec<HostMetric>,
     pub active_slots: Vec<String>,
+    pub omitted: usize,
     pub slots_omitted: usize,
     pub watchers: WatcherHealth,
 }

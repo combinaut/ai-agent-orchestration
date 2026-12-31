@@ -46,6 +46,7 @@ pub(crate) fn project(inputs: &MachineInputs<'_>) -> MachineSnapshot {
         usage,
         host,
         active_slots,
+        omitted: 0,
         slots_omitted,
         watchers: inputs.watchers.clone(),
     }
@@ -126,6 +127,7 @@ pub(crate) fn unavailable(since_utc: u64) -> MachineSnapshot {
         usage: Vec::new(),
         host: Vec::new(),
         active_slots: Vec::new(),
+        omitted: 0,
         slots_omitted: 0,
         watchers: WatcherHealth::Unavailable,
     }

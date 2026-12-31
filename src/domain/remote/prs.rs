@@ -15,7 +15,9 @@ pub(crate) const MAX_BRANCH: usize = 80;
 pub(crate) const MAX_CHECK_NAME: usize = 64;
 pub(crate) const MAX_FAILURES: usize = 4;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(remote = "Self")]
 pub(crate) struct PrsSnapshot {
     pub rev: u64,
     pub captured_utc: u64,

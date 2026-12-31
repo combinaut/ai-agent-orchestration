@@ -13,7 +13,9 @@ pub(crate) const MAX_CHOICE: usize = 96;
 pub(crate) const MAX_CHOICES: usize = 9;
 pub(crate) const MAX_AGE: usize = 16;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(remote = "Self")]
 pub(crate) struct TodoSnapshot {
     pub rev: u64,
     pub captured_utc: u64,

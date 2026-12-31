@@ -1,3 +1,5 @@
+pub(super) mod api;
+
 use super::{App, exact};
 use crate::{
     domain::remote::DeviceId,

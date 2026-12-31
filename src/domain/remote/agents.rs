@@ -16,14 +16,17 @@ pub(crate) const MAX_MODEL: usize = 48;
 pub(crate) const MAX_FAMILY: usize = 24;
 pub(crate) const ORPHAN_BAND: u8 = 14;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", content = "data")]
 pub(crate) enum SourceStatus {
     Live,
     Stale { last_ok_utc: u64 },
     Unavailable { since_utc: u64 },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct AgentRow {
     pub id: String,
     pub name: String,
@@ -50,14 +53,17 @@ impl AgentRow {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct AgentGroup {
     pub band: u8,
     pub architect: Option<AgentRow>,
     pub workers: Vec<AgentRow>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(remote = "Self")]
 pub(crate) struct AgentsSnapshot {
     pub rev: u64,
     pub captured_utc: u64,

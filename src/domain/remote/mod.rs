@@ -1,6 +1,7 @@
 pub(crate) mod agents;
 mod device;
 mod event;
+mod json;
 mod limits;
 pub(crate) mod machine;
 mod pairing;

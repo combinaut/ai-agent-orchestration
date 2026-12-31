@@ -1,11 +1,15 @@
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", content = "data")]
 pub(crate) enum TodoStatus {
     Live,
     Stale { last_ok_utc: u64 },
     Unavailable { since_utc: u64 },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", content = "data")]
 pub(crate) enum StuckReason {
     Waiting,
     Blocked,
@@ -41,7 +45,9 @@ impl StuckReason {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", content = "data")]
 pub(crate) enum TodoKind {
     Merge {
         pr_url: String,
@@ -76,7 +82,8 @@ impl TodoKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct TodoItem {
     pub id: String,
     pub owner: String,
