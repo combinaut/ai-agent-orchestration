@@ -1,4 +1,7 @@
-use super::{stale::age, *};
+use super::{
+    stale::{age, check_running},
+    *,
+};
 
 const PAGES: [&str; 7] = ["", "todo", "agents", "prs", "machine", "safety", "pair"];
 
@@ -14,7 +17,8 @@ fn every_address_serves_the_same_page_without_data_or_a_session() {
     run(|addr, own| {
         let anonymous = get(addr, "", HOST, LOGIN);
         let (_, app) = anonymous.split_once("\r\n\r\n").unwrap();
-        assert!(app.contains("<div id=\"app\"></div>"), "{app}");
+        assert!(app.contains("<div id=\"app\">"), "{app}");
+        assert!(app.contains("href=\"\">Reload</a>"), "{app}");
         let browser = Browser::signed_in(addr, own);
         for path in PAGES {
             check_page(&browser.get(path), app);
@@ -56,7 +60,7 @@ fn page_visits_leave_the_idle_time_running() {
             assert_eq!(status(&browser.get_from(site, path)), "200");
         }
         let info = json_body(&browser.get("api/session"));
-        assert!(info["seconds_left"].as_u64() <= Some(100), "{info}");
+        check_running(&info, 100);
     });
 }
 

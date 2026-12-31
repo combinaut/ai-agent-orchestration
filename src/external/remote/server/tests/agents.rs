@@ -110,9 +110,13 @@ fn open_stream(addr: SocketAddr, cookie: &str) -> Client {
 }
 
 fn read_until(stream: &mut Client, needle: &str) -> String {
+    read_while(stream, |data| !data.contains(needle))
+}
+
+fn read_while(stream: &mut Client, more: impl Fn(&str) -> bool) -> String {
     let mut data = String::new();
     let mut buf = [0u8; 4096];
-    while !data.contains(needle) {
+    while more(&data) {
         let Ok(n) = stream.read(&mut buf) else { break };
         if n == 0 {
             break;

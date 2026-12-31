@@ -32,10 +32,9 @@ fn one_stream_loads_all_four_screens_and_then_sends_only_the_changed_one() {
     run_multi(source, Duration::from_secs(30), move |addr, own| {
         let browser = Browser::signed_in(addr, own);
         let mut stream = open_stream(addr, &browser.cookie);
-        let mut first = read_until(&mut stream, "event: machine\n");
-        if !first.ends_with("\n\n") {
-            first += &read_until(&mut stream, "\n\n");
-        }
+        let first = read_while(&mut stream, |data| {
+            !(data.contains("event: machine\n") && data.ends_with("\n\n"))
+        });
         let (names, data): (Vec<_>, Vec<_>) = events(&first).into_iter().unzip();
         assert_eq!(names, ["todo", "agents", "prs", "machine"]);
         assert_eq!(data[0]["omitted"], 3);

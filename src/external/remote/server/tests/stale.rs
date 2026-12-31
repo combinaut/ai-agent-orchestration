@@ -6,6 +6,12 @@ pub(super) fn age(own: &Own, seconds: u64) {
     own.app.sessions.sessions().unwrap().age(by);
 }
 
+pub(super) fn check_running(info: &Value, most: u64) {
+    let left = info["seconds_left"].as_u64().unwrap();
+    assert_eq!(info["signed_in"], true, "{info}");
+    assert!((1..=most).contains(&left), "{info}");
+}
+
 #[test]
 fn an_old_page_is_told_apart_from_a_wrong_code_and_spends_no_code() {
     run(|addr, own| {
@@ -44,6 +50,6 @@ fn a_sign_in_start_leaves_a_signed_in_session_as_old_as_it_is() {
         age(own, 100);
         assert_eq!(status(&browser.post(&json!("login"))), "200");
         let info = json_body(&browser.get("api/session"));
-        assert!(info["seconds_left"].as_u64() <= Some(200), "{info}");
+        check_running(&info, 200);
     });
 }

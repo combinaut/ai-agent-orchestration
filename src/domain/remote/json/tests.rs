@@ -22,8 +22,8 @@ fn check_rows(view: &Value, field: &str, total: usize, text: &str) {
     assert!(rows.iter().all(|row| row["title"] == text));
 }
 
-fn pull() -> prs::PrItem {
-    prs::project_one(&RawPr {
+fn raw_pull() -> RawPr {
+    RawPr {
         repo: "example/shop".into(),
         number: 1,
         title: "/home/private/<title>".into(),
@@ -36,8 +36,32 @@ fn pull() -> prs::PrItem {
             review: true,
             defense: true,
         },
-    })
-    .unwrap()
+    }
+}
+
+fn pull() -> prs::PrItem {
+    prs::project_one(&raw_pull()).unwrap()
+}
+
+#[test]
+fn sixty_four_prs_with_the_longest_escaped_fields_fit() {
+    let quotes = |count| "\"".repeat(count);
+    let rows: Vec<_> = (1..=65)
+        .map(|n| RawPr {
+            repo: format!("a/{}", "b".repeat(254)),
+            number: u64::MAX - n,
+            title: quotes(prs::MAX_PR_TITLE),
+            base: quotes(prs::MAX_BRANCH),
+            owner: Some(quotes(todo::MAX_OWNER)),
+            failures: vec![quotes(prs::MAX_CHECK_NAME); prs::MAX_FAILURES],
+            ..raw_pull()
+        })
+        .collect();
+    let view = decode(&prs::project(&rows, 1).unwrap(), 192);
+    let items = view["items"].as_array().unwrap();
+    assert_eq!((items.len(), &view["omitted"]), (64, &json!(1)));
+    assert_eq!(items[63]["title"], quotes(prs::MAX_PR_TITLE));
+    assert_eq!(items[63]["failures"].as_array().unwrap().len(), 4);
 }
 
 #[test]
