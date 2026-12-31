@@ -196,3 +196,5 @@ fn hidden_retry_cannot_reopen_a_route() {
     assert_eq!(g.end(), Some(0));
     assert_eq!(fs::read_to_string(home.state("pid")).unwrap(), pid);
 }
+#[path = "shutdown.rs"]
+mod shutdown;

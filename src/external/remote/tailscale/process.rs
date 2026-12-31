@@ -3,7 +3,7 @@ use rustix::{
     process::{Pid, Signal, kill_process_group},
 };
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     io::{self, Read},
     os::unix::process::CommandExt,
     process::{Child, Command, Stdio},
@@ -15,11 +15,29 @@ use std::{
 };
 
 thread_local! {
+    static CLEANUP: Cell<Option<Instant>> = const { Cell::new(None) };
     static STOP: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
 }
 
 pub(in crate::external::remote) fn cancel_on(stop: Option<Arc<AtomicBool>>) {
     STOP.replace(stop);
+}
+
+pub(in crate::external::remote) fn cleanup(f: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+    CLEANUP.set(Some(Instant::now() + Duration::from_secs(4)));
+    let result = f();
+    CLEANUP.set(None);
+    result
+}
+
+fn deadline(limit: Duration) -> Instant {
+    let now = Instant::now();
+    let command = now + limit.min(Duration::from_secs(2));
+    match CLEANUP.get() {
+        Some(end) => end.min(command),
+        None if STOP.with_borrow(Option::is_some) => command,
+        None => now + limit,
+    }
 }
 
 fn check_stop() -> io::Result<()> {
@@ -54,7 +72,7 @@ impl Drop for Group {
 
 pub(super) fn capture(mut command: Command, limit: Duration) -> io::Result<Vec<u8>> {
     check_stop()?;
-    let deadline = Instant::now() + limit;
+    let deadline = deadline(limit);
     command.stdout(Stdio::piped());
     let mut group = Group::start(command)?;
     let mut pipe = group

@@ -128,9 +128,14 @@ fn run(
         let handle = server.abort_handle();
         scope.spawn(|| runtime.block_on(server));
         let result = active(&mut ui, folder, app, approved, port);
-        drop(ui);
+        drop(ui.monitor.take());
+        // Ratatui reports cursor errors to stderr, which can close with the terminal.
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(ui)));
         process::cancel_on(None);
-        finish(|| route::recover(folder, &Serve), || handle.abort())?;
+        finish(
+            || process::cleanup(|| route::recover(folder, &Serve)),
+            || handle.abort(),
+        )?;
         follow.abort();
         result
     })
